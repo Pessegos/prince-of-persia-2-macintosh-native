@@ -18,7 +18,8 @@ from pop2.cavern_ambience import (
 from pop2.paths import ASSET_DIR
 from pop2 import ruins_ambience
 from pop2.ruins_ambience import (
-    FAR_BAT, FIRST_BATS, NEAR_BAT, TICKS_BETWEEN_BATS, Bat, bat_flight,
+    BAT_ROOM, FAR_BAT, FIRST_BATS, HANG_BELOW, HANGING, KEEP_CLEAR, NEAR_BAT, PRINCE_MIDDLE, ROOST_INKS,
+    SETTLE_TICKS, TICKS_BETWEEN_BATS, WAKE_BLOW, Bat, bat_flight, colony, erode, flyable,
     BODY_PALER, BRIGHT, CURL_RADIUS, CURL_RISE, CURL_SPEED, DESERT_ROOMS, DESERT_STAR_APART, DESERT_STAR_CLEAR, DESERT_STARS,
     DIM, DIP_TICKS, FAINT, FIREBALL, FIRST_SHOOTER, GOLD_BRIGHT, GRAZER, GRIT_HEAD, HAZE_APART, HAZE_DIM,
     HAZE_MID, HEIGHT, MID, NORMAL, ROSE_BRIGHT, ROSE_MID, SECOND_STREAK_BELOW, SHOOTERS, STAR_APART, STAR_CLEAR, STARS_PER_SKY,
@@ -874,6 +875,159 @@ class BatTests(unittest.TestCase):
             without.advance()
             seen += bool(with_bats.bats)
         self.assertGreater(seen, 0)
+        self.assertEqual(with_bats.rng.getstate(), without.rng.getstate())
+
+
+class Tiles:
+    """A room of tiles: walls along the top row, floors on the two below."""
+
+    def __init__(self, kinds=None):
+        self.kinds = kinds or [[20] * 10, [1] * 10, [1] * 10]
+
+    def tile(self, room, column, row):
+        return SimpleNamespace(kind=self.kinds[row][column])
+
+
+ROOSTS = ((200, 125), (210, 125), (222, 125))
+
+
+def bat_room(roosts=ROOSTS, covered=None):
+    air = replace(night(6, 11, (DEEP, 20)), bat_band=None, stars=(), covered=covered,
+                  bat_air=erode(flyable(Tiles(), 11), *BAT_ROOM), roosts=roosts)
+    return RuinsAmbience(11, air, random.Random(3), bat_rng=random.Random(3))
+
+
+def standing(x, row=1):
+    return Footing(x, x, ruins_ambience.floor_y(row), False, False)
+
+
+class RoostingBatTests(unittest.TestCase):
+    """The bats that live in the ruins (the user, 2026-11-27: like Minecraft's, creatures
+    of the ruins themselves)."""
+
+    def test_they_fly_only_in_the_open_space_of_the_tiles(self):
+        space = flyable(Tiles([[20] * 10, [1] * 5 + [0] * 5, [1] * 10]), 11)
+        self.assertFalse(space[:125].any())
+        self.assertTrue(space[125:212, 0].all())
+        self.assertFalse(space[212:245, 0].any())
+        # Over an empty tile the space runs on down to the floor below.
+        self.assertTrue(space[125:332, 400].all())
+        clear = erode(space, *BAT_ROOM)
+        self.assertFalse(clear[125:125 + BAT_ROOM[1]].any())
+        self.assertTrue(clear[125 + BAT_ROOM[1], 100])
+        self.assertFalse(clear[212 - BAT_ROOM[2], 100])
+
+    def test_a_room_has_the_same_colony_every_time_near_together(self):
+        places = [(x, 125) for x in range(20, 490)]
+        colonies = [colony(places, random.Random(seed)) for seed in range(200)]
+        self.assertEqual(colonies[:20], [colony(places, random.Random(seed)) for seed in range(20)])
+        self.assertAlmostEqual(sum(1 for found in colonies if found) / 200, 0.45, delta=0.1)
+        for found in colonies:
+            self.assertLessEqual(len(found), 4)
+            xs = [x for x, _ in found]
+            self.assertTrue(all(b - a >= 7 for a, b in zip(xs, xs[1:])))
+            self.assertLessEqual(max(xs, default=0) - min(xs, default=0), 88)
+
+    def test_they_hang_until_he_comes_under_them(self):
+        ambience = bat_room()
+        for _ in range(60):
+            ambience.advance(footing=standing(40))
+        self.assertEqual({bat.state for bat in ambience.roost_bats}, {'hanging'})
+        for bat in ambience.roost_bats:
+            self.assertEqual((bat.x, bat.y), (bat.roost[0], bat.roost[1] + HANG_BELOW))
+        # Standing on their ceiling, over them, wakes none.
+        for _ in range(20):
+            ambience.advance(footing=standing(210, row=0))
+        self.assertEqual({bat.state for bat in ambience.roost_bats}, {'hanging'})
+        ambience.advance(footing=standing(160))
+        self.assertEqual([bat.state for bat in ambience.roost_bats], ['dropping', 'dropping', 'dropping'])
+
+    def test_one_waking_wakes_its_neighbours_a_few_ticks_later(self):
+        ambience = bat_room()
+        ambience.wake(ambience.roost_bats[0])
+        waits = [bat.wake_in for bat in ambience.roost_bats[1:]]
+        self.assertTrue(all(2 <= wait <= 8 for wait in waits), waits)
+        for _ in range(9):
+            ambience.advance(footing=standing(470))
+        self.assertNotIn('hanging', {bat.state for bat in ambience.roost_bats})
+
+    def test_a_blow_wakes_them_from_further_the_harder_it_is(self):
+        far = 200 + WAKE_BLOW * 0.5
+        for strength, woken in ((1.0, True), (0.35, False)):
+            ambience = bat_room(roosts=ROOSTS[:1])
+            ambience.advance_roost_bats(standing(470), [(far, 1, strength, 'bump')])
+            self.assertEqual(ambience.roost_bats[0].state != 'hanging', woken, strength)
+
+    def test_they_flutter_about_in_the_open_clear_of_him_and_go_back_to_hang(self):
+        ambience = bat_room()
+        body = (210, ruins_ambience.floor_y(1) - PRINCE_MIDDLE)
+        seen, near = set(), 0
+        for tick in range(240):
+            # He stays under them for a while, then walks away.
+            ambience.advance(footing=standing(210 if tick < 60 else 470))
+            for bat in ambience.roost_bats:
+                seen.add(bat.state)
+                if bat.state in ('flying', 'returning'):
+                    self.assertTrue(ambience.air.bat_air[round(bat.y), round(bat.x)], (tick, bat))
+                    if 10 < tick < 60:
+                        near += math.hypot(bat.x - body[0], bat.y - body[1]) < KEEP_CLEAR / 2
+        self.assertEqual({'dropping', 'flying', 'returning', 'landing', 'hanging'}, seen)
+        self.assertLess(near, 10)
+        with patch.object(ruins_ambience, 'WAKE_ALONE', 0.0):
+            for _ in range(400):
+                ambience.advance(footing=standing(470))
+        self.assertEqual({bat.state for bat in ambience.roost_bats}, {'hanging'})
+        self.assertEqual(sorted(bat.roost for bat in ambience.roost_bats), list(ROOSTS))
+
+    def test_while_he_stands_under_its_roost_it_hangs_somewhere_free(self):
+        ambience = bat_room(roosts=((60, 125), (300, 125)))
+        mine, other = ambience.roost_bats
+        ambience.wake(mine)
+        other.wake_in = -1
+        for _ in range(300):
+            ambience.advance(footing=standing(60))
+        # Its own roost is under him and the other is taken: still out flying.
+        self.assertNotEqual(mine.state, 'hanging')
+        ambience.roost_bats.remove(other)
+        for _ in range(400):
+            ambience.advance(footing=standing(60))
+        self.assertEqual((mine.state, mine.roost), ('hanging', (300, 125)))
+
+    def test_a_bat_back_on_its_roost_does_not_wake_alone_for_a_while(self):
+        ambience = bat_room(roosts=ROOSTS[:1])
+        bat = ambience.roost_bats[0]
+        bat.settle = SETTLE_TICKS
+        with patch.object(ruins_ambience, 'WAKE_ALONE', 1.0):
+            for _ in range(SETTLE_TICKS):
+                ambience.advance(footing=standing(470))
+            self.assertEqual(bat.state, 'hanging')
+            ambience.advance(footing=standing(470))
+            self.assertEqual(bat.state, 'dropping')
+
+    def test_drawn_in_the_room_s_inks_and_never_over_what_stands_in_front(self):
+        covered = numpy.zeros((HEIGHT, WIDTH), dtype=bool)
+        covered[:, 210:] = True
+        ambience = bat_room(covered=covered)
+        frame = frame_of(picture((DEEP, HEIGHT)))
+        before = numpy.asarray(frame).copy()
+        ambience.draw(frame)
+        after = numpy.asarray(frame)
+        changed = (after != before).any(axis=2)
+        self.assertFalse(changed[:, 210:].any())
+        ys, xs = numpy.nonzero(changed)
+        self.assertEqual(set(zip(xs.tolist(), ys.tolist())),
+                         {(x + dx, 125 + HANG_BELOW + dy) for x in (200, 210) for dx, dy, _ in HANGING if x + dx < 210})
+        inks = {tuple(int(value) for value in after[y, x]) for y, x in zip(ys, xs)}
+        self.assertLessEqual(inks, {ambience.air.inks[ink] for ink in ROOST_INKS.values()})
+
+    def test_their_own_random_numbers_leave_the_room_s_alone(self):
+        with_bats, without = bat_room(), bat_room(roosts=())
+        with_bats.rng, without.rng = random.Random(5), random.Random(5)
+        for tick in range(300):
+            footing = standing(210 if tick < 30 else 470)
+            with_bats.advance(footing=footing)
+            without.advance(footing=footing)
+        self.assertTrue(any(bat.state == 'hanging' for bat in with_bats.roost_bats))
         self.assertEqual(with_bats.rng.getstate(), without.rng.getstate())
 
 
