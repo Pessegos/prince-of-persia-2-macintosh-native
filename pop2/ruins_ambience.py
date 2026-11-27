@@ -31,10 +31,11 @@ front of the stars. None fly over the desert.
 
 The bat that lives in the ruins. In some rooms one bat, always on its own, hangs upside
 down under the blocks, now and then stirring its wings. As the Prince comes under it, or
-at a blow, it drops and flutters about the room, darting this way and that and keeping
-clear of him and the stone, and after a while goes back to hang, to its own place or,
-while he stands under it, to the nearest place he is not under. The same rooms have one
-every visit.
+at a blow, it drops and flutters about the room, darting this way and that, gliding a
+little on its way down and keeping clear of him and the stone, and after a few seconds
+goes back to hang: to its own place or, while he stands under it, to the nearest place
+he is not under. Going carefully under it, a step at a time, he lets it sleep. The same
+rooms have one every visit.
 
 The wind. In a room open to the sky one gust sends one or two waving streaks across
 the ruins. Each can roll briefly and run out or travel farther as it winds inward.
@@ -84,6 +85,10 @@ import random
 import numpy
 from PIL import Image
 
+from pop2.control_mapping import (
+    CROUCH_HOLD_SEQUENCE, CROUCH_LOWER_SEQUENCE, CROUCH_RISE_SEQUENCE, CROUCH_STANDING_LOWER_SEQUENCE,
+    CROUCH_STEP_SEQUENCE, IDLE_SEQUENCE, SHIFT_STEP_SEQUENCE, STANDING_TURN_SEQUENCE,
+)
 from pop2.opponent_generation import EMPTY_TILES as OPEN_TILES, WALL_TILES
 from pop2.cavern_ambience import (
     CLOUD_CRUMBLE, CLOUD_PALER, CLOUD_STEPS, EMPTY_TILES, FLOOR_STRIP, LANDING_DEPTH, MOST_CLOUDS, SHUT_PUFF,
@@ -540,12 +545,25 @@ STIR_CHANCE, STIR_TICKS = 1 / 150, (2, 3)
 WAKE_ALONE, SETTLE_TICKS = 1 / (12 * 150), 360
 # It wakes as he comes under it: this far to the side, this far below.
 WAKE_SIDE, WAKE_BELOW = 70, 150
+# But not as he goes under it carefully (the user, 2026-11-27): standing, the careful
+# steps of every length (29-42) and the test of the floor with his foot that ends one
+# at an edge, turning where he stands, crouching and the crouching steps. Running,
+# jumping, landing or drawing his sword under it wakes it.
+FOOT_TEST_SEQUENCE = 44
+QUIET_SEQUENCES = frozenset({
+    IDLE_SEQUENCE, STANDING_TURN_SEQUENCE, FOOT_TEST_SEQUENCE, *range(29, SHIFT_STEP_SEQUENCE + 1),
+    CROUCH_LOWER_SEQUENCE, CROUCH_STANDING_LOWER_SEQUENCE, CROUCH_HOLD_SEQUENCE, CROUCH_STEP_SEQUENCE,
+    CROUCH_RISE_SEQUENCE,
+})
 # A blow wakes it this near at its full strength, nearer for a weaker one (a gate
 # shutting).
 WAKE_BLOW = 220
-# It drops a few pixels a tick, opening its wings, then flies about for 6-14 s.
+# It drops a few pixels a tick, opening its wings, then flies about for 3-6 s.
 DROP_TICKS, DROP_SPEED = 2, 3
-FLIGHT_TICKS = (72, 168)
+FLIGHT_TICKS = (36, 72)
+# Going down faster than this, now and then it holds its wings out and glides a few
+# ticks, steady and sinking a little, before it beats them again.
+GLIDE_DOWN, GLIDE_CHANCE, GLIDE_TICKS, GLIDE_SINK = 1.0, 0.25, (2, 3), 0.25
 # Its flight: its speed, how quickly it turns toward where it is going, its flutter, how
 # far it goes for each dart and how long, and how far below its roost it may go.
 ROOST_BAT_SPEED, ROOST_BAT_STEER, ROOST_BAT_JITTER = (3.0, 4.5), 0.35, 0.9
@@ -1943,9 +1961,11 @@ class RoostBat:
     vx: float = 0.0
     vy: float = 0.0
     flap: int = 0
-    # Ticks left: of a stir, of this state (a drop, its flight, the dart it is on).
+    # Ticks left: of a stir, of this state (a drop, its flight, the dart it is on), of
+    # a glide.
     stir: int = 0
     ticks: int = 0
+    glide: int = 0
     leg: int = 0
     target: tuple | None = None
     speed: float = 3.5
@@ -2678,7 +2698,8 @@ class RuinsAmbience:
         for bat in self.roost_bats:
             if bat.state != 'hanging':
                 continue
-            if under(bat.roost, body) or any(abs(x - bat.x) < WAKE_BLOW * strength for x, _, strength, _ in blows) \
+            if (under(bat.roost, body) and footing.sequence not in QUIET_SEQUENCES) \
+                    or any(abs(x - bat.x) < WAKE_BLOW * strength for x, _, strength, _ in blows) \
                     or (not bat.settle and rng.random() < WAKE_ALONE):
                 self.wake(bat)
                 continue
@@ -2707,7 +2728,11 @@ class RuinsAmbience:
 
     def fly(self, bat, body):
         rng, air = self.bat_rng, self.air
-        bat.flap = (bat.flap + 1) % len(FLYING)
+        if bat.glide:
+            bat.glide -= 1
+        elif bat.vy > GLIDE_DOWN and rng.random() < GLIDE_CHANCE:
+            bat.glide = rng.randint(*GLIDE_TICKS)
+        bat.flap = OUT if bat.glide else (bat.flap + 1) % len(FLYING)
         if bat.state == 'flying':
             bat.ticks -= 1
             if bat.ticks <= 0:
@@ -2729,8 +2754,12 @@ class RuinsAmbience:
         tx, ty = bat.target
         distance = max(1.0, math.hypot(tx - bat.x, ty - bat.y))
         want_x, want_y = (tx - bat.x) / distance * bat.speed, (ty - bat.y) / distance * bat.speed
-        bat.vx += (want_x - bat.vx) * ROOST_BAT_STEER + rng.gauss(0, ROOST_BAT_JITTER)
-        bat.vy += (want_y - bat.vy) * ROOST_BAT_STEER + rng.gauss(0, ROOST_BAT_JITTER)
+        if bat.glide:
+            # Steady, sinking a little: no beat to flutter with.
+            bat.vy += GLIDE_SINK
+        else:
+            bat.vx += (want_x - bat.vx) * ROOST_BAT_STEER + rng.gauss(0, ROOST_BAT_JITTER)
+            bat.vy += (want_y - bat.vy) * ROOST_BAT_STEER + rng.gauss(0, ROOST_BAT_JITTER)
         if body is not None:
             away_x, away_y = bat.x - body[0], bat.y - body[1]
             near = math.hypot(away_x, away_y)

@@ -892,7 +892,8 @@ class Mote:
 @dataclass(frozen=True)
 class Footing:
     """The Prince's feet this tick, read from the game and never written back. x is
-    his body, foot the one holding him up, and speed how fast he is falling."""
+    his body, foot the one holding him up, speed how fast he is falling and sequence
+    the game's sequence he is in (-1 when not known)."""
 
     x: int
     foot: int
@@ -902,6 +903,7 @@ class Footing:
     speed: int = 0
     action: int = 0
     grounded: bool = True
+    sequence: int = -1
 
     @property
     def on_floor(self):

@@ -1221,7 +1221,8 @@ class Caverns(Environment):
                     and state.animation_state in (0, 1, 5, 7, 8)
                     and scene.level_map.supports(motion.room, character_column(foot), motion.row))
         return Footing(state.target_x, foot, floor_y(motion.row), bool(record.aux & 0x40),
-                       motion.falling, state.vertical_velocity, state.action, grounded=grounded)
+                       motion.falling, state.vertical_velocity, state.action, grounded=grounded,
+                       sequence=state.sequence_id)
 
     def thuds(self):
         """What came down in this room this tick, for the dust. The tiles are taken, as

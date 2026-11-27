@@ -19,7 +19,7 @@ from pop2.paths import ASSET_DIR
 from pop2 import ruins_ambience
 from pop2.ruins_ambience import (
     BAT_ROOM, FAR_BAT, FIRST_BATS, HANG_BELOW, HANGING, KEEP_CLEAR, NEAR_BAT, PRINCE_MIDDLE, ROOST_INKS,
-    SETTLE_TICKS, TICKS_BETWEEN_BATS, WAKE_BLOW, Bat, bat_flight, erode, flyable, home_roost,
+    FLIGHT_TICKS, FLYING, OUT, QUIET_SEQUENCES, SETTLE_TICKS, TICKS_BETWEEN_BATS, WAKE_BLOW, Bat, bat_flight, erode, flyable, home_roost,
     BODY_PALER, BRIGHT, CURL_RADIUS, CURL_RISE, CURL_SPEED, DESERT_ROOMS, DESERT_STAR_APART, DESERT_STAR_CLEAR, DESERT_STARS,
     DIM, DIP_TICKS, FAINT, FIREBALL, FIRST_SHOOTER, GOLD_BRIGHT, GRAZER, GRIT_HEAD, HAZE_APART, HAZE_DIM,
     HAZE_MID, HEIGHT, MID, NORMAL, ROSE_BRIGHT, ROSE_MID, SECOND_STREAK_BELOW, SHOOTERS, STAR_APART, STAR_CLEAR, STARS_PER_SKY,
@@ -897,8 +897,8 @@ def bat_room(roosts=(ROOST,), covered=None, perches=()):
     return RuinsAmbience(11, air, random.Random(3), bat_rng=random.Random(3))
 
 
-def standing(x, row=1):
-    return Footing(x, x, ruins_ambience.floor_y(row), False, False)
+def standing(x, row=1, sequence=-1):
+    return Footing(x, x, ruins_ambience.floor_y(row), False, False, sequence=sequence)
 
 
 class RoostingBatTests(unittest.TestCase):
@@ -941,6 +941,22 @@ class RoostingBatTests(unittest.TestCase):
         ambience.advance(footing=standing(160))
         self.assertEqual([bat.state for bat in ambience.roost_bats], ['dropping'])
 
+    def test_going_carefully_under_it_lets_it_sleep(self):
+        """The user, 2026-11-27: running or jumping under it wakes it, a careful step not."""
+        # Idle, a careful step, the foot's test of an edge, a turn, crouching.
+        for sequence in (2, 29, 42, 44, 5, 50, 117, 79, 49):
+            ambience = bat_room()
+            with patch.object(ruins_ambience, 'WAKE_ALONE', 0.0):
+                for _ in range(40):
+                    ambience.advance(footing=standing(210, sequence=sequence))
+            self.assertEqual(ambience.roost_bats[0].state, 'hanging', sequence)
+        # A run start, the run, its stop, a running jump, a jump up, landing, the sword.
+        for sequence in (1, 201, 13, 4, 28, 11, 55):
+            self.assertNotIn(sequence, QUIET_SEQUENCES)
+            ambience = bat_room()
+            ambience.advance(footing=standing(210, sequence=sequence))
+            self.assertEqual(ambience.roost_bats[0].state, 'dropping', sequence)
+
     def test_a_blow_wakes_them_from_further_the_harder_it_is(self):
         far = 200 + WAKE_BLOW * 0.5
         for strength, woken in ((1.0, True), (0.35, False)):
@@ -968,6 +984,37 @@ class RoostingBatTests(unittest.TestCase):
                 ambience.advance(footing=standing(470))
         self.assertEqual({bat.state for bat in ambience.roost_bats}, {'hanging'})
         self.assertEqual([bat.roost for bat in ambience.roost_bats], [ROOST])
+
+    def test_its_flight_is_a_few_seconds_gliding_now_and_then_on_the_way_down(self):
+        self.assertEqual(FLIGHT_TICKS, (36, 72))
+        ambience = bat_room()
+        bat = ambience.roost_bats[0]
+        glides, flaps, ticks = 0, [], 0
+        with patch.object(ruins_ambience, 'WAKE_ALONE', 0.0):
+            for round_ in range(20):
+                ambience.wake(bat)
+                while bat.state != 'hanging':
+                    ambience.advance(footing=standing(470))
+                    ticks += 1
+                    flying = bat.state in ('flying', 'returning')
+                    flaps.append(bat.flap if flying else None)
+                    glides += flying and bat.glide > 0
+                flaps.append(None)
+        self.assertLess(ticks / 20, 100)
+        self.assertGreater(glides, 5)
+        # Gliding it holds its wings out, otherwise it beats them a frame a tick.
+        runs, run = [], 1
+        for before, after in zip(flaps, flaps[1:]):
+            if before is None or after is None:
+                run = 1
+            elif before == after:
+                self.assertEqual(before, OUT)
+                run += 1
+            else:
+                runs.append(run)
+                run = 1
+        self.assertLessEqual(max(runs), 4)
+        self.assertEqual(len(FLYING), 3)
 
     def test_while_he_stands_under_its_roost_it_hangs_at_the_nearest_place_free(self):
         under_him = [(x, 125) for x in range(40, 100)]
