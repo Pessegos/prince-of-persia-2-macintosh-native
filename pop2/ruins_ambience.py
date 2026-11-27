@@ -93,7 +93,8 @@ from PIL import Image
 
 from pop2.control_mapping import (
     CROUCH_HOLD_SEQUENCE, CROUCH_LOWER_SEQUENCE, CROUCH_RISE_SEQUENCE, CROUCH_STANDING_LOWER_SEQUENCE,
-    CROUCH_STEP_SEQUENCE, IDLE_SEQUENCE, JUMP_VERTICAL_SEQUENCE, SHIFT_STEP_SEQUENCE, STANDING_TURN_SEQUENCE,
+    CROUCH_STEP_SEQUENCE, IDLE_SEQUENCE, JUMP_FORWARD_SEQUENCE, JUMP_VERTICAL_SEQUENCE, SHIFT_STEP_SEQUENCE,
+    STANDING_TURN_SEQUENCE,
 )
 from pop2.opponent_generation import EMPTY_TILES as OPEN_TILES, WALL_TILES
 from pop2.cavern_ambience import (
@@ -607,6 +608,11 @@ WAKE_SIDE, WAKE_BELOW = 70, 150
 # trouble it, but a jump straight up at it from the floor of the room wakes it (the
 # user, 2026-11-27, choosing this over its waking as he runs by).
 WAKE_BELOW_CLEAR = 310
+# A jump wakes it as his feet leave the floor, not while he gathers himself for it
+# (the user, 2026-11-27): the frames he crouches to spring on, of the standing jump
+# (3: 17-19, off the floor from 20) and the jump straight up (28: 67-73, off from 74).
+# The running jump's first frames are still the run, which wakes it.
+JUMP_WIND_UP = {JUMP_FORWARD_SEQUENCE: range(17, 20), JUMP_VERTICAL_SEQUENCE: range(67, 74)}
 # But not as he goes under it carefully (the user, 2026-11-27): standing, the careful
 # steps of every length (29-42) and the test of the floor with his foot that ends one
 # at an edge, the soft bump of one into a wall (46, 47), turning where he stands,
@@ -2277,6 +2283,13 @@ def under(roost, body):
             and 0 < body[1] - roost[1] < WAKE_BELOW)
 
 
+def loud(footing):
+    """Whether what he is doing wakes a bat he is under: not a careful step, and a jump
+    only once his feet have left the floor."""
+    return (footing is not None and footing.sequence not in QUIET_SEQUENCES
+            and footing.action not in JUMP_WIND_UP.get(footing.sequence, ()))
+
+
 def far_below(roost, body, bat_air):
     """Whether he is under the roost, far below a high ceiling with nothing but air
     between."""
@@ -2982,7 +2995,7 @@ class RuinsAmbience:
         for bat in self.roost_bats:
             if bat.state != 'hanging':
                 continue
-            if (under(bat.roost, body) and footing.sequence not in QUIET_SEQUENCES)                     or (footing is not None and footing.sequence == JUMP_VERTICAL_SEQUENCE
+            if (under(bat.roost, body) and loud(footing))                     or (loud(footing) and footing.sequence == JUMP_VERTICAL_SEQUENCE
                         and far_below(bat.roost, body, self.air.bat_air)) \
                     or any(abs(x - bat.x) < WAKE_BLOW * strength for x, _, strength, _ in blows) \
                     or (not bat.settle and rng.random() < WAKE_ALONE):
