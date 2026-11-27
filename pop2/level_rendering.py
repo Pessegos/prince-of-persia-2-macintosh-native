@@ -197,6 +197,9 @@ class LevelRenderer:
         if self.desert_wind is not None:
             self.desert_wind.advance()
         if self.ambience is None or self.ambience.room != room_id:
+            if self.ruins_wind is not None and self.ambience is not None and terrain is not None:
+                # Each streak keeps blowing in its own room.
+                self.ruins_wind.went(self.ambience.room, room_id, terrain.neighbor)
             if room_id not in self.ambience_air:
                 ahead = self.ambience_ahead.pop(room_id, None)
                 if ahead is not None and ahead[0] == (self.cavern_keys.get(room_id), room_kinds(terrain, room_id)):
@@ -211,6 +214,7 @@ class LevelRenderer:
             if isinstance(self.ambience, RuinsAmbience) and self.ambience.air.windy:
                 self.attach_ruins_wind()
         if self.ruins_wind is not None:
+            self.ruins_wind.open = isinstance(self.ambience, RuinsAmbience) and self.ambience.air.windy
             self.ruins_wind.advance()
         if self.ruins_bats is not None:
             self.ruins_bats.advance()

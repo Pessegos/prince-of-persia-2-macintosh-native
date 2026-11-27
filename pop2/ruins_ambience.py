@@ -43,7 +43,9 @@ to go back.
 
 The wind. In a room open to the sky one gust sends one or two waving streaks across
 the ruins. Each can roll briefly and run out or travel farther as it winds inward.
-Both styles share a gust clock that runs across room changes. The desert has its own wind.
+Both styles share a gust clock that runs across room changes, and each streak blows in
+the room where it was born: going next door he leaves it behind, and one running out
+past the edge of the room blows on into the next. The desert has its own wind.
 
 The grit. Every few seconds a little grit trickles from a crack in the underside of a
 block or a ledge, now and then a thin pour that heaps a small mound on the floor and
@@ -221,6 +223,8 @@ OPEN_COURTYARD = (8, 8)
 CLIFF_WIND_ORIGIN = (267, 25)
 CLIFF_WIND_FADE_TICKS = 10
 RUINS_WIND_PRIME_TICKS = 12
+# How far the room above or below is: its three rows of blocks.
+ROOM_SPAN = 3 * 120
 GUST_TICKS = 44
 STREAKS_A_GUST = (1, 2)
 SECOND_STREAK_BELOW = (16, 32)
@@ -1456,6 +1460,8 @@ class Streak:
     head: float = 0.0
     shown: int = 0
     tangents: list | None = None
+    # How far the room it blows in is from the one in view (pixels).
+    shift: tuple = (0, 0)
 
     @property
     def gone(self):
@@ -1467,10 +1473,12 @@ class Streak:
 
     @property
     def offset(self):
-        return 0, 0
+        return self.shift
 
     def visible_pixels(self):
-        return streak_pixels(self)
+        dx, dy = self.shift
+        for x, y, amount in streak_pixels(self):
+            yield x + dx, y + dy, amount
 
     def step(self):
         """How far its head runs this tick: slower about its curl."""
@@ -1572,6 +1580,8 @@ class WindingStreak:
     y: float
     shown: int = 0
     tangents: list | None = None
+    # How far the room it blows in is from the one in view (pixels).
+    shift: tuple = (0, 0)
 
     @property
     def gone(self):
@@ -1582,14 +1592,16 @@ class WindingStreak:
 
     @property
     def offset(self):
-        return RUINS_STREAK_STYLE.drift_at(self.shown), 0
+        return RUINS_STREAK_STYLE.drift_at(self.shown) + self.shift[0], self.shift[1]
 
     def showing(self):
         tail, head = winding_streak_bounds(self.pixels, self.turn, self.shown, RUINS_STREAK_STYLE)
         return range(max(0, tail), head)
 
     def visible_pixels(self):
-        return winding_streak_pixels(self.pixels, self.turn, self.shown, (1, 0), RUINS_STREAK_STYLE)
+        dx, dy = self.shift
+        for x, y, amount in winding_streak_pixels(self.pixels, self.turn, self.shown, (1, 0), RUINS_STREAK_STYLE):
+            yield x + dx, y + dy, amount
 
 
 def ribbon(x0, y0, rng):
@@ -1942,6 +1954,9 @@ class RuinsWind:
     gust: int = 0
     gust_wait: int = 0
     tick: int = 0
+    # Whether the room he is in is open to the wind: a gust while he is under cover
+    # blows nowhere he could see it come out of.
+    open: bool = True
 
     def prime(self):
         """Have the first gust in view when the Prince reaches open air."""
@@ -1963,6 +1978,8 @@ class RuinsWind:
             return
         rng = self.rng
         self.gust, self.gust_wait = GUST_TICKS, rng.randint(*TICKS_BETWEEN_GUSTS)
+        if not self.open:
+            return
         gust_y = None
         for _ in range(rng.randint(*STREAKS_A_GUST)):
             streak = new_streak(rng, gust_y, winding=rng.random() < 0.5)
@@ -1973,6 +1990,18 @@ class RuinsWind:
         for streak in self.streaks:
             streak.advance()
         self.streaks = [streak for streak in self.streaks if not streak.gone]
+
+    def went(self, room, to, neighbour):
+        """He went from room to room ``to``: each streak stays in the room it blows in.
+        Gone anywhere but next door (a level's start, a fall back to a checkpoint), he
+        sees none of the old ones again."""
+        steps = {'left': (WIDTH, 0), 'right': (-WIDTH, 0), 'up': (0, ROOM_SPAN), 'down': (0, -ROOM_SPAN)}
+        for side, (dx, dy) in steps.items():
+            if neighbour(room, side) == to:
+                for streak in self.streaks:
+                    streak.shift = (streak.shift[0] + dx, streak.shift[1] + dy)
+                return
+        self.streaks = []
 
 
 @dataclass
@@ -3068,6 +3097,9 @@ class RuinsAmbience:
             if opacity <= 0:
                 return
         for streak in self.streaks:
+            if cliff_sky is not None and streak.shift != (0, 0):
+                # Far beyond the cliff's edge, the wind of the rooms next door is not seen.
+                continue
             drawn = set()
             for x, y, amount in streak.visible_pixels():
                 if cliff_sky is not None:

@@ -1956,6 +1956,73 @@ class RendererTests(unittest.TestCase):
         self.assertGreaterEqual(starts, 2)
         self.assertIs(renderer.ruins_wind, wind)
 
+    def test_a_streak_of_wind_stays_in_its_room_and_blows_on_into_the_next(self):
+        # The user, 2026-11-27: going next door, the wind he had seen stayed where it was
+        # on the screen, as if over it rather than in the room.
+        links = {(4, 'right'): 5, (5, 'left'): 4, (5, 'up'): 7, (7, 'down'): 5}
+        terrain = SimpleNamespace(neighbor=lambda room, side: links.get((room, side)))
+        renderer = self.renderer(6, 4)
+        renderer.rooms = {4: 'outside', 5: 'outside too', 7: 'above', 9: 'far away'}
+        outside = replace(night(6, 4), stars=())
+        renderer.ambience_air = {room: outside for room in renderer.rooms}
+        with patch('pop2.ruins_ambience.RuinsWind',
+                   return_value=ruins_ambience.RuinsWind(random.Random(2))):
+            renderer.advance_ambience(4, terrain)
+        wind = renderer.ruins_wind
+        first = wind.streaks[0]
+        seen = [x for x, _y, _amount in first.visible_pixels()]
+        renderer.advance_ambience(5, terrain)
+        self.assertEqual(first.shift, (-ruins_ambience.WIDTH, 0))
+        # Its pixels are where they were in the room on the left: off this screen.
+        self.assertLess(max(x for x, _y, _amount in first.visible_pixels()), max(seen))
+        self.assertEqual(first.offset[0], -ruins_ambience.WIDTH)
+        renderer.advance_ambience(7, terrain)
+        self.assertEqual(first.shift, (-ruins_ambience.WIDTH, ruins_ambience.ROOM_SPAN))
+        renderer.advance_ambience(5, terrain)
+        renderer.advance_ambience(4, terrain)
+        self.assertEqual(first.shift, (0, 0))
+        # Anywhere but next door none of it is seen again.
+        renderer.advance_ambience(9, terrain)
+        self.assertNotIn(first, wind.streaks)
+
+    def test_under_cover_the_gusts_keep_their_time_but_blow_nowhere(self):
+        covered = ruins_ambience.RuinsWind(random.Random(4), open=False)
+        gusts = 0
+        for _ in range(300):
+            covered.advance()
+            gusts += covered.gust == ruins_ambience.GUST_TICKS
+        self.assertGreaterEqual(gusts, 2)
+        self.assertFalse(covered.streaks)
+        covered.open = True
+        while not covered.streaks:
+            covered.advance()
+
+    def test_a_winding_streak_from_next_door_comes_in_by_the_edge(self):
+        streak = ruins_ambience.new_streak(random.Random(3), winding=True)
+        for _ in range(8):
+            streak.advance()
+        here = list(streak.visible_pixels())
+        streak.shift = (-ruins_ambience.WIDTH, 0)
+        there = list(streak.visible_pixels())
+        self.assertEqual([(x - ruins_ambience.WIDTH, y) for x, y, _ in here], [(x, y) for x, y, _ in there])
+        self.assertEqual(streak.offset[0], ruins_ambience.RUINS_STREAK_STYLE.drift_at(8) - ruins_ambience.WIDTH)
+
+    def test_the_cliff_shows_only_its_own_far_wind(self):
+        streak = ruins_ambience.new_streak(random.Random(3))
+        for _ in range(6):
+            streak.advance()
+        sky = numpy.ones((ruins_ambience.HEIGHT, ruins_ambience.WIDTH), bool)
+        ambience = ruins_ambience.RuinsAmbience(4, replace(night(6, 4), stars=(), cliff_wind_sky=sky))
+        ambience.wind = ruins_ambience.RuinsWind(streaks=[streak], tick=100)
+        frame = frame_of(picture((DEEP, 180), (PURPLE, 60)))
+        canvas = frame.copy()
+        ambience.draw_wind(canvas.load())
+        self.assertNotEqual(canvas.tobytes(), frame.tobytes())
+        streak.shift = (-ruins_ambience.WIDTH, 0)
+        canvas = frame.copy()
+        ambience.draw_wind(canvas.load())
+        self.assertEqual(canvas.tobytes(), frame.tobytes())
+
     def test_desert_draws_before_the_first_tick_and_reuses_the_wind_on_return(self):
         renderer = self.renderer(9, 4)
         renderer.rooms = dict.fromkeys(DESERT_ROOMS, 'dunes')
