@@ -989,34 +989,36 @@ class RoostingBatTests(unittest.TestCase):
         for sequence, woken in ((28, True), (1, False), (201, False), (4, False), (29, False), (2, False)):
             ambience = RuinsAmbience(11, air, random.Random(3), bat_rng=random.Random(3))
             with patch.object(ruins_ambience, 'WAKE_ALONE', 0.0):
-                ambience.advance(footing=standing(220, row=2, sequence=sequence))
+                ambience.advance(footing=replace(standing(220, row=2, sequence=sequence), action=79, height=11))
             self.assertEqual(ambience.roost_bats[0].state != 'hanging', woken, sequence)
-        # Not while he crouches to spring (his foot on the floor), only once he is off it.
+        # Not while he crouches to spring or rises, only at the top of the jump: the
+        # game's frames and heights of the jump straight up.
         ambience = RuinsAmbience(11, air, random.Random(3), bat_rng=random.Random(3))
         with patch.object(ruins_ambience, 'WAKE_ALONE', 0.0):
-            for action in range(67, 74):
-                ambience.advance(footing=replace(standing(220, row=2, sequence=28), action=action))
-            self.assertEqual(ambience.roost_bats[0].state, 'hanging')
-            ambience.advance(footing=replace(standing(220, row=2, sequence=28), action=74))
+            for action, height in [(action, 0) for action in range(67, 80)] + [(79, 7)]:
+                ambience.advance(footing=replace(standing(220, row=2, sequence=28), action=action, height=height))
+                self.assertEqual(ambience.roost_bats[0].state, 'hanging', (action, height))
+            ambience.advance(footing=replace(standing(220, row=2, sequence=28), action=79, height=11))
         self.assertNotEqual(ambience.roost_bats[0].state, 'hanging')
         # Not through stone: a floor in between at row 0 keeps it asleep.
         walled = Tiles([[0] * 10, [1] * 10, [1] * 10])
         air = replace(air, bat_air=erode(flyable(walled, 11), *BAT_ROOM))
         ambience = RuinsAmbience(11, air, random.Random(3), bat_rng=random.Random(3))
         with patch.object(ruins_ambience, 'WAKE_ALONE', 0.0):
-            ambience.advance(footing=standing(220, row=2, sequence=28))
+            ambience.advance(footing=replace(standing(220, row=2, sequence=28), action=79, height=11))
         self.assertEqual(ambience.roost_bats[0].state, 'hanging')
         self.assertFalse(ruins_ambience.far_below((210, 10), (220, 10 + ruins_ambience.WAKE_BELOW_CLEAR + 5),
                                                     numpy.ones((HEIGHT, WIDTH), bool)))
 
-    def test_a_jump_under_it_wakes_it_as_his_feet_leave_the_floor(self):
-        for sequence, crouching, off in ((3, 17, 20), (28, 67, 74)):
+    def test_a_jump_under_it_wakes_it_as_his_feet_leave_the_floor_or_at_its_top(self):
+        for sequence, quiet, waking in ((3, [(17, 0), (18, 0), (19, 0)], (20, 0)),
+                                         (28, [(74, 0), (79, 0), (79, 7)], (79, 11))):
             ambience = bat_room()
             with patch.object(ruins_ambience, 'WAKE_ALONE', 0.0):
-                for action in range(crouching, off):
-                    ambience.advance(footing=replace(standing(210, sequence=sequence), action=action))
+                for action, height in quiet:
+                    ambience.advance(footing=replace(standing(210, sequence=sequence), action=action, height=height))
                 self.assertEqual(ambience.roost_bats[0].state, 'hanging', sequence)
-                ambience.advance(footing=replace(standing(210, sequence=sequence), action=off))
+                ambience.advance(footing=replace(standing(210, sequence=sequence), action=waking[0], height=waking[1]))
             self.assertNotEqual(ambience.roost_bats[0].state, 'hanging', sequence)
         # The running jump starts running: that wakes it at once.
         ambience = bat_room()
@@ -1033,11 +1035,12 @@ class RoostingBatTests(unittest.TestCase):
                 for _ in range(40):
                     ambience.advance(footing=standing(210, sequence=sequence))
             self.assertEqual(ambience.roost_bats[0].state, 'hanging', sequence)
-        # A run start, the run, its stop, a running jump, a jump up, landing, the sword.
+        # A run start, the run, its stop, a running jump, a jump up (at its top), landing,
+        # the sword.
         for sequence in (1, 201, 13, 4, 28, 11, 55):
             self.assertNotIn(sequence, QUIET_SEQUENCES)
             ambience = bat_room()
-            ambience.advance(footing=standing(210, sequence=sequence))
+            ambience.advance(footing=replace(standing(210, sequence=sequence), action=79, height=11))
             self.assertEqual(ambience.roost_bats[0].state, 'dropping', sequence)
 
     def test_waking_it_gives_a_squeak_from_its_side_for_the_game_to_play(self):
@@ -1086,7 +1089,8 @@ class RoostingBatTests(unittest.TestCase):
         self.assertEqual([bat.roost for bat in ambience.roost_bats], [ROOST])
 
     def test_its_flight_is_a_few_seconds_gliding_now_and_then_on_the_way_down(self):
-        self.assertEqual(FLIGHT_TICKS, (36, 72))
+        # 3-6 s at first; 2-4 s once the user found it took too long to find a place.
+        self.assertEqual(FLIGHT_TICKS, (24, 48))
         ambience = bat_room()
         bat = ambience.roost_bats[0]
         glides, flaps, ticks = 0, [], 0

@@ -623,10 +623,12 @@ WAKE_SIDE, WAKE_BELOW = 70, 150
 # user, 2026-11-27, choosing this over its waking as he runs by).
 WAKE_BELOW_CLEAR = 310
 # A jump wakes it as his feet leave the floor, not while he gathers himself for it
-# (the user, 2026-11-27): the frames he crouches to spring on, of the standing jump
-# (3: 17-19, off the floor from 20) and the jump straight up (28: 67-73, off from 74).
-# The running jump's first frames are still the run, which wakes it.
-JUMP_WIND_UP = {JUMP_FORWARD_SEQUENCE: range(17, 20), JUMP_VERTICAL_SEQUENCE: range(67, 74)}
+# (the user, 2026-11-27): the frames he crouches to spring on of the standing jump (3:
+# 17-19, off the floor from 20). The running jump's first frames are still the run,
+# which wakes it. The jump straight up (28) wakes it only at its top: on its last frame
+# (79), lifted this high (it goes 7, then 11 pixels up, held a tick, then 7).
+JUMP_WIND_UP = {JUMP_FORWARD_SEQUENCE: range(17, 20)}
+JUMP_TOP_FRAME, JUMP_TOP_HEIGHT = 79, 10
 # But not as he goes under it carefully (the user, 2026-11-27): standing, the careful
 # steps of every length (29-42) and the test of the floor with his foot that ends one
 # at an edge, the soft bump of one into a wall (46, 47), turning where he stands,
@@ -641,9 +643,10 @@ QUIET_SEQUENCES = frozenset({
 # A blow wakes it this near at its full strength, nearer for a weaker one (a gate
 # shutting).
 WAKE_BLOW = 220
-# It drops a few pixels a tick, opening its wings, then flies about for 3-6 s.
+# It drops a few pixels a tick, opening its wings, then flies about for 2-4 s (first
+# 3-6 s: the user, 2026-11-27, found it took too long to find a new place).
 DROP_TICKS, DROP_SPEED = 2, 3
-FLIGHT_TICKS = (36, 72)
+FLIGHT_TICKS = (24, 48)
 # Going down faster than this, now and then it holds its wings out and glides a few
 # ticks, steady and sinking a little, before it beats them again.
 GLIDE_DOWN, GLIDE_CHANCE, GLIDE_TICKS, GLIDE_SINK = 1.0, 0.25, (2, 3), 0.25
@@ -656,13 +659,15 @@ ROOST_RANGE = 150
 KEEP_CLEAR, PRINCE_MIDDLE = 26, 40
 # Coming back: to a point below its roost, then up, a little each tick; while he is under
 # it, the nearest place he is not under, or a little more flight.
-LAND_BELOW, LAND_SPEED, MORE_FLIGHT = 16, 2, (24, 48)
+LAND_BELOW, LAND_SPEED, MORE_FLIGHT = 16, 3, (24, 48)
+# Going back to the place it has chosen it flies this much faster, going somewhere.
+RETURN_PACE = 1.3
 # A little more cleverness (the user, 2026-11-27: more than a flight and back to the
 # same place). Woken, it first darts away to the far side from him, for this long.
 FLEE_TICKS = (10, 16)
 # Then on most darts it goes to look at a place to hang (this share of them), the one
 # it likes best of a few looked over, away from him and not where it is.
-LOOK_CHANCE, LOOK_OVER, LOOK_AWAY, LOOK_FARTHER = 0.6, 16, 80, 60
+LOOK_CHANCE, LOOK_OVER, LOOK_AWAY, LOOK_FARTHER = 0.8, 16, 80, 60
 # It hangs in the place it likes best of those it looked at and its own: away from him
 # (as far as this, past which one is as good as another), dark, with some chance in it.
 LIKE_AWAY, LIKE_FAR, LIKE_DARK, LIKE_CHANCE = 1.0, 180, 0.6, 0.35
@@ -671,7 +676,7 @@ LIKE_AWAY, LIKE_FAR, LIKE_DARK, LIKE_CHANCE = 1.0, 180, 0.6, 0.35
 # he is least near: where he is not near, or not under, or else anywhere (the user,
 # 2026-11-27: standing still in level six's room 6, near all its places, it flew on
 # for ever).
-WARY_SIDE, WAIT_TICKS, MOST_WAITS = 100, (12, 20), 3
+WARY_SIDE, WAIT_TICKS, MOST_WAITS = 100, (10, 16), 3
 # It finds its way to the place it has chosen round the stone, over a grid of cells this
 # many pixels wide, and chooses only places it can reach: going straight, some could
 # not be reached from where it was, and it flew round for ever (seen 2026-11-27 in
@@ -2379,10 +2384,13 @@ def under(roost, body):
 
 
 def loud(footing):
-    """Whether what he is doing wakes a bat he is under: not a careful step, and a jump
-    only once his feet have left the floor."""
-    return (footing is not None and footing.sequence not in QUIET_SEQUENCES
-            and footing.action not in JUMP_WIND_UP.get(footing.sequence, ()))
+    """Whether what he is doing wakes a bat he is under: not a careful step, a jump
+    only once his feet have left the floor, and the jump straight up at its top."""
+    if footing is None or footing.sequence in QUIET_SEQUENCES:
+        return False
+    if footing.sequence == JUMP_VERTICAL_SEQUENCE:
+        return footing.action == JUMP_TOP_FRAME and footing.height >= JUMP_TOP_HEIGHT
+    return footing.action not in JUMP_WIND_UP.get(footing.sequence, ())
 
 
 def far_below(roost, body, bat_air):
@@ -3281,7 +3289,7 @@ class RuinsAmbience:
                 bat.target = self.dart_to(bat)
         tx, ty = bat.target
         distance = max(1.0, math.hypot(tx - bat.x, ty - bat.y))
-        speed = bat.speed * (FLY_ON_PACE if bat.state == 'leaving' else 1.0)
+        speed = bat.speed * {'leaving': FLY_ON_PACE, 'returning': RETURN_PACE}.get(bat.state, 1.0)
         want_x, want_y = (tx - bat.x) / distance * speed, (ty - bat.y) / distance * speed
         if bat.glide:
             # Steady, sinking a little: no beat to flutter with.
