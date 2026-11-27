@@ -1524,6 +1524,18 @@ class FeetTests(unittest.TestCase):
         self.run_through(scene, [(200 + tick * 2, 180 + tick * 12) for tick in range(8)])
         self.assertEqual(scene.clouds, [])
 
+    def test_a_careful_step_of_any_length_raises_none(self):
+        # The longest careful steps (sequences 29-42) went far and fast enough to be read
+        # as steps: the same feet in the run raise dust, in a careful step none.
+        running = self.scene()
+        self.run_through(running)
+        self.assertNotEqual(running.clouds, [])
+        for sequence in (29, 35, 42):
+            scene = self.scene()
+            for x, foot, action in self.RUN:
+                scene.tread(replace(self.footing(x, foot, action), sequence=sequence))
+            self.assertEqual(scene.clouds, [], sequence)
+
     def test_standing_up_raises_none(self):
         # His body shuffles back as the supporting foot changes over.
         scene = self.scene()

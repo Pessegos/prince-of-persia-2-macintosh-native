@@ -34,6 +34,7 @@ import random
 import numpy
 from PIL import Image
 
+from pop2.control_mapping import SHIFT_STEP_SEQUENCE
 from pop2.firelight import DIRECTIONS, Firelight, gaussian, trace_firelight, trace_lavalight
 from pop2.opponent_generation import EMPTY_TILES, WALL_TILES
 from pop2.terrain import TILE_HEIGHT, TILE_WIDTH, floor_y
@@ -176,9 +177,12 @@ DUST_POOL_REACH = (84, 62)
 DUST_POOL_STRENGTH = 0.6
 
 # The Prince raises dust where his feet come down. A foot that lands this far from
-# the last, with him going that way, is a new step: walking carefully raises none.
+# the last, with him going that way, is a new step. Walking carefully, a step at a time
+# (the game's sequences 29-42, of every length), raises none: the longest of them were
+# read as steps (the user, 2026-11-27).
 STEP_STRIDE = 10
 STEP_SPEED = 4
+CAREFUL_STEP_SEQUENCES = frozenset(range(29, SHIFT_STEP_SEQUENCE + 1))
 # The supporting foot is the game's, not what is drawn. Each stride of the run has two
 # frames it gets wrong: on frame 8 it has already gone to a foot that is still in the
 # air and comes down eighteen pixels further on, on frame 9, and frame 12 is not marked
@@ -942,7 +946,7 @@ def footfalls(last, footing):
     if footing.action in SKID_FRAMES and footing.floor == last.floor and abs(moved) >= STEP_SPEED:
         ahead = 1 if moved > 0 else -1
         return [Thud(footing.foot - 1, footing.foot + 1, footing.floor, footing.floor, SKID_PUFF, only=ahead)]
-    if foot_down(footing) and footing.floor == last.floor and abs(moved) >= STEP_SPEED:
+    if foot_down(footing) and footing.floor == last.floor and abs(moved) >= STEP_SPEED             and footing.sequence not in CAREFUL_STEP_SEQUENCES:
         stride = footing.foot - last.foot
         if abs(stride) >= STEP_STRIDE and stride * moved > 0:
             behind = -1 if moved > 0 else 1
