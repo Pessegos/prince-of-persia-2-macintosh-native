@@ -518,22 +518,59 @@ def bat_sprite(*rows):
 # The bats that live in the ruins (the user, 2026-11-27: like Minecraft's, creatures of
 # the ruins themselves). Their inks: the darkest, the wings, the body's fur, its light.
 ROOST_INKS = dict(K=(14, 11, 11), W=(38, 31, 31), B=(64, 47, 29), H=(91, 58, 58))
-# Hanging upside down, its feet on the stone, its ears below; stirring its wings.
-HANGING = bat_sprite('.K.K.', '.WBW.', 'WWBWW', 'WB+BW', '.WBW.', '.BHB.', '.H.H.')
-STIRRING = bat_sprite('..K.K..', '..WBW..', '.WWBWW.', 'WWB+BWW', 'K.WBW.K', '..BHB..', '..H.H..')
+# Hanging upside down, its feet on the stone, its wings wrapped round it and its ears
+# below; stirring, it opens them a little. A bit bigger than at first (the user,
+# 2026-11-27): seen whole in the room it was hard to make out.
+HANGING = bat_sprite('..K.K..',
+                     '..WBW..',
+                     '.WWBWW.',
+                     'WWWBWWW',
+                     'WWB+BWW',
+                     'WWBBBWW',
+                     '.WWBWW.',
+                     '..BBB..',
+                     '..BHB..',
+                     '..H.H..')
+STIRRING = bat_sprite('...K.K...',
+                      '...WBW...',
+                      '..WWBWW..',
+                      '.WWWBWWW.',
+                      'WWWB+BWWW',
+                      'K.WBBBW.K',
+                      '...WBW...',
+                      '...BBB...',
+                      '...BHB...',
+                      '...H.H...')
 # Where its body hangs below the underside its feet hold.
-HANG_BELOW = 3
-# Flying, seen from the front: wings up, out with their edge scalloped, down. One a tick.
+HANG_BELOW = 4
+# Flying, seen from the front, 17 pixels from tip to tip: wings up, out with their edge
+# scalloped, down. One a tick.
 FLYING = (
-    bat_sprite('H...........H', 'WH.........HW', '.WW..H.H..WW.', '..WW.B+B.WW..', '...WWBHBWW...',
-               '.....BBB.....', '......K......'),
-    bat_sprite('.....H.H.....', '.HHH.B+B.HHH.', 'HWWWWBBBWWWWH', 'W.W.WBBBW.W.W', '......K......'),
-    bat_sprite('.....H.H.....', '.....B+B.....', '...WWBBBWW...', '..WW.BBB.WW..', '.WW...K...WW.',
-               'WW.........WW', 'H...........H'),
+    bat_sprite('H...............H',
+               'WH.............HW',
+               '.WW...........WW.',
+               '..WWW..H.H..WWW..',
+               '...WWW.B+B.WWW...',
+               '....WWWBHBWWW....',
+               '......WBBBW......',
+               '........K........'),
+    bat_sprite('.......H.H.......',
+               '.HHHHH.B+B.HHHHH.',
+               'HWWWWWWBHBWWWWWWH',
+               'W.WW.WWBBBWW.WW.W',
+               '........K........'),
+    bat_sprite('.......H.H.......',
+               '.......B+B.......',
+               '....WWWBHBWWW....',
+               '...WWW.BBB.WWW...',
+               '..WWW...K...WWW..',
+               '.WW...........WW.',
+               'WW.............WW',
+               'H...............H'),
 )
 OUT = 1
 # The room a flying bat needs round its body, in pixels: to each side, above, below.
-BAT_ROOM = (7, 4, 6)
+BAT_ROOM = (9, 4, 6)
 # Some rooms have a bat, the same every visit, always on its own (the user, 2026-11-27:
 # more would be too much, a haunted house): about one in four of the rooms it could live
 # in, most likely a closed and dark one, hardly ever one open to the sky. A room is open
@@ -1175,7 +1212,7 @@ def roost_places(lines, bat_air, covered):
                 continue
             if y + HANG_BELOW + ROOST_DROP >= HEIGHT or not bat_air[y + HANG_BELOW + ROOST_DROP, x]:
                 continue
-            if covered is not None and covered[y:y + 8, x - 3:x + 4].any():
+            if covered is not None and covered[y:y + 11, x - 4:x + 5].any():
                 continue
             places.append((x, y))
     return places
