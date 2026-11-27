@@ -1212,6 +1212,53 @@ class RoostingBatTests(unittest.TestCase):
                 ambience.advance(footing=still)
         self.assertEqual(bat.state, 'hanging')
 
+    def test_it_finds_its_way_round_the_stone(self):
+        cells = numpy.ones((20, 30), dtype=bool)
+        cells[:15, 10] = False
+        distance = ruins_ambience.reach(cells, (2, 5))
+        way = ruins_ambience.way_to(distance, (2, 15))
+        cell = ruins_ambience.PATH_CELL
+        self.assertEqual(way[0], (5 * cell + cell // 2, 2 * cell + cell // 2))
+        self.assertEqual(way[-1], (15 * cell + cell // 2, 2 * cell + cell // 2))
+        # Under the wall, never through it.
+        self.assertGreaterEqual(max(y for _x, y in way), 15 * cell)
+        self.assertFalse(any(not cells[y // cell, x // cell] for x, y in way))
+        cells[:, 10] = False
+        self.assertEqual(ruins_ambience.way_to(ruins_ambience.reach(cells, (2, 5)), (2, 15)), [])
+
+    def test_going_back_it_flies_round_the_stone_to_the_place_it_chose(self):
+        # Seen 2026-11-27 over every room of levels 6-9: about one flight in twenty went
+        # on for ever, the place it had chosen out of sight round a block.
+        space = numpy.zeros((HEIGHT, WIDTH), dtype=bool)
+        space[20:300, 20:490] = True
+        space[20:250, 240:262] = False
+        air = replace(bat_air_of(roosts=((350, 16),), perches=((350, 16),)), bat_air=space)
+        for seed in range(6):
+            ambience = RuinsAmbience(11, air, random.Random(3), bat_rng=random.Random(seed))
+            bat = ambience.roost_bats[0]
+            bat.x, bat.y, bat.state = 100.0, 100.0, 'flying'
+            with patch.object(ruins_ambience, 'WAKE_ALONE', 0.0), \
+                    patch.object(ruins_ambience, 'FLY_ON_CHANCE', 0.0):
+                ambience.go_back(bat, None)
+                self.assertEqual(bat.state, 'returning', seed)
+                for _ in range(400):
+                    ambience.advance()
+                    if bat.state == 'hanging':
+                        break
+            self.assertEqual((bat.state, bat.roost), ('hanging', (350, 16)), seed)
+
+    def test_it_never_chooses_a_place_it_cannot_reach(self):
+        space = numpy.zeros((HEIGHT, WIDTH), dtype=bool)
+        space[20:300, 20:240] = True
+        space[20:300, 262:490] = True
+        air = replace(bat_air_of(roosts=((100, 16),), perches=((100, 16), (350, 16))), bat_air=space)
+        ambience = RuinsAmbience(11, air, random.Random(3), bat_rng=random.Random(1))
+        bat = ambience.roost_bats[0]
+        bat.x, bat.y, bat.seen = 120.0, 100.0, [(350, 16)]
+        # It likes the other side best, far from him, but cannot get there.
+        ambience.go_back(bat, (110, 180))
+        self.assertEqual(bat.roost, (100, 16))
+
     def test_a_bat_back_on_its_roost_does_not_wake_alone_for_a_while(self):
         ambience = bat_room()
         bat = ambience.roost_bats[0]

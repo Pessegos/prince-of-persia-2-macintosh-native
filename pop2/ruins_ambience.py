@@ -661,6 +661,11 @@ LIKE_AWAY, LIKE_FAR, LIKE_DARK, LIKE_CHANCE = 1.0, 180, 0.6, 0.35
 # 2026-11-27: standing still in level six's room 6, near all its places, it flew on
 # for ever).
 WARY_SIDE, WAIT_TICKS, MOST_WAITS = 100, (12, 20), 3
+# It finds its way to the place it has chosen round the stone, over a grid of cells this
+# many pixels wide, and chooses only places it can reach: going straight, some could
+# not be reached from where it was, and it flew round for ever (seen 2026-11-27 in
+# about one flight in twenty over every room of levels 6-9).
+PATH_CELL = 5
 # Instead of going back, now and then it flies on into the room next door through an
 # opening at the side, if no bat lives there; it gives up after a while if it cannot
 # find the way. Followed at once, he sees it fly in from that side; later, it hangs at
@@ -2161,6 +2166,8 @@ class RoostBat:
     # to go.
     seen: list = field(default_factory=list)
     waits: int = 0
+    # Its way to the place it is going back to: points, from where it set off.
+    path: list = field(default_factory=list)
 
     @classmethod
     def hanging(cls, roost):
@@ -2285,6 +2292,61 @@ class RuinsBats:
 def in_bat_air(air, x, y):
     x, y = int(round(x)), int(round(y))
     return 0 <= x < WIDTH and 0 <= y < HEIGHT and bool(air.bat_air[y, x])
+
+
+def bat_cells(bat_air):
+    """The grid a bat finds its way over: whether the middle of each cell is clear."""
+    return bat_air[PATH_CELL // 2::PATH_CELL, PATH_CELL // 2::PATH_CELL]
+
+
+def cell_near(cells, x, y):
+    """(row, column) of the clear cell nearest (x, y), within a few cells, or None."""
+    row, column = int(y) // PATH_CELL, int(x) // PATH_CELL
+    best = None
+    for dy in range(-3, 4):
+        for dx in range(-3, 4):
+            r, c = row + dy, column + dx
+            if 0 <= r < cells.shape[0] and 0 <= c < cells.shape[1] and cells[r, c]:
+                far = dx * dx + dy * dy
+                if best is None or far < best[0]:
+                    best = far, (r, c)
+    return best[1] if best is not None else None
+
+
+def reach(cells, start):
+    """How many cells from start each clear cell is, -1 where it cannot be reached."""
+    distance = numpy.full(cells.shape, -1, dtype=numpy.int32)
+    front = numpy.zeros(cells.shape, dtype=bool)
+    front[start] = True
+    distance[start] = 0
+    step = 0
+    while front.any():
+        step += 1
+        grown = front.copy()
+        grown[1:] |= front[:-1]
+        grown[:-1] |= front[1:]
+        grown[:, 1:] |= front[:, :-1]
+        grown[:, :-1] |= front[:, 1:]
+        front = grown & cells & (distance < 0)
+        distance[front] = step
+    return distance
+
+
+def way_to(distance, goal):
+    """[(x, y)] of the cells from the start to the goal cell, or [] if out of reach."""
+    if goal is None or distance[goal] < 0:
+        return []
+    row, column = goal
+    cells = [goal]
+    while distance[row, column] > 0:
+        for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+            r, c = row + dy, column + dx
+            if (0 <= r < distance.shape[0] and 0 <= c < distance.shape[1]
+                    and distance[r, c] == distance[row, column] - 1):
+                row, column = r, c
+                break
+        cells.append((row, column))
+    return [(c * PATH_CELL + PATH_CELL // 2, r * PATH_CELL + PATH_CELL // 2) for r, c in reversed(cells)]
 
 
 def clear_line(air, x0, y0, x1, y1):
@@ -3085,6 +3147,39 @@ class RuinsAmbience:
                 best, farthest = (x, y), far
         return best
 
+    def cells(self):
+        """The grid the bat finds its way over, made once for the room."""
+        made = getattr(self, '_bat_cells', None)
+        if made is None or made[0] is not self.air.bat_air:
+            made = self.air.bat_air, bat_cells(self.air.bat_air)
+            self._bat_cells = made
+        return made[1]
+
+    def reach_from(self, bat):
+        """How far each cell is from the bat, or None if it is nowhere clear."""
+        cells = self.cells()
+        start = cell_near(cells, bat.x, bat.y)
+        return reach(cells, start) if start is not None else None
+
+    def goal_cell(self, place):
+        return cell_near(self.cells(), place[0], place[1] + HANG_BELOW + LAND_BELOW)
+
+    def reachable(self, distance, place):
+        goal = self.goal_cell(place)
+        return distance is not None and goal is not None and distance[goal] >= 0
+
+    def along_way(self, bat, goal):
+        """The farthest point of its way back it can fly straight to; if it has lost its
+        way, found again from where it is."""
+        for attempt in range(2):
+            for point in reversed(bat.path):
+                if clear_line(self.air, bat.x, bat.y, *point):
+                    return point
+            if attempt == 0 and bat.path:
+                distance = self.reach_from(bat)
+                bat.path = way_to(distance, self.goal_cell(bat.roost)) if distance is not None else []
+        return None
+
     def wary(self, place, body):
         """Whether he is near the place: to its side and below it."""
         return body is not None and abs(body[0] - place[0]) < WARY_SIDE and body[1] > place[1]
@@ -3154,6 +3249,11 @@ class RuinsAmbience:
                 return
             if clear_line(air, bat.x, bat.y, *goal):
                 bat.target, bat.leg = goal, 2
+            elif bat.state == 'returning':
+                # Round the stone, along its way.
+                step = self.along_way(bat, goal)
+                if step is not None:
+                    bat.target, bat.leg = step, 2
         bat.leg -= 1
         if (bat.target is None or bat.leg <= 0
                 or math.hypot(bat.target[0] - bat.x, bat.target[1] - bat.y) < LEG_REACHED):
@@ -3227,8 +3327,16 @@ class RuinsAmbience:
                     (BAT_ROOM[0] if way[0] == 'left' else WIDTH - 1 - BAT_ROOM[0]) - bat.x, way[1] - bat.y))
                 bat.state, bat.door, bat.target, bat.ticks = 'leaving', (side, y, near), None, FLY_ON_TICKS
                 return
-        # The place it likes best of those it looked at and its own.
-        choice = max((bat.roost, *bat.seen), key=lambda place: self.liking(place, body))
+        # The place it likes best of those it looked at and its own, of those it can reach.
+        distance = self.reach_from(bat)
+        known = [place for place in (bat.roost, *bat.seen) if self.reachable(distance, place)]
+        if not known:
+            known = [place for place in self.air.perches if self.reachable(distance, place)]
+        if not known:
+            # Nowhere it can reach from here: a little more flight.
+            bat.state, bat.ticks = 'flying', self.bat_rng.randint(*MORE_FLIGHT)
+            return
+        choice = max(known, key=lambda place: self.liking(place, body))
         if self.wary(choice, body) and bat.waits < MOST_WAITS:
             # He is near it: circle high a while longer and see.
             bat.waits += 1
@@ -3236,7 +3344,7 @@ class RuinsAmbience:
             return
         if self.wary(choice, body) or under(choice, body):
             # It has waited long enough: where he is least near, the place it likes best.
-            perches = self.air.perches
+            perches = [place for place in self.air.perches if self.reachable(distance, place)]
             free = [place for place in perches if not self.wary(place, body)]
             settled = MOST_WAITS
             if not free:
@@ -3248,6 +3356,7 @@ class RuinsAmbience:
             if free:
                 choice, bat.waits = max(free, key=lambda place: self.liking(place, body)), settled
         bat.roost, bat.state, bat.target, bat.seen = choice, 'returning', None, []
+        bat.path = way_to(distance, self.goal_cell(choice))
 
     def land_bat(self, bat):
         bat.flap = (bat.flap + 1) % len(FLYING)
