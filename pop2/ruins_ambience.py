@@ -33,9 +33,12 @@ The bat that lives in the ruins. In some rooms one bat, always on its own, hangs
 down under the blocks, now and then stirring its wings. As the Prince comes under it, or
 at a blow, it gives a faint squeak, drops and flutters about the room, darting this way
 and that, gliding a little on its way down and keeping clear of him and the stone, and
-after a few seconds goes back to hang: to its own place or, while he stands under it, to
-the nearest place he is not under. Going carefully under it, a step at a time, he lets it
-sleep. Now and then, instead of going back, it flies off through an opening into the room
+after a few seconds goes back to hang. It flies like a creature looking for somewhere
+safe: away from him first, then from one dark place under the ceilings to another, and
+it hangs in the one it likes best, the darkest away from him, not always its old one.
+While he stays near where it would hang it keeps circling high, away from him, and
+hangs once he has gone, or after a while somewhere he is not. Going carefully under
+it, a step at a time, he lets it sleep. Now and then, instead of going back, it flies off through an opening into the room
 next door, if no bat lives there, and is there when he comes in: flying in with him if he
 follows it at once, hanging near where it came in if later. The level keeps its bats
 while he is away: coming back he finds each where it was, or hanging if it has had time
@@ -643,6 +646,18 @@ KEEP_CLEAR, PRINCE_MIDDLE = 26, 40
 # Coming back: to a point below its roost, then up, a little each tick; while he is under
 # it, the nearest place he is not under, or a little more flight.
 LAND_BELOW, LAND_SPEED, MORE_FLIGHT = 16, 2, (24, 48)
+# A little more cleverness (the user, 2026-11-27: more than a flight and back to the
+# same place). Woken, it first darts away to the far side from him, for this long.
+FLEE_TICKS = (10, 16)
+# Then on most darts it goes to look at a place to hang (this share of them), the one
+# it likes best of a few looked over, away from him and not where it is.
+LOOK_CHANCE, LOOK_OVER, LOOK_AWAY, LOOK_FARTHER = 0.6, 16, 80, 60
+# It hangs in the place it likes best of those it looked at and its own: away from him
+# (as far as this, past which one is as good as another), dark, with some chance in it.
+LIKE_AWAY, LIKE_FAR, LIKE_DARK, LIKE_CHANCE = 1.0, 180, 0.6, 0.35
+# While he is this near the place it would hang, to the side, it circles high a while
+# longer, away from him; after this many such waits it hangs where he is not.
+WARY_SIDE, WAIT_TICKS, MOST_WAITS = 100, (18, 30), 6
 # Instead of going back, now and then it flies on into the room next door through an
 # opening at the side, if no bat lives there; it gives up after a while if it cannot
 # find the way. Followed at once, he sees it fly in from that side; later, it hangs at
@@ -2139,6 +2154,10 @@ class RoostBat:
     target: tuple | None = None
     speed: float = 3.5
     settle: int = 0
+    # The places it has looked at this flight, and how many times it has waited for him
+    # to go.
+    seen: list = field(default_factory=list)
+    waits: int = 0
 
     @classmethod
     def hanging(cls, roost):
@@ -2999,7 +3018,7 @@ class RuinsAmbience:
                         and far_below(bat.roost, body, self.air.bat_air)) \
                     or any(abs(x - bat.x) < WAKE_BLOW * strength for x, _, strength, _ in blows) \
                     or (not bat.settle and rng.random() < WAKE_ALONE):
-                self.wake(bat)
+                self.wake(bat, body)
                 continue
             bat.settle = max(0, bat.settle - 1)
             if bat.stir:
@@ -3031,12 +3050,70 @@ class RuinsAmbience:
         if self.level_bats is not None:
             self.level_bats.flew_on(bat, side, y)
 
-    def wake(self, bat):
+    def wake(self, bat, body=None):
         rng = self.bat_rng
         bat.state, bat.ticks, bat.stir = 'dropping', DROP_TICKS, 0
         bat.speed, bat.flap, bat.target = rng.uniform(*ROOST_BAT_SPEED), OUT, None
         bat.vx = rng.uniform(-1, 1)
+        bat.seen, bat.waits = [], 0
+        away = self.away_from(bat, body)
+        if away is not None:
+            # Away from him first, to the far side of the room.
+            bat.target, bat.leg = away, rng.randint(*FLEE_TICKS)
+            bat.vx = math.copysign(abs(bat.vx), away[0] - bat.x)
         self.sounds.append(('bat', bat.x / WIDTH * 2 - 1))
+
+    def away_from(self, bat, body, high=False):
+        """Somewhere clear on the far side of the room from him, below its roost (in the
+        upper half of its range, if high), or None."""
+        if body is None:
+            return None
+        rng, air = self.bat_rng, self.air
+        best, farthest = None, -1.0
+        top = bat.roost[1] + HANG_BELOW + ROOST_DROP
+        bottom = bat.roost[1] + (ROOST_RANGE / 2 if high else ROOST_RANGE)
+        for _ in range(30):
+            x, y = rng.uniform(BAT_ROOM[0], WIDTH - 1 - BAT_ROOM[0]), rng.uniform(top, bottom)
+            if not in_bat_air(air, x, y):
+                continue
+            far = math.hypot(x - body[0], y - body[1]) + rng.uniform(0, 40)
+            if far > farthest:
+                best, farthest = (x, y), far
+        return best
+
+    def wary(self, place, body):
+        """Whether he is near the place: to its side and below it."""
+        return body is not None and abs(body[0] - place[0]) < WARY_SIDE and body[1] > place[1]
+
+    def look_at(self, bat, body):
+        """A place to hang it has not looked at yet, away from him and from where it is,
+        that it can fly straight to below: the one it likes best of a few; or None."""
+        rng, air = self.bat_rng, self.air
+        perches = air.perches
+        best, liked = None, None
+        for _ in range(LOOK_OVER if perches else 0):
+            place = perches[rng.randrange(len(perches))]
+            point = place[0], place[1] + HANG_BELOW + ROOST_DROP
+            if place in bat.seen or math.hypot(point[0] - bat.x, point[1] - bat.y) < LOOK_FARTHER:
+                continue
+            if body is not None and math.hypot(point[0] - body[0], point[1] - body[1]) < LOOK_AWAY:
+                continue
+            if not clear_line(air, bat.x, bat.y, *point):
+                continue
+            like = self.liking(place, body)
+            if liked is None or like > liked:
+                best, liked = place, like
+        return best
+
+    def liking(self, place, body):
+        """How much it likes a place to hang: away from him, and dark."""
+        x, y = place
+        luminance = self.air.luminance
+        dark = 0.5
+        if luminance is not None:
+            dark = 1.0 - float(luminance[y + 4:y + 20, max(0, x - 8):x + 9].mean()) / 255
+        away = min(LIKE_FAR, math.hypot(x - body[0], y - body[1])) / LIKE_FAR if body is not None else 1.0
+        return LIKE_AWAY * away + LIKE_DARK * dark + self.bat_rng.uniform(0, LIKE_CHANCE)
 
     def fly(self, bat, body):
         rng, air = self.bat_rng, self.air
@@ -3055,8 +3132,8 @@ class RuinsAmbience:
                 # It could not find the way out.
                 bat.door = None
                 self.go_back(bat, body)
-        elif under(bat.roost, body):
-            # He came under where it was going.
+        elif bat.state == 'returning' and self.wary(bat.roost, body):
+            # He came near where it was going.
             self.go_back(bat, body)
         if bat.state in ('returning', 'leaving'):
             if bat.state == 'returning':
@@ -3075,7 +3152,17 @@ class RuinsAmbience:
         bat.leg -= 1
         if (bat.target is None or bat.leg <= 0
                 or math.hypot(bat.target[0] - bat.x, bat.target[1] - bat.y) < LEG_REACHED):
-            bat.target, bat.leg = self.dart_to(bat), rng.randint(*LEG_TICKS)
+            bat.target, bat.leg = None, rng.randint(*LEG_TICKS)
+            if bat.state == 'flying' and bat.waits:
+                # Waiting for him to go: high up, away from him.
+                bat.target = self.away_from(bat, body, high=True)
+            elif bat.state == 'flying' and rng.random() < LOOK_CHANCE:
+                place = self.look_at(bat, body)
+                if place is not None:
+                    bat.seen.append(place)
+                    bat.target = place[0], place[1] + HANG_BELOW + ROOST_DROP
+            if bat.target is None:
+                bat.target = self.dart_to(bat)
         tx, ty = bat.target
         distance = max(1.0, math.hypot(tx - bat.x, ty - bat.y))
         speed = bat.speed * (FLY_ON_PACE if bat.state == 'leaving' else 1.0)
@@ -3135,15 +3222,21 @@ class RuinsAmbience:
                     (BAT_ROOM[0] if way[0] == 'left' else WIDTH - 1 - BAT_ROOM[0]) - bat.x, way[1] - bat.y))
                 bat.state, bat.door, bat.target, bat.ticks = 'leaving', (side, y, near), None, FLY_ON_TICKS
                 return
-        if not under(bat.roost, body):
-            choice = bat.roost
-        else:
-            free = [place for place in self.air.perches if not under(place, body)]
+        # The place it likes best of those it looked at and its own.
+        choice = max((bat.roost, *bat.seen), key=lambda place: self.liking(place, body))
+        if self.wary(choice, body):
+            if bat.waits < MOST_WAITS:
+                # He is near it: circle high a while longer and see.
+                bat.waits += 1
+                bat.state, bat.ticks, bat.target = 'flying', self.bat_rng.randint(*WAIT_TICKS), None
+                return
+            free = ([place for place in self.air.perches if not self.wary(place, body)]
+                    or [place for place in self.air.perches if not under(place, body)])
             if not free:
                 bat.state, bat.ticks = 'flying', self.bat_rng.randint(*MORE_FLIGHT)
                 return
             choice = min(free, key=lambda place: math.hypot(place[0] - bat.x, place[1] - bat.y))
-        bat.roost, bat.state, bat.target = choice, 'returning', None
+        bat.roost, bat.state, bat.target, bat.seen, bat.waits = choice, 'returning', None, [], 0
 
     def land_bat(self, bat):
         bat.flap = (bat.flap + 1) % len(FLYING)

@@ -1116,7 +1116,7 @@ class RoostingBatTests(unittest.TestCase):
         self.assertLessEqual(max(runs), 4)
         self.assertEqual(len(FLYING), 3)
 
-    def test_while_he_stands_under_its_roost_it_hangs_at_the_nearest_place_free(self):
+    def test_while_he_stands_under_its_roost_it_hangs_at_a_place_away_from_him(self):
         under_him = [(x, 125) for x in range(40, 100)]
         ambience = bat_room(roosts=((60, 125),), perches=tuple(under_him))
         bat = ambience.roost_bats[0]
@@ -1128,7 +1128,60 @@ class RoostingBatTests(unittest.TestCase):
             ambience.air = replace(ambience.air, perches=(*under_him, (300, 125), (420, 125)))
             for _ in range(400):
                 ambience.advance(footing=standing(60))
-        self.assertEqual((bat.state, bat.roost), ('hanging', (300, 125)))
+        # Not the nearest place he is not under, as before: one it looked at, away from him.
+        self.assertEqual(bat.state, 'hanging')
+        self.assertIn(bat.roost, ((300, 125), (420, 125)))
+
+    def test_woken_it_darts_away_to_the_far_side_from_him(self):
+        # The user, 2026-11-27: a little cleverer than a flight and back.
+        for seed in range(12):
+            ambience = bat_room()
+            ambience.bat_rng = random.Random(seed)
+            bat = ambience.roost_bats[0]
+            ambience.wake(bat, ruins_ambience.prince_body(standing(150)))
+            self.assertGreater(bat.target[0], 300, seed)
+            ambience.wake(bat, ruins_ambience.prince_body(standing(330)))
+            self.assertLess(bat.target[0], 200, seed)
+
+    def test_it_looks_at_places_to_hang_and_hangs_in_the_one_it_likes_best(self):
+        places = tuple((x, 125) for x in range(50, 480, 20))
+        roosts, looking = set(), 0
+        for seed in range(10):
+            ambience = bat_room(roosts=((210, 125),), perches=places)
+            ambience.bat_rng = random.Random(seed)
+            bat = ambience.roost_bats[0]
+            looked = set()
+            with patch.object(ruins_ambience, 'WAKE_ALONE', 0.0),                     patch.object(ruins_ambience, 'FLY_ON_CHANCE', 0.0):
+                ambience.wake(bat, ruins_ambience.prince_body(standing(210)))
+                for _ in range(300):
+                    ambience.advance(footing=standing(470, sequence=2))
+                    looked.update(bat.seen)
+            looking += bool(looked)
+            self.assertTrue(looked <= set(places), seed)
+            self.assertEqual(bat.state, 'hanging', seed)
+            roosts.add(bat.roost)
+        # Most flights look at a few; not always back in its old place; always somewhere
+        # it can hang.
+        self.assertGreaterEqual(looking, 7)
+        self.assertGreater(len(roosts - {(210, 125)}), 2)
+        self.assertTrue(roosts <= set(places))
+
+    def test_while_he_stays_near_where_it_would_hang_it_circles_high_and_waits(self):
+        for seed in range(6):
+            ambience = bat_room(roosts=((210, 125),), perches=((210, 125),))
+            ambience.bat_rng = random.Random(seed)
+            bat = ambience.roost_bats[0]
+            near = standing(290, sequence=2)
+            with patch.object(ruins_ambience, 'WAKE_ALONE', 0.0),                     patch.object(ruins_ambience, 'FLY_ON_CHANCE', 0.0):
+                ambience.wake(bat, ruins_ambience.prince_body(near))
+                for _ in range(120):
+                    ambience.advance(footing=near)
+                    self.assertNotEqual(bat.state, 'hanging', seed)
+                # Away high while it waits: above him, never down by him.
+                self.assertGreater(bat.waits, 0, seed)
+                for _ in range(200):
+                    ambience.advance(footing=standing(470, sequence=2))
+            self.assertEqual((bat.state, bat.roost), ('hanging', (210, 125)), seed)
 
     def test_a_bat_back_on_its_roost_does_not_wake_alone_for_a_while(self):
         ambience = bat_room()
