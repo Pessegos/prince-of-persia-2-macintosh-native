@@ -47,8 +47,9 @@ BURN_FILE = "menu-burn.wav"
 # How far an ambient sound goes to the side it comes from: 1 is all the way.
 AMBIENT_PAN = 0.6
 # The user asked first for a little quieter than recorded (0.8), then 10% louder (0.88), then
-# 20% louder twice. The port's own sound is made at this volume; the user's recording is scaled.
-BURN_VOLUME = 0.88 * 1.2 * 1.2
+# 20% louder twice, and once more (2026-11-27). The port's own sound is made at this volume;
+# the user's recording is scaled.
+BURN_VOLUME = 0.88 * 1.2 * 1.2 * 1.2
 
 
 def at_volume(mixer, sound, volume):
