@@ -29,11 +29,12 @@ dark shapes beating their wings as they flit, dart and now and then turn back. T
 farthest are the smallest, lowest and faintest; they pass behind the ruins and in
 front of the stars. None fly over the desert.
 
-The bats that live in the ruins. In some rooms a few bats hang upside down under the
-blocks, now and then stirring their wings. As the Prince comes under them, or at a blow,
-they drop, wake one another and flutter about the room, darting this way and that and
-keeping clear of him and the stone, and after a while each goes back to hang, to its
-own place or, while he stands under it, to another. The same rooms have them every visit.
+The bat that lives in the ruins. In some rooms one bat, always on its own, hangs upside
+down under the blocks, now and then stirring its wings. As the Prince comes under it, or
+at a blow, it drops and flutters about the room, darting this way and that and keeping
+clear of him and the stone, and after a while goes back to hang, to its own place or,
+while he stands under it, to the nearest place he is not under. The same rooms have one
+every visit.
 
 The wind. In a room open to the sky one gust sends one or two waving streaks across
 the ruins. Each can roll briefly and run out or travel farther as it winds inward.
@@ -528,10 +529,9 @@ FLYING = (
 OUT = 1
 # The room a flying bat needs round its body, in pixels: to each side, above, below.
 BAT_ROOM = (7, 4, 6)
-# Some rooms have a colony, the same every visit: of one to four, near one another.
-COLONY_SHARE = 0.45
-COLONY_SIZES = ((1, 0.3), (2, 0.35), (3, 0.25), (4, 0.1))
-ROOST_APART, COLONY_REACH = 7, 44
+# Some rooms have a bat, the same every visit, always on its own (the user, 2026-11-27:
+# more would be too much, a haunted house).
+ROOST_SHARE = 0.45
 # Under a roost: room to drop, and the underside flat for its feet.
 ROOST_DROP, ROOST_FLAT = 14, 2
 # A hanging bat stirs now and then, and wakes on its own once in a long while, but not
@@ -540,9 +540,9 @@ STIR_CHANCE, STIR_TICKS = 1 / 150, (2, 3)
 WAKE_ALONE, SETTLE_TICKS = 1 / (12 * 150), 360
 # It wakes as he comes under it: this far to the side, this far below.
 WAKE_SIDE, WAKE_BELOW = 70, 150
-# A blow wakes those this near at its full strength, nearer for a weaker one (a gate
-# shutting); one waking wakes those this near, a few ticks later.
-WAKE_BLOW, WAKE_NEIGHBOURS, WAKE_LATER = 220, 40, (2, 8)
+# A blow wakes it this near at its full strength, nearer for a weaker one (a gate
+# shutting).
+WAKE_BLOW = 220
 # It drops a few pixels a tick, opening its wings, then flies about for 6-14 s.
 DROP_TICKS, DROP_SPEED = 2, 3
 FLIGHT_TICKS = (72, 168)
@@ -554,7 +554,7 @@ ROOST_RANGE = 150
 # It keeps this far from his body, the middle of which is this far above his floor.
 KEEP_CLEAR, PRINCE_MIDDLE = 26, 40
 # Coming back: to a point below its roost, then up, a little each tick; while he is under
-# it, another free one, or a little more flight.
+# it, the nearest place he is not under, or a little more flight.
 LAND_BELOW, LAND_SPEED, MORE_FLIGHT = 16, 2, (24, 48)
 
 # Every colour the effects use, each shown as the nearest of the room's palette.
@@ -738,9 +738,11 @@ class RuinsAir:
     # bats fly in, or None.
     sky_rows: numpy.ndarray | None = None
     bat_band: tuple | None = None
-    # [y, x] of where a flying bat's body may be, and the roosts of the room's colony.
+    # [y, x] of where a flying bat's body may be, the roost of the room's bat (one or
+    # none), and every place under the ceilings it may hang.
     bat_air: numpy.ndarray | None = None
     roosts: tuple = ()
+    perches: tuple = ()
 
     def in_sky(self, x, y):
         return 0 <= x < WIDTH and 0 <= y < HEIGHT and bool(self.sky[y, x])
@@ -1089,16 +1091,19 @@ def read_room(level_number, room, rgb, palette, covered=None, terrain=None, pain
     sky_rows, bat_band = None, None
     if not (desert or chasm or painted or cliff_wind_sky is not None):
         sky_rows, bat_band = bat_sky(rgb, sky)
-    bat_air, roosts = None, ()
+    bat_air, roosts, perches = None, (), ()
     if terrain is not None and not (desert or chasm or painted or cliff_wind_sky is not None):
         bat_air = erode(flyable(terrain, room), *BAT_ROOM)
-        roosts = colony(roost_places(lines, bat_air, covered), random.Random(seed + 61))
+        places = roost_places(lines, bat_air, covered)
+        roosts = home_roost(places, random.Random(seed + 61))
+        perches = tuple(places) if roosts else ()
     return RuinsAir(sky, blue, tuple(stars), nearest_colours(palette, INK_COLOURS), desert,
                     windy=windy, covered=covered,
                     palette=palette_rgb(palette), grit=grit, ceilings=lines, luminance=luminance,
                     dunes=dunes, palette_key=tuple(sorted(palette.items())), chasm=chasm,
                     cliff_wind_sky=cliff_wind_sky, cliff_sand=sand if place == OPENING_CLIFF else None, grit_floor=grit_floor,
-                    sky_rows=sky_rows, bat_band=bat_band, bat_air=bat_air, roosts=roosts)
+                    sky_rows=sky_rows, bat_band=bat_band, bat_air=bat_air, roosts=roosts,
+                    perches=perches)
 
 
 def flyable(terrain, room):
@@ -1155,21 +1160,11 @@ def roost_places(lines, bat_air, covered):
     return places
 
 
-def colony(places, rng):
-    """((x, y), ...) of the roosts of the room's bats, or () where it has none."""
-    if not places or rng.random() >= COLONY_SHARE:
+def home_roost(places, rng):
+    """((x, y),) of where the room's one bat hangs, or () where it has none."""
+    if not places or rng.random() >= ROOST_SHARE:
         return ()
-    size = rng.choices([size for size, _ in COLONY_SIZES], weights=[weight for _, weight in COLONY_SIZES])[0]
-    first = rng.choice(places)
-    roosts = [first]
-    near = [place for place in places if place[1] == first[1] and abs(place[0] - first[0]) <= COLONY_REACH]
-    rng.shuffle(near)
-    for place in near:
-        if len(roosts) >= size:
-            break
-        if all(abs(place[0] - other[0]) >= ROOST_APART for other in roosts):
-            roosts.append(place)
-    return tuple(sorted(roosts))
+    return (rng.choice(places),)
 
 
 def bat_sky(rgb, sky):
@@ -1948,10 +1943,8 @@ class RoostBat:
     vx: float = 0.0
     vy: float = 0.0
     flap: int = 0
-    # Ticks left: of a stir, of a wait before waking, of this state (a drop, its flight,
-    # the dart it is on).
+    # Ticks left: of a stir, of this state (a drop, its flight, the dart it is on).
     stir: int = 0
-    wake_in: int = -1
     ticks: int = 0
     leg: int = 0
     target: tuple | None = None
@@ -2048,7 +2041,7 @@ class RuinsAmbience:
     bats: list = field(default_factory=list)
     bat_wait: int = 0
     bat_rng: random.Random = field(default_factory=random.Random)
-    # The bats of the room, hanging where they roost as he comes in.
+    # The room's bat (one or none), hanging where it roosts as he comes in.
     roost_bats: list = field(default_factory=list)
     tick: int = 0
     grit_floor: numpy.ndarray | None = field(init=False)
@@ -2682,26 +2675,18 @@ class RuinsAmbience:
         if not self.roost_bats:
             return
         rng, body = self.bat_rng, prince_body(footing)
-        woken = []
         for bat in self.roost_bats:
             if bat.state != 'hanging':
                 continue
-            if bat.wake_in > 0:
-                bat.wake_in -= 1
-                if bat.wake_in == 0:
-                    woken.append(bat)
-                continue
             if under(bat.roost, body) or any(abs(x - bat.x) < WAKE_BLOW * strength for x, _, strength, _ in blows) \
                     or (not bat.settle and rng.random() < WAKE_ALONE):
-                woken.append(bat)
+                self.wake(bat)
                 continue
             bat.settle = max(0, bat.settle - 1)
             if bat.stir:
                 bat.stir -= 1
             elif rng.random() < STIR_CHANCE:
                 bat.stir = rng.randint(*STIR_TICKS)
-        for bat in woken:
-            self.wake(bat)
         for bat in self.roost_bats:
             if bat.state == 'dropping':
                 bat.y += DROP_SPEED
@@ -2716,13 +2701,9 @@ class RuinsAmbience:
 
     def wake(self, bat):
         rng = self.bat_rng
-        bat.state, bat.ticks, bat.stir, bat.wake_in = 'dropping', DROP_TICKS, 0, -1
+        bat.state, bat.ticks, bat.stir = 'dropping', DROP_TICKS, 0
         bat.speed, bat.flap, bat.target = rng.uniform(*ROOST_BAT_SPEED), OUT, None
         bat.vx = rng.uniform(-1, 1)
-        for other in self.roost_bats:
-            if (other.state == 'hanging' and other.wake_in < 0
-                    and abs(other.roost[0] - bat.roost[0]) <= WAKE_NEIGHBOURS):
-                other.wake_in = rng.randint(*WAKE_LATER)
 
     def fly(self, bat, body):
         rng, air = self.bat_rng, self.air
@@ -2786,17 +2767,16 @@ class RuinsAmbience:
         return bat.x - bat.vx * 4, bat.y - bat.vy * 4
 
     def go_back(self, bat, body):
-        """Back to its roost, or while he is under it to a free one he is not under, or a
-        little more flight."""
-        taken = {other.roost for other in self.roost_bats if other is not bat}
-        free = [roost for roost in self.air.roosts if roost not in taken and not under(roost, body)]
-        if bat.roost in free:
+        """Back to its roost, or while he is under it to the nearest place he is not under,
+        which becomes its roost, or a little more flight."""
+        if not under(bat.roost, body):
             choice = bat.roost
-        elif free:
-            choice = min(free, key=lambda roost: abs(roost[0] - bat.x))
         else:
-            bat.state, bat.ticks = 'flying', self.bat_rng.randint(*MORE_FLIGHT)
-            return
+            free = [place for place in self.air.perches if not under(place, body)]
+            if not free:
+                bat.state, bat.ticks = 'flying', self.bat_rng.randint(*MORE_FLIGHT)
+                return
+            choice = min(free, key=lambda place: math.hypot(place[0] - bat.x, place[1] - bat.y))
         bat.roost, bat.state, bat.target = choice, 'returning', None
 
     def land_bat(self, bat):
