@@ -11,8 +11,9 @@ from a coarse description measured from that recording (none of its samples):
   (``CHIRPS``);
 - the loudness of each: a sharp start, steady, then a fall of some 30 ms.
 
-The user asked for the bat's sound only if it is subtle: it is made as quiet as the
-menu's click (``PEAK``), and heard only as a bat wakes.
+The user asked for the bat's sound only if it is subtle, then for it a little louder
+(2026-11-27): half as loud again as the menu's click (``PEAK``), heard only as a bat
+wakes.
 """
 
 import math
@@ -39,8 +40,9 @@ CHIRPS = (
 WAVER, WAVER_RATE, WAVER_FOR = 100, 200, 19
 # The octave above, beside the whistle (9 dB below, as measured over its steady part).
 OCTAVE = 0.48
-# Its loudest sample, as a fraction of full scale (the menu's click is 0.015).
-PEAK = 0.018
+# Its loudest sample, as a fraction of full scale (the menu's click is 0.015): first
+# 0.018, then half as loud again.
+PEAK = 0.027
 
 
 def bat_samples(rate):

@@ -14,7 +14,7 @@ class BatSoundTests(unittest.TestCase):
         samples = bat_samples(rate)
         self.assertLess(len(samples) / rate, 0.3)
         self.assertAlmostEqual(abs(samples).max(), PEAK)
-        self.assertLessEqual(PEAK, 0.02)
+        self.assertLessEqual(PEAK, 0.03)
         numpy.testing.assert_array_equal(samples, bat_samples(rate))
         # Heard in two chirps with a gap between them.
         loud = numpy.abs(samples) > PEAK * 0.1
