@@ -934,6 +934,22 @@ class RoostingBatTests(unittest.TestCase):
         self.assertTrue(all(found[0] in places for found in homes if found))
         self.assertEqual(home_roost([], random.Random(1), 1.0), ())
 
+    def test_it_never_hangs_under_a_loose_floor(self):
+        # The user, 2026-11-27: level six's room 4 had its bat under a loose floor that
+        # fell on it when he bumped it from below.
+        line = [-1] * WIDTH
+        for x in range(40, 160):
+            line[x] = 245
+        top = [5] * WIDTH
+        lines = (tuple(top), tuple([-1] * WIDTH), tuple(line))
+        kinds = [[1] * 10, [1, 15, 11, 1, 26, 1, 1, 1, 1, 1], [1] * 10]
+        places = [(60, 245), (110, 245), (150, 245), (300, 5), (400, 5)]
+        above = [[0] * 10, [0] * 10, [0] * 7 + [11, 0, 0]]
+        terrain = SimpleNamespace(tile=lambda room, column, row: SimpleNamespace(
+                                      kind=(above if room == 2 else kinds)[row][column]),
+                                  neighbor=lambda room, side: 2 if side == 'up' else None)
+        self.assertEqual(ruins_ambience.firm_places(places, lines, terrain, 11), [(300, 5)])
+
     def test_along_the_users_way_it_hangs_over_a_floor_he_can_come_under(self):
         # The user drew the way through level six (2026-11-27): its rooms are chosen.
         self.assertEqual(ruins_ambience.ROUTE_ROOSTS[6], {4, 6, 16, 25})
@@ -1218,7 +1234,7 @@ class LevelBatsTests(unittest.TestCase):
 class DrawingTests(unittest.TestCase):
     def busy(self, *, windy=True, palette=PALETTE):
         air = read_room(6, 11, picture((DEEP, 150), (PURPLE, 60)), palette)
-        ambience = RuinsAmbience(11, replace(air, windy=windy), random.Random(8))
+        ambience = RuinsAmbience(11, replace(air, windy=windy), random.Random(8), bat_rng=random.Random(8))
         for _ in range(200):
             ambience.advance()
         if windy:
@@ -1238,7 +1254,9 @@ class DrawingTests(unittest.TestCase):
         after = numpy.asarray(frame)[..., :3]
         changed = (after != rgb).any(axis=2)
         self.assertTrue(changed.any())
-        self.assertFalse(changed[:, 100:220].any())
+        # Nothing over the gate. Below it the far bats may fly over the hills: with their
+        # own dice left unseeded this failed now and then.
+        self.assertFalse(changed[:150, 100:220].any())
         self.assertFalse(changed[210:].any())
 
     def test_every_pixel_left_is_a_colour_of_the_palette(self):

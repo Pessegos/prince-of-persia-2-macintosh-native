@@ -1180,7 +1180,7 @@ def read_room(level_number, room, rgb, palette, covered=None, terrain=None, pain
     bat_air, roosts, perches = None, (), ()
     if terrain is not None and not (desert or chasm or painted or cliff_wind_sky is not None):
         bat_air = erode(flyable(terrain, room), *BAT_ROOM)
-        places = roost_places(lines, bat_air, covered)
+        places = firm_places(roost_places(lines, bat_air, covered), lines, terrain, room)
         chosen = ROUTE_ROOSTS.get(level_number)
         if chosen is None:
             roosts = home_roost(places, random.Random(seed + 61), roost_share(sky, luminance, places))
@@ -1250,6 +1250,28 @@ def roost_places(lines, bat_air, covered):
                 continue
             places.append((x, y))
     return places
+
+
+# A loose floor (11, 15, 26) shakes and falls: never a roost under one. The user,
+# 2026-11-27: a bat under one in level six's room 4 was hit as it fell, then hung again
+# from the air where it had been.
+LOOSE_FLOORS = frozenset((11, 15, 26))
+
+
+def firm_places(places, lines, terrain, room):
+    """The places whose ceiling is no loose floor: the tile above the underside, or for
+    the top ceiling the bottom row of the room above."""
+    above = terrain.neighbor(room, 'up') if hasattr(terrain, 'neighbor') else None
+
+    def ceiling_kind(x, y):
+        column = min(9, x // TILE_WIDTH)
+        for c, line in enumerate(lines):
+            if line[x] == y:
+                if c > 0:
+                    return terrain.tile(room, column, c - 1).kind
+                return terrain.tile(above, column, 2).kind if above is not None else None
+        return None
+    return [place for place in places if ceiling_kind(*place) not in LOOSE_FLOORS]
 
 
 def over_floors(places, terrain, room):
