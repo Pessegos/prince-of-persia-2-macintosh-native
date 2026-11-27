@@ -982,6 +982,25 @@ class RoostingBatTests(unittest.TestCase):
         ambience.advance(footing=standing(160))
         self.assertEqual([bat.state for bat in ambience.roost_bats], ['dropping'])
 
+    def test_under_a_high_ceiling_it_hears_him_run_from_the_floor_below(self):
+        # The user, 2026-11-27: in the tall rooms it hardly ever woke for him.
+        tall = Tiles([[0] * 10, [0] * 10, [1] * 10])
+        air = replace(bat_air_of(roosts=((210, 10),)), bat_air=erode(flyable(tall, 11), *BAT_ROOM))
+        for sequence, woken in ((1, True), (201, True), (29, False), (2, False)):
+            ambience = RuinsAmbience(11, air, random.Random(3), bat_rng=random.Random(3))
+            with patch.object(ruins_ambience, 'WAKE_ALONE', 0.0):
+                ambience.advance(footing=standing(220, row=2, sequence=sequence))
+            self.assertEqual(ambience.roost_bats[0].state != 'hanging', woken, sequence)
+        # Not through stone: a floor in between at row 0 keeps it asleep.
+        walled = Tiles([[0] * 10, [1] * 10, [1] * 10])
+        air = replace(air, bat_air=erode(flyable(walled, 11), *BAT_ROOM))
+        ambience = RuinsAmbience(11, air, random.Random(3), bat_rng=random.Random(3))
+        with patch.object(ruins_ambience, 'WAKE_ALONE', 0.0):
+            ambience.advance(footing=standing(220, row=2, sequence=1))
+        self.assertEqual(ambience.roost_bats[0].state, 'hanging')
+        self.assertFalse(ruins_ambience.heard_below((210, 10), (220, 10 + ruins_ambience.WAKE_BELOW_CLEAR + 5),
+                                                    numpy.ones((HEIGHT, WIDTH), bool)))
+
     def test_going_carefully_under_it_lets_it_sleep(self):
         """The user, 2026-11-27: running or jumping under it wakes it, a careful step not."""
         # Idle, a careful step, the foot's test of an edge, its bump into a wall, a turn,

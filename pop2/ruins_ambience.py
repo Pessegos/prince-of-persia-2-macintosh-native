@@ -603,6 +603,9 @@ STIR_CHANCE, STIR_TICKS = 1 / 150, (2, 3)
 WAKE_ALONE, SETTLE_TICKS = 1 / (12 * 150), 360
 # It wakes as he comes under it: this far to the side, this far below.
 WAKE_SIDE, WAKE_BELOW = 70, 150
+# Under a high ceiling, with nothing but air between, it hears him from the floor of
+# the room (the user, 2026-11-27: else in the tall rooms it hardly ever woke for him).
+WAKE_BELOW_CLEAR = 310
 # But not as he goes under it carefully (the user, 2026-11-27): standing, the careful
 # steps of every length (29-42) and the test of the floor with his foot that ends one
 # at an edge, the soft bump of one into a wall (46, 47), turning where he stands,
@@ -1186,7 +1189,8 @@ def read_room(level_number, room, rgb, palette, covered=None, terrain=None, pain
             roosts = home_roost(places, random.Random(seed + 61), roost_share(sky, luminance, places))
         else:
             share = 1.0 if places and room + 1 in chosen else 0.0
-            roosts = home_roost(over_floors(places, terrain, room) or places, random.Random(seed + 61), share)
+            near = over_floors(places, terrain, room) or over_floors(places, terrain, room, bat_air)
+            roosts = home_roost(near or places, random.Random(seed + 61), share)
         perches = tuple(places)
     return RuinsAir(sky, blue, tuple(stars), nearest_colours(palette, INK_COLOURS), desert,
                     windy=windy, covered=covered,
@@ -1274,14 +1278,27 @@ def firm_places(places, lines, terrain, room):
     return [place for place in places if ceiling_kind(*place) not in LOOSE_FLOORS]
 
 
-def over_floors(places, terrain, room):
-    """The places with a floor below near enough for him to wake a bat there."""
+def over_floors(places, terrain, room, bat_air=None):
+    """The places with a floor below near enough for him to wake a bat there; given the
+    bat's air, also those he wakes from far below, with nothing but air between."""
     def floor_under(x, y):
         column = min(9, x // TILE_WIDTH)
-        return any(0 < floor_y(row) - PRINCE_MIDDLE - y < WAKE_BELOW
-                   and terrain.tile(room, column, row).kind not in OPEN_TILES | WALL_TILES
-                   for row in range(3))
+        for row in range(3):
+            below = floor_y(row) - PRINCE_MIDDLE - y
+            if terrain.tile(room, column, row).kind in OPEN_TILES | WALL_TILES:
+                continue
+            if 0 < below < WAKE_BELOW or bat_air is not None and below > 0 and clear_below((x, y), below, bat_air):
+                return True
+        return False
     return [place for place in places if floor_under(*place)]
+
+
+def clear_below(roost, below, bat_air):
+    """Whether he can be heard this far below the roost: near enough, and nothing but air
+    from just under it down to him."""
+    x, y = roost
+    top, bottom = y + HANG_BELOW + ROOST_DROP, min(HEIGHT, int(y + below))
+    return below < WAKE_BELOW_CLEAR and 0 <= x < WIDTH and bool(bat_air[top:bottom, x].all())
 
 
 def roost_share(sky, luminance, places):
@@ -2259,6 +2276,15 @@ def under(roost, body):
             and 0 < body[1] - roost[1] < WAKE_BELOW)
 
 
+def heard_below(roost, body, bat_air):
+    """Whether he is under the roost, near enough to wake it, or far below a high
+    ceiling with nothing but air between."""
+    if under(roost, body):
+        return True
+    return (body is not None and bat_air is not None and abs(body[0] - roost[0]) < WAKE_SIDE
+            and body[1] > roost[1] and clear_below(roost, body[1] - roost[1], bat_air))
+
+
 def bat_flight(air, rng):
     """[Bat] of one flight coming in from one side, or [] where the room has no band."""
     if air.bat_band is None:
@@ -2957,7 +2983,7 @@ class RuinsAmbience:
         for bat in self.roost_bats:
             if bat.state != 'hanging':
                 continue
-            if (under(bat.roost, body) and footing.sequence not in QUIET_SEQUENCES) \
+            if (heard_below(bat.roost, body, self.air.bat_air) and footing.sequence not in QUIET_SEQUENCES) \
                     or any(abs(x - bat.x) < WAKE_BLOW * strength for x, _, strength, _ in blows) \
                     or (not bat.settle and rng.random() < WAKE_ALONE):
                 self.wake(bat)
