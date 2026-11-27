@@ -585,6 +585,16 @@ BAT_ROOM = (9, 4, 6)
 # with this share of it sky; dark when the wall below its ceilings is this dark.
 ROOST_SHARES = dict(dark=0.45, closed=0.2, open=0.05)
 ROOST_OPEN, ROOST_DARK = 0.05, 28
+# Left to chance they came out unevenly along the way through a level (the user,
+# 2026-11-27). Where the user has drawn the way through a level, its bats live in these
+# rooms (the menu's room numbers): about one every three or four rooms along it, in
+# closed and dark rooms, and one off the way for whoever looks round. Each hangs, where
+# it can, over a floor he can come under.
+ROUTE_ROOSTS = {
+    # The way: 27, 1, 3, 6, 18, 17, 4, 8, 5 (a potion), back down through 6, 18, 17, 4,
+    # 8, then 12, 9, 21, 22 and 16's two doors; 25 is off it.
+    6: frozenset({6, 4, 16, 25}),
+}
 # Under a roost: room to drop, and the underside flat for its feet.
 ROOST_DROP, ROOST_FLAT = 14, 2
 # A hanging bat stirs now and then, and wakes on its own once in a long while, but not
@@ -1171,7 +1181,12 @@ def read_room(level_number, room, rgb, palette, covered=None, terrain=None, pain
     if terrain is not None and not (desert or chasm or painted or cliff_wind_sky is not None):
         bat_air = erode(flyable(terrain, room), *BAT_ROOM)
         places = roost_places(lines, bat_air, covered)
-        roosts = home_roost(places, random.Random(seed + 61), roost_share(sky, luminance, places))
+        chosen = ROUTE_ROOSTS.get(level_number)
+        if chosen is None:
+            roosts = home_roost(places, random.Random(seed + 61), roost_share(sky, luminance, places))
+        else:
+            share = 1.0 if places and room + 1 in chosen else 0.0
+            roosts = home_roost(over_floors(places, terrain, room) or places, random.Random(seed + 61), share)
         perches = tuple(places)
     return RuinsAir(sky, blue, tuple(stars), nearest_colours(palette, INK_COLOURS), desert,
                     windy=windy, covered=covered,
@@ -1235,6 +1250,16 @@ def roost_places(lines, bat_air, covered):
                 continue
             places.append((x, y))
     return places
+
+
+def over_floors(places, terrain, room):
+    """The places with a floor below near enough for him to wake a bat there."""
+    def floor_under(x, y):
+        column = min(9, x // TILE_WIDTH)
+        return any(0 < floor_y(row) - PRINCE_MIDDLE - y < WAKE_BELOW
+                   and terrain.tile(room, column, row).kind not in OPEN_TILES | WALL_TILES
+                   for row in range(3))
+    return [place for place in places if floor_under(*place)]
 
 
 def roost_share(sky, luminance, places):

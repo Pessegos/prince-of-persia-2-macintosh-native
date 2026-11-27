@@ -934,6 +934,15 @@ class RoostingBatTests(unittest.TestCase):
         self.assertTrue(all(found[0] in places for found in homes if found))
         self.assertEqual(home_roost([], random.Random(1), 1.0), ())
 
+    def test_along_the_users_way_it_hangs_over_a_floor_he_can_come_under(self):
+        # The user drew the way through level six (2026-11-27): its rooms are chosen.
+        self.assertEqual(ruins_ambience.ROUTE_ROOSTS[6], {4, 6, 16, 25})
+        kinds = [[20] * 10, [1, 1, 1, 1, 0, 1, 1, 1, 1, 1], [1, 1, 1, 1, 0, 1, 1, 1, 1, 1]]
+        places = [(60, 125), (60, 5), (210, 125)]
+        # Under the top row's wall only the floor below is near enough; over the gap
+        # in the floors at column 4 there is none at all.
+        self.assertEqual(ruins_ambience.over_floors(places, Tiles(kinds), 11), [(60, 125)])
+
     def test_it_lives_most_likely_in_a_closed_dark_room_hardly_ever_under_the_sky(self):
         places = [(x, 125) for x in range(20, 490)]
         sky = numpy.zeros((HEIGHT, WIDTH), dtype=bool)
