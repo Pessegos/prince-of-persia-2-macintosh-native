@@ -535,8 +535,11 @@ OUT = 1
 # The room a flying bat needs round its body, in pixels: to each side, above, below.
 BAT_ROOM = (7, 4, 6)
 # Some rooms have a bat, the same every visit, always on its own (the user, 2026-11-27:
-# more would be too much, a haunted house).
-ROOST_SHARE = 0.45
+# more would be too much, a haunted house): about one in four of the rooms it could live
+# in, most likely a closed and dark one, hardly ever one open to the sky. A room is open
+# with this share of it sky; dark when the wall below its ceilings is this dark.
+ROOST_SHARES = dict(dark=0.45, closed=0.2, open=0.05)
+ROOST_OPEN, ROOST_DARK = 0.05, 28
 # Under a roost: room to drop, and the underside flat for its feet.
 ROOST_DROP, ROOST_FLAT = 14, 2
 # A hanging bat stirs now and then, and wakes on its own once in a long while, but not
@@ -1113,7 +1116,7 @@ def read_room(level_number, room, rgb, palette, covered=None, terrain=None, pain
     if terrain is not None and not (desert or chasm or painted or cliff_wind_sky is not None):
         bat_air = erode(flyable(terrain, room), *BAT_ROOM)
         places = roost_places(lines, bat_air, covered)
-        roosts = home_roost(places, random.Random(seed + 61))
+        roosts = home_roost(places, random.Random(seed + 61), roost_share(sky, luminance, places))
         perches = tuple(places) if roosts else ()
     return RuinsAir(sky, blue, tuple(stars), nearest_colours(palette, INK_COLOURS), desert,
                     windy=windy, covered=covered,
@@ -1178,9 +1181,19 @@ def roost_places(lines, bat_air, covered):
     return places
 
 
-def home_roost(places, rng):
+def roost_share(sky, luminance, places):
+    """The chance that a room with these places to hang has a bat."""
+    if not places:
+        return 0.0
+    if sky.mean() > ROOST_OPEN:
+        return ROOST_SHARES['open']
+    below = [luminance[y + 4:y + 20, max(0, x - 8):x + 9].mean() for x, y in places[::4]]
+    return ROOST_SHARES['dark' if numpy.median(below) < ROOST_DARK else 'closed']
+
+
+def home_roost(places, rng, share):
     """((x, y),) of where the room's one bat hangs, or () where it has none."""
-    if not places or rng.random() >= ROOST_SHARE:
+    if not places or rng.random() >= share:
         return ()
     return (rng.choice(places),)
 

@@ -19,7 +19,7 @@ from pop2.paths import ASSET_DIR
 from pop2 import ruins_ambience
 from pop2.ruins_ambience import (
     BAT_ROOM, FAR_BAT, FIRST_BATS, HANG_BELOW, HANGING, KEEP_CLEAR, NEAR_BAT, PRINCE_MIDDLE, ROOST_INKS,
-    FLIGHT_TICKS, FLYING, OUT, QUIET_SEQUENCES, SETTLE_TICKS, TICKS_BETWEEN_BATS, WAKE_BLOW, Bat, bat_flight, erode, flyable, home_roost,
+    FLIGHT_TICKS, FLYING, OUT, QUIET_SEQUENCES, SETTLE_TICKS, TICKS_BETWEEN_BATS, WAKE_BLOW, Bat, bat_flight, erode, flyable, home_roost, roost_share,
     BODY_PALER, BRIGHT, CURL_RADIUS, CURL_RISE, CURL_SPEED, DESERT_ROOMS, DESERT_STAR_APART, DESERT_STAR_CLEAR, DESERT_STARS,
     DIM, DIP_TICKS, FAINT, FIREBALL, FIRST_SHOOTER, GOLD_BRIGHT, GRAZER, GRIT_HEAD, HAZE_APART, HAZE_DIM,
     HAZE_MID, HEIGHT, MID, NORMAL, ROSE_BRIGHT, ROSE_MID, SECOND_STREAK_BELOW, SHOOTERS, STAR_APART, STAR_CLEAR, STARS_PER_SKY,
@@ -920,12 +920,21 @@ class RoostingBatTests(unittest.TestCase):
     def test_a_room_has_the_same_one_bat_every_time_never_more(self):
         """The user, 2026-11-27: one alone, more would make the ruins a haunted house."""
         places = [(x, 125) for x in range(20, 490)]
-        homes = [home_roost(places, random.Random(seed)) for seed in range(200)]
-        self.assertEqual(homes[:20], [home_roost(places, random.Random(seed)) for seed in range(20)])
+        homes = [home_roost(places, random.Random(seed), 0.45) for seed in range(200)]
+        self.assertEqual(homes[:20], [home_roost(places, random.Random(seed), 0.45) for seed in range(20)])
         self.assertAlmostEqual(sum(1 for found in homes if found) / 200, 0.45, delta=0.1)
         self.assertEqual({len(found) for found in homes}, {0, 1})
         self.assertTrue(all(found[0] in places for found in homes if found))
-        self.assertEqual(home_roost([], random.Random(1)), ())
+        self.assertEqual(home_roost([], random.Random(1), 1.0), ())
+
+    def test_it_lives_most_likely_in_a_closed_dark_room_hardly_ever_under_the_sky(self):
+        places = [(x, 125) for x in range(20, 490)]
+        sky = numpy.zeros((HEIGHT, WIDTH), dtype=bool)
+        dark, light = (numpy.full((HEIGHT, WIDTH), value, dtype=numpy.uint8) for value in (20, 34))
+        shares = (roost_share(sky, dark, places), roost_share(sky, light, places))
+        sky[:HEIGHT // 3] = True
+        shares += (roost_share(sky, dark, places), roost_share(sky, dark, []))
+        self.assertEqual(shares, (0.45, 0.2, 0.05, 0.0))
 
     def test_they_hang_until_he_comes_under_them(self):
         ambience = bat_room()
