@@ -82,6 +82,10 @@ New version-two files record progress, not a live simulation snapshot:
 - Current X/Y, airborne motion, command queues, enemy combat timing, transient
   gates/projectiles, consumed potions and retained background pixels are not
   restored from the point where Save was pressed.
+- A sword picked up after the level's entry is not kept by progress that
+  resumes at the entry: as with Restart Level, it lies where it was found
+  (level six has no checkpoint). Earlier saves that kept it are read the same
+  way. A checkpoint keeps the sword in hand.
 - Life capacity is banked at the checkpoint or level entry. In level three,
   upgrades collected during the replayed attempt are rolled back with its
   potions, using the same starting capacity as Restart Level.

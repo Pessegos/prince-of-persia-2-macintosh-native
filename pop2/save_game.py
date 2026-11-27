@@ -327,9 +327,10 @@ def capture_snapshot(game, controls=None, copy_verified=False):
     return document
 
 
-def _put_sword(document, game):
-    # Optional: a sword picked up in a level that started without one.
-    if game.sword_type != level_sword_type(game.level.number):
+def _put_sword(document, game, sword=True):
+    # Optional: a sword picked up in a level that started without one. Progress that
+    # resumes at the level's entry has its entry's sword (none in level six).
+    if sword and game.sword_type != level_sword_type(game.level.number):
         document['sword_type'] = game.sword_type
     if game.ruins_entry != 1:
         document['ruins_entry'] = game.ruins_entry
@@ -563,7 +564,7 @@ def capture(game, controls=None, copy_verified=False):
                 'created_at': datetime.now(timezone.utc).isoformat(timespec='seconds'),
                 'resume': {'checkpoint': _pack(checkpoint), 'max_life': max_life},
                 'copy_verified': bool(copy_verified)}
-    _put_sword(document, game)
+    _put_sword(document, game, sword=checkpoint is not None)
     story = game.story
     if story.clock_started or story != StoryProgress():
         # Optional: older saves and untouched campaigns omit the story clock.
@@ -678,6 +679,10 @@ def restore_progress(document, resources):
             point = snapshot.checkpoint
             game.place(point.room, point.row, point.x, snapshot.facing,
                        reset_guards=False, preserve_checkpoint=True)
+        else:
+            # The level's entry, as Restart Level: its sword lies where it was found
+            # again, so it is not in his hand (saves of 2026-11 kept it there).
+            game.sword_type = level_sword_type(game.level.number)
         game.arm_prince()
         game.combat.player.life = game.combat.player.max_life = resume['max_life']
         if 'story' in document:

@@ -592,11 +592,11 @@ class LevelSixSwordTests(unittest.TestCase):
 
 @unittest.skipUnless((ASSET_DIR / 'ruins_level6.json').is_file(), 'Imported level-six resources required')
 class LevelSixSaveTests(unittest.TestCase):
-    def test_a_picked_up_sword_survives_both_save_formats(self):
+    def test_a_picked_up_sword_survives_a_snapshot(self):
         from pathlib import Path
         from tempfile import TemporaryDirectory
         from pop2.game_session import GameResources, GameSession
-        from pop2.save_game import capture, capture_snapshot, read_save, read_snapshot, write_save
+        from pop2.save_game import capture_snapshot, read_snapshot, write_save
 
         resources = GameResources.load()
         game = GameSession.load(resources, 6)
@@ -604,15 +604,40 @@ class LevelSixSaveTests(unittest.TestCase):
         game.sword_type = 2
         game.arm_prince()
         with TemporaryDirectory() as directory:
-            for name, document, reader in (('progress', capture(game), read_save),
-                                           ('snapshot', capture_snapshot(game), read_snapshot)):
+            path = Path(directory) / 'snapshot.json'
+            write_save(path, capture_snapshot(game))
+            loaded, _saved = read_snapshot(path, resources)
+            self.assertEqual(loaded.sword_type, 2)
+            self.assertFalse(loaded.combat.player.sword_lost)
+            loaded.restart()
+            self.assertTrue(loaded.combat.player.sword_lost)
+
+    def test_progress_resuming_at_the_entry_has_no_sword_yet(self):
+        # The user, 2026-11-27: a save of level six, made after picking up the sword,
+        # resumed at the entry with the sword in hand and its sword still on the floor.
+        # Level six has no checkpoint: its progress always resumes at the entry, as
+        # Restart Level does, without the sword.
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from pop2.game_session import GameResources, GameSession
+        from pop2.potions import SWORD_TILE
+        from pop2.save_game import capture, read_save, write_save
+
+        resources = GameResources.load()
+        game = GameSession.load(resources, 6)
+        game.sword_type = 2
+        game.arm_prince()
+        document = capture(game)
+        self.assertNotIn('sword_type', document)
+        with TemporaryDirectory() as directory:
+            # Saves made before this kept the sword: they resume without it too.
+            for name, saved in (('new', document), ('older', {**document, 'sword_type': 2})):
                 path = Path(directory) / f'{name}.json'
-                write_save(path, document)
-                loaded, _saved = reader(path, resources)
-                self.assertEqual(loaded.sword_type, 2, name)
-                self.assertFalse(loaded.combat.player.sword_lost, name)
-                loaded.restart()
+                write_save(path, saved)
+                loaded, _saved = read_save(path, resources)
+                self.assertEqual(loaded.sword_type, -1, name)
                 self.assertTrue(loaded.combat.player.sword_lost, name)
+                self.assertEqual(loaded.level_map.tile(16, 5, 1).kind, SWORD_TILE, name)
 
     def test_a_moving_bloody_scythe_survives_a_snapshot(self):
         from pathlib import Path
