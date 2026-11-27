@@ -1151,7 +1151,8 @@ class RoostingBatTests(unittest.TestCase):
             ambience.bat_rng = random.Random(seed)
             bat = ambience.roost_bats[0]
             looked = set()
-            with patch.object(ruins_ambience, 'WAKE_ALONE', 0.0),                     patch.object(ruins_ambience, 'FLY_ON_CHANCE', 0.0):
+            with patch.object(ruins_ambience, 'WAKE_ALONE', 0.0), \
+                    patch.object(ruins_ambience, 'FLY_ON_CHANCE', 0.0):
                 ambience.wake(bat, ruins_ambience.prince_body(standing(210)))
                 for _ in range(300):
                     ambience.advance(footing=standing(470, sequence=2))
@@ -1172,16 +1173,44 @@ class RoostingBatTests(unittest.TestCase):
             ambience.bat_rng = random.Random(seed)
             bat = ambience.roost_bats[0]
             near = standing(290, sequence=2)
-            with patch.object(ruins_ambience, 'WAKE_ALONE', 0.0),                     patch.object(ruins_ambience, 'FLY_ON_CHANCE', 0.0):
+            with patch.object(ruins_ambience, 'WAKE_ALONE', 0.0), \
+                    patch.object(ruins_ambience, 'FLY_ON_CHANCE', 0.0):
                 ambience.wake(bat, ruins_ambience.prince_body(near))
-                for _ in range(120):
+                for _ in range(ruins_ambience.DROP_TICKS + ruins_ambience.FLIGHT_TICKS[1] + 2):
                     ambience.advance(footing=near)
                     self.assertNotEqual(bat.state, 'hanging', seed)
-                # Away high while it waits: above him, never down by him.
+                # It waits for him to go.
                 self.assertGreater(bat.waits, 0, seed)
                 for _ in range(200):
                     ambience.advance(footing=standing(470, sequence=2))
             self.assertEqual((bat.state, bat.roost), ('hanging', (210, 125)), seed)
+
+    def test_if_he_stays_near_every_place_to_hang_it_hangs_after_a_while_all_the_same(self):
+        # The user, 2026-11-27: standing still in level six's room 6, near all its places,
+        # it flew round for ever.
+        places = tuple((x, 125) for x in range(150, 250, 8))
+        for seed in range(8):
+            ambience = bat_room(roosts=((230, 125),), perches=places)
+            ambience.bat_rng = random.Random(seed)
+            bat = ambience.roost_bats[0]
+            still = standing(220, sequence=2)
+            with patch.object(ruins_ambience, 'WAKE_ALONE', 0.0), \
+                    patch.object(ruins_ambience, 'FLY_ON_CHANCE', 0.0):
+                ambience.wake(bat, ruins_ambience.prince_body(still))
+                for _ in range(300):
+                    ambience.advance(footing=still)
+            self.assertEqual(bat.state, 'hanging', seed)
+            # As far from him as it can: not right over him.
+            self.assertFalse(ruins_ambience.under(bat.roost, ruins_ambience.prince_body(still)), seed)
+        # Under every place it could hang, he only keeps it out a while.
+        ambience = bat_room(roosts=((230, 125),), perches=((220, 125), (230, 125)))
+        bat = ambience.roost_bats[0]
+        with patch.object(ruins_ambience, 'WAKE_ALONE', 0.0), \
+                patch.object(ruins_ambience, 'FLY_ON_CHANCE', 0.0):
+            ambience.wake(bat, ruins_ambience.prince_body(still))
+            for _ in range(300):
+                ambience.advance(footing=still)
+        self.assertEqual(bat.state, 'hanging')
 
     def test_a_bat_back_on_its_roost_does_not_wake_alone_for_a_while(self):
         ambience = bat_room()

@@ -37,7 +37,7 @@ after a few seconds goes back to hang. It flies like a creature looking for some
 safe: away from him first, then from one dark place under the ceilings to another, and
 it hangs in the one it likes best, the darkest away from him, not always its old one.
 While he stays near where it would hang it keeps circling high, away from him, and
-hangs once he has gone, or after a while somewhere he is not. Going carefully under
+hangs once he has gone, or after a few seconds anyway, where he is least near. Going carefully under
 it, a step at a time, he lets it sleep. Now and then, instead of going back, it flies off through an opening into the room
 next door, if no bat lives there, and is there when he comes in: flying in with him if he
 follows it at once, hanging near where it came in if later. The level keeps its bats
@@ -656,8 +656,11 @@ LOOK_CHANCE, LOOK_OVER, LOOK_AWAY, LOOK_FARTHER = 0.6, 16, 80, 60
 # (as far as this, past which one is as good as another), dark, with some chance in it.
 LIKE_AWAY, LIKE_FAR, LIKE_DARK, LIKE_CHANCE = 1.0, 180, 0.6, 0.35
 # While he is this near the place it would hang, to the side, it circles high a while
-# longer, away from him; after this many such waits it hangs where he is not.
-WARY_SIDE, WAIT_TICKS, MOST_WAITS = 100, (18, 30), 6
+# longer, away from him; after this many such waits it gives up waiting and hangs where
+# he is least near: where he is not near, or not under, or else anywhere (the user,
+# 2026-11-27: standing still in level six's room 6, near all its places, it flew on
+# for ever).
+WARY_SIDE, WAIT_TICKS, MOST_WAITS = 100, (12, 20), 3
 # Instead of going back, now and then it flies on into the room next door through an
 # opening at the side, if no bat lives there; it gives up after a while if it cannot
 # find the way. Followed at once, he sees it fly in from that side; later, it hangs at
@@ -3064,14 +3067,15 @@ class RuinsAmbience:
         self.sounds.append(('bat', bat.x / WIDTH * 2 - 1))
 
     def away_from(self, bat, body, high=False):
-        """Somewhere clear on the far side of the room from him, below its roost (in the
-        upper half of its range, if high), or None."""
+        """Somewhere clear on the far side of the room from him, not far below its roost
+        (or, high, below the room's highest place to hang), or None."""
         if body is None:
             return None
         rng, air = self.bat_rng, self.air
         best, farthest = None, -1.0
-        top = bat.roost[1] + HANG_BELOW + ROOST_DROP
-        bottom = bat.roost[1] + (ROOST_RANGE / 2 if high else ROOST_RANGE)
+        ceiling = min(place[1] for place in air.perches) if high and air.perches else bat.roost[1]
+        top = ceiling + HANG_BELOW + ROOST_DROP
+        bottom = top + ROOST_RANGE / 2
         for _ in range(30):
             x, y = rng.uniform(BAT_ROOM[0], WIDTH - 1 - BAT_ROOM[0]), rng.uniform(top, bottom)
             if not in_bat_air(air, x, y):
@@ -3132,8 +3136,9 @@ class RuinsAmbience:
                 # It could not find the way out.
                 bat.door = None
                 self.go_back(bat, body)
-        elif bat.state == 'returning' and self.wary(bat.roost, body):
-            # He came near where it was going.
+        elif bat.state == 'returning' and bat.waits <= MOST_WAITS and (
+                self.wary(bat.roost, body) if bat.waits < MOST_WAITS else under(bat.roost, body)):
+            # He came near where it was going (once it has given up waiting, under it).
             self.go_back(bat, body)
         if bat.state in ('returning', 'leaving'):
             if bat.state == 'returning':
@@ -3153,7 +3158,7 @@ class RuinsAmbience:
         if (bat.target is None or bat.leg <= 0
                 or math.hypot(bat.target[0] - bat.x, bat.target[1] - bat.y) < LEG_REACHED):
             bat.target, bat.leg = None, rng.randint(*LEG_TICKS)
-            if bat.state == 'flying' and bat.waits:
+            if bat.state == 'flying' and 0 < bat.waits <= MOST_WAITS:
                 # Waiting for him to go: high up, away from him.
                 bat.target = self.away_from(bat, body, high=True)
             elif bat.state == 'flying' and rng.random() < LOOK_CHANCE:
@@ -3224,19 +3229,25 @@ class RuinsAmbience:
                 return
         # The place it likes best of those it looked at and its own.
         choice = max((bat.roost, *bat.seen), key=lambda place: self.liking(place, body))
-        if self.wary(choice, body):
-            if bat.waits < MOST_WAITS:
-                # He is near it: circle high a while longer and see.
-                bat.waits += 1
-                bat.state, bat.ticks, bat.target = 'flying', self.bat_rng.randint(*WAIT_TICKS), None
-                return
-            free = ([place for place in self.air.perches if not self.wary(place, body)]
-                    or [place for place in self.air.perches if not under(place, body)])
+        if self.wary(choice, body) and bat.waits < MOST_WAITS:
+            # He is near it: circle high a while longer and see.
+            bat.waits += 1
+            bat.state, bat.ticks, bat.target = 'flying', self.bat_rng.randint(*WAIT_TICKS), None
+            return
+        if self.wary(choice, body) or under(choice, body):
+            # It has waited long enough: where he is least near, the place it likes best.
+            perches = self.air.perches
+            free = [place for place in perches if not self.wary(place, body)]
+            settled = MOST_WAITS
             if not free:
-                bat.state, bat.ticks = 'flying', self.bat_rng.randint(*MORE_FLIGHT)
-                return
-            choice = min(free, key=lambda place: math.hypot(place[0] - bat.x, place[1] - bat.y))
-        bat.roost, bat.state, bat.target, bat.seen, bat.waits = choice, 'returning', None, [], 0
+                free = [place for place in perches if not under(place, body)]
+            if not free:
+                # He is under every place it could hang: it hangs anyway, and gives up
+                # watching him.
+                free, settled = list(perches), MOST_WAITS + 1
+            if free:
+                choice, bat.waits = max(free, key=lambda place: self.liking(place, body)), settled
+        bat.roost, bat.state, bat.target, bat.seen = choice, 'returning', None, []
 
     def land_bat(self, bat):
         bat.flap = (bat.flap + 1) % len(FLYING)
@@ -3245,7 +3256,7 @@ class RuinsAmbience:
         bat.y += max(-LAND_SPEED, min(LAND_SPEED, hang_y - bat.y))
         if abs(bat.x - hang_x) < 0.5 and abs(bat.y - hang_y) < 0.5:
             bat.x, bat.y, bat.state, bat.vx, bat.vy = float(hang_x), float(hang_y), 'hanging', 0.0, 0.0
-            bat.settle = SETTLE_TICKS
+            bat.settle, bat.waits = SETTLE_TICKS, 0
 
     def roost_bat_pixels(self):
         for bat in self.roost_bats:
