@@ -93,7 +93,7 @@ from PIL import Image
 
 from pop2.control_mapping import (
     CROUCH_HOLD_SEQUENCE, CROUCH_LOWER_SEQUENCE, CROUCH_RISE_SEQUENCE, CROUCH_STANDING_LOWER_SEQUENCE,
-    CROUCH_STEP_SEQUENCE, IDLE_SEQUENCE, SHIFT_STEP_SEQUENCE, STANDING_TURN_SEQUENCE,
+    CROUCH_STEP_SEQUENCE, IDLE_SEQUENCE, JUMP_VERTICAL_SEQUENCE, SHIFT_STEP_SEQUENCE, STANDING_TURN_SEQUENCE,
 )
 from pop2.opponent_generation import EMPTY_TILES as OPEN_TILES, WALL_TILES
 from pop2.cavern_ambience import (
@@ -587,13 +587,13 @@ ROOST_SHARES = dict(dark=0.45, closed=0.2, open=0.05)
 ROOST_OPEN, ROOST_DARK = 0.05, 28
 # Left to chance they came out unevenly along the way through a level (the user,
 # 2026-11-27). Where the user has drawn the way through a level, its bats live in these
-# rooms (the menu's room numbers): about one every three or four rooms along it, in
-# closed and dark rooms, and one off the way for whoever looks round. Each hangs, where
+# rooms (the menu's room numbers): in most of the closed rooms along it, as they
+# hardly ever wake but at a jump up at them, and one off the way for whoever looks round. Each hangs, where
 # it can, over a floor he can come under.
 ROUTE_ROOSTS = {
     # The way: 27, 1, 3, 6, 18, 17, 4, 8, 5 (a potion), back down through 6, 18, 17, 4,
     # 8, then 12, 9, 21, 22 and 16's two doors; 25 is off it.
-    6: frozenset({6, 4, 16, 25}),
+    6: frozenset({4, 6, 16, 17, 22, 25}),
 }
 # Under a roost: room to drop, and the underside flat for its feet.
 ROOST_DROP, ROOST_FLAT = 14, 2
@@ -603,8 +603,9 @@ STIR_CHANCE, STIR_TICKS = 1 / 150, (2, 3)
 WAKE_ALONE, SETTLE_TICKS = 1 / (12 * 150), 360
 # It wakes as he comes under it: this far to the side, this far below.
 WAKE_SIDE, WAKE_BELOW = 70, 150
-# Under a high ceiling, with nothing but air between, it hears him from the floor of
-# the room (the user, 2026-11-27: else in the tall rooms it hardly ever woke for him).
+# Under a high ceiling, with nothing but air between, running by far below does not
+# trouble it, but a jump straight up at it from the floor of the room wakes it (the
+# user, 2026-11-27, choosing this over its waking as he runs by).
 WAKE_BELOW_CLEAR = 310
 # But not as he goes under it carefully (the user, 2026-11-27): standing, the careful
 # steps of every length (29-42) and the test of the floor with his foot that ends one
@@ -2276,11 +2277,9 @@ def under(roost, body):
             and 0 < body[1] - roost[1] < WAKE_BELOW)
 
 
-def heard_below(roost, body, bat_air):
-    """Whether he is under the roost, near enough to wake it, or far below a high
-    ceiling with nothing but air between."""
-    if under(roost, body):
-        return True
+def far_below(roost, body, bat_air):
+    """Whether he is under the roost, far below a high ceiling with nothing but air
+    between."""
     return (body is not None and bat_air is not None and abs(body[0] - roost[0]) < WAKE_SIDE
             and body[1] > roost[1] and clear_below(roost, body[1] - roost[1], bat_air))
 
@@ -2983,7 +2982,8 @@ class RuinsAmbience:
         for bat in self.roost_bats:
             if bat.state != 'hanging':
                 continue
-            if (heard_below(bat.roost, body, self.air.bat_air) and footing.sequence not in QUIET_SEQUENCES) \
+            if (under(bat.roost, body) and footing.sequence not in QUIET_SEQUENCES)                     or (footing is not None and footing.sequence == JUMP_VERTICAL_SEQUENCE
+                        and far_below(bat.roost, body, self.air.bat_air)) \
                     or any(abs(x - bat.x) < WAKE_BLOW * strength for x, _, strength, _ in blows) \
                     or (not bat.settle and rng.random() < WAKE_ALONE):
                 self.wake(bat)
