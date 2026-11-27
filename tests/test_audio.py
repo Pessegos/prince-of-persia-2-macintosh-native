@@ -725,6 +725,31 @@ class PolyphonicCueTests(unittest.TestCase):
         self.assertEqual(playback.ui_sounds['burn'].get_raw(), self.playback.ui_sounds['burn'].get_raw())
 
 
+    def test_the_ruins_bat_squeaks_on_a_channel_of_its_own_from_its_side(self):
+        from pop2.bat_sound import bat_pcm
+        from pygame import mixer
+
+        rate, _bits, channels = mixer.get_init()
+        squeak = self.playback.ambient_sounds['bat']
+        self.assertEqual(squeak.get_raw(), bat_pcm(rate, channels))
+        self.audio.add_sound(61)
+        self.audio.flush()
+        effects = dict(self.playback.effects)
+        self.audio.play_ambient('bat', 1.0)
+        channel = self.playback.ambient_channel
+        self.assertIs(channel.get_sound(), squeak)
+        self.assertNotIn(channel, self.playback.effect_channels)
+        self.assertEqual(self.playback.effects, effects)
+        # Muted or paused, it is not heard.
+        channel.stop()
+        self.audio.set_sound_enabled(False)
+        self.audio.play_ambient('bat')
+        self.assertFalse(channel.get_busy())
+        self.audio.set_sound_enabled(True)
+        self.audio.pause(True)
+        self.audio.play_ambient('bat')
+        self.assertFalse(channel.get_busy())
+
     def test_effect_pool_never_steals_music_menu_or_mechanism_channels(self):
         self.audio.add_song(40)
         self.audio.add_sound(17)

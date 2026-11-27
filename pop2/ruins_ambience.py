@@ -31,11 +31,15 @@ front of the stars. None fly over the desert.
 
 The bat that lives in the ruins. In some rooms one bat, always on its own, hangs upside
 down under the blocks, now and then stirring its wings. As the Prince comes under it, or
-at a blow, it drops and flutters about the room, darting this way and that, gliding a
-little on its way down and keeping clear of him and the stone, and after a few seconds
-goes back to hang: to its own place or, while he stands under it, to the nearest place
-he is not under. Going carefully under it, a step at a time, he lets it sleep. The same
-rooms have one every visit.
+at a blow, it gives a faint squeak, drops and flutters about the room, darting this way
+and that, gliding a little on its way down and keeping clear of him and the stone, and
+after a few seconds goes back to hang: to its own place or, while he stands under it, to
+the nearest place he is not under. Going carefully under it, a step at a time, he lets it
+sleep. Now and then, instead of going back, it flies off through an opening into the room
+next door, if no bat lives there, and is there when he comes in: flying in with him if he
+follows it at once, hanging near where it came in if later. The level keeps its bats
+while he is away: coming back he finds each where it was, or hanging if it has had time
+to go back.
 
 The wind. In a room open to the sky one gust sends one or two waving streaks across
 the ruins. Each can roll briefly and run out or travel farther as it winds inward.
@@ -91,7 +95,7 @@ from pop2.control_mapping import (
 )
 from pop2.opponent_generation import EMPTY_TILES as OPEN_TILES, WALL_TILES
 from pop2.cavern_ambience import (
-    CLOUD_CRUMBLE, CLOUD_PALER, CLOUD_STEPS, EMPTY_TILES, FLOOR_STRIP, LANDING_DEPTH, MOST_CLOUDS, SHUT_PUFF,
+    CLOUD_CRUMBLE, CLOUD_PALER, CLOUD_STEPS, EMPTY_TILES, FLOOR_STRIP, GATE, LANDING_DEPTH, MOST_CLOUDS, SHUT_PUFF,
     LANDING_PUFF, SKID_PUFF, SLAM_PUFF, STEP_PUFF, TILE_HEIGHT, TILE_PUFF, TILE_WIDTH, TIP_LUMINANCE, Cloud, Fleck,
     Thud, colours_of, floor_y, footfalls, landing, open_air,
 )
@@ -587,11 +591,12 @@ WAKE_ALONE, SETTLE_TICKS = 1 / (12 * 150), 360
 WAKE_SIDE, WAKE_BELOW = 70, 150
 # But not as he goes under it carefully (the user, 2026-11-27): standing, the careful
 # steps of every length (29-42) and the test of the floor with his foot that ends one
-# at an edge, turning where he stands, crouching and the crouching steps. Running,
-# jumping, landing or drawing his sword under it wakes it.
-FOOT_TEST_SEQUENCE = 44
+# at an edge, the soft bump of one into a wall (46, 47), turning where he stands,
+# crouching and the crouching steps. Running, jumping, landing or drawing his sword
+# under it wakes it.
+FOOT_TEST_SEQUENCE, WALL_BUMP_SEQUENCES = 44, (46, 47)
 QUIET_SEQUENCES = frozenset({
-    IDLE_SEQUENCE, STANDING_TURN_SEQUENCE, FOOT_TEST_SEQUENCE, *range(29, SHIFT_STEP_SEQUENCE + 1),
+    IDLE_SEQUENCE, STANDING_TURN_SEQUENCE, FOOT_TEST_SEQUENCE, *WALL_BUMP_SEQUENCES, *range(29, SHIFT_STEP_SEQUENCE + 1),
     CROUCH_LOWER_SEQUENCE, CROUCH_STANDING_LOWER_SEQUENCE, CROUCH_HOLD_SEQUENCE, CROUCH_STEP_SEQUENCE,
     CROUCH_RISE_SEQUENCE,
 })
@@ -614,6 +619,15 @@ KEEP_CLEAR, PRINCE_MIDDLE = 26, 40
 # Coming back: to a point below its roost, then up, a little each tick; while he is under
 # it, the nearest place he is not under, or a little more flight.
 LAND_BELOW, LAND_SPEED, MORE_FLIGHT = 16, 2, (24, 48)
+# Instead of going back, now and then it flies on into the room next door through an
+# opening at the side, if no bat lives there; it gives up after a while if it cannot
+# find the way. Followed at once, he sees it fly in from that side; later, it hangs at
+# the place nearest where it came in.
+# On its way out it flies this much faster, going somewhere.
+FLY_ON_CHANCE, FLY_ON_TICKS, STILL_COMING_IN, FLY_ON_PACE = 0.3, 150, 36, 1.6
+# Away from its room, a flying bat goes on flying out its flight; anything else it was
+# doing it has finished after this long, and hangs.
+SETTLED_AWAY = 24
 
 # Every colour the effects use, each shown as the nearest of the room's palette.
 INK_COLOURS = ALL_COLOURS | frozenset(GRIT_COLOURS) | frozenset(DESERT_COLOURS) | frozenset(ROOST_INKS.values())
@@ -1154,7 +1168,7 @@ def read_room(level_number, room, rgb, palette, covered=None, terrain=None, pain
         bat_air = erode(flyable(terrain, room), *BAT_ROOM)
         places = roost_places(lines, bat_air, covered)
         roosts = home_roost(places, random.Random(seed + 61), roost_share(sky, luminance, places))
-        perches = tuple(places) if roosts else ()
+        perches = tuple(places)
     return RuinsAir(sky, blue, tuple(stars), nearest_colours(palette, INK_COLOURS), desert,
                     windy=windy, covered=covered,
                     palette=palette_rgb(palette), grit=grit, ceilings=lines, luminance=luminance,
@@ -1165,7 +1179,8 @@ def read_room(level_number, room, rgb, palette, covered=None, terrain=None, pain
 
 
 def flyable(terrain, room):
-    """[y, x] of the room's open space, as its tiles have it: no walls, no floors."""
+    """[y, x] of the room's open space, as its tiles have it: no walls, no floors, and no
+    gates, open or shut: it never flies through one."""
     space = numpy.ones((HEIGHT, WIDTH), dtype=bool)
     space[:5] = False
     for row in range(3):
@@ -1173,7 +1188,7 @@ def flyable(terrain, room):
         for column in range(10):
             kind = terrain.tile(room, column, row).kind
             left = column * TILE_WIDTH
-            if kind in WALL_TILES:
+            if kind in WALL_TILES or kind == GATE:
                 space[top:top + TILE_HEIGHT, left:left + TILE_WIDTH] = False
             elif kind not in OPEN_TILES:
                 space[floor_y(row) - FLOOR_STRIP:top + TILE_HEIGHT, left:left + TILE_WIDTH] = False
@@ -2011,11 +2026,15 @@ class RoostBat:
     vx: float = 0.0
     vy: float = 0.0
     flap: int = 0
-    # Ticks left: of a stir, of this state (a drop, its flight, the dart it is on), of
-    # a glide.
+    # Ticks left: of a stir, of this state (a drop, its flight, the dart it is on, its
+    # search for the way out), of a glide.
     stir: int = 0
     ticks: int = 0
     glide: int = 0
+    # Flying on: (the side, the height it goes out at, the room next door); whether it
+    # has just flown in, and goes to hang before it would fly on again.
+    door: tuple | None = None
+    new_here: bool = False
     leg: int = 0
     target: tuple | None = None
     speed: float = 3.5
@@ -2035,6 +2054,110 @@ class RoostBat:
     def pixels(self):
         bx, by = int(round(self.x)), int(round(self.y))
         return [(bx + dx, by + dy, ink) for dx, dy, ink in self.sprite()]
+
+
+def nearest_perch(air, x, y):
+    return min(air.perches, key=lambda place: math.hypot(place[0] - x, place[1] - y))
+
+
+def settle_hanging(bat, roost, settle):
+    bat.roost, bat.x, bat.y = roost, float(roost[0]), float(roost[1] + HANG_BELOW)
+    bat.state, bat.vx, bat.vy, bat.glide, bat.target, bat.door = 'hanging', 0.0, 0.0, 0, None, None
+    bat.settle, bat.stir = max(0, settle), 0
+
+
+@dataclass
+class RuinsBats:
+    """The level's bats of the ruins, kept across his comings and goings (the user,
+    2026-11-27: like creatures that live in the ruins). Only the bat of the room he is in
+    moves; the others keep where they were when he left. air_of(room) is a room's
+    RuinsAir if it has been read, neighbour(room, side) the room next door or None."""
+
+    air_of: object
+    neighbour: object
+    tick: int = 0
+    # {room: [RoostBat]}: the very list the room's ambience moves while he is there.
+    rooms: dict = field(default_factory=dict)
+    # {room: the tick he left it}, and {room: (RoostBat, the side it comes in by, the
+    # height, the tick it flew off)} of the bats on their way in.
+    left: dict = field(default_factory=dict)
+    coming: dict = field(default_factory=dict)
+    here: int | None = None
+
+    def advance(self):
+        self.tick += 1
+
+    def come_in(self, room, air):
+        """[RoostBat] of the room he has just come into."""
+        if self.here is not None and self.here != room:
+            self.left[self.here] = self.tick
+            # A bat on its way out to where he is going comes in with him.
+            for bat in list(self.rooms.get(self.here, ())):
+                if bat.state in ('leaving', 'out') and bat.door[2] == room:
+                    self.rooms[self.here].remove(bat)
+                    self.flew_on(bat, *bat.door[:2])
+        self.here = room
+        bats = self.rooms.setdefault(room, [RoostBat.hanging(roost) for roost in air.roosts])
+        away = self.tick - self.left.pop(room, self.tick)
+        for bat in bats:
+            if bat.state == 'hanging':
+                bat.settle = max(0, bat.settle - away)
+            elif bat.state == 'flying' and away < bat.ticks:
+                bat.ticks -= away
+            elif away >= SETTLED_AWAY:
+                settle_hanging(bat, bat.roost, SETTLE_TICKS - away)
+        if room in self.coming:
+            bat, side, y, flew = self.coming.pop(room)
+            if air.perches and not bats:
+                self.fly_in(bat, air, side, y, self.tick - flew)
+                bats.append(bat)
+            else:
+                # Nowhere for it here after all: it is back home.
+                home = self.rooms.get(bat.door[2] if bat.door else None)
+                settle_hanging(bat, bat.roost, 0)
+                if home is not None and not home:
+                    home.append(bat)
+        return bats
+
+    def fly_in(self, bat, air, side, y, away):
+        edge = 0 if side == 'left' else WIDTH - 1
+        inward = 1 if side == 'left' else -1
+        roost = nearest_perch(air, edge, y)
+        if away < STILL_COMING_IN and air.bat_air is not None:
+            bat.roost, bat.door, bat.x, bat.y = roost, None, float(edge), float(y)
+            bat.state, bat.ticks, bat.glide = 'flying', max(12, FLIGHT_TICKS[0] - away), 0
+            bat.vx, bat.vy = inward * bat.speed, 0.0
+            bat.target, bat.leg, bat.new_here = (edge + inward * (BAT_ROOM[0] + 14), float(y)), 8, True
+        else:
+            settle_hanging(bat, roost, SETTLE_TICKS - away)
+
+    def exits(self, room, air):
+        """{side: (room next door, (heights it can go through at, ...))} of the ways a bat
+        may fly on: an opening at that side and the room there read, with places to hang
+        and no bat."""
+        found = {}
+        if air.bat_air is None:
+            return found
+        inner, far = BAT_ROOM[0], WIDTH - 1 - BAT_ROOM[0]
+        for side, here, there in (('left', inner, far), ('right', far, inner)):
+            near = self.neighbour(room, side)
+            if near is None or near == room or near in self.coming or self.rooms.get(near):
+                continue
+            near_air = self.air_of(near)
+            if near_air is None or near_air.bat_air is None or not near_air.perches:
+                continue
+            if near not in self.rooms and near_air.roosts:
+                continue
+            doors = numpy.nonzero(air.bat_air[:, here] & near_air.bat_air[:, there])[0]
+            if len(doors):
+                found[side] = near, tuple(doors.tolist())
+        return found
+
+    def flew_on(self, bat, side, y):
+        """The bat went out of the room he is in at this side, into the room next door."""
+        near = bat.door[2]
+        self.coming[near] = bat, 'right' if side == 'left' else 'left', y, self.tick
+        bat.door = side, y, self.here
 
 
 def in_bat_air(air, x, y):
@@ -2111,8 +2234,13 @@ class RuinsAmbience:
     bats: list = field(default_factory=list)
     bat_wait: int = 0
     bat_rng: random.Random = field(default_factory=random.Random)
-    # The room's bat (one or none), hanging where it roosts as he comes in.
+    # The room's bat (one or none), hanging where it roosts as he comes in, and the
+    # level's bats it belongs to, if any.
     roost_bats: list = field(default_factory=list)
+    level_bats: RuinsBats | None = None
+    # The sounds to play this tick, (kind, pan from -1 left to 1 right), taken by the
+    # game: a faint squeak as the bat wakes.
+    sounds: list = field(default_factory=list)
     tick: int = 0
     grit_floor: numpy.ndarray | None = field(init=False)
 
@@ -2128,6 +2256,11 @@ class RuinsAmbience:
         self.rng.randint(*FIRST_DEVIL)
         self.bat_wait = self.bat_rng.randint(*FIRST_BATS)
         self.roost_bats = [RoostBat.hanging(roost) for roost in self.air.roosts]
+
+    def join(self, level_bats):
+        """Take the room's bat from the level's, as he left it."""
+        self.level_bats = level_bats
+        self.roost_bats = level_bats.come_in(self.room, self.air)
 
     @property
     def streaks(self):
@@ -2758,23 +2891,37 @@ class RuinsAmbience:
                 bat.stir -= 1
             elif rng.random() < STIR_CHANCE:
                 bat.stir = rng.randint(*STIR_TICKS)
-        for bat in self.roost_bats:
+        for bat in list(self.roost_bats):
             if bat.state == 'dropping':
                 bat.y += DROP_SPEED
                 bat.ticks -= 1
                 if bat.ticks <= 0:
                     bat.state, bat.ticks = 'flying', rng.randint(*FLIGHT_TICKS)
                     bat.vy = DROP_SPEED
-            elif bat.state in ('flying', 'returning'):
+            elif bat.state in ('flying', 'returning', 'leaving'):
                 self.fly(bat, body)
             elif bat.state == 'landing':
                 self.land_bat(bat)
+            elif bat.state == 'out':
+                self.fly_out(bat)
+
+    def fly_out(self, bat):
+        """Straight out of the side, beating its wings; gone into the room next door."""
+        bat.flap = (bat.flap + 1) % len(FLYING)
+        bat.x += bat.vx
+        if -BAT_ROOM[0] - 2 <= bat.x <= WIDTH + BAT_ROOM[0] + 1:
+            return
+        self.roost_bats.remove(bat)
+        side, y, _ = bat.door
+        if self.level_bats is not None:
+            self.level_bats.flew_on(bat, side, y)
 
     def wake(self, bat):
         rng = self.bat_rng
         bat.state, bat.ticks, bat.stir = 'dropping', DROP_TICKS, 0
         bat.speed, bat.flap, bat.target = rng.uniform(*ROOST_BAT_SPEED), OUT, None
         bat.vx = rng.uniform(-1, 1)
+        self.sounds.append(('bat', bat.x / WIDTH * 2 - 1))
 
     def fly(self, bat, body):
         rng, air = self.bat_rng, self.air
@@ -2786,14 +2933,27 @@ class RuinsAmbience:
         if bat.state == 'flying':
             bat.ticks -= 1
             if bat.ticks <= 0:
+                self.go_back(bat, body, fly_on=True)
+        elif bat.state == 'leaving':
+            bat.ticks -= 1
+            if bat.ticks <= 0:
+                # It could not find the way out.
+                bat.door = None
                 self.go_back(bat, body)
         elif under(bat.roost, body):
             # He came under where it was going.
             self.go_back(bat, body)
-        if bat.state == 'returning':
-            goal = bat.roost[0], bat.roost[1] + HANG_BELOW + LAND_BELOW
+        if bat.state in ('returning', 'leaving'):
+            if bat.state == 'returning':
+                goal = bat.roost[0], bat.roost[1] + HANG_BELOW + LAND_BELOW
+            else:
+                goal = BAT_ROOM[0] if bat.door[0] == 'left' else WIDTH - 1 - BAT_ROOM[0], bat.door[1]
             if math.hypot(goal[0] - bat.x, goal[1] - bat.y) < LEG_REACHED:
-                bat.state, bat.target = 'landing', None
+                if bat.state == 'returning':
+                    bat.state, bat.target = 'landing', None
+                else:
+                    bat.state, bat.target = 'out', None
+                    bat.vx, bat.vy = (-1 if bat.door[0] == 'left' else 1) * bat.speed * FLY_ON_PACE, 0.0
                 return
             if clear_line(air, bat.x, bat.y, *goal):
                 bat.target, bat.leg = goal, 2
@@ -2803,7 +2963,8 @@ class RuinsAmbience:
             bat.target, bat.leg = self.dart_to(bat), rng.randint(*LEG_TICKS)
         tx, ty = bat.target
         distance = max(1.0, math.hypot(tx - bat.x, ty - bat.y))
-        want_x, want_y = (tx - bat.x) / distance * bat.speed, (ty - bat.y) / distance * bat.speed
+        speed = bat.speed * (FLY_ON_PACE if bat.state == 'leaving' else 1.0)
+        want_x, want_y = (tx - bat.x) / distance * speed, (ty - bat.y) / distance * speed
         if bat.glide:
             # Steady, sinking a little: no beat to flutter with.
             bat.vy += GLIDE_SINK
@@ -2817,7 +2978,7 @@ class RuinsAmbience:
                 push = (KEEP_CLEAR - near) / KEEP_CLEAR * bat.speed / max(1.0, near)
                 bat.vx += away_x * push
                 bat.vy += away_y * push
-        fastest = bat.speed * 1.5
+        fastest = speed * 1.5
         pace = math.hypot(bat.vx, bat.vy)
         if pace > fastest:
             bat.vx, bat.vy = bat.vx / pace * fastest, bat.vy / pace * fastest
@@ -2845,9 +3006,20 @@ class RuinsAmbience:
                 return x, y
         return bat.x - bat.vx * 4, bat.y - bat.vy * 4
 
-    def go_back(self, bat, body):
+    def go_back(self, bat, body, fly_on=False):
         """Back to its roost, or while he is under it to the nearest place he is not under,
-        which becomes its roost, or a little more flight."""
+        which becomes its roost, or a little more flight. At the end of a flight, now and
+        then on into the room next door instead."""
+        new_here, bat.new_here = bat.new_here, False
+        if fly_on and not new_here and self.level_bats is not None and self.bat_rng.random() < FLY_ON_CHANCE:
+            exits = self.level_bats.exits(self.room, self.air)
+            ways = [(side, y, near) for side, (near, doors) in sorted(exits.items()) for y in doors
+                    if bat.roost[1] < y < bat.roost[1] + ROOST_RANGE]
+            if ways:
+                side, y, near = min(ways, key=lambda way: self.bat_rng.random() * 40 + math.hypot(
+                    (BAT_ROOM[0] if way[0] == 'left' else WIDTH - 1 - BAT_ROOM[0]) - bat.x, way[1] - bat.y))
+                bat.state, bat.door, bat.target, bat.ticks = 'leaving', (side, y, near), None, FLY_ON_TICKS
+                return
         if not under(bat.roost, body):
             choice = bat.roost
         else:

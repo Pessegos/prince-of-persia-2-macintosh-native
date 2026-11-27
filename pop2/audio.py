@@ -2,6 +2,7 @@
 
 import io
 import json
+import math
 import os
 from pathlib import Path
 import random
@@ -15,6 +16,7 @@ from pop2.audio_duck import PcmGateDuck
 from pop2.audio_release import PcmRelease, seamless_loop
 from pop2.audio_loop import PcmSustain, gate_loop_bounds
 from pop2.ui_audio import HOVER_NOTES, menu_pcm
+from pop2.bat_sound import bat_pcm
 from pop2.fire_sound import fire_pcm
 from pop2.mechanism_audio import GateVoice
 from pop2.music_transition import fade_pcm, horse_music_ending, TEMPLE_FADE_IN
@@ -42,6 +44,8 @@ LATE_DEATH_CUES = {16: 250}
 # itself (its source and licence unknown, so not distributed), put beside the
 # imported audio as this file, still replaces it.
 BURN_FILE = "menu-burn.wav"
+# How far an ambient sound goes to the side it comes from: 1 is all the way.
+AMBIENT_PAN = 0.6
 # The user asked first for a little quieter than recorded (0.8), then 10% louder (0.88), then
 # 20% louder twice. The port's own sound is made at this volume; the user's recording is scaled.
 BURN_VOLUME = 0.88 * 1.2 * 1.2
@@ -109,6 +113,10 @@ class MixerPlayback:
             burn = mixer.Sound(buffer=fire_pcm(rate, channels, BURN_VOLUME))
         self.ui_sounds['burn'] = burn
         self.ui_channels['burn'] = self.ui_channels['click']
+        # The ambience's own sounds (the ruins' bat waking), at the effects' volume, on a
+        # channel of their own.
+        self.ambient_sounds = {'bat': mixer.Sound(buffer=bat_pcm(rate, channels))}
+        self.ambient_channel = None
         horse_theme = scene_sound_key(25006, 0)
         if horse_theme in self.sounds:
             self.sounds[horse_theme] = mixer.Sound(buffer=horse_music_ending(
@@ -283,13 +291,30 @@ class MixerPlayback:
             if not volume:
                 voice.gate_tail.stop()
 
+    def play_ambient(self, kind, pan=0.0):
+        """One of the ambience's sounds, from pan -1 (left) to 1 (right), gently."""
+        if self.ambient_channel is None:
+            index = self.mixer.get_num_channels()
+            self.mixer.set_num_channels(index + 1)
+            self.ambient_channel = self.mixer.Channel(index)
+        # Constant power, as loud in the middle as unpanned.
+        angle = (max(-1.0, min(1.0, pan)) * AMBIENT_PAN + 1) * math.pi / 4
+        left, right = (min(1.0, side * math.sqrt(2)) for side in (math.cos(angle), math.sin(angle)))
+        self.ambient_channel.set_volume(self.effect_volume * left, self.effect_volume * right)
+        self.ambient_channel.play(self.ambient_sounds[kind])
+
+    def _ambient_channels(self):
+        return () if getattr(self, 'ambient_channel', None) is None else (self.ambient_channel,)
+
     def pause(self, paused):
-        for channel in (*self.channels.values(), *self._gate_tails(), *self.effect_channels):
+        for channel in (*self.channels.values(), *self._gate_tails(), *self.effect_channels,
+                        *self._ambient_channels()):
             (channel.pause if paused else channel.unpause)()
 
     def close(self):
         self.stop_ui()
-        for channel in (*self.channels.values(), *self._gate_tails(), *self.effect_channels):
+        for channel in (*self.channels.values(), *self._gate_tails(), *self.effect_channels,
+                        *self._ambient_channels()):
             channel.stop()
         self.effects.clear()
         if self.gate_duck is not None:
@@ -342,6 +367,14 @@ class AudioEngine:
         self.room_song_requested = False
         self.last_ui_hover_at = float('-inf')
         self.music_fade_in_pending = False
+
+    def play_ambient(self, kind, pan=0.0):
+        """A sound of the optional ambience, such as the ruins' bat waking."""
+        if not self.sound_enabled or self.paused:
+            return
+        play = getattr(self.playback, 'play_ambient', None)
+        if play is not None:
+            play(kind, pan)
 
     def play_ui(self, kind):
         if not self.sound_enabled:

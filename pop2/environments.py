@@ -1203,6 +1203,19 @@ class Caverns(Environment):
         if getattr(scene, 'cave_ambience_enabled', False):
             scene.level_renderer.advance_ambience(scene.room_id, scene.level_map, self.prince_footing(),
                                                   self.thuds(), getattr(self, 'ambience_shakes', ()))
+            self.play_ambience_sounds()
+
+    def play_ambience_sounds(self):
+        """The ambience's own sounds this tick (the ruins' bat waking), at the effects'
+        volume."""
+        sounds = getattr(self.scene.level_renderer.ambience, 'sounds', None)
+        if not sounds:
+            return
+        audio = getattr(self.scene, 'audio', None)
+        if audio is not None:
+            for kind, pan in sounds:
+                audio.play_ambient(kind, pan)
+        sounds.clear()
 
     def prince_footing(self):
         """Where the Prince's feet are, for the dust they raise. Only read."""

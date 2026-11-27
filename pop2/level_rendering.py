@@ -35,6 +35,8 @@ class LevelRenderer:
         self.ambience = None
         self.desert_wind = None
         self.ruins_wind = None
+        # The ruins' bats of the level, kept across his visits to their rooms.
+        self.ruins_bats = None
         self.horse_star_seen = False
         self.ambience_air = {}
         # Rooms read before the Prince comes in: {room: ((drawing key, tiles), air)}.
@@ -204,10 +206,14 @@ class LevelRenderer:
                     self.ambience_air[room_id] = room_air(self.level.number, room_id, self.rooms[room_id], terrain,
                                                           lambda: self.room_with_gates_up(room_id))
             self.ambience = ambience(room_id, self.ambience_air[room_id])
+            if isinstance(self.ambience, RuinsAmbience):
+                self.ambience.join(self.level_bats(terrain))
             if isinstance(self.ambience, RuinsAmbience) and self.ambience.air.windy:
                 self.attach_ruins_wind()
         if self.ruins_wind is not None:
             self.ruins_wind.advance()
+        if self.ruins_bats is not None:
+            self.ruins_bats.advance()
         if self.desert_wind is not None:
             # His feet on the desert's sand: kicked grains, prints, sand off his legs.
             desert = room_id in DESERT_ROOMS and self.ambience.air.desert
@@ -223,6 +229,21 @@ class LevelRenderer:
                 and self.ambience.tick > HORSE_STAR_DELAY_TICKS):
             self.horse_star_seen = True
             self.ambience.shooter = horse_shooting_star()
+
+    def level_bats(self, terrain):
+        from pop2.ruins_ambience import RuinsBats
+
+        if self.ruins_bats is None:
+            neighbour = terrain.neighbor if terrain is not None else (lambda room, side: None)
+            self.ruins_bats = RuinsBats(self.known_air, neighbour)
+        return self.ruins_bats
+
+    def known_air(self, room_id):
+        """A room's ambience reading, if it has been read: on a visit or ahead of one."""
+        if room_id in self.ambience_air:
+            return self.ambience_air[room_id]
+        ahead = self.ambience_ahead.get(room_id)
+        return ahead[1] if ahead is not None else None
 
     def attach_ruins_wind(self):
         from pop2.ruins_ambience import RuinsWind

@@ -19,7 +19,7 @@ from pop2.paths import ASSET_DIR
 from pop2 import ruins_ambience
 from pop2.ruins_ambience import (
     BAT_ROOM, FAR_BAT, FIRST_BATS, HANG_BELOW, HANGING, KEEP_CLEAR, NEAR_BAT, PRINCE_MIDDLE, ROOST_INKS,
-    FLIGHT_TICKS, FLYING, OUT, QUIET_SEQUENCES, SETTLE_TICKS, TICKS_BETWEEN_BATS, WAKE_BLOW, Bat, bat_flight, erode, flyable, home_roost, roost_share,
+    FLIGHT_TICKS, FLYING, OUT, QUIET_SEQUENCES, SETTLE_TICKS, SETTLED_AWAY, STILL_COMING_IN, RuinsBats, TICKS_BETWEEN_BATS, WAKE_BLOW, Bat, bat_flight, erode, flyable, home_roost, roost_share,
     BODY_PALER, BRIGHT, CURL_RADIUS, CURL_RISE, CURL_SPEED, DESERT_ROOMS, DESERT_STAR_APART, DESERT_STAR_CLEAR, DESERT_STARS,
     DIM, DIP_TICKS, FAINT, FIREBALL, FIRST_SHOOTER, GOLD_BRIGHT, GRAZER, GRIT_HEAD, HAZE_APART, HAZE_DIM,
     HAZE_MID, HEIGHT, MID, NORMAL, ROSE_BRIGHT, ROSE_MID, SECOND_STREAK_BELOW, SHOOTERS, STAR_APART, STAR_CLEAR, STARS_PER_SKY,
@@ -891,10 +891,13 @@ class Tiles:
 ROOST = (210, 125)
 
 
-def bat_room(roosts=(ROOST,), covered=None, perches=()):
-    air = replace(night(6, 11, (DEEP, 20)), bat_band=None, stars=(), covered=covered,
-                  bat_air=erode(flyable(Tiles(), 11), *BAT_ROOM), roosts=roosts, perches=perches)
-    return RuinsAmbience(11, air, random.Random(3), bat_rng=random.Random(3))
+def bat_air_of(roosts=(ROOST,), covered=None, perches=()):
+    return replace(night(6, 11, (DEEP, 20)), bat_band=None, stars=(), covered=covered,
+                   bat_air=erode(flyable(Tiles(), 11), *BAT_ROOM), roosts=roosts, perches=perches)
+
+
+def bat_room(roosts=(ROOST,), covered=None, perches=(), room=11):
+    return RuinsAmbience(room, bat_air_of(roosts, covered, perches), random.Random(3), bat_rng=random.Random(3))
 
 
 def standing(x, row=1, sequence=-1):
@@ -912,6 +915,10 @@ class RoostingBatTests(unittest.TestCase):
         self.assertFalse(space[212:245, 0].any())
         # Over an empty tile the space runs on down to the floor below.
         self.assertTrue(space[125:332, 400].all())
+        # It never flies through a gate, open or shut.
+        gated = flyable(Tiles([[20] * 10, [1, 1, 4] + [1] * 7, [1] * 10]), 11)
+        self.assertFalse(gated[125:245, 102:153].any())
+        self.assertTrue(gated[125:212, 101].all() and gated[125:212, 153].all())
         clear = erode(space, *BAT_ROOM)
         self.assertFalse(clear[125:125 + BAT_ROOM[1]].any())
         self.assertTrue(clear[125 + BAT_ROOM[1], 100])
@@ -952,8 +959,9 @@ class RoostingBatTests(unittest.TestCase):
 
     def test_going_carefully_under_it_lets_it_sleep(self):
         """The user, 2026-11-27: running or jumping under it wakes it, a careful step not."""
-        # Idle, a careful step, the foot's test of an edge, a turn, crouching.
-        for sequence in (2, 29, 42, 44, 5, 50, 117, 79, 49):
+        # Idle, a careful step, the foot's test of an edge, its bump into a wall, a turn,
+        # crouching.
+        for sequence in (2, 29, 42, 44, 47, 5, 50, 117, 79, 49):
             ambience = bat_room()
             with patch.object(ruins_ambience, 'WAKE_ALONE', 0.0):
                 for _ in range(40):
@@ -965,6 +973,23 @@ class RoostingBatTests(unittest.TestCase):
             ambience = bat_room()
             ambience.advance(footing=standing(210, sequence=sequence))
             self.assertEqual(ambience.roost_bats[0].state, 'dropping', sequence)
+
+    def test_waking_it_gives_a_squeak_from_its_side_for_the_game_to_play(self):
+        ambience = bat_room()
+        ambience.advance(footing=standing(160))
+        self.assertEqual(ambience.sounds, [('bat', 210 / WIDTH * 2 - 1)])
+        played = []
+        scene = SimpleNamespace(level_renderer=SimpleNamespace(ambience=ambience),
+                                audio=SimpleNamespace(play_ambient=lambda kind, pan: played.append((kind, pan))))
+        from pop2.environments import Caverns
+
+        Caverns.play_ambience_sounds(SimpleNamespace(scene=scene))
+        self.assertEqual((played, ambience.sounds), ([('bat', 210 / WIDTH * 2 - 1)], []))
+        # Without sound, they are dropped all the same.
+        ambience.wake(ambience.roost_bats[0])
+        scene.audio = None
+        Caverns.play_ambience_sounds(SimpleNamespace(scene=scene))
+        self.assertEqual(ambience.sounds, [])
 
     def test_a_blow_wakes_them_from_further_the_harder_it_is(self):
         far = 200 + WAKE_BLOW * 0.5
@@ -1075,6 +1100,110 @@ class RoostingBatTests(unittest.TestCase):
             without.advance(footing=footing)
         self.assertTrue(any(bat.state == 'hanging' for bat in with_bats.roost_bats))
         self.assertEqual(with_bats.rng.getstate(), without.rng.getstate())
+
+
+PERCHES = tuple((x, 125) for x in range(20, 490, 10))
+
+
+class LevelBatsTests(unittest.TestCase):
+    """The level keeps its bats across his visits, and a bat may fly on into the room
+    next door (the user, 2026-11-27: a creature that goes about the ruins)."""
+
+    def setUp(self):
+        self.airs = {11: bat_air_of(perches=PERCHES), 12: bat_air_of(roosts=(), perches=PERCHES)}
+        self.links = {(11, 'right'): 12, (12, 'left'): 11}
+        self.level = RuinsBats(self.airs.get, lambda room, side: self.links.get((room, side)))
+
+    def visit(self, room):
+        ambience = RuinsAmbience(room, self.airs[room], random.Random(3), bat_rng=random.Random(3))
+        ambience.join(self.level)
+        return ambience
+
+    def wait(self, ambience, ticks):
+        for _ in range(ticks):
+            self.level.advance()
+            if ambience is not None:
+                ambience.advance(footing=None)
+
+    def test_coming_back_he_finds_it_where_it_was(self):
+        first = self.visit(11)
+        bat = first.roost_bats[0]
+        with patch.object(ruins_ambience, 'FLY_ON_CHANCE', 0.0):
+            first.wake(bat)
+            self.wait(first, 10)
+            self.assertEqual(bat.state, 'flying')
+            where, left = (bat.x, bat.y), bat.ticks
+            self.visit(12)
+            self.wait(None, 5)
+            again = self.visit(11)
+        self.assertIs(again.roost_bats[0], bat)
+        self.assertEqual(((bat.x, bat.y), bat.state, bat.ticks), (where, 'flying', left - 5))
+        # Away longer than its flight, it has gone back to hang.
+        self.visit(12)
+        self.wait(None, bat.ticks + SETTLED_AWAY)
+        self.visit(11)
+        self.assertEqual((bat.state, (bat.x, bat.y)), ('hanging', (ROOST[0], ROOST[1] + HANG_BELOW)))
+        self.assertLess(bat.settle, SETTLE_TICKS)
+
+    def fly_on(self):
+        ambience = self.visit(11)
+        bat = ambience.roost_bats[0]
+        with patch.object(ruins_ambience, 'FLY_ON_CHANCE', 1.0):
+            ambience.wake(bat)
+            for _ in range(400):
+                self.wait(ambience, 1)
+                if not ambience.roost_bats:
+                    break
+        return ambience, bat
+
+    def test_now_and_then_it_flies_on_into_the_next_room_and_is_there(self):
+        ambience, bat = self.fly_on()
+        self.assertEqual(ambience.roost_bats, [])
+        self.assertEqual((self.level.rooms[11], list(self.level.coming)), ([], [12]))
+        # Followed at once, it flies in from the side it went out by.
+        next_door = self.visit(12)
+        self.assertEqual(next_door.roost_bats, [bat])
+        self.assertEqual((bat.state, bat.x), ('flying', 0.0))
+        self.assertGreater(bat.vx, 0)
+        # Just in, it goes to hang before it would fly on again.
+        with patch.object(ruins_ambience, 'FLY_ON_CHANCE', 1.0):
+            self.wait(next_door, 200)
+        self.assertEqual(bat.state, 'hanging')
+        self.assertIn(bat.roost, PERCHES)
+        # Its old room stays without a bat.
+        self.assertEqual(self.visit(11).roost_bats, [])
+
+    def test_on_its_way_out_to_where_he_goes_it_comes_in_with_him(self):
+        ambience = self.visit(11)
+        bat = ambience.roost_bats[0]
+        with patch.object(ruins_ambience, 'FLY_ON_CHANCE', 1.0):
+            ambience.wake(bat)
+            while bat.state != 'leaving':
+                self.wait(ambience, 1)
+        self.assertEqual(self.visit(12).roost_bats, [bat])
+        self.assertEqual((bat.state, bat.x), ('flying', 0.0))
+        self.assertEqual(self.level.rooms[11], [])
+
+    def test_later_it_is_hanging_near_where_it_came_in(self):
+        _, bat = self.fly_on()
+        self.wait(None, STILL_COMING_IN)
+        self.assertEqual(self.visit(12).roost_bats, [bat])
+        self.assertEqual((bat.state, bat.roost), ('hanging', PERCHES[0]))
+
+    def test_never_where_a_bat_lives_or_a_room_not_read_yet(self):
+        air = self.airs[11]
+        self.assertEqual(set(self.level.exits(11, air)), {'right'})
+        near, doors = self.level.exits(11, air)['right']
+        self.assertEqual(near, 12)
+        self.assertTrue(all(air.bat_air[y, WIDTH - 1 - BAT_ROOM[0]] for y in doors))
+        self.airs[12] = bat_air_of(perches=PERCHES)
+        self.assertEqual(self.level.exits(11, air), {})
+        del self.airs[12]
+        self.assertEqual(self.level.exits(11, air), {})
+        # A room whose bat has flown on can take another.
+        self.airs[12] = bat_air_of(perches=PERCHES)
+        self.level.rooms[12] = []
+        self.assertEqual(set(self.level.exits(11, air)), {'right'})
 
 
 class DrawingTests(unittest.TestCase):
