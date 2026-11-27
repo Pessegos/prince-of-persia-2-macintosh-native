@@ -598,6 +598,17 @@ ROUTE_ROOSTS = {
     # The way: 27, 1, 3, 6, 18, 17, 4, 8, 5 (a potion), back down through 6, 18, 17, 4,
     # 8, then 12, 9, 21, 22 and 16's two doors; 25 is off it.
     6: frozenset({4, 6, 16, 17, 22, 25}),
+    # From the right door of level six: 4, 1, 5, 9, 24 and back, 10, 11, then 17, 12, 6,
+    # 3, 29, 2, 16, 28, 20 and 21's door, by way of 8 and back. From the left door: 32,
+    # 31, 30, 22, 7 and back, and on from 11 the same. 18 is off the way.
+    7: frozenset({1, 9, 10, 12, 3, 2, 21, 31, 22, 18}),
+    # 16, 13, 4, 3 (a look into 14), 2, 12, down 6, 17 to 18 and back, then 12, 20, 22,
+    # 11, the throne room 9, 1, 24 and 23's door. 25 is off the way.
+    8: frozenset({4, 14, 12, 18, 22, 24, 25}),
+    # 10, 9, 1, then along the low way to the desert's 13 and back, up in 1 and along the
+    # high way over the horse to the desert. Most of it is open to the sky; 18 is off the
+    # way, below.
+    9: frozenset({10, 1, 18}),
 }
 # Under a roost: room to drop, and the underside flat for its feet.
 ROOST_DROP, ROOST_FLAT = 14, 2
