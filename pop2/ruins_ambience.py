@@ -294,6 +294,10 @@ SAME_CRACK = 2
 STRENGTH = dict(bump=1.0, stamp=0.45, slam=0.9, tile=0.9, shut=0.35)
 HARD_LANDING = 18
 BUMP_REACH, BUMP_SPOTS, BUMP_GRAINS = 14, (3, 5), (4, 8)
+# A bump of his head shakes down only this share of the sand its strength would: a full
+# blow's worth, the most of any, was far too much for it (the user, 2026-11-28). The
+# grit right over his hands still falls; no pebbles. A bat still hears a full blow.
+BUMP_SHAKE = 0.5
 SHAKE_REACH, SHAKE_SPREAD, SHAKE_EVERY, MOST_SPOTS = 120, 50, 12, 12
 ONE_BLOW_APART = 40
 # Pebbles: from blows this strong, how many, their fall, bounce and rest.
@@ -2713,6 +2717,7 @@ class RuinsAmbience:
         before = len(self.trickles)
         spots = 0
         if name == 'bump':
+            strength *= BUMP_SHAKE
             # Right over his hands, at once.
             line = lines[row]
             near = [c for c in range(max(0, int(x) - BUMP_REACH), min(WIDTH, int(x) + BUMP_REACH + 1))

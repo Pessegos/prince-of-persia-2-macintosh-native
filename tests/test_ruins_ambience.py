@@ -2107,6 +2107,20 @@ class GritTests(unittest.TestCase):
             self.assertGreaterEqual(len(over), 3, seed)
             self.assertTrue(all(trickle.shaken for trickle in ambience.trickles))
 
+    def test_a_bump_of_his_head_shakes_down_less_than_a_slam_and_no_pebbles(self):
+        # The user, 2026-11-28: a bump shook down far too much sand for a bump.
+        bump = slam = pebbles = 0
+        for seed in range(30):
+            ambience = self.ambience(seed)
+            ambience.shake(250, 1, ruins_ambience.STRENGTH['bump'], 'bump', TERRAIN)
+            bump += sum(abs(trickle.source.x - 250) > 17 for trickle in ambience.trickles)
+            pebbles += len(ambience.pebbles)
+            ambience = self.ambience(seed)
+            ambience.shake(250, 1, ruins_ambience.STRENGTH['slam'], 'slam', TERRAIN)
+            slam += sum(abs(trickle.source.x - 250) > 17 for trickle in ambience.trickles)
+        self.assertEqual(pebbles, 0)
+        self.assertLess(bump, 0.75 * slam)
+
     def test_a_harder_blow_shakes_more_and_further_off_later(self):
         # One short ceiling, so that no blow opens as many cracks as it may.
         line = tuple(127 if 150 <= x < 350 else -1 for x in range(WIDTH))
