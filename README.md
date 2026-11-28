@@ -43,11 +43,9 @@ I'm trying to stay as close to the original as possible, while still making some
 
 ## Gameplay Status
 
-Levels 1-9 are playable from start to finish, including the horse cutscene leading into Level 10.
+Levels 1-13 are playable from start to finish.
 
-Levels 10-13 can be played through too, but they're not as polished as the earlier levels yet.
-
-Level 14 is in the game as well and can be reached and explored, but it still needs a lot more work.
+You can actually finish the game but Level 14 still needs a lot of work.
 
 <br/>
 
@@ -84,7 +82,7 @@ Here you can adjust the sound and display settings, enable extras like Ambient E
 
 ## Save & Load
 
-The F1 menu includes a Save & Load system with named saves, previews, and options to rename, overwrite or delete them.
+The F1 menu includes a Save & Load system with named saves, previews, and options to rename, overwrite or delete them. Saves can be dragged to change their order (or moved with Ctrl+Up/Down), and double-clicking one loads it.
 
 Saving follows the original game's checkpoint system. Loading a save takes you back to the beginning of the level or the last activated checkpoint, and the preview shows exactly where you'll resume.
 
@@ -150,7 +148,7 @@ But I think it turned out so well that I might include it in the final release a
 
 ### Game Map
 
-An interactive map that allows browsing through levels and teleporting directly to individual rooms, without having to play through the entire level.
+An interactive map that allows browsing through levels and teleporting directly to individual rooms, without having to play through the entire level. In widescreen windows, the map stretches to fill the extra width, and the temple levels now show their opponents and moving scenery too.
 
 <img src="docs/github readme/menus/developer-map.gif" alt="Developer Tools - Game Map: browsing rooms and teleporting through the caverns, the ruins and the palace, with the menus in each level's theme" width="700">
 
@@ -332,7 +330,7 @@ On the first launch, you'll be asked to select your original Macintosh Prince of
 
 The file picker lists `.hfs`, `.hfv`, `.dsk`, `.img`, `.iso` and `.dmg` images. These must contain the original Macintosh HFS volume; compressed DMG images and DOS-only CDs are not supported.
 
-The game will then extract and prepare the necessary files. This currently takes a minute and may take longer as more content is added. I plan to optimize this process eventually to make the initial setup faster.
+The game will then extract and prepare the necessary files. This usually only happens on the first launch and takes around 20-30 seconds.
 
 The original game files are not included or downloaded automatically. PoPOT is an independent archive, and the availability of the disk image there does not grant redistribution rights.
 
