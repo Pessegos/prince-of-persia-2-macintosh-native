@@ -636,7 +636,12 @@ WAKE_BELOW_CLEAR = 310
 # 17-19, off the floor from 20). The running jump's first frames are still the run,
 # which wakes it. The jump straight up (28) wakes it only at its top: on its last frame
 # (79), lifted this high (it goes 7, then 11 pixels up, held a tick, then 7).
-JUMP_WIND_UP = {JUMP_FORWARD_SEQUENCE: range(17, 20)}
+# The jump up under a low ceiling (14) gathers itself on frames 67-77, crouching and
+# raising its arms; its feet leave the floor on 78 and its head meets the ceiling on 79
+# (the foot flag, aux 0x40, is off from 74, while he still crouches; the user,
+# 2026-11-28: the bat woke a second too early, as he crouched).
+JUMP_UP_SEQUENCE = 14
+JUMP_WIND_UP = {JUMP_FORWARD_SEQUENCE: range(17, 20), JUMP_UP_SEQUENCE: range(67, 78)}
 JUMP_TOP_FRAME, JUMP_TOP_HEIGHT = 79, 10
 # But not as he goes under it carefully (the user, 2026-11-27): standing, the careful
 # steps of every length (29-42) and the test of the floor with his foot that ends one

@@ -1133,7 +1133,10 @@ class RoostingBatTests(unittest.TestCase):
 
     def test_a_jump_under_it_wakes_it_as_his_feet_leave_the_floor_or_at_its_top(self):
         for sequence, quiet, waking in ((3, [(17, 0), (18, 0), (19, 0)], (20, 0)),
-                                         (28, [(74, 0), (79, 0), (79, 7)], (79, 11))):
+                                         (28, [(74, 0), (79, 0), (79, 7)], (79, 11)),
+                                         # Under a low ceiling: crouching, then off the floor (the user,
+                                         # 2026-11-28: it woke as he crouched).
+                                         (14, [(67, 0), (74, 0), (77, 0)], (78, 0))):
             ambience = bat_room()
             with patch.object(ruins_ambience, 'WAKE_ALONE', 0.0):
                 for action, height in quiet:
