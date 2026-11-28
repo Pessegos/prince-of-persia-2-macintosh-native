@@ -33,7 +33,7 @@ from pop2.opponent_generation import (
     WALL_TILES, OBSTACLE_TILES, EMPTY_TILES,
 )
 from pop2.terrain import (
-    LevelMap, RooftopPhysics, TerrainMotion, TILE_HEIGHT, character_row,
+    LevelMap, RooftopPhysics, TerrainMotion, TILE_HEIGHT, VOID_DEATH_Y, character_row,
     floor_contact_x, floor_edge_distance, floor_y,
 )
 
@@ -2051,6 +2051,31 @@ class CombatEncounter:
         self.player.state.callback_flag = 0
         self._present_flame_swords()
 
+    def remove_tumbled_guards(self):
+        """CutOpponent 6:424c after PrepCut (2:62a8), for temple tumbles."""
+        if self.level_kind != 2 or getattr(self, 'terrain', None) is None:
+            return
+        bank = self.active_guards()
+        previous_count = len(bank)
+        slot = 0
+        while slot < len(bank):
+            guard = bank[slot]
+            state = guard.state
+            if (state.actor_type == 2 and state.source_sequence_id == 185
+                    and floor_y(guard.row) + state.current_y >= VOID_DEATH_Y
+                    and self._position_room(guard) is None):
+                # UpdateOppInfo 6:3186/3268 removes a record whose Cut has
+                # no destination. The next slot shifts down before 6:4362
+                # advances the index, so it is checked on the next pass.
+                self.room_encounters[guard.room][0].remove(guard)
+                guard.bank_room = None
+                bank.pop(slot)
+            slot += 1
+        if len(bank) != previous_count:
+            for slot, guard in enumerate(bank):
+                guard.bank_slot = slot
+            self.refresh_target()
+
     def final_prince_view(self):
         from pop2.final_tower import PrinceView
 
@@ -2623,8 +2648,17 @@ class CombatEncounter:
                     actor.runtime.next_frame()
                 continue
             if actor.alive:
-                actor.life = 1
-                self._hurt('guard', actor, self.player)
+                if actor.state.actor_type == 2:
+                    # CheckCheatKeys 2:4c1c-4caa selects SEQS 85 directly.
+                    # CheckStab's tumble roll can pitch an offscreen
+                    # reinforcement through the floor of the next room.
+                    actor.life = 0
+                    actor.recovering = False
+                    select_sequence(actor, 85)
+                    actor.runtime.next_frame()
+                else:
+                    actor.life = 1
+                    self._hurt('guard', actor, self.player)
                 actor.state.sound_events.append(59 if actor.state.level_kind == 3 else 31)
             if actor.skeleton is not None:
                 actor.skeleton.marker = -1
