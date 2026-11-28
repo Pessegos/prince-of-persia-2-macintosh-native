@@ -777,8 +777,9 @@ class BatTests(unittest.TestCase):
         return RuinsAmbience(11, replace(night(6, 11, *bands), stars=()), random.Random(seed),
                              bat_rng=random.Random(seed))
 
-    def test_a_flight_of_one_to_three_comes_every_twenty_five_to_sixty_seconds(self):
-        self.assertEqual((FIRST_BATS, TICKS_BETWEEN_BATS), ((96, 300), (300, 720)))
+    def test_a_flight_of_one_to_three_comes_soon_then_every_fifteen_to_forty_seconds(self):
+        # The user, 2026-11-28: 8-25 s for the first was too long to ever see them.
+        self.assertEqual((FIRST_BATS, TICKS_BETWEEN_BATS), ((24, 72), (180, 480)))
         ambience = self.ambience(3)
         starts, flying = [], False
         for tick in range(12 * 60 * 30):

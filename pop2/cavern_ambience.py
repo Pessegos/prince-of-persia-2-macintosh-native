@@ -948,7 +948,8 @@ def footfalls(last, footing):
     if footing.action in SKID_FRAMES and footing.floor == last.floor and abs(moved) >= STEP_SPEED:
         ahead = 1 if moved > 0 else -1
         return [Thud(footing.foot - 1, footing.foot + 1, footing.floor, footing.floor, SKID_PUFF, only=ahead)]
-    if foot_down(footing) and footing.floor == last.floor and abs(moved) >= STEP_SPEED             and footing.sequence not in CAREFUL_STEP_SEQUENCES:
+    if foot_down(footing) and footing.floor == last.floor and abs(moved) >= STEP_SPEED \
+            and footing.sequence not in CAREFUL_STEP_SEQUENCES:
         stride = footing.foot - last.foot
         if abs(stride) >= STEP_STRIDE and stride * moved > 0:
             behind = -1 if moved > 0 else 1

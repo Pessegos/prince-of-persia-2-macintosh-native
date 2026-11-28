@@ -500,10 +500,11 @@ NEAR_BAT = BatKind('near', (
     ((-1, 0), (0, 0), (1, 0), (-2, 1), (0, 1), (2, 1), (-3, 2), (3, 2)),
 ), (5.6, 7.0), 0.62, (0.1, 0.6), 0.35)
 BAT_KINDS = (FAR_BAT, NEAR_BAT)
-# The first bats come 8-25 s after the Prince comes in, then a flight every 25-60 s,
-# of one, two or three.
-FIRST_BATS = (96, 300)
-TICKS_BETWEEN_BATS = (300, 720)
+# The first bats come 2-6 s after the Prince comes in, then a flight every 15-40 s, of
+# one, two or three (the user, 2026-11-28: at 8-25 s and then 25-60 s, passing through
+# the sky rooms, they never saw them and thought them gone).
+FIRST_BATS = (24, 72)
+TICKS_BETWEEN_BATS = (180, 480)
 BATS_A_FLIGHT = ((1, 0.55), (2, 0.3), (3, 0.15))
 # A flight keeps loosely together: each bat behind the first and above or below it.
 BAT_BEHIND, BAT_ABOVE = (8, 34), (-14, 14)
@@ -3104,7 +3105,8 @@ class RuinsAmbience:
         for bat in self.roost_bats:
             if bat.state != 'hanging':
                 continue
-            if (under(bat.roost, body) and loud(footing))                     or (loud(footing) and footing.sequence == JUMP_VERTICAL_SEQUENCE
+            if (under(bat.roost, body) and loud(footing)) \
+                    or (loud(footing) and footing.sequence == JUMP_VERTICAL_SEQUENCE
                         and far_below(bat.roost, body, self.air.bat_air)) \
                     or any(abs(x - bat.x) < WAKE_BLOW * strength for x, _, strength, _ in blows) \
                     or (not bat.settle and rng.random() < WAKE_ALONE):
