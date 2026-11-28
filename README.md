@@ -212,18 +212,37 @@ The animation also required some careful masking to prevent overlapping, and I f
 
 ## Ambient Effects
 
-I wanted the caverns to feel a little more alive, so I added optional visual ambience throughout levels 3-5. Torches and lava cast a subtle, shifting glow with a little heat haze, while water drips from stalactites and ash and dust float through the air.
-
+I wanted the game to feel a little more alive, so I've been adding optional visual ambience to its different areas, starting with the caverns and the ruins. In the caverns of levels 3-5, torches and lava cast a subtle, shifting glow with a little heat haze, while water drips from stalactites and ash and dust float through the air.
+<br/>
 <p align="center">
   <img src="docs/github readme/cave-ambience-preview.gif" alt="Ambient effects off for two seconds, then on for four seconds, as droplets land on the cavern floor and in lava" width="700">
-</p>
-
+</p><br/>
 The Prince also kicks up dust when running or landing, along with gates, doors and falling floors. I tried to keep everything subtle and close to the game's original palette.
-
+<br/>
 <p align="center">
   <img src="docs/github readme/cave-ambience-action.gif" alt="Ambient effects off and on as the Level 4 entrance closes and the Prince runs a short distance to the left" width="700">
 </p>
+<br/>
 
+### Ruins
+
+The ruins in levels 6-9 have effects of their own. Under the open sky the stars twinkle, the odd shooting star streaks past, wind blows through and bats fly by in the distance.
+
+<p align="center">
+  <img src="docs/github readme/ruins-ambience-sky.gif" alt="Ambient effects off for two seconds, then on, as wind blows past the Level 7 columns, a shooting star crosses the sky and a distant bat flies by" width="700">
+</p><br/>
+
+Inside, sand trickles from cracks in the ceiling and shakes loose when the Prince bumps his hands, lands hard or a gate slams, bouncing off him as it falls. Some of the darker rooms also have a bat that wakes if he runs underneath or jumps up at it.
+<br/>
+<p align="center">
+  <img src="docs/github readme/ruins-ambience-inside.gif" alt="Ambient effects off and on in Level 7 as the Prince jumps up, shaking sand down from the ceiling onto him and waking a bat" width="700">
+</p><br/>
+
+In the level 9 desert, the wind blows sand across the dunes, dust devils wander about and the Prince leaves footprints behind.
+<br/>
+<p align="center">
+  <img src="docs/github readme/ruins-ambience-desert.gif" alt="Ambient effects off and on in the Level 9 desert as the Prince runs across the sand, with a dust devil on the dunes" width="700">
+</p><br/>
 The effects are off by default, but can be enabled through F1 > Options or with Alt+A. The setting is saved between sessions.
 
 <br/>
