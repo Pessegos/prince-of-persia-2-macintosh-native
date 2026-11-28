@@ -879,6 +879,126 @@ class BatTests(unittest.TestCase):
         self.assertEqual(with_bats.rng.getstate(), without.rng.getstate())
 
 
+class SkyBatTests(unittest.TestCase):
+    """The far bats over one sky across the sky rooms side by side (the user, 2026-11-28:
+    like the desert, the rooms as one)."""
+
+    def sky(self, airs, row=(1, 2, 3), seed=1):
+        """SkyBats over rooms airs {room: air}, the rooms in row from left to right."""
+        def neighbour(room, side):
+            if room not in row:
+                return None
+            at = row.index(room) + (1 if side == 'right' else -1 if side == 'left' else len(row))
+            return row[at] if 0 <= at < len(row) else None
+        return ruins_ambience.SkyBats(airs.get, neighbour, random.Random(seed))
+
+    def flight_going(self, sky, air, way):
+        """Have a flight of one going this way in the room he is in."""
+        bat = Bat(FAR_BAT, 100.0, 60.0, way, 60.0, 5.0, 0.0 if way > 0 else math.pi)
+        sky.bats = [bat]
+        sky.wait = 10 ** 6
+        return bat
+
+    def test_a_flight_flies_on_over_the_sky_next_door_and_he_sees_it_if_he_follows(self):
+        air = night()
+        sky = self.sky({1: air, 2: air, 3: air})
+        sky.come_in(2, air)
+        bat = self.flight_going(sky, air, 1)
+        while bat.x <= WIDTH + 40:
+            sky.advance(air)
+        # Out of his sight, over room 3.
+        self.assertEqual(sky.bats, [bat])
+        x = bat.x
+        sky.come_in(3, air)
+        self.assertEqual(bat.x, x - WIDTH)
+        ambience = RuinsAmbience(3, replace(air, stars=()), random.Random(1))
+        ambience.join_sky(sky)
+        ambience.advance()
+        self.assertEqual(ambience.bats, [bat])
+        # Room 3 has no sky further on: there it is gone.
+        while sky.bats:
+            sky.advance(air)
+        self.assertGreater(bat.x, WIDTH)
+
+    def test_with_no_sky_next_door_it_is_gone_off_the_side_as_before(self):
+        air = night()
+        for room, way in ((1, -1), (3, 1)):
+            sky = self.sky({1: air, 2: air, 3: air})
+            sky.come_in(room, air)
+            bat = self.flight_going(sky, air, way)
+            ticks = 0
+            while sky.bats:
+                sky.advance(air)
+                ticks += 1
+                self.assertLess(ticks, 200)
+            self.assertTrue(bat.gone())
+        # Under cover next door is no sky either.
+        covered = replace(air, bat_band=None)
+        sky = self.sky({1: air, 2: covered})
+        sky.come_in(1, air)
+        bat = self.flight_going(sky, air, 1)
+        while sky.bats:
+            sky.advance(air)
+        self.assertLess(bat.x, WIDTH + 40)
+
+    def test_going_anywhere_but_next_door_or_under_cover_he_sees_none_of_them_again(self):
+        air = night()
+        covered = replace(air, bat_band=None)
+        for there, there_air in ((3, air), (2, covered), (7, air)):
+            sky = self.sky({1: air, 2: covered if there_air is covered else air, 3: air, 7: air})
+            sky.come_in(1, air)
+            self.flight_going(sky, air, 1)
+            sky.come_in(there, there_air)
+            self.assertEqual(sky.bats, [], there)
+
+    def test_one_wait_runs_on_from_room_to_room(self):
+        # Before, each room began its own: walking through the sky, he never saw one.
+        air = night()
+        sky = self.sky({1: air, 2: air, 3: air})
+        sky.come_in(1, air)
+        for _ in range(FIRST_BATS[0] - 5):
+            sky.advance(air)
+        wait = sky.wait
+        sky.come_in(2, air)
+        self.assertEqual(sky.wait, wait)
+        ticks = 0
+        while not sky.bats:
+            sky.advance(air)
+            ticks += 1
+        self.assertLessEqual(ticks, FIRST_BATS[1] - FIRST_BATS[0] + 6)
+        # Under cover the wait stands still.
+        sky.bats, wait = [], sky.wait
+        covered = replace(air, bat_band=None)
+        for _ in range(50):
+            sky.advance(covered)
+        self.assertEqual(sky.wait, wait)
+
+    def test_no_new_flight_while_one_is_near_but_one_far_next_door_does_not_hold_it_up(self):
+        air = night()
+        sky = self.sky({1: air, 2: air, 3: air})
+        sky.come_in(2, air)
+        bat = self.flight_going(sky, air, 1)
+        sky.wait = 1
+        sky.advance(air)
+        self.assertEqual(sky.bats, [bat])
+        bat.x = WIDTH + ruins_ambience.SKY_NEAR + 50
+        sky.advance(air)
+        self.assertGreater(len(sky.bats), 1)
+
+    def test_coming_in_it_keeps_to_a_height_the_sky_here_has(self):
+        high, low = night(), night(6, 11, (DEEP, 100), (STONE, 200))
+        top, bottom = low.bat_band
+        self.assertLess(bottom, high.bat_band[1])
+        sky = self.sky({1: high, 2: low})
+        sky.come_in(1, high)
+        bat = self.flight_going(sky, high, 1)
+        bat.x, bat.y, bat.keep = WIDTH + 20.0, bottom + 40.0, bottom + 40.0
+        sky.come_in(2, low)
+        self.assertLessEqual(bat.y, bottom - 2)
+        self.assertLessEqual(bat.keep, bottom - 2)
+        self.assertEqual(bat.x, 20.0)
+
+
 class Tiles:
     """A room of tiles: walls along the top row, floors on the two below."""
 

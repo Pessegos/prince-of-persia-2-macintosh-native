@@ -505,6 +505,10 @@ BAT_KINDS = (FAR_BAT, NEAR_BAT)
 # the sky rooms, they never saw them and thought them gone).
 FIRST_BATS = (24, 72)
 TICKS_BETWEEN_BATS = (180, 480)
+# The level's sky rooms side by side are one sky (the user, 2026-11-28: like the
+# desert): a flight goes on over the sky next door, and the wait for the next runs on
+# from room to room. It waits only while no flight is this near the room he is in.
+SKY_NEAR = 120
 BATS_A_FLIGHT = ((1, 0.55), (2, 0.3), (3, 0.15))
 # A flight keeps loosely together: each bat behind the first and above or below it.
 BAT_BEHIND, BAT_ABOVE = (8, 34), (-14, 14)
@@ -2429,6 +2433,66 @@ def bat_flight(air, rng):
 
 
 @dataclass
+class SkyBats:
+    """The far bats over a level's sky, one sky over the sky rooms side by side, kept in
+    places of the room he is in (the room next door to the left runs from -WIDTH to 0).
+    A flight flies on over the sky next door, where he sees it if he follows; gone
+    anywhere else, or under cover, he sees none of the old ones again. One wait for the
+    next flight runs on while he is under the sky. air_of(room) is a room's RuinsAir if it
+    has been read, neighbour(room, side) the room next door or None."""
+
+    air_of: object
+    neighbour: object
+    rng: random.Random = field(default_factory=random.Random)
+    bats: list = field(default_factory=list)
+    wait: int = 0
+    here: int | None = None
+
+    def __post_init__(self):
+        self.wait = self.rng.randint(*FIRST_BATS)
+
+    def sky_next_door(self, side):
+        near = self.neighbour(self.here, side) if self.here is not None else None
+        air = self.air_of(near) if near is not None and near != self.here else None
+        return air is not None and air.bat_band is not None
+
+    def come_in(self, room, air):
+        """He has come into room: each flight keeps to its place in the sky, at a height
+        the sky here has."""
+        here, self.here = self.here, room
+        if here == room:
+            return
+        step = None
+        if here is not None:
+            step = next((dx for side, dx in (('left', WIDTH), ('right', -WIDTH))
+                         if self.neighbour(here, side) == room), None)
+        if step is None or air.bat_band is None:
+            self.bats = []
+            return
+        top, bottom = air.bat_band
+        for bat in self.bats:
+            bat.x += step
+            bat.keep = max(top + 2, min(bottom - 2, bat.keep))
+            bat.y = max(top + 2, min(bottom - 2, bat.y))
+
+    def advance(self, air):
+        """One tick: the bats fly on, out of the sky only past the sky next door, and a
+        flight comes after the wait while he is under the sky and none is near."""
+        for bat in self.bats:
+            bat.advance(self.rng)
+        left = -WIDTH if self.sky_next_door('left') else 0
+        right = 2 * WIDTH if self.sky_next_door('right') else WIDTH
+        self.bats = [bat for bat in self.bats
+                     if (bat.x >= left - BAT_OFF if bat.way < 0 else bat.x <= right + BAT_OFF)]
+        if air.bat_band is None or any(-SKY_NEAR <= bat.x <= WIDTH + SKY_NEAR for bat in self.bats):
+            return
+        self.wait -= 1
+        if self.wait <= 0:
+            self.wait = self.rng.randint(*TICKS_BETWEEN_BATS)
+            self.bats.extend(bat_flight(air, self.rng))
+
+
+@dataclass
 class RuinsAmbience:
     room: int
     air: RuinsAir
@@ -2458,6 +2522,8 @@ class RuinsAmbience:
     bats: list = field(default_factory=list)
     bat_wait: int = 0
     bat_rng: random.Random = field(default_factory=random.Random)
+    # The level's sky they fly over, if any: then its flights and its wait, not the room's.
+    sky: SkyBats | None = None
     # The room's bat (one or none), hanging where it roosts as he comes in, and the
     # level's bats it belongs to, if any.
     roost_bats: list = field(default_factory=list)
@@ -2485,6 +2551,12 @@ class RuinsAmbience:
         """Take the room's bat from the level's, as he left it."""
         self.level_bats = level_bats
         self.roost_bats = level_bats.come_in(self.room, self.air)
+
+    def join_sky(self, sky):
+        """Fly the level's far bats over the room's sky."""
+        self.sky = sky
+        sky.come_in(self.room, self.air)
+        self.bats = sky.bats
 
     @property
     def streaks(self):
@@ -3086,6 +3158,10 @@ class RuinsAmbience:
             self.shooter = Shooter(kind, *path)
 
     def advance_bats(self):
+        if self.sky is not None:
+            self.sky.advance(self.air)
+            self.bats = self.sky.bats
+            return
         for bat in self.bats:
             bat.advance(self.bat_rng)
         self.bats = [bat for bat in self.bats if not bat.gone()]

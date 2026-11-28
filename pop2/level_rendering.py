@@ -35,8 +35,10 @@ class LevelRenderer:
         self.ambience = None
         self.desert_wind = None
         self.ruins_wind = None
-        # The ruins' bats of the level, kept across his visits to their rooms.
+        # The ruins' bats of the level, kept across his visits to their rooms, and the far
+        # ones over its sky.
         self.ruins_bats = None
+        self.sky_bats = None
         self.horse_star_seen = False
         self.ambience_air = {}
         # Rooms read before the Prince comes in: {room: ((drawing key, tiles), air)}.
@@ -211,6 +213,7 @@ class LevelRenderer:
             self.ambience = ambience(room_id, self.ambience_air[room_id])
             if isinstance(self.ambience, RuinsAmbience):
                 self.ambience.join(self.level_bats(terrain))
+                self.ambience.join_sky(self.level_sky(terrain))
             if isinstance(self.ambience, RuinsAmbience) and self.ambience.air.windy:
                 self.attach_ruins_wind()
         if self.ruins_wind is not None:
@@ -241,6 +244,14 @@ class LevelRenderer:
             neighbour = terrain.neighbor if terrain is not None else (lambda room, side: None)
             self.ruins_bats = RuinsBats(self.known_air, neighbour)
         return self.ruins_bats
+
+    def level_sky(self, terrain):
+        from pop2.ruins_ambience import SkyBats
+
+        if self.sky_bats is None:
+            neighbour = terrain.neighbor if terrain is not None else (lambda room, side: None)
+            self.sky_bats = SkyBats(self.known_air, neighbour)
+        return self.sky_bats
 
     def known_air(self, room_id):
         """A room's ambience reading, if it has been read: on a visit or ahead of one."""
