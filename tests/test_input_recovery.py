@@ -570,6 +570,7 @@ class InputRecoveryTests(unittest.TestCase):
                 scene = self.sword_guard(facing)
                 scene.up_key(None)
                 scene.set_key_state("up", False)
+                scene.advance_animation()
                 self.assertEqual(scene.action, 169)
                 scene.set_key_state("ctrl", True)
                 scene.advance_animation()
