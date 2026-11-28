@@ -663,8 +663,14 @@ LAND_BELOW, LAND_SPEED, MORE_FLIGHT = 16, 3, (24, 48)
 # Going back to the place it has chosen it flies this much faster, going somewhere.
 RETURN_PACE = 1.3
 # A little more cleverness (the user, 2026-11-27: more than a flight and back to the
-# same place). Woken, it first darts away to the far side from him, for this long.
-FLEE_TICKS = (10, 16)
+# same place). Woken, it first darts away from him, for this long: toward the place it
+# likes best of a few it can reach at least this far from him, or else only this far
+# off, staying near the places it has (the user, 2026-11-27: in level six's room 6,
+# whose places are all on one side, it crossed the room and turned back half way).
+FLEE_TICKS, SAFE_AWAY, FLEE_REACH, SAFE_OVER = (10, 16), 120, 120, 40
+# It looks at places this near, and going back also thinks of those this near it: not
+# only the ones it set out for, so that it need not turn back.
+LOOK_REACH, NEAR_PERCH = 170, 100
 # Then on most darts it goes to look at a place to hang (this share of them), the one
 # it likes best of a few looked over, away from him and not where it is.
 LOOK_CHANCE, LOOK_OVER, LOOK_AWAY, LOOK_FARTHER = 0.8, 16, 80, 60
@@ -3140,16 +3146,43 @@ class RuinsAmbience:
         bat.speed, bat.flap, bat.target = rng.uniform(*ROOST_BAT_SPEED), OUT, None
         bat.vx = rng.uniform(-1, 1)
         bat.seen, bat.waits = [], 0
-        away = self.away_from(bat, body)
+        away = None
+        place = self.safe_place(bat, body)
+        if place is not None:
+            # Away from him first, toward somewhere safe to hang.
+            bat.seen.append(place)
+            away = place[0], place[1] + HANG_BELOW + ROOST_DROP
+            if not clear_line(self.air, bat.x, bat.y, *away):
+                bat.path = way_to(self.reach_from(bat), self.goal_cell(place))
+                away = next((point for point in reversed(bat.path)
+                             if clear_line(self.air, bat.x, bat.y, *point)), None)
+        if away is None:
+            away = self.away_from(bat, body, reach=FLEE_REACH)
         if away is not None:
-            # Away from him first, to the far side of the room.
             bat.target, bat.leg = away, rng.randint(*FLEE_TICKS)
             bat.vx = math.copysign(abs(bat.vx), away[0] - bat.x)
         self.sounds.append(('bat', bat.x / WIDTH * 2 - 1))
 
-    def away_from(self, bat, body, high=False):
+    def safe_place(self, bat, body):
+        """The place it likes best of a few it can reach, well away from him, or None."""
+        perches = self.air.perches
+        if body is None or not perches:
+            return None
+        rng, distance = self.bat_rng, self.reach_from(bat)
+        best, liked = None, None
+        for _ in range(SAFE_OVER):
+            place = perches[rng.randrange(len(perches))]
+            if math.hypot(place[0] - body[0], place[1] - body[1]) < SAFE_AWAY or not self.reachable(distance, place):
+                continue
+            like = self.liking(place, body)
+            if liked is None or like > liked:
+                best, liked = place, like
+        return best
+
+    def away_from(self, bat, body, high=False, reach=None):
         """Somewhere clear on the far side of the room from him, not far below its roost
-        (or, high, below the room's highest place to hang), or None."""
+        (or, high, below the room's highest place to hang), no farther from its roost than reach
+        if given, or None."""
         if body is None:
             return None
         rng, air = self.bat_rng, self.air
@@ -3159,7 +3192,7 @@ class RuinsAmbience:
         bottom = top + ROOST_RANGE / 2
         for _ in range(30):
             x, y = rng.uniform(BAT_ROOM[0], WIDTH - 1 - BAT_ROOM[0]), rng.uniform(top, bottom)
-            if not in_bat_air(air, x, y):
+            if not in_bat_air(air, x, y) or (reach is not None and math.hypot(x - bat.roost[0], y - bat.roost[1]) > reach):
                 continue
             far = math.hypot(x - body[0], y - body[1]) + rng.uniform(0, 40)
             if far > farthest:
@@ -3212,7 +3245,7 @@ class RuinsAmbience:
         for _ in range(LOOK_OVER if perches else 0):
             place = perches[rng.randrange(len(perches))]
             point = place[0], place[1] + HANG_BELOW + ROOST_DROP
-            if place in bat.seen or math.hypot(point[0] - bat.x, point[1] - bat.y) < LOOK_FARTHER:
+            if place in bat.seen or not LOOK_FARTHER <= math.hypot(point[0] - bat.x, point[1] - bat.y) <= LOOK_REACH:
                 continue
             if body is not None and math.hypot(point[0] - body[0], point[1] - body[1]) < LOOK_AWAY:
                 continue
@@ -3279,7 +3312,7 @@ class RuinsAmbience:
             bat.target, bat.leg = None, rng.randint(*LEG_TICKS)
             if bat.state == 'flying' and 0 < bat.waits <= MOST_WAITS:
                 # Waiting for him to go: high up, away from him.
-                bat.target = self.away_from(bat, body, high=True)
+                bat.target = self.away_from(bat, body, high=True, reach=FLEE_REACH)
             elif bat.state == 'flying' and rng.random() < LOOK_CHANCE:
                 place = self.look_at(bat, body)
                 if place is not None:
@@ -3348,7 +3381,9 @@ class RuinsAmbience:
                 return
         # The place it likes best of those it looked at and its own, of those it can reach.
         distance = self.reach_from(bat)
-        known = [place for place in (bat.roost, *bat.seen) if self.reachable(distance, place)]
+        near = [place for place in self.air.perches[::4]
+                if math.hypot(place[0] - bat.x, place[1] - bat.y) < NEAR_PERCH]
+        known = [place for place in (bat.roost, *bat.seen, *near) if self.reachable(distance, place)]
         if not known:
             known = [place for place in self.air.perches if self.reachable(distance, place)]
         if not known:

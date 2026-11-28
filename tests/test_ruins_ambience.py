@@ -1136,16 +1136,39 @@ class RoostingBatTests(unittest.TestCase):
         self.assertEqual(bat.state, 'hanging')
         self.assertIn(bat.roost, ((300, 125), (420, 125)))
 
-    def test_woken_it_darts_away_to_the_far_side_from_him(self):
-        # The user, 2026-11-27: a little cleverer than a flight and back.
+    def test_woken_it_darts_away_from_him_but_not_across_the_room(self):
+        # The user, 2026-11-27: a little cleverer than a flight and back; but in level
+        # six's room 6 it crossed the room toward the far ceiling and turned back.
         for seed in range(12):
             ambience = bat_room()
             ambience.bat_rng = random.Random(seed)
             bat = ambience.roost_bats[0]
-            ambience.wake(bat, ruins_ambience.prince_body(standing(150)))
-            self.assertGreater(bat.target[0], 300, seed)
-            ambience.wake(bat, ruins_ambience.prince_body(standing(330)))
-            self.assertLess(bat.target[0], 200, seed)
+            for x in (150, 330):
+                bat.x, bat.y = float(ROOST[0]), float(ROOST[1] + 30)
+                body = ruins_ambience.prince_body(standing(x))
+                ambience.wake(bat, body)
+                target = bat.target
+                self.assertGreater(abs(target[0] - body[0]), abs(bat.x - body[0]) - 1, (seed, x))
+                self.assertLessEqual(math.hypot(target[0] - bat.x, target[1] - bat.y),
+                                     ruins_ambience.FLEE_REACH + 1, (seed, x))
+
+    def test_with_every_place_on_one_side_it_never_crosses_to_the_other_and_back(self):
+        places = tuple((x, 125) for x in range(360, 450, 6))
+        for seed in range(8):
+            ambience = bat_room(roosts=((445, 125),), perches=places)
+            ambience.bat_rng = random.Random(seed)
+            bat = ambience.roost_bats[0]
+            still = standing(380, sequence=2)
+            leftmost = bat.x
+            with patch.object(ruins_ambience, 'WAKE_ALONE', 0.0), \
+                    patch.object(ruins_ambience, 'FLY_ON_CHANCE', 0.0):
+                ambience.wake(bat, ruins_ambience.prince_body(still))
+                for _ in range(400):
+                    ambience.advance(footing=still)
+                    leftmost = min(leftmost, bat.x)
+            self.assertEqual(bat.state, 'hanging', seed)
+            # Before, it went off to the far left, where there is nowhere to hang.
+            self.assertGreater(leftmost, 360 - ruins_ambience.FLEE_REACH, seed)
 
     def test_it_looks_at_places_to_hang_and_hangs_in_the_one_it_likes_best(self):
         places = tuple((x, 125) for x in range(50, 480, 20))
