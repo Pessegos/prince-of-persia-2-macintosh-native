@@ -1051,7 +1051,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             self.jump_started_for_press = True
             self.jump_repeat_armed = False
             if not self.sword_sheathing:
-                self.sample_armed_controls()
+                self.sample_armed_controls(up_pressed=True)
                 self.dispatch_armed_at_guard("sword_block")
             return "break"
         if self.ledge_hanging:

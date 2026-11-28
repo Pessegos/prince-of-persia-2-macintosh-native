@@ -35,14 +35,19 @@ class ArmedControls:
             bank = DirectionalInput(modifier=-self.armed_raw_modifier())
         return bank
 
-    def sample_armed_controls(self):
+    def sample_armed_controls(self, *, up_pressed=False):
         """4:3e84-3f42 on the current keyboard state."""
         if not self.armed_controls_available():
             self.armed_input = None
             return None
         bank = self.armed_input_bank()
         frame = self.sample_keyboard()
-        self.armed_input = bank.sample(frame.horizontal, frame.vertical, self.armed_raw_modifier())
+        vertical = frame.vertical
+        if vertical == -1 and bank.up == 0 and not (self.in_animation_tick or up_pressed):
+            # A strike clears Up. Other key callbacks between frames must
+            # not latch the same hold before the next keyboard sample.
+            vertical = 0
+        self.armed_input = bank.sample(frame.horizontal, vertical, self.armed_raw_modifier())
         return self.armed_input
 
     def armed_relative_input(self):

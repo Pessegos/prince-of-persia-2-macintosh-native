@@ -214,6 +214,32 @@ class ArmedBufferSceneTests(unittest.TestCase):
                 self.assertIn(66, sequences)
                 self.assertEqual(sequences.count(62), 1, sequences)
 
+    def test_counter_rearms_held_up_on_a_tick_or_a_fresh_press(self):
+        for order, next_input in product((('ctrl', 'up'), ('up', 'ctrl')),
+                                         ('release', 'held_through_tick', 'tap_again')):
+            with self.subTest(order=order, next_input=next_input):
+                scene = self.fixture.guarded_sword_scene()
+                scene.up_key(None)
+                self.assertEqual(scene.action, 169)
+                scene.set_key_state('ctrl', True)
+                scene.advance_animation()
+                scene.advance_animation()
+                self.assertEqual(scene.action, 162)
+
+                if next_input == 'held_through_tick':
+                    scene.advance_animation()
+                for key in order:
+                    scene.set_key_state(key, False)
+                if next_input == 'tap_again':
+                    scene.up_key(None)
+                    scene.set_key_state('up', False)
+
+                poses = []
+                for _ in range(12):
+                    scene.advance_animation()
+                    poses.append(scene.action)
+                self.assertEqual(poses.count(169), int(next_input != 'release'), poses)
+
     def test_a_released_ctrl_tap_before_the_gate_is_cancelled(self):
         # 4:3f38: no modifier held writes 0, even over a pending -2. The
         # port used to keep the strike (host extension, removed 2026-10-31).
