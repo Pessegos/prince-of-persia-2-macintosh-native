@@ -1439,8 +1439,8 @@ class RooftopSceneTests(unittest.TestCase):
                         self.tap_sword_step(-1)
                     else:
                         scene.horizontal_key(None, -1, False)
+                        # Hold Ctrl through the tick that reads the strike.
                         scene.set_key_state("ctrl", True)
-                        scene.set_key_state("ctrl", False)
             self.tick()
             modes.append(scene.sequence_state.animation_state)
             if first is not None and not first.alive:

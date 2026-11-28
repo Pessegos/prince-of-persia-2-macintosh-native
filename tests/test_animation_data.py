@@ -2453,8 +2453,9 @@ class AnimationDataTests(unittest.TestCase):
         scene.sword_drawn = True
         scene.start_sequence(SWORD_GUARD_SEQUENCE)
         with patch("pop2.scene_prototype.time.perf_counter") as clock:
-            clock.return_value = 10.0
+            clock.return_value = scene.next_animation_at = 10.0
             scene.set_key_state("ctrl", True)
+            scene.advance_animation()
             self.assertEqual(scene.action, 151)
             self.assertEqual(scene.root.scheduled[-1][0], 100)
             for action in (152, 153, 154, 155, 156, 157, 158):
@@ -2478,9 +2479,10 @@ class AnimationDataTests(unittest.TestCase):
                 self.assertEqual(scene.action, action)
                 self.assertEqual(scene.root.scheduled[-1][0], 100)
 
-            clock.return_value = 12.0
+            clock.return_value = scene.next_animation_at
             scene.up_key(None)
             scene.set_key_state("up", False)
+            scene.advance_animation()
             self.assertEqual(scene.action, 169)
             self.assertEqual(scene.root.scheduled[-1][0], 100)
             clock.return_value = scene.next_animation_at
@@ -2514,6 +2516,7 @@ class AnimationDataTests(unittest.TestCase):
         self.assertEqual(scene.sequence_state.sequence_id, SWORD_GUARD_SEQUENCE)
 
         scene.set_key_state("ctrl", True)
+        scene.advance_animation()
         self.assertEqual(scene.action, 151)
         scene.set_key_state("ctrl", False)
         for _ in range(7):
@@ -2521,6 +2524,7 @@ class AnimationDataTests(unittest.TestCase):
         self.assertEqual(scene.action, 158)
 
         scene.up_key(None)
+        scene.advance_animation()
         self.assertEqual(scene.action, 169)
         scene.set_key_state("up", False)
         scene.advance_animation()
@@ -2555,6 +2559,7 @@ class AnimationDataTests(unittest.TestCase):
                         start_x = scene.player_x
                         sign = 1 if facing else -1
                         scene.up_key(None)
+                        scene.advance_animation()
                         frames = [(scene.action, scene.player_x)]
                         if not held:
                             scene.set_key_state("up", False)
@@ -2604,8 +2609,10 @@ class AnimationDataTests(unittest.TestCase):
         scene.start_sequence(SWORD_GUARD_SEQUENCE)
         scene.advance_animation()
         with patch("pop2.scene_prototype.time.perf_counter") as clock:
-            clock.return_value = 10.0
+            clock.return_value = scene.next_animation_at = 10.0
             scene.up_key(None)
+            self.assertEqual(scene.action, 158)
+            scene.advance_animation()
             self.assertEqual(scene.action, 169)
             clock.return_value = 10.05
             deadline = scene.next_animation_at
@@ -2631,9 +2638,11 @@ class AnimationDataTests(unittest.TestCase):
         scene.set_key_state("up", False)
         scene.advance_animation()
         scene.advance_animation()
+        scene.advance_animation()
         self.assertEqual(scene.action, 158)
         self.assertEqual(scene.player_x, start_x)
         scene.set_key_state("ctrl", True)
+        scene.advance_animation()
         self.assertEqual(scene.action, 151)
         self.assertEqual(scene.sequence_state.sequence_id, SWORD_ATTACK_SEQUENCE)
 
@@ -2645,6 +2654,7 @@ class AnimationDataTests(unittest.TestCase):
         start_x = scene.player_x
         scene.up_key(None)
         scene.set_key_state("up", False)
+        scene.advance_animation()
         scene.set_key_state("down", True)
         # No opponent: the pending Down sheathes at the next frame (SwordCtrl
         # 6:2382); against an engaged one the block finishes first
@@ -2684,13 +2694,10 @@ class AnimationDataTests(unittest.TestCase):
                         before = scene.action
                         if held != scene.ctrl_held:
                             scene.set_key_state("ctrl", bool(held))
+                        self.assertEqual(scene.action, before)
+                        scene.advance_animation()
                         if scene.action == 151 and before != 151:
                             starts.append(frame)
-                        if frame:
-                            before = scene.action
-                            scene.advance_animation()
-                            if scene.action == 151 and before != 151:
-                                starts.append(frame)
                     expected = reference_swings(pattern, InputBank())[0]
                     self.assertEqual(tuple(starts), expected)
                     checked[len(expected)] += 1
@@ -2844,6 +2851,7 @@ class AnimationDataTests(unittest.TestCase):
     def test_held_sword_direction_resumes_after_attack_and_focus_loss_stops_it(self):
         scene = self.guarded_sword_scene(facing=1)
         scene.set_key_state("ctrl", True)
+        scene.advance_animation()
         scene.set_key_state("ctrl", False)
         scene.horizontal_key(None, 1, True)
         for action in (152, 153, 154, 155, 156, 157, 158, 163):

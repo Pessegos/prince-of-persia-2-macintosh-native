@@ -128,6 +128,7 @@ class ArmedBufferSceneTests(unittest.TestCase):
                 for _ in range(6):
                     scene.advance_animation()
                 scene.set_key_state('ctrl', True)
+                scene.advance_animation()
                 scene.set_key_state('ctrl', False)
                 self.assertEqual(scene.action, 151)
                 direction = (1 if facing else -1) * (1 if forward else -1)
@@ -150,6 +151,7 @@ class ArmedBufferSceneTests(unittest.TestCase):
         for _ in range(6):
             scene.advance_animation()
         scene.set_key_state('ctrl', True)
+        scene.advance_animation()
         scene.set_key_state('ctrl', False)
         self.assertEqual(scene.action, 151)
         scene.horizontal_key(None, 1, True)
@@ -179,16 +181,34 @@ class ArmedBufferSceneTests(unittest.TestCase):
 
     def test_released_ctrl_during_a_strike_does_not_erase_a_queued_block(self):
         scene = self.fixture.guarded_sword_scene()
-        scene.in_animation_tick = True
         scene.set_key_state('ctrl', True)
-        scene.set_key_state('ctrl', False)
         scene.advance_animation()
+        scene.set_key_state('ctrl', False)
         self.assertEqual(scene.action, 151)
         scene.queue_sword_action('sword_block')
         scene.set_key_state('ctrl', True)
         self.assertEqual(scene.armed_pending().kind, 'sword_attack')
         scene.set_key_state('ctrl', False)
         self.assertEqual(scene.armed_pending().kind, 'sword_block')
+
+    def test_up_and_ctrl_in_the_same_tick_select_one_strike_in_either_order(self):
+        for facing, order in product((0, 1), (('up', 'ctrl'), ('ctrl', 'up'))):
+            with self.subTest(facing=facing, order=order):
+                scene = self.fixture.guarded_sword_scene(facing)
+                for key in order:
+                    scene.set_key_state(key, True)
+                self.assertEqual(scene.action, 158)
+
+                poses = []
+                for tick in range(12):
+                    scene.advance_animation()
+                    poses.append(scene.action)
+                    if tick == 4:
+                        for key in order:
+                            scene.set_key_state(key, False)
+                self.assertEqual(poses[:7], list(range(151, 158)))
+                self.assertEqual(poses.count(169), 1, poses)
+                self.assertNotIn(162, poses)
 
     def test_up_released_after_a_counter_starts_blocks_only_once(self):
         # OnAlert runs once a frame (6:24bc): the counter's ClearControls
@@ -199,12 +219,12 @@ class ArmedBufferSceneTests(unittest.TestCase):
         for facing in (0, 1):
             with self.subTest(facing=facing):
                 scene = self.fixture.guarded_sword_scene(facing)
-                scene.in_animation_tick = True
                 scene.set_key_state('up', True)
+                scene.advance_animation()
                 scene.set_key_state('ctrl', True)
-                sequences = []
+                sequences = [scene.sequence_state.sequence_id]
                 for tick in range(24):
-                    if tick == 3:
+                    if tick == 2:
                         scene.set_key_state('up', False)
                     scene.advance_animation()
                     if scene.action == 151:
@@ -220,6 +240,7 @@ class ArmedBufferSceneTests(unittest.TestCase):
             with self.subTest(order=order, next_input=next_input):
                 scene = self.fixture.guarded_sword_scene()
                 scene.up_key(None)
+                scene.advance_animation()
                 self.assertEqual(scene.action, 169)
                 scene.set_key_state('ctrl', True)
                 scene.advance_animation()
@@ -401,6 +422,8 @@ class UnengagedSheatheTests(unittest.TestCase):
 
     def tap(self, scene, key):
         scene.set_key_state(key, True)
+        if key == 'ctrl':
+            self.trace(scene, 1)
         scene.set_key_state(key, False)
 
     def test_down_during_a_strike_sheathes_at_once_without_an_engaged_opponent(self):
@@ -450,6 +473,7 @@ class UnengagedSheatheTests(unittest.TestCase):
                 scene = self.scene(alert)
                 scene.up_key(None)
                 scene.set_key_state('up', False)
+                self.trace(scene, 1)
                 self.assertEqual(scene.action, 169)
                 scene.set_key_state('down', True)
                 poses = self.trace(scene, 4)

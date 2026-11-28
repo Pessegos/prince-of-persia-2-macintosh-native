@@ -153,6 +153,12 @@ Fights use three macros that react to the screen as a player would:
 
 They are key policies, not state edits.
 
+On 2026-11-28 Up and Ctrl began dispatching on the combat tick. The room-9
+strike script waits one more tick before the first Ctrl. The flaming-sword
+scripts press Up at pose 221 to raise the blade by pose 223. The room-14
+duel uses the fast block at pose 153 and attacks within 70 pixels every seven
+ticks. The route and its gate and corpse checks are the same.
+
 ### What the replay confirms
 
 - **The start:** plate 19:24 opens gate 8:29. A running leap left clears the

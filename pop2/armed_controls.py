@@ -71,10 +71,6 @@ class ArmedControls:
         request = self.armed_request()
         return None if request is None else BufferedCommand(request)
 
-    def armed_press_ctrl(self):
-        self.latch_armed_attack()
-        return self.dispatch_armed_at_guard('sword_attack')
-
     def latch_armed_attack(self):
         """A fresh Ctrl word (-2), as the sample of a new press writes it.
         It stays pending only while Ctrl is held."""

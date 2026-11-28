@@ -534,6 +534,7 @@ class GuardCombatTests(unittest.TestCase):
             self.assertEqual(scene.action, 170)
             scene.set_key_state('up', False)
             scene.up_key(None)
+            scene.advance_animation()
             self.assertEqual(scene.action, 169)
 
     def test_held_up_blocks_once_until_pressed_again(self):
@@ -544,15 +545,15 @@ class GuardCombatTests(unittest.TestCase):
         scene.start_sequence(227)
         scene.advance_animation()
         scene.up_key(None)
-        poses = [scene.action]
-        for _ in range(5):
+        poses = []
+        for _ in range(6):
             scene.advance_animation()
             poses.append(scene.action)
         self.assertEqual(poses, [169, 150, 158, 170, 171, 171])
         scene.set_key_state('up', False)
         scene.up_key(None)
-        poses = [scene.action]
-        for _ in range(2):
+        poses = []
+        for _ in range(3):
             scene.advance_animation()
             poses.append(scene.action)
         self.assertEqual(poses, [169, 150, 158])
@@ -577,6 +578,7 @@ class GuardCombatTests(unittest.TestCase):
                 self.assertEqual(guard.state.action, 153)
                 with patch('pop2.scene_prototype.time.perf_counter', return_value=10):
                     scene.up_key(None)
+                    scene.advance_animation()
                 self.assertEqual(scene.action, 161)
                 self.assertEqual(guard.state.action, 167)
                 self.assertEqual(scene.combat.player.life, 3)
@@ -915,6 +917,7 @@ class GuardCombatTests(unittest.TestCase):
             self.assertEqual(scene.sequence_state.sequence_id, 227)
             self.assertFalse(scene._combat_controls_locked())
             scene.set_key_state("ctrl", True)
+            scene.advance_animation()
             self.assertEqual(scene.sequence_state.sequence_id, 75)
             self.assertEqual(scene.action, 151)
 

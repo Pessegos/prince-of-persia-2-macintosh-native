@@ -232,8 +232,8 @@ def altar_wake(harness):
         if scene.combat.player.alive and scene.game.caverns.altar == -1:
             break
 
-# sword_duel's key policy (2026-11-20, after SEQS 109 replaced SEQS 58).
-FLAME_PARRY_KEY_POSE = 222
+# Allow one tick to raise the blade before the first parryable pose (223).
+FLAME_PARRY_KEY_POSE = 221
 FLAME_ADVANCE_GAP = 40
 FLAME_COUNTER = True
 
@@ -243,7 +243,7 @@ def sword_duel(harness, limit=400):
     flaming sword until it drops (it is worn down only by parries).
 
     Keys answer what is on screen, as a player's would: up while the sword
-    winds up its SEQS 109 lunge (pose 222, the frame before the parryable
+    winds up its SEQS 109 lunge (pose 221, two frames before the parryable
     223/224), forward while it rests between strikes more than 40 pixels
     away (its lunge reaches 21 pixels), and a counter (ctrl) from the parry
     pose 161, which spares him the forced retreat off room 7's west edge.
@@ -307,9 +307,9 @@ def sword_pass(harness, limit=200):
     play(harness, [((), (), PASS_SHEATHE_DELAY), (('down',), (), 10), ((), ('down',), 1)])
 
 
-def guard_duel(reach, every, limit=600):
+def guard_duel(reach, every, limit=600, *, parry_pose=152):
     """A sword fight on the Prince's floor until his opponent there falls:
-    up while the guard winds up a strike (pose 152), otherwise a stab every
+    up at the chosen wind-up pose, otherwise a stab every
     few frames when he is within reach, and a step towards him when not."""
     def duel(harness):
         scene = harness.scene
@@ -322,7 +322,7 @@ def guard_duel(reach, every, limit=600):
             guard = guards[0]
             on_guard = 150 <= info['action'] < 180
             distance = abs(guard.state.target_x - info['x'])
-            parry = on_guard and guard.state.action == 152
+            parry = on_guard and guard.state.action == parry_pose
             press(harness, 'up', parry)
             press(harness, 'ctrl', on_guard and not parry and distance <= reach and tick % every == 0)
             toward = 'L' if guard.state.target_x < info['x'] else 'R'
@@ -425,10 +425,10 @@ def macros():
     # Level 12, replays only. A short standing hop, then the room-9 guard met
     # on landing: ten stabs push him off the platform onto plate 9:24.
     result['hopshortR'] = [(('up', 'R'), (), 3), ((), ('up',), 6), ((), ('R',), 1)]
-    result['strike'] = [((), (), 3)] + [(('ctrl',), (), 2), ((), ('ctrl',), 4)] * 10 + [((), (), 40)]
+    result['strike'] = [((), (), 4)] + [(('ctrl',), (), 2), ((), ('ctrl',), 4)] * 10 + [((), (), 40)]
     result['swordduel'] = sword_duel
     result['swordpass'] = sword_pass
-    result['duel'] = guard_duel(60, 6)
+    result['duel'] = guard_duel(70, 7, parry_pose=153)
     result['engageL'], result['engageR'] = engage('L'), engage('R')
     result['duelfar'] = guard_duel(70, 8)
     result['drink'] = [(('shift',), (), 26), ((), ('shift',), 1)]

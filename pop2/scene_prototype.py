@@ -707,7 +707,9 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         if not self.armed_controls_available() or kind not in SWORD_SEQUENCES:
             return False
         if kind == "sword_attack":
-            return self.armed_press_ctrl()
+            # The next combat tick arbitrates Ctrl and Up together.
+            self.latch_armed_attack()
+            return False
         # A scripted request latches its word, as a key press would.
         self.latch_armed_request(kind)
         return self.dispatch_armed_at_guard(kind)
@@ -1052,7 +1054,6 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             self.jump_repeat_armed = False
             if not self.sword_sheathing:
                 self.sample_armed_controls(up_pressed=True)
-                self.dispatch_armed_at_guard("sword_block")
             return "break"
         if self.ledge_hanging:
             if self.ledge_climbing:

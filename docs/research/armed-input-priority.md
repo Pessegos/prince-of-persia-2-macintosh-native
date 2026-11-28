@@ -137,8 +137,8 @@ dispatch, selects with `armed_input_request` and calls the existing
 dispatch, counter (66 at 150/161), forced recoil and voluntary turn now use
 it. `buffered_sword_request`, the armed use of `pending_action` and the
 raw-held step/block repetition were removed together. The voluntary turn
-consumes Backward and the modifier (6:2330-233c). A press at a displayed
-guard pose still starts at once when it is the selected request.
+consumes Backward and the modifier (6:2330-233c). Sword-step and sheathe
+callbacks can still start at a displayed guard pose when selected.
 
 Retained host policies at the time (removed 2026-10-31, see below): a
 fresh Ctrl press was an attack request that survived releasing Ctrl (the
@@ -309,3 +309,27 @@ during 151-153 and held to 157 now swings again. The scene regression
 replays the 512 patterns in both facings through the key callbacks and
 matches the native strike frames; both removed extensions fail it. Tests
 that queued a strike with a released tap now hold Ctrl to the gate.
+
+## Up and Ctrl at the same combat tick (2026-11-28)
+
+The Windows capture shows a block at 27.4 s, a counter at 27.6 s and a second
+block at 28.3 s. The recording shows animation timing. The presses and
+releases are unknown. The port used to let an Up callback launch the first
+block before Ctrl arrived in the same interval between ticks.
+
+The existing native harness executed the sampler (4:3e84) and OnAlert
+(6:24bc), including its action bodies. Up at 0 ms and Ctrl at 40 ms, both
+released at 500 ms, give block, counter and block when the first sample is
+at 10 ms. A first sample at 60 ms sees both keys and selects a normal
+strike, then a single block. The harness supplied the level-5 header,
+displayed poses, a neutral opponent pose and an 80-pixel distance. JumpSeq
+recorded the selected sequence. Host key delivery and full FrameAdv were
+outside this check.
+
+The Up and Ctrl key handlers now update the armed input words before the
+next combat tick selects the action. A Ctrl released before the tick cancels
+its pending strike. A held Up can still become a new block request if the
+game reads it after a strike clears the bank. The real key regression holds
+Up and Ctrl for five ticks in both arrival orders and both facings and
+checks for a normal strike and one block. The counter tests press Ctrl after
+the first block is displayed and check the existing counter poses and offsets.
