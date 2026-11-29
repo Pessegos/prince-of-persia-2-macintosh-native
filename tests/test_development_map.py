@@ -341,8 +341,8 @@ class DevelopmentMapModelTests(unittest.TestCase):
                     room = tuple(round(value) for value in (x1 * scale + ox, y1 * scale + oy,
                                                             x2 * scale + ox, y2 * scale + oy))
                     box = ImageChops.difference(plain.crop(room), numbered.crop(room)).getbbox()
-                    # The digit and its outline only: no chip around them.
-                    self.assertEqual((box[2] - box[0], box[3] - box[1]), (5 * whole, 7 * whole))
+                    # A chip that hugs the digit: three font pixels round it.
+                    self.assertEqual((box[2] - box[0], box[3] - box[1]), (9 * whole, 11 * whole))
                     digit = numbered.crop(room).crop(box)
                     self.assertEqual(sum(count for count, color in digit.getcolors()
                                          if color == (236, 230, 214)), 15 * whole * whole)

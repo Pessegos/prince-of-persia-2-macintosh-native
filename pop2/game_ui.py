@@ -1,7 +1,7 @@
 import struct
 from dataclasses import dataclass, field
 
-from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
+from PIL import Image, ImageDraw, ImageEnhance
 
 from pop2 import menu_theme
 from pop2.menu_theme import c
@@ -762,9 +762,9 @@ class DevelopmentMenu:
 
         def room_number(label):
             # The number in the room's top right corner, the bottom right when a narrow
-            # room's Start reaches across: no chip, only the font's own pixels, each a
-            # whole number of screen pixels so every stroke is as thick as the next,
-            # with a hard dark outline one font pixel wide to stand on any scenery.
+            # room's Start reaches across: the font's own pixels, each a whole number of
+            # screen pixels so every stroke is as thick as the next, on a small dark chip
+            # that hugs the digits so they stand on any scenery.
             x1, y1, x2, y2 = room_rect(label)
             glyphs = font.text(label.removeprefix('Room '), (236, 230, 214, 255))
             bounds = glyphs.getbbox()
@@ -778,24 +778,20 @@ class DevelopmentMenu:
             while whole > 1 and glyphs.width * whole + pad * 4 > x2 + 1 - x1:
                 whole -= 1
             glyphs = glyphs.resize((glyphs.width * whole, glyphs.height * whole), Image.Resampling.NEAREST)
-            alpha = glyphs.getchannel('A').point(lambda value: 255 if value else 0)
-            tag = Image.new('RGBA', (glyphs.width + whole * 2, glyphs.height + whole * 2))
-            outline = Image.new('L', tag.size)
-            outline.paste(alpha, (whole, whole))
-            outline = outline.filter(ImageFilter.MaxFilter(whole * 2 + 1))
-            tag.paste((10, 9, 8, 205), (0, 0), outline)
-            tag.alpha_composite(glyphs, (whole, whole))
+            margin = whole * 3
+            width, height = glyphs.width + margin * 2, glyphs.height + margin * 2
             taken = badges.get(label, [])
             for corner in ('top', 'bottom'):
                 # The digits line up with Start's and End's letters, inset alike.
-                left = x2 + 1 - pad * 2 - glyphs.width - whole
-                top = y1 + pad * 2 - whole if corner == 'top' else y2 + 1 - pad * 2 - glyphs.height - whole
-                box = left, top, left + tag.width, top + tag.height
+                left = x2 + 1 - pad * 2 - glyphs.width - margin
+                top = y1 + pad * 2 - margin if corner == 'top' else y2 + 1 - pad * 2 - glyphs.height - margin
+                box = left, top, left + width, top + height
                 if not any(box[0] < other[2] + pad and other[0] < box[2] + pad and
                            box[1] < other[3] and other[1] < box[3] for other in taken):
                     break
+            marker_draw.rectangle((box[0], box[1], box[2] - 1, box[3] - 1), fill=(12, 15, 13, 170))
             mark(label, box)
-            overlay.alpha_composite(tag, box[:2])
+            overlay.alpha_composite(glyphs, (left + margin, top + margin))
 
         for label, caption, color in markers:
             x1, y1, x2, y2 = room_rect(label)
