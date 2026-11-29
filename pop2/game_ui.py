@@ -573,12 +573,9 @@ class DevelopmentMenu:
             x1, y1, x2, y2 = self.control_rect(control)
             cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
             if control == 9:
-                # A number sign: gold while the rooms show their numbers, grey while not.
-                ink = gold if self.room_numbers else c('#8a8a8a')
-                for dx in (-3, 2):
-                    draw.line(((cx + dx + 1, cy - 6), (cx + dx - 1, cy + 6)), fill=ink, width=2)
-                for dy in (-3, 2):
-                    draw.line(((cx - 6, cy + dy), (cx + 6, cy + dy)), fill=ink, width=2)
+                # Numbers in the map's own figures: cream like the rooms' numbers while
+                # they are shown, a dim grey while not.
+                text('12', cx + 1, y1 + 8, c('#f3e6c4') if self.room_numbers else c('#6c6c6c'), centered=True)
             elif control == 7:
                 draw.line(((cx + 7, cy), (cx - 6, cy)), fill=white, width=2)
                 draw.line(((cx, cy - 6), (cx - 6, cy), (cx, cy + 6)), fill=white, width=2)
