@@ -103,7 +103,7 @@ class DevelopmentMenu:
         2: (316, 348, 392, 372), 3: (400, 348, 500, 372),
     }
     # The map's room numbers (the F3 map's # button).
-    ROOM_NUMBER_COLOR = (244, 216, 115)
+    ROOM_NUMBER_COLOR = (243, 230, 196)
     GAME_CONTROLS = {4: (120, 128, 392, 164), 8: (120, 172, 392, 208),
                      1: (120, 216, 252, 246), 11: (264, 216, 392, 246),
                      3: (120, 270, 392, 300)}

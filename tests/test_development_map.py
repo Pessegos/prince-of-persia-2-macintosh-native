@@ -320,7 +320,7 @@ class DevelopmentMapModelTests(unittest.TestCase):
         box = changed.crop((left, top, right, bottom)).getbbox()
         self.assertGreater(box[1], (bottom - top) // 2)
 
-    def test_room_numbers_are_whole_gold_font_pixels_with_an_outline_and_no_chip(self):
+    def test_room_numbers_are_whole_cream_font_pixels_with_an_outline_and_no_chip(self):
         from pop2 import menu_theme
         self.addCleanup(menu_theme.use, menu_theme.NEUTRAL)
         menu_theme.use(menu_theme.NEUTRAL)
