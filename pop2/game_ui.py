@@ -663,9 +663,49 @@ class DevelopmentMenu:
             return (round(x1 * sx + ox), round(y1 * sy + oy),
                     round(x2 * sx + ox) - 1, round(y2 * sy + oy) - 1)
 
+        pad = max(1, round(1.5 * scale))
+        start_labels = preview.starts | {preview.start}
+
+        def letters(label, text, color, ink):
+            # A caption's letters at the map's size, narrowed to fit inside its room.
+            glyphs = font.text(text, '#%02x%02x%02x' % color)
+            bounds = glyphs.getbbox()
+            if bounds is None:
+                return None
+            glyphs = glyphs.crop(bounds)
+            room_width = (preview.rooms[label][2] - preview.rooms[label][0]) * scale
+            factor = min(0.46 * scale, max(1, room_width - pad * 4) / glyphs.width)
+            glyphs = glyphs.resize((max(1, round(glyphs.width * factor)),
+                                    max(1, round(glyphs.height * factor))), Image.Resampling.NEAREST)
+            glyphs.putalpha(glyphs.getchannel('A').point(lambda alpha: round(alpha * ink)))
+            return glyphs
+
+        def number_tabs(image):
+            # Each room's number on a dark tab fitted into its top right corner, all tabs
+            # as wide as the level's widest number. A narrow room whose Start reaches
+            # across has it in the bottom right corner instead. The tabs belong to the
+            # plain map: highlights, outlines and the hover's glow go over them.
+            numbers = {label: letters(label, label.removeprefix('Room '), (236, 230, 214), 0.86)
+                       for label in preview.rooms}
+            numbers = {label: glyphs for label, glyphs in numbers.items() if glyphs is not None}
+            if not numbers:
+                return
+            width = max(glyphs.width for glyphs in numbers.values()) + pad * 3
+            height = max(glyphs.height for glyphs in numbers.values()) + pad * 2
+            for label, glyphs in numbers.items():
+                x1, y1, x2, y2 = room_rect(label)
+                top = y1
+                if label in start_labels:
+                    start = letters(label, 'Start', (0, 0, 0), 1)
+                    if start is not None and x1 + pad * 4 + start.width > x2 + 1 - width:
+                        top = y2 + 1 - height
+                tab = Image.new('RGBA', (width, height), (12, 15, 13, 178))
+                tab.alpha_composite(glyphs, ((width - glyphs.width + 1) // 2, (height - glyphs.height) // 2))
+                image.alpha_composite(tab, (x2 + 1 - width, top))
+
         ground = c('#101010')
         base = self.map_bases.get(size)
-        if base is None or base[0] is not preview or base[1] != ground:
+        if base is None or base[0] is not preview or base[1] != (ground, self.room_numbers):
             image = preview.detail(size).convert('RGBA')
             if ground != '#101010':
                 # The map picture is built (and kept on disk) on neutral grey. Under a
@@ -675,13 +715,14 @@ class DevelopmentMenu:
                     x1, y1, x2, y2 = room_rect(label)
                     themed.paste(image.crop((x1, y1, x2 + 1, y2 + 1)), (x1, y1))
                 image = themed
+            if self.room_numbers:
+                number_tabs(image)
             if size not in self.map_bases and len(self.map_bases) >= 2:
                 del self.map_bases[next(iter(self.map_bases))]
-            base = self.map_bases[size] = preview, ground, image
+            base = self.map_bases[size] = preview, (ground, self.room_numbers), image
         image = base[2].copy()
         draw = ImageDraw.Draw(image)
 
-        start_labels = preview.starts | {preview.start}
         markers = [(label, 'Start', (127, 223, 170))
                    for label in sorted(label for label in start_labels if label in preview.rooms)]
         markers += [(label, 'End', (255, 157, 122))
@@ -729,71 +770,21 @@ class DevelopmentMenu:
             marked[label] = (min(old[0], box[0]), min(old[1], box[1]),
                              max(old[2], box[2]), max(old[3], box[3]))
 
-        badges = {}  # each room's captions drawn so far, so that a number keeps clear of them
-
-        def badge(label, caption, color, corners, chip=130, ink=0.62):
+        def badge(label, text, color):
             # A small caption on a dark chip inside a corner of the room: Start at the top
             # left, End at the bottom left.
             x1, y1, x2, y2 = room_rect(label)
-            glyphs = font.text(caption, '#%02x%02x%02x' % color)
-            bounds = glyphs.getbbox()
-            if bounds is None:
+            glyphs = letters(label, text, color, 0.62)
+            if glyphs is None:
                 return
-            glyphs = glyphs.crop(bounds)
-            pad = max(1, round(1.5 * scale))
-            room_width = (preview.rooms[label][2] - preview.rooms[label][0]) * scale
-            factor = min(0.46 * scale, max(1, room_width - pad * 4) / glyphs.width)
-            glyphs = glyphs.resize((max(1, round(glyphs.width * factor)),
-                                    max(1, round(glyphs.height * factor))), Image.Resampling.NEAREST)
-            glyphs.putalpha(glyphs.getchannel('A').point(lambda alpha: round(alpha * ink)))
-            width, height = glyphs.width + pad * 2, glyphs.height + pad * 2
-            taken = badges.setdefault(label, [])
-            for corner in corners:
-                left = x2 + 1 - width - pad if corner.endswith('right') else x1 + pad
-                top = y2 + 1 - height - pad if corner.startswith('bottom') else y1 + pad
-                box = left, top, left + width + 1, top + height + 1
-                if not any(box[0] < other[2] + pad and other[0] < box[2] + pad and
-                           box[1] < other[3] and other[1] < box[3] for other in taken):
-                    break
-            taken.append(box)
-            marker_draw.rectangle((left, top, box[2] - 1, box[3] - 1), fill=(12, 15, 13, chip))
-            mark(label, box)
-            overlay.alpha_composite(glyphs, (left + pad, top + pad))
+            top = y2 + 1 - glyphs.height - pad * 3 if text == 'End' else y1 + pad
+            x1 += pad
+            marker_draw.rectangle((x1, top, x1 + glyphs.width + pad * 2, top + glyphs.height + pad * 2),
+                                  fill=(12, 15, 13, 130))
+            mark(label, (x1, top, x1 + glyphs.width + pad * 2 + 1, top + glyphs.height + pad * 2 + 1))
+            overlay.alpha_composite(glyphs, (x1 + pad, top + pad))
 
-        def room_number(label):
-            # The number in the room's top right corner, the bottom right when a narrow
-            # room's Start reaches across: the font's own pixels, each a whole number of
-            # screen pixels so every stroke is as thick as the next, on a small dark chip
-            # that hugs the digits so they stand on any scenery.
-            x1, y1, x2, y2 = room_rect(label)
-            glyphs = font.text(label.removeprefix('Room '), (236, 230, 214, 255))
-            bounds = glyphs.getbbox()
-            if bounds is None:
-                return
-            glyphs = glyphs.crop(bounds)
-            pad = max(1, round(1.5 * scale))
-            # The same size on every level's map: by the screen pixels a menu pixel
-            # covers (three in a 1536x1152 window), not by how far the map is zoomed.
-            whole = max(1, round(size[1] / (self.MAP_CONTROLS[4][3] - self.MAP_CONTROLS[4][1]) / 3.5))
-            while whole > 1 and glyphs.width * whole + pad * 4 > x2 + 1 - x1:
-                whole -= 1
-            glyphs = glyphs.resize((glyphs.width * whole, glyphs.height * whole), Image.Resampling.NEAREST)
-            margin = whole * 3
-            width, height = glyphs.width + margin * 2, glyphs.height + margin * 2
-            taken = badges.get(label, [])
-            for corner in ('top', 'bottom'):
-                # The digits line up with Start's and End's letters, inset alike.
-                left = x2 + 1 - pad * 2 - glyphs.width - margin
-                top = y1 + pad * 2 - margin if corner == 'top' else y2 + 1 - pad * 2 - glyphs.height - margin
-                box = left, top, left + width, top + height
-                if not any(box[0] < other[2] + pad and other[0] < box[2] + pad and
-                           box[1] < other[3] and other[1] < box[3] for other in taken):
-                    break
-            marker_draw.rectangle((box[0], box[1], box[2] - 1, box[3] - 1), fill=(12, 15, 13, 170))
-            mark(label, box)
-            overlay.alpha_composite(glyphs, (left + margin, top + margin))
-
-        for label, caption, color in markers:
+        for label, text, color in markers:
             x1, y1, x2, y2 = room_rect(label)
             mark(label, (x1, y1, x2 + 1, y2 + 1))
             active = (label == self.hovered_screen or
@@ -802,10 +793,7 @@ class DevelopmentMenu:
             if not active:
                 marker_draw.rectangle((x1, y1, x2, y2), outline=(*color, 85),
                                       width=max(1, round(scale)))
-            badge(label, caption, color, ('bottom-left' if caption == 'End' else 'top-left',))
-        if self.room_numbers:
-            for label in preview.rooms:
-                room_number(label)
+            badge(label, text, color)
         boxes = [(max(0, x1), max(0, y1), min(size[0], x2), min(size[1], y2))
                  for x1, y1, x2, y2 in marked.values()]
         boxes = [box for box in boxes if box[0] < box[2] and box[1] < box[3]]
