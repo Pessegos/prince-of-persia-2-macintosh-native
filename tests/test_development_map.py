@@ -320,42 +320,34 @@ class DevelopmentMapModelTests(unittest.TestCase):
         box = changed.crop((left, top, right, bottom)).getbbox()
         self.assertGreater(box[1], (bottom - top) // 2)
 
-    def test_room_numbers_sit_on_equal_tabs_in_the_corner_under_the_highlights(self):
+    def test_room_numbers_are_gold_a_size_above_start_on_an_inset_chip(self):
         from pop2 import menu_theme
         self.addCleanup(menu_theme.use, menu_theme.NEUTRAL)
         menu_theme.use(menu_theme.NEUTRAL)
-        font = SimpleNamespace(text=lambda value, color=None: Image.new('RGBA', (3 * len(value), 5), color or 'white'))
-        plain_atlas = preview()
-        names = {'Room 1': 'Room 1', 'Room 2': 'Room 12', 'Room 3': 'Room 3'}
-        atlas = replace(plain_atlas, rooms={names[label]: rect for label, rect in plain_atlas.rooms.items()},
-                        positions={names[label]: point for label, point in plain_atlas.positions.items()})
-        labels = tuple(atlas.rooms)
-        menu = DevelopmentMenu(labels, 0, False, level_options=((3, 'Level 3', labels),),
-                               map_provider=lambda _number: atlas, map_open=True,
-                               current_level=3, current_screen='Room 3')
+        font = SimpleNamespace(text=lambda value, color=None: Image.new('RGBA', (8 * len(value), 10), color or 'white'))
+        atlas = replace(preview(), start='Room 3')
+        menu = self.menu()
+        menu.map_provider = lambda _number: atlas
+        menu.current_level, menu.current_screen = 3, 'Room 1'
         size = (488, 284)
         plain = menu.map_layer(font, size).convert('RGB')
         menu.room_numbers = True
         numbered = menu.map_layer(font, size).convert('RGB')
         scale, (ox, oy) = atlas.transform(size)
-
-        def room(label):
-            x1, y1, x2, y2 = atlas.rooms[label]
-            return tuple(round(value) for value in (x1 * scale + ox, y1 * scale + oy, x2 * scale + ox, y2 * scale + oy))
-
-        tabs = {}
-        for label in ('Room 1', 'Room 12'):
-            left, top, right, bottom = room(label)
-            box = ImageChops.difference(plain, numbered).crop((left, top, right, bottom)).getbbox()
-            # Fitted into the room's top right corner.
-            self.assertEqual((box[1], box[2]), (0, right - left), label)
-            tabs[label] = box[2] - box[0], box[3] - box[1]
-        # One tab width for the level, whatever the number's length.
-        self.assertEqual(tabs['Room 1'], tabs['Room 12'])
-        # The current room's outline goes over its tab, unbroken.
-        left, top, right, bottom = room('Room 3')
+        pad = max(1, round(1.5 * scale))
+        x1, y1, x2, y2 = atlas.rooms['Room 1']
+        left, top, right, bottom = (round(x1 * scale + ox), round(y1 * scale + oy),
+                                    round(x2 * scale + ox), round(y2 * scale + oy))
+        room = ImageChops.difference(plain, numbered).crop((left, top, right, bottom))
+        box = room.getbbox()
+        # Inset from the corner like Start's chip, clear of the current room's outline.
+        self.assertEqual((box[1], right - left - box[2]), (pad, pad))
         self.assertEqual(numbered.getpixel((right - 1, top)), (99, 200, 229))
-        self.assertEqual(numbered.getpixel((right - 1, top + 5)), plain.getpixel((right - 1, top + 5)))
+        digit = [color for _count, color in numbered.crop((left, top, right, bottom)).crop(box).getcolors()
+                 if color[0] > 150]
+        self.assertTrue(digit and all(color[0] > color[2] + 60 for color in digit), digit)  # gold, not grey
+        # A size above Start's letters, drawn at 0.46 of the map's scale.
+        self.assertGreater(box[3] - box[1], round(10 * 0.46 * scale) + pad * 2 + 1)
 
     def test_hover_is_transient_and_click_is_direct_teleport(self):
         menu = self.menu()

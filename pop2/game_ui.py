@@ -102,6 +102,8 @@ class DevelopmentMenu:
         4: (12, 52, 500, 330), 1: (12, 348, 308, 372),
         2: (316, 348, 392, 372), 3: (400, 348, 500, 372),
     }
+    # The map's room numbers (the F3 map's # button).
+    ROOM_NUMBER_COLOR = (244, 216, 115)
     GAME_CONTROLS = {4: (120, 128, 392, 164), 8: (120, 172, 392, 208),
                      1: (120, 216, 252, 246), 11: (264, 216, 392, 246),
                      3: (120, 270, 392, 300)}
@@ -666,7 +668,7 @@ class DevelopmentMenu:
         pad = max(1, round(1.5 * scale))
         start_labels = preview.starts | {preview.start}
 
-        def letters(label, text, color, ink):
+        def letters(label, text, color, ink, size=0.46):
             # A caption's letters at the map's size, narrowed to fit inside its room.
             glyphs = font.text(text, '#%02x%02x%02x' % color)
             bounds = glyphs.getbbox()
@@ -674,34 +676,31 @@ class DevelopmentMenu:
                 return None
             glyphs = glyphs.crop(bounds)
             room_width = (preview.rooms[label][2] - preview.rooms[label][0]) * scale
-            factor = min(0.46 * scale, max(1, room_width - pad * 4) / glyphs.width)
+            factor = min(size * scale, max(1, room_width - pad * 4) / glyphs.width)
             glyphs = glyphs.resize((max(1, round(glyphs.width * factor)),
                                     max(1, round(glyphs.height * factor))), Image.Resampling.NEAREST)
             glyphs.putalpha(glyphs.getchannel('A').point(lambda alpha: round(alpha * ink)))
             return glyphs
 
-        def number_tabs(image):
-            # Each room's number on a dark tab fitted into its top right corner, all tabs
-            # as wide as the level's widest number. A narrow room whose Start reaches
-            # across has it in the bottom right corner instead. The tabs belong to the
-            # plain map: highlights, outlines and the hover's glow go over them.
-            numbers = {label: letters(label, label.removeprefix('Room '), (236, 230, 214), 0.86)
-                       for label in preview.rooms}
-            numbers = {label: glyphs for label, glyphs in numbers.items() if glyphs is not None}
-            if not numbers:
-                return
-            width = max(glyphs.width for glyphs in numbers.values()) + pad * 3
-            height = max(glyphs.height for glyphs in numbers.values()) + pad * 2
-            for label, glyphs in numbers.items():
+        def number_chips(image):
+            # Each room's number on a small dark chip inside its top right corner, inset
+            # like Start's and End's and a size larger; a narrow room whose Start reaches
+            # across has it in the bottom right corner. The chips belong to the plain
+            # map: highlights, outlines and the hover's glow go over them.
+            for label in preview.rooms:
+                glyphs = letters(label, label.removeprefix('Room '), self.ROOM_NUMBER_COLOR, 0.9, 0.6)
+                if glyphs is None:
+                    continue
                 x1, y1, x2, y2 = room_rect(label)
-                top = y1
+                width, height = glyphs.width + pad * 2, glyphs.height + pad * 2
+                left, top = x2 - width - pad, y1 + pad
                 if label in start_labels:
                     start = letters(label, 'Start', (0, 0, 0), 1)
-                    if start is not None and x1 + pad * 4 + start.width > x2 + 1 - width:
-                        top = y2 + 1 - height
-                tab = Image.new('RGBA', (width, height), (12, 15, 13, 178))
-                tab.alpha_composite(glyphs, ((width - glyphs.width + 1) // 2, (height - glyphs.height) // 2))
-                image.alpha_composite(tab, (x2 + 1 - width, top))
+                    if start is not None and x1 + pad * 4 + start.width > left:
+                        top = y2 - height - pad
+                chip = Image.new('RGBA', (width + 1, height + 1), (12, 15, 13, 165))
+                chip.alpha_composite(glyphs, (pad, pad))
+                image.alpha_composite(chip, (left, top))
 
         ground = c('#101010')
         base = self.map_bases.get(size)
@@ -716,7 +715,7 @@ class DevelopmentMenu:
                     themed.paste(image.crop((x1, y1, x2 + 1, y2 + 1)), (x1, y1))
                 image = themed
             if self.room_numbers:
-                number_tabs(image)
+                number_chips(image)
             if size not in self.map_bases and len(self.map_bases) >= 2:
                 del self.map_bases[next(iter(self.map_bases))]
             base = self.map_bases[size] = preview, (ground, self.room_numbers), image
