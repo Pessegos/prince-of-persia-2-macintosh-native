@@ -320,6 +320,33 @@ class DevelopmentMapModelTests(unittest.TestCase):
         box = changed.crop((left, top, right, bottom)).getbbox()
         self.assertGreater(box[1], (bottom - top) // 2)
 
+    def test_room_numbers_are_whole_font_pixels_sized_by_the_screen_not_the_zoom(self):
+        from pop2 import menu_theme
+        self.addCleanup(menu_theme.use, menu_theme.NEUTRAL)
+        menu_theme.use(menu_theme.NEUTRAL)
+        font = SimpleNamespace(text=lambda value, color=None: Image.new('RGBA', (3 * len(value), 5), color or 'white'))
+        near = preview()
+        # The same rooms half as large in the overview: the map is zoomed twice as far.
+        far = replace(near, rooms={label: tuple(value / 2 for value in rect) for label, rect in near.rooms.items()})
+        for size, whole in (((488, 284), 1), ((1464, 852), 1), ((2928, 1704), 2)):
+            for atlas in (near, far):
+                with self.subTest(size=size, zoom=atlas is far):
+                    menu = self.menu()
+                    menu.map_provider = lambda _number, atlas=atlas: atlas
+                    plain = menu.map_layer(font, size).convert('RGB')
+                    menu.room_numbers = True
+                    numbered = menu.map_layer(font, size).convert('RGB')
+                    scale, (ox, oy) = atlas.transform(size)
+                    x1, y1, x2, y2 = atlas.rooms['Room 2']
+                    room = tuple(round(value) for value in (x1 * scale + ox, y1 * scale + oy,
+                                                            x2 * scale + ox, y2 * scale + oy))
+                    box = ImageChops.difference(plain.crop(room), numbered.crop(room)).getbbox()
+                    # The digit and its outline only: no chip around them.
+                    self.assertEqual((box[2] - box[0], box[3] - box[1]), (5 * whole, 7 * whole))
+                    digit = numbered.crop(room).crop(box)
+                    self.assertEqual(sum(count for count, color in digit.getcolors()
+                                         if color == (236, 230, 214)), 15 * whole * whole)
+
     def test_hover_is_transient_and_click_is_direct_teleport(self):
         menu = self.menu()
         point = room_point(menu, 'Room 2')

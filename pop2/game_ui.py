@@ -1,7 +1,7 @@
 import struct
 from dataclasses import dataclass, field
 
-from PIL import Image, ImageDraw, ImageEnhance
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
 
 from pop2 import menu_theme
 from pop2.menu_theme import c
@@ -733,8 +733,7 @@ class DevelopmentMenu:
 
         def badge(label, caption, color, corners, chip=130, ink=0.62):
             # A small caption on a dark chip inside a corner of the room: Start at the top
-            # left, End at the bottom left, the room's number at the top right (the
-            # bottom right when a narrow room's Start reaches across).
+            # left, End at the bottom left.
             x1, y1, x2, y2 = room_rect(label)
             glyphs = font.text(caption, '#%02x%02x%02x' % color)
             bounds = glyphs.getbbox()
@@ -761,6 +760,43 @@ class DevelopmentMenu:
             mark(label, box)
             overlay.alpha_composite(glyphs, (left + pad, top + pad))
 
+        def room_number(label):
+            # The number in the room's top right corner, the bottom right when a narrow
+            # room's Start reaches across: no chip, only the font's own pixels, each a
+            # whole number of screen pixels so every stroke is as thick as the next,
+            # with a hard dark outline one font pixel wide to stand on any scenery.
+            x1, y1, x2, y2 = room_rect(label)
+            glyphs = font.text(label.removeprefix('Room '), (236, 230, 214, 255))
+            bounds = glyphs.getbbox()
+            if bounds is None:
+                return
+            glyphs = glyphs.crop(bounds)
+            pad = max(1, round(1.5 * scale))
+            # The same size on every level's map: by the screen pixels a menu pixel
+            # covers (three in a 1536x1152 window), not by how far the map is zoomed.
+            whole = max(1, round(size[1] / (self.MAP_CONTROLS[4][3] - self.MAP_CONTROLS[4][1]) / 3.5))
+            while whole > 1 and glyphs.width * whole + pad * 4 > x2 + 1 - x1:
+                whole -= 1
+            glyphs = glyphs.resize((glyphs.width * whole, glyphs.height * whole), Image.Resampling.NEAREST)
+            alpha = glyphs.getchannel('A').point(lambda value: 255 if value else 0)
+            tag = Image.new('RGBA', (glyphs.width + whole * 2, glyphs.height + whole * 2))
+            outline = Image.new('L', tag.size)
+            outline.paste(alpha, (whole, whole))
+            outline = outline.filter(ImageFilter.MaxFilter(whole * 2 + 1))
+            tag.paste((10, 9, 8, 205), (0, 0), outline)
+            tag.alpha_composite(glyphs, (whole, whole))
+            taken = badges.get(label, [])
+            for corner in ('top', 'bottom'):
+                # The digits line up with Start's and End's letters, inset alike.
+                left = x2 + 1 - pad * 2 - glyphs.width - whole
+                top = y1 + pad * 2 - whole if corner == 'top' else y2 + 1 - pad * 2 - glyphs.height - whole
+                box = left, top, left + tag.width, top + tag.height
+                if not any(box[0] < other[2] + pad and other[0] < box[2] + pad and
+                           box[1] < other[3] and other[1] < box[3] for other in taken):
+                    break
+            mark(label, box)
+            overlay.alpha_composite(tag, box[:2])
+
         for label, caption, color in markers:
             x1, y1, x2, y2 = room_rect(label)
             mark(label, (x1, y1, x2 + 1, y2 + 1))
@@ -773,9 +809,7 @@ class DevelopmentMenu:
             badge(label, caption, color, ('bottom-left' if caption == 'End' else 'top-left',))
         if self.room_numbers:
             for label in preview.rooms:
-                # A little firmer than Start and End: it stands on pale rooms too.
-                badge(label, label.removeprefix('Room '), (217, 210, 195),
-                      ('top-right', 'bottom-right'), chip=165, ink=0.7)
+                room_number(label)
         boxes = [(max(0, x1), max(0, y1), min(size[0], x2), min(size[1], y2))
                  for x1, y1, x2, y2 in marked.values()]
         boxes = [box for box in boxes if box[0] < box[2] and box[1] < box[3]]
