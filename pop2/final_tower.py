@@ -23,6 +23,7 @@ LAUGH_SEQUENCE = 197
 LAUGH_SOUND = 261
 RISE_SEQUENCE = 49
 SHIMMER_SEQUENCE = 240   # nine idle poses, then 196
+SHIMMER_SONG = 270        # JafPoof, queued by AnimCharTap 4:3166
 DISSOLVE_SEQUENCE = 196  # sound 260, poses 301-305, then -17 (removal)
 # SetKidDeathMethod for a type-6 killer (CheckStab's table at 6:570e).
 COPY_DEATH_METHOD = 17

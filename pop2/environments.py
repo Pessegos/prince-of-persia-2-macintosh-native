@@ -205,7 +205,13 @@ class Final(Environment):
     """The level-14 room-2 spell and its entry into the mental rooms."""
 
     def frame_start(self):
+        from pop2.final_scenery import CRYSTAL_ROOM
+
         scene = self.scene
+        # FrameAdv 2:6230 steps the trobs of the room on screen before
+        # controls and PrepCut. Freshly triggered crystals wait for this tick.
+        if scene.room_id == CRYSTAL_ROOM:
+            self.advance_scenery()
         # FinlWatchOpps reads the saved Prince record (a5-0x50d2), which
         # trails the current actor through the native frame. Keep that
         # pre-control snapshot when a room crossing happens in this tick.
@@ -630,6 +636,7 @@ class Final(Environment):
         next-level word a5-0x4f92 to 15, the end of the game."""
         from pop2.final_magic import BURN_SEQUENCE
         from pop2.final_path import BURNED_MODE
+        from pop2.final_scenery import CRYSTAL_ROOM
 
         scene = self.scene
         combat = getattr(scene, 'combat', None)
@@ -637,7 +644,8 @@ class Final(Environment):
             return False
         if getattr(scene.game, 'caverns', None) is not None:
             self.place_drops()
-            self.advance_scenery()
+            if scene.room_id != CRYSTAL_ROOM:
+                self.advance_scenery()
             # The flasks of rooms 7, 8 and 10 (and room 3's drops) heal.
             advance_potions(scene)
         # 16fe runs for him in either palace room; the port's controller
@@ -695,19 +703,13 @@ class Final(Environment):
         """AnimTrobs 5:0c38 for the room's spider fangs, face, crystals and
         gargoyles (pop2.final_scenery), after KeepTime 2:4fd0 set up a newly entered
         room. Their words are the cells' foregrounds; Rnd is the game's."""
-        from pop2.final_scenery import enter_room, step
+        from pop2.final_scenery import prepare_room, step
 
         scene = self.scene
         caverns, room, rng = scene.game.caverns, scene.room_id, scene.combat.rng
-        words, drawn = caverns.final_scenery, caverns.final_scenery_drawn
         if caverns.final_scenery_room != room:
-            caverns.final_scenery_room = room
-            tiles = {cell: scene.level_map.tile(room, cell % 10, cell // 10) for cell in range(30)}
-            cells = {cell: (tile.kind, words.pop((room, cell), tile.foreground))
-                     for cell, tile in tiles.items()}
-            drawn.clear()
-            for cell, word in enter_room(room, cells, rng).items():
-                words[room, cell] = drawn[room, cell] = word
+            prepare_room(caverns, scene.level_map, room, rng)
+        words, drawn = caverns.final_scenery, caverns.final_scenery_drawn
         for key in sorted(key for key in words if key[0] == room):
             word, dirty = step(room, words[key], rng)
             if word is None:

@@ -210,6 +210,27 @@ class LevelFourteenSceneryTests(unittest.TestCase):
         box = (400, 255, 440, 300)
         self.assertNotEqual(before.crop(box).tobytes(), after.crop(box).tobytes())
 
+    def test_room_six_waits_for_the_first_frame_after_the_cut_to_step_its_glints(self):
+        from tools.audit_temple_routes import press
+
+        scene = self.scene
+        scene.jump_to_room(4, row=1, x=460, facing=1)
+        waits = tuple(range(8, 17))
+        scene.combat.rng = FixedRandom(*waits, 0, 0, 1, 0)
+        press(self.harness, 'R', True)
+        for _ in range(10):
+            self.harness.tick()
+            if scene.room_id == 5:
+                break
+        self.assertEqual(scene.room_id, 5)
+        words = self.caverns.final_scenery
+        cells = sorted(cell for room, cell in words if room == 5)
+        self.assertEqual([(words[5, cell] & 0x7f0) >> 4 for cell in cells], list(waits))
+        press(self.harness, 'R', False)
+        self.harness.tick()
+        self.assertEqual([(words[5, cell] & 0x7f0) >> 4 for cell in cells],
+                         [wait - 1 for wait in waits])
+
     def test_scenery_words_survive_a_save(self):
         from pathlib import Path
         import tempfile

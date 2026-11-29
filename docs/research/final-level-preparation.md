@@ -638,8 +638,8 @@ type 6 in environment 6 instead of the generic scripted advance.
   one when the Prince is the shadow, type 1). With one figure left, a
   selected sequence other than 240 and the saved Prince alive
   (a5-0x50b6 < 0), it selects SEQS 240: nine idle frames, sound 270, then
-  SEQS 196. The branch then falls through to the pose tests, so a
-  shimmering idle figure can still strike.
+  SEQS 196. Selection returns at 9:1594. A figure already in SEQS 240
+  reaches the pose tests on later frames and can still strike.
 - **Strike.** In pose 15 the figure strikes only when the Prince is alive,
   not in SEQS 44/6, type 0, in an exposed pose (FRAM +8 flag 0x40 or poses
   191-205) and not in animation state 3/4. With CharDistance 4:49ee:
@@ -665,9 +665,8 @@ The path controller that then drives this figure is described in the next
 section. The room-6 random facing draw 6:39a2 is ported (2026-11-15): every
 entry into native room 6 runs CheckSideRoomsForVisibleOpps 6:2b7e (PrepCut
 2:5394, after KeepTime), whose 6:3972 call draws `Rnd(1) - 1` for each
-actor-6 record in bank order; `Combat.enter_room` does this after the
-records are restored. The port draws them before the crystals' triggers of
-the same entry (the original draws them after); both use the game's Rnd.
+actor-6 record in bank order. As of 2026-11-29, the port sets up the
+crystal waits before those facing draws in `Combat.enter_room`.
 
 `tests.test_final_tower` covers the decision windows without the scene,
 then in a hidden level-14 scene: three hits dissolve three figures and the
@@ -1621,3 +1620,73 @@ endless cutscene, bookkeeping fault or failed save or load.
 Not covered: the raw keys are random, not a player's intent, and the macros
 still carry the route; rooms 1-5 were explored with the opponents the whole route
 leaves alive; the level-13 exit, the Hall of Fame and audio are outside it.
+
+## Room 6 recording comparison (2026-11-29)
+
+Both captures show the Prince entering from the chessboard, striking the
+two upper copies and the bottom copy in the successful visit, then leaving
+upwards after the middle copy dissolves by itself. The recordings contain
+no input trace. The first visit in each returns to the chessboard before
+the room is cleared. The room artwork, actors, and route are corroborated
+by the captures. Variations in facing and input timing make their wall-clock
+times unsuitable as exact game deadlines.
+
+- The Macintosh's last shimmer begins around 38 s. The audio matches
+  JafPoof and drops to silence before the climb out of the crystal room.
+  In the port capture the shimmer is around 37 s and the room theme
+  continues beneath it. SEQS 240 plays nine pose-15 frames, then callback
+  270 and a link to SEQS 196. AnimCharTap 4:3166-317e sends 270 to AddSong
+  5:4d58 and 260 to AddSound 5:4d84. Flush 5:5122 resets the previous song
+  handle at 5:5174 and starts the new one at 5:51ae. The port now queues
+  270 with the other final combat songs. The dissolve effect 260 still
+  plays in parallel. An empty room 6 does not ask for Crystal again.
+- PrepCut calls KeepTime at 2:5374 and InitOpps at 2:5394. Native LEVL
+  2013 has nine room-6 crystal cells (9, 11, 12, 14, 16, 17, 20, 24, 28).
+  The scanned left edge has no crystal and there is no lower room.
+  TriggerFinlCrystal 9:2068 takes Rnd(40) for each wait before 6:39a2
+  takes Rnd(1) for each of the four facing words. AnimTrobs runs at
+  2:6230 before the cut, so the new waits first advance on the next
+  tick. The port now follows this order on a real cut and prepares the
+  same waits before drawing facings on a developer warp.
+
+The native tests used LEVL 2013, environment 6, CUST 4125 of kind 28,
+and four initial type-6 records. In 64 entry traces, the Unicorn runs
+of 9:2068 and 6:3972 matched the crystal words, inclusive Rnd bounds,
+and facing words against the port for four wait schedules and every
+initial facing combination. Entry applies the statically traced call
+order. Rnd results, AddTrob and palette loading were supplied.
+Five runs of AnimCharTap and 5:5122 checked the queues with/without
+an active song, with an earlier pending song, and with Music off.
+Effect arbitration, resident audio handles, and the sound manager's
+reset and play endpoints were supplied. PCM/MIDI synthesis, native
+FrameAdv as a whole, and the exact QuickDraw dirty rectangles remain
+outside these checks.
+
+The existing copy controller probe passed its 6,000 scenarios again.
+A second run used the 352 actual Kid FRAM 25001 records' flag words
+in place of the shared synthetic flag table. It matched all 6,000
+scenarios and exercised 545 strike decisions and 213 turns. The other
+supplied endpoints and the shared opponent/saved Prince record remain
+as documented for that probe. The existing scenery and clone probes
+also agreed in 2,326 and six cases respectively.
+
+Two bounded probes extended that coverage. In 128 calls to 9:090e,
+every killer slot and every idle-pose subset left the killer alone
+and selected SEQS 240 only for the other idle type-6 figures. The
+record load, store and sequence selector were supplied. In 72 calls
+to RemoveChar 4:48f8, the relocation ran only for native room 6,
+SEQS 240 and the saved Prince's ALIVE below zero. 9:19fa presented
+facing -1, X1132, Y-254, column 17, row -3 and SEQS 2 to the update,
+and cleared record word +0x22. Record lookup, JumpSeq, AnimChar,
+UpdateOppInfo, sprite hide and retargeting were supplied. The probe
+checks the transfer inputs and gate. The hidden replay checks the
+port's actual destination after rebasing.
+
+The hidden-scene route starts on the room-5 floor next to the cut and
+uses timed key presses with a fixed gameplay seed. No hits, copy poses,
+or transfers are supplied. It kills cells 3, 7 and 25 in order, hears
+one JafPoof on the song channel and four dissolve effects, sees the
+cell-14 copy transfer to native room 8 (native X622), and climbs into
+native room 7 with all three life points. The previous port failed
+the song assertion with Crystal still playing. The entry regressions
+check real crossing timing and the RNG draw order on both visits.

@@ -53,16 +53,23 @@ class FinalCloneTests(unittest.TestCase):
 
         game = GameSession.load(self.resources, 14)
         game.place(4, 2, 250, 0)
-        game.combat.rng = FixedDraws(1, 0, 0, 1, 0, 1, 1, 0)
+        first_waits, second_waits = tuple(range(9, 18)), tuple(range(21, 30))
+        game.combat.rng = FixedDraws(*first_waits, 1, 0, 0, 1, *second_waits, 0, 1, 1, 0)
         game.combat.enter_room(5, 2)
+        # PrepCut 2:5374 runs KeepTime before InitOpps at 2:5394. The
+        # nine glints start in cell order before the four facing draws.
+        glints = game.caverns.final_scenery
+        cells = [9, 11, 12, 14, 16, 17, 20, 24, 28]
+        self.assertEqual([glints[5, cell] >> 4 & 0x7f for cell in cells], list(first_waits))
         # 6:39a2-39c8: Rnd(1) - 1 per figure in bank order, native 0 right.
         self.assertEqual([actor.state.facing for actor in game.combat.guards], [1, 0, 0, 1])
         game.combat.enter_room(5, 2)
-        self.assertEqual(game.combat.rng.stops, [2] * 4)
+        self.assertEqual(game.combat.rng.stops, [41] * 9 + [2] * 4)
         game.combat.enter_room(4, 2)
         game.combat.enter_room(5, 2)
+        self.assertEqual([glints[5, cell] >> 4 & 0x7f for cell in cells], list(second_waits))
         self.assertEqual([actor.state.facing for actor in game.combat.guards], [0, 1, 1, 0])
-        self.assertEqual(game.combat.rng.stops, [2] * 8)
+        self.assertEqual(game.combat.rng.stops, ([41] * 9 + [2] * 4) * 2)
 
     def test_clone_body_uses_kid_frame_and_final_palette(self):
         from dataclasses import replace
@@ -88,7 +95,7 @@ class FinalCloneTests(unittest.TestCase):
                 scene.animation_after_id = None
             # 6:39a2 draws each figure's facing on entry; these draws keep
             # the records' own facings (right, right, left, left).
-            scene.combat.rng = FixedDraws(1, 1, 0, 0)
+            scene.combat.rng = FixedDraws(*([10] * 9), 1, 1, 0, 0)
             scene.jump_to_room(5, row=1, x=120, redraw=False)
             scene.combat.rng = random.Random(1)
             scene.render()

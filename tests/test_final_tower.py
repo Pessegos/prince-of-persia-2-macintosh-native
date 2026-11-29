@@ -121,6 +121,71 @@ class CopyRoomSceneTests(unittest.TestCase):
         self.assertEqual(self.combat.room_encounters[5][0], [killer])
         self.assertEqual(killer.state.selected_sequence_id, LAUGH_SEQUENCE)
 
+    def test_crystal_room_route_ends_with_the_last_copys_song(self):
+        from random import Random
+        from unittest.mock import Mock, call
+
+        from pop2.audio import AudioEngine
+        from pop2.final_music import CRYSTAL
+        from tests.test_final_whole_route import keys
+        from tools import audit_temple_routes as audit
+
+        scene, harness = self.scene, self.harness
+        harness.number = 14
+        audio = scene.audio = AudioEngine(playback=Mock())
+        if not all(audio.available(cue) for cue in (CRYSTAL, 260, 270)):
+            self.skipTest('The imported room-6 cues are required')
+        audio.playback.playing_effects.return_value = ()
+        audio.playback.busy.side_effect = lambda bus: bus == 'music' and audio.current_music is not None
+        # Start on the adjoining chessboard. All three hits and both room
+        # cuts use gameplay input. The fourth figure is still on row 1.
+        scene.jump_to_room(4, row=1, x=460, facing=1, redraw=False)
+        self.combat.rng = Random(1)
+
+        def move(*names):
+            for name in names:
+                audit.play(harness, audit.MACROS[name])
+                self.assertTrue(audit.settle(harness), (name, harness.player()))
+
+        def stab(schedule):
+            audit.play(harness, keys(schedule))
+            harness.tick(20)
+
+        def sheathe():
+            audit.play(harness, keys('d.....'))
+            self.assertTrue(audit.settle(harness), harness.player())
+
+        move('runR5')
+        self.assertEqual((scene.room_id, audio.current_music), (5, CRYSTAL))
+        self.assertEqual(len(self.combat.guards), 4)
+        move('climb', 'tapR')
+        stab('c....c....')
+        sheathe()
+        self.assertEqual([actor.guard_record.cell for actor in self.combat.guards], [25, 7, 14])
+        move('hopcatchR')
+        stab('c..........c..........')
+        sheathe()
+        self.assertEqual([actor.guard_record.cell for actor in self.combat.guards], [25, 14])
+        move('runR5', 'tapL', 'runL5')
+        self.assertEqual(scene.terrain_motion.row, 2)
+        self.assertEqual(audio.current_music, CRYSTAL)
+        stab('c..........c..........')
+        self.assertEqual(self.combat.guards, [])
+        self.assertEqual(audio.current_music, 270)
+        self.assertEqual(audio.playback.play.call_args_list.count(call('music', 270)), 1)
+        self.assertEqual(audio.playback.play_effect.call_args_list.count(call(260)), 4)
+        self.assertNotIn(call(270), audio.playback.play_effect.call_args_list)
+        self.assertEqual([(actor.row, actor.state.target_x, actor.final_path)
+                          for actor in self.combat.room_encounters[7][0]], [(0, 415, True)])
+
+        audio.playback.busy.return_value = False
+        audio.playback.busy.side_effect = None
+        harness.tick()
+        self.assertEqual(audio.playback.play.call_args_list.count(call('music', CRYSTAL)), 1)
+        sheathe()
+        move('tapL', 'climb', 'climb', 'climb')
+        self.assertEqual((scene.room_id, self.combat.player.life), (6, 3))
+
 
 if __name__ == '__main__':
     unittest.main()

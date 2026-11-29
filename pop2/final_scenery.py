@@ -245,3 +245,17 @@ def enter_room(room, cells, rng):
             words[cell] = trigger(index, rng)
             index += 1
     return words
+
+
+def prepare_room(caverns, terrain, room, rng):
+    """Set up and expose the new room's trobs before their first animation."""
+    words = caverns.final_scenery
+    cells = {}
+    for cell in range(30):
+        tile = terrain.tile(room, cell % 10, cell // 10)
+        cells[cell] = tile.kind, words.pop((room, cell), tile.foreground)
+    entered = {(room, cell): word for cell, word in enter_room(room, cells, rng).items()}
+    words.update(entered)
+    caverns.final_scenery_drawn.clear()
+    caverns.final_scenery_drawn.update(entered)
+    caverns.final_scenery_room = room

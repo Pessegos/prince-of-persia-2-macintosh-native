@@ -650,6 +650,13 @@ class CombatEncounter:
         self._restore_opponent_records()
         self._settle_entered_heaps()
         if self.level_kind == 6 and room == FALSE_PRINCE_ROOM and previous_room != room:
+            # PrepCut runs KeepTime (2:5374) before InitOpps (2:5394):
+            # the crystals draw their waits before the copies draw facings.
+            caverns = getattr(terrain, 'caverns', None)
+            if caverns is not None:
+                from pop2.final_scenery import prepare_room
+
+                prepare_room(caverns, terrain, room, self.rng)
             # CheckSideRoomsForVisibleOpps 6:2b7e -> 6:3972, actor 6 in
             # native room 6 (6:39a2-39c8): each figure faces Rnd(1) - 1 on
             # entry, native -1 (left, port 0) or 0 (right, port 1).
@@ -2091,7 +2098,7 @@ class CombatEncounter:
         """One opponent frame of a type-6 figure: AutoCtrl 6:4efe -> 9:08e8
         (9:1526 in native room 6), then AnimChar. SEQS 196/240 end in -17,
         RemoveChar 4:48f8."""
-        from pop2.final_tower import COPY_ROOM, copy_control
+        from pop2.final_tower import COPY_ROOM, SHIMMER_SONG, copy_control
 
         state = figure.state
         # 9:08e8 chooses by the record's room, not by the figure: a palace
@@ -2123,10 +2130,14 @@ class CombatEncounter:
             self._remove_final_figure(figure)
         else:
             state.sequence_events.clear()
-        # Kid-framed sounds (SEQS 196's 260, 240's 270) join the actor cues.
-        if state.sound_events:
-            self.player.state.sound_events.extend(state.sound_events)
-            state.sound_events.clear()
+        # AnimCharTap 4:3166-317e sends SEQS 240's JafPoof to AddSong.
+        # SEQS 196's dissolve (260) can play alongside it on the effects bus.
+        for cue in state.sound_events:
+            if cue == SHIMMER_SONG:
+                self.final_songs.append(cue)
+            else:
+                self.player.state.sound_events.append(cue)
+        state.sound_events.clear()
 
     def _final_view(self, fighter, record):
         from pop2.final_path import Figure
