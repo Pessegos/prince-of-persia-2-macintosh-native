@@ -1,7 +1,7 @@
 import struct
 from dataclasses import dataclass, field
 
-from PIL import Image, ImageDraw, ImageEnhance
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
 
 from pop2 import menu_theme
 from pop2.menu_theme import c
@@ -682,25 +682,36 @@ class DevelopmentMenu:
             glyphs.putalpha(glyphs.getchannel('A').point(lambda alpha: round(alpha * ink)))
             return glyphs
 
-        def number_chips(image):
-            # Each room's number on a small dark chip inside its top right corner, inset
-            # like Start's and End's and a size larger; a narrow room whose Start reaches
-            # across has it in the bottom right corner. The chips belong to the plain
-            # map: highlights, outlines and the hover's glow go over them.
+        def room_numbers(image):
+            # Each room's number in its top right corner (the bottom right when a narrow
+            # room's Start reaches across), its digits lined up with Start's and End's
+            # letters. No chip: the font's own pixels, each a whole number of screen
+            # pixels so every stroke is as thick as the next, with a hard dark outline
+            # one font pixel wide to stand on any scenery. They belong to the plain map:
+            # highlights, outlines and the hover's glow go over them.
             for label in preview.rooms:
-                glyphs = letters(label, label.removeprefix('Room '), self.ROOM_NUMBER_COLOR, 0.9, 0.6)
-                if glyphs is None:
-                    continue
                 x1, y1, x2, y2 = room_rect(label)
-                width, height = glyphs.width + pad * 2, glyphs.height + pad * 2
-                left, top = x2 - width - pad, y1 + pad
+                glyphs = font.text(label.removeprefix('Room '), (*self.ROOM_NUMBER_COLOR, 255))
+                bounds = glyphs.getbbox()
+                if bounds is None:
+                    continue
+                glyphs = glyphs.crop(bounds)
+                whole = max(1, round(0.6 * scale))
+                while whole > 1 and glyphs.width * whole + pad * 4 > x2 + 1 - x1:
+                    whole -= 1
+                glyphs = glyphs.resize((glyphs.width * whole, glyphs.height * whole), Image.Resampling.NEAREST)
+                outline = Image.new('L', (glyphs.width + whole * 2, glyphs.height + whole * 2))
+                outline.paste(glyphs.getchannel('A').point(lambda value: 255 if value else 0), (whole, whole))
+                tag = Image.new('RGBA', outline.size)
+                tag.paste((10, 9, 8, 205), (0, 0), outline.filter(ImageFilter.MaxFilter(whole * 2 + 1)))
+                tag.alpha_composite(glyphs, (whole, whole))
+                left = x2 + 1 - pad * 2 - glyphs.width
+                top = y1 + pad * 2
                 if label in start_labels:
                     start = letters(label, 'Start', (0, 0, 0), 1)
-                    if start is not None and x1 + pad * 4 + start.width > left:
-                        top = y2 - height - pad
-                chip = Image.new('RGBA', (width + 1, height + 1), (12, 15, 13, 165))
-                chip.alpha_composite(glyphs, (pad, pad))
-                image.alpha_composite(chip, (left, top))
+                    if start is not None and x1 + pad * 4 + start.width + pad > left - whole:
+                        top = y2 + 1 - pad * 2 - glyphs.height
+                image.alpha_composite(tag, (left - whole, top - whole))
 
         ground = c('#101010')
         base = self.map_bases.get(size)
@@ -715,7 +726,7 @@ class DevelopmentMenu:
                     themed.paste(image.crop((x1, y1, x2 + 1, y2 + 1)), (x1, y1))
                 image = themed
             if self.room_numbers:
-                number_chips(image)
+                room_numbers(image)
             if size not in self.map_bases and len(self.map_bases) >= 2:
                 del self.map_bases[next(iter(self.map_bases))]
             base = self.map_bases[size] = preview, (ground, self.room_numbers), image

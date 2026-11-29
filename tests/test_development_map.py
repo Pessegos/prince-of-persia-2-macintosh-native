@@ -320,34 +320,34 @@ class DevelopmentMapModelTests(unittest.TestCase):
         box = changed.crop((left, top, right, bottom)).getbbox()
         self.assertGreater(box[1], (bottom - top) // 2)
 
-    def test_room_numbers_are_gold_a_size_above_start_on_an_inset_chip(self):
+    def test_room_numbers_are_whole_gold_font_pixels_with_an_outline_and_no_chip(self):
         from pop2 import menu_theme
         self.addCleanup(menu_theme.use, menu_theme.NEUTRAL)
         menu_theme.use(menu_theme.NEUTRAL)
-        font = SimpleNamespace(text=lambda value, color=None: Image.new('RGBA', (8 * len(value), 10), color or 'white'))
-        atlas = replace(preview(), start='Room 3')
-        menu = self.menu()
-        menu.map_provider = lambda _number: atlas
-        menu.current_level, menu.current_screen = 3, 'Room 1'
-        size = (488, 284)
-        plain = menu.map_layer(font, size).convert('RGB')
-        menu.room_numbers = True
-        numbered = menu.map_layer(font, size).convert('RGB')
-        scale, (ox, oy) = atlas.transform(size)
-        pad = max(1, round(1.5 * scale))
-        x1, y1, x2, y2 = atlas.rooms['Room 1']
-        left, top, right, bottom = (round(x1 * scale + ox), round(y1 * scale + oy),
-                                    round(x2 * scale + ox), round(y2 * scale + oy))
-        room = ImageChops.difference(plain, numbered).crop((left, top, right, bottom))
-        box = room.getbbox()
-        # Inset from the corner like Start's chip, clear of the current room's outline.
-        self.assertEqual((box[1], right - left - box[2]), (pad, pad))
-        self.assertEqual(numbered.getpixel((right - 1, top)), (99, 200, 229))
-        digit = [color for _count, color in numbered.crop((left, top, right, bottom)).crop(box).getcolors()
-                 if color[0] > 150]
-        self.assertTrue(digit and all(color[0] > color[2] + 60 for color in digit), digit)  # gold, not grey
-        # A size above Start's letters, drawn at 0.46 of the map's scale.
-        self.assertGreater(box[3] - box[1], round(10 * 0.46 * scale) + pad * 2 + 1)
+        font = SimpleNamespace(text=lambda value, color=None: Image.new('RGBA', (3 * len(value), 5), color or 'white'))
+        atlas = preview()
+        for size in ((488, 284), (976, 568)):
+            with self.subTest(size=size):
+                menu = self.menu()
+                menu.map_provider = lambda _number: atlas
+                menu.current_level, menu.current_screen = 3, 'Room 1'
+                plain = menu.map_layer(font, size).convert('RGB')
+                menu.room_numbers = True
+                numbered = menu.map_layer(font, size).convert('RGB')
+                scale, (ox, oy) = atlas.transform(size)
+                pad, whole = max(1, round(1.5 * scale)), round(0.6 * scale)
+                x1, y1, x2, y2 = atlas.rooms['Room 1']
+                room = (round(x1 * scale + ox), round(y1 * scale + oy),
+                        round(x2 * scale + ox), round(y2 * scale + oy))
+                box = ImageChops.difference(plain.crop(room), numbered.crop(room)).getbbox()
+                # The digit and its outline only, its top and right edge inset like Start's letters.
+                self.assertEqual((box[2] - box[0], box[3] - box[1]), (5 * whole, 7 * whole))
+                self.assertEqual((box[1] + whole, room[2] - room[0] - box[2] + whole), (pad * 2, pad * 2))
+                digit = numbered.crop(room).crop(box)
+                self.assertEqual(sum(count for count, color in digit.getcolors()
+                                     if color == DevelopmentMenu.ROOM_NUMBER_COLOR), 15 * whole * whole)
+                # Under the current room's outline.
+                self.assertEqual(numbered.getpixel((room[2] - 1, room[1])), (99, 200, 229))
 
     def test_hover_is_transient_and_click_is_direct_teleport(self):
         menu = self.menu()
