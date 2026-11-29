@@ -255,6 +255,7 @@ class ShadowSceneTests(unittest.TestCase):
         self.assertEqual(scene.sequence_state.actor_type, 0)
 
     def test_the_fire_burns_jaffar_and_ends_the_game(self):
+        from pop2.final_path import PathInfo
         from tools.audit_temple_routes import press
 
         scene = self.scene
@@ -264,7 +265,16 @@ class ShadowSceneTests(unittest.TestCase):
             combat._hurt('guard', figure, combat.player)
         self.harness.tick(30)
         jaffar = combat.room_encounters[7][0][0]
-        scene.jump_to_room(6, row=0, x=100, facing=1, reset_guards=False, redraw=False)
+        # Set up the end of the chase: Jaffar is on room 7's upper
+        # landing and the shadow casts left from room 8.
+        combat.room_encounters[7][0].remove(jaffar)
+        combat._load_room(6)
+        combat.room_encounters[6][0].append(jaffar)
+        jaffar.room = 6
+        jaffar.state.current_x = jaffar.state.target_x = 340
+        jaffar.state.facing = 1
+        jaffar.final_info = PathInfo(1, 3, 3)
+        scene.jump_to_room(7, row=0, x=65, facing=0, reset_guards=False, redraw=False)
         combat.player.life = combat.player.max_life = 12
         self.environment().leave_body()
         self.harness.tick(6)
@@ -274,13 +284,15 @@ class ShadowSceneTests(unittest.TestCase):
         press(self.harness, 'ctrl', False)
         self.assertEqual(scene.sequence_state.selected_sequence_id, CAST_SEQUENCE)
         self.assertEqual(combat.player.life, life - 2)
-        burned = False
+        burn_room = None
         for _ in range(60):
             self.harness.tick(1)
-            burned = burned or jaffar.state.selected_sequence_id == BURN_SEQUENCE
+            ball = self.magic().fireball
+            if ball is not None and jaffar.state.selected_sequence_id == BURN_SEQUENCE:
+                burn_room = ball.room
             if scene.intro is not None:
                 break
-        self.assertTrue(burned)
+        self.assertEqual(burn_room, 6)
         self.assertFalse(jaffar.alive)
         self.assertIsNotNone(scene.intro)
 

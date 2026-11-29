@@ -113,11 +113,11 @@ rejects a wrong model:
 - The relocation's call site: CutOpponent 6:424c -> UpdateOppInfo 6:30b0.
   **Traced 2026-11-16**: SetSpecialOppInfo 6:33bc from UpdateOppInfo and
   TransferOppInfo; the record stays in its own bank (port exception noted).
-- The port choice that only a burning figure (SEQS 230) finishes out of
-  view: establish what the original does out of view, and keep the victory
-  reachable. **Answered 2026-11-16**: 9:25d0 moves the view room
-  (a5-0x4fc4) to the burning Jaffar's room, so the original never burns him
-  out of view; the port has no separate view room and keeps its exception.
+- **Palace crossings checked 2026-11-29.** Jaffar stays active while
+  crossing the edge. The player cut rebases the ongoing pose, and
+  room entry admits an adjacent kind-3 record regardless of visibility.
+  The port still keeps the player's camera on a cross-room burn until
+  the cutscene. The original writes Jaffar's room to a5-0x4fc4 at 9:25d0.
 - The video reference's "victory bedroom actors, native room 11 and the
   following NIS call", end to end. **Answered 2026-11-16**: the video's
   victory bedroom (02:12.5-02:20.5) is NIS 11's own inline scene 15:44e2

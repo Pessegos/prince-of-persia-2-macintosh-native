@@ -269,12 +269,16 @@ class PalaceSceneTests(unittest.TestCase):
             if self.jaffar.room == 6:
                 break
         self.assertEqual((self.jaffar.room, self.jaffar.row), (6, 0))
-        # CutOpponent 6:42fc: once cut into room 7 he leaves the Prince's
-        # active list, and his record waits there in the move he was in.
+        # The Prince can stay in room 8 while Jaffar finishes the jump
+        # and reaches position 3 in room 7.
         state = self.jaffar.state
-        held = (state.target_x, state.action, state.selected_sequence_id)
-        self.ticks(40)
-        self.assertEqual((state.target_x, state.action, state.selected_sequence_id), held)
+        seam_x = state.target_x
+        for _ in range(70):
+            self.ticks(1)
+            if self.jaffar.final_info.prev == 3:
+                break
+        self.assertLess(state.target_x, seam_x)
+        self.assertEqual(self.jaffar.final_info.prev, 3)
         # Following him there, the Prince sees him finish the route and
         # climb down toward position 2.
         self.scene.jump_to_room(6, row=2, x=100, facing=1, reset_guards=False, redraw=False)
@@ -284,6 +288,43 @@ class PalaceSceneTests(unittest.TestCase):
             rows.add((self.jaffar.room, self.jaffar.row))
         self.assertIn((6, 1), rows)
         self.assertEqual((self.jaffar.final_info.prev, self.jaffar.final_info.pos), (3, 2))
+
+    def test_a_strong_shadow_can_chase_jaffar_across_both_palace_views(self):
+        from tests.test_final_magic import ShadowSceneTests
+
+        scene, combat, jaffar = self.scene, self.combat, self.jaffar
+        scene.jump_to_room(7, row=0, x=260, facing=1, reset_guards=False, redraw=False)
+        combat.player.life = combat.player.max_life = 12
+        ShadowSceneTests.turn(self, 8)
+        self.ticks(65)
+        self.assertEqual((jaffar.room, jaffar.row, jaffar.final_info.prev), (7, 2, 1))
+
+        def bring_shadow_to(room, row, x, facing):
+            scene.jump_to_room(room, row=row, x=x, facing=facing,
+                               reset_guards=False, redraw=False)
+            scene.sequence_state.actor_type = 1
+            combat.player.life = combat.player.max_life = 12
+
+        # The middle floor on the right sends him across the bottom jump.
+        # He lands and reaches position 2 while the Prince is still in 8.
+        bring_shadow_to(7, 1, 338, 0)
+        self.ticks(75)
+        self.assertEqual((jaffar.room, jaffar.row, jaffar.final_info.prev), (6, 2, 2))
+        self.assertEqual(jaffar.bank_room, 7)
+
+        # Following him downstairs, then up one floor, sends him up the
+        # ledges in room 7 and back across the upper jump into room 8.
+        bring_shadow_to(6, 2, 395, 0)
+        for _ in range(120):
+            self.ticks(1)
+            if jaffar.final_info.prev == 3:
+                break
+        self.assertEqual((jaffar.room, jaffar.row, jaffar.final_info.prev), (6, 0, 3))
+        bring_shadow_to(6, 1, 365, 1)
+        self.ticks(95)
+        self.assertEqual((jaffar.room, jaffar.row, jaffar.final_info.prev), (7, 0, 0))
+        self.assertEqual(jaffar.bank_room, 6)
+        self.assertEqual(combat.active_guards().count(jaffar), 1)
 
     def test_a_fall_through_the_left_views_floor_ends_in_room_6_and_back_at_the_start(self):
         # Native room 7's row-2 gap (column 3) opens onto room 6. Cut 6:472a

@@ -2,7 +2,7 @@
 
 One hidden run with the opponents on: the descent to the spell (NIS 5),
 room 4 en garde, the false Princes of native room 6, the climb into the
-palace, eight turns into the shadow, the fire and NIS 11. Two false Princes
+palace, eight turns into the shadow, a pursuit and NIS 11. Two false Princes
 are struck with the keys; the third is supplied (`combat._hurt`, the
 port's own hit), since its floor leaves no room to draw on it. The fourth
 then shimmers away and becomes the palace's Jaffar (9:19fa).
@@ -97,12 +97,16 @@ class WholeRouteTests(unittest.TestCase):
         self.assertEqual(seen[ROUTE.index('drawstab')], (COPY_ROOM, 2))
         # The last one left room 6 as the palace's Jaffar.
         self.assertEqual(combat.room_encounters[COPY_ROOM][0], [])
-        jaffar = combat.room_encounters[RIGHT_PALACE][0]
-        self.assertEqual([(figure.row, figure.final_path) for figure in jaffar], [(0, True)])
+        jaffar, = combat.room_encounters[RIGHT_PALACE][0]
+        self.assertEqual((jaffar.row, jaffar.final_path), (0, True))
         info = harness.player()
         self.assertEqual((info['room'], info['row']), (LEFT_PALACE, 0))
 
-        # Eight standing turns leave the body; the shadow faces him and casts.
+        # Jump into room 8 and onto the upper landing, then leave the body.
+        for name in ('leapR5', 'stepR', 'stepR', 'hopR'):
+            audit.play(harness, audit.MACROS[name])
+            self.assertTrue(audit.settle(harness), name)
+        self.assertEqual((scene.room_id, combat.player.row), (RIGHT_PALACE, 0))
         magic = None
         for _ in range(60):
             magic = scene.game.caverns.final_magic
@@ -113,8 +117,17 @@ class WholeRouteTests(unittest.TestCase):
             harness.tick()
             audit.press(harness, key, False)
         self.assertTrue(magic.shadow)
-        harness.tick(8)
-        self.assertEqual(scene.sequence_state.facing, 1)
+        harness.tick(50)
+        self.assertEqual((jaffar.room, jaffar.row, jaffar.final_info.prev), (RIGHT_PALACE, 2, 1))
+
+        # The shadow follows down the right ledges. Jaffar flees across the
+        # lower jump and the shadow's fire follows him into the left room.
+        for name in ('runR5', 'runL20'):
+            audit.play(harness, audit.MACROS[name])
+            self.assertTrue(audit.settle(harness), name)
+        self.assertEqual((scene.room_id, combat.player.row, scene.sequence_state.facing),
+                         (RIGHT_PALACE, 2, 0))
+        self.assertEqual((jaffar.room, jaffar.row), (LEFT_PALACE, 2))
         audit.press(harness, 'ctrl', True)
         harness.tick(2)
         audit.press(harness, 'ctrl', False)
@@ -123,8 +136,8 @@ class WholeRouteTests(unittest.TestCase):
             harness.tick()
             if scene.intro is not None:
                 break
-        self.assertFalse(jaffar[0].alive)
-        self.assertEqual(jaffar[0].state.selected_sequence_id, 230)
+        self.assertFalse(jaffar.alive)
+        self.assertEqual(jaffar.state.selected_sequence_id, 230)
         self.assertEqual(getattr(scene.intro, 'program_kind', None), 'happy')
 
 

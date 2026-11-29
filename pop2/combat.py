@@ -671,9 +671,9 @@ class CombatEncounter:
         the right one below 331 (0x14b), moves into the entered room (AddOpp
         358e, RemoveOpp 3462), X rebased by 510. The routine tests no actor
         type, life or pose: guards, skeletons and the flaming sword alike
-        become records of the Kid's room. Its other branch (2fe8-300a, native
-        rooms 7/8 of LEVL 0x2186 = 6, record kind 3) is the palace copies'
-        rule, kept by the final-path code, so palace figures are left here.
+        become records of the Kid's room. The palace's kind-3 exception
+        (6:2fe8-300a) is handled by _select_opponent_bank, which keeps
+        Jaffar's physical room separate from the active record's room.
         Native AddOpp drops a sixth record; the port leaves it in its room."""
         terrain = getattr(self, 'terrain', None)
         if terrain is None:
@@ -883,8 +883,11 @@ class CombatEncounter:
         for side in ('left', 'right'):
             neighbor = terrain.neighbor(room, side) if terrain is not None else None
             for actor in self.room_encounters.get(neighbor, ([], []))[0]:
-                if count < 5 and visible_side_opponent(
-                        actor.state.target_x, side):
+                # Environment 6 admits kind 3 from the other palace room
+                # even when it fails the side-room X test (6:2fe8-300a).
+                palace_jaffar = (self.level_kind == 6 and actor.final_path
+                                 and room in PALACE_ROOMS and neighbor in PALACE_ROOMS)
+                if count < 5 and (palace_jaffar or visible_side_opponent(actor.state.target_x, side)):
                     actor.bank_room = room
                     actor.bank_slot = count
                     count += 1
@@ -893,6 +896,8 @@ class CombatEncounter:
         terrain = getattr(self, "terrain", None)
         if terrain is None:
             return list(self.guards)
+        # The palace admits Jaffar from its other room regardless of X.
+        # This also resumes an older save made with an unset bank_room.
         palace = self.level_kind == 6 and self.player.room in PALACE_ROOMS
         active = [guard for room, (guards, _points) in self.room_encounters.items()
                 for guard in guards
@@ -2151,7 +2156,7 @@ class CombatEncounter:
 
     def _advance_final_path(self, figure):
         """AutoCtrl 9:16fe for the final Jaffar, then AnimChar, the Kid's
-        terrain rules and the palace room crossing (UpdateOppInfo 6:30b0)."""
+        terrain rules with separate room coordinates for the active bank."""
         from pop2.final_path import Controller, PathInfo
         from pop2.final_tower import FATAL_DAMAGE
 
@@ -2160,15 +2165,15 @@ class CombatEncounter:
         if figure.final_info is None:
             figure.final_info = PathInfo()
         old_x = state.target_x
-        in_view = figure.room == self.player.room or figure.bank_room == self.player.room
-        if not in_view and state.selected_sequence_id != 230:
-            # Out of the active list: his record keeps the move he was in.
-            return
-        if in_view and frames is not None and getattr(self, 'terrain', None) is not None:
+        if frames is not None and getattr(self, 'terrain', None) is not None:
             player = self.player
             prince = replace(self._final_view(player, frames[player.state.action]),
                              turns=getattr(self, 'final_turns', 0))
-            jaffar = self._final_view(figure, frames[state.action])
+            # The active record stays in the Kid's bank until the view
+            # changes. Path columns, raw X comparisons and distance all
+            # read that record; terrain controls use the physical room.
+            view = self._project_fighter(figure, player.room)
+            jaffar = self._final_view(view, frames[state.action])
             kid = _FinalKid(self, figure, frames)
             for event in Controller(jaffar, prince, figure.final_info, frames, kid).run():
                 if event[0] == 'sound':
@@ -2228,11 +2233,9 @@ class CombatEncounter:
             barriers=False)
         state.current_x = state.target_x
         figure.row = motion.row
-        # UpdateOppInfo 6:30b0: a cell outside the room (IndexCell 4:29d8
-        # gives 30) calls Cut 6:472a, and the record moves to that room
-        # (AddOppToRoom 6:358e, RemoveOppFromRoom 6:3462): across a side, or
-        # through a floor gap into the room below (native room 7's row-2
-        # gaps lead to room 6, where 9:08e8 runs the copies' controller).
+        # Normalize physical coordinates for terrain and rendering.
+        # A fall through native room 7's bottom gaps leads to room 6,
+        # where 9:08e8 runs the copies' controller.
         # The row word is GetRow 4:3afa of Y, not the floor a fall lands on.
         native_row = character_row(floor_y(figure.row) + state.current_y)
         for side, delta, rows in (('left', 510, 0), ('right', -510, 0),
@@ -2243,15 +2246,16 @@ class CombatEncounter:
             if neighbor is not None:
                 if neighbor not in self.room_encounters:
                     self._load_room(neighbor)
+                palace_crossing = figure.room in PALACE_ROOMS and neighbor in PALACE_ROOMS
                 self.room_encounters[figure.room][0].remove(figure)
                 self.room_encounters[neighbor][0].append(figure)
                 figure.room = motion.room = neighbor
                 figure.row = motion.row = figure.row + rows
                 state.target_x += delta
                 state.current_x = state.target_x
-                # CutOpponent 6:42fc-430a: the cut record leaves the active
-                # opponent list (it is no longer the Prince's bank).
-                if neighbor != self.player.room:
+                # CutOpponent 6:429c-42a2 skips the live record at Y < 730.
+                # A sideways jump keeps advancing in the original bank.
+                if not palace_crossing and neighbor != self.player.room:
                     figure.bank_room = None
                 if self.guard is figure:
                     self.guard = None

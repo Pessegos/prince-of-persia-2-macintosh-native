@@ -648,8 +648,8 @@ class Final(Environment):
                 self.advance_scenery()
             # The flasks of rooms 7, 8 and 10 (and room 3's drops) heal.
             advance_potions(scene)
-        # 16fe runs for him in either palace room; the port's controller
-        # runs only in view, so the burnt Jaffar is also read directly.
+        # Read the mode directly as well as the controller event: the burn
+        # can reach mode 12 during the current frame's animation step.
         burnt = any(figure.final_path and figure.state.selected_sequence_id == BURN_SEQUENCE
                     and figure.state.sequence_mode == BURNED_MODE
                     for figure in combat.active_guards())

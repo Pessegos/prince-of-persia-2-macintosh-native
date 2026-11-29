@@ -723,15 +723,10 @@ HitFloor 6:036a-0374 lands types 1 and 6 in SEQS 17 (crouch) instead of
 the armed SEQS 63; the port's landing rule now follows that. The type-6
 figure's footsteps (`-15 1`) are played like the Kid's.
 
-Port choices, not recovered behaviour: the Kid routines reuse the Prince's
-terrain helpers (ledge, step, run-jump and release tests) with the figure's
-foot column. CutOpponent 6:424c -> UpdateOppInfo 6:30b0 moves a record
-that leaves the Prince's room to the other room's bank and drops it from
-the active list, so out of view the figure keeps the move it was in and
-resumes when the Prince comes (6:42fc-430a). The port lets only a burning
-figure (SEQS 230) finish out of view, so the victory still arrives. The
-video supports the view rule: the Prince crosses room 7's upper floor
-unharmed while the figure stands in room 8.
+The port's Kid routines reuse the Prince's terrain helpers (ledge, step,
+run-jump and release tests) with the figure's foot column. The earlier
+interpretation that CutOpponent freezes Jaffar across the side edge was
+superseded by the [palace crossing checks](#jaffars-palace-crossings-2026-11-29).
 
 The relocation's call sites, traced 2026-11-16: JaffarUpdateOppInfo 9:185a
 is reached only through SetSpecialOppInfo 6:33bc (type 6), which runs when
@@ -779,8 +774,8 @@ that fails on the earlier port.
   environment 6, and `Final.level_events` consumes potion events, so
   drinking heals (`advance_potions`, shared with the caverns).
 - **Jaffar's in-range pose** reads his own record, as above.
-- **Jaffar out of view** freezes in his move, as above, instead of running
-  on through room 7.
+- **Jaffar at the side edge.** The November 15 implementation froze him
+  out of view. The later palace crossing check corrected that rule.
 - **Casting at rest.** After the eight turns the waiting controls own the
   Ctrl bank, and their Ctrl branch drew the sword. It now calls the same
   DoKidEngarde 6:1f4c-1f72 cast as the standing gate.
@@ -1722,3 +1717,54 @@ pixel test checks all nine crystals over the five flash frames, the clean
 background while waiting, and the following flash. The previous renderer
 fails on the first waiting frame. The 2,326-case native scenery probe
 still agrees on the original timing, drawing records and redraw marks.
+
+### Jaffar's palace crossings (2026-11-29)
+
+In the paired playthroughs, the Macintosh Jaffar clears the lower jump
+from native room 8 to 7 and is already on the landing when the Prince
+follows. The port's figure froze on SEQS 4 pose 40 at the left edge of
+room 8. The hidden scene reproduced the freeze at port room 6, X499,
+with the Prince still in port room 7.
+
+- FrameAdv calls CutOpponent at 2:62a8. The check in 6:429c-42a2 skips
+  UpdateOppInfo when the actor's Y is below 730. Crossing the side at
+  palace height therefore leaves the live record in the Prince's bank.
+- For a player cut between the two palace rooms, 6:4546-4580 takes the
+  type-6 and environment-6 branch straight to TransferOppInfo (6:4606,
+  6:3304). It rebases the live X by 510 and writes the current sequence
+  and cursor. JaffarUpdateOppInfo 9:185a skips relocation in either
+  palace view, so the path words are carried over.
+- When Jaffar starts in the side bank, CheckSideRoomsForVisibleOpps
+  6:2fe8-300a admits room 7 or 8's kind-3 record in environment 6 even
+  if it fails the normal X threshold.
+
+`python -m tools.probe_final_palace_banks` runs 12 original CPU cases
+using LEVL 2013 (environment 6) and the original links in both
+directions. It moves kind 3 at X622 and X488 to X1132 and -22
+respectively, and leaves identical kind-0 controls in the source banks.
+At Y340 and 729, the live slot and LEVL bytes stay unchanged. At Y730
+the execution reaches 6:30b0, where the probe stops. The 8→7 and 7→8
+player cuts respectively rebase X196 to 706 and X727 to 217 and preserve
+the sequence, cursor, path words and Y. The probe supplies the active
+slot and cut globals. It excludes FrameAdv and InitOpps' record reload.
+
+The port still normalizes physical X for terrain and rendering as Jaffar
+crosses. AutoCtrl reads the same position in the Prince's room
+coordinates, and the animation keeps running through both sides. That
+also lets an older save resume a figure whose bank was cleared at the
+edge. A hidden scene turns into the shadow via real controls and places
+it at successive approach zones. Jaffar takes the lower jump into room 7,
+climbs its ledges and takes the upper jump back to room 8 before the Prince
+changes views. A second scene supplies the positions for a cast from room
+8 into room 7 and verifies the fire hits and starts NIS 11. The whole-level
+replay also drives the shadow with keys from the upper landing down the
+right ledges and casts left across the lower jump into room 7. The port
+keeps the current camera until the cutscene. The full native animation
+and terrain scheduler was outside the bounded probe.
+
+The original controller can turn back while fleeing as ShadowInRange
+9:1954 changes the choice of route. With the Prince unarmed or the shadow
+weak, 9:09ca turns Jaffar to face him before casting. SEQS 5 shifts X by
+nine pixels in the new direction, so a Prince between those two final
+positions can cause repeated turns. The existing decision regression
+already covers that case.
