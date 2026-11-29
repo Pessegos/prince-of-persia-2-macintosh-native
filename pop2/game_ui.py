@@ -78,6 +78,8 @@ class DevelopmentMenu:
     current_screen: str | None = None
     preview_keyboard_selection: bool = False
     god_mode: bool = False
+    # Each room's number in a small corner badge on the map (the toolbar's # button, or N).
+    room_numbers: bool = False
     # Finished map pictures by size: the native menu and the HD view each keep one.
     map_layers: dict = field(default_factory=dict, repr=False, compare=False)
     # The plain map on the theme's ground by size, before any marker or highlight.
@@ -96,7 +98,7 @@ class DevelopmentMenu:
     OPTION_HEIGHT = 19
     MAP_CONTROLS = {
         7: (12, 14, 38, 40), 5: (130, 14, 156, 40),
-        0: (164, 14, 348, 40), 6: (356, 14, 382, 40),
+        0: (164, 14, 348, 40), 6: (356, 14, 382, 40), 9: (474, 14, 500, 40),
         4: (12, 52, 500, 330), 1: (12, 348, 308, 372),
         2: (316, 348, 392, 372), 3: (400, 348, 500, 372),
     }
@@ -196,7 +198,7 @@ class DevelopmentMenu:
             # A wide page keeps the classic arrangement: the back arrow and Return at
             # the left, the level's controls centred, Go and Resume at the right edge,
             # and the map between the toolbar and the footer as wide as the page.
-            shift = {5: extra // 2, 0: extra // 2, 6: extra // 2, 2: extra, 3: extra}.get(index, 0)
+            shift = {5: extra // 2, 0: extra // 2, 6: extra // 2, 9: extra, 2: extra, 3: extra}.get(index, 0)
             if index == 4:
                 return self.map_area(self.map_width)
             return left + shift, top, right + shift, bottom
@@ -232,7 +234,7 @@ class DevelopmentMenu:
     @property
     def controls(self):
         if self.map_enabled:
-            return tuple(control for control in (7, 5, 0, 6, 4, 1, 2, 3)
+            return tuple(control for control in (7, 5, 0, 6, 9, 4, 1, 2, 3)
                          if (control not in (5, 6) or len(self.level_options) > 1)
                          and (control != 1 or self.return_screen is not None))
         if self.map_available:
@@ -336,6 +338,8 @@ class DevelopmentMenu:
                 self.center_popup()
             elif key in ("Return", "KP_Enter", "space"):
                 self.select(self.option_index)
+        elif self.map_enabled and key in ('n', 'N'):
+            return self.toggle_room_numbers()
         elif self.map_enabled and self.focus == 4 and key in ("Up", "Down", "Left", "Right"):
             label = self.map_preview.move(self.screen, key.lower())
             self.screen_index = self.screen_options.index(label)
@@ -372,6 +376,8 @@ class DevelopmentMenu:
         if self.map_enabled and self.focus == 7:
             self.close_map()
             return 'changed'
+        if self.map_enabled and self.focus == 9:
+            return self.toggle_room_numbers()
         if self.map_enabled and self.focus in (5, 6):
             self.cycle_level(-1 if self.focus == 5 else 1)
             return 'changed'
@@ -387,6 +393,10 @@ class DevelopmentMenu:
         else:
             return "go" if self.focus == 2 else "resume"
         return "changed"
+
+    def toggle_room_numbers(self):
+        self.room_numbers = not self.room_numbers
+        return 'room_numbers'
 
     @staticmethod
     def contains(rect, x, y):
@@ -408,7 +418,7 @@ class DevelopmentMenu:
             before = self.focus, self.hovered_screen, self.hovered_control, self.preview_keyboard_selection
             self.preview_keyboard_selection = False
             self.hovered_screen = self.map_hit(x, y) if index == 4 else None
-            self.hovered_control = index if index in (5, 6, 7) else None
+            self.hovered_control = index if index in (5, 6, 7, 9) else None
             if index is not None:
                 self.focus = index
             return before != (self.focus, self.hovered_screen, self.hovered_control, self.preview_keyboard_selection)
@@ -542,7 +552,7 @@ class DevelopmentMenu:
         draw.rectangle((1, 0, width, 383), fill=c('#101010'))
         draw.line((12, 47, width - 10, 47), fill=c('#383838'))
         draw.line((12, 340, width - 10, 340), fill=c('#383838'))
-        for control in (7, 5, 0, 6, 1, 2, 3):
+        for control in (7, 5, 0, 6, 9, 1, 2, 3):
             if control not in self.controls and control != 1:
                 continue
             rect = self.control_rect(control)
@@ -555,12 +565,19 @@ class DevelopmentMenu:
                       (right - 11, top + 14)), fill=white)
         left, top, right, bottom = self.control_rect(4)
         image.paste(self.map_layer(font), (left, top))
-        for control in (5, 6, 7):
+        for control in (5, 6, 7, 9):
             if control not in self.controls:
                 continue
             x1, y1, x2, y2 = self.control_rect(control)
             cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
-            if control == 7:
+            if control == 9:
+                # A number sign: gold while the rooms show their numbers, grey while not.
+                ink = gold if self.room_numbers else c('#8a8a8a')
+                for dx in (-3, 2):
+                    draw.line(((cx + dx + 1, cy - 6), (cx + dx - 1, cy + 6)), fill=ink, width=2)
+                for dy in (-3, 2):
+                    draw.line(((cx - 6, cy + dy), (cx + 6, cy + dy)), fill=ink, width=2)
+            elif control == 7:
                 draw.line(((cx + 7, cy), (cx - 6, cy)), fill=white, width=2)
                 draw.line(((cx, cy - 6), (cx - 6, cy), (cx, cy + 6)), fill=white, width=2)
             else:
@@ -585,7 +602,8 @@ class DevelopmentMenu:
             text(label, rect[0] + 6, rect[1] + 4, gold)
 
     def map_tooltip(self, font):
-        labels = {5: 'Previous level', 6: 'Next level', 7: 'Developer Tools'}
+        labels = {5: 'Previous level', 6: 'Next level', 7: 'Developer Tools',
+                  9: 'Hide room numbers' if self.room_numbers else 'Show room numbers'}
         if self.dropdown or self.hovered_control not in labels:
             return None
         label = labels[self.hovered_control]
@@ -600,7 +618,7 @@ class DevelopmentMenu:
         left, top, right, bottom = self.control_rect(4)
         size = size or (right - left, bottom - top)
         # Everything the picture shows; scrolling a list over it changes none of it.
-        key = (font, menu_theme.current(), self.screen,
+        key = (font, menu_theme.current(), self.room_numbers, self.screen,
                self.focus == 4 and self.preview_keyboard_selection,
                self.current_level == self.level_number and self.current_screen, self.hovered_screen)
         cached = self.map_layers.get(size)
@@ -625,12 +643,12 @@ class DevelopmentMenu:
         """Where two map pictures can differ, or None when it may be anywhere.
 
         Each picture lists the rectangles its highlights, outlines and tooltip
-        cover; everything else is the same plain map when the level, font and
-        theme are the same.
+        cover; everything else is the same plain map when the level, font,
+        theme and room numbers are the same.
         """
         if before is after:
             return ()
-        if before is None or after is None or before[0] is not after[0] or before[1][:2] != after[1][:2]:
+        if before is None or after is None or before[0] is not after[0] or before[1][:3] != after[1][:3]:
             return None
         return before[3] + after[3]
 
@@ -711,6 +729,38 @@ class DevelopmentMenu:
             marked[label] = (min(old[0], box[0]), min(old[1], box[1]),
                              max(old[2], box[2]), max(old[3], box[3]))
 
+        badges = {}  # each room's captions drawn so far, so that a number keeps clear of them
+
+        def badge(label, caption, color, corners, chip=130, ink=0.62):
+            # A small caption on a dark chip inside a corner of the room: Start at the top
+            # left, End at the bottom left, the room's number at the top right (the
+            # bottom right when a narrow room's Start reaches across).
+            x1, y1, x2, y2 = room_rect(label)
+            glyphs = font.text(caption, '#%02x%02x%02x' % color)
+            bounds = glyphs.getbbox()
+            if bounds is None:
+                return
+            glyphs = glyphs.crop(bounds)
+            pad = max(1, round(1.5 * scale))
+            room_width = (preview.rooms[label][2] - preview.rooms[label][0]) * scale
+            factor = min(0.46 * scale, max(1, room_width - pad * 4) / glyphs.width)
+            glyphs = glyphs.resize((max(1, round(glyphs.width * factor)),
+                                    max(1, round(glyphs.height * factor))), Image.Resampling.NEAREST)
+            glyphs.putalpha(glyphs.getchannel('A').point(lambda alpha: round(alpha * ink)))
+            width, height = glyphs.width + pad * 2, glyphs.height + pad * 2
+            taken = badges.setdefault(label, [])
+            for corner in corners:
+                left = x2 + 1 - width - pad if corner.endswith('right') else x1 + pad
+                top = y2 + 1 - height - pad if corner.startswith('bottom') else y1 + pad
+                box = left, top, left + width + 1, top + height + 1
+                if not any(box[0] < other[2] + pad and other[0] < box[2] + pad and
+                           box[1] < other[3] and other[1] < box[3] for other in taken):
+                    break
+            taken.append(box)
+            marker_draw.rectangle((left, top, box[2] - 1, box[3] - 1), fill=(12, 15, 13, chip))
+            mark(label, box)
+            overlay.alpha_composite(glyphs, (left + pad, top + pad))
+
         for label, caption, color in markers:
             x1, y1, x2, y2 = room_rect(label)
             mark(label, (x1, y1, x2 + 1, y2 + 1))
@@ -720,23 +770,12 @@ class DevelopmentMenu:
             if not active:
                 marker_draw.rectangle((x1, y1, x2, y2), outline=(*color, 85),
                                       width=max(1, round(scale)))
-            glyphs = font.text(caption, '#%02x%02x%02x' % color)
-            ink = glyphs.getbbox()
-            if ink is None:
-                continue
-            glyphs = glyphs.crop(ink)
-            pad = max(1, round(1.5 * scale))
-            room_width = (preview.rooms[label][2] - preview.rooms[label][0]) * scale
-            factor = min(0.46 * scale, max(1, room_width - pad * 4) / glyphs.width)
-            glyphs = glyphs.resize((max(1, round(glyphs.width * factor)),
-                                    max(1, round(glyphs.height * factor))), Image.Resampling.NEAREST)
-            glyphs.putalpha(glyphs.getchannel('A').point(lambda alpha: round(alpha * 0.62)))
-            x1 += pad
-            top = y2 + 1 - glyphs.height - pad * 3 if caption == 'End' else y1 + pad
-            marker_draw.rectangle((x1, top, x1 + glyphs.width + pad * 2, top + glyphs.height + pad * 2),
-                                  fill=(12, 15, 13, 130))
-            mark(label, (x1, top, x1 + glyphs.width + pad * 2 + 1, top + glyphs.height + pad * 2 + 1))
-            overlay.alpha_composite(glyphs, (x1 + pad, top + pad))
+            badge(label, caption, color, ('bottom-left' if caption == 'End' else 'top-left',))
+        if self.room_numbers:
+            for label in preview.rooms:
+                # A little firmer than Start and End: it stands on pale rooms too.
+                badge(label, label.removeprefix('Room '), (217, 210, 195),
+                      ('top-right', 'bottom-right'), chip=165, ink=0.7)
         boxes = [(max(0, x1), max(0, y1), min(size[0], x2), min(size[1], y2))
                  for x1, y1, x2, y2 in marked.values()]
         boxes = [box for box in boxes if box[0] < box[2] and box[1] < box[3]]

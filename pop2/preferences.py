@@ -23,6 +23,8 @@ class Preferences:
     # The disk image of the last completed import, offered again by the
     # game-files window (also in a new installation folder).
     game_image: str = ''
+    # The F3 map's room numbers (its toolbar's # button).
+    map_room_numbers: bool = False
 
 
 def load_preferences():

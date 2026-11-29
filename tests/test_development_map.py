@@ -237,6 +237,89 @@ class DevelopmentMapModelTests(unittest.TestCase):
         self.assertEqual(menu.control_rect(4), classic.control_rect(4))
         self.assertEqual(menu.draw(Image.new('RGBA', (512, 384)), font).size, (512, 384))
 
+    def test_room_numbers_button_sits_at_the_toolbar_right_and_toggles(self):
+        menu = self.menu()
+        self.assertFalse(menu.room_numbers)
+        self.assertEqual(menu.controls.index(9), menu.controls.index(0) + 1)
+        self.assertEqual(menu.control_rect(9), (474, 14, 500, 40))
+        self.assertEqual(menu.control_rect(9)[2], menu.control_rect(3)[2])
+        menu.page_width = 682
+        self.assertEqual(menu.control_rect(9), (474 + 172, 14, 500 + 172, 40))
+        menu.page_width = 510
+        x1, y1, x2, y2 = menu.control_rect(9)
+        self.assertTrue(menu.hover(x1 + 5, y1 + 5))
+        self.assertEqual(menu.map_tooltip(SimpleNamespace(text=lambda value: Image.new('RGBA', (60, 9))))[0],
+                         'Show room numbers')
+        self.assertEqual(menu.click(x1 + 5, y1 + 5), 'room_numbers')
+        self.assertTrue(menu.room_numbers)
+        self.assertEqual(menu.map_tooltip(SimpleNamespace(text=lambda value: Image.new('RGBA', (60, 9))))[0],
+                         'Hide room numbers')
+        self.assertEqual(menu.key('Return'), 'room_numbers')
+        self.assertFalse(menu.room_numbers)
+        # N works from anywhere on the map page, not on the tools hub.
+        menu.focus = 4
+        self.assertEqual(menu.key('n'), 'room_numbers')
+        self.assertTrue(menu.room_numbers)
+        self.assertEqual(menu.focus, 4)
+        menu.close_map()
+        self.assertNotIn(9, menu.controls)
+        self.assertEqual(menu.key('n'), 'changed')
+        self.assertTrue(menu.room_numbers)
+
+    def test_room_numbers_stand_in_each_room_clear_of_start_and_end(self):
+        from pop2 import menu_theme
+        self.addCleanup(menu_theme.use, menu_theme.NEUTRAL)
+        menu_theme.use(menu_theme.NEUTRAL)
+        drawn = []
+
+        def text(value, color=None):
+            drawn.append(value)
+            return Image.new('RGBA', (8 * len(value), 10), color or 'white')
+
+        font = SimpleNamespace(text=text)
+        atlas = replace(preview(), start='Room 1', exits=frozenset({'Room 3'}))
+        menu = self.menu()
+        menu.map_provider = lambda _number: atlas
+        size = (488, 284)
+        plain = menu.map_layer(font, size)
+        before = menu.map_layers[size]
+        self.assertEqual(sorted(drawn), ['End', 'Start'])
+        drawn.clear()
+        menu.room_numbers = True
+        numbered = menu.map_layer(font, size)
+        self.assertEqual(sorted(drawn), ['1', '2', '3', 'End', 'Start'])
+        # Shown again whole: the numbers are in every room, not only a highlight's.
+        self.assertIsNone(DevelopmentMenu.map_layer_damage(before, menu.map_layers[size]))
+        numbered_entry = menu.map_layers[size]
+        menu.hovered_screen = 'Room 2'
+        menu.map_layer(font, size)
+        self.assertIsNotNone(DevelopmentMenu.map_layer_damage(numbered_entry, menu.map_layers[size]))
+        menu.hovered_screen = None
+        numbered = menu.map_layer(font, size)
+        scale, (ox, oy) = atlas.transform(size)
+        changed = ImageChops.difference(plain.convert('RGB'), numbered.convert('RGB'))
+        for label, (x1, y1, x2, y2) in atlas.rooms.items():
+            left, top = round(x1 * scale + ox), round(y1 * scale + oy)
+            right, bottom = round(x2 * scale + ox), round(y2 * scale + oy)
+            middle = (left + right) // 2
+            # Each number is in its room's right half only.
+            self.assertIsNone(changed.crop((left, top, middle, bottom)).getbbox(), label)
+            box = changed.crop((middle, top, right, bottom)).getbbox()
+            self.assertIsNotNone(box, label)
+            self.assertLess(box[3], (bottom - top) // 2, label)    # at the top
+        # A narrow room's Start reaching across sends its number to the bottom.
+        wide_start = SimpleNamespace(text=lambda value, color=None: Image.new(
+            'RGBA', (300 if value == 'Start' else 8 * len(value), 10), color or 'white'))
+        menu.room_numbers = False
+        plain = menu.map_layer(wide_start, size)
+        menu.room_numbers = True
+        changed = ImageChops.difference(plain.convert('RGB'), menu.map_layer(wide_start, size).convert('RGB'))
+        x1, y1, x2, y2 = atlas.rooms['Room 1']
+        left, top = round(x1 * scale + ox), round(y1 * scale + oy)
+        right, bottom = round(x2 * scale + ox), round(y2 * scale + oy)
+        box = changed.crop((left, top, right, bottom)).getbbox()
+        self.assertGreater(box[1], (bottom - top) // 2)
+
     def test_hover_is_transient_and_click_is_direct_teleport(self):
         menu = self.menu()
         point = room_point(menu, 'Room 2')
@@ -793,6 +876,34 @@ class ImportedDevelopmentMapTests(unittest.TestCase):
         self.assertNotIn('Cutscene Viewer', labels)
         self.assertNotIn('Level', labels)
 
+    def test_room_numbers_choice_is_kept_for_the_next_map(self):
+        from pop2.preferences import load_preferences
+        from tests.test_terrain import RooftopSceneTests
+
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        patcher = patch('pop2.preferences.PREFERENCES_PATH', Path(directory.name) / 'preferences.json')
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        RooftopSceneTests.setUp(self)
+        s = self.scene
+        s.load_level(3)
+        s.open_dev_mode()
+        s.apply_dev_action(s.dev_menu.activate())
+        self.assertTrue(s.dev_menu.map_enabled)
+        self.assertFalse(s.dev_menu.room_numbers)
+        s.dev_menu.focus = 9
+        s.apply_dev_action(s.dev_menu.activate())
+        self.assertTrue(s.dev_menu.map_enabled)
+        self.assertTrue(s.dev_menu.room_numbers)
+        self.assertTrue(load_preferences().map_room_numbers)
+        s.close_dev_mode()
+        s.open_dev_mode()
+        self.assertTrue(s.dev_menu.room_numbers)
+        s.apply_dev_action(s.dev_menu.activate())
+        s.apply_dev_action(s.dev_menu.key('n'))
+        self.assertFalse(load_preferences().map_room_numbers)
+
     def test_toolbar_tooltip_survives_display_resolution_map_layer(self):
         from pop2.game_ui import MacintoshFont
 
@@ -1017,7 +1128,9 @@ class ImportedDevelopmentMapTests(unittest.TestCase):
                           lambda: pointer(room_point(menu, menu.screen_options[-1])),
                           lambda: focus(5), lambda: key('Return'),
                           lambda: focus(0), lambda: key('Return'),
-                          lambda: key('Down'), lambda: key('Escape')]
+                          lambda: key('Down'), lambda: key('Escape'),
+                          lambda: key('n'), lambda: pointer(toolbar(9)),
+                          lambda: focus(9), lambda: key('Return')]
                 levels = []
                 for index, step in enumerate(steps):
                     step()

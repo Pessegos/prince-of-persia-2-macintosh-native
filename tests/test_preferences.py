@@ -79,9 +79,11 @@ class PreferencesTests(unittest.TestCase):
         from tests.test_terrain import RooftopSceneTests
 
         for choice in (True, False):
-            remember(cave_ambience=choice, copy_protection=not choice, fullscreen=choice)
+            remember(cave_ambience=choice, copy_protection=not choice, fullscreen=choice,
+                     map_room_numbers=choice)
             RooftopSceneTests.setUp(self)
             self.assertIs(self.scene.cave_ambience_enabled, choice)
+            self.assertIs(self.scene.map_room_numbers, choice)
             self.assertIs(self.scene.copy_protection_enabled, not choice)
             self.assertIs(self.scene.fullscreen, choice)
             if choice:

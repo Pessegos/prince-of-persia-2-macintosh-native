@@ -533,6 +533,7 @@ class WindowControls(InputRouting):
             return_screens=dict(getattr(self, 'development_return_screens', {})),
             current_level=self.game.level.number, current_screen=self.screen_label(self.room_id),
             god_mode=getattr(self, 'god_mode', False),
+            room_numbers=getattr(self, 'map_room_numbers', False),
         )
         if self.dev_menu.map_available:
             self.dev_menu.focus = 4
@@ -564,6 +565,10 @@ class WindowControls(InputRouting):
     def apply_dev_action(self, action):
         if self.dev_menu is None:
             return
+        if action == 'room_numbers':
+            self.map_room_numbers = self.dev_menu.room_numbers
+            remember(map_room_numbers=self.map_room_numbers)
+            action = 'changed'
         if action == "resume":
             self.close_dev_mode()
         elif action == 'cutscenes':
