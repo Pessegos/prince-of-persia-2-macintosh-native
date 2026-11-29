@@ -193,9 +193,8 @@ def scenery_images(room, word):
 
 def invalidates(room, before, after):
     """Whether the AnimTrob call from `before` asked for its rectangle to be
-    redrawn (5:19f8). The screen keeps the last drawn image otherwise: a
-    crystal's or gargoyle's final frame, the face's last blink image and
-    the fangs' pose stay until the room is drawn again."""
+    redrawn (5:19f8). This flag schedules a new drawing and is independent
+    of the draw routine's restoration of the previous sprite."""
     if room == SPIDER_ROOM:
         return not before & 0x7f8
     if room == FACE_ROOM:
@@ -257,5 +256,6 @@ def prepare_room(caverns, terrain, room, rng):
     entered = {(room, cell): word for cell, word in enter_room(room, cells, rng).items()}
     words.update(entered)
     caverns.final_scenery_drawn.clear()
-    caverns.final_scenery_drawn.update(entered)
+    if room != CRYSTAL_ROOM:
+        caverns.final_scenery_drawn.update(entered)
     caverns.final_scenery_room = room

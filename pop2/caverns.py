@@ -903,10 +903,13 @@ def draw_final_scenery(frame, room_id, state, *, level_number=14, front=False, t
     move them. Pass 1 is a front image; passes 0 and 11 are back ones.
     A room not yet entered (a map preview) draws its trob cells from the
     level's own words, `terrain` being its LevelMap."""
-    from pop2.final_scenery import TROB_KINDS, scenery_images
+    from pop2.final_scenery import CRYSTAL_ROOM, TROB_KINDS, scenery_images
 
-    # The words the images on screen were last drawn from.
-    drawn = {cell: word for (room, cell), word in getattr(state, 'final_scenery_drawn', {}).items()
+    # DrawBFItem 3:2f70-2f82 backs up the pixels under each crystal star.
+    # Peel 3:05cc restores them before the next frame. Compose the crystals
+    # from their current words even when an old save contains a stale star.
+    words_attr = 'final_scenery' if room_id == CRYSTAL_ROOM else 'final_scenery_drawn'
+    drawn = {cell: word for (room, cell), word in getattr(state, words_attr, {}).items()
              if room == room_id}
     if not drawn and terrain is not None and room_id in TROB_KINDS:
         tiles = {cell: terrain.tile(room_id, cell % 10, cell // 10) for cell in range(30)}

@@ -90,7 +90,7 @@ class GlintTests(unittest.TestCase):
         self.assertEqual({(image.dx, image.dy, image.draw_pass) for image in images}, {(201, 191, 0)})
         before, word = word, crystal_step(word, rng)
         self.assertEqual(word, TROB | 3 | 47 << 4)
-        # No redraw: the last small glint stays on the screen.
+        # No new draw is marked. The previous sprite has its own restore.
         self.assertFalse(invalidates(5, before, word))
         self.assertIsNone(crystal_image(word))
         self.assertEqual(rng.calls, [41])
@@ -192,23 +192,40 @@ class LevelFourteenSceneryTests(unittest.TestCase):
         self.assertEqual(bare.crop(box).tobytes(), background.crop(box).tobytes())
         self.assertNotEqual(fangs.crop(box).tobytes(), background.crop(box).tobytes())
 
-    def test_room_six_crystals_glint_and_keep_a_small_glint(self):
+    def test_room_six_crystals_restore_the_background_between_flashes(self):
+        from pop2.final_scenery import CRYSTAL_OFFSETS
+
         scene = self.scene
-        scene.jump_to_room(5, row=2, x=250, facing=0)
-        self.harness.tick(1)
-        first = dict(self.caverns.final_scenery_drawn)
-        self.assertEqual(sorted(cell for room, cell in first if room == 5),
-                         [9, 11, 12, 14, 16, 17, 20, 24, 28])
-        self.assertEqual(sorted(word & 15 for word in first.values()), list(range(9)))
-        before = self.frame().copy()
-        self.harness.tick(130)
-        drawn = self.caverns.final_scenery_drawn
-        self.assertTrue(all(word & ACTIVE for word in drawn.values()))
-        after = self.frame()
-        self.assertIsNotNone(crystal_image(drawn[5, 28]))
-        # Crystal 8 (cell 28) is moved by (296, 403) from its record.
-        box = (400, 255, 440, 300)
-        self.assertNotEqual(before.crop(box).tobytes(), after.crop(box).tobytes())
+        scene.combat.rng = FixedRandom(*([2] * 9), 0, 0, 0, 0, *([7] * 9))
+        scene.jump_to_room(5, row=0, x=110, facing=0)
+        boxes = [(x, y - 31, min(512, x + 30), y + 2) for y, x in CRYSTAL_OFFSETS]
+
+        def crystal_pixels():
+            frame = self.frame()
+            return [frame.crop(box).tobytes() for box in boxes]
+
+        resting = crystal_pixels()
+
+        def changed_crystals():
+            return [index for index, (before, current) in enumerate(zip(resting, crystal_pixels()))
+                    if before != current]
+
+        self.harness.tick(2)
+        self.assertEqual(changed_crystals(), [])
+        for _ in range(5):
+            self.harness.tick()
+            self.assertEqual(changed_crystals(), list(range(9)))
+        self.harness.tick()
+        self.assertEqual(changed_crystals(), [])
+        self.harness.tick(20)
+        self.assertEqual(changed_crystals(), [])
+        # Older saved room state can still contain the last rendered star.
+        self.caverns.final_scenery_drawn[5, 28] = TROB | ACTIVE | 8 | 5 << 4
+        self.assertEqual(changed_crystals(), [])
+        self.harness.tick(27)
+        self.assertEqual(changed_crystals(), [])
+        self.harness.tick()
+        self.assertEqual(changed_crystals(), list(range(9)))
 
     def test_room_six_waits_for_the_first_frame_after_the_cut_to_step_its_glints(self):
         from tools.audit_temple_routes import press

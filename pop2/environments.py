@@ -703,7 +703,7 @@ class Final(Environment):
         """AnimTrobs 5:0c38 for the room's spider fangs, face, crystals and
         gargoyles (pop2.final_scenery), after KeepTime 2:4fd0 set up a newly entered
         room. Their words are the cells' foregrounds; Rnd is the game's."""
-        from pop2.final_scenery import prepare_room, step
+        from pop2.final_scenery import CRYSTAL_ROOM, prepare_room, step
 
         scene = self.scene
         caverns, room, rng = scene.game.caverns, scene.room_id, scene.combat.rng
@@ -716,7 +716,7 @@ class Final(Environment):
                 del words[key]
             else:
                 words[key] = word
-            if dirty:
+            if dirty and room != CRYSTAL_ROOM:
                 drawn[key] = word
 
     def place_drops(self):

@@ -43,8 +43,9 @@ class CavernState:
     # a5-0x4818 in level 13's flame room (CUST 4075): 10:2cc2's counter.
     flame: int = 0
     # Level 14's moving scenery (pop2.final_scenery): (room, cell) -> the
-    # cell's foreground word, the word its image on screen was drawn from,
-    # and the room whose trobs KeepTime last set up.
+    # cell's foreground word, cached drawing words for the other rooms'
+    # scenery, and the room whose trobs KeepTime last set up. Room 6's
+    # restored crystal sprites draw from the current foreground word.
     final_scenery: dict = field(default_factory=dict)
     final_scenery_drawn: dict = field(default_factory=dict)
     final_scenery_room: int | None = None

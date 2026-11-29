@@ -1147,8 +1147,8 @@ the A5 data.
   wait `Rnd(40)`, the trob flag, AddTrob type 41. AnimFinlCrystal
   9:1e30: bits 4-10 a wait, or frames while 0x800 is set. An ended wait
   activates; frames 1-5 are redrawn; frame 6 starts a wait of `Rnd(40) +
-  40` without a redraw, so the last image (record 8, the smallest glint)
-  stays drawn. DrawFinlCrystal 9:1f5e (pass 1) draws record
+  40` without marking a new image. The sprite from frame 5 is removed
+  by Peel before the next frame. DrawFinlCrystal 9:1f5e (pass 1) draws record
   a5-0x2986[frame - 1] + 8 moved by a5-0x297c[index] (dy, dx) in pass
   a5-0x2958[index].
 - **Rooms 7 and 8, gargoyle faces** (CUST 4150, 4175). TriggerFinlGargoyle
@@ -1163,10 +1163,9 @@ Port: `pop2/final_scenery.py` holds the routines and tables.
 `Final.advance_scenery` sets up a newly entered room (KeepTime's scan;
 the fangs' and face's words carry over, crystals and gargoyles are
 triggered again) and steps the room's trobs in cell order with the game's
-Rnd, after the room-3 drops. `CavernState.final_scenery` keeps the words
-and `final_scenery_drawn` the word each image was last drawn from: it
-changes on a redraw request or on entering the room, which gives the
-original's lingering images. `draw_final_scenery` draws pass-0/11 images
+Rnd. `CavernState.final_scenery` keeps the live words and
+`final_scenery_drawn` caches the last drawing words for the other moving
+scenery. The crystals use their live words. `draw_final_scenery` draws pass-0/11 images
 in the back layer and pass-1 images in the front layer. The static room 3
 no longer contains the exported rest pose (SHAP 4053-4060).
 
@@ -1188,11 +1187,9 @@ Evidence:
   re-entry, room 6's glints, and a save round trip.
 
 Exclusions:
-- In the original, an actor moving over these cells redraws them from
-  the current word, so a lingering image can change in patches before
-  the room is drawn again. The port redraws only on the trob's own
-  request or on room entry. DrawFinlSpider's raised clip top for cell 23
-  is not needed with full-room drawing.
+- The original can also redraw parts of cells from their current words
+  on actor motion. The port composes a full room. Its cached drawing
+  words approximate the other moving scenery's redraws.
 - KeepTime also scans the neighbouring rooms' edge cells; a crystal or
   gargoyle cell there would get a trob (and Rnd draws) in the original.
   The port sets up only the room on screen. Traced 2026-11-16 (2:4fd0-51e4):
@@ -1207,7 +1204,7 @@ Exclusions:
   Left out deliberately.
 - 9:1d84 also asks for songs (269 in room 6; 262 in rooms 7 and 8 under
   conditions); see the room themes section below.
-- No Macintosh capture of these rooms is available to compare pixels.
+- Room-6 capture evidence is recorded in the follow-ups below.
 
 ## The mental rooms' themes (ported 2026-11-15)
 
@@ -1690,3 +1687,38 @@ cell-14 copy transfer to native room 8 (native X622), and climbs into
 native room 7 with all three life points. The previous port failed
 the song assertion with Crystal still playing. The entry regressions
 check real crossing timing and the RNG draw order on both visits.
+
+### Room 6 crystal background restoration (2026-11-29)
+
+The user's screenshots showed the small crystal stars still visible between
+flashes. In five-second excerpts of the supplied second visits (Macintosh
+39.25-44.25 s, port 37.75-42.75 s), registered screen samples show the original
+crystals returning to the underlying art between flashes. The port keeps the
+small CUST 4125 record-8 star even while the cell waits for its next flash.
+The raw wait schedule and sprite positions were already recovered correctly.
+
+The earlier inference confused a draw mark with background restoration.
+AnimFinlCrystal 9:1ec8-1ee6 clears the active bit and sets the new wait without
+marking a new draw. DrawFinlCrystal 9:1f76-1f9a skips the inactive word.
+In CUST 4125 the four flash records (8-11, SHAP 4133-4136) have word
++0x1a = 1. DrawBFItem 3:2f70-2f82 uses that word to call AddCustomPiecePeel
+3:0f90, which requests a mode-1 rectangle save through AddPeel 3:0384.
+CheckAddDRect 3:335e calls Peel before drawing the new frame. Peel restores
+the saved rectangle through 3:05cc and drops that record at 3:067a. There is
+no new sprite to draw during the wait, even if the Prince stands still.
+
+An isolated native CPU probe ran DrawBFItem up to 3:2f88, AddPeel and Peel
+using LEVL 2013 (environment 6), CUST 4125 (kind 28) and a supplied draw
+command and rectangle. It observed the save, next-frame restore and
+record removal for all 36 combinations of four sprite records and nine
+positions. Nine ordinary CUST record-1 controls made no save. The clip
+intersection and QuickDraw region/clip services, SaveRect, RestoreRectKeep
+and AddDRect were supplied. Capture comparison and hidden port tests check
+visible pixels. The CPU probe checks the queue and calls.
+
+The port composes room 6 from each crystal's current word in both drawing
+layers. Old saved drawing words are ignored in this room. The gameplay
+pixel test checks all nine crystals over the five flash frames, the clean
+background while waiting, and the following flash. The previous renderer
+fails on the first waiting frame. The 2,326-case native scenery probe
+still agrees on the original timing, drawing records and redraw marks.
