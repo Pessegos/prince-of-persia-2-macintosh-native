@@ -761,6 +761,37 @@ class ViewerSceneTests(unittest.TestCase):
                 self.assertIsNone(scene._cutscene_gallery_grid_photo)
                 self.assertIsNone(scene.cutscene_viewer_shelf)
 
+    def test_the_viewer_opened_from_dev_tools_takes_the_covers_and_cards_they_prepared(self):
+        # Its first opening from dev tools read every cover and fitted it to its card
+        # (about 0.2 of its 0.35 s at 3440x1440).
+        import time as clock
+
+        scene = self.scene
+        scene.canvas.winfo_width = lambda: 1920
+        scene.canvas.winfo_height = lambda: 1080
+        provider = scene.cutscene_preview_provider()
+        scene.open_dev_mode()
+        self.assertIsNotNone(scene.dev_warmup_after_id)
+        deadline = clock.monotonic() + 20
+        while scene.dev_warmup_after_id is not None and clock.monotonic() < deadline:
+            scene.root.update()
+            clock.sleep(0.002)
+        self.assertIsNone(scene.dev_warmup_after_id)
+        with patch('pop2.cutscene_gallery.ImageOps.fit', side_effect=AssertionError('a cover was fitted')), \
+                patch('pop2.playback_preview.read_preview', side_effect=AssertionError('a cover was read')), \
+                patch.object(provider, 'snapshot', side_effect=AssertionError('a cover was drawn')), \
+                patch.object(CutsceneGallery, 'card_face', side_effect=AssertionError('a card was drawn')):
+            scene.apply_dev_action('cutscenes')
+            scene.present_viewport()
+        self.assertTrue(scene.game_menu.cutscene_viewer.developer)
+        scene.close_game_menu()
+        # Closing dev tools at once stops it before it has done anything.
+        scene.open_dev_mode()
+        steps = scene.dev_warmup_steps
+        scene.close_dev_mode()
+        self.assertIsNone(scene.dev_warmup_after_id)
+        self.assertIsNone(steps.gi_frame)
+
     def test_f1_keeps_progress_and_f3_offers_the_same_chapters_with_developer_access(self):
         scene = self.scene
         self.assertIn('cutscenes', {item.action for item in GameMenu().items})

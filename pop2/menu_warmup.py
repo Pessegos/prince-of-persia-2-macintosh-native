@@ -13,7 +13,9 @@ that F1's Save game opens (prepare_save_page), and the Cutscene Viewer's page
 over it and its shelf of cards, with the shelf's photo, which the viewer opened
 from this F1 shows as they are (take_cutscene_shelf). Last, it makes a photo of
 the wide pages' size, which the first of them writes into, with that saves page
-in it, which then opens on it as it is (prepare_page_photo).
+in it, which then opens on it as it is (prepare_page_photo). Dev tools, while
+shown, prepare their own Cutscene Viewer's covers and cards the same way
+(schedule_dev_warmup).
 """
 
 import logging
@@ -112,31 +114,44 @@ def warm_steps(scene):
             scene.prepare_page_photo(page if page is not None else Image.new('RGB', size, (8, 8, 8)))
 
 
-def cutscene_steps(scene, size, font, theme, done):
-    """The Cutscene Viewer: its chapters' covers fitted to their cards, then its page over
-    this pause's picture, its shelf of cards and the shelf's photo, which the viewer takes
-    up. Gives back the page drawn."""
+def cutscene_viewer(scene, developer=False):
+    """A Cutscene Viewer as it opens, drawing into the caches the opened one takes up."""
     from pop2.cutscene_gallery import CutsceneGallery
-    from pop2.cutscenes import CHAPTERS, chapter_available
 
     caches = getattr(scene, 'cutscene_viewer_caches', None)
     if caches is None:
         caches = scene.cutscene_viewer_caches = {'text_cache': {}, 'image_cache': {}, 'card_cache': {}}
-    viewer = CutsceneGallery(scene.cutscene_collection, scene.cutscene_preview, **caches)
+    viewer = CutsceneGallery(scene.cutscene_collection, scene.cutscene_preview, developer=developer, **caches)
     viewer.select_latest()   # as the viewer opens
-    if ('cutscenes', theme.name, size) not in done:
-        for index, chapter in enumerate(CHAPTERS):
-            if chapter_available(chapter):
-                try:
-                    scene.cutscene_preview(index)
-                except (OSError, ValueError, KeyError, RuntimeError):
-                    pass
-                yield
-        viewer.layout(size, visible=True)
-        scale = size[1] / 384
-        for index in range(len(viewer.chapters)):
-            viewer.card_image(index, font, scale, scale)
+    return viewer
+
+
+def card_steps(scene, viewer, size, font):
+    """The chapters' covers (read from the disk cache, or drawn), then each of the viewer's
+    cards at this size with its cover fitted: one per step."""
+    from pop2.cutscenes import CHAPTERS, chapter_available
+
+    for index, chapter in enumerate(CHAPTERS):
+        if chapter_available(chapter):
+            try:
+                scene.cutscene_preview(index)
+            except (OSError, ValueError, KeyError, RuntimeError):
+                pass
             yield
+    viewer.layout(size, visible=True)
+    scale = size[1] / 384
+    for index in range(len(viewer.chapters)):
+        viewer.card_image(index, font, scale, scale)
+        yield
+
+
+def cutscene_steps(scene, size, font, theme, done):
+    """The Cutscene Viewer: its chapters' covers fitted to their cards, then its page over
+    this pause's picture, its shelf of cards and the shelf's photo, which the viewer takes
+    up. Gives back the page drawn."""
+    viewer = cutscene_viewer(scene)
+    if ('cutscenes', theme.name, size) not in done:
+        yield from card_steps(scene, viewer, size, font)
     scene.take_cutscene_shelf(viewer)
     page = viewer.draw(scene.cutscene_gallery_source(size), font, visible=True,
                        background_key=id(scene.screenshot_viewport))
@@ -171,6 +186,53 @@ def schedule_menu_warmup(scene):
 
     scene.menu_warmup_steps = steps
     scene.menu_warmup_after_id = scene.root.after(FIRST_DELAY_MS, step)
+
+
+def schedule_dev_warmup(scene):
+    """While dev tools are shown, their Cutscene Viewer's covers and cards: its first
+    opening from them read every cover and fitted it to its card (about 0.2 s at
+    3440x1440). It ends by itself when dev tools close or give way to the viewer."""
+    cancel_dev_warmup(scene)
+    menu = scene.dev_menu
+    if menu is None or not hasattr(scene, 'cutscene_preview'):
+        return
+    width, height = scene.canvas.winfo_width(), scene.canvas.winfo_height()
+    if width <= 1 or height <= 1:
+        return
+    steps = card_steps(scene, cutscene_viewer(scene, developer=True), fit_menu_viewport(width, height)[0],
+                       scene.ui_font)
+
+    def step():
+        scene.dev_warmup_after_id = None
+        if scene.dev_menu is not menu:
+            steps.close()
+            return
+        try:
+            next(steps)
+        except StopIteration:
+            return
+        except Exception:   # the viewer draws what is missing on opening
+            LOG.debug('Dev tools warm-up stopped', exc_info=True)
+            steps.close()
+            return
+        scene.dev_warmup_after_id = scene.root.after(STEP_DELAY_MS, step)
+
+    scene.dev_warmup_steps = steps
+    scene.dev_warmup_after_id = scene.root.after(FIRST_DELAY_MS, step)
+
+
+def cancel_dev_warmup(scene):
+    pending = getattr(scene, 'dev_warmup_after_id', None)
+    scene.dev_warmup_after_id = None
+    if pending is not None:
+        try:
+            scene.root.after_cancel(pending)
+        except Exception:
+            pass
+    steps = getattr(scene, 'dev_warmup_steps', None)
+    scene.dev_warmup_steps = None
+    if steps is not None:
+        steps.close()
 
 
 def cancel_menu_warmup(scene):

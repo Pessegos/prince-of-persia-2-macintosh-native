@@ -537,6 +537,9 @@ class WindowControls(InputRouting):
         if self.dev_menu.map_available:
             self.dev_menu.focus = 4
             self.warm_dev_maps((0, 1, -1))
+        from pop2.menu_warmup import schedule_dev_warmup
+
+        schedule_dev_warmup(self)   # the covers and cards of their Cutscene Viewer
         self.dev_was_paused = was_paused
         self.set_paused(True)
         self.clear_keys(None)
@@ -553,6 +556,10 @@ class WindowControls(InputRouting):
         self.ui_hover_target = None
         self.dev_map_frame = None
         self.warm_dev_maps(())
+        if getattr(self, 'dev_warmup_after_id', None) is not None:
+            from pop2.menu_warmup import cancel_dev_warmup
+
+            cancel_dev_warmup(self)
         self.clear_keys(None)
         self.update_cursor_visibility()
         # Drawn once, below: set_paused drew the game too, then this drew it again (about
