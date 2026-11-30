@@ -268,6 +268,22 @@ class RuinsControllerTests(unittest.TestCase):
         drawn = [actor for found in actors.values() for actor in found]
         self.assertEqual(len(drawn), len({id(actor) for actor in drawn}))
 
+    def test_the_development_map_shows_an_edge_skeleton_in_both_rooms(self):
+        from pop2.development_map import map_enemies
+        from pop2.game_session import GameResources
+
+        level = GameResources.load().level(4)
+        _art, actors = map_enemies(level, {room: (room, 0) for room in range(32)})
+        xs = {room + 1: sorted(actor.state.current_x for actor in found)
+              for room, found in actors.items()}
+        # Native room 23's skeleton (X 713) peeks into room 5 and room 28's
+        # into room 26 (6:2f4e, X rebased by 510); room 14's heap is settled
+        # on entry (4:19f0), not left at its record's X 302.
+        self.assertEqual(xs[23], [506])
+        self.assertEqual(xs[5], [-4])
+        self.assertEqual(xs[26], [-4, 149])
+        self.assertNotEqual(xs[14], [302])
+
     def test_the_head_kill_song_waits_for_the_death_count(self):
         from pop2.game_session import GameResources, GameSession
 

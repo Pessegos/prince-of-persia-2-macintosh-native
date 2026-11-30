@@ -81,90 +81,81 @@ def _linked_positions(terrain, origin, hidden=()):
 
 
 def map_enemies(level, positions):
-    from pop2.animation_data import sequence_words
-    from pop2.combat import Fighter, GuardSpawn
+    """Each room's opponents as the game shows them when it is entered
+    first, through the game's own room entry (CombatEncounter.enter_room):
+    CheckSideRoomsForVisibleOpps 6:2f4e brings in a neighbour's record
+    standing at the shared edge (level 7 room 20's head, X 764, is seen only
+    in room 28; level 4 room 23's skeleton peeks into room 5), InitOpps
+    restores saved records and settles skeleton heaps (4:19f0), here with
+    the Prince standing. A record standing outside its room's picture is not
+    drawn there."""
+    from pop2.animation_data import parse_frame_records, sequence_words
+    from pop2.combat import CombatEncounter, GuardSpawn
     from pop2.combat_art import opponent_artwork, sword_palette_for_level
-    from pop2.opponent_records import GuardRoomRecord
+    from pop2.control_mapping import IDLE_SEQUENCE
     from pop2.render_opening import load_resource_file
+    from pop2.ruins_ai import RuinsCreatures, ruins_spawns
     from pop2.sequence_runtime import SequenceRuntime, SequenceState
-    from pop2.skeleton import Skeleton
-
-    if level.opponent_type in (5, 6):
-        return _map_ruins_actors(level, positions)
-    if level.opponent_type not in (-1, 0, 2, 7):
-        return None, {}
-    spawns = {room: GuardSpawn.all_from_level(level.data, room) for room in positions}
-    if not any(spawns.values()):
-        return None, {}
-    prince = load_resource_file('Prince.rsrc')
-    sequences = {i: sequence_words(item['data']) for i, item in prince['SEQS'].items()}
-    art = opponent_artwork(level, prince['SHAP'],
-                           int.from_bytes(prince['SHPL'][1000]['data'][:2], 'big'),
-                           sword_palette_for_level(prince, level.kind))
-    actors = {}
-    for room, entries in spawns.items():
-        actors[room] = []
-        for slot, spawn in enumerate(entries):
-            if spawn.actor_type == 10 and art.flame is None:
-                continue
-            state = SequenceState(spawn.sequence_id, target_x=spawn.x, current_x=spawn.x,
-                                  facing=spawn.facing, actor_type=spawn.actor_type,
-                                  level_kind=level.kind)
-            actor = Fighter(SequenceRuntime(sequences, state), spawn.life, spawn.life,
-                            room, spawn.row, palette_variant=spawn.palette_variant)
-            actor.final_clone = spawn.actor_type == 6
-            actor.runtime.next_frame()
-            if spawn.guard_words and (level.kind == 6 or
-                                      level.opponent_type == 7 and spawn.actor_type == 2):
-                # The tower and temple guards use saved opponent records.
-                # The temple's sleeping sword keeps its SEQS 105 pose.
-                words = spawn.guard_words
-                GuardRoomRecord(words[4], words[5], words[9], bool(words[8]),
-                                words[0], words[14]).restore(actor, slot, level.opponent_type)
-            if spawn.skeleton_words:
-                Skeleton.from_spawn(spawn).initialize(actor)
-            actors[room].append(actor)
-    return art, actors
-
-
-def _map_ruins_actors(level, positions):
-    # Heads and serpents at their records' starting state (HeadAddOpponent).
-    from types import SimpleNamespace
-
-    from pop2.animation_data import sequence_words
-    from pop2.combat_art import opponent_artwork, sword_palette_for_level
-    from pop2.render_opening import load_resource_file
-    from pop2.ruins_ai import RuinsCreatures
-
-    prince = load_resource_file('Prince.rsrc')
-    sequences = {i: sequence_words(item['data']) for i, item in prince['SEQS'].items()}
-    host = SimpleNamespace(level=level.data, level_kind=level.kind, sequences=sequences)
-    entered = {}
-    for room in positions:
-        # Each room as if entered first, so CheckSideRoomsForVisibleOpps
-        # brings in a neighbour's record standing at the shared edge: level
-        # 7 room 20's head record stands in room 28 (native X 764) and is
-        # only ever seen there. One shared bank would move records between
-        # rooms in map order, rebasing a head still listed in its old room.
-        creatures = RuinsCreatures()
-        creatures.load_room(host, room)
-        if creatures.actors(room):
-            entered[room] = list(creatures.actors(room))
-    if not entered:
-        return None, {}
-    art = opponent_artwork(level, prince['SHAP'],
-                           int.from_bytes(prince['SHPL'][1000]['data'][:2], 'big'),
-                           sword_palette_for_level(prince, level.kind), artwork='Head.rsrc')
     from pop2.terrain import floor_y
 
+    ruins = level.opponent_type in (5, 6)
+    if not ruins and level.opponent_type not in (-1, 0, 2, 7):
+        return None, {}
+    rooms = list(positions)
+    if ruins:
+        if not any(ruins_spawns(level.data, room) for room in range(32)):
+            return None, {}
+    elif not any(GuardSpawn.all_from_level(level.data, room) for room in range(32)):
+        return None, {}
+    prince = load_resource_file('Prince.rsrc')
+    kid = load_resource_file('Kid.rsrc')
+    sequences = {i: sequence_words(item['data']) for i, item in prince['SEQS'].items()}
+    art = opponent_artwork(level, prince['SHAP'],
+                           int.from_bytes(prince['SHPL'][1000]['data'][:2], 'big'),
+                           sword_palette_for_level(prince, level.kind),
+                           **({'artwork': 'Head.rsrc'} if ruins else {}))
+    terrain = LevelMap(level.data)
+    runtime = SequenceRuntime(sequences, SequenceState(
+        IDLE_SEQUENCE, action=15, current_x=level.start_x, target_x=level.start_x,
+        facing=level.facing, actor_type=0, level_kind=level.kind))
+    combat = CombatEncounter(runtime, sequences, None, level.right_platform_edge(),
+                             level=level.data)
+    combat.terrain = terrain
+    combat.player_frames = parse_frame_records(kid['FRAM'][25001]['data'])
+
+    def adjacent(a, b):
+        return any(terrain.neighbor(a, side) == b for side in DIRECTIONS)
+
     actors = {}
-    for room, found in entered.items():
-        # A record left outside its room's picture is not drawn there.
-        shown = [actor for actor in found
-                 if (bounds := art.bounds(actor.state, floor_y(actor.row)))[2] > 0
-                 and bounds[0] < ROOM_SIZE[0]]
+    for room in rooms:
+        combat.reset()
+        if combat.ruins is not None:
+            combat.ruins = RuinsCreatures()
+        # Entered from a room that is not beside it: nothing is carried in.
+        combat.guards, combat.guard = [], None
+        combat.player.room = next(other for other in range(32) if other != room
+                                  and not adjacent(room, other) and not adjacent(other, room))
+        combat.enter_room(room, 1)
+        found = list(combat.ruins.actors(room)) if ruins else list(combat.guards)
+        # The false Princes draw new facings on each entry (6:39a2); the map
+        # keeps their records' own.
+        clones = [actor for actor in found if actor.final_clone]
+        if clones:
+            facings = [spawn.facing for spawn in GuardSpawn.all_from_level(level.data, room)
+                       if spawn.actor_type == 6]
+            for actor, facing in zip(clones, facings):
+                actor.state.facing = facing
+        shown = []
+        for actor in found:
+            if actor.state.actor_type == 10 and art.flame is None:
+                continue
+            bounds = art.bounds(actor.state, floor_y(actor.row))
+            if bounds[2] > 0 and bounds[0] < ROOM_SIZE[0]:
+                shown.append(actor)
         if shown:
             actors[room] = shown
+    if not actors:
+        return None, {}
     return art, actors
 
 
