@@ -106,6 +106,9 @@ class DevelopmentMenu:
     # page has room for its whole label, "Room numbers" (126 pixels in the game's font).
     ROOM_NUMBER_COLOR = (243, 230, 196)
     ROOM_NUMBERS_WIDE = 161
+    # The rooms' borders shown with their numbers.
+    ROOM_BORDER_DARK = (8, 8, 8, 150)
+    ROOM_BORDER_LIGHT = (243, 230, 196, 38)
     GAME_CONTROLS = {4: (120, 128, 392, 164), 8: (120, 172, 392, 208),
                      1: (120, 216, 252, 246), 11: (264, 216, 392, 246),
                      3: (120, 270, 392, 300)}
@@ -693,6 +696,20 @@ class DevelopmentMenu:
             glyphs.putalpha(glyphs.getchannel('A').point(lambda alpha: round(alpha * ink)))
             return glyphs
 
+        def room_borders(image):
+            # Where one room ends and the next begins: a thin dark line just inside each
+            # room's edge, so two neighbours meet in a fine double line; and inside it a
+            # fainter cream one that still shows on dark scenery.
+            line = max(1, round(scale / 4))
+            frame = Image.new('RGBA', image.size)
+            frame_draw = ImageDraw.Draw(frame)
+            for label in preview.rooms:
+                x1, y1, x2, y2 = room_rect(label)
+                frame_draw.rectangle((x1, y1, x2, y2), outline=self.ROOM_BORDER_DARK, width=line)
+                frame_draw.rectangle((x1 + line, y1 + line, x2 - line, y2 - line),
+                                     outline=self.ROOM_BORDER_LIGHT, width=line)
+            image.alpha_composite(frame)
+
         def room_numbers(image):
             # Each room's number in its top right corner (the bottom right when a narrow
             # room's Start reaches across), its digits lined up with Start's and End's
@@ -737,6 +754,7 @@ class DevelopmentMenu:
                     themed.paste(image.crop((x1, y1, x2 + 1, y2 + 1)), (x1, y1))
                 image = themed
             if self.room_numbers:
+                room_borders(image)
                 room_numbers(image)
             if size not in self.map_bases and len(self.map_bases) >= 2:
                 del self.map_bases[next(iter(self.map_bases))]

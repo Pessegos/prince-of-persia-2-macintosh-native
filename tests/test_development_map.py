@@ -321,7 +321,10 @@ class DevelopmentMapModelTests(unittest.TestCase):
             left, top = round(x1 * scale + ox), round(y1 * scale + oy)
             right, bottom = round(x2 * scale + ox), round(y2 * scale + oy)
             middle = (left + right) // 2
-            # Each number is in its room's right half only.
+            # The border lines inside the room's edge, then the number in its right half only.
+            frame = 2 * max(1, round(scale / 4))
+            self.assertIsNotNone(changed.crop((left, top, left + frame, bottom)).getbbox(), label)
+            left, top, right, bottom = left + frame, top + frame, right - frame, bottom - frame
             self.assertIsNone(changed.crop((left, top, middle, bottom)).getbbox(), label)
             box = changed.crop((middle, top, right, bottom)).getbbox()
             self.assertIsNotNone(box, label)
@@ -336,7 +339,8 @@ class DevelopmentMapModelTests(unittest.TestCase):
         x1, y1, x2, y2 = atlas.rooms['Room 1']
         left, top = round(x1 * scale + ox), round(y1 * scale + oy)
         right, bottom = round(x2 * scale + ox), round(y2 * scale + oy)
-        box = changed.crop((left, top, right, bottom)).getbbox()
+        frame = 2 * max(1, round(scale / 4))
+        box = changed.crop((left + frame, top + frame, right - frame, bottom - frame)).getbbox()
         self.assertGreater(box[1], (bottom - top) // 2)
 
     def test_room_numbers_are_whole_cream_font_pixels_with_an_outline_and_no_chip(self):
