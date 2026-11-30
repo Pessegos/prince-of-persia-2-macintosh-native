@@ -132,13 +132,15 @@ level map closes back to it fitted as before. 4:3 and taller windows keep
 the classic 510-unit page. The level popup and toolbar tooltips are restored above the detailed
 map without changing the rest of the presented frame.
 
-Map creation waits for Open map, not F3 itself, with no startup precomputation
-or bundled image-file dependency. A disposable local archive in
+Map creation in the game waits for Open map, not F3 itself, with no
+bundled image-file dependency. A disposable local archive in
 `assets/.developer-cache/level-N.zip` retains the lossless RGB room sources and
 overview between launches. A content fingerprint of imported resources/programs
 and Python rendering code rejects stale artwork after updates. Invalid or
 missing archives rebuild normally; write failures do not prevent use of the map.
-Only the first build after import or a relevant update needs full rendering.
+Only the first build after import or a relevant update needs full rendering;
+the low-priority process started at launch rebuilds stale maps of levels 1-9,
+after the Cutscene Viewer's covers (`warm_preview_caches`).
 Native room frames and the compact overview are reused. A bounded two-size
 memory cache retains both the native menu image and the HD
 map, avoiding eviction/reconstruction as the two presentations alternate.

@@ -151,7 +151,18 @@ the 16:9 image area. An exact 8x intermediate retains the
 fractional native-pixel boundaries of the supplied crops; the source preview is
 then cached at 1024x576. No generated detail or changes to story playback are
 introduced. Locked covers are never requested. The separate cover-cache namespace
-prevents reuse of the earlier temporary screenshots.
+prevents reuse of the earlier temporary screenshots. The covers are kept in
+`assets/.developer-cache/cutscene-covers-v1-N.zip` under the same content
+fingerprint as the F3 maps (imported resources/programs and Python code, or the
+build's identity in a release), so every update or import makes them stale.
+Drawing all eleven again took 2-3 s on the viewer's first opening at 3440x1440;
+the low-priority process the game starts at launch (`start_map_warmup`,
+`warm_preview_caches`) now draws the stale covers first (about 1.7 s), then the
+maps. `pop2/cutscene_covers.py` holds the covers' provider and does not import
+Tk, which the release's signed worker Python lacks. A viewer opened before that
+process has finished draws the missing covers itself, as before. The story
+programs share NIS.rsrc's decoded shapes (`pop2.intro.story_shape`), so each
+of them no longer decodes them again.
 The story films and the game still render at their original proportions, with
 bars where needed. The paused game behind the panel is centered and fitted too.
 
@@ -163,7 +174,11 @@ on each frame. The full PIL renderer remains the reference for captures.
 Unlocked source previews are warmed before browsing. Locked previews are never
 requested. The fitted covers, cards and text are kept on the scene for the
 viewer's next opening (their keys name the size, scale and theme), so
-reopening it does not resample every cover again. UI screenshots use direct rendering at their capture size, keeping
+reopening it does not resample every cover again. While F1 or Developer Tools
+are shown, `pop2/menu_warmup.py` reads the covers and fits them to the cards in
+small steps (`card_steps`; dev tools: `schedule_dev_warmup`), so the first
+opening from dev tools takes about 0.13 s at 3440x1440 instead of 0.34 s. Alt+C
+from gameplay still prepares them on opening (about 0.4 s there). UI screenshots use direct rendering at their capture size, keeping
 the menu's current aspect. A private gallery copy prevents export geometry from
 changing live hit boxes, selection, hover or dragging. Ordinary game screenshots
 keep their existing native crop and integer scaling.
