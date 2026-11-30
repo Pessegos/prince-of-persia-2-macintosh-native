@@ -78,7 +78,7 @@ class DevelopmentMenu:
     current_screen: str | None = None
     preview_keyboard_selection: bool = False
     god_mode: bool = False
-    # Each room's number in a small corner badge on the map (the toolbar's # button, or N).
+    # Each room's number in a corner of its room on the map (the toolbar's Numbers box, or N).
     room_numbers: bool = False
     # Finished map pictures by size: the native menu and the HD view each keep one.
     map_layers: dict = field(default_factory=dict, repr=False, compare=False)
@@ -98,7 +98,7 @@ class DevelopmentMenu:
     OPTION_HEIGHT = 19
     MAP_CONTROLS = {
         7: (12, 14, 38, 40), 5: (130, 14, 156, 40),
-        0: (164, 14, 348, 40), 6: (356, 14, 382, 40), 9: (474, 14, 500, 40),
+        0: (164, 14, 348, 40), 6: (356, 14, 382, 40), 9: (390, 14, 500, 40),
         4: (12, 52, 500, 330), 1: (12, 348, 308, 372),
         2: (316, 348, 392, 372), 3: (400, 348, 500, 372),
     }
@@ -420,7 +420,7 @@ class DevelopmentMenu:
             before = self.focus, self.hovered_screen, self.hovered_control, self.preview_keyboard_selection
             self.preview_keyboard_selection = False
             self.hovered_screen = self.map_hit(x, y) if index == 4 else None
-            self.hovered_control = index if index in (5, 6, 7, 9) else None
+            self.hovered_control = index if index in (5, 6, 7) else None
             if index is not None:
                 self.focus = index
             return before != (self.focus, self.hovered_screen, self.hovered_control, self.preview_keyboard_selection)
@@ -573,9 +573,12 @@ class DevelopmentMenu:
             x1, y1, x2, y2 = self.control_rect(control)
             cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
             if control == 9:
-                # Numbers in the map's own figures: cream like the rooms' numbers while
-                # they are shown, a dim grey while not.
-                text('12', cx + 1, y1 + 8, c('#f3e6c4') if self.room_numbers else c('#6c6c6c'), centered=True)
+                # A check box like the tools' Peaceful and God mode. "Room numbers" would
+                # not fit beside the level's arrows without squeezing its letters.
+                draw.rectangle((x1 + 8, y1 + 7, x1 + 19, y1 + 18), fill=c('#121212'), outline=c('#b9b9b9'))
+                if self.room_numbers:
+                    draw.line(((x1 + 10, y1 + 12), (x1 + 13, y1 + 15), (x1 + 17, y1 + 9)), fill=gold, width=2)
+                text('Numbers', x1 + 28, y1 + 8)
             elif control == 7:
                 draw.line(((cx + 7, cy), (cx - 6, cy)), fill=white, width=2)
                 draw.line(((cx, cy - 6), (cx - 6, cy), (cx, cy + 6)), fill=white, width=2)
@@ -601,8 +604,7 @@ class DevelopmentMenu:
             text(label, rect[0] + 6, rect[1] + 4, gold)
 
     def map_tooltip(self, font):
-        labels = {5: 'Previous level', 6: 'Next level', 7: 'Developer Tools',
-                  9: 'Hide room numbers' if self.room_numbers else 'Show room numbers'}
+        labels = {5: 'Previous level', 6: 'Next level', 7: 'Developer Tools'}
         if self.dropdown or self.hovered_control not in labels:
             return None
         label = labels[self.hovered_control]

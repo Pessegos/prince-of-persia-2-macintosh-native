@@ -237,23 +237,29 @@ class DevelopmentMapModelTests(unittest.TestCase):
         self.assertEqual(menu.control_rect(4), classic.control_rect(4))
         self.assertEqual(menu.draw(Image.new('RGBA', (512, 384)), font).size, (512, 384))
 
-    def test_room_numbers_button_sits_at_the_toolbar_right_and_toggles(self):
+    def test_room_numbers_check_box_sits_at_the_toolbar_right_and_toggles(self):
         menu = self.menu()
+        menu.level_options += ((4, 'Level 4', menu.screen_options),)
         self.assertFalse(menu.room_numbers)
-        self.assertEqual(menu.controls.index(9), menu.controls.index(0) + 1)
-        self.assertEqual(menu.control_rect(9), (474, 14, 500, 40))
+        self.assertEqual(menu.controls.index(9), menu.controls.index(6) + 1)
+        self.assertEqual(menu.control_rect(9), (390, 14, 500, 40))
+        # As far from the next level's arrow as the arrows are from the level's box.
+        self.assertEqual(menu.control_rect(9)[0] - menu.control_rect(6)[2], 8)
         self.assertEqual(menu.control_rect(9)[2], menu.control_rect(3)[2])
         menu.page_width = 682
-        self.assertEqual(menu.control_rect(9), (474 + 172, 14, 500 + 172, 40))
+        self.assertEqual(menu.control_rect(9), (390 + 172, 14, 500 + 172, 40))
         menu.page_width = 510
         x1, y1, x2, y2 = menu.control_rect(9)
-        self.assertTrue(menu.hover(x1 + 5, y1 + 5))
-        self.assertEqual(menu.map_tooltip(SimpleNamespace(text=lambda value: Image.new('RGBA', (60, 9))))[0],
-                         'Show room numbers')
-        self.assertEqual(menu.click(x1 + 5, y1 + 5), 'room_numbers')
+        # Its label says what it does: no tooltip.
+        menu.hover(x1 + 5, y1 + 5)
+        self.assertEqual(menu.focus, 9)
+        self.assertIsNone(menu.map_tooltip(SimpleNamespace(text=lambda value: Image.new('RGBA', (60, 9)))))
+        font = SimpleNamespace(text=lambda value, color=None: Image.new('RGBA', (6 * len(value), 10), (0, 0, 0, 1)))
+        tick = x1 + 13 + 1, y1 + 15   # the drawn page has a 1-pixel border at its left
+        self.assertEqual(menu.draw(Image.new('RGBA', (512, 384)), font).getpixel(tick)[:3], (18, 18, 18))
+        self.assertEqual(menu.click(x2 - 5, y2 - 5), 'room_numbers')
         self.assertTrue(menu.room_numbers)
-        self.assertEqual(menu.map_tooltip(SimpleNamespace(text=lambda value: Image.new('RGBA', (60, 9))))[0],
-                         'Hide room numbers')
+        self.assertEqual(menu.draw(Image.new('RGBA', (512, 384)), font).getpixel(tick)[:3], (244, 216, 115))
         self.assertEqual(menu.key('Return'), 'room_numbers')
         self.assertFalse(menu.room_numbers)
         # N works from anywhere on the map page, not on the tools hub.
