@@ -699,6 +699,105 @@ class SaveBrowserTests(unittest.TestCase):
                                 scroll=browser.scroll, scroll_target=browser.scroll_target)
             self.assertEqual(kept.tobytes(), fresh.draw(source, font).tobytes())
 
+    def test_another_save_selected_is_drawn_over_the_page_shown_as_drawn_afresh(self):
+        # An arrow held, Page Up/Down or a click selects another save: the page shown is drawn
+        # over where that changes it (the rows it left and reached, the preview and details,
+        # the footer). It was drawn anew, and the window compared it whole: about 40 ms a step
+        # at 3440x1440. A preview that looks the same is not drawn again.
+        from pop2 import menu_theme
+
+        self.addCleanup(menu_theme.use, menu_theme.current())
+
+        def glyphs(value, color):
+            image = Image.new('RGBA', (max(1, len(value)) * 7, 11))
+            for x in range(0, image.width, 2):
+                image.paste(color, (x, 0, x + 1, 11))
+            return image
+
+        font = SimpleNamespace(glyphs=dict.fromkeys(range(128)), text=glyphs)
+        rng = random.Random(23)
+        shared = Image.new('RGB', (510, 365), '#336699')
+        pictures = [Image.frombytes('RGB', (510, 365), rng.randbytes(510 * 365 * 3)) for _ in range(3)]
+        entries = []
+        for index in range(12):
+            # 1 and 2 show the same picture, 3 a copy of it; 4 has none, 7 cannot be read and
+            # 9 is not saved yet (saving, its details are the game's).
+            entries.append(SaveSlot(
+                self.folder / f'{index}.pop2save',
+                'A journey with a name long enough for two lines' if index in (0, 5) else f'Save {index}',
+                index != 9, level=None if index in (7, 9) else index + 1,
+                resume='Checkpoint' if index % 2 else 'Level start', capacity=index if index % 3 else None,
+                date='20 Oct 2026  12:00', error='Save unavailable' if index == 7 else '',
+                preview=(shared if index in (1, 2) else shared.copy() if index == 3
+                         else None if index in (4, 7, 9) else pictures[index % 3])))
+        current = SaveSlot(self.folder / 'new.pop2save', 'Level 2 - Start', level=2, resume='Level start',
+                           capacity=4, preview=pictures[1])
+        for theme, size in ((menu_theme.NEUTRAL, (1024, 768)), (menu_theme.THEMES['ruins'], (1920, 1080)),
+                            (menu_theme.SPIDER, (3440, 1440)), (menu_theme.PALACE, (1434, 1080))):
+            menu_theme.use(theme)
+            source = Image.radial_gradient('L').resize(size).convert('RGBA')
+            for mode in ('load', 'save'):
+                browser = SaveBrowser(tuple(entries), mode, current=current, active_path=entries[6].path,
+                                      ground_cache={})
+
+                def draw():
+                    page = browser.draw(source, font, visible=True, background_key=7, in_place=True)
+                    redrawn = browser.redrawn
+                    caches = browser.list_base_cache, browser.kept_pages
+                    browser.list_base_cache, browser.kept_pages = {}, {}
+                    try:
+                        fresh = browser.draw(source, font, visible=True, background_key=7)
+                    finally:
+                        browser.list_base_cache, browser.kept_pages = caches
+                    self.assertEqual(page.tobytes(), fresh.tobytes(), label)
+                    return page, redrawn
+
+                label = theme.name, size, mode, 'opened'
+                page, _ = draw()
+                for step in range(24):
+                    choice = rng.random()
+                    if choice < 0.55:
+                        action = rng.choice(('Down', 'Down', 'Up', 'Up', 'Next', 'Prior'))
+                        browser.key(action)
+                    elif choice < 0.65:
+                        action = 'Tab'
+                        browser.key(action)
+                    elif choice < 0.75:
+                        action = 'name'   # the Rename highlight and tip, kept while the arrows select
+                        left, top, right, bottom = browser.RENAME
+                        browser.hover((left + right) / 2, (top + bottom) / 2)
+                    elif choice < 0.85:
+                        row = rng.randrange(len(entries))
+                        action = 'click', row
+                        left, top, right, bottom = browser.row_rect(row)
+                        browser.click(left + 20, max(top, browser.LIST[1]) + 2)
+                        browser.editing = None   # a save not made yet opens the name's dialog
+                        browser.focus = 100 + browser.selected
+                    else:
+                        action = 'away'
+                        browser.hover(-1, -1)
+                    if rng.random() < 0.5:
+                        browser.animate(rng.choice((1 / 60, 1 / 8)))   # selected while the list scrolls
+                    label = theme.name, size, mode, step, action, browser.selected
+                    shown, redrawn = draw()
+                    self.assertIs(shown, page, label)
+                    self.assertIsNotNone(redrawn, label)
+                    for box, _before in redrawn:
+                        self.assertLess((box[2] - box[0]) * (box[3] - box[1]) * 3, size[0] * size[1], label)
+                # The same picture, by itself or a copy of it, is not drawn again; another is.
+                browser.hover(-1, -1)
+                browser.selected, browser.focus = 1, 101
+                browser.ensure_visible(immediate=True)
+                draw()
+                left, top, right, bottom = browser.pixel_rect(browser.PREVIEW, size)
+                pictured = left, top, right + 1, bottom + 1
+                for selected, again in ((2, False), (3, False), (4, True), (5, True)):
+                    browser.key('Down')
+                    label = theme.name, size, mode, 'preview', selected
+                    self.assertEqual(browser.selected, selected)
+                    _, redrawn = draw()
+                    self.assertEqual(pictured in [box for box, _before in redrawn], again, label)
+
     def test_names_come_from_metadata_and_do_not_change_file_paths(self):
         path = self.folder / 'slot-01.pop2save'
         path.write_text(json.dumps({'format': 'pop2-macintosh-native-save', 'version': 2,

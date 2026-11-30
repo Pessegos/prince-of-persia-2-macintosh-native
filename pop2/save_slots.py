@@ -140,6 +140,16 @@ def write_order(slots, directory=SAVE_DIRECTORY):
             temporary.unlink()
 
 
+def same_preview(shown, other):
+    """Whether two saves' previews look the same: (picture or None, words shown instead)
+    as SaveBrowser.draw's preview_shown gives them. Saves at the same level's start or
+    checkpoint show the same picture, each its own copy."""
+    if shown[0] is None or other[0] is None:
+        return shown[0] is other[0] and shown[1] == other[1]
+    return shown[0] is other[0] or (shown[0].mode == other[0].mode and shown[0].size == other[0].size
+                                    and shown[0].tobytes() == other[0].tobytes())
+
+
 @dataclass
 class SaveBrowser:
     slots: tuple
@@ -289,6 +299,13 @@ class SaveBrowser:
         # The wide page keeps the buttons' sizes and moves the two actions to its right edge.
         return ((40, 328, 108, 356), (116, 328, 196, 356),
                 (204 + self.spread, 328, 324 + self.spread, 356), (332 + self.spread, 328, self.right, 356))
+
+    @property
+    def DETAIL_AREA(self):
+        """All that another selected save changes right of the list: its preview, and its
+        name and details with their highlight, tip and message, however many lines its name
+        takes; down to just above the footer, which it never reaches."""
+        return self.PREVIEW[0], self.PREVIEW[1], self.right, self.FOOTER[0][1] - 1
 
     @property
     def DIALOG(self):
@@ -648,8 +665,9 @@ class SaveBrowser:
         """The page over ``viewport``, as a picture of its size.
 
         ``in_place`` is for a caller that shows each page before it asks for the next (the
-        window): a page that differs from the last one drawn so only in the focus or the
-        scroll is that same picture, drawn over again where they changed, and ``redrawn``
+        window): a page that differs from the last one drawn so only in the focus, the
+        scroll or the save selected (over a ground kept, background_key) is that same
+        picture, drawn over again where they changed, and ``redrawn``
         lists those parts as (box in pixels, the pixels it had or None where all of it
         changed). It is None when the page is a new picture. Copying the window-sized page
         for each button or save the pointer reached took about 2.5 ms at 3440x1440.
@@ -687,9 +705,20 @@ class SaveBrowser:
         list_base = (self.list_base_cache.get(list_key) if not modal else
                      self.list_base_cache.get(list_key[:11] + (None,) + list_key[12:])
                      if cached is None and kept_dialog is None else None)
+        # The ground: the picture darkened, the panel framed over it; kept (ground_cache)
+        # for a picture that background_key names.
+        grounds = self.ground_cache if background_key is not None else None
+        ground_key = (viewport.size, visible, background_key, self.spread, self.shift, key[-1])
+        ground = grounds.get(ground_key) if grounds is not None else None
         named = self.focus == 25, self.hovered == 25   # what the name part shows of the pointer and keys
-        kept = self.kept_pages.get(visible) if in_place and list_base is not None and not modal else None
-        if kept is not None and kept[0] != list_key:
+        # The page last drawn in place is drawn over again where it changed. Another save
+        # selected (the arrows held) changes it only in two rows, the preview with the
+        # details and the footer, drawn again over the ground: a new page took about 40 ms
+        # a step at 3440x1440, with the window's comparing it whole.
+        kept = (self.kept_pages.get(visible) if in_place and not modal
+                and (list_base is not None or ground is not None) else None)
+        if kept is not None and kept[0] != list_key and (
+                ground is None or kept[0][:5] + kept[0][6:] != list_key[:5] + list_key[6:]):
             kept = None
         self.redrawn = None
         if not modal:
@@ -712,11 +741,6 @@ class SaveBrowser:
                            width=max(1, round(min(sx, sy))), **colors)
 
         if image is None:
-            # The ground: the picture darkened, the panel framed over it; kept (ground_cache)
-            # for a picture that background_key names.
-            grounds = self.ground_cache if background_key is not None else None
-            ground_key = (viewport.size, visible, background_key, self.spread, self.shift, key[-1])
-            ground = grounds.get(ground_key) if grounds is not None else None
             if ground is not None:
                 image = ground.copy()
             else:
@@ -938,12 +962,53 @@ class SaveBrowser:
                 text(message or slot.date, name_x, 309, message_color,
                      name_width - 70 if slot.capacity is not None else name_width, True)
 
+        def preview_shown():
+            """What the preview shows of the selected save: (the key its picture is kept by,
+            the picture or None, the words shown instead)."""
+            source_key = ('source', slot.path, slot.modified, id(slot.document), id(slot.preview), id(self.preview_provider))
+            if source_key not in self.preview_cache:
+                try:
+                    preview = (self.preview_provider(slot) if slot.document is not None
+                        and self.preview_provider is not None and slot.preview is None else slot.preview)
+                except (OSError, ValueError):
+                    preview = None
+                remember(self.preview_cache, source_key, preview, 8)
+            preview = self.preview_cache[source_key]
+            return source_key, preview, None if preview is not None else (
+                slot.error or ('No preview' if self.items else 'No saved games'))
+
+        def preview_part():
+            """The selected save's picture in its frame, which it covers."""
+            source_key, preview, words = preview_shown()
+            shown_left, shown_top, shown_right, shown_bottom = self.PREVIEW
+            rectangle(self.PREVIEW, fill=c('#0c0c0c'), outline=c('#626262'))
+            if preview is not None:
+                pos = point(shown_left + 1, shown_top + 1)
+                edge = point(shown_right - 1, shown_bottom - 1)
+                size = max(1, edge[0] - pos[0]), max(1, edge[1] - pos[1])
+                # Kept in the page's mode: pasting the window's picture into it converted it
+                # each time (about 0.5 ms at 3440x1440).
+                fit_key = ('fit', source_key, size, image.mode)
+                if fit_key not in self.preview_cache:
+                    remember(self.preview_cache, fit_key,
+                             preview.resize(size, Image.Resampling.NEAREST).convert(image.mode), 8)
+                image.paste(self.preview_cache[fit_key], pos)
+            else:
+                text(words, shown_left + 28, shown_top + 74, muted, shown_right - shown_left - 50)
+
         def name_over(clip):
-            """The name part drawn again over the page kept under it, cut to ``clip`` (pixels)."""
+            """The name part drawn again over the page kept under it, cut to ``clip`` (pixels):
+            the page kept under the list and the buttons (list_base), or else the ground with
+            the preview, the only other part of the page right of the list and above the
+            footer (DETAIL_AREA)."""
             nonlocal image, draw, origin
+            pictured = drawn(self.PREVIEW)
             background, origin = image, clip[:2]
-            image = list_base.crop(clip)
+            image = list_base.crop(clip) if list_base is not None else ground.crop(clip)
             draw = ImageDraw.Draw(image)
+            if list_base is None and (pictured[0] < clip[2] and clip[0] < pictured[2]
+                                      and pictured[1] < clip[3] and clip[1] < pictured[3]):
+                preview_part()
             name_part()
             background.paste(image, origin)
             image, origin = background, (0, 0)
@@ -951,9 +1016,11 @@ class SaveBrowser:
 
         moved = (self.drop, self.held_top) if self.moving and self.held is not None else None
 
-        def keep():
+        def keep(shows=None):
+            # Kept with what its preview shows (preview_shown, but its key), ``shows`` if known.
             if in_place:
-                self.kept_pages[visible] = list_key, image, self.focus, self.scroll, named, moved
+                self.kept_pages[visible] = (list_key, image, self.focus, self.scroll, named, moved,
+                                            preview_shown()[1:] if shows is None else shows)
             return image
 
         if kept is not None:
@@ -969,26 +1036,47 @@ class SaveBrowser:
                     menu_theme.watermark(image, self.PANEL, point, within=box)
                     parts.append((box, before))
 
-            _, _, focus, scroll, shown, was_moved = kept
+            was_key, _, focus, scroll, shown, was_moved, shows = kept
             listed = (*point(*self.LIST[:2]), *point(*self.LIST[2:]))   # where the rows are drawn
-            if shown != named:
-                area = drawn(self.NAME_AREA)
+            # Another save selected: its preview, unless it shows the same, which covers its
+            # frame; its name and details right of the preview and under it, over the ground
+            # (or the page kept under the list for it); the footer's buttons, which cover all
+            # that DETAIL_AREA might reach of them; and the rows it left and reached.
+            selected = was_key[5] if was_key != list_key else None
+            if selected is not None:
+                was_shown, shows = shows, preview_shown()[1:]
+                pictured = drawn(self.PREVIEW)
+                if not same_preview(was_shown, shows):
+                    again(pictured, preview_part, compare=False)   # another picture changes all over
+                area, name_box = drawn(self.DETAIL_AREA), drawn(self.NAME_AREA)
+                # Under the classic page's preview, from the Rename tip over its foot.
+                below = pictured[3] if name_box[0] >= pictured[2] else min(pictured[3], name_box[1])
+                boxes = (pictured[2], area[1], area[2], area[3]), (area[0], below, pictured[2], area[3])
+            else:
+                boxes = (drawn(self.NAME_AREA),) if shown != named else ()
+            for area in boxes:
                 area = (max(0, area[0]), max(0, area[1]), min(image.width, area[2]), min(image.height, area[3]))
                 again(area, name_over, area)
+            lit_again = {index for index in (focus, self.focus) if focus != self.focus and index in buttons}
+            if selected is not None:
+                lit_again.update(index for index in buttons if index not in (0, 1))
+            for index in sorted(lit_again):
+                again(drawn(buttons[index][0]), lit, index)
+            rows = {index - 100 for index in ((focus, self.focus) if focus != self.focus else ())
+                    if isinstance(index, int) and 100 <= index < 100 + len(self.items)}
+            if selected is not None:
+                rows.update(row for row in (selected, self.selected) if 0 <= row < len(self.items))
             if scroll != self.scroll or was_moved != moved:
                 again(drawn(self.LIST), draw_list, compare=False)   # a list that moved changes all over
-            for index in ((focus, self.focus) if focus != self.focus else ()):
-                if index in buttons:
-                    again(drawn(buttons[index][0]), lit, index)
-                elif (scroll == self.scroll and moved is None and was_moved is None and isinstance(index, int)
-                      and 100 <= index < 100 + len(self.items)):
+            elif moved is None and was_moved is None:
+                for row in sorted(rows):
                     # The row by itself, cut to the list: its neighbours are 3 units away.
-                    row = drawn(self.row_rect(index - 100))
-                    clip = (max(row[0], listed[0]), max(row[1], listed[1]),
-                            min(row[2], listed[2]), min(row[3], listed[3]))
+                    box = drawn(self.row_rect(row))
+                    clip = (max(box[0], listed[0]), max(box[1], listed[1]),
+                            min(box[2], listed[2]), min(box[3], listed[3]))
                     if clip[0] < clip[2] and clip[1] < clip[3]:
-                        again(clip, list_rows, clip, (index - 100,))
-            return keep()
+                        again(clip, list_rows, clip, (row,))
+            return keep(shows)
 
         if list_base is not None:
             draw_buttons()
@@ -1024,28 +1112,7 @@ class SaveBrowser:
                  muted, 82, True, align='right')
             line(((40, 88), (right, 88)), c('#404040'))
             draw_list()
-            source_key = ('source', slot.path, slot.modified, id(slot.document), id(slot.preview), id(self.preview_provider))
-            if source_key not in self.preview_cache:
-                try:
-                    preview = (self.preview_provider(slot) if slot.document is not None
-                        and self.preview_provider is not None and slot.preview is None else slot.preview)
-                except (OSError, ValueError):
-                    preview = None
-                remember(self.preview_cache, source_key, preview, 8)
-            preview = self.preview_cache[source_key]
-            shown_left, shown_top, shown_right, shown_bottom = self.PREVIEW
-            rectangle(self.PREVIEW, fill=c('#0c0c0c'), outline=c('#626262'))
-            if preview is not None:
-                pos = point(shown_left + 1, shown_top + 1)
-                edge = point(shown_right - 1, shown_bottom - 1)
-                size = max(1, edge[0] - pos[0]), max(1, edge[1] - pos[1])
-                fit_key = ('fit', source_key, size)
-                if fit_key not in self.preview_cache:
-                    remember(self.preview_cache, fit_key, preview.resize(size, Image.Resampling.NEAREST), 8)
-                image.paste(self.preview_cache[fit_key], pos)
-            else:
-                text(slot.error or ('No preview' if self.items else 'No saved games'), shown_left + 28,
-                     shown_top + 74, muted, shown_right - shown_left - 50)
+            preview_part()
             draw_buttons()
             if not modal:
                 # Kept without the name part, which is drawn over it (it does not reach the buttons).

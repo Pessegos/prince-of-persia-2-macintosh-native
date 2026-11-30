@@ -1099,6 +1099,74 @@ class SaveSceneTests(unittest.TestCase):
                     self.assertEqual(browser.list_base_cache.keys(), bases.keys())
                     self.assertTrue(all(browser.list_base_cache[key] is base for key, base in bases.items()))
 
+    def test_arrows_held_draw_the_saves_page_over_in_place_and_send_only_what_changed(self):
+        # Holding Up or Down at 3440x1440 lagged (about 40 ms a step, keys repeat every 33):
+        # each save selected made a new page, which the window compared whole. The page
+        # shown is now drawn over, in the photo shown, and Tk is given no more than the rows,
+        # the preview, the details and the buttons that changed.
+        from dataclasses import replace
+        from PIL import Image, ImageChops, ImageTk
+        from pop2 import menu_theme
+        from pop2.window_controls import put_patch
+
+        scene = self.scene
+        self.addCleanup(menu_theme.use, menu_theme.current())
+        for index in range(3):
+            scene.save_game_to(self.path.with_name(f'{index}.pop2save'), f'Journey {index}')
+        scene.open_save_browser(load=True)
+        browser = scene.game_menu.save_browser
+        rng = random.Random(7)
+        pictures = [Image.frombytes('RGB', (510, 365), rng.randbytes(510 * 365 * 3)) for _ in range(3)]
+        slots = []
+        for index in range(10):
+            # Different pictures, and saves at the same place that share one (the 3rd to the 5th).
+            slot = browser.slots[index % len(browser.slots)]
+            slots.append(replace(slot, path=slot.path.with_name(f'held-{index}.pop2save'),
+                                 name=f'Journey {index}' if index != 6 else 'A journey with quite a long name',
+                                 preview=pictures[0] if 2 <= index <= 4 else pictures[index % 3]))
+        browser.slots = tuple(slots)
+        pending = []
+
+        def expected():
+            caches = browser.list_base_cache, browser.modal_cache
+            browser.list_base_cache, browser.modal_cache = {}, {}
+            try:
+                page = browser.draw(scene.save_menu_source[2], scene.ui_font, visible=True,
+                                    background_key=id(scene.screenshot_viewport))
+            finally:
+                browser.list_base_cache, browser.modal_cache = caches
+            return scene.draw_screenshot_notice(page, visible=True, uniform=bool(browser.spread)).convert('RGB')
+
+        for width, height, theme in ((3440, 1440, 'spider'), (1020, 768, 'ruins')):
+            menu_theme.use(menu_theme.THEMES[theme])
+            with self.subTest(window=(width, height), theme=theme), \
+                    patch.object(scene.canvas, 'winfo_width', return_value=width), \
+                    patch.object(scene.canvas, 'winfo_height', return_value=height), \
+                    patch.object(scene.root, 'after', side_effect=lambda delay, fn: pending.append(fn) or 'scroll'), \
+                    patch.object(scene.root, 'after_cancel'):
+                browser.selected, browser.focus = 0, 100
+                browser.ensure_visible(immediate=True)
+                scene.save_menu_frame = None
+                scene.redraw_save_menu()
+                photo, page = scene.image_ref, scene.save_menu_frame[1]
+                for step, key in enumerate(['Down'] * 9 + ['Up'] * 4 + ['Prior', 'Next']):
+                    with patch('pop2.window_controls.put_patch', wraps=put_patch) as sent:
+                        scene.apply_game_action(browser.key(key))
+                    label = width, step, key, browser.selected
+                    self.assertIs(scene.save_menu_frame[1], page, label)
+                    self.assertIs(scene.image_ref, photo, label)
+                    sizes = [call.args[1].size for call in sent.call_args_list]
+                    self.assertTrue(sizes, label)
+                    self.assertTrue(all(w * h * 3 < width * height for w, h in sizes), (label, sizes))
+                    shown = ImageTk.getimage(photo).convert('RGB')
+                    self.assertIsNone(ImageChops.difference(shown, expected()).getbbox(), label)
+                    if step % 3 == 2:
+                        while pending:   # the list scrolls to the save, a frame at a time
+                            pending.pop(0)()
+                        shown = ImageTk.getimage(photo).convert('RGB')
+                        self.assertIsNone(ImageChops.difference(shown, expected()).getbbox(), (label, 'scrolled'))
+                pending.clear()
+
     def test_the_saves_page_drawn_in_place_scrolls_and_shows_a_toast_as_drawn_afresh(self):
         # The page shown is drawn over again where the scroll or the focus changed; a toast
         # makes a new picture of it, after which the page shown is not the one drawn over.
