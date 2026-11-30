@@ -3,7 +3,7 @@
 import struct
 from dataclasses import replace
 
-from PIL import ImageOps
+from PIL import Image, ImageOps
 
 from pop2.animation_data import (
     character_collision_bounds, parse_aframe_records, parse_frame_records, shape_id_for_action,
@@ -44,7 +44,7 @@ def opponent_artwork(level, sword_shapes, sword_base, sword_palette, artwork=Non
         clones = FinalCloneArtwork(
             kid, parse_frame_records(kid['FRAM'][25001]['data']),
             int.from_bytes(kid['SHPL'][25001]['data'][:2], 'big'),
-            decode_ctbl(kid['CTBL'][25008]['data']))
+            decode_ctbl(kid['CTBL'][25008]['data']), default)
     return OpponentArtwork(default, flame, clones)
 
 
@@ -142,7 +142,11 @@ class GuardArtwork:
         x = state.target_x - anchor
         y = character_sprite_top(floor_y + state.current_y + record.offset_y, body.height)
         image.paste(body, (x, y), body)
-        kind, sword_index, dx, dy = self.attachments[record.afrm_index]
+        bounds = (x, y, x + body.width - 1, y + body.height - 1)
+        return self.draw_sword(image, state, bounds, self.attachments[record.afrm_index])
+
+    def draw_sword(self, image, state, body_bounds, attachment):
+        kind, sword_index, dx, dy = attachment
         if kind != 1 or sword_index < 0:
             return
         sword_id = self.sword_base + sword_index
@@ -150,12 +154,13 @@ class GuardArtwork:
             self.sword_cache[sword_id] = decode_shap(
                 self.sword_shapes[sword_id]["data"], self.sword_palette)
         sword = self.sword_cache[sword_id]
+        left, _top, right, bottom = body_bounds
         if state.facing:
             sword = ImageOps.mirror(sword)
-            sword_x = x + body.width + dx - sword.width
+            sword_x = right + 1 + dx - sword.width
         else:
-            sword_x = x - dx
-        sword_y = y + body.height + dy - sword.height
+            sword_x = left - dx
+        sword_y = character_sprite_top(bottom + dy, sword.height)
         image.paste(sword, (sword_x, sword_y), sword)
         # The sword (attachment type 1) is its own object, 3:0e14-0e84; its
         # rectangle (inclusive, as `bounds`) marks cells for a front redraw too.
@@ -186,12 +191,13 @@ class GuardArtwork:
 class FinalCloneArtwork:
     """Jaffar's false Princes: actor 6 uses Kid frames and CTBL 25008."""
 
-    def __init__(self, kid, frames, first_shape_id, palette):
+    def __init__(self, kid, frames, first_shape_id, palette, sword_art):
         self.shapes = kid['SHAP']
         self.frames = frames
         self.first_shape_id = first_shape_id
         self.palette = palette
         self.attachments = parse_aframe_records(kid['AFRM'][25001]['data'])
+        self.sword_art = sword_art
         self.cache = {}
 
     def record(self, state):
@@ -216,14 +222,22 @@ class FinalCloneArtwork:
         return (left, character_sprite_top(bottom, body.height),
                 left + body.width - 1, bottom)
 
-    def draw(self, image, state, floor_y):
+    def draw(self, image, state, floor_y, *, separate_sword=False):
         body = self.body(state)
         if body is None:
             return
-        left, top, _, _ = self.bounds(state, floor_y)
+        bounds = self.bounds(state, floor_y)
         if state.facing:
             body = ImageOps.mirror(body)
-        image.paste(body, (left, top), body)
+        image.paste(body, bounds[:2], body)
+        # The opponent pass at 3:09e2-09f6 uses the current Kid AFRM
+        # record and suppresses the sword in mode 5.
+        attachment = self.attachments[self.record(state).afrm_index]
+        if attachment[0] != 1 or attachment[1] < 0 or state.sequence_mode == 5:
+            return
+        layer = Image.new('RGBA', image.size) if separate_sword else image
+        sword = self.sword_art.draw_sword(layer, state, bounds, attachment)
+        return (layer, sword) if separate_sword else sword
 
     def collision_bounds(self, state, floor_y, sword_drawn):
         record = self.record(state)
@@ -332,7 +346,7 @@ class OpponentArtwork:
         if art is self.flame:
             art.draw(image, state, floor_y, palette_variant, piece)
         elif art is self.clones:
-            art.draw(image, state, floor_y)
+            return art.draw(image, state, floor_y)
         else:
             return art.draw(image, state, floor_y, palette_variant)
         return None

@@ -1768,3 +1768,44 @@ weak, 9:09ca turns Jaffar to face him before casting. SEQS 5 shifts X by
 nine pixels in the new direction, so a Prince between those two final
 positions can cause repeated turns. The existing decision regression
 already covers that case.
+
+### The false Prince's sword on the fatal strike
+
+In the paired recordings the Prince enters from the chessboard, jumps to
+the middle landing, then drops to the lower figure's right and starts to
+rise. The lower figure turns, draws and strikes from behind, and the
+Prince dies from the single hit. The hit flash appears near 6.13 s in the
+Macintosh capture and 7.93 s in the port. The remaining figures shimmer
+and the view later cuts to the bedroom in both. The Macintosh shows the
+blade from wind-up through SEQS 92's sheathing poses. The earlier port
+drew the same attacking character poses without the blade.
+
+- AutoCtrl 9:164c-1664 tests the behind position and can turn the figure.
+  9:1686-16a2 moves him forward 15 pixels, sets ARMED and selects SEQS 75.
+  CheckStab 6:52b8-52ca applies the type-6 fatal damage. The pose-171
+  branch at 9:16a6-16be clears ARMED before SEQS 92 plays.
+- LoadFrame 4:2a8e and SetupSword 3:0af2-0b14 use the Kid frame and
+  attachment tables for actor 6. The opponent pass 3:09d2-0a36 queues
+  an AFRM type-1 attachment when mode is other than 5, independent of
+  ARMED. The sheathe can therefore still carry a blade. At 3:0e14-0e84
+  it applies the signed horizontal and vertical offsets from the body
+  drawing point and adds a separate kind-9 object behind the characters.
+  The ordinary sword library is SHPL 1000, with CTBL 1006 in environment 6
+  (3:5aaa-5ac2 and 3:5ada-5aec).
+
+`python -m tools.probe_final_clone_frames --swords` compares both
+facings, mode 0 or 5, and both ARMED values for 25 native poses at
+X547/Y346 in LEVL 2013. It runs LoadFrame, SetupSword and the opponent
+sword branch with original FRAM and AFRM handles. The mode is supplied
+after loading to isolate the draw gate. SHAP size lookup uses the
+original headers. SectRect, AddCharObj and MarkBufsForRect are supplied.
+The comparison checks admission, object kind, blade library and index,
+and the sprite rectangle. The original dirty rectangle includes one
+extra row above the sprite. Resource Manager loading, native rasterization
+and the full FrameAdv schedule are outside this probe.
+
+The hidden play test lets the lower copy attack through normal input
+while the Prince is rising from a crouch. It checks the painted thrust
+pixel, the wind-up and sheathe rectangles, and no sword in the clear-hand
+pose or laugh. In gameplay the blade joins the existing object sort and
+has its own foreground redraw rectangle.
