@@ -279,6 +279,19 @@ def dissolve_words(pattern=None):
     return np.column_stack((words, words + 1))
 
 
+# NIS.rsrc's shapes (NISTree.rsrc's over them), decoded once by their data for all the
+# story programs: each program decoded them all again (about 0.1 s). Nothing draws into
+# these pictures; a program's own shapes (resource_files) are decoded apart.
+STORY_SHAPES = {}
+
+
+def story_shape(data):
+    shape = STORY_SHAPES.get(data)
+    if shape is None:
+        shape = STORY_SHAPES[data] = indexed_shape(data)
+    return shape
+
+
 class IntroAssets:
     def __init__(self, directory=ASSET_DIR, program_name="intro.json"):
         directory = Path(directory)
@@ -289,6 +302,7 @@ class IntroAssets:
             # Tree scenes overlay their SHAP/CTBL on NIS; TEXT 26000 stays there.
             for kind, items in parse_resource_fork(tree.read_bytes()).items():
                 resources.setdefault(kind, {}).update(items)
+        shared = dict(resources.get("SHAP", {}))
         # Scenes that open other resource files (the carpet scene) refer to
         # their SHAP/CTBL as id + offset.
         # The throne scene also draws a few of the game's own shapes: only the
@@ -308,7 +322,8 @@ class IntroAssets:
         kid = parse_resource_fork((directory / "Kid.rsrc").read_bytes())
         self.kid_palettes = {key: palette_colors(value["data"]) for key, value in kid["CTBL"].items()}
         # Shapes of the game's own files may carry trailing bytes.
-        self.shapes = {key: indexed_shape(value["data"], allow_trailing=key >= 100000)
+        self.shapes = {key: story_shape(value["data"]) if shared.get(key) is value and key < 100000
+                       else indexed_shape(value["data"], allow_trailing=key >= 100000)
                        for key, value in resources["SHAP"].items()}
         kid_offset = self.program.get('resource_files', {}).get('Kid.rsrc')
         if kid_offset is not None:
