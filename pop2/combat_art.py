@@ -132,18 +132,44 @@ class GuardArtwork:
             return  # The lava pool draws the sinking skeleton, CODE:8 34a6.
         index = actor_frame_index(state)
         body = self.body(state, palette_variant)
-        if body is None:
+        final_guard = state.level_kind == 6 and state.actor_type == 2
+        if body is None and not final_guard:
             return
         record = self.frames[index]
-        anchor = record.offset_x
+        attachment = self.attachments[record.afrm_index]
+        x = state.target_x + (record.offset_x if state.facing else -record.offset_x)
+        bottom = floor_y + state.current_y + record.offset_y
+        if body is not None:
+            if state.facing:
+                body = ImageOps.mirror(body)
+            left = x - body.width if state.facing else x
+            top = character_sprite_top(bottom, body.height)
+            image.paste(body, (left, top), body)
+            bounds = (left, top, left + body.width - 1, bottom)
+        if final_guard and attachment[0] == 6:
+            # 3:0a36 links the kind-9 object to its body. DrawObjs draws it
+            # just after that body, even when the FRAM shape is absent.
+            return self._draw_shimmer(image, state, palette_variant, x, bottom, attachment)
+        if body is not None:
+            return self.draw_sword(image, state, bounds, attachment)
+
+    def _draw_shimmer(self, image, state, palette_variant, x, bottom, attachment):
+        # 3:0dca: the AFRM shape comes from the same bank and palette as
+        # the guard. The signed offsets are relative to its drawing point.
+        _, shape_index, dx, dy = attachment
+        shape_id = self.base + shape_index
+        key = (shape_id, palette_variant)
+        if key not in self.cache:
+            self.cache[key] = decode_shap(self.shapes[shape_id]['data'],
+                                          self.palettes[palette_variant])
+        sprite = self.cache[key]
         if state.facing:
-            body = ImageOps.mirror(body)
-            anchor = body.width - anchor
-        x = state.target_x - anchor
-        y = character_sprite_top(floor_y + state.current_y + record.offset_y, body.height)
-        image.paste(body, (x, y), body)
-        bounds = (x, y, x + body.width - 1, y + body.height - 1)
-        return self.draw_sword(image, state, bounds, self.attachments[record.afrm_index])
+            sprite = ImageOps.mirror(sprite)
+        left = x + dx - sprite.width if state.facing else x - dx
+        bottom += dy
+        top = character_sprite_top(bottom, sprite.height)
+        image.paste(sprite, (left, top), sprite)
+        return left, top, left + sprite.width - 1, bottom
 
     def draw_sword(self, image, state, body_bounds, attachment):
         kind, sword_index, dx, dy = attachment

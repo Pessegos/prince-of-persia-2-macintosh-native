@@ -1097,9 +1097,9 @@ Exclusions:
   requires room 3); the port does not let copies follow the Prince out of
   room 3 (it has no exit they can walk through: CutChar refuses the right
   edge and the other links are vertical).
-- No Macintosh capture of this room is available (the user's winning
-  video skips it), so the fight's timing and the pixels of SEQS 238/239
-  are unchecked against the original.
+- The winning video skips this room. The later
+  [paired room-3 recordings](#room-3-copy-appearance-and-disappearance)
+  show the SEQS 238/239 effects in play.
 
 ## Moving scenery: fangs, face, crystals and gargoyles (ported 2026-11-15)
 
@@ -1809,3 +1809,42 @@ while the Prince is rising from a crouch. It checks the painted thrust
 pixel, the wind-up and sheathe rectangles, and no sword in the clear-hand
 pose or laugh. In gameplay the blade joins the existing object sort and
 has its own foreground redraw rectangle.
+
+### Room 3 copy appearance and disappearance
+
+The paired room-3 recordings show a red swirl on the upper landing as a
+copy appears at about 13 s on the Macintosh. It is missing when the upper
+copy appears at about 15 s in the port. The Macintosh also shows the swirl
+over the fallen lower copy at about 35 s. The Prince briefly passes behind
+the right-hand rock in both recordings.
+
+- LoadFrame 4:2a8e loads the type-2 Guard FRAM and AFRM records.
+  SEQS 238 poses 230–241 and SEQS 239 poses 242–254 use AFRM type 6.
+  Some of the FRAM records have no body shape. The port was ignoring type 6
+  and also returned early when the body shape was absent.
+- SetupSword 3:0ac8 sets the drawing point and palette offset from the
+  actor. The opponent branch 3:0a36–0a4a calls 3:0dca to add the type-6
+  attachment from library 3 as a kind-9 object, with its own rectangle
+  marked through 5:19f8. AddFCharX 4:2bda applies the signed horizontal
+  offset in the actor's facing. DrawObjs 3:3a80–3b06 draws the linked
+  attachment immediately after its body. The port paints both in the
+  same layer and includes the attachment rectangle in the foreground mask.
+- The constructor at 9:04e0–04ee selects SEQS 238 and advances it to
+  pose 230. FrameAdv calls the environment hook at 2:628c/62d0, after
+  the opponent pass, and FinlWatchOpps 9:0654 reaches the spawn check via
+  9:0874. The port previously ran generation before the opponent pass,
+  advancing copies to pose 231 before their first draw. Room-3 generation
+  now follows the combat pass, including on the frame SEQS 239 removes
+  a record.
+
+A local probe ran 216 cases of the original frame and object setup with
+LEVL 2013, guard poses 230–254 plus two ordinary corpse poses, both facings
+and the four spawn positions. Original FRAM/AFRM handles and the palette
+offset were supplied. SHAP size was supplied from the original headers.
+SectRect, AddCharObj and MarkBufsForRect were supplied. The drawn cases
+agree on object kind, library, shape and sprite rectangle after accounting
+for the extra row in the native dirty rectangle. Resource Manager loading,
+rasterization and the complete native FrameAdv loop were outside the
+probe. The hidden-scene regression checks rendered pixels with and
+without a body sprite, the first pose on birth, and removal followed by a
+new copy. The recordings provide no input or RNG trace for duel timing.

@@ -1858,7 +1858,7 @@ class CombatEncounter:
         return replace(player, runtime=SequenceRuntime(self.sequences, state))
 
     def generate_opponents(self, generation_player=None):
-        if self.level_kind == 6 and self.player.room == 2:
+        if self.level_kind == 6 and self.player.room == FINAL_COPY_ROOM:
             self._generate_final_jaffar()
             return
         # Count living NPCs in the generator's corridor, including offscreen
@@ -2770,8 +2770,11 @@ class CombatEncounter:
         # Key events can advance the Prince immediately, but not speed up AI.
         # Tk rounds to whole milliseconds; preserve phase rather than missing
         # every other tick when an 83 ms callback is just short of 83.333 ms.
-        if self.last_guard_at is None or now - self.last_guard_at >= interval_seconds - 0.002:
-            self.generate_opponents(generation_player)
+        advance = self.last_guard_at is None or now - self.last_guard_at >= interval_seconds - 0.002
+        final_copy_room = self.level_kind == 6 and self.player.room == FINAL_COPY_ROOM
+        if advance:
+            if not final_copy_room:
+                self.generate_opponents(generation_player)
             if self.level is not None:
                 self.update_guard_alerts()
             self.advance_guard()
@@ -2783,6 +2786,10 @@ class CombatEncounter:
             else:
                 self.last_guard_at += interval_seconds
         events = self.resolve_contacts()
+        if advance and final_copy_room:
+            # FrameAdv 2:628c/62d0 calls FinlWatchOpps after the opponent pass.
+            # The constructor has already advanced SEQS 238 to its first pose.
+            self._generate_final_jaffar()
         final = getattr(self, 'final_events', None)
         if final:
             events[:0] = final

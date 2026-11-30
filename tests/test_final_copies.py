@@ -6,6 +6,7 @@ import unittest
 from PIL import Image
 
 from pop2.paths import ASSET_DIR
+from pop2.render_opening import ROOM_ORIGIN_X
 
 
 INSTALLED = all((ASSET_DIR / name).is_file() for name in (
@@ -26,26 +27,41 @@ class RoomThreeCopyTests(unittest.TestCase):
     def setUp(self):
         from tools.audit_temple_routes import Harness
 
-        self.harness = Harness(14, peaceful=False)
+        self.harness = Harness(14, peaceful=False, draw=True)
         self.scene = self.harness.scene
+        self.scene.render = lambda: None
         self.combat = self.scene.combat
         self.combat.rng = LifeEnhancementDraws(4)
         # Native room 3; the copy is born on row 1 while the Prince is on 2.
         self.scene.jump_to_room(2, row=2, x=60, facing=1, redraw=False)
-        self.harness.tick(13)
 
     def tearDown(self):
         self.harness.close()
 
-    def test_a_copy_appears_on_the_other_row_with_sound_243(self):
+    def test_a_copy_appears_on_the_other_row_with_its_shimmer(self):
+        self.harness.tick()
         copy, = self.combat.guards
         self.assertEqual((copy.row, copy.guard_record.cell, copy.life, copy.skill,
                           copy.state.facing), (1, 14, 5, 5, 1))
         self.assertEqual(self.combat.visible_guards()[0].state.actor_type, 2)
+        self.assertEqual(copy.state.action, 230)
+        self.harness.tick(2)
+        self.assertEqual(copy.state.action, 232)
+        self.assertIsNone(self.scene.guard_art.body(copy.state, copy.palette_variant))
+        self.harness.real_render()
+        self.assertEqual(self.scene.native_viewport.getpixel((ROOM_ORIGIN_X + 197, 153)),
+                         (48, 7, 7, 255))
+        self.harness.tick(3)
+        self.assertEqual(copy.state.action, 235)
+        self.assertIsNotNone(self.scene.guard_art.body(copy.state, copy.palette_variant))
+        self.harness.real_render()
+        self.assertEqual(self.scene.native_viewport.getpixel((ROOM_ORIGIN_X + 183, 137)),
+                         (48, 7, 7, 255))
 
     def test_a_copy_on_the_princes_row_draws_and_fights(self):
         # The copies are ordinary type-2 guards (AutoCtrl 6:4f04 -> 6:4f60);
         # they were frozen in their sequence before.
+        self.harness.tick(13)
         copy, = self.combat.guards
         self.scene.jump_to_room(2, row=1, x=330, facing=0, reset_guards=False, redraw=False)
         player = self.combat.player
@@ -58,6 +74,7 @@ class RoomThreeCopyTests(unittest.TestCase):
     def test_a_dead_copy_leaves_a_flask_then_shimmers_away(self):
         from pop2.potions import potion_kind
 
+        self.harness.tick(13)
         copy, = self.combat.guards
         scene, potions = self.scene, self.scene.game.caverns.potions
         copy.life = 0
@@ -83,12 +100,20 @@ class RoomThreeCopyTests(unittest.TestCase):
         self.harness.tick(1)
         self.assertEqual(copy.state.selected_sequence_id, 239)
         self.assertIn(copy, self.combat.guards)
-        self.harness.tick(13)
+        self.harness.tick(7)
+        self.assertEqual(copy.state.action, 249)
+        self.assertIsNone(scene.guard_art.body(copy.state, copy.palette_variant))
+        self.harness.real_render()
+        pixel = (ROOM_ORIGIN_X + 202, 169)
+        self.assertEqual(scene.native_viewport.getpixel(pixel), (48, 7, 7, 255))
+        self.harness.tick(6)
         self.assertNotIn(copy, self.combat.guards)
-        # With the bank empty, FinlCheckGenOpp brings another copy.
-        self.harness.tick(2)
+        # FinlCheckGenOpp brings another copy on the removal frame.
         self.assertEqual(len(self.combat.guards), 1)
         self.assertIsNot(self.combat.guards[0], copy)
+        self.assertEqual(self.combat.guards[0].state.action, 230)
+        self.harness.real_render()
+        self.assertNotEqual(scene.native_viewport.getpixel(pixel), (48, 7, 7, 255))
         # The flask stays where the copy fell.
         self.assertEqual(scene.level_map.tile(2, column, 1).kind, 10)
 
@@ -102,6 +127,7 @@ class RoomThreeCopyTests(unittest.TestCase):
         self.assertEqual(self.combat._final_room_objects(2), 4)
 
     def test_the_life_enhancement_left_by_a_copy_can_be_drunk(self):
+        self.harness.tick(13)
         copy, = self.combat.guards
         scene = self.scene
         copy.life = 0
