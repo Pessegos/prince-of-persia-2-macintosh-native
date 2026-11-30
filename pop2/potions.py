@@ -93,7 +93,7 @@ class Potions:
     def advance(self, visible):
         # TriggerFlask 5:1ce8 / flask controller 5:13ec: a 28-update cycle.
         for key in set(visible):
-            if key in self.phases and key not in self.tiles:
+            if key in self.phases and self.tiles.get(key, (10, 0))[0] == 10:
                 value = self.phases[key]
                 self.phases[key] = (value & 0xffe0) | ((value & 31) + 1) % 28
 

@@ -1060,7 +1060,8 @@ the dead-guard path with `death_song_frames` as ALIVE up to 6 and
 copy on SEQS 239's -17. `Final.place_drops` writes it into the flasks'
 state (tile and phase), and `cavern_flask_instances` gives such a flask the
 same front command as the imported ones (shape 3001, X `column * 51 + 29`,
-bottom `row * 120 + 110`), so it is drawn, bubbles and can be drunk.
+bottom `row * 120 + 110`). The dropped flasks now advance their
+[bubbling phases](#dropped-flask-animation-and-health).
 
 Evidence:
 - `python -m tools.probe_final_jaffar_record`: 144 original cases run
@@ -1848,3 +1849,48 @@ rasterization and the complete native FrameAdv loop were outside the
 probe. The hidden-scene regression checks rendered pixels with and
 without a body sprite, the first pose on birth, and removal followed by a
 new copy. The recordings provide no input or RNG trace for duel timing.
+
+### Dropped flask animation and health
+
+The room-3 guard drops were stored both as a tile override and as a flask
+phase. The phase update skipped every tile override, so a dropped flask
+stayed on its first bubble image or stayed quiet. Visible overrides
+with tile kind 10 now advance. A consumed flask has tile kind 1.
+FrameAdv 2:6230 steps AnimTrobs before the opponents can create a drop.
+The port advances existing flasks before placing new ones, so the first
+draw uses TriggerFlask's rolled phase and the next tick starts the cycle.
+The custom foreground is drawn after the flask by 3:2598–26c6.
+Room 3 has only the two CUST pieces in its front pass. Applying their
+existing masks to dropped flasks keeps the bottle and bubbles below
+the rocks. At some positions on the upper landing, only the rising
+bubbles are visible.
+
+FinlCheckDeadOpp 9:0108–0162 uses a draw of 0 for no drop, 1 for a small
+flask and 2 for a mega flask when the death cell is eligible. For the
+Prince before transforming, DoPickupEffect 4:4640–465a adds one point
+up to his maximum. Branch 4:465c calls 2:53f8–5428 to increase the maximum
+by one (up to 12) and refill it. The refill applies at maximum capacity
+too. At 5 of 12 a small flask gives 6 of 12 and a mega flask gives 12 of
+12. At 5 of 10 the mega gives 11 of 11.
+
+A local probe ran 5:1ce8 and 5:13ec with both kinds, all 27 initial
+rolls and all 28 steps (1,512 comparisons). Rnd, AddTrob, the visibility
+check (5:11e2) and RedrawFlask were supplied. The comparison covers the
+kind and phase bits. The port retains the upper foreground flags. The
+same probe ran 156 type-0 drink cases in 4:45dc and 2:53f8 with every
+positive HP/maximum pair through 12, supplying AddSong and comparing
+the native pending health delta to the port's applied effect.
+The hidden test generates a drop by advancing a dead copy, sees its
+bubbles and drinks each kind through the normal controls. Another local
+comparison ran the original full-room drawer at all 13 eligible floor
+cells, both kinds and phases 0, 8 and 11. All 78 matched the port's
+flask compositing over the same base. The original drawing commands
+and the port use the port's SHAP decoder in this comparison.
+
+Before any healing as the shadow, a direct cast needs 11 *current*
+points before the rapid turns. Five points are spent on turns 4–8
+(4:1fb2) and three while the body falls (6:0bcc). The cast requires more
+than two (9:2674). In a hidden scene, 10, 11 and 12 became 2, 3 and 4,
+respectively, with Ctrl casting in the last two cases. A separate hidden
+run drank the room-3 mega flask at capacity 10, warped to the palace
+with capacity 11, transformed and cast with the usual inputs.

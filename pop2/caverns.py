@@ -978,6 +978,9 @@ def draw_cavern_flasks(frame, room_id, state, terrain, *, level_number=3):
     commands = program['rooms'][str(room_id)]
     for command, tile in cavern_flask_instances(program, room_id, terrain):
         index = next((position for position, other in enumerate(commands) if other is command), None)
+        if index is None and (level_number, room_id) == (14, 2):
+            # Room 3's drops draw before both CUST fronts (3:26c6).
+            index = -1
         cover = later_front_cover(level_number, room_id, index) if index is not None else None
         value = tile.foreground
         kind, phase = (value >> 5) & 7, value & 31

@@ -6,6 +6,7 @@ import unittest
 from PIL import Image
 
 from pop2.paths import ASSET_DIR
+from pop2.potions import potion_kind
 from pop2.render_opening import ROOM_ORIGIN_X
 
 
@@ -13,12 +14,14 @@ INSTALLED = all((ASSET_DIR / name).is_file() for name in (
     'Final.rsrc', 'final_level14.json'))
 
 
-class LifeEnhancementDraws(random.Random):
-    """Rnd(2) draws (randrange(3)) give 2: life 5, and a life enhancement."""
+class RoomThreeDraws(random.Random):
+    potion_roll = 2
 
     def randrange(self, start, stop=None, step=1):
         if stop is None and start == 3:
-            return 2
+            return self.potion_roll
+        if stop is None and start == 27:
+            return 10  # TriggerFlask starts the new flask at phase 11.
         return super().randrange(start, stop, step)
 
 
@@ -31,7 +34,7 @@ class RoomThreeCopyTests(unittest.TestCase):
         self.scene = self.harness.scene
         self.scene.render = lambda: None
         self.combat = self.scene.combat
-        self.combat.rng = LifeEnhancementDraws(4)
+        self.combat.rng = RoomThreeDraws(4)
         # Native room 3; the copy is born on row 1 while the Prince is on 2.
         self.scene.jump_to_room(2, row=2, x=60, facing=1, redraw=False)
 
@@ -72,8 +75,6 @@ class RoomThreeCopyTests(unittest.TestCase):
         self.assertLess(player.life, 12)
 
     def test_a_dead_copy_leaves_a_flask_then_shimmers_away(self):
-        from pop2.potions import potion_kind
-
         self.harness.tick(13)
         copy, = self.combat.guards
         scene, potions = self.scene, self.scene.game.caverns.potions
@@ -126,22 +127,59 @@ class RoomThreeCopyTests(unittest.TestCase):
             potions.tiles[2, cell] = 10, 0x4020
         self.assertEqual(self.combat._final_room_objects(2), 4)
 
-    def test_the_life_enhancement_left_by_a_copy_can_be_drunk(self):
+    def test_a_dropped_flask_starts_at_its_rolled_phase_and_bubbles(self):
         self.harness.tick(13)
         copy, = self.combat.guards
         scene = self.scene
+        potions = scene.game.caverns.potions
+        copy.life = 0
+        column = self.combat._supporting_column(copy)
+        self.harness.tick(6)
+        self.assertEqual(scene.level_map.tile(2, column, 1).kind, 1)
+        phases = []
+        images = []
+        for _ in range(28):
+            self.harness.tick()
+            phases.append(potions.phases[2, 10 + column] & 31)
+            layer = Image.new('RGBA', (510, 365))
+            images.append(scene.level_renderer.animated_layer(
+                layer, 2, None, front=True, caverns=scene.game.caverns).getbbox())
+        self.assertEqual(phases, [*range(11, 28), *range(11)])
+        # This upper-ledge flask is behind the rock. Only the rising
+        # bubbles clear it, in both halves of the cycle.
+        self.assertIsNone(images[0])
+        self.assertIsNone(images[13])
+        for bubbles in (images[3:13], images[17:27]):
+            self.assertTrue(all(box is not None for box in bubbles))
+            self.assertGreater(len(set(bubbles)), 1)
+
+    def drink_dropped_flask(self, roll, life, maximum):
+        self.harness.tick(13)
+        copy, = self.combat.guards
+        scene = self.scene
+        self.combat.rng.potion_roll = roll
         copy.life = 0
         self.harness.tick(10)
         column = self.combat._supporting_column(copy)
-        self.assertEqual(scene.level_map.tile(2, column, 1).kind, 10)
+        tile = scene.level_map.tile(2, column, 1)
+        self.assertEqual((tile.kind, potion_kind(tile.foreground)), (10, roll))
         scene.jump_to_room(2, row=1, x=column * 51 + 35, facing=0, reset_guards=False,
                            redraw=False)
         player = self.combat.player
-        player.life, player.max_life = 2, 4
+        player.life, player.max_life = life, maximum
         scene.shift_held = True
         self.harness.tick(28)
         self.assertEqual(scene.level_map.tile(2, column, 1).kind, 1)
-        self.assertEqual((player.life, player.max_life), (5, 5))
+        return player.life, player.max_life
+
+    def test_a_small_drop_heals_one_point_at_maximum_capacity(self):
+        self.assertEqual(self.drink_dropped_flask(1, 5, 12), (6, 12))
+
+    def test_a_mega_drop_refills_health_at_maximum_capacity(self):
+        self.assertEqual(self.drink_dropped_flask(2, 5, 12), (12, 12))
+
+    def test_a_mega_drop_raises_capacity_and_refills_health(self):
+        self.assertEqual(self.drink_dropped_flask(2, 5, 10), (11, 11))
 
 
 if __name__ == '__main__':

@@ -643,11 +643,13 @@ class Final(Environment):
         if combat is None or scene.level_complete:
             return False
         if getattr(scene.game, 'caverns', None) is not None:
-            self.place_drops()
             if scene.room_id != CRYSTAL_ROOM:
                 self.advance_scenery()
             # The flasks of rooms 7, 8 and 10 (and room 3's drops) heal.
             advance_potions(scene)
+            # FrameAdv 2:6230 ticks the existing flasks before the opponent
+            # pass creates drops. Draw a new flask at its TriggerFlask phase.
+            self.place_drops()
         # Read the mode directly as well as the controller event: the burn
         # can reach mode 12 during the current frame's animation step.
         burnt = any(figure.final_path and figure.state.selected_sequence_id == BURN_SEQUENCE
