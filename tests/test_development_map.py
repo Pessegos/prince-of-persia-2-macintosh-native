@@ -246,8 +246,19 @@ class DevelopmentMapModelTests(unittest.TestCase):
         # As far from the next level's arrow as the arrows are from the level's box.
         self.assertEqual(menu.control_rect(9)[0] - menu.control_rect(6)[2], 8)
         self.assertEqual(menu.control_rect(9)[2], menu.control_rect(3)[2])
-        menu.page_width = 682
-        self.assertEqual(menu.control_rect(9), (390 + 172, 14, 500 + 172, 40))
+        # A page wide enough (16:10 and wider) gives it room for its whole label. (The
+        # letters about as wide as the game's: "Room numbers" is 126 pixels there.)
+        font = SimpleNamespace(text=lambda value, color=None: Image.new('RGBA', (10 * len(value), 10), (0, 0, 0, 1)))
+        for width, rect in ((600, (390 + 90, 14, 500 + 90, 40)), (614, (500 + 104 - 161, 14, 500 + 104, 40)),
+                            (682, (500 + 172 - 161, 14, 500 + 172, 40))):
+            menu.page_width = width
+            self.assertEqual(menu.control_rect(9), rect)
+            self.assertGreaterEqual(rect[0] - menu.control_rect(6)[2], 8)
+            with patch.object(font, 'text', wraps=font.text) as text:
+                menu.draw(Image.new('RGBA', (512, 384)), font)
+            labels = [call.args[0] for call in text.call_args_list]
+            self.assertIn('Room numbers' if width > 600 else 'Numbers', labels)
+            self.assertNotIn('Numbers' if width > 600 else 'Room numbers', labels)
         menu.page_width = 510
         x1, y1, x2, y2 = menu.control_rect(9)
         menu.hover(x1 + 5, y1 + 5)
@@ -256,7 +267,6 @@ class DevelopmentMapModelTests(unittest.TestCase):
         self.assertEqual(menu.map_tooltip(tip)[0], 'Show room numbers')
         # Kept on the page at its right edge.
         self.assertLessEqual(menu.map_tooltip(tip)[1][2], menu.map_width - 10)
-        font = SimpleNamespace(text=lambda value, color=None: Image.new('RGBA', (6 * len(value), 10), (0, 0, 0, 1)))
         tick = x1 + 13 + 1, y1 + 15   # the drawn page has a 1-pixel border at its left
         self.assertEqual(menu.draw(Image.new('RGBA', (512, 384)), font).getpixel(tick)[:3], (18, 18, 18))
         self.assertEqual(menu.click(x2 - 5, y2 - 5), 'room_numbers')
@@ -941,6 +951,15 @@ class ImportedDevelopmentMapTests(unittest.TestCase):
         s.apply_dev_action(s.dev_menu.activate())
         s.apply_dev_action(s.dev_menu.key('n'))
         self.assertFalse(load_preferences().map_room_numbers)
+
+    def test_room_numbers_labels_fit_their_boxes_unsqueezed(self):
+        from pop2.game_ui import MacintoshFont
+
+        font = MacintoshFont(self.resources.prince['NFNT'][23331]['data'])
+        narrow = DevelopmentMenu.MAP_CONTROLS[9]
+        for label, width in (('Numbers', narrow[2] - narrow[0]), ('Room numbers', DevelopmentMenu.ROOM_NUMBERS_WIDE)):
+            # The letters start 28 in, after the check box, and keep 7 clear of the edge.
+            self.assertLessEqual(28 + font.text(label).getbbox()[2] + 7, width, label)
 
     def test_toolbar_tooltip_survives_display_resolution_map_layer(self):
         from pop2.game_ui import MacintoshFont

@@ -102,8 +102,10 @@ class DevelopmentMenu:
         4: (12, 52, 500, 330), 1: (12, 348, 308, 372),
         2: (316, 348, 392, 372), 3: (400, 348, 500, 372),
     }
-    # The map's room numbers (the F3 map's # button).
+    # The map's room numbers (the F3 map's Numbers box), and the box's width when the
+    # page has room for its whole label, "Room numbers" (126 pixels in the game's font).
     ROOM_NUMBER_COLOR = (243, 230, 196)
+    ROOM_NUMBERS_WIDE = 161
     GAME_CONTROLS = {4: (120, 128, 392, 164), 8: (120, 172, 392, 208),
                      1: (120, 216, 252, 246), 11: (264, 216, 392, 246),
                      3: (120, 270, 392, 300)}
@@ -203,6 +205,14 @@ class DevelopmentMenu:
             shift = {5: extra // 2, 0: extra // 2, 6: extra // 2, 9: extra, 2: extra, 3: extra}.get(index, 0)
             if index == 4:
                 return self.map_area(self.map_width)
+            if index == 9:
+                # The room numbers box takes its whole label where the page leaves room
+                # for it, 8 units clear of the next level's arrow like the arrows are of
+                # the level's box.
+                right += shift
+                if right - (self.MAP_CONTROLS[6][2] + extra // 2 + 8) >= self.ROOM_NUMBERS_WIDE:
+                    return right - self.ROOM_NUMBERS_WIDE, top, right, bottom
+                return left + shift, top, right, bottom
             return left + shift, top, right + shift, bottom
         if self.page == 'tools' and (self.map_available or not self.level_available):
             return self.position_rect(self.GAME_CONTROLS[index])
@@ -573,12 +583,13 @@ class DevelopmentMenu:
             x1, y1, x2, y2 = self.control_rect(control)
             cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
             if control == 9:
-                # A check box like the tools' Peaceful and God mode. "Room numbers" would
-                # not fit beside the level's arrows without squeezing its letters.
+                # A check box like the tools' Peaceful and God mode. On a 4:3 page
+                # "Room numbers" would not fit beside the level's arrows without
+                # squeezing its letters: there it says "Numbers".
                 draw.rectangle((x1 + 8, y1 + 7, x1 + 19, y1 + 18), fill=c('#121212'), outline=c('#b9b9b9'))
                 if self.room_numbers:
                     draw.line(((x1 + 10, y1 + 12), (x1 + 13, y1 + 15), (x1 + 17, y1 + 9)), fill=gold, width=2)
-                text('Numbers', x1 + 28, y1 + 8)
+                text('Room numbers' if x2 - x1 >= self.ROOM_NUMBERS_WIDE else 'Numbers', x1 + 28, y1 + 8)
             elif control == 7:
                 draw.line(((cx + 7, cy), (cx - 6, cy)), fill=white, width=2)
                 draw.line(((cx, cy - 6), (cx - 6, cy), (cx, cy + 6)), fill=white, width=2)
