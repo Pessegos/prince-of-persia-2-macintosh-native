@@ -139,17 +139,32 @@ def _map_ruins_actors(level, positions):
     prince = load_resource_file('Prince.rsrc')
     sequences = {i: sequence_words(item['data']) for i, item in prince['SEQS'].items()}
     host = SimpleNamespace(level=level.data, level_kind=level.kind, sequences=sequences)
-    creatures = RuinsCreatures()
-    actors = {}
+    entered = {}
     for room in positions:
+        # Each room as if entered first, so CheckSideRoomsForVisibleOpps
+        # brings in a neighbour's record standing at the shared edge: level
+        # 7 room 20's head record stands in room 28 (native X 764) and is
+        # only ever seen there. One shared bank would move records between
+        # rooms in map order, rebasing a head still listed in its old room.
+        creatures = RuinsCreatures()
         creatures.load_room(host, room)
         if creatures.actors(room):
-            actors[room] = list(creatures.actors(room))
-    if not actors:
+            entered[room] = list(creatures.actors(room))
+    if not entered:
         return None, {}
     art = opponent_artwork(level, prince['SHAP'],
                            int.from_bytes(prince['SHPL'][1000]['data'][:2], 'big'),
                            sword_palette_for_level(prince, level.kind), artwork='Head.rsrc')
+    from pop2.terrain import floor_y
+
+    actors = {}
+    for room, found in entered.items():
+        # A record left outside its room's picture is not drawn there.
+        shown = [actor for actor in found
+                 if (bounds := art.bounds(actor.state, floor_y(actor.row)))[2] > 0
+                 and bounds[0] < ROOM_SIZE[0]]
+        if shown:
+            actors[room] = shown
     return art, actors
 
 

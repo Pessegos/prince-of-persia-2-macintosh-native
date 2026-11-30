@@ -249,6 +249,25 @@ class RuinsControllerTests(unittest.TestCase):
         self.assertEqual(len(art.frames), 141)
         self.assertEqual({actor.state.actor_type for room in actors.values() for actor in room}, {7, 11})
 
+    def test_the_development_map_shows_an_edge_head_only_where_it_is_seen(self):
+        from pop2.development_map import map_enemies
+        from pop2.game_session import GameResources
+
+        level = GameResources.load().level(7)
+        _art, actors = map_enemies(level, {room: (room, 0) for room in range(32)})
+        types = {room + 1: sorted(actor.state.actor_type for actor in found)
+                 for room, found in actors.items()}
+        # Native room 20's head record (X 764) stands in room 28 and is moved
+        # there by 6:2f4e; room 20 keeps only its serpent. Room 22's head at
+        # X 101 is seen in room 30, and room 9's head is not copied to 24.
+        self.assertEqual(types[20], [11])
+        self.assertEqual(types[28], [7])
+        self.assertEqual(types[22], [7])
+        self.assertEqual(types[30], [8])
+        self.assertEqual(types[24], [7])
+        drawn = [actor for found in actors.values() for actor in found]
+        self.assertEqual(len(drawn), len({id(actor) for actor in drawn}))
+
     def test_the_head_kill_song_waits_for_the_death_count(self):
         from pop2.game_session import GameResources, GameSession
 
