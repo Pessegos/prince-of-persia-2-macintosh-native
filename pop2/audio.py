@@ -37,8 +37,8 @@ def scene_sound_key(resource_id, kind):
 
 
 
-# a5-0x4396[16]: the altar burn (SetKidDeathMethod(16), 10:2aa6).
-LATE_DEATH_CUES = {16: 250}
+# a5-0x4396: the altar burn (16) and the final level's magic death (17).
+LATE_DEATH_CUES = {16: 250, 17: 263}
 # A screenshot dropped on the lava burns with the port's own fire sound
 # (pop2.fire_sound), made to follow the user's chosen recording. That recording
 # itself (its source and licence unknown, so not distributed), put beside the
@@ -524,8 +524,8 @@ class AudioEngine:
 
     def death_song(self, method):
         cues = self.manifest["death_cues"]
-        # AddKidDeathSong 5:4afc indexes a5-0x4396 without a bound; manifests
-        # imported before the burn (method 16) hold only entries 0-15.
+        # AddKidDeathSong 5:4afc indexes a5-0x4396. Older manifests stop at
+        # method 15 or 16, so resolve the missing entries from the same table.
         self.add_song(cues[method] if method < len(cues) else LATE_DEATH_CUES[method])
 
     def stop_sound(self, cue):

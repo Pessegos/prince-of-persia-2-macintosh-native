@@ -54,6 +54,27 @@ These durations come from the tempo/event tracks in `MIDISnd.dat`, resource
 ID `9752 + cue`, selected through DATA bc6a / `AddKidDeathSong` (5:4afc).
 The importer extracts that mapping and measures the rendered audio too.
 
+### Final-level death song (2026-11-30)
+
+Jaffar's spell registers method 17 at 9:14fe-1502. The port also registers
+it after a false Prince's fatal hit or a fatal attempt to become the shadow.
+The native dead-pose controller passes the method to AddKidDeathSong on the
+seventh eligible update (4:3c40-3c56). The word at a5-0x4374 is cue 263
+(JaffKill).
+The older import stopped at method 16 and the fallback omitted 17, so this
+update raised KeyError before the counter enabled retry.
+
+A bounded CPU check ran 5:4afc with the original DATA and methods 14-17.
+It supplied the return value of 5:52c8 for each cue already playing or idle
+and recorded calls to 5:4d58. The routine checked cues 38, 39, 250 and 263
+respectively and queued each one only in the idle case. It did not run the
+native audio device or death counter. The port now imports all 18 entries and
+resolves method 17 to the existing cue on older manifests. The runtime
+regression checks that retry becomes available and that the prompt waits for
+the cue to finish with 16-, 17- and 18-entry manifests. A hidden palace scene
+with the old manifest reaches the retry prompt after Jaffar's spell and
+requests cue 263 from the test playback backend.
+
 ### Level-Three Timing Audit
 
 The 4:3c28-3ca2 branch was checked again for the cavern death cases. There

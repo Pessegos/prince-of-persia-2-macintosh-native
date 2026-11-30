@@ -337,7 +337,7 @@ segment,segment_name,name,body_offset,marker_offset,body_method,review_status,pr
 5,Modular Set 2,GetSpikeMobRoomRow,0x3f42,0x3f8e,decoded,indexed-only,,No semantic review recorded in this prototype catalog,3,1
 5,Modular Set 2,MobSpikes,0x3fa4,0x4092,decoded,partial,pop2/wall_spikes.py;pop2/scene_prototype.py,outward phase 1/2 hit admission; native Prince trigger/hit/sequence/alignment comparisons over 23400 supplied-bound cases; temple/special actors omitted,1,0
 5,Modular Set 2,TriggerSpikes,0x40a0,0x4198,decoded,partial,pop2/wall_spikes.py;pop2/scene_prototype.py,"cavern idle activation and held-pose renewal, shared MOB capacity not unified with other hazards",1,2
-5,Modular Set 2,AddKidDeathSong,0x4afc,0x4b2c,jump_table,partial,pop2/rebirth.py;pop2/audio.py;tools/extract_audio.py,"extracted death-method mapping, level-1 songs and actual playback completion",1,2
+5,Modular Set 2,AddKidDeathSong,0x4afc,0x4b2c,jump_table,partial,pop2/rebirth.py;pop2/audio.py;tools/extract_audio.py;docs/REBIRTH_RECOVERY.md,extracted methods 0-17; eight original calls cover 14-17 with playback check and AddSong supplied; older manifests resolve missing altar and JaffKill cues,1,2
 5,Modular Set 2,AddKidScream,0x4b5a,0x4ba8,jump_table,partial,pop2/terrain.py,ordinary rooftop Prince long fall and harbor room exclusions,2,1
 5,Modular Set 2,AddSFX,0x4cde,0x4d4e,jump_table,indexed-only,,No semantic review recorded in this prototype catalog,1,2
 5,Modular Set 2,AddSong,0x4d58,0x4d78,jump_table,partial,pop2/audio.py,first pending song retained per update,43,1

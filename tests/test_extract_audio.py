@@ -19,6 +19,14 @@ from pop2.audio_formats import Sample
 
 
 class AudioTableTests(unittest.TestCase):
+    def test_death_table_includes_the_final_level_method(self):
+        data = bytearray(0x5000)
+        struct.pack_into(">3h", data, len(data) - 0x4396 + 2 * 16, 250, 263, 294)
+        with patch("tools.extract_audio.expand_a5_data", return_value=bytes(data)):
+            manifest = audio_tables({})
+        self.assertEqual(len(manifest["death_cues"]), 18)
+        self.assertEqual(manifest["death_cues"][16:], [250, 263])
+
     def test_import_prepares_gameplay_and_temple_songs_from_original_midi(self):
         songs = (LEVEL_ONE_SONGS + DESERT_SONGS + CAVERN_SONGS + LATE_CAVERN_SONGS + TEMPLE_SONGS
                  + FINAL_SONGS)

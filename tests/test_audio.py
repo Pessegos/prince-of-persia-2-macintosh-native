@@ -502,6 +502,28 @@ class CueTests(unittest.TestCase):
         death.advance(185, 0, self.audio)
         self.assertTrue(death.prompt_visible)
 
+    def test_final_death_plays_jaffkill_and_reaches_retry_with_old_manifests(self):
+        cues = [38] * 16 + [250, 263]
+        self.audio.cues[263] = {"mode": 0, "priority": 1, "file": "263.wav"}
+        for entries in (16, 17, 18):
+            with self.subTest(entries=entries):
+                self.audio.reset()
+                self.audio.manifest["death_cues"] = cues[:entries]
+                death = DeathState()
+                death.begin(17)
+                for _ in range(7):
+                    death.advance(185, 1 / 12, self.audio)
+                self.assertTrue(death.can_restart)
+                self.assertEqual(self.audio.pending_song, 263)
+                self.audio.flush()
+                self.assertEqual(self.audio.current_music, 263)
+                self.busy["music"] = True
+                death.advance(185, 1 / 12, self.audio)
+                self.busy["music"] = False
+                self.assertFalse(death.prompt_visible)
+                death.advance(185, 1 / 12, self.audio)
+                self.assertTrue(death.prompt_visible)
+
 
     def test_music_elapsed_counts_playing_time_without_pauses(self):
         clock = [100.0]
