@@ -250,15 +250,18 @@ class DevelopmentMapModelTests(unittest.TestCase):
         self.assertEqual(menu.control_rect(9), (390 + 172, 14, 500 + 172, 40))
         menu.page_width = 510
         x1, y1, x2, y2 = menu.control_rect(9)
-        # Its label says what it does: no tooltip.
         menu.hover(x1 + 5, y1 + 5)
         self.assertEqual(menu.focus, 9)
-        self.assertIsNone(menu.map_tooltip(SimpleNamespace(text=lambda value: Image.new('RGBA', (60, 9)))))
+        tip = SimpleNamespace(text=lambda value: Image.new('RGBA', (60, 9)))
+        self.assertEqual(menu.map_tooltip(tip)[0], 'Show room numbers')
+        # Kept on the page at its right edge.
+        self.assertLessEqual(menu.map_tooltip(tip)[1][2], menu.map_width - 10)
         font = SimpleNamespace(text=lambda value, color=None: Image.new('RGBA', (6 * len(value), 10), (0, 0, 0, 1)))
         tick = x1 + 13 + 1, y1 + 15   # the drawn page has a 1-pixel border at its left
         self.assertEqual(menu.draw(Image.new('RGBA', (512, 384)), font).getpixel(tick)[:3], (18, 18, 18))
         self.assertEqual(menu.click(x2 - 5, y2 - 5), 'room_numbers')
         self.assertTrue(menu.room_numbers)
+        self.assertEqual(menu.map_tooltip(tip)[0], 'Hide room numbers')
         self.assertEqual(menu.draw(Image.new('RGBA', (512, 384)), font).getpixel(tick)[:3], (244, 216, 115))
         self.assertEqual(menu.key('Return'), 'room_numbers')
         self.assertFalse(menu.room_numbers)

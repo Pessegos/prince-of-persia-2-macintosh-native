@@ -420,7 +420,7 @@ class DevelopmentMenu:
             before = self.focus, self.hovered_screen, self.hovered_control, self.preview_keyboard_selection
             self.preview_keyboard_selection = False
             self.hovered_screen = self.map_hit(x, y) if index == 4 else None
-            self.hovered_control = index if index in (5, 6, 7) else None
+            self.hovered_control = index if index in (5, 6, 7, 9) else None
             if index is not None:
                 self.focus = index
             return before != (self.focus, self.hovered_screen, self.hovered_control, self.preview_keyboard_selection)
@@ -604,7 +604,8 @@ class DevelopmentMenu:
             text(label, rect[0] + 6, rect[1] + 4, gold)
 
     def map_tooltip(self, font):
-        labels = {5: 'Previous level', 6: 'Next level', 7: 'Developer Tools'}
+        labels = {5: 'Previous level', 6: 'Next level', 7: 'Developer Tools',
+                  9: 'Hide room numbers' if self.room_numbers else 'Show room numbers'}
         if self.dropdown or self.hovered_control not in labels:
             return None
         label = labels[self.hovered_control]
