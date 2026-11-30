@@ -3833,13 +3833,14 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             frame = room.draw_actor_foreground(frame, state, bounds, floor_exclusion)
         return frame
 
-    def draw_objects(self, frame, actors, falling):
-        """The characters and falling slabs in DrawObjs' order (pop2.object_order).
+    def draw_objects(self, frame, actors, falling, swords=()):
+        """Draw characters, separate blades and falling slabs in DrawObjs' order.
 
         A slab is drawn with the scenery behind everything; one sorted after a
         character covers it again with its own pixels, inside his.
         """
         objects = [actor_draw_object(actor[0], actor[2], ('actor', actor)) for actor in actors]
+        objects.extend(swords)
         objects.extend(DrawObject(x, y, mob_kind(mob_type), 0, ('slab', layer))
                        for mob_type, x, y, layer in falling)
         covered = None
@@ -3986,11 +3987,13 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             frame = self.level_renderer.ambient_layer(frame, self.room_id)
         hide_guards = getattr(self, "peaceful", False) and getattr(self, "demo", None) is None
         actors = []
+        swords = []
         # The rectangle of the sword or flask drawn into a character's layer,
         # by id(layer), for its own front-redraw cells (composite_actor).
         self.attachment_rects = {}
         crush_poses = getattr(self, 'slab_crush_poses', {})
         if combat is not None and not hide_guards:
+            clones = getattr(self.guard_art, 'clones', None)
             for guard in (*combat.visible_guards(), *combat.visible_ruins()):
                 layer = Image.new("RGBA", frame.size)
                 ground = floor_y(guard.row) + environment.draw_sag(guard)
@@ -4003,10 +4006,21 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                     state = replace(state, target_x=neck[0] - shift,
                                     current_y=neck[1] - ground - record.offset_y)
                 piece = getattr(getattr(guard, 'flame_sword', None), 'piece', None)
-                sword = self.guard_art.draw(layer, state, ground, guard.palette_variant, piece=piece)
-                if sword is not None:
-                    self.attachment_rects[id(layer)] = sword
                 bounds = self.guard_art.bounds(state, ground, piece=piece)
+                if clones is not None and state.actor_type == 6 and motion is not None:
+                    weapon = clones.draw(layer, state, ground, separate_sword=True)
+                    if weapon is not None:
+                        sword_layer, sword = weapon
+                        self.attachment_rects[id(sword_layer)] = sword
+                        # 3:09f2 adds an opponent's blade as kind 9. DrawObjs
+                        # puts it behind the characters (3:3cc0-3d46).
+                        x = sword[2] + 1 if state.facing else sword[0]
+                        attachment = (state, record, bounds, guard.row, sword_layer)
+                        swords.append(DrawObject(x, sword[3], 9, state.action, ('actor', attachment)))
+                else:
+                    sword = self.guard_art.draw(layer, state, ground, guard.palette_variant, piece=piece)
+                    if sword is not None:
+                        self.attachment_rects[id(layer)] = sword
                 actors.append((state, record, bounds, guard.row, layer))
         opponents = list(actors)
         actors.extend(environment.extra_actors(frame.size))
@@ -4072,7 +4086,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             # CheckGateInFore draws each gate's stone once, over every
             # character inside its clip (CavernRoom.gate_clips).
             self.gate_peel_plan = self.gate_clip_plan(actors[0], opponents)
-            frame = self.draw_objects(frame, actors, falling)
+            frame = self.draw_objects(frame, actors, falling, swords)
         else:
             for state, record, bounds, row, layer in actors:
                 frame = self.composite_actor(frame, layer, row, bounds[3], state, bounds, record)

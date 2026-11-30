@@ -70,6 +70,51 @@ INSTALLED = all((ASSET_DIR / name).is_file() for name in (
 
 
 @unittest.skipUnless(INSTALLED, 'Imported Macintosh final level required')
+class CopySwordSceneTests(unittest.TestCase):
+    def test_the_fatal_sword_is_drawn_through_the_sheathe(self):
+        from unittest.mock import patch
+
+        from tools.audit_temple_routes import Harness, play
+
+        harness = Harness(14, peaceful=False, draw=True)
+        self.addCleanup(harness.close)
+        scene = harness.scene
+        scene.jump_to_room(5, row=2, x=360, facing=1, redraw=False)
+        killer = scene.combat.room_encounters[5][0][0]
+        poses = {}
+        paint = scene.draw_objects
+
+        def observe(frame, actors, falling, swords=()):
+            result = paint(frame, actors, falling, swords)
+            pose = killer.state.action
+            if pose in (151, 154, 233, 134, 297):
+                weapons = [sword for sword in swords if sword.item[1][0] is killer.state]
+                poses[pose] = [(weapon.kind, scene.attachment_rects[id(weapon.item[1][-1])])
+                               for weapon in weapons]
+                if pose == 154 and weapons:
+                    # At the fatal thrust this sword pixel extends beyond
+                    # the Prince and the attacker's body.
+                    pixel = (390, 311)
+                    self.assertEqual(result.getpixel(pixel), weapons[0].item[1][-1].getpixel(pixel))
+                    self.assertNotEqual(result.getpixel(pixel), frame.getpixel(pixel))
+            return result
+
+        with patch.object(scene, 'draw_objects', side_effect=observe):
+            play(harness, [(('down',), (), 12), ((), ('down',), 24)])
+
+        self.assertFalse(scene.combat.player.alive)
+        self.assertFalse(killer.sword_drawn)
+        # Actual room spawn and native attachment geometry. The sword is
+        # still visible on pose 233, after the controller clears ARMED.
+        self.assertEqual(poses, {
+            151: [(9, (309, 282, 335, 304))],
+            154: [(9, (368, 308, 397, 314))],
+            233: [(9, (316, 276, 327, 291))],
+            134: [], 297: [],
+        })
+
+
+@unittest.skipUnless(INSTALLED, 'Imported Macintosh final level required')
 class CopyRoomSceneTests(unittest.TestCase):
     def setUp(self):
         from tools.audit_temple_routes import Harness
