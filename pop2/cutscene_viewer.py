@@ -8,8 +8,8 @@ from tkinter import TclError
 
 from PIL import Image
 
+from pop2.cutscene_covers import chapter_player, cover_provider
 from pop2.cutscenes import CHAPTERS, CutsceneCollection, chapter_available, chapter_range
-from pop2.playback_preview import PlaybackPreviews
 
 
 LOG = logging.getLogger(__name__)
@@ -77,62 +77,6 @@ class CutsceneReplay:
     last_at: float
     paused: bool = False
     started_at: float = 0.0
-
-
-def chapter_player(chapter, assets, audio=None, *, ambience=None):
-    from pop2.intro import IntroPlayer, game_song
-
-    music = None
-    if chapter.key == 'carpet':
-        # In the campaign FlyinRug starts before NISCarpet and its markers
-        # pace the film. A standalone replay starts that same song itself.
-        from pop2.carpet import OPEN_SONG
-
-        song = game_song(OPEN_SONG)
-        # The preceding in-game ride owns the song's lead-in. Begin at its
-        # first film marker so a standalone viewer does not show that wait
-        # over a black, newly constructed display.
-        elapsed = song['markers']['a']
-        music = OPEN_SONG, elapsed, song
-        if audio is not None:
-            audio.play_intro(OPEN_SONG, 0, offset=elapsed)
-    start, end = chapter_range(chapter, assets.program)
-    player = IntroPlayer(assets, None if start else audio, music, ambience=ambience)
-    if start:
-        # Reconstruct palette/animation and cue clocks silently; resume only
-        # sounds still active at this chapter boundary, on private channels.
-        player.seek_operation(start)
-        player.audio = audio
-        if audio is not None:
-            for kind, (cue, began, duration) in player.playing.items():
-                elapsed = player.time - began
-                if elapsed < duration:
-                    audio.play_intro(cue, kind, offset=elapsed)
-    if end is not None:
-        player.operations = player.operations[:end]
-    return player
-
-
-class ChapterPreviews(PlaybackPreviews):
-    frame_sizes = frozenset(((510, 384), (1024, 576)))
-
-    def snapshot(self, index, players=None):
-        from pop2.intro import IntroAssets
-        from pop2.cutscene_covers import COVER_SHOTS, selected_cover
-
-        chapter = CHAPTERS[index]
-        stage = chapter.program.removesuffix('.json')
-        if stage not in self.assets:
-            self.assets[stage] = IntroAssets(self.directory, program_name=chapter.program)
-        player = chapter_player(chapter, self.assets[stage])
-        if chapter.key in COVER_SHOTS:
-            return selected_cover(player, chapter.key)
-        if chapter.key == 'opening':
-            first_text = next(i for i, operation in enumerate(player.operations)
-                              if operation['op'] == 'text' and operation['args'][1])
-            player.seek_operation(first_text)
-        player.advance(chapter.preview_seconds)
-        return player.frame().crop((0, 0, 510, 384)).convert('RGB')
 
 
 OPENING_ORDER = ('opening', 'opening_titles', 'opening_story')
@@ -521,15 +465,9 @@ class CutsceneControls:
                 pass  # Root destruction may already have destroyed its children.
 
     def cutscene_preview_provider(self):
-        from pop2.playback_navigation import PlaybackPart
-
         provider = getattr(self, '_cutscene_previews', None)
         if provider is None:
-            parts = tuple(PlaybackPart(chapter.title, chapter.program.removesuffix('.json'),
-                                       round(chapter.preview_seconds * 1000))
-                          for chapter in CHAPTERS)
-            provider = self._cutscene_previews = ChapterPreviews(
-                self.resources, parts, None, self.preview_fingerprint(), namespace='cutscene-covers-v1')
+            provider = self._cutscene_previews = cover_provider(self.preview_fingerprint(), self.resources)
         return provider
 
     def cutscene_preview(self, index):

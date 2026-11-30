@@ -11,10 +11,10 @@ def main(argv=None):
 
         sys.argv = [sys.argv[0], *argv[1:]]
         extract()
-    elif argv[:1] == ['--warm-map-cache']:
-        from pop2.development_map import warm_development_maps
+    elif argv[:1] == ['--warm-map-cache']:   # the covers too (warm_preview_caches)
+        from pop2.preview_cache import warm_preview_caches
 
-        warm_development_maps()
+        warm_preview_caches()
     elif argv == ['--smoke-runtime']:
         from importlib import import_module
         from pop2.paths import PROJECT_DIR

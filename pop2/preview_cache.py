@@ -83,3 +83,16 @@ def write_preview(path, fingerprint, metadata, images):
                 temporary.unlink(missing_ok=True)
             except OSError:
                 pass
+
+
+def warm_preview_caches():
+    """What the process started beside the game (start_map_warmup) refreshes: the Cutscene
+    Viewer's covers first, all drawn in about two and a half seconds, then the F3 maps."""
+    from pop2.cutscene_covers import warm_cutscene_covers
+    from pop2.development_map import warm_development_maps
+
+    try:
+        warm_cutscene_covers()
+    except Exception:  # noqa: BLE001 - best effort; the viewer draws them on opening
+        pass
+    warm_development_maps()
