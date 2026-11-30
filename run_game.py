@@ -214,7 +214,8 @@ def launch_game(peaceful):
 
     from pop2.development_map import start_map_warmup
 
-    # The F3 maps are cached on disk; refresh stale ones beside the game.
+    # The Cutscene Viewer's covers and the F3 maps are cached on disk; refresh stale
+    # ones beside the game.
     start_map_warmup()
     audio = AudioEngine()
     try:

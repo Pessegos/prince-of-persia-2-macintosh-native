@@ -6,8 +6,7 @@ from unittest.mock import Mock, patch
 
 from PIL import Image
 
-from pop2.cutscene_covers import COVER_SHOTS, COVER_SIZE, selected_cover
-from pop2.cutscene_viewer import ChapterPreviews
+from pop2.cutscene_covers import COVER_SHOTS, COVER_SIZE, ChapterPreviews, selected_cover
 from pop2.cutscenes import CHAPTERS
 from pop2.paths import ASSET_DIR
 from pop2.playback_navigation import PlaybackPart
@@ -21,6 +20,72 @@ class CoverCompositionTests(unittest.TestCase):
         self.assertEqual(cover.size, COVER_SIZE)
         self.assertEqual(cover.getpixel((0, 0)), (255, 136, 68))
         self.assertEqual(cover.getpixel((1023, 575)), (255, 136, 68))
+
+
+class CoverWarmupTests(unittest.TestCase):
+    """After an update or an import, the viewer's first opening drew every cover (about
+    2.5 s at 3440x1440): the process the game launches beside itself draws them first."""
+
+    def test_the_launch_process_draws_the_covers_the_viewer_then_reads(self):
+        from pop2.cutscene_covers import cover_provider, warm_cutscene_covers
+
+        with TemporaryDirectory() as directory:
+            directory = Path(directory)
+            for chapter in CHAPTERS[:-1]:   # the epilogue is not imported
+                (directory / chapter.program).write_text('{}')
+
+            def snapshot(_provider, index, players=None):
+                return Image.new('RGB', COVER_SIZE, (index, 40, 80))
+
+            with patch.object(ChapterPreviews, 'snapshot', side_effect=snapshot, autospec=True) as drawn:
+                warm_cutscene_covers(directory, fingerprint='launch')
+            self.assertEqual([call.args[1] for call in drawn.call_args_list], list(range(len(CHAPTERS) - 1)))
+            viewer = cover_provider('launch', directory=directory)
+            with patch.object(viewer, 'snapshot', side_effect=AssertionError('drawn on opening')):
+                for index in range(len(CHAPTERS) - 1):
+                    self.assertEqual(viewer.group((index,))[index].getpixel((0, 0)), (index, 40, 80))
+            self.assertFalse((directory / '.developer-cache' / f'cutscene-covers-v1-{len(CHAPTERS) - 1}.zip')
+                             .exists())
+
+    def test_the_covers_come_before_the_maps_and_do_not_stop_them(self):
+        from pop2.preview_cache import warm_preview_caches
+
+        order = Mock()
+        with patch('pop2.cutscene_covers.warm_cutscene_covers', order.covers),                 patch('pop2.development_map.warm_development_maps', order.maps):
+            warm_preview_caches()
+            order.covers.side_effect = RuntimeError('no covers')
+            warm_preview_caches()
+        self.assertEqual([name for name, _args, _kwargs in order.mock_calls],
+                         ['covers', 'maps', 'covers', 'maps'])
+        with patch('pop2.preview_cache.warm_preview_caches') as warm:
+            from pop2.worker_app import main
+
+            main(['--warm-map-cache'])
+        warm.assert_called_once_with()
+
+    def test_the_launch_process_draws_without_tk(self):
+        # The release runs it with the signed official Python, which has no Tk: the
+        # covers were drawn by the viewer's module, which needs it.
+        import subprocess
+        import sys
+
+        from pop2.paths import PROJECT_DIR
+
+        # The covers' own drawing (snapshot) loads these modules as it goes.
+        script = '\n'.join((
+            "import sys, tempfile, pathlib",
+            "from unittest.mock import patch",
+            "sys.modules['tkinter'] = sys.modules['_tkinter'] = None",
+            "import pop2.worker_app, pop2.intro, pop2.carpet, pop2.caverns, pop2.ruins_ambience",
+            "from PIL import Image",
+            "from pop2.cutscene_covers import ChapterPreviews, warm_cutscene_covers",
+            "with tempfile.TemporaryDirectory() as directory:",
+            "    (pathlib.Path(directory) / 'intro.json').write_text('{}')",
+            "    with patch.object(ChapterPreviews, 'snapshot', return_value=Image.new('RGB', (1024, 576))):",
+            "        warm_cutscene_covers(pathlib.Path(directory), fingerprint='no tk')",
+            "    assert (pathlib.Path(directory) / '.developer-cache/cutscene-covers-v1-0.zip').is_file()",
+        ))
+        subprocess.run([sys.executable, '-c', script], cwd=PROJECT_DIR, check=True, capture_output=True)
 
 
 @unittest.skipUnless(all((ASSET_DIR / c.program).is_file() for c in CHAPTERS),

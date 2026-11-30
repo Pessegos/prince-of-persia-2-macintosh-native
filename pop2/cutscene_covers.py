@@ -2,9 +2,17 @@
 
 The rectangles refer to an exact 8x enlargement of the native frame, retaining
 the half/one-pixel offsets of the supplied crops. No original artwork is shipped.
+The covers are kept on disk (.developer-cache) until the code or the imported
+files change; the game launches a background process that draws again the ones
+gone stale (warm_cutscene_covers), so that the viewer's first opening does not.
+This module does not need Tk: that process may run without it.
 """
 
 from PIL import Image, ImageOps
+
+from pop2.cutscenes import CHAPTERS, chapter_available, chapter_range
+from pop2.paths import ASSET_DIR
+from pop2.playback_preview import PlaybackPreviews
 
 
 COVER_SIZE = (1024, 576)
@@ -34,3 +42,86 @@ def selected_cover(player, key):
     result.paste(picture, ((result.width - picture.width) // 2,
                           (result.height - picture.height) // 2))
     return result
+
+
+def chapter_player(chapter, assets, audio=None, *, ambience=None):
+    from pop2.intro import IntroPlayer, game_song
+
+    music = None
+    if chapter.key == 'carpet':
+        # In the campaign FlyinRug starts before NISCarpet and its markers
+        # pace the film. A standalone replay starts that same song itself.
+        from pop2.carpet import OPEN_SONG
+
+        song = game_song(OPEN_SONG)
+        # The preceding in-game ride owns the song's lead-in. Begin at its
+        # first film marker so a standalone viewer does not show that wait
+        # over a black, newly constructed display.
+        elapsed = song['markers']['a']
+        music = OPEN_SONG, elapsed, song
+        if audio is not None:
+            audio.play_intro(OPEN_SONG, 0, offset=elapsed)
+    start, end = chapter_range(chapter, assets.program)
+    player = IntroPlayer(assets, None if start else audio, music, ambience=ambience)
+    if start:
+        # Reconstruct palette/animation and cue clocks silently; resume only
+        # sounds still active at this chapter boundary, on private channels.
+        player.seek_operation(start)
+        player.audio = audio
+        if audio is not None:
+            for kind, (cue, began, duration) in player.playing.items():
+                elapsed = player.time - began
+                if elapsed < duration:
+                    audio.play_intro(cue, kind, offset=elapsed)
+    if end is not None:
+        player.operations = player.operations[:end]
+    return player
+
+
+class ChapterPreviews(PlaybackPreviews):
+    frame_sizes = frozenset(((510, 384), (1024, 576)))
+
+    def snapshot(self, index, players=None):
+        from pop2.intro import IntroAssets
+
+        chapter = CHAPTERS[index]
+        stage = chapter.program.removesuffix('.json')
+        if stage not in self.assets:
+            self.assets[stage] = IntroAssets(self.directory, program_name=chapter.program)
+        player = chapter_player(chapter, self.assets[stage])
+        if chapter.key in COVER_SHOTS:
+            return selected_cover(player, chapter.key)
+        if chapter.key == 'opening':
+            first_text = next(i for i, operation in enumerate(player.operations)
+                              if operation['op'] == 'text' and operation['args'][1])
+            player.seek_operation(first_text)
+        player.advance(chapter.preview_seconds)
+        return player.frame().crop((0, 0, 510, 384)).convert('RGB')
+
+
+COVER_NAMESPACE = 'cutscene-covers-v1'
+
+
+def cover_provider(fingerprint, resources=None, directory=ASSET_DIR):
+    """The covers of every chapter, read from the disk cache or drawn (and kept there)."""
+    from pop2.playback_navigation import PlaybackPart
+
+    parts = tuple(PlaybackPart(chapter.title, chapter.program.removesuffix('.json'),
+                               round(chapter.preview_seconds * 1000)) for chapter in CHAPTERS)
+    return ChapterPreviews(resources, parts, None, fingerprint, directory, namespace=COVER_NAMESPACE)
+
+
+def warm_cutscene_covers(directory=ASSET_DIR, fingerprint=None):
+    """Draw the covers of the imported chapters whose cached ones are stale or missing:
+    after an update or an import, all of them took about two and a half seconds on the
+    viewer's first opening."""
+    from pop2.preview_cache import preview_fingerprint
+
+    provider = cover_provider(preview_fingerprint(directory) if fingerprint is None else fingerprint,
+                              directory=directory)
+    for index, chapter in enumerate(CHAPTERS):
+        if chapter_available(chapter, directory):
+            try:
+                provider.group((index,))
+            except (OSError, ValueError, KeyError, RuntimeError):
+                continue   # the viewer reports it

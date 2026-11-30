@@ -431,7 +431,8 @@ def warm_development_maps(levels=(1, 2, 3, 4, 5, 6, 7, 8, 9), directory=None):
 
 
 def start_map_warmup():
-    """Run `warm_development_maps` in a low-priority process; returns it."""
+    """Run `warm_preview_caches` (the Cutscene Viewer's covers, then these maps) in a
+    low-priority process; returns it."""
     import subprocess
     import sys
 
@@ -453,4 +454,6 @@ if __name__ == '__main__':
     import sys
 
     if sys.argv[1:] == ['--warm']:
-        warm_development_maps()
+        from pop2.preview_cache import warm_preview_caches
+
+        warm_preview_caches()
