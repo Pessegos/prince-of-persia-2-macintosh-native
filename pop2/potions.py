@@ -121,7 +121,9 @@ class Potions:
             if event != (-14, (1,)) or not self.effect_pending:
                 continue
             self.effect_pending = False
-            if not actor.alive:
+            # DoPickupEffect 4:45e4-45fe admits only the small flask for
+            # the Shadow (type 1). The drink still consumes the item.
+            if not actor.alive or (state.actor_type == 1 and self.held_kind != 1):
                 continue
             if self.starting_max_life is None:
                 self.starting_max_life = actor.max_life

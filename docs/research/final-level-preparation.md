@@ -1887,6 +1887,17 @@ cells, both kinds and phases 0, 8 and 11. All 78 matched the port's
 flask compositing over the same base. The original drawing commands
 and the port use the port's SHAP decoder in this comparison.
 
+DoPickupEffect 4:45e4–45fe tests the current actor type when the sip
+event fires. A type-1 Shadow receives the small flask's usual healing.
+The mega flask is collected and drunk as usual (6:1576–1596 and
+SEQS 78), but applies neither healing, extra capacity nor the healing
+song. A local probe checked 468 type-1 cases across all six flask kinds
+and every positive life/capacity pair through 12, supplying AddSong
+and comparing the pending life delta, capacity and cue. The hidden
+room-3 tests use eight rapid turns followed by normal pickup. The mega
+flask is consumed at 3 of 4 and leaves both values intact. The small
+flask raises 3 of 4 to 4 of 4.
+
 Before any healing as the shadow, a direct cast needs 11 *current*
 points before the rapid turns. Five points are spent on turns 4–8
 (4:1fb2) and three while the body falls (6:0bcc). The cast requires more

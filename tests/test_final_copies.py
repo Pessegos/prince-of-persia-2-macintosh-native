@@ -153,7 +153,7 @@ class RoomThreeCopyTests(unittest.TestCase):
             self.assertTrue(all(box is not None for box in bubbles))
             self.assertGreater(len(set(bubbles)), 1)
 
-    def drink_dropped_flask(self, roll, life, maximum):
+    def drink_dropped_flask(self, roll, life, maximum, *, shadow=False):
         self.harness.tick(13)
         copy, = self.combat.guards
         scene = self.scene
@@ -167,9 +167,17 @@ class RoomThreeCopyTests(unittest.TestCase):
                            redraw=False)
         player = self.combat.player
         player.life, player.max_life = life, maximum
+        if shadow:
+            from tests.test_final_magic import ShadowSceneTests
+
+            ShadowSceneTests.turn(self, 8)
+            self.harness.tick(8)
+            self.assertEqual(scene.sequence_state.actor_type, 1)
+            self.assertEqual((player.life, player.max_life), (life - 8, maximum - 8))
         scene.shift_held = True
         self.harness.tick(28)
         self.assertEqual(scene.level_map.tile(2, column, 1).kind, 1)
+        self.assertFalse(scene.game.caverns.potions.effect_pending)
         return player.life, player.max_life
 
     def test_a_small_drop_heals_one_point_at_maximum_capacity(self):
@@ -180,6 +188,12 @@ class RoomThreeCopyTests(unittest.TestCase):
 
     def test_a_mega_drop_raises_capacity_and_refills_health(self):
         self.assertEqual(self.drink_dropped_flask(2, 5, 10), (11, 11))
+
+    def test_shadow_drinks_the_mega_drop_without_a_health_effect(self):
+        self.assertEqual(self.drink_dropped_flask(2, 11, 12, shadow=True), (3, 4))
+
+    def test_shadow_drinks_the_small_drop_and_heals_one_point(self):
+        self.assertEqual(self.drink_dropped_flask(1, 11, 12, shadow=True), (4, 4))
 
 
 if __name__ == '__main__':
