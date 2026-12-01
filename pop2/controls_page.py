@@ -9,7 +9,7 @@ import functools
 import math
 import sys
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageColor, ImageDraw
 
 from pop2.bitmap_labels import label_text
 from pop2 import menu_theme
@@ -263,6 +263,7 @@ def keyboard_picture(origin, unit, token_colors, lit):
 SHORT_LABELS = {'left': 'Move', 'right': 'Move', 'up': 'Jump', 'down': 'Crouch', 'grab': 'Grab',
                 'sword': 'Sword', 'time': 'Time left', 'pause': 'Pause', 'menu': 'Menu'}
 LINE = (132, 130, 128)  # over the panel; over a light shell the finish's ink
+BRACKET_TICK = 6   # how far a bracket reaches past its first and last rows
 # Where each side's brackets stand, from the pad's left edge, and how wide
 # a label may be beside its icon.
 BRACKET_X = {'left': -6, 'right': PAD_WIDTH + 5}
@@ -317,13 +318,28 @@ def callout_pixels(points, art, origin):
 
 
 def label_glow(color):
-    """A held button's label and line: its colour, lighter, to read on the dark panel."""
+    """A held button's label and its whole way to the button: its colour, lighter, to read
+    on the dark panel."""
     return tuple(round(channel + (255 - channel) * .3) for channel in color)
 
 
-def line_glow(color):
-    """A held button's line where it crosses the light shell: its colour, darker."""
-    return tuple(round(channel * .55) for channel in color)
+SHARES = 64   # a label lights in sixty-fourths, as its line does
+
+
+def mixed(rest, lit, share):
+    """A colour ``share`` sixty-fourths of the way from ``rest`` to ``lit``."""
+    return tuple(round(a + (b - a) * share / SHARES) for a, b in zip(rest, lit))
+
+
+@functools.lru_cache(maxsize=512)
+def faded_icon(token, style, color, share):
+    """A callout icon lit ``share`` sixty-fourths of the way (a trigger part pulled, a stick
+    part pushed): the lit picture laid over the one at rest at that opacity."""
+    rest = button_icon(token, style)
+    if rest is None or share <= 0:
+        return rest
+    lit = button_icon(token, style, color)
+    return lit if share >= SHARES else Image.blend(rest, lit, share / SHARES)
 
 
 class PadFollower:
@@ -338,7 +354,7 @@ class PadFollower:
     SLACK = 0.2
     TRIGGER_FLOOR = 0.04
 
-    REACH_STEPS = 64   # a line lights in sixty-fourths of its length
+    REACH_STEPS = SHARES   # a line lights in sixty-fourths of its length
 
     def __init__(self):
         self.leans = [(0, 0), (0, 0)]
@@ -420,7 +436,9 @@ def row_lead(style, origin, entry, row):
 def row_path(style, origin, entry, row):
     """The pixels from a callout row's button to its place on the bracket, in that order, each
     with its unlit colour: round the face buttons' diamond to the button (FACE_ROUTES), the
-    row's line, then the bracket from where that line meets it to the row."""
+    row's line, the bracket from where that line meets it to the row, then the bracket's
+    tick round the row, as long as a lone row's whole bracket (BRACKET_TICK each way, nearest
+    first, both ways at once)."""
     art = pad_art(style)
     x0, y0 = origin
     button, _label, _action, y = row
@@ -433,7 +451,12 @@ def row_path(style, origin, entry, row):
     path += reversed(callout_pixels(tuple(lead), art, origin))
     bracket, start = lead[0]
     step = 1 if y >= start else -1
-    path += [(bracket, row_y, (*LINE, 255)) for row_y in range(start + step, y + step, step)]
+    run = range(start + step, y + step, step)
+    path += [(bracket, row_y, (*LINE, 255)) for row_y in run]
+    reached = {start, *run}
+    tick = sorted((row_y for row_y in range(y - BRACKET_TICK, y + BRACKET_TICK + 1) if row_y not in reached),
+                  key=lambda row_y: (abs(row_y - y), row_y < y))
+    path += [(bracket, row_y, (*LINE, 255)) for row_y in tick]
     return tuple(path)
 
 
@@ -562,7 +585,7 @@ class ControlsPage:
             for row in entry[4]:
                 button, label, _action, _y = row
                 color = self.control_color(button)
-                button_icon(button, style, color)
+                faded_icon(button, style, color, SHARES)
                 self.row_path(entry, row)
                 if font is not None:
                     label_text(font, label, label_glow(color))
@@ -921,25 +944,24 @@ class ControlsPage:
                     draw_callout(image, lead, art, (x0, y0))
             bracket = points[0][0]
             ys = [y for *_entry, y in rows] + [line_y]
-            draw.line(((bracket, min(ys) - 6), (bracket, max(ys) + 6)), fill=LINE)
-            # A held button lights the path from it to its row, in its colour: a trigger or
-            # the stick as far along it as they are pulled or pushed.
-            for row in rows:
-                reached = self.reached(row[0])
-                if reached <= 0:
-                    continue
-                color = self.control_color(row[0])
-                over_panel, over_shell = (*label_glow(color), 255), (*line_glow(color), 255)
-                path = self.row_path(entry, row)
-                for x, y, unlit in path[:round(reached * len(path))]:
-                    pixels[x, y] = over_panel if unlit == (*LINE, 255) else over_shell
+            draw.line(((bracket, min(ys) - BRACKET_TICK), (bracket, max(ys) + BRACKET_TICK)), fill=LINE)
+            # A held button lights the way from it to its row and its row, in its colour, the
+            # same over the panel and the shell: a trigger or a stick as far along it, and its
+            # row as strongly, as they are pulled or pushed.
             for button, label, action, y in rows:
-                color = self.control_color(button) if self.active(button) else None
-                icon = button_icon(button, self.style, color)
+                row = button, label, action, y
+                share = round(self.reached(button) * SHARES)
+                color = self.control_color(button)
+                if share > 0:
+                    lit = (*label_glow(color), 255)
+                    path = self.row_path(entry, row)
+                    for x, py, _unlit in path[:round(share * len(path) / SHARES)]:
+                        pixels[x, py] = lit
+                icon = faded_icon(button, self.style, color, share)
                 left = bracket - 21 if side == 'left' else bracket + 4
                 if icon is not None:
                     image.alpha_composite(icon, (left, y - 6))
-                ink = c(WHITE) if color is None else label_glow(color)
+                ink = c(WHITE) if share <= 0 else mixed(ImageColor.getrgb(c(WHITE))[:3], label_glow(color), share)
                 if side == 'left':
                     text(label, left - 3, y - 5, ink, 'right', LABEL_WIDTH)
                 else:

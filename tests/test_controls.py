@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageColor
 
 from pop2 import controls_art, controls_page
 from pop2.controls_page import (ACTION_COLORS, BRACKET_X, ControlsPage, draw_keycap, keyboard_bounds,
@@ -1202,12 +1202,11 @@ class LivePadTests(unittest.TestCase):
         self.assertTrue(page.active('righttrigger'))
 
     def lit_path(self, page, color):
-        """The callout pixels a held button lit in ``color``, over the panel or the shell."""
+        """The callout pixels a held button lit in ``color``, one shade over the panel and the
+        shell alike."""
         image = page.draw(Image.new('RGBA', (512, 384), 'black'), FakeFont())
         pixels = np.array(image)[:, :, :3]
-        hit = np.zeros(pixels.shape[:2], bool)
-        for shade in (controls_page.label_glow(color), controls_page.line_glow(color)):
-            hit |= (pixels == shade).all(axis=2)
+        hit = (pixels == controls_page.label_glow(color)).all(axis=2)
         # Leave out the labels (drawn by FakeFont as solid boxes) and the pad itself.
         x0, _y0 = page.PAD_ORIGIN
         hit[:, x0 + BRACKET_X['right'] + 1:] = False
@@ -1230,12 +1229,15 @@ class LivePadTests(unittest.TestCase):
                 seen = {('upper' if y < cy else 'lower') + (' left' if x < cx else ' right') for x, y in frame
                         if x != cx and y != cy}
                 self.assertEqual(seen, quarters)
-                # Then the line, and the bracket from it to the button's own row only.
+                # Then the line, and the bracket from it to the button's own row, with a tick
+                # round that row as long as a lone row's bracket, and no further.
                 bracket = x0 + BRACKET_X['right']
                 line_y = next(entry for entry in page.callouts() if entry[0] == 'face')[2]
                 on_bracket = {y for x, y in lit if x == bracket}
                 row_y = rows[button][3]
-                self.assertEqual(on_bracket, set(range(min(row_y, line_y), max(row_y, line_y) + 1)))
+                tick = controls_page.BRACKET_TICK
+                self.assertEqual(on_bracket, set(range(min(row_y, line_y), max(row_y, line_y) + 1))
+                                 | set(range(row_y - tick, row_y + tick + 1)))
         del art
 
     def test_a_bumper_below_its_trigger_has_a_line_of_its_own(self):
@@ -1252,11 +1254,33 @@ class LivePadTests(unittest.TestCase):
         # It stops two clear pixels short of the bumper, the first control it meets.
         self.assertFalse(controls[y - y0, end - x0 - controls_art.LINE_GAP:end - x0 + 1].any())
         self.assertTrue(bumpers[y - y0, end - x0 - controls_art.LINE_GAP - 1])
-        # Pressed, the bumper lights its own line, not its trigger's.
+        # Pressed, the bumper lights its own line and its own tick of the bracket, not its
+        # trigger's line.
         self.held(page, ('rightshoulder',))
         lit = self.lit_path(page, page.control_color('rightshoulder'))
-        self.assertEqual({py for _px, py in lit}, {y})
-        self.assertEqual(len(lit), start - end + 1)
+        tick = controls_page.BRACKET_TICK
+        self.assertEqual({px for px, py in lit if py != y}, {start})
+        self.assertEqual({py for px, py in lit if px == start}, set(range(y - tick, y + tick + 1)))
+        self.assertEqual(len(lit), start - end + 1 + 2 * tick)
+
+    def test_a_lone_row_lights_its_whole_bracket(self):
+        page = self.page()
+        tick = controls_page.BRACKET_TICK
+        for button in ('back', 'start', 'dpup'):
+            with self.subTest(button=button):
+                entry = next(entry for entry in page.callouts()
+                             if [row[0] for row in entry[4]] == [{'dpup': 'dpad'}.get(button, button)])
+                _name, side, line_y, points, rows = entry
+                self.held(page, (button,))
+                lit = self.lit_path(page, page.control_color(button))
+                x0, _y0 = page.PAD_ORIGIN
+                bracket = x0 + BRACKET_X[side]
+                self.assertEqual({y for x, y in lit if x == bracket}, set(range(line_y - tick, line_y + tick + 1)))
+                # Its line is lit in the one shade all the way, over the shell too.
+                art = controls_art.pad_art('xbox')
+                line = controls_page.callout_pixels(tuple(points), art, page.PAD_ORIGIN)
+                self.assertIn((*controls_art.INK, 255), {colour for _x, _y, colour in line})
+                self.assertEqual({(x, y) for x, y, _colour in line} - lit, set())
 
     def test_a_trigger_and_the_stick_light_their_line_as_far_as_they_are_pulled_or_pushed(self):
         page = self.page()
@@ -1274,11 +1298,39 @@ class LivePadTests(unittest.TestCase):
                     # Lit from the control's end of the path, in order, and nothing else.
                     self.assertEqual(lit, set(on_path[:len(lit)]))
                     lengths.append(len(lit))
-                    # The label lights only once the game takes the pull or push.
+                    # The game takes the pull or push from half way.
                     self.assertEqual(page.active(button), value >= .5)
             self.assertEqual(lengths[0], 0)
             self.assertEqual(lengths, sorted(lengths))
             self.assertEqual(lengths[-1], len(set((x, y) for x, y, _colour in path)))
+
+    def test_a_trigger_and_the_stick_light_their_row_as_strongly_as_they_are_pulled_or_pushed(self):
+        page = self.page()
+        white = ImageColor.getrgb(controls_page.WHITE)
+        for button, axis in (('righttrigger', 'righttrigger'), ('move', 'leftx')):
+            row = next(row for entry in page.callouts() for row in entry[4] if row[0] == button)
+            color = page.control_color(button)
+            glow = controls_page.label_glow(color)
+            rest_icon = np.array(controls_art.button_icon(button, 'xbox'))
+            lit_icon = np.array(controls_art.button_icon(button, 'xbox', color))
+            for value, share in ((0.0, 0), (.5, None), (1.0, controls_page.SHARES)):
+                with self.subTest(button=button, value=value):
+                    self.held(page, **{axis: value})
+                    if share is None:
+                        share = round(page.reached(button) * controls_page.SHARES)
+                        self.assertTrue(0 < share < controls_page.SHARES)
+                    image = page.draw(Image.new('RGBA', (512, 384), 'black'), FakeFont())
+                    pixels = np.array(image)[:, :, :3]
+                    ink = controls_page.mixed(white, glow, share)
+                    # FakeFont draws the label as a box in its ink, beside the icon.
+                    self.assertTrue((pixels[row[3] - 8:row[3] + 12] == ink).all(axis=2).any())
+                    icon = np.array(controls_page.faded_icon(button, 'xbox', color, share))
+                    expected = rest_icon if share == 0 else lit_icon if share == controls_page.SHARES else None
+                    if expected is not None:
+                        self.assertTrue((icon == expected).all())
+                    else:
+                        self.assertFalse((icon == rest_icon).all())
+                        self.assertFalse((icon == lit_icon).all())
 
     def test_only_the_controller_overview_follows_the_pad(self):
         page = self.page()
