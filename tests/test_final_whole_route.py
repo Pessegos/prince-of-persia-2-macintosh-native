@@ -2,10 +2,9 @@
 
 One hidden run with the opponents on: the descent to the spell (NIS 5),
 room 4 en garde, the false Princes of native room 6, the climb into the
-palace, eight turns into the shadow, a pursuit and NIS 11. Two false Princes
-are struck with the keys; the third is supplied (`combat._hurt`, the
-port's own hit), since its floor leaves no room to draw on it. The fourth
-then shimmers away and becomes the palace's Jaffar (9:19fa).
+palace, eight turns into the shadow, a pursuit and NIS 11. The Prince
+strikes three copies. The fourth shimmers away and becomes the palace's
+Jaffar (9:19fa).
 """
 
 import unittest
@@ -16,6 +15,15 @@ from pop2.paths import ASSET_DIR
 INSTALLED = all((ASSET_DIR / name).is_file() for name in ('Final.rsrc', 'final_level14.json'))
 
 COPY_ROOM, LEFT_PALACE, RIGHT_PALACE = 5, 6, 7
+CRYSTAL_ROUTE = ('runR5', 'climb', 'tapR', 'crystal-stab', 'sheathe', 'hopcatchR',
+                 'crystal-drawstab', 'sheathe', 'runR5', 'tapL', 'runL5',
+                 'crystal-drawstab', 'sheathe', 'tapL', 'climb', 'climb', 'climb')
+LEFT_PALACE_ROUTE = ('hopR', 'hopcatchL', 'hopcatchR', 'stepL', 'stepL', 'hopL')
+RIGHT_PALACE_ROUTE = ('leapR5', 'stepR', 'stepR', 'hopR')
+KEYBOARD_ROUTE = (('crawlL', 'descendL', 'stepL', 'leapR5', 'runR5', 'runR5', 'hopcatchR')
+                  + CRYSTAL_ROUTE + LEFT_PALACE_ROUTE)
+
+# Historical explorer reports address snapshots by move number and name.
 ROUTE = ('crawlL', 'descendL', 'stepL', 'leapR5', 'runL5', 'leapcatchR20', 'tapR',
          'stab', 'sheathe', 'descendR', 'drawstab', 'sheathe', 'thirdcopy',
          'stepL', 'climb', 'climb', 'hopR', 'hopcatchL', 'hopcatchR', 'stepL', 'stepL', 'hopL')
@@ -30,7 +38,16 @@ def keys(text):
     return script
 
 
+def crystal_macros():
+    # Let the struck copy and the remaining copy's shimmer finish.
+    wait = [((), (), 20)]
+    return {'crystal-stab': keys('c....c....') + wait,
+            'crystal-drawstab': keys('c..........c..........') + wait,
+            'sheathe': keys('d.....')}
+
+
 def third_copy(harness):
+    """Reproduce the supplied hit in snapshots of the historical explorer route."""
     combat = harness.scene.combat
     for figure in [guard for guard in combat.room_encounters[COPY_ROOM][0] if guard.row == 2]:
         combat._hurt('guard', figure, combat.player)
@@ -69,32 +86,28 @@ class WholeRouteTests(unittest.TestCase):
     def test_from_the_roof_to_the_happy_ending(self):
         from tools import audit_temple_routes as audit
 
-        macros = {'stab': keys('c....c....'), 'sheathe': keys('d.....'),
-                  'drawstab': keys('c..........c..........'), 'thirdcopy': third_copy}
         seen = []
 
         def log(harness, name, moment):
             scene = harness.scene
             if moment == 'end':
                 bank = scene.combat.room_encounters.get(COPY_ROOM, ([], []))[0]
-                seen.append((scene.room_id, len(bank)))
+                seen.append((name, scene.room_id, [figure.guard_record.cell for figure in bank]))
 
         with patch.object(audit, 'settle', settle_after_spell(audit)), \
-                patch.dict(audit.MACROS, macros):
-            reached, trace, harness = audit.replay(14, ROUTE, draw=False, peaceful=False,
+                patch.dict(audit.MACROS, crystal_macros()):
+            reached, trace, harness = audit.replay(14, KEYBOARD_ROUTE, draw=False, peaceful=False,
                                                    life=12, log=log)
         self.addCleanup(harness.close)
         self.assertFalse(reached)
-        self.assertEqual(len(trace), len(ROUTE), trace)
+        self.assertEqual(len(trace), len(KEYBOARD_ROUTE), trace)
         self.assertTrue(all(step[-1] for step in trace), trace)
         scene, combat = harness.scene, harness.scene.combat
-        # The spell scene returned to native room 4; the stabs took one
-        # false Prince each. He climbs down to the second: a false Prince
-        # (actor 6) never stops a jump (FrameAdv 2:6cb4), so a leap onto
-        # its floor carries him past it and over the next edge.
-        self.assertEqual(seen[ROUTE.index('stepL')][0], 3)
-        self.assertEqual(seen[ROUTE.index('stab')], (COPY_ROOM, 3))
-        self.assertEqual(seen[ROUTE.index('drawstab')], (COPY_ROOM, 2))
+        # Return from the spell into room 4, then strike the two upper
+        # copies and approach the bottom one from the right.
+        self.assertEqual(seen[KEYBOARD_ROUTE.index('stepL')][1], 3)
+        self.assertEqual([(room, cells) for name, room, cells in seen if name.startswith('crystal-')],
+                         [(COPY_ROOM, [25, 7, 14]), (COPY_ROOM, [25, 14]), (COPY_ROOM, [])])
         # The last one left room 6 as the palace's Jaffar.
         self.assertEqual(combat.room_encounters[COPY_ROOM][0], [])
         jaffar, = combat.room_encounters[RIGHT_PALACE][0]
@@ -103,7 +116,7 @@ class WholeRouteTests(unittest.TestCase):
         self.assertEqual((info['room'], info['row']), (LEFT_PALACE, 0))
 
         # Jump into room 8 and onto the upper landing, then leave the body.
-        for name in ('leapR5', 'stepR', 'stepR', 'hopR'):
+        for name in RIGHT_PALACE_ROUTE:
             audit.play(harness, audit.MACROS[name])
             self.assertTrue(audit.settle(harness), name)
         self.assertEqual((scene.room_id, combat.player.row), (RIGHT_PALACE, 0))

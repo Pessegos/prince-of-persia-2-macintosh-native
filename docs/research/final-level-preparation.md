@@ -1966,45 +1966,69 @@ held-input variants. See the [protected sword pose comparison](armed-input-prior
 ### Palace turns and fire contact (2026-12-01)
 
 ```powershell
-.venv\Scripts\python.exe -m tools.probe_final_palace_turns ..\PoP2-Mac-Code-Recovery\resource_forks --output rendered\palace-turns.json
+.venv\Scripts\python.exe -m tools.probe_final_palace_turns ..\PoP2-Mac-Code-Recovery\resource_forks --output rendered\palace-handoff.json
 .venv\Scripts\python.exe -m tools.probe_final_palace_fire
 ```
 
 The turns comparison runs ResetFrameVars 2:68c0 and FrameAdv 2:6224
-against the hidden scene loop. The original starts with LEVL 2013,
-opponent set 0, the original animation banks, a supplied idle kind-3
-record made from room 6's cell-14 template at native room 8 X622, and the
-Prince on the upper floor at room 7 X417 or room 8 X467. The port stages
-the palace actor by defeating the other three copies in its fixture.
-After setup, both start with seed 1 and share the same held horizontal
-input at each update. This excludes OS event delivery, the approach
-from room 6 and the original's natural spawn history. The supplied
-services are those of the room-3 FrameAdv harness above, including the
-raw keyboard endpoint, resource handles, seeded Rnd and QuickDraw,
-palette and audio endpoints. Both engines use real gameplay terrain and
-sequence data. The trace compares Prince and Jaffar actor state, path
-words and view, with horizontal coordinates relative to room 7. It
-logs the observed original calls and both RNG streams separately.
+against the hidden scene loop after the last copy's real room-6 transfer.
+The original uses LEVL 2013, opponent set 0 and the original animation
+banks. The fixture supplies the earlier losses by reducing room 6's
+bank to its live cell-14 record. Room initialization and 15 updates
+execute the original shimmer and relocation through RemoveChar 4:48f8
+and 9:19fa. The resulting room-8 record has X622, facing −1, SEQS 2,
+cursor 3, 3 HP and path words `(0, 0, 0)`. The port starts on the
+chessboard in room 5 and uses ordinary keys to strike cells 3, 7 and 25,
+then climb into room 7 and, for the right-side cases, cross into room 8.
+The original places the Prince at the corresponding upper-floor
+checkpoint and enters the room through InitOpps with the transferred
+record. Both use the same starting life and seed 1 and receive the
+same held direction on each update of the turns. The original's earlier
+three duels and the Prince's approach are supplied. OS event delivery
+is outside the turn comparison. The other services are those of the
+room-3 FrameAdv harness, including the raw keyboard endpoint, resource
+handles, seeded Rnd and QuickDraw, palette and audio endpoints.
 
 - Both standing controls agree on actor, path and view state for all
-  72 updates. In this setup the port takes two scenery RNG draws on
-  update 0 when the original takes none. In each room the
-  turn schedule starts from 8, 10, 11 or 12 life. The actor and path
-  comparison agrees for the first 20 updates of all eight turn traces.
-  At update 20 (zero-based), the fourth turn activates Jaffar's flee
-  record `(1, 1, 0)` in the same native update. In the port it changes on
-  update 21. Native 9:10de calls StairClimbing 6:0e8e, which falls
-  through to 6:1068 and selects SEQS 50 (pose 107). The port selects
-  SEQS 68 (pose 148) on update 21. The probe supplies the palace start,
-  so a trace from the live room-6 transfer should also check this
-  difference in descent geometry.
+  72 updates. The eight turn traces start at 8, 10, 11 or 12 life in
+  each room. At update 20 (zero-based), both engines count the fourth
+  turn. Native 4:1fc8 updates the word read by 9:16fe in time to flee.
+  The port increments the magic state's count to four, but the
+  controller's copy still holds three from the earlier controls
+  phase. It first reads four at update 21. Both play SEQS 68, pose 148,
+  at the beginning of the descent. In both 12-life traces, moving the
+  comparison by one update matches all 51 available Jaffar actor
+  samples from native updates 20–70. An additional room-8 control
+  supplies the port's current count only at the call to
+  `CombatEncounter._advance_final_path`. With this diagnostic hook,
+  Jaffar's measured actor and path state both agree for all 72
+  updates, while the Prince's transformation and body differences
+  remain visible.
+- The earlier prepared palace fixture in 650bc34 copied the facing
+  word 255 from a static record, and the report displayed it as
+  left-facing. Native 4:3a4e–3a5a uses the full signed word to index
+  its direction table. Changing only the transferred record's facing
+  word from −1 to 255 reproduces the crouch. At 6:0ed8 the actual
+  transfer's read behind Jaffar checks room 8 column 8 and returns
+  floor. The altered record checks column 7 and returns no floor.
+  StairClimbing then falls through to 6:1068, selects SEQS 50 and
+  displays pose 107. The earlier crouch was a fixture error.
 - At update 44, the eighth turn with 10–12 life calls LeaveBody
-  4:2206 from 4:2046. On the same update, the original selects SEQS 5
-  for type 1, pose 45. The port shows pose 15, with a different final
-  X. At 12 life the original's first body-drain point is at update 45
-  and the port's at 46. Both finish at 2, 3 or 4 life from starts of
-  10, 11 or 12 respectively. With 8, both reach pose 185 with zero
-  life and the compared Prince state agrees for all 72 updates.
+  4:2206 from 4:204e. The original selects SEQS 2 for the Shadow at
+  4:2062 and resumes the turn caller, which selects SEQS 5 at 6:1194.
+  The resulting pose is 45. The port shows pose 15 and ends the
+  transformation 9 pixels away from the original in opposite
+  directions in the two rooms. The original's body first displays
+  pose 180 and the port's displays 179. At 12 life the first body-drain
+  point arrives at update 45 in the original and 46 in the port. Both
+  finish at 2, 3 or 4 life from starts of 10, 11 or 12 respectively.
+  At 8, both reach pose 185 with zero life and the compared Prince
+  state agrees for all 72 updates.
+- The trace logs the actual facing word, both turn counts, the port
+  controller's sampled count, both body poses and RNG separately.
+  The new setup's first unmatched RNG draw is at update 58 in room 7
+  and 27 in room 8. The starting scenery phases come from the
+  respective approach setups.
 
 The fire comparison runs 9:24ee (FrameAdv caller 2:6654), GetMobTypeItem
 5:293c and DecLifePts 4:34f2 on the original CPU. It supplies the working
@@ -2028,5 +2052,7 @@ Eight turns, a shot into the wall and a flask pickup use ordinary
 keyboard handlers. Life goes 12 → 4 → 2 → 3. Jaffar first flees,
 closes in while the Shadow is weak, then flees again after the flask
 restores the glow. A second Ctrl starts SEQS 242 and costs two life.
-The separate whole-route replay still covers the lower crossing and
-a successful shot from room 8 into room 7.
+The separate whole-route replay starts on the roof and now plays all
+three room-6 strikes with keys. It then crosses the upper passage into
+room 8, transforms, follows Jaffar down and ends at NIS 11 after a
+successful shot across the lower passage into room 7.
