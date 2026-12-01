@@ -326,6 +326,47 @@ class PalaceSceneTests(unittest.TestCase):
         self.assertEqual(jaffar.bank_room, 6)
         self.assertEqual(combat.active_guards().count(jaffar), 1)
 
+    def test_a_miss_and_a_flask_reverse_the_palace_chase(self):
+        from pop2.environments import environment_for
+        from pop2.final_magic import CAST_SEQUENCE, GLOW_PALETTE, SHADOW_PALETTE
+        from tests.test_final_magic import ShadowSceneTests
+        from tools.audit_temple_routes import press
+
+        scene, player, jaffar = self.scene, self.combat.player, self.jaffar
+        scene.jump_to_room(6, row=0, x=100, facing=1, reset_guards=False, redraw=False)
+        player.life = player.max_life = 12
+        ShadowSceneTests.turn(self, 8)
+        self.ticks(45)
+        magic = environment_for(scene).magic()
+        self.assertTrue(magic.shadow)
+        self.assertEqual((player.life, jaffar.room, jaffar.row, jaffar.final_info.mode), (4, 7, 2, 1))
+
+        press(self.harness, 'ctrl', True)
+        self.ticks(2)
+        press(self.harness, 'ctrl', False)
+        self.assertEqual(scene.sequence_state.selected_sequence_id, CAST_SEQUENCE)
+        saw_burst = False
+        for _ in range(90):
+            self.ticks(1)
+            saw_burst |= magic.fireball is not None and magic.fireball.burst
+        self.assertTrue(saw_burst)
+        self.assertIsNone(magic.fireball)
+        self.assertIsNone(scene.intro)
+        self.assertTrue(jaffar.alive)
+        self.assertEqual((player.life, magic.palette, jaffar.final_info.mode), (2, SHADOW_PALETTE, 2))
+        self.assertEqual(scene.level_map.tile(6, 1, 0).kind, 10)
+
+        press(self.harness, 'shift', True)
+        self.ticks(40)
+        press(self.harness, 'shift', False)
+        self.assertEqual(scene.level_map.tile(6, 1, 0).kind, 1)
+        self.assertEqual((player.life, magic.palette, jaffar.final_info.mode), (3, GLOW_PALETTE, 1))
+
+        press(self.harness, 'ctrl', True)
+        self.ticks(2)
+        press(self.harness, 'ctrl', False)
+        self.assertEqual((scene.sequence_state.selected_sequence_id, player.life), (CAST_SEQUENCE, 1))
+
     def test_a_fall_through_the_left_views_floor_ends_in_room_6_and_back_at_the_start(self):
         # Native room 7's row-2 gap (column 3) opens onto room 6. Cut 6:472a
         # in UpdateOppInfo moves the falling record there; the port kept him

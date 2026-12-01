@@ -1962,3 +1962,71 @@ The shared combat fix now matches all 32 frames of this route, including
 the hit and the second guard's birth. The extended probe also compares
 the saved Up word and replays six more timelines covering release and
 held-input variants. See the [protected sword pose comparison](armed-input-priority.md#defense-after-a-counter-and-protected-sword-poses).
+
+### Palace turns and fire contact (2026-12-01)
+
+```powershell
+.venv\Scripts\python.exe -m tools.probe_final_palace_turns ..\PoP2-Mac-Code-Recovery\resource_forks --output rendered\palace-turns.json
+.venv\Scripts\python.exe -m tools.probe_final_palace_fire
+```
+
+The turns comparison runs ResetFrameVars 2:68c0 and FrameAdv 2:6224
+against the hidden scene loop. The original starts with LEVL 2013,
+opponent set 0, the original animation banks, a supplied idle kind-3
+record made from room 6's cell-14 template at native room 8 X622, and the
+Prince on the upper floor at room 7 X417 or room 8 X467. The port stages
+the palace actor by defeating the other three copies in its fixture.
+After setup, both start with seed 1 and share the same held horizontal
+input at each update. This excludes OS event delivery, the approach
+from room 6 and the original's natural spawn history. The supplied
+services are those of the room-3 FrameAdv harness above, including the
+raw keyboard endpoint, resource handles, seeded Rnd and QuickDraw,
+palette and audio endpoints. Both engines use real gameplay terrain and
+sequence data. The trace compares Prince and Jaffar actor state, path
+words and view, with horizontal coordinates relative to room 7. It
+logs the observed original calls and both RNG streams separately.
+
+- Both standing controls agree on actor, path and view state for all
+  72 updates. In this setup the port takes two scenery RNG draws on
+  update 0 when the original takes none. In each room the
+  turn schedule starts from 8, 10, 11 or 12 life. The actor and path
+  comparison agrees for the first 20 updates of all eight turn traces.
+  At update 20 (zero-based), the fourth turn activates Jaffar's flee
+  record `(1, 1, 0)` in the same native update. In the port it changes on
+  update 21. Native 9:10de calls StairClimbing 6:0e8e, which falls
+  through to 6:1068 and selects SEQS 50 (pose 107). The port selects
+  SEQS 68 (pose 148) on update 21. The probe supplies the palace start,
+  so a trace from the live room-6 transfer should also check this
+  difference in descent geometry.
+- At update 44, the eighth turn with 10–12 life calls LeaveBody
+  4:2206 from 4:2046. On the same update, the original selects SEQS 5
+  for type 1, pose 45. The port shows pose 15, with a different final
+  X. At 12 life the original's first body-drain point is at update 45
+  and the port's at 46. Both finish at 2, 3 or 4 life from starts of
+  10, 11 or 12 respectively. With 8, both reach pose 185 with zero
+  life and the compared Prince state agrees for all 72 updates.
+
+The fire comparison runs 9:24ee (FrameAdv caller 2:6654), GetMobTypeItem
+5:293c and DecLifePts 4:34f2 on the original CPU. It supplies the working
+actor, horizontal edges and a type-12 object entry in the native object
+list. SetSeq, AnimChar and AddSound are counted endpoints. It excludes
+the flight update, actual sprite bounds, animation, drawing and the
+outer room-cut scheduler. All 2,352 cases agree with the port's contact
+predicate under the supplied bounds. The cases cover both directions,
+all three rows, same-room and cross-room shots, exact edge misses,
+and controls for an absent or bursting fire, wrong row, wrong actor,
+non-negative ALIVE and an already burning actor. On each of the 192
+hits the original queues −3 life, SEQS 230, one AnimChar and cue 289.
+The native burst X is in Jaffar's coordinate system while the object
+retains its source room word at contact. All 96 cross-room hits write
+Jaffar's room as the view request at 9:25d0. The port keeps the
+camera until NIS 11. Seeing which original frame actually shows the
+new room requires following the view request through the room-cut loop.
+
+The hidden test starts on room 7's upper landing with Jaffar active.
+Eight turns, a shot into the wall and a flask pickup use ordinary
+keyboard handlers. Life goes 12 → 4 → 2 → 3. Jaffar first flees,
+closes in while the Shadow is weak, then flees again after the flask
+restores the glow. A second Ctrl starts SEQS 242 and costs two life.
+The separate whole-route replay still covers the lower crossing and
+a successful shot from room 8 into room 7.

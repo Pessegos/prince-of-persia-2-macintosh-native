@@ -56,8 +56,8 @@ class NativeDuel(NativeCrossing):
         if stop is not None:
             self.draws.append((stop, cpu.reg_read(d0)))
 
-    def tick(self, frame, keys):
-        self.axes = (0, -1 if "up" in keys else 0, -2 if "ctrl" in keys else 0)
+    def tick(self, frame, keys, *, horizontal=0):
+        self.axes = (horizontal, -1 if "up" in keys else 0, -2 if "ctrl" in keys else 0)
         self.draws.clear()
         self.combat_calls.clear()
         self.sounds.clear()
