@@ -229,3 +229,19 @@ callers/endpoints. No game, emulator, live user window, saves, settings or
 original resources were operated or modified. Documentation validation:
 room/link correlation, timestamp review and `git diff --check`; no gameplay
 suite or native CPU probe was run for this document.
+
+
+### Shared defense timing replay update
+
+With the shared defense timing correction, the route's room-7 flaming
+sword still goes down after its last parry. The changed timing leaves
+the Prince closer to the edge, so ending the scripted fight at that
+instant sends him over it with the forced retreat from pose 161.
+The replay now presses Ctrl on the final parry as it does on the
+earlier parries and stays on the upper floor. In the later room-14
+birdhead fight, the replay requests Up at pose 152 and taps Ctrl
+every eight frames within 65 pixels. The Prince ends that fight at
+X=281 with 4 HP and finishes the existing route with 2 HP. The same
+exit, corpse on the pressure plate and gate checks apply.
+The independent video-style flaming sword pass still verifies the
+follow into room 12.

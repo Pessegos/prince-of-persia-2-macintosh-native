@@ -260,13 +260,16 @@ def sword_duel(harness, limit=400):
             harness.tick()  # Still falling into the room.
             continue
         sword = swords[0]
-        if sword.flame_sword.timer:
+        # Counter the final parry as well. Without Ctrl the automatic
+        # retreat can go off the ledge before this route can run east.
+        counter = FLAME_COUNTER and info['action'] == 161
+        if sword.flame_sword.timer and not counter:
             break  # Down, for 480 frames.
         on_guard = 150 <= info['action'] < 180
         press(harness, 'up', on_guard and sword.state.action == FLAME_PARRY_KEY_POSE)
         press(harness, 'R', on_guard and sword.state.action in (170, 171)
               and sword.state.target_x - info['x'] > FLAME_ADVANCE_GAP)
-        press(harness, 'ctrl', FLAME_COUNTER and info['action'] == 161)
+        press(harness, 'ctrl', counter)
         harness.tick()
     press(harness, 'up', False)
     press(harness, 'ctrl', False)
@@ -428,7 +431,8 @@ def macros():
     result['strike'] = [((), (), 4)] + [(('ctrl',), (), 2), ((), ('ctrl',), 4)] * 10 + [((), (), 40)]
     result['swordduel'] = sword_duel
     result['swordpass'] = sword_pass
-    result['duel'] = guard_duel(70, 7, parry_pose=153)
+    # The room-14 fight uses the start of the wind-up to request defense.
+    result['duel'] = guard_duel(65, 8)
     result['engageL'], result['engageR'] = engage('L'), engage('R')
     result['duelfar'] = guard_duel(70, 8)
     result['drink'] = [(('shift',), (), 26), ((), ('shift',), 1)]
