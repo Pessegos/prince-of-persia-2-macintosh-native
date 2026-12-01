@@ -1,6 +1,7 @@
 """Remappable keys, controllers and the Controls page (port-only feature)."""
 
 import itertools
+import math
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -1202,11 +1203,12 @@ class LivePadTests(unittest.TestCase):
         self.assertTrue(page.active('righttrigger'))
 
     def lit_path(self, page, color):
-        """The callout pixels a held button lit in ``color``, one shade over the panel and the
-        shell alike."""
+        """The callout pixels a held button lit in ``color``, over the panel or the shell."""
         image = page.draw(Image.new('RGBA', (512, 384), 'black'), FakeFont())
         pixels = np.array(image)[:, :, :3]
-        hit = (pixels == controls_page.label_glow(color)).all(axis=2)
+        hit = np.zeros(pixels.shape[:2], bool)
+        for shade in (controls_page.label_glow(color), controls_page.shell_glow(color)):
+            hit |= (pixels == shade).all(axis=2)
         # Leave out the labels (drawn by FakeFont as solid boxes) and the pad itself.
         x0, _y0 = page.PAD_ORIGIN
         hit[:, x0 + BRACKET_X['right'] + 1:] = False
@@ -1276,11 +1278,38 @@ class LivePadTests(unittest.TestCase):
                 x0, _y0 = page.PAD_ORIGIN
                 bracket = x0 + BRACKET_X[side]
                 self.assertEqual({y for x, y in lit if x == bracket}, set(range(line_y - tick, line_y + tick + 1)))
-                # Its line is lit in the one shade all the way, over the shell too.
+                # Its line is lit all the way: pale over the panel, deep over the shell.
                 art = controls_art.pad_art('xbox')
                 line = controls_page.callout_pixels(tuple(points), art, page.PAD_ORIGIN)
                 self.assertIn((*controls_art.INK, 255), {colour for _x, _y, colour in line})
                 self.assertEqual({(x, y) for x, y, _colour in line} - lit, set())
+                image = np.array(page.draw(Image.new('RGBA', (512, 384), 'black'), FakeFont()))[:, :, :3]
+                color = page.control_color(button)
+                for x, y, colour in line:
+                    over_panel = colour == (*controls_page.LINE, 255)
+                    shade = (controls_page.label_glow if over_panel else controls_page.shell_glow)(color)
+                    self.assertEqual(tuple(int(v) for v in image[y, x]), shade)
+
+    def test_a_lit_way_over_the_shell_stands_out_from_the_dark_line_and_the_shell(self):
+        def luminance(color):
+            linear = [(v / 255) / 12.92 if v <= 10 else ((v / 255 + .055) / 1.055) ** 2.4 for v in color]
+            return .2126 * linear[0] + .7152 * linear[1] + .0722 * linear[2]
+
+        def contrast(a, b):
+            high, low = sorted((luminance(a), luminance(b)), reverse=True)
+            return (high + .05) / (low + .05)
+
+        page = self.page()
+        colors = {page.control_color(button) for entry in page.callouts() for button, *_row in entry[4]}
+        colors |= {controls_page.NEUTRAL_GLOW, *ACTION_COLORS.values()}
+        for color in sorted(colors):
+            with self.subTest(color=color):
+                shade = controls_page.shell_glow(color)
+                # Plainly a colour (the muddy 0.55 shades were 71-99 apart), not the dark brown
+                # line it replaces, and darker than the ivory it crosses.
+                self.assertGreater(max(shade) - min(shade), 120)
+                self.assertGreater(math.dist(shade, controls_art.INK), 80)
+                self.assertGreater(contrast(shade, controls_art.SHELL[4]), 2.0)
 
     def test_a_trigger_and_the_stick_light_their_line_as_far_as_they_are_pulled_or_pushed(self):
         page = self.page()

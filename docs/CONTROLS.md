@@ -64,13 +64,14 @@ While the Controller tab is shown, its drawing follows the real pad
 - A trigger lights from the bumper up as far as it is pulled, every column of
   it reaching its top together.
 - The held button's callout row (icon and label) and the way from its row to
-  the button light in its colour, a little paler, in one shade over the panel
-  and the shell alike. Only that button's way lights: on the face diamond the
-  line goes round to its own button (X over the top), and a bumper drawn below
-  its trigger has a short line of its own from the bracket. On the bracket it
-  lights the way from its line to its row and a tick round the row as long as
-  a lone row's whole bracket (six pixels each way), so a button alone in its
-  group lights its whole bracket.
+  the button light in its colour: a little paler over the dark panel, deep
+  and strong over the light shell (saturated, at 0.62 of full value), so it
+  never passes for the dark line it replaces. Only that button's way lights:
+  on the face diamond the line goes round to its own button (X over the top),
+  and a bumper drawn below its trigger has a short line of its own from the
+  bracket. On the bracket it lights the way from its line to its row and a
+  tick round the row as long as a lone row's whole bracket (six pixels each
+  way), so a button alone in its group lights its whole bracket.
 - A trigger lights its way from the button out towards its label as far as it
   is pulled, and Move (left stick) and the right stick as far as the stick is
   pushed out of its dead zone; the right stick's click lights the whole way.

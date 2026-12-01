@@ -5,6 +5,7 @@ action's keys lit; the remap view lists two keys per action. It edits the
 window's live Bindings, so a change works at once; the window keeps it.
 """
 
+import colorsys
 import functools
 import math
 import sys
@@ -318,9 +319,18 @@ def callout_pixels(points, art, origin):
 
 
 def label_glow(color):
-    """A held button's label and its whole way to the button: its colour, lighter, to read
-    on the dark panel."""
+    """A held button's label and its way to the button over the panel: its colour, lighter,
+    to read on the dark panel."""
     return tuple(round(channel + (255 - channel) * .3) for channel in color)
+
+
+def shell_glow(color):
+    """A held button's way where it crosses the light shell: its colour deep and strong (as
+    saturated as 0.9, at 0.62 of full value), so it reads on the ivory as plainly as the
+    dark line it replaces. A darker shade of the colour alone (0.55 of it) was so muddy it
+    passed for that dark line."""
+    hue, saturation, _value = colorsys.rgb_to_hsv(*(channel / 255 for channel in color))
+    return tuple(round(channel * 255) for channel in colorsys.hsv_to_rgb(hue, max(saturation, .9), .62))
 
 
 SHARES = 64   # a label lights in sixty-fourths, as its line does
@@ -945,18 +955,18 @@ class ControlsPage:
             bracket = points[0][0]
             ys = [y for *_entry, y in rows] + [line_y]
             draw.line(((bracket, min(ys) - BRACKET_TICK), (bracket, max(ys) + BRACKET_TICK)), fill=LINE)
-            # A held button lights the way from it to its row and its row, in its colour, the
-            # same over the panel and the shell: a trigger or a stick as far along it, and its
-            # row as strongly, as they are pulled or pushed.
+            # A held button lights the way from it to its row and its row, in its colour, pale
+            # over the panel and deep over the shell: a trigger or a stick as far along it, and
+            # its row as strongly, as they are pulled or pushed.
             for button, label, action, y in rows:
                 row = button, label, action, y
                 share = round(self.reached(button) * SHARES)
                 color = self.control_color(button)
                 if share > 0:
-                    lit = (*label_glow(color), 255)
+                    over_panel, over_shell = (*label_glow(color), 255), (*shell_glow(color), 255)
                     path = self.row_path(entry, row)
-                    for x, py, _unlit in path[:round(share * len(path) / SHARES)]:
-                        pixels[x, py] = lit
+                    for x, py, unlit in path[:round(share * len(path) / SHARES)]:
+                        pixels[x, py] = over_panel if unlit == (*LINE, 255) else over_shell
                 icon = faded_icon(button, self.style, color, share)
                 left = bracket - 21 if side == 'left' else bracket + 4
                 if icon is not None:
