@@ -169,6 +169,7 @@ class SdlGamepads:
 
     def __init__(self, loader=load_sdl):
         self.loader = loader
+        self.interval = self.INTERVAL  # the window shortens it while it draws the pad as held
         self.snapshot = ()
         self.error = None
         self.ready = False
@@ -193,7 +194,7 @@ class SdlGamepads:
         names = XInputNames()
         controller_path = getattr(sdl, 'SDL_GameControllerPath', lambda handle: None)
         try:
-            while not self._stop.wait(self.INTERVAL):
+            while not self._stop.wait(self.interval):
                 sdl.SDL_GameControllerUpdate()
                 for index in range(max(0, sdl.SDL_NumJoysticks())):
                     instance = sdl.SDL_JoystickGetDeviceInstanceID(index)

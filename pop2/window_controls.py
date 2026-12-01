@@ -869,6 +869,15 @@ class WindowControls(InputRouting):
 
     # -- controllers ----------------------------------------------------
     PAD_POLL_MS = 16
+    # While the Controls page draws the pad as it is held, it is read more often, so the
+    # drawing follows the real one without a lag the eye could catch: the thread reads the
+    # pads every 2 ms, the window looks every 2 ms (16 and 8 at other times).
+    PAD_LIVE_POLL_MS = 2
+    PAD_LIVE_INTERVAL = 0.002
+
+    def pad_drawing_shown(self):
+        page = self.controls_page()
+        return page is not None and page.pad_shown
 
     def start_gamepads(self):
         from pop2.gamepad import PadReader, SdlGamepads, gamepads_disabled
@@ -908,8 +917,12 @@ class WindowControls(InputRouting):
         try:
             self.update_gamepads(gamepads.snapshot)
         finally:
-            if getattr(self, 'gamepads', None) is not None:
-                self.pad_poll_after_id = self.root.after(self.PAD_POLL_MS, self.poll_gamepads)
+            gamepads = getattr(self, 'gamepads', None)
+            if gamepads is not None:
+                live = self.pad_drawing_shown()
+                gamepads.interval = self.PAD_LIVE_INTERVAL if live else gamepads.INTERVAL
+                self.pad_poll_after_id = self.root.after(self.PAD_LIVE_POLL_MS if live else self.PAD_POLL_MS,
+                                                         self.poll_gamepads)
 
     def window_has_focus(self):
         if window_is_foreground(self.root):
@@ -936,10 +949,22 @@ class WindowControls(InputRouting):
 
             reader = self.pad_reader = PadReader()
         before = set(self.key_router.pad_sources())
-        self.process_pad_input(reader.inputs(pads), now, foreground)
+        held = reader.inputs(pads)
+        # The Controls page follows the pads first, so a page a press draws shows them as held.
+        page = self.controls_page()
+        if page is not None:
+            if added or removed:
+                page.pads = tuple(current.values())
+            moved = page.follow_pads(tuple(current.values()) if foreground else (),
+                                     held if foreground else frozenset())
+        drawn = self.__dict__.get('native_viewport')
+        self.process_pad_input(held, now, foreground)
         if set(self.key_router.pad_sources()) - before:
             self.pad_used = True
         if not (added or removed):
+            if (page is not None and moved and self.controls_page() is page and page.pad_shown
+                    and self.__dict__.get('native_viewport') is drawn):
+                self.redraw_menu()
             return
         page = self.controls_page()
         if page is not None:
@@ -1284,6 +1309,36 @@ class WindowControls(InputRouting):
         menu.controls_page.refresh_locks()
         self.watch_lock_lights()
         self.redraw_menu()
+        self.warm_pad_drawing()
+
+    PAD_WARMUP_BUDGET = 0.003
+
+    def warm_pad_drawing(self):
+        """While the Controls page is open, prepare its live pad's pictures in short steps
+        between the window's own work (ControlsPage.pad_warmup)."""
+        after_id = getattr(self, 'pad_warmup_after_id', None)
+        if after_id is not None:
+            try:
+                self.root.after_cancel(after_id)
+            except tk.TclError:
+                pass
+        self.pad_warmup_after_id = None
+        page = self.controls_page()
+        if page is None:
+            return
+        steps = page.pad_warmup(getattr(self, 'ui_font', None))
+
+        def step():
+            self.pad_warmup_after_id = None
+            if self.controls_page() is not page:
+                return
+            end = time.perf_counter() + self.PAD_WARMUP_BUDGET
+            for _ in steps:
+                if time.perf_counter() >= end:
+                    self.pad_warmup_after_id = self.root.after(1, step)
+                    return
+
+        self.pad_warmup_after_id = self.root.after(1, step)
 
     LOCK_POLL_MS = 150
 
@@ -1321,6 +1376,7 @@ class WindowControls(InputRouting):
         elif action == 'controls_saved':
             remember(keyboard_bindings=self.keyboard_bindings.to_saved(),
                      controller_bindings=self.controller_bindings.to_saved())
+            self.warm_pad_drawing()   # the buttons moved light in their new colours
         elif action == 'controller_toggle':
             self.controller_enabled = page.controller_enabled
             remember(controller_enabled=self.controller_enabled)

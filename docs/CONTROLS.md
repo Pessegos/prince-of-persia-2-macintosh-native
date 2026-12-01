@@ -43,6 +43,42 @@ apart, light letter keys and darker mauve modifiers, legends at the top left
 of each key. Jump, Crouch, Sword and Time left take the Xbox colours of their
 default buttons (A, B, X, Y). Nothing is traced from another game.
 
+### The controller as it is held
+
+While the Controller tab is shown, its drawing follows the real pad
+(`ControlsPage.follow_pads`, `controls_art.pad_live`):
+
+- A pressed button lights in the colour of what it does in the game (the
+  remap list's colours: Jump green, Crouch red, Sword blue, Time left yellow,
+  Grab orange, Pause violet, Menu pink); one that does nothing in the game
+  lights in the menus' gold, and the guide button white, as the real one
+  lights. Its letter or icon turns dark on the lit dome. The D-pad's arms
+  light one by one, as the arrow keys do on the keyboard tab (Up green, Down
+  red, Left/Right turquoise).
+- A stick's cap leans in its well, up to four pixels (three each way on the
+  diagonal), and lights when the stick is clicked. A small dead zone keeps a
+  stick at rest upright, and a lean moves on only once the value is past the
+  middle between two pixels by 0.2 more, so a stick held still never
+  flickers.
+- A trigger lights from the bumper up as far as it is pulled, every column of
+  it reaching its top together.
+- The held button's callout row (icon and label) and its group's line light
+  in the action's colour, a little paler to read on the dark panel. Move
+  lights once the stick is past the point where the game takes it, a trigger
+  row once it is pulled as far as the game takes it.
+
+Pixels only, no blending, like the rest of the drawing. The pad at rest is
+the same picture as before, laid control by control over the shell
+(`pad_shell`, `part_sprite`); every lit picture is prepared in 3 ms steps
+after the page opens (`ControlsPage.pad_warmup`), so a first press draws at
+once. While the drawing is shown, the controller thread reads the pads every
+2 ms and the window looks every 2 ms (8 and 16 at other times); a change is
+drawn over the page shown, about 1.5-2.5 ms at 3440x1440. On this tab the
+controller only moves about the page: the D-pad moves the highlight (but
+does not change tabs), A presses, B goes back. Its other buttons, the stick
+and the bumpers are only shown, so they can be tried; the keyboard and the
+pointer keep all their meanings.
+
 On Windows the drawn Num Lock, Caps Lock and Scroll Lock lights follow the real
 keyboard while the page is open (read every 150 ms, so a change made outside
 the game shows too); elsewhere Num Lock alone is drawn lit.
@@ -155,7 +191,8 @@ same original keys:
   (0.5) so running does not jump by accident.
 - Menus, copy protection and text fields: D-pad/stick navigate with repeat
   (0.35 s, then every 0.08 s), A is Enter, B is Esc, LB/RB are Page Up/Down,
-  X clears a slot on the Controls page.
+  X clears a slot on the Controls page. On the Controls page's Controller
+  tab only the D-pad, A and B act (see above).
 - Intro/demo: face buttons skip like Space. Cutscene replay: A pauses, B stops.
 - Input is ignored while the window is not in the foreground, and anything
   held across a focus change waits for a fresh press.

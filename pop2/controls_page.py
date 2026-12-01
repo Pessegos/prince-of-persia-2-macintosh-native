@@ -6,6 +6,7 @@ window's live Bindings, so a change works at once; the window keeps it.
 """
 
 import functools
+import math
 import sys
 
 from PIL import Image, ImageDraw
@@ -13,8 +14,9 @@ from PIL import Image, ImageDraw
 from pop2.bitmap_labels import label_text
 from pop2 import menu_theme
 from pop2.menu_theme import c
-from pop2.controls_art import (INK, PAD_HEIGHT, PAD_WIDTH, XBOX_COLORS, button_icon, draw_leds,
-                               key_top, keyboard_case, keycap, legend_ink, pad_art, windows_flag)
+from pop2.controls_art import (INK, PAD_HEIGHT, PAD_WIDTH, REST, SHOULDERS, STICK_TRAVEL, XBOX_COLORS, PadView,
+                               button_icon, draw_leds, key_top, keyboard_case, keycap, legend_ink, pad_art,
+                               pad_live, part_order, part_sprite, trigger_depth, trigger_rows, windows_flag)
 from pop2.game_ui import DevelopmentMenu, centered_panel
 from pop2.input_bindings import ACTION_BY_NAME, LOCKED_KEYS, PAD_LOCKED, key_name, key_token, pad_name
 
@@ -26,6 +28,16 @@ ACTION_COLORS = {
     'grab': (232, 128, 52), 'sword': XBOX_COLORS['x'], 'time': XBOX_COLORS['y'], 'pause': (156, 118, 214),
     'menu': (214, 128, 176),
 }
+# A pressed button that does nothing in the game lights in the menus' gold;
+# the guide button white, as the real one lights.
+NEUTRAL_GLOW = (244, 216, 115)
+GUIDE_GLOW = (250, 244, 224)
+# The D-pad's arms move the Prince as the arrow keys do, and light alike.
+DPAD_ACTIONS = {'dpup': 'up', 'dpdown': 'down', 'dpleft': 'left', 'dpright': 'right'}
+STICK_DIRECTIONS = frozenset(('stickleft', 'stickright', 'stickup', 'stickdown'))
+# The controls the drawing lights while pressed (the triggers fill instead).
+LIT_CONTROLS = frozenset(('a', 'b', 'x', 'y', 'back', 'start', 'guide', 'misc1', 'touchpad', 'leftstick',
+                          'rightstick', 'leftshoulder', 'rightshoulder', *DPAD_ACTIONS))
 LEGEND = (('Move', ('left', 'right')), ('Up / Jump', ('up',)), ('Down / Crouch', ('down',)),
           ('Grab / Step', ('grab',)), ('Sword / Strike', ('sword',)), ('Time left', ('time',)),
           ('Pause', ('pause',)), ('Game menu', ('menu',)))
@@ -259,13 +271,16 @@ def line_pixels(points):
     return pixels
 
 
-def draw_callout(image, points, art, origin):
-    """A one-pixel leader line, dark where it crosses a light shell."""
+def draw_callout(image, points, art, origin, lit=None):
+    """A one-pixel leader line, dark where it crosses a light shell; given
+    `lit`, in that colour over the panel (its button is held)."""
     pixels = image.load()
     width, height = image.size
+    over_panel = (*LINE, 255)
+    lit = None if lit is None else (*lit, 255)
     for x, y, colour in callout_pixels(tuple(points), art, origin):
         if 0 <= x < width and 0 <= y < height:
-            pixels[x, y] = colour
+            pixels[x, y] = lit if lit is not None and colour == over_panel else colour
 
 
 _callouts = {}
@@ -288,6 +303,57 @@ def callout_pixels(points, art, origin):
             _callouts.clear()
         kept = _callouts[key] = art, tuple(line)
     return kept[1]
+
+
+def label_glow(color):
+    """A held button's label and line: its colour, lighter, to read on the dark panel."""
+    return tuple(round(channel + (255 - channel) * .3) for channel in color)
+
+
+class PadFollower:
+    """The sticks' and triggers' positions in whole pixels of the drawing.
+
+    A value moves the drawing only once it is past the middle between two
+    pixels by SLACK more, so a stick held still never flickers between two;
+    a small dead zone round the centre keeps a stick at rest upright.
+    """
+
+    DEADZONE = 0.12
+    SLACK = 0.2
+    TRIGGER_FLOOR = 0.04
+
+    def __init__(self):
+        self.leans = [(0, 0), (0, 0)]
+        self.rows = [0, 0]
+
+    @classmethod
+    def step(cls, previous, target):
+        return previous if abs(target - previous) < 0.5 + cls.SLACK else round(target)
+
+    def lean(self, index, x, y):
+        magnitude = math.hypot(x, y)
+        if magnitude < self.DEADZONE:
+            x = y = 0.0
+        else:
+            scale = min(1.0, (magnitude - self.DEADZONE) / (1 - self.DEADZONE)) * STICK_TRAVEL / magnitude
+            x, y = x * scale, y * scale
+        lean = [self.step(previous, target) for previous, target in zip(self.leans[index], (x, y))]
+        # Within the well: a full lean on the diagonal is three pixels each way.
+        while lean[0] ** 2 + lean[1] ** 2 > (STICK_TRAVEL + .3) ** 2:
+            far = 0 if abs(lean[0]) >= abs(lean[1]) else 1
+            lean[far] -= 1 if lean[far] > 0 else -1
+        self.leans[index] = tuple(lean)
+        return self.leans[index]
+
+    def fill(self, index, value, rows):
+        target = 0.0 if value < self.TRIGGER_FLOOR else min(1.0, value) * rows
+        self.rows[index] = min(rows, self.step(self.rows[index], target))
+        return self.rows[index]
+
+
+def strongest(pads, axis):
+    """An axis as the pads hold it: the one pushed furthest, when several are connected."""
+    return max((pad.axes.get(axis, 0.0) for pad in pads), key=abs, default=0.0)
 
 
 class ControlsPage:
@@ -323,6 +389,10 @@ class ControlsPage:
         self.message_error = False
         self.input_device = 'keyboard'
         self.locks = frozenset(('NUM',))
+        # The pads as they are held now, drawn on the controller overview.
+        self.pad_view = REST
+        self.pad_held = frozenset()
+        self.follower = PadFollower()
 
     def refresh_locks(self, read=None):
         """Follow the real keyboard's lock lights; True if they changed."""
@@ -331,6 +401,76 @@ class ControlsPage:
             return False
         self.locks = locks
         return True
+
+    # -- the pad held now -------------------------------------------------
+    @property
+    def pad_shown(self):
+        """The controller overview, whose drawing follows the real pad."""
+        return self.view == 'overview' and self.device == 'controller'
+
+    def control_color(self, control):
+        """The colour a control lights in: that of what it does in the game."""
+        if control == 'guide':
+            return GUIDE_GLOW
+        if control in DPAD_ACTIONS:
+            return ACTION_COLORS[DPAD_ACTIONS[control]]
+        action = self.controller.action_for(control)
+        return ACTION_COLORS[action] if action is not None else NEUTRAL_GLOW
+
+    def follow_pads(self, pads, held):
+        """Draw the pads as they are held now: their buttons ``held`` (PadReader's inputs, the
+        sticks' directions too) and their sticks and triggers; True when the drawing changed."""
+        pads = tuple(pads)
+        follower = self.follower
+        sticks = tuple(follower.lean(index, strongest(pads, side + 'x'), strongest(pads, side + 'y'))
+                       for index, side in enumerate(('left', 'right')))
+        rows = trigger_rows(self.style)
+        filled = (follower.fill(index, max(0.0, strongest(pads, name)), rows[index])
+                  for index, name in enumerate(('lefttrigger', 'righttrigger')))
+        triggers = tuple((count, self.control_color(name) if count else None)
+                         for count, name in zip(filled, ('lefttrigger', 'righttrigger')))
+        held = frozenset(held)
+        lit = tuple(sorted((control, self.control_color(control)) for control in held & LIT_CONTROLS))
+        view = PadView(lit, sticks, triggers)
+        changed = view != self.pad_view or held != self.pad_held
+        self.pad_view, self.pad_held = view, held
+        return changed and self.pad_shown
+
+    def pad_warmup(self, font=None):
+        """Prepare, a picture at a time (yielding after each), what drawing the pad as held
+        may need: each control at rest and lit in its colour, the lit callout icons and (given
+        the page's font) their labels. Made
+        at the first press instead, the first lean of a stick took some 30 ms."""
+        style = self.style
+        for name, pressed_only in part_order(style):
+            if not pressed_only:
+                part_sprite(style, name)
+                yield
+            if name not in ('leftstick', 'rightstick', 'dpad'):
+                part_sprite(style, name, self.control_color({'leftcap': 'leftstick',
+                                                              'rightcap': 'rightstick'}.get(name, name)))
+                yield
+        for name in SHOULDERS:
+            part_sprite(style, name, self.control_color(name))
+            if name.endswith('trigger'):
+                trigger_depth(style, name)
+            yield
+        for _name, _side, _line, _points, rows in self.callouts():
+            for button, label, action, _y in rows:
+                button_icon(button, style, ACTION_COLORS[action])
+                if font is not None:
+                    label_text(font, label, label_glow(ACTION_COLORS[action]))
+                    label_text(font, 'H', label_glow(ACTION_COLORS[action]))
+                yield
+
+    def active(self, button):
+        """Whether a callout row's button is held now."""
+        held = self.pad_held
+        if button == 'move':
+            return bool(held & STICK_DIRECTIONS)
+        if button == 'dpad':
+            return bool(held & DPAD_ACTIONS.keys())
+        return button in held
 
     # -- model ----------------------------------------------------------
     @property
@@ -653,24 +793,30 @@ class ControlsPage:
     def draw_controller_overview(self, image, draw, text):
         art = pad_art(self.style)
         x0, y0 = self.PAD_ORIGIN
-        image.alpha_composite(art.image, (x0, y0))
+        image.alpha_composite(pad_live(self.style, self.pad_view), (x0, y0))
         callouts = self.callouts()
         if any(name == 'face' for name, *_rest in callouts):
             draw_callout(image, [(x0 + x, y0 + y) for x, y in art.frame], art, (x0, y0))
         for _name, side, line_y, points, rows in callouts:
-            draw_callout(image, points, art, (x0, y0))
+            # A held button lights its row, and the group's line in the first held row's colour.
+            held = [label_glow(ACTION_COLORS[action]) for button, _label, action, _y in rows
+                    if self.active(button)]
+            lit = held[0] if held else None
+            draw_callout(image, points, art, (x0, y0), lit)
             bracket = points[0][0]
             ys = [y for *_entry, y in rows] + [line_y]
-            draw.line(((bracket, min(ys) - 6), (bracket, max(ys) + 6)), fill=LINE)
-            for button, label, _action, y in rows:
-                icon = button_icon(button, self.style)
+            draw.line(((bracket, min(ys) - 6), (bracket, max(ys) + 6)), fill=LINE if lit is None else lit)
+            for button, label, action, y in rows:
+                color = ACTION_COLORS[action] if self.active(button) else None
+                icon = button_icon(button, self.style, color)
                 left = bracket - 21 if side == 'left' else bracket + 4
                 if icon is not None:
                     image.alpha_composite(icon, (left, y - 6))
+                ink = c(WHITE) if color is None else label_glow(color)
                 if side == 'left':
-                    text(label, left - 3, y - 5, c(WHITE), 'right', LABEL_WIDTH)
+                    text(label, left - 3, y - 5, ink, 'right', LABEL_WIDTH)
                 else:
-                    text(label, left + 20, y - 5, c(WHITE), 'left', LABEL_WIDTH)
+                    text(label, left + 20, y - 5, ink, 'left', LABEL_WIDTH)
         status_y = y0 + PAD_HEIGHT + 7
         if not self.controller_available:
             text('Controller support is unavailable here', 256, status_y, c(MUTED), 'center', 420)

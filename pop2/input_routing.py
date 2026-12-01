@@ -73,6 +73,10 @@ PAD_REPLAY_KEYS = {'a': 'Escape', 'b': 'BackSpace', 'back': 'Escape', 'start': '
 # Modifiers reach the game before directions pressed in the same poll, as
 # the keyboard restore order does (mac_input chords).
 PRESS_ORDER = {'Shift_L': 0, 'Control_L': 0, 'Up': 1, 'Down': 1, 'Left': 2, 'Right': 2}
+# On the Controls page's controller overview the pad's buttons are drawn as they
+# are pressed: only these still move about the page (no tab switching, so the
+# stick and bumpers can be tried); the others are only shown.
+PAD_SHOWN_KEYS = frozenset(('a', 'b', 'dpup', 'dpdown', 'dpleft', 'dpright'))
 MENU_REPEAT_DELAY = 0.35
 MENU_REPEAT_INTERVAL = 0.08
 
@@ -244,6 +248,11 @@ class InputRouting:
 
     # -- controllers ----------------------------------------------------
     def pad_key(self, name, context):
+        page = self.controls_page() if context == 'menu' else None
+        if page is not None and page.pad_shown and (
+                name not in PAD_SHOWN_KEYS
+                or name in ('dpleft', 'dpright') and page.focused in ('tab_keyboard', 'tab_controller')):
+            return None
         if context in ('menu', 'text', 'copy', 'dev'):
             if name in ('a', 'b') or name in PAD_DIRECTIONS:
                 return PAD_MENU_KEYS[name]

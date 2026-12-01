@@ -430,11 +430,10 @@ def face_mark(button, style, small=False):
     return (ICON_LETTERS if small else FACE_LETTERS)[name]
 
 
-def face_button(image, centre, button, style, radius=FACE_RADIUS):
-    ink = FACE_INK
+def face_button(image, centre, button, style, radius=FACE_RADIUS, ramp=WELL, ink=FACE_INK):
     small = radius < FACE_RADIUS
     mark = face_mark(button, style, small)
-    stamp(image, circle_mask(radius, slack=1.0 if small else 0.8), centre, WELL,
+    stamp(image, circle_mask(radius, slack=1.0 if small else 0.8), centre, ramp,
           rim=2 if small else 4, dome=.5)
     cx, cy = centre
     glyph(ImageDraw.Draw(image), cx - len(mark[0]) // 2, cy - len(mark) // 2, mark, ink)
@@ -469,13 +468,13 @@ GUIDE_COIN = (
 )
 
 
-def guide_button(image, centre):
+def guide_button(image, centre, ramp=COIN):
     radius = len(GUIDE_COIN) // 2
     pixels = image.load()
     for y, row in enumerate(GUIDE_COIN):
         for x, cell in enumerate(row):
             if cell != ' ':
-                pixels[centre[0] - radius + x, centre[1] - radius + y] = (*COIN[int(cell)], 255)
+                pixels[centre[0] - radius + x, centre[1] - radius + y] = (*ramp[int(cell)], 255)
 
 
 # The PS button, shaped as the mark itself like the real one, after the
@@ -502,13 +501,14 @@ PS_LOGO_TONES = {'0': COIN[0], '1': COIN[3], '2': COIN[5], '3': COIN[7]}
 PS_LOGO_STEM = 8  # the P's stem's middle column: it stands on the pad's centre line
 
 
-def ps_button(image, centre):
+def ps_button(image, centre, ramp=COIN):
     pixels = image.load()
     x0, y0 = centre[0] - PS_LOGO_STEM, centre[1] - len(PS_LOGO) // 2
+    tones = {cell: ramp[COIN.index(tone)] for cell, tone in PS_LOGO_TONES.items()}
     for y, row in enumerate(PS_LOGO):
         for x, cell in enumerate(row):
             if cell != '.':
-                pixels[x0 + x, y0 + y] = (*PS_LOGO_TONES[cell], 255)
+                pixels[x0 + x, y0 + y] = (*tones[cell], 255)
 
 
 @lru_cache(maxsize=None)
@@ -588,12 +588,12 @@ def stick_cap(cap=STICK_CAP, dish=STICK_DISH):
     return levels
 
 
-def stick(image, centre, well=STICK_WELL, cap=STICK_CAP, dish=STICK_DISH):
+def stick(image, centre, well=STICK_WELL, cap=STICK_CAP, dish=STICK_DISH, ramp=FRIEZE):
     cx, cy = centre
     small = well < STICK_WELL
     stamp(image, circle_mask(well, slack=1.0 if small else 0.8), centre, WELL,
           rim=2 if small else 4, concave=True)
-    paint(image, stick_cap(cap, dish), FRIEZE, (cx - cap, cy - cap))
+    paint(image, stick_cap(cap, dish), ramp, (cx - cap, cy - cap))
 
 
 @lru_cache(maxsize=None)
@@ -607,11 +607,11 @@ def dpad_cross(span=31, arm=13, corner=3):
     return cross & cross.T
 
 
-def dpad(image, centre, dish=DPAD_DISH, span=31, arm=13, corner=3):
+def dpad(image, centre, dish=DPAD_DISH, span=31, arm=13, corner=3, ramp=TAPESTRY):
     small = dish < DPAD_DISH
     stamp(image, circle_mask(dish, slack=1.0 if small else 0.8), centre, WELL,
           rim=2 if small else 4, concave=True)
-    stamp(image, dpad_cross(span, arm, corner), centre, TAPESTRY, rim=2 if small else 3, bias=.15)
+    stamp(image, dpad_cross(span, arm, corner), centre, ramp, rim=2 if small else 3, bias=.15)
 
 
 @lru_cache(maxsize=None)
@@ -628,18 +628,23 @@ def dpad_key(reach=21, arm=13, inner=4, corner=3):
                      fill=255)), size)
 
 
-def dpad_keys(image, centre, reach=21, arm=13, inner=4, corner=3):
+def dpad_keys(image, centre, reach=21, arm=13, inner=4, corner=3, ramp=TAPESTRY):
     """Four separate arrow keys round the centre, each shaded on its own."""
-    up = dpad_key(reach, arm, inner, corner)
+    for turns in range(4):
+        dpad_arrow(image, centre, turns, ramp, reach=reach, arm=arm, inner=inner, corner=corner)
+
+
+def dpad_arrow(image, centre, turns, ramp=TAPESTRY, reach=21, arm=13, inner=4, corner=3):
+    """One of the DualSense's arrow keys: `turns` quarter turns clockwise
+    from the up key (up, right, down, left)."""
+    mask = np.rot90(dpad_key(reach, arm, inner, corner), -turns)
     cx, cy = centre
     half = arm // 2
     rim = 3 if arm >= 9 else 1
-    for turns in range(4):
-        mask = np.rot90(up, -turns)  # up, right, down, left
-        levels = lit_levels(mask, rim=rim, bias=.15, smooth=1.2 if rim > 1 else 0)
-        offset = {0: (cx - half, cy - reach), 1: (cx, cy - half),
-                  2: (cx - half, cy), 3: (cx - reach, cy - half)}[turns]
-        paint(image, levels, TAPESTRY, offset)
+    levels = lit_levels(mask, rim=rim, bias=.15, smooth=1.2 if rim > 1 else 0)
+    offset = {0: (cx - half, cy - reach), 1: (cx, cy - half),
+              2: (cx - half, cy), 3: (cx - reach, cy - half)}[turns]
+    paint(image, levels, ramp, offset)
 
 
 @dataclass(frozen=True)
@@ -712,53 +717,183 @@ def mic_button(image, centre, ramp=PLATE):
     paint(image, lit_levels(mask, rim=2, bias=.1, smooth=0), ramp, (centre[0] - 5, centre[1] - 2))
 
 
+@dataclass(frozen=True)
+class PadShell:
+    image: Image.Image       # the pad without its controls: shell, shoulders, the DualSense's centre and light
+    triggers: np.ndarray     # the triggers' shade levels (0 outside them)
+    bumpers: np.ndarray      # the bumpers' shade levels
+
+
 @lru_cache(maxsize=None)
-def pad_art(style='xbox'):
+def pad_shell(style='xbox'):
     layout = layout_name(style)
-    points = {name: shifted(point) for name, point in LAYOUTS[layout].items()}
     image = Image.new('RGBA', (PAD_WIDTH, PAD_HEIGHT), (0, 0, 0, 0))
     body = body_mask(layout)
     triggers, bumpers = shoulder_masks(body, layout)
-    paint(image, lit_levels(triggers, rim=4, smooth=1.6, bias=.08), TRIGGER)
+    trigger_levels = lit_levels(triggers, rim=4, smooth=1.6, bias=.08)
+    paint(image, trigger_levels, TRIGGER)
     shell = lit_levels(body, rim=8, dome=0.1, span=30, slope=0.04,
                        thresholds=(0.05, 0.27, 0.5, 0.75, 0.92), smooth=3.0)
     paint(image, shade_right_rim(shell, body), SHELL)
     if layout == 'playstation':
         paint(image, lit_levels(plate_mask(body), rim=5, dome=0.1, span=20, slope=0.1, smooth=2.0), PLATE)
         speaker(image)
-    paint(image, lit_levels(bumpers, rim=3, smooth=1.0, bias=.06), BUMPER)
+    bumper_levels = lit_levels(bumpers, rim=3, smooth=1.0, bias=.06)
+    paint(image, bumper_levels, BUMPER)
+    if layout == 'playstation':
+        light_bar(image, touchpad_mask(), body=body)
+    return PadShell(image, trigger_levels, bumper_levels)
+
+
+# The controls in the order they are laid on the pad; True marks a part drawn
+# only while pressed, over a larger one (an arm of the D-pad's cross). The
+# sticks are a well and the cap that moves in it.
+STICK_PARTS = (('leftstick', False), ('leftcap', False), ('rightstick', False), ('rightcap', False))
+FACE_PARTS = tuple((name, False) for name in ('y', 'x', 'b', 'a'))
+DPAD_ARMS = ('dpup', 'dpright', 'dpdown', 'dpleft')  # a quarter turn apart, clockwise from up
+PART_ORDER = {
+    'playstation': (*STICK_PARTS, *FACE_PARTS, ('touchpad', False), *((arm, False) for arm in DPAD_ARMS),
+                    ('guide', False), ('back', False), ('start', False), ('misc1', False)),
+    'xbox': (*STICK_PARTS, *FACE_PARTS, ('dpad', False), *((arm, True) for arm in DPAD_ARMS),
+             ('guide', False), ('back', False), ('start', False), ('misc1', False)),
+}
+SHOULDERS = ('lefttrigger', 'righttrigger', 'leftshoulder', 'rightshoulder')
+
+
+def part_order(style):
+    return PART_ORDER[layout_name(style)]
+
+
+def glow_ramp(color, outline):
+    """A control's shades while it is pressed: lit in `color`, its outline kept."""
+    return (outline, tone(color, .45), tone(color, .62), tone(color, .8), tuple(color),
+            tone(color, 1, 40), tone(color, 1, 85))
+
+
+def coin_glow(color):
+    """The guide coin's eight shades lit in `color`."""
+    return (COIN[0], tone(color, .5), tone(color, .62), tone(color, .72), tone(color, .82),
+            tone(color, .91), tuple(color), tone(color, 1, 40))
+
+
+def glow_ink(color):
+    """The letters and icons on a lit control."""
+    return tone(color, .25)
+
+
+def cross_arm(turns, span=31, arm=13):
+    """Where one arm of the D-pad's cross lies, on the cross's own grid: out
+    from the square at its middle, as wide as the arm."""
+    low = (span - arm) // 2
+    yy, xx = np.mgrid[:span, :span]
+    across = {0: xx, 1: yy, 2: xx, 3: yy}[turns]
+    along = {0: yy < low, 1: xx >= low + arm, 2: yy >= low + arm, 3: xx < low}[turns]
+    return along & (across >= low) & (across < low + arm)
+
+
+def draw_part(image, style, name, color=None):
+    """One control of the pad, at rest or (given `color`) pressed."""
+    layout = layout_name(style)
+    points = {part: shifted(point) for part, point in LAYOUTS[layout].items()}
+
+    def ramp(rest):
+        return rest if color is None else glow_ramp(color, rest[0])
+
+    if name in ('leftstick', 'rightstick'):
+        stamp(image, circle_mask(STICK_WELL), points[name], WELL, rim=4, concave=True)
+    elif name in ('leftcap', 'rightcap'):
+        cx, cy = points[name[:-3] + 'stick']
+        paint(image, stick_cap(), ramp(FRIEZE), (cx - STICK_CAP, cy - STICK_CAP))
+    elif name in ('a', 'b', 'x', 'y'):
+        face_button(image, points[name], name, style, ramp=ramp(WELL),
+                    ink=FACE_INK if color is None else glow_ink(color))
+    elif name == 'touchpad':
+        paint(image, lit_levels(touchpad_mask(), rim=4, slope=0.12, bias=.04, smooth=1.5,
+                                thresholds=(0.05, 0.27, 0.5, 0.75, 0.92)), ramp(SHELL))
+    elif name in DPAD_ARMS:
+        turns = DPAD_ARMS.index(name)
+        if layout == 'playstation':
+            dpad_arrow(image, points['dpad'], turns, ramp(TAPESTRY))
+        else:
+            # The whole cross shaded as dpad() shades it, kept only on this arm.
+            cross = dpad_cross()
+            span = cross.shape[0]
+            lit = Image.new('RGBA', (span, span), (0, 0, 0, 0))
+            stamp(lit, cross, (span // 2, span // 2), ramp(TAPESTRY), rim=3, bias=.15)
+            pixels = np.array(lit)
+            pixels[~cross_arm(turns, span)] = 0
+            cx, cy = points['dpad']
+            image.alpha_composite(Image.fromarray(pixels, 'RGBA'), (cx - span // 2, cy - span // 2))
+    elif name == 'dpad':
+        dpad(image, points['dpad'])
+    elif name == 'guide':
+        if layout == 'playstation':
+            ps_button(image, points['guide'], COIN if color is None else coin_glow(color))
+        elif style == 'nintendo':
+            stamp(image, circle_mask(8), points['guide'], ramp(WELL), rim=3, dome=.3)
+            small_icon(ImageDraw.Draw(image), *points['guide'], 'home',
+                       SHELL[5] if color is None else glow_ink(color))
+        else:
+            guide_button(image, points['guide'], COIN if color is None else coin_glow(color))
+    elif name in ('back', 'start'):
+        if layout == 'playstation':
+            small_button(image, points[name], ('create', 'options')[name == 'start'], (13, 13),
+                         ramp(BUTTON), INK, shape=capsule(9, 15))
+        elif style == 'nintendo':
+            small_button(image, points[name], ('minus', 'plus')[name == 'start'], ramp=ramp(WELL),
+                         ink=SHELL[5] if color is None else glow_ink(color))
+        else:
+            small_button(image, points[name], ('view', 'menu')[name == 'start'], (13, 13), ramp(BUTTON), INK)
+    elif name == 'misc1':
+        if layout == 'playstation':
+            mic_button(image, points['misc1'], ramp(PLATE))
+        elif style == 'nintendo':
+            small_button(image, points['misc1'], 'dot', (9, 9), ramp(WELL),
+                         SHELL[5] if color is None else glow_ink(color))
+        else:
+            small_button(image, points['misc1'], 'share', (15, 11), ramp(BUTTON), INK)
+    else:
+        raise ValueError(f'No such part: {name}')
+
+
+def part_sprite(style, name, color=None):
+    """(picture, where it goes on the pad) of one control, cut to its own box;
+    a shoulder's comes from the shell's shades."""
+    return _part_sprite(style, name, None if color is None else tuple(color))
+
+
+@lru_cache(maxsize=None)
+def _part_sprite(style, name, color):
+    image = Image.new('RGBA', (PAD_WIDTH, PAD_HEIGHT), (0, 0, 0, 0))
+    if name in SHOULDERS:
+        shell = pad_shell(style)
+        trigger = name.endswith('trigger')
+        levels = shell.triggers if trigger else shell.bumpers
+        side = np.arange(PAD_WIDTH)[None, :] <= PAD_WIDTH // 2
+        if name.startswith('right'):
+            side = ~side
+        rest = TRIGGER if trigger else BUMPER
+        paint(image, np.where(side, levels, 0), rest if color is None else glow_ramp(color, rest[0]))
+    else:
+        draw_part(image, style, name, color)
+    box = image.getbbox()
+    return image.crop(box), box[:2]
+
+
+@lru_cache(maxsize=None)
+def pad_art(style='xbox'):
+    layout = layout_name(style)
+    points = {name: shifted(point) for name, point in LAYOUTS[layout].items()}
+    shell = pad_shell(style)
+    image = shell.image.copy()
     # The controls go on a layer of their own, so the callouts know where
     # each one begins.
     parts = Image.new('RGBA', image.size, (0, 0, 0, 0))
-    stick(parts, points['leftstick'])
-    stick(parts, points['rightstick'])
-    for name in ('y', 'x', 'b', 'a'):
-        face_button(parts, points[name], name, style)
-    if layout == 'playstation':
-        pad = touchpad_mask()
-        paint(parts, lit_levels(pad, rim=4, slope=0.12, bias=.04, smooth=1.5,
-                                thresholds=(0.05, 0.27, 0.5, 0.75, 0.92)), SHELL)
-        light_bar(image, pad, body=body)
-        dpad_keys(parts, points['dpad'])
-        ps_button(parts, points['guide'])
-        ivory_button(parts, points['back'], 'create', shape=capsule(9, 15))
-        ivory_button(parts, points['start'], 'options', shape=capsule(9, 15))
-        mic_button(parts, points['misc1'])
-    elif style == 'nintendo':
-        dpad(parts, points['dpad'])
-        stamp(parts, circle_mask(8), points['guide'], WELL, rim=3, dome=.3)
-        small_icon(ImageDraw.Draw(parts), *points['guide'], 'home', SHELL[5])
-        small_button(parts, points['back'], 'minus')
-        small_button(parts, points['start'], 'plus')
-        small_button(parts, points['misc1'], 'dot', (9, 9))
-    else:
-        dpad(parts, points['dpad'])
-        guide_button(parts, points['guide'])
-        ivory_button(parts, points['back'], 'view')
-        ivory_button(parts, points['start'], 'menu')
-        ivory_button(parts, points['misc1'], 'share', (15, 11))
+    for name, pressed_only in part_order(style):
+        if not pressed_only:
+            draw_part(parts, style, name)
     image.alpha_composite(parts)
-    controls = triggers | bumpers | (np.array(parts)[:, :, 3] > 0)
+    controls = (shell.triggers > 0) | (shell.bumpers > 0) | (np.array(parts)[:, :, 3] > 0)
     groups = {}
     for name, (side, first, line, buttons, path) in GROUPS[layout].items():
         path = [shifted(point) for point in path]
@@ -770,6 +905,78 @@ def pad_art(style='xbox'):
     frame = tuple(shifted(corner) for corner in ((x + reach, y), (x, y + reach), (x - reach, y),
                                                  (x, y - reach), (x + reach, y)))
     return PadArt(image, points, groups, frame, controls)
+
+
+# -- the pad as the real one is held ------------------------------------------
+# The Controls page draws the pad as the player's own is held at that moment:
+# each pressed control lit in the colour of what it does, the sticks' caps
+# leaning in their wells, a trigger lit from the bumper up as far as it is
+# pulled. Whole pixels, no blending, like the rest of the drawing.
+STICK_TRAVEL = 4  # how far a cap leans at the stick's edge, in pixels
+
+
+@dataclass(frozen=True)
+class PadView:
+    lit: tuple = ()                    # (control, colour) of each pressed one, sorted
+    sticks: tuple = ((0, 0), (0, 0))   # the left and right caps' leans, in pixels
+    triggers: tuple = ((0, None), (0, None))  # (rows lit from the bottom, colour) of each
+
+
+REST = PadView()
+
+
+@lru_cache(maxsize=None)
+def trigger_rows(style):
+    """How many steps each trigger (left, right) lights in: its tallest column's pixels."""
+    return tuple(int(trigger_depth(style, name).max()) for name in ('lefttrigger', 'righttrigger'))
+
+
+@lru_cache(maxsize=None)
+def trigger_depth(style, name):
+    """For each pixel of a trigger's sprite, the step from which a pull lights it: each
+    column lights from the bumper up, all of them reaching their tops together."""
+    sprite, _place = part_sprite(style, name)
+    inside = np.array(sprite)[:, :, 3] > 0
+    rows = np.arange(inside.shape[0])[:, None]
+    top = np.where(inside, rows, inside.shape[0]).min(axis=0)
+    bottom = np.where(inside, rows, -1).max(axis=0)
+    span = np.maximum(bottom - top + 1, 1)
+    steps = int(span.max())
+    # The share of its own column below a pixel, in whole steps of the tallest column.
+    depth = np.ceil((bottom - rows + 1) / span * steps - 1e-9)
+    return np.where(inside, depth, 0).astype(np.int32)
+
+
+@lru_cache(maxsize=16)
+def pad_live(style, view):
+    """The pad drawn as `view` holds it (REST: as pad_art draws it)."""
+    if view == REST:
+        return pad_art(style).image
+    image = pad_shell(style).image.copy()
+    lit = dict(view.lit)
+    for name, (rows, color) in zip(('lefttrigger', 'righttrigger'), view.triggers):
+        if rows > 0:
+            sprite, place = part_sprite(style, name, color)
+            pixels = np.array(sprite)
+            pixels[trigger_depth(style, name) > rows] = 0
+            image.alpha_composite(Image.fromarray(pixels, 'RGBA'), place)
+    for name in ('leftshoulder', 'rightshoulder'):
+        if name in lit:
+            sprite, place = part_sprite(style, name, lit[name])
+            image.alpha_composite(sprite, place)
+    leans = dict(zip(('leftcap', 'rightcap'), view.sticks))
+    for name, pressed_only in part_order(style):
+        control = {'leftcap': 'leftstick', 'rightcap': 'rightstick'}.get(name, name)
+        if name in ('leftstick', 'rightstick'):
+            color = None  # the well stays; its cap lights when clicked
+        else:
+            color = lit.get(control)
+        if pressed_only and color is None:
+            continue
+        sprite, (x, y) = part_sprite(style, name, color)
+        dx, dy = leans.get(name, (0, 0))
+        image.alpha_composite(sprite, (x + dx, y + dy))
+    return image
 
 
 LINE_GAP = 2  # clear pixels between a callout line's end and its control
@@ -800,49 +1007,56 @@ MOVE_ARROWS = (((1, 5), (0, 6), (1, 6), (1, 7)), ((15, 5), (15, 6), (16, 6), (15
 
 
 @lru_cache(maxsize=None)
-def button_icon(token, style):
+def button_icon(token, style, color=None):
     """A small picture of one button for the remap list and the callouts
-    (None if there is none)."""
+    (None if there is none); given `color`, lit as while it is pressed."""
     from pop2.controls_page import mini_text
     from pop2.input_bindings import pad_name
+
+    def ramp(rest):
+        return rest if color is None else glow_ramp(color, rest[0])
+
+    def ink(rest):
+        return rest if color is None else glow_ink(color)
 
     image = Image.new('RGBA', (17, 13), (0, 0, 0, 0))
     centre = (8, 6)
     if token in ('a', 'b', 'x', 'y'):
-        face_button(image, centre, token, style, radius=6)
+        face_button(image, centre, token, style, radius=6, ramp=ramp(WELL), ink=ink(FACE_INK))
     elif token in ('back', 'start'):
         if style == 'playstation':
-            ivory_button(image, centre, ('create', 'options')[token == 'start'], shape=capsule(9, 13))
+            small_button(image, centre, ('create', 'options')[token == 'start'], (13, 13), ramp(BUTTON), INK,
+                         shape=capsule(9, 13))
         elif style == 'nintendo':
-            small_button(image, centre, ('minus', 'plus')[token == 'start'])
+            small_button(image, centre, ('minus', 'plus')[token == 'start'], ramp=ramp(WELL), ink=ink(SHELL[5]))
         else:
-            ivory_button(image, centre, ('view', 'menu')[token == 'start'])
+            small_button(image, centre, ('view', 'menu')[token == 'start'], (13, 13), ramp(BUTTON), INK)
     elif token in ('leftshoulder', 'rightshoulder', 'lefttrigger', 'righttrigger'):
         trigger = token.endswith('trigger')
-        stamp(image, rounded(15, 13 if trigger else 9, 4), centre, BUMPER, rim=3)
-        mini_text(ImageDraw.Draw(image), centre[0], centre[1] - 2, pad_name(token, style), INK, 'center')
+        stamp(image, rounded(15, 13 if trigger else 9, 4), centre, ramp(BUMPER), rim=3)
+        mini_text(ImageDraw.Draw(image), centre[0], centre[1] - 2, pad_name(token, style), ink(INK), 'center')
     elif token in ('leftstick', 'rightstick', 'move'):
         # The pad's own stick, small: its dark well and blue cap.
-        stick(image, centre, *ICON_STICK)
+        stick(image, centre, *ICON_STICK, ramp=ramp(FRIEZE))
         if token == 'move':
             draw = ImageDraw.Draw(image)
             for arrow in MOVE_ARROWS:
-                draw.point(arrow, fill=SHELL[5])
+                draw.point(arrow, fill=SHELL[5] if color is None else tuple(color))
     elif token == 'dpad':
         if style == 'playstation':
-            dpad_keys(image, centre, *ICON_DPAD_KEYS)
+            dpad_keys(image, centre, *ICON_DPAD_KEYS, ramp=ramp(TAPESTRY))
         else:
-            dpad(image, centre, *ICON_DPAD)
+            dpad(image, centre, *ICON_DPAD, ramp=ramp(TAPESTRY))
     elif token == 'misc1':
         if style == 'playstation':
-            mic_button(image, centre)
+            mic_button(image, centre, ramp(PLATE))
         elif style == 'nintendo':
-            small_button(image, centre, 'dot', (9, 9))
+            small_button(image, centre, 'dot', (9, 9), ramp(WELL), ink(SHELL[5]))
         else:
-            ivory_button(image, centre, 'share', (15, 11))
+            small_button(image, centre, 'share', (15, 11), ramp(BUTTON), INK)
     elif token == 'touchpad':
         pad = rounded(13, 10, 2)
-        paint(image, lit_levels(pad, rim=2, slope=.12, smooth=0), SHELL, (2, 1))
+        paint(image, lit_levels(pad, rim=2, slope=.12, smooth=0), ramp(SHELL), (2, 1))
         light_bar(image, np.pad(pad, ((1, 2), (2, 2))), (2, 2))
     else:
         return None
