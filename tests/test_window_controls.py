@@ -187,6 +187,25 @@ class PresentationTests(unittest.TestCase):
         after[300:312, 200:470] = 255   # the option it reached
         self.assertEqual(changed_bands(before, after), [(40, 100, 300, 121), (200, 300, 470, 312)])
 
+    def test_changes_far_apart_in_the_same_rows_are_sent_as_separate_boxes(self):
+        import numpy
+        from pop2.window_controls import changed_boxes
+
+        before = numpy.zeros((384, 510), numpy.uint32)
+        after = before.copy()
+        self.assertEqual(changed_boxes(before, after), [])
+        after[90:120, 60:100] = 1     # a stick's cap leaning, on the left
+        after[104:110, 104:106] = 1   # close enough to join it
+        after[110:122, 400:440] = 1   # the label it lit, on the right, in the same rows
+        after[300:302, 200:210] = 1   # far below
+        self.assertEqual(changed_boxes(before, after), [(60, 90, 106, 120), (400, 110, 440, 122),
+                                                        (200, 300, 210, 302)])
+        # Every changed pixel is in a box.
+        covered = numpy.zeros(after.shape, bool)
+        for left, top, right, bottom in changed_boxes(before, after):
+            covered[top:bottom, left:right] = True
+        self.assertTrue(covered[after != before].all())
+
 
 class SaveRenamePointerTests(unittest.TestCase):
     def test_name_hover_uses_hand_cursor_and_clears_tooltip_on_window_leave(self):

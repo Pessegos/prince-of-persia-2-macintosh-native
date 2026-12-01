@@ -78,6 +78,26 @@ def mask_bands(changed, gap=8):
     return bands
 
 
+def changed_boxes(before, after, gap=8):
+    """changed_bands, each band cut where more than ``gap`` columns change nothing, each piece
+    fitted to its own rows: what changes at once far apart in the same rows (the Controls
+    page's pad held: a stick on the left, a lit label on the right) is then a few small boxes
+    rather than one across the page, which took most of a step at 3440x1440."""
+    changed = before != after
+    if changed.ndim == 3:
+        changed = changed.any(axis=2)
+    boxes = []
+    for left, top, right, bottom in mask_bands(changed, gap):
+        band = changed[top:bottom, left:right]
+        columns = numpy.flatnonzero(band.any(axis=0))
+        breaks = numpy.flatnonzero(numpy.diff(columns) > gap)
+        for first, last in zip(numpy.concatenate(([columns[0]], columns[breaks + 1])),
+                               numpy.concatenate((columns[breaks], [columns[-1]]))):
+            rows = numpy.flatnonzero(band[:, first:last + 1].any(axis=1))
+            boxes.append((left + int(first), top + int(rows[0]), left + int(last) + 1, top + int(rows[-1]) + 1))
+    return boxes
+
+
 def changed_parts(before, after, gap=8):
     """Boxes (left, top, right, bottom) that hold every pixel that differs between two
     pictures of the same size (packed arrays): the bands of changed_bands, each cut into
@@ -2888,7 +2908,7 @@ class WindowControls(InputRouting):
         # each, the whole page takes a fifth of the time of finding its changed box.
         before = packed_pixels(previous[1]) if previous[3] is None else previous[3]
         pixels = packed_pixels(source)
-        bands = changed_bands(before, pixels)
+        bands = changed_boxes(before, pixels)
         if bands:
             columns, rows = nearest_axes(source.size, size)
             for left, top, right, bottom in bands:
