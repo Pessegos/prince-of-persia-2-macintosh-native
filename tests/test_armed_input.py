@@ -207,7 +207,9 @@ class ArmedBufferSceneTests(unittest.TestCase):
                         for key in order:
                             scene.set_key_state(key, False)
                 self.assertEqual(poses[:7], list(range(151, 158)))
-                self.assertEqual(poses.count(169), 1, poses)
+                # Up was released before the protected strike pose 155
+                # cleared it (GenCtrl 6:0576-059c).
+                self.assertNotIn(169, poses)
                 self.assertNotIn(162, poses)
 
     def test_up_released_after_a_counter_starts_blocks_only_once(self):
@@ -234,9 +236,9 @@ class ArmedBufferSceneTests(unittest.TestCase):
                 self.assertIn(66, sequences)
                 self.assertEqual(sequences.count(62), 1, sequences)
 
-    def test_counter_rearms_held_up_on_a_tick_or_a_fresh_press(self):
-        for order, next_input in product((('ctrl', 'up'), ('up', 'ctrl')),
-                                         ('release', 'held_through_tick', 'tap_again')):
+    def test_counter_requires_up_to_survive_the_protected_pose(self):
+        release_cases = ('release', 'held_through_tick', 'hold_through_recovery', 'tap_after_recovery')
+        for order, next_input in product((('ctrl', 'up'), ('up', 'ctrl')), release_cases):
             with self.subTest(order=order, next_input=next_input):
                 scene = self.fixture.guarded_sword_scene()
                 scene.up_key(None)
@@ -250,16 +252,39 @@ class ArmedBufferSceneTests(unittest.TestCase):
                 if next_input == 'held_through_tick':
                     scene.advance_animation()
                 for key in order:
-                    scene.set_key_state(key, False)
-                if next_input == 'tap_again':
-                    scene.up_key(None)
-                    scene.set_key_state('up', False)
+                    if key != 'up' or next_input != 'hold_through_recovery':
+                        scene.set_key_state(key, False)
 
                 poses = []
                 for _ in range(12):
                     scene.advance_animation()
                     poses.append(scene.action)
-                self.assertEqual(poses.count(169), int(next_input != 'release'), poses)
+                    if scene.action == 156 and next_input == 'tap_after_recovery':
+                        scene.up_key(None)
+                        scene.set_key_state('up', False)
+                if next_input in ('hold_through_recovery', 'tap_after_recovery'):
+                    self.assertEqual(poses.count(169), 1, poses)
+                    self.assertEqual(poses[poses.index(169) - 1], 158)
+                else:
+                    self.assertNotIn(169, poses)
+
+    def test_return_from_a_protected_sword_pose_does_not_resample_up(self):
+        scene = self.fixture.guarded_sword_scene()
+        # The armed rear bump (65) goes from protected pose 157 straight
+        # to guard 158. ClearControls has already run for 157 at that point.
+        scene.start_sequence(65)
+        scene.advance_animation()
+        self.assertEqual(scene.action, 160)
+        scene.advance_animation()
+        self.assertEqual(scene.action, 157)
+        self.assertEqual(scene.sequence_state.animation_state, 5)
+        scene.set_key_state('up', True)
+        scene.advance_animation()
+        self.assertEqual(scene.action, 158)
+        self.assertEqual(scene.armed_input_bank().up, 0)
+        scene.set_key_state('up', False)
+        scene.advance_animation()
+        self.assertEqual(scene.action, 170)
 
     def test_a_released_ctrl_tap_before_the_gate_is_cancelled(self):
         # 4:3f38: no modifier held writes 0, even over a pending -2. The

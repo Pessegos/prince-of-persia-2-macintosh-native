@@ -333,3 +333,54 @@ game reads it after a strike clears the bank. The real key regression holds
 Up and Ctrl for five ticks in both arrival orders and both facings and
 checks for a normal strike and one block. The counter tests press Ctrl after
 the first block is displayed and check the existing counter poses and offsets.
+
+## Defense after a counter and protected sword poses
+
+A full native FrameAdv comparison found a repeatable extra defense on the
+port's 5956e33 baseline. The Prince blocks (169), counters (162), and Up is
+still held for the next controller sample (152). Release it before the
+protected part of the strike or before an automatic turn's protected
+poses, and the Macintosh clears that queued defense. The baseline
+preserves it and starts an extra block. GenCtrl 6:0576–059c calls
+ClearControls 4:3e3a on the displayed action mode 4, 5 or 9. Native
+PlayerCtrl loads the saved bank at 4:3cd2 and saves it at 4:3d0a.
+ClearControls zeroes the working Up word at A5–0x3484 (4:3e40), and
+PlayerCtrl saves it at A5–0x348e. Trace examples have previous poses
+177/178 in SEQS 127 (turn) and 155 in SEQS 204 (strike recovery), all
+in action mode 5.
+
+There was a separate timing issue at the same guard transition.
+DoBlock 6:282a, called from OnAlert at 6:255a, refuses a pending Up at
+pose 157. The original shows guard pose 158 before the next controller
+call can admit a block. This lets the guard start a strike during the
+transition. The port's extra dispatch after AnimChar used to start a
+block on the same tick as 158, changing the opponent's decision. The
+armed rear bump (SEQS 65) also goes straight from protected pose 157 to
+158, so the transition must not sample a new Up after the controller
+has cleared it.
+
+The shared player controller now clears the Up latch during the
+protected armed poses and accepts a block through its pre-animation
+controller. The remaining attack and sheathe transition uses the
+already-sampled bank. The Up fix is scoped to defense, so it leaves the
+port's other directional latches at this gate in place. A held Up can
+be sampled again after the protected pose. An accepted block consumes
+the request at 6:28d4. The genuine late block and counter paths still
+follow their earlier recovery rules.
+
+Run [probe_final_room3_duel](../../tools/probe_final_room3_duel.py) with
+the local Macintosh resources as described in the
+[room 3 handoff](final-level-preparation.md#room-3-combat-frame-comparison).
+The eight fixed traces match 104 birth and 266 combat frames for both
+actors, HP, guard count, duel RNG and the saved Up word. Held/released
+variants cover an uninterrupted strike and an automatic turn (seed 25
+and seed 23, respectively, starting 75 pixels apart). A separate pair
+uses a successful parry at frame 25 and counter at frame 26, with Up
+released before or after the first subsequent sample. On the baseline,
+the released-turn case keeps Up after frame 17 and blocks on frame 22.
+The released-strike case keeps Up after frame 19 and blocks on frame 21.
+With Up held through the strike, the original and fixed port display
+158 on frame 21 and start the next defense on frame 22. The room 3
+handoff lists the hardware, timing and drawing endpoints supplied by
+the comparison. The portable regressions use normal scene key
+callbacks, both facings, and the same protected and ready poses.

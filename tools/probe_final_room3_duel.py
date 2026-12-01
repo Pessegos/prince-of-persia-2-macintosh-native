@@ -26,7 +26,8 @@ DISTANCE = 70
 HELD_UP_FRAME = 21
 READ_KEYBOARD = 0x255d2
 RANDOM = 0x116e06
-COMBAT_ENTRIES = {0x62780: "DoStrike", 0x6282a: "DoBlock"}
+COMBAT_ENTRIES = {0x43e3a: "ClearControls", 0x62780: "DoStrike", 0x6282a: "DoBlock"}
+SAVED_UP = -0x348e
 
 
 class NativeDuel(NativeCrossing):
@@ -122,10 +123,12 @@ def tick(sim, level, port, frame, keys):
     port.tick()
     return dict(keys=sorted(keys), **sample(sim, level, scene),
                 native_rng=list(sim.draws), port_rng=list(scene.combat.rng.draws),
-                native_calls=list(sim.combat_calls), native_sounds=list(sim.sounds))
+                native_calls=list(sim.combat_calls), native_sounds=list(sim.sounds),
+                native_up=sim.word(sim.A5 + SAVED_UP), port_up=scene.armed_input_bank().up)
 
 
-def run_case(program, banks, block):
+def run_case(program, banks, up_frames, ctrl_frames, *, distance=DISTANCE, seed=DUEL_SEED,
+             frames=DUEL_FRAMES):
     sim = NativeDuel(program, banks)
     level = start_level(sim, 14)
     install_sword_shapes(sim)
@@ -151,7 +154,7 @@ def run_case(program, banks, block):
 
         # Move only the Prince to the guard's floor without reloading the guard
         # bank. The first guard runs its own controller from its natural spawn.
-        x = birth[-1]["native"]["guard"]["x"] - DISTANCE
+        x = birth[-1]["native"]["guard"]["x"] - distance
         for field, value in ((2, x + 207), (3, 346), (7, 2), (15, 8), (16, 8)):
             sim.put(KID, field, value)
         scene.jump_to_room(ROOM - 1, row=2, x=x, facing=1, reset_guards=False, redraw=False)
@@ -162,23 +165,23 @@ def run_case(program, banks, block):
 
         # Background animations can draw separately during the birth phase.
         # Start the duel with equal seeds and log all requests from this point.
-        sim.write_long(-0x18fc, DUEL_SEED)
-        scene.combat.rng = TracedRandom(DUEL_SEED)
+        sim.write_long(-0x18fc, seed)
+        scene.combat.rng = TracedRandom(seed)
         # Supply initial Ctrl as held hardware at the frame boundary. The Tk
         # Ctrl event can advance the first draw pose immediately between ticks.
         scene.ctrl_held = True
         keys = {"ctrl"}
         duel = [dict(frame=0, **tick(sim, level, port, BIRTH_FRAMES, keys))]
-        up_frames = {12, HELD_UP_FRAME} if block else {12}
-        for frame in range(1, DUEL_FRAMES):
-            active = {"up"} if frame in up_frames else {"ctrl"} if frame in {14, 24} else set()
+        input_frames = {"up": up_frames, "ctrl": ctrl_frames}
+        for frame in range(1, frames):
+            active = {key for key, held_frames in input_frames.items() if frame in held_frames}
             for key in sorted(keys ^ active):
                 press(port, key, key in active)
             keys = active
             duel.append(dict(frame=frame, **tick(sim, level, port, BIRTH_FRAMES + frame, keys)))
     finally:
         port.close()
-    return dict(birth=birth, initial=initial, duel=duel)
+    return dict(birth=birth, initial=initial, duel=duel, distance=distance, duel_seed=seed)
 
 
 def summarize(trace):
@@ -190,6 +193,8 @@ def summarize(trace):
                                      if frame["native"] != frame["port"]), None),
         first_rng_difference=next((frame["frame"] for frame in duel
                                    if frame["native_rng"] != frame["port_rng"]), None),
+        first_up_difference=next((frame["frame"] for frame in duel
+                                  if frame["native_up"] != frame["port_up"]), None),
     )
 
 
@@ -204,12 +209,21 @@ def main():
     # The crossing harness names slots 3 and 4 for the caverns. This level
     # uses ordinary Guard frame tables in slot 3 and Final art in slot 4.
     banks = dict(source_banks, Skeleton=source_banks["Guard"], Caverns=source_banks["Final"])
-    traces = {name: run_case(program, banks, block)
-              for name, block in (("control", False), ("up_after_turn", True))}
+    cases = {
+        "control": dict(up_frames={12}, ctrl_frames={14, 24}),
+        "up_after_turn": dict(up_frames={12, HELD_UP_FRAME}, ctrl_frames={14, 24}),
+        "counter_released_through_turn": dict(up_frames=range(12, 16), ctrl_frames={14}, distance=75),
+        "counter_held_through_turn": dict(up_frames=range(12, 23), ctrl_frames={14}, distance=75),
+        "counter_released_during_strike": dict(up_frames=range(12, 16), ctrl_frames={14}, distance=75, seed=25),
+        "counter_held_through_strike": dict(up_frames=range(12, 23), ctrl_frames={14}, distance=75, seed=25),
+        "parry_counter_released": dict(up_frames={12, 24, 25, 26}, ctrl_frames={14, 26}, frames=37),
+        "parry_counter_held": dict(up_frames={12, 24, 25, 26, 27}, ctrl_frames={14, 26}, frames=37),
+    }
+    traces = {name: run_case(program, banks, **case) for name, case in cases.items()}
     summary = {name: summarize(trace) for name, trace in traces.items()}
     digests = {name: hashlib.sha256(data).hexdigest() for name, data in source_banks.items()}
     result = dict(source_sha256={"program": hashlib.sha256(program).hexdigest(), **digests},
-                  birth_seed=BIRTH_SEED, duel_seed=DUEL_SEED, summary=summary, traces=traces)
+                  birth_seed=BIRTH_SEED, summary=summary, traces=traces)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(summary, indent=2))

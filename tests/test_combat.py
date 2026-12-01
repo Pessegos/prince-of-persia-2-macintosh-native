@@ -1,5 +1,6 @@
 import random
 import struct
+from itertools import product
 import unittest
 from unittest.mock import patch
 
@@ -434,6 +435,43 @@ class GuardCombatTests(unittest.TestCase):
                 poses.append(scene.action)
         self.assertEqual(poses, [177, 178, 211, 213, 212, 171, 160, 157, 151])
         self.assertFalse(scene.armed_attack_pending())
+
+    def test_counter_followed_by_a_turn_discards_released_up(self):
+        for facing, held in product((0, 1), (False, True)):
+            with self.subTest(facing=facing, held=held):
+                scene = self.scene()
+                guard = scene.combat.guard
+                sign = 1 if facing else -1
+                scene.sword_drawn = guard.sword_drawn = True
+                scene.sequence_state.facing = facing
+                scene.player_x = scene.sequence_state.target_x = 260
+                guard.state.target_x = guard.state.current_x = 260 + 80 * sign
+                guard.alert_mode = 3
+                scene.start_sequence(227)
+
+                with patch.object(scene.combat, "step", return_value=[]):
+                    scene.advance_animation()
+                    scene.set_key_state("up", True)
+                    scene.advance_animation()
+                    self.assertEqual(scene.action, 169)
+                    scene.advance_animation()
+                    scene.set_key_state("ctrl", True)
+                    scene.advance_animation()
+                    self.assertEqual(scene.action, 162)
+                    scene.set_key_state("ctrl", False)
+                    scene.advance_animation()
+                    self.assertEqual(scene.armed_input_bank().up, -1)
+
+                    guard.state.target_x = guard.state.current_x = 260 - 80 * sign
+                    if not held:
+                        scene.set_key_state("up", False)
+                    for pose in (177, 178, 211, 213, 212, 171):
+                        scene.advance_animation()
+                        self.assertEqual(scene.action, pose)
+                        if pose in (178, 211):
+                            self.assertEqual(scene.armed_input_bank().up, 0)
+                    scene.advance_animation()
+                    self.assertEqual(scene.action, 169 if held else 160)
 
     def test_sheathing_does_not_start_an_automatic_turn(self):
         scene = self.scene()

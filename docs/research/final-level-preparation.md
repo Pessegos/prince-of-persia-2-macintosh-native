@@ -1947,8 +1947,8 @@ draw and change sides, the guard lands a hit on frame 26, and the Prince
 drops from 8 to 7 HP. A second copy appears on the same frame in both
 runs. The trace measures the first copy's pose throughout.
 
-Add one Up pulse on duel frame 21 and the first 22 frames still agree.
-On frame 22, the native Prince enters DoBlock (6:282a, caller 6:255a)
+On the 5956e33 baseline, adding one Up pulse on duel frame 21 leaves the
+first 22 frames in agreement. On frame 22, the native Prince enters DoBlock (6:282a, caller 6:255a)
 with the previous pose 157 in SEQS 245. The pose check at 6:2844–2864 and
 6:28c0–28d2 refuses the block. The animation step then emits pose 158
 in SEQS 227. The port runs its armed dispatch again after it has advanced
@@ -1958,6 +1958,7 @@ its sequence runtime emits pose 158. The original guard starts its strike
 at pose 168 (SEQS 58) and takes one combat RNG draw on frame 22. The port
 guard instead displays pose 170 and skips that draw. On frame 26 the
 original guard's hit costs 1 HP and the port Prince is still at 8 HP.
-This identifies a control-order difference in the measured case. A fix
-would need to distinguish this recovery from the other SEQS 227 entries
-that share the port's extra dispatch.
+The shared combat fix now matches all 32 frames of this route, including
+the hit and the second guard's birth. The extended probe also compares
+the saved Up word and replays six more timelines covering release and
+held-input variants. See the [protected sword pose comparison](armed-input-priority.md#defense-after-a-counter-and-protected-sword-poses).

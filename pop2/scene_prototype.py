@@ -126,7 +126,7 @@ SWORD_SEQUENCES = {
     "sword_block": SWORD_BLOCK_SEQUENCE,
     "sword_sheathe": SWORD_SHEATHE_SEQUENCE,
 }
-SWORD_STEP_KINDS = {"sword_advance", "sword_retreat"}
+SWORD_GUARD_TRANSITION_REQUESTS = {"sword_attack", "sword_sheathe"}
 SWORD_STEP_SEQUENCES = {SWORD_ADVANCE_SEQUENCE, SWORD_RETREAT_SEQUENCE}
 # DoStrike 6:27d8 selects SEQS 96 when the Prince's opponent is a serpent.
 SERPENT_ATTACK_SEQUENCE = 96
@@ -910,7 +910,11 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             return False
         state = self.sequence_state
         if state.animation_state >= 2 or state.cursor == 0:
-            self.sample_armed_controls()
+            bank = self.sample_armed_controls()
+            if state.animation_state in (4, 5, 9):
+                # GenCtrl 6:0576-059c clears directions in the protected modes.
+                # Apply its Up reset to the armed defense latch.
+                self.armed_input = replace(bank, up=0)
             return False
         if self.sheathe_unengaged():
             return True
@@ -1906,14 +1910,16 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         else:
             self.prepare_next_sequence()
             frame = self.sequence_runtime.next_frame()
+        # DoBlock (6:282a) reads the displayed pose during PlayerCtrl,
+        # before AnimChar. A newly reached 158 is a block gate next tick.
+        # The attack/sheathing transition uses the input already sampled.
         if (
             frame.sequence_id == SWORD_GUARD_SEQUENCE
             and frame.action == 158
             and not sword_step_before_frame
-            and self.armed_request() in SWORD_SEQUENCES.keys() - SWORD_STEP_KINDS
         ):
             self.player_x = frame.target_x
-            if self.dispatch_armed_request(SWORD_SEQUENCES.keys() - SWORD_STEP_KINDS):
+            if self.dispatch_armed_request(SWORD_GUARD_TRANSITION_REQUESTS, sample=False):
                 frame = self.sequence_runtime.next_frame()
         if self.sword_sheathing and frame.sequence_id == IDLE_SEQUENCE:
             self.sword_sheathing = False

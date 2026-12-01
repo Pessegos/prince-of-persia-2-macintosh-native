@@ -50,8 +50,13 @@ class ArmedControls:
         self.armed_input = bank.sample(frame.horizontal, vertical, self.armed_raw_modifier())
         return self.armed_input
 
-    def armed_relative_input(self):
-        bank = self.sample_armed_controls()
+    def armed_relative_input(self, *, sample=True):
+        if sample:
+            bank = self.sample_armed_controls()
+        elif self.armed_controls_available():
+            bank = self.armed_input_bank()
+        else:
+            return None
         if bank is None:
             return None
         return bank.remap(facing_right=bool(self.sequence_state.facing))
@@ -89,9 +94,9 @@ class ArmedControls:
         # The guard sequence's poses are all ready poses (158).
         return self.dispatch_armed_request({kind}, pose=158, admit=False)
 
-    def dispatch_armed_request(self, kinds=None, *, pose=None, admit=True):
+    def dispatch_armed_request(self, kinds=None, *, pose=None, admit=True, sample=True):
         """Run the selected action body; consume only what it accepted."""
-        relative = self.armed_relative_input()
+        relative = self.armed_relative_input(sample=sample)
         if relative is None:
             return False
         request = armed_input_request(relative, self.sequence_state.action if pose is None else pose)

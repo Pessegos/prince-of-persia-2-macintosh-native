@@ -2572,7 +2572,7 @@ class AnimationDataTests(unittest.TestCase):
                         self.assertEqual(scene.action, attack_pose)
                         self.assertEqual(scene.armed_pending(),
                                          BufferedCommand("sword_attack") if held else None)
-                        while len(frames) < 10:
+                        while len(frames) < (11 if held else 10):
                             scene.advance_animation()
                             frames.append((scene.action, scene.player_x))
                         if not held:
@@ -2587,11 +2587,12 @@ class AnimationDataTests(unittest.TestCase):
                             self.assertEqual(scene.sequence_state.sequence_id, SWORD_GUARD_SEQUENCE)
                             continue
                         # The strike's ClearControls (4:3e3a) zeroes Up; the
-                        # still-held Up is then a fresh request (4:3e84), so
-                        # the guard pose after the counter is a new block.
+                        # still-held Up is sampled as a fresh request (4:3e84).
+                        # DoBlock sees the prior pose, so 158 is displayed
+                        # before the new block starts.
                         self.assertEqual(
                             [action for action, _ in frames],
-                            [169, 150, 162, 152, 153, 154, 155, 156, 157, 169],
+                            [169, 150, 162, 152, 153, 154, 155, 156, 157, 158, 169],
                         )
                         self.assertEqual(
                             [x for _, x in frames[:9]],
@@ -2620,13 +2621,13 @@ class AnimationDataTests(unittest.TestCase):
             self.assertEqual(scene.action, 169)
             self.assertEqual(scene.next_animation_at, deadline)
             # Up is still held: after the strike's ClearControls it is a
-            # fresh request, so the guard pose becomes a new block (169).
-            for action in (150, 162, 152, 153, 154, 155, 156, 157, 169):
+            # fresh request, accepted on the tick after 158 is displayed.
+            for action in (150, 162, 152, 153, 154, 155, 156, 157, 158, 169):
                 clock.return_value = scene.next_animation_at
                 scene.advance_animation()
                 self.assertEqual(scene.action, action)
                 self.assertEqual(scene.root.scheduled[-1][0], 100)
-            self.assertAlmostEqual(clock.return_value - 10.0, 0.9)
+            self.assertAlmostEqual(clock.return_value - 10.0, 1.0)
 
     def test_attack_after_block_has_finished_is_a_normal_attack(self):
         scene = self.sword_scene()
