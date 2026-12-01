@@ -53,8 +53,9 @@ While the Controller tab is shown, its drawing follows the real pad
   Grab orange, Pause violet, Menu pink); one that does nothing in the game
   lights in the menus' gold, and the guide button white, as the real one
   lights. Its letter or icon turns dark on the lit dome. The D-pad's arms
-  light one by one, as the arrow keys do on the keyboard tab (Up green, Down
-  red, Left/Right turquoise).
+  light one by one, all four in the Left/Right turquoise. The shoulders light
+  in pairs by place, whatever they are bound to: both triggers in the menus'
+  gold, both bumpers in the Grab orange.
 - A stick's cap leans in its well, up to four pixels (three each way on the
   diagonal), and lights when the stick is clicked. A small dead zone keeps a
   stick at rest upright, and a lean moves on only once the value is past the
@@ -62,10 +63,15 @@ While the Controller tab is shown, its drawing follows the real pad
   flickers.
 - A trigger lights from the bumper up as far as it is pulled, every column of
   it reaching its top together.
-- The held button's callout row (icon and label) and its group's line light
-  in the action's colour, a little paler to read on the dark panel. Move
-  lights once the stick is past the point where the game takes it, a trigger
-  row once it is pulled as far as the game takes it.
+- The held button's callout row (icon and label) and the way from its row to
+  the button light in its colour, a little paler on the dark panel and darker
+  over the shell. Only that button's way lights: on the face diamond the line
+  goes round to its own button (X over the top), and a bumper drawn below its
+  trigger has a short line of its own from the bracket. A trigger lights its
+  way from the button out towards its label as far as it is pulled, and Move
+  (left stick) and the right stick as far as the stick is pushed out of its
+  dead zone; the right stick's click lights the whole way. The label and icon light once the game takes the
+  input (past the stick threshold, a trigger pulled far enough).
 
 Pixels only, no blending, like the rest of the drawing. The pad at rest is
 the same picture as before, laid control by control over the shell

@@ -1104,10 +1104,17 @@ class LivePadTests(unittest.TestCase):
                     self.assertEqual(page.pad_view, controls_art.REST)
         page = self.page()
         self.assertEqual(page.control_color('a'), ACTION_COLORS['up'])
-        self.assertEqual(page.control_color('dpdown'), ACTION_COLORS['down'])
-        self.assertEqual(page.control_color('leftshoulder'), controls_page.NEUTRAL_GLOW)
+        self.assertEqual(page.control_color('x'), ACTION_COLORS['sword'])
+        self.assertEqual(page.control_color('misc1'), controls_page.NEUTRAL_GLOW)
+        page.controller.assign('sword', 1, 'y')
+        self.assertEqual(page.control_color('y'), ACTION_COLORS['sword'])
+        # The D-pad is one control, in Move's colour, whichever arm is pressed.
+        self.assertEqual({page.control_color(arm) for arm in controls_art.DPAD_ARMS}, {ACTION_COLORS['left']})
+        # The shoulders light in pairs, the same on both sides, whatever they do.
         page.controller.assign('sword', 1, 'leftshoulder')
-        self.assertEqual(page.control_color('leftshoulder'), ACTION_COLORS['sword'])
+        self.assertEqual(page.control_color('leftshoulder'), page.control_color('rightshoulder'))
+        self.assertEqual(page.control_color('lefttrigger'), page.control_color('righttrigger'))
+        self.assertNotEqual(page.control_color('lefttrigger'), page.control_color('leftshoulder'))
 
     def test_a_dpad_arm_lights_on_its_own(self):
         for style in ('xbox', 'nintendo'):
@@ -1194,6 +1201,85 @@ class LivePadTests(unittest.TestCase):
         self.held(page, righttrigger=.6)
         self.assertTrue(page.active('righttrigger'))
 
+    def lit_path(self, page, color):
+        """The callout pixels a held button lit in ``color``, over the panel or the shell."""
+        image = page.draw(Image.new('RGBA', (512, 384), 'black'), FakeFont())
+        pixels = np.array(image)[:, :, :3]
+        hit = np.zeros(pixels.shape[:2], bool)
+        for shade in (controls_page.label_glow(color), controls_page.line_glow(color)):
+            hit |= (pixels == shade).all(axis=2)
+        # Leave out the labels (drawn by FakeFont as solid boxes) and the pad itself.
+        x0, _y0 = page.PAD_ORIGIN
+        hit[:, x0 + BRACKET_X['right'] + 1:] = False
+        hit[:, :x0 + BRACKET_X['left']] = False
+        return {(int(x), int(y)) for y, x in np.argwhere(hit)}
+
+    def test_a_face_button_lights_only_its_own_way_round_the_diamond(self):
+        page = self.page()
+        art = controls_art.pad_art('xbox')
+        x0, y0 = page.PAD_ORIGIN
+        cx, cy, reach = controls_art.FACE_FRAMES['xbox']
+        cx, cy = cx + x0, cy + controls_art.ABOVE + y0
+        rows = {row[0]: row for row in next(entry for entry in page.callouts() if entry[0] == 'face')[4]}
+        for button, quarters in (('b', set()), ('a', {'lower right'}), ('y', {'upper right'}),
+                                 ('x', {'upper right', 'upper left'})):
+            with self.subTest(button=button):
+                self.held(page, (button,))
+                lit = self.lit_path(page, page.control_color(button))
+                frame = {(x, y) for x, y in lit if abs(abs(x - cx) + abs(y - cy) - reach) <= 1 and x < cx + reach - 1}
+                seen = {('upper' if y < cy else 'lower') + (' left' if x < cx else ' right') for x, y in frame
+                        if x != cx and y != cy}
+                self.assertEqual(seen, quarters)
+                # Then the line, and the bracket from it to the button's own row only.
+                bracket = x0 + BRACKET_X['right']
+                line_y = next(entry for entry in page.callouts() if entry[0] == 'face')[2]
+                on_bracket = {y for x, y in lit if x == bracket}
+                row_y = rows[button][3]
+                self.assertEqual(on_bracket, set(range(min(row_y, line_y), max(row_y, line_y) + 1)))
+        del art
+
+    def test_a_bumper_below_its_trigger_has_a_line_of_its_own(self):
+        page = self.page()
+        entry = next(entry for entry in page.callouts() if entry[0] == 'rightshoulders')
+        rows = {row[0]: row for row in entry[4]}
+        trigger, bumper = page.row_lead(entry, rows['righttrigger']), page.row_lead(entry, rows['rightshoulder'])
+        self.assertEqual(tuple(trigger), tuple(entry[3]))
+        (start, y), (end, end_y) = bumper
+        self.assertEqual((y, end_y), (rows['rightshoulder'][3],) * 2)   # level, at its own row
+        x0, y0 = page.PAD_ORIGIN
+        bumpers = controls_art.pad_shell('xbox').bumpers
+        controls = controls_art.pad_art('xbox').controls
+        # It stops two clear pixels short of the bumper, the first control it meets.
+        self.assertFalse(controls[y - y0, end - x0 - controls_art.LINE_GAP:end - x0 + 1].any())
+        self.assertTrue(bumpers[y - y0, end - x0 - controls_art.LINE_GAP - 1])
+        # Pressed, the bumper lights its own line, not its trigger's.
+        self.held(page, ('rightshoulder',))
+        lit = self.lit_path(page, page.control_color('rightshoulder'))
+        self.assertEqual({py for _px, py in lit}, {y})
+        self.assertEqual(len(lit), start - end + 1)
+
+    def test_a_trigger_and_the_stick_light_their_line_as_far_as_they_are_pulled_or_pushed(self):
+        page = self.page()
+        for button, axis in (('righttrigger', 'righttrigger'), ('move', 'leftx')):
+            entry = next(entry for entry in page.callouts() if any(row[0] == button for row in entry[4]))
+            row = next(row for row in entry[4] if row[0] == button)
+            path = page.row_path(entry, row)
+            color = page.control_color(button)
+            lengths = []
+            for value in (0.0, .3, .45, .7, 1.0):
+                with self.subTest(button=button, value=value):
+                    self.held(page, **{axis: value})
+                    lit = self.lit_path(page, color)
+                    on_path = [(x, y) for x, y, _colour in path]
+                    # Lit from the control's end of the path, in order, and nothing else.
+                    self.assertEqual(lit, set(on_path[:len(lit)]))
+                    lengths.append(len(lit))
+                    # The label lights only once the game takes the pull or push.
+                    self.assertEqual(page.active(button), value >= .5)
+            self.assertEqual(lengths[0], 0)
+            self.assertEqual(lengths, sorted(lengths))
+            self.assertEqual(lengths[-1], len(set((x, y) for x, y, _colour in path)))
+
     def test_only_the_controller_overview_follows_the_pad(self):
         page = self.page()
         page.switch_device('keyboard')
@@ -1256,7 +1342,7 @@ class LivePadTests(unittest.TestCase):
         host.redraw_menu.assert_not_called()
         host.update_gamepads([PadState(1, 'Pad', 'xbox', axes={'rightx': 1.0})], now=.01)
         host.redraw_menu.assert_called_once()
-        host.update_gamepads([PadState(1, 'Pad', 'xbox', axes={'rightx': .98})], now=.02)
+        host.update_gamepads([PadState(1, 'Pad', 'xbox', axes={'rightx': .995})], now=.02)
         host.redraw_menu.assert_called_once()   # the same pixel: nothing drawn again
         self.assertEqual(page.pad_view.sticks[1], (4, 0))
         # Not in front: the pad is drawn at rest.
