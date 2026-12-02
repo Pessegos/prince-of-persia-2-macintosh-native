@@ -21,8 +21,8 @@ A crab: it lives in a hole in the dry sand above the waves, digs its way out thr
 sand, comes out eyes first, stands, scuttles sideways along the shore, and runs back
 into its hole when the Prince comes near; the sand fills the hole a while after.
 
-A fish: now and then it leaps out of the lagoon in a short arc, with a splash where it
-leaves the water and comes back, and rings spreading from there.
+A fish: now and then it leaps out of the lagoon in an arc, as big as it is near, with
+drops thrown up where it leaves the water and comes back, and rings spreading from there.
 
 A gull resting: now and then a gull flies in and comes down on the wood (the planks,
 the raft, the big log), stands a while and flies off, at once if the Prince comes near;
@@ -215,16 +215,22 @@ CRAB_SHADOW, CRAB_HOLE, CRAB_HOLE_LIP = 0.16, 0.38, 0.2
 
 # -- a fish leaping in the lagoon -------------------------------------------------------------
 # Now and then a fish leaps out of the lagoon (not the far sea, and only this far down the
-# picture), in an arc a few pixels high and across, with a splash where it leaves the
-# water and where it comes back, and rings spreading from there.
+# picture), in an arc over the water, as big as it is near: drops thrown up where it
+# leaves the water and where it comes back, and rings spreading from there.
 FISH_FIRST = (120, 360)
 FISH_EVERY = (300, 600)
 FISH_NEAREST_Y = 200
-FISH_LEAP = (6, 9)          # ticks in the air
-FISH_HIGH = (4, 8)          # pixels at the foot of the screen, less further off
-FISH_ACROSS = (6, 12)
-FISH_INKS = dict(B=(81, 110, 107), S=(215, 229, 195))
+# By the share of the way from the horizon to the foot of the screen it leaps at, at
+# least: its size, its ticks in the air, how high (pixels) and how far across it goes.
+FISH_SIZES = ((0.75, 'big', (8, 10), (14, 20), (16, 24)),
+              (0.55, 'medium', (7, 9), (9, 13), (10, 16)),
+              (0.0, 'small', (6, 8), (5, 8), (6, 10)))
+FISH_INKS = dict(B=(81, 110, 107), b=(111, 136, 138), S=(215, 229, 195), W=FOAM, E=(45, 48, 39))
+FISH_DROPS = dict(big=6, medium=4, small=2)        # drops of each splash
+DROP_TICKS = (3, 5)
+DROP_HIGH = dict(big=(2.0, 5.0), medium=(1.5, 3.5), small=(1.0, 2.0))
 RING_TICKS = 6
+RING_GROW = dict(big=1.8, medium=1.4, small=1.2)   # pixels a tick a ring widens
 RING_FLAT, RING_DEEPEST = 0.3, 2      # a ring's height, of its width, and at most
 RING_COLOURS = (FOAM_PALE, LAGOON_GLINT[1], LAGOON_GLINT[0])   # spreading, then fading
 
@@ -1515,12 +1521,96 @@ class Crabs:
         return [(numpy.array(xs), numpy.array(ys), numpy.array(colours))]
 
 
-# A fish three pixels long, its back dark, tilted as it climbs, levels and dives.
-FISH_POSES = dict(
-    climb=((-1, 1, 'B'), (0, 0, 'S'), (1, -1, 'S')),
-    level=((-1, 0, 'B'), (0, 0, 'S'), (1, 0, 'S')),
-    dive=((-1, -1, 'B'), (0, 0, 'S'), (1, 1, 'S')),
-)
+def fish_sprite(*rows):
+    """((dx, dy, ink letter), ...) of a picture of rows of letters facing right, from its
+    middle."""
+    width = max(len(row) for row in rows)
+    middle, centre = width // 2, len(rows) // 2
+    return tuple((x - middle, y - centre, letter) for y, row in enumerate(rows)
+                 for x, letter in enumerate(row) if letter != '.')
+
+
+# Facing right, its tail at the left: its back dark, its sides silver, its belly white;
+# nose up as it climbs, level, nose down as it dives.
+FISH_POSES = {
+    'big': dict(
+        climb=fish_sprite('.........BW',
+                          '.......BBBE',
+                          '.....BBBSSS',
+                          '...BBBSSSW.',
+                          'B.BBSSSWW..',
+                          'BBbSSWW....',
+                          'B..........'),
+        level=fish_sprite('B....BBBB...',
+                          'BB.BBBBBBBB.',
+                          '.BbSSSSSSSEW',
+                          'BB.SWWWWWS..',
+                          'B...........'),
+        dive=fish_sprite('B..........',
+                         'BBbBB......',
+                         'B.BBBBB....',
+                         '...SSBBBB..',
+                         '....SWSSBB.',
+                         '......WSSE.',
+                         '........WSW'),
+    ),
+    'medium': dict(
+        climb=fish_sprite('......BE',
+                          '....BBSS',
+                          '..BBSSW.',
+                          'BbSSW...',
+                          'B.......'),
+        level=fish_sprite('B..BBBB..',
+                          '.BbSSSSEW',
+                          'B..SWWW..'),
+        dive=fish_sprite('B.......',
+                         'BbBB....',
+                         '..SBBB..',
+                         '...WSSE.',
+                         '.....WSW'),
+    ),
+    'small': dict(
+        climb=fish_sprite('...BE',
+                          '.BSS.',
+                          'BS...'),
+        level=fish_sprite('B.BBE',
+                          '.BSSW'),
+        dive=fish_sprite('BS...',
+                         '.BSS.',
+                         '...SE'),
+    ),
+}
+
+
+def fish_size(y):
+    """(size, ticks, high, across) ranges of a leap from row y."""
+    share = min(1.0, max(0.0, (y - HORIZON_Y) / (NEAR_Y - HORIZON_Y)))
+    return next(kind[1:] for kind in FISH_SIZES if share >= kind[0])
+
+
+@dataclass(frozen=True)
+class Drop:
+    x: float
+    y: int                      # the water it leaps from and falls back to
+    born: int
+    ticks: int
+    across: float               # pixels a tick
+    high: float
+
+    def at(self, tick):
+        """(x, y) on a tick, or None once it is back in the water."""
+        age = tick - self.born
+        if not 0 <= age < self.ticks:
+            return None
+        share = (age + 1) / self.ticks
+        return int(round(self.x + self.across * (age + 1))), int(round(self.y - 4 * self.high * share * (1 - share)))
+
+
+def splash(x, y, born, size, rng):
+    """The drops thrown up where a fish leaves the water or comes back into it."""
+    low, high = DROP_HIGH[size]
+    return [Drop(x + rng.uniform(-1, 1), y, born, rng.randint(*DROP_TICKS), rng.uniform(-0.9, 0.9),
+                 rng.uniform(low, high)) for _ in range(FISH_DROPS[size])]
 
 
 @dataclass(eq=False)
@@ -1532,10 +1622,12 @@ class Leap:
     ticks: int
     high: float
     across: int
+    size: str = 'small'
+    drops: tuple = ()
 
     @property
     def end(self):
-        return self.born + self.ticks + RING_TICKS + 1
+        return self.born + self.ticks + max(RING_TICKS, DROP_TICKS[1]) + 1
 
     def pixels(self, tick, open_water):
         age = tick - self.born
@@ -1545,14 +1637,16 @@ class Leap:
             if 0 <= x < WIDTH and 0 <= y < HEIGHT and open_water[y, x]:
                 drawn.append((x, y, colour))
 
-        splashes = []
+        ends = []
         if age == 0:
-            splashes.append(self.x)
+            ends.append(self.x)
         if age == self.ticks:
-            splashes.append(self.x + self.way * self.across)
-        for x in splashes:
-            put(x - 1, self.y, FOAM)
-            put(x + 1, self.y, FOAM)
+            ends.append(self.x + self.way * self.across)
+        wide = 2 if self.size == 'big' else 1
+        for x in ends:
+            for dx in range(1, wide + 1):
+                put(x - dx, self.y, FOAM)
+                put(x + dx, self.y, FOAM)
             put(x, self.y - 1, FOAM_PALE)
             put(x, self.y, FOAM_PALE)
         if 0 < age < self.ticks:
@@ -1560,15 +1654,21 @@ class Leap:
             x = int(round(self.x + self.way * self.across * share))
             y = int(round(self.y - 4 * self.high * share * (1 - share)))
             pose = 'climb' if share < 0.36 else 'dive' if share > 0.64 else 'level'
-            for dx, dy, ink in FISH_POSES[pose]:
+            for dx, dy, ink in FISH_POSES[self.size][pose]:
                 px, py = x + dx * self.way, y + dy
-                if 0 <= px < WIDTH and 0 <= py < HEIGHT:
+                # Under the water's face it does not show: it comes out and goes back in.
+                if 0 <= px < WIDTH and 0 <= py <= self.y and py < HEIGHT:
                     drawn.append((px, py, FISH_INKS[ink]))
+        for drop in self.drops:
+            spot = drop.at(tick)
+            if spot is not None and 0 <= spot[0] < WIDTH and 0 <= spot[1] < HEIGHT:
+                last = tick - drop.born == drop.ticks - 1
+                drawn.append((*spot, FOAM_PALE if last else FOAM))
         since = age - self.ticks
         if 0 < since <= RING_TICKS:
             # A ring spreading on the water, wider than tall, fading.
             cx = self.x + self.way * self.across
-            across = 1.5 + 1.2 * since
+            across = 1.5 + RING_GROW[self.size] * since
             deep = min(RING_DEEPEST, max(1.0, RING_FLAT * across))
             colour = RING_COLOURS[min(len(RING_COLOURS) - 1, (since - 1) * len(RING_COLOURS) // RING_TICKS)]
             # Round it, broken as it fades.
@@ -1603,15 +1703,17 @@ class Fish:
         if self.wait > 0:
             return
         self.wait = self.rng.randint(*FISH_EVERY)
+        rng = self.rng
         for _attempt in range(20):
-            index = self.rng.randrange(len(self.xs))
+            index = rng.randrange(len(self.xs))
             x, y = int(self.xs[index]), int(self.ys[index])
-            way, across = self.rng.choice((-1, 1)), self.rng.randint(*FISH_ACROSS)
-            share = min(1.0, max(0.0, (y - HORIZON_Y) / (NEAR_Y - HORIZON_Y)))
+            size, ticks, high, across = fish_size(y)
+            way, across = rng.choice((-1, 1)), rng.randint(*across)
             end = x + way * across
             if 0 <= end < WIDTH and self.air.open_water[y, end]:
-                self.leaps.append(Leap(x, y, way, tick, self.rng.randint(*FISH_LEAP),
-                                       self.rng.uniform(*FISH_HIGH) * share, across))
+                ticks = rng.randint(*ticks)
+                drops = splash(x, y, tick, size, rng) + splash(end, y, tick + ticks, size, rng)
+                self.leaps.append(Leap(x, y, way, tick, ticks, rng.uniform(*high), across, size, tuple(drops)))
                 return
 
     def pixels(self, tick):

@@ -13,7 +13,7 @@ from pop2 import beach_ambience
 from pop2.beach_ambience import (
     DEEP_GLINT, FIRST_GULLS, GLINT_HOLD, GLINT_STEPS, GULL_INKS, LAGOON_GLINT, OPEN_ROWS, Glints, Gulls, gull_flight,
     open_water, sky_band, sky_mask,
-    FISH_INKS, FISH_NEAREST_Y, RING_TICKS, Fish,
+    FISH_INKS, FISH_NEAREST_Y, FISH_POSES, RING_TICKS, Fish, fish_size,
     PERCH_ALARM, PERCH_AWAY, PERCH_FEET_ROW, PERCH_GULLS, PERCH_INKS, PERCH_SIZES, PERCH_TOO_NEAR, PerchGull,
     perch_size,
     LIZARD_CALM, LIZARD_FLEE, LIZARD_INKS, LIZARD_LENGTH, LIZARD_NEAR, Ledge, Lizard, lizard_ledges,
@@ -524,13 +524,15 @@ class FishTests(unittest.TestCase):
         self.assertGreaterEqual(leap.y, FISH_NEAREST_Y)
         self.assertFalse(air.deep[leap.y, leap.x])
         inks = set(FISH_INKS.values())
+        drops = {drop.at(tick) for drop in leap.drops for tick in range(leap.born, leap.end)} - {None}
         flying = rings = 0
         for tick in range(1, leap.end):
             for xs, ys, colours in fish.pixels(tick):
                 for x, y, colour in zip(xs.tolist(), ys.tolist(), map(tuple, colours.tolist())):
-                    if colour in inks:
-                        flying += 1
-                        self.assertLess(y, leap.y + 2)
+                    if colour in inks and 0 < tick - leap.born < leap.ticks or (x, y) in drops:
+                        # The fish and the drops in the air over the water, not under its face.
+                        self.assertLessEqual(y, leap.y)
+                        flying += colour in inks
                     else:
                         self.assertTrue(air.open_water[y, x])
                         rings += tick > leap.born + leap.ticks
@@ -538,6 +540,34 @@ class FishTests(unittest.TestCase):
         self.assertGreater(flying, 0)
         self.assertGreater(rings, RING_TICKS)
         self.assertEqual(fish.leaps, [])
+
+    def test_bigger_and_higher_the_nearer_it_leaps(self):
+        sizes = {}
+        for y in (210, 260, 340):
+            size, _ticks, high, across = fish_size(y)
+            pixels = len(FISH_POSES[size]['level'])
+            sizes[y] = (pixels, high, across)
+        near, middle, far = sizes[340], sizes[260], sizes[210]
+        self.assertEqual([far[0] < middle[0] < near[0]], [True])
+        self.assertLess(far[1][1], near[1][0])
+        # Near the foot of the screen it is far more than the three pixels it was.
+        self.assertGreaterEqual(near[0], 30)
+        self.assertGreaterEqual(near[1][0], 12)
+
+    def test_drops_thrown_up_where_it_leaves_and_comes_back(self):
+        rgb = beach(240)
+        fish = Fish(sandy_air(rgb), random.Random(11))
+        fish.wait = 1
+        fish.advance(1)
+        (leap,) = fish.leaps
+        out = [drop for drop in leap.drops if drop.born == leap.born]
+        back = [drop for drop in leap.drops if drop.born == leap.born + leap.ticks]
+        self.assertEqual(len(out), len(back))
+        self.assertTrue(out)
+        for drop in out + back:
+            heights = [leap.y - drop.at(tick)[1] for tick in range(drop.born, drop.born + drop.ticks)]
+            self.assertGreater(max(heights), 0)
+            self.assertIsNone(drop.at(drop.born + drop.ticks))
 
     def test_no_lagoon_no_fish(self):
         rgb = numpy.zeros((HEIGHT, WIDTH, 3), dtype=numpy.uint8)
