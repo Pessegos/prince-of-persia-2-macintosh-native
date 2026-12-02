@@ -14,6 +14,7 @@ from pop2.beach_ambience import (
     DEEP_GLINT, FIRST_GULLS, GLINT_STEPS, GULL_INKS, LAGOON_GLINT, OPEN_ROWS, Glints, Gulls, gull_flight,
     open_water, sky_band, sky_mask,
     FISH_INKS, FISH_NEAREST_Y, RING_TICKS, Fish,
+    PERCH_ALARM, PERCH_AWAY, PERCH_GULLS, PERCH_INKS, PERCH_TOO_NEAR, PerchGull,
     CRAB_CALM, CRAB_INKS, CRAB_RANGE, Crabs, beach_air, place_crabs, warm_colours, pack, unpack,
     FOAM, FOAM_FADED, FOAM_PALE, HEIGHT, SHALLOW, SLANT_SPEED, SLANT_WOBBLE, WIDTH, BeachAir,
     BeachAmbience, Surf, darker, new_wave, read_shores,
@@ -447,6 +448,90 @@ class FishTests(unittest.TestCase):
             self.assertEqual(fish.leaps, [])
 
 
+WOOD = (140, 90, 40)
+
+
+def wooded_air(edge_row=330):
+    """A beach with a block of wood on the sand, columns 100 to 139, rows 200 to 229."""
+    rgb = beach(edge_row)
+    rgb[200:230, 100:140] = WOOD
+    return sandy_air(rgb)
+
+
+def standing_gull(air, seed=1):
+    gull = PerchGull(air, random.Random(seed))
+    tick = 0
+    while gull.state != 'standing':
+        tick += 1
+        gull.advance(tick, None)
+    return gull, tick
+
+
+class PerchTests(unittest.TestCase):
+    def test_a_gull_rests_on_the_middle_of_a_flat_top_of_wood(self):
+        self.assertEqual(wooded_air().perches, ((120, 199, 230),))
+
+    def test_none_where_there_is_no_lagoon(self):
+        # Only a far shore, a pixel or two deep: the chamber's opening.
+        self.assertEqual(wooded_air(edge_row=115).perches, ())
+
+    def test_it_flies_in_from_off_the_screen_stands_and_flies_off(self):
+        air = wooded_air()
+        gull = PerchGull(air, random.Random(4))
+        seen, tick = ['away'], 0
+        while len(seen) < 2 or seen[-1] != 'away':
+            tick += 1
+            gull.advance(tick, None)
+            if seen[-1] != gull.state:
+                seen.append(gull.state)
+                if gull.state == 'coming':
+                    self.assertFalse(0 <= gull.x < WIDTH)
+                if gull.state == 'standing':
+                    self.assertEqual((gull.x, gull.y), (120, 199))
+            self.assertLess(tick, 3000)
+        self.assertEqual(seen, ['away', 'coming', 'standing', 'leaving', 'away'])
+        self.assertGreaterEqual(gull.until - tick, PERCH_AWAY[0])
+        self.assertLessEqual(gull.until - tick, PERCH_AWAY[1])
+
+    def test_bigger_on_wood_in_front_of_the_prince(self):
+        gull, _tick = standing_gull(wooded_air())
+        width = {near: max(dx for dx, _dy, _ink in PERCH_GULLS[near]['stand'])
+                 - min(dx for dx, _dy, _ink in PERCH_GULLS[near]['stand']) for near in (True, False)}
+        self.assertGreater(width[True], width[False])
+        gull.floor = 226        # the wood rests on row 230, in front of him
+        self.assertTrue(gull.nearer())
+        gull.floor = 260
+        self.assertFalse(gull.nearer())
+
+    def test_the_prince_moving_near_sends_it_off(self):
+        air = wooded_air()
+        gull, tick = standing_gull(air)
+        gull.advance(tick + 1, prince(120 + PERCH_ALARM - 10, 199), still=40)
+        self.assertEqual(gull.state, 'standing')
+        gull.advance(tick + 2, prince(120 + PERCH_ALARM - 10, 199), still=0)
+        self.assertEqual(gull.state, 'leaving')
+        gull, tick = standing_gull(air, seed=2)
+        gull.advance(tick + 1, prince(120 + PERCH_TOO_NEAR - 10, 199), still=40)
+        self.assertEqual(gull.state, 'leaving')
+
+    def test_none_comes_down_while_he_is_near(self):
+        gull = PerchGull(wooded_air(), random.Random(3))
+        for tick in range(1, 600):
+            gull.advance(tick, prince(130, 199), still=0)
+            self.assertEqual(gull.state, 'away')
+
+    def test_it_draws_in_its_inks_on_the_screen(self):
+        gull = PerchGull(wooded_air(), random.Random(5))
+        inks, drew = set(PERCH_INKS.values()), False
+        for tick in range(1, 1500):
+            gull.advance(tick, None)
+            for xs, ys, colours in gull.pixels(tick):
+                drew = True
+                self.assertTrue((0 <= xs).all() and (xs < WIDTH).all() and (0 <= ys).all() and (ys < HEIGHT).all())
+                self.assertTrue({tuple(c) for c in colours.tolist()} <= inks)
+        self.assertTrue(drew)
+
+
 class AmbienceTests(unittest.TestCase):
     def test_its_random_numbers_are_its_own(self):
         state = random.getstate()
@@ -542,7 +627,22 @@ class LevelTwoTests(unittest.TestCase):
 
         palette = decode_ctbl(load_resource_file('Desert.rsrc')['CTBL'][3500]['data'])
         self.assertTrue(OURS <= {tuple(colour[:3]) for colour in palette.values()})
-        self.assertTrue(set(CRAB_INKS.values()) <= {tuple(colour[:3]) for colour in palette.values()})
+        colours = {tuple(colour[:3]) for colour in palette.values()}
+        for inks in (CRAB_INKS, GULL_INKS, FISH_INKS, PERCH_INKS):
+            self.assertTrue(set(inks.values()) <= colours)
+
+    def test_gulls_rest_on_the_wood_by_the_lagoons_not_in_the_chamber(self):
+        self.assertEqual(self.air[0].perches, ())
+        for room in (1, 2):
+            self.assertGreaterEqual(len(self.air[room].perches), 3)
+            rgb = self.pictures[room]
+            r, g, b = (rgb[..., channel].astype(int) for channel in range(3))
+            wood = (r > b + 40) & ~beach_ambience.sand_mask(rgb) & (r + g + b < 560)
+            for x, feet, base in self.air[room].perches:
+                # Wood under its feet (the top is the highest of three columns), none at them.
+                self.assertTrue(wood[feet + 1, x - 1:x + 2].any())
+                self.assertFalse(wood[feet, x - 1:x + 2].any())
+                self.assertGreater(base, feet)
 
     def test_the_renderer_draws_it_behind_the_actors(self):
         renderer = self.renderer

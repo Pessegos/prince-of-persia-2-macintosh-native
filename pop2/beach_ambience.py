@@ -23,6 +23,9 @@ Prince comes near.
 
 A fish: now and then it leaps out of the lagoon in a short arc, with a splash where it
 leaves the water and comes back, and rings spreading from there.
+
+A gull resting: now and then a gull flies in and comes down on the wood (the planks,
+the raft, the big log), stands a while and flies off, at once if the Prince comes near.
 """
 
 from dataclasses import dataclass, field
@@ -187,6 +190,28 @@ FISH_INKS = dict(B=(81, 110, 107), S=(215, 229, 195))
 RING_TICKS = 6
 RING_FLAT, RING_DEEPEST = 0.3, 2      # a ring's height, of its width, and at most
 RING_COLOURS = (FOAM_PALE, LAGOON_GLINT[1], LAGOON_GLINT[0])   # spreading, then fading
+
+# -- a gull that comes down to rest on the wood -----------------------------------------------
+# Perches: flat tops of the wood on the beach (the planks, the raft, the big log), found
+# in the painting: a run of columns at least PERCH_RUN wide whose wood has open air
+# PERCH_CLEAR rows above it, between rows PERCH_TOP and PERCH_BOTTOM. A gull on wood
+# that rests on the sand in front of the Prince (further down the picture than his feet)
+# is nearer, and drawn bigger; with no Prince, wood resting below PERCH_NEAR_BASE.
+PERCH_RUN, PERCH_CLEAR, PERCH_TOP, PERCH_BOTTOM = 6, 12, 140, 300
+PERCH_NEAR_BASE = 300
+# Now and then a gull flies in to one of them, stands a while (turning about, resting
+# on its belly at times) and flies off; the Prince moving within PERCH_ALARM pixels of
+# it, or coming within PERCH_TOO_NEAR, sends it off at once, and none comes while he is
+# that near.
+PERCH_FIRST = (36, 120)
+PERCH_STAY = (240, 600)
+PERCH_AWAY = (360, 900)
+PERCH_ALARM, PERCH_TOO_NEAR = 80, 40
+PERCH_FLIGHT = (45, 70)     # ticks flying in
+PERCH_EASE = 1.6            # how it slows coming down (1: not at all)
+PERCH_TURN, PERCH_REST, PERCH_REST_TICKS = 0.012, 0.004, (40, 120)
+PERCH_INKS = dict(W=FOAM, w=(233, 218, 201), G=(144, 140, 135), g=(127, 127, 127), K=(45, 48, 39),
+                  Y=(240, 195, 90), k=(45, 48, 39), L=(240, 155, 136))
 
 
 def water_mask(rgb):
@@ -406,6 +431,8 @@ class BeachAir:
     warm: numpy.ndarray | None = None         # [n, RGB] its sand and other warm colours
     shades: dict = field(default_factory=dict)   # {(sand colour, which): shade}, as asked for
 
+    perches: tuple = ()                      # (x, feet row, row its wood rests on): where a gull may rest
+
     def shade(self, x, y, which):
         """A sand pixel's shadow (0), hole (1) or hole's lip (2) colour, or None off the sand."""
         if self.sand is None or not (0 <= x < WIDTH and 0 <= y < HEIGHT) or not self.sand[y, x]:
@@ -463,8 +490,47 @@ def beach_air(level_number, room, art, terrain=None, raised=None, scene=None):
     keep_out = animation_boxes(scene)
     sky, sand, water = sky_mask(rgb), sand_mask(rgb), water_mask(rgb)
     palette = unpack(numpy.unique(pack(rgb)))
-    return BeachAir(read_shores(rgb, keep_out, palette, sand, water), open_water(rgb, keep_out, water),
-                    rgb[..., 1] <= DEEP_GREEN, sky, sky_band(sky), sand & ~keep_out, rgb, warm_colours(palette))
+    shores = read_shores(rgb, keep_out, palette, sand, water)
+    # Gulls come down to rest only by the lagoons (not in the chamber).
+    lagoon = any(shore.reach.max() >= SWELL_REACH for shore in shores)
+    return BeachAir(shores, open_water(rgb, keep_out, water), rgb[..., 1] <= DEEP_GREEN, sky, sky_band(sky),
+                    sand & ~keep_out, rgb, warm_colours(palette),
+                    perches=find_perches(rgb, sand, keep_out) if lagoon else ())
+
+
+def find_perches(rgb, sand, keep_out):
+    """((x, feet row, base), ...): the middle of each flat top of wood, where a gull may
+    stand (its feet on the row above the wood), and the row the wood rests on (through
+    the native animations: the raft's planks)."""
+    r, g, b = (rgb[..., channel].astype(numpy.int16) for channel in range(3))
+    wood = (r > b + 40) & ~sand & (r + g + b < 560) & ~keep_out
+    solid = wood | keep_out
+    height, width = wood.shape
+    tops = numpy.full(width, -1)
+    for x in range(width):
+        column = wood[:, x]
+        for y in numpy.nonzero(column[PERCH_TOP:height - 8])[0] + PERCH_TOP:
+            if column[y:y + 8].sum() >= 6 and not wood[max(0, y - PERCH_CLEAR):y, x].any():
+                tops[x] = y
+                break
+    perches, start = [], None
+    for x in range(width + 1):
+        joined = x < width and tops[x] >= 0 and (start is None or abs(int(tops[x]) - int(tops[x - 1])) <= 1)
+        if joined:
+            start = x if start is None else start
+            continue
+        if start is not None and x - start >= PERCH_RUN:
+            run = range(start + 2, x - 2)
+            # The flattest place of it, nearest its middle.
+            middle = min(run, key=lambda c: (abs(int(tops[c + 2]) - int(tops[c - 2])), abs(c - (start + x) / 2)))
+            top = int(tops[middle - 1:middle + 2].min())
+            if 12 <= middle < width - 12 and top <= PERCH_BOTTOM:
+                base = top
+                while base < height - 1 and solid[base:base + 6, middle].any():
+                    base += 1
+                perches.append((middle, top - 1, base))
+        start = x if x < width and tops[x] >= 0 else None
+    return tuple(perches)
 
 
 def warm_colours(every):
@@ -1238,6 +1304,187 @@ class Fish:
         return [(numpy.array(xs), numpy.array(ys), numpy.array(colours))]
 
 
+def perch_sprite(*rows):
+    """((dx, dy, ink letter), ...) of a picture of rows of letters facing right, from the
+    middle of its last row (its feet)."""
+    bottom, middle = len(rows) - 1, len(rows[0]) // 2
+    return tuple((x - middle, y - bottom, letter) for y, row in enumerate(rows)
+                 for x, letter in enumerate(row) if letter != '.')
+
+
+# Standing, resting on its belly, landing (wings up, legs down) and flying (wings up,
+# level, down), seen from the side facing right; nearer ones bigger.
+PERCH_GULLS = {
+    True: dict(
+        stand=perch_sprite('.......WW..',
+                           '......WWWW.',
+                           '......WWkYY',
+                           '.......WW..',
+                           '.....wWWW..',
+                           '..GGGGGWWW.',
+                           '.GGGGGGGWWw',
+                           'KKGGGGGGWw.',
+                           '.KKgGGwww..',
+                           '......L.L..'),
+        land=perch_sprite('..K....K...',
+                          '...G..G....',
+                          '....GG..WW.',
+                          '...WWWWWWkY',
+                          '....wWWW...',
+                          '.....L.L...'),
+        up=perch_sprite('...KG......',
+                        '....GG.....',
+                        '.....GG.WW.',
+                        '..WWWWWWWkY',
+                        '...wWWWW...'),
+        level=perch_sprite('..KGGGGGWW.',
+                           '..WWWWWWWkY',
+                           '...wWWWW...'),
+        down=perch_sprite('........WW.',
+                          '..WWWWWWWkY',
+                          '...wGGWW...',
+                          '....GG.....',
+                          '...KG......'),
+    ),
+    False: dict(
+        stand=perch_sprite('.....WW.',
+                           '....WWkY',
+                           '....wWW.',
+                           '.GGGWWW.',
+                           'KGGGGWw.',
+                           '.KGGww..',
+                           '....L.L.'),
+        land=perch_sprite('.K...K..',
+                          '..G.G.W.',
+                          '..WWWWkY',
+                          '...wWW..',
+                          '...L.L..'),
+        up=perch_sprite('..KG....',
+                        '...GG.W.',
+                        '.WWWWWkY',
+                        '..wWW...'),
+        level=perch_sprite('.KGGGWW.',
+                           '.WWWWWkY',
+                           '..wWW...'),
+        down=perch_sprite('......W.',
+                          '.WWWWWkY',
+                          '..wGG...',
+                          '..KG....'),
+    ),
+}
+for _gull in PERCH_GULLS.values():
+    # Resting on its belly: standing, its legs folded under it.
+    _gull['rest'] = tuple((dx, dy + 1, ink) for dx, dy, ink in _gull['stand'] if ink != 'L')
+PERCH_BEAT = ('up', 'level', 'down', 'level')
+
+
+@dataclass(eq=False)
+class PerchGull:
+    """A gull that comes down to rest on a perch of the room now and then."""
+
+    air: BeachAir
+    rng: random.Random
+    state: str = 'away'         # away, coming, standing, leaving
+    until: int = 0
+    perch: tuple | None = None
+    x: float = 0.0
+    y: float = 0.0
+    start: tuple = (0.0, 0.0)
+    born: int = 0
+    flight: int = 0
+    facing: int = 1
+    resting: int = 0
+    speed: tuple = (0.0, 0.0)
+    beat: int = 0
+    floor: int | None = None    # the row of the Prince's feet when it chose its perch
+
+    def __post_init__(self):
+        self.until = self.rng.randint(*PERCH_FIRST)
+
+    def nearer(self):
+        """Whether its perch is in front of the Prince (drawn bigger)."""
+        floor = self.floor if self.floor is not None else PERCH_NEAR_BASE
+        return self.perch[2] >= floor
+
+    def alarmed(self, footing, still):
+        if footing is None or self.perch is None:
+            return False
+        distance = math.hypot(footing.x - self.perch[0], footing.floor - self.perch[1])
+        return distance < PERCH_TOO_NEAR or (distance < PERCH_ALARM and not still)
+
+    def advance(self, tick, footing, still=0):
+        rng = self.rng
+        if self.state == 'away':
+            if tick < self.until or not self.air.perches:
+                return
+            perch = rng.choice(self.air.perches)
+            self.perch = perch
+            self.floor = None if footing is None else footing.floor
+            if self.alarmed(footing, still):
+                self.perch, self.until = None, tick + 24
+                return
+            way = rng.choice((-1, 1))
+            self.start = (-14.0 if way > 0 else WIDTH + 14.0, max(8.0, perch[1] - rng.uniform(50, 90)))
+            self.x, self.y = self.start
+            self.state, self.born, self.flight, self.facing = 'coming', tick, rng.randint(*PERCH_FLIGHT), way
+            return
+        self.beat += 1
+        if self.state == 'coming':
+            share = min(1.0, (tick - self.born) / self.flight)
+            ease = 1 - (1 - share) ** PERCH_EASE
+            self.x = self.start[0] + (self.perch[0] - self.start[0]) * ease
+            self.y = self.start[1] + (self.perch[1] - self.start[1]) * ease
+            if share >= 1:
+                self.state, self.until, self.resting = 'standing', tick + rng.randint(*PERCH_STAY), 0
+            elif self.alarmed(footing, still):
+                self.leave()
+            return
+        if self.state == 'standing':
+            if self.alarmed(footing, still) or tick >= self.until:
+                self.leave()
+                return
+            if self.resting:
+                self.resting -= 1
+            elif rng.random() < PERCH_REST:
+                self.resting = rng.randint(*PERCH_REST_TICKS)
+            elif rng.random() < PERCH_TURN:
+                self.facing = -self.facing
+            return
+        if self.state == 'leaving':
+            vx, vy = self.speed
+            self.x, self.y = self.x + vx, self.y + vy
+            self.speed = (vx * 1.06, max(-3.0, vy * 1.04))
+            if not (-20 <= self.x <= WIDTH + 20) or self.y < -20:
+                self.state, self.until, self.perch = 'away', tick + rng.randint(*PERCH_AWAY), None
+
+    def leave(self):
+        way = self.facing if self.rng.random() < 0.7 else -self.facing
+        self.state, self.facing, self.speed, self.resting, self.beat = 'leaving', way, (1.5 * way, -1.6), 0, 0
+
+    def pose(self, tick):
+        if self.state == 'standing':
+            return 'rest' if self.resting else 'stand'
+        if self.state == 'coming' and self.flight - (tick - self.born) <= 4:
+            return 'land'
+        if self.state == 'leaving' and self.beat <= 2:
+            return 'land'
+        if self.state == 'coming' and 0.35 < (tick - self.born) / self.flight < 0.6:
+            return 'level'   # a glide on the way in
+        return PERCH_BEAT[self.beat % len(PERCH_BEAT)]
+
+    def pixels(self, tick):
+        if self.state == 'away' or self.perch is None:
+            return []
+        sprite = PERCH_GULLS[self.nearer()][self.pose(tick)]
+        x, y = int(round(self.x)), int(round(self.y))
+        drawn = [(x + dx * self.facing, y + dy, PERCH_INKS[ink]) for dx, dy, ink in sprite
+                 if 0 <= x + dx * self.facing < WIDTH and 0 <= y + dy < HEIGHT]
+        if not drawn:
+            return []
+        xs, ys, colours = zip(*drawn)
+        return [(numpy.array(xs), numpy.array(ys), numpy.array(colours))]
+
+
 @dataclass(eq=False)
 class BeachAmbience:
     room: int
@@ -1248,6 +1495,7 @@ class BeachAmbience:
     gulls: Gulls | None = None
     crabs: Crabs | None = None
     fish: Fish | None = None
+    perched: PerchGull | None = None
     sounds: list = field(default_factory=list)
     tick: int = 0
 
@@ -1257,6 +1505,7 @@ class BeachAmbience:
         self.gulls = Gulls(self.air, random.Random(self.rng.random()))
         self.crabs = Crabs(self.air, random.Random(self.rng.random()))
         self.fish = Fish(self.air, random.Random(self.rng.random()))
+        self.perched = PerchGull(self.air, random.Random(self.rng.random()))
 
     def see_gates(self, art):
         """Nothing on the beach watches the gates."""
@@ -1270,6 +1519,7 @@ class BeachAmbience:
         self.gulls.advance(self.tick)
         self.crabs.advance(self.tick, footing)
         self.fish.advance(self.tick)
+        self.perched.advance(self.tick, footing, self.crabs.still)
 
     def draw(self, frame):
         parts = [part for surf in self.surf for part in surf.pixels(self.tick)]
@@ -1277,6 +1527,7 @@ class BeachAmbience:
         parts += self.fish.pixels(self.tick)
         parts += self.gulls.pixels(self.tick)
         parts += self.crabs.pixels(self.tick)
+        parts += self.perched.pixels(self.tick)
         if not parts:
             return frame
         pixels = numpy.array(frame)

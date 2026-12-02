@@ -99,11 +99,30 @@ three pixels long, its back dark, tilted as it climbs, levels and dives. A splas
 of foam marks where it leaves the water and where it comes back, and from there a
 flat ring of lighter water spreads for six ticks, broken as it fades.
 
+## A gull resting
+
+By the lagoons (rooms 1 and 2, not the chamber) a gull now and then comes down to
+rest on the painting's wood: the plank on the dune, the wreck's timbers, the log
+and the rocks of the far shore. A perch is a flat top at least six columns wide of
+warm, darker-than-sand colour with twelve rows of open air above it, between rows
+140 and 300, its gull's feet on the row above its middle. Its first gull comes 3 to
+10 seconds after the Prince does, flies in from either side over 45 to 70 ticks,
+gliding part of the way, slowing as it comes down and landing wings up and legs
+down for four ticks. It stands 20 to 50 seconds, turning about now and then and at
+times sitting on its belly for a few seconds, then takes off the way it faces (now
+and then the other) and flies off climbing. The next comes 30 to 75 seconds later.
+
+On wood that rests in front of the Prince's feet (its foot lower on the screen than
+his) it is the nearer gull, eleven pixels across standing; behind him, eight. White
+with a mid-grey back, a dark tail, a yellow bill and pink legs, all the beach's
+own colours. The Prince moving within 80 pixels of it, or coming within 40, sends
+it off at once, and none comes down while he is that near.
+
 ## Cost
 
 Walking in, the sand is already wet in places, as the last waves left it, without
 playing the beach ahead. Reading a room costs about 20 ms once per room; a tick
 costs about a millisecond.
 
-`tests/test_beach_ambience.py` covers the reading, the waves and the integration
+`tests/test_beach_ambience.py` covers the reading, the waves, the animals and the integration
 (the level-two tests need the imported desert resources).
