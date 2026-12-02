@@ -1547,6 +1547,106 @@ class LivePadTests(unittest.TestCase):
         self.assertEqual(host.gamepads.interval, .008)
 
 
+class HeldKeysTests(unittest.TestCase):
+    """The keyboard overview lights the keys held on the real keyboard."""
+
+    def page(self):
+        page = ControlsPage(Bindings('keyboard'), Bindings('controller'))
+        self.assertTrue(page.keys_shown)
+        return page
+
+    def draw(self, page):
+        return np.array(page.draw(Image.new('RGBA', (512, 384), 'black'), FakeFont()))[:, :, :3]
+
+    def test_a_real_key_is_found_on_the_drawing(self):
+        held_key = controls_page.held_key
+        self.assertEqual(held_key('a', 65), 'a')
+        self.assertEqual(held_key('A', 65), 'a')                 # with Shift held
+        self.assertEqual(held_key('exclam', 49), '1')            # Shift+1
+        self.assertEqual(held_key('Shift_L', 16), 'Shift_L')     # the two Shifts apart
+        self.assertEqual(held_key('Shift_R', 16), 'Shift_R')
+        self.assertEqual(held_key('Control_R', 17), 'Control_R')
+        self.assertEqual(held_key('KP_Home', 103), 'KP_7')       # Num Lock off
+        self.assertEqual(held_key('ccedilla', 186), 'semicolon')  # a layout's own key
+        self.assertEqual(held_key('Alt_R'), 'Alt_R')
+        self.assertIsNone(held_key('guillemotleft', 221))        # nowhere on the drawing
+        ids = controls_page.keyboard_ids(ControlsPage.KEYBOARD_ORIGIN, ControlsPage.KEYBOARD_UNIT)
+        self.assertEqual(len(ids), len(controls_page.keyboard_keys(ControlsPage.KEYBOARD_ORIGIN,
+                                                                    ControlsPage.KEYBOARD_UNIT)))
+        self.assertLess(ids['Shift_L'][2][0], ids['Shift_R'][2][0])
+        with patch('pop2.controls_page.sys.platform', 'win32'):
+            self.assertEqual(held_key('eacute', 0x32), '2')      # by its key code on Windows
+
+    def test_held_keys_light_alone_and_light_their_actions_row(self):
+        page = self.page()
+        rest = self.draw(page)
+        self.assertFalse(page.follow_keys(()))
+        self.assertTrue(page.follow_keys(('Shift_L', 'a')))
+        self.assertFalse(page.follow_keys(('a', 'Shift_L')))   # the same keys: nothing to draw again
+        held = self.draw(page)
+        self.assertEqual(page.keys_drawn, page.keys_held)
+        ids = controls_page.keyboard_ids(page.KEYBOARD_ORIGIN, page.KEYBOARD_UNIT)
+        changed = (rest != held).any(axis=2)
+        inside = np.zeros_like(changed)
+        for key in ('Shift_L', 'a'):
+            left, top, right, bottom = ids[key][2]
+            inside[top:bottom + 1, left:right + 1] = True
+        keyboard_bottom = controls_page.keyboard_bounds(page.KEYBOARD_ORIGIN, page.KEYBOARD_UNIT)[3]
+        self.assertTrue(changed[:keyboard_bottom][inside[:keyboard_bottom]].any())
+        self.assertFalse(changed[:keyboard_bottom][~inside[:keyboard_bottom]].any())   # the right Shift too
+        # Shift (Grab) brighter in its colour; A, which does nothing, in the menus' gold.
+        grab = ACTION_COLORS['grab']
+        left, top, right, bottom = ids['Shift_L'][2]
+        self.assertIn(controls_page.held_color(grab), {tuple(int(v) for v in pixel) for pixel in
+                                                        held[top:bottom + 1, left:right + 1].reshape(-1, 3)})
+        left, top, right, bottom = ids['a'][2]
+        self.assertIn(controls_page.NEUTRAL_GLOW, {tuple(int(v) for v in pixel) for pixel in
+                                                   held[top:bottom + 1, left:right + 1].reshape(-1, 3)})
+        # Below, the Grab row lights in its label colour; the others stay as they were.
+        legend = held[keyboard_bottom:]
+        self.assertTrue((legend == controls_page.label_glow(grab)).all(axis=2).any())
+        for action in ('up', 'sword', 'time'):
+            self.assertFalse((legend == controls_page.label_glow(ACTION_COLORS[action])).all(axis=2).any())
+        # Released, the keyboard is the one at rest again.
+        page.follow_keys(())
+        self.assertTrue((self.draw(page) == rest).all())
+        # Only the keyboard tab follows them (kept for when it is shown again).
+        page.switch_device('controller')
+        self.assertFalse(page.follow_keys(('a',)))
+        self.assertEqual(page.keys_held, {'a'})
+
+    def test_the_window_follows_the_keys_held_down_while_it_has_the_focus(self):
+        host = RoutedHost(Bindings('keyboard'))
+        host.redraw_menu = Mock()
+        page = self.page()
+        host.game_menu = SimpleNamespace(page='controls', controls_page=page)
+
+        def key(keysym, code, pressed=True):
+            event = SimpleNamespace(keysym=keysym, keycode=code, state=0, char='')
+            host.follow_held_key(event, pressed)
+
+        key('Shift_R', 16)
+        key('a', 65)
+        self.assertEqual(page.keys_held, {'Shift_R', 'a'})
+        host.root.after_idle.assert_called_once_with(host.redraw_held_keys)
+        host.redraw_held_keys()
+        host.redraw_menu.assert_called_once()
+        page.keys_drawn = page.keys_held   # as the page drawn again would have it
+        key('a', 65)                       # the key repeating: nothing to draw
+        host.redraw_held_keys()
+        host.redraw_menu.assert_called_once()
+        key('A', 65, False)                # released as Shift changed its case
+        key('Shift_L', 16)
+        key('Shift_R', 16, False)          # one Shift let go, the other held
+        self.assertEqual(page.keys_held, {'Shift_L'})
+        # Losing the focus lets go of them all: their releases go to another window.
+        host.forget_held_keys()
+        self.assertEqual(page.keys_held, frozenset())
+        # Each is kept by its physical key, for the page opened while it is held.
+        key('F5', 116)
+        self.assertEqual(host.held_keys(), {('code', 116, ''): 'F5'})
+
+
 class FakeFont:
     height = 16
     glyphs = {code: None for code in range(32, 127)}

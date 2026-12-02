@@ -336,6 +336,7 @@ class WindowControls(InputRouting):
 
     def focus_out(self, event):
         self.clear_keys(event)
+        self.forget_held_keys()
         self.forget_routed_keys()
         self.copy_pointer_held = False
         challenge = getattr(self, "copy_challenge", None)
@@ -1326,10 +1327,62 @@ class WindowControls(InputRouting):
             controller_available=self.gamepads_available(),
             return_to_menu=menu.return_to_menu)
         menu.controls_page.input_device = getattr(self, 'last_input_device', 'keyboard')
+        menu.controls_page.follow_keys(self.held_keys().values())
         menu.controls_page.refresh_locks()
         self.watch_lock_lights()
         self.redraw_menu()
         self.warm_pad_drawing()
+
+    # -- the keyboard as it is held ------------------------------------------
+    # The Controls page's keyboard lights the keys held on the real one. They are followed
+    # from the window's own key events (so only while it has the focus), by the physical
+    # key: its key code, and for Shift, Ctrl and Alt its side (both sides share a code).
+    SIDED_KEYSYMS = frozenset(('Shift_L', 'Shift_R', 'Control_L', 'Control_R', 'Alt_L', 'Alt_R'))
+
+    def held_keys(self):
+        """{physical key: drawn key (controls_page.held_key)} of the keys held down now."""
+        return self.__dict__.setdefault('physical_keys_held', {})
+
+    def follow_held_key(self, event, pressed):
+        from pop2.controls_page import held_key
+        from pop2.input_bindings import key_token
+
+        keysym = getattr(event, 'keysym', '')
+        code = getattr(event, 'keycode', None)
+        if not isinstance(code, int) or not code:
+            physical = ('keysym', key_token(keysym))
+        else:
+            physical = ('code', code, keysym if keysym in self.SIDED_KEYSYMS else '')
+        held = self.held_keys()
+        if pressed:
+            key = held_key(keysym, code)
+            if key is None or held.get(physical) == key:   # not drawn, or the key repeating
+                return
+            held[physical] = key
+        elif held.pop(physical, None) is None:
+            return
+        self.show_held_keys()
+
+    def forget_held_keys(self):
+        """Nothing is held once the window loses the focus: its releases go elsewhere."""
+        held = self.held_keys()
+        if held:
+            held.clear()
+            self.show_held_keys()
+
+    def show_held_keys(self):
+        page = self.controls_page()
+        if page is None or not page.follow_keys(self.held_keys().values()):
+            return
+        # Drawn once the key's own work is done (it may have drawn the page already).
+        if getattr(self, 'held_keys_after_id', None) is None:
+            self.held_keys_after_id = self.root.after_idle(self.redraw_held_keys)
+
+    def redraw_held_keys(self):
+        self.held_keys_after_id = None
+        page = self.controls_page()
+        if page is not None and page.keys_shown and page.keys_drawn != page.keys_held:
+            self.redraw_menu()
 
     PAD_WARMUP_BUDGET = 0.003
 

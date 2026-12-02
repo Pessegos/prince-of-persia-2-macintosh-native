@@ -178,6 +178,7 @@ class InputRouting:
 
     def dev_key_press(self, event):
         self.note_input_device('keyboard')
+        self.follow_held_key(event, True)
         context = self.input_context()
         source = key_source(event.keysym)
         router = self.key_router
@@ -205,6 +206,7 @@ class InputRouting:
         return self.deliver_key(key, True, event)
 
     def dev_key_release(self, event):
+        self.follow_held_key(event, False)
         source = key_source(event.keysym)
         router = self.key_router
         if not router.recorded(source):

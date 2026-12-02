@@ -15,10 +15,10 @@ from PIL import Image, ImageColor, ImageDraw
 from pop2.bitmap_labels import label_text
 from pop2 import menu_theme
 from pop2.menu_theme import c
-from pop2.controls_art import (DPAD_ARMS, INK, LINE_GAP, MOVE_SIDES, PAD_HEIGHT, PAD_WIDTH, REST, SHOULDERS,
-                               STICK_TRAVEL, PS_COLORS, XBOX_COLORS, PadView, button_icon, draw_leds, key_top, keyboard_case,
-                               keycap, legend_ink, pad_art, pad_live, pad_shell, part_order, part_sprite,
-                               stop_short, trigger_depth, trigger_rows, windows_flag)
+from pop2.controls_art import (DPAD_ARMS, INK, LINE_GAP, MOVE_SIDES, PAD_HEIGHT, PAD_WIDTH, PS_COLORS, REST,
+                               SHOULDERS, STICK_TRAVEL, XBOX_COLORS, PadView, button_icon, draw_leds, key_top,
+                               keyboard_case, keycap, legend_ink, pad_art, pad_live, pad_shell, part_order,
+                               part_sprite, stop_short, tone, trigger_depth, trigger_rows, windows_flag)
 from pop2.game_ui import DevelopmentMenu, centered_panel
 from pop2.input_bindings import ACTION_BY_NAME, LOCKED_KEYS, PAD_LOCKED, key_name, key_token, pad_name
 
@@ -234,6 +234,52 @@ def lock_lights():
         return frozenset(name for name, code in LOCK_KEYS if state(code) & 1)
     except (AttributeError, OSError):
         return None
+
+
+# The two Shift and Ctrl keys are told apart while held (their tokens are shared).
+SIDED_KEYS = ('Shift', 'Control')
+
+
+@functools.lru_cache(maxsize=4)
+def keyboard_ids(origin, unit):
+    """{key id: (token, label, rect)} of every drawn key; the left Shift and Ctrl are
+    'Shift_L' and 'Control_L', the right ones '_R', as their keysyms."""
+    ids, seen = {}, {}
+    for token, label, rect in keyboard_keys(origin, unit):
+        key = token
+        if token in SIDED_KEYS:
+            key = token + ('_R' if seen.get(token) else '_L')
+            seen[token] = True
+        ids[key] = token, label, rect
+    return ids
+
+
+# Shifted symbols of a US layout, for the key they are typed on.
+SHIFTED = {'exclam': '1', 'at': '2', 'numbersign': '3', 'dollar': '4', 'percent': '5', 'asciicircum': '6',
+           'ampersand': '7', 'asterisk': '8', 'parenleft': '9', 'parenright': '0', 'underscore': 'minus',
+           'plus': 'equal', 'braceleft': 'bracketleft', 'braceright': 'bracketright', 'bar': 'backslash',
+           'colon': 'semicolon', 'quotedbl': 'apostrophe', 'less': 'comma', 'greater': 'period',
+           'question': 'slash', 'asciitilde': 'grave'}
+DRAWN_IDS = frozenset(keyboard_ids((0, 0), 18))
+
+
+def held_key(keysym, keycode=None):
+    """The drawn key (keyboard_ids) a real key held down is, or None: by the symbol it
+    types (Shift's too, and a layout's own on a US key, POSITION_ALIASES); on Windows a
+    letter or digit not drawn by its symbol is found by its virtual key code."""
+    if keysym in ('Shift_L', 'Shift_R', 'Control_L', 'Control_R'):
+        return keysym
+    token = key_token(keysym)
+    token = SHIFTED.get(token, POSITION_ALIASES.get(token, token))
+    if token not in DRAWN_IDS and sys.platform == 'win32' and isinstance(keycode, int) and (
+            0x30 <= keycode <= 0x39 or 0x41 <= keycode <= 0x5A):
+        token = chr(keycode).lower()
+    return token if token in DRAWN_IDS else None
+
+
+def held_color(color):
+    """A held key's colour: its action's, brighter; a key that does nothing the menus' gold."""
+    return NEUTRAL_GLOW if color is None else tone(color, 1, 50)
 
 
 def draw_keyboard(image, origin, unit, token_colors, lit=('NUM',)):
@@ -514,6 +560,22 @@ class ControlsPage:
         self.pad_held = frozenset()
         self.pad_reach = dict.fromkeys(REACHES, 0.0)
         self.follower = PadFollower()
+        # The keys held on the real keyboard (keyboard_ids), drawn lit on the keyboard tab.
+        self.keys_held = frozenset()
+        self.keys_drawn = frozenset()
+
+    @property
+    def keys_shown(self):
+        """The keyboard overview, whose drawing follows the real keyboard."""
+        return self.view == 'overview' and self.device == 'keyboard'
+
+    def follow_keys(self, held):
+        """Draw the keyboard as it is held now: ``held`` the drawn keys (held_key) held down;
+        True when the drawing shown changed."""
+        held = frozenset(held)
+        changed = held != self.keys_held
+        self.keys_held = held
+        return changed and self.keys_shown
 
     def refresh_locks(self, read=None):
         """Follow the real keyboard's lock lights; True if they changed."""
@@ -914,18 +976,31 @@ class ControlsPage:
 
     def draw_keyboard_overview(self, image, draw, text):
         colors = self.keyboard_colors()
-        draw_keyboard(image, self.KEYBOARD_ORIGIN, self.KEYBOARD_UNIT, colors, self.locks)
-        drawn = {token for token, _label, _rect in keyboard_keys(self.KEYBOARD_ORIGIN, self.KEYBOARD_UNIT)}
+        origin, unit = self.KEYBOARD_ORIGIN, self.KEYBOARD_UNIT
+        draw_keyboard(image, origin, unit, colors, self.locks)
+        # The keys held now, lit over the keyboard at rest (its picture is kept).
+        ids = keyboard_ids(origin, unit)
+        held = set()
+        for key in sorted(self.keys_held & ids.keys()):
+            token, label, rect = ids[key]
+            draw_keycap(image, rect, token, label, held_color(colors.get(token)))
+            held.add(token)
+        self.keys_drawn = self.keys_held
+        drawn = {token for token, _label, _rect in keyboard_keys(origin, unit)}
         for index, (label, actions) in enumerate(LEGEND):
             column, row = index % 2, index // 2
             x, y = self.LEGEND_X[column], self.LEGEND_TOP + row * self.LEGEND_ROW
             color = ACTION_COLORS[actions[0]]
-            image.alpha_composite(keycap(13, 12, color), (x, y))
+            # Its row lights while one of its keys is held, as a held button's on the pad.
+            lit = any(POSITION_ALIASES.get(token, token) in held
+                      for action in actions for token in self.keyboard.keys(action))
+            image.alpha_composite(keycap(13, 12, held_color(color) if lit else color), (x, y))
             hidden = [key_name(token) for action in actions for token in self.keyboard.keys(action)
                       if POSITION_ALIASES.get(token, token) not in drawn]
             missing = not any(self.keyboard.keys(action) for action in actions)
             value = label + (f' ({", ".join(hidden)})' if hidden else '') + (' (none)' if missing else '')
-            text(value, x + 19, y + 2, c(ERROR) if missing else c(WHITE), max_width=150)
+            ink = c(ERROR) if missing else label_glow(color) if lit else c(WHITE)
+            text(value, x + 19, y + 2, ink, max_width=150)
 
     def callouts(self):
         """(group, side, line row, line points, rows) for each drawn group;

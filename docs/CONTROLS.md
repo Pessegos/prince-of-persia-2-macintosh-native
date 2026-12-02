@@ -106,6 +106,28 @@ On Windows the drawn Num Lock, Caps Lock and Scroll Lock lights follow the real
 keyboard while the page is open (read every 150 ms, so a change made outside
 the game shows too); elsewhere Num Lock alone is drawn lit.
 
+### The keyboard as it is held
+
+The keyboard tab lights the keys held on the real keyboard, as the pad
+lights its buttons: a key with an action in its action's colour, brighter
+(`held_color`), and a key that does nothing in the menus' gold. The legend
+row of a held key's action lights too: its swatch the same brighter colour
+and its label the pad's label shade (`label_glow`). Only the held keys are
+drawn again over the keyboard at rest.
+
+Keys are followed from the window's own key events, so only while it has the
+focus; losing it lets go of them all. Each is kept by its physical key (its
+key code, and for Shift, Ctrl and Alt its side), so a letter released after
+Shift changed its case, or the right Shift let go while the left is held,
+lets go of the right key. A key is found on the drawing by the symbol it
+types (a US layout's shifted symbols on their key, a layout's own symbols on
+the US key in their place); on Windows a letter or digit not found by its
+symbol is found by its virtual key code. A repeating key draws nothing new,
+and the page is drawn once its keys' own work is done (`after_idle`): a
+press or release is shown in about 2 ms at 3440x1440. Not told apart: Print Screen (Windows sends only its release, so it
+never lights), the keypad's Enter if Tk reports it as Return, and AltGr,
+which Windows sends as left Ctrl plus right Alt.
+
 The controller's labels come in groups, one per control or cluster (the
 shoulders, the face buttons, a stick with its movement and click): each
 bound button gets a row with its small icon and action, on one 18-pixel grid
