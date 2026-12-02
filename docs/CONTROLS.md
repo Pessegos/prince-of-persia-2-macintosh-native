@@ -56,6 +56,12 @@ While the Controller tab is shown, its drawing follows the real pad
   light one by one, all four in the Left/Right turquoise. The shoulders light
   in pairs by place, whatever they are bound to: both triggers in the menus'
   gold, both bumpers in the Grab orange.
+- A pressed button also sinks into the pad, two pixels: its outline (the rim
+  of its hole) stays, the button goes down under it, and a pixel of the
+  hole's wall shows above it in the shell's shadow (the Xbox D-pad's arms in
+  their dark dish). One pixel passed for a thicker outline, three hid half of
+  the small buttons' icons; the DualSense's slim Mic sinks one. Sticks (they
+  lean) and triggers (they fill) do not sink.
 - A stick's cap leans in its well, up to four pixels (three each way on the
   diagonal), and lights when the stick is clicked. A small dead zone keeps a
   stick at rest upright, and a lean moves on only once the value is past the
@@ -77,6 +83,8 @@ While the Controller tab is shown, its drawing follows the real pad
   pushed out of its dead zone; the right stick's click lights the whole way.
   Their icon and label light as strongly as that: the lit colour laid over the
   one at rest from nothing to full, in sixty-fourths like the line.
+- The D-pad's icon lights only the arms held, as the big D-pad does, and
+  Move's icon its stick and only the arrow on the side the stick leans to.
 
 Pixels only, no blending but those rows fading in, like the rest of the
 drawing. The pad at rest is the same picture as before, laid control by

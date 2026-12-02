@@ -880,6 +880,55 @@ def _part_sprite(style, name, color):
     return image.crop(box), box[:2]
 
 
+# A pressed button sinks into the pad: its outline, the rim of the hole it sits in, stays
+# where it was; the button inside goes down under that rim, and the hole's upper wall shows
+# between the rim and the button's own top edge in shadow. Two pixels (one of wall) read at
+# once on every button; one (the button's edge against the rim, no wall) passed for a
+# slightly thicker outline, three hid half of the small ones' icons.
+SINK = 2
+SINK_SHADOW = SHELL[1]   # the shell's own shadow, the hole's wall
+SINKING = frozenset(('a', 'b', 'x', 'y', 'back', 'start', 'guide', 'misc1', 'touchpad', 'leftshoulder',
+                     'rightshoulder', *DPAD_ARMS))
+
+
+def sunk(sprite, depth=SINK, shadow=SINK_SHADOW):
+    """A pressed control's sprite sunk `depth` pixels into the pad (SINK above): its outline
+    (the commonest colour round its edge) kept, all inside it moved down under it, and the
+    rows it leaves at the top in `shadow`. A slim one (the DualSense's Mic, two pixels
+    inside) sinks one pixel, so that it never vanishes into its shadow."""
+    pixels = np.array(sprite)
+    mask = pixels[..., 3] > 0
+    border = edge(mask)
+    colours, counts = np.unique(pixels[border][:, :3], axis=0, return_counts=True)
+    rim = border & (pixels[..., :3] == colours[counts.argmax()]).all(axis=-1)
+    inside = mask & ~rim
+    depth = min(depth, max(1, int(inside.sum(axis=0).max()) // 3))
+    moved = np.zeros_like(pixels)
+    moved[depth:] = pixels[:-depth]
+    covered = inside & (moved[..., 3] > 0)
+    out = np.zeros_like(pixels)
+    out[rim] = pixels[rim]
+    out[covered] = moved[covered]
+    out[inside & ~covered] = (*shadow, 255)
+    return Image.fromarray(out, 'RGBA')
+
+
+def pressed_sprite(style, name, color):
+    """(picture, place) of a control while it is pressed: lit in `color` and, if it is a
+    button, sunk into the pad."""
+    return _pressed_sprite(style, name, tuple(color))
+
+
+@lru_cache(maxsize=None)
+def _pressed_sprite(style, name, color):
+    sprite, place = part_sprite(style, name, color)
+    if name not in SINKING:
+        return sprite, place
+    # The Xbox D-pad's arms go down into its dark dish.
+    shadow = WELL[1] if name in DPAD_ARMS and layout_name(style) == 'xbox' else SINK_SHADOW
+    return sunk(sprite, SINK, shadow), place
+
+
 @lru_cache(maxsize=None)
 def pad_art(style='xbox'):
     layout = layout_name(style)
@@ -962,7 +1011,7 @@ def pad_live(style, view):
             image.alpha_composite(Image.fromarray(pixels, 'RGBA'), place)
     for name in ('leftshoulder', 'rightshoulder'):
         if name in lit:
-            sprite, place = part_sprite(style, name, lit[name])
+            sprite, place = pressed_sprite(style, name, lit[name])
             image.alpha_composite(sprite, place)
     leans = dict(zip(('leftcap', 'rightcap'), view.sticks))
     for name, pressed_only in part_order(style):
@@ -973,7 +1022,7 @@ def pad_live(style, view):
             color = lit.get(control)
         if pressed_only and color is None:
             continue
-        sprite, (x, y) = part_sprite(style, name, color)
+        sprite, (x, y) = part_sprite(style, name) if color is None else pressed_sprite(style, name, color)
         dx, dy = leans.get(name, (0, 0))
         image.alpha_composite(sprite, (x + dx, y + dy))
     return image
@@ -1004,12 +1053,16 @@ ICON_DPAD = (6, 11, 5, 0)
 ICON_DPAD_KEYS = (6, 5, 1, 1)  # reach, arm, inner, corner
 # Small arrows either side of the stick for its movement.
 MOVE_ARROWS = (((1, 5), (0, 6), (1, 6), (1, 7)), ((15, 5), (15, 6), (16, 6), (15, 7)))
+MOVE_SIDES = ('left', 'right')   # MOVE_ARROWS' sides
 
 
 @lru_cache(maxsize=None)
-def button_icon(token, style, color=None):
+def button_icon(token, style, color=None, parts=None):
     """A small picture of one button for the remap list and the callouts
-    (None if there is none); given `color`, lit as while it is pressed."""
+    (None if there is none); given `color`, lit as while it is pressed.
+    `parts` (a frozenset) lights only those parts of a lit D-pad (its arms,
+    DPAD_ARMS) or Move (its stick and the arrows of MOVE_SIDES), as the pad is
+    held; None lights it all."""
     from pop2.controls_page import mini_text
     from pop2.input_bindings import pad_name
 
@@ -1040,13 +1093,32 @@ def button_icon(token, style, color=None):
         stick(image, centre, *ICON_STICK, ramp=ramp(FRIEZE))
         if token == 'move':
             draw = ImageDraw.Draw(image)
-            for arrow in MOVE_ARROWS:
-                draw.point(arrow, fill=SHELL[5] if color is None else tuple(color))
+            for arrow, side in zip(MOVE_ARROWS, MOVE_SIDES):
+                lit = color is not None and (parts is None or side in parts)
+                draw.point(arrow, fill=tuple(color) if lit else SHELL[5])
     elif token == 'dpad':
+        arms = DPAD_ARMS if parts is None else [arm for arm in DPAD_ARMS if arm in parts]
         if style == 'playstation':
-            dpad_keys(image, centre, *ICON_DPAD_KEYS, ramp=ramp(TAPESTRY))
-        else:
+            dpad_keys(image, centre, *ICON_DPAD_KEYS)
+            if color is not None:
+                reach, arm, inner, corner = ICON_DPAD_KEYS
+                for name in arms:
+                    dpad_arrow(image, centre, DPAD_ARMS.index(name), ramp(TAPESTRY), reach, arm, inner, corner)
+        elif parts is None:
             dpad(image, centre, *ICON_DPAD, ramp=ramp(TAPESTRY))
+        else:
+            dish, span, arm, corner = ICON_DPAD
+            dpad(image, centre, *ICON_DPAD)
+            if color is not None and arms:
+                # The cross lit as dpad() shades it, kept only on the pressed arms.
+                lit = Image.new('RGBA', (span, span), (0, 0, 0, 0))
+                stamp(lit, dpad_cross(span, arm, corner), (span // 2, span // 2), ramp(TAPESTRY), rim=2, bias=.15)
+                pixels = np.array(lit)
+                keep = np.zeros((span, span), bool)
+                for name in arms:
+                    keep |= cross_arm(DPAD_ARMS.index(name), span, arm)
+                pixels[~keep] = 0
+                image.alpha_composite(Image.fromarray(pixels, 'RGBA'), (centre[0] - span // 2, centre[1] - span // 2))
     elif token == 'misc1':
         if style == 'playstation':
             mic_button(image, centre, ramp(PLATE))

@@ -15,10 +15,10 @@ from PIL import Image, ImageColor, ImageDraw
 from pop2.bitmap_labels import label_text
 from pop2 import menu_theme
 from pop2.menu_theme import c
-from pop2.controls_art import (INK, LINE_GAP, PAD_HEIGHT, PAD_WIDTH, REST, SHOULDERS, STICK_TRAVEL, XBOX_COLORS,
-                               PadView, button_icon, draw_leds, key_top, keyboard_case, keycap, legend_ink, pad_art,
-                               pad_live, pad_shell, part_order, part_sprite, stop_short, trigger_depth,
-                               trigger_rows, windows_flag)
+from pop2.controls_art import (DPAD_ARMS, INK, LINE_GAP, MOVE_SIDES, PAD_HEIGHT, PAD_WIDTH, REST, SHOULDERS, SINKING,
+                               STICK_TRAVEL, XBOX_COLORS, PadView, button_icon, draw_leds, key_top, keyboard_case,
+                               keycap, legend_ink, pad_art, pad_live, pad_shell, part_order, part_sprite,
+                               pressed_sprite, stop_short, trigger_depth, trigger_rows, windows_flag)
 from pop2.game_ui import DevelopmentMenu, centered_panel
 from pop2.input_bindings import ACTION_BY_NAME, LOCKED_KEYS, PAD_LOCKED, key_name, key_token, pad_name
 
@@ -341,15 +341,21 @@ def mixed(rest, lit, share):
     return tuple(round(a + (b - a) * share / SHARES) for a, b in zip(rest, lit))
 
 
-@functools.lru_cache(maxsize=512)
-def faded_icon(token, style, color, share):
+@functools.lru_cache(maxsize=1024)
+def faded_icon(token, style, color, share, parts=None):
     """A callout icon lit ``share`` sixty-fourths of the way (a trigger part pulled, a stick
-    part pushed): the lit picture laid over the one at rest at that opacity."""
+    part pushed): the lit picture (only its ``parts``, as button_icon) laid over the one at
+    rest at that opacity."""
     rest = button_icon(token, style)
     if rest is None or share <= 0:
         return rest
-    lit = button_icon(token, style, color)
+    lit = button_icon(token, style, color, parts)
     return lit if share >= SHARES else Image.blend(rest, lit, share / SHARES)
+
+
+# Every way the D-pad's arms can be held together.
+DPAD_HOLDS = tuple(frozenset(arm for bit, arm in enumerate(DPAD_ARMS) if mask >> bit & 1) for mask in range(1, 16))
+MOVE_HOLDS = (frozenset(), *(frozenset((side,)) for side in MOVE_SIDES))
 
 
 class PadFollower:
@@ -583,11 +589,11 @@ class ControlsPage:
                 part_sprite(style, name)
                 yield
             if name not in ('leftstick', 'rightstick', 'dpad'):
-                part_sprite(style, name, self.control_color({'leftcap': 'leftstick',
-                                                              'rightcap': 'rightstick'}.get(name, name)))
+                color = self.control_color({'leftcap': 'leftstick', 'rightcap': 'rightstick'}.get(name, name))
+                (pressed_sprite if name in SINKING else part_sprite)(style, name, color)
                 yield
         for name in SHOULDERS:
-            part_sprite(style, name, self.control_color(name))
+            (pressed_sprite if name in SINKING else part_sprite)(style, name, self.control_color(name))
             if name.endswith('trigger'):
                 trigger_depth(style, name)
             yield
@@ -595,12 +601,24 @@ class ControlsPage:
             for row in entry[4]:
                 button, label, _action, _y = row
                 color = self.control_color(button)
-                faded_icon(button, style, color, SHARES)
+                for parts in {'dpad': DPAD_HOLDS, 'move': MOVE_HOLDS}.get(button, (None,)):
+                    faded_icon(button, style, color, SHARES, parts)
+                    yield
                 self.row_path(entry, row)
                 if font is not None:
                     label_text(font, label, label_glow(color))
                     label_text(font, 'H', label_glow(color))
                 yield
+
+    def icon_parts(self, button):
+        """What a callout row's icon lights of itself (button_icon's parts): the D-pad its
+        arms held, Move its stick and the arrow on the side the stick leans to; others all."""
+        if button == 'dpad':
+            return frozenset(arm for arm in DPAD_ARMS if arm in self.pad_held)
+        if button == 'move':
+            lean = self.pad_view.sticks[0][0]
+            return frozenset(() if lean == 0 else ('left' if lean < 0 else 'right',))
+        return None
 
     def active(self, button):
         """Whether a callout row's button is held now."""
@@ -967,7 +985,7 @@ class ControlsPage:
                     path = self.row_path(entry, row)
                     for x, py, unlit in path[:round(share * len(path) / SHARES)]:
                         pixels[x, py] = over_panel if unlit == (*LINE, 255) else over_shell
-                icon = faded_icon(button, self.style, color, share)
+                icon = faded_icon(button, self.style, color, share, self.icon_parts(button))
                 left = bracket - 21 if side == 'left' else bracket + 4
                 if icon is not None:
                     image.alpha_composite(icon, (left, y - 6))

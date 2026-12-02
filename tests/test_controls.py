@@ -1117,6 +1117,99 @@ class LivePadTests(unittest.TestCase):
         self.assertEqual(page.control_color('lefttrigger'), page.control_color('righttrigger'))
         self.assertNotEqual(page.control_color('lefttrigger'), page.control_color('leftshoulder'))
 
+    def test_a_pressed_button_sinks_into_the_pad(self):
+        sink, shadow = controls_art.SINK, controls_art.SINK_SHADOW
+        for style, name in (('xbox', 'a'), ('xbox', 'start'), ('xbox', 'guide'), ('xbox', 'rightshoulder'),
+                            ('xbox', 'dpup'), ('playstation', 'x'), ('nintendo', 'b')):
+            with self.subTest(style=style, name=name):
+                page = self.page(style)
+                color = page.control_color(name)
+                lit, place = controls_art.part_sprite(style, name, color)
+                pressed, pressed_place = controls_art.pressed_sprite(style, name, color)
+                self.assertEqual(pressed_place, place)
+                lit, pressed = np.array(lit), np.array(pressed)
+                mask = lit[:, :, 3] > 0
+                self.assertTrue(((pressed[:, :, 3] > 0) == mask).all())   # its own shape, no more
+                # The outline stays where it was; what it held moves down under it.
+                heights = mask.sum(axis=0)
+                tallest = np.nonzero(heights == heights.max())[0]
+                column = int(tallest[len(tallest) // 2])
+                rows = np.nonzero(mask[:, column])[0]
+                top, bottom = int(rows[0]), int(rows[-1])
+                self.assertEqual(tuple(pressed[top, column]), tuple(lit[top, column]))
+                self.assertEqual(tuple(pressed[bottom, column]), tuple(lit[bottom, column]))
+                for y in range(top + sink, bottom):
+                    self.assertEqual(tuple(pressed[y, column]), tuple(lit[y - sink, column]))
+                # Between the rim and the button's own top edge, the hole's wall in shadow
+                # (the Xbox D-pad's dark dish).
+                wall = controls_art.WELL[1] if name == 'dpup' and style == 'xbox' else shadow
+                for y in range(top + 1, top + sink):
+                    self.assertEqual(tuple(int(v) for v in pressed[y, column][:3]), wall)
+                # The pad drawn as held shows it sunk, not just lit.
+                self.held(page, (name,))
+                image = np.array(controls_art.pad_live(style, page.pad_view))
+                x, y = pressed_place
+                height, width = mask.shape
+                self.assertTrue((image[y:y + height, x:x + width][mask] == pressed[mask]).all())
+                self.assertFalse((pressed[mask] == lit[mask]).all())
+        # A slim one sinks a pixel only, so that it never vanishes into its shadow.
+        page = self.page('playstation')
+        color = page.control_color('misc1')
+        pressed = np.array(controls_art.pressed_sprite('playstation', 'misc1', color)[0])
+        glow = set(controls_art.glow_ramp(color, (0, 0, 0))[1:])
+        self.assertTrue(any(tuple(int(v) for v in pixel[:3]) in glow for pixel in pressed.reshape(-1, 4)))
+        # A stick's cap only lights when clicked, and a trigger fills: neither sinks.
+        self.assertNotIn('leftcap', controls_art.SINKING)
+        self.assertNotIn('righttrigger', controls_art.SINKING)
+
+    def test_the_dpad_and_move_icons_light_only_the_way_they_are_held(self):
+        page = self.page()
+        color = page.control_color('dpad')
+        for style in ('xbox', 'playstation'):
+            rest = np.array(controls_art.button_icon('dpad', style))
+
+            def lit(arms):
+                return (np.array(controls_art.button_icon('dpad', style, color, frozenset(arms))) != rest).any(axis=2)
+
+            singles = {name: lit((name,)) for name in controls_art.DPAD_ARMS}
+            for turns, name in enumerate(controls_art.DPAD_ARMS):
+                with self.subTest(style=style, arm=name):
+                    # Each arm lights on its own side of the icon's centre (8, 6), apart.
+                    ys, xs = np.nonzero(singles[name])
+                    dx, dy = xs.mean() - 8, ys.mean() - 6
+                    self.assertEqual((round(dx / 3), round(dy / 3)) if abs(dx) > abs(dy) else (0, round(dy / 3)),
+                                     {0: (0, -1), 1: (1, 0), 2: (0, 1), 3: (-1, 0)}[turns])
+                    for other in controls_art.DPAD_ARMS[turns + 1:]:
+                        self.assertFalse((singles[name] & singles[other]).any())
+            for arms in controls_page.DPAD_HOLDS:
+                with self.subTest(style=style, arms=sorted(arms)):
+                    expected = np.zeros_like(singles['dpup'])
+                    for name in arms:
+                        expected |= singles[name]
+                    self.assertTrue((lit(arms) == expected).all())
+        # Move lights its stick and the arrow on the side the stick leans to, only.
+        self.held(page, leftx=-1.0)
+        self.assertEqual(page.icon_parts('move'), frozenset({'left'}))
+        self.held(page, leftx=1.0)
+        self.assertEqual(page.icon_parts('move'), frozenset({'right'}))
+        self.held(page, lefty=-1.0)
+        self.assertEqual(page.icon_parts('move'), frozenset())
+        self.held(page, ('dpup', 'dpleft'))
+        self.assertEqual(page.icon_parts('dpad'), frozenset({'dpup', 'dpleft'}))
+        move = page.control_color('move')
+        rest = np.array(controls_art.button_icon('move', 'xbox'))
+        for parts in controls_page.MOVE_HOLDS:
+            with self.subTest(parts=sorted(parts)):
+                icon = np.array(controls_art.button_icon('move', 'xbox', move, parts))
+                for arrow, side in zip(controls_art.MOVE_ARROWS, controls_art.MOVE_SIDES):
+                    lit = any(tuple(icon[y, x][:3]) == move for x, y in arrow)
+                    self.assertEqual(lit, side in parts)
+                    if side not in parts:
+                        self.assertTrue(all((icon[y, x] == rest[y, x]).all() for x, y in arrow))
+        # Wholly lit as before when no parts are named (the remap list, the other buttons).
+        whole = np.array(controls_art.button_icon('move', 'xbox', move))
+        self.assertTrue(all(tuple(whole[y, x][:3]) == move for arrow in controls_art.MOVE_ARROWS for x, y in arrow))
+
     def test_a_dpad_arm_lights_on_its_own(self):
         for style in ('xbox', 'nintendo'):
             cx, cy = controls_art.pad_art(style).points['dpad']
@@ -1377,12 +1470,23 @@ class LivePadTests(unittest.TestCase):
         for style in self.STYLES:
             with self.subTest(style=style):
                 page = self.page(style)
+                # Nothing kept from other tests: only the warm-up may have made the pictures.
+                for cached in (controls_art._part_sprite, controls_art._pressed_sprite, controls_art.button_icon,
+                               controls_page.faded_icon):
+                    cached.cache_clear()
                 for _step in page.pad_warmup(FakeFont()):
                     pass
-                with patch('pop2.controls_art.draw_part', side_effect=AssertionError('drawn at the press')):
+                drawn = AssertionError('drawn at the press')
+                with patch('pop2.controls_art.draw_part', side_effect=drawn), \
+                        patch('pop2.controls_art.sunk', side_effect=drawn), \
+                        patch('pop2.controls_art.lit_levels', side_effect=drawn):
                     for control in sorted(controls_page.LIT_CONTROLS) + ['lefttrigger', 'righttrigger']:
-                        self.held(page, (control,), leftx=.6, righty=-1.0, lefttrigger=.3, righttrigger=1.0)
-                        controls_art.pad_live(style, page.pad_view)
+                        for leftx in (.6, -.6):
+                            self.held(page, (control,), leftx=leftx, righty=-1.0, lefttrigger=.3, righttrigger=1.0)
+                            controls_art.pad_live(style, page.pad_view)
+                            page.draw(Image.new('RGBA', (512, 384), 'black'), FakeFont())
+                    for arms in controls_page.DPAD_HOLDS:
+                        self.held(page, arms)
                         page.draw(Image.new('RGBA', (512, 384), 'black'), FakeFont())
 
     def test_on_the_controller_overview_the_pad_only_moves_about_the_page(self):
