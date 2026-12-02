@@ -1062,6 +1062,9 @@ class Desert(Environment):
                 and player_bounds[1] < 227):
             art = scene.level_renderer.desert_rooms[scene.room_id]
             frame = art.draw_sand(frame, scene.combat.world_frame, player_bounds)
+        if getattr(scene, 'cave_ambience_enabled', False):
+            # The optional beach ambience's resting gull on wood nearer than the Prince.
+            frame = scene.level_renderer.beach_over_actors(frame, scene.room_id, player_bounds)
         return frame
 
     def level_events(self):

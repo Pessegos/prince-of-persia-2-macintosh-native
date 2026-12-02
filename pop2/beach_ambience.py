@@ -29,7 +29,8 @@ drops thrown up where it leaves the water and comes back, and rings spreading fr
 
 A gull resting: now and then a gull flies in and comes down on the wood (the planks,
 the raft, the big log), stands a while and flies off, at once if the Prince comes near;
-as big as its place in the picture makes it, flying as standing.
+as big as its place in the picture makes it, flying as standing; over the Prince when
+its wood is nearer than he is.
 
 A lizard: by the cave it lives in the crevices of the boulders, peeps out, basks on their
 lit tops doing push-ups now and then, darts along and runs in when the Prince comes near.
@@ -2542,6 +2543,8 @@ class BeachAmbience:
     footprints: Footprints | None = None
     sounds: list = field(default_factory=list)
     tick: int = 0
+    floor: int | None = None    # the Prince's floor row when he was last here
+    front: list = field(default_factory=list)   # drawn again over the characters
 
     def __post_init__(self):
         self.surf = [Surf(shore, random.Random(self.rng.random())) for shore in self.air.shores]
@@ -2580,6 +2583,8 @@ class BeachAmbience:
     def step(self, footing):
         """One tick of the room's own effects; footing None while he is elsewhere."""
         self.tick += 1
+        if footing is not None:
+            self.floor = footing.floor
         for surf in self.surf:
             surf.advance(self.tick)
         self.glints.advance(self.tick)
@@ -2598,14 +2603,30 @@ class BeachAmbience:
         parts += self.fish.pixels(self.tick)
         parts += world.gulls.pixels(self.air, origin)
         parts += self.crabs.pixels(self.tick)
-        parts += world.perched.pixels(world.tick, origin)
+        gull = world.perched.pixels(world.tick, origin)
+        parts += gull
+        # The resting gull coming to, on or leaving wood nearer than the Prince (its base
+        # lower on the screen than his floor, as the raft and the big log) goes over him:
+        # over_actors draws it again once the characters are drawn.
+        perch = world.perched.perch
+        self.front = gull if gull and self.floor is not None and perch[2] > self.floor else []
         parts += self.lizard.pixels()
-        if not parts:
-            return frame
-        pixels = numpy.array(frame)
-        for xs, ys, colours in parts:
-            pixels[ys, xs, :3] = colours
-        return Image.fromarray(pixels, frame.mode)
+        return painted(frame, parts)
+
+    def over_actors(self, frame, player_bounds=None):
+        """What is nearer than the Prince, drawn over the characters (once a draw)."""
+        front, self.front = self.front, []
+        return painted(frame, front)
+
+
+def painted(frame, parts):
+    """frame with parts ((xs, ys, colours), ...) put in."""
+    if not parts:
+        return frame
+    pixels = numpy.array(frame)
+    for xs, ys, colours in parts:
+        pixels[ys, xs, :3] = colours
+    return Image.fromarray(pixels, frame.mode)
 
 
 @dataclass(eq=False)

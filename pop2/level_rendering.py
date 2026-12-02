@@ -41,6 +41,7 @@ class LevelRenderer:
         self.sky_bats = None
         # The beach's rooms as one place, each kept as he left it (pop2.beach_ambience).
         self.beach_world = None
+        self.drawn_ambience = None   # the ambience the last ambient_layer drew
         self.horse_star_seen = False
         self.ambience_air = {}
         # Rooms read before the Prince comes in: {room: ((drawing key, tiles), air)}.
@@ -407,9 +408,11 @@ class LevelRenderer:
             # The beach keeps every room it has read: the frame a restart draws, before
             # the tick that moves the ambience to his room, shows that room as it is.
             ambience = self.beach_world.rooms.get(room_id, ambience)
+        self.drawn_ambience = None
         if ambience is not None and ambience.room == room_id:
             ambience.see_gates(self.rooms[room_id])
             frame = ambience.draw(frame)
+            self.drawn_ambience = ambience
         if self.level.number == 9:
             from pop2.ruins_ambience import DESERT_ROOMS, WIDTH
 
@@ -419,6 +422,14 @@ class LevelRenderer:
                 origin = DESERT_ROOMS.index(room_id) * WIDTH
                 self.desert_wind.put_sand(frame.load(), self.ambience_air[room_id], origin)
         return frame
+
+    def beach_over_actors(self, frame, room_id, player_bounds=None):
+        """What the beach's ambience drew this frame that is nearer than the Prince, drawn
+        again over the characters."""
+        drawn = self.drawn_ambience
+        if drawn is None or drawn.room != room_id or self.beach_world is None:
+            return frame
+        return drawn.over_actors(frame, player_bounds)
 
     def animated_layer(self, frame, room_id, harbor, front=False, frame_number=0, desert=None, caverns=None,
                        falling=None):

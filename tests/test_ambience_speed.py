@@ -397,6 +397,30 @@ class BeachSeamTests(unittest.TestCase):
         self.assertIs(scene.level_renderer.beach_world, world)
         self.assertEqual(ticks, list(range(ticks[0], ticks[0] + len(ticks))))
 
+    def test_the_resting_gull_flies_over_him_to_wood_nearer_than_he_is(self):
+        # The user, 2026-12-02: it flew in behind him to land on the big log in front of him.
+        scene = self.scene
+        scene.cave_ambience_enabled = True
+        scene.load_level(2)
+        scene.jump_to_room(2, 1, 200, 1)
+        for _ in range(4):
+            self.frame_ms()
+        world = scene.level_renderer.beach_world
+        origin = world.origin(2)
+        left, top, right, bottom = scene.player_bounds()
+        shown = {}
+        for base in (364, 200):     # the big log's base, below his floor; wood behind him
+            gull = world.perched
+            gull.perch = (origin + 470, 190, base)
+            gull.state, gull.born, gull.flight, gull.facing = 'coming', world.tick, 100000, 1
+            gull.start = gull.x, gull.y = (origin + (left + right) / 2, (top + bottom) / 2)
+            self.frame_ms()
+            frame = numpy.asarray(scene.screenshot_viewport.convert('RGB'))[:, 1:]
+            xs, ys, colours = gull.pixels(world.tick, origin)[0]
+            shown[base] = (frame[ys, xs] == colours).all(axis=1).mean()
+        self.assertEqual(shown[364], 1.0)
+        self.assertLess(shown[200], 0.9)
+
     def test_its_other_rooms_are_ready_before_he_walks_in(self):
         from pop2.scene_prototype import ANIMATION_INTERVAL_MS
 

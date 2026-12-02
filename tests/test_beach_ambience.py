@@ -642,6 +642,27 @@ class PerchTests(unittest.TestCase):
         gull, _tick = standing_gull(wooded_air())
         self.assertEqual(gull.size(), 'big')     # the wood rests on row 230
 
+    def test_on_wood_nearer_than_him_it_is_drawn_again_over_him(self):
+        # The user, 2026-12-02: it flew in behind him to land on the raft in front of him.
+        air = wooded_air()          # the wood rests on row 230
+        base = Image.fromarray(beach(330)).convert('RGBA')
+        for floor, over in ((226, True), (240, False)):
+            ambience = BeachAmbience(1, air, random.Random(1))
+            gull = ambience.perched
+            for _tick in range(3000):
+                ambience.advance(footing=Footing(450, 450, floor, True, False))
+                ambience.draw(base)
+                if gull.state == 'standing':
+                    break
+            self.assertEqual(gull.state, 'standing')
+            self.assertEqual(bool(ambience.front), over)
+            prince = Image.new('RGBA', base.size, (200, 0, 0, 255))
+            drawn = numpy.asarray(ambience.over_actors(prince))
+            xs, ys, colours = gull.pixels(ambience.world.tick)[0]
+            self.assertEqual((drawn[ys, xs, :3] == colours).all(), over)
+            # Once a draw.
+            self.assertIs(ambience.over_actors(prince), prince)
+
     def test_flying_it_is_as_big_as_standing_and_flies_where_it_stood(self):
         # The user, 2026-12-02: flying it looked like the old small one, squashed.
         for size, gull in PERCH_GULLS.items():
