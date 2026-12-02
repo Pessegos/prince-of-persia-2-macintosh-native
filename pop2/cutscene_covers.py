@@ -26,7 +26,8 @@ COVER_SHOTS = {
     'vision': (23, (0, 625, 4080, 2920)),
     'horse': (2, (0, 0, 4080, 2295)),
     'tower': (5, (0, 0, 4080, 2295)),
-    'spell': (6.5, (0, 777, 4080, 3072)),
+    # Keep the approved unlit pose after the NIS 5 playback timing change.
+    'spell': (6.4, (0, 777, 4080, 3072)),
     'happy': (39, (0, 284, 4080, 2579)),
 }
 

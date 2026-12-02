@@ -1316,7 +1316,9 @@ outside the comparison.
 NIS 5 imports carry the updated timing revision so old generated
 programs are refreshed. The port's rendering regression uses the
 preserved room shapes and actual indexed scene output at the last
-flash, the cut to black, and the wait for the final effect.
+flash, the cut to black, and the wait for the final effect. The viewer
+now takes the existing cover at 6.4 s so its approved crop keeps the
+same pixels with the corrected playback.
 
 ## Saves and the retry (2026-11-16)
 
