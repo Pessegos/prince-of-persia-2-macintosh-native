@@ -447,6 +447,13 @@ class LevelRenderer:
             return frame
         return drawn.over_actors(frame, player_bounds)
 
+    def beach_takes_the_sinking(self, room_id):
+        """Whether the beach's ambience draws the quicksand about him in this room this
+        frame, in place of the game's sprinkle of sand."""
+        drawn = self.drawn_ambience
+        return (drawn is not None and drawn.room == room_id and self.beach_world is not None
+                and getattr(drawn, 'takes_the_sinking', False))
+
     def animated_layer(self, frame, room_id, harbor, front=False, frame_number=0, desert=None, caverns=None,
                        falling=None):
         """The room's moving scenery behind (or, with ``front``, over) the characters.

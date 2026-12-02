@@ -27,6 +27,10 @@ from pop2.beach_ambience import (
     BeachAmbience, BeachWorld, Surf, darker, new_wave, read_shores,
 )
 from pop2.beach_ambience import (
+    SINK_CLOSE, SINK_GONE, SINK_HIGH, SINK_HOLLOW, SINK_HOLLOW_STAGES, SINK_INKS, SINK_ROWS, SINK_SEQUENCE,
+    SINK_SETTLE, SINK_SPLASH, SINK_SPREAD, SINK_SURFACE, Sinking,
+)
+from pop2.beach_ambience import (
     LEAF_CLEAR, LEAF_MOST, SKY_RAMP, SUN_AT, SUN_RAY_LEVELS, SUN_RAY_REACH, SUN_RAY_TICKS, SUN_RAY_WIDTH, SUN_RAYS,
     foliage_mask, grown, ray_pulses, read_sun,
 )
@@ -1126,6 +1130,97 @@ class BreezeTests(unittest.TestCase):
         self.assertEqual(first[id(here)], 10 + -(-(2 * WIDTH - 400) // BREEZE_SPEED))
 
 
+def sinking_at(x, action=58):
+    """His footing as the game sinks him at x."""
+    return Footing(x, x, 226, False, False, action=action, sequence=SINK_SEQUENCE)
+
+
+class SinkingTests(unittest.TestCase):
+    SAND = (238, 194, 119)
+
+    def band(self, body=None):
+        """The rows just over the cut: sand, and his body in columns body."""
+        band = numpy.full((SINK_ROWS, WIDTH, 3), self.SAND, dtype=numpy.uint8)
+        if body is not None:
+            band[:, body] = (255, 0, 0)
+        return band
+
+    def drawn(self, sinking, body=None):
+        sinking.under = self.band()
+        parts = sinking.pixels_over(self.band(body))
+        return {} if not parts else drawn_by(parts)
+
+    def test_only_when_the_game_sinks_him(self):
+        sinking = Sinking(random.Random(1))
+        sinking.advance(1, None)
+        sinking.advance(2, Footing(110, 110, 226, False, False, action=58, sequence=1))
+        self.assertFalse(sinking.active)
+        sinking.advance(3, sinking_at(110))
+        self.assertTrue(sinking.active)
+        # A splash of sand as he falls in.
+        self.assertEqual(len(sinking.grains), SINK_SPLASH)
+
+    def test_where_he_goes_in_a_lumpy_mound_of_sand_not_a_straight_cut(self):
+        sinking = Sinking(random.Random(4))
+        sinking.advance(1, sinking_at(110))
+        sinking.grains = []
+        pixels = self.drawn(sinking, slice(100, 121))
+        self.assertTrue(set(pixels.values()) <= set(SINK_INKS.values()))
+        columns = sorted({x for x, _y in pixels})
+        self.assertEqual((columns[0], columns[-1]), (100 - SINK_SPREAD, 120 + SINK_SPREAD))
+        tops = {x: min(y for c, y in pixels if c == x) for x in columns}
+        bottoms = {x: max(y for c, y in pixels if c == x) for x in columns}
+        # Over his body it covers him SINK_HIGH rows over the cut, lumpy, its top lit...
+        over = [SINK_SURFACE - tops[x] for x in range(100, 121)]
+        self.assertTrue(all(SINK_HIGH[0] <= rows <= SINK_HIGH[1] for rows in over))
+        self.assertGreater(len(set(over)), 1)
+        self.assertEqual(pixels[110, tops[110]], SINK_INKS['lit'])
+        # ...and its front bulges out below the cut in the middle, not at its ends.
+        self.assertGreater(bottoms[110], SINK_SURFACE)
+        self.assertLessEqual(max(bottoms[columns[0]], bottoms[columns[-1]]), SINK_SURFACE)
+        self.assertEqual(pixels[110, bottoms[110]], SINK_INKS['deep'])
+
+    def test_it_boils_a_little_while_he_sinks(self):
+        sinking = Sinking(random.Random(6))
+        sinking.advance(1, sinking_at(110))
+        first = self.drawn(sinking, slice(100, 121))
+        changed = 0
+        for tick in range(2, 14):
+            sinking.advance(tick, sinking_at(110))
+            sinking.grains = []
+            now = self.drawn(sinking, slice(100, 121))
+            changed += now != first
+            first = now
+        self.assertGreater(changed, 6)
+
+    def test_once_he_is_under_the_sand_closes_over_him_and_the_hollow_fills_in(self):
+        sinking = Sinking(random.Random(2))
+        for tick in range(1, 6):
+            sinking.advance(tick, sinking_at(110))
+            self.drawn(sinking, slice(104, 117))
+        sinking.advance(6, sinking_at(110, SINK_GONE))
+        # A last few grains as the sand closes.
+        self.assertEqual(sum(grain.born == 6 for grain in sinking.grains), SINK_CLOSE)
+        hollow = drawn_by(sinking.pixels_under(6))
+        self.assertTrue(set(hollow.values()) <= set(SINK_INKS.values()))
+        self.assertEqual({y for _x, y in hollow}, {SINK_SURFACE - 1, SINK_SURFACE, SINK_SURFACE + 1})
+        self.assertAlmostEqual(sum(x for x, _y in hollow) / len(hollow), 110, delta=1)
+        # The mound goes down a row every SINK_SETTLE ticks, then is gone.
+        rows = []
+        for tick in range(7, 7 + SINK_SETTLE * (SINK_HIGH[1] + 1)):
+            sinking.advance(tick, sinking_at(110, SINK_GONE))
+            sinking.grains = []
+            mound = self.drawn(sinking)
+            rows.append(max((SINK_SURFACE - y for _x, y in mound), default=0))
+        self.assertEqual(rows, sorted(rows, reverse=True))
+        self.assertEqual(rows[-1], 0)
+        # The hollow fills in as a footprint does.
+        fade = beach_ambience.PRINT_FADE
+        stages = [len(drawn_by(sinking.pixels_under(6 + SINK_HOLLOW + k * fade))) for k in range(len(SINK_HOLLOW_STAGES))]
+        self.assertEqual(stages, sorted(stages, reverse=True))
+        self.assertEqual(sinking.pixels_under(6 + SINK_HOLLOW + len(SINK_HOLLOW_STAGES) * fade), [])
+
+
 def bare_plant(x, parts=None):
     """A plant of parts at parts (by default one at x), each changing a pixel."""
     nothing = (numpy.zeros(1, dtype=int), numpy.zeros(1, dtype=int), numpy.zeros((1, 3), dtype=numpy.uint8))
@@ -1418,7 +1513,7 @@ class LevelTwoTests(unittest.TestCase):
         palette = decode_ctbl(load_resource_file('Desert.rsrc')['CTBL'][3500]['data'])
         self.assertTrue(OURS <= {tuple(colour[:3]) for colour in palette.values()})
         colours = {tuple(colour[:3]) for colour in palette.values()}
-        for inks in (CRAB_INKS, GULL_INKS, FISH_INKS, PERCH_INKS, LIZARD_INKS):
+        for inks in (CRAB_INKS, GULL_INKS, FISH_INKS, PERCH_INKS, LIZARD_INKS, SINK_INKS):
             self.assertTrue(set(inks.values()) <= colours)
 
     def test_the_lizard_basks_on_the_boulders_by_the_cave(self):

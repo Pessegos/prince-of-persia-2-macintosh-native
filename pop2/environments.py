@@ -1058,12 +1058,15 @@ class Desert(Environment):
 
     def after_actors(self, frame, player_bounds):
         scene = self.scene
+        ambience = getattr(scene, 'cave_ambience_enabled', False)
         if (scene.sequence_state.level_kind == 1 and scene.sequence_state.source_sequence_id == 27
-                and player_bounds[1] < 227):
+                and player_bounds[1] < 227
+                and not (ambience and scene.level_renderer.beach_takes_the_sinking(scene.room_id))):
             art = scene.level_renderer.desert_rooms[scene.room_id]
             frame = art.draw_sand(frame, scene.combat.world_frame, player_bounds)
-        if getattr(scene, 'cave_ambience_enabled', False):
-            # The optional beach ambience's resting gull on wood nearer than the Prince.
+        if ambience:
+            # The optional beach ambience's resting gull on wood nearer than the Prince,
+            # and the quicksand about him (in place of the game's sprinkle).
             frame = scene.level_renderer.beach_over_actors(frame, scene.room_id, player_bounds)
         return frame
 

@@ -335,6 +335,38 @@ QUICKSAND = ((238, 194, 119), (233, 180, 113), (242, 205, 141), (236, 188, 134))
 QUICKSAND_WINDOW, QUICKSAND_SHARE = (31, 13), 0.45
 PRINT_CLEAR = 8
 
+# -- the quicksand taking him ---------------------------------------------------------------------
+# When the game sinks him in the quicksand by the cave (SEQS:27), the game cuts him off
+# at a straight line (ClipChar 18:0026, row SINK_SURFACE) with a sprinkle of sand about
+# him. With the ambience the sprinkle gives way to the sand churned up about him, in a
+# few of the quicksand's own colours (SINK_INKS: the painting's dither of four would not
+# show it): a lumpy mound of sand round his body where it goes in, seen from a little
+# above: over the cut it covers him up to SINK_HIGH rows (lumpy, boiling a little as
+# SINK_CHURN columns a tick change) and slopes down SINK_SPREAD columns past him either
+# side; below it its front bulges out to SINK_LIP rows in the middle, a row more or less
+# here and there, with a clod lit or in shadow in about SINK_CLODS of its columns. Its
+# top is in the light (not on its slope away from the sun, on the left) and its foot in
+# shadow, so nowhere is there a straight line. Damp sand is thrown up as he falls in (SINK_SPLASH
+# grains) and as he struggles (SINK_GRAINS a tick). Once he is under (the game's frame
+# SINK_GONE) the sand closes over him: a last few grains, the mound goes down a row every
+# SINK_SETTLE ticks, and the hollow he left (SINK_HOLLOW_WIDTH wide, its far wall and
+# middle in shadow, its near lip lit) stays SINK_HOLLOW ticks and fills in a stage every
+# PRINT_FADE ticks, as a footprint does.
+SINK_SEQUENCE, SINK_GONE, SINK_SURFACE = 27, 185, 240
+SINK_ROWS, SINK_SPREAD, SINK_HIGH, SINK_LIP, SINK_CHURN, SINK_CLODS = 6, 4, (2, 4), 3, 2, 0.3
+SINK_SPLASH, SINK_CLOSE, SINK_GRAINS = 8, 4, 0.6
+SINK_SPLASH_HIGH = (3.0, 7.0)
+SINK_SETTLE, SINK_HOLLOW, SINK_HOLLOW_WIDTH = 4, 24, (10, 16)
+SINK_INKS = dict(lit=(242, 205, 141), sand=(238, 194, 119), pale=(233, 180, 113), mid=(233, 175, 94),
+                 deep=(213, 160, 86), wet=(205, 140, 61))
+# Each stage of the hollow, whole then filling in: (row below the cut, ink, share of its
+# width) from its far wall to its near lip.
+SINK_HOLLOW_STAGES = (
+    ((-1, 'deep', 0.6), (0, 'mid', 1.0), (0, 'deep', 0.5), (1, 'lit', 0.8)),
+    ((-1, 'mid', 0.4), (0, 'pale', 0.9), (0, 'mid', 0.4), (1, 'lit', 0.5)),
+    ((0, 'pale', 0.5),),
+)
+
 # -- the palms and the grass in the breeze ----------------------------------------------------------
 # Foliage: the painting's saturated greens (green over red and blue by these, red low).
 # Now and then a gust comes over, crossing the room from one side, and as it reaches
@@ -2606,6 +2638,142 @@ class Footprints:
         return [(numpy.array(xs), numpy.array(ys), numpy.array(colours))]
 
 
+@dataclass(eq=False)
+class Sinking:
+    """The quicksand about him while the game sinks him, and after: when he fell in and
+    went under (ticks), the collar's height at each column ({column: rows}), the columns
+    of his body at the cut and of the collar as last drawn, the grains in the air, the
+    hollow he left, and the rows just over the cut as drawn before the characters."""
+
+    rng: random.Random
+    began: int | None = None
+    gone: int | None = None
+    heights: dict = field(default_factory=dict)
+    lumps: dict = field(default_factory=dict)       # {column: (rows more below, clod)}
+    runs: tuple = ()
+    span: tuple | None = None
+    grains: list = field(default_factory=list)
+    hollow: Footprint | None = None
+    under: numpy.ndarray | None = None
+    tick: int = 0
+    lip: int = SINK_LIP
+
+    @property
+    def active(self):
+        return self.began is not None
+
+    def advance(self, tick, footing):
+        self.tick = tick
+        sinking = footing is not None and footing.sequence == SINK_SEQUENCE
+        if not sinking:
+            return
+        rng = self.rng
+        if self.began is None:
+            self.began = tick
+            x = int(footing.x)
+            self.throw(tick, [(x - 6, -1), (x + 6, 1)], SINK_SPLASH, SINK_SPLASH_HIGH)
+        if footing.action == SINK_GONE and self.gone is None:
+            self.gone = tick
+            if self.span is not None:
+                left, right = self.span
+                middle = (left + right) // 2
+                self.throw(tick, [(middle - 2, -1), (middle + 2, 1)], SINK_CLOSE, GRAIN_HIGH)
+                width = max(SINK_HOLLOW_WIDTH[0], min(SINK_HOLLOW_WIDTH[1], right - left - 2 * SINK_SPREAD))
+                self.hollow = Footprint(middle, SINK_SURFACE, width, tick, SINK_HOLLOW)
+        self.grains = [grain for grain in self.grains if grain.born + grain.ticks > tick]
+        if self.gone is None:
+            if self.span is not None:
+                for _ in range(SINK_CHURN):
+                    column = rng.randint(*self.span)
+                    height = self.heights.get(column, rng.randint(*SINK_HIGH)) + rng.choice((-1, 1))
+                    self.heights[column] = min(max(height, SINK_HIGH[0]), SINK_HIGH[1])
+                    self.lumps.pop(rng.randint(*self.span), None)
+            if self.runs and rng.random() < SINK_GRAINS:
+                left, right = rng.choice(self.runs)
+                self.throw(tick, [(left - 1, -1), (right + 1, 1)], 1, GRAIN_HIGH)
+        elif (tick - self.gone) % SINK_SETTLE == SINK_SETTLE - 1:
+            self.heights = {column: height - 1 for column, height in self.heights.items() if height > 1}
+            self.lip = max(0, self.lip - 1)
+
+    def throw(self, tick, ends, count, high):
+        """count grains from ends ((column, way out), ...) over the cut."""
+        rng = self.rng
+        for _ in range(count):
+            x, way = rng.choice(ends)
+            self.grains.append(Grain(x, SINK_SURFACE - 1, tick, rng.randint(*GRAIN_TICKS),
+                                     way * rng.uniform(*GRAIN_ACROSS) * 1.5, rng.uniform(*high),
+                                     SINK_INKS[rng.choice(('wet', 'deep', 'deep', 'lit'))]))
+
+    def pixels_under(self, tick):
+        """The hollow he left, under the characters."""
+        hollow = self.hollow
+        if hollow is None or hollow.stage(tick) >= len(SINK_HOLLOW_STAGES):
+            return []
+        drawn = []
+        for row, ink, share in SINK_HOLLOW_STAGES[hollow.stage(tick)]:
+            half = hollow.width * share / 2
+            for x in range(int(math.ceil(hollow.x - half)), int(hollow.x + half) + 1):
+                if 0 <= x < WIDTH:
+                    drawn.append((x, SINK_SURFACE + row, SINK_INKS[ink]))
+        if not drawn:
+            return []
+        xs, ys, colours = zip(*drawn)
+        return [(numpy.array(xs), numpy.array(ys), numpy.array(colours))]
+
+    def pixels_over(self, band):
+        """The collar and the grains over the characters; band the rows just over the cut
+        as they are drawn with the characters."""
+        if self.under is None or self.under.shape != band.shape:
+            return []
+        top = SINK_SURFACE - SINK_ROWS
+        if self.gone is None:
+            body = (band[..., :3] != self.under[..., :3]).any(axis=2).any(axis=0)
+            columns = numpy.nonzero(body)[0]
+            if len(columns):
+                breaks = numpy.nonzero(numpy.diff(columns) > 2)[0]
+                self.runs = tuple(zip(columns[numpy.r_[0, breaks + 1]].tolist(), columns[numpy.r_[breaks, -1]].tolist()))
+                self.span = (max(0, self.runs[0][0] - SINK_SPREAD), min(WIDTH - 1, self.runs[-1][1] + SINK_SPREAD))
+        if self.span is None:
+            return []
+        drawn = []
+        left, right = self.span
+        middle, half = (left + right) / 2, (right - left) / 2 + 0.5
+        for column in range(left, right + 1):
+            outside = min(max(0, start - column, column - end) for start, end in self.runs)
+            if column not in self.heights:
+                self.heights[column] = self.rng.randint(*SINK_HIGH) if self.gone is None else 0
+            up = min(self.heights[column], SINK_SPREAD + 1 - outside, SINK_ROWS)
+            across = (column - middle) / half
+            if column not in self.lumps:
+                rng = self.rng
+                self.lumps[column] = (rng.choice((-1, 0, 0, 1)),
+                                      rng.choice(('lit', 'pale')) if rng.random() < SINK_CLODS else None)
+            more, clod = self.lumps[column]
+            down = int(round(self.lip * max(0.0, 1 - across * across)))
+            down = max(0, down + more) if down else 0
+            rows = range(SINK_SURFACE - max(up, 0), SINK_SURFACE + down + (up <= 0 and down > 0))
+            if not len(rows):
+                continue
+            # Its top in the light, but on its slope away from the sun (on the left); its
+            # foot in shadow, darkest in front of him.
+            shaded = outside and column < self.runs[0][0]
+            for index, row in enumerate(rows):
+                ink = clod if clod is not None and index == len(rows) // 2 and len(rows) > 2 else 'sand'
+                if row == rows[-1] and len(rows) > 1:
+                    ink = 'deep' if abs(across) < 0.45 and down >= SINK_LIP else 'mid'
+                elif row == rows[0]:
+                    ink = 'sand' if shaded else 'lit'
+                drawn.append((column, row, SINK_INKS[ink]))
+        for grain in self.grains:
+            spot = grain.at(self.tick)
+            if spot is not None and 0 <= spot[0] < WIDTH and top - 12 <= spot[1] < SINK_SURFACE:
+                drawn.append((*spot, grain.colour))
+        if not drawn:
+            return []
+        xs, ys, colours = zip(*drawn)
+        return [(numpy.array(xs), numpy.array(ys), numpy.array(colours))]
+
+
 def foliage_mask(rgb):
     r, g, b = (rgb[..., channel].astype(numpy.int16) for channel in range(3))
     return (g >= r + FOLIAGE_GREEN[0]) & (g >= b + FOLIAGE_GREEN[1]) & (r < FOLIAGE_RED)
@@ -2812,6 +2980,7 @@ class BeachAmbience:
     fish: Fish | None = None
     lizard: Lizard | None = None
     footprints: Footprints | None = None
+    sinking: Sinking | None = None
     sounds: list = field(default_factory=list)
     tick: int = 0
     floor: int | None = None    # the Prince's floor row when he was last here
@@ -2824,6 +2993,8 @@ class BeachAmbience:
         self.fish = Fish(self.air, random.Random(self.rng.random()))
         self.lizard = Lizard(self.air.ledges, random.Random(self.rng.random()))
         self.footprints = Footprints(self.air, random.Random(self.rng.random()))
+        if self.air.quicksand is not None:
+            self.sinking = Sinking(random.Random(self.rng.random()))
         if self.world is None:
             self.world = BeachWorld((self.room,), random.Random(self.rng.random()))
         self.world.join(self)
@@ -2863,6 +3034,8 @@ class BeachAmbience:
         self.fish.advance(self.tick)
         self.lizard.advance(self.tick, footing, self.crabs.still)
         self.footprints.advance(self.tick, footing)
+        if self.sinking is not None:
+            self.sinking.advance(self.tick, footing)
 
     def draw(self, frame):
         world, origin, sun = self.world, self.origin, self.air.sun
@@ -2890,15 +3063,35 @@ class BeachAmbience:
         perch = world.perched.perch
         self.front = gull if gull and self.floor is not None and perch[2] > self.floor else []
         parts += self.lizard.pixels()
+        sinking = self.sinking if self.sinking is not None and self.sinking.active else None
+        if sinking is not None:
+            parts += sinking.pixels_under(self.tick)
         if pixels is None:
-            return painted(frame, parts)
+            if sinking is None:
+                return painted(frame, parts)
+            pixels = numpy.array(frame)
         put(pixels, parts)
+        if sinking is not None:
+            # The rows just over the cut before he is drawn, to find him in them after.
+            sinking.under = pixels[SINK_SURFACE - SINK_ROWS:SINK_SURFACE].copy()
         return Image.fromarray(pixels, frame.mode)
 
     def over_actors(self, frame, player_bounds=None):
-        """What is nearer than the Prince, drawn over the characters (once a draw)."""
+        """What is nearer than the Prince, drawn over the characters (once a draw): the
+        resting gull on nearer wood, and the quicksand about him."""
         front, self.front = self.front, []
+        sinking = self.sinking if self.sinking is not None and self.sinking.active else None
+        if sinking is not None and sinking.under is not None:
+            pixels = numpy.array(frame)
+            put(pixels, sinking.pixels_over(pixels[SINK_SURFACE - SINK_ROWS:SINK_SURFACE]) + front)
+            sinking.under = None
+            return Image.fromarray(pixels, frame.mode)
         return painted(frame, front)
+
+    @property
+    def takes_the_sinking(self):
+        """Whether it draws the quicksand about him in place of the game's sprinkle."""
+        return self.sinking is not None
 
 
 def painted(frame, parts):

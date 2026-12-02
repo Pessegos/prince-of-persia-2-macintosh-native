@@ -479,5 +479,57 @@ class BeachSeamTests(unittest.TestCase):
         self.assertTrue(self.drawn())
 
 
+
+@unittest.skipUnless(DESERT_INSTALLED, 'Imported desert resources required')
+class QuicksandTests(unittest.TestCase):
+    """With the ambience the quicksand churns up about him as the game sinks him, in
+    place of the game's sprinkle; without it the game's own (the user, 2026-12-02: it was
+    just a straight line with him going into it)."""
+
+    setUp = NextDoorEntryTests.setUp
+    frame_ms = NextDoorEntryTests.frame_ms
+
+    def sink(self, ambience):
+        from pop2.beach_ambience import SINK_SURFACE
+        from pop2.desert import DesertScene
+        from pop2.desert_state import Stone
+
+        scene = self.scene
+        scene.cave_ambience_enabled = ambience
+        scene.load_level(2)
+        self.frame_ms()
+        scene.jump_to_room(0, x=278, facing=1)
+        scene.game.desert.stones = [Stone(0, 0, 0) for _ in range(6)]
+        sprinkles, bands, original = [], [], DesertScene.draw_sand
+
+        def counted(art, frame, *rest):
+            sprinkles.append(1)
+            return original(art, frame, *rest)
+
+        with patch.object(DesertScene, 'draw_sand', counted):
+            for _ in range(30):
+                self.frame_ms()
+                frame = numpy.asarray(scene.screenshot_viewport.convert('RGB'))[:, 1:511]
+                bands.append(frame[SINK_SURFACE - 6:SINK_SURFACE + 4, 180:320])
+        self.assertTrue(scene.terrain_motion.dead)
+        return len(sprinkles), bands
+
+    def test_the_sand_churns_up_about_him_in_place_of_the_games_sprinkle(self):
+        from pop2.beach_ambience import SINK_INKS
+
+        sprinkles, plain = self.sink(False)
+        self.assertGreater(sprinkles, 5)
+        sprinkles, churned = self.sink(True)
+        self.assertEqual(sprinkles, 0)
+        inks = {SINK_INKS['lit'], SINK_INKS['deep']}
+        shown = 0
+        for game, ours in zip(plain, churned):
+            changed = (game != ours).any(axis=2)
+            colours = {tuple(int(v) for v in colour) for colour in ours[changed]}
+            shown += changed.sum() >= 10 and inks <= colours
+        # From the first frame he is in the sand to the hollow he leaves.
+        self.assertGreater(shown, 20)
+
+
 if __name__ == '__main__':
     unittest.main()
