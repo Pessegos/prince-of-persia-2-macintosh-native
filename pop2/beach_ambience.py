@@ -341,7 +341,7 @@ PRINT_CLEAR = 8
 # each frond of the palms (a sector of the crown, PALM_SECTORS about it) and each few
 # blades of the grass (GRASS_BLADES columns), they bend with it, one after the other as
 # it crosses them: the tips most, BREEZE_BENDS pixels, less nearer the crown or the foot
-# (with one, only the outer half), none within PALM_STILL pixels of the crown or the
+# (with one, beyond BREEZE_FROM of the way out), none within PALM_STILL pixels of the crown or the
 # lower GRASS_STILL of a tuft. A frond bends a pixel at a time up to fully, stays so for
 # BREEZE_PEAK ticks, comes back a pixel at a time, stays upright for BREEZE_BACK ticks and
 # again while the gust lasts; then it settles a pixel a tick. Between gusts a
@@ -358,7 +358,8 @@ BREEZE_FIRST = (12, 60)
 BREEZE_EVERY = (96, 240)        # ticks between gusts
 BREEZE_TICKS = (30, 72)         # how long one blows on a frond
 BREEZE_SPEED = 24               # pixels a tick a gust crosses the room
-BREEZE_BENDS, BREEZE_PEAK, BREEZE_BACK = 1, (2, 6), (1, 3)   # subtler, the user asked (round 7)
+BREEZE_BENDS, BREEZE_PEAK, BREEZE_BACK = 1, (2, 6), (1, 3)   # subtler, the user asked (rounds 7, 8)
+BREEZE_FROM = 0.375             # how far out along a frond (0 still, 1 the tip) it starts to bend
 FLUTTER, FLUTTER_TICKS = 0.012, (2, 4)
 
 # -- the sun's light in the corner of the sky ---------------------------------------------
@@ -2658,7 +2659,7 @@ def leaning(rgb, foliage, zone, x, top, bottom, share=None, parts=None):
     ys_all, xs_all = numpy.mgrid[0:height, 0:width]
     found = []
     for bend in range(1, BREEZE_BENDS + 1):
-        shift = numpy.where(zone, numpy.floor(share * bend + 0.5).astype(int), 0)
+        shift = numpy.where(zone, numpy.floor(share * bend + 1 - BREEZE_FROM).astype(int), 0)
         for way in (-1, 1):
             sx = numpy.clip(xs_all - way * shift, 0, width - 1)
             source = rgb[ys_all, sx]

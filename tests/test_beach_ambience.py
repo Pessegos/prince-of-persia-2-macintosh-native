@@ -994,9 +994,11 @@ class BreezeTests(unittest.TestCase):
         self.assertEqual(len(plant.parts), 2)
         for (part, bend, way), (xs, ys, _colours) in plant.changes.items():
             self.assertTrue(((xs < 203) if part == 0 else (xs >= 202)).all())
-        # Rows 80 to 99, the lower half still: bent a pixel its top six rows; bending two
-        # pixels, two its top three and one the next five.
-        bends = ((1, {range(80, 86): 1}), (2, {range(80, 83): 2, range(83, 88): 1}))
+        # Rows 80 to 99, the lower half still, bending from three eighths of the way up the
+        # rest: bent a pixel its top seven rows; bending two, two its top four and one the
+        # next five.
+        self.assertEqual(beach_ambience.BREEZE_FROM, 0.375)
+        bends = ((1, {range(80, 87): 1}), (2, {range(80, 84): 2, range(84, 89): 1}))
         self.assertEqual({bend for _part, bend, _way in plant.changes}, set(range(1, BREEZE_BENDS + 1)))
         for bend, shifts in bends[:BREEZE_BENDS]:
             leant = rgb.copy()
