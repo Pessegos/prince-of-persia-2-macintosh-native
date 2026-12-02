@@ -56,8 +56,8 @@ class NativePalace(NativeDuel):
         super().hook(cpu, address, size, user)
 
 
-def native_setup(program, banks, room, life, player_state, *, bad_facing=False):
-    sim = NativePalace(program, banks)
+def native_setup(program, banks, room, life, player_state, *, bad_facing=False, simulation=NativePalace):
+    sim = simulation(program, banks)
     level = start_level(sim, 14)
     install_sword_shapes(sim)
     header = tuple(sim.word(level + off) for off in (0x2186, 0x218a, 0x21a4))

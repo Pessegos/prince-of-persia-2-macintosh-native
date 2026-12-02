@@ -197,6 +197,21 @@ class ShadowSceneTests(unittest.TestCase):
         self.assertEqual(scene.sequence_state.selected_sequence_id, COLLAPSE_SEQUENCE)
         self.assertEqual(scene.death.method, 17)
 
+    def test_the_shadow_turns_and_the_body_advances_on_the_transformation_frame(self):
+        scene = self.scene
+        scene.jump_to_room(7, row=0, x=260, facing=1, redraw=False)
+        player = scene.combat.player
+        player.life = player.max_life = 12
+        for frame in range(43):
+            scene.held_directions[:] = [(-1, 1)[((frame + 5) // 6) % 2]]
+            self.harness.tick()
+        scene.held_directions.clear()
+        magic = self.magic()
+        self.assertEqual((scene.sequence_state.actor_type, scene.action, scene.player_x), (1, 45, 263))
+        self.assertEqual((magic.body.state.action, player.life), (180, 7))
+        self.harness.tick()
+        self.assertEqual((scene.action, magic.body.state.action, player.life), (46, 181, 6))
+
     def test_crouching_on_the_body_rejoins_it(self):
         from tools.audit_temple_routes import press
 
@@ -289,6 +304,8 @@ class ShadowSceneTests(unittest.TestCase):
             self.harness.tick(1)
             ball = self.magic().fireball
             if ball is not None and jaffar.state.selected_sequence_id == BURN_SEQUENCE:
+                if burn_room is None:
+                    self.assertEqual((scene.room_id, combat.player.room, jaffar.state.action), (6, 6, 51))
                 burn_room = ball.room
             if scene.intro is not None:
                 break

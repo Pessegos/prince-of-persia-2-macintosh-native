@@ -1760,8 +1760,8 @@ changes views. A second scene supplies the positions for a cast from room
 8 into room 7 and verifies the fire hits and starts NIS 11. The whole-level
 replay also drives the shadow with keys from the upper landing down the
 right ledges and casts left across the lower jump into room 7. The port
-keeps the current camera until the cutscene. The full native animation
-and terrain scheduler was outside the bounded probe.
+kept the current camera until the cutscene in this version. The bounded
+probe left the full native animation and terrain scheduler for later.
 
 The original controller can turn back while fleeing as ShadowInRange
 9:1954 changes the choice of route. With the Prince unarmed or the shadow
@@ -2043,9 +2043,9 @@ non-negative ALIVE and an already burning actor. On each of the 192
 hits the original queues −3 life, SEQS 230, one AnimChar and cue 289.
 The native burst X is in Jaffar's coordinate system while the object
 retains its source room word at contact. All 96 cross-room hits write
-Jaffar's room as the view request at 9:25d0. The port keeps the
-camera until NIS 11. Seeing which original frame actually shows the
-new room requires following the view request through the room-cut loop.
+the actor's room word as the view request at 9:25d0. At this point
+the port kept the camera until NIS 11. The following comparison
+follows the room request through the cut and drawing dispatch.
 
 The hidden test starts on room 7's upper landing with Jaffar active.
 Eight turns, a shot into the wall and a flask pickup use ordinary
@@ -2056,3 +2056,56 @@ The separate whole-route replay starts on the roof and now plays all
 three room-6 strikes with keys. It then crosses the upper passage into
 room 8, transforms, follows Jaffar down and ends at NIS 11 after a
 successful shot across the lower passage into room 7.
+
+### Palace turn timing and burn view (2026-12-02)
+
+The port now samples the count in the combat phase, after the Prince
+can start a turn. In the 8-life routes Jaffar lowers over the ledge
+starting at update 20 just as he does with 10–12 life. At successful
+transformation the standing turn continues into SEQS 5 (6:1188–1194).
+LeaveBody still seeds pose 179 in the body runtime. The environment
+phase steps it before drawing, so the first painted body pose is 180.
+The first life point from its fall is taken on the next update.
+
+The native handoff probe now agrees for all 72 updates of each of the
+six successful turn traces (10, 11 and 12 life across rooms 7 and 8)
+on the Prince, Jaffar, his path words, the view and the body's pose.
+The two standing controls agree on the same state. At 8 life the
+Prince's fatal turn and Jaffar's initial descent agree. After the
+Prince dies the original pauses Jaffar one update at pose 106 (frame
+57) before landing. The port lands on that update. The comparison
+still logs different scenery RNG timing with the supplied starts.
+
+```powershell
+.venv\Scripts\python.exe -m tools.probe_final_palace_burn_view ..\PoP2-Mac-Code-Recovery\resource_forks
+```
+
+In the original, a Jaffar standing across a palace seam can still
+belong to the view's active bank. In both cross-room cases, 9:25d0
+initially writes the old view. CutChar 6:4940–4968 detects SEQS 230
+in the first two slots and calls 9:052a. From native room 7 a column
+at least 10 requests room 8. From room 8 a negative column requests
+room 7. Otherwise the special branch declines the player's ordinary
+room cut while the actor burns. CutAllOpponents rebases the Prince
+even far from the seam. PrepCut 2:5344 sets the new view in the hit
+update and InitOpps advances Jaffar from pose 50 to 51. The paired
+display dispatch 2:674c enters the new room's full redraw at
+2:6778. Both same-room hits keep the view and start in pose 50. The
+different-row miss keeps the view and does no damage.
+
+The probe runs the original transfer, FrameAdv 2:6224 and the display
+dispatch. It supplies the Prince's start, Jaffar's contact position
+and a fire already in the type-12 object list. In addition to the
+room-3 harness services, full redraw 2:606e, incremental calls
+3:072e/324e/3330/44f0, and playback calls 5:5122/4f92 are supplied
+endpoints. The draw branch and its room were observed, with QuickDraw
+rasterization and sound playback outside the scope.
+
+The port follows the burn cut in the same frame and holds that room
+through the burn. The control route reaches NIS 11 after a leftward
+shot. The hidden rightward-hit test checks the room and rebased Prince
+X passed to rendering and confirms there is no return cut on the
+following update. A local render check used the loaded room images in
+both directions and verified 360 distinguishing viewport pixels per
+direction on the impact frame. The port stores the burst point in
+Jaffar's physical room, in the coordinates used to render it.

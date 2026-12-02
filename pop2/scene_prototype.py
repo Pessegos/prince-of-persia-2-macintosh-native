@@ -1355,7 +1355,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             state.current_x = state.target_x = self.player_x
         standing_turn = getattr(environment_for(self), 'standing_turn', None)
         if standing_turn is not None and standing_turn():
-            # 4:1fb2 replaced the turn (6:1188 skips JumpSeq(5) after SEQS 71).
+            # The fatal branch selected SEQS 71 (6:1188 skips JumpSeq(5)).
             self.advance_animation_now()
             return
         self.start_sequence(STANDING_TURN_SEQUENCE)
@@ -2080,6 +2080,9 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         following him (6:4476), and PrepCut 2:532c-5394 switches the room
         (-0x4fc4 -> -0x4fc2) and runs InitOpps for the new one. So the new
         room's opponents first move in the next frame."""
+        magic = getattr(getattr(self.game, 'caverns', None), 'final_magic', None)
+        if magic is not None and magic.burn_view is not None:
+            environment_for(self).prepare_burn_view()
         pending = getattr(self, 'pending_room_entry', None)
         if pending is None:
             return
@@ -2286,10 +2289,12 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         from pop2.jump_descent import capture_jump_end, descent_drawing
 
         jump_end = capture_jump_end(motion, self.sequence_state)
+        magic = getattr(getattr(self.game, 'caverns', None), 'final_magic', None)
         events = self.physics.advance(
             motion, self.sequence_runtime, old_x, self.player_bounds(),
             sword_drawn=self.sword_drawn, protected=self.ledge_hanging or self.ledge_climbing,
             frame_record=self.frames[self.action], bounds_for_state=self.player_bounds,
+            cut_enabled=magic is None or magic.burn_view is None,
             old_bounds=old_bounds, alive=self.combat.player.alive,
             collision_bounds_for_state=self.player_collision_bounds,
             catch_ledge=self.catch_falling_ledge, invulnerable=getattr(self, 'god_mode', False),
@@ -2488,6 +2493,11 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         combat.god_mode = getattr(self, 'god_mode', False)
         combat.sword_type = getattr(self.game, 'sword_type', 1)
         combat.player.sword_drawn = self.sword_drawn
+        magic = getattr(getattr(self.game, 'caverns', None), 'final_magic', None)
+        if magic is not None:
+            # Jaffar reads the count after the Kid's controls, including
+            # a standing turn that started on this tick.
+            combat.final_turns = magic.turns
         # CheckStrikes 6:58aa-592c uses row, height and actor/mode exclusions;
         # beginning a grab, climb or fall does not confer invulnerability.
         combat.player.targetable = not self._opening_active()

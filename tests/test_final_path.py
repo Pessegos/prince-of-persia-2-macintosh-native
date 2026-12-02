@@ -190,16 +190,21 @@ class PalaceSceneTests(unittest.TestCase):
     def test_a_prince_keeping_his_sword_has_time_for_the_turns(self):
         # The video's player stood on his floor while he waited, then he
         # fled. With the sword sheathed he never casts.
-        from tests.test_final_magic import ShadowSceneTests
-
         self.scene.jump_to_room(7, row=0, x=200, facing=1, reset_guards=False, redraw=False)
         self.combat.player.life = self.combat.player.max_life = 12
         self.ticks(40)
         self.assertTrue(self.combat.player.alive)
         self.assertNotIn(self.jaffar.state.selected_sequence_id, (SPELL_SEQUENCE, KILL_SEQUENCE))
-        ShadowSceneTests.turn(self, 4)
-        self.ticks(1)
-        self.assertEqual(self.jaffar.final_info.mode, 1)
+        # Four turns sampled at the frame boundary, as in the FrameAdv probe.
+        for frame in range(19):
+            self.scene.held_directions[:] = [(-1, 1)[((frame + 5) // 6) % 2]]
+            if frame == 18:
+                self.assertEqual(self.jaffar.final_info.mode, 0)
+            self.ticks(1)
+        self.assertEqual(self.scene.game.caverns.final_magic.turns, 4)
+        self.assertEqual(self.jaffar.final_info, PathInfo(1, 1, 0))
+        self.assertEqual((self.jaffar.state.selected_sequence_id, self.jaffar.state.action), (68, 148))
+        self.scene.held_directions.clear()
         self.assertTrue(self.combat.player.alive)
 
     def test_he_passes_through_and_meets_no_wall_unarmed(self):
@@ -366,6 +371,27 @@ class PalaceSceneTests(unittest.TestCase):
         self.ticks(2)
         press(self.harness, 'ctrl', False)
         self.assertEqual((scene.sequence_state.selected_sequence_id, player.life), (CAST_SEQUENCE, 1))
+
+    def test_a_rightward_hit_switches_to_the_burn_view_before_rendering(self):
+        from pop2.environments import environment_for
+        from pop2.final_magic import BURN_SEQUENCE, Fireball
+
+        scene, player, jaffar = self.scene, self.combat.player, self.jaffar
+        scene.jump_to_room(6, row=0, x=239, facing=0, reset_guards=False, redraw=False)
+        player.life = player.max_life = 2
+        jaffar.state.target_x = jaffar.state.current_x = 66
+        magic = environment_for(scene).magic()
+        # A shot from room 7 is about to meet Jaffar on room 8's upper floor.
+        magic.fireball = Fireball(7, 12, 51, 0, 15, frame=1)
+        drawn = []
+        scene.render = lambda: drawn.append((scene.room_id, scene.player_x, jaffar.state.action))
+        self.ticks(1)
+        self.assertEqual(drawn[-1], (7, -271, 51))
+        self.assertEqual((player.room, scene.terrain_motion.room), (7, 7))
+        self.assertEqual((jaffar.life, jaffar.state.selected_sequence_id), (0, BURN_SEQUENCE))
+        self.ticks(1)
+        self.assertEqual(drawn[-1][0], 7)
+        self.assertEqual(player.room, 7)
 
     def test_a_fall_through_the_left_views_floor_ends_in_room_6_and_back_at_the_start(self):
         # Native room 7's row-2 gap (column 3) opens onto room 6. Cut 6:472a

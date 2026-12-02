@@ -230,6 +230,9 @@ class Final(Environment):
             if scene.start_story_scene('final_spell.json', self.finish_spell, "Jaffar's spell"):
                 scene.intro.code_hooks[9] = self.enter_chess_room
             return
+        # LeaveBody seeds pose 179 during the Kid's control. The body then
+        # participates in the same frame's opponent pass (2:648c).
+        self.advance_body()
         self.change_meters()
         self.advance_fireball()
 
@@ -274,8 +277,11 @@ class Final(Environment):
         scene.death.begin(17)
 
     def standing_turn(self):
-        """4:1fb2, before a standing turn's JumpSeq(5) (6:1184). True when
-        the turn is replaced: the Prince collapses or leaves his body."""
+        """4:1fb2, before a standing turn's JumpSeq(5) (6:1184).
+
+        A fatal turn selects SEQS 71 and replaces the turn. LeaveBody
+        creates the Shadow, which still turns in the same frame.
+        """
         from pop2.final_magic import (
             GLOW_TURNS, TRANSFORM_LIFE, TRANSFORM_TURNS, TURN_SEQUENCE,
             TURN_SOUND, glow_palette)
@@ -315,8 +321,8 @@ class Final(Environment):
         magic.turns = 0
         if life > TRANSFORM_LIFE:
             self.leave_body()
-        else:
-            self.kill_prince()
+            return False
+        self.kill_prince()
         return True
 
     def leave_body(self):
@@ -489,7 +495,7 @@ class Final(Environment):
     def controls(self):
         """GenCtrl's environment-6 work for the Kid: 4:2174 (the turn count
         and its flashes), the cast's throw (6:0732-0742), the rejoining
-        (6:0b5a) and the body's own frame."""
+        (6:0b5a)."""
         from pop2.final_magic import (
             CAST_POSES, DEAD_POSE, FIREBALL_SOUND, REJOIN_REACH, THROW_POSE, body_distance,
             count_turn_frame, fire_hits_wall, throw_fireball)
@@ -524,9 +530,6 @@ class Final(Environment):
                 distance = body_distance(state, magic.body.state, magic.body.row, motion.row)
                 if abs(distance) <= REJOIN_REACH:
                     self.rejoin_body()
-        self.advance_body()
-        # FinlWatchOpps reads the count (a5-0x5004) and the Kid's type.
-        scene.combat.final_turns = magic.turns
 
     def advance_body(self):
         """The body's frame (SEQS 71: 179, then SEQS 213 to 185). While it
@@ -579,7 +582,7 @@ class Final(Environment):
 
     def advance_fireball(self):
         """ATM 9:27a0 and, for Jaffar, the fire's collision 9:24ee."""
-        from pop2.combat import select_sequence
+        from pop2.combat import PALACE_ROOMS, select_sequence
         from pop2.final_magic import (
             BURN_SEQUENCE, BURN_SOUND, ROOM_WIDTH, SHADOW_PALETTE, advance_fireball, fireball_hits)
 
@@ -617,7 +620,21 @@ class Final(Environment):
                 # 9:258c-25d0: the fire bursts at his edge; DecLifePts(100),
                 # SEQS 230, AnimChar and sound 289.
                 ball.burst, ball.frame = True, 0
-                ball.x = (left + 8 if ball.speed > 0 else right - 7) - offset
+                ball.room = figure.room
+                ball.x = left + 8 if ball.speed > 0 else right - 7
+                if figure.final_path and figure.room in PALACE_ROOMS and scene.room_id in PALACE_ROOMS:
+                    # 6:4940-4968 -> 9:052a selects the burn view by the
+                    # opponent's column in the old view's coordinate system.
+                    room = scene.room_id
+                    view_x = figure_state.target_x + combat._room_offset(figure.room, room)
+                    record = scene.frames[figure_state.action]
+                    column = character_column(floor_contact_x(view_x, figure_state.facing, record))
+                    left_room, right_room = PALACE_ROOMS
+                    magic.burn_view = room
+                    if room == left_room and column >= 10:
+                        magic.burn_view = right_room
+                    elif room == right_room and column < 0:
+                        magic.burn_view = left_room
                 figure.life = 0
                 select_sequence(figure, BURN_SEQUENCE)
                 figure.runtime.next_frame()
@@ -630,6 +647,48 @@ class Final(Environment):
             # 9:2838-2850: a weak Prince's colours go back to CTBL 2000.
             if combat.player.life <= 2:
                 magic.palette = SHADOW_PALETTE
+
+    def prepare_burn_view(self):
+        scene = self.scene
+        room = self.magic().burn_view
+        if room == scene.room_id:
+            return
+        old_room, current = getattr(scene, 'pending_room_entry', None) or (scene.room_id, scene.room_id)
+        combat, motion = scene.combat, scene.terrain_motion
+        already_x, already_row = combat.crossing_offset(old_room, current)
+        cut_x, cut_row = combat.crossing_offset(old_room, room)
+        # CutAllOpponents rebases the Kid even if he is far from the seam.
+        # Undo a terrain cut already queued on the hit frame before applying it.
+        dx = already_x - cut_x
+        state = scene.sequence_state
+        state.target_x += dx
+        state.current_x += dx
+        scene.player_x += dx
+        if scene.run_start_x is not None:
+            scene.run_start_x += dx
+        motion.row += already_row - cut_row
+        combat.player.row = motion.row
+        scene.room_id = motion.room = room
+        scenery = scene.level_renderer.enter_room(room, scene.game.caverns)
+        scene.background, scene.foreground = scenery.background, scenery.foreground
+        scene.pending_room_entry = None if old_room == room else (old_room, room)
+
+    def entered_room(self):
+        from pop2.final_magic import BURN_FIRST_POSE, BURN_SEQUENCE
+
+        scene = self.scene
+        magic = getattr(scene.game.caverns, 'final_magic', None)
+        if magic is None or magic.burn_view != scene.room_id:
+            return
+        for figure in scene.combat.active_guards():
+            state = figure.state
+            if (figure.final_path and state.selected_sequence_id == BURN_SEQUENCE
+                    and state.action == BURN_FIRST_POSE):
+                # InitOpps (2:5394) advances the freshly burnt actor once
+                # more before the new room is presented.
+                figure.runtime.next_frame()
+                state.current_x = state.target_x
+                break
 
     def level_events(self):
         """9:182e-1840: the burnt Jaffar (SEQS 230's mode 12) advances the

@@ -116,8 +116,10 @@ rejects a wrong model:
 - **Palace crossings checked 2026-11-29.** Jaffar stays active while
   crossing the edge. The player cut rebases the ongoing pose, and
   room entry admits an adjacent kind-3 record regardless of visibility.
-  The port still keeps the player's camera on a cross-room burn until
-  the cutscene. The original writes Jaffar's room to a5-0x4fc4 at 9:25d0.
+  **Burn view checked 2026-12-02.** The palace condition in CutChar
+  calls 9:052a after the hit. It follows the burning figure across
+  the seam and PrepCut presents the new room on the same update.
+  The port now applies that cut.
 - The video reference's "victory bedroom actors, native room 11 and the
   following NIS call", end to end. **Answered 2026-11-16**: the video's
   victory bedroom (02:12.5-02:20.5) is NIS 11's own inline scene 15:44e2
