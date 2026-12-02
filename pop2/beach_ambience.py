@@ -243,6 +243,16 @@ LIZARD_CLEAR, LIZARD_CALM = 90, 48
 LIZARD_INKS = dict(H=(240, 144, 50), h=(173, 71, 1), B=(240, 195, 90), b=(205, 140, 61), T=(175, 113, 45),
                    t=(141, 116, 73), D=(145, 98, 43), L=(107, 70, 20))
 
+# -- footprints in the dry sand ------------------------------------------------------------------
+# Where the Prince's foot comes down on the sand it leaves a print, as on level 9's dunes:
+# about half his shoe long, two rows darker than the sand, the far one darker and shorter.
+# With no wind here they stay PRINT_HOLD ticks whole, then the loose sand slides back in
+# from their ends, a pixel each end every PRINT_FILL ticks. A new print only where his
+# foot has moved on PRINT_APART pixels from the last; the newest PRINTS_KEPT stay.
+PRINT_WIDTH, PRINT_SHADOW, PRINT_DARKER = (6, 8), 0.28, 0.15
+PRINT_HOLD, PRINT_FILL, PRINT_APART = (96, 180), 8, 6
+PRINTS_KEPT = 40
+
 
 def water_mask(rgb):
     """[y, x] of the painting's sea and lagoon (deep blue to turquoise; not the sky)."""
@@ -465,12 +475,13 @@ class BeachAir:
     ledges: tuple = ()                       # Ledge, ...: where the lizard may bask
 
     def shade(self, x, y, which):
-        """A sand pixel's shadow (0), hole (1) or hole's lip (2) colour, or None off the sand."""
+        """A sand pixel's colour in a crab's shadow (0), hole (1) or hole's lip (2), or a
+        footprint's far (3) or near (4) row; None off the sand."""
         if self.sand is None or not (0 <= x < WIDTH and 0 <= y < HEIGHT) or not self.sand[y, x]:
             return None
         key = (*(int(value) for value in self.rgb[y, x]), which)
         if key not in self.shades:
-            amount = (CRAB_SHADOW, CRAB_HOLE, CRAB_HOLE_LIP)[which]
+            amount = (CRAB_SHADOW, CRAB_HOLE, CRAB_HOLE_LIP, PRINT_SHADOW, PRINT_DARKER)[which]
             self.shades[key] = darker(key[:3], amount, self.warm)
         return self.shades[key]
 
@@ -1727,6 +1738,59 @@ class Lizard:
         return [(numpy.array(xs), numpy.array(ys), numpy.array(colours))]
 
 
+@dataclass
+class Footprint:
+    """A print of his foot in the sand: its middle, its row, how wide, when it was made
+    and how long it stays whole."""
+
+    x: int
+    y: int
+    width: int
+    born: int
+    hold: int
+
+    def columns(self, tick):
+        """The columns of the dent this tick, filled in from its ends; empty once gone."""
+        left, age = self.x - self.width // 2, tick - self.born
+        filled = 0 if age < self.hold else 1 + (age - self.hold) // PRINT_FILL
+        return range(left + filled, left + self.width - filled)
+
+
+@dataclass(eq=False)
+class Footprints:
+    air: BeachAir
+    rng: random.Random
+    prints: list = field(default_factory=list)
+    last: int | None = None     # the column of the last print
+
+    def advance(self, tick, footing):
+        if footing is None:
+            self.last = None
+        elif footing.on_floor:
+            foot, floor = int(footing.foot), footing.floor
+            if ((self.last is None or abs(foot - self.last) >= PRINT_APART)
+                    and self.air.shade(foot, floor, 3) is not None):
+                self.last = foot
+                self.prints.append(Footprint(foot, floor, self.rng.randint(*PRINT_WIDTH), tick,
+                                             self.rng.randint(*PRINT_HOLD)))
+                del self.prints[:-PRINTS_KEPT]
+        self.prints = [footprint for footprint in self.prints if len(footprint.columns(tick))]
+
+    def pixels(self, tick):
+        drawn = []
+        for footprint in self.prints:
+            xs = footprint.columns(tick)
+            for row, which, part in ((footprint.y, 3, xs[1:-1]), (footprint.y + 1, 4, xs)):
+                for x in part:
+                    colour = self.air.shade(x, row, which)
+                    if colour is not None:
+                        drawn.append((x, row, colour))
+        if not drawn:
+            return []
+        xs, ys, colours = zip(*drawn)
+        return [(numpy.array(xs), numpy.array(ys), numpy.array(colours))]
+
+
 @dataclass(eq=False)
 class BeachAmbience:
     room: int
@@ -1739,6 +1803,7 @@ class BeachAmbience:
     fish: Fish | None = None
     perched: PerchGull | None = None
     lizard: Lizard | None = None
+    footprints: Footprints | None = None
     sounds: list = field(default_factory=list)
     tick: int = 0
 
@@ -1750,6 +1815,7 @@ class BeachAmbience:
         self.fish = Fish(self.air, random.Random(self.rng.random()))
         self.perched = PerchGull(self.air, random.Random(self.rng.random()))
         self.lizard = Lizard(self.air.ledges, random.Random(self.rng.random()))
+        self.footprints = Footprints(self.air, random.Random(self.rng.random()))
 
     def see_gates(self, art):
         """Nothing on the beach watches the gates."""
@@ -1765,9 +1831,11 @@ class BeachAmbience:
         self.fish.advance(self.tick)
         self.perched.advance(self.tick, footing, self.crabs.still)
         self.lizard.advance(self.tick, footing, self.crabs.still)
+        self.footprints.advance(self.tick, footing)
 
     def draw(self, frame):
-        parts = [part for surf in self.surf for part in surf.pixels(self.tick)]
+        parts = self.footprints.pixels(self.tick)
+        parts += [part for surf in self.surf for part in surf.pixels(self.tick)]
         parts += self.glints.pixels(self.tick)
         parts += self.fish.pixels(self.tick)
         parts += self.gulls.pixels(self.tick)

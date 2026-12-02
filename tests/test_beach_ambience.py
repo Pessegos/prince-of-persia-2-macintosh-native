@@ -16,6 +16,7 @@ from pop2.beach_ambience import (
     FISH_INKS, FISH_NEAREST_Y, RING_TICKS, Fish,
     PERCH_ALARM, PERCH_AWAY, PERCH_GULLS, PERCH_INKS, PERCH_TOO_NEAR, PerchGull,
     LIZARD_CALM, LIZARD_FLEE, LIZARD_INKS, LIZARD_LENGTH, LIZARD_NEAR, Ledge, Lizard, lizard_ledges,
+    PRINT_APART, PRINT_FILL, PRINT_HOLD, PRINTS_KEPT, Footprints,
     CRAB_CALM, CRAB_INKS, CRAB_RANGE, Crabs, beach_air, place_crabs, warm_colours, pack, unpack,
     FOAM, FOAM_FADED, FOAM_PALE, HEIGHT, SHALLOW, SLANT_SPEED, SLANT_WOBBLE, WIDTH, BeachAir,
     BeachAmbience, Surf, darker, new_wave, read_shores,
@@ -624,6 +625,65 @@ class LizardTests(unittest.TestCase):
         lizard = lizard_on_a_ledge(out=115)
         self.assertTrue(lizard_pixels(lizard))
         self.assertTrue({colour for _x, _y, colour in lizard_pixels(lizard)} <= set(LIZARD_INKS.values()))
+
+
+def feet(foot, floor=226, on_floor=True):
+    return SimpleNamespace(x=foot, foot=foot, floor=floor, on_floor=on_floor)
+
+
+class FootprintTests(unittest.TestCase):
+    def setUp(self):
+        rgb = beach(330)
+        rgb[10:20, 10:20], rgb[10:20, 30:40], rgb[10:20, 50:60] = (212, 182, 139), (183, 135, 66), (219, 190, 119)
+        rgb[100:200, 300:400] = WATER
+        self.air = sandy_air(rgb)
+
+    def test_a_print_where_his_foot_comes_down_on_the_sand(self):
+        prints = Footprints(self.air, random.Random(1))
+        prints.advance(1, feet(100))
+        prints.advance(2, feet(103))                    # the same step
+        prints.advance(3, feet(100 + PRINT_APART))
+        prints.advance(4, feet(200, on_floor=False))    # in the air
+        prints.advance(5, feet(350, floor=150))         # in the water
+        self.assertEqual([(footprint.x, footprint.y) for footprint in prints.prints],
+                         [(100, 226), (100 + PRINT_APART, 226)])
+
+    def test_darker_than_the_sand_the_far_row_shorter(self):
+        prints = Footprints(self.air, random.Random(1))
+        prints.advance(1, feet(100))
+        drawn = drawn_by(prints.pixels(1))
+        far = [x for (x, y) in drawn if y == 226]
+        near = [x for (x, y) in drawn if y == 227]
+        self.assertEqual(len(far) + 2, len(near))
+        for colour in drawn.values():
+            self.assertLess(sum(colour), sum(SAND))
+
+    def test_it_stays_a_while_then_fills_in_from_its_ends(self):
+        prints = Footprints(self.air, random.Random(2))
+        prints.advance(1, feet(100))
+        footprint = prints.prints[0]
+        whole = list(footprint.columns(1))
+        self.assertGreaterEqual(footprint.hold, PRINT_HOLD[0])
+        self.assertEqual(list(footprint.columns(footprint.hold)), whole)
+        later = list(footprint.columns(1 + footprint.hold + PRINT_FILL))
+        self.assertEqual(later, whole[2:-2])
+        for tick in range(2, footprint.hold + 10 * PRINT_FILL):
+            prints.advance(tick, None)
+        self.assertEqual(prints.prints, [])
+
+    def test_only_the_newest_stay(self):
+        prints = Footprints(self.air, random.Random(3))
+        for step in range(PRINTS_KEPT + 10):
+            prints.advance(step + 1, feet(10 + step * PRINT_APART % 480))
+        self.assertLessEqual(len(prints.prints), PRINTS_KEPT)
+
+
+def drawn_by(parts):
+    pixels = {}
+    for xs, ys, colours in parts:
+        for x, y, colour in zip(xs.tolist(), ys.tolist(), colours.tolist()):
+            pixels[x, y] = tuple(colour)
+    return pixels
 
 
 class AmbienceTests(unittest.TestCase):

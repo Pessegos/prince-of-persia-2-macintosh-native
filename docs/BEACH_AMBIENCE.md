@@ -141,6 +141,17 @@ The Prince moving within 48 columns of it, or coming within 20, sends it running
 three pixels a tick; it peeps out again once he is 90 columns from a ledge, or once he
 has stood still four seconds not too near.
 
+## Footprints
+
+Where the Prince's foot comes down on the painting's sand it leaves a print, as on
+level 9's dunes: six to eight pixels long, two rows darker than the sand, the far row
+darker and a pixel shorter at each end. With no wind on the beach a print stays 8 to
+15 seconds whole, then the loose sand slides back in from its ends, a pixel each end
+every eight ticks; the newest forty stay. A new print only where his foot has moved on
+six pixels from the last, so standing still leaves one. He walks well up the sand from
+the waves in all three rooms, so the foam never reaches his prints and nothing washes
+them.
+
 ## Cost
 
 Walking in, the sand is already wet in places, as the last waves left it, without
