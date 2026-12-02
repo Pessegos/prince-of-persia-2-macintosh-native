@@ -265,6 +265,32 @@ about a pixel. Plain sand is a twentieth of the patch and most of the rest of th
 and the two colours it shares with the dunes' shadows are too few there; on his floor the
 patch runs from about column 136 to 439.
 
+## The quicksand taking him
+
+The game sinks him in the quicksand by the cave with SEQS:27: ClipChar 18:0026 cuts every
+desert character off at row 240, and SetupSand 18:057a draws a sprinkle of sand about
+him (CUST 4/5, one then the other). The user found it a straight line with him going
+into it and a little sand coming out, and asked for something better, with the
+ambience only. Without the ambience the game's own stays as it was.
+
+With it, the sprinkle gives way to the sand churned up about him (`Sinking`). The rows
+just over the cut are kept as the ambience drew them before the characters, so his body
+is found in them once he is drawn, and about it goes a lumpy mound of sand seen from a
+little above. Over the cut it covers him two to four rows, lumpy, and boils a little as
+two columns a tick change. It slopes down four columns past him either side. Below the
+cut its front bulges out to three rows in the middle, a row more or less here and
+there, with a clod lit or in shadow in about a third of its columns. Its top is in the
+light, except on its slope away from the sun on the left, and its foot is in shadow,
+darkest in front of him, so nowhere is there a straight line. It is drawn in six of the
+quicksand's own colours, all in the room's palette: the painting's dither of four
+colours, shaded pixel by pixel, would not show it.
+
+Damp sand is thrown up as he falls in (eight grains) and as he struggles. Once he is
+under (the game's frame 185) the sand closes over him. A last four grains are thrown,
+the mound goes down a row every four ticks, and the hollow he left (10 to 16 columns,
+its far wall and middle in shadow, its near lip lit) stays two seconds and fills in as
+a footprint does. The game's clip, sequence and death are untouched.
+
 ## The palms and the grass in the breeze
 
 Every 8 to 20 seconds a gust comes over, crossing the beach from one end (the same
