@@ -733,13 +733,18 @@ class Wave:
     lace: numpy.ndarray         # [column] ticks its lace stays there once it goes back, or 0
     jitter: numpy.ndarray       # [column] ticks more or less the sand it wets stays wet
 
-    @property
-    def end(self):
-        return self.born + int(self.delay.max()) + self.swell + self.rise + self.hold + self.fall
+    def __post_init__(self):
+        top = self.rise + self.hold
+        self.end = self.born + int(self.delay.max()) + self.swell + top + self.fall
+        # How far up the sand it is, 0 to 1, by its ticks on the sand there.
+        age = numpy.arange(top + self.fall)
+        self.profile = numpy.where(age < self.rise, numpy.sin(numpy.pi / 2 * (age + 1) / self.rise),
+                                   numpy.where(age < top, 1.0, numpy.cos(numpy.pi / 2 * (age - top + 1) / self.fall)))
+        self.arrives = self.born + self.swell + self.delay   # [column] its first tick on the sand there
 
     def on_sand(self, tick):
         """[column] its ticks on the sand there (negative: still coming in)."""
-        return tick - self.born - self.delay - self.swell
+        return tick - self.arrives
 
     def coming(self, tick):
         """[column] how far it has come in over the water, 0 to 1, or NaN."""
@@ -747,14 +752,11 @@ class Wave:
         inside = (age >= 0) & (age < self.swell)
         return numpy.where(inside, (age + 1) / max(1, self.swell), numpy.nan)
 
-    def height(self, tick):
-        """[column] how far up the sand it is, 0 to 1."""
-        age = self.on_sand(tick)
-        top = self.rise + self.hold
-        up = numpy.sin(numpy.pi / 2 * (age + 1) / self.rise)
-        down = numpy.cos(numpy.pi / 2 * (age - top + 1) / self.fall)
-        height = numpy.where(age < self.rise, up, numpy.where(age < top, 1.0, down))
-        return numpy.where((age >= 0) & (age < top + self.fall), height, 0.0)
+    def height(self, tick, age=None):
+        """[column] how far up the sand it is, 0 to 1 (age: its on_sand, if known)."""
+        age = self.on_sand(tick) if age is None else age
+        inside = (age >= 0) & (age < len(self.profile))
+        return numpy.where(inside, self.profile[numpy.clip(age, 0, len(self.profile) - 1)], 0.0)
 
     def going_back(self, tick):
         """[column] whether it is going back there."""
@@ -778,11 +780,16 @@ def new_wave(shore, born, rng, noise):
     ticks = noise.integers(LACE_TICKS[0], LACE_TICKS[1] + 1, pieces.max() + 2)[pieces + 1]
     lace = numpy.where(pieces >= 0, ticks + noise.integers(-1, 2, count), 0)
     jitter = noise.integers(-WET_JITTER, WET_JITTER + 1, count)
-    return Wave(born, swell, rng.randint(*RISE_TICKS), rng.randint(*HOLD_TICKS), rng.randint(*FALL_TICKS),
+    wave = Wave(born, swell, rng.randint(*RISE_TICKS), rng.randint(*HOLD_TICKS), rng.randint(*FALL_TICKS),
                 rng.uniform(*WAVE_STRENGTH), delay, lobes,
                 broken_line(count, rng, SWELL_DASHES, SWELL_BREAKS) >= 0,
                 chance[0] < CREST_PALE, (chance[2] < THICK_FOAM) & (shore.reach >= THICK_REACH),
                 chance[1] < BACK_FOAM, lace, jitter)
+    # How far it runs up the sand at its height, and where it leaves its lace.
+    wave.full = shore.reach * wave.strength * wave.lobes
+    wave.peak = numpy.minimum(numpy.rint(wave.full).astype(int), shore.room)
+    wave.laced = (wave.peak > 1) & (wave.lace > 0)
+    return wave
 
 
 @dataclass(eq=False)
@@ -803,6 +810,10 @@ class Surf:
 
     def __post_init__(self):
         count, depth = len(self.shore.xs), self.shore.depth
+        # Where each of its sand pixels is: [column, k] from the edge.
+        self.rows = self.shore.pixel_rows()
+        self.columns = numpy.broadcast_to(self.shore.xs[:, None], self.rows.shape)
+        self.ks = numpy.arange(depth)[None, :]
         self.noise = numpy.random.default_rng(self.rng.getrandbits(32))
         self.covered = numpy.zeros(count, dtype=int)
         self.leader = numpy.full(count, -1)
@@ -833,18 +844,21 @@ class Surf:
         covered, leader = numpy.zeros(count, dtype=int), numpy.full(count, -1)
         rising = numpy.zeros(count, dtype=bool)
         for index, wave in enumerate(self.waves):
-            height = wave.height(tick)
-            up = numpy.rint(shore.reach * wave.strength * wave.lobes * height).astype(int)
-            up = numpy.minimum(numpy.where(height >= SHOWS_FROM, numpy.maximum(up, 1), up), shore.room)
-            ahead = up > covered
-            covered[ahead], leader[ahead] = up[ahead], index
-            rising[ahead] = ~wave.going_back(tick)[ahead]
-            # Its lace, where it reached.
-            peak = numpy.minimum(numpy.rint(shore.reach * wave.strength * wave.lobes).astype(int), shore.room)
-            columns = numpy.nonzero(wave.peaked(tick) & (peak > 1) & (wave.lace > 0))[0]
-            self.lace_until[columns, peak[columns] - 1] = tick + wave.lace[columns]
             if wave.born == tick:
                 self.jitter = wave.jitter
+            age = tick - wave.arrives
+            if not (age >= 0).any():
+                continue    # not on the sand anywhere yet
+            height = wave.height(tick, age)
+            up = numpy.rint(wave.full * height).astype(int)
+            up = numpy.minimum(numpy.where(height >= SHOWS_FROM, numpy.maximum(up, 1), up), shore.room)
+            ahead = up > covered
+            if ahead.any():
+                covered[ahead], leader[ahead] = up[ahead], index
+                rising[ahead] = age[ahead] < wave.rise + wave.hold
+            columns = numpy.nonzero((age == wave.rise + wave.hold) & wave.laced)[0]
+            if len(columns):
+                self.lace_until[columns, wave.peak[columns] - 1] = tick + wave.lace[columns]
         self.covered, self.leader = covered, leader
         # The sand under the water is wet, and stays so a while after; then its wet edge
         # goes back towards the water.
@@ -857,35 +871,38 @@ class Surf:
         self.dry_next[going] = tick + self.dry_step[going]
         self.drying[going] = True
         # A wave coming up the sand takes the lace of the last.
-        self.lace_until[(numpy.arange(shore.depth)[None, :] < covered[:, None]) & rising[:, None]] = 0
+        if rising.any():
+            self.lace_until[(self.ks < covered[:, None]) & rising[:, None]] = 0
 
     def pixels(self, tick):
         """(xs, ys, [n, RGB]) of what to draw, in order."""
         shore = self.shore
-        rows = shore.pixel_rows()
-        xs = numpy.broadcast_to(shore.xs[:, None], rows.shape)
-        k = numpy.arange(shore.depth)[None, :]
-        covered = self.covered[:, None]
+        k, covered = self.ks, self.covered
         parts = []
         # Wet sand, its edge a shade lighter while it goes back.
-        wet = (k >= covered) & (k < self.wet[:, None])
+        wet = (k >= covered[:, None]) & (k < self.wet[:, None])
         if wet.any():
-            edge = (k == self.wet[:, None] - 1) & self.drying[:, None]
-            colours = numpy.where(edge[..., None], shore.drying, shore.wet)
-            parts.append((xs[wet], rows[wet], colours[wet]))
+            columns, ks = numpy.nonzero(wet)
+            edge = (ks == self.wet[columns] - 1) & self.drying[columns]
+            colours = numpy.where(edge[:, None], shore.drying[columns, ks], shore.wet[columns, ks])
+            parts.append((shore.xs[columns], self.rows[columns, ks], colours))
         # The water's film over the sand, foam at its front.
-        film = k < covered
+        film = k < covered[:, None]
         if film.any():
-            colours = numpy.empty((*film.shape, 3), dtype=int)
-            colours[:] = shore.film[:, None, :]
-            self.paint_foam(tick, colours)
-            parts.append((xs[film], rows[film], colours[film]))
+            columns, ks = numpy.nonzero(film)
+            colours = shore.film[columns].astype(int)
+            front, has_front, has_second = self.foam(tick)
+            at_front = has_front[columns] & (ks == covered[columns] - 1)
+            colours[at_front] = front[columns[at_front]]
+            colours[has_second[columns] & (ks == covered[columns] - 2)] = FOAM_PALE
+            parts.append((shore.xs[columns], self.rows[columns, ks], colours))
         # Lace where a wave reached, left on the sand as the water goes back.
         lace = self.lace_until > tick
         if lace.any():
-            left = (self.lace_until - tick)[..., None]
+            columns, ks = numpy.nonzero(lace)
+            left = (self.lace_until[columns, ks] - tick)[:, None]
             colours = numpy.where(left <= LACE_FADES, FOAM_FADED, numpy.where(left <= LACE_PALE, FOAM_PALE, FOAM))
-            parts.append((xs[lace], rows[lace], colours[lace]))
+            parts.append((shore.xs[columns], self.rows[columns, ks], colours))
         # Waves coming in over the water.
         sea_rows = None
         for wave in self.waves:
@@ -904,8 +921,13 @@ class Surf:
                               numpy.broadcast_to(numpy.array(SHALLOW), (int(drawn.sum()), 3))))
         return parts
 
-    def paint_foam(self, tick, colours):
-        """The foam at the front of each column's water, into colours ([column, k, RGB])."""
+    def foam(self, tick):
+        """The foam at the front of each column's water: ([column, RGB] of its front
+        pixel, [column] whether there is one, [column] whether the one behind it is
+        foam too)."""
+        count = len(self.covered)
+        front = numpy.zeros((count, 3), dtype=int)
+        has_front, has_second = numpy.zeros(count, dtype=bool), numpy.zeros(count, dtype=bool)
         columns = numpy.nonzero(self.covered > 0)[0]
         for index, wave in enumerate(self.waves):
             mine = columns[self.leader[columns] == index]
@@ -913,11 +935,12 @@ class Surf:
                 continue
             back = wave.going_back(tick)[mine]
             kept = mine[back & wave.back_foam[mine]]
-            colours[kept, self.covered[kept] - 1] = numpy.where(wave.crest_pale[kept, None], FOAM_FADED, FOAM_PALE)
+            front[kept] = numpy.where(wave.crest_pale[kept, None], FOAM_FADED, FOAM_PALE)
             up = mine[~back]
-            colours[up, self.covered[up] - 1] = numpy.where(wave.crest_pale[up, None], FOAM_PALE, FOAM)
-            deep = up[wave.thick[up] & (self.covered[up] >= 3)]
-            colours[deep, self.covered[deep] - 2] = FOAM_PALE
+            front[up] = numpy.where(wave.crest_pale[up, None], FOAM_PALE, FOAM)
+            has_front[kept] = has_front[up] = True
+            has_second[up[wave.thick[up] & (self.covered[up] >= 3)]] = True
+        return front, has_front, has_second
 
 
 @dataclass(frozen=True)
