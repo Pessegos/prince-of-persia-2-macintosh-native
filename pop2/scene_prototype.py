@@ -2717,6 +2717,10 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         # the Prince initializer 2:5e9c also clears the float timer.
         self.time_message, self.time_message_frames = None, 0
         self.palette_flash = None
+        renderer = getattr(self, 'level_renderer', None)
+        if renderer is not None:
+            # The optional ambience goes back in time with the level (the user, 2026-12-02).
+            renderer.restart_ambience()
         if self.game.caverns is not None:
             self.game.caverns.potions.float_timer = 0
             # 2:5bfe clears a5-0x4fd4 at every level start.

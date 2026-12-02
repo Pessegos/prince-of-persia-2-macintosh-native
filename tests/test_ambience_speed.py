@@ -373,29 +373,39 @@ class BeachSeamTests(unittest.TestCase):
         frame = Image.alpha_composite(art.background, art.foreground)
         return renderer.ambient_layer(frame, scene.room_id).tobytes() != frame.tobytes()
 
-    def test_it_goes_on_while_he_gets_up_after_a_restart(self):
+    def test_a_restart_takes_it_back_to_the_levels_start_with_no_gap(self):
+        # The user, 2026-12-02: going on after he died made him look immortal; a new try
+        # goes back in time, the effects too. And none of it may be off a moment.
         scene = self.scene
         scene.cave_ambience_enabled = True
         scene.load_level(2)
+        self.frame_ms()
+        renderer = scene.level_renderer
+        first = renderer.beach_world
+        began = (first.breeze.way, first.breeze.next, first.perched.until, first.rooms[scene.room_id].crabs.crabs[0].home)
         for _ in range(12):
             self.frame_ms()
         scene.jump_to_room(2, 1, 200, 1)
         for _ in range(12):
             self.frame_ms()
-        world = scene.level_renderer.beach_world
         scene.restart_level()
         # The frame the restart draws already shows the room he wakes in.
         self.assertTrue(scene.game.entry_active)
         self.assertTrue(self.drawn())
+        world = renderer.beach_world
+        self.assertIsNot(world, first)
+        self.assertEqual((world.breeze.way, world.breeze.next, world.perched.until,
+                          world.rooms[scene.room_id].crabs.crabs[0].home), began)
         ticks = []
         while scene.game.entry_active:
             self.frame_ms()
-            ticks.append(world.tick)
-            self.assertEqual(scene.level_renderer.ambience.room, scene.room_id)
+            ticks.append(renderer.beach_world.tick)
+            self.assertEqual(renderer.ambience.room, scene.room_id)
             self.assertTrue(self.drawn())
-        # One tick of the beach each frame, the same beach as before he died.
-        self.assertIs(scene.level_renderer.beach_world, world)
+        # One tick of the new beach each frame, from its start.
+        self.assertIs(renderer.beach_world, world)
         self.assertEqual(ticks, list(range(ticks[0], ticks[0] + len(ticks))))
+        self.assertLessEqual(ticks[0], 2)
 
     def test_the_resting_gull_flies_over_him_to_wood_nearer_than_he_is(self):
         # The user, 2026-12-02: it flew in behind him to land on the big log in front of him.

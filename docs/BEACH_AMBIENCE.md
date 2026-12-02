@@ -285,11 +285,15 @@ The user: dying in one room and starting again in another, the effects were off
 while the Prince got up and then came on all at once; none of this may show. Now:
 
 - The level's entry (the Prince lying on the sand and getting up, seven ticks) is
-  played without the world phases, so the ambience is moved there too. The beach is
-  the same as before he died: the renderer keeps its `BeachWorld` across a restart.
-- `LevelRenderer.ambient_layer` draws the room he is in from the beach's rooms even
-  before the tick that moves the ambience there, so the very frame a restart draws
-  already has the waves.
+  played without the world phases, so the ambience is moved there too.
+- A restart (dying, or Alt+R) goes back in time with the level, as the user asked:
+  going on as before made him look immortal. `LevelRenderer.restart_ambience` drops
+  the `BeachWorld`, and the next is made from the seed the first began with, so the
+  beach is as it was when the level began, its rooms joining it again from their
+  readings in the spare time.
+- `LevelRenderer.ambient_layer` makes the room he wakes in on the very frame a restart
+  draws, from its reading, so the waves are there from that frame and move while he
+  gets up.
 - In the game's spare time (`ScenePrototype.use_spare_time`) the beach's other rooms
   are readied a step at a time, the nearest first: the room's drawing (the game's own,
   which helps without the ambience too), then its reading, then it joins the beach. A

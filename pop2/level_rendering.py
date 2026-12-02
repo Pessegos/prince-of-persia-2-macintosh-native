@@ -1,6 +1,7 @@
 """Per-level scenery caches, separate from gameplay and the window host."""
 
 from dataclasses import replace
+import random
 
 from PIL import Image
 
@@ -39,8 +40,10 @@ class LevelRenderer:
         # ones over its sky.
         self.ruins_bats = None
         self.sky_bats = None
-        # The beach's rooms as one place, each kept as he left it (pop2.beach_ambience).
+        # The beach's rooms as one place, each kept as he left it (pop2.beach_ambience),
+        # and the seed it began with, for a restart to take it back there.
         self.beach_world = None
+        self.beach_seed = None
         self.drawn_ambience = None   # the ambience the last ambient_layer drew
         self.horse_star_seen = False
         self.ambience_air = {}
@@ -207,8 +210,21 @@ class LevelRenderer:
         if room_id not in strip:
             return BeachAmbience(room_id, air)
         if self.beach_world is None:
-            self.beach_world = BeachWorld(strip)
+            if self.beach_seed is None:
+                self.beach_seed = random.Random().random()
+            self.beach_world = BeachWorld(strip, random.Random(self.beach_seed))
         return self.beach_world.enter(room_id, air)
+
+    def restart_ambience(self):
+        """A restart goes back in time: the beach as it was when the level began (its
+        seed), its rooms as read, the room he wakes in drawn from the restart's frame on
+        (ambient_layer) and moving while he gets up."""
+        if self.beach_world is None:
+            return
+        self.beach_world = None
+        if self.ambience is not None and self.ambience.room in self.beach_strip():
+            self.ambience = None
+        self.drawn_ambience = None
 
     def advance_ambience(self, room_id, terrain, footing=None, thuds=(), shakes=()):
         """One game tick of the optional cave or ruins ambience; pixels only."""
