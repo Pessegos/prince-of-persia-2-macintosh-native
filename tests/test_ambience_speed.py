@@ -355,5 +355,95 @@ class NextDoorEntryTests(unittest.TestCase):
         scene.load_level(5)
         self.assertIsNot(scene.level_renderer, prepared)
 
+DESERT_INSTALLED = (ASSET_DIR / 'Desert.rsrc').is_file()
+
+
+@unittest.skipUnless(DESERT_INSTALLED, 'Imported desert resources required')
+class BeachSeamTests(unittest.TestCase):
+    """The beach's ambience shows no seam: not while he gets up after a restart, not on
+    walking into its other rooms, not on the first frame of the level."""
+
+    setUp = NextDoorEntryTests.setUp
+    frame_ms = NextDoorEntryTests.frame_ms
+
+    def drawn(self):
+        """Whether the ambience changes the frame drawn for the room he is in now."""
+        scene, renderer = self.scene, self.scene.level_renderer
+        art = renderer.rooms[scene.room_id]
+        frame = Image.alpha_composite(art.background, art.foreground)
+        return renderer.ambient_layer(frame, scene.room_id).tobytes() != frame.tobytes()
+
+    def test_it_goes_on_while_he_gets_up_after_a_restart(self):
+        scene = self.scene
+        scene.cave_ambience_enabled = True
+        scene.load_level(2)
+        for _ in range(12):
+            self.frame_ms()
+        scene.jump_to_room(2, 1, 200, 1)
+        for _ in range(12):
+            self.frame_ms()
+        world = scene.level_renderer.beach_world
+        scene.restart_level()
+        # The frame the restart draws already shows the room he wakes in.
+        self.assertTrue(scene.game.entry_active)
+        self.assertTrue(self.drawn())
+        ticks = []
+        while scene.game.entry_active:
+            self.frame_ms()
+            ticks.append(world.tick)
+            self.assertEqual(scene.level_renderer.ambience.room, scene.room_id)
+            self.assertTrue(self.drawn())
+        # One tick of the beach each frame, the same beach as before he died.
+        self.assertIs(scene.level_renderer.beach_world, world)
+        self.assertEqual(ticks, list(range(ticks[0], ticks[0] + len(ticks))))
+
+    def test_its_other_rooms_are_ready_before_he_walks_in(self):
+        from pop2.scene_prototype import ANIMATION_INTERVAL_MS
+
+        scene = self.scene
+        scene.cave_ambience_enabled = True
+        scene.load_level(2)
+        for _ in range(10):
+            self.frame_ms()
+        for _ in range(10):
+            scene.next_animation_at = time.perf_counter() + 1
+            scene.use_spare_time()
+        renderer = scene.level_renderer
+        self.assertEqual(set(renderer.beach_world.rooms), {0, 1, 2})
+        scene.jump_to_room(2, 1, 200, 1)
+        self.assertLess(self.frame_ms(), ANIMATION_INTERVAL_MS / 2)
+        self.assertTrue(self.drawn())
+
+    def test_its_rooms_are_drawn_ahead_even_without_the_ambience(self):
+        scene = self.scene
+        scene.cave_ambience_enabled = False
+        scene.load_level(2)
+        self.frame_ms()
+        for _ in range(4):
+            scene.next_animation_at = time.perf_counter() + 1
+            scene.use_spare_time()
+        renderer = scene.level_renderer
+        self.assertEqual(set(renderer.rooms), {0, 1, 2})
+        self.assertEqual(renderer.ambience_air, {})
+        self.assertIsNone(renderer.beach_world)
+
+    def test_level_two_is_ready_from_level_one(self):
+        from pop2.level_preparation import NextLevel
+
+        scene = self.scene
+        scene.cave_ambience_enabled = True
+        prepared = NextLevel(scene.resources, 2, scene.terrain_enabled, ambience=lambda: True)
+        while prepared.step():
+            pass
+        renderer = prepared.renderer
+        start = scene.resources.level(2).start_room
+        self.assertIn(start, renderer.ambience_air)
+        scene.next_level = prepared
+        scene.load_level(2)
+        self.assertIs(scene.level_renderer, renderer)
+        # Its very first frame has the waves.
+        self.assertTrue(self.drawn())
+
+
 if __name__ == '__main__':
     unittest.main()

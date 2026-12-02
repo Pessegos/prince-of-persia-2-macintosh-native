@@ -1,4 +1,5 @@
-"""The next cave level, readied a step at a time while the game waits for frames.
+"""The next cave level (or the beach), readied a step at a time while the game waits
+for frames.
 
 Walking into the caves for the first time (level 2's last screen into level 3)
 stalled for about a quarter of a second. The new level's scenery was built three
@@ -12,6 +13,10 @@ sets up a real one. Only the drawings and readings of its start room are kept,
 each under the exact key the real level asks for. The renderer is handed over
 when that very level is loaded with the same entrance. Anything that does not
 match is built again then, as it always was.
+
+The beach (level two) is readied the same way from level one: the room the
+Prince wakes in, drawn and (with the ambience on) read, so that its first frame
+already has its waves.
 """
 
 from pop2.level_rendering import CAVE_KINDS, LevelRenderer, room_kinds
@@ -56,6 +61,15 @@ class NextLevel:
         from pop2.game_session import GameSession
 
         game = GameSession.load(self.resources, self.number, self.terrain_enabled, ruins_entry=self.ruins_entry)
+        if game.level.kind == 1:
+            # The beach: the room he wakes in drawn and, with the ambience on, read.
+            yield
+            self.renderer = renderer = LevelRenderer(game.level)
+            if self.ambience():
+                yield
+                room = game.level.start_room
+                renderer.ambience_air[room] = renderer.ambience_kind()[0](self.number, room, renderer.room(room))
+            return
         if game.level.kind not in CAVE_KINDS or game.caverns is None:
             return
         yield

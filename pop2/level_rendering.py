@@ -191,12 +191,18 @@ class LevelRenderer:
             return read, self.beach_room
         return None
 
+    def beach_strip(self):
+        """The rooms of the level's beach, left to right, or ()."""
+        from pop2.beach_ambience import BEACH_STRIPS
+
+        return BEACH_STRIPS.get(self.level.number, ())
+
     def beach_room(self, room_id, air):
         """A room of the beach, as he left it: its rooms are one place, whose effects keep
         going in the rooms he is not in and cross from one to the next."""
-        from pop2.beach_ambience import BEACH_STRIPS, BeachAmbience, BeachWorld
+        from pop2.beach_ambience import BeachAmbience, BeachWorld
 
-        strip = BEACH_STRIPS.get(self.level.number, ())
+        strip = self.beach_strip()
         if room_id not in strip:
             return BeachAmbience(room_id, air)
         if self.beach_world is None:
@@ -340,6 +346,30 @@ class LevelRenderer:
                                                    steps.get('raised'))
         return True
 
+    def read_beach_ahead(self, room_id, ambience=True):
+        """Ready one room of the beach the Prince is not in, nearest first, a step at a
+        time while the game waits for its next frame: its drawing, then (with the
+        ambience on) its reading, then it joins the beach, so that walking in stalls no
+        frame and its waves are already going when he comes. Returns whether a step was
+        taken."""
+        strip = self.beach_strip()
+        if room_id not in strip:
+            return False
+        here = strip.index(room_id)
+        for near in sorted((room for room in strip if room != room_id), key=lambda room: abs(strip.index(room) - here)):
+            if near not in self.rooms:
+                self.room(near)
+                return True
+            if not ambience:
+                continue
+            if near not in self.ambience_air:
+                self.ambience_air[near] = self.ambience_kind()[0](self.level.number, near, self.rooms[near])
+                return True
+            if self.beach_world is None or near not in self.beach_world.rooms:
+                self.beach_room(near, self.ambience_air[near])
+                return True
+        return False
+
     def room_to_read(self, room_id, caverns, terrain):
         """(room, (drawing key, tiles), {}) of a room next door to read ahead, or None."""
         rooms = set(self.supported_rooms_cache())
@@ -369,9 +399,17 @@ class LevelRenderer:
                 self.ambience_air[room_id] = ruins_air(self.level.number, room_id, self.rooms[room_id])
             self.ambience = RuinsAmbience(room_id, self.ambience_air[room_id])
             self.attach_ruins_wind()
-        if self.ambience is not None and self.ambience.room == room_id:
-            self.ambience.see_gates(self.rooms[room_id])
-            frame = self.ambience.draw(frame)
+        if self.ambience is None and room_id in self.ambience_air and room_id in self.beach_strip():
+            # A level's first frame, its room read beforehand (pop2.level_preparation).
+            self.ambience = self.beach_room(room_id, self.ambience_air[room_id])
+        ambience = self.ambience
+        if self.beach_world is not None and (ambience is None or ambience.room != room_id):
+            # The beach keeps every room it has read: the frame a restart draws, before
+            # the tick that moves the ambience to his room, shows that room as it is.
+            ambience = self.beach_world.rooms.get(room_id, ambience)
+        if ambience is not None and ambience.room == room_id:
+            ambience.see_gates(self.rooms[room_id])
+            frame = ambience.draw(frame)
         if self.level.number == 9:
             from pop2.ruins_ambience import DESERT_ROOMS, WIDTH
 

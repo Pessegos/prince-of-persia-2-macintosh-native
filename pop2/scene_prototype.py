@@ -1820,6 +1820,11 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             self.action, self.player_x = frame.action, frame.target_x
             if self.combat is not None:
                 self.combat.world_frame += 1
+            # The beach's optional ambience goes on while he gets up (pixels only), so
+            # that it does not stop at a restart and start again once he stands.
+            advance_ambience = getattr(environment_for(self), 'advance_ambience', None)
+            if advance_ambience is not None:
+                advance_ambience()
             self.advance_audio()
             self.render()
             self.in_animation_tick = False
@@ -3580,8 +3585,9 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
 
     def schedule_spare_work(self):
         """The time left before the next frame readies what is coming, a step at a
-        time: with the cave ambience on, a room next door; then the next level, so
-        that walking into either does not stall its first frames."""
+        time: with the cave ambience on, a room next door (on the beach, its other
+        rooms, drawn even without it); then the next level, so that walking into either
+        does not stall its first frames."""
         # Test stand-ins for Tk may have no idle queue: then there is no spare time.
         after_idle = getattr(self.root, 'after_idle', None)
         if getattr(self, 'spare_work_after_id', None) is not None or after_idle is None:
@@ -3595,8 +3601,11 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                 or self.next_animation_at - time.perf_counter() < SPARE_TIME_S):
             return
         caverns, terrain = game.caverns, getattr(self, 'level_map', None)
-        if (getattr(self, 'cave_ambience_enabled', False) and caverns is not None and terrain is not None
+        ambience = getattr(self, 'cave_ambience_enabled', False)
+        if (ambience and caverns is not None and terrain is not None
                 and self.level_renderer.read_ambience_ahead(self.room_id, caverns, terrain)):
+            return
+        if getattr(game, 'desert', None) is not None and self.level_renderer.read_beach_ahead(self.room_id, ambience):
             return
         self.ready_next_level()
 
