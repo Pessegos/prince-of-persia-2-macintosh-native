@@ -45,6 +45,13 @@ on the Jinnee to reopen it. The probe covers the actual gate effect and
 its duration. It does not claim a full return run or establish what
 other routes a player can use after losing the flask.
 
+The [player's Macintosh recording](level12-video-route.md#walkthrough-in-capture-order)
+shows a separate route to the stairs that skips the entire Jinnee branch.
+It uses the northern gate preparation and the western return through
+rooms 16, 6 and 17. This establishes that the Jinnee is optional for
+level completion. It leaves escape after entering the branch and
+consuming the flask in Shadow form open.
+
 ## Reproduction
 
 ```powershell
