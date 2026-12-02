@@ -21,8 +21,9 @@ or wheeling over the shore a while first, white with dark wingtips, flapping in
 bursts and gliding, seen only against the sky.
 
 A crab: it lives in a hole in the dry sand above the waves, digs its way out throwing
-sand, comes out eyes first, stands, scuttles sideways along the shore, and runs back
-into its hole when the Prince comes near; the sand fills the hole a while after.
+sand, comes out eyes first, stands, scuttles sideways along the shore leaving tiny
+tracks, and runs back into its hole when the Prince comes near; the sand fills the hole
+a while after.
 
 A fish: now and then it leaps out of the lagoon in an arc, as big as it is near, with
 drops thrown up where it leaves the water and comes back, and rings spreading from there.
@@ -212,6 +213,12 @@ GRAIN_ACROSS = (0.4, 1.2)       # pixels a tick it goes out
 DIG_GRAINS = 0.5                # the share of its ticks digging it throws two grains, not one
 # Its heaps either side, as its hole opens: (dx, dy, shade) from the middle of the hole.
 CRAB_HEAPS = ((-3, 0, 2), (2, 0, 2), (-4, 0, 2), (3, 0, 2), (-3, -1, 'lit'))
+# Walking it leaves tiny tracks (the user, 2026-12-02): a dent a pixel big every other
+# column it goes, on its feet row and the row below by turns (its legs either side), as
+# dark as the far wall of a footprint; whole CRAB_TRACK_HOLD ticks, then a shade lighter
+# every CRAB_TRACK_FADE ticks, and gone. It keeps its last CRAB_TRACKS_KEPT.
+CRAB_TRACK_HOLD, CRAB_TRACK_FADE, CRAB_TRACKS_KEPT = 96, 12, 48
+CRAB_TRACK_SHADES = ('deep', 'mid', 'pale')
 # Its inks: shell, lit shell, claws, legs and eyes; and how much darker than the sand
 # its shadow and its hole are.
 CRAB_INKS = dict(R=(214, 80, 2), L=(240, 144, 50), C=(173, 71, 1), D=(114, 44, 2), E=(80, 20, 0))
@@ -1388,6 +1395,8 @@ class Crab:
     hole: float = 0.0           # how open its hole is, 0 to CRAB_HOLE_STEPS
     fills: int = 0              # tick its open hole starts filling, or 0
     grains: list = field(default_factory=list)
+    tracks: list = field(default_factory=list)   # (x, y, tick made) of its tracks
+    strides: int = 0            # columns it has gone, for its tracks
 
     def __post_init__(self):
         self.column, self.up = self.home, self.home_up
@@ -1438,9 +1447,21 @@ class Crab:
                 self.grains.append(Grain(hx + way * 1.5, hy, tick, rng.randint(*GRAIN_TICKS),
                                          way * rng.uniform(*GRAIN_ACROSS), rng.uniform(*high), colour))
 
+    def tread(self, tick):
+        """A track where it stands, every other column it goes."""
+        self.strides += 1
+        if self.strides % 2:
+            return
+        x, y = self.at()
+        self.tracks.append((x, y + (self.strides // 2) % 2, tick))
+        del self.tracks[:-CRAB_TRACKS_KEPT]
+
     def advance(self, tick, air, footing, rng, still=0):
         """One tick; still is how many ticks the Prince has not moved."""
         self.grains = [grain for grain in self.grains if grain.born + grain.ticks > tick]
+        if self.tracks and self.tracks[0][2] + CRAB_TRACK_HOLD + len(CRAB_TRACK_SHADES) * CRAB_TRACK_FADE <= tick:
+            self.tracks = [track for track in self.tracks
+                           if track[2] + CRAB_TRACK_HOLD + len(CRAB_TRACK_SHADES) * CRAB_TRACK_FADE > tick]
         state = self.state
         if self.twitch:
             self.twitch -= 1
@@ -1504,6 +1525,7 @@ class Crab:
             for _ in range(2):
                 if self.column != self.home:
                     self.column += 1 if self.home > self.column else -1
+                    self.tread(tick)
                 elif self.up != self.home_up:
                     self.up += 1 if self.home_up > self.up else -1
             self.step = not self.step
@@ -1524,6 +1546,7 @@ class Crab:
             else:
                 self.column, self.up = self.column + self.way, up
                 self.step = not self.step
+                self.tread(tick)
             if tick >= self.until:
                 self.become('stand', tick, tick + rng.randint(*CRAB_STAND))
 
@@ -1545,9 +1568,15 @@ class Crab:
         return 0
 
     def pixels(self, air, tick=0):
-        """[(x, y, colour)]: its hole and the sand it heaped, the grains in the air, its
-        shadow and itself."""
+        """[(x, y, colour)]: its tracks, its hole and the sand it heaped, the grains in the
+        air, its shadow and itself."""
         drawn = []
+        for x, y, made in self.tracks:
+            stage = max(0, tick - made - CRAB_TRACK_HOLD) // CRAB_TRACK_FADE
+            if stage < len(CRAB_TRACK_SHADES):
+                colour = air.shade(x, y, CRAB_TRACK_SHADES[stage])
+                if colour is not None:
+                    drawn.append((x, y, colour))
         hx, hy = self.at(self.home, self.home_up)
         hole = int(math.ceil(self.hole))
         if hole:

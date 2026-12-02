@@ -21,7 +21,7 @@ from pop2.beach_ambience import (
     PRINT_APART, PRINT_CLEAR, PRINT_FADE, PRINT_HOLD, PRINT_STAGES, PRINTS_KEPT, QUICKSAND, Footprints,
     quicksand_mask, ramp_shade,
     BREEZE_SPEED, Breeze, Plant, find_plants,
-    CRAB_CALM, CRAB_CLIMB, CRAB_FILL_STEP, CRAB_HOLE_STEPS, CRAB_INKS, CRAB_RANGE, Crabs, beach_air, place_crabs, warm_colours, pack, unpack,
+    CRAB_CALM, CRAB_CLIMB, CRAB_FILL_STEP, CRAB_HOLE_STEPS, CRAB_TRACK_FADE, CRAB_TRACK_HOLD, CRAB_INKS, CRAB_RANGE, Crabs, beach_air, place_crabs, warm_colours, pack, unpack,
     FOAM, FOAM_FADED, FOAM_PALE, HEIGHT, SHALLOW, SLANT_SPEED, SLANT_WOBBLE, WIDTH, BeachAir,
     BeachAmbience, BeachWorld, Surf, darker, new_wave, read_shores,
 )
@@ -461,6 +461,40 @@ class CrabTests(unittest.TestCase):
                 heights.append(hy - min(inked))
         self.assertEqual(heights, sorted(heights))
         self.assertEqual(len(set(heights)), len(heights))
+
+    def test_walking_it_leaves_tiny_tracks_that_fill_in(self):
+        # The user, 2026-12-02: little footprints as it walks.
+        crab, rng = self.crab(), random.Random(4)
+        crab.state, crab.hole, crab.until = 'stand', CRAB_HOLE_STEPS, 1
+        for tick in range(1, 400):
+            crab.advance(tick, self.air, None, rng)
+            if len(crab.tracks) >= 8:
+                break
+        tracks = list(crab.tracks)
+        self.assertEqual(len(tracks), 8)
+        # A dent every other column it went, on the sand, on two rows by turns.
+        self.assertEqual(crab.strides // 2, len(tracks))
+        for x, y, _made in tracks:
+            self.assertTrue(self.air.sand[y, x])
+        pairs = list(zip(tracks, tracks[1:]))
+        self.assertGreaterEqual(sum(abs(b[0] - a[0]) == 2 for a, b in pairs), len(pairs) - 2)
+        self.assertGreater(len({y for _x, y, _made in tracks}), 1)
+        # As dark as a footprint's far wall, then a shade lighter at a time, then gone.
+        hx, _hy = crab.at(crab.home, crab.home_up)
+        x, y, made = next(track for track in tracks if abs(track[0] - hx) > 5)
+        crab.state, crab.until, crab.fills = 'hidden', 10 ** 6, 0     # itself out of the way
+        painted = tuple(int(v) for v in self.air.rgb[y, x])
+        shades = []
+        for stage in range(4):
+            pixels = {(px, py): colour for px, py, colour in crab.pixels(self.air, made + CRAB_TRACK_HOLD + stage * CRAB_TRACK_FADE)}
+            shades.append(pixels.get((x, y)))
+        self.assertEqual(shades[0], self.air.shade(x, y, 'deep'))
+        self.assertLess(sum(shades[0]), sum(painted))
+        self.assertLessEqual(sum(shades[0]), sum(shades[1]))
+        self.assertLessEqual(sum(shades[1]), sum(shades[2]))
+        self.assertIsNone(shades[3])
+        crab.advance(tracks[-1][2] + CRAB_TRACK_HOLD + 3 * CRAB_TRACK_FADE, self.air, None, rng)
+        self.assertEqual(crab.tracks, [])
 
     def test_the_prince_moving_near_sends_it_running_home(self):
         crab, rng = self.crab(), random.Random(4)
