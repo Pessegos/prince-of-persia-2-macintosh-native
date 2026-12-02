@@ -29,7 +29,7 @@ REJOIN_SEQUENCE = 231          # rise from the body (4:260e)
 CAST_SEQUENCE = 242
 CAST_POSES = range(272, 282)   # 6:0732-0742: 0x110-0x119
 THROW_POSE = 281
-BURN_SEQUENCE = 230
+BURN_SEQUENCE, BURN_FIRST_POSE = 230, 50
 SHADOW_PALETTE, GLOW_PALETTE = 2000, 2001
 TURN_SOUND = 288               # 4:2098: AddSound(0x120) for turns >= 4
 TRANSFORM_SOUND, TRANSFORM_SONG = 260, 290
@@ -153,6 +153,8 @@ class FinalMagic:
     shadow: bool = False
     body: Body | None = None
     fireball: Fireball | None = None
+    # CutChar follows the burning figure until the ending begins.
+    burn_view: int | None = None
     palette: int = GLOW_PALETTE
     # A turn chosen at pose 15 this frame: GenCtrl's 4:2174 ran before it.
     fresh_turn: bool = False

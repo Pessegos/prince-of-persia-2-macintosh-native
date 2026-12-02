@@ -116,8 +116,10 @@ rejects a wrong model:
 - **Palace crossings checked 2026-11-29.** Jaffar stays active while
   crossing the edge. The player cut rebases the ongoing pose, and
   room entry admits an adjacent kind-3 record regardless of visibility.
-  The port still keeps the player's camera on a cross-room burn until
-  the cutscene. The original writes Jaffar's room to a5-0x4fc4 at 9:25d0.
+  **Burn view checked 2026-12-02.** The palace condition in CutChar
+  calls 9:052a after the hit. It follows the burning figure across
+  the seam and PrepCut presents the new room on the same update.
+  The port now applies that cut.
 - The video reference's "victory bedroom actors, native room 11 and the
   following NIS call", end to end. **Answered 2026-11-16**: the video's
   victory bedroom (02:12.5-02:20.5) is NIS 11's own inline scene 15:44e2
@@ -155,9 +157,10 @@ rejects a wrong model:
 - One hidden run from the level-13 exit to the introduction's return, with
   a real AudioEngine on SDL's dummy device. **Partly done 2026-11-16**:
   `tests.test_final_whole_route` runs level 14's first room to NIS 11 with
-  real keys (one false Prince supplied); it found and fixed a frozen Prince
-  after a fall onto an opponent's bump. The level-13 exit, audio and the
-  Hall of Fame stay with their own tests.
+  real keys. Since 2026-12-01, these include all three room-6 hits.
+  The first version found and fixed a frozen Prince after a fall onto an
+  opponent's bump. The level-13 exit, audio and the Hall of Fame have their
+  own tests.
 - The variants: a room-3 detour that drinks a life-enhancement flask; a
   Prince too weak for the eighth turn (collapse, method 17); 2 life or less
   (no cast); a missed fireball, then a healing flask restores the flame;
