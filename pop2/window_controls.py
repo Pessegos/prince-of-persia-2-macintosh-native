@@ -216,15 +216,17 @@ def window_is_foreground(root):
 SHIFT_KEYS = (('Shift_L', 0xA0), ('Shift_R', 0xA1))   # VK_LSHIFT, VK_RSHIFT
 
 
-def shifts_down():
+def shifts_down(now=False):
     """The Shift keys down ('Shift_L', 'Shift_R') as Windows has them with the key event
-    being handled, or None where they cannot be read."""
+    being handled, or with ``now`` as the keyboard has them this instant; None where they
+    cannot be read."""
     if sys.platform != 'win32':
         return None
     try:
         import ctypes
 
-        state = ctypes.windll.user32.GetKeyState
+        user32 = ctypes.windll.user32
+        state = user32.GetAsyncKeyState if now else user32.GetKeyState
         state.restype = ctypes.c_short
         return frozenset(side for side, code in SHIFT_KEYS if state(code) & 0x8000)
     except (AttributeError, OSError):
@@ -1433,6 +1435,35 @@ class WindowControls(InputRouting):
                 changed = True
         if changed:
             self.show_held_keys()
+        if len(down) == 2:
+            self.watch_shifts()
+
+    # With both Shifts held, Windows sends no release for the first one let go, only one
+    # for both once the second goes (SDL works round it the same way): while both are held
+    # they are watched on the keyboard itself, as often as the pad is while it is drawn.
+    SHIFT_WATCH_MS = 2
+
+    def watch_shifts(self):
+        if getattr(self, 'shift_watch_after_id', None) is None:
+            self.shift_watch_after_id = self.root.after(self.SHIFT_WATCH_MS, self.check_shifts)
+
+    def check_shifts(self):
+        self.shift_watch_after_id = None
+        held = self.held_keys()
+        shifts = [physical for physical in held
+                  if physical[0] == 'code' and physical[-1] in ('Shift_L', 'Shift_R')]
+        if len(shifts) < 2:
+            return
+        down = shifts_down(now=True)
+        if down is None:
+            return
+        gone = [physical for physical in shifts if physical[-1] not in down]
+        for physical in gone:
+            del held[physical]
+        if gone:
+            self.show_held_keys()
+        else:
+            self.watch_shifts()
 
     def forget_altgr_control(self, when):
         """AltGr, the right Alt of many layouts (Portuguese among them), reaches the window as

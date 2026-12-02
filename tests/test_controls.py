@@ -1723,6 +1723,29 @@ class HeldKeysTests(unittest.TestCase):
         if sys.platform == 'win32':   # read from the real keyboard
             self.assertIsInstance(window_controls.shifts_down(), frozenset)
 
+    def test_the_first_shift_let_go_of_two_goes_out_although_windows_sends_no_release(self):
+        # Left Shift, then the right, then the right let go: Windows sends nothing until both
+        # are, so the right one stayed lit until the left was let go too.
+        host, page, key = self.window()
+        with patch('pop2.window_controls.shifts_down', return_value=frozenset({'Shift_L'})):
+            key('Shift_L', 16)
+        host.root.after.assert_not_called()               # one Shift: its release will come
+        with patch('pop2.window_controls.shifts_down', return_value=frozenset({'Shift_L', 'Shift_R'})):
+            key('Shift_R', 16)
+            self.assertEqual(page.keys_held, {'Shift_L', 'Shift_R'})
+            host.root.after.assert_called_once_with(host.SHIFT_WATCH_MS, host.check_shifts)
+            host.check_shifts()                           # both still down: watched on
+            self.assertEqual(host.root.after.call_count, 2)
+        with patch('pop2.window_controls.shifts_down', return_value=frozenset({'Shift_L'})) as read:
+            host.check_shifts()                           # the right one let go, no event
+            read.assert_called_once_with(now=True)
+        self.assertEqual(page.keys_held, {'Shift_L'})
+        self.assertEqual(host.root.after.call_count, 2)   # one Shift left: no more watching
+        with patch('pop2.window_controls.shifts_down', return_value=frozenset()):
+            key('Shift_L', 16, False)                     # the one release, for both
+        self.assertEqual(page.keys_held, frozenset())
+        host.check_shifts()                               # a watch already due finds nothing
+
     @patch('pop2.window_controls.shifts_down', return_value=None)
     def test_altgr_lights_the_right_alt_alone(self, _shifts):
         # Windows sends AltGr as a left Ctrl, then the right Alt, both at the very same time.

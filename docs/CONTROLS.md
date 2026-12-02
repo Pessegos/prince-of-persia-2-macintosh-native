@@ -131,7 +131,10 @@ it is pressed, by asking Windows whether the right one is down (Tk bug
 2945130): let go, the right Shift reads as `Shift_L`, and the left one pressed
 while the right is held reads as `Shift_R`. So on Windows both Shifts are read
 from the keyboard's own state with each Shift event (`shifts_down`); the
-right Shift used to stay lit. AltGr, the right Alt of many layouts (the
+right Shift used to stay lit. And with both Shifts held, Windows sends no
+release for the first one let go, only one release once both are (SDL works
+round it the same way): while both are held they are read from the keyboard
+itself every 2 ms (`check_shifts`), and the first let go goes out at once. AltGr, the right Alt of many layouts (the
 Portuguese one among them), reaches the window as a left Ctrl and then the
 right Alt, both with the very same time (Tk's event time is the message's).
 That Ctrl is no key the player pressed, and it struck: as the left Ctrl is
