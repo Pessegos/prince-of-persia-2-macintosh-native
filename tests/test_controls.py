@@ -194,6 +194,47 @@ class KeyRoutingTests(unittest.TestCase):
         self.assertEqual(host.calls, [('horizontal', -1, True), ('horizontal', -1, False),
                                       ('shift', True), ('shift', False)])
 
+    def test_altgr_does_not_strike_but_both_ctrls_do(self):
+        # Windows sends AltGr, the right Alt of the Portuguese layout, as a left Ctrl and the
+        # right Alt: it struck. In the DOS version the right Alt does nothing, the right Ctrl
+        # strikes, as here.
+        host = RoutedHost()
+        altgr = {1000, 1500, 3100}   # the times a right Alt waits behind a left Ctrl
+        codes = {'Control_L': 17, 'Control_R': 17, 'Alt_R': 18}
+
+        def key(keysym, pressed, time):
+            event = SimpleNamespace(keysym=keysym, state=0, char='', keycode=codes[keysym], time=time)
+            if (host.dev_key_press if pressed else host.dev_key_release)(event) is None:
+                host.run_key_binding(keysym, pressed, event)
+
+        with patch('pop2.window_controls.altgr_follows', side_effect=lambda time: time in altgr):
+            key('Control_L', True, 1000)    # AltGr
+            key('Alt_R', True, 1000)
+            self.assertEqual(set(host.held_keys().values()), {'Alt_R'})   # nor drawn
+            key('Control_L', True, 1500)    # held, it repeats
+            key('Alt_R', True, 1500)
+            key('Control_L', False, 1700)
+            key('Alt_R', False, 1700)
+            self.assertEqual(host.calls, [])
+            self.assertEqual(host.held_keys(), {})
+            key('Control_L', True, 2000)    # the left Ctrl itself
+            key('Control_L', False, 2100)
+            key('Control_R', True, 2500)
+            key('Control_R', False, 2600)
+            self.assertEqual(host.calls, [('ctrl', True), ('ctrl', False)] * 2)
+            # AltGr pressed while the left Ctrl is held: that Ctrl is let go when it is.
+            key('Control_L', True, 3000)
+            key('Control_L', True, 3100)    # AltGr's, over the held one
+            key('Alt_R', True, 3100)
+            key('Alt_R', False, 3200)
+            key('Control_L', False, 3300)
+            self.assertEqual(host.calls[4:], [('ctrl', True), ('ctrl', False)])
+        self.assertFalse(window_controls.altgr_follows(None))   # events without a time
+        with patch('pop2.window_controls.sys.platform', 'linux'):
+            self.assertFalse(window_controls.altgr_follows(1000))
+        if sys.platform == 'win32':   # nothing waits in this test's queue
+            self.assertFalse(window_controls.altgr_follows(1000))
+
     def test_chosen_letters_reach_the_game_as_the_original_keys(self):
         host = RoutedHost(kyo_layout())
         for letter in 'adksjl':

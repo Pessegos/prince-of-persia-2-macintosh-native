@@ -231,6 +231,32 @@ def shifts_down():
         return None
 
 
+def altgr_follows(time):
+    """True when the next key message waiting for the window is the right Alt pressed at
+    ``time``: the left Ctrl being handled was then sent by Windows for AltGr, the right Alt
+    of many layouts, which reaches a window as a left Ctrl and the right Alt with one time.
+    (Tk handles one message at a time, so the right Alt still waits in the queue; the
+    event's time is its message's.)"""
+    if sys.platform != 'win32' or not isinstance(time, int):
+        return False
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        peek = ctypes.windll.user32.PeekMessageW
+        peek.argtypes = (ctypes.POINTER(wintypes.MSG), wintypes.HWND, wintypes.UINT, wintypes.UINT,
+                         wintypes.UINT)
+        peek.restype = wintypes.BOOL
+        message = wintypes.MSG()
+        if not peek(ctypes.byref(message), None, 0x100, 0x109, 0):   # key messages, PM_NOREMOVE
+            return False
+    except (AttributeError, OSError):
+        return False
+    return (message.message in (0x100, 0x104) and message.wParam == 0x12   # WM_(SYS)KEYDOWN, VK_MENU
+            and bool(message.lParam & (1 << 24))                            # the right one
+            and message.time & 0xFFFFFFFF == time & 0xFFFFFFFF)
+
+
 def alt_pressed(event, held_keys=()):
     # Tk's Mod1 (0x8) is Num Lock on Windows, but Alt on X11.
     mask = (0x10 | 0x20000) if sys.platform == "win32" else (0x8 | 0x20000)
@@ -1411,7 +1437,8 @@ class WindowControls(InputRouting):
     def forget_altgr_control(self, when):
         """AltGr, the right Alt of many layouts (Portuguese among them), reaches the window as
         a left Ctrl and the right Alt: Windows sends the Ctrl first, with the very same time
-        (Tk's event time is the message's). That Ctrl was never pressed: True when one went."""
+        (Tk's event time is the message's). That Ctrl was never pressed: True when one went.
+        The router swallows it first (altgr_control); this is for a peek that missed."""
         physical, pressed_at = getattr(self, 'last_held_press', (None, None))
         if when is None or pressed_at != when or physical is None or physical[-1] != 'Control_L':
             return False

@@ -159,6 +159,19 @@ class InputRouting:
             return None, True
         return keysym, False
 
+    def altgr_control(self, event):
+        """The left Ctrl Windows sends for AltGr (window_controls.altgr_follows): no key the
+        player pressed, so it does not strike. As in the DOS version, the right Ctrl strikes,
+        the right Alt does not. Swallowed with its repeats and its release."""
+        from pop2.window_controls import altgr_follows
+
+        if event.keysym != 'Control_L' or not altgr_follows(getattr(event, 'time', None)):
+            return False
+        source = key_source(event.keysym)
+        if not self.key_router.recorded(source):   # a left Ctrl really held keeps its own
+            self.key_router.press(source, None)
+        return True
+
     def alt_held(self, event):
         from pop2.window_controls import alt_pressed
 
@@ -178,6 +191,8 @@ class InputRouting:
 
     def dev_key_press(self, event):
         self.note_input_device('keyboard')
+        if self.altgr_control(event):
+            return 'break'
         self.follow_held_key(event, True)
         context = self.input_context()
         source = key_source(event.keysym)

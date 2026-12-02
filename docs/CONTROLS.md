@@ -133,10 +133,18 @@ while the right is held reads as `Shift_R`. So on Windows both Shifts are read
 from the keyboard's own state with each Shift event (`shifts_down`); the
 right Shift used to stay lit. AltGr, the right Alt of many layouts (the
 Portuguese one among them), reaches the window as a left Ctrl and then the
-right Alt, both with the very same time (Tk's event time is the message's):
-that Ctrl is dropped from the drawing (`forget_altgr_control`). A left Ctrl
-really pressed, even an instant before, keeps its own time and stays lit.
-The game itself still receives that Ctrl, as it always has.
+right Alt, both with the very same time (Tk's event time is the message's).
+That Ctrl is no key the player pressed, and it struck: as the left Ctrl is
+handled, the right Alt still waits in the window's queue, so a peek at the
+next key message (`altgr_follows`) tells it apart, and the key router
+swallows it with its repeats and its release (`altgr_control`). So AltGr
+neither strikes nor lights the Ctrl, as in the DOS version, where the right
+Alt does nothing and the right Ctrl strikes; both Ctrls strike here. Should
+the peek miss, the drawing still drops a left Ctrl pressed at the right
+Alt's very time (`forget_altgr_control`). A left Ctrl really pressed, even an
+instant before, keeps its own time and strikes. Checked by posting the pair
+to a window of its own: the peek sees the right Alt behind the left Ctrl,
+and nothing behind a left Ctrl alone or one followed by the left Alt.
 
 Not told apart: Print Screen (Windows sends only its release, so it never
 lights) and the keypad's Enter if Tk reports it as Return.
