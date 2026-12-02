@@ -1456,6 +1456,49 @@ pose 185, where 4:24b2 drops its 6-pixel facing term: a lying shadow
 facing away moved 6 pixels too far. `tests.test_final_magic` checks that
 case.
 
+## Shadow fall and retry (2026-12-02)
+
+The supplied Macintosh recording shows the transformed Shadow running off
+the second chess room (native 5), leaving that view in place, then
+returning to the body in native 4 before the bedroom (native 11). The
+body has four empty hearts. Retry returns to room 4 with twelve full
+hearts. The supplied former port capture cuts into other rooms during the
+fall, skips the bedroom, and retries on the tower roof with four hearts.
+
+`python -m tools.probe_final_shadow_fall ../PoP2-Mac-Code-Recovery/resource_forks`
+runs original FrameAdv (2:6224) with raw keys and the preserved LEVL 2013.
+The fixture starts the Kid after the spell, standing on native room 4
+row 1 with 12/12, and calls SaveRebirthPtStatus (2:1674) with slot 2.
+Input and services reuse the crossing/duel harness: resource lookup and
+allocation, Toolbox geometry, QuickDraw random, palette and audio/display
+endpoints, plus EraseKidMeter (3:4902) and QuickDraw EraseRect. The route
+itself executes the turns, body creation, run, jump, room 5 entry and fall
+in the executable. It uses seed 1 after the rebirth save. No rasterization
+or playback timing is compared.
+
+CutChar (6:4caa-4cd0) refuses the down links of native rooms 3 and 5 in
+environment 6 for the working Kid, including actor type 1. ReadCell
+still resolves links when Falling checks a floor. In the native room-5
+replay, row 3 is reached at update 124 (Y 360), Y passes 730 with the
+Shadow alive, and update 140 reaches row 11 at Y 1341. The next update
+enters the out-of-screen path (4:3788, FrameAdv 2:6468), sets method 3
+(4:374a) and calls CutToKidRoom (4:2338), which transfers the reduced
+capacity and pending damage to the abandoned body. The same update
+presents the room-4 body, pose 185 and 0/4. The rebirth pointer and its
+saved capacity of 12 are intact. The original shows the bedroom at
+update 149. Calling 2:1922 and 2:5cf4 with the same snapshot requests
+room 4, row 1 and sets 12/12. The probe calls these retry routines
+directly. The port regression presses Space through the window handler.
+
+The port uses the Kid's vertical cut for the Shadow and returns to the
+body through room entry without resetting death state, audio or rebirth.
+The hidden route through both chess rooms rejects the earlier transfer to
+native room 9. Recovery-counter and retry-X comparisons still differ:
+the port's existing Final defeat control can admit the bedroom on the
+update that reaches counter 7, and its general retry placement uses the
+checkpoint anchor (X 226 here) while the probe's SetKidDefaults has
+applied the saved facing's ten-pixel adjustment (X 216).
+
 ## Whole-route regression (2026-11-16)
 
 `tests.test_final_whole_route` plays level 14 in one hidden scene with the

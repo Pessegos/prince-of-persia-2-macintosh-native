@@ -416,17 +416,27 @@ class Final(Environment):
         state.actor_type = 0
         if body is None:
             return
-        player = scene.combat.player
-        life, capacity = player.life, player.max_life
+        # Enter the body's room as part of this frame and retain the saved
+        # rebirth point and the Shadow's current health and death method.
         if body.room != scene.room_id:
-            scene.jump_to_room(body.room, row=body.row, x=body.state.target_x,
-                               facing=body.state.facing, reset_guards=False, redraw=False)
-            player.life, player.max_life = life, capacity
+            scene.room_id = body.room
+            room = scene.level_renderer.enter_room(body.room, scene.game.caverns)
+            scene.background, scene.foreground = room.background, room.foreground
+        old_room = scene.combat.player.room
+        scene.pending_room_entry = (old_room, body.room) if old_room != body.room else None
+        scene.combat.player.row = body.row
         for item in fields(state):
             if item.name not in ('level_kind',):
                 setattr(state, item.name, getattr(body.state, item.name))
-        scene.terrain_motion.row = body.row
+        motion = scene.terrain_motion
+        motion.room, motion.row = body.room, body.row
+        motion.falling, motion.dead, motion.void_fall = False, True, False
         scene.action, scene.player_x = state.action, state.target_x
+
+    def player_died(self):
+        # Move's offscreen death (4:374a) calls CutToKidRoom in this frame.
+        if self.scene.terrain_motion.falling and self.magic().shadow:
+            self.shadow_died()
 
     def defeat(self):
         """GenCtrl 6:0780-07a0 -> 9:0062 for the dead Kid (type 0, ALIVE

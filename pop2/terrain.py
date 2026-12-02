@@ -111,9 +111,9 @@ class LevelMap:
         # CutChar 6:4c90-4cd2 vetoes these native rooms before following
         # their lower LEVL links. NPCs use Cut (6:472a), without this veto.
         # Room IDs here are zero-based.
-        if actor_type not in (0, None):
-            return True
         kind = struct.unpack_from(">H", self.level, 0x2186)[0]
+        if actor_type not in (0, None) and (actor_type, kind) != (1, 6):
+            return True
         blocked = {5: (10,), 6: (2, 4)}
         if room in blocked.get(kind, ()):
             return False
@@ -1457,6 +1457,9 @@ class RooftopPhysics:
                 invulnerable=False, native_alive=None, barriers=True, crouch_held=False,
                 tumble_below_floor=False):
         state = runtime.state
+        # The transformed Kid still uses CutChar, including its vertical cuts.
+        shadow = state.actor_type == 1 and state.level_kind == 6
+        player_room_cuts = state.actor_type in (0, None) or shadow
         motion.landing_pressure = None
         if motion.dead:
             motion.gate_passages = ()
@@ -1477,7 +1480,7 @@ class RooftopPhysics:
             if gate is not None:
                 return (gate,)
             # A held/climbing ledge bypasses free-fall physics, not CutChar.
-            if (cut_enabled and state.actor_type in (0, None)
+            if (cut_enabled and player_room_cuts
                     and (self.cut_up(motion, state) or self.cut_down(motion, state, bounds))):
                 return (TerrainEvent("room"),)
             return ()
@@ -1783,7 +1786,7 @@ class RooftopPhysics:
         if gate is not None:
             events.append(gate)
             return tuple(events)
-        if (cut_enabled and state.actor_type in (0, None)
+        if (cut_enabled and player_room_cuts
                 and self.cut_up(motion, state)):
             events.append(TerrainEvent("room"))
         elif cut_enabled and self.horse_leap(motion, state, bounds):
@@ -1792,8 +1795,8 @@ class RooftopPhysics:
             # CutChar6:4922-492a reads ShapeBounds' cached edges, which
             # already include GetCharEdges4:5e6e's sword-facing extension.
             events.append(TerrainEvent("room"))
-        defer_down_cut = motion.falling and state.actor_type in (0, None)
-        if (cut_enabled and not defer_down_cut and state.actor_type in (0, None)
+        defer_down_cut = motion.falling and player_room_cuts
+        if (cut_enabled and not defer_down_cut and player_room_cuts
                 and self.cut_down(motion, state, bounds)):
             events.append(TerrainEvent("room"))
 
@@ -1831,10 +1834,12 @@ class RooftopPhysics:
 
         absolute_y = floor_y(motion.row) + state.current_y
         void_limit = VOID_DEATH_Y + (3 * TILE_HEIGHT if motion.void_fall else 0)
-        if absolute_y > void_limit and (
-            self.map.neighbor(motion.room, "down") is None
-            or not self.map.allows_down_cut(motion.room, state.actor_type)
-        ):
+        allows_down_cut = self.map.allows_down_cut(motion.room, state.actor_type)
+        # 4:3788-37c8 keeps Falling active in the final rooms where CutChar
+        # refuses the down link. Move's void-death path starts at row 11.
+        offscreen = not (shadow and not allows_down_cut) or motion.row >= 11
+        if (offscreen and absolute_y > void_limit
+                and (not allows_down_cut or self.map.neighbor(motion.room, "down") is None)):
             state.current_y = void_limit - floor_y(motion.row)
             if state.level_kind == 5 and motion.room in WATER_ROOMS and not invulnerable:
                 state.vertical_velocity = 0
@@ -1851,7 +1856,7 @@ class RooftopPhysics:
             impact = state.level_kind == 5
             if impact:
                 state.sound_events.append(7)
-            events.append(TerrainEvent("death", impact=impact))
+            events.append(TerrainEvent("death", death_method=3 if shadow else None, impact=impact))
             return finish()
 
         if state.animation_state not in (4, 9) or below_chasm:
@@ -1934,7 +1939,7 @@ class RooftopPhysics:
             motion.row += 1
             state.current_y -= TILE_HEIGHT
             if motion.row >= 3:
-                if state.actor_type in (0, None):
+                if player_room_cuts:
                     # The player's camera cut has its own Y threshold.
                     # Advancing a physical floor row must not change it.
                     break

@@ -52,6 +52,9 @@ class TerrainTests(unittest.TestCase):
             for room in range(20):
                 with self.subTest(kind=kind, room=room):
                     self.assertEqual(level_map.allows_down_cut(room), room not in blocked)
+                    self.assertEqual(level_map.allows_down_cut(room, 1),
+                                     kind != 6 or room not in blocked)
+                    self.assertTrue(level_map.allows_down_cut(room, 6))
 
     def test_source_floor_and_row_coordinates(self):
         self.assertEqual([floor_y(i) for i in range(3)], [106, 226, 346])

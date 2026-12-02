@@ -255,11 +255,13 @@ class ShadowSceneTests(unittest.TestCase):
         scene.jump_to_room(6, row=2, x=100, facing=1, redraw=False)
         player = scene.combat.player
         player.life = player.max_life = 12
+        checkpoint = scene.capture_rebirth_checkpoint(scene.checkpoints[0])
         self.environment().leave_body()
         self.harness.tick(8)
         body = self.magic().body
         self.assertEqual((body.room, body.row), (6, 2))
-        scene.jump_to_room(7, row=2, x=20, facing=0, reset_guards=False, redraw=False)
+        scene.jump_to_room(7, row=2, x=20, facing=0, reset_guards=False,
+                           preserve_checkpoint=True, redraw=False)
         for _ in range(40):
             self.harness.tick(1)
             if not self.magic().shadow:
@@ -268,6 +270,52 @@ class ShadowSceneTests(unittest.TestCase):
         self.assertFalse(player.alive)
         self.assertEqual((scene.room_id, scene.terrain_motion.row), (6, 2))
         self.assertEqual(scene.sequence_state.actor_type, 0)
+        self.assertIs(scene.checkpoint, checkpoint)
+
+    def test_chessboard_fall_keeps_the_view_and_retries_with_saved_health(self):
+        from tools.audit_temple_routes import MACROS, play, press, settle
+
+        scene, harness = self.scene, self.harness
+        harness.number = 14
+        scene.jump_to_room(3, row=1, x=218, facing=1, redraw=False)
+        player = scene.combat.player
+        player.life = player.max_life = 12
+        checkpoint = scene.capture_rebirth_checkpoint(scene.checkpoints[0])
+        self.turn(8)
+        harness.tick(8)
+        self.assertTrue(self.magic().shadow)
+        self.assertEqual((player.life, player.max_life), (4, 4))
+
+        for move in ('runR5', 'hopR'):
+            play(harness, MACROS[move])
+            self.assertTrue(settle(harness), move)
+        self.assertEqual(scene.room_id, 4)
+        self.assertIsNotNone(scene.level_map.neighbor(4, 'down'))
+        press(harness, 'R', True)
+        falling_rows = []
+        for _ in range(90):
+            harness.tick()
+            if not player.alive:
+                break
+            self.assertEqual(scene.room_id, 4)
+            if scene.terrain_motion.falling:
+                falling_rows.append(scene.terrain_motion.row)
+        press(harness, 'R', False)
+        self.assertIn(11, falling_rows)
+        self.assertFalse(self.magic().shadow)
+        self.assertEqual((scene.room_id, scene.action, scene.death.method), (3, DEAD_POSE, 3))
+        self.assertIs(scene.checkpoint, checkpoint)
+        for _ in range(20):
+            harness.tick()
+            if scene.room_id == 10:
+                break
+        self.assertEqual((scene.room_id, player.life, player.max_life), (10, 0, 4))
+        self.assertTrue(scene.death.can_restart)
+        retry = SimpleNamespace(keysym='space', state=0, char=' ')
+        scene.dev_key_press(retry)
+        scene.dev_key_release(retry)
+        player = scene.combat.player
+        self.assertEqual((scene.room_id, player.life, player.max_life), (3, 12, 12))
 
     def test_the_fire_burns_jaffar_and_ends_the_game(self):
         from pop2.final_path import PathInfo
