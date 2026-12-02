@@ -26,7 +26,8 @@ from pop2.beach_ambience import (
     BeachAmbience, BeachWorld, Surf, darker, new_wave, read_shores,
 )
 from pop2.beach_ambience import (
-    SKY_RAMP, SUN_AT, SUN_RAY_LEVELS, SUN_RAY_REACH, SUN_RAY_TICKS, SUN_RAY_WIDTH, SUN_RAYS, ray_pulses, read_sun,
+    LEAF_CLEAR, LEAF_MOST, SKY_RAMP, SUN_AT, SUN_RAY_LEVELS, SUN_RAY_REACH, SUN_RAY_TICKS, SUN_RAY_WIDTH, SUN_RAYS,
+    foliage_mask, grown, ray_pulses, read_sun,
 )
 from pop2.cavern_ambience import Footing
 from pop2.paths import ASSET_DIR
@@ -1055,7 +1056,7 @@ def ramped_sky():
     """The painter's sky ramp in bands, darkest at the top, over sand."""
     rgb = numpy.zeros((HEIGHT, WIDTH, 3), dtype=numpy.uint8)
     rgb[:] = SAND
-    for k, colour in enumerate(SKY_RAMP[:-1]):
+    for k, colour in enumerate(SKY_RAMP):
         rgb[11 * k:11 * (k + 1)] = colour
     return rgb
 
@@ -1073,29 +1074,51 @@ def ray_angle(x, y):
     return math.atan2(y - SUN_AT[1], SUN_AT[0] - x)
 
 
+# The palms' own greens, darkest first, and a yellower one.
+PALM_GREENS = ((9, 44, 8), (5, 106, 4), (16, 142, 13), (14, 175, 14), (39, 209, 37), (40, 237, 38), (108, 175, 51))
+
+
+def leafy_sky():
+    """The ramped sky with a block of dark leaves by the top right corner, and the palms'
+    lighter greens far off, in its lower left."""
+    rgb = ramped_sky()
+    rgb[20:40, 440:480] = PALM_GREENS[1]
+    rgb[22:38:4, 444:476:3] = PALM_GREENS[0]
+    for k, colour in enumerate(PALM_GREENS):
+        rgb[100:104, 4 * k:4 * k + 4] = colour
+    return rgb
+
+
+def sunlit(rgb, pulses, plants=(), sun=None):
+    """rgb with the sun over its sky and leaves (plants leaning as they lean)."""
+    sun = sun or read_sun(rgb, sky_mask(rgb), None, grown(foliage_mask(rgb), LEAF_CLEAR), plants)
+    pixels = rgb.copy()
+    for xs, ys, colours in sun.pixels(pulses):
+        pixels[ys, xs] = colours
+    sun.leaves.light(pixels, pulses, plants)
+    return pixels
+
+
 class SunTests(unittest.TestCase):
-    def test_only_its_rays_show_from_the_top_right_on_the_painters_ramp(self):
+    def test_the_sky_lightens_about_the_top_right_corner_the_sun_itself_never_shows(self):
         rgb = ramped_sky()
         sky = sky_mask(rgb)
         drawn = glowed(read_sun(rgb, sky), (0,) * len(SUN_RAYS))
         ramp = list(SKY_RAMP)
-        self.assertTrue(drawn)
         for (x, y), colour in drawn.items():
             self.assertTrue(sky[y, x])
             self.assertGreater(ramp.index(colour), ramp.index(tuple(int(v) for v in rgb[y, x])))
-        # The user, 2026-12-02: the rays, not the sun itself, and on the right. Nothing
-        # about the corner but the rays, nothing on the left.
-        for x, y in drawn:
-            self.assertLess(min(abs(ray_angle(x, y) - at) for at, _strength in SUN_RAYS), SUN_RAY_WIDTH)
-        between = (SUN_RAYS[1][0] + SUN_RAYS[2][0]) / 2
-        for distance in (40, 80, 120):
-            spot = (round(SUN_AT[0] - distance * math.cos(between)), round(SUN_AT[1] + distance * math.sin(between)))
-            self.assertNotIn(spot, drawn)
+        self.assertIn((WIDTH - 1, 0), drawn)
+        self.assertNotIn((0, 0), drawn)
         self.assertFalse(any(x < WIDTH - SUN_RAY_REACH for x, _y in drawn))
-        # White only along the rays right by the corner.
-        whites = [spot for spot, colour in drawn.items() if colour == SKY_RAMP[-1]]
-        self.assertTrue(whites)
-        self.assertLess(max(math.hypot(x - SUN_AT[0], y - SUN_AT[1]) for x, y in whites), 70)
+        # The user, 2026-12-02: the rays as round 3 had them, the glow about them too,
+        # only not the sun itself: nothing past the ramp's lightest blue, not even right
+        # by the corner, and the glow between the rays.
+        self.assertEqual(drawn[WIDTH - 1, 0], SKY_RAMP[-1])
+        self.assertNotIn((250, 250, 250), drawn.values())
+        between = (SUN_RAYS[1][0] + SUN_RAYS[2][0]) / 2
+        spot = (round(SUN_AT[0] - 80 * math.cos(between)), round(SUN_AT[1] + 80 * math.sin(between)))
+        self.assertIn(spot, drawn)
 
     def test_its_rays_brighten_and_dim_slowly(self):
         rgb = ramped_sky()
@@ -1104,12 +1127,15 @@ class SunTests(unittest.TestCase):
         self.assertGreater(len(bright), len(dim))
         ramp = list(SKY_RAMP)
         self.assertTrue(any(ramp.index(colour) > ramp.index(dim[spot]) for spot, colour in bright.items() if spot in dim))
+        # Along a ray only.
+        for x, y in set(bright) - set(dim):
+            self.assertLess(min(abs(ray_angle(x, y) - at) for at, _strength in SUN_RAYS), SUN_RAY_WIDTH)
         rays = tuple((ticks, 0.0) for ticks in SUN_RAY_TICKS)
         levels = [ray_pulses(tick, rays)[0] for tick in range(400)]
         self.assertGreater(max(levels), min(levels))
         self.assertLessEqual(max(abs(a - b) for a, b in zip(levels, levels[1:])), 1)
 
-    def test_it_keeps_off_what_the_breeze_moves(self):
+    def test_it_keeps_out_of_what_the_game_animates(self):
         rgb = ramped_sky()
         keep_out = numpy.zeros((HEIGHT, WIDTH), dtype=bool)
         keep_out[0:40, WIDTH - 40:] = True
@@ -1117,7 +1143,51 @@ class SunTests(unittest.TestCase):
         self.assertTrue(drawn)
         self.assertFalse(any(keep_out[y, x] for x, y in drawn))
 
-    def test_no_sky_no_rays(self):
+    def test_the_leaves_it_falls_on_go_lighter_up_their_own_greens(self):
+        # The user, 2026-12-02: the sun's light passing through the palms.
+        rgb = leafy_sky()
+        pulses = (SUN_RAY_LEVELS,) * len(SUN_RAYS)
+        lit = sunlit(rgb, pulses)
+        block = (slice(20, 40), slice(440, 480))
+        before, after = rgb[block].reshape(-1, 3), lit[block].reshape(-1, 3)
+        lighter = after.sum(axis=1) > before.sum(axis=1)
+        self.assertGreater(lighter.mean(), 0.5)
+        greens = {tuple(int(v) for v in colour) for colour in PALM_GREENS}
+        for colour in map(tuple, after.tolist()):
+            self.assertIn(colour, greens)
+        # Never more than LEAF_MOST shades up.
+        order = [colour for colour in PALM_GREENS[:-1]]
+        for old, new in zip(map(tuple, before.tolist()), map(tuple, after.tolist())):
+            if new in order and old in order:
+                self.assertLessEqual(order.index(new) - order.index(old), LEAF_MOST)
+        # Out of its reach, as it was.
+        self.assertTrue((lit[100:104, :28] == rgb[100:104, :28]).all())
+        # The sky about the leaves lit as the rest of it.
+        ramp = list(SKY_RAMP)
+        self.assertGreater(ramp.index(tuple(int(v) for v in lit[18, 470])), ramp.index(tuple(int(v) for v in rgb[18, 470])))
+
+    def test_what_the_breeze_moves_is_lit_as_it_is_then(self):
+        rgb = leafy_sky()
+        foliage = foliage_mask(rgb)
+        zone = numpy.zeros_like(foliage)
+        zone[:60, 420:500] = True
+        plant = beach_ambience.leaning(rgb, foliage, zone, 460, 0, 60)
+        pulses = (7,) * len(SUN_RAYS)
+        sun = read_sun(rgb, sky_mask(rgb), None, grown(foliage, LEAF_CLEAR), (plant,))
+        leaned = rgb.copy()
+        xs, ys, colours = plant.changes[1]
+        leaned[ys, xs] = colours
+        plant.lean = 1
+        lit = sunlit(leaned, pulses, (plant,), sun)
+        # As if the picture were painted leaning so.
+        fresh = sunlit(leaned, pulses)
+        self.assertTrue((lit[ys, xs] == fresh[ys, xs]).all())
+        self.assertTrue((lit[ys, xs] != leaned[ys, xs]).any(axis=1).any())
+        plant.lean = 0
+        still = sunlit(rgb, pulses, (plant,), sun)
+        self.assertTrue((still == sunlit(rgb, pulses)).all())
+
+    def test_no_sky_no_glow(self):
         rgb = beach(200)
         self.assertIsNone(read_sun(rgb, sky_mask(rgb)))
 
@@ -1310,19 +1380,28 @@ class LevelTwoTests(unittest.TestCase):
                 self.assertFalse(wood[feet, x - 1:x + 2].any())
                 self.assertGreater(base, feet)
 
-    def test_the_suns_rays_cross_the_sky_from_the_top_right(self):
+    def test_the_sun_lights_the_sky_from_the_top_right_and_the_palms_by_the_cave(self):
+        pulses = (SUN_RAY_LEVELS,) * len(SUN_RAYS)
         for room in (1, 2):
             sun = self.air[room].sun
-            drawn = glowed(sun, (SUN_RAY_LEVELS,) * len(SUN_RAYS))
-            self.assertGreater(len(drawn), 1000)
-            self.assertTrue(any(colour == SKY_RAMP[-1] for colour in drawn.values()))
+            drawn = glowed(sun, pulses)
+            self.assertGreater(len(drawn), 2000)
+            self.assertTrue(set(drawn.values()) <= set(SKY_RAMP))
             self.assertTrue(all(math.hypot(x - SUN_AT[0], y - SUN_AT[1]) < SUN_RAY_REACH for x, y in drawn))
-        # By the cave they cross its palms' sky, never what the breeze moves there.
-        drawn = glowed(self.air[0].sun, (SUN_RAY_LEVELS,) * len(SUN_RAYS))
-        self.assertTrue(drawn)
+        # By the cave the sky part never touches what the breeze moves: the leaves' light
+        # does, lighting the palms' crowns as they are each frame.
+        sun = self.air[0].sun
         moved = {(x, y) for plant in self.air[0].plants for way in (-1, 1)
                  for x, y in zip(*(values.tolist() for values in plant.changes[way][:2]))}
-        self.assertFalse(moved & set(drawn))
+        self.assertFalse(moved & set(glowed(sun, pulses)))
+        painted = self.pictures[0]
+        lit = painted.copy()
+        sun.leaves.light(lit, pulses, self.air[0].plants)
+        foliage = foliage_mask(painted)
+        changed = (lit != painted).any(axis=2)
+        self.assertGreater((changed & foliage).sum(), 500)
+        # Each a brighter green (its brightest channel higher), as a sunlit leaf.
+        self.assertTrue((lit[changed & foliage].max(axis=1) > painted[changed & foliage].max(axis=1)).all())
 
     def test_the_renderer_draws_it_behind_the_actors(self):
         renderer = self.renderer

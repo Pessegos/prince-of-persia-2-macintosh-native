@@ -13,8 +13,9 @@ Waves run further up the sand near the foot of the screen than at the horizon.
 Glints: the sun glinting on the open water, short dashes that brighten and go in a
 few ticks, longer near the foot of the screen, paler on the deep sea.
 
-The sun's rays: from just off the top right corner, a few shafts down the painter's own
-sky ramp, dithered, each brightening and dimming on its own; the sun itself out of sight.
+The sun: off the top right corner, out of sight; the sky lightens about it down the
+painter's own sky ramp, dithered, with a few rays brightening and dimming, and the
+leaves it falls on are lighter.
 
 Gulls: now and then one, two or three gulls far off over the sea, crossing the sky
 or wheeling over the shore a while first, white with dark wingtips, flapping in
@@ -350,38 +351,46 @@ BREEZE_TICKS = (30, 72)         # how long one blows on a plant
 BREEZE_SPEED = 24               # pixels a tick a gust crosses the room
 BREEZE_LEAN, BREEZE_BACK = (3, 9), (1, 3)   # ticks leaning, ticks back between
 
-# -- the sun's rays across the sky ---------------------------------------------------------
-# The sun is just off the top right corner, out of sight (the user, 2026-12-02: its rays,
-# not the sun itself, and on the right); being far off, it is there in every room. Only
-# its rays show: a few shafts fanning out from it, each a pixel's place or a few further
-# down the painter's own sky ramp (white past its last), dithered as the sky is, thinning
-# to their edges. Each is SUN_STEPS * SUN_RAY_GLOW places light by the sun, less further
-# off and none from SUN_REACH, and SUN_RAY_STEPS more at its brightest, brightening and
-# dimming slowly on its own, fading out by SUN_RAY_REACH. The sky as light already, low
-# down, stays as it is.
+# -- the sun's light in the corner of the sky ---------------------------------------------
+# The sun is just off the top right corner, out of sight, and being far off it is there
+# in every room. Around it the sky lightens, as places further down the painter's own sky
+# ramp, dithered as the sky is: SUN_STEPS places at the sun, less further off, none from
+# SUN_REACH, never past the ramp's lightest blue, so the sun itself never shows (the user,
+# 2026-12-02: the rays as they were, only not the sun, and on the right; the paintings'
+# light is not the same from rock to palm). The sky as light already, low down, stays as
+# it is. A few rays cross the glow, each brightening and dimming slowly on its own.
 SKY_RAMP = ((12, 60, 221), (25, 75, 225), (38, 90, 229), (51, 105, 232), (64, 120, 236), (76, 135, 240),
-            (89, 150, 244), (102, 165, 248), (115, 180, 252), (128, 195, 255), (250, 250, 250))
+            (89, 150, 244), (102, 165, 248), (115, 180, 252), (128, 195, 255))
 SUN_AT = (WIDTH + 16, -24)
-SUN_STEPS, SUN_REACH, SUN_FALL, SUN_RAY_GLOW = 12.5, 300, 2.2, 1.0
+SUN_STEPS, SUN_REACH, SUN_FALL = 12.5, 300, 2.2
 # (angle from the top of the screen, leftwards, radians; strength) of each ray.
 SUN_RAYS = ((0.20, 1.0), (0.45, 0.8), (0.72, 1.0), (1.0, 0.7), (1.25, 0.9))
 SUN_RAY_WIDTH, SUN_RAY_REACH, SUN_RAY_STEPS = 0.04, 380, 1.7
 SUN_RAY_TICKS = (60, 110)       # ticks a ray takes to brighten, dim and brighten again
 SUN_RAY_LEVELS = 12             # how finely a ray's brightness is kept
-SUN_CLEAR = 2                   # pixels the rays keep from the plants the breeze moves
+# The light passes through the leaves of the palms and the grass (the user, 2026-12-02):
+# each leaf it falls on goes LEAF_LIFT shades a place of light lighter (dithered, at most
+# LEAF_MOST), up its own greens or a little yellower, as sunlit leaves are. What the
+# breeze moves is lit afresh each frame, as it is then; LEAF_CLEAR pixels about the
+# leaves with it, the sky the breeze fills in behind them.
+LEAF_LIFT, LEAF_MOST, LEAF_CLEAR = 0.3, 2, 2
+LEAF_YELLOWER, LEAF_TURN, LEAF_SATURATION = 30, 8, 0.85
 BAYER = numpy.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16 + 1 / 32
 
 
 @dataclass(frozen=True, eq=False)
 class SunReading:
-    """A room's sky crossed by the sun's rays: each ray's pixels."""
+    """A room's sky about the sun: what is always lighter, each ray's pixels, and the
+    leaves it falls on (lit each frame, as they are then)."""
 
+    still: tuple                # (xs, ys, colours) the glow without its rays
     rays: tuple                 # per ray: (xs, ys, painted place, glow, weight, dither)
+    leaves: 'SunLeaves | None' = None
     lit: dict = field(default_factory=dict)   # {(ray, level): its pixels}, as asked for
 
     def pixels(self, pulses):
-        """The rays, as bright as pulses (one level each) say."""
-        parts = []
+        """The glow, its rays as bright as pulses (one level each) say."""
+        parts = [self.still] if len(self.still[0]) else []
         for index, level in enumerate(pulses):
             key = index, level
             if key not in self.lit:
@@ -402,40 +411,183 @@ class SunReading:
         return xs[changed], ys[changed], numpy.asarray(SKY_RAMP)[light[changed]]
 
 
-def read_sun(rgb, sky, keep_out=None):
-    """The sun's rays over a room's painted sky (rgb, sky), clear of keep_out; None when
-    none of them shows."""
-    ramp = numpy.asarray(SKY_RAMP[:-1])
-    ys, xs = numpy.nonzero(sky)
-    if keep_out is not None:
-        kept = ~keep_out[ys, xs]
-        ys, xs = ys[kept], xs[kept]
+@dataclass(frozen=True, eq=False)
+class SunLeaves:
+    """The sun's light over the leaves and what the breeze moves about them: their
+    pixels, the light there (glow, the ray each is in, -1 for none, and its weight at its
+    brightest) and, for each colour found there (kinds, packed), its place on the sky
+    ramp (-1 if none) and its leaf shades, lighter and lighter (itself if it is no leaf).
+    painted is each pixel's kind as painted; leaning, for each plant, {way: (its pixels
+    the lean changes, their kinds then)}. What stays as painted is worked out once (the
+    pixels out of the rays) or once a ray's level; only what a leaning plant changes is
+    lit afresh."""
+
+    xs: numpy.ndarray
+    ys: numpy.ndarray
+    glow: numpy.ndarray
+    ray: numpy.ndarray
+    weight: numpy.ndarray
+    dither: numpy.ndarray
+    kinds: numpy.ndarray
+    places: numpy.ndarray
+    shades: numpy.ndarray       # [kind, lift, RGB]
+    painted: numpy.ndarray
+    leaning: tuple
+    lit: dict = field(default_factory=dict)   # {None: out of the rays, (ray, level): in it}
+
+    def colours(self, which, kinds, light):
+        """The colours of pixels which (indices), of kinds, in light."""
+        dither = self.dither[which]
+        place = self.places[kinds]
+        steps = numpy.floor(light) + (light - numpy.floor(light) > dither)
+        lifted = light * LEAF_LIFT
+        lift = numpy.minimum(numpy.floor(lifted) + (lifted - numpy.floor(lifted) > dither), LEAF_MOST).astype(int)
+        colours = self.shades[kinds, numpy.where(place < 0, lift, 0)]
+        sky = (place >= 0) & (steps > place)
+        colours[sky] = numpy.asarray(SKY_RAMP)[numpy.minimum(steps[sky], len(SKY_RAMP) - 1).astype(int)]
+        return colours
+
+    def part(self, which, light):
+        """(xs, ys, colours) of pixels which as painted, in light, where they change."""
+        kinds = self.painted[which]
+        colours = self.colours(which, kinds, light)
+        changed = (colours != self.shades[kinds, 0]).any(axis=1)
+        return self.xs[which][changed], self.ys[which][changed], colours[changed]
+
+    def parts(self, pulses):
+        """What the light changes of the leaves as painted, the rays as bright as pulses."""
+        if None not in self.lit:
+            which = numpy.nonzero(self.ray < 0)[0]
+            self.lit[None] = self.part(which, self.glow[which])
+        parts = [self.lit[None]]
+        for index, level in enumerate(pulses):
+            key = index, level
+            if key not in self.lit:
+                which = numpy.nonzero(self.ray == index)[0]
+                self.lit[key] = self.part(which, self.glow[which] + self.weight[which] * (level / SUN_RAY_LEVELS))
+            parts.append(self.lit[key])
+        return parts
+
+    def light(self, pixels, pulses, plants=()):
+        """Lights pixels ([y, x, RGB...], in place) where the leaves are, plants leaning as
+        they lean now."""
+        put(pixels, self.parts(pulses))
+        levels = numpy.asarray(tuple(pulses) + (0,)) / SUN_RAY_LEVELS
+        for plant, leaning in zip(plants, self.leaning):
+            if plant.lean in leaning:
+                which, kinds = leaning[plant.lean]
+                light = self.glow[which] + self.weight[which] * levels[self.ray[which]]
+                pixels[self.ys[which], self.xs[which], :3] = self.colours(which, kinds, light)
+
+
+def lighter_leaf(colour, colours):
+    """The next lighter of colours ([n, RGB]) of about colour's hue or a little yellower and
+    as saturated, as a sunlit leaf; None if there is none."""
+    (hue, saturation, value), = hsv([colour])
+    h, sat, v = hsv(colours).T
+    turn = (h - hue) * 360
+    turn = (turn + 180) % 360 - 180
+    allowed = (v > value + 0.02) & (turn >= -LEAF_YELLOWER) & (turn <= LEAF_TURN) & (sat >= saturation * LEAF_SATURATION)
+    if not allowed.any():
+        return None
+    score = numpy.where(allowed, (v - value) + numpy.abs(turn) / 600, numpy.inf)
+    return tuple(int(c) for c in numpy.asarray(colours)[score.argmin()])
+
+
+def sun_light(xs, ys):
+    """The glow, each ray's weight at its brightest and the angle off it, at pixels."""
     distance = numpy.hypot(xs - SUN_AT[0], ys - SUN_AT[1])
+    angle = numpy.arctan2(ys - SUN_AT[1], SUN_AT[0] - xs)
+    glow = SUN_STEPS * numpy.clip(1 - distance / SUN_REACH, 0, 1) ** SUN_FALL
+    reach = numpy.clip(1 - distance / SUN_RAY_REACH, 0, 1)
+    weights = tuple(SUN_RAY_STEPS * strength * numpy.clip(1 - numpy.abs(angle - at) / SUN_RAY_WIDTH, 0, 1) * reach
+                    for at, strength in SUN_RAYS)
+    return distance, glow, weights
+
+
+def read_leaves(rgb, leaves, ramp, plants=()):
+    """The SunLeaves of the pixels leaves ([y, x]) and plants about them, or None if the
+    sun reaches none."""
+    ys, xs = numpy.nonzero(leaves)
+    distance, glow, weights = sun_light(xs, ys)
     near = distance < SUN_RAY_REACH
-    ys, xs, distance = ys[near], xs[near], distance[near]
+    if not near.any():
+        return None
+    ys, xs, glow = ys[near], xs[near], glow[near]
+    ray = numpy.full(len(xs), -1)
+    weight = numpy.zeros(len(xs))
+    for index, weights_of in enumerate(weights):
+        mine = (weights_of[near] > 0) & (ray < 0)
+        ray[mine], weight[mine] = index, weights_of[near][mine]
+    at = numpy.full(leaves.shape, -1)
+    at[ys, xs] = numpy.arange(len(xs))
+    # Each plant's pixels its lean changes, in the light, and their colours then.
+    changes = []
+    for plant in plants:
+        mine = {}
+        for way, (cxs, cys, colours) in plant.changes.items():
+            which = at[cys, cxs]
+            mine[way] = (which[which >= 0], colours[which >= 0])
+        changes.append(mine)
+    found = [pack(rgb[ys, xs])] + [pack(colours) for mine in changes for _which, colours in mine.values()]
+    kinds = numpy.unique(numpy.concatenate(found))
+    colours = unpack(kinds)
+    foliage = foliage_mask(colours[numpy.newaxis])[0]
+    places = numpy.full(len(kinds), -1)
+    for index, colour in enumerate(ramp):
+        places[(colours == colour).all(axis=1)] = index
+    greens = unpack(numpy.unique(pack(rgb[foliage_mask(rgb)])))
+    shades = numpy.repeat(colours[:, numpy.newaxis], LEAF_MOST + 1, axis=1)
+    for index in numpy.nonzero(foliage & (places < 0))[0]:
+        colour = tuple(int(c) for c in colours[index])
+        for lift in range(1, LEAF_MOST + 1):
+            colour = lighter_leaf(colour, greens) or colour
+            shades[index, lift] = colour
+    leaning = tuple({way: (which, numpy.searchsorted(kinds, pack(colours))) for way, (which, colours) in mine.items()}
+                    for mine in changes)
+    return SunLeaves(xs, ys, glow, ray, weight, BAYER[ys % 4, xs % 4], kinds, places, shades,
+                     numpy.searchsorted(kinds, pack(rgb[ys, xs])), leaning)
+
+
+def read_sun(rgb, sky, keep_out=None, leaves=None, plants=()):
+    """The sun's glow over a room's painted sky (rgb, sky), clear of keep_out, and over
+    leaves ([y, x]: the leaves and what the breeze moves about them, plants, lit as they
+    are each frame); None when none of it shows."""
+    ramp = numpy.asarray(SKY_RAMP)
+    clear = keep_out if leaves is None else leaves if keep_out is None else keep_out | leaves
+    ys, xs = numpy.nonzero(sky)
+    if clear is not None:
+        kept = ~clear[ys, xs]
+        ys, xs = ys[kept], xs[kept]
+    distance, glow, weights = sun_light(xs, ys)
+    near = distance < SUN_RAY_REACH
+    ys, xs, glow = ys[near], xs[near], glow[near]
+    weights = tuple(weight[near] for weight in weights)
     # Each pixel's place on the ramp; colours off it are left alone.
     place = numpy.full(len(xs), -1)
     colours = rgb[ys, xs].astype(int)
     for index, colour in enumerate(ramp):
         place[(colours == colour).all(axis=1)] = index
     on = place >= 0
-    ys, xs, distance, place = ys[on], xs[on], distance[on], place[on]
-    if not len(xs):
+    ys, xs, glow, place = ys[on], xs[on], glow[on], place[on]
+    weights = tuple(weight[on] for weight in weights)
+    lit_leaves = None
+    if leaves is not None:
+        lit_leaves = read_leaves(rgb, leaves & ~keep_out if keep_out is not None else leaves, ramp, plants)
+    if not len(xs) and lit_leaves is None:
         return None
-    glow = SUN_STEPS * SUN_RAY_GLOW * numpy.clip(1 - distance / SUN_REACH, 0, 1) ** SUN_FALL
     dither = BAYER[ys % 4, xs % 4]
-    angle = numpy.arctan2(ys - SUN_AT[1], SUN_AT[0] - xs)
     in_ray = numpy.zeros(len(xs), dtype=bool)
     rays = []
-    for at, strength in SUN_RAYS:
-        across = numpy.clip(1 - numpy.abs(angle - at) / SUN_RAY_WIDTH, 0, 1)
-        weight = SUN_RAY_STEPS * strength * across * numpy.clip(1 - distance / SUN_RAY_REACH, 0, 1)
+    for weight in weights:
         mine = (weight > 0) & ~in_ray
         in_ray |= mine
-        rays.append((xs[mine], ys[mine], place[mine], (glow * across)[mine], weight[mine], dither[mine]))
-    if not in_ray.any():
-        return None
-    return SunReading(tuple(rays))
+        rays.append((xs[mine], ys[mine], place[mine], glow[mine], weight[mine], dither[mine]))
+    still = ~in_ray
+    light = numpy.floor(glow) + (glow - numpy.floor(glow) > dither)
+    light = numpy.maximum(place, numpy.minimum(light.astype(int), len(SKY_RAMP) - 1))
+    changed = still & (light != place)
+    return SunReading((xs[changed], ys[changed], ramp[light[changed]]), tuple(rays), lit_leaves)
 
 
 def ray_pulses(tick, rays):
@@ -703,7 +855,7 @@ class BeachAir:
     ledges: tuple = ()                       # Ledge, ...: where the lizard may bask
     plants: tuple = ()                       # Plant, ...: what leans in the breeze
     quicksand: numpy.ndarray | None = None   # [y, x] the painted quicksand, in the room that has it
-    sun: SunReading | None = None            # the sun's rays across its sky
+    sun: SunReading | None = None            # the sun's light on its sky and leaves
 
     def shade(self, x, y, which):
         """A sand pixel's colour in a crab's shadow (0), hole (1) or hole's lip (2), or in
@@ -774,15 +926,15 @@ def beach_air(level_number, room, art, terrain=None, raised=None, scene=None):
     shores = read_shores(rgb, keep_out, palette, sand, water)
     # Gulls come down to rest only by the lagoons (not by the cave).
     lagoon = any(shore.reach.max() >= SWELL_REACH for shore in shores)
-    # The rays keep off what the breeze moves, whose sky it fills in from the painting.
+    # The leaves and what the breeze moves about them are lit as they are each frame.
     plants = find_plants(rgb, level_number, room)
-    clear = keep_out | grown(foliage_mask(rgb), SUN_CLEAR) if plants else keep_out
+    leaves = grown(foliage_mask(rgb), LEAF_CLEAR)
     return BeachAir(shores, open_water(rgb, keep_out, water), rgb[..., 1] <= DEEP_GREEN, sky, sky_band(sky),
                     sand & ~keep_out, rgb, warm_colours(palette),
                     perches=find_perches(rgb, sand, keep_out) if lagoon else (),
                     ledges=lizard_ledges(level_number, room), plants=plants,
                     quicksand=quicksand_mask(rgb) if getattr(scene, 'kind', None) == QUICKSAND_KIND else None,
-                    sun=read_sun(rgb, sky, clear))
+                    sun=read_sun(rgb, sky, keep_out, leaves if leaves.any() else None, plants))
 
 
 def grown(mask, pixels):
@@ -2623,9 +2775,17 @@ class BeachAmbience:
         self.footprints.advance(self.tick, footing)
 
     def draw(self, frame):
-        world, origin = self.world, self.origin
-        parts = [] if self.air.sun is None else self.air.sun.pixels(ray_pulses(world.tick, world.sun_rays))
+        world, origin, sun = self.world, self.origin, self.air.sun
+        pulses = ray_pulses(world.tick, world.sun_rays)
+        parts = [] if sun is None else sun.pixels(pulses)
         parts += world.breeze.pixels(origin)
+        pixels = None
+        if sun is not None and sun.leaves is not None:
+            # The leaves lit as the breeze has them now, before anything goes over them.
+            pixels = numpy.array(frame)
+            put(pixels, parts)
+            sun.leaves.light(pixels, pulses, self.air.plants)
+            parts = []
         parts += self.footprints.pixels(self.tick)
         parts += [part for surf in self.surf for part in surf.pixels(self.tick)]
         parts += self.glints.pixels(self.tick)
@@ -2640,7 +2800,10 @@ class BeachAmbience:
         perch = world.perched.perch
         self.front = gull if gull and self.floor is not None and perch[2] > self.floor else []
         parts += self.lizard.pixels()
-        return painted(frame, parts)
+        if pixels is None:
+            return painted(frame, parts)
+        put(pixels, parts)
+        return Image.fromarray(pixels, frame.mode)
 
     def over_actors(self, frame, player_bounds=None):
         """What is nearer than the Prince, drawn over the characters (once a draw)."""
@@ -2653,9 +2816,14 @@ def painted(frame, parts):
     if not parts:
         return frame
     pixels = numpy.array(frame)
+    put(pixels, parts)
+    return Image.fromarray(pixels, frame.mode)
+
+
+def put(pixels, parts):
+    """parts ((xs, ys, colours), ...) put in pixels ([y, x, RGB...])."""
     for xs, ys, colours in parts:
         pixels[ys, xs, :3] = colours
-    return Image.fromarray(pixels, frame.mode)
 
 
 @dataclass(eq=False)
