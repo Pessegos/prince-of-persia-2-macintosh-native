@@ -73,11 +73,28 @@ so it passes behind the dunes, the grass and the mountains. The sky is blue and
 bluer than green, which keeps the turquoise water out of it. The chamber (room 0)
 has gulls only through its opening.
 
+## The crab
+
+A crab lives in a hole in the dry sand of the longest shore, three to nine pixels
+further up the sand than a full wave runs, and now and then a second on another
+stretch. Its hole is a small dash of two darker shades of the sand there. It peeps
+out eyes first, then stands (now and then twitching a claw) and scuttles sideways
+along the shore a pixel a tick, a little up or down the sand at times, never more
+than 70 columns from its hole and never where the waves run. Seen from the front
+it is seven pixels across: eyes on stalks, an orange shell lit on top, darker claws
+at its sides and legs that change step as it goes, with a shadow under it.
+
+The Prince moving within 60 pixels of it, or coming within 24, alarms it: it raises
+its claws for three ticks, runs home two pixels a tick and goes in. It dares out
+again once he is 80 pixels away, or once he has stood still three seconds not too
+near. In room 1 he walks well above the lagoon's shore, so the crab there is only
+alarmed when he passes close above it; in room 2 the shore lies behind him.
+
 ## Cost
 
 Walking in, the sand is already wet in places, as the last waves left it, without
-playing the beach ahead. Reading a room costs 12 to 18 ms once per room; a tick
-costs under a millisecond.
+playing the beach ahead. Reading a room costs about 20 ms once per room; a tick
+costs about a millisecond.
 
 `tests/test_beach_ambience.py` covers the reading, the waves and the integration
 (the level-two tests need the imported desert resources).

@@ -16,10 +16,13 @@ few ticks, longer near the foot of the screen, paler on the deep sea.
 Gulls: now and then one, two or three gulls far off over the sea, crossing the sky
 or wheeling over the shore a while first, white with dark wingtips, flapping in
 bursts and gliding, seen only against the sky.
+
+A crab: it lives in a hole in the dry sand above the waves, comes out eyes first,
+stands, scuttles sideways along the shore, and runs back into its hole when the
+Prince comes near.
 """
 
 from dataclasses import dataclass, field
-import colorsys
 import math
 import random
 
@@ -140,16 +143,43 @@ GULL_BOB_TICKS = (40, 80)
 GULL_BEATS = (3, 6)
 GULL_GLIDE = (14, 40)
 
+# -- a crab on the shore -------------------------------------------------------------------
+# It lives in a hole in the dry sand above the waves, this many pixels further up the
+# sand than a full wave runs, and goes about along the shore no further than CRAB_RANGE
+# from it. A second crab, on another stretch, now and then.
+CRAB_HOME = (3, 9)
+CRAB_RANGE = 70
+SECOND_CRAB = 0.4
+# Out of its hole: it stands (now and then twitching a claw), then scuttles sideways a
+# pixel a tick, a little up or down the sand at times. The Prince moving within
+# CRAB_NEAR pixels of it, or coming within CRAB_TOO_NEAR, alarms it: it raises its
+# claws, runs to its hole two pixels a tick and goes in. It peeps out, eyes first, once
+# he is CRAB_CLEAR away, or once he has stood still CRAB_CALM ticks not too near.
+CRAB_STAND = (12, 60)
+CRAB_SCUTTLE = (6, 30)
+CRAB_TWITCH = 0.04
+CRAB_DRIFT = 0.12
+CRAB_NEAR, CRAB_TOO_NEAR, CRAB_CLEAR = 60, 24, 80
+CRAB_CALM = 36
+CRAB_ALARM = 3
+CRAB_HIDE = (60, 200)
+CRAB_PEEP = (10, 30)
+CRAB_FIRST = (6, 40)
+# Its inks: shell, lit shell, claws, legs and eyes; and how much darker than the sand
+# its shadow and its hole are.
+CRAB_INKS = dict(R=(214, 80, 2), L=(240, 144, 50), C=(173, 71, 1), D=(114, 44, 2), E=(80, 20, 0))
+CRAB_SHADOW, CRAB_HOLE, CRAB_HOLE_LIP = 0.16, 0.38, 0.2
+
 
 def water_mask(rgb):
     """[y, x] of the painting's sea and lagoon (deep blue to turquoise; not the sky)."""
-    r, g, b = (rgb[..., channel].astype(int) for channel in range(3))
+    r, g, b = (rgb[..., channel].astype(numpy.int16) for channel in range(3))
     return (r <= 50) & (b >= g - 6) & (b >= 60) & (b <= 200) & (g <= 230)
 
 
 def sand_mask(rgb):
     """[y, x] of the painting's sand, lit and in shadow."""
-    r, g, b = (rgb[..., channel].astype(int) for channel in range(3))
+    r, g, b = (rgb[..., channel].astype(numpy.int16) for channel in range(3))
     return (r >= 200) & (g >= 150) & (b >= 80) & (r - b >= 55) & (r > g)
 
 
@@ -159,22 +189,42 @@ def reach_at(y):
     return FAR_REACH + (NEAR_REACH - FAR_REACH) * share
 
 
+def pack(rgb):
+    """[...] of [..., RGB] as whole numbers, one a colour."""
+    rgb = numpy.asarray(rgb).astype(numpy.int64)
+    return (rgb[..., 0] << 16) | (rgb[..., 1] << 8) | rgb[..., 2]
+
+
+def unpack(packed):
+    """[..., RGB] of colours packed by pack."""
+    packed = numpy.asarray(packed)
+    return numpy.stack([packed >> 16, (packed >> 8) & 255, packed & 255], axis=-1)
+
+
+def hsv(colours):
+    """[n, 3] hue (0 to 1), saturation and value of colours ([n, RGB])."""
+    rgb = numpy.asarray(colours, dtype=float).reshape(-1, 3) / 255
+    high, low = rgb.max(axis=1), rgb.min(axis=1)
+    span = numpy.where(high > low, high - low, 1)
+    r, g, b = rgb.T
+    hue = numpy.where(high == r, (g - b) / span, numpy.where(high == g, 2 + (b - r) / span, 4 + (r - g) / span))
+    hue = numpy.where(high > low, (hue / 6) % 1, 0)
+    return numpy.stack([hue, numpy.where(high > 0, (high - low) / numpy.where(high > 0, high, 1), 0), high], axis=1)
+
+
 def darker(behind, amount, colours):
     """The colour of colours ([n, RGB]) nearest behind made amount darker: of its hue,
     near enough, about as saturated (wet sand is not more orange), and darker than it."""
-    hue, saturation, value = colorsys.rgb_to_hsv(*(channel / 255 for channel in behind))
-    best, best_score = tuple(behind), None
-    for colour in colours.tolist():
-        if sum(colour) >= sum(behind):
-            continue
-        h, s, v = colorsys.rgb_to_hsv(*(channel / 255 for channel in colour))
-        turn = min(abs(h - hue), 1 - abs(h - hue)) * 360
-        if turn > WET_TURN or s < saturation * 0.9:
-            continue
-        score = ((v - value * (1 - amount)) / 0.03) ** 2 + (turn / 4) ** 2 + ((s - saturation) / 0.05) ** 2
-        if best_score is None or score < best_score:
-            best, best_score = tuple(colour), score
-    return best
+    colours = numpy.asarray(colours).reshape(-1, 3)
+    (hue, saturation, value), = hsv([behind])
+    h, s, v = hsv(colours).T
+    turn = numpy.minimum(abs(h - hue), 1 - abs(h - hue)) * 360
+    allowed = (colours.sum(axis=1) < sum(behind)) & (turn <= WET_TURN) & (s >= saturation * 0.9)
+    if not allowed.any():
+        return tuple(int(v) for v in behind)
+    score = ((v - value * (1 - amount)) / 0.03) ** 2 + (turn / 4) ** 2 + ((s - saturation) / 0.05) ** 2
+    best = numpy.argmin(numpy.where(allowed, score, numpy.inf))
+    return tuple(int(v) for v in colours[best])
 
 
 @dataclass(frozen=True, eq=False)
@@ -257,22 +307,23 @@ def join_shores(points):
     return shores
 
 
-def read_shores(rgb, keep_out=None):
-    """The shores of a painting ([y, x, RGB]), clear of keep_out ([y, x], or None)."""
-    sand, water = sand_mask(rgb), water_mask(rgb)
+def read_shores(rgb, keep_out=None, palette=None, sand=None, water=None):
+    """The shores of a painting ([y, x, RGB]), clear of keep_out ([y, x], or None);
+    palette is its colours ([n, RGB]), sand and water its masks, if known."""
+    sand = sand_mask(rgb) if sand is None else sand.copy()
+    water = water_mask(rgb) if water is None else water.copy()
     if keep_out is not None:
         sand &= ~keep_out
         water &= ~keep_out
     # Wet sand in the painting's own sand colours.
-    packed = numpy.unique(rgb[sand].astype(numpy.int64) @ numpy.array([1 << 16, 1 << 8, 1]))
-    colours = numpy.stack([packed >> 16, (packed >> 8) & 255, packed & 255], axis=1)
-    shades = {}
+    palette = unpack(numpy.unique(pack(rgb))) if palette is None else palette
+    colours = palette[sand_mask(palette[None])[0]]
 
-    def shade(colour, amount):
-        key = colour, amount
-        if key not in shades:
-            shades[key] = darker(colour, amount, colours)
-        return shades[key]
+    def shaded(painted, amount):
+        """[..., RGB] of painted ([..., RGB]) made amount darker, colour by colour."""
+        kinds, which = numpy.unique(pack(painted), return_inverse=True)
+        shades = numpy.array([darker(tuple(int(v) for v in colour), amount, colours) for colour in unpack(kinds)])
+        return shades[which.reshape(painted.shape[:-1])]
 
     height = rgb.shape[0]
     shores = []
@@ -293,9 +344,7 @@ def read_shores(rgb, keep_out=None):
         sea_rows = ys[:, None] - step * (gaps[:, None] + 1 + numpy.arange(out)[None, :])
         sea = (sea_rows >= 0) & (sea_rows < height) & water[sea_rows.clip(0, height - 1), xs[:, None]]
         painted = rgb[clipped, xs[:, None]].astype(int)
-        wet = numpy.array([[shade(tuple(colour), WET_DARKER) for colour in column] for column in painted.tolist()])
-        drying = numpy.array([[shade(tuple(colour), DRYING_DARKER) for colour in column]
-                              for column in painted.tolist()])
+        wet, drying = shaded(painted, WET_DARKER), shaded(painted, DRYING_DARKER)
         # A wave's water over the sand: where the painter drew the water's edge in a pale
         # shade of its own (towards the horizon), that shade, as if the edge came up the
         # sand; elsewhere shallow water.
@@ -334,6 +383,20 @@ class BeachAir:
     deep: numpy.ndarray | None = None         # [y, x] the deep sea, not the lagoon
     sky: numpy.ndarray | None = None          # [y, x] where a gull shows
     gull_band: tuple | None = None            # (top, bottom) rows gulls fly in
+    sand: numpy.ndarray | None = None         # [y, x] sand clear of the animations
+    rgb: numpy.ndarray | None = None          # [y, x, RGB] the painting
+    warm: numpy.ndarray | None = None         # [n, RGB] its sand and other warm colours
+    shades: dict = field(default_factory=dict)   # {(sand colour, which): shade}, as asked for
+
+    def shade(self, x, y, which):
+        """A sand pixel's shadow (0), hole (1) or hole's lip (2) colour, or None off the sand."""
+        if self.sand is None or not (0 <= x < WIDTH and 0 <= y < HEIGHT) or not self.sand[y, x]:
+            return None
+        key = (*(int(value) for value in self.rgb[y, x]), which)
+        if key not in self.shades:
+            amount = (CRAB_SHADOW, CRAB_HOLE, CRAB_HOLE_LIP)[which]
+            self.shades[key] = darker(key[:3], amount, self.warm)
+        return self.shades[key]
 
     @property
     def glint_points(self):
@@ -345,7 +408,7 @@ class BeachAir:
 
 def sky_mask(rgb):
     """[y, x] of the painting's sky (blue, bluer than green: not the turquoise water)."""
-    r, g, b = (rgb[..., channel].astype(int) for channel in range(3))
+    r, g, b = (rgb[..., channel].astype(numpy.int16) for channel in range(3))
     return (b >= 200) & (b > r + 60) & (b > g + 30)
 
 
@@ -358,10 +421,10 @@ def sky_band(sky):
     return (top, bottom) if bottom - top >= GULL_LEAST_SKY else None
 
 
-def open_water(rgb, keep_out=None):
+def open_water(rgb, keep_out=None, water=None):
     """[y, x] of water with water around it: OPEN_ROWS rows above and below, a pixel
-    either side, clear of keep_out."""
-    water = water_mask(rgb)
+    either side, clear of keep_out (water: its water mask, if known)."""
+    water = water_mask(rgb) if water is None else water.copy()
     if keep_out is not None:
         water &= ~keep_out
     inside = water.copy()
@@ -380,9 +443,15 @@ def beach_air(level_number, room, art, terrain=None, raised=None, scene=None):
     picture = Image.alpha_composite(art.background, art.foreground).convert('RGB')
     rgb = numpy.asarray(picture)
     keep_out = animation_boxes(scene)
-    sky = sky_mask(rgb)
-    return BeachAir(read_shores(rgb, keep_out), open_water(rgb, keep_out), rgb[..., 1] <= DEEP_GREEN,
-                    sky, sky_band(sky))
+    sky, sand, water = sky_mask(rgb), sand_mask(rgb), water_mask(rgb)
+    palette = unpack(numpy.unique(pack(rgb)))
+    return BeachAir(read_shores(rgb, keep_out, palette, sand, water), open_water(rgb, keep_out, water),
+                    rgb[..., 1] <= DEEP_GREEN, sky, sky_band(sky), sand & ~keep_out, rgb, warm_colours(palette))
+
+
+def warm_colours(every):
+    """[n, RGB] of the sand and other warm colours (darker shades of sand) of a palette."""
+    return every[sand_mask(every[None])[0] | ((every[:, 0] > every[:, 2] + 40) & (every.sum(axis=1) < 500))]
 
 
 def wander(count, rng, lengths):
@@ -838,6 +907,212 @@ class Gulls:
         return [(numpy.array(xs), numpy.array(ys), numpy.array(colours))]
 
 
+def crab_sprite(*rows):
+    """((dx, dy, ink letter), ...) of a picture of rows of letters from the middle of its
+    last row (where its legs stand)."""
+    bottom, middle = len(rows) - 1, len(rows[0]) // 2
+    return tuple((x - middle, y - bottom, letter) for y, row in enumerate(rows)
+                 for x, letter in enumerate(row) if letter != '.')
+
+
+# Seen from the front: eyes on stalks, its shell lit on top, claws at its sides, legs.
+CRAB_POSES = dict(
+    stand=crab_sprite('.E...E.',
+                      '.LLLLL.',
+                      'CRRRRRC',
+                      'D.D.D.D'),
+    step=crab_sprite('.E...E.',
+                     '.LLLLL.',
+                     'CRRRRRC',
+                     '.D.D.D.'),
+    claws=crab_sprite('C.E.E.C',
+                      'CLLLLLC',
+                      '.RRRRR.',
+                      'D.D.D.D'),
+    peep=crab_sprite('.E...E.'),
+)
+
+
+@dataclass(eq=False)
+class Crab:
+    """A crab of a shore: where its hole is, where it is (a column of the shore and how
+    far up the sand from the edge) and what it is doing."""
+
+    shore: Shore
+    home: int                   # column of its hole
+    home_up: int                # pixels up the sand of its hole
+    column: int = 0
+    up: int = 0
+    state: str = 'hidden'       # hidden, peep, stand, scuttle, alarm, flee
+    until: int = 0              # tick its state ends
+    way: int = 1
+    step: bool = False
+    twitch: int = 0
+
+    def __post_init__(self):
+        self.column, self.up = self.home, self.home_up
+
+    def at(self, column=None, up=None):
+        """(x, y) of a place on its shore (by default its own)."""
+        column = self.column if column is None else column
+        up = self.up if up is None else up
+        return int(self.shore.xs[column]), int(self.shore.ys[column] + self.shore.step * up)
+
+    def distance(self, footing):
+        x, y = self.at()
+        return math.hypot(footing.x - x, footing.floor - y)
+
+    def near(self, footing, still):
+        """Whether the Prince alarms it: moving near it, or too near."""
+        if footing is None:
+            return False
+        distance = self.distance(footing)
+        return distance < CRAB_TOO_NEAR or (distance < CRAB_NEAR and not still)
+
+    def clear(self, footing, still):
+        """Whether it dares come out: the Prince far off, or still a while not too near."""
+        if footing is None:
+            return True
+        distance = self.distance(footing)
+        return distance >= CRAB_CLEAR or (still >= CRAB_CALM and distance >= CRAB_TOO_NEAR)
+
+    def can_stand(self, air, column, up):
+        if not 0 <= column < len(self.shore.xs) or abs(column - self.home) > CRAB_RANGE:
+            return False
+        if up <= self.shore.room[column]:
+            return False
+        x, y = self.at(column, up)
+        return all(air.shade(x + dx, y, 0) is not None for dx in (-3, 0, 3))
+
+    def advance(self, tick, air, footing, rng, still=0):
+        """One tick; still is how many ticks the Prince has not moved."""
+        state = self.state
+        if self.twitch:
+            self.twitch -= 1
+        if state == 'hidden':
+            if tick >= self.until and self.clear(footing, still):
+                self.state, self.until = 'peep', tick + rng.randint(*CRAB_PEEP)
+            return
+        if state in ('stand', 'scuttle', 'peep') and self.near(footing, still):
+            if state == 'peep':
+                self.state, self.until = 'hidden', tick + rng.randint(*CRAB_HIDE)
+            else:
+                self.state, self.until = 'alarm', tick + CRAB_ALARM
+            return
+        if state == 'peep':
+            if tick >= self.until:
+                self.state, self.until = 'stand', tick + rng.randint(*CRAB_STAND)
+        elif state == 'alarm':
+            if tick >= self.until:
+                self.state = 'flee'
+        elif state == 'flee':
+            for _ in range(2):
+                if self.column != self.home:
+                    self.column += 1 if self.home > self.column else -1
+                elif self.up != self.home_up:
+                    self.up += 1 if self.home_up > self.up else -1
+            self.step = not self.step
+            if (self.column, self.up) == (self.home, self.home_up):
+                self.state, self.until = 'hidden', tick + rng.randint(*CRAB_HIDE)
+        elif state == 'stand':
+            if not self.twitch and rng.random() < CRAB_TWITCH:
+                self.twitch = rng.randint(1, 3)
+            if tick >= self.until:
+                self.state, self.until = 'scuttle', tick + rng.randint(*CRAB_SCUTTLE)
+                self.way = rng.choice((-1, 1))
+        elif state == 'scuttle':
+            up = self.up + (rng.choice((-1, 1)) if rng.random() < CRAB_DRIFT else 0)
+            if not self.can_stand(air, self.column + self.way, up):
+                up = self.up
+            if not self.can_stand(air, self.column + self.way, up):
+                self.way = -self.way
+            else:
+                self.column, self.up = self.column + self.way, up
+                self.step = not self.step
+            if tick >= self.until:
+                self.state, self.until = 'stand', tick + rng.randint(*CRAB_STAND)
+
+    def pose(self):
+        if self.state == 'peep':
+            return 'peep'
+        if self.state == 'alarm' or (self.state == 'stand' and self.twitch):
+            return 'claws'
+        if self.state in ('scuttle', 'flee') and self.step:
+            return 'step'
+        return 'stand'
+
+    def pixels(self, air):
+        """[(x, y, colour)]: its hole, its shadow and itself."""
+        drawn = []
+        hx, hy = self.at(self.home, self.home_up)
+        for dx, which in ((-2, 2), (-1, 1), (0, 1), (1, 2)):
+            colour = air.shade(hx + dx, hy, which)
+            if colour is not None:
+                drawn.append((hx + dx, hy, colour))
+        if self.state == 'hidden':
+            return drawn
+        x, y = self.at()
+        if self.state == 'peep':
+            x, y = hx, hy - 1   # its eyes just out of the hole
+        else:
+            for dx in range(-2, 3):
+                colour = air.shade(x + dx, y + 1, 0)
+                if colour is not None:
+                    drawn.append((x + dx, y + 1, colour))
+        for dx, dy, ink in CRAB_POSES[self.pose()]:
+            if 0 <= x + dx < WIDTH and 0 <= y + dy < HEIGHT:
+                drawn.append((x + dx, y + dy, CRAB_INKS[ink]))
+        return drawn
+
+
+def place_crabs(air, rng):
+    """The crabs of a room: one in the dry sand of its longest shore that has room for
+    it, now and then a second on another stretch."""
+    crabs = []
+    shores = sorted((shore for shore in air.shores if shore.reach.max() >= SWELL_REACH),
+                    key=lambda shore: -len(shore.xs))
+    wanted = 1 + (rng.random() < SECOND_CRAB)
+    for shore in shores:
+        for _attempt in range(40):
+            if len(crabs) >= wanted:
+                return crabs
+            column = rng.randrange(len(shore.xs))
+            if any(crab.shore is shore and abs(crab.home - column) < 2 * CRAB_RANGE for crab in crabs):
+                continue
+            crab = Crab(shore, column, int(shore.room[column]) + rng.randint(*CRAB_HOME))
+            if crab.can_stand(air, column, crab.home_up):
+                crabs.append(crab)
+    return crabs
+
+
+@dataclass(eq=False)
+class Crabs:
+    air: BeachAir
+    rng: random.Random
+    crabs: list = field(default_factory=list)
+    last: tuple | None = None   # where the Prince was last tick
+    still: int = 0              # ticks he has not moved
+
+    def __post_init__(self):
+        self.crabs = place_crabs(self.air, self.rng)
+        for crab in self.crabs:
+            crab.until = self.rng.randint(*CRAB_FIRST)
+
+    def advance(self, tick, footing):
+        where = None if footing is None else (footing.x, footing.floor, footing.height, footing.action)
+        self.still = self.still + 1 if where is not None and where == self.last else 0
+        self.last = where
+        for crab in self.crabs:
+            crab.advance(tick, self.air, footing, self.rng, self.still)
+
+    def pixels(self, tick):
+        drawn = [pixel for crab in self.crabs for pixel in crab.pixels(self.air)]
+        if not drawn:
+            return []
+        xs, ys, colours = zip(*drawn)
+        return [(numpy.array(xs), numpy.array(ys), numpy.array(colours))]
+
+
 @dataclass(eq=False)
 class BeachAmbience:
     room: int
@@ -846,6 +1121,7 @@ class BeachAmbience:
     surf: list = field(default_factory=list)
     glints: Glints | None = None
     gulls: Gulls | None = None
+    crabs: Crabs | None = None
     sounds: list = field(default_factory=list)
     tick: int = 0
 
@@ -853,6 +1129,7 @@ class BeachAmbience:
         self.surf = [Surf(shore, random.Random(self.rng.random())) for shore in self.air.shores]
         self.glints = Glints(self.air, random.Random(self.rng.random()))
         self.gulls = Gulls(self.air, random.Random(self.rng.random()))
+        self.crabs = Crabs(self.air, random.Random(self.rng.random()))
 
     def see_gates(self, art):
         """Nothing on the beach watches the gates."""
@@ -864,11 +1141,13 @@ class BeachAmbience:
             surf.advance(self.tick)
         self.glints.advance(self.tick)
         self.gulls.advance(self.tick)
+        self.crabs.advance(self.tick, footing)
 
     def draw(self, frame):
         parts = [part for surf in self.surf for part in surf.pixels(self.tick)]
         parts += self.glints.pixels(self.tick)
         parts += self.gulls.pixels(self.tick)
+        parts += self.crabs.pixels(self.tick)
         if not parts:
             return frame
         pixels = numpy.array(frame)
