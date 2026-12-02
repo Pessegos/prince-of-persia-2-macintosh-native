@@ -17,7 +17,8 @@ from pop2.beach_ambience import (
     PERCH_ALARM, PERCH_AWAY, PERCH_FEET_ROW, PERCH_GULLS, PERCH_INKS, PERCH_SIZES, PERCH_TOO_NEAR, PerchGull,
     perch_size,
     LIZARD_CALM, LIZARD_FLEE, LIZARD_INKS, LIZARD_LENGTH, LIZARD_NEAR, Ledge, Lizard, lizard_ledges,
-    PRINT_APART, PRINT_FILL, PRINT_HOLD, PRINTS_KEPT, Footprints,
+    PRINT_APART, PRINT_CLEAR, PRINT_FADE, PRINT_HOLD, PRINT_STAGES, PRINTS_KEPT, QUICKSAND, Footprints,
+    quicksand_mask, ramp_shade,
     BREEZE_SPEED, Breeze, Plant, find_plants,
     CRAB_CALM, CRAB_INKS, CRAB_RANGE, Crabs, beach_air, place_crabs, warm_colours, pack, unpack,
     FOAM, FOAM_FADED, FOAM_PALE, HEIGHT, SHALLOW, SLANT_SPEED, SLANT_WOBBLE, WIDTH, BeachAir,
@@ -690,12 +691,23 @@ def feet(foot, floor=226, on_floor=True):
     return SimpleNamespace(x=foot, foot=foot, floor=floor, on_floor=on_floor)
 
 
+# The painter's shades of the sand on the beach: the dunes' shadows and the lit sand.
+SAND_RAMP = ((216, 171, 113), (236, 188, 134), (242, 205, 141), (254, 232, 175))
+
+
+def ramped_air():
+    """A beach with the painter's shades of the sand in it, and a lagoon."""
+    rgb = beach(330)
+    # Darker sand too (the dunes' shadows), and a grey-brown of the rocks.
+    for k, colour in enumerate(SAND_RAMP + ((212, 182, 139), (175, 147, 97))):
+        rgb[10:20, 10 + 20 * k:20 + 20 * k] = colour
+    rgb[100:200, 300:400] = WATER
+    return sandy_air(rgb)
+
+
 class FootprintTests(unittest.TestCase):
     def setUp(self):
-        rgb = beach(330)
-        rgb[10:20, 10:20], rgb[10:20, 30:40], rgb[10:20, 50:60] = (212, 182, 139), (183, 135, 66), (219, 190, 119)
-        rgb[100:200, 300:400] = WATER
-        self.air = sandy_air(rgb)
+        self.air = ramped_air()
 
     def test_a_print_where_his_foot_comes_down_on_the_sand(self):
         prints = Footprints(self.air, random.Random(1))
@@ -704,31 +716,70 @@ class FootprintTests(unittest.TestCase):
         prints.advance(3, feet(100 + PRINT_APART))
         prints.advance(4, feet(200, on_floor=False))    # in the air
         prints.advance(5, feet(350, floor=150))         # in the water
-        self.assertEqual([(footprint.x, footprint.y) for footprint in prints.prints],
-                         [(100, 226), (100 + PRINT_APART, 226)])
+        prints.advance(6, feet(100 + 2 * PRINT_APART))
+        self.assertEqual([(footprint.x, footprint.y, footprint.lower) for footprint in prints.prints],
+                         [(100, 226, False), (100 + PRINT_APART, 226, True), (100 + 2 * PRINT_APART, 226, False)])
 
-    def test_darker_than_the_sand_the_far_row_shorter(self):
+    def test_a_hollow_in_the_painters_shades_of_the_sand(self):
+        # The user, 2026-12-02, of the first round's grey dashes: not convinced.
+        self.assertEqual(ramp_shade(SAND, -0.15, self.air.warm), SAND_RAMP[0])
+        self.assertEqual(ramp_shade(SAND, -0.07, self.air.warm), SAND_RAMP[1])
+        self.assertEqual(ramp_shade(SAND, -0.045, self.air.warm), SAND_RAMP[2])
+        self.assertEqual(ramp_shade(SAND, 0.0, self.air.warm), SAND_RAMP[3])
         prints = Footprints(self.air, random.Random(1))
         prints.advance(1, feet(100))
-        drawn = drawn_by(prints.pixels(1))
-        far = [x for (x, y) in drawn if y == 226]
-        near = [x for (x, y) in drawn if y == 227]
-        self.assertEqual(len(far) + 2, len(near))
-        for colour in drawn.values():
-            self.assertLess(sum(colour), sum(SAND))
+        prints.advance(2, feet(100 + 3 * PRINT_APART))
+        first, second = prints.prints
+        drawn = drawn_by(prints.pixels(2))
+        for footprint in (first, second):
+            top = footprint.y - 1 + footprint.lower
+            rows = [sorted(x for (x, y) in drawn if y == row and abs(x - footprint.x) <= 5) for row in range(top, top + 3)]
+            # Its far wall in shadow, its floor, the sand pushed up at its near edge lit.
+            self.assertEqual([drawn[rows[k][0], top + k] for k in range(3)], [SAND_RAMP[0], SAND_RAMP[1], SAND_RAMP[3]])
+            self.assertEqual(len(rows[1]), footprint.width)
+            self.assertEqual((len(rows[0]), len(rows[2])), (footprint.width - 2, footprint.width - 2))
+        self.assertNotIn((175, 147, 97), set(drawn.values()))
 
-    def test_it_stays_a_while_then_fills_in_from_its_ends(self):
+    def test_it_stays_a_while_then_fills_in_shallower_and_shorter(self):
         prints = Footprints(self.air, random.Random(2))
         prints.advance(1, feet(100))
         footprint = prints.prints[0]
-        whole = list(footprint.columns(1))
         self.assertGreaterEqual(footprint.hold, PRINT_HOLD[0])
-        self.assertEqual(list(footprint.columns(footprint.hold)), whole)
-        later = list(footprint.columns(1 + footprint.hold + PRINT_FILL))
-        self.assertEqual(later, whole[2:-2])
-        for tick in range(2, footprint.hold + 10 * PRINT_FILL):
+        self.assertEqual(footprint.rows(footprint.hold), footprint.rows(1))
+        brightness = []
+        for stage in range(len(PRINT_STAGES)):
+            tick = 1 + footprint.hold + (stage - 1) * PRINT_FADE if stage else 1
+            colours = drawn_by(prints.pixels(tick)).values()
+            brightness.append(min(sum(colour) for colour in colours))
+        self.assertEqual(brightness, sorted(brightness))
+        self.assertLess(brightness[0], brightness[-1])
+        for tick in range(2, footprint.hold + len(PRINT_STAGES) * PRINT_FADE + 2):
             prints.advance(tick, None)
         self.assertEqual(prints.prints, [])
+
+    def test_none_on_the_quicksand(self):
+        # The user, 2026-12-02: never prints on the quicksand.
+        rgb = beach(330)
+        rng = numpy.random.default_rng(1)
+        patch = numpy.array(QUICKSAND, dtype=numpy.uint8)[rng.integers(len(QUICKSAND), size=(80, 200))]
+        rgb[190:270, 150:350] = patch
+        rgb[190:270, 150:350][rng.random((80, 200)) < 0.1] = SAND      # a few grains of plain sand
+        quicksand = quicksand_mask(rgb)
+        self.assertTrue(quicksand[200:260, 160:340].all())
+        self.assertFalse(quicksand[:, :130].any() or quicksand[:, 370:].any() or quicksand[:170].any())
+        art = SimpleNamespace(background=Image.fromarray(rgb).convert('RGBA'), foreground=Image.new('RGBA', (WIDTH, HEIGHT)))
+        air = beach_air(2, 0, art, scene=SimpleNamespace(kind=6, first_shape=0, records=(), shapes={}))
+        self.assertIsNotNone(air.quicksand)
+        self.assertIsNone(beach_air(2, 1, art, scene=SimpleNamespace(kind=7, first_shape=0, records=(), shapes={}))
+                          .quicksand)
+        prints = Footprints(air, random.Random(1))
+        for step, x in enumerate(range(20, 490, PRINT_APART)):
+            prints.advance(step + 1, feet(x))
+        xs = [footprint.x for footprint in prints.prints]
+        self.assertTrue(xs)
+        edges = numpy.nonzero(air.quicksand[226])[0]
+        for x in xs:
+            self.assertTrue(x < edges.min() - PRINT_CLEAR or x > edges.max() + PRINT_CLEAR)
 
     def test_only_the_newest_stay(self):
         prints = Footprints(self.air, random.Random(3))
@@ -854,19 +905,19 @@ class WorldTests(unittest.TestCase):
 
     def test_each_room_goes_on_while_he_is_in_another(self):
         world = BeachWorld((0, 1, 2), random.Random(1))
-        first = world.enter(1, wooded_air())
+        first = world.enter(1, ramped_air())
         for _ in range(5):
             first.advance(footing=Footing(200, 200, 226, True, False))
         self.assertEqual(len(first.footprints.prints), 1)
-        second = world.enter(2, wooded_air())
+        second = world.enter(2, ramped_air())
         for _ in range(10):
             second.advance(footing=Footing(300, 300, 226, True, False))
         # Coming back: the same room, its clock and its prints gone on meanwhile.
-        self.assertIs(world.enter(1, wooded_air()), first)
+        self.assertIs(world.enter(1, ramped_air()), first)
         self.assertEqual((first.tick, second.tick, world.tick), (15, 10, 15))
         self.assertEqual(len(first.footprints.prints), 1)
         self.assertEqual(len(second.footprints.prints), 1)
-        for _ in range(PRINT_HOLD[1] + 8 * PRINT_FILL):
+        for _ in range(PRINT_HOLD[1] + len(PRINT_STAGES) * PRINT_FADE):
             second.advance(footing=Footing(300, 300, 226, True, False))
         self.assertEqual(first.footprints.prints, [])
 
@@ -989,6 +1040,16 @@ class LevelTwoTests(unittest.TestCase):
                     self.assertTrue(len(xs))
                     # Each changed pixel takes the one a pixel upwind of it.
                     self.assertTrue((rgb[ys, xs - way] == colours).all())
+
+    def test_the_quicksand_by_the_cave_and_no_other(self):
+        self.assertIsNone(self.air[1].quicksand)
+        self.assertIsNone(self.air[2].quicksand)
+        quicksand = self.air[0].quicksand
+        # On his floor it lies between the sand by the cave and the sand by the lagoon.
+        self.assertTrue(quicksand[226, 160:420].all())
+        self.assertFalse(quicksand[226, :100].any() or quicksand[226, 470:].any())
+        self.assertFalse(self.air[0].off_quicksand(300, 226))
+        self.assertTrue(self.air[0].off_quicksand(480, 226))
 
     def test_gulls_rest_on_the_wood_by_the_lagoons_not_by_the_cave(self):
         self.assertEqual(self.air[0].perches, ())

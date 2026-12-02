@@ -268,14 +268,35 @@ LIZARD_INKS = dict(H=(240, 144, 50), h=(173, 71, 1), B=(240, 195, 90), b=(205, 1
                    t=(141, 116, 73), D=(145, 98, 43), L=(107, 70, 20))
 
 # -- footprints in the dry sand ------------------------------------------------------------------
-# Where the Prince's foot comes down on the sand it leaves a print, as on level 9's dunes:
-# about half his shoe long, two rows darker than the sand, the far one darker and shorter.
-# With no wind here they stay PRINT_HOLD ticks whole, then the loose sand slides back in
-# from their ends, a pixel each end every PRINT_FILL ticks. A new print only where his
-# foot has moved on PRINT_APART pixels from the last; the newest PRINTS_KEPT stay.
-PRINT_WIDTH, PRINT_SHADOW, PRINT_DARKER = (6, 8), 0.28, 0.15
-PRINT_HOLD, PRINT_FILL, PRINT_APART = (96, 180), 8, 6
+# Where the Prince's foot comes down on the sand it leaves a print, a little hollow drawn
+# in the painter's own shades of the sand (those of the dunes' shadows): its far wall in
+# shadow, its floor a shade lighter, and the sand it pushed up at its near edge lit, each
+# print a row nearer than the one before, as one foot and then the other. With no wind
+# here they stay PRINT_HOLD ticks whole, then the loose sand slides back in, the hollow
+# shallower and shorter every PRINT_FADE ticks until it is gone. A new print only where
+# his foot has moved on PRINT_APART pixels from the last; the newest PRINTS_KEPT stay.
+PRINT_WIDTH = (6, 8)
+PRINT_HOLD, PRINT_FADE, PRINT_APART = (96, 180), 16, 6
 PRINTS_KEPT = 40
+# The shades, as changes of the sand's value: on the painter's ramp of the sand, of its hue
+# within PRINT_TURN degrees and no greyer (the first round's shades, picked as the wet
+# sand's are, came out grey; the user was not convinced). 'lit' is the next lighter.
+PRINT_SHADES = dict(deep=-0.15, mid=-0.07, pale=-0.045, lit=0.0)
+PRINT_TURN = 8
+# Each stage of a print, whole then filling in: rows from the far one (the row above his
+# floor) of (shade, columns in from each end).
+PRINT_STAGES = (
+    (('deep', 1), ('mid', 0), ('lit', 1)),
+    (('mid', 1), ('pale', 0)),
+    (('pale', 1), ('pale', 2)),
+)
+# The quicksand by the cave (the room the game sinks him in, its desert scenery kind 6):
+# where its four painted colours are QUICKSAND_SHARE of the pixels in a window this big
+# about a pixel. No print is made within PRINT_CLEAR columns of it.
+QUICKSAND_KIND = 6
+QUICKSAND = ((238, 194, 119), (233, 180, 113), (242, 205, 141), (236, 188, 134))
+QUICKSAND_WINDOW, QUICKSAND_SHARE = (31, 13), 0.45
+PRINT_CLEAR = 8
 
 # -- the palms and the grass in the breeze ----------------------------------------------------------
 # Foliage: the painting's saturated greens (green over red and blue by these, red low).
@@ -335,6 +356,44 @@ def hsv(colours):
     hue = numpy.where(high == r, (g - b) / span, numpy.where(high == g, 2 + (b - r) / span, 4 + (r - g) / span))
     hue = numpy.where(high > low, (hue / 6) % 1, 0)
     return numpy.stack([hue, numpy.where(high > 0, (high - low) / numpy.where(high > 0, high, 1), 0), high], axis=1)
+
+
+def ramp_shade(behind, change, colours):
+    """The colour of colours on the painter's ramp of behind (its hue within PRINT_TURN
+    degrees) nearest behind's value changed by change, darker and no greyer; or for a
+    change of 0, the next lighter, no more saturated. None if there is none."""
+    colours = numpy.asarray(colours).reshape(-1, 3)
+    (hue, saturation, value), = hsv([behind])
+    h, s, v = hsv(colours).T
+    turn = numpy.minimum(abs(h - hue), 1 - abs(h - hue)) * 360
+    sums = colours.sum(axis=1)
+    if change < 0:
+        allowed = (sums < sum(behind)) & (turn <= PRINT_TURN) & (s >= saturation * 0.95) & (s <= saturation + 0.2)
+        score = abs(v - value * (1 + change)) + turn / 1000
+    else:
+        allowed = (sums > sum(behind)) & (turn <= PRINT_TURN) & (s <= saturation)
+        score = sums - sum(behind) + turn / 1000
+    if not allowed.any():
+        return None
+    return tuple(int(c) for c in colours[numpy.argmin(numpy.where(allowed, score, numpy.inf))])
+
+
+def window_share(mask, width, height):
+    """[y, x] the share of mask in the window this big about each pixel."""
+    counted = numpy.pad(mask.astype(numpy.int32), ((height // 2 + 1, height // 2), (width // 2 + 1, width // 2)))
+    counted = counted.cumsum(axis=0).cumsum(axis=1)
+    rows, columns = mask.shape
+    total = (counted[height:height + rows, width:width + columns] - counted[:rows, width:width + columns]
+             - counted[height:height + rows, :columns] + counted[:rows, :columns])
+    return total / (width * height)
+
+
+def quicksand_mask(rgb):
+    """[y, x] of the painted quicksand: where its colours are most of the pixels about."""
+    painted = numpy.zeros(rgb.shape[:2], dtype=bool)
+    for colour in QUICKSAND:
+        painted |= (rgb == colour).all(axis=2)
+    return window_share(painted, *QUICKSAND_WINDOW) >= QUICKSAND_SHARE
 
 
 def darker(behind, amount, colours):
@@ -516,17 +575,26 @@ class BeachAir:
     perches: tuple = ()                      # (x, feet row, row its wood rests on): where a gull may rest
     ledges: tuple = ()                       # Ledge, ...: where the lizard may bask
     plants: tuple = ()                       # Plant, ...: what leans in the breeze
+    quicksand: numpy.ndarray | None = None   # [y, x] the painted quicksand, in the room that has it
 
     def shade(self, x, y, which):
-        """A sand pixel's colour in a crab's shadow (0), hole (1) or hole's lip (2), or a
-        footprint's far (3) or near (4) row; None off the sand."""
+        """A sand pixel's colour in a crab's shadow (0), hole (1) or hole's lip (2), or in
+        a footprint (which a name of PRINT_SHADES); None off the sand or with no such shade."""
         if self.sand is None or not (0 <= x < WIDTH and 0 <= y < HEIGHT) or not self.sand[y, x]:
             return None
         key = (*(int(value) for value in self.rgb[y, x]), which)
         if key not in self.shades:
-            amount = (CRAB_SHADOW, CRAB_HOLE, CRAB_HOLE_LIP, PRINT_SHADOW, PRINT_DARKER)[which]
-            self.shades[key] = darker(key[:3], amount, self.warm)
+            if which in PRINT_SHADES:
+                self.shades[key] = ramp_shade(key[:3], PRINT_SHADES[which], self.warm)
+            else:
+                self.shades[key] = darker(key[:3], (CRAB_SHADOW, CRAB_HOLE, CRAB_HOLE_LIP)[which], self.warm)
         return self.shades[key]
+
+    def off_quicksand(self, x, y):
+        """Whether a print may be made here: PRINT_CLEAR columns or more from the quicksand."""
+        if self.quicksand is None or not 0 <= y < HEIGHT:
+            return True
+        return not self.quicksand[y, max(0, x - PRINT_CLEAR):x + PRINT_CLEAR + 1].any()
 
     @property
     def glint_points(self):
@@ -581,7 +649,8 @@ def beach_air(level_number, room, art, terrain=None, raised=None, scene=None):
     return BeachAir(shores, open_water(rgb, keep_out, water), rgb[..., 1] <= DEEP_GREEN, sky, sky_band(sky),
                     sand & ~keep_out, rgb, warm_colours(palette),
                     perches=find_perches(rgb, sand, keep_out) if lagoon else (),
-                    ledges=lizard_ledges(level_number, room), plants=find_plants(rgb, level_number, room))
+                    ledges=lizard_ledges(level_number, room), plants=find_plants(rgb, level_number, room),
+                    quicksand=quicksand_mask(rgb) if getattr(scene, 'kind', None) == QUICKSAND_KIND else None)
 
 
 def find_perches(rgb, sand, keep_out):
@@ -1862,20 +1931,29 @@ class Lizard:
 
 @dataclass
 class Footprint:
-    """A print of his foot in the sand: its middle, its row, how wide, when it was made
-    and how long it stays whole."""
+    """A print of his foot in the sand: its middle, his floor's row, how wide, when it was
+    made, how long it stays whole and whether it is a row nearer (the other foot)."""
 
     x: int
     y: int
     width: int
     born: int
     hold: int
+    lower: bool = False
 
-    def columns(self, tick):
-        """The columns of the dent this tick, filled in from its ends; empty once gone."""
-        left, age = self.x - self.width // 2, tick - self.born
-        filled = 0 if age < self.hold else 1 + (age - self.hold) // PRINT_FILL
-        return range(left + filled, left + self.width - filled)
+    def stage(self, tick):
+        """Its stage of PRINT_STAGES this tick; past them, gone."""
+        age = tick - self.born
+        return 0 if age < self.hold else 1 + (age - self.hold) // PRINT_FADE
+
+    def rows(self, tick):
+        """((row, shade, columns), ...) of the hollow this tick; none once gone."""
+        stage = self.stage(tick)
+        if stage >= len(PRINT_STAGES):
+            return ()
+        left, top = self.x - self.width // 2, self.y - 1 + self.lower
+        return tuple((top + k, shade, range(left + inset, left + self.width - inset))
+                     for k, (shade, inset) in enumerate(PRINT_STAGES[stage]))
 
 
 @dataclass(eq=False)
@@ -1891,20 +1969,20 @@ class Footprints:
         elif footing.on_floor:
             foot, floor = int(footing.foot), footing.floor
             if ((self.last is None or abs(foot - self.last) >= PRINT_APART)
-                    and self.air.shade(foot, floor, 3) is not None):
+                    and self.air.shade(foot, floor, 'mid') is not None and self.air.off_quicksand(foot, floor)):
                 self.last = foot
+                lower = not self.prints[-1].lower if self.prints else False
                 self.prints.append(Footprint(foot, floor, self.rng.randint(*PRINT_WIDTH), tick,
-                                             self.rng.randint(*PRINT_HOLD)))
+                                             self.rng.randint(*PRINT_HOLD), lower))
                 del self.prints[:-PRINTS_KEPT]
-        self.prints = [footprint for footprint in self.prints if len(footprint.columns(tick))]
+        self.prints = [footprint for footprint in self.prints if footprint.stage(tick) < len(PRINT_STAGES)]
 
     def pixels(self, tick):
         drawn = []
         for footprint in self.prints:
-            xs = footprint.columns(tick)
-            for row, which, part in ((footprint.y, 3, xs[1:-1]), (footprint.y + 1, 4, xs)):
-                for x in part:
-                    colour = self.air.shade(x, row, which)
+            for row, shade, columns in footprint.rows(tick):
+                for x in columns:
+                    colour = self.air.shade(x, row, shade)
                     if colour is not None:
                         drawn.append((x, row, colour))
         if not drawn:

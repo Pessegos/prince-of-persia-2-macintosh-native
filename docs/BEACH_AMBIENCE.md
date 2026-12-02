@@ -168,14 +168,31 @@ has stood still four seconds not too near.
 
 ## Footprints
 
-Where the Prince's foot comes down on the painting's sand it leaves a print, as on
-level 9's dunes: six to eight pixels long, two rows darker than the sand, the far row
-darker and a pixel shorter at each end. With no wind on the beach a print stays 8 to
-15 seconds whole, then the loose sand slides back in from its ends, a pixel each end
-every eight ticks; the newest forty stay. A new print only where his foot has moved on
-six pixels from the last, so standing still leaves one. He walks well up the sand from
-the waves in all three rooms, so the foam never reaches his prints and nothing washes
-them.
+Where the Prince's foot comes down on the painting's sand it leaves a print: a little
+hollow six to eight pixels long, its far wall in shadow on the row above his floor (a
+pixel shorter at each end), its floor a shade lighter on his floor's row, and the sand it
+pushed up at its near edge lit on the row below. Each print is a row nearer than the one
+before, as one foot and then the other. Its shades are the painter's own of the sand,
+those of the dunes' shadows and the lit sand: on the plain sand (216, 171, 113), (236,
+188, 134) and (254, 232, 175). They are picked on the sand's ramp, of its hue within
+eight degrees and no greyer, nearest in value; the first round picked them as the wet
+sand's are, which on this sand gave grey-browns that looked like dashes of dirt, and the
+user was not convinced.
+
+With no wind on the beach a print stays 8 to 15 seconds whole, then the loose sand
+slides back in: every sixteen ticks the hollow is shallower and shorter (its far wall
+the floor's shade, its floor paler, no lip; then a faint pale smudge), and then it is
+gone. The newest forty stay. A new print only where his foot has moved on six pixels
+from the last, so standing still leaves one. He walks well up the sand from the waves in
+all three rooms, so the foam never reaches his prints and nothing washes them.
+
+None is made on the quicksand by the cave (the user: never there), nor within eight
+columns of it. The quicksand is read only in the room the game sinks him in (its desert
+scenery is kind 6): wherever its four painted colours, (238, 194, 119), (233, 180, 113),
+(242, 205, 141) and (236, 188, 134), are 45 per cent of the pixels in the 31 by 13 window
+about a pixel. Plain sand is a twentieth of the patch and most of the rest of the room,
+and the two colours it shares with the dunes' shadows are too few there; on his floor the
+patch runs from about column 136 to 439.
 
 ## The palms and the grass in the breeze
 
