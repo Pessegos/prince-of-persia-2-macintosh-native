@@ -25,7 +25,9 @@ from pop2.beach_ambience import (
     FOAM, FOAM_FADED, FOAM_PALE, HEIGHT, SHALLOW, SLANT_SPEED, SLANT_WOBBLE, WIDTH, BeachAir,
     BeachAmbience, BeachWorld, Surf, darker, new_wave, read_shores,
 )
-from pop2.beach_ambience import SKY_RAMP, SUN_AT, SUN_RAY_LEVELS, SUN_RAY_REACH, SUN_RAY_TICKS, SUN_RAYS, ray_pulses, read_sun
+from pop2.beach_ambience import (
+    SKY_RAMP, SUN_AT, SUN_RAY_LEVELS, SUN_RAY_REACH, SUN_RAY_TICKS, SUN_RAY_WIDTH, SUN_RAYS, ray_pulses, read_sun,
+)
 from pop2.cavern_ambience import Footing
 from pop2.paths import ASSET_DIR
 
@@ -1011,19 +1013,31 @@ def glowed(sun, pulses):
     return pixels
 
 
+def ray_angle(x, y):
+    """The angle of a pixel seen from the sun, from the top of the screen leftwards."""
+    return math.atan2(y - SUN_AT[1], SUN_AT[0] - x)
+
+
 class SunTests(unittest.TestCase):
-    def test_the_sky_lightens_about_the_corner_on_the_painters_ramp(self):
+    def test_only_its_rays_show_from_the_top_right_on_the_painters_ramp(self):
         rgb = ramped_sky()
         sky = sky_mask(rgb)
         drawn = glowed(read_sun(rgb, sky), (0,) * len(SUN_RAYS))
         ramp = list(SKY_RAMP)
+        self.assertTrue(drawn)
         for (x, y), colour in drawn.items():
             self.assertTrue(sky[y, x])
             self.assertGreater(ramp.index(colour), ramp.index(tuple(int(v) for v in rgb[y, x])))
-        self.assertIn((0, 0), drawn)
-        self.assertNotIn((WIDTH - 1, 0), drawn)
-        self.assertFalse(any(x > SUN_RAY_REACH for x, _y in drawn))
-        # White only right by the corner.
+        # The user, 2026-12-02: the rays, not the sun itself, and on the right. Nothing
+        # about the corner but the rays, nothing on the left.
+        for x, y in drawn:
+            self.assertLess(min(abs(ray_angle(x, y) - at) for at, _strength in SUN_RAYS), SUN_RAY_WIDTH)
+        between = (SUN_RAYS[1][0] + SUN_RAYS[2][0]) / 2
+        for distance in (40, 80, 120):
+            spot = (round(SUN_AT[0] - distance * math.cos(between)), round(SUN_AT[1] + distance * math.sin(between)))
+            self.assertNotIn(spot, drawn)
+        self.assertFalse(any(x < WIDTH - SUN_RAY_REACH for x, _y in drawn))
+        # White only along the rays right by the corner.
         whites = [spot for spot, colour in drawn.items() if colour == SKY_RAMP[-1]]
         self.assertTrue(whites)
         self.assertLess(max(math.hypot(x - SUN_AT[0], y - SUN_AT[1]) for x, y in whites), 70)
@@ -1033,6 +1047,8 @@ class SunTests(unittest.TestCase):
         sun = read_sun(rgb, sky_mask(rgb))
         dim, bright = (glowed(sun, (level,) * len(SUN_RAYS)) for level in (0, SUN_RAY_LEVELS))
         self.assertGreater(len(bright), len(dim))
+        ramp = list(SKY_RAMP)
+        self.assertTrue(any(ramp.index(colour) > ramp.index(dim[spot]) for spot, colour in bright.items() if spot in dim))
         rays = tuple((ticks, 0.0) for ticks in SUN_RAY_TICKS)
         levels = [ray_pulses(tick, rays)[0] for tick in range(400)]
         self.assertGreater(max(levels), min(levels))
@@ -1041,12 +1057,12 @@ class SunTests(unittest.TestCase):
     def test_it_keeps_off_what_the_breeze_moves(self):
         rgb = ramped_sky()
         keep_out = numpy.zeros((HEIGHT, WIDTH), dtype=bool)
-        keep_out[0:40, 0:40] = True
+        keep_out[0:40, WIDTH - 40:] = True
         drawn = glowed(read_sun(rgb, sky_mask(rgb), keep_out), (SUN_RAY_LEVELS,) * len(SUN_RAYS))
         self.assertTrue(drawn)
         self.assertFalse(any(keep_out[y, x] for x, y in drawn))
 
-    def test_no_sky_no_glow(self):
+    def test_no_sky_no_rays(self):
         rgb = beach(200)
         self.assertIsNone(read_sun(rgb, sky_mask(rgb)))
 
@@ -1239,17 +1255,16 @@ class LevelTwoTests(unittest.TestCase):
                 self.assertFalse(wood[feet, x - 1:x + 2].any())
                 self.assertGreater(base, feet)
 
-    def test_the_sun_glows_in_the_corner_of_the_sky_by_the_lagoons(self):
+    def test_the_suns_rays_cross_the_sky_from_the_top_right(self):
         for room in (1, 2):
             sun = self.air[room].sun
             drawn = glowed(sun, (SUN_RAY_LEVELS,) * len(SUN_RAYS))
-            self.assertGreater(len(drawn), 2000)
+            self.assertGreater(len(drawn), 1000)
             self.assertTrue(any(colour == SKY_RAMP[-1] for colour in drawn.values()))
             self.assertTrue(all(math.hypot(x - SUN_AT[0], y - SUN_AT[1]) < SUN_RAY_REACH for x, y in drawn))
-        # By the cave the cliff stands in the corner: only a faint edge of it shows.
-        drawn = glowed(self.air[0].sun, (SUN_RAY_LEVELS,) * len(SUN_RAYS)) if self.air[0].sun else {}
-        self.assertFalse(any(colour == SKY_RAMP[-1] for colour in drawn.values()))
-        # Never on what the breeze moves there.
+        # By the cave they cross its palms' sky, never what the breeze moves there.
+        drawn = glowed(self.air[0].sun, (SUN_RAY_LEVELS,) * len(SUN_RAYS))
+        self.assertTrue(drawn)
         moved = {(x, y) for plant in self.air[0].plants for way in (-1, 1)
                  for x, y in zip(*(values.tolist() for values in plant.changes[way][:2]))}
         self.assertFalse(moved & set(drawn))
