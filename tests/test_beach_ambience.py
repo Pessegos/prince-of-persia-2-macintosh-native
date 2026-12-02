@@ -20,7 +20,7 @@ from pop2.beach_ambience import (
     PRINT_APART, PRINT_CLEAR, PRINT_FADE, PRINT_HOLD, PRINT_STAGES, PRINTS_KEPT, QUICKSAND, Footprints,
     quicksand_mask, ramp_shade,
     BREEZE_SPEED, Breeze, Plant, find_plants,
-    CRAB_CALM, CRAB_INKS, CRAB_RANGE, Crabs, beach_air, place_crabs, warm_colours, pack, unpack,
+    CRAB_CALM, CRAB_CLIMB, CRAB_FILL_STEP, CRAB_HOLE_STEPS, CRAB_INKS, CRAB_RANGE, Crabs, beach_air, place_crabs, warm_colours, pack, unpack,
     FOAM, FOAM_FADED, FOAM_PALE, HEIGHT, SHALLOW, SLANT_SPEED, SLANT_WOBBLE, WIDTH, BeachAir,
     BeachAmbience, BeachWorld, Surf, darker, new_wave, read_shores,
 )
@@ -372,6 +372,9 @@ class CrabTests(unittest.TestCase):
         # Darker sand too (the dunes' shadows), for its shadow and its hole.
         rgb = beach(330)
         rgb[10:20, 10:20], rgb[10:20, 30:40], rgb[10:20, 50:60] = (212, 182, 139), (183, 135, 66), (219, 190, 119)
+        # And the painter's ramp of it, for the sand it throws out and heaps.
+        for k, colour in enumerate(SAND_RAMP):
+            rgb[10:20, 70 + 20 * k:80 + 20 * k] = colour
         self.air = sandy_air(rgb)
 
     def crab(self, seed=2):
@@ -388,7 +391,7 @@ class CrabTests(unittest.TestCase):
         # No shore big enough, no crab.
         self.assertEqual(place_crabs(sandy_air(beach(120)), random.Random(1)), [])
 
-    def test_out_eyes_first_then_about_the_shore_never_into_the_waves(self):
+    def test_it_digs_out_eyes_first_climbs_out_then_goes_about_never_into_the_waves(self):
         crab, rng = self.crab(), random.Random(3)
         crab.until = 20
         states = []
@@ -397,10 +400,63 @@ class CrabTests(unittest.TestCase):
             states.append(crab.state)
             self.assertLessEqual(abs(crab.column - crab.home), CRAB_RANGE)
             self.assertGreater(crab.up, crab.shore.room[crab.column])
-        self.assertEqual(states[states.index('peep') - 1], 'hidden')
-        self.assertLess(states.index('peep'), states.index('stand'))
+        firsts = [state for index, state in enumerate(states) if not index or states[index - 1] != state]
+        self.assertEqual(firsts[:5], ['buried', 'dig', 'peep', 'climb', 'stand'])
+        self.assertEqual(states.count('climb'), CRAB_CLIMB)
         self.assertIn('scuttle', states)
         self.assertNotIn('flee', states)
+
+    def test_digging_out_it_throws_sand_out_of_its_hole_and_heaps_it(self):
+        crab, rng = self.crab(), random.Random(8)
+        crab.until = 1
+        hx, hy = crab.at(crab.home, crab.home_up)
+        grains, opened, holes = 0, [], []
+        for tick in range(1, 80):
+            crab.advance(tick, self.air, None, rng)
+            if crab.state == 'dig':
+                holes.append(crab.hole)
+                for grain in crab.grains:
+                    # Damp sand, darker than the sand it is thrown over.
+                    self.assertLess(sum(grain.colour), sum(SAND))
+                pixels = crab.pixels(self.air, tick)
+                grains += sum(y < hy for _x, y, _colour in pixels)
+                self.assertTrue(all(colour not in CRAB_INKS.values() for _x, _y, colour in pixels))
+            opened.append(crab.state)
+        self.assertGreater(grains, 3)
+        # Its hole opens up as it digs: from none at all to open.
+        self.assertEqual(holes, sorted(holes))
+        self.assertEqual(crab.hole, CRAB_HOLE_STEPS)
+        self.assertIn('stand', opened)
+        # Before it digs, nothing shows.
+        buried = place_crabs(self.air, random.Random(2))[0]
+        self.assertEqual(buried.pixels(self.air, 0), [])
+
+    def test_in_its_hole_the_sand_fills_it_and_it_digs_out_again(self):
+        crab, rng = self.crab(), random.Random(9)
+        crab.state, crab.hole, crab.until, crab.fills = 'hidden', CRAB_HOLE_STEPS, 10 ** 6, 5
+        seen = []
+        for tick in range(1, 5 + CRAB_HOLE_STEPS * CRAB_FILL_STEP + 2):
+            crab.advance(tick, self.air, None, rng)
+            seen.append(crab.hole)
+        self.assertEqual(crab.state, 'buried')
+        self.assertEqual(seen, sorted(seen, reverse=True))
+        self.assertEqual(sorted(set(seen), reverse=True), [3, 2, 1, 0])
+        self.assertEqual(crab.pixels(self.air, tick), [])
+
+    def test_climbing_out_and_going_in_it_shows_only_above_the_sand(self):
+        crab, rng = self.crab(), random.Random(10)
+        hx, hy = crab.at(crab.home, crab.home_up)
+        crab.state, crab.hole = 'peep', CRAB_HOLE_STEPS
+        crab.until = 1
+        heights = []
+        for tick in range(1, 1 + CRAB_CLIMB + 1):
+            crab.advance(tick, self.air, None, rng)
+            inked = [y for _x, y, colour in crab.pixels(self.air, tick) if colour in CRAB_INKS.values()]
+            if crab.state == 'climb':
+                self.assertLessEqual(max(inked), hy)
+                heights.append(hy - min(inked))
+        self.assertEqual(heights, sorted(heights))
+        self.assertEqual(len(set(heights)), len(heights))
 
     def test_the_prince_moving_near_sends_it_running_home(self):
         crab, rng = self.crab(), random.Random(4)
@@ -414,8 +470,11 @@ class CrabTests(unittest.TestCase):
             seen.append(crab.state)
         self.assertEqual(seen[0], 'alarm')
         self.assertIn('flee', seen)
+        self.assertEqual(seen[seen.index('dive') - 1], 'flee')
         self.assertEqual(seen[-1], 'hidden')
         self.assertEqual((crab.column, crab.up), (crab.home, crab.home_up))
+        # Its hole stays open for it.
+        self.assertEqual(crab.hole, CRAB_HOLE_STEPS)
 
     def test_it_stays_in_while_he_moves_about_and_dares_out_when_he_stands_still(self):
         crab, rng = self.crab(), random.Random(5)
@@ -423,7 +482,7 @@ class CrabTests(unittest.TestCase):
         near = prince(x + 40, y - 20)
         for tick in range(1, 400):
             crab.advance(tick, self.air, near, rng, still=0)
-            self.assertEqual(crab.state, 'hidden')
+            self.assertEqual(crab.state, 'buried')
         for tick in range(400, 400 + CRAB_CALM + 100):
             crab.advance(tick, self.air, near, rng, still=tick - 400)
         self.assertNotEqual(crab.state, 'hidden')
@@ -431,17 +490,21 @@ class CrabTests(unittest.TestCase):
     def test_it_draws_its_hole_on_the_sand_and_itself_in_its_inks(self):
         crabs = Crabs(self.air, random.Random(6))
         inks = set(CRAB_INKS.values())
-        shaded = 0
+        shaded = lit = 0
         for tick in range(1, 300):
             crabs.advance(tick, None)
             for xs, ys, colours in crabs.pixels(tick):
                 for x, y, colour in zip(xs.tolist(), ys.tolist(), map(tuple, colours.tolist())):
                     if colour not in inks:
-                        # A darker shade of the sand there.
-                        self.assertTrue(self.air.sand[y, x])
-                        self.assertLess(sum(colour), sum(int(v) for v in self.air.rgb[y, x]))
-                        shaded += 1
+                        # A shade of the sand: darker (its hole, its shadow, the grains it
+                        # throws) or the sand it heaped, in the light.
+                        self.assertTrue(self.air.sand[y, x] or any(
+                            colour == grain.colour for crab in crabs.crabs for grain in crab.grains))
+                        lighter = sum(colour) > sum(int(v) for v in self.air.rgb[y, x])
+                        lit += lighter
+                        shaded += not lighter
         self.assertGreater(shaded, 0)
+        self.assertGreater(lit, 0)
 
     def test_packing_colours_round_trips(self):
         colours = numpy.array([[254, 222, 165], [0, 37, 70], [1, 2, 3]])

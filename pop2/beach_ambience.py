@@ -17,9 +17,9 @@ Gulls: now and then one, two or three gulls far off over the sea, crossing the s
 or wheeling over the shore a while first, white with dark wingtips, flapping in
 bursts and gliding, seen only against the sky.
 
-A crab: it lives in a hole in the dry sand above the waves, comes out eyes first,
-stands, scuttles sideways along the shore, and runs back into its hole when the
-Prince comes near.
+A crab: it lives in a hole in the dry sand above the waves, digs its way out throwing
+sand, comes out eyes first, stands, scuttles sideways along the shore, and runs back
+into its hole when the Prince comes near; the sand fills the hole a while after.
 
 A fish: now and then it leaps out of the lagoon in a short arc, with a splash where it
 leaves the water and comes back, and rings spreading from there.
@@ -193,6 +193,21 @@ CRAB_ALARM = 3
 CRAB_HIDE = (60, 200)
 CRAB_PEEP = (10, 30)
 CRAB_FIRST = (6, 40)
+# It starts under the sand, and digs its way out (CRAB_DIG ticks), throwing damp sand out
+# of its hole to either side, where it heaps; it climbs out a row a tick and, when it runs
+# home, goes down the same way. Once it is in, the hole stays open a while, then the sand
+# fills it a step at a time, and it digs out again the next time.
+CRAB_DIG = (12, 20)
+CRAB_CLIMB = 3                  # ticks climbing out or going in, a row each
+CRAB_HOLE_OPEN = (240, 480)
+CRAB_FILL_STEP = 36             # ticks a step of the hole filling in
+CRAB_HOLE_STEPS = 3             # open, half filled, a dent; then none
+GRAIN_TICKS = (3, 5)            # ticks a grain is in the air
+GRAIN_HIGH = (1.5, 4.0)         # pixels it goes up
+GRAIN_ACROSS = (0.4, 1.2)       # pixels a tick it goes out
+DIG_GRAINS = 0.5                # the share of its ticks digging it throws two grains, not one
+# Its heaps either side, as its hole opens: (dx, dy, shade) from the middle of the hole.
+CRAB_HEAPS = ((-3, 0, 2), (2, 0, 2), (-4, 0, 2), (3, 0, 2), (-3, -1, 'lit'))
 # Its inks: shell, lit shell, claws, legs and eyes; and how much darker than the sand
 # its shadow and its hole are.
 CRAB_INKS = dict(R=(214, 80, 2), L=(240, 144, 50), C=(173, 71, 1), D=(114, 44, 2), E=(80, 20, 0))
@@ -1210,6 +1225,27 @@ CRAB_POSES = dict(
 )
 
 
+@dataclass(frozen=True)
+class Grain:
+    """A grain of sand thrown up: from x on row y, back down on that row."""
+
+    x: float
+    y: int
+    born: int
+    ticks: int
+    across: float               # pixels a tick
+    high: float
+    colour: tuple
+
+    def at(self, tick):
+        """(x, y) on a tick, or None once it is down."""
+        age = tick - self.born
+        if not 0 <= age < self.ticks:
+            return None
+        share = (age + 1) / self.ticks
+        return int(round(self.x + self.across * (age + 1))), int(round(self.y - 4 * self.high * share * (1 - share)))
+
+
 @dataclass(eq=False)
 class Crab:
     """A crab of a shore: where its hole is, where it is (a column of the shore and how
@@ -1220,11 +1256,17 @@ class Crab:
     home_up: int                # pixels up the sand of its hole
     column: int = 0
     up: int = 0
-    state: str = 'hidden'       # hidden, peep, stand, scuttle, alarm, flee
+    # buried (no hole), dig, hidden (in its open hole), peep, climb, stand, scuttle,
+    # alarm, flee, dive
+    state: str = 'buried'
     until: int = 0              # tick its state ends
     way: int = 1
     step: bool = False
     twitch: int = 0
+    began: int = 0              # tick its state began
+    hole: float = 0.0           # how open its hole is, 0 to CRAB_HOLE_STEPS
+    fills: int = 0              # tick its open hole starts filling, or 0
+    grains: list = field(default_factory=list)
 
     def __post_init__(self):
         self.column, self.up = self.home, self.home_up
@@ -1261,24 +1303,79 @@ class Crab:
         x, y = self.at(column, up)
         return all(air.shade(x + dx, y, 0) is not None for dx in (-3, 0, 3))
 
+    def become(self, state, tick, until=0):
+        self.state, self.began, self.until = state, tick, until
+
+    def throw(self, air, tick, rng, count, high=GRAIN_HIGH):
+        """count grains of damp sand out of its hole, either way: as dark as its hole or
+        its lip."""
+        hx, hy = self.at(self.home, self.home_up)
+        for _ in range(count):
+            way = rng.choice((-1, 1))
+            colour = air.shade(hx + way, hy, rng.choice((1, 2)))
+            if colour is not None:
+                self.grains.append(Grain(hx + way * 1.5, hy, tick, rng.randint(*GRAIN_TICKS),
+                                         way * rng.uniform(*GRAIN_ACROSS), rng.uniform(*high), colour))
+
     def advance(self, tick, air, footing, rng, still=0):
         """One tick; still is how many ticks the Prince has not moved."""
+        self.grains = [grain for grain in self.grains if grain.born + grain.ticks > tick]
         state = self.state
         if self.twitch:
             self.twitch -= 1
-        if state == 'hidden':
+        if state == 'buried':
             if tick >= self.until and self.clear(footing, still):
-                self.state, self.until = 'peep', tick + rng.randint(*CRAB_PEEP)
+                self.become('dig', tick, tick + rng.randint(*CRAB_DIG))
             return
-        if state in ('stand', 'scuttle', 'peep') and self.near(footing, still):
-            if state == 'peep':
-                self.state, self.until = 'hidden', tick + rng.randint(*CRAB_HIDE)
+        if state == 'dig':
+            share = (tick - self.began + 1) / max(1, self.until - self.began)
+            self.hole = max(self.hole, min(CRAB_HOLE_STEPS, 1 + share * (CRAB_HOLE_STEPS - 1)))
+            self.throw(air, tick, rng, 1 + (rng.random() < DIG_GRAINS))
+            if self.near(footing, still):
+                # It stops, its hole half dug, and keeps in it.
+                self.become('hidden', tick, tick + rng.randint(*CRAB_HIDE))
+                self.fills = tick + rng.randint(*CRAB_HOLE_OPEN)
+            elif tick >= self.until:
+                self.hole = CRAB_HOLE_STEPS
+                self.become('peep', tick, tick + rng.randint(*CRAB_PEEP))
+            return
+        if state == 'hidden':
+            if self.fills and tick >= self.fills:
+                # The sand slides into the open hole a step at a time; then it is buried.
+                self.hole = max(0.0, CRAB_HOLE_STEPS - (tick - self.fills) // CRAB_FILL_STEP - 1)
+                if self.hole <= 0:
+                    self.hole, self.fills = 0.0, 0
+                    self.become('buried', tick, tick + rng.randint(*CRAB_HIDE))
+                    return
+            if tick >= self.until and self.clear(footing, still):
+                if self.hole >= CRAB_HOLE_STEPS:
+                    self.become('peep', tick, tick + rng.randint(*CRAB_PEEP))
+                else:
+                    # Its hole has half filled: it digs it open again.
+                    self.become('dig', tick, tick + rng.randint(*CRAB_DIG) // 2)
+                self.fills = 0
+            return
+        if state in ('stand', 'scuttle', 'peep', 'climb') and self.near(footing, still):
+            if state in ('peep', 'climb'):
+                self.become('hidden', tick, tick + rng.randint(*CRAB_HIDE))
+                self.fills = tick + rng.randint(*CRAB_HOLE_OPEN)
             else:
-                self.state, self.until = 'alarm', tick + CRAB_ALARM
+                self.become('alarm', tick, tick + CRAB_ALARM)
             return
         if state == 'peep':
             if tick >= self.until:
-                self.state, self.until = 'stand', tick + rng.randint(*CRAB_STAND)
+                self.become('climb', tick, tick + CRAB_CLIMB)
+        elif state == 'climb':
+            if rng.random() < 0.6:
+                self.throw(air, tick, rng, 1, (0.8, 1.6))
+            if tick >= self.until:
+                self.become('stand', tick, tick + rng.randint(*CRAB_STAND))
+        elif state == 'dive':
+            if tick == self.began:
+                self.throw(air, tick, rng, rng.randint(2, 3), (1.0, 2.5))
+            if tick >= self.until:
+                self.become('hidden', tick, tick + rng.randint(*CRAB_HIDE))
+                self.fills = tick + rng.randint(*CRAB_HOLE_OPEN)
         elif state == 'alarm':
             if tick >= self.until:
                 self.state = 'flee'
@@ -1290,12 +1387,12 @@ class Crab:
                     self.up += 1 if self.home_up > self.up else -1
             self.step = not self.step
             if (self.column, self.up) == (self.home, self.home_up):
-                self.state, self.until = 'hidden', tick + rng.randint(*CRAB_HIDE)
+                self.become('dive', tick, tick + CRAB_CLIMB - 1)
         elif state == 'stand':
             if not self.twitch and rng.random() < CRAB_TWITCH:
                 self.twitch = rng.randint(1, 3)
             if tick >= self.until:
-                self.state, self.until = 'scuttle', tick + rng.randint(*CRAB_SCUTTLE)
+                self.become('scuttle', tick, tick + rng.randint(*CRAB_SCUTTLE))
                 self.way = rng.choice((-1, 1))
         elif state == 'scuttle':
             up = self.up + (rng.choice((-1, 1)) if rng.random() < CRAB_DRIFT else 0)
@@ -1307,7 +1404,7 @@ class Crab:
                 self.column, self.up = self.column + self.way, up
                 self.step = not self.step
             if tick >= self.until:
-                self.state, self.until = 'stand', tick + rng.randint(*CRAB_STAND)
+                self.become('stand', tick, tick + rng.randint(*CRAB_STAND))
 
     def pose(self):
         if self.state == 'peep':
@@ -1318,27 +1415,55 @@ class Crab:
             return 'step'
         return 'stand'
 
-    def pixels(self, air):
-        """[(x, y, colour)]: its hole, its shadow and itself."""
+    def sunk(self, tick):
+        """Rows of it still under the sand, climbing out or going in."""
+        if self.state == 'climb':
+            return max(0, CRAB_CLIMB - 1 - (tick - self.began))
+        if self.state == 'dive':
+            return min(CRAB_CLIMB - 1, tick - self.began + 1)
+        return 0
+
+    def pixels(self, air, tick=0):
+        """[(x, y, colour)]: its hole and the sand it heaped, the grains in the air, its
+        shadow and itself."""
         drawn = []
         hx, hy = self.at(self.home, self.home_up)
-        for dx, which in ((-2, 2), (-1, 1), (0, 1), (1, 2)):
-            colour = air.shade(hx + dx, hy, which)
-            if colour is not None:
-                drawn.append((hx + dx, hy, colour))
-        if self.state == 'hidden':
+        hole = int(math.ceil(self.hole))
+        if hole:
+            # Open: the lip darker, then two pixels darker still; half filled one; a dent.
+            dark = {3: (-1, 0), 2: (0,), 1: ()}[min(3, hole)]
+            for dx in (-2, -1, 0, 1):
+                which = 1 if dx in dark else 2
+                if hole == 1 and dx in (-2, 1):
+                    continue
+                colour = air.shade(hx + dx, hy, which)
+                if colour is not None:
+                    drawn.append((hx + dx, hy, colour))
+            # The damp sand it threw out heaped either side, its top in the light.
+            for dx, dy, which in CRAB_HEAPS[:hole + (hole == 3) * 2]:
+                colour = air.shade(hx + dx, hy + dy, which)
+                if colour is not None:
+                    drawn.append((hx + dx, hy + dy, colour))
+        for grain in self.grains:
+            spot = grain.at(tick)
+            if spot is not None and 0 <= spot[0] < WIDTH and 0 <= spot[1] < HEIGHT:
+                drawn.append((*spot, grain.colour))
+        if self.state in ('buried', 'dig', 'hidden'):
             return drawn
         x, y = self.at()
+        sunk = self.sunk(tick)
         if self.state == 'peep':
             x, y = hx, hy - 1   # its eyes just out of the hole
-        else:
+        elif not sunk:
             for dx in range(-2, 3):
                 colour = air.shade(x + dx, y + 1, 0)
                 if colour is not None:
                     drawn.append((x + dx, y + 1, colour))
         for dx, dy, ink in CRAB_POSES[self.pose()]:
-            if 0 <= x + dx < WIDTH and 0 <= y + dy < HEIGHT:
-                drawn.append((x + dx, y + dy, CRAB_INKS[ink]))
+            px, py = x + dx, y + dy + sunk
+            # Under the sand it does not show.
+            if 0 <= px < WIDTH and 0 <= py < HEIGHT and (not sunk or py <= hy):
+                drawn.append((px, py, CRAB_INKS[ink]))
         return drawn
 
 
@@ -1383,7 +1508,7 @@ class Crabs:
             crab.advance(tick, self.air, footing, self.rng, self.still)
 
     def pixels(self, tick):
-        drawn = [pixel for crab in self.crabs for pixel in crab.pixels(self.air)]
+        drawn = [pixel for crab in self.crabs for pixel in crab.pixels(self.air, tick)]
         if not drawn:
             return []
         xs, ys, colours = zip(*drawn)
