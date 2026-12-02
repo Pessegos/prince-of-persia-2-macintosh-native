@@ -253,6 +253,24 @@ PRINT_WIDTH, PRINT_SHADOW, PRINT_DARKER = (6, 8), 0.28, 0.15
 PRINT_HOLD, PRINT_FILL, PRINT_APART = (96, 180), 8, 6
 PRINTS_KEPT = 40
 
+# -- the palms and the grass in the breeze ----------------------------------------------------------
+# Foliage: the painting's saturated greens (green over red and blue by these, red low).
+# Now and then a gust comes over, crossing the room from one side, and as it reaches
+# each plant the tips of the palms' fronds (beyond PALM_STILL pixels from their crown)
+# and the upper part of the grass lean a pixel with it, now and then fluttering back.
+FOLIAGE_GREEN, FOLIAGE_RED = (28, 25), 110
+# The crowns the palms' fronds hang from, by the cave, picked by hand from the painting.
+PALM_CROWNS = {(2, 0): ((195, 10), (347, 7), (433, 7))}
+PALM_STILL, PALM_REACH, PALM_LOWEST = 22, 75, 58
+GRASS_STILL = 0.5               # the share of a tuft's height, from its foot, that does not move
+GRASS_GAP, GRASS_LEAST = 6, 40  # columns between tufts; pixels of green to be one
+GRASS_TALLEST, GRASS_WIDEST = 30, 80    # bigger is moss scattered over rocks, not a tuft
+BREEZE_FIRST = (12, 60)
+BREEZE_EVERY = (96, 240)        # ticks between gusts
+BREEZE_TICKS = (30, 72)         # how long one blows on a plant
+BREEZE_SPEED = 24               # pixels a tick a gust crosses the room
+BREEZE_LEAN, BREEZE_BACK = (3, 9), (1, 3)   # ticks leaning, ticks back between
+
 
 def water_mask(rgb):
     """[y, x] of the painting's sea and lagoon (deep blue to turquoise; not the sky)."""
@@ -473,6 +491,7 @@ class BeachAir:
 
     perches: tuple = ()                      # (x, feet row, row its wood rests on): where a gull may rest
     ledges: tuple = ()                       # Ledge, ...: where the lizard may bask
+    plants: tuple = ()                       # Plant, ...: what leans in the breeze
 
     def shade(self, x, y, which):
         """A sand pixel's colour in a crab's shadow (0), hole (1) or hole's lip (2), or a
@@ -538,7 +557,7 @@ def beach_air(level_number, room, art, terrain=None, raised=None, scene=None):
     return BeachAir(shores, open_water(rgb, keep_out, water), rgb[..., 1] <= DEEP_GREEN, sky, sky_band(sky),
                     sand & ~keep_out, rgb, warm_colours(palette),
                     perches=find_perches(rgb, sand, keep_out) if lagoon else (),
-                    ledges=lizard_ledges(level_number, room))
+                    ledges=lizard_ledges(level_number, room), plants=find_plants(rgb, level_number, room))
 
 
 def find_perches(rgb, sand, keep_out):
@@ -549,13 +568,15 @@ def find_perches(rgb, sand, keep_out):
     wood = (r > b + 40) & ~sand & (r + g + b < 560) & ~keep_out
     solid = wood | keep_out
     height, width = wood.shape
-    tops = numpy.full(width, -1)
-    for x in range(width):
-        column = wood[:, x]
-        for y in numpy.nonzero(column[PERCH_TOP:height - 8])[0] + PERCH_TOP:
-            if column[y:y + 8].sum() >= 6 and not wood[max(0, y - PERCH_CLEAR):y, x].any():
-                tops[x] = y
-                break
+    # The first wood down each column with six of its eight pixels from there wood and no
+    # wood in the PERCH_CLEAR rows above it.
+    counted = numpy.vstack([numpy.zeros((1, width), dtype=numpy.int32), numpy.cumsum(wood, axis=0, dtype=numpy.int32)])
+    rows = numpy.arange(height)
+    below = counted[numpy.minimum(rows + 8, height)] - counted[rows]
+    above = counted[rows] - counted[numpy.maximum(rows - PERCH_CLEAR, 0)]
+    top = wood & (below >= 6) & (above == 0)
+    top[:PERCH_TOP], top[height - 8:] = False, False
+    tops = numpy.where(top.any(axis=0), top.argmax(axis=0), -1)
     perches, start = [], None
     for x in range(width + 1):
         joined = x < width and tops[x] >= 0 and (start is None or abs(int(tops[x]) - int(tops[x - 1])) <= 1)
@@ -1791,6 +1812,109 @@ class Footprints:
         return [(numpy.array(xs), numpy.array(ys), numpy.array(colours))]
 
 
+def foliage_mask(rgb):
+    r, g, b = (rgb[..., channel].astype(numpy.int16) for channel in range(3))
+    return (g >= r + FOLIAGE_GREEN[0]) & (g >= b + FOLIAGE_GREEN[1]) & (r < FOLIAGE_RED)
+
+
+@dataclass(eq=False)
+class Plant:
+    """A palm's crown or a tuft of grass: where it is across the room, and the pixels
+    that change when it leans a pixel either way."""
+
+    x: int
+    changes: dict               # {way: (xs, ys, colours)}
+    lean: int = 0
+    until: int = 0
+
+
+def leaning(rgb, foliage, zone, x, top, bottom):
+    """A Plant whose zone (between rows top and bottom) leans: each pixel of it takes the
+    one a pixel upwind of it, where either is foliage, so the leaves move and the sky
+    fills in behind them."""
+    rgb, foliage, zone = rgb[top:bottom], foliage[top:bottom], zone[top:bottom]
+    changes = {}
+    for way in (-1, 1):
+        source = numpy.roll(rgb, way, axis=1)           # source[y, x] = rgb[y, x - way]
+        moved = zone & (foliage | numpy.roll(foliage, way, axis=1)) & (source != rgb).any(axis=2)
+        moved[:, 0 if way > 0 else -1] = False
+        ys, xs = numpy.nonzero(moved)
+        changes[way] = (xs, ys + top, source[ys, xs])
+    return Plant(int(x), changes)
+
+
+def find_plants(rgb, level_number, room):
+    """The palms by the cave (their crowns picked by hand) and the tufts of grass on the
+    dunes elsewhere."""
+    foliage = foliage_mask(rgb)
+    height, width = foliage.shape
+    plants = []
+    crowns = PALM_CROWNS.get((level_number, room), ())
+    if crowns:
+        rows, columns = numpy.mgrid[0:PALM_LOWEST, 0:width]
+        distances = numpy.stack([numpy.hypot(columns - x, rows - y) for x, y in crowns])
+        nearest = distances.argmin(axis=0)
+        for index, (x, _y) in enumerate(crowns):
+            mine = numpy.zeros_like(foliage)
+            mine[:PALM_LOWEST] = (nearest == index) & (distances[index] < PALM_REACH)
+            zone = mine.copy()
+            zone[:PALM_LOWEST] &= distances[index] >= PALM_STILL
+            if (foliage & zone).any():
+                plants.append(leaning(rgb, foliage & mine, zone, x, 0, PALM_LOWEST))
+        return tuple(plants)
+    filled = numpy.nonzero(foliage.any(axis=0))[0]
+    if not len(filled):
+        return ()
+    breaks = numpy.nonzero(numpy.diff(filled) > GRASS_GAP)[0]
+    for first, last in zip(numpy.r_[filled[0], filled[breaks + 1]], numpy.r_[filled[breaks], filled[-1]]):
+        tuft = numpy.zeros_like(foliage)
+        tuft[:, first:last + 1] = foliage[:, first:last + 1]
+        ys = numpy.nonzero(tuft.any(axis=1))[0]
+        top, foot = int(ys[0]), int(ys[-1])
+        if tuft.sum() < GRASS_LEAST or foot - top > GRASS_TALLEST or last - first > GRASS_WIDEST:
+            continue
+        zone = numpy.zeros_like(tuft)
+        zone[max(0, top - 1):int(foot - (foot - top) * GRASS_STILL) + 1, max(0, first - 2):last + 3] = True
+        plants.append(leaning(rgb, tuft, zone, (first + last) // 2, max(0, top - 1), foot + 1))
+    return tuple(plants)
+
+
+@dataclass(eq=False)
+class Breeze:
+    plants: tuple
+    rng: random.Random
+    way: int = 1                # the way it blows
+    gust: int | None = None     # when the last gust came in at the windward side
+    length: int = 0
+    next: int = 0
+
+    def __post_init__(self):
+        self.way = self.rng.choice((-1, 1))
+        self.next = self.rng.randint(*BREEZE_FIRST)
+
+    def advance(self, tick):
+        if not self.plants:
+            return
+        rng = self.rng
+        if tick >= self.next:
+            self.gust, self.length = tick, rng.randint(*BREEZE_TICKS)
+            self.next = tick + self.length + rng.randint(*BREEZE_EVERY)
+        for plant in self.plants:
+            if self.gust is None:
+                continue
+            reaches = self.gust + (plant.x if self.way > 0 else WIDTH - plant.x) / BREEZE_SPEED
+            if reaches <= tick < reaches + self.length:
+                if tick >= plant.until:
+                    plant.lean = 0 if plant.lean else self.way
+                    plant.until = tick + rng.randint(*(BREEZE_LEAN if plant.lean else BREEZE_BACK))
+            else:
+                plant.lean = 0
+
+    def pixels(self):
+        return [plant.changes[plant.lean] for plant in self.plants
+                if plant.lean and len(plant.changes[plant.lean][0])]
+
+
 @dataclass(eq=False)
 class BeachAmbience:
     room: int
@@ -1804,6 +1928,7 @@ class BeachAmbience:
     perched: PerchGull | None = None
     lizard: Lizard | None = None
     footprints: Footprints | None = None
+    breeze: Breeze | None = None
     sounds: list = field(default_factory=list)
     tick: int = 0
 
@@ -1816,6 +1941,7 @@ class BeachAmbience:
         self.perched = PerchGull(self.air, random.Random(self.rng.random()))
         self.lizard = Lizard(self.air.ledges, random.Random(self.rng.random()))
         self.footprints = Footprints(self.air, random.Random(self.rng.random()))
+        self.breeze = Breeze(self.air.plants, random.Random(self.rng.random()))
 
     def see_gates(self, art):
         """Nothing on the beach watches the gates."""
@@ -1832,9 +1958,11 @@ class BeachAmbience:
         self.perched.advance(self.tick, footing, self.crabs.still)
         self.lizard.advance(self.tick, footing, self.crabs.still)
         self.footprints.advance(self.tick, footing)
+        self.breeze.advance(self.tick)
 
     def draw(self, frame):
-        parts = self.footprints.pixels(self.tick)
+        parts = self.breeze.pixels()
+        parts += self.footprints.pixels(self.tick)
         parts += [part for surf in self.surf for part in surf.pixels(self.tick)]
         parts += self.glints.pixels(self.tick)
         parts += self.fish.pixels(self.tick)

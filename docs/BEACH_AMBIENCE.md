@@ -1,7 +1,7 @@
 # Beach ambience (level 2)
 
 An optional port effect, not a recovered behavior: the original beach has no
-surf, gulls or crabs. `pop2/beach_ambience.py` draws it while Ambient effects
+surf, gulls, crabs, lizards or breeze. `pop2/beach_ambience.py` draws it while Ambient effects
 (Options page, under Display; Alt+A) is on, the same switch as the caves' and the
 ruins' ambience. It reads each of the three rooms from its own painting, draws
 only colours of the beach's palette (CTBL 3500) or of the painting, moves once
@@ -151,6 +151,20 @@ every eight ticks; the newest forty stay. A new print only where his foot has mo
 six pixels from the last, so standing still leaves one. He walks well up the sand from
 the waves in all three rooms, so the foam never reaches his prints and nothing washes
 them.
+
+## The palms and the grass in the breeze
+
+Every 8 to 20 seconds a gust comes over, crossing the room from one side (the same
+side all the while the Prince is in the room) at 24 pixels a tick, and blows on each
+plant for 2.5 to 6 seconds as it reaches it. Leaning, the tips of the three palms'
+fronds by the cave (beyond 22 pixels from the crown they hang from) and the upper half
+of each tuft of grass on the dunes of room 1 move a pixel with the wind: three to nine
+ticks over, one to three back, again and again until the gust has passed. Foliage is
+the painting's saturated greens; a pixel that leans takes the one a pixel upwind of
+it wherever either is foliage, so the leaves move and the sky, the mountains or the
+sand fill in behind them, all from the painting. The crowns are picked by hand; the
+tufts are found as clumps of green no taller than 30 rows and no wider than 80
+columns, which leaves out the moss on the far shore's rocks and log.
 
 ## Cost
 

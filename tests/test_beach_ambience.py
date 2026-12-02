@@ -17,6 +17,7 @@ from pop2.beach_ambience import (
     PERCH_ALARM, PERCH_AWAY, PERCH_GULLS, PERCH_INKS, PERCH_TOO_NEAR, PerchGull,
     LIZARD_CALM, LIZARD_FLEE, LIZARD_INKS, LIZARD_LENGTH, LIZARD_NEAR, Ledge, Lizard, lizard_ledges,
     PRINT_APART, PRINT_FILL, PRINT_HOLD, PRINTS_KEPT, Footprints,
+    BREEZE_SPEED, Breeze, Plant, find_plants,
     CRAB_CALM, CRAB_INKS, CRAB_RANGE, Crabs, beach_air, place_crabs, warm_colours, pack, unpack,
     FOAM, FOAM_FADED, FOAM_PALE, HEIGHT, SHALLOW, SLANT_SPEED, SLANT_WOBBLE, WIDTH, BeachAir,
     BeachAmbience, Surf, darker, new_wave, read_shores,
@@ -678,6 +679,66 @@ class FootprintTests(unittest.TestCase):
         self.assertLessEqual(len(prints.prints), PRINTS_KEPT)
 
 
+SKY = (89, 150, 244)
+BLADE = (16, 142, 13)
+
+
+def dune_with_grass():
+    """Sky above row 100, sand below, and a tuft of three blades rows 80 to 99."""
+    rgb = numpy.zeros((HEIGHT, WIDTH, 3), dtype=numpy.uint8)
+    rgb[:100], rgb[100:] = SKY, SAND
+    for x in (200, 204, 208):
+        rgb[80:100, x] = BLADE
+    return rgb
+
+
+class BreezeTests(unittest.TestCase):
+    def test_the_top_of_a_tuft_leans_a_pixel_and_the_sky_fills_in(self):
+        rgb = dune_with_grass()
+        plants = find_plants(rgb, 2, 1)
+        self.assertEqual([plant.x for plant in plants], [204])
+        leant = rgb.copy()
+        xs, ys, colours = plants[0].changes[1]
+        leant[ys, xs] = colours
+        for y in range(80, 100):
+            moved = y <= 89
+            for x in (200, 204, 208):
+                self.assertEqual(tuple(leant[y, x + moved]), BLADE)
+                if moved:
+                    self.assertEqual(tuple(leant[y, x]), SKY)
+        self.assertEqual((leant != rgb).any(axis=2).sum(), 2 * 3 * 10)
+
+    def test_moss_scattered_over_rocks_is_no_tuft(self):
+        rgb = dune_with_grass()
+        rgb[80:100] = SKY
+        rgb[150:300:20, 100:200:9] = BLADE
+        self.assertEqual(find_plants(rgb, 2, 1), ())
+
+    def test_palms_only_by_the_cave(self):
+        rgb = dune_with_grass()
+        self.assertEqual(find_plants(rgb, 2, 0), ())        # no fronds about its crowns
+
+    def test_a_gust_reaches_each_plant_in_turn_and_passes(self):
+        nothing = (numpy.zeros(1, dtype=int), numpy.zeros(1, dtype=int), numpy.zeros((1, 3), dtype=numpy.uint8))
+        plants = tuple(Plant(x, {-1: nothing, 1: nothing}) for x in (40, 440))
+        breeze = Breeze(plants, random.Random(1))
+        breeze.way, breeze.next = 1, 10
+        first = {}
+        for tick in range(1, 200):
+            breeze.advance(tick)
+            for plant in plants:
+                self.assertIn(plant.lean, (0, 1))
+                if plant.lean and plant.x not in first:
+                    first[plant.x] = tick
+        self.assertEqual(first[40], 10 + -(-40 // BREEZE_SPEED))
+        self.assertEqual(first[440], 10 + -(-440 // BREEZE_SPEED))
+        breeze.next = 10_000
+        for tick in range(200, 300):
+            breeze.advance(tick)
+        self.assertEqual([plant.lean for plant in plants], [0, 0])
+        self.assertEqual(breeze.pixels(), [])
+
+
 def drawn_by(parts):
     pixels = {}
     for xs, ys, colours in parts:
@@ -797,6 +858,19 @@ class LevelTwoTests(unittest.TestCase):
                 rock |= ((under[:, 0] > under[:, 1] + 10) & (under[:, 0] > under[:, 2] + 40)) | (under.sum(axis=1) < 150)
             self.assertGreater(rock.mean(), 0.75)
             self.assertGreaterEqual(len(ledge.xs), LIZARD_LENGTH + 6)
+
+    def test_the_palms_by_the_cave_and_the_grass_on_the_dunes(self):
+        self.assertEqual(len(self.air[0].plants), 3)
+        self.assertEqual(len(self.air[1].plants), 3)
+        self.assertEqual(self.air[2].plants, ())
+        for room in (0, 1):
+            rgb = self.pictures[room]
+            for plant in self.air[room].plants:
+                for way in (-1, 1):
+                    xs, ys, colours = plant.changes[way]
+                    self.assertTrue(len(xs))
+                    # Each changed pixel takes the one a pixel upwind of it.
+                    self.assertTrue((rgb[ys, xs - way] == colours).all())
 
     def test_gulls_rest_on_the_wood_by_the_lagoons_not_by_the_cave(self):
         self.assertEqual(self.air[0].perches, ())
