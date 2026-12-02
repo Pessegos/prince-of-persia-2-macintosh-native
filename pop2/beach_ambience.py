@@ -213,6 +213,36 @@ PERCH_TURN, PERCH_REST, PERCH_REST_TICKS = 0.012, 0.004, (40, 120)
 PERCH_INKS = dict(W=FOAM, w=(233, 218, 201), G=(144, 140, 135), g=(127, 127, 127), K=(45, 48, 39),
                   Y=(240, 195, 90), k=(45, 48, 39), L=(240, 155, 136))
 
+# -- a lizard on the boulders by the cave -------------------------------------------------------
+# Its ledges: the lit tops of the boulders behind the Prince by the cave (room 0), picked
+# by hand from the painting, whose dithering defeats a reading. Each is a line through
+# (x, feet row) points, with the crevice it lives in past one end (-1 its left, 1 its right).
+LIZARD_LEDGES = {
+    (2, 0): (
+        (((229, 67), (231, 66), (232, 65), (243, 65), (244, 66), (245, 67)), -1),
+        (((214, 96), (219, 96), (226, 98), (232, 99), (238, 100)), -1),
+        (((272, 103), (277, 102), (283, 103), (290, 104)), -1),
+    ),
+}
+LIZARD_LENGTH = 9
+LIZARD_OUT_AT_FIRST = 0.6       # the share of visits it is already out, basking
+LIZARD_FIRST = (24, 96)         # ticks before it peeps out, when it is not
+LIZARD_PEEP = (8, 24)           # ticks its head shows before it comes out
+LIZARD_STAY = (300, 720)        # ticks out before it goes in of itself
+LIZARD_IN = (120, 360)          # ticks in before it comes out again
+LIZARD_FREEZE = (24, 96)        # ticks still between darts
+LIZARD_DART = (3, 12)           # pixels a dart goes
+LIZARD_SPEED, LIZARD_FLEE = 2, 3      # pixels a tick
+LIZARD_BOB, LIZARD_BOBS = 0.012, (2, 4)   # the chance a still tick starts push-ups; how many
+LIZARD_TURN = 0.006
+# The Prince moving within LIZARD_NEAR columns of it, or coming within LIZARD_TOO_NEAR,
+# sends it in; it comes out again once he is LIZARD_CLEAR away or has stood still
+# LIZARD_CALM ticks not too near.
+LIZARD_NEAR, LIZARD_TOO_NEAR = 48, 20
+LIZARD_CLEAR, LIZARD_CALM = 90, 48
+LIZARD_INKS = dict(H=(240, 144, 50), h=(173, 71, 1), B=(240, 195, 90), b=(205, 140, 61), T=(175, 113, 45),
+                   t=(141, 116, 73), D=(145, 98, 43), L=(107, 70, 20))
+
 
 def water_mask(rgb):
     """[y, x] of the painting's sea and lagoon (deep blue to turquoise; not the sky)."""
@@ -432,6 +462,7 @@ class BeachAir:
     shades: dict = field(default_factory=dict)   # {(sand colour, which): shade}, as asked for
 
     perches: tuple = ()                      # (x, feet row, row its wood rests on): where a gull may rest
+    ledges: tuple = ()                       # Ledge, ...: where the lizard may bask
 
     def shade(self, x, y, which):
         """A sand pixel's shadow (0), hole (1) or hole's lip (2) colour, or None off the sand."""
@@ -491,11 +522,12 @@ def beach_air(level_number, room, art, terrain=None, raised=None, scene=None):
     sky, sand, water = sky_mask(rgb), sand_mask(rgb), water_mask(rgb)
     palette = unpack(numpy.unique(pack(rgb)))
     shores = read_shores(rgb, keep_out, palette, sand, water)
-    # Gulls come down to rest only by the lagoons (not in the chamber).
+    # Gulls come down to rest only by the lagoons (not by the cave).
     lagoon = any(shore.reach.max() >= SWELL_REACH for shore in shores)
     return BeachAir(shores, open_water(rgb, keep_out, water), rgb[..., 1] <= DEEP_GREEN, sky, sky_band(sky),
                     sand & ~keep_out, rgb, warm_colours(palette),
-                    perches=find_perches(rgb, sand, keep_out) if lagoon else ())
+                    perches=find_perches(rgb, sand, keep_out) if lagoon else (),
+                    ledges=lizard_ledges(level_number, room))
 
 
 def find_perches(rgb, sand, keep_out):
@@ -1485,6 +1517,216 @@ class PerchGull:
         return [(numpy.array(xs), numpy.array(ys), numpy.array(colours))]
 
 
+def lizard_sprite(*rows):
+    """((dx, dy, ink letter), ...) of a picture of rows of letters facing right, from its
+    snout (the last column) on the row of its feet (the last row)."""
+    bottom, front = len(rows) - 1, len(rows[0]) - 1
+    return tuple((x - front, y - bottom, letter) for y, row in enumerate(rows)
+                 for x, letter in enumerate(row) if letter != '.')
+
+
+# Seen from the side facing right: an orange head raised, an ochre back with a darker
+# spot over dark legs (so it shows against the dark crevices and the lit rock alike),
+# the tail's tip on the rock; a push-up (its front legs straight); running low,
+# its legs changing step.
+LIZARD_POSES = dict(
+    stand=lizard_sprite('.......H.',
+                        '..TBBbBHh',
+                        'ttTLDDL..'),
+    up=lizard_sprite('.......H.',
+                     '......BHh',
+                     '..TBBbL..',
+                     'ttTLDDL..'),
+    run=lizard_sprite('.TTBBbBHh',
+                      't..L...L.'),
+    run2=lizard_sprite('.TTBBbBHh',
+                       't...L.L..'),
+)
+
+
+@dataclass(eq=False)
+class Ledge:
+    """Where the lizard may be: a feet row for each of its columns, and a crevice past one
+    end."""
+
+    xs: numpy.ndarray
+    rows: numpy.ndarray
+    inward: int                 # the end its crevice is past: -1 its left, 1 its right
+
+    @classmethod
+    def through(cls, points, inward):
+        xs = numpy.arange(points[0][0], points[-1][0] + 1)
+        rows = numpy.rint(numpy.interp(xs, [x for x, _y in points], [y for _x, y in points])).astype(int)
+        return cls(xs, rows, inward)
+
+    @property
+    def hole(self):
+        """The first column inside its crevice."""
+        return int(self.xs[0]) - 1 if self.inward < 0 else int(self.xs[-1]) + 1
+
+    def shows(self, x):
+        return int(self.xs[0]) <= x <= int(self.xs[-1])
+
+    def row(self, x):
+        return int(self.rows[min(max(x - int(self.xs[0]), 0), len(self.xs) - 1)])
+
+    def span(self, facing):
+        """(lo, hi): the columns its snout may take with all of it on the ledge, facing so."""
+        first, last, back = int(self.xs[0]), int(self.xs[-1]), LIZARD_LENGTH - 1
+        return (first + back, last) if facing > 0 else (first, last - back)
+
+
+def lizard_ledges(level_number, room):
+    return tuple(Ledge.through(points, inward) for points, inward in LIZARD_LEDGES.get((level_number, room), ()))
+
+
+@dataclass(eq=False)
+class Lizard:
+    """A lizard living in the crevices of the boulders: it peeps out, basks on a ledge
+    doing push-ups now and then, darts along it and goes in, at once if the Prince comes
+    near."""
+
+    ledges: tuple
+    rng: random.Random
+    state: str = 'in'           # in, peep, out, home
+    ledge: Ledge | None = None
+    x: int = 0                  # its snout's column
+    facing: int = 1
+    until: int = 0              # when being in, peeping or being out ends
+    target: int | None = None   # where a dart goes
+    still_until: int = 0
+    bobs: int = 0               # push-up ticks left
+    speed: int = LIZARD_SPEED
+    step: int = 0               # running ticks, for its legs
+
+    def __post_init__(self):
+        rng = self.rng
+        if self.ledges and rng.random() < LIZARD_OUT_AT_FIRST:
+            self.ledge, self.facing = rng.choice(self.ledges), rng.choice((-1, 1))
+            self.x = rng.randint(*self.ledge.span(self.facing))
+            self.state, self.until = 'out', rng.randint(*LIZARD_STAY)
+            self.still_until = rng.randint(*LIZARD_FREEZE)
+        else:
+            self.until = rng.randint(*LIZARD_FIRST)
+
+    @staticmethod
+    def distance(footing, x):
+        return abs(footing.x - x)
+
+    def alarmed(self, footing, still):
+        if footing is None or self.ledge is None:
+            return False
+        distance = self.distance(footing, self.x)
+        return distance < LIZARD_TOO_NEAR or (distance < LIZARD_NEAR and not still)
+
+    @classmethod
+    def calm(cls, ledge, footing, still):
+        if footing is None:
+            return True
+        distance = min(cls.distance(footing, int(ledge.xs[0])), cls.distance(footing, int(ledge.xs[-1])))
+        if ledge.shows(int(footing.x)):
+            distance = 0
+        return distance >= LIZARD_CLEAR or (still >= LIZARD_CALM and distance >= LIZARD_TOO_NEAR)
+
+    def turn(self):
+        """About, its body where it was: its snout where its tail was."""
+        self.x -= (LIZARD_LENGTH - 1) * self.facing
+        self.facing = -self.facing
+
+    def go_home(self, speed):
+        if self.facing != self.ledge.inward:
+            self.turn()
+        self.state, self.speed, self.target, self.bobs = 'home', speed, None, 0
+
+    def dart(self, tick):
+        rng = self.rng
+        way = rng.choice((-1, 1))
+        if way != self.facing:
+            self.turn()
+        lo, hi = self.ledge.span(self.facing)
+        target = min(hi, max(lo, self.x + way * rng.randint(*LIZARD_DART)))
+        if target == self.x:
+            self.still_until = tick + rng.randint(*LIZARD_FREEZE)
+        else:
+            self.target, self.speed = target, LIZARD_SPEED
+
+    def advance(self, tick, footing=None, still=0):
+        """One tick; still is how many ticks the Prince has not moved."""
+        rng = self.rng
+        if self.state == 'in':
+            if tick < self.until or not self.ledges:
+                return
+            ledge = rng.choice(self.ledges)
+            if not self.calm(ledge, footing, still):
+                self.until = tick + 24
+                return
+            self.ledge, self.facing = ledge, -ledge.inward
+            self.x = ledge.hole + 2 * self.facing       # its head out of the crevice
+            self.state, self.until = 'peep', tick + rng.randint(*LIZARD_PEEP)
+            return
+        if self.state == 'peep':
+            if self.alarmed(footing, still):
+                self.state, self.until = 'in', tick + rng.randint(*LIZARD_IN) // 2
+            elif tick >= self.until:
+                self.state, self.until = 'out', tick + rng.randint(*LIZARD_STAY)
+                lo, hi = self.ledge.span(self.facing)
+                reach = rng.randint(0, LIZARD_DART[1])
+                self.target, self.speed = (min(hi, lo + reach) if self.facing > 0 else max(lo, hi - reach)), LIZARD_SPEED
+            return
+        if self.state == 'out':
+            if self.alarmed(footing, still):
+                self.go_home(LIZARD_FLEE)
+            elif self.target is not None:
+                move = max(-self.speed, min(self.speed, self.target - self.x))
+                self.x, self.step = self.x + move, self.step + 1
+                if self.x == self.target:
+                    self.target, self.still_until = None, tick + rng.randint(*LIZARD_FREEZE)
+                return
+            elif self.bobs:
+                self.bobs -= 1
+                return
+            elif tick >= self.until:
+                self.go_home(LIZARD_SPEED)
+            elif tick >= self.still_until:
+                self.dart(tick)
+                return
+            elif rng.random() < LIZARD_BOB:
+                self.bobs = 4 * rng.randint(*LIZARD_BOBS)
+                return
+            elif rng.random() < LIZARD_TURN:
+                self.turn()
+                return
+            else:
+                return
+        # Home: running into its crevice until its tail is in.
+        self.x, self.step = self.x + self.ledge.inward * self.speed, self.step + 1
+        tail = self.x - (LIZARD_LENGTH - 1) * self.facing
+        if (tail - self.ledge.hole) * self.ledge.inward >= 0:
+            self.state, self.until = 'in', tick + rng.randint(*LIZARD_IN)
+
+    def pose(self):
+        if self.state == 'home' or (self.state == 'out' and self.target is not None):
+            return 'run' if self.step % 2 else 'run2'
+        if self.bobs and self.bobs % 4 >= 2:
+            return 'up'
+        return 'stand'
+
+    def pixels(self):
+        if self.state == 'in' or self.ledge is None:
+            return []
+        drawn = []
+        for dx, dy, ink in LIZARD_POSES[self.pose()]:
+            x = self.x + dx * self.facing
+            if self.ledge.shows(x) and 0 <= x < WIDTH:
+                y = self.ledge.row(x) + dy
+                if 0 <= y < HEIGHT:
+                    drawn.append((x, y, LIZARD_INKS[ink]))
+        if not drawn:
+            return []
+        xs, ys, colours = zip(*drawn)
+        return [(numpy.array(xs), numpy.array(ys), numpy.array(colours))]
+
+
 @dataclass(eq=False)
 class BeachAmbience:
     room: int
@@ -1496,6 +1738,7 @@ class BeachAmbience:
     crabs: Crabs | None = None
     fish: Fish | None = None
     perched: PerchGull | None = None
+    lizard: Lizard | None = None
     sounds: list = field(default_factory=list)
     tick: int = 0
 
@@ -1506,6 +1749,7 @@ class BeachAmbience:
         self.crabs = Crabs(self.air, random.Random(self.rng.random()))
         self.fish = Fish(self.air, random.Random(self.rng.random()))
         self.perched = PerchGull(self.air, random.Random(self.rng.random()))
+        self.lizard = Lizard(self.air.ledges, random.Random(self.rng.random()))
 
     def see_gates(self, art):
         """Nothing on the beach watches the gates."""
@@ -1520,6 +1764,7 @@ class BeachAmbience:
         self.crabs.advance(self.tick, footing)
         self.fish.advance(self.tick)
         self.perched.advance(self.tick, footing, self.crabs.still)
+        self.lizard.advance(self.tick, footing, self.crabs.still)
 
     def draw(self, frame):
         parts = [part for surf in self.surf for part in surf.pixels(self.tick)]
@@ -1528,6 +1773,7 @@ class BeachAmbience:
         parts += self.gulls.pixels(self.tick)
         parts += self.crabs.pixels(self.tick)
         parts += self.perched.pixels(self.tick)
+        parts += self.lizard.pixels()
         if not parts:
             return frame
         pixels = numpy.array(frame)

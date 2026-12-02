@@ -15,6 +15,7 @@ from pop2.beach_ambience import (
     open_water, sky_band, sky_mask,
     FISH_INKS, FISH_NEAREST_Y, RING_TICKS, Fish,
     PERCH_ALARM, PERCH_AWAY, PERCH_GULLS, PERCH_INKS, PERCH_TOO_NEAR, PerchGull,
+    LIZARD_CALM, LIZARD_FLEE, LIZARD_INKS, LIZARD_LENGTH, LIZARD_NEAR, Ledge, Lizard, lizard_ledges,
     CRAB_CALM, CRAB_INKS, CRAB_RANGE, Crabs, beach_air, place_crabs, warm_colours, pack, unpack,
     FOAM, FOAM_FADED, FOAM_PALE, HEIGHT, SHALLOW, SLANT_SPEED, SLANT_WOBBLE, WIDTH, BeachAir,
     BeachAmbience, Surf, darker, new_wave, read_shores,
@@ -472,7 +473,7 @@ class PerchTests(unittest.TestCase):
         self.assertEqual(wooded_air().perches, ((120, 199, 230),))
 
     def test_none_where_there_is_no_lagoon(self):
-        # Only a far shore, a pixel or two deep: the chamber's opening.
+        # Only a far shore, a pixel or two deep, as by the cave.
         self.assertEqual(wooded_air(edge_row=115).perches, ())
 
     def test_it_flies_in_from_off_the_screen_stands_and_flies_off(self):
@@ -530,6 +531,99 @@ class PerchTests(unittest.TestCase):
                 self.assertTrue((0 <= xs).all() and (xs < WIDTH).all() and (0 <= ys).all() and (ys < HEIGHT).all())
                 self.assertTrue({tuple(c) for c in colours.tolist()} <= inks)
         self.assertTrue(drew)
+
+
+def lizard_on_a_ledge(seed=1, out=None):
+    """A lizard on one flat ledge, columns 100 to 130 on row 200, its crevice at the left."""
+    lizard = Lizard((Ledge.through(((100, 200), (130, 200)), -1),), random.Random(seed))
+    if out is None:
+        lizard.state, lizard.ledge, lizard.until = 'in', None, 20
+    else:
+        lizard.ledge, lizard.facing, lizard.x, lizard.state = lizard.ledges[0], 1, out, 'out'
+        lizard.until, lizard.still_until, lizard.target, lizard.bobs = 10_000, 10_000, None, 0
+    return lizard
+
+
+def lizard_pixels(lizard):
+    return [(x, y, tuple(colour)) for xs, ys, colours in lizard.pixels()
+            for x, y, colour in zip(xs.tolist(), ys.tolist(), colours.tolist())]
+
+
+class LizardTests(unittest.TestCase):
+    def test_a_ledge_runs_through_its_points_and_has_its_crevice_past_one_end(self):
+        ledge = Ledge.through(((10, 50), (12, 48), (16, 48)), 1)
+        self.assertEqual(ledge.xs.tolist(), list(range(10, 17)))
+        self.assertEqual(ledge.rows.tolist(), [50, 49, 48, 48, 48, 48, 48])
+        self.assertEqual(ledge.hole, 17)
+        self.assertEqual(Ledge.through(((10, 50), (16, 48)), -1).hole, 9)
+
+    def test_only_by_the_cave(self):
+        self.assertEqual(len(lizard_ledges(2, 0)), 3)
+        self.assertEqual(lizard_ledges(2, 1), ())
+        self.assertEqual(lizard_ledges(2, 2), ())
+        lizard = Lizard((), random.Random(1))
+        for tick in range(1, 500):
+            lizard.advance(tick)
+            self.assertEqual(lizard.pixels(), [])
+
+    def test_it_peeps_comes_out_onto_its_ledge_and_goes_back_in(self):
+        for seed in range(6):
+            lizard = lizard_on_a_ledge(seed)
+            states, tick = [lizard.state], 0
+            while tick < 6000 and not (states[-1] == 'in' and 'home' in states):
+                tick += 1
+                lizard.advance(tick)
+                if lizard.state != states[-1]:
+                    states.append(lizard.state)
+                drawn = lizard_pixels(lizard)
+                columns = {x for x, _y, _colour in drawn}
+                self.assertTrue(all(100 <= x <= 130 for x in columns))       # never past its crevice
+                self.assertTrue(all(196 <= y <= 200 for _x, y, _colour in drawn))
+                if lizard.state == 'peep':
+                    self.assertLessEqual(len(columns), 2)                    # its head only
+            self.assertIn('home', states)
+            self.assertEqual(states[-1], 'in')
+            self.assertIn('peep', states)
+
+    def test_it_basks_doing_push_ups_and_darts_along(self):
+        lizard = lizard_on_a_ledge(3, out=110)
+        lizard.still_until = 1
+        poses, places = set(), set()
+        for tick in range(1, 3000):
+            lizard.advance(tick)
+            poses.add(lizard.pose())
+            places.add(lizard.x)
+            columns = [lizard.x - k * lizard.facing for k in range(LIZARD_LENGTH)]
+            self.assertTrue(all(100 <= x <= 130 for x in columns))
+        self.assertLessEqual({'stand', 'up', 'run', 'run2'}, poses)
+        self.assertGreater(len(places), 3)
+
+    def test_the_prince_moving_near_sends_it_running_in(self):
+        lizard = lizard_on_a_ledge(out=120)
+        lizard.advance(1, prince(120 + LIZARD_NEAR - 8, 226), still=60)
+        self.assertEqual(lizard.state, 'out')
+        lizard.advance(2, prince(120 + LIZARD_NEAR - 8, 226), still=0)
+        self.assertEqual((lizard.state, lizard.speed, lizard.facing), ('home', LIZARD_FLEE, -1))
+        tick = 2
+        while lizard.state == 'home':
+            tick += 1
+            lizard.advance(tick, prince(150, 226))
+        self.assertEqual(lizard.state, 'in')
+        self.assertEqual(lizard.pixels(), [])
+
+    def test_it_stays_in_while_he_moves_near_and_comes_out_when_he_stands_still(self):
+        lizard = lizard_on_a_ledge()
+        for tick in range(1, 400):
+            lizard.advance(tick, prince(160 + tick % 2, 226), still=0)
+            self.assertEqual(lizard.state, 'in')
+        for still in range(LIZARD_CALM, LIZARD_CALM + 400):
+            lizard.advance(400 + still, prince(160, 226), still=still)
+        self.assertNotEqual(lizard.state, 'in')
+
+    def test_it_draws_in_its_inks(self):
+        lizard = lizard_on_a_ledge(out=115)
+        self.assertTrue(lizard_pixels(lizard))
+        self.assertTrue({colour for _x, _y, colour in lizard_pixels(lizard)} <= set(LIZARD_INKS.values()))
 
 
 class AmbienceTests(unittest.TestCase):
@@ -605,7 +699,7 @@ class LevelTwoTests(unittest.TestCase):
         self.assertEqual([step for step, _count in steps], [-1, 1, 1])
         self.assertGreater(max(count for step, count in steps if step == -1), 300)
 
-    def test_the_chamber_has_only_its_far_lagoon(self):
+    def test_by_the_cave_only_the_far_lagoon(self):
         self.assertTrue(self.air[0].shores)
         for shore in self.air[0].shores:
             self.assertLess(shore.ys.max(), 140)
@@ -628,10 +722,23 @@ class LevelTwoTests(unittest.TestCase):
         palette = decode_ctbl(load_resource_file('Desert.rsrc')['CTBL'][3500]['data'])
         self.assertTrue(OURS <= {tuple(colour[:3]) for colour in palette.values()})
         colours = {tuple(colour[:3]) for colour in palette.values()}
-        for inks in (CRAB_INKS, GULL_INKS, FISH_INKS, PERCH_INKS):
+        for inks in (CRAB_INKS, GULL_INKS, FISH_INKS, PERCH_INKS, LIZARD_INKS):
             self.assertTrue(set(inks.values()) <= colours)
 
-    def test_gulls_rest_on_the_wood_by_the_lagoons_not_in_the_chamber(self):
+    def test_the_lizard_basks_on_the_boulders_by_the_cave(self):
+        self.assertEqual(self.air[1].ledges, ())
+        self.assertEqual(self.air[2].ledges, ())
+        rgb = self.pictures[0].astype(int)
+        for ledge in self.air[0].ledges:
+            # Warm rock (or its dark outline) under its feet, not the sky or the mountains.
+            rock = numpy.zeros(len(ledge.xs), dtype=bool)
+            for down in (1, 2):
+                under = rgb[ledge.rows + down, ledge.xs]
+                rock |= ((under[:, 0] > under[:, 1] + 10) & (under[:, 0] > under[:, 2] + 40)) | (under.sum(axis=1) < 150)
+            self.assertGreater(rock.mean(), 0.75)
+            self.assertGreaterEqual(len(ledge.xs), LIZARD_LENGTH + 6)
+
+    def test_gulls_rest_on_the_wood_by_the_lagoons_not_by_the_cave(self):
         self.assertEqual(self.air[0].perches, ())
         for room in (1, 2):
             self.assertGreaterEqual(len(self.air[room].perches), 3)

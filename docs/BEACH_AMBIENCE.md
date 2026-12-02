@@ -29,7 +29,8 @@ pixel margin, sand and water both.
 
 Room 1 (port index) is the shore where the Prince starts: the lagoon in front and
 the far sea either side. Room 2 is the far shore: its lagoon and the far beach.
-Room 0, the stone chamber, has only the far lagoon, one or two pixels deep.
+Room 0, by the cave in the great rock, has only the far lagoon, one or two pixels
+deep.
 
 ## The surf
 
@@ -70,8 +71,7 @@ low in the sky, seven higher up: white wings with dark grey tips, beating up,
 level, down, level a tick each in bursts of three to six beats, gliding with its
 wrists up and its tips down between them. It is drawn only on the painting's sky,
 so it passes behind the dunes, the grass and the mountains. The sky is blue and
-bluer than green, which keeps the turquoise water out of it. The chamber (room 0)
-has gulls only through its opening.
+bluer than green, which keeps the turquoise water out of it.
 
 ## The crab
 
@@ -101,7 +101,7 @@ flat ring of lighter water spreads for six ticks, broken as it fades.
 
 ## A gull resting
 
-By the lagoons (rooms 1 and 2, not the chamber) a gull now and then comes down to
+By the lagoons (rooms 1 and 2, not by the cave) a gull now and then comes down to
 rest on the painting's wood: the plank on the dune, the wreck's timbers, the log
 and the rocks of the far shore. A perch is a flat top at least six columns wide of
 warm, darker-than-sand colour with twelve rows of open air above it, between rows
@@ -117,6 +117,29 @@ his) it is the nearer gull, eleven pixels across standing; behind him, eight. Wh
 with a mid-grey back, a dark tail, a yellow bill and pink legs, all the beach's
 own colours. The Prince moving within 80 pixels of it, or coming within 40, sends
 it off at once, and none comes down while he is that near.
+
+## A lizard
+
+By the cave (room 0) a lizard lives in the crevices of the pile of boulders behind
+the Prince, and basks on three lit boulder tops: the highest, against the mountains,
+the big round one in the middle and the low one on the right, against the dunes.
+Their tops are picked by hand from the painting, as lines through a few points, since
+its dithering defeats a reading; each has the crevice it lives in past one end.
+
+Six times in ten it is already out when the Prince comes in; otherwise it peeps out
+of a crevice, its head only, for a second or two, then comes out. On its ledge it
+lies still for two to eight seconds at a time, now and then doing two to four
+push-ups (its front legs straight, head up, a tick of the four each way), turning
+about or darting a few pixels along, two a tick. After 25 to 60 seconds it goes back
+in, and comes out on one of the ledges 10 to 30 seconds later. Seen from the side,
+nine pixels long: an orange head raised, an ochre back with a darker spot, a brown
+belly flat on the warm rock and a tail tapering to its tip; running, its belly up and
+its legs changing step. The ochre shows against the dark crevices behind the middle
+boulder's top, and its belly and legs against the lit rock.
+
+The Prince moving within 48 columns of it, or coming within 20, sends it running in,
+three pixels a tick; it peeps out again once he is 90 columns from a ledge, or once he
+has stood still four seconds not too near.
 
 ## Cost
 
