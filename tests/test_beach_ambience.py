@@ -11,7 +11,7 @@ from PIL import Image
 
 from pop2 import beach_ambience
 from pop2.beach_ambience import (
-    DEEP_GLINT, FIRST_GULLS, GLINT_STEPS, GULL_INKS, LAGOON_GLINT, OPEN_ROWS, Glints, Gulls, gull_flight,
+    DEEP_GLINT, FIRST_GULLS, GLINT_HOLD, GLINT_STEPS, GULL_INKS, LAGOON_GLINT, OPEN_ROWS, Glints, Gulls, gull_flight,
     open_water, sky_band, sky_mask,
     FISH_INKS, FISH_NEAREST_Y, RING_TICKS, Fish,
     PERCH_ALARM, PERCH_AWAY, PERCH_FEET_ROW, PERCH_GULLS, PERCH_INKS, PERCH_SIZES, PERCH_TOO_NEAR, PerchGull,
@@ -230,14 +230,18 @@ class GlintTests(unittest.TestCase):
                 seen += len(xs)
             for glint in glints.glints:
                 if glint.born <= tick:
-                    middles.setdefault(glint, []).append(glint.steps[tick - glint.born])
+                    middles.setdefault(glint, []).append(glint.step(tick))
         self.assertGreater(seen, 200)
         for glint, steps in middles.items():
             if glint.end > 299:
                 continue
             self.assertIn(2, steps)
             self.assertEqual(steps[-1], 0)
+            # Each step a while, not a tick: the user found them too quick.
+            self.assertEqual(len(steps), len(glint.steps) * GLINT_HOLD)
+            self.assertEqual(steps[::GLINT_HOLD], list(glint.steps))
         self.assertTrue(all(steps[-1] == 0 and 2 in steps for steps in GLINT_STEPS))
+        self.assertGreaterEqual(GLINT_HOLD, 2)
 
     def test_paler_on_the_deep_sea_and_a_pixel_at_the_horizon(self):
         rgb = numpy.zeros((HEIGHT, WIDTH, 3), dtype=numpy.uint8)

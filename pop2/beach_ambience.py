@@ -130,12 +130,14 @@ WET_JITTER = 2
 # -- glints of the sun on the water ---------------------------------------------------------
 # Open water: water this many rows above and below, and a pixel either side.
 OPEN_ROWS = 2
-GLINT_RATE = 0.25          # new glints a tick, for every thousand pixels of open water
+GLINT_RATE = 0.125         # new glints a tick, for every thousand pixels of open water
 DEEP_GLINTS = 2.0          # times as many on the deep sea (each pixel is more sea, far off)
 # A glint: a short dash along the water, a pixel at the horizon and up to GLINT_LONGEST
-# near the foot of the screen, brightening and dimming over its ticks.
+# near the foot of the screen, brightening and dimming over its steps, each GLINT_HOLD
+# ticks (the user found one tick a step too quick: as many glints at once, half as often).
 GLINT_LONGEST = 3
 GLINT_STEPS = ((0, 2, 0), (0, 1, 2, 0), (0, 1, 2, 1, 0), (1, 2, 0))   # 0 dim, 1 bright, 2 its middle at its brightest
+GLINT_HOLD = 2
 # Its colours (dim, bright, brightest) on the turquoise lagoon and on the deep sea.
 LAGOON_GLINT = ((3, 175, 172), (69, 214, 214), FOAM)
 DEEP_GLINT = ((1, 125, 140), (79, 192, 199), (124, 208, 191))
@@ -954,11 +956,14 @@ class Glint:
 
     @property
     def end(self):
-        return self.born + len(self.steps)
+        return self.born + len(self.steps) * GLINT_HOLD
+
+    def step(self, tick):
+        return self.steps[(tick - self.born) // GLINT_HOLD]
 
     def pixels(self, tick, open_water):
         """[(x, y, colour)] of it on a tick, on open water only."""
-        step = self.steps[tick - self.born]
+        step = self.step(tick)
         middle = self.x + (self.length - 1) // 2
         drawn = []
         for x in range(self.x, self.x + self.length):
