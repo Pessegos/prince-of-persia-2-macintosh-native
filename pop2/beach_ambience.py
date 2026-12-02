@@ -338,20 +338,27 @@ PRINT_CLEAR = 8
 # -- the palms and the grass in the breeze ----------------------------------------------------------
 # Foliage: the painting's saturated greens (green over red and blue by these, red low).
 # Now and then a gust comes over, crossing the room from one side, and as it reaches
-# each plant the tips of the palms' fronds (beyond PALM_STILL pixels from their crown)
-# and the upper part of the grass lean a pixel with it, now and then fluttering back.
+# each frond of the palms (a sector of the crown, PALM_SECTORS about it) and each few
+# blades of the grass (GRASS_BLADES columns), they bend with it, one after the other as
+# it crosses them: the tips most, BREEZE_BENDS pixels, less nearer the crown or the foot,
+# none within PALM_STILL pixels of the crown or the lower GRASS_STILL of a tuft. A frond
+# bends a pixel, then fully for BREEZE_PEAK ticks, back a pixel, upright for BREEZE_BACK
+# ticks and again while the gust lasts; then it settles a pixel a tick. Between gusts a
+# frond now and then flutters a pixel for FLUTTER_TICKS (FLUTTER a tick, a plant).
 FOLIAGE_GREEN, FOLIAGE_RED = (28, 25), 110
 # The crowns the palms' fronds hang from, by the cave, picked by hand from the painting.
 PALM_CROWNS = {(2, 0): ((195, 10), (347, 7), (433, 7))}
 PALM_STILL, PALM_REACH, PALM_LOWEST = 22, 75, 58
+PALM_SECTORS, GRASS_BLADES = 10, 6
 GRASS_STILL = 0.5               # the share of a tuft's height, from its foot, that does not move
 GRASS_GAP, GRASS_LEAST = 6, 40  # columns between tufts; pixels of green to be one
 GRASS_TALLEST, GRASS_WIDEST = 30, 80    # bigger is moss scattered over rocks, not a tuft
 BREEZE_FIRST = (12, 60)
 BREEZE_EVERY = (96, 240)        # ticks between gusts
-BREEZE_TICKS = (30, 72)         # how long one blows on a plant
+BREEZE_TICKS = (30, 72)         # how long one blows on a frond
 BREEZE_SPEED = 24               # pixels a tick a gust crosses the room
-BREEZE_LEAN, BREEZE_BACK = (3, 9), (1, 3)   # ticks leaning, ticks back between
+BREEZE_BENDS, BREEZE_PEAK, BREEZE_BACK = 2, (2, 6), (1, 3)
+FLUTTER, FLUTTER_TICKS = 0.012, (2, 4)
 
 # -- the sun's light in the corner of the sky ---------------------------------------------
 # The sun is just off the top right corner, out of sight, and being far off it is there
@@ -419,8 +426,8 @@ class SunLeaves:
     pixels, the light there (glow, the ray each is in, -1 for none, and its weight at its
     brightest) and, for each colour found there (kinds, packed), its place on the sky
     ramp (-1 if none) and its leaf shades, lighter and lighter (itself if it is no leaf).
-    painted is each pixel's kind as painted; leaning, for each plant, {way: (its pixels
-    the lean changes, their kinds then)}. What stays as painted is worked out once (the
+    painted is each pixel's kind as painted; leaning, for each plant, {(part, bend, way):
+    (its pixels the bend changes, their kinds then)}. What stays as painted is worked out once (the
     pixels out of the rays) or once a ray's level; only what a leaning plant changes is
     lit afresh."""
 
@@ -476,10 +483,12 @@ class SunLeaves:
         put(pixels, self.parts(pulses))
         levels = numpy.asarray(tuple(pulses) + (0,)) / SUN_RAY_LEVELS
         for plant, leaning in zip(plants, self.leaning):
-            if plant.lean in leaning:
-                which, kinds = leaning[plant.lean]
-                light = self.glow[which] + self.weight[which] * levels[self.ray[which]]
-                pixels[self.ys[which], self.xs[which], :3] = self.colours(which, kinds, light)
+            bent = [leaning[key] for key in plant.active() if key in leaning]
+            if not bent:
+                continue
+            which, kinds = bent[0] if len(bent) == 1 else (numpy.concatenate(parts) for parts in zip(*bent))
+            light = self.glow[which] + self.weight[which] * levels[self.ray[which]]
+            pixels[self.ys[which], self.xs[which], :3] = self.colours(which, kinds, light)
 
 
 def lighter_leaf(colour, colours):
@@ -527,9 +536,9 @@ def read_leaves(rgb, leaves, ramp, plants=()):
     changes = []
     for plant in plants:
         mine = {}
-        for way, (cxs, cys, colours) in plant.changes.items():
+        for key, (cxs, cys, colours) in plant.changes.items():
             which = at[cys, cxs]
-            mine[way] = (which[which >= 0], colours[which >= 0])
+            mine[key] = (which[which >= 0], colours[which >= 0])
         changes.append(mine)
     found = [pack(rgb[ys, xs])] + [pack(colours) for mine in changes for _which, colours in mine.values()]
     kinds = numpy.unique(numpy.concatenate(found))
@@ -545,7 +554,7 @@ def read_leaves(rgb, leaves, ramp, plants=()):
         for lift in range(1, LEAF_MOST + 1):
             colour = lighter_leaf(colour, greens) or colour
             shades[index, lift] = colour
-    leaning = tuple({way: (which, numpy.searchsorted(kinds, pack(colours))) for way, (which, colours) in mine.items()}
+    leaning = tuple({key: (which, numpy.searchsorted(kinds, pack(colours))) for key, (which, colours) in mine.items()}
                     for mine in changes)
     return SunLeaves(xs, ys, glow, ray, weight, BAYER[ys % 4, xs % 4], kinds, places, shades,
                      numpy.searchsorted(kinds, pack(rgb[ys, xs])), leaning)
@@ -2602,28 +2611,68 @@ def foliage_mask(rgb):
 
 @dataclass(eq=False)
 class Plant:
-    """A palm's crown or a tuft of grass: where it is across the room, and the pixels
-    that change when it leans a pixel either way."""
+    """A palm's crown or a tuft of grass: where it is across the room, its parts (fronds
+    or blades: the x across the room of each), the pixels that change when a part bends
+    so far either way, and how far each is bent now, the way the last gust blew."""
 
     x: int
-    changes: dict               # {way: (xs, ys, colours)}
-    lean: int = 0
-    until: int = 0
+    changes: dict               # {(part, bend, way): (xs, ys, colours)}
+    parts: tuple | None = None  # x of each part (by default one, where it is)
+    way: int = 1
+    bends: list = field(default_factory=list)
+    until: list = field(default_factory=list)
+    rising: list = field(default_factory=list)
+
+    def __post_init__(self):
+        if self.parts is None:
+            self.parts = (self.x,)
+        count = len(self.parts)
+        self.bends, self.until, self.rising = [0] * count, [0] * count, [True] * count
+
+    @property
+    def lean(self):
+        """The way it leans now, or 0."""
+        return self.way if any(self.bends) else 0
+
+    def active(self):
+        """The keys of changes of its parts bent now."""
+        return [(part, bend, self.way) for part, bend in enumerate(self.bends) if bend]
 
 
-def leaning(rgb, foliage, zone, x, top, bottom):
-    """A Plant whose zone (between rows top and bottom) leans: each pixel of it takes the
-    one a pixel upwind of it, where either is foliage, so the leaves move and the sky
-    fills in behind them."""
-    rgb, foliage, zone = rgb[top:bottom], foliage[top:bottom], zone[top:bottom]
-    changes = {}
-    for way in (-1, 1):
-        source = numpy.roll(rgb, way, axis=1)           # source[y, x] = rgb[y, x - way]
-        moved = zone & (foliage | numpy.roll(foliage, way, axis=1)) & (source != rgb).any(axis=2)
-        moved[:, 0 if way > 0 else -1] = False
-        ys, xs = numpy.nonzero(moved)
-        changes[way] = (xs, ys + top, source[ys, xs])
-    return Plant(int(x), changes)
+def leaning(rgb, foliage, zone, x, top, bottom, share=None, parts=None):
+    """A Plant whose zone (between rows top and bottom) bends: share [y, x] how much of
+    a bend each pixel takes (0 to 1, by default all of it), parts [y, x] the part (frond
+    or blades) it bends with (by default one). Each pixel takes the one as far upwind of
+    it as it bends, where either is foliage, so the leaves move and the sky fills in
+    behind them; a pixel a leaf moves into goes with that leaf's part, so a frond's tip
+    goes with it past the edge of its part."""
+    filled = numpy.nonzero(zone[top:bottom].any(axis=0))[0]
+    left = max(0, int(filled[0]) - BREEZE_BENDS) if len(filled) else 0
+    right = int(filled[-1]) + BREEZE_BENDS + 1 if len(filled) else 1
+    rows, columns = slice(top, bottom), slice(left, right)
+    rgb, foliage, zone = rgb[rows, columns], foliage[rows, columns], zone[rows, columns]
+    share = numpy.ones(zone.shape) if share is None else share[rows, columns]
+    parts = numpy.zeros(zone.shape, dtype=int) if parts is None else parts[rows, columns]
+    height, width = zone.shape
+    ys_all, xs_all = numpy.mgrid[0:height, 0:width]
+    found = []
+    for bend in range(1, BREEZE_BENDS + 1):
+        shift = numpy.where(zone, numpy.floor(share * bend + 0.5).astype(int), 0)
+        for way in (-1, 1):
+            sx = numpy.clip(xs_all - way * shift, 0, width - 1)
+            source = rgb[ys_all, sx]
+            moved = zone & (shift > 0) & (foliage | foliage[ys_all, sx]) & (source != rgb).any(axis=2)
+            ys, xs = numpy.nonzero(moved)
+            owner = numpy.where(foliage[ys, sx[ys, xs]], parts[ys, sx[ys, xs]], parts[ys, xs])
+            found.append((bend, way, xs + left, ys, source[ys, xs], owner))
+    named = numpy.unique(numpy.concatenate([owner for *_, owner in found]))
+    changes, columns = {}, [[] for _ in named]
+    for bend, way, xs, ys, colours, owner in found:
+        for part, name in enumerate(named):
+            mine = owner == name
+            changes[part, bend, way] = (xs[mine], ys[mine] + top, colours[mine])
+            columns[part].append(xs[mine])
+    return Plant(int(x), changes, tuple(int(numpy.concatenate(c).mean()) for c in columns) or None)
 
 
 def find_plants(rgb, level_number, room):
@@ -2637,18 +2686,25 @@ def find_plants(rgb, level_number, room):
         rows, columns = numpy.mgrid[0:PALM_LOWEST, 0:width]
         distances = numpy.stack([numpy.hypot(columns - x, rows - y) for x, y in crowns])
         nearest = distances.argmin(axis=0)
-        for index, (x, _y) in enumerate(crowns):
+        for index, (x, y) in enumerate(crowns):
             mine = numpy.zeros_like(foliage)
             mine[:PALM_LOWEST] = (nearest == index) & (distances[index] < PALM_REACH)
             zone = mine.copy()
             zone[:PALM_LOWEST] &= distances[index] >= PALM_STILL
+            # The tips bend most; each frond, a sector about the crown, on its own.
+            share = numpy.zeros(foliage.shape)
+            share[:PALM_LOWEST] = numpy.clip((distances[index] - PALM_STILL) / (PALM_REACH - PALM_STILL), 0, 1)
+            parts = numpy.zeros(foliage.shape, dtype=int)
+            angle = numpy.arctan2(rows - y, columns - x) % (2 * math.pi)
+            parts[:PALM_LOWEST] = (angle / (2 * math.pi) * PALM_SECTORS).astype(int) % PALM_SECTORS
             if (foliage & zone).any():
-                plants.append(leaning(rgb, foliage & mine, zone, x, 0, PALM_LOWEST))
+                plants.append(leaning(rgb, foliage & mine, zone, x, 0, PALM_LOWEST, share, parts))
         return tuple(plants)
     filled = numpy.nonzero(foliage.any(axis=0))[0]
     if not len(filled):
         return ()
     breaks = numpy.nonzero(numpy.diff(filled) > GRASS_GAP)[0]
+    rows, columns = numpy.ogrid[0:height, 0:width]
     for first, last in zip(numpy.r_[filled[0], filled[breaks + 1]], numpy.r_[filled[breaks], filled[-1]]):
         tuft = numpy.zeros_like(foliage)
         tuft[:, first:last + 1] = foliage[:, first:last + 1]
@@ -2657,8 +2713,12 @@ def find_plants(rgb, level_number, room):
         if tuft.sum() < GRASS_LEAST or foot - top > GRASS_TALLEST or last - first > GRASS_WIDEST:
             continue
         zone = numpy.zeros_like(tuft)
-        zone[max(0, top - 1):int(foot - (foot - top) * GRASS_STILL) + 1, max(0, first - 2):last + 3] = True
-        plants.append(leaning(rgb, tuft, zone, (first + last) // 2, max(0, top - 1), foot + 1))
+        still = int(foot - (foot - top) * GRASS_STILL)
+        zone[max(0, top - 1):still + 1, max(0, first - 2):last + 3] = True
+        # The tops bend most; a few blades at a time, each on its own.
+        share = numpy.broadcast_to(numpy.clip((still + 1 - rows) / max(1, still + 1 - top), 0, 1), (height, width))
+        parts = numpy.broadcast_to(numpy.clip((columns - first + 2) // GRASS_BLADES, 0, None), (height, width))
+        plants.append(leaning(rgb, tuft, zone, (first + last) // 2, max(0, top - 1), foot + 1, share, parts))
     return tuple(plants)
 
 
@@ -2691,21 +2751,46 @@ class Breeze:
             self.gust, self.length = tick, rng.randint(*BREEZE_TICKS)
             self.next = tick + self.length + rng.randint(*BREEZE_EVERY)
         for origin, plant in self.plants:
-            if self.gust is None:
-                continue
-            x = origin + plant.x
-            reaches = self.gust + (x if self.way > 0 else self.extent - x) / BREEZE_SPEED
-            if reaches <= tick < reaches + self.length:
-                if tick >= plant.until:
-                    plant.lean = 0 if plant.lean else self.way
-                    plant.until = tick + rng.randint(*(BREEZE_LEAN if plant.lean else BREEZE_BACK))
+            calm = True
+            for part, at in enumerate(plant.parts):
+                x = origin + at
+                reaches = None if self.gust is None else self.gust + (x if self.way > 0 else self.extent - x) / BREEZE_SPEED
+                if reaches is not None and reaches <= tick < reaches + self.length:
+                    calm = False
+                    plant.way = self.way
+                    self.blow(plant, part, tick)
+                elif plant.bends[part] and tick >= plant.until[part]:
+                    # It settles a pixel a tick.
+                    plant.bends[part] -= 1
+                    plant.until[part], plant.rising[part] = tick + 1, True
+            if calm and rng.random() < FLUTTER:
+                part = rng.randrange(len(plant.parts))
+                if not plant.bends[part]:
+                    plant.way = self.way
+                    plant.bends[part], plant.until[part] = 1, tick + rng.randint(*FLUTTER_TICKS)
+
+    def blow(self, plant, part, tick):
+        """A tick of a gust on a part: it bends a pixel, fully, back a pixel, upright."""
+        if tick < plant.until[part]:
+            return
+        if plant.rising[part]:
+            plant.bends[part] += 1
+            if plant.bends[part] >= BREEZE_BENDS:
+                plant.rising[part], plant.until[part] = False, tick + self.rng.randint(*BREEZE_PEAK)
             else:
-                plant.lean = 0
+                plant.until[part] = tick + 1
+        else:
+            plant.bends[part] -= 1
+            if plant.bends[part] <= 0:
+                plant.bends[part], plant.rising[part] = 0, True
+                plant.until[part] = tick + self.rng.randint(*BREEZE_BACK)
+            else:
+                plant.until[part] = tick + 1
 
     def pixels(self, origin=0):
-        """The changes of the plants leaning in the room that starts at origin."""
-        return [plant.changes[plant.lean] for start, plant in self.plants
-                if start == origin and plant.lean and len(plant.changes[plant.lean][0])]
+        """The changes of the plants bending in the room that starts at origin."""
+        return [plant.changes[key] for start, plant in self.plants if start == origin
+                for key in plant.active() if len(plant.changes[key][0])]
 
 
 @dataclass(eq=False)

@@ -5,6 +5,7 @@ import math
 import random
 from types import SimpleNamespace
 import unittest
+from unittest import mock
 from unittest.mock import Mock
 
 import numpy
@@ -20,7 +21,7 @@ from pop2.beach_ambience import (
     LIZARD_CALM, LIZARD_FLEE, LIZARD_INKS, LIZARD_LENGTH, LIZARD_NEAR, Ledge, Lizard, lizard_ledges,
     PRINT_APART, PRINT_CLEAR, PRINT_FADE, PRINT_HOLD, PRINT_STAGES, PRINTS_KEPT, QUICKSAND, Footprints,
     quicksand_mask, ramp_shade,
-    BREEZE_SPEED, Breeze, Plant, find_plants,
+    BREEZE_BENDS, BREEZE_SPEED, FLUTTER, FLUTTER_TICKS, Breeze, Plant, find_plants,
     CRAB_CALM, CRAB_CLIMB, CRAB_FILL_STEP, CRAB_HOLE_STEPS, CRAB_TRACK_FADE, CRAB_TRACK_HOLD, CRAB_INKS, CRAB_RANGE, Crabs, beach_air, place_crabs, warm_colours, pack, unpack,
     FOAM, FOAM_FADED, FOAM_PALE, HEIGHT, SHALLOW, SLANT_SPEED, SLANT_WOBBLE, WIDTH, BeachAir,
     BeachAmbience, BeachWorld, Surf, darker, new_wave, read_shores,
@@ -983,20 +984,30 @@ def dune_with_grass():
 
 
 class BreezeTests(unittest.TestCase):
-    def test_the_top_of_a_tuft_leans_a_pixel_and_the_sky_fills_in(self):
+    def test_the_top_of_a_tuft_bends_most_and_the_sky_fills_in(self):
         rgb = dune_with_grass()
         plants = find_plants(rgb, 2, 1)
         self.assertEqual([plant.x for plant in plants], [204])
-        leant = rgb.copy()
-        xs, ys, colours = plants[0].changes[1]
-        leant[ys, xs] = colours
-        for y in range(80, 100):
-            moved = y <= 89
-            for x in (200, 204, 208):
-                self.assertEqual(tuple(leant[y, x + moved]), BLADE)
-                if moved:
-                    self.assertEqual(tuple(leant[y, x]), SKY)
-        self.assertEqual((leant != rgb).any(axis=2).sum(), 2 * 3 * 10)
+        plant, = plants
+        # A few blades at a time: the one at 200 on its own, those at 204 and 208 together,
+        # each with the pixels it moves into.
+        self.assertEqual(len(plant.parts), 2)
+        for (part, bend, way), (xs, ys, _colours) in plant.changes.items():
+            self.assertTrue(((xs < 203) if part == 0 else (xs >= 202)).all())
+        # Rows 80 to 99, the lower half still: bent a pixel its top six rows; fully, two
+        # pixels its top three and one the next five.
+        for bend, shifts in ((1, {range(80, 86): 1}), (2, {range(80, 83): 2, range(83, 88): 1})):
+            leant = rgb.copy()
+            for part in range(2):
+                xs, ys, colours = plant.changes[part, bend, 1]
+                leant[ys, xs] = colours
+            for y in range(80, 100):
+                shift = next((by for rows, by in shifts.items() if y in rows), 0)
+                for x in (200, 204, 208):
+                    self.assertEqual(tuple(leant[y, x + shift]), BLADE)
+                    if shift:
+                        self.assertEqual(tuple(leant[y, x]), SKY)
+            self.assertEqual((leant != rgb).any(axis=2).sum(), 2 * 3 * sum(len(rows) for rows in shifts))
 
     def test_moss_scattered_over_rocks_is_no_tuft(self):
         rgb = dune_with_grass()
@@ -1009,44 +1020,99 @@ class BreezeTests(unittest.TestCase):
         self.assertEqual(find_plants(rgb, 2, 0), ())        # no fronds about its crowns
 
     def test_a_gust_reaches_each_plant_in_turn_and_passes(self):
-        nothing = (numpy.zeros(1, dtype=int), numpy.zeros(1, dtype=int), numpy.zeros((1, 3), dtype=numpy.uint8))
-        plants = tuple(Plant(x, {-1: nothing, 1: nothing}) for x in (40, 440))
+        plants = tuple(bare_plant(x) for x in (40, 440))
         breeze = Breeze(random.Random(1))
         breeze.join(plants)
         breeze.way, breeze.next = 1, 10
-        first = {}
-        for tick in range(1, 200):
-            breeze.advance(tick)
-            for plant in plants:
-                self.assertIn(plant.lean, (0, 1))
-                if plant.lean and plant.x not in first:
-                    first[plant.x] = tick
-        self.assertEqual(first[40], 10 + -(-40 // BREEZE_SPEED))
-        self.assertEqual(first[440], 10 + -(-440 // BREEZE_SPEED))
-        breeze.next = 10_000
-        for tick in range(200, 300):
-            breeze.advance(tick)
+        first, full = {}, set()
+        with mock.patch.object(beach_ambience, 'FLUTTER', 0):
+            for tick in range(1, 200):
+                bends = [plant.bends[0] for plant in plants]
+                breeze.advance(tick)
+                for plant, was in zip(plants, bends):
+                    self.assertIn(plant.lean, (0, 1))
+                    # A pixel at a time, never further than BREEZE_BENDS.
+                    self.assertLessEqual(abs(plant.bends[0] - was), 1)
+                    self.assertLessEqual(plant.bends[0], BREEZE_BENDS)
+                    if plant.bends[0] == BREEZE_BENDS:
+                        full.add(plant.x)
+                    if plant.lean and plant.x not in first:
+                        first[plant.x] = tick
+            self.assertEqual(first[40], 10 + -(-40 // BREEZE_SPEED))
+            self.assertEqual(first[440], 10 + -(-440 // BREEZE_SPEED))
+            self.assertEqual(full, {40, 440})
+            breeze.next = 10_000
+            for tick in range(200, 300):
+                breeze.advance(tick)
         self.assertEqual([plant.lean for plant in plants], [0, 0])
         self.assertEqual(breeze.pixels(), [])
 
+    def test_it_ripples_through_a_crown_frond_by_frond(self):
+        crown = bare_plant(200, parts=(150, 200, 250, 300))
+        breeze = Breeze(random.Random(3))
+        breeze.join((crown,))
+        breeze.way, breeze.next = -1, 10
+        first, apart = {}, False
+        with mock.patch.object(beach_ambience, 'FLUTTER', 0):
+            for tick in range(1, 120):
+                breeze.advance(tick)
+                for part, bend in enumerate(crown.bends):
+                    if bend and part not in first:
+                        first[part] = tick
+                apart |= len(set(crown.bends)) > 1 and 0 not in crown.bends
+                self.assertEqual(len(breeze.pixels()), sum(1 for bend in crown.bends if bend))
+        # From the right: the frond furthest right first.
+        self.assertEqual([first[part] for part in range(4)],
+                         [10 + -(-(WIDTH - x) // BREEZE_SPEED) for x in (150, 200, 250, 300)])
+        self.assertTrue(apart)      # each on its own, not all bent as one
+        self.assertEqual(crown.active(), [])
+
+    def test_between_gusts_a_frond_now_and_then_flutters_a_pixel(self):
+        crown = bare_plant(200, parts=(150, 200, 250))
+        breeze = Breeze(random.Random(5))
+        breeze.join((crown,))
+        breeze.way, breeze.next = -1, 10 ** 6
+        flutters, held = 0, 0
+        for tick in range(1, 12 * 600):
+            bends = list(crown.bends)
+            breeze.advance(tick)
+            self.assertLessEqual(max(crown.bends), 1)
+            flutters += sum(1 for was, now in zip(bends, crown.bends) if now > was)
+            held += sum(crown.bends)
+            if any(crown.bends):
+                self.assertEqual(crown.lean, -1)    # the way the breeze blows
+        # About FLUTTER a tick, each FLUTTER_TICKS long.
+        self.assertGreater(flutters, 12 * 600 * FLUTTER / 2)
+        self.assertLess(flutters, 12 * 600 * FLUTTER * 2)
+        self.assertGreaterEqual(held, flutters * FLUTTER_TICKS[0])
+        self.assertLessEqual(held, flutters * FLUTTER_TICKS[1])
+
     def test_a_gust_crosses_the_rooms_one_after_the_other(self):
-        nothing = (numpy.zeros(1, dtype=int), numpy.zeros(1, dtype=int), numpy.zeros((1, 3), dtype=numpy.uint8))
-        here, next_door = Plant(400, {-1: nothing, 1: nothing}), Plant(100, {-1: nothing, 1: nothing})
+        here, next_door = bare_plant(400), bare_plant(100)
         breeze = Breeze(random.Random(1), extent=2 * WIDTH)
         breeze.join((here,), 0)
         breeze.join((next_door,), WIDTH)
         breeze.way, breeze.next = -1, 10
         first = {}
-        for tick in range(1, 200):
-            breeze.advance(tick)
-            for plant in (here, next_door):
-                if plant.lean and id(plant) not in first:
-                    first[id(plant)] = tick
-            self.assertEqual(len(breeze.pixels(0)), bool(here.lean))
-            self.assertEqual(len(breeze.pixels(WIDTH)), bool(next_door.lean))
+        with mock.patch.object(beach_ambience, 'FLUTTER', 0):
+            for tick in range(1, 200):
+                breeze.advance(tick)
+                for plant in (here, next_door):
+                    if plant.lean and id(plant) not in first:
+                        first[id(plant)] = tick
+                self.assertEqual(len(breeze.pixels(0)), bool(here.lean))
+                self.assertEqual(len(breeze.pixels(WIDTH)), bool(next_door.lean))
         # From the right: the room next door first, then his.
         self.assertEqual(first[id(next_door)], 10 + -(-(2 * WIDTH - WIDTH - 100) // BREEZE_SPEED))
         self.assertEqual(first[id(here)], 10 + -(-(2 * WIDTH - 400) // BREEZE_SPEED))
+
+
+def bare_plant(x, parts=None):
+    """A plant of parts at parts (by default one at x), each changing a pixel."""
+    nothing = (numpy.zeros(1, dtype=int), numpy.zeros(1, dtype=int), numpy.zeros((1, 3), dtype=numpy.uint8))
+    count = 1 if parts is None else len(parts)
+    return Plant(x, {(part, bend, way): nothing for part in range(count)
+                     for bend in range(1, BREEZE_BENDS + 1) for way in (-1, 1)}, parts)
 
 
 def drawn_by(parts):
@@ -1180,15 +1246,15 @@ class SunTests(unittest.TestCase):
         pulses = (7,) * len(SUN_RAYS)
         sun = read_sun(rgb, sky_mask(rgb), None, grown(foliage, LEAF_CLEAR), (plant,))
         leaned = rgb.copy()
-        xs, ys, colours = plant.changes[1]
+        xs, ys, colours = plant.changes[0, 1, 1]
         leaned[ys, xs] = colours
-        plant.lean = 1
+        plant.way, plant.bends[0] = 1, 1
         lit = sunlit(leaned, pulses, (plant,), sun)
         # As if the picture were painted leaning so.
         fresh = sunlit(leaned, pulses)
         self.assertTrue((lit[ys, xs] == fresh[ys, xs]).all())
         self.assertTrue((lit[ys, xs] != leaned[ys, xs]).any(axis=1).any())
-        plant.lean = 0
+        plant.bends[0] = 0
         still = sunlit(rgb, pulses, (plant,), sun)
         self.assertTrue((still == sunlit(rgb, pulses)).all())
 
@@ -1356,11 +1422,17 @@ class LevelTwoTests(unittest.TestCase):
         for room in (0, 1):
             rgb = self.pictures[room]
             for plant in self.air[room].plants:
+                self.assertGreater(len(plant.parts), 1)
                 for way in (-1, 1):
-                    xs, ys, colours = plant.changes[way]
-                    self.assertTrue(len(xs))
-                    # Each changed pixel takes the one a pixel upwind of it.
-                    self.assertTrue((rgb[ys, xs - way] == colours).all())
+                    for bend in range(1, BREEZE_BENDS + 1):
+                        changes = [plant.changes[part, bend, way] for part in range(len(plant.parts))]
+                        xs, ys, colours = (numpy.concatenate(values) for values in zip(*changes))
+                        self.assertTrue(len(xs))
+                        # Each changed pixel takes one up to bend pixels upwind of it, the
+                        # tips the furthest.
+                        upwind = [(rgb[ys, xs - way * by] == colours).all(axis=1) for by in range(1, bend + 1)]
+                        self.assertTrue(numpy.logical_or.reduce(upwind).all())
+                        self.assertTrue(upwind[-1].any())
 
     def test_the_quicksand_by_the_cave_and_no_other(self):
         self.assertIsNone(self.air[1].quicksand)
@@ -1396,8 +1468,8 @@ class LevelTwoTests(unittest.TestCase):
         # By the cave the sky part never touches what the breeze moves: the leaves' light
         # does, lighting the palms' crowns as they are each frame.
         sun = self.air[0].sun
-        moved = {(x, y) for plant in self.air[0].plants for way in (-1, 1)
-                 for x, y in zip(*(values.tolist() for values in plant.changes[way][:2]))}
+        moved = {(x, y) for plant in self.air[0].plants for change in plant.changes.values()
+                 for x, y in zip(*(values.tolist() for values in change[:2]))}
         self.assertFalse(moved & set(glowed(sun, pulses)))
         painted = self.pictures[0]
         lit = painted.copy()
