@@ -5,6 +5,9 @@ baseline is `9e0283f`. Native rooms are one-based and cells are zero-based.
 The [initial investigation](temple-player-shadow.md) establishes the
 transformation, health threshold and basic temple exit rule.
 
+The [continuous level-10 replay](temple-shadow-continuous.md) subsequently
+reached the real exit without repositioning or setting its open phase.
+
 ## Continuous entry round trips and staged exits
 
 Each route starts with native level placement and 12/12 supplied, then uses

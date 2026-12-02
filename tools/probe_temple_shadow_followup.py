@@ -263,7 +263,7 @@ class AltarMessageAdmission(NativeRules):
     SUPPLIED = {}
 
 
-def scripted_altar(program, banks):
+def revive_at_altar(program, banks):
     sim, level = setup(program, banks, 13, 1, 12)
     place_kid(sim, 4, 1, 625, -1)
     sim.write_word(-0x4fce, 1)  # Let the original death prompt be requested.
@@ -289,6 +289,11 @@ def scripted_altar(program, banks):
     if trace[32]['opponents'] != [2, 1] or (trace[146]['mode'], trace[146]['door']) != (13, 79):
         raise AssertionError(trace)
     expect(trace[146]['kid'], actor=0, alive=-1, life=12, capacity=12)
+    return sim, level, trace
+
+
+def scripted_altar(program, banks):
+    sim, level, trace = revive_at_altar(program, banks)
     trace['staged_exit'] = stairs(sim, level, 13, 170, supply_open_door=False)
     expect(trace['staged_exit'], next_level=14, mode=13)
     return trace
