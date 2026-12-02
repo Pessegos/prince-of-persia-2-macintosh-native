@@ -59,6 +59,20 @@ its middle pixel at its brightest, and back. On the lagoon it is the painting's 
 sparkle turquoise, a brighter turquoise and white; on the deep sea, three steps
 paler than the water rather than white.
 
+## Gulls
+
+Far off over the sea, gulls: the first 2 to 6 seconds after the Prince comes in,
+then a flight every 15 to 35 seconds, of one, two or three (the ruins' far bats
+taught that a rarer flight goes unseen). About a third of the flights wheel over
+the shore for 15 to 30 seconds first, a pair on the one round across from each
+other, then fly off the way they were going round. A gull is five pixels across
+low in the sky, seven higher up: white wings with dark grey tips, beating up,
+level, down, level a tick each in bursts of three to six beats, gliding with its
+wrists up and its tips down between them. It is drawn only on the painting's sky,
+so it passes behind the dunes, the grass and the mountains. The sky is blue and
+bluer than green, which keeps the turquoise water out of it. The chamber (room 0)
+has gulls only through its opening.
+
 ## Cost
 
 Walking in, the sand is already wet in places, as the last waves left it, without

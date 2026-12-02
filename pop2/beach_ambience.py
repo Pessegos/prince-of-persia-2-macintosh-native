@@ -12,6 +12,10 @@ Waves run further up the sand near the foot of the screen than at the horizon.
 
 Glints: the sun glinting on the open water, short dashes that brighten and go in a
 few ticks, longer near the foot of the screen, paler on the deep sea.
+
+Gulls: now and then one, two or three gulls far off over the sea, crossing the sky
+or wheeling over the shore a while first, white with dark wingtips, flapping in
+bursts and gliding, seen only against the sky.
 """
 
 from dataclasses import dataclass, field
@@ -110,6 +114,31 @@ GLINT_STEPS = ((0, 2, 0), (0, 1, 2, 0), (0, 1, 2, 1, 0), (1, 2, 0))   # 0 dim, 1
 LAGOON_GLINT = ((3, 175, 172), (69, 214, 214), FOAM)
 DEEP_GLINT = ((1, 125, 140), (79, 192, 199), (124, 208, 191))
 DEEP_GREEN = 120           # water at most this green is the deep sea
+
+# -- gulls far off over the sea -------------------------------------------------------------
+# The first come 2-6 s after the Prince comes in, then a flight every 15-35 s: one, two
+# or three crossing the sky, or one or two wheeling over the shore a while first.
+FIRST_GULLS = (24, 72)
+TICKS_BETWEEN_GULLS = (180, 420)
+GULLS_A_FLIGHT = ((1, 0.5), (2, 0.35), (3, 0.15))
+WHEELING = 0.35            # share of the flights that wheel first
+WHEEL_TICKS = (180, 360)
+WHEEL_WIDTH, WHEEL_DEPTH = (26, 52), (5, 11)   # pixels across and up and down
+WHEEL_TURN = (0.035, 0.06)                     # radians a tick
+WHEEL_DRIFT = 0.15                             # pixels a tick
+# A flight keeps loosely together: each gull behind the first and above or below it.
+GULL_BEHIND, GULL_ABOVE = (10, 40), (-10, 10)
+# Rows with this many pixels of sky make the sky a gull flies in, inside this margin
+# above and below; a sky must be this tall to have gulls.
+GULL_SKY_ROW, GULL_MARGIN, GULL_LEAST_SKY = 60, (8, 12), 30
+# A gull's pixels: white wings with dark tips, drawn only on the sky (so it passes behind
+# the dunes and the mountains).
+GULL_INKS = dict(W=FOAM, G=(127, 127, 127))
+GULL_BOB = (1.0, 2.5)      # pixels up and down as it flies
+GULL_BOB_TICKS = (40, 80)
+# Its wingbeat: up, level, down, level, a tick each; beats in bursts, glides between.
+GULL_BEATS = (3, 6)
+GULL_GLIDE = (14, 40)
 
 
 def water_mask(rgb):
@@ -303,6 +332,8 @@ class BeachAir:
     shores: tuple = ()
     open_water: numpy.ndarray | None = None   # [y, x] where a glint may be
     deep: numpy.ndarray | None = None         # [y, x] the deep sea, not the lagoon
+    sky: numpy.ndarray | None = None          # [y, x] where a gull shows
+    gull_band: tuple | None = None            # (top, bottom) rows gulls fly in
 
     @property
     def glint_points(self):
@@ -310,6 +341,21 @@ class BeachAir:
         if self.open_water is None:
             return numpy.zeros(0, dtype=int), numpy.zeros(0, dtype=int)
         return numpy.nonzero(self.open_water)
+
+
+def sky_mask(rgb):
+    """[y, x] of the painting's sky (blue, bluer than green: not the turquoise water)."""
+    r, g, b = (rgb[..., channel].astype(int) for channel in range(3))
+    return (b >= 200) & (b > r + 60) & (b > g + 30)
+
+
+def sky_band(sky):
+    """(top, bottom) rows a gull may fly in, or None if the sky is too small."""
+    rows = numpy.nonzero(sky.sum(axis=1) >= GULL_SKY_ROW)[0]
+    if not len(rows):
+        return None
+    top, bottom = int(rows[0]) + GULL_MARGIN[0], int(rows[-1]) - GULL_MARGIN[1]
+    return (top, bottom) if bottom - top >= GULL_LEAST_SKY else None
 
 
 def open_water(rgb, keep_out=None):
@@ -334,7 +380,9 @@ def beach_air(level_number, room, art, terrain=None, raised=None, scene=None):
     picture = Image.alpha_composite(art.background, art.foreground).convert('RGB')
     rgb = numpy.asarray(picture)
     keep_out = animation_boxes(scene)
-    return BeachAir(read_shores(rgb, keep_out), open_water(rgb, keep_out), rgb[..., 1] <= DEEP_GREEN)
+    sky = sky_mask(rgb)
+    return BeachAir(read_shores(rgb, keep_out), open_water(rgb, keep_out), rgb[..., 1] <= DEEP_GREEN,
+                    sky, sky_band(sky))
 
 
 def wander(count, rng, lengths):
@@ -625,6 +673,171 @@ class Glints:
         return [(numpy.array(xs), numpy.array(ys), numpy.array(colours))]
 
 
+def gull_sprite(*rows):
+    """((dx, dy, ink letter), ...) of a picture of rows of letters from its body, the
+    middle of its last row."""
+    bottom, middle = len(rows) - 1, len(rows[0]) // 2
+    return tuple((x - middle, y - bottom, letter) for y, row in enumerate(rows)
+                 for x, letter in enumerate(row) if letter != '.')
+
+
+# Wings up, level, down, and gliding with its wrists up and its tips down; far off,
+# five pixels across, nearer seven.
+FAR_GULL = dict(
+    up=gull_sprite('G...G',
+                   '.WWW.'),
+    level=gull_sprite('GWWWG'),
+    down=gull_sprite('.WWW.',
+                     'G...G'),
+    glide=gull_sprite('.W.W.',
+                      'G.W.G'),
+)
+NEAR_GULL = dict(
+    up=gull_sprite('G.....G',
+                   '.W...W.',
+                   '..WWW..'),
+    level=gull_sprite('GWWWWWG'),
+    down=gull_sprite('..WWW..',
+                     '.W...W.',
+                     'G.....G'),
+    glide=gull_sprite('.WW.WW.',
+                      'G..W..G'),
+)
+WINGBEAT = ('up', 'level', 'down', 'level')
+# Near ones fly in the upper share of the sky, far ones lower, nearer the horizon; and
+# how fast (pixels a tick) each crosses.
+GULL_KINDS = ((NEAR_GULL, (0.0, 0.45), (1.3, 2.0), 0.35), (FAR_GULL, (0.35, 1.0), (0.8, 1.3), 0.65))
+
+
+@dataclass(eq=False)
+class Gull:
+    sprite: dict
+    x: float
+    y: float
+    way: int                    # +1 flying right, -1 left
+    speed: float
+    bob: float
+    bob_ticks: int
+    phase: float
+    wheel_until: int = 0        # tick it stops wheeling, or 0
+    centre: float = 0.0
+    width: float = 0.0
+    depth: float = 0.0
+    turn: float = 0.0
+    beats: int = 0              # ticks of wingbeats left, or of gliding when negative
+    age: int = 0
+
+    def advance(self, tick, rng):
+        self.age += 1
+        if self.wheel_until and tick < self.wheel_until:
+            self.phase += self.turn
+            self.centre += WHEEL_DRIFT * self.way
+            self.x = self.centre + self.width * math.cos(self.phase)
+        else:
+            if self.wheel_until:
+                # Off the way it is going round, from the height it is at.
+                height = self.height()
+                self.way = 1 if -math.sin(self.phase) * self.turn > 0 else -1
+                self.wheel_until = 0
+                self.y = height - self.bob * math.sin(2 * math.pi * self.age / self.bob_ticks)
+            self.x += self.speed * self.way
+        if self.beats > 0:
+            self.beats -= 1
+            if self.beats == 0:
+                self.beats = -rng.randint(*GULL_GLIDE)
+        elif self.beats < 0:
+            self.beats += 1
+            if self.beats == 0:
+                self.beats = len(WINGBEAT) * rng.randint(*GULL_BEATS)
+
+    def height(self):
+        if self.wheel_until:
+            return self.y + self.depth * math.sin(self.phase)
+        return self.y + self.bob * math.sin(2 * math.pi * self.age / self.bob_ticks)
+
+    def pose(self):
+        if self.beats > 0:
+            return WINGBEAT[self.beats % len(WINGBEAT)]
+        return 'glide'
+
+    def pixels(self, sky):
+        x, y = int(round(self.x)), int(round(self.height()))
+        drawn = []
+        for dx, dy, ink in self.sprite[self.pose()]:
+            px, py = x + dx, y + dy
+            if 0 <= px < WIDTH and 0 <= py < HEIGHT and sky[py, px]:
+                drawn.append((px, py, GULL_INKS[ink]))
+        return drawn
+
+
+def gull_flight(band, tick, rng):
+    """A flight of gulls coming in at a side of the room, flying across, or wheeling first."""
+    count = rng.choices([n for n, _w in GULLS_A_FLIGHT], [w for _n, w in GULLS_A_FLIGHT])[0]
+    sprite, share, speed, _weight = rng.choices(GULL_KINDS, [kind[3] for kind in GULL_KINDS])[0]
+    top, bottom = band
+    way = rng.choice((-1, 1))
+    y = top + (bottom - top) * rng.uniform(*share)
+    wheeling = rng.random() < WHEELING
+    count = min(count, 2) if wheeling else count
+    pace = rng.uniform(*speed)
+    gulls = []
+    for index in range(count):
+        behind = rng.uniform(*GULL_BEHIND) * index
+        gull = Gull(sprite, (-8 - behind) if way > 0 else (WIDTH + 8 + behind),
+                    max(top, min(bottom, y + (rng.uniform(*GULL_ABOVE) if index else 0))),
+                    way, pace * rng.uniform(0.92, 1.08), rng.uniform(*GULL_BOB), rng.randint(*GULL_BOB_TICKS),
+                    rng.uniform(0, 2 * math.pi), beats=len(WINGBEAT) * rng.randint(*GULL_BEATS))
+        if wheeling:
+            # Round over the shore somewhere in the middle of the room, a pair together
+            # on the one round, across it from each other; the second leaves a little later.
+            first = gulls[0] if index else None
+            gull.wheel_until = (first.wheel_until + rng.randint(10, 40) if first
+                                else tick + rng.randint(*WHEEL_TICKS))
+            if first:
+                gull.width, gull.depth, gull.centre, gull.turn = first.width, first.depth, first.centre, first.turn
+                gull.phase, gull.y = first.phase + math.pi, first.y
+            else:
+                gull.width, gull.depth = rng.uniform(*WHEEL_WIDTH), rng.uniform(*WHEEL_DEPTH)
+                gull.centre = rng.uniform(0.25, 0.75) * WIDTH
+                gull.turn = rng.uniform(*WHEEL_TURN) * way
+            gull.x = gull.centre + gull.width * math.cos(gull.phase)
+            gull.beats = -rng.randint(*GULL_GLIDE)
+        gulls.append(gull)
+    return gulls
+
+
+@dataclass(eq=False)
+class Gulls:
+    """The gulls over a room's sky."""
+
+    air: BeachAir
+    rng: random.Random
+    gulls: list = field(default_factory=list)
+    wait: int = 0
+
+    def __post_init__(self):
+        self.wait = self.rng.randint(*FIRST_GULLS)
+
+    def advance(self, tick):
+        for gull in self.gulls:
+            gull.advance(tick, self.rng)
+        self.gulls = [gull for gull in self.gulls
+                      if gull.wheel_until or (gull.x >= -12 if gull.way < 0 else gull.x <= WIDTH + 12)]
+        if self.air.gull_band is None or self.gulls:
+            return
+        self.wait -= 1
+        if self.wait <= 0:
+            self.wait = self.rng.randint(*TICKS_BETWEEN_GULLS)
+            self.gulls = gull_flight(self.air.gull_band, tick, self.rng)
+
+    def pixels(self, tick):
+        drawn = [pixel for gull in self.gulls for pixel in gull.pixels(self.air.sky)]
+        if not drawn:
+            return []
+        xs, ys, colours = zip(*drawn)
+        return [(numpy.array(xs), numpy.array(ys), numpy.array(colours))]
+
+
 @dataclass(eq=False)
 class BeachAmbience:
     room: int
@@ -632,12 +845,14 @@ class BeachAmbience:
     rng: random.Random = field(default_factory=random.Random)
     surf: list = field(default_factory=list)
     glints: Glints | None = None
+    gulls: Gulls | None = None
     sounds: list = field(default_factory=list)
     tick: int = 0
 
     def __post_init__(self):
         self.surf = [Surf(shore, random.Random(self.rng.random())) for shore in self.air.shores]
         self.glints = Glints(self.air, random.Random(self.rng.random()))
+        self.gulls = Gulls(self.air, random.Random(self.rng.random()))
 
     def see_gates(self, art):
         """Nothing on the beach watches the gates."""
@@ -648,10 +863,12 @@ class BeachAmbience:
         for surf in self.surf:
             surf.advance(self.tick)
         self.glints.advance(self.tick)
+        self.gulls.advance(self.tick)
 
     def draw(self, frame):
         parts = [part for surf in self.surf for part in surf.pixels(self.tick)]
         parts += self.glints.pixels(self.tick)
+        parts += self.gulls.pixels(self.tick)
         if not parts:
             return frame
         pixels = numpy.array(frame)

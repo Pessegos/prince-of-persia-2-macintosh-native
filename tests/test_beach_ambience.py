@@ -11,7 +11,8 @@ from PIL import Image
 
 from pop2 import beach_ambience
 from pop2.beach_ambience import (
-    DEEP_GLINT, GLINT_STEPS, LAGOON_GLINT, OPEN_ROWS, Glints, open_water,
+    DEEP_GLINT, FIRST_GULLS, GLINT_STEPS, GULL_INKS, LAGOON_GLINT, OPEN_ROWS, Glints, Gulls, gull_flight,
+    open_water, sky_band, sky_mask,
     FOAM, FOAM_FADED, FOAM_PALE, HEIGHT, SHALLOW, SLANT_SPEED, SLANT_WOBBLE, WIDTH, BeachAir,
     BeachAmbience, Surf, darker, new_wave, read_shores,
 )
@@ -245,6 +246,73 @@ class GlintTests(unittest.TestCase):
         glints = Glints(BeachAir(), random.Random(1))
         glints.advance(1)
         self.assertEqual(glints.pixels(1), [])
+
+
+SKY = (76, 135, 240)
+DUNE = (236, 188, 134)
+
+
+def sky_room():
+    """Sky over the top 110 rows, a dune rising into it at the right, sand below."""
+    rgb = numpy.zeros((HEIGHT, WIDTH, 3), dtype=numpy.uint8)
+    rgb[:] = SAND
+    rgb[:110] = SKY
+    rgb[60:110, 400:] = DUNE
+    return rgb
+
+
+class GullTests(unittest.TestCase):
+    def air(self, rgb):
+        sky = sky_mask(rgb)
+        return BeachAir(sky=sky, gull_band=sky_band(sky))
+
+    def test_the_sky_is_blue_not_the_turquoise_water(self):
+        rgb = sky_room()
+        rgb[200:] = (69, 214, 214)
+        sky = sky_mask(rgb)
+        self.assertTrue(sky[:60].all())
+        self.assertFalse(sky[110:].any())
+        self.assertEqual(sky_band(sky), (8, 97))
+        self.assertIsNone(sky_band(sky_mask(beach(200))))
+
+    def test_gulls_come_soon_and_show_only_against_the_sky(self):
+        air = self.air(sky_room())
+        gulls = Gulls(air, random.Random(8))
+        first, seen = None, 0
+        for tick in range(1, 2000):
+            gulls.advance(tick)
+            if gulls.gulls and first is None:
+                first = tick
+            for xs, ys, colours in gulls.pixels(tick):
+                self.assertTrue(air.sky[ys, xs].all())
+                self.assertTrue({tuple(c) for c in colours.tolist()} <= set(GULL_INKS.values()))
+                seen += 1
+        self.assertLessEqual(first, FIRST_GULLS[1])
+        self.assertGreater(seen, 500)
+
+    def test_no_sky_no_gulls(self):
+        gulls = Gulls(self.air(beach(200)), random.Random(1))
+        for tick in range(1, 400):
+            gulls.advance(tick)
+        self.assertEqual(gulls.gulls, [])
+
+    def test_a_pair_wheels_together_and_leaves_without_a_jump(self):
+        rng = random.Random(3)
+        for attempt in range(200):
+            flight = gull_flight((8, 97), 0, rng)
+            if len(flight) == 2 and flight[0].wheel_until:
+                break
+        else:
+            self.fail('no wheeling pair')
+        first, second = flight
+        self.assertEqual((first.centre, first.width, first.turn), (second.centre, second.width, second.turn))
+        for tick in range(1, max(first.wheel_until, second.wheel_until) + 60):
+            for gull in flight:
+                before = gull.x, gull.height()
+                gull.advance(tick, rng)
+                self.assertLessEqual(abs(gull.x - before[0]), 3.0)
+                self.assertLessEqual(abs(gull.height() - before[1]), 1.0)
+        self.assertFalse(first.wheel_until or second.wheel_until)
 
 
 class AmbienceTests(unittest.TestCase):
