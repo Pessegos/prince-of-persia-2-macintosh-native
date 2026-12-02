@@ -80,26 +80,34 @@ half as fast. On the lagoon it is the painting's own
 sparkle turquoise, a brighter turquoise and white; on the deep sea, three steps
 paler than the water rather than white.
 
-## The sun's rays
+## The sun in the corner
 
 The sun is just off the top right corner of the screen (at 526, -24), out of sight.
-Being so far off, it is in the same corner in every room. Only its rays show: five
-shafts fanning out from it (at 0.2 to 1.25 radians below the top edge, leftwards, 0.04
-wide), each as places further down the painter's own sky ramp, the ten blues from
-(12, 60, 221) at the top to (128, 195, 255) at the horizon, and white past the last.
-Along a ray the light is 12.5 places by the sun, falling off as the 2.2 power of the
-distance, none from 300 pixels, thinning to the ray's edges; on top of that each ray
-brightens and dims by up to 1.7 places, out to 380 pixels, on its own over 5 to 9
-seconds, the same sun over every room. A pixel takes the lighter of its own place and
-the ray's, so the sky already as light low down stays as painted, and only right by the
-corner does a ray reach white. Fractions are dithered with a 4 by 4 ordered pattern, as
-the painted sky's own bands are. Only colours on the ramp change, and the rays keep two
-pixels from the foliage, whose sky the breeze fills in from the painting.
+Being so far off, it is in the same corner in every room. Around it the sky lightens,
+as places further down the painter's own sky ramp, the ten blues from (12, 60, 221) at
+the top to (128, 195, 255) at the horizon: 12.5 places at the sun, falling off as the
+2.2 power of the distance, none from 300 pixels, and never past that lightest blue, so
+the sun itself never shows. A pixel takes the lighter of its own place and the glow's,
+so the sky already as light low down stays as painted. Fractions are dithered with a 4
+by 4 ordered pattern, as the painted sky's own bands are. Five rays cross the glow (at
+0.2 to 1.25 radians below the top edge, leftwards, 0.04 wide, out to 380 pixels, up to
+1.7 places more), each brightening and dimming on its own over 5 to 9 seconds, the same
+sun over every room. Only colours on the ramp change in the sky.
 
-The user asked whether a sun's glow in a corner would look good. The first try, a glow
-off the top left corner with rays crossing it, they found the rays right but wanted
-only the rays, not the sun itself, and on the right: the paintings' light is not the
-same from rock to palm, so the left corner did not hold.
+The light passes through the leaves (the palms by the cave, the grass on the dunes): a
+leaf in it goes 0.3 of a shade lighter for each place of light there, dithered, at
+most two shades, up its own greens or a little yellower and as saturated, as sunlit
+leaves look; so the palms' crowns are lit on the side toward the sun. The leaves and
+the two pixels about them, the sky the breeze fills in behind them, are lit as they are
+each frame: what stays as painted is worked out once (out of the rays) or once for a
+ray's brightness, and only what a leaning plant changes is lit afresh.
+
+The user asked whether a sun's glow in a corner would look good. The first try, off the
+top left corner, they liked for its rays but wanted it on the right (the paintings'
+light is not the same from rock to palm) and without the sun itself: the white about
+the corner. A second try with only the rays and nothing between them looked too sharp,
+and they asked for the first one's rays back, only not the sun, and for the light to
+pass through the palms.
 
 ## Gulls
 
@@ -142,8 +150,9 @@ filled, a dent and gone, three seconds a step; the next time it digs out again.
 
 Walking, it leaves tiny tracks, as the user asked: a dent a pixel big every other
 column it goes, on its feet row and the row below by turns (its legs either side), as
-dark as the far wall of a footprint. Each stays whole eight seconds, then a shade
-lighter a second at a time, twice, and is gone; it keeps its last 48. In room 1 he walks well above the lagoon's shore, so the crab there is only
+dark as the far wall of a footprint. Each stays whole two seconds, then a shade
+lighter every half second, twice, and is gone, much sooner than the Prince's prints, as
+the user asked; it keeps its last 48. In room 1 he walks well above the lagoon's shore, so the crab there is only
 alarmed when he passes close above it; in room 2 the shore lies behind him.
 
 ## A fish
@@ -240,8 +249,9 @@ eight degrees and no greyer, nearest in value; the first round picked them as th
 sand's are, which on this sand gave grey-browns that looked like dashes of dirt, and the
 user was not convinced.
 
-With no wind on the beach a print stays 8 to 15 seconds whole, then the loose sand
-slides back in: every sixteen ticks the hollow is shallower and shorter (its far wall
+With no wind on the beach a print stays 4 to 7.5 seconds whole (the user found the
+8 to 15 of round 2 too long), then the loose sand slides back in: every sixteen ticks
+the hollow is shallower and shorter (its far wall
 the floor's shade, its floor paler, no lip; then a faint pale smudge), and then it is
 gone. The newest forty stay. A new print only where his foot has moved on six pixels
 from the last, so standing still leaves one. He walks well up the sand from the waves in
@@ -292,7 +302,7 @@ while the Prince got up and then came on all at once; none of this may show. Now
 Walking into a room for the first time, the sand is already wet in places, as the
 last waves left it, without playing the beach ahead. Reading a room costs 20 to 35 ms
 once per room, in the spare time. A tick of all three rooms costs about half a
-millisecond, and drawing one, the sun's rays with it, under one. The surf was made
+millisecond, and drawing one, the sun and the leaves it lights with it, under one. The surf was made
 faster without changing a pixel of it (the same output, checked tick by tick): each
 wave keeps its height by age and its run up the sand, waves not yet on the sand are
 passed over, and its pixels are worked out only where they are, which took about a
