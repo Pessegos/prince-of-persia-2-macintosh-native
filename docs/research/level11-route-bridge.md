@@ -1,10 +1,10 @@
-# Level 11 Shadow sword fight and continuous human route
+# Level 11 continuous human and mixed Shadow routes
 
 Verified 2026-12-02 against the preserved Macintosh executable and
-`LEVL 2010`. Rooms are one-based, cells and local X are zero-based. Both
+`LEVL 2010`. Rooms are one-based, cells and local X are zero-based. The
 replays start in the original room 5 with 12/12 supplied and QuickDraw
 seed 1. They play through the timed gate and room 18 to room 13, row 1,
-X 263 with 11/12. The two routes branch at that native state.
+X 263 with 11/12. Three replays branch from that native state.
 
 ## Sword damage in voluntary Shadow form
 
@@ -27,7 +27,7 @@ separate encounter.
 
 ## Advancing the human control
 
-The other route uses adaptive Ctrl attacks, Up parries and direction at
+The human route uses adaptive Ctrl attacks, Up parries and direction at
 sword range. Its timing differs from the earlier human replay that lost
 the room-23 fight. It starts from the same level entrance and keeps the
 original enemies and room mechanics active.
@@ -48,8 +48,8 @@ original enemies and room mechanics active.
 This joins the original entrance to the real level-12 request at update
 4705. The shorter Shift jump from room 32 reaches X 309 in room 29.
 The longer jump from the same approach reaches X 291 and led to a
-failed attempt with the sliding rock. Both routes use original collision
-and pressure rules. The earlier [staged approach](level11-shadow-route.md#staged-approach-from-room-29)
+failed attempt with the sliding rock. The earlier
+[staged approach](level11-shadow-route.md#staged-approach-from-room-29)
 starts beyond the rock plate.
 
 On the return to room 28, the floor already has the opening used on the
@@ -61,9 +61,26 @@ hop past close plate 26:18. Gate 26:19 stays at 255 and the exit at
 24:25 at 79. This final part runs in the same replay as the earlier
 duel, with the Birdhead's defeat and the slab changes still in the world.
 
-The complete route stays human. The Shadow sword fight and reunion
-above form a separate continuous branch from the same entrance. A
-single mixed-form run through the exit remains open.
+## Mixed completion
+
+Back on the west side of closing gate 13:13, the Prince stops at
+X 134 and transforms while the gate is at phase 143. The gate closes
+behind him and the body stays to its west at X 144. The Shadow drinks
+the small flask at 13:11, raising its life from 3/4 to 4/4. It then
+clears the fixed Birdhead in room 23 with the same three strikes and
+returns to the body. Down restores human form at X 157 with 4/4.
+The closed gate is now east of the reunion, leaving the route back
+to room 23 accessible. The Prince goes back through room 23 in human
+form, survives the newly generated encounter with 3/4, and drinks the
+flask in room 25 to reach 4/4.
+
+He then releases slab 24:22 from below and climbs the same passage
+as in the human control. He wins the room-26 fight unhurt, opens the
+real exit and leaves gate 26:19 open by hopping over the plate. The
+recorder sees the original stairs sequence and the level-12 request at
+update 5196, at 2/4. Only keyboard input is supplied after the original
+level entry. Starting at 12/12 is a per-level fixture, so this run
+does not carry over the 2/4 from the separate level-10 replay.
 
 ## Reproduction
 

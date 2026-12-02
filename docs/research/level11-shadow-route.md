@@ -12,8 +12,8 @@ checkpoint-checksum endpoints described in the
 clock and device playback timing.
 
 The [next comparison](level11-route-bridge.md) verifies that the Shadow
-can defeat the fixed Birdhead and rejoin the body. It also provides a
-continuous human replay through the level-12 exit request.
+can defeat the fixed Birdhead and rejoin the body. It also follows
+continuous human and mixed-form routes through the level-12 exit request.
 
 ## Input divergence before the fight
 

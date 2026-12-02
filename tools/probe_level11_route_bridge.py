@@ -1,4 +1,4 @@
-"""Replay level 11's original Shadow fight and continuous human route."""
+"""Replay continuous human and mixed-form routes through Macintosh level 11."""
 
 import argparse
 import json
@@ -22,13 +22,7 @@ def start(program, banks):
     return replay
 
 
-def shadow_birdhead(replay):
-    transform(replay)
-    play(replay, 'runL20')
-    replay.advance('l', 9)
-    replay.advance('', 12)
-    opening = replay.mark()
-    expect(opening, frame=1671, room=23, row=1, x=353, actor=1, life=3, opponents=1)
+def shadow_hits(replay, life, third_start):
     if replay.word(SLOTS + 30) != 3:
         raise AssertionError('Expected the original Birdhead with three life points')
 
@@ -38,11 +32,11 @@ def shadow_birdhead(replay):
             replay.advance('rd', 2)
             replay.advance('', 12)
             settle(replay)
-            expect(play(replay, 'stepL'), x=300, actor=1, pose=15)
+            expect(play(replay, 'stepL'), x=third_start, actor=1, pose=15)
         for i in range(10):
             replay.advance('a' if i % 3 == 0 else '')
         struck = replay.mark()
-        expect(struck, room=23, actor=1, life=3, pose=154, sequence=75)
+        expect(struck, room=23, actor=1, life=life, pose=154, sequence=75)
         if replay.word(SLOTS + 30) != remaining:
             raise AssertionError(('Wrong Birdhead life after a Shadow strike', struck, remaining))
         guard = opponents(replay.sim, replay.level, 23)[0]
@@ -51,7 +45,17 @@ def shadow_birdhead(replay):
         replay.advance('d', 40)
         replay.advance('', 20)
         settle(replay)
+    return hits
 
+
+def shadow_birdhead(replay):
+    transform(replay)
+    play(replay, 'runL20')
+    replay.advance('l', 9)
+    replay.advance('', 12)
+    opening = replay.mark()
+    expect(opening, frame=1671, room=23, row=1, x=353, actor=1, life=3, opponents=1)
+    hits = shadow_hits(replay, 3, 300)
     for _ in range(65):
         replay.advance('r')
         kid = replay.mark()
@@ -108,58 +112,105 @@ def fight(replay, room, cadence, duration):
     return settled
 
 
+def mixed_route(replay):
+    gate = foreground(replay.level, 13, 13)
+    replay.advance('l', 8)
+    replay.advance('', 12)
+    expect(settle(replay), frame=1573, room=13, row=1, x=134, actor=0, life=11)
+    if replay.sim.word(gate) != 143:
+        raise AssertionError('Expected the closing gate behind the Prince')
+    transform(replay)
+    body = replay.mark()
+    expect(body, room=13, x=134, actor=1, life=3, body={'x': 144, 'pose': 185})
+    if replay.sim.word(gate):
+        raise AssertionError('Expected the gate to shut behind the Shadow')
+    replay.advance('s', 45)
+    drank = settle(replay)
+    expect(drank, room=13, x=111, actor=1, life=4, capacity=4)
+    replay.advance('l', 20)
+    replay.advance('', 12)
+    first_guard = settle(replay)
+    expect(first_guard, frame=1715, room=23, x=355, actor=1, life=4, opponents=1)
+    hits = shadow_hits(replay, 4, 302)
+    replay.advance('r', 32)
+    replay.advance('', 12)
+    settle(replay)
+    replay.advance('d', 35)
+    reunited = replay.mark()
+    expect(reunited, frame=2037, room=13, x=157, actor=0, life=4, capacity=4, body=None)
+    replay.advance('l', 16)
+    replay.advance('', 12)
+    returned = settle(replay)
+    expect(returned, room=23, x=484, actor=0, life=4, opponents=0)
+    fought = fight(replay, 23, cadence=2, duration=320)
+    expect(fought, frame=2385, room=23, x=291, actor=0, life=3, capacity=4)
+    suffix = finish_route(replay, ('stepL', 'tapL'), 4)
+    expect(suffix['fought26'], frame=3047, x=426)
+    expect(suffix['finished'], frame=5196, capacity=4)
+    return dict(body=body, drank=drank, hits=hits, reunited=reunited,
+                returned=returned, fought23=fought, **suffix)
+
+
 def human_route(replay):
     play(replay, 'runL20')
     fought23 = fight(replay, 23, cadence=3, duration=320)
     expect(fought23, frame=1905, room=23, x=302, life=6)
+    suffix = finish_route(replay, ('stepL',), 7)
+    expect(suffix['fought26'], frame=2556, x=425)
+    expect(suffix['finished'], frame=4705, capacity=12)
+    return dict(fought23=fought23, **suffix)
+
+
+def finish_route(replay, align_climb, life):
     replay.advance('d', 40)
     replay.advance('', 8)
-    climbed24 = play(replay, 'stepL', 'hopcatchR', 'climb', 'climb', 'hopcatchR',
+    climbed24 = play(replay, *align_climb, 'hopcatchR', 'climb', 'climb', 'hopcatchR',
                      'climb', 'climb', 'climb')
-    expect(climbed24, frame=2307, room=24, row=2, x=189, life=7)
+    expect(climbed24, room=24, row=2, x=189, actor=0, life=life)
     entered26 = play(replay, 'stepR', 'runR20', 'leapcatchL20', 'leapL5')
-    expect(entered26, frame=2450, room=26, row=1, x=395, life=7)
+    expect(entered26, room=26, row=1, x=395, life=life)
     fought26 = fight(replay, 26, cadence=2, duration=260)
-    expect(fought26, frame=2556, x=425, life=7)
+    expect(fought26, room=26, row=1, life=life)
     replay.advance('d', 40)
     replay.advance('', 8)
     settle(replay)
     blade = play(replay, 'leapcatchL11', 'climb', 'climb', 'hopcatchR')
-    expect(blade, frame=2813, room=28, row=2, x=241, life=7)
+    expect(blade, room=28, row=2, x=241, life=life)
     replay.advance('rd', 60)
     settle(replay)
     crossed_blade = play(replay, 'hopR')
-    expect(crossed_blade, room=27, row=2, x=1, life=7)
+    expect(crossed_blade, room=27, row=2, x=1, life=life)
     replay.advance('r', 5)
     replay.advance('', 12)
     settle(replay)
     reach22 = play(replay, 'hopcatchR', 'climb', 'hopcatchR', 'climb', 'climb')
-    expect(reach22, frame=3268, room=22, row=2, x=342, life=7)
+    expect(reach22, room=22, row=2, x=342, life=life)
     approach29 = play(replay, 'leapR11', 'runR20', 'climb', 'leapcatchR5')
-    expect(approach29, frame=3448, room=29, row=0, x=309, life=6)
+    expect(approach29, room=29, row=0, x=309, life=life - 1)
     return_blade = play(replay, *EXIT_APPROACH)
-    expect(return_blade, frame=4465, room=28, row=2, x=475, life=5)
+    life -= 2
+    expect(return_blade, room=28, row=2, x=475, life=life)
     gate = foreground(replay.level, 26, 19)
     door = foreground(replay.level, 24, 25)
     if replay.sim.word(door) != 79:
         raise AssertionError('The real exit from the continuous route should be open')
     replay.advance('ld', 80)
-    expect(settle(replay), room=28, row=2, x=234, life=5)
+    expect(settle(replay), room=28, row=2, x=234, life=life)
     replay.advance('lds', 15)
     hanging = replay.mark()
-    expect(hanging, frame=4575, room=26, row=1, x=172, pose=91, life=5)
+    expect(hanging, room=26, row=1, x=172, pose=91, life=life)
     replay.advance('d', 15)
-    expect(settle(replay), room=26, row=1, x=191, pose=15, life=5)
+    expect(settle(replay), room=26, row=1, x=191, pose=15, life=life)
     runway = play(replay, 'hopR', 'stepR')
-    expect(runway, room=26, row=1, x=403, life=5)
+    expect(runway, room=26, row=1, x=403, life=life)
     if replay.sim.word(gate) != 255:
         raise AssertionError('The closing plate was pressed before the jump')
-    expect(play(replay, 'hopR'), room=24, row=1, x=58, life=5)
+    expect(play(replay, 'hopR'), room=24, row=1, x=58, life=life)
     finished = play(replay, 'hopcatchR')
-    expect(finished, frame=4705, room=24, row=2, x=321, life=5, capacity=12, sequence=70)
+    expect(finished, room=24, row=2, x=321, actor=0, life=life, sequence=70)
     if replay.word(-0x4f92) != 12 or replay.sim.word(gate) != 255:
         raise AssertionError('The stairs did not request level 12 with the gate still open')
-    return dict(fought23=fought23, climbed24=climbed24, fought26=fought26, crossed_blade=crossed_blade,
+    return dict(climbed24=climbed24, fought26=fought26, crossed_blade=crossed_blade,
                 reach22=reach22, approach29=approach29, return_blade=return_blade, hanging=hanging,
                 runway=runway, finished=finished, exit_phase=79, gate_phase=255, next_level=12,
                 views=replay.views.copy())
@@ -175,8 +226,11 @@ def run(source):
     split_frame, split_views = replay.frame, replay.views.copy()
     shadow = shadow_birdhead(replay)
     split.restore(replay.sim)
+    replay.frame, replay.views = split_frame, split_views.copy()
+    human = human_route(replay)
+    split.restore(replay.sim)
     replay.frame, replay.views = split_frame, split_views
-    return dict(shadow=shadow, human=human_route(replay))
+    return dict(shadow=shadow, human=human, mixed=mixed_route(replay))
 
 
 if __name__ == '__main__':
