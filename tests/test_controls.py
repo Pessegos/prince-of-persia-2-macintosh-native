@@ -1119,8 +1119,9 @@ class LivePadTests(unittest.TestCase):
 
     def test_a_pressed_button_sinks_into_the_pad(self):
         sink, shadow = controls_art.SINK, controls_art.SINK_SHADOW
-        for style, name in (('xbox', 'a'), ('xbox', 'start'), ('xbox', 'guide'), ('xbox', 'rightshoulder'),
-                            ('xbox', 'dpup'), ('playstation', 'x'), ('nintendo', 'b')):
+        self.assertEqual(sink, 1)   # the user's choice: two pixels looked far too much
+        for style, name in (('xbox', 'a'), ('xbox', 'start'), ('xbox', 'guide'), ('xbox', 'dpup'),
+                            ('playstation', 'x'), ('nintendo', 'b')):
             with self.subTest(style=style, name=name):
                 page = self.page(style)
                 color = page.control_color(name)
@@ -1158,9 +1159,19 @@ class LivePadTests(unittest.TestCase):
         pressed = np.array(controls_art.pressed_sprite('playstation', 'misc1', color)[0])
         glow = set(controls_art.glow_ramp(color, (0, 0, 0))[1:])
         self.assertTrue(any(tuple(int(v) for v in pixel[:3]) in glow for pixel in pressed.reshape(-1, 4)))
-        # A stick's cap only lights when clicked, and a trigger fills: neither sinks.
-        self.assertNotIn('leftcap', controls_art.SINKING)
-        self.assertNotIn('righttrigger', controls_art.SINKING)
+        # A stick's cap only lights when clicked, and a trigger fills: neither sinks, nor do the
+        # bumpers under the triggers (it looked odd there): they only light.
+        for name in ('leftcap', 'righttrigger', 'lefttrigger', 'leftshoulder', 'rightshoulder'):
+            self.assertNotIn(name, controls_art.SINKING)
+        page = self.page()
+        for name in ('leftshoulder', 'rightshoulder'):
+            color = page.control_color(name)
+            self.held(page, (name,))
+            sprite, (x, y) = controls_art.part_sprite('xbox', name, color)
+            lit = np.array(sprite)
+            mask = lit[:, :, 3] > 0
+            image = np.array(controls_art.pad_live('xbox', page.pad_view))
+            self.assertTrue((image[y:y + lit.shape[0], x:x + lit.shape[1]][mask] == lit[mask]).all())
 
     def test_the_dpad_and_move_icons_light_only_the_way_they_are_held(self):
         page = self.page()

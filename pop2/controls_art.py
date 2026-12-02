@@ -881,14 +881,13 @@ def _part_sprite(style, name, color):
 
 
 # A pressed button sinks into the pad: its outline, the rim of the hole it sits in, stays
-# where it was; the button inside goes down under that rim, and the hole's upper wall shows
-# between the rim and the button's own top edge in shadow. Two pixels (one of wall) read at
-# once on every button; one (the button's edge against the rim, no wall) passed for a
-# slightly thicker outline, three hid half of the small ones' icons.
-SINK = 2
-SINK_SHADOW = SHELL[1]   # the shell's own shadow, the hole's wall
-SINKING = frozenset(('a', 'b', 'x', 'y', 'back', 'start', 'guide', 'misc1', 'touchpad', 'leftshoulder',
-                     'rightshoulder', *DPAD_ARMS))
+# where it was; the button inside goes down under that rim, its own top edge just below the
+# rim (deeper, the hole's upper wall would show between them in shadow). One pixel, the
+# user's choice: two looked far too much. The shoulders do not sink: under the triggers it
+# looked odd; sticks lean and triggers fill instead.
+SINK = 1
+SINK_SHADOW = SHELL[1]   # the shell's own shadow, the hole's wall (shown only deeper than 1)
+SINKING = frozenset(('a', 'b', 'x', 'y', 'back', 'start', 'guide', 'misc1', 'touchpad', *DPAD_ARMS))
 
 
 def sunk(sprite, depth=SINK, shadow=SINK_SHADOW):
