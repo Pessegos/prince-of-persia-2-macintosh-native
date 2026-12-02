@@ -213,6 +213,24 @@ def window_is_foreground(root):
         return False
 
 
+SHIFT_KEYS = (('Shift_L', 0xA0), ('Shift_R', 0xA1))   # VK_LSHIFT, VK_RSHIFT
+
+
+def shifts_down():
+    """The Shift keys down ('Shift_L', 'Shift_R') as Windows has them with the key event
+    being handled, or None where they cannot be read."""
+    if sys.platform != 'win32':
+        return None
+    try:
+        import ctypes
+
+        state = ctypes.windll.user32.GetKeyState
+        state.restype = ctypes.c_short
+        return frozenset(side for side, code in SHIFT_KEYS if state(code) & 0x8000)
+    except (AttributeError, OSError):
+        return None
+
+
 def alt_pressed(event, held_keys=()):
     # Tk's Mod1 (0x8) is Num Lock on Windows, but Alt on X11.
     mask = (0x10 | 0x20000) if sys.platform == "win32" else (0x8 | 0x20000)
@@ -1349,19 +1367,55 @@ class WindowControls(InputRouting):
 
         keysym = getattr(event, 'keysym', '')
         code = getattr(event, 'keycode', None)
-        if not isinstance(code, int) or not code:
-            physical = ('keysym', key_token(keysym))
-        else:
-            physical = ('code', code, keysym if keysym in self.SIDED_KEYSYMS else '')
-        held = self.held_keys()
-        if pressed:
-            key = held_key(keysym, code)
-            if key is None or held.get(physical) == key:   # not drawn, or the key repeating
+        when = getattr(event, 'time', None)
+        coded = isinstance(code, int) and code
+        if keysym in ('Shift_L', 'Shift_R') and coded:
+            # Tk tells the right Shift from the left only as it is pressed, by asking Windows
+            # whether the right one is down: let go, it no longer is, so it reads Shift_L (and
+            # the left pressed while the right is held reads Shift_R). Both are read instead.
+            down = shifts_down()
+            if down is not None:
+                self.follow_shifts(code, down)
                 return
-            held[physical] = key
-        elif held.pop(physical, None) is None:
-            return
-        self.show_held_keys()
+        physical = ('code', code, keysym if keysym in self.SIDED_KEYSYMS else '') if coded else (
+            'keysym', key_token(keysym))
+        held = self.held_keys()
+        changed = False
+        if pressed:
+            if keysym == 'Alt_R':
+                changed = self.forget_altgr_control(when)
+            key = held_key(keysym, code)
+            if key is not None and held.get(physical) != key:   # drawn, and not the key repeating
+                held[physical] = key
+                self.last_held_press = physical, when
+                changed = True
+        else:
+            changed = held.pop(physical, None) is not None
+        if changed:
+            self.show_held_keys()
+
+    def follow_shifts(self, code, down):
+        """Both Shift keys as they are now (``down``, shifts_down)."""
+        held = self.held_keys()
+        changed = False
+        for side in ('Shift_L', 'Shift_R'):
+            physical = ('code', code, side)
+            if side in down and physical not in held:
+                held[physical] = side
+                changed = True
+            elif side not in down and held.pop(physical, None) is not None:
+                changed = True
+        if changed:
+            self.show_held_keys()
+
+    def forget_altgr_control(self, when):
+        """AltGr, the right Alt of many layouts (Portuguese among them), reaches the window as
+        a left Ctrl and the right Alt: Windows sends the Ctrl first, with the very same time
+        (Tk's event time is the message's). That Ctrl was never pressed: True when one went."""
+        physical, pressed_at = getattr(self, 'last_held_press', (None, None))
+        if when is None or pressed_at != when or physical is None or physical[-1] != 'Control_L':
+            return False
+        return self.held_keys().pop(physical, None) is not None
 
     def forget_held_keys(self):
         """Nothing is held once the window loses the focus: its releases go elsewhere."""

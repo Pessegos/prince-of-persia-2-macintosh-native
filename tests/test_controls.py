@@ -3,6 +3,7 @@
 import itertools
 import math
 from pathlib import Path
+import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
@@ -11,7 +12,7 @@ from unittest.mock import Mock, patch
 import numpy as np
 from PIL import Image, ImageColor
 
-from pop2 import controls_art, controls_page
+from pop2 import controls_art, controls_page, window_controls
 from pop2.controls_page import (ACTION_COLORS, BRACKET_X, ControlsPage, draw_keycap, keyboard_bounds,
                                 keyboard_keys, led_rect, line_pixels, lock_lights)
 from pop2.game_menu import GameMenu
@@ -1615,16 +1616,21 @@ class HeldKeysTests(unittest.TestCase):
         self.assertFalse(page.follow_keys(('a',)))
         self.assertEqual(page.keys_held, {'a'})
 
-    def test_the_window_follows_the_keys_held_down_while_it_has_the_focus(self):
+    def window(self):
         host = RoutedHost(Bindings('keyboard'))
         host.redraw_menu = Mock()
         page = self.page()
         host.game_menu = SimpleNamespace(page='controls', controls_page=page)
 
-        def key(keysym, code, pressed=True):
-            event = SimpleNamespace(keysym=keysym, keycode=code, state=0, char='')
+        def key(keysym, code, pressed=True, time=None):
+            event = SimpleNamespace(keysym=keysym, keycode=code, state=0, char='', time=time)
             host.follow_held_key(event, pressed)
 
+        return host, page, key
+
+    @patch('pop2.window_controls.shifts_down', return_value=None)   # each Shift reported as itself
+    def test_the_window_follows_the_keys_held_down_while_it_has_the_focus(self, _shifts):
+        host, page, key = self.window()
         key('Shift_R', 16)
         key('a', 65)
         self.assertEqual(page.keys_held, {'Shift_R', 'a'})
@@ -1645,6 +1651,63 @@ class HeldKeysTests(unittest.TestCase):
         # Each is kept by its physical key, for the page opened while it is held.
         key('F5', 116)
         self.assertEqual(host.held_keys(), {('code', 116, ''): 'F5'})
+
+    def test_the_right_shift_goes_out_when_let_go_although_windows_tk_names_it_shift_l(self):
+        # Tk on Windows names a Shift by asking whether the right one is down: true as the
+        # right one is pressed, false as it is let go. The right Shift stayed lit.
+        host, page, key = self.window()
+        down = set()
+
+        def shift(side, pressed):
+            (down.add if pressed else down.discard)(side)
+            named = 'Shift_R' if 'Shift_R' in down else 'Shift_L'   # as Tk names it
+            with patch('pop2.window_controls.shifts_down', return_value=frozenset(down)):
+                key(named, 16, pressed)
+
+        shift('Shift_R', True)
+        self.assertEqual(page.keys_held, {'Shift_R'})
+        shift('Shift_R', False)                  # named Shift_L
+        self.assertEqual(page.keys_held, frozenset())
+        shift('Shift_R', True)
+        shift('Shift_L', True)                   # named Shift_R: the right one is down
+        self.assertEqual(page.keys_held, {'Shift_L', 'Shift_R'})
+        shift('Shift_L', False)                  # named Shift_R
+        self.assertEqual(page.keys_held, {'Shift_R'})
+        shift('Shift_R', True)                   # repeating
+        shift('Shift_R', False)
+        self.assertEqual(page.keys_held, frozenset())
+        self.assertEqual(host.held_keys(), {})
+        with patch('pop2.window_controls.sys.platform', 'linux'):
+            self.assertIsNone(window_controls.shifts_down())
+        if sys.platform == 'win32':   # read from the real keyboard
+            self.assertIsInstance(window_controls.shifts_down(), frozenset)
+
+    @patch('pop2.window_controls.shifts_down', return_value=None)
+    def test_altgr_lights_the_right_alt_alone(self, _shifts):
+        # Windows sends AltGr as a left Ctrl, then the right Alt, both at the very same time.
+        host, page, key = self.window()
+        key('Control_L', 17, time=1000)
+        key('Alt_R', 18, time=1000)
+        self.assertEqual(page.keys_held, {'Alt_R'})
+        key('Control_L', 17, time=1500)          # held, it repeats as both
+        key('Alt_R', 18, time=1500)
+        self.assertEqual(page.keys_held, {'Alt_R'})
+        key('Control_L', 17, False, time=1700)
+        key('Alt_R', 18, False, time=1700)
+        self.assertEqual(page.keys_held, frozenset())
+        # A left Ctrl really pressed before the right Alt stays lit; so does one already held.
+        key('Control_L', 17, time=2000)
+        key('Alt_R', 18, time=2120)
+        self.assertEqual(page.keys_held, {'Control_L', 'Alt_R'})
+        key('Alt_R', 18, False, time=2300)
+        key('Control_L', 17, time=2500)          # repeating
+        key('Alt_R', 18, time=2500)
+        self.assertEqual(page.keys_held, {'Control_L', 'Alt_R'})
+        # Without times (another system's events), nothing is taken for AltGr.
+        host.forget_held_keys()
+        key('Control_L', 17)
+        key('Alt_R', 18)
+        self.assertEqual(page.keys_held, {'Control_L', 'Alt_R'})
 
 
 class FakeFont:

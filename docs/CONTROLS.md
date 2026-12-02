@@ -124,9 +124,22 @@ types (a US layout's shifted symbols on their key, a layout's own symbols on
 the US key in their place); on Windows a letter or digit not found by its
 symbol is found by its virtual key code. A repeating key draws nothing new,
 and the page is drawn once its keys' own work is done (`after_idle`): a
-press or release is shown in about 2 ms at 3440x1440. Not told apart: Print Screen (Windows sends only its release, so it
-never lights), the keypad's Enter if Tk reports it as Return, and AltGr,
-which Windows sends as left Ctrl plus right Alt.
+press or release is shown in about 2 ms at 3440x1440.
+
+Two Windows quirks are undone. Tk tells the right Shift from the left only as
+it is pressed, by asking Windows whether the right one is down (Tk bug
+2945130): let go, the right Shift reads as `Shift_L`, and the left one pressed
+while the right is held reads as `Shift_R`. So on Windows both Shifts are read
+from the keyboard's own state with each Shift event (`shifts_down`); the
+right Shift used to stay lit. AltGr, the right Alt of many layouts (the
+Portuguese one among them), reaches the window as a left Ctrl and then the
+right Alt, both with the very same time (Tk's event time is the message's):
+that Ctrl is dropped from the drawing (`forget_altgr_control`). A left Ctrl
+really pressed, even an instant before, keeps its own time and stays lit.
+The game itself still receives that Ctrl, as it always has.
+
+Not told apart: Print Screen (Windows sends only its release, so it never
+lights) and the keypad's Enter if Tk reports it as Return.
 
 The controller's labels come in groups, one per control or cluster (the
 shoulders, the face buttons, a stick with its movement and click): each
