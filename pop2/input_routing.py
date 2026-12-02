@@ -73,6 +73,10 @@ PAD_REPLAY_KEYS = {'a': 'Escape', 'b': 'BackSpace', 'back': 'Escape', 'start': '
 # Modifiers reach the game before directions pressed in the same poll, as
 # the keyboard restore order does (mac_input chords).
 PRESS_ORDER = {'Shift_L': 0, 'Control_L': 0, 'Up': 1, 'Down': 1, 'Left': 2, 'Right': 2}
+# On the Controls page's controller overview the pad's buttons are drawn as they
+# are pressed: only these still move about the page (no tab switching, so the
+# stick and bumpers can be tried); the others are only shown.
+PAD_SHOWN_KEYS = frozenset(('a', 'b', 'dpup', 'dpdown', 'dpleft', 'dpright'))
 MENU_REPEAT_DELAY = 0.35
 MENU_REPEAT_INTERVAL = 0.08
 
@@ -155,6 +159,19 @@ class InputRouting:
             return None, True
         return keysym, False
 
+    def altgr_control(self, event):
+        """The left Ctrl Windows sends for AltGr (window_controls.altgr_follows): no key the
+        player pressed, so it does not strike. As in the DOS version, the right Ctrl strikes,
+        the right Alt does not. Swallowed with its repeats and its release."""
+        from pop2.window_controls import altgr_follows
+
+        if event.keysym != 'Control_L' or not altgr_follows(getattr(event, 'time', None)):
+            return False
+        source = key_source(event.keysym)
+        if not self.key_router.recorded(source):   # a left Ctrl really held keeps its own
+            self.key_router.press(source, None)
+        return True
+
     def alt_held(self, event):
         from pop2.window_controls import alt_pressed
 
@@ -174,6 +191,9 @@ class InputRouting:
 
     def dev_key_press(self, event):
         self.note_input_device('keyboard')
+        if self.altgr_control(event):
+            return 'break'
+        self.follow_held_key(event, True)
         context = self.input_context()
         source = key_source(event.keysym)
         router = self.key_router
@@ -201,6 +221,7 @@ class InputRouting:
         return self.deliver_key(key, True, event)
 
     def dev_key_release(self, event):
+        self.follow_held_key(event, False)
         source = key_source(event.keysym)
         router = self.key_router
         if not router.recorded(source):
@@ -244,6 +265,11 @@ class InputRouting:
 
     # -- controllers ----------------------------------------------------
     def pad_key(self, name, context):
+        page = self.controls_page() if context == 'menu' else None
+        if page is not None and page.pad_shown and (
+                name not in PAD_SHOWN_KEYS
+                or name in ('dpleft', 'dpright') and page.focused in ('tab_keyboard', 'tab_controller')):
+            return None
         if context in ('menu', 'text', 'copy', 'dev'):
             if name in ('a', 'b') or name in PAD_DIRECTIONS:
                 return PAD_MENU_KEYS[name]

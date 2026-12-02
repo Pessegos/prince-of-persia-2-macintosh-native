@@ -43,9 +43,117 @@ apart, light letter keys and darker mauve modifiers, legends at the top left
 of each key. Jump, Crouch, Sword and Time left take the Xbox colours of their
 default buttons (A, B, X, Y). Nothing is traced from another game.
 
+### The controller as it is held
+
+While the Controller tab is shown, its drawing follows the real pad
+(`ControlsPage.follow_pads`, `controls_art.pad_live`). The Xbox and the
+DualSense drawings do all of it alike: on the DualSense its four arrow keys
+light one by one, the touchpad lights whole while clicked, and Create,
+Options, the PS button and Mic as the Xbox's View, Menu, guide and Share
+(checked on pictures only: no DualSense was at hand).
+
+- A pressed button lights in the colour of what it does in the game (the
+  remap list's colours: Jump green, Crouch red, Sword blue, Time left yellow,
+  Grab orange, Pause violet, Menu pink); one that does nothing in the game
+  lights in the menus' gold, and the guide button white, as the real one
+  lights. Its letter or icon turns dark on the lit dome. The D-pad's arms
+  light one by one, all four in the Left/Right turquoise. The shoulders light
+  in pairs by place, whatever they are bound to: both triggers in the menus'
+  gold, both bumpers in the Grab orange. The DualSense's face buttons light in
+  their own symbols' colours, whatever they do (cross blue, circle red, square
+  pink, triangle green, a little greener than Move's turquoise); the actions'
+  colours came from the Xbox's buttons.
+- A pressed button only lights, in its own place: sunk into the pad by one
+  pixel or two, it looked worse.
+- A stick's cap leans in its well, up to four pixels (three each way on the
+  diagonal), and lights when the stick is clicked. A small dead zone keeps a
+  stick at rest upright, and a lean moves on only once the value is past the
+  middle between two pixels by 0.2 more, so a stick held still never
+  flickers.
+- A trigger lights from the bumper up as far as it is pulled, every column of
+  it reaching its top together.
+- The held button's callout row (icon and label) and the way from its row to
+  the button light in its colour: a little paler over the dark panel, deep
+  and strong over the light shell (saturated, at 0.62 of full value), so it
+  never passes for the dark line it replaces. Only that button's way lights:
+  on the face diamond the line goes round to its own button (X over the top),
+  and a bumper drawn below its trigger has a short line of its own from the
+  bracket. On the bracket it lights the way from its line to its row and a
+  tick round the row as long as a lone row's whole bracket (six pixels each
+  way), so a button alone in its group lights its whole bracket.
+- A trigger lights its way from the button out towards its label as far as it
+  is pulled, and Move (left stick) and the right stick as far as the stick is
+  pushed out of its dead zone; the right stick's click lights the whole way.
+  Their icon and label light as strongly as that: the lit colour laid over the
+  one at rest from nothing to full, in sixty-fourths like the line.
+- The D-pad's icon lights only the arms held, as the big D-pad does, and
+  Move's icon its stick and only the arrow on the side the stick leans to.
+
+Pixels only, no blending but those rows fading in, like the rest of the
+drawing. The pad at rest is the same picture as before, laid control by
+control over the shell (`pad_shell`, `part_sprite`); every lit picture is
+prepared in 3 ms steps
+after the page opens (`ControlsPage.pad_warmup`), so a first press draws at
+once. While the drawing is shown, the controller thread reads the pads every
+2 ms and the window looks every 2 ms (8 and 16 at other times); a change is
+drawn over the page shown, about 1.5-2.5 ms at 3440x1440. On this tab the
+controller only moves about the page: the D-pad moves the highlight (but
+does not change tabs), A presses, B goes back. Its other buttons, the stick
+and the bumpers are only shown, so they can be tried; the keyboard and the
+pointer keep all their meanings.
+
 On Windows the drawn Num Lock, Caps Lock and Scroll Lock lights follow the real
 keyboard while the page is open (read every 150 ms, so a change made outside
 the game shows too); elsewhere Num Lock alone is drawn lit.
+
+### The keyboard as it is held
+
+The keyboard tab lights the keys held on the real keyboard, as the pad
+lights its buttons: a key with an action in its action's colour, brighter
+(`held_color`), and a key that does nothing in the menus' gold. The legend
+row of a held key's action lights too: its swatch the same brighter colour
+and its label the pad's label shade (`label_glow`). Only the held keys are
+drawn again over the keyboard at rest. A held key also goes down,
+as a mechanical key does: its top `KEY_TRAVEL` (1) pixel lower, its front
+that much shorter and the well's shadow above it, its legend going down with
+it. (On the pad, pressed buttons only light: sunk, they looked worse.)
+
+Keys are followed from the window's own key events, so only while it has the
+focus; losing it lets go of them all. Each is kept by its physical key (its
+key code, and for Shift, Ctrl and Alt its side), so a letter released after
+Shift changed its case, or the right Shift let go while the left is held,
+lets go of the right key. A key is found on the drawing by the symbol it
+types (a US layout's shifted symbols on their key, a layout's own symbols on
+the US key in their place); on Windows a letter or digit not found by its
+symbol is found by its virtual key code. A repeating key draws nothing new,
+and the page is drawn once its keys' own work is done (`after_idle`): a
+press or release is shown in about 2 ms at 3440x1440.
+
+Two Windows quirks are undone. Tk tells the right Shift from the left only as
+it is pressed, by asking Windows whether the right one is down (Tk bug
+2945130): let go, the right Shift reads as `Shift_L`, and the left one pressed
+while the right is held reads as `Shift_R`. So on Windows both Shifts are read
+from the keyboard's own state with each Shift event (`shifts_down`); the
+right Shift used to stay lit. And with both Shifts held, Windows sends no
+release for the first one let go, only one release once both are (SDL works
+round it the same way): while both are held they are read from the keyboard
+itself every 2 ms (`check_shifts`), and the first let go goes out at once. AltGr, the right Alt of many layouts (the
+Portuguese one among them), reaches the window as a left Ctrl and then the
+right Alt, both with the very same time (Tk's event time is the message's).
+That Ctrl is no key the player pressed, and it struck: as the left Ctrl is
+handled, the right Alt still waits in the window's queue, so a peek at the
+next key message (`altgr_follows`) tells it apart, and the key router
+swallows it with its repeats and its release (`altgr_control`). So AltGr
+neither strikes nor lights the Ctrl, as in the DOS version, where the right
+Alt does nothing and the right Ctrl strikes; both Ctrls strike here. Should
+the peek miss, the drawing still drops a left Ctrl pressed at the right
+Alt's very time (`forget_altgr_control`). A left Ctrl really pressed, even an
+instant before, keeps its own time and strikes. Checked by posting the pair
+to a window of its own: the peek sees the right Alt behind the left Ctrl,
+and nothing behind a left Ctrl alone or one followed by the left Alt.
+
+Not told apart: Print Screen (Windows sends only its release, so it never
+lights) and the keypad's Enter if Tk reports it as Return.
 
 The controller's labels come in groups, one per control or cluster (the
 shoulders, the face buttons, a stick with its movement and click): each
@@ -155,7 +263,8 @@ same original keys:
   (0.5) so running does not jump by accident.
 - Menus, copy protection and text fields: D-pad/stick navigate with repeat
   (0.35 s, then every 0.08 s), A is Enter, B is Esc, LB/RB are Page Up/Down,
-  X clears a slot on the Controls page.
+  X clears a slot on the Controls page. On the Controls page's Controller
+  tab only the D-pad, A and B act (see above).
 - Intro/demo: face buttons skip like Space. Cutscene replay: A pauses, B stops.
 - Input is ignored while the window is not in the foreground, and anything
   held across a focus change waits for a fresh press.

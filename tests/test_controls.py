@@ -1,16 +1,18 @@
 """Remappable keys, controllers and the Controls page (port-only feature)."""
 
 import itertools
+import math
 from pathlib import Path
+import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageColor
 
-from pop2 import controls_art, controls_page
+from pop2 import controls_art, controls_page, window_controls
 from pop2.controls_page import (ACTION_COLORS, BRACKET_X, ControlsPage, draw_keycap, keyboard_bounds,
                                 keyboard_keys, led_rect, line_pixels, lock_lights)
 from pop2.game_menu import GameMenu
@@ -191,6 +193,47 @@ class KeyRoutingTests(unittest.TestCase):
         send(host, 'Shift_R', False)
         self.assertEqual(host.calls, [('horizontal', -1, True), ('horizontal', -1, False),
                                       ('shift', True), ('shift', False)])
+
+    def test_altgr_does_not_strike_but_both_ctrls_do(self):
+        # Windows sends AltGr, the right Alt of the Portuguese layout, as a left Ctrl and the
+        # right Alt: it struck. In the DOS version the right Alt does nothing, the right Ctrl
+        # strikes, as here.
+        host = RoutedHost()
+        altgr = {1000, 1500, 3100}   # the times a right Alt waits behind a left Ctrl
+        codes = {'Control_L': 17, 'Control_R': 17, 'Alt_R': 18}
+
+        def key(keysym, pressed, time):
+            event = SimpleNamespace(keysym=keysym, state=0, char='', keycode=codes[keysym], time=time)
+            if (host.dev_key_press if pressed else host.dev_key_release)(event) is None:
+                host.run_key_binding(keysym, pressed, event)
+
+        with patch('pop2.window_controls.altgr_follows', side_effect=lambda time: time in altgr):
+            key('Control_L', True, 1000)    # AltGr
+            key('Alt_R', True, 1000)
+            self.assertEqual(set(host.held_keys().values()), {'Alt_R'})   # nor drawn
+            key('Control_L', True, 1500)    # held, it repeats
+            key('Alt_R', True, 1500)
+            key('Control_L', False, 1700)
+            key('Alt_R', False, 1700)
+            self.assertEqual(host.calls, [])
+            self.assertEqual(host.held_keys(), {})
+            key('Control_L', True, 2000)    # the left Ctrl itself
+            key('Control_L', False, 2100)
+            key('Control_R', True, 2500)
+            key('Control_R', False, 2600)
+            self.assertEqual(host.calls, [('ctrl', True), ('ctrl', False)] * 2)
+            # AltGr pressed while the left Ctrl is held: that Ctrl is let go when it is.
+            key('Control_L', True, 3000)
+            key('Control_L', True, 3100)    # AltGr's, over the held one
+            key('Alt_R', True, 3100)
+            key('Alt_R', False, 3200)
+            key('Control_L', False, 3300)
+            self.assertEqual(host.calls[4:], [('ctrl', True), ('ctrl', False)])
+        self.assertFalse(window_controls.altgr_follows(None))   # events without a time
+        with patch('pop2.window_controls.sys.platform', 'linux'):
+            self.assertFalse(window_controls.altgr_follows(1000))
+        if sys.platform == 'win32':   # nothing waits in this test's queue
+            self.assertFalse(window_controls.altgr_follows(1000))
 
     def test_chosen_letters_reach_the_game_as_the_original_keys(self):
         host = RoutedHost(kyo_layout())
@@ -1046,6 +1089,715 @@ class PadArtTests(unittest.TestCase):
             for other in rects[index + 1:]:
                 self.assertFalse(left <= other[2] and other[0] <= right and top <= other[3] and other[1] <= bottom,
                                  ((left, top, right, bottom), other))
+
+
+class LivePadTests(unittest.TestCase):
+    """The controller overview draws the pad as the real one is held."""
+
+    STYLES = ('xbox', 'playstation', 'nintendo')
+    PADS = ('xbox', 'playstation')   # the drawings the live pad's callouts are checked on
+
+    def page(self, style='xbox'):
+        page = ControlsPage(Bindings('keyboard'), Bindings('controller'), pads=(PadState(1, 'Pad', style),))
+        page.switch_device('controller')
+        return page
+
+    @staticmethod
+    def held(page, buttons=(), **axes):
+        pad = PadState(1, 'Pad', page.style, frozenset(buttons), axes)
+        return page.follow_pads((pad,), PadReader().inputs((pad,)))
+
+    @staticmethod
+    def changed(before, after):
+        return np.argwhere((np.array(before) != np.array(after)).any(axis=2))
+
+    def test_a_pad_at_rest_is_the_drawn_pad(self):
+        for style in self.STYLES:
+            with self.subTest(style=style):
+                art = controls_art.pad_art(style).image
+                self.assertIs(controls_art.pad_live(style, controls_art.REST), art)
+                # Laid part by part over the shell, the same pixels as laid on one layer at once.
+                composed = controls_art.pad_live(style, controls_art.PadView(lit=(('nothing', None),)))
+                self.assertEqual(composed.tobytes(), art.tobytes())
+                page = self.page(style)
+                self.assertFalse(self.held(page))
+                self.assertEqual(page.pad_view, controls_art.REST)
+
+    def test_a_pressed_control_lights_only_itself_in_its_actions_colour(self):
+        for style in self.STYLES:
+            rest = controls_art.pad_art(style).image
+            names = {name for name, _only in controls_art.part_order(style)}
+            for control in sorted(controls_page.LIT_CONTROLS):
+                part = {'leftstick': 'leftcap', 'rightstick': 'rightcap'}.get(control, control)
+                if part not in names and control not in controls_art.SHOULDERS:
+                    continue
+                with self.subTest(style=style, control=control):
+                    page = self.page(style)
+                    self.assertTrue(self.held(page, (control,)))
+                    lit = controls_art.pad_live(style, page.pad_view)
+                    changed = self.changed(rest, lit)
+                    self.assertGreater(len(changed), 8)
+                    sprite, (x, y) = controls_art.part_sprite(style, part)
+                    (top, left), (bottom, right) = changed.min(axis=0), changed.max(axis=0)
+                    self.assertTrue(x <= left and right < x + sprite.width and y <= top and bottom < y + sprite.height)
+                    color = page.control_color(control)
+                    glow = set(controls_art.glow_ramp(color, (0, 0, 0))[1:]) | set(controls_art.coin_glow(color)[1:])
+                    pixels = np.array(lit)[:, :, :3]
+                    self.assertTrue(any(tuple(int(v) for v in pixels[y, x]) in glow for y, x in changed))
+                    self.held(page)
+                    self.assertEqual(page.pad_view, controls_art.REST)
+        page = self.page()
+        self.assertEqual(page.control_color('a'), ACTION_COLORS['up'])
+        self.assertEqual(page.control_color('x'), ACTION_COLORS['sword'])
+        self.assertEqual(page.control_color('misc1'), controls_page.NEUTRAL_GLOW)
+        page.controller.assign('sword', 1, 'y')
+        self.assertEqual(page.control_color('y'), ACTION_COLORS['sword'])
+        # The D-pad is one control, in Move's colour, whichever arm is pressed.
+        self.assertEqual({page.control_color(arm) for arm in controls_art.DPAD_ARMS}, {ACTION_COLORS['left']})
+        # The shoulders light in pairs, the same on both sides, whatever they do.
+        page.controller.assign('sword', 1, 'leftshoulder')
+        self.assertEqual(page.control_color('leftshoulder'), page.control_color('rightshoulder'))
+        self.assertEqual(page.control_color('lefttrigger'), page.control_color('righttrigger'))
+        self.assertNotEqual(page.control_color('lefttrigger'), page.control_color('leftshoulder'))
+
+    def test_a_pressed_button_stays_where_it_is(self):
+        # Sunk into the pad by one pixel or two, it looked worse than only lit (the user's
+        # verdict): a pressed control is its lit picture, in its own place.
+        for style in ('xbox', 'playstation'):
+            page = self.page(style)
+            for name in ('a', 'start', 'guide', 'dpup', 'rightshoulder'):
+                with self.subTest(style=style, name=name):
+                    color = page.control_color(name)
+                    self.held(page, (name,))
+                    sprite, (x, y) = controls_art.part_sprite(style, name, color)
+                    lit = np.array(sprite)
+                    mask = lit[:, :, 3] > 0
+                    image = np.array(controls_art.pad_live(style, page.pad_view))
+                    self.assertTrue((image[y:y + lit.shape[0], x:x + lit.shape[1]][mask] == lit[mask]).all())
+        self.assertFalse(hasattr(controls_art, 'sunk'))
+
+    def test_the_dpad_and_move_icons_light_only_the_way_they_are_held(self):
+        page = self.page()
+        color = page.control_color('dpad')
+        for style in ('xbox', 'playstation'):
+            rest = np.array(controls_art.button_icon('dpad', style))
+
+            def lit(arms):
+                return (np.array(controls_art.button_icon('dpad', style, color, frozenset(arms))) != rest).any(axis=2)
+
+            singles = {name: lit((name,)) for name in controls_art.DPAD_ARMS}
+            for turns, name in enumerate(controls_art.DPAD_ARMS):
+                with self.subTest(style=style, arm=name):
+                    # Each arm lights on its own side of the icon's centre (8, 6), apart.
+                    ys, xs = np.nonzero(singles[name])
+                    dx, dy = xs.mean() - 8, ys.mean() - 6
+                    self.assertEqual((round(dx / 3), round(dy / 3)) if abs(dx) > abs(dy) else (0, round(dy / 3)),
+                                     {0: (0, -1), 1: (1, 0), 2: (0, 1), 3: (-1, 0)}[turns])
+                    for other in controls_art.DPAD_ARMS[turns + 1:]:
+                        self.assertFalse((singles[name] & singles[other]).any())
+            for arms in controls_page.DPAD_HOLDS:
+                with self.subTest(style=style, arms=sorted(arms)):
+                    expected = np.zeros_like(singles['dpup'])
+                    for name in arms:
+                        expected |= singles[name]
+                    self.assertTrue((lit(arms) == expected).all())
+        # Move lights its stick and the arrow on the side the stick leans to, only.
+        self.held(page, leftx=-1.0)
+        self.assertEqual(page.icon_parts('move'), frozenset({'left'}))
+        self.held(page, leftx=1.0)
+        self.assertEqual(page.icon_parts('move'), frozenset({'right'}))
+        self.held(page, lefty=-1.0)
+        self.assertEqual(page.icon_parts('move'), frozenset())
+        self.held(page, ('dpup', 'dpleft'))
+        self.assertEqual(page.icon_parts('dpad'), frozenset({'dpup', 'dpleft'}))
+        move = page.control_color('move')
+        rest = np.array(controls_art.button_icon('move', 'xbox'))
+        for parts in controls_page.MOVE_HOLDS:
+            with self.subTest(parts=sorted(parts)):
+                icon = np.array(controls_art.button_icon('move', 'xbox', move, parts))
+                for arrow, side in zip(controls_art.MOVE_ARROWS, controls_art.MOVE_SIDES):
+                    lit = any(tuple(icon[y, x][:3]) == move for x, y in arrow)
+                    self.assertEqual(lit, side in parts)
+                    if side not in parts:
+                        self.assertTrue(all((icon[y, x] == rest[y, x]).all() for x, y in arrow))
+        # Wholly lit as before when no parts are named (the remap list, the other buttons).
+        whole = np.array(controls_art.button_icon('move', 'xbox', move))
+        self.assertTrue(all(tuple(whole[y, x][:3]) == move for arrow in controls_art.MOVE_ARROWS for x, y in arrow))
+
+    def test_dualsense_face_buttons_light_in_their_symbols_colours(self):
+        page = self.page('playstation')
+        symbols = {'a': 'cross', 'b': 'circle', 'x': 'square', 'y': 'triangle'}
+        for button, color in controls_art.PS_COLORS.items():
+            with self.subTest(button=symbols[button]):
+                self.assertEqual(page.control_color(button), color)
+                # Not the Xbox button's colour that the action took.
+                self.assertNotEqual(color, controls_art.XBOX_COLORS[button])
+                self.held(page, (button,))
+                image = np.array(page.draw(Image.new('RGBA', (512, 384), 'black'), FakeFont()))[:, :, :3]
+                row = next(row for entry in page.callouts() for row in entry[4] if row[0] == button)
+                # Its label (FakeFont's box) lights in it too.
+                self.assertTrue((image[row[3] - 8:row[3] + 12] == controls_page.label_glow(color)).all(axis=2).any())
+        # Whatever they do: a remapped one keeps its symbol's colour.
+        page.controller.assign('sword', 1, 'y')
+        self.assertEqual(page.control_color('y'), controls_art.PS_COLORS['y'])
+        # Triangle green and Move's turquoise never look alike.
+        self.assertGreater(math.dist(controls_art.PS_COLORS['y'], ACTION_COLORS['left']), 40)
+        # The Xbox keeps lighting them by what they do.
+        xbox = self.page('xbox')
+        xbox.controller.assign('sword', 1, 'y')
+        self.assertEqual(xbox.control_color('y'), ACTION_COLORS['sword'])
+
+    def test_a_dpad_arm_lights_on_its_own(self):
+        for style in ('xbox', 'nintendo'):
+            cx, cy = controls_art.pad_art(style).points['dpad']
+            rest = controls_art.pad_art(style).image
+            for arm, (dx, dy) in zip(controls_art.DPAD_ARMS, ((0, -1), (1, 0), (0, 1), (-1, 0))):
+                with self.subTest(style=style, arm=arm):
+                    page = self.page(style)
+                    self.held(page, (arm,))
+                    changed = self.changed(rest, controls_art.pad_live(style, page.pad_view))
+                    # Out from the centre square on its own side, as wide as the arm.
+                    along = (changed[:, 1] - cx) * dx + (changed[:, 0] - cy) * dy
+                    across = (changed[:, 1] - cx) * dy + (changed[:, 0] - cy) * dx
+                    self.assertGreaterEqual(along.min(), 7)
+                    self.assertLessEqual(abs(across).max(), 6)
+
+    def test_a_stick_leans_its_cap_and_a_trigger_fills_as_pulled(self):
+        page = self.page()
+        rest = controls_art.pad_art('xbox').image
+        cx, cy = controls_art.pad_art('xbox').points['leftstick']
+        self.held(page, leftx=1.0)
+        self.assertEqual(page.pad_view.sticks, ((4, 0), (0, 0)))
+        leaned = controls_art.pad_live('xbox', page.pad_view)
+        changed = self.changed(rest, leaned)
+        self.assertTrue(((abs(changed[:, 1] - cx) <= controls_art.STICK_CAP + 4)
+                         & (abs(changed[:, 0] - cy) <= controls_art.STICK_CAP + 4)).all())
+        # The cap itself, four pixels over: its blue where the well showed at rest.
+        sprite, (x, y) = controls_art.part_sprite('xbox', 'leftcap')
+        cap = np.array(sprite)
+        self.assertTrue((np.array(leaned)[y:y + sprite.height, x + 4:x + 4 + sprite.width][cap[:, :, 3] > 0]
+                         == cap[cap[:, :, 3] > 0]).all())
+        lit = []
+        for value in (0.0, .25, .5, .75, 1.0):
+            self.held(page, righttrigger=value)
+            lit.append(len(self.changed(rest, controls_art.pad_live('xbox', page.pad_view))))
+        self.assertEqual(lit[0], 0)
+        self.assertEqual(lit, sorted(lit))
+        self.assertEqual(len(set(lit)), len(lit))
+        depth = controls_art.trigger_depth('xbox', 'righttrigger')
+        self.assertEqual(page.pad_view.triggers[1][0], depth.max())
+
+    def test_follower_keeps_a_still_stick_still(self):
+        follower = controls_page.PadFollower()
+        self.assertEqual(follower.lean(0, .1, -.05), (0, 0))   # the dead zone
+        self.assertEqual(follower.lean(0, 1.0, 0.0), (4, 0))
+        self.assertEqual(follower.lean(0, .71, .71), (3, 3))   # a full lean on the diagonal
+        self.assertEqual(follower.lean(0, -1.0, -1.0), (-3, -3))
+        follower = controls_page.PadFollower()
+        # Wavering round the middle between two pixels draws one of them only.
+        middle = .12 + .88 * 1.5 / 4
+        seen = {follower.lean(1, middle + wobble, 0)[0] for wobble in (-.02, .02, -.03, .01, .03)}
+        self.assertEqual(len(seen), 1)
+        self.assertEqual(follower.lean(1, 1.0, 0), (4, 0))
+        self.assertEqual(follower.lean(1, 0, 0), (0, 0))
+        self.assertEqual(follower.fill(0, .02, 8), 0)
+        self.assertEqual(follower.fill(0, 1.0, 8), 8)
+        self.assertEqual(follower.fill(0, .5 + .02, 8), 4)
+        self.assertEqual({follower.fill(0, value, 8) for value in (.43, .47, .5, .45)}, {4})
+
+    def test_several_pads_draw_together(self):
+        page = self.page()
+        first = PadState(1, 'Pad', 'xbox', frozenset({'a'}), {'leftx': .2})
+        second = PadState(2, 'Pad', 'xbox', frozenset({'b'}), {'leftx': -1.0})
+        page.follow_pads((first, second), PadReader().inputs((first, second)))
+        self.assertEqual({name for name, _color in page.pad_view.lit}, {'a', 'b'})
+        self.assertEqual(page.pad_view.sticks[0], (-4, 0))
+
+    def test_held_buttons_light_their_callouts(self):
+        page = self.page()
+        self.held(page, ('a',), leftx=1.0)
+        self.assertTrue(page.active('a'))
+        self.assertTrue(page.active('move'))
+        self.assertFalse(page.active('dpad'))
+        self.assertFalse(page.active('b'))
+        image = page.draw(Image.new('RGBA', (512, 384), 'black'), FakeFont())
+        pixels = np.array(image)[:, :, :3]
+        for action in ('up', 'left'):
+            with self.subTest(action=action):
+                self.assertTrue((pixels == controls_page.label_glow(ACTION_COLORS[action])).all(axis=2).any())
+        self.assertFalse((pixels == controls_page.label_glow(ACTION_COLORS['down'])).all(axis=2).any())
+        # The trigger lights its row only once it is pulled as far as the game takes it.
+        self.held(page, righttrigger=.4)
+        self.assertFalse(page.active('righttrigger'))
+        self.held(page, righttrigger=.6)
+        self.assertTrue(page.active('righttrigger'))
+
+    def lit_path(self, page, color):
+        """The callout pixels a held button lit in ``color``, over the panel or the shell."""
+        image = page.draw(Image.new('RGBA', (512, 384), 'black'), FakeFont())
+        pixels = np.array(image)[:, :, :3]
+        hit = np.zeros(pixels.shape[:2], bool)
+        for shade in (controls_page.label_glow(color), controls_page.shell_glow(color)):
+            hit |= (pixels == shade).all(axis=2)
+        # Leave out the labels (drawn by FakeFont as solid boxes) and the pad itself.
+        x0, _y0 = page.PAD_ORIGIN
+        hit[:, x0 + BRACKET_X['right'] + 1:] = False
+        hit[:, :x0 + BRACKET_X['left']] = False
+        return {(int(x), int(y)) for y, x in np.argwhere(hit)}
+
+    def test_a_face_button_lights_only_its_own_way_round_the_diamond(self):
+        for style in self.PADS:
+            with self.subTest(style=style):
+                page = self.page(style)
+                art = controls_art.pad_art(style)
+                x0, y0 = page.PAD_ORIGIN
+                cx, cy, reach = controls_art.FACE_FRAMES[style]
+                cx, cy = cx + x0, cy + controls_art.ABOVE + y0
+                rows = {row[0]: row for row in next(entry for entry in page.callouts() if entry[0] == 'face')[4]}
+                for button, quarters in (('b', set()), ('a', {'lower right'}), ('y', {'upper right'}),
+                                         ('x', {'upper right', 'upper left'})):
+                    with self.subTest(button=button):
+                        self.held(page, (button,))
+                        lit = self.lit_path(page, page.control_color(button))
+                        frame = {(x, y) for x, y in lit if abs(abs(x - cx) + abs(y - cy) - reach) <= 1 and x < cx + reach - 1}
+                        seen = {('upper' if y < cy else 'lower') + (' left' if x < cx else ' right') for x, y in frame
+                                if x != cx and y != cy}
+                        self.assertEqual(seen, quarters)
+                        # Then the line, and the bracket from it to the button's own row, with a tick
+                        # round that row as long as a lone row's bracket, and no further.
+                        bracket = x0 + BRACKET_X['right']
+                        line_y = next(entry for entry in page.callouts() if entry[0] == 'face')[2]
+                        on_bracket = {y for x, y in lit if x == bracket}
+                        row_y = rows[button][3]
+                        tick = controls_page.BRACKET_TICK
+                        self.assertEqual(on_bracket, set(range(min(row_y, line_y), max(row_y, line_y) + 1))
+                                         | set(range(row_y - tick, row_y + tick + 1)))
+                del art
+
+    def test_a_bumper_below_its_trigger_has_a_line_of_its_own(self):
+        for style in self.PADS:
+            with self.subTest(style=style):
+                page = self.page(style)
+                entry = next(entry for entry in page.callouts() if entry[0] == 'rightshoulders')
+                rows = {row[0]: row for row in entry[4]}
+                trigger, bumper = page.row_lead(entry, rows['righttrigger']), page.row_lead(entry, rows['rightshoulder'])
+                self.assertEqual(tuple(trigger), tuple(entry[3]))
+                (start, y), (end, end_y) = bumper
+                self.assertEqual((y, end_y), (rows['rightshoulder'][3],) * 2)   # level, at its own row
+                x0, y0 = page.PAD_ORIGIN
+                bumpers = controls_art.pad_shell(style).bumpers
+                controls = controls_art.pad_art(style).controls
+                # It stops two clear pixels short of the bumper, the first control it meets.
+                self.assertFalse(controls[y - y0, end - x0 - controls_art.LINE_GAP:end - x0 + 1].any())
+                self.assertTrue(bumpers[y - y0, end - x0 - controls_art.LINE_GAP - 1])
+                # Pressed, the bumper lights its own line and its own tick of the bracket, not its
+                # trigger's line.
+                self.held(page, ('rightshoulder',))
+                lit = self.lit_path(page, page.control_color('rightshoulder'))
+                tick = controls_page.BRACKET_TICK
+                self.assertEqual({px for px, py in lit if py != y}, {start})
+                self.assertEqual({py for px, py in lit if px == start}, set(range(y - tick, y + tick + 1)))
+                self.assertEqual(len(lit), start - end + 1 + 2 * tick)
+
+    def test_a_lone_row_lights_its_whole_bracket(self):
+        for style in self.PADS:
+            with self.subTest(style=style):
+                page = self.page(style)
+                tick = controls_page.BRACKET_TICK
+                for button in ('back', 'start', 'dpup'):
+                    with self.subTest(button=button):
+                        entry = next(entry for entry in page.callouts()
+                                     if [row[0] for row in entry[4]] == [{'dpup': 'dpad'}.get(button, button)])
+                        _name, side, line_y, points, rows = entry
+                        self.held(page, (button,))
+                        lit = self.lit_path(page, page.control_color(button))
+                        x0, _y0 = page.PAD_ORIGIN
+                        bracket = x0 + BRACKET_X[side]
+                        self.assertEqual({y for x, y in lit if x == bracket}, set(range(line_y - tick, line_y + tick + 1)))
+                        # Its line is lit all the way: pale over the panel, deep over the shell.
+                        art = controls_art.pad_art(style)
+                        line = controls_page.callout_pixels(tuple(points), art, page.PAD_ORIGIN)
+                        self.assertIn((*controls_art.INK, 255), {colour for _x, _y, colour in line})
+                        self.assertEqual({(x, y) for x, y, _colour in line} - lit, set())
+                        image = np.array(page.draw(Image.new('RGBA', (512, 384), 'black'), FakeFont()))[:, :, :3]
+                        color = page.control_color(button)
+                        for x, y, colour in line:
+                            over_panel = colour == (*controls_page.LINE, 255)
+                            shade = (controls_page.label_glow if over_panel else controls_page.shell_glow)(color)
+                            self.assertEqual(tuple(int(v) for v in image[y, x]), shade)
+
+    def test_a_lit_way_over_the_shell_stands_out_from_the_dark_line_and_the_shell(self):
+        def luminance(color):
+            linear = [(v / 255) / 12.92 if v <= 10 else ((v / 255 + .055) / 1.055) ** 2.4 for v in color]
+            return .2126 * linear[0] + .7152 * linear[1] + .0722 * linear[2]
+
+        def contrast(a, b):
+            high, low = sorted((luminance(a), luminance(b)), reverse=True)
+            return (high + .05) / (low + .05)
+
+        page = self.page()
+        colors = {page.control_color(button) for entry in page.callouts() for button, *_row in entry[4]}
+        colors |= {controls_page.NEUTRAL_GLOW, *ACTION_COLORS.values(), *controls_art.PS_COLORS.values()}
+        for color in sorted(colors):
+            with self.subTest(color=color):
+                shade = controls_page.shell_glow(color)
+                # Plainly a colour (the muddy 0.55 shades were 71-99 apart), not the dark brown
+                # line it replaces, and darker than the ivory it crosses.
+                self.assertGreater(max(shade) - min(shade), 120)
+                self.assertGreater(math.dist(shade, controls_art.INK), 80)
+                self.assertGreater(contrast(shade, controls_art.SHELL[4]), 2.0)
+
+    def test_a_trigger_and_the_stick_light_their_line_as_far_as_they_are_pulled_or_pushed(self):
+        for style in self.PADS:
+            with self.subTest(style=style):
+                page = self.page(style)
+                for button, axis in (('righttrigger', 'righttrigger'), ('move', 'leftx')):
+                    entry = next(entry for entry in page.callouts() if any(row[0] == button for row in entry[4]))
+                    row = next(row for row in entry[4] if row[0] == button)
+                    path = page.row_path(entry, row)
+                    color = page.control_color(button)
+                    lengths = []
+                    for value in (0.0, .3, .45, .7, 1.0):
+                        with self.subTest(button=button, value=value):
+                            self.held(page, **{axis: value})
+                            lit = self.lit_path(page, color)
+                            on_path = [(x, y) for x, y, _colour in path]
+                            # Lit from the control's end of the path, in order, and nothing else.
+                            self.assertEqual(lit, set(on_path[:len(lit)]))
+                            lengths.append(len(lit))
+                            # The game takes the pull or push from half way.
+                            self.assertEqual(page.active(button), value >= .5)
+                    self.assertEqual(lengths[0], 0)
+                    self.assertEqual(lengths, sorted(lengths))
+                    self.assertEqual(lengths[-1], len(set((x, y) for x, y, _colour in path)))
+
+    def test_a_trigger_and_the_stick_light_their_row_as_strongly_as_they_are_pulled_or_pushed(self):
+        for style in self.PADS:
+            with self.subTest(style=style):
+                page = self.page(style)
+                white = ImageColor.getrgb(controls_page.WHITE)
+                for button, axis in (('righttrigger', 'righttrigger'), ('move', 'leftx')):
+                    row = next(row for entry in page.callouts() for row in entry[4] if row[0] == button)
+                    color = page.control_color(button)
+                    glow = controls_page.label_glow(color)
+                    rest_icon = np.array(controls_art.button_icon(button, style))
+                    lit_icon = np.array(controls_art.button_icon(button, style, color))
+                    for value, share in ((0.0, 0), (.5, None), (1.0, controls_page.SHARES)):
+                        with self.subTest(button=button, value=value):
+                            self.held(page, **{axis: value})
+                            if share is None:
+                                share = round(page.reached(button) * controls_page.SHARES)
+                                self.assertTrue(0 < share < controls_page.SHARES)
+                            image = page.draw(Image.new('RGBA', (512, 384), 'black'), FakeFont())
+                            pixels = np.array(image)[:, :, :3]
+                            ink = controls_page.mixed(white, glow, share)
+                            # FakeFont draws the label as a box in its ink, beside the icon.
+                            self.assertTrue((pixels[row[3] - 8:row[3] + 12] == ink).all(axis=2).any())
+                            icon = np.array(controls_page.faded_icon(button, style, color, share))
+                            expected = rest_icon if share == 0 else lit_icon if share == controls_page.SHARES else None
+                            if expected is not None:
+                                self.assertTrue((icon == expected).all())
+                            else:
+                                self.assertFalse((icon == rest_icon).all())
+                                self.assertFalse((icon == lit_icon).all())
+
+    def test_only_the_controller_overview_follows_the_pad(self):
+        page = self.page()
+        page.switch_device('keyboard')
+        self.assertFalse(self.held(page, ('a',)))   # kept, but nothing to draw again
+        page.switch_device('controller')
+        self.assertTrue(page.pad_shown)
+        self.assertFalse(self.held(page, ('a',)))
+        self.assertTrue(self.held(page, ('a', 'b')))
+        page.view = 'remap'
+        self.assertFalse(page.pad_shown)
+        self.assertFalse(self.held(page))
+
+    def test_warmup_leaves_nothing_to_draw_at_a_press(self):
+        for style in self.STYLES:
+            with self.subTest(style=style):
+                page = self.page(style)
+                # Nothing kept from other tests: only the warm-up may have made the pictures.
+                for cached in (controls_art._part_sprite, controls_art.button_icon, controls_page.faded_icon):
+                    cached.cache_clear()
+                for _step in page.pad_warmup(FakeFont()):
+                    pass
+                drawn = AssertionError('drawn at the press')
+                with patch('pop2.controls_art.draw_part', side_effect=drawn), \
+                        patch('pop2.controls_art.lit_levels', side_effect=drawn):
+                    for control in sorted(controls_page.LIT_CONTROLS) + ['lefttrigger', 'righttrigger']:
+                        for leftx in (.6, -.6):
+                            self.held(page, (control,), leftx=leftx, righty=-1.0, lefttrigger=.3, righttrigger=1.0)
+                            controls_art.pad_live(style, page.pad_view)
+                            page.draw(Image.new('RGBA', (512, 384), 'black'), FakeFont())
+                    for arms in controls_page.DPAD_HOLDS:
+                        self.held(page, arms)
+                        page.draw(Image.new('RGBA', (512, 384), 'black'), FakeFont())
+
+    def test_on_the_controller_overview_the_pad_only_moves_about_the_page(self):
+        host = RoutedHost()
+        page = self.page()
+        host.game_menu = SimpleNamespace(page='controls', controls_page=page)
+        for name in ('stickleft', 'stickright', 'stickup', 'leftshoulder', 'rightshoulder', 'back', 'start',
+                     'x', 'y', 'lefttrigger', 'guide'):
+            with self.subTest(name=name):
+                self.assertIsNone(host.pad_key(name, 'menu'))
+        self.assertEqual(page.focused, 'tab_controller')
+        # Left and right would leave the tab the pad is tried on.
+        self.assertIsNone(host.pad_key('dpleft', 'menu'))
+        self.assertEqual(host.pad_key('dpdown', 'menu'), 'Down')
+        self.assertEqual(host.pad_key('a', 'menu'), 'Return')
+        self.assertEqual(host.pad_key('b', 'menu'), 'Escape')
+        page.focus = page.controls().index('change')
+        self.assertEqual(host.pad_key('dpright', 'menu'), 'Right')
+        # Elsewhere the pad keeps every meaning it has in the menus.
+        page.switch_device('keyboard')
+        self.assertEqual(host.pad_key('rightshoulder', 'menu'), 'Next')
+        self.assertEqual(host.pad_key('stickleft', 'menu'), 'Left')
+        page.switch_device('controller')
+        page.view = 'remap'
+        self.assertEqual(host.pad_key('stickdown', 'menu'), 'Down')
+
+    def test_the_window_redraws_the_pad_as_it_moves_and_reads_it_more_often(self):
+        host = RoutedHost()
+        host.window_has_focus = Mock(return_value=True)
+        host.redraw_menu = Mock()
+        host.render = Mock()
+        host.show_hud_notice = Mock()
+        page = self.page()
+        host.game_menu = SimpleNamespace(page='controls', controls_page=page)
+        pad = PadState(1, 'Pad', 'xbox')
+        host.pad_known = {1: pad}
+        host.update_gamepads([pad], now=0)
+        host.redraw_menu.assert_not_called()
+        host.update_gamepads([PadState(1, 'Pad', 'xbox', axes={'rightx': 1.0})], now=.01)
+        host.redraw_menu.assert_called_once()
+        host.update_gamepads([PadState(1, 'Pad', 'xbox', axes={'rightx': .995})], now=.02)
+        host.redraw_menu.assert_called_once()   # the same pixel: nothing drawn again
+        self.assertEqual(page.pad_view.sticks[1], (4, 0))
+        # Not in front: the pad is drawn at rest.
+        host.window_has_focus.return_value = False
+        host.update_gamepads([PadState(1, 'Pad', 'xbox', axes={'rightx': 1.0})], now=.03)
+        self.assertEqual(page.pad_view, controls_art.REST)
+        host.gamepads = SimpleNamespace(snapshot=(pad,), INTERVAL=.008, interval=.008)
+        host.poll_gamepads()
+        host.root.after.assert_called_with(host.PAD_LIVE_POLL_MS, host.poll_gamepads)
+        self.assertEqual(host.gamepads.interval, host.PAD_LIVE_INTERVAL)
+        page.switch_device('keyboard')
+        host.poll_gamepads()
+        host.root.after.assert_called_with(host.PAD_POLL_MS, host.poll_gamepads)
+        self.assertEqual(host.gamepads.interval, .008)
+
+
+class HeldKeysTests(unittest.TestCase):
+    """The keyboard overview lights the keys held on the real keyboard."""
+
+    def page(self):
+        page = ControlsPage(Bindings('keyboard'), Bindings('controller'))
+        self.assertTrue(page.keys_shown)
+        return page
+
+    def draw(self, page):
+        return np.array(page.draw(Image.new('RGBA', (512, 384), 'black'), FakeFont()))[:, :, :3]
+
+    def test_a_real_key_is_found_on_the_drawing(self):
+        held_key = controls_page.held_key
+        self.assertEqual(held_key('a', 65), 'a')
+        self.assertEqual(held_key('A', 65), 'a')                 # with Shift held
+        self.assertEqual(held_key('exclam', 49), '1')            # Shift+1
+        self.assertEqual(held_key('Shift_L', 16), 'Shift_L')     # the two Shifts apart
+        self.assertEqual(held_key('Shift_R', 16), 'Shift_R')
+        self.assertEqual(held_key('Control_R', 17), 'Control_R')
+        self.assertEqual(held_key('KP_Home', 103), 'KP_7')       # Num Lock off
+        self.assertEqual(held_key('ccedilla', 186), 'semicolon')  # a layout's own key
+        self.assertEqual(held_key('Alt_R'), 'Alt_R')
+        self.assertIsNone(held_key('guillemotleft', 221))        # nowhere on the drawing
+        ids = controls_page.keyboard_ids(ControlsPage.KEYBOARD_ORIGIN, ControlsPage.KEYBOARD_UNIT)
+        self.assertEqual(len(ids), len(controls_page.keyboard_keys(ControlsPage.KEYBOARD_ORIGIN,
+                                                                    ControlsPage.KEYBOARD_UNIT)))
+        self.assertLess(ids['Shift_L'][2][0], ids['Shift_R'][2][0])
+        with patch('pop2.controls_page.sys.platform', 'win32'):
+            self.assertEqual(held_key('eacute', 0x32), '2')      # by its key code on Windows
+
+    def test_a_held_key_goes_down_as_a_mechanical_one(self):
+        travel = controls_art.KEY_TRAVEL
+        color = ACTION_COLORS['grab']
+        rest = np.array(controls_art.keycap(40, 17, color))
+        held = np.array(controls_art.keycap(40, 17, color, False, travel))
+        well = (*controls_art.KEY_WELL, 255)
+        self.assertTrue((held[:travel, 1:-1] == well).all())          # the well shows above it
+        self.assertTrue((held[travel:, 1:-1] == rest[:-travel, 1:-1])[:-4].all())   # its top, lower
+        front = tuple(rest[-2, 5])
+        self.assertEqual(sum(tuple(row[5]) == front for row in rest), 3)
+        self.assertEqual(sum(tuple(row[5]) == front for row in held), 3 - travel)  # its front shorter
+        self.assertTrue((held[-1] == rest[-1]).all())                  # on the same shadow
+        # Its legend goes down with it.
+        page = self.page()
+        ids = controls_page.keyboard_ids(page.KEYBOARD_ORIGIN, page.KEYBOARD_UNIT)
+        token, label, rect = ids['Shift_L']
+        ink = controls_art.legend_ink(controls_page.held_color(color))
+
+        def ink_rows(sunk):
+            image = Image.new('RGBA', (512, 384))
+            controls_page.draw_keycap(image, rect, token, label, controls_page.held_color(color), sunk)
+            pixels = np.array(image)[:, :, :3]
+            return np.nonzero((pixels == ink).all(axis=2).any(axis=1))[0]
+
+        self.assertEqual(list(ink_rows(travel)), [row + travel for row in ink_rows(0)])
+
+    def test_held_keys_light_alone_and_light_their_actions_row(self):
+        page = self.page()
+        rest = self.draw(page)
+        self.assertFalse(page.follow_keys(()))
+        self.assertTrue(page.follow_keys(('Shift_L', 'a')))
+        self.assertFalse(page.follow_keys(('a', 'Shift_L')))   # the same keys: nothing to draw again
+        held = self.draw(page)
+        self.assertEqual(page.keys_drawn, page.keys_held)
+        ids = controls_page.keyboard_ids(page.KEYBOARD_ORIGIN, page.KEYBOARD_UNIT)
+        changed = (rest != held).any(axis=2)
+        inside = np.zeros_like(changed)
+        for key in ('Shift_L', 'a'):
+            left, top, right, bottom = ids[key][2]
+            inside[top:bottom + 1, left:right + 1] = True
+        keyboard_bottom = controls_page.keyboard_bounds(page.KEYBOARD_ORIGIN, page.KEYBOARD_UNIT)[3]
+        self.assertTrue(changed[:keyboard_bottom][inside[:keyboard_bottom]].any())
+        self.assertFalse(changed[:keyboard_bottom][~inside[:keyboard_bottom]].any())   # the right Shift too
+        # Shift (Grab) brighter in its colour; A, which does nothing, in the menus' gold.
+        grab = ACTION_COLORS['grab']
+        left, top, right, bottom = ids['Shift_L'][2]
+        self.assertIn(controls_page.held_color(grab), {tuple(int(v) for v in pixel) for pixel in
+                                                        held[top:bottom + 1, left:right + 1].reshape(-1, 3)})
+        left, top, right, bottom = ids['a'][2]
+        self.assertIn(controls_page.NEUTRAL_GLOW, {tuple(int(v) for v in pixel) for pixel in
+                                                   held[top:bottom + 1, left:right + 1].reshape(-1, 3)})
+        # Below, the Grab row lights in its label colour; the others stay as they were.
+        legend = held[keyboard_bottom:]
+        self.assertTrue((legend == controls_page.label_glow(grab)).all(axis=2).any())
+        for action in ('up', 'sword', 'time'):
+            self.assertFalse((legend == controls_page.label_glow(ACTION_COLORS[action])).all(axis=2).any())
+        # Released, the keyboard is the one at rest again.
+        page.follow_keys(())
+        self.assertTrue((self.draw(page) == rest).all())
+        # Only the keyboard tab follows them (kept for when it is shown again).
+        page.switch_device('controller')
+        self.assertFalse(page.follow_keys(('a',)))
+        self.assertEqual(page.keys_held, {'a'})
+
+    def window(self):
+        host = RoutedHost(Bindings('keyboard'))
+        host.redraw_menu = Mock()
+        page = self.page()
+        host.game_menu = SimpleNamespace(page='controls', controls_page=page)
+
+        def key(keysym, code, pressed=True, time=None):
+            event = SimpleNamespace(keysym=keysym, keycode=code, state=0, char='', time=time)
+            host.follow_held_key(event, pressed)
+
+        return host, page, key
+
+    @patch('pop2.window_controls.shifts_down', return_value=None)   # each Shift reported as itself
+    def test_the_window_follows_the_keys_held_down_while_it_has_the_focus(self, _shifts):
+        host, page, key = self.window()
+        key('Shift_R', 16)
+        key('a', 65)
+        self.assertEqual(page.keys_held, {'Shift_R', 'a'})
+        host.root.after_idle.assert_called_once_with(host.redraw_held_keys)
+        host.redraw_held_keys()
+        host.redraw_menu.assert_called_once()
+        page.keys_drawn = page.keys_held   # as the page drawn again would have it
+        key('a', 65)                       # the key repeating: nothing to draw
+        host.redraw_held_keys()
+        host.redraw_menu.assert_called_once()
+        key('A', 65, False)                # released as Shift changed its case
+        key('Shift_L', 16)
+        key('Shift_R', 16, False)          # one Shift let go, the other held
+        self.assertEqual(page.keys_held, {'Shift_L'})
+        # Losing the focus lets go of them all: their releases go to another window.
+        host.forget_held_keys()
+        self.assertEqual(page.keys_held, frozenset())
+        # Each is kept by its physical key, for the page opened while it is held.
+        key('F5', 116)
+        self.assertEqual(host.held_keys(), {('code', 116, ''): 'F5'})
+
+    def test_the_right_shift_goes_out_when_let_go_although_windows_tk_names_it_shift_l(self):
+        # Tk on Windows names a Shift by asking whether the right one is down: true as the
+        # right one is pressed, false as it is let go. The right Shift stayed lit.
+        host, page, key = self.window()
+        down = set()
+
+        def shift(side, pressed):
+            (down.add if pressed else down.discard)(side)
+            named = 'Shift_R' if 'Shift_R' in down else 'Shift_L'   # as Tk names it
+            with patch('pop2.window_controls.shifts_down', return_value=frozenset(down)):
+                key(named, 16, pressed)
+
+        shift('Shift_R', True)
+        self.assertEqual(page.keys_held, {'Shift_R'})
+        shift('Shift_R', False)                  # named Shift_L
+        self.assertEqual(page.keys_held, frozenset())
+        shift('Shift_R', True)
+        shift('Shift_L', True)                   # named Shift_R: the right one is down
+        self.assertEqual(page.keys_held, {'Shift_L', 'Shift_R'})
+        shift('Shift_L', False)                  # named Shift_R
+        self.assertEqual(page.keys_held, {'Shift_R'})
+        shift('Shift_R', True)                   # repeating
+        shift('Shift_R', False)
+        self.assertEqual(page.keys_held, frozenset())
+        self.assertEqual(host.held_keys(), {})
+        with patch('pop2.window_controls.sys.platform', 'linux'):
+            self.assertIsNone(window_controls.shifts_down())
+        if sys.platform == 'win32':   # read from the real keyboard
+            self.assertIsInstance(window_controls.shifts_down(), frozenset)
+
+    def test_the_first_shift_let_go_of_two_goes_out_although_windows_sends_no_release(self):
+        # Left Shift, then the right, then the right let go: Windows sends nothing until both
+        # are, so the right one stayed lit until the left was let go too.
+        host, page, key = self.window()
+        with patch('pop2.window_controls.shifts_down', return_value=frozenset({'Shift_L'})):
+            key('Shift_L', 16)
+        host.root.after.assert_not_called()               # one Shift: its release will come
+        with patch('pop2.window_controls.shifts_down', return_value=frozenset({'Shift_L', 'Shift_R'})):
+            key('Shift_R', 16)
+            self.assertEqual(page.keys_held, {'Shift_L', 'Shift_R'})
+            host.root.after.assert_called_once_with(host.SHIFT_WATCH_MS, host.check_shifts)
+            host.check_shifts()                           # both still down: watched on
+            self.assertEqual(host.root.after.call_count, 2)
+        with patch('pop2.window_controls.shifts_down', return_value=frozenset({'Shift_L'})) as read:
+            host.check_shifts()                           # the right one let go, no event
+            read.assert_called_once_with(now=True)
+        self.assertEqual(page.keys_held, {'Shift_L'})
+        self.assertEqual(host.root.after.call_count, 2)   # one Shift left: no more watching
+        with patch('pop2.window_controls.shifts_down', return_value=frozenset()):
+            key('Shift_L', 16, False)                     # the one release, for both
+        self.assertEqual(page.keys_held, frozenset())
+        host.check_shifts()                               # a watch already due finds nothing
+
+    @patch('pop2.window_controls.shifts_down', return_value=None)
+    def test_altgr_lights_the_right_alt_alone(self, _shifts):
+        # Windows sends AltGr as a left Ctrl, then the right Alt, both at the very same time.
+        host, page, key = self.window()
+        key('Control_L', 17, time=1000)
+        key('Alt_R', 18, time=1000)
+        self.assertEqual(page.keys_held, {'Alt_R'})
+        key('Control_L', 17, time=1500)          # held, it repeats as both
+        key('Alt_R', 18, time=1500)
+        self.assertEqual(page.keys_held, {'Alt_R'})
+        key('Control_L', 17, False, time=1700)
+        key('Alt_R', 18, False, time=1700)
+        self.assertEqual(page.keys_held, frozenset())
+        # A left Ctrl really pressed before the right Alt stays lit; so does one already held.
+        key('Control_L', 17, time=2000)
+        key('Alt_R', 18, time=2120)
+        self.assertEqual(page.keys_held, {'Control_L', 'Alt_R'})
+        key('Alt_R', 18, False, time=2300)
+        key('Control_L', 17, time=2500)          # repeating
+        key('Alt_R', 18, time=2500)
+        self.assertEqual(page.keys_held, {'Control_L', 'Alt_R'})
+        # Without times (another system's events), nothing is taken for AltGr.
+        host.forget_held_keys()
+        key('Control_L', 17)
+        key('Alt_R', 18)
+        self.assertEqual(page.keys_held, {'Control_L', 'Alt_R'})
 
 
 class FakeFont:

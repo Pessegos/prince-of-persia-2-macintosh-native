@@ -1645,12 +1645,14 @@ class GameMenuSceneTests(unittest.TestCase):
                     steps += [('key', 'Down'), ('key', 'Down'), ('key', 'Up')]
                     for kind, step in steps:
                         # Nor are the page's ground (the veil and the panel) and the keyboard
-                        # drawn again: they took most of the menu's own drawing.
-                        with patch.object(scene, 'render', side_effect=AssertionError('the game was drawn')),                                 patch('pop2.menu_theme.panel', side_effect=AssertionError('the ground was drawn')),                                 patch('pop2.controls_page.draw_keycap', side_effect=AssertionError('a key was drawn')):
+                        # drawn again: they took most of the menu's own drawing. (A key held lights
+                        # alone over the keyboard kept, and goes out once the window is idle.)
+                        with patch.object(scene, 'render', side_effect=AssertionError('the game was drawn')),                                 patch('pop2.menu_theme.panel', side_effect=AssertionError('the ground was drawn')),                                 patch('pop2.controls_page.keyboard_case', side_effect=AssertionError('the keyboard was drawn')):
                             if kind == 'pointer':
                                 scene.dev_hover(SimpleNamespace(x=step[0], y=step[1]))
                             else:
                                 self.press(step)
+                            scene.root.update_idletasks()
                         drawn = shown()
                         # The same as the whole window drawn again, game and all.
                         scene.render()

@@ -78,6 +78,26 @@ def mask_bands(changed, gap=8):
     return bands
 
 
+def changed_boxes(before, after, gap=8):
+    """changed_bands, each band cut where more than ``gap`` columns change nothing, each piece
+    fitted to its own rows: what changes at once far apart in the same rows (the Controls
+    page's pad held: a stick on the left, a lit label on the right) is then a few small boxes
+    rather than one across the page, which took most of a step at 3440x1440."""
+    changed = before != after
+    if changed.ndim == 3:
+        changed = changed.any(axis=2)
+    boxes = []
+    for left, top, right, bottom in mask_bands(changed, gap):
+        band = changed[top:bottom, left:right]
+        columns = numpy.flatnonzero(band.any(axis=0))
+        breaks = numpy.flatnonzero(numpy.diff(columns) > gap)
+        for first, last in zip(numpy.concatenate(([columns[0]], columns[breaks + 1])),
+                               numpy.concatenate((columns[breaks], [columns[-1]]))):
+            rows = numpy.flatnonzero(band[:, first:last + 1].any(axis=1))
+            boxes.append((left + int(first), top + int(rows[0]), left + int(last) + 1, top + int(rows[-1]) + 1))
+    return boxes
+
+
 def changed_parts(before, after, gap=8):
     """Boxes (left, top, right, bottom) that hold every pixel that differs between two
     pictures of the same size (packed arrays): the bands of changed_bands, each cut into
@@ -191,6 +211,52 @@ def window_is_foreground(root):
         return user32.GetAncestor(handle, 2) == user32.GetForegroundWindow()
     except (tk.TclError, OSError):
         return False
+
+
+SHIFT_KEYS = (('Shift_L', 0xA0), ('Shift_R', 0xA1))   # VK_LSHIFT, VK_RSHIFT
+
+
+def shifts_down(now=False):
+    """The Shift keys down ('Shift_L', 'Shift_R') as Windows has them with the key event
+    being handled, or with ``now`` as the keyboard has them this instant; None where they
+    cannot be read."""
+    if sys.platform != 'win32':
+        return None
+    try:
+        import ctypes
+
+        user32 = ctypes.windll.user32
+        state = user32.GetAsyncKeyState if now else user32.GetKeyState
+        state.restype = ctypes.c_short
+        return frozenset(side for side, code in SHIFT_KEYS if state(code) & 0x8000)
+    except (AttributeError, OSError):
+        return None
+
+
+def altgr_follows(time):
+    """True when the next key message waiting for the window is the right Alt pressed at
+    ``time``: the left Ctrl being handled was then sent by Windows for AltGr, the right Alt
+    of many layouts, which reaches a window as a left Ctrl and the right Alt with one time.
+    (Tk handles one message at a time, so the right Alt still waits in the queue; the
+    event's time is its message's.)"""
+    if sys.platform != 'win32' or not isinstance(time, int):
+        return False
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        peek = ctypes.windll.user32.PeekMessageW
+        peek.argtypes = (ctypes.POINTER(wintypes.MSG), wintypes.HWND, wintypes.UINT, wintypes.UINT,
+                         wintypes.UINT)
+        peek.restype = wintypes.BOOL
+        message = wintypes.MSG()
+        if not peek(ctypes.byref(message), None, 0x100, 0x109, 0):   # key messages, PM_NOREMOVE
+            return False
+    except (AttributeError, OSError):
+        return False
+    return (message.message in (0x100, 0x104) and message.wParam == 0x12   # WM_(SYS)KEYDOWN, VK_MENU
+            and bool(message.lParam & (1 << 24))                            # the right one
+            and message.time & 0xFFFFFFFF == time & 0xFFFFFFFF)
 
 
 def alt_pressed(event, held_keys=()):
@@ -316,6 +382,7 @@ class WindowControls(InputRouting):
 
     def focus_out(self, event):
         self.clear_keys(event)
+        self.forget_held_keys()
         self.forget_routed_keys()
         self.copy_pointer_held = False
         challenge = getattr(self, "copy_challenge", None)
@@ -869,6 +936,15 @@ class WindowControls(InputRouting):
 
     # -- controllers ----------------------------------------------------
     PAD_POLL_MS = 16
+    # While the Controls page draws the pad as it is held, it is read more often, so the
+    # drawing follows the real one without a lag the eye could catch: the thread reads the
+    # pads every 2 ms, the window looks every 2 ms (16 and 8 at other times).
+    PAD_LIVE_POLL_MS = 2
+    PAD_LIVE_INTERVAL = 0.002
+
+    def pad_drawing_shown(self):
+        page = self.controls_page()
+        return page is not None and page.pad_shown
 
     def start_gamepads(self):
         from pop2.gamepad import PadReader, SdlGamepads, gamepads_disabled
@@ -908,8 +984,12 @@ class WindowControls(InputRouting):
         try:
             self.update_gamepads(gamepads.snapshot)
         finally:
-            if getattr(self, 'gamepads', None) is not None:
-                self.pad_poll_after_id = self.root.after(self.PAD_POLL_MS, self.poll_gamepads)
+            gamepads = getattr(self, 'gamepads', None)
+            if gamepads is not None:
+                live = self.pad_drawing_shown()
+                gamepads.interval = self.PAD_LIVE_INTERVAL if live else gamepads.INTERVAL
+                self.pad_poll_after_id = self.root.after(self.PAD_LIVE_POLL_MS if live else self.PAD_POLL_MS,
+                                                         self.poll_gamepads)
 
     def window_has_focus(self):
         if window_is_foreground(self.root):
@@ -936,10 +1016,22 @@ class WindowControls(InputRouting):
 
             reader = self.pad_reader = PadReader()
         before = set(self.key_router.pad_sources())
-        self.process_pad_input(reader.inputs(pads), now, foreground)
+        held = reader.inputs(pads)
+        # The Controls page follows the pads first, so a page a press draws shows them as held.
+        page = self.controls_page()
+        if page is not None:
+            if added or removed:
+                page.pads = tuple(current.values())
+            moved = page.follow_pads(tuple(current.values()) if foreground else (),
+                                     held if foreground else frozenset())
+        drawn = self.__dict__.get('native_viewport')
+        self.process_pad_input(held, now, foreground)
         if set(self.key_router.pad_sources()) - before:
             self.pad_used = True
         if not (added or removed):
+            if (page is not None and moved and self.controls_page() is page and page.pad_shown
+                    and self.__dict__.get('native_viewport') is drawn):
+                self.redraw_menu()
             return
         page = self.controls_page()
         if page is not None:
@@ -1281,9 +1373,157 @@ class WindowControls(InputRouting):
             controller_available=self.gamepads_available(),
             return_to_menu=menu.return_to_menu)
         menu.controls_page.input_device = getattr(self, 'last_input_device', 'keyboard')
+        menu.controls_page.follow_keys(self.held_keys().values())
         menu.controls_page.refresh_locks()
         self.watch_lock_lights()
         self.redraw_menu()
+        self.warm_pad_drawing()
+
+    # -- the keyboard as it is held ------------------------------------------
+    # The Controls page's keyboard lights the keys held on the real one. They are followed
+    # from the window's own key events (so only while it has the focus), by the physical
+    # key: its key code, and for Shift, Ctrl and Alt its side (both sides share a code).
+    SIDED_KEYSYMS = frozenset(('Shift_L', 'Shift_R', 'Control_L', 'Control_R', 'Alt_L', 'Alt_R'))
+
+    def held_keys(self):
+        """{physical key: drawn key (controls_page.held_key)} of the keys held down now."""
+        return self.__dict__.setdefault('physical_keys_held', {})
+
+    def follow_held_key(self, event, pressed):
+        from pop2.controls_page import held_key
+        from pop2.input_bindings import key_token
+
+        keysym = getattr(event, 'keysym', '')
+        code = getattr(event, 'keycode', None)
+        when = getattr(event, 'time', None)
+        coded = isinstance(code, int) and code
+        if keysym in ('Shift_L', 'Shift_R') and coded:
+            # Tk tells the right Shift from the left only as it is pressed, by asking Windows
+            # whether the right one is down: let go, it no longer is, so it reads Shift_L (and
+            # the left pressed while the right is held reads Shift_R). Both are read instead.
+            down = shifts_down()
+            if down is not None:
+                self.follow_shifts(code, down)
+                return
+        physical = ('code', code, keysym if keysym in self.SIDED_KEYSYMS else '') if coded else (
+            'keysym', key_token(keysym))
+        held = self.held_keys()
+        changed = False
+        if pressed:
+            if keysym == 'Alt_R':
+                changed = self.forget_altgr_control(when)
+            key = held_key(keysym, code)
+            if key is not None and held.get(physical) != key:   # drawn, and not the key repeating
+                held[physical] = key
+                self.last_held_press = physical, when
+                changed = True
+        else:
+            changed = held.pop(physical, None) is not None
+        if changed:
+            self.show_held_keys()
+
+    def follow_shifts(self, code, down):
+        """Both Shift keys as they are now (``down``, shifts_down)."""
+        held = self.held_keys()
+        changed = False
+        for side in ('Shift_L', 'Shift_R'):
+            physical = ('code', code, side)
+            if side in down and physical not in held:
+                held[physical] = side
+                changed = True
+            elif side not in down and held.pop(physical, None) is not None:
+                changed = True
+        if changed:
+            self.show_held_keys()
+        if len(down) == 2:
+            self.watch_shifts()
+
+    # With both Shifts held, Windows sends no release for the first one let go, only one
+    # for both once the second goes (SDL works round it the same way): while both are held
+    # they are watched on the keyboard itself, as often as the pad is while it is drawn.
+    SHIFT_WATCH_MS = 2
+
+    def watch_shifts(self):
+        if getattr(self, 'shift_watch_after_id', None) is None:
+            self.shift_watch_after_id = self.root.after(self.SHIFT_WATCH_MS, self.check_shifts)
+
+    def check_shifts(self):
+        self.shift_watch_after_id = None
+        held = self.held_keys()
+        shifts = [physical for physical in held
+                  if physical[0] == 'code' and physical[-1] in ('Shift_L', 'Shift_R')]
+        if len(shifts) < 2:
+            return
+        down = shifts_down(now=True)
+        if down is None:
+            return
+        gone = [physical for physical in shifts if physical[-1] not in down]
+        for physical in gone:
+            del held[physical]
+        if gone:
+            self.show_held_keys()
+        else:
+            self.watch_shifts()
+
+    def forget_altgr_control(self, when):
+        """AltGr, the right Alt of many layouts (Portuguese among them), reaches the window as
+        a left Ctrl and the right Alt: Windows sends the Ctrl first, with the very same time
+        (Tk's event time is the message's). That Ctrl was never pressed: True when one went.
+        The router swallows it first (altgr_control); this is for a peek that missed."""
+        physical, pressed_at = getattr(self, 'last_held_press', (None, None))
+        if when is None or pressed_at != when or physical is None or physical[-1] != 'Control_L':
+            return False
+        return self.held_keys().pop(physical, None) is not None
+
+    def forget_held_keys(self):
+        """Nothing is held once the window loses the focus: its releases go elsewhere."""
+        held = self.held_keys()
+        if held:
+            held.clear()
+            self.show_held_keys()
+
+    def show_held_keys(self):
+        page = self.controls_page()
+        if page is None or not page.follow_keys(self.held_keys().values()):
+            return
+        # Drawn once the key's own work is done (it may have drawn the page already).
+        if getattr(self, 'held_keys_after_id', None) is None:
+            self.held_keys_after_id = self.root.after_idle(self.redraw_held_keys)
+
+    def redraw_held_keys(self):
+        self.held_keys_after_id = None
+        page = self.controls_page()
+        if page is not None and page.keys_shown and page.keys_drawn != page.keys_held:
+            self.redraw_menu()
+
+    PAD_WARMUP_BUDGET = 0.003
+
+    def warm_pad_drawing(self):
+        """While the Controls page is open, prepare its live pad's pictures in short steps
+        between the window's own work (ControlsPage.pad_warmup)."""
+        after_id = getattr(self, 'pad_warmup_after_id', None)
+        if after_id is not None:
+            try:
+                self.root.after_cancel(after_id)
+            except tk.TclError:
+                pass
+        self.pad_warmup_after_id = None
+        page = self.controls_page()
+        if page is None:
+            return
+        steps = page.pad_warmup(getattr(self, 'ui_font', None))
+
+        def step():
+            self.pad_warmup_after_id = None
+            if self.controls_page() is not page:
+                return
+            end = time.perf_counter() + self.PAD_WARMUP_BUDGET
+            for _ in steps:
+                if time.perf_counter() >= end:
+                    self.pad_warmup_after_id = self.root.after(1, step)
+                    return
+
+        self.pad_warmup_after_id = self.root.after(1, step)
 
     LOCK_POLL_MS = 150
 
@@ -1321,6 +1561,7 @@ class WindowControls(InputRouting):
         elif action == 'controls_saved':
             remember(keyboard_bindings=self.keyboard_bindings.to_saved(),
                      controller_bindings=self.controller_bindings.to_saved())
+            self.warm_pad_drawing()   # the buttons moved light in their new colours
         elif action == 'controller_toggle':
             self.controller_enabled = page.controller_enabled
             remember(controller_enabled=self.controller_enabled)
@@ -2832,7 +3073,7 @@ class WindowControls(InputRouting):
         # each, the whole page takes a fifth of the time of finding its changed box.
         before = packed_pixels(previous[1]) if previous[3] is None else previous[3]
         pixels = packed_pixels(source)
-        bands = changed_bands(before, pixels)
+        bands = changed_boxes(before, pixels)
         if bands:
             columns, rows = nearest_axes(source.size, size)
             for left, top, right, bottom in bands:
