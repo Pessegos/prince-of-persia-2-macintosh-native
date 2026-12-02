@@ -12,7 +12,7 @@ from pathlib import Path
 
 from unicorn import UC_HOOK_CODE
 
-from tools.probe_crossing_frame import KID, SLOTS, append_record, bank_records, place_kid
+from tools.probe_crossing_frame import KID, SLOTS, Snapshot, append_record, bank_records, place_kid
 from tools.probe_final_shadow_fall import sample
 from tools.probe_temple_player_shadow import TEMPLE, expect, read_actor, setup, turn
 from tools.probe_temple_shadow_followup import foreground, revive_at_altar
@@ -191,12 +191,21 @@ def discarded_genie(program, banks):
     return dict(drank=drank, rejoined=rejoined, potion_word=6)
 
 
+def level13_blade_approach(replay):
+    turn(replay.sim, replay.level, alternate=False)
+    for keys, frames in (('l', 8), ('', 12), ('rus', 3), ('rs', 14), ('s', 4), ('us', 24), ('', 3),
+                         ('d', 6), ('dl', 8), ('', 11), ('l', 14), ('lus', 3), ('ls', 14), ('s', 4),
+                         ('us', 24), ('', 12), ('l', 5), ('lu', 3), ('l', 14), ('', 11)):
+        replay.advance(keys, frames)
+    expect(replay.mark(), frame=296, room=20, row=1, x=423, actor=0, life=12)
+
+
 def hazards(program, banks):
     results = {'scythe': {}, 'spikes': {}}
     for kind, health in ((0, 4), (1, 12)):
         form = 'shadow' if kind else 'human'
-        replay = InputReplay.from_level(program, banks, 13, health, health)
-        place_kid(replay.sim, 20, 1, 630, -1)
+        replay = InputReplay.from_level(program, banks, 13, 12, 12)
+        level13_blade_approach(replay)
         cells = (13, 14)
         if tuple(replay.sim.word(replay.level + 19 * 60 + cell * 2) for cell in cells) != (12, 13):
             raise AssertionError('Expected the original room-20 scythe')
@@ -204,7 +213,8 @@ def hazards(program, banks):
             transform(replay)
         else:
             replay.advance('', 65)
-        expect(replay.mark(), actor=kind, x=423, pose=15, life=4, capacity=4)
+        expect(replay.mark(), actor=kind, x=423, pose=15,
+               life=4 if kind else 12, capacity=4 if kind else 12)
         if any(replay.sim.word(foreground(replay.level, 20, cell)) & 31 for cell in cells):
             raise AssertionError('Expected the original scythe at rest')
         replay.advance('l', 19)
@@ -215,11 +225,23 @@ def hazards(program, banks):
         expect(contact, room=20, x=234, life=4 if kind else 0, method=0 if kind else 5)
         results['scythe'][form] = dict(phases=phases, contact=contact)
         if kind:
-            for keys, frames in (('l', 1), ('lu', 3), ('l', 14), ('', 30)):
+            for keys, frames in (('l', 1), ('lu', 3), ('l', 14)):
                 replay.advance(keys, frames)
+            across = replay.mark()
+            expect(across, frame=398, room=9, x=427, life=4, body={'x': 943, 'pose': 185})
+            split = Snapshot(replay.sim)
+            split_frame, split_views = replay.frame, replay.views.copy()
+            replay.advance('', 30)
             beyond_blade = replay.mark()
             expect(beyond_blade, room=16, pose=15, life=4, body={'x': 943, 'pose': 185})
-            results['scythe'][form]['beyond_blade'] = beyond_blade
+
+            split.restore(replay.sim)
+            replay.frame, replay.views = split_frame, split_views
+            for keys, frames in (('r', 53), ('', 15), ('d', 35)):
+                replay.advance(keys, frames)
+            reunited = replay.mark()
+            expect(reunited, frame=501, room=20, row=1, x=446, life=4, actor=0, body=None, sequence=231)
+            results['scythe'][form].update(across=across, beyond_blade=beyond_blade, reunited=reunited)
         else:
             expect(contact, sequence=113)
 

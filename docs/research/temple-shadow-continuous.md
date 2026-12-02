@@ -35,7 +35,9 @@ where the local Birdheads stopped the normal route. A different jump entered
 room 31 at 11/12. Room 31 is below room 23 and does not advance the documented
 route towards room 25 above. The level-12 audit inputs diverged near rooms 1
 and 8. Both level-13 Windows scripts died at the room-20 scythe in the original.
-Continuous clears from the start of levels 11–13 remain open.
+The [blade replay](#blade-and-wall-spike-contact) retraces that approach
+from the original start and passes the scythe as Shadow. Continuous clears
+from the start of levels 11–13 remain open.
 
 The [next level-11 replay](level11-shadow-route.md) uses the voluntary Shadow
 to pass the room-23 Birdheads, drink the small flask above and return to the
@@ -89,20 +91,26 @@ request are outside the replay.
 
 ## Blade and wall spike contact
 
-The paired runs use a supplied approach to each original hazard. The human
-begins at 4/4 and the Shadow uses the actual rapid turns to reach 4/4. Both
-run left starting from the same standing X and row.
+The level-13 scythe runs start at native entry in room 3 with 12/12.
+From there they use only keyboard input. At the approach to the blade in
+room 20 the human waits and the Shadow transforms. Both are still at the
+same standing X 423 and row 1 when they start running left towards the
+blade at cells 13 and 14.
 
-- At level 13 room 20, cells 13 and 14, both forms start the scythe and reach
-  local X 234 in phase 2 after 19 updates. The blade kills the human
-  (SEQS 113, method 5). The Shadow is still alive at 4/4 and continues through
-  rooms 9 and 16. The body is still registered in room 16's bank at local
-  X 943. The contact gate at `5:5894–58a0` admits types 0 and 2.
-- At level 10 room 13, cell 26, both trials start with the tile foreground
-  set to zero after the preparation frames. At the fifth approach update both
-  actors are at local X 396. The human dies (SEQS 51, method 4) and the
-  spikes become bloodied (240). The Shadow activates them (143) and keeps
-  4/4. `5:3b06–3b16` exits the damage routine for type 1.
+- Both forms start the scythe and reach local X 234 in phase 2 after
+  19 updates. The blade kills the human (SEQS 113, method 5) and the
+  Shadow keeps 4/4. The contact gate at `5:5894–58a0` admits types 0 and 2.
+- The Shadow continues left through room 9. Letting it coast drops it
+  into room 16 with the body record still present at local X 943.
+  At the same split, turning around instead returns it to room 20.
+  Down beside the body restores human form at update 501 with 4/4.
+
+The level-10 spike comparison supplies the approach in room 13, then
+clears the foreground for cell 26 to zero before the identical run. At
+the fifth approach update both actors are at local X 396. The human dies
+(SEQS 51, method 4) and the spikes become bloodied (240). The Shadow
+activates them (143) and keeps 4/4. `5:3b06–3b16` exits the damage
+routine for type 1.
 
 The Windows `Scythes.cut` and `WallSpikes.contact` predicates already
 exclude actor type 1.
