@@ -37,6 +37,10 @@ route towards room 25 above. The level-12 audit inputs diverged near rooms 1
 and 8. Both level-13 Windows scripts died at the room-20 scythe in the original.
 Continuous clears from the start of levels 11–13 remain open.
 
+The [next level-11 replay](level11-shadow-route.md) uses the voluntary Shadow
+to pass the room-23 Birdheads, drink the small flask above and return to the
+body after multiple room cuts.
+
 ## Potion pickup and effect
 
 Ten original cases use the listed temple cells. Each pair starts in the same
