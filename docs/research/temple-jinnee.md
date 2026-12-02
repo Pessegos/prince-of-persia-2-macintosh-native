@@ -3,6 +3,9 @@
 Status: 2026-11-06. Recovered from the original code. The flight itself has not
 been watched in the native game.
 
+The [later FrameAdv replay](level12-jinnee-gate.md) observes the original
+Jinnee's whole lifetime and the full opening and closing of the return gate.
+
 Room 23 of level 12 holds the game's only flask of type 6, at cell 24. Its row
 runs east to gate 23:28, which has no link, and plate 23:29 behind it. That plate
 is the only one that reopens gate 18:19. The flask is how the plate gets pressed.

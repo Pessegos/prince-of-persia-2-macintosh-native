@@ -64,6 +64,10 @@ progression risk because the normal level-12 route uses the Jinnee to reopen
 gate 18:19. The potion rule is already present in the Windows
 `Potions.consume_events` for an actor of type 1.
 
+The [next level-12 comparison](level12-jinnee-gate.md) follows the human
+Jinnee through the whole gate cycle and checks the closed gate after
+Shadow reunion over 260 updates.
+
 ## Drawing a sword and carrying the Flame
 
 In all four temple starting rooms, the actual Shadow produced by rapid turns

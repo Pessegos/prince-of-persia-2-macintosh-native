@@ -171,12 +171,9 @@ def timed_gate(program, banks, kind):
     return trace
 
 
-def flaming_sword(program, banks, kind):
-    sim, level = setup(program, banks, 12, 12, 12)
-    # The inherited RecordedSimulation supplies the opponent art bank switch.
-    # Install the real bank for the bounded room-7 fixture before InitOpps.
-    bank = 'FlameSword'
-    sim.banks[bank] = parse_resource_fork(banks[bank])
+def install_fixture_opponent_bank(sim, bank, bank_data):
+    """Supply the original alternate art bank in place of its device service."""
+    sim.banks[bank] = parse_resource_fork(bank_data)
     for offset, resource in ((-0x347a, 'FRAM'), (-0x347e, 'AFRM')):
         sim.write_long(offset, sim.resource(resource, 750, bank))
     first, count = struct.unpack('>2H', sim.banks[bank]['SHPL'][750]['data'])
@@ -185,6 +182,11 @@ def flaming_sword(program, banks, kind):
         struct.pack_into('>I', table, 14 + index * 10, sim.resource('SHAP', first + index, bank))
     sim.write_long(-0x4a98 + 12, sim.allocate(table))
     sim.write_word(-0x46dc, 1)
+
+
+def flaming_sword(program, banks, kind):
+    sim, level = setup(program, banks, 12, 12, 12)
+    install_fixture_opponent_bank(sim, 'FlameSword', banks['FlameSword'])
     place_kid(sim, 7, 0, 492, 0)
     sim.put(KID, 4, kind)
     trace = {}
