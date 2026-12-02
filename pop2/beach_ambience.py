@@ -217,8 +217,9 @@ CRAB_HEAPS = ((-3, 0, 2), (2, 0, 2), (-4, 0, 2), (3, 0, 2), (-3, -1, 'lit'))
 # Walking it leaves tiny tracks (the user, 2026-12-02): a dent a pixel big every other
 # column it goes, on its feet row and the row below by turns (its legs either side), as
 # dark as the far wall of a footprint; whole CRAB_TRACK_HOLD ticks, then a shade lighter
-# every CRAB_TRACK_FADE ticks, and gone. It keeps its last CRAB_TRACKS_KEPT.
-CRAB_TRACK_HOLD, CRAB_TRACK_FADE, CRAB_TRACKS_KEPT = 96, 12, 48
+# every CRAB_TRACK_FADE ticks, and gone, much sooner than the Prince's prints (the user,
+# again: they could go sooner). It keeps its last CRAB_TRACKS_KEPT.
+CRAB_TRACK_HOLD, CRAB_TRACK_FADE, CRAB_TRACKS_KEPT = 24, 6, 48
 CRAB_TRACK_SHADES = ('deep', 'mid', 'pale')
 # Its inks: shell, lit shell, claws, legs and eyes; and how much darker than the sand
 # its shadow and its hole are.
@@ -310,8 +311,9 @@ LIZARD_INKS = dict(H=(240, 144, 50), h=(173, 71, 1), B=(240, 195, 90), b=(205, 1
 # here they stay PRINT_HOLD ticks whole, then the loose sand slides back in, the hollow
 # shallower and shorter every PRINT_FADE ticks until it is gone. A new print only where
 # his foot has moved on PRINT_APART pixels from the last; the newest PRINTS_KEPT stay.
+# The user found 8 to 15 seconds whole too long: 4 to 7.5.
 PRINT_WIDTH = (6, 8)
-PRINT_HOLD, PRINT_FADE, PRINT_APART = (96, 180), 16, 6
+PRINT_HOLD, PRINT_FADE, PRINT_APART = (48, 90), 16, 6
 PRINTS_KEPT = 40
 # The shades, as changes of the sand's value: on the painter's ramp of the sand, of its hue
 # within PRINT_TURN degrees and no greyer (the first round's shades, picked as the wet

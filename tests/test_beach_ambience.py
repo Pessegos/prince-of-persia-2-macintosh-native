@@ -496,6 +496,11 @@ class CrabTests(unittest.TestCase):
         self.assertIsNone(shades[3])
         crab.advance(tracks[-1][2] + CRAB_TRACK_HOLD + 3 * CRAB_TRACK_FADE, self.air, None, rng)
         self.assertEqual(crab.tracks, [])
+        # The user, 2026-12-02: gone much sooner than the Prince's prints, and those
+        # whole 8 to 15 seconds were too long too.
+        self.assertLessEqual(CRAB_TRACK_HOLD + 3 * CRAB_TRACK_FADE, 48)
+        self.assertLess(CRAB_TRACK_HOLD + 3 * CRAB_TRACK_FADE, PRINT_HOLD[0])
+        self.assertLess(PRINT_HOLD[1], 96)
 
     def test_the_prince_moving_near_sends_it_running_home(self):
         crab, rng = self.crab(), random.Random(4)
