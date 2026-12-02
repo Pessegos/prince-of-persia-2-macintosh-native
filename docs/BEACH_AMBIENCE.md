@@ -268,16 +268,28 @@ patch runs from about column 136 to 439.
 ## The palms and the grass in the breeze
 
 Every 8 to 20 seconds a gust comes over, crossing the beach from one end (the same
-end all the while) at 24 pixels a tick, room after room, and blows on each plant for
-2.5 to 6 seconds as it reaches it. Leaning, the tips of the three palms'
-fronds by the cave (beyond 22 pixels from the crown they hang from) and the upper half
-of each tuft of grass on the dunes of room 1 move a pixel with the wind: three to nine
-ticks over, one to three back, again and again until the gust has passed. Foliage is
-the painting's saturated greens; a pixel that leans takes the one a pixel upwind of
-it wherever either is foliage, so the leaves move and the sky, the mountains or the
-sand fill in behind them, all from the painting. The crowns are picked by hand; the
-tufts are found as clumps of green no taller than 30 rows and no wider than 80
-columns, which leaves out the moss on the far shore's rocks and log.
+end all the while) at 24 pixels a tick, room after room, and blows on each frond for
+2.5 to 6 seconds as it reaches it. A palm's crown by the cave bends frond by frond: ten
+sectors about the crown, each reached by the gust as it crosses it, so the wind
+ripples through the crown from its windward side. A frond bends a pixel, then fully for
+two to six ticks, back a pixel, upright for one to three, and again until the gust has
+passed; then it settles a pixel a tick. Its tips bend the most, two pixels fully, less
+nearer the crown, and none within 22 pixels of it. The grass on the dunes of room 1
+bends the same way, a few blades (six columns) at a time, its tops the most and its
+lower half not at all. Between gusts a frond now and then flutters a pixel for a
+fraction of a second, about once in seven seconds a plant.
+
+Foliage is the painting's saturated greens; a pixel that bends takes the one as far
+upwind of it as it bends, wherever either is foliage, so the leaves move and the sky,
+the mountains or the sand fill in behind them, all from the painting. A pixel a leaf
+moves into goes with that leaf's frond, so a tip goes with it past the edge of its
+sector. The crowns are picked by hand; the tufts are found as clumps of green no taller
+than 30 rows and no wider than 80 columns, which leaves out the moss on the far shore's
+rocks and log.
+
+Until round 6 the whole outer crown leaned a pixel at once, more than a thousand pixels
+jumping in one frame; the user asked whether the wind could be better, and this is the
+proposal.
 
 ## Seams
 
