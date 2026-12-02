@@ -26,7 +26,7 @@ leaves the water and comes back, and rings spreading from there.
 
 A gull resting: now and then a gull flies in and comes down on the wood (the planks,
 the raft, the big log), stands a while and flies off, at once if the Prince comes near;
-as big as its place in the picture makes it.
+as big as its place in the picture makes it, flying as standing.
 
 A lizard: by the cave it lives in the crevices of the boulders, peeps out, basks on their
 lit tops doing push-ups now and then, darts along and runs in when the Prince comes near.
@@ -1497,17 +1497,19 @@ class Fish:
         return [(numpy.array(xs), numpy.array(ys), numpy.array(colours))]
 
 
-def perch_sprite(*rows):
+def perch_sprite(*rows, below=0):
     """((dx, dy, ink letter), ...) of a picture of rows of letters facing right, from the
-    middle of its last row (its feet)."""
-    bottom, middle = len(rows) - 1, len(rows[0]) // 2
+    middle of its feet's row: its last, or this many rows above its last (a wing down)."""
+    bottom, middle = len(rows) - 1 - below, len(rows[0]) // 2
     return tuple((x - middle, y - bottom, letter) for y, row in enumerate(rows)
                  for x, letter in enumerate(row) if letter != '.')
 
 
 # Standing, resting on its belly, landing (wings up, legs down) and flying (wings up,
 # level, down), seen from the side facing right, in three sizes: the big one with a red
-# spot on its bill and a darker tip.
+# spot on its bill and a darker tip. Flying, its wing is as big as the bird and its body
+# where it is standing (the last rows of a flight picture are its legs' room), so that
+# it neither shrinks nor drops as it takes off.
 PERCH_GULLS = {
     'big': dict(
         stand=perch_sprite('...........WWW.....',
@@ -1538,25 +1540,52 @@ PERCH_GULLS = {
                           '.......wwWWWWWww....',
                           '.........L..L.......',
                           '........LL..LL......'),
-        up=perch_sprite('...KK..............',
-                        '....KG.............',
-                        '.....GG............',
-                        '......GG.....WWW...',
-                        '.......GGG..WWWkW..',
-                        '..WWWWWWWWWWWWWWYYY',
-                        '...wwWWWWWWWWWW.Ry.',
-                        '.....wwwwwww.......'),
-        level=perch_sprite('..KKGGGGGGGG.WWW...',
-                           '..WWWWWWWWWWWWWkW..',
-                           '...wWWWWWWWWWWWWYYY',
-                           '....wwwwwwww....Ry.'),
-        down=perch_sprite('.............WWW...',
-                          '..WWWWWWWWWWWWWkW..',
-                          '...wWWWGGGGWWWWWYYY',
-                          '....wwwGGGww....Ry.',
-                          '.......GG..........',
-                          '......KG...........',
-                          '.....KK............'),
+        up=perch_sprite('.KK....................',
+                        '.KKK...................',
+                        '..KWGg.................',
+                        '..KGGGg................',
+                        '...GGGGg...............',
+                        '...WGGGGg..............',
+                        '....WGGGGg.............',
+                        '.....WGGGGg............',
+                        '......WGGGGg...........',
+                        '.......WGGGGg..WWW.....',
+                        '........WGGGGgWWWWW....',
+                        '.W.......GGGGWWWWkW....',
+                        '.WWWWWWGGGGGWWWWWWWYYY.',
+                        '..WWWWWWWWWWWWWWWWW.Ry.',
+                        '...wwWWWWWWWWWWWWw.....',
+                        '......wwwwwwwwwww......',
+                        '.......................',
+                        '.......................',
+                        '.......................'),
+        level=perch_sprite('KK.....................',
+                           '.KKGG..................',
+                           '..WWGGGGg..............',
+                           '....WWGGGGGg...........',
+                           '......WWGGGGGg.WWW.....',
+                           '........WWGGGgWWWWW....',
+                           '.W.......GGGGWWWWkW....',
+                           '.WWWWWWGGGGGWWWWWWWYYY.',
+                           '..WWWWWWWWWWWWWWWWW.Ry.',
+                           '...wwWWWWWWWWWWWWw.....',
+                           '......wwwwwwwwwww......',
+                           '.......................',
+                           '.......................',
+                           '.......................'),
+        down=perch_sprite('...............WWW.....',
+                          '..............WWWWW....',
+                          '.W.......GGGGWWWWkW....',
+                          '.WWWWWWGGGGGWWWWWWWYYY.',
+                          '..WWWWWGGGGGGWWWWW.Ry..',
+                          '...wwWGGGGGGGWWWw......',
+                          '.....wGGGGGGGwww.......',
+                          '......GGGGGG...........',
+                          '.....WGGGGG............',
+                          '.....WGGGG.............',
+                          '.....KKGG..............',
+                          '....KKK................',
+                          '....KK.................', below=3),
     ),
     'medium': dict(
         stand=perch_sprite('.......WW..',
@@ -1575,19 +1604,32 @@ PERCH_GULLS = {
                           '...WWWWWWkY',
                           '....wWWW...',
                           '.....L.L...'),
-        up=perch_sprite('...KG......',
-                        '....GG.....',
-                        '.....GG.WW.',
-                        '..WWWWWWWkY',
-                        '...wWWWW...'),
-        level=perch_sprite('..KGGGGGWW.',
-                           '..WWWWWWWkY',
-                           '...wWWWW...'),
-        down=perch_sprite('........WW.',
-                          '..WWWWWWWkY',
-                          '...wGGWW...',
-                          '....GG.....',
-                          '...KG......'),
+        up=perch_sprite('...KK..........',
+                        '...KWG.........',
+                        '....WGGg.......',
+                        '.....WGGg......',
+                        '......WGGg.WW..',
+                        '.W.....GGgWWWkY',
+                        '.WWWWWWGGWWWWYY',
+                        '..wwWWWWWWWWw..',
+                        '....wwwwwww....',
+                        '...............'),
+        level=perch_sprite('..KKG..........',
+                           '...WWGGGg......',
+                           '.....WWGGg.WW..',
+                           '.W.....GGgWWWkY',
+                           '.WWWWWWGGWWWWYY',
+                           '..wwWWWWWWWWw..',
+                           '....wwwwwww....',
+                           '...............'),
+        down=perch_sprite('...........WW..',
+                          '.W.....GG.WWWkY',
+                          '.WWWWWWGGWWWWYY',
+                          '..wwWGGGGWWWw..',
+                          '....wGGGGww....',
+                          '....WGGG.......',
+                          '...KKG.........',
+                          '...K...........', below=2),
     ),
     'small': dict(
         stand=perch_sprite('.....WW.',
@@ -1602,17 +1644,26 @@ PERCH_GULLS = {
                           '..WWWWkY',
                           '...wWW..',
                           '...L.L..'),
-        up=perch_sprite('..KG....',
-                        '...GG.W.',
-                        '.WWWWWkY',
-                        '..wWW...'),
-        level=perch_sprite('.KGGGWW.',
-                           '.WWWWWkY',
-                           '..wWW...'),
-        down=perch_sprite('......W.',
-                          '.WWWWWkY',
-                          '..wGG...',
-                          '..KG....'),
+        up=perch_sprite('.KK.......',
+                        '..KG......',
+                        '...WGg....',
+                        '....WGgWW.',
+                        '.W...GWWkY',
+                        '..WWWWWWY.',
+                        '...wwww...',
+                        '..........'),
+        level=perch_sprite('.KKG......',
+                           '...WGGgWW.',
+                           '.W...GWWkY',
+                           '..WWWWWWY.',
+                           '...wwww...',
+                           '..........'),
+        down=perch_sprite('.......WW.',
+                          '.W...GWWkY',
+                          '..WWWGGWY.',
+                          '...wGGww..',
+                          '...WGG....',
+                          '..KK......', below=1),
     ),
 }
 for _gull in PERCH_GULLS.values():

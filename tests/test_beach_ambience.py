@@ -545,6 +545,25 @@ class PerchTests(unittest.TestCase):
         gull, _tick = standing_gull(wooded_air())
         self.assertEqual(gull.size(), 'big')     # the wood rests on row 230
 
+    def test_flying_it_is_as_big_as_standing_and_flies_where_it_stood(self):
+        # The user, 2026-12-02: flying it looked like the old small one, squashed.
+        for size, gull in PERCH_GULLS.items():
+            standing = gull['stand']
+            body = [dy for _dx, dy, ink in standing if ink == 'w']
+            for pose in ('up', 'level', 'down'):
+                flying = gull[pose]
+                self.assertGreaterEqual(len(flying), 0.75 * len(standing), (size, pose))
+                width = max(dx for dx, _dy, _ink in flying) - min(dx for dx, _dy, _ink in flying) + 1
+                self.assertGreaterEqual(width, max(dx for dx, _dy, _ink in standing)
+                                        - min(dx for dx, _dy, _ink in standing) + 1, (size, pose))
+                # Its belly where it is standing: no drop as it takes off.
+                belly = [dy for _dx, dy, ink in flying if ink == 'w']
+                self.assertLessEqual(abs(max(belly) - max(body)), 1, (size, pose))
+            # The wings up and down reach well above and below its body.
+            up, down = gull['up'], gull['down']
+            self.assertGreaterEqual(max(body) - min(dy for _dx, dy, _ink in up), PERCH_SIZES[size] * 0.8)
+            self.assertGreater(max(dy for _dx, dy, _ink in down), max(body))
+
     def test_it_flies_in_from_out_of_sight_of_his_room(self):
         # Its perch in the room next door, or in his: it never shows up in the middle of his.
         for seed in range(30):
