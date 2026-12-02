@@ -34,11 +34,12 @@ AXIS = {'L': 'l', 'R': 'r', 'up': 'u', 'down': 'd', 'shift': 's', 'ctrl': 'a'}
 
 
 def settle(replay):
+    number = replay.word(-0x4fd2)
     for _ in range(120):
         kid = replay.mark()
         pose = kid['pose']
         if (not kid['life'] or pose in (15, 91, 178, 185) or 150 <= pose <= 171
-                or replay.word(-0x4f92) == 12):
+                or replay.word(-0x4f92) > number):
             break
         replay.advance()
     return replay.mark()

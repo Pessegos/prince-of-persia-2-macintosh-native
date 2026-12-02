@@ -92,4 +92,6 @@ the flask cycle fixture preinstalls original Jinnee FRAM, AFRM and shapes
 because the art-bank switch is supplied. The native movement trials
 start in rooms 23 and 18 and retain the standard Birdhead bank.
 Rasterization, actual device playback and entry-to-stairs coverage
-are outside this comparison.
+are outside this comparison. The
+[complete mixed replay](level12-shadow-route.md) uses the same
+closed return gate and goes on to the original stairs.

@@ -43,6 +43,9 @@ form and reaches room 19 in the same execution.
 The [complete level-11 replay](level11-route-bridge.md) uses voluntary
 Shadow to defeat the fixed Birdhead, drink a small flask and rejoin the
 body. That run completes the remaining route in human form.
+The [complete level-12 replay](level12-shadow-route.md) opens the
+eastern exit plate as Shadow and rejoins in room 17 before the western
+return through rooms 10, 9 and 8.
 
 ## Potion pickup and effect
 
@@ -134,9 +137,9 @@ keep in mind alongside the project's approved capacity safeguards.
 
 The original requires a human to enter the exit stairs, so a clear that uses
 voluntary Shadow must rejoin the body. Continuous mixed clears exist
-for levels 10 and 11. The level-12 return gates and Jinnee flask, the
+for levels 10–12. The level-12 return gates and Jinnee flask, the
 [active sword contact](level12-shadow-sword.md), and the level-13
-Flame handoff have bounded cases. Full mixed clears for 12 and 13 are
+Flame handoff have bounded cases. The full mixed clear for 13 is
 open. The existing normal-form replays are useful controls. The Windows port
 still lacks the voluntary Temple trigger, so the existing suite provides a
 baseline without a continuous mixed-form comparison.
