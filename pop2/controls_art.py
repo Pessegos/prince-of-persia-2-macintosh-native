@@ -1113,22 +1113,34 @@ def key_ramp(color):
             tone(color, 1.05, 30))
 
 
+# How far a key held on the real keyboard goes down on the drawn one, of its front's 3 rows.
+KEY_TRAVEL = 2
+KEY_WELL = BED[1]   # the shadow in the key's well, shown above a pressed key
+
+
 @lru_cache(maxsize=None)
-def keycap(width, height, color=None, dark=False):
-    """One key: its top, a narrow side each way and its front below."""
+def keycap(width, height, color=None, dark=False, sunk=0):
+    """One key: its top, a narrow side each way and its front below. ``sunk`` pixels
+    pressed down, as a mechanical key: its top lower, its front that much shorter, the
+    well's shadow above it."""
     shadow, front, right_side, left_side, top, edge = (key_ramp(color) if color else
                                                        KEY_DARK if dark else KEY_LIGHT)
     image = Image.new('RGBA', (width, height), (*front, 255))
     draw = ImageDraw.Draw(image)
     right, bottom = width - 1, height - 1
-    face = bottom - 4
-    draw.rectangle((1, 0, right - 1, face), fill=top)
-    draw.line(((0, 0), (0, face)), fill=left_side)
-    draw.line(((right, 0), (right, face)), fill=right_side)
-    draw.line(((1, 0), (right - 1, 0)), fill=edge)
+    face = bottom - 4 + sunk
+    if sunk:
+        draw.rectangle((0, 0, right, sunk - 1), fill=KEY_WELL)
+    draw.rectangle((1, sunk, right - 1, face), fill=top)
+    draw.line(((0, sunk), (0, face)), fill=left_side)
+    draw.line(((right, sunk), (right, face)), fill=right_side)
+    draw.line(((1, sunk), (right - 1, sunk)), fill=edge)
     draw.line(((0, bottom), (right, bottom)), fill=shadow)
     for corner in ((0, 0), (right, 0), (0, bottom), (right, bottom)):
         image.putpixel(corner, (0, 0, 0, 0))
+    if sunk:   # drawn over the key at rest: its top corners show the well, not that key
+        for corner in ((0, sunk), (right, sunk)):
+            image.putpixel(corner, (*KEY_WELL, 255))
     return image
 
 

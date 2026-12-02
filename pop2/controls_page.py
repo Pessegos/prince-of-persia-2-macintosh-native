@@ -15,7 +15,7 @@ from PIL import Image, ImageColor, ImageDraw
 from pop2.bitmap_labels import label_text
 from pop2 import menu_theme
 from pop2.menu_theme import c
-from pop2.controls_art import (DPAD_ARMS, INK, LINE_GAP, MOVE_SIDES, PAD_HEIGHT, PAD_WIDTH, PS_COLORS, REST,
+from pop2.controls_art import (DPAD_ARMS, INK, KEY_TRAVEL, LINE_GAP, MOVE_SIDES, PAD_HEIGHT, PAD_WIDTH, PS_COLORS, REST,
                                SHOULDERS, STICK_TRAVEL, XBOX_COLORS, PadView, button_icon, draw_leds, key_top,
                                keyboard_case, keycap, legend_ink, pad_art, pad_live, pad_shell, part_order,
                                part_sprite, stop_short, tone, trigger_depth, trigger_rows, windows_flag)
@@ -187,12 +187,14 @@ def draw_arrow(draw, cx, cy, direction, fill):
     draw.polygon(points, fill=fill)
 
 
-def draw_keycap(image, rect, token, label, color=None):
+def draw_keycap(image, rect, token, label, color=None, sunk=0):
     left, top, right, bottom = rect
     dark = token not in LIGHT_KEYS
-    image.alpha_composite(keycap(right - left + 1, bottom - top + 1, color, dark), (left, top))
+    image.alpha_composite(keycap(right - left + 1, bottom - top + 1, color, dark, sunk), (left, top))
     draw = ImageDraw.Draw(image)
     ink = legend_ink(color, dark)
+    top += sunk   # the legend goes down with the key
+    bottom += sunk
     centre = ((left + right) // 2, (top + bottom - 4) // 2)
     if label in ('^', 'v', '<', '>'):
         draw_arrow(draw, *centre, label, ink)
@@ -983,7 +985,7 @@ class ControlsPage:
         held = set()
         for key in sorted(self.keys_held & ids.keys()):
             token, label, rect = ids[key]
-            draw_keycap(image, rect, token, label, held_color(colors.get(token)))
+            draw_keycap(image, rect, token, label, held_color(colors.get(token)), KEY_TRAVEL)
             held.add(token)
         self.keys_drawn = self.keys_held
         drawn = {token for token, _label, _rect in keyboard_keys(origin, unit)}

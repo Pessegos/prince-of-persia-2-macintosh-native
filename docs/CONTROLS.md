@@ -113,7 +113,10 @@ lights its buttons: a key with an action in its action's colour, brighter
 (`held_color`), and a key that does nothing in the menus' gold. The legend
 row of a held key's action lights too: its swatch the same brighter colour
 and its label the pad's label shade (`label_glow`). Only the held keys are
-drawn again over the keyboard at rest.
+drawn again over the keyboard at rest. A held key also goes down,
+as a mechanical key does: its top `KEY_TRAVEL` (2) pixels lower, its front
+that much shorter and the well's shadow above it, its legend going down with
+it. (On the pad, pressed buttons only light: sunk, they looked worse.)
 
 Keys are followed from the window's own key events, so only while it has the
 focus; losing it lets go of them all. Each is kept by its physical key (its

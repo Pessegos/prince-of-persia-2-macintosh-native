@@ -1619,6 +1619,32 @@ class HeldKeysTests(unittest.TestCase):
         with patch('pop2.controls_page.sys.platform', 'win32'):
             self.assertEqual(held_key('eacute', 0x32), '2')      # by its key code on Windows
 
+    def test_a_held_key_goes_down_as_a_mechanical_one(self):
+        travel = controls_art.KEY_TRAVEL
+        color = ACTION_COLORS['grab']
+        rest = np.array(controls_art.keycap(40, 17, color))
+        held = np.array(controls_art.keycap(40, 17, color, False, travel))
+        well = (*controls_art.KEY_WELL, 255)
+        self.assertTrue((held[:travel, 1:-1] == well).all())          # the well shows above it
+        self.assertTrue((held[travel:, 1:-1] == rest[:-travel, 1:-1])[:-4].all())   # its top, lower
+        front = tuple(rest[-2, 5])
+        self.assertEqual(sum(tuple(row[5]) == front for row in rest), 3)
+        self.assertEqual(sum(tuple(row[5]) == front for row in held), 3 - travel)  # its front shorter
+        self.assertTrue((held[-1] == rest[-1]).all())                  # on the same shadow
+        # Its legend goes down with it.
+        page = self.page()
+        ids = controls_page.keyboard_ids(page.KEYBOARD_ORIGIN, page.KEYBOARD_UNIT)
+        token, label, rect = ids['Shift_L']
+        ink = controls_art.legend_ink(controls_page.held_color(color))
+
+        def ink_rows(sunk):
+            image = Image.new('RGBA', (512, 384))
+            controls_page.draw_keycap(image, rect, token, label, controls_page.held_color(color), sunk)
+            pixels = np.array(image)[:, :, :3]
+            return np.nonzero((pixels == ink).all(axis=2).any(axis=1))[0]
+
+        self.assertEqual(list(ink_rows(travel)), [row + travel for row in ink_rows(0)])
+
     def test_held_keys_light_alone_and_light_their_actions_row(self):
         page = self.page()
         rest = self.draw(page)
