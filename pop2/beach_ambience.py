@@ -13,6 +13,9 @@ Waves run further up the sand near the foot of the screen than at the horizon.
 Glints: the sun glinting on the open water, short dashes that brighten and go in a
 few ticks, longer near the foot of the screen, paler on the deep sea.
 
+The sun: off the top left corner, where the light falls from; the sky lightens about
+it down the painter's own sky ramp, dithered, with a few rays brightening and dimming.
+
 Gulls: now and then one, two or three gulls far off over the sea, crossing the sky
 or wheeling over the shore a while first, white with dark wingtips, flapping in
 bursts and gliding, seen only against the sky.
@@ -339,6 +342,101 @@ BREEZE_TICKS = (30, 72)         # how long one blows on a plant
 BREEZE_SPEED = 24               # pixels a tick a gust crosses the room
 BREEZE_LEAN, BREEZE_BACK = (3, 9), (1, 3)   # ticks leaning, ticks back between
 
+# -- the sun's glow in the corner of the sky ----------------------------------------------
+# The sun is just off the top left corner, where the light falls from in the paintings
+# (the boulders and the log are lit from there); being far off, it is there in every
+# room. Around it the sky lightens, as places further down the painter's own sky ramp
+# (white past its last), dithered as the sky is: SUN_STEPS places at the sun, less
+# further off, none from SUN_REACH. The sky as light already, low down, stays as it is.
+# A few rays cross the glow, each brightening and dimming slowly on its own.
+SKY_RAMP = ((12, 60, 221), (25, 75, 225), (38, 90, 229), (51, 105, 232), (64, 120, 236), (76, 135, 240),
+            (89, 150, 244), (102, 165, 248), (115, 180, 252), (128, 195, 255), (250, 250, 250))
+SUN_AT = (-16, -24)
+SUN_STEPS, SUN_REACH, SUN_FALL = 12.5, 300, 2.2
+# (angle from the top of the screen, radians; strength) of each ray.
+SUN_RAYS = ((0.20, 1.0), (0.45, 0.8), (0.72, 1.0), (1.0, 0.7), (1.25, 0.9))
+SUN_RAY_WIDTH, SUN_RAY_REACH, SUN_RAY_STEPS = 0.04, 380, 1.7
+SUN_RAY_TICKS = (60, 110)       # ticks a ray takes to brighten, dim and brighten again
+SUN_RAY_LEVELS = 12             # how finely a ray's brightness is kept
+SUN_CLEAR = 2                   # pixels the glow keeps from the plants the breeze moves
+BAYER = numpy.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16 + 1 / 32
+
+
+@dataclass(frozen=True, eq=False)
+class SunReading:
+    """A room's sky about the sun: what is always lighter, and each ray's pixels."""
+
+    still: tuple                # (xs, ys, colours) the glow without its rays
+    rays: tuple                 # per ray: (xs, ys, painted place, glow, weight, dither)
+    lit: dict = field(default_factory=dict)   # {(ray, level): its pixels}, as asked for
+
+    def pixels(self, pulses):
+        """The glow, its rays as bright as pulses (one level each) say."""
+        parts = [self.still] if len(self.still[0]) else []
+        for index, level in enumerate(pulses):
+            key = index, level
+            if key not in self.lit:
+                self.lit[key] = self.ray(index, level)
+            if self.lit[key] is not None:
+                parts.append(self.lit[key])
+        return parts
+
+    def ray(self, index, level):
+        """(xs, ys, colours) of a ray as bright as level, or None if it shows nowhere."""
+        xs, ys, place, glow, weight, dither = self.rays[index]
+        light = glow + weight * level / SUN_RAY_LEVELS
+        light = numpy.floor(light) + (light - numpy.floor(light) > dither)
+        light = numpy.maximum(place, numpy.minimum(light.astype(int), len(SKY_RAMP) - 1))
+        changed = light != place
+        if not changed.any():
+            return None
+        return xs[changed], ys[changed], numpy.asarray(SKY_RAMP)[light[changed]]
+
+
+def read_sun(rgb, sky, keep_out=None):
+    """The sun's glow over a room's painted sky (rgb, sky), clear of keep_out; None when
+    none of it shows."""
+    ramp = numpy.asarray(SKY_RAMP[:-1])
+    height, width = sky.shape
+    ys, xs = numpy.nonzero(sky[:, :SUN_RAY_REACH])
+    if keep_out is not None:
+        kept = ~keep_out[ys, xs]
+        ys, xs = ys[kept], xs[kept]
+    distance = numpy.hypot(xs - SUN_AT[0], ys - SUN_AT[1])
+    near = distance < SUN_RAY_REACH
+    ys, xs, distance = ys[near], xs[near], distance[near]
+    # Each pixel's place on the ramp; colours off it are left alone.
+    place = numpy.full(len(xs), -1)
+    colours = rgb[ys, xs].astype(int)
+    for index, colour in enumerate(ramp):
+        place[(colours == colour).all(axis=1)] = index
+    on = place >= 0
+    ys, xs, distance, place = ys[on], xs[on], distance[on], place[on]
+    if not len(xs):
+        return None
+    glow = SUN_STEPS * numpy.clip(1 - distance / SUN_REACH, 0, 1) ** SUN_FALL
+    dither = BAYER[ys % 4, xs % 4]
+    angle = numpy.arctan2(ys - SUN_AT[1], xs - SUN_AT[0])
+    in_ray = numpy.zeros(len(xs), dtype=bool)
+    rays = []
+    for at, strength in SUN_RAYS:
+        weight = (SUN_RAY_STEPS * strength * numpy.clip(1 - numpy.abs(angle - at) / SUN_RAY_WIDTH, 0, 1)
+                  * numpy.clip(1 - distance / SUN_RAY_REACH, 0, 1))
+        mine = (weight > 0) & ~in_ray
+        in_ray |= mine
+        rays.append((xs[mine], ys[mine], place[mine], glow[mine], weight[mine], dither[mine]))
+    still = ~in_ray
+    light = numpy.floor(glow) + (glow - numpy.floor(glow) > dither)
+    light = numpy.maximum(place, numpy.minimum(light.astype(int), len(SKY_RAMP) - 1))
+    changed = still & (light != place)
+    return SunReading((xs[changed], ys[changed], numpy.asarray(SKY_RAMP)[light[changed]]), tuple(rays))
+
+
+def ray_pulses(tick, rays):
+    """Each ray's brightness on a tick, a level of SUN_RAY_LEVELS (rays: (ticks, phase))."""
+    return tuple(int(round(SUN_RAY_LEVELS * (0.55 + 0.45 * math.sin(2 * math.pi * tick / ticks + phase))))
+                 for ticks, phase in rays)
+
 
 def water_mask(rgb):
     """[y, x] of the painting's sea and lagoon (deep blue to turquoise; not the sky)."""
@@ -599,6 +697,7 @@ class BeachAir:
     ledges: tuple = ()                       # Ledge, ...: where the lizard may bask
     plants: tuple = ()                       # Plant, ...: what leans in the breeze
     quicksand: numpy.ndarray | None = None   # [y, x] the painted quicksand, in the room that has it
+    sun: SunReading | None = None            # the sun's glow on its sky
 
     def shade(self, x, y, which):
         """A sand pixel's colour in a crab's shadow (0), hole (1) or hole's lip (2), or in
@@ -669,11 +768,28 @@ def beach_air(level_number, room, art, terrain=None, raised=None, scene=None):
     shores = read_shores(rgb, keep_out, palette, sand, water)
     # Gulls come down to rest only by the lagoons (not by the cave).
     lagoon = any(shore.reach.max() >= SWELL_REACH for shore in shores)
+    # The glow keeps off what the breeze moves, whose sky it fills in from the painting.
+    plants = find_plants(rgb, level_number, room)
+    clear = keep_out | grown(foliage_mask(rgb), SUN_CLEAR) if plants else keep_out
     return BeachAir(shores, open_water(rgb, keep_out, water), rgb[..., 1] <= DEEP_GREEN, sky, sky_band(sky),
                     sand & ~keep_out, rgb, warm_colours(palette),
                     perches=find_perches(rgb, sand, keep_out) if lagoon else (),
-                    ledges=lizard_ledges(level_number, room), plants=find_plants(rgb, level_number, room),
-                    quicksand=quicksand_mask(rgb) if getattr(scene, 'kind', None) == QUICKSAND_KIND else None)
+                    ledges=lizard_ledges(level_number, room), plants=plants,
+                    quicksand=quicksand_mask(rgb) if getattr(scene, 'kind', None) == QUICKSAND_KIND else None,
+                    sun=read_sun(rgb, sky, clear))
+
+
+def grown(mask, pixels):
+    """mask grown this many pixels every way."""
+    grown = mask.copy()
+    for _ in range(pixels):
+        step = grown.copy()
+        step[1:] |= grown[:-1]
+        step[:-1] |= grown[1:]
+        step[:, 1:] |= grown[:, :-1]
+        step[:, :-1] |= grown[:, 1:]
+        grown = step
+    return grown
 
 
 def find_perches(rgb, sand, keep_out):
@@ -2476,7 +2592,8 @@ class BeachAmbience:
 
     def draw(self, frame):
         world, origin = self.world, self.origin
-        parts = world.breeze.pixels(origin)
+        parts = [] if self.air.sun is None else self.air.sun.pixels(ray_pulses(world.tick, world.sun_rays))
+        parts += world.breeze.pixels(origin)
         parts += self.footprints.pixels(self.tick)
         parts += [part for surf in self.surf for part in surf.pixels(self.tick)]
         parts += self.glints.pixels(self.tick)
@@ -2510,6 +2627,8 @@ class BeachWorld:
 
     def __post_init__(self):
         extent = len(self.strip) * WIDTH
+        # The sun's rays, the same sun over every room.
+        self.sun_rays = tuple((self.rng.randint(*SUN_RAY_TICKS), self.rng.uniform(0, 2 * math.pi)) for _ in SUN_RAYS)
         self.gulls = Gulls(random.Random(self.rng.random()), extent)
         self.perched = PerchGull(random.Random(self.rng.random()), extent=extent)
         self.breeze = Breeze(random.Random(self.rng.random()), extent=extent)

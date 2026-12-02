@@ -1,6 +1,7 @@
 """The optional ambience of level two's beach (a port addition): read from each room's
 painting, drawn in its own colours, never touching the game."""
 
+import math
 import random
 from types import SimpleNamespace
 import unittest
@@ -24,6 +25,7 @@ from pop2.beach_ambience import (
     FOAM, FOAM_FADED, FOAM_PALE, HEIGHT, SHALLOW, SLANT_SPEED, SLANT_WOBBLE, WIDTH, BeachAir,
     BeachAmbience, BeachWorld, Surf, darker, new_wave, read_shores,
 )
+from pop2.beach_ambience import SKY_RAMP, SUN_AT, SUN_RAY_LEVELS, SUN_RAY_REACH, SUN_RAY_TICKS, SUN_RAYS, ray_pulses, read_sun
 from pop2.cavern_ambience import Footing
 from pop2.paths import ASSET_DIR
 
@@ -992,6 +994,63 @@ def drawn_by(parts):
     return pixels
 
 
+def ramped_sky():
+    """The painter's sky ramp in bands, darkest at the top, over sand."""
+    rgb = numpy.zeros((HEIGHT, WIDTH, 3), dtype=numpy.uint8)
+    rgb[:] = SAND
+    for k, colour in enumerate(SKY_RAMP[:-1]):
+        rgb[11 * k:11 * (k + 1)] = colour
+    return rgb
+
+
+def glowed(sun, pulses):
+    pixels = {}
+    for xs, ys, colours in sun.pixels(pulses):
+        for x, y, colour in zip(xs.tolist(), ys.tolist(), map(tuple, colours.tolist())):
+            pixels[x, y] = colour
+    return pixels
+
+
+class SunTests(unittest.TestCase):
+    def test_the_sky_lightens_about_the_corner_on_the_painters_ramp(self):
+        rgb = ramped_sky()
+        sky = sky_mask(rgb)
+        drawn = glowed(read_sun(rgb, sky), (0,) * len(SUN_RAYS))
+        ramp = list(SKY_RAMP)
+        for (x, y), colour in drawn.items():
+            self.assertTrue(sky[y, x])
+            self.assertGreater(ramp.index(colour), ramp.index(tuple(int(v) for v in rgb[y, x])))
+        self.assertIn((0, 0), drawn)
+        self.assertNotIn((WIDTH - 1, 0), drawn)
+        self.assertFalse(any(x > SUN_RAY_REACH for x, _y in drawn))
+        # White only right by the corner.
+        whites = [spot for spot, colour in drawn.items() if colour == SKY_RAMP[-1]]
+        self.assertTrue(whites)
+        self.assertLess(max(math.hypot(x - SUN_AT[0], y - SUN_AT[1]) for x, y in whites), 70)
+
+    def test_its_rays_brighten_and_dim_slowly(self):
+        rgb = ramped_sky()
+        sun = read_sun(rgb, sky_mask(rgb))
+        dim, bright = (glowed(sun, (level,) * len(SUN_RAYS)) for level in (0, SUN_RAY_LEVELS))
+        self.assertGreater(len(bright), len(dim))
+        rays = tuple((ticks, 0.0) for ticks in SUN_RAY_TICKS)
+        levels = [ray_pulses(tick, rays)[0] for tick in range(400)]
+        self.assertGreater(max(levels), min(levels))
+        self.assertLessEqual(max(abs(a - b) for a, b in zip(levels, levels[1:])), 1)
+
+    def test_it_keeps_off_what_the_breeze_moves(self):
+        rgb = ramped_sky()
+        keep_out = numpy.zeros((HEIGHT, WIDTH), dtype=bool)
+        keep_out[0:40, 0:40] = True
+        drawn = glowed(read_sun(rgb, sky_mask(rgb), keep_out), (SUN_RAY_LEVELS,) * len(SUN_RAYS))
+        self.assertTrue(drawn)
+        self.assertFalse(any(keep_out[y, x] for x, y in drawn))
+
+    def test_no_sky_no_glow(self):
+        rgb = beach(200)
+        self.assertIsNone(read_sun(rgb, sky_mask(rgb)))
+
+
 class AmbienceTests(unittest.TestCase):
     def test_its_random_numbers_are_its_own(self):
         state = random.getstate()
@@ -1179,6 +1238,21 @@ class LevelTwoTests(unittest.TestCase):
                 self.assertTrue(wood[feet + 1, x - 1:x + 2].any())
                 self.assertFalse(wood[feet, x - 1:x + 2].any())
                 self.assertGreater(base, feet)
+
+    def test_the_sun_glows_in_the_corner_of_the_sky_by_the_lagoons(self):
+        for room in (1, 2):
+            sun = self.air[room].sun
+            drawn = glowed(sun, (SUN_RAY_LEVELS,) * len(SUN_RAYS))
+            self.assertGreater(len(drawn), 2000)
+            self.assertTrue(any(colour == SKY_RAMP[-1] for colour in drawn.values()))
+            self.assertTrue(all(math.hypot(x - SUN_AT[0], y - SUN_AT[1]) < SUN_RAY_REACH for x, y in drawn))
+        # By the cave the cliff stands in the corner: only a faint edge of it shows.
+        drawn = glowed(self.air[0].sun, (SUN_RAY_LEVELS,) * len(SUN_RAYS)) if self.air[0].sun else {}
+        self.assertFalse(any(colour == SKY_RAMP[-1] for colour in drawn.values()))
+        # Never on what the breeze moves there.
+        moved = {(x, y) for plant in self.air[0].plants for way in (-1, 1)
+                 for x, y in zip(*(values.tolist() for values in plant.changes[way][:2]))}
+        self.assertFalse(moved & set(drawn))
 
     def test_the_renderer_draws_it_behind_the_actors(self):
         renderer = self.renderer
