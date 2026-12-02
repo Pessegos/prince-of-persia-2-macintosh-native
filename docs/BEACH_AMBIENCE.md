@@ -13,6 +13,21 @@ The user chose the ideas on 2026-12-02, in this order: the surf, sun glints on
 the water, far gulls, a crab (and perhaps other small animals), wet footprints
 washed by the foam, and palms swaying. Each is reviewed in motion before the next.
 
+## One place
+
+The user, reviewing the first round: the effects must behave as if all the rooms
+were one, as in the ruins. The beach's three rooms side by side (port rooms 0, 1
+and 2: by the cave, where he wakes, the far shore with the log; `BEACH_STRIPS`) are
+one `BeachWorld`, kept by the renderer for the level. A room joins it once it has
+been read, as he first comes in, and keeps its own effects from then on: going back,
+its waves, crabs, lizard and footprints are as time has left them, not new. Every
+tick all the rooms read go on, his footing given only to his own, which costs about
+a quarter of a millisecond a room. The far gulls, the resting gull and the breeze
+belong to the beach rather than a room, in places across it (room k of the strip
+runs from k * 510): a flight flies on over the room next door, the gull may come
+down in another room and still be there when he walks in, and a gust crosses all
+three rooms one after the other.
+
 ## Reading a room
 
 A shore is an edge between the painting's sand and its water, found down each
@@ -62,11 +77,13 @@ paler than the water rather than white.
 
 ## Gulls
 
-Far off over the sea, gulls: the first 2 to 6 seconds after the Prince comes in,
-then a flight every 15 to 35 seconds, of one, two or three (the ruins' far bats
-taught that a rarer flight goes unseen). About a third of the flights wheel over
-the shore for 15 to 30 seconds first, a pair on the one round across from each
-other, then fly off the way they were going round. A gull is five pixels across
+Far off over the sea, gulls: the first 2 to 6 seconds after the Prince comes to
+the beach, then a flight every 15 to 35 seconds while none is over the room he is
+in, of one, two or three (the ruins' far bats taught that a rarer flight goes
+unseen). A flight comes in at a side of his room and flies on over the next until
+it is past an end of the beach. About a third of the flights wheel over his room's
+shore for 15 to 30 seconds first, a pair on the one round across from each other,
+then fly off the way they were going round. A gull is five pixels across
 low in the sky, seven higher up: white wings with dark grey tips, beating up,
 level, down, level a tick each in bursts of three to six beats, gliding with its
 wrists up and its tips down between them. It is drawn only on the painting's sky,
@@ -105,18 +122,26 @@ By the lagoons (rooms 1 and 2, not by the cave) a gull now and then comes down t
 rest on the painting's wood: the plank on the dune, the wreck's timbers, the log
 and the rocks of the far shore. A perch is a flat top at least six columns wide of
 warm, darker-than-sand colour with twelve rows of open air above it, between rows
-140 and 300, its gull's feet on the row above its middle. Its first gull comes 3 to
-10 seconds after the Prince does, flies in from either side over 45 to 70 ticks,
-gliding part of the way, slowing as it comes down and landing wings up and legs
-down for four ticks. It stands 20 to 50 seconds, turning about now and then and at
-times sitting on its belly for a few seconds, then takes off the way it faces (now
-and then the other) and flies off climbing. The next comes 30 to 75 seconds later.
+140 and 300, its gull's feet on the row above its middle. One gull comes to the
+whole beach, to any perch of the rooms read so far, one in the room he is in three
+times as likely. Its first comes 3 to 10 seconds after the Prince reaches the beach.
+It flies in from 240 to 400 pixels off, out of sight of his room (from beyond its
+side if that would be in it), at 3.5 to 5.5 pixels a tick on the whole, gliding
+part of the way, slowing as it comes down and landing wings up and legs down for
+four ticks. It stands 20 to 50 seconds, turning about now and then and at times
+sitting on its belly for a few seconds, then takes off the way it faces (now and
+then the other) and flies off climbing. The next comes 30 to 75 seconds later.
 
-On wood that rests in front of the Prince's feet (its foot lower on the screen than
-his) it is the nearer gull, eleven pixels across standing; behind him, eight. White
-with a mid-grey back, a dark tail, a yellow bill and pink legs, all the beach's
-own colours. The Prince moving within 80 pixels of it, or coming within 40, sends
-it off at once, and none comes down while he is that near.
+It is as big as its place in the picture makes it: 17 pixels tall standing on wood
+that rests on the row of the Prince's feet (a gull a fifth of a man), nothing at the
+horizon, drawn in the nearest of three sizes, 17, 10 or 7 pixels tall (19, 11 and 8
+across). The user found the first round's gull, 11 across in front of him and 8
+behind, too small. So the plank on the dune behind him has the small gull, the far
+shore's rock the middle one, and the wreck and the log in front of him the big one,
+which has a red spot on its bill and a darker tip as a herring gull does. White with
+a mid-grey back, a dark tail, a yellow bill and pink legs, all the beach's own
+colours. The Prince moving within 80 pixels of it, or coming within 40, sends it
+off at once, and none comes down while he is that near.
 
 ## A lizard
 
@@ -154,9 +179,9 @@ them.
 
 ## The palms and the grass in the breeze
 
-Every 8 to 20 seconds a gust comes over, crossing the room from one side (the same
-side all the while the Prince is in the room) at 24 pixels a tick, and blows on each
-plant for 2.5 to 6 seconds as it reaches it. Leaning, the tips of the three palms'
+Every 8 to 20 seconds a gust comes over, crossing the beach from one end (the same
+end all the while) at 24 pixels a tick, room after room, and blows on each plant for
+2.5 to 6 seconds as it reaches it. Leaning, the tips of the three palms'
 fronds by the cave (beyond 22 pixels from the crown they hang from) and the upper half
 of each tuft of grass on the dunes of room 1 move a pixel with the wind: three to nine
 ticks over, one to three back, again and again until the gust has passed. Foliage is
@@ -168,9 +193,10 @@ columns, which leaves out the moss on the far shore's rocks and log.
 
 ## Cost
 
-Walking in, the sand is already wet in places, as the last waves left it, without
-playing the beach ahead. Reading a room costs about 20 ms once per room; a tick
-costs about a millisecond.
+Walking into a room for the first time, the sand is already wet in places, as the
+last waves left it, without playing the beach ahead. Reading a room costs about 20 ms
+once per room; a tick of all three rooms costs under a millisecond, and drawing one
+about as much.
 
 `tests/test_beach_ambience.py` covers the reading, the waves, the animals and the integration
 (the level-two tests need the imported desert resources).

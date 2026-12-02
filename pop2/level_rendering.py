@@ -39,6 +39,8 @@ class LevelRenderer:
         # ones over its sky.
         self.ruins_bats = None
         self.sky_bats = None
+        # The beach's rooms as one place, each kept as he left it (pop2.beach_ambience).
+        self.beach_world = None
         self.horse_star_seen = False
         self.ambience_air = {}
         # Rooms read before the Prince comes in: {room: ((drawing key, tiles), air)}.
@@ -174,7 +176,7 @@ class LevelRenderer:
     def ambience_kind(self):
         """(how a room is read, the ambience made of what is read) for this level, or
         None: the caves', the ruins' and the beach's are different effects."""
-        from pop2.beach_ambience import BEACH_LEVELS, BeachAmbience, beach_air
+        from pop2.beach_ambience import BEACH_LEVELS, beach_air
         from pop2.cavern_ambience import AMBIENCE_LEVELS, CavernAmbience, room_air
         from pop2.ruins_ambience import RUINS_LEVELS, RuinsAmbience, ruins_air
 
@@ -186,8 +188,20 @@ class LevelRenderer:
             def read(number, room, art, terrain=None, raised=None):
                 # Where the room's native animations draw, kept clear of the waves.
                 return beach_air(number, room, art, terrain, raised, self.desert_rooms.get(room))
-            return read, BeachAmbience
+            return read, self.beach_room
         return None
+
+    def beach_room(self, room_id, air):
+        """A room of the beach, as he left it: its rooms are one place, whose effects keep
+        going in the rooms he is not in and cross from one to the next."""
+        from pop2.beach_ambience import BEACH_STRIPS, BeachAmbience, BeachWorld
+
+        strip = BEACH_STRIPS.get(self.level.number, ())
+        if room_id not in strip:
+            return BeachAmbience(room_id, air)
+        if self.beach_world is None:
+            self.beach_world = BeachWorld(strip)
+        return self.beach_world.enter(room_id, air)
 
     def advance_ambience(self, room_id, terrain, footing=None, thuds=(), shakes=()):
         """One game tick of the optional cave or ruins ambience; pixels only."""

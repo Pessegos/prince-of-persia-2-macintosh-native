@@ -25,7 +25,8 @@ A fish: now and then it leaps out of the lagoon in a short arc, with a splash wh
 leaves the water and comes back, and rings spreading from there.
 
 A gull resting: now and then a gull flies in and comes down on the wood (the planks,
-the raft, the big log), stands a while and flies off, at once if the Prince comes near.
+the raft, the big log), stands a while and flies off, at once if the Prince comes near;
+as big as its place in the picture makes it.
 
 A lizard: by the cave it lives in the crevices of the boulders, peeps out, basks on their
 lit tops doing push-ups now and then, darts along and runs in when the Prince comes near.
@@ -33,11 +34,14 @@ lit tops doing push-ups now and then, darts along and runs in when the Prince co
 Footprints: where his foot comes down on the sand, staying a while before the sand
 slides back in.
 
-The breeze: now and then a gust crosses the room, and the tips of the palms' fronds and
+The breeze: now and then a gust crosses the beach, and the tips of the palms' fronds and
 the tops of the grass lean a pixel with it as it reaches them.
+
+The rooms are one place: each room's effects keep going while the Prince is in another,
+and the gulls, the resting gull and the breeze go from room to room.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import math
 import random
 
@@ -46,6 +50,10 @@ from PIL import Image
 
 BEACH_LEVELS = frozenset({2})
 WIDTH, HEIGHT = 510, 365
+# The rooms of a beach side by side, left to right (port indices): by the cave, where he
+# wakes, and the far shore with the log. Its effects keep going in the rooms he is not in,
+# and the gulls, the resting gull and the breeze go from one to the next.
+BEACH_STRIPS = {2: (0, 1, 2)}
 
 # -- reading a painting -------------------------------------------------------------------
 # An edge of the water: this many pixels of sand on one side of it and of water on the
@@ -134,9 +142,12 @@ DEEP_GLINT = ((1, 125, 140), (79, 192, 199), (124, 208, 191))
 DEEP_GREEN = 120           # water at most this green is the deep sea
 
 # -- gulls far off over the sea -------------------------------------------------------------
-# The first come 2-6 s after the Prince comes in, then a flight every 15-35 s: one, two
-# or three crossing the sky, or one or two wheeling over the shore a while first.
+# The first come 2-6 s after the Prince comes to the beach, then a flight every 15-35 s
+# while none is over the room he is in: one, two or three crossing the sky, or one or two
+# wheeling over the shore a while first. They fly on over the rooms next door and go
+# GULL_OFF pixels past either end of the beach.
 FIRST_GULLS = (24, 72)
+GULL_OFF = 12
 TICKS_BETWEEN_GULLS = (180, 420)
 GULLS_A_FLIGHT = ((1, 0.5), (2, 0.35), (3, 0.15))
 WHEELING = 0.35            # share of the flights that wheel first
@@ -203,24 +214,28 @@ RING_COLOURS = (FOAM_PALE, LAGOON_GLINT[1], LAGOON_GLINT[0])   # spreading, then
 # -- a gull that comes down to rest on the wood -----------------------------------------------
 # Perches: flat tops of the wood on the beach (the planks, the raft, the big log), found
 # in the painting: a run of columns at least PERCH_RUN wide whose wood has open air
-# PERCH_CLEAR rows above it, between rows PERCH_TOP and PERCH_BOTTOM. A gull on wood
-# that rests on the sand in front of the Prince (further down the picture than his feet)
-# is nearer, and drawn bigger; with no Prince, wood resting below PERCH_NEAR_BASE.
+# PERCH_CLEAR rows above it, between rows PERCH_TOP and PERCH_BOTTOM. A gull is as tall
+# as the wood's place in the picture makes it: PERCH_TALL pixels standing on wood that
+# rests on the row of the Prince's feet (PERCH_FEET_ROW), nothing at the horizon; it is
+# drawn in the size nearest that.
 PERCH_RUN, PERCH_CLEAR, PERCH_TOP, PERCH_BOTTOM = 6, 12, 140, 300
-PERCH_NEAR_BASE = 300
-# Now and then a gull flies in to one of them, stands a while (turning about, resting
-# on its belly at times) and flies off; the Prince moving within PERCH_ALARM pixels of
-# it, or coming within PERCH_TOO_NEAR, sends it off at once, and none comes while he is
-# that near.
+PERCH_TALL, PERCH_FEET_ROW = 17, 226
+# Now and then a gull flies in to one of them, anywhere on the beach (a perch in the room
+# he is in PERCH_HERE times as likely), stands a while (turning about, resting on its
+# belly at times) and flies off; the Prince moving within PERCH_ALARM pixels of it, or
+# coming within PERCH_TOO_NEAR, sends it off at once, and none comes while he is that
+# near. It flies in from PERCH_FROM pixels off, out of sight of his room.
 PERCH_FIRST = (36, 120)
 PERCH_STAY = (240, 600)
 PERCH_AWAY = (360, 900)
 PERCH_ALARM, PERCH_TOO_NEAR = 80, 40
-PERCH_FLIGHT = (45, 70)     # ticks flying in
+PERCH_HERE = 3
+PERCH_FROM = (240, 400)
+PERCH_SPEED = (3.5, 5.5)    # pixels a tick flying in, on the whole way
 PERCH_EASE = 1.6            # how it slows coming down (1: not at all)
 PERCH_TURN, PERCH_REST, PERCH_REST_TICKS = 0.012, 0.004, (40, 120)
 PERCH_INKS = dict(W=FOAM, w=(233, 218, 201), G=(144, 140, 135), g=(127, 127, 127), K=(45, 48, 39),
-                  Y=(240, 195, 90), k=(45, 48, 39), L=(240, 155, 136))
+                  Y=(240, 195, 90), y=(205, 140, 61), R=(214, 80, 2), k=(45, 48, 39), L=(240, 155, 136))
 
 # -- a lizard on the boulders by the cave -------------------------------------------------------
 # Its ledges: the lit tops of the boulders behind the Prince by the cave (room 0), picked
@@ -986,8 +1001,9 @@ class Gull:
             return WINGBEAT[self.beats % len(WINGBEAT)]
         return 'glide'
 
-    def pixels(self, sky):
-        x, y = int(round(self.x)), int(round(self.height()))
+    def pixels(self, sky, origin=0):
+        """Its pixels on the sky of the room that starts at origin."""
+        x, y = int(round(self.x)) - origin, int(round(self.height()))
         drawn = []
         for dx, dy, ink in self.sprite[self.pose()]:
             px, py = x + dx, y + dy
@@ -996,8 +1012,9 @@ class Gull:
         return drawn
 
 
-def gull_flight(band, tick, rng):
-    """A flight of gulls coming in at a side of the room, flying across, or wheeling first."""
+def gull_flight(band, tick, rng, origin=0):
+    """A flight of gulls coming in at a side of the room that starts at origin, flying
+    across, or wheeling over it first."""
     count = rng.choices([n for n, _w in GULLS_A_FLIGHT], [w for _n, w in GULLS_A_FLIGHT])[0]
     sprite, share, speed, _weight = rng.choices(GULL_KINDS, [kind[3] for kind in GULL_KINDS])[0]
     top, bottom = band
@@ -1009,7 +1026,7 @@ def gull_flight(band, tick, rng):
     gulls = []
     for index in range(count):
         behind = rng.uniform(*GULL_BEHIND) * index
-        gull = Gull(sprite, (-8 - behind) if way > 0 else (WIDTH + 8 + behind),
+        gull = Gull(sprite, origin + ((-8 - behind) if way > 0 else (WIDTH + 8 + behind)),
                     max(top, min(bottom, y + (rng.uniform(*GULL_ABOVE) if index else 0))),
                     way, pace * rng.uniform(0.92, 1.08), rng.uniform(*GULL_BOB), rng.randint(*GULL_BOB_TICKS),
                     rng.uniform(0, 2 * math.pi), beats=len(WINGBEAT) * rng.randint(*GULL_BEATS))
@@ -1024,7 +1041,7 @@ def gull_flight(band, tick, rng):
                 gull.phase, gull.y = first.phase + math.pi, first.y
             else:
                 gull.width, gull.depth = rng.uniform(*WHEEL_WIDTH), rng.uniform(*WHEEL_DEPTH)
-                gull.centre = rng.uniform(0.25, 0.75) * WIDTH
+                gull.centre = origin + rng.uniform(0.25, 0.75) * WIDTH
                 gull.turn = rng.uniform(*WHEEL_TURN) * way
             gull.x = gull.centre + gull.width * math.cos(gull.phase)
             gull.beats = -rng.randint(*GULL_GLIDE)
@@ -1034,30 +1051,36 @@ def gull_flight(band, tick, rng):
 
 @dataclass(eq=False)
 class Gulls:
-    """The gulls over a room's sky."""
+    """The gulls over the beach's sky, in places across it (the room k of its rooms runs
+    from k * WIDTH; extent is how wide it is)."""
 
-    air: BeachAir
     rng: random.Random
+    extent: int = WIDTH
     gulls: list = field(default_factory=list)
     wait: int = 0
 
     def __post_init__(self):
         self.wait = self.rng.randint(*FIRST_GULLS)
 
-    def advance(self, tick):
+    def advance(self, tick, air, origin=0):
+        """One tick: the gulls fly on until they are past an end of the beach, and a flight
+        comes in at a side of the room he is in (air, starting at origin) after the wait,
+        which runs while none is over it."""
         for gull in self.gulls:
             gull.advance(tick, self.rng)
-        self.gulls = [gull for gull in self.gulls
-                      if gull.wheel_until or (gull.x >= -12 if gull.way < 0 else gull.x <= WIDTH + 12)]
-        if self.air.gull_band is None or self.gulls:
+        self.gulls = [gull for gull in self.gulls if gull.wheel_until
+                      or (gull.x >= -GULL_OFF if gull.way < 0 else gull.x <= self.extent + GULL_OFF)]
+        if air.gull_band is None or any(origin - GULL_OFF <= gull.x <= origin + WIDTH + GULL_OFF
+                                        for gull in self.gulls):
             return
         self.wait -= 1
         if self.wait <= 0:
             self.wait = self.rng.randint(*TICKS_BETWEEN_GULLS)
-            self.gulls = gull_flight(self.air.gull_band, tick, self.rng)
+            self.gulls.extend(gull_flight(air.gull_band, tick, self.rng, origin))
 
-    def pixels(self, tick):
-        drawn = [pixel for gull in self.gulls for pixel in gull.pixels(self.air.sky)]
+    def pixels(self, air, origin=0):
+        """What shows of them on the sky of the room (air) that starts at origin."""
+        drawn = [pixel for gull in self.gulls for pixel in gull.pixels(air.sky, origin)]
         if not drawn:
             return []
         xs, ys, colours = zip(*drawn)
@@ -1386,9 +1409,59 @@ def perch_sprite(*rows):
 
 
 # Standing, resting on its belly, landing (wings up, legs down) and flying (wings up,
-# level, down), seen from the side facing right; nearer ones bigger.
+# level, down), seen from the side facing right, in three sizes: the big one with a red
+# spot on its bill and a darker tip.
 PERCH_GULLS = {
-    True: dict(
+    'big': dict(
+        stand=perch_sprite('...........WWW.....',
+                           '..........WWWWW....',
+                           '..........WWWWkW...',
+                           '..........WWWWWWYYY',
+                           '...........WWWW.Ry.',
+                           '...........wWWW....',
+                           '.......GGGGGWWWW...',
+                           '.....GGGGGGGGWWWW..',
+                           '....GGGGGGGGGGWWWW.',
+                           '...KGGGGGGGGGgWWWW.',
+                           '..KKKgGGGGGGgWWWWw.',
+                           '.KKWKKggggggWWWWw..',
+                           'KKK...wwWWWWWWww...',
+                           '.......wwwwwww.....',
+                           '.........L.L.......',
+                           '.........L.L.......',
+                           '........LL.LL......'),
+        land=perch_sprite('.KK..............KK.',
+                          '..KG............GK..',
+                          '...GG..........GG...',
+                          '....GGG......GGG....',
+                          '.....GGGG..GGGWWW...',
+                          '......GGGGGGWWWWkW..',
+                          '.......WWWWWWWWWWYYY',
+                          '......wWWWWWWWWW.Ry.',
+                          '.......wwWWWWWww....',
+                          '.........L..L.......',
+                          '........LL..LL......'),
+        up=perch_sprite('...KK..............',
+                        '....KG.............',
+                        '.....GG............',
+                        '......GG.....WWW...',
+                        '.......GGG..WWWkW..',
+                        '..WWWWWWWWWWWWWWYYY',
+                        '...wwWWWWWWWWWW.Ry.',
+                        '.....wwwwwww.......'),
+        level=perch_sprite('..KKGGGGGGGG.WWW...',
+                           '..WWWWWWWWWWWWWkW..',
+                           '...wWWWWWWWWWWWWYYY',
+                           '....wwwwwwww....Ry.'),
+        down=perch_sprite('.............WWW...',
+                          '..WWWWWWWWWWWWWkW..',
+                          '...wWWWGGGGWWWWWYYY',
+                          '....wwwGGGww....Ry.',
+                          '.......GG..........',
+                          '......KG...........',
+                          '.....KK............'),
+    ),
+    'medium': dict(
         stand=perch_sprite('.......WW..',
                            '......WWWW.',
                            '......WWkYY',
@@ -1419,7 +1492,7 @@ PERCH_GULLS = {
                           '....GG.....',
                           '...KG......'),
     ),
-    False: dict(
+    'small': dict(
         stand=perch_sprite('.....WW.',
                            '....WWkY',
                            '....wWW.',
@@ -1447,16 +1520,28 @@ PERCH_GULLS = {
 }
 for _gull in PERCH_GULLS.values():
     # Resting on its belly: standing, its legs folded under it.
-    _gull['rest'] = tuple((dx, dy + 1, ink) for dx, dy, ink in _gull['stand'] if ink != 'L')
+    _legs = {dy for _dx, dy, ink in _gull['stand'] if ink == 'L'}
+    _legs -= {dy for _dx, dy, ink in _gull['stand'] if ink != 'L'}
+    _gull['rest'] = tuple((dx, dy + len(_legs), ink) for dx, dy, ink in _gull['stand'] if ink != 'L')
+# How tall each stands.
+PERCH_SIZES = {size: 1 - min(dy for _dx, dy, _ink in gull['stand']) for size, gull in PERCH_GULLS.items()}
 PERCH_BEAT = ('up', 'level', 'down', 'level')
+
+
+def perch_size(base):
+    """The size of a gull on wood resting on row base: the one nearest its height there."""
+    tall = PERCH_TALL * (base - HORIZON_Y) / (PERCH_FEET_ROW - HORIZON_Y)
+    return min(PERCH_SIZES, key=lambda size: abs(PERCH_SIZES[size] - tall))
 
 
 @dataclass(eq=False)
 class PerchGull:
-    """A gull that comes down to rest on a perch of the room now and then."""
+    """A gull that comes down to rest on a perch of the beach now and then, in places
+    across it (perches: (x, feet row, base) of each, x across the beach)."""
 
-    air: BeachAir
     rng: random.Random
+    perches: list = field(default_factory=list)
+    extent: int = WIDTH
     state: str = 'away'         # away, coming, standing, leaving
     until: int = 0
     perch: tuple | None = None
@@ -1469,15 +1554,12 @@ class PerchGull:
     resting: int = 0
     speed: tuple = (0.0, 0.0)
     beat: int = 0
-    floor: int | None = None    # the row of the Prince's feet when it chose its perch
 
     def __post_init__(self):
         self.until = self.rng.randint(*PERCH_FIRST)
 
-    def nearer(self):
-        """Whether its perch is in front of the Prince (drawn bigger)."""
-        floor = self.floor if self.floor is not None else PERCH_NEAR_BASE
-        return self.perch[2] >= floor
+    def size(self):
+        return perch_size(self.perch[2])
 
     def alarmed(self, footing, still):
         if footing is None or self.perch is None:
@@ -1485,21 +1567,30 @@ class PerchGull:
         distance = math.hypot(footing.x - self.perch[0], footing.floor - self.perch[1])
         return distance < PERCH_TOO_NEAR or (distance < PERCH_ALARM and not still)
 
-    def advance(self, tick, footing, still=0):
+    def choose(self, origin):
+        """A perch, those in the room he is in (from origin) likelier."""
+        weights = [PERCH_HERE if origin <= x < origin + WIDTH else 1 for x, _feet, _base in self.perches]
+        return self.rng.choices(self.perches, weights)[0]
+
+    def advance(self, tick, footing, still=0, origin=0):
+        """One tick; footing is the Prince's, across the beach, origin where his room starts."""
         rng = self.rng
         if self.state == 'away':
-            if tick < self.until or not self.air.perches:
+            if tick < self.until or not self.perches:
                 return
-            perch = rng.choice(self.air.perches)
-            self.perch = perch
-            self.floor = None if footing is None else footing.floor
+            perch = self.perch = self.choose(origin)
             if self.alarmed(footing, still):
                 self.perch, self.until = None, tick + 24
                 return
+            # From a way off, and from out of sight of his room if that would be in it.
             way = rng.choice((-1, 1))
-            self.start = (-14.0 if way > 0 else WIDTH + 14.0, max(8.0, perch[1] - rng.uniform(50, 90)))
+            x = perch[0] - way * rng.uniform(*PERCH_FROM)
+            if origin - 14 < x < origin + WIDTH + 14:
+                x = origin - 14.0 if way > 0 else origin + WIDTH + 14.0
+            self.start = (x, max(8.0, perch[1] - rng.uniform(50, 90)))
             self.x, self.y = self.start
-            self.state, self.born, self.flight, self.facing = 'coming', tick, rng.randint(*PERCH_FLIGHT), way
+            self.flight = max(24, round(abs(perch[0] - x) / rng.uniform(*PERCH_SPEED)))
+            self.state, self.born, self.facing = 'coming', tick, way
             return
         self.beat += 1
         if self.state == 'coming':
@@ -1527,7 +1618,7 @@ class PerchGull:
             vx, vy = self.speed
             self.x, self.y = self.x + vx, self.y + vy
             self.speed = (vx * 1.06, max(-3.0, vy * 1.04))
-            if not (-20 <= self.x <= WIDTH + 20) or self.y < -20:
+            if not (-20 <= self.x <= self.extent + 20) or self.y < -20:
                 self.state, self.until, self.perch = 'away', tick + rng.randint(*PERCH_AWAY), None
 
     def leave(self):
@@ -1545,11 +1636,12 @@ class PerchGull:
             return 'level'   # a glide on the way in
         return PERCH_BEAT[self.beat % len(PERCH_BEAT)]
 
-    def pixels(self, tick):
+    def pixels(self, tick, origin=0):
+        """Its pixels in the room that starts at origin."""
         if self.state == 'away' or self.perch is None:
             return []
-        sprite = PERCH_GULLS[self.nearer()][self.pose(tick)]
-        x, y = int(round(self.x)), int(round(self.y))
+        sprite = PERCH_GULLS[self.size()][self.pose(tick)]
+        x, y = int(round(self.x)) - origin, int(round(self.y))
         drawn = [(x + dx * self.facing, y + dy, PERCH_INKS[ink]) for dx, dy, ink in sprite
                  if 0 <= x + dx * self.facing < WIDTH and 0 <= y + dy < HEIGHT]
         if not drawn:
@@ -1890,16 +1982,24 @@ def find_plants(rgb, level_number, room):
 
 @dataclass(eq=False)
 class Breeze:
-    plants: tuple
+    """The gusts over the beach, crossing it from one end (the same all the while), and
+    the plants they lean: (origin of its room, Plant) for each, extent how wide it is."""
+
     rng: random.Random
+    plants: list = field(default_factory=list)
+    extent: int = WIDTH
     way: int = 1                # the way it blows
-    gust: int | None = None     # when the last gust came in at the windward side
+    gust: int | None = None     # when the last gust came in at the windward end
     length: int = 0
     next: int = 0
 
     def __post_init__(self):
         self.way = self.rng.choice((-1, 1))
         self.next = self.rng.randint(*BREEZE_FIRST)
+
+    def join(self, plants, origin=0):
+        """The plants of a room that starts at origin."""
+        self.plants.extend((origin, plant) for plant in plants)
 
     def advance(self, tick):
         if not self.plants:
@@ -1908,10 +2008,11 @@ class Breeze:
         if tick >= self.next:
             self.gust, self.length = tick, rng.randint(*BREEZE_TICKS)
             self.next = tick + self.length + rng.randint(*BREEZE_EVERY)
-        for plant in self.plants:
+        for origin, plant in self.plants:
             if self.gust is None:
                 continue
-            reaches = self.gust + (plant.x if self.way > 0 else WIDTH - plant.x) / BREEZE_SPEED
+            x = origin + plant.x
+            reaches = self.gust + (x if self.way > 0 else self.extent - x) / BREEZE_SPEED
             if reaches <= tick < reaches + self.length:
                 if tick >= plant.until:
                     plant.lean = 0 if plant.lean else self.way
@@ -1919,65 +2020,86 @@ class Breeze:
             else:
                 plant.lean = 0
 
-    def pixels(self):
-        return [plant.changes[plant.lean] for plant in self.plants
-                if plant.lean and len(plant.changes[plant.lean][0])]
+    def pixels(self, origin=0):
+        """The changes of the plants leaning in the room that starts at origin."""
+        return [plant.changes[plant.lean] for start, plant in self.plants
+                if start == origin and plant.lean and len(plant.changes[plant.lean][0])]
 
 
 @dataclass(eq=False)
 class BeachAmbience:
+    """One room of the beach: its own surf, glints, crabs, fish, lizard and footprints,
+    and the beach it is part of (world), whose gulls, resting gull and breeze go from
+    room to room. On its own it is a beach of one room."""
+
     room: int
     air: BeachAir
     rng: random.Random = field(default_factory=random.Random)
+    world: 'BeachWorld | None' = None
     surf: list = field(default_factory=list)
     glints: Glints | None = None
-    gulls: Gulls | None = None
     crabs: Crabs | None = None
     fish: Fish | None = None
-    perched: PerchGull | None = None
     lizard: Lizard | None = None
     footprints: Footprints | None = None
-    breeze: Breeze | None = None
     sounds: list = field(default_factory=list)
     tick: int = 0
 
     def __post_init__(self):
         self.surf = [Surf(shore, random.Random(self.rng.random())) for shore in self.air.shores]
         self.glints = Glints(self.air, random.Random(self.rng.random()))
-        self.gulls = Gulls(self.air, random.Random(self.rng.random()))
         self.crabs = Crabs(self.air, random.Random(self.rng.random()))
         self.fish = Fish(self.air, random.Random(self.rng.random()))
-        self.perched = PerchGull(self.air, random.Random(self.rng.random()))
         self.lizard = Lizard(self.air.ledges, random.Random(self.rng.random()))
         self.footprints = Footprints(self.air, random.Random(self.rng.random()))
-        self.breeze = Breeze(self.air.plants, random.Random(self.rng.random()))
+        if self.world is None:
+            self.world = BeachWorld((self.room,), random.Random(self.rng.random()))
+        self.world.join(self)
+
+    @property
+    def gulls(self):
+        return self.world.gulls
+
+    @property
+    def perched(self):
+        return self.world.perched
+
+    @property
+    def breeze(self):
+        return self.world.breeze
+
+    @property
+    def origin(self):
+        return self.world.origin(self.room)
 
     def see_gates(self, art):
         """Nothing on the beach watches the gates."""
 
     def advance(self, terrain=None, footing=None, thuds=(), shakes=()):
-        """One game tick."""
+        """One game tick of the whole beach, the Prince in this room."""
+        self.world.advance(self.room, footing)
+
+    def step(self, footing):
+        """One tick of the room's own effects; footing None while he is elsewhere."""
         self.tick += 1
         for surf in self.surf:
             surf.advance(self.tick)
         self.glints.advance(self.tick)
-        self.gulls.advance(self.tick)
         self.crabs.advance(self.tick, footing)
         self.fish.advance(self.tick)
-        self.perched.advance(self.tick, footing, self.crabs.still)
         self.lizard.advance(self.tick, footing, self.crabs.still)
         self.footprints.advance(self.tick, footing)
-        self.breeze.advance(self.tick)
 
     def draw(self, frame):
-        parts = self.breeze.pixels()
+        world, origin = self.world, self.origin
+        parts = world.breeze.pixels(origin)
         parts += self.footprints.pixels(self.tick)
         parts += [part for surf in self.surf for part in surf.pixels(self.tick)]
         parts += self.glints.pixels(self.tick)
         parts += self.fish.pixels(self.tick)
-        parts += self.gulls.pixels(self.tick)
+        parts += world.gulls.pixels(self.air, origin)
         parts += self.crabs.pixels(self.tick)
-        parts += self.perched.pixels(self.tick)
+        parts += world.perched.pixels(world.tick, origin)
         parts += self.lizard.pixels()
         if not parts:
             return frame
@@ -1985,3 +2107,53 @@ class BeachAmbience:
         for xs, ys, colours in parts:
             pixels[ys, xs, :3] = colours
         return Image.fromarray(pixels, frame.mode)
+
+
+@dataclass(eq=False)
+class BeachWorld:
+    """A beach's rooms side by side as one place (strip: its rooms, left to right): each
+    room's own effects keep going while the Prince is in another, and the far gulls, the
+    resting gull and the breeze move across all of it, in places across the beach (the
+    room k of the strip runs from k * WIDTH). A room joins it once it has been read."""
+
+    strip: tuple
+    rng: random.Random = field(default_factory=random.Random)
+    rooms: dict = field(default_factory=dict)        # {room: BeachAmbience}
+    gulls: Gulls | None = None
+    perched: PerchGull | None = None
+    breeze: Breeze | None = None
+    tick: int = 0
+
+    def __post_init__(self):
+        extent = len(self.strip) * WIDTH
+        self.gulls = Gulls(random.Random(self.rng.random()), extent)
+        self.perched = PerchGull(random.Random(self.rng.random()), extent=extent)
+        self.breeze = Breeze(random.Random(self.rng.random()), extent=extent)
+
+    def origin(self, room):
+        return self.strip.index(room) * WIDTH
+
+    def enter(self, room, air):
+        """The room's ambience as he left it, or, the first time, a new one read from air."""
+        if room not in self.rooms:
+            BeachAmbience(room, air, random.Random(self.rng.random()), self)
+        return self.rooms[room]
+
+    def join(self, ambience):
+        origin = self.origin(ambience.room)
+        self.rooms[ambience.room] = ambience
+        self.perched.perches.extend((origin + x, feet, base) for x, feet, base in ambience.air.perches)
+        self.breeze.join(ambience.air.plants, origin)
+
+    def advance(self, room, footing):
+        """One tick: every room's own effects (only his own seeing him), then the gulls,
+        the resting gull and the breeze over the whole beach."""
+        self.tick += 1
+        for ambience in self.rooms.values():
+            ambience.step(footing if ambience.room == room else None)
+        here, origin = self.rooms[room], self.origin(room)
+        if footing is not None and origin:
+            footing = replace(footing, x=footing.x + origin, foot=footing.foot + origin)
+        self.gulls.advance(self.tick, here.air, origin)
+        self.perched.advance(self.tick, footing, here.crabs.still, origin)
+        self.breeze.advance(self.tick)

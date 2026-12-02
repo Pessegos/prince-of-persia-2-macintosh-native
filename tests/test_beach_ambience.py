@@ -14,14 +14,16 @@ from pop2.beach_ambience import (
     DEEP_GLINT, FIRST_GULLS, GLINT_STEPS, GULL_INKS, LAGOON_GLINT, OPEN_ROWS, Glints, Gulls, gull_flight,
     open_water, sky_band, sky_mask,
     FISH_INKS, FISH_NEAREST_Y, RING_TICKS, Fish,
-    PERCH_ALARM, PERCH_AWAY, PERCH_GULLS, PERCH_INKS, PERCH_TOO_NEAR, PerchGull,
+    PERCH_ALARM, PERCH_AWAY, PERCH_FEET_ROW, PERCH_GULLS, PERCH_INKS, PERCH_SIZES, PERCH_TOO_NEAR, PerchGull,
+    perch_size,
     LIZARD_CALM, LIZARD_FLEE, LIZARD_INKS, LIZARD_LENGTH, LIZARD_NEAR, Ledge, Lizard, lizard_ledges,
     PRINT_APART, PRINT_FILL, PRINT_HOLD, PRINTS_KEPT, Footprints,
     BREEZE_SPEED, Breeze, Plant, find_plants,
     CRAB_CALM, CRAB_INKS, CRAB_RANGE, Crabs, beach_air, place_crabs, warm_colours, pack, unpack,
     FOAM, FOAM_FADED, FOAM_PALE, HEIGHT, SHALLOW, SLANT_SPEED, SLANT_WOBBLE, WIDTH, BeachAir,
-    BeachAmbience, Surf, darker, new_wave, read_shores,
+    BeachAmbience, BeachWorld, Surf, darker, new_wave, read_shores,
 )
+from pop2.cavern_ambience import Footing
 from pop2.paths import ASSET_DIR
 
 DESERT_INSTALLED = (ASSET_DIR / 'Desert.rsrc').is_file() and (ASSET_DIR / 'Prince.rsrc').is_file()
@@ -283,13 +285,13 @@ class GullTests(unittest.TestCase):
 
     def test_gulls_come_soon_and_show_only_against_the_sky(self):
         air = self.air(sky_room())
-        gulls = Gulls(air, random.Random(8))
+        gulls = Gulls(random.Random(8))
         first, seen = None, 0
         for tick in range(1, 2000):
-            gulls.advance(tick)
+            gulls.advance(tick, air)
             if gulls.gulls and first is None:
                 first = tick
-            for xs, ys, colours in gulls.pixels(tick):
+            for xs, ys, colours in gulls.pixels(air):
                 self.assertTrue(air.sky[ys, xs].all())
                 self.assertTrue({tuple(c) for c in colours.tolist()} <= set(GULL_INKS.values()))
                 seen += 1
@@ -297,10 +299,38 @@ class GullTests(unittest.TestCase):
         self.assertGreater(seen, 500)
 
     def test_no_sky_no_gulls(self):
-        gulls = Gulls(self.air(beach(200)), random.Random(1))
+        gulls, air = Gulls(random.Random(1)), self.air(beach(200))
         for tick in range(1, 400):
-            gulls.advance(tick)
+            gulls.advance(tick, air)
         self.assertEqual(gulls.gulls, [])
+
+    def test_a_flight_flies_on_over_the_room_next_door(self):
+        air = self.air(sky_room())
+        gulls = Gulls(random.Random(2), 3 * WIDTH)
+        # He is in the middle room; the flight comes in at one of its sides.
+        tick = 0
+        while not gulls.gulls:
+            tick += 1
+            gulls.advance(tick, air, WIDTH)
+        flight = list(gulls.gulls)
+        for gull in flight:
+            self.assertTrue(WIDTH - 60 <= gull.x <= 2 * WIDTH + 60 or gull.wheel_until)
+        for gull in flight:
+            gull.wheel_until, gull.way = 0, 1
+        # Past his room's right side it is over the next room's sky, not his.
+        for _ in range(3000):
+            tick += 1
+            gulls.advance(tick, air, WIDTH)
+            if all(gull.x > 2 * WIDTH + 20 for gull in flight):
+                break
+        self.assertTrue(all(gull in gulls.gulls for gull in flight))
+        self.assertEqual(gulls.pixels(air, WIDTH), [])
+        self.assertTrue(gulls.pixels(air, 2 * WIDTH))
+        # And gone past the far end of the beach.
+        for _ in range(3000):
+            tick += 1
+            gulls.advance(tick, air, 0)
+        self.assertFalse(any(gull in gulls.gulls for gull in flight))
 
     def test_a_pair_wheels_together_and_leaves_without_a_jump(self):
         rng = random.Random(3)
@@ -462,7 +492,7 @@ def wooded_air(edge_row=330):
 
 
 def standing_gull(air, seed=1):
-    gull = PerchGull(air, random.Random(seed))
+    gull = PerchGull(random.Random(seed), list(air.perches))
     tick = 0
     while gull.state != 'standing':
         tick += 1
@@ -480,7 +510,7 @@ class PerchTests(unittest.TestCase):
 
     def test_it_flies_in_from_off_the_screen_stands_and_flies_off(self):
         air = wooded_air()
-        gull = PerchGull(air, random.Random(4))
+        gull = PerchGull(random.Random(4), list(air.perches))
         seen, tick = ['away'], 0
         while len(seen) < 2 or seen[-1] != 'away':
             tick += 1
@@ -496,15 +526,43 @@ class PerchTests(unittest.TestCase):
         self.assertGreaterEqual(gull.until - tick, PERCH_AWAY[0])
         self.assertLessEqual(gull.until - tick, PERCH_AWAY[1])
 
-    def test_bigger_on_wood_in_front_of_the_prince(self):
+    def test_as_big_as_its_place_in_the_picture(self):
+        # The user, 2026-12-02: the resting gull looked too small.
+        self.assertEqual(PERCH_SIZES, {'small': 7, 'medium': 10, 'big': 17})
+        self.assertEqual(perch_size(PERCH_FEET_ROW), 'big')    # by his feet, a fifth of him
+        self.assertEqual(perch_size(330), 'big')
+        self.assertEqual(perch_size(193), 'medium')
+        self.assertEqual(perch_size(165), 'small')
+        for size, gull in PERCH_GULLS.items():
+            # Resting, its belly where its feet were.
+            self.assertEqual(max(dy for _dx, dy, _ink in gull['rest']), 0)
+            self.assertNotIn('L', {ink for _dx, _dy, ink in gull['rest']})
         gull, _tick = standing_gull(wooded_air())
-        width = {near: max(dx for dx, _dy, _ink in PERCH_GULLS[near]['stand'])
-                 - min(dx for dx, _dy, _ink in PERCH_GULLS[near]['stand']) for near in (True, False)}
-        self.assertGreater(width[True], width[False])
-        gull.floor = 226        # the wood rests on row 230, in front of him
-        self.assertTrue(gull.nearer())
-        gull.floor = 260
-        self.assertFalse(gull.nearer())
+        self.assertEqual(gull.size(), 'big')     # the wood rests on row 230
+
+    def test_it_flies_in_from_out_of_sight_of_his_room(self):
+        # Its perch in the room next door, or in his: it never shows up in the middle of his.
+        for seed in range(30):
+            gull = PerchGull(random.Random(seed), [(WIDTH + 30, 199, 230), (2 * WIDTH - 30, 199, 230)])
+            tick = 0
+            while gull.state == 'away':
+                tick += 1
+                gull.advance(tick, None, origin=WIDTH)
+            self.assertFalse(WIDTH - 14 < gull.x < 2 * WIDTH + 14)
+            while gull.state == 'coming':
+                tick += 1
+                last = gull.x
+                gull.advance(tick, None, origin=WIDTH)
+                self.assertLess(abs(gull.x - last), 15)
+            self.assertEqual(gull.state, 'standing')
+
+    def test_drawn_only_in_its_rooms_place(self):
+        gull, tick = standing_gull(wooded_air())
+        gull.perch = (gull.perch[0] + WIDTH, *gull.perch[1:])
+        gull.x += WIDTH
+        self.assertEqual(gull.pixels(tick, 0), [])
+        (xs, _ys, _colours), = gull.pixels(tick, WIDTH)
+        self.assertTrue((abs(xs - 120) <= 10).all())
 
     def test_the_prince_moving_near_sends_it_off(self):
         air = wooded_air()
@@ -518,13 +576,13 @@ class PerchTests(unittest.TestCase):
         self.assertEqual(gull.state, 'leaving')
 
     def test_none_comes_down_while_he_is_near(self):
-        gull = PerchGull(wooded_air(), random.Random(3))
+        gull = PerchGull(random.Random(3), list(wooded_air().perches))
         for tick in range(1, 600):
             gull.advance(tick, prince(130, 199), still=0)
             self.assertEqual(gull.state, 'away')
 
     def test_it_draws_in_its_inks_on_the_screen(self):
-        gull = PerchGull(wooded_air(), random.Random(5))
+        gull = PerchGull(random.Random(5), list(wooded_air().perches))
         inks, drew = set(PERCH_INKS.values()), False
         for tick in range(1, 1500):
             gull.advance(tick, None)
@@ -721,7 +779,8 @@ class BreezeTests(unittest.TestCase):
     def test_a_gust_reaches_each_plant_in_turn_and_passes(self):
         nothing = (numpy.zeros(1, dtype=int), numpy.zeros(1, dtype=int), numpy.zeros((1, 3), dtype=numpy.uint8))
         plants = tuple(Plant(x, {-1: nothing, 1: nothing}) for x in (40, 440))
-        breeze = Breeze(plants, random.Random(1))
+        breeze = Breeze(random.Random(1))
+        breeze.join(plants)
         breeze.way, breeze.next = 1, 10
         first = {}
         for tick in range(1, 200):
@@ -737,6 +796,25 @@ class BreezeTests(unittest.TestCase):
             breeze.advance(tick)
         self.assertEqual([plant.lean for plant in plants], [0, 0])
         self.assertEqual(breeze.pixels(), [])
+
+    def test_a_gust_crosses_the_rooms_one_after_the_other(self):
+        nothing = (numpy.zeros(1, dtype=int), numpy.zeros(1, dtype=int), numpy.zeros((1, 3), dtype=numpy.uint8))
+        here, next_door = Plant(400, {-1: nothing, 1: nothing}), Plant(100, {-1: nothing, 1: nothing})
+        breeze = Breeze(random.Random(1), extent=2 * WIDTH)
+        breeze.join((here,), 0)
+        breeze.join((next_door,), WIDTH)
+        breeze.way, breeze.next = -1, 10
+        first = {}
+        for tick in range(1, 200):
+            breeze.advance(tick)
+            for plant in (here, next_door):
+                if plant.lean and id(plant) not in first:
+                    first[id(plant)] = tick
+            self.assertEqual(len(breeze.pixels(0)), bool(here.lean))
+            self.assertEqual(len(breeze.pixels(WIDTH)), bool(next_door.lean))
+        # From the right: the room next door first, then his.
+        self.assertEqual(first[id(next_door)], 10 + -(-(2 * WIDTH - WIDTH - 100) // BREEZE_SPEED))
+        self.assertEqual(first[id(here)], 10 + -(-(2 * WIDTH - 400) // BREEZE_SPEED))
 
 
 def drawn_by(parts):
@@ -768,6 +846,46 @@ class AmbienceTests(unittest.TestCase):
         drawn_frame = ambience.draw(frame)
         self.assertEqual(frame.tobytes(), before)
         self.assertEqual(drawn_frame.mode, 'RGBA')
+
+
+class WorldTests(unittest.TestCase):
+    """The user, 2026-12-02: the beach's effects as if all its rooms were one, as in the
+    ruins."""
+
+    def test_each_room_goes_on_while_he_is_in_another(self):
+        world = BeachWorld((0, 1, 2), random.Random(1))
+        first = world.enter(1, wooded_air())
+        for _ in range(5):
+            first.advance(footing=Footing(200, 200, 226, True, False))
+        self.assertEqual(len(first.footprints.prints), 1)
+        second = world.enter(2, wooded_air())
+        for _ in range(10):
+            second.advance(footing=Footing(300, 300, 226, True, False))
+        # Coming back: the same room, its clock and its prints gone on meanwhile.
+        self.assertIs(world.enter(1, wooded_air()), first)
+        self.assertEqual((first.tick, second.tick, world.tick), (15, 10, 15))
+        self.assertEqual(len(first.footprints.prints), 1)
+        self.assertEqual(len(second.footprints.prints), 1)
+        for _ in range(PRINT_HOLD[1] + 8 * PRINT_FILL):
+            second.advance(footing=Footing(300, 300, 226, True, False))
+        self.assertEqual(first.footprints.prints, [])
+
+    def test_the_resting_gull_and_the_breeze_know_every_room_read(self):
+        world = BeachWorld((0, 1, 2), random.Random(1))
+        world.enter(1, wooded_air())
+        world.enter(2, wooded_air())
+        self.assertEqual(world.perched.perches, [(WIDTH + 120, 199, 230), (2 * WIDTH + 120, 199, 230)])
+        self.assertIs(world.enter(2, wooded_air()).perched, world.perched)
+        self.assertEqual(world.gulls.extent, 3 * WIDTH)
+
+    def test_his_footing_is_placed_across_the_beach(self):
+        world = BeachWorld((0, 1, 2), random.Random(1))
+        world.enter(1, wooded_air())
+        here = world.enter(2, wooded_air())
+        seen = []
+        world.perched.advance = lambda tick, footing, still=0, origin=0: seen.append((footing.x, origin))
+        here.advance(footing=Footing(100, 104, 226, True, False))
+        self.assertEqual(seen, [(2 * WIDTH + 100, 2 * WIDTH)])
 
 
 class DesertTests(unittest.TestCase):
@@ -804,7 +922,7 @@ class LevelTwoTests(unittest.TestCase):
             cls.pictures[room] = numpy.asarray(Image.alpha_composite(art.background, art.foreground).convert('RGB'))
 
     def test_level_two_is_the_beach(self):
-        self.assertIs(self.kind, BeachAmbience)
+        self.assertEqual(self.kind, self.renderer.beach_room)
 
     def test_the_shore_he_starts_on_meets_the_water(self):
         front = max(self.air[1].shores, key=lambda shore: len(shore.xs))
@@ -894,6 +1012,21 @@ class LevelTwoTests(unittest.TestCase):
             changed |= renderer.ambient_layer(frame, 1).tobytes() != frame.tobytes()
         self.assertIsInstance(renderer.ambience, BeachAmbience)
         self.assertTrue(changed)
+
+    def test_the_renderer_keeps_each_room_as_he_left_it(self):
+        from pop2.level_rendering import LevelRenderer
+
+        renderer = LevelRenderer(self.renderer.level, preload_room=False)
+        for room in (0, 1, 2):
+            renderer.rooms[room] = self.renderer.rooms[room]
+            renderer.ambience_air[room] = self.air[room]
+        renderer.advance_ambience(1, None)
+        first = renderer.ambience
+        renderer.advance_ambience(2, None)
+        renderer.advance_ambience(1, None)
+        self.assertIs(renderer.ambience, first)
+        self.assertEqual(first.tick, 3)
+        self.assertEqual(set(renderer.beach_world.rooms), {1, 2})
 
 
 if __name__ == '__main__':
