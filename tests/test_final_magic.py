@@ -272,6 +272,52 @@ class ShadowSceneTests(unittest.TestCase):
         self.assertEqual(scene.sequence_state.actor_type, 0)
         self.assertIs(scene.checkpoint, checkpoint)
 
+    def test_a_shadow_survives_the_drop_from_the_chess_room_to_the_spider(self):
+        from pop2.terrain import floor_y
+        from tools.audit_temple_routes import press
+
+        scene, harness = self.scene, self.harness
+        scene.jump_to_room(3, row=1, x=277, facing=1, redraw=False)
+        player = scene.combat.player
+        player.life = player.max_life = 12
+        self.turn(8)
+        harness.tick(8)
+        magic = self.magic()
+        self.assertTrue(magic.shadow)
+        self.assertEqual((player.life, player.max_life), (4, 4))
+
+        press(harness, 'L', True)
+        trace = []
+        for _ in range(40):
+            harness.tick()
+            if trace or scene.action == 102:
+                motion, state = scene.terrain_motion, scene.sequence_state
+                trace.append((scene.room_id + 1, motion.row, scene.player_x,
+                              floor_y(motion.row) + state.current_y,
+                              state.vertical_velocity, scene.action, state.selected_sequence_id))
+                self.assertEqual((player.life, player.max_life), (4, 4))
+                if scene.room_id == 2 and not motion.falling:
+                    break
+        press(harness, 'L', False)
+        # Original FrameAdv updates 69–80 from probe_final_shadow_fall --landing.
+        self.assertEqual(trace, [
+            (4, 2, 150, 231, 0, 102, 19),
+            (4, 2, 149, 242, 0, 103, 19),
+            (4, 2, 152, 259, 0, 104, 19),
+            (4, 2, 147, 282, 0, 105, 19),
+            (4, 2, 139, 318, 36, 106, 19),
+            (4, 3, 136, 360, 42, 106, 19),
+            (4, 3, 133, 408, 48, 106, 19),
+            (3, 0, 130, 102, 54, 106, 19),
+            (3, 1, 127, 162, 60, 106, 19),
+            (3, 1, 124, 225, 63, 106, 19),
+            (3, 2, 121, 288, 63, 106, 19),
+            (3, 2, 116, 346, 0, 107, 17),
+        ])
+        self.assertIn(296, scene.sequence_state.sound_events)
+        self.assertTrue(magic.shadow)
+        self.assertEqual(magic.body.room, 3)
+
     def test_chessboard_fall_keeps_the_view_and_retries_with_saved_health(self):
         from tools.audit_temple_routes import MACROS, play, press, settle
 

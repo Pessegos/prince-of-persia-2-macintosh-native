@@ -1544,6 +1544,47 @@ update that reaches counter 7, and its general retry placement uses the
 checkpoint anchor (X 226 here) while the probe's SetKidDefaults has
 applied the saved facing's ten-pixel adjustment (X 216).
 
+## Shadow landing in the spider room (2026-12-02)
+
+In the new pair of recordings, the Shadow runs left from the first chess
+room (native 4) and enters the spider room (native 3) below it. LEVL 2013
+links 4 down to 3; CutChar (6:48f2) allows the normal downward cut and
+subtracts 360 from Y. The veto at 6:4caa applies to a departure downward
+from 3 or 5. The second chess room (native 5) has a stored down link to
+native room 9, whose three rows contain only a left wall and nine spaces.
+It shares the spider view's backdrop and provides no landing floor. The
+room-5 fall and return to the body follow the void rule described above.
+
+`python -m tools.probe_final_shadow_fall ../PoP2-Mac-Code-Recovery/resource_forks --landing`
+uses the same FrameAdv endpoints as the room-5 replay. It places the Kid
+at native X 484 (port X 277) in room 4, row 1, with 12/12 after the spell.
+Seed 1 and the turn inputs produce type 1 with 4/4. Holding Left from
+update 53 starts the fall at update 69. The cut occurs at 76 into row 0
+with Y 102 and velocity 54. On update 80 the Shadow lands in room 3,
+row 2, at port X 116 and local Y 346 with 4/4, ALIVE -1, pose 107,
+sequence 17, zero velocity and cue 296. The port's hidden input route
+matches the 12 sampled falling and landing updates for position, room,
+row, velocity, pose, selected sequence and life. Rasterization and audio
+device timing are outside the comparison.
+
+HitFloor (6:0348–0356) bypasses the hard-impact damage path for actor
+type 1 at speed 50 and above, including the usual fatal speed of 63.
+It selects the unarmed landing (6:036a–0394) and queues cue 296
+(6:03a2). The old port used the NPC death path and selected pose 185.
+The regression reaches the landing through real turn and movement inputs
+and verifies that the abandoned body remains in room 4.
+
+Falling also skips the loose-floor impact damage call for type 1
+(6:0214–0234), after the floor release (6:01ee–0210) and before halving
+velocity (6:0236–0244). The same command executes the bounded impact and
+DecLifePts (4:34f2) with supplied working actor, slot, speed and life. It
+starts after the release and stops before the Y write. It supplies no
+routine endpoints for this part. At speeds 49, 62 and 63, the Shadow's
+queued life delta is 0, the Kid's is 0, 0, −4, and the guard's is −4 in
+all three cases. All nine cases halve speed. A separate port fixture
+checks that the loose floor is released on its tile update and the Shadow
+continues falling at speed 31 after striking it at 63.
+
 ## Whole-route regression (2026-11-16)
 
 `tests.test_final_whole_route` plays level 14 in one hidden scene with the

@@ -190,6 +190,21 @@ class LooseFloorTests(unittest.TestCase):
                     self.assertEqual(physics.check_floor(motion, runtime, 0x40, self.record),
                                      (environment, room, selected) != (5, 18, 59))
 
+    def test_the_shadow_releases_the_slab_without_taking_impact_damage(self):
+        state = SequenceState(12, action=106, facing=1, target_x=383, current_x=383,
+                              current_y=-1, vertical_velocity=57, animation_state=4,
+                              actor_type=1, level_kind=3)
+        motion = TerrainMotion(0, 0, falling=True)
+        events = RooftopPhysics(self.terrain).advance(
+            motion, SequenceRuntime({}, state), 383, (373, 40, 393, 105),
+            frame_record=self.record, barriers=False)
+        self.assertFalse(any(event.damage for event in events))
+        self.assertEqual(self.loose.active, {(0, 7): 63})
+        self.tick()
+        slab, = self.loose.falling
+        self.assertEqual((slab.column, slab.velocity), (7, 63))
+        self.assertEqual((state.current_y, state.vertical_velocity, motion.falling), (6, 31, True))
+
     def test_native_falling_positions_and_lower_room_impact(self):
         # Executed CODE:5 FrameAdv order (MakeRubble, then AnimTrobs),
         # original level-three loose floor at room 1, column 7, row 0.
