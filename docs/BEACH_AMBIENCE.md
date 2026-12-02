@@ -48,6 +48,19 @@ nearest by value alone was the painter's grey-green edge shade and looked like
 dirt. Towards the horizon, a wave's film is that pale painted edge coming up the
 sand rather than shallow water.
 
+## Glints
+
+The sun glints on the open water: water with water two rows above and below it and
+a pixel either side, clear of the animations. About 0.25 glints start a tick for
+every thousand pixels of it, twice that on the deep sea, since a far pixel is more
+sea. A glint is a dash along the water, one pixel at the horizon and up to three
+near the foot of the screen. Over three to five ticks it goes from dim to bright,
+its middle pixel at its brightest, and back. On the lagoon it is the painting's own
+sparkle turquoise, a brighter turquoise and white; on the deep sea, three steps
+paler than the water rather than white.
+
+## Cost
+
 Walking in, the sand is already wet in places, as the last waves left it, without
 playing the beach ahead. Reading a room costs 12 to 18 ms once per room; a tick
 costs under a millisecond.

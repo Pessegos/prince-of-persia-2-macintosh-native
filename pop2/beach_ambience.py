@@ -9,6 +9,9 @@ the lagoon, then as a film of water up the sand with a line of foam at its front
 back, it leaves a broken lace of foam where it reached, for a few ticks, and the sand it
 covered wet and darker, the wet edge then going back towards the water a pixel at a time.
 Waves run further up the sand near the foot of the screen than at the horizon.
+
+Glints: the sun glinting on the open water, short dashes that brighten and go in a
+few ticks, longer near the foot of the screen, paler on the deep sea.
 """
 
 from dataclasses import dataclass, field
@@ -93,6 +96,20 @@ WET_HOLD = (10, 24)
 DRY_STEP = (6, 12)         # ticks a pixel
 DRY_LENGTHS = ((8, 20), (30, 60))
 WET_JITTER = 2
+
+# -- glints of the sun on the water ---------------------------------------------------------
+# Open water: water this many rows above and below, and a pixel either side.
+OPEN_ROWS = 2
+GLINT_RATE = 0.25          # new glints a tick, for every thousand pixels of open water
+DEEP_GLINTS = 2.0          # times as many on the deep sea (each pixel is more sea, far off)
+# A glint: a short dash along the water, a pixel at the horizon and up to GLINT_LONGEST
+# near the foot of the screen, brightening and dimming over its ticks.
+GLINT_LONGEST = 3
+GLINT_STEPS = ((0, 2, 0), (0, 1, 2, 0), (0, 1, 2, 1, 0), (1, 2, 0))   # 0 dim, 1 bright, 2 its middle at its brightest
+# Its colours (dim, bright, brightest) on the turquoise lagoon and on the deep sea.
+LAGOON_GLINT = ((3, 175, 172), (69, 214, 214), FOAM)
+DEEP_GLINT = ((1, 125, 140), (79, 192, 199), (124, 208, 191))
+DEEP_GREEN = 120           # water at most this green is the deep sea
 
 
 def water_mask(rgb):
@@ -284,6 +301,31 @@ class BeachAir:
     """What the effects need to know about one room of the beach."""
 
     shores: tuple = ()
+    open_water: numpy.ndarray | None = None   # [y, x] where a glint may be
+    deep: numpy.ndarray | None = None         # [y, x] the deep sea, not the lagoon
+
+    @property
+    def glint_points(self):
+        """(ys, xs) of the open water."""
+        if self.open_water is None:
+            return numpy.zeros(0, dtype=int), numpy.zeros(0, dtype=int)
+        return numpy.nonzero(self.open_water)
+
+
+def open_water(rgb, keep_out=None):
+    """[y, x] of water with water around it: OPEN_ROWS rows above and below, a pixel
+    either side, clear of keep_out."""
+    water = water_mask(rgb)
+    if keep_out is not None:
+        water &= ~keep_out
+    inside = water.copy()
+    for shift in range(1, OPEN_ROWS + 1):
+        inside[shift:] &= water[:-shift]
+        inside[:-shift] &= water[shift:]
+        inside[:shift] = inside[-shift:] = False
+    inside[:, 1:] &= water[:, :-1]
+    inside[:, :-1] &= water[:, 1:]
+    return inside
 
 
 def beach_air(level_number, room, art, terrain=None, raised=None, scene=None):
@@ -291,7 +333,8 @@ def beach_air(level_number, room, art, terrain=None, raised=None, scene=None):
     DesertScene for where the native animations draw."""
     picture = Image.alpha_composite(art.background, art.foreground).convert('RGB')
     rgb = numpy.asarray(picture)
-    return BeachAir(read_shores(rgb, animation_boxes(scene)))
+    keep_out = animation_boxes(scene)
+    return BeachAir(read_shores(rgb, keep_out), open_water(rgb, keep_out), rgb[..., 1] <= DEEP_GREEN)
 
 
 def wander(count, rng, lengths):
@@ -519,32 +562,96 @@ class Surf:
             colours[deep, self.covered[deep] - 2] = FOAM_PALE
 
 
+@dataclass(frozen=True)
+class Glint:
+    x: int
+    y: int
+    length: int
+    born: int
+    steps: tuple
+    colours: tuple
+
+    @property
+    def end(self):
+        return self.born + len(self.steps)
+
+    def pixels(self, tick, open_water):
+        """[(x, y, colour)] of it on a tick, on open water only."""
+        step = self.steps[tick - self.born]
+        middle = self.x + (self.length - 1) // 2
+        drawn = []
+        for x in range(self.x, self.x + self.length):
+            if 0 <= x < WIDTH and open_water[self.y, x]:
+                shade = step if x == middle else min(step, 1)
+                drawn.append((x, self.y, self.colours[shade]))
+        return drawn
+
+
+@dataclass(eq=False)
+class Glints:
+    """The sun glinting on a room's water."""
+
+    air: BeachAir
+    rng: random.Random
+    glints: list = field(default_factory=list)
+
+    def __post_init__(self):
+        self.noise = numpy.random.default_rng(self.rng.getrandbits(32))
+        self.ys, self.xs = self.air.glint_points
+        # Each pixel's chance, the deep sea's DEEP_GLINTS times the lagoon's.
+        weight = numpy.where(self.air.deep[self.ys, self.xs], DEEP_GLINTS, 1.0) if len(self.xs) else numpy.ones(0)
+        self.rate = GLINT_RATE * weight.sum() / 1000
+        self.chances = numpy.cumsum(weight) / weight.sum() if len(self.xs) else weight
+
+    def advance(self, tick):
+        self.glints = [glint for glint in self.glints if glint.end > tick]
+        if not len(self.xs):
+            return
+        for _ in range(self.noise.poisson(self.rate)):
+            index = min(int(numpy.searchsorted(self.chances, self.noise.random())), len(self.xs) - 1)
+            y, x = int(self.ys[index]), int(self.xs[index])
+            share = min(1.0, max(0.0, (y - HORIZON_Y) / (NEAR_Y - HORIZON_Y)))
+            length = 1 + int(self.noise.random() * GLINT_LONGEST * share)
+            colours = DEEP_GLINT if self.air.deep[y, x] else LAGOON_GLINT
+            self.glints.append(Glint(x - (length - 1) // 2, y, min(length, GLINT_LONGEST), tick,
+                                     GLINT_STEPS[int(self.noise.integers(len(GLINT_STEPS)))], colours))
+
+    def pixels(self, tick):
+        drawn = [pixel for glint in self.glints if glint.born <= tick < glint.end
+                 for pixel in glint.pixels(tick, self.air.open_water)]
+        if not drawn:
+            return []
+        xs, ys, colours = zip(*drawn)
+        return [(numpy.array(xs), numpy.array(ys), numpy.array(colours))]
+
+
 @dataclass(eq=False)
 class BeachAmbience:
     room: int
     air: BeachAir
     rng: random.Random = field(default_factory=random.Random)
     surf: list = field(default_factory=list)
+    glints: Glints | None = None
     sounds: list = field(default_factory=list)
     tick: int = 0
 
     def __post_init__(self):
         self.surf = [Surf(shore, random.Random(self.rng.random())) for shore in self.air.shores]
+        self.glints = Glints(self.air, random.Random(self.rng.random()))
 
     def see_gates(self, art):
         """Nothing on the beach watches the gates."""
 
-    def advance_surf(self):
+    def advance(self, terrain=None, footing=None, thuds=(), shakes=()):
+        """One game tick."""
         self.tick += 1
         for surf in self.surf:
             surf.advance(self.tick)
-
-    def advance(self, terrain=None, footing=None, thuds=(), shakes=()):
-        """One game tick."""
-        self.advance_surf()
+        self.glints.advance(self.tick)
 
     def draw(self, frame):
         parts = [part for surf in self.surf for part in surf.pixels(self.tick)]
+        parts += self.glints.pixels(self.tick)
         if not parts:
             return frame
         pixels = numpy.array(frame)

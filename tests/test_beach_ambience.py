@@ -11,6 +11,7 @@ from PIL import Image
 
 from pop2 import beach_ambience
 from pop2.beach_ambience import (
+    DEEP_GLINT, GLINT_STEPS, LAGOON_GLINT, OPEN_ROWS, Glints, open_water,
     FOAM, FOAM_FADED, FOAM_PALE, HEIGHT, SHALLOW, SLANT_SPEED, SLANT_WOBBLE, WIDTH, BeachAir,
     BeachAmbience, Surf, darker, new_wave, read_shores,
 )
@@ -193,6 +194,57 @@ class SurfTests(unittest.TestCase):
             allowed |= {(x, int(y)) for y in sea_rows[column][self.shore.sea[column]]}
         for tick, surf in self.play(300):
             self.assertTrue(set(drawn(surf, tick)) <= allowed)
+
+
+class GlintTests(unittest.TestCase):
+    def air(self, rgb, keep_out=None):
+        return BeachAir(read_shores(rgb, keep_out), open_water(rgb, keep_out), rgb[..., 1] <= 120)
+
+    def test_open_water_keeps_off_the_shore_and_the_animations(self):
+        keep_out = numpy.zeros((HEIGHT, WIDTH), dtype=bool)
+        keep_out[320:340, 200:260] = True
+        water = open_water(beach(300), keep_out)
+        self.assertFalse(water[:300 + OPEN_ROWS].any())
+        self.assertTrue(water[300 + OPEN_ROWS, 10:500].all())
+        self.assertFalse(water[keep_out].any())
+
+    def test_glints_only_on_open_water_brightening_and_going(self):
+        air = self.air(beach(200))
+        glints = Glints(air, random.Random(5))
+        seen, middles = 0, {}
+        for tick in range(1, 300):
+            glints.advance(tick)
+            for xs, ys, colours in glints.pixels(tick):
+                self.assertTrue(air.open_water[ys, xs].all())
+                self.assertTrue({tuple(c) for c in colours.tolist()} <= set(LAGOON_GLINT))
+                seen += len(xs)
+            for glint in glints.glints:
+                if glint.born <= tick:
+                    middles.setdefault(glint, []).append(glint.steps[tick - glint.born])
+        self.assertGreater(seen, 200)
+        for glint, steps in middles.items():
+            if glint.end > 299:
+                continue
+            self.assertIn(2, steps)
+            self.assertEqual(steps[-1], 0)
+        self.assertTrue(all(steps[-1] == 0 and 2 in steps for steps in GLINT_STEPS))
+
+    def test_paler_on_the_deep_sea_and_a_pixel_at_the_horizon(self):
+        rgb = numpy.zeros((HEIGHT, WIDTH, 3), dtype=numpy.uint8)
+        rgb[:] = SAND
+        rgb[110:135] = (0, 37, 70)
+        air = self.air(rgb)
+        glints = Glints(air, random.Random(6))
+        for tick in range(1, 200):
+            glints.advance(tick)
+            for glint in glints.glints:
+                self.assertEqual(glint.colours, DEEP_GLINT)
+                self.assertEqual(glint.length, 1)
+
+    def test_no_open_water_no_glints(self):
+        glints = Glints(BeachAir(), random.Random(1))
+        glints.advance(1)
+        self.assertEqual(glints.pixels(1), [])
 
 
 class AmbienceTests(unittest.TestCase):
