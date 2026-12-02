@@ -80,24 +80,26 @@ half as fast. On the lagoon it is the painting's own
 sparkle turquoise, a brighter turquoise and white; on the deep sea, three steps
 paler than the water rather than white.
 
-## The sun in the corner
+## The sun's rays
 
-The sun is just off the top left corner of the screen (at -16, -24), where the
-light falls from in the paintings: the boulders by the cave and the log are lit from
-there. Being so far off, it is in the same corner in every room. Around it the sky
-lightens, as places further down the painter's own sky ramp, the ten blues from
-(12, 60, 221) at the top to (128, 195, 255) at the horizon, and white past the last:
-12.5 places at the sun, falling off as the 2.2 power of the distance, none from 300
-pixels. A pixel takes the lighter of its own place and the glow's, so the sky already
-as light low down stays as painted, and only right by the corner does it reach white.
-Fractions are dithered with a 4 by 4 ordered pattern, as the painted sky's own bands
-are. Five rays cross the glow (at 0.2 to 1.25 radians below the top edge, 0.04 wide,
-out to 380 pixels, up to 1.7 places more), each brightening and dimming on its own over
-5 to 9 seconds, the same sun over every room. Only colours on the ramp change: by the
-cave the cliff stands in that corner, so only a faint edge of the glow shows on the
-sky past it, and it keeps two pixels from the foliage, whose sky the breeze fills in
-from the painting. The user asked whether a sun's glow in a corner would look good;
-this is a proposal for them to judge.
+The sun is just off the top right corner of the screen (at 526, -24), out of sight.
+Being so far off, it is in the same corner in every room. Only its rays show: five
+shafts fanning out from it (at 0.2 to 1.25 radians below the top edge, leftwards, 0.04
+wide), each as places further down the painter's own sky ramp, the ten blues from
+(12, 60, 221) at the top to (128, 195, 255) at the horizon, and white past the last.
+Along a ray the light is 12.5 places by the sun, falling off as the 2.2 power of the
+distance, none from 300 pixels, thinning to the ray's edges; on top of that each ray
+brightens and dims by up to 1.7 places, out to 380 pixels, on its own over 5 to 9
+seconds, the same sun over every room. A pixel takes the lighter of its own place and
+the ray's, so the sky already as light low down stays as painted, and only right by the
+corner does a ray reach white. Fractions are dithered with a 4 by 4 ordered pattern, as
+the painted sky's own bands are. Only colours on the ramp change, and the rays keep two
+pixels from the foliage, whose sky the breeze fills in from the painting.
+
+The user asked whether a sun's glow in a corner would look good. The first try, a glow
+off the top left corner with rays crossing it, they found the rays right but wanted
+only the rays, not the sun itself, and on the right: the paintings' light is not the
+same from rock to palm, so the left corner did not hold.
 
 ## Gulls
 
@@ -136,7 +138,12 @@ its claws for three ticks, runs home two pixels a tick and goes down the same wa
 came up, with a puff of grains. It dares out again once he is 80 pixels away, or once
 he has stood still three seconds not too near, out of its open hole without digging.
 Its hole stays open 20 to 40 seconds once it is in, then the sand fills it, half
-filled, a dent and gone, three seconds a step; the next time it digs out again. In room 1 he walks well above the lagoon's shore, so the crab there is only
+filled, a dent and gone, three seconds a step; the next time it digs out again.
+
+Walking, it leaves tiny tracks, as the user asked: a dent a pixel big every other
+column it goes, on its feet row and the row below by turns (its legs either side), as
+dark as the far wall of a footprint. Each stays whole eight seconds, then a shade
+lighter a second at a time, twice, and is gone; it keeps its last 48. In room 1 he walks well above the lagoon's shore, so the crab there is only
 alarmed when he passes close above it; in room 2 the shore lies behind him.
 
 ## A fish
@@ -188,6 +195,14 @@ which has a red spot on its bill and a darker tip as a herring gull does. White 
 a mid-grey back, a dark tail, a yellow bill and pink legs, all the beach's own
 colours. The Prince moving within 80 pixels of it, or coming within 40, sends it
 off at once, and none comes down while he is that near.
+
+Coming to wood nearer than the Prince (whose base, where it rests on the sand, is
+lower on the screen than his floor: the wreck and the big log), on it and leaving it,
+the gull is drawn over him: the user saw it fly in behind him to the log in front of
+him. It is drawn with the rest of the ambience and then again once the characters
+are drawn (`BeachAmbience.over_actors`, from the desert's `after_actors`), so a frame
+drawn without the characters still has it. Wood behind him, as the plank on the dune,
+keeps it behind him.
 
 ## A lizard
 
@@ -277,7 +292,7 @@ while the Prince got up and then came on all at once; none of this may show. Now
 Walking into a room for the first time, the sand is already wet in places, as the
 last waves left it, without playing the beach ahead. Reading a room costs 20 to 35 ms
 once per room, in the spare time. A tick of all three rooms costs about half a
-millisecond, and drawing one, the sun's glow with it, under one. The surf was made
+millisecond, and drawing one, the sun's rays with it, under one. The surf was made
 faster without changing a pixel of it (the same output, checked tick by tick): each
 wave keeps its height by age and its run up the sand, waves not yet on the sand are
 passed over, and its pixels are worked out only where they are, which took about a
