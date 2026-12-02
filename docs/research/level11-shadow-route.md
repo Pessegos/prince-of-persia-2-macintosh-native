@@ -11,6 +11,10 @@ checkpoint-checksum endpoints described in the
 [earlier Shadow replay](temple-shadow-continuous.md). It excludes game
 clock and device playback timing.
 
+The [next comparison](level11-route-bridge.md) verifies that the Shadow
+can defeat the fixed Birdhead and rejoin the body. It also provides a
+continuous human replay through the level-12 exit request.
+
 ## Input divergence before the fight
 
 After the climb at zero-based macro index 32, the original is already in
