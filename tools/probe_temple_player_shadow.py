@@ -64,8 +64,10 @@ def read_actor(sim, level):
     snapshot['body'] = None
     bank = bank_records(sim, level, snapshot['room'])
     for index, record in enumerate(bank):
-        if record[12] == 10:  # The body record points back to the Kid slot.
-            slot = SLOTS + 62 * index
+        slot = SLOTS + 62 * index
+        # LeaveBody at 4:2302 stores tag 10 for the type-0 body. Birdhead
+        # records can share the tag but load with actor type 2.
+        if record[12] == 10 and sim.word(sim.A5 + slot + 8) == 0:
             snapshot['body'] = dict(x=sim.word(sim.A5 + slot + 4) - 207,
                                     pose=sim.word(sim.A5 + slot + 10))
     snapshot['opponents'] = len(bank) - int(snapshot['body'] is not None)

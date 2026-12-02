@@ -36,12 +36,13 @@ room 31 at 11/12. Room 31 is below room 23 and does not advance the documented
 route towards room 25 above. The level-12 audit inputs diverged near rooms 1
 and 8. Both level-13 Windows scripts died at the room-20 scythe in the original.
 The [blade replay](#blade-and-wall-spike-contact) retraces that approach
-from the original start and passes the scythe as Shadow. Continuous clears
-from the start of levels 11–13 remain open.
+from the original start and passes the scythe as Shadow. The
+[level-13 continuation](level13-shadow-bridge.md) resumes in human
+form and reaches room 19 in the same execution.
 
-The [next level-11 replay](level11-shadow-route.md) uses the voluntary Shadow
-to pass the room-23 Birdheads, drink the small flask above and return to the
-body after multiple room cuts.
+The [complete level-11 replay](level11-route-bridge.md) uses voluntary
+Shadow to defeat the fixed Birdhead, drink a small flask and rejoin the
+body. That run completes the remaining route in human form.
 
 ## Potion pickup and effect
 
@@ -62,13 +63,14 @@ In a second level-12 run, a genuine Shadow drinks the Jinnee flask, then
 returns to the same body using Down. The floor is still empty and the Jinnee
 has not appeared after the human settles. The original held-kind word remains
 6. The test stops after reunion and the next 25 idle updates. This is a
-progression risk because the normal level-12 route uses the Jinnee to reopen
-gate 18:19. The potion rule is already present in the Windows
+progression risk on the branch that uses the Jinnee to reopen gate
+18:19. The potion rule is already present in the Windows
 `Potions.consume_events` for an actor of type 1.
 
-The [next level-12 comparison](level12-jinnee-gate.md) follows the human
+The [level-12 comparison](level12-jinnee-gate.md) follows the human
 Jinnee through the whole gate cycle and checks the closed gate after
-Shadow reunion over 260 updates.
+Shadow reunion over 260 updates. The player's Macintosh recording
+shows a separate route to the exit that skips the Jinnee branch.
 
 ## Drawing a sword and carrying the Flame
 
@@ -131,11 +133,11 @@ keep in mind alongside the project's approved capacity safeguards.
 ## What remains to compare
 
 The original requires a human to enter the exit stairs, so a clear that uses
-voluntary Shadow must rejoin the body. A full input replay from each level's
-entry is still useful for finding interactions between otherwise isolated
-mechanisms. The high-impact branches are the timed gate and Birdheads in 11,
-the return gates and Jinnee flask in 12, and the altar and Flame handoff in
-13. The existing normal-form replays are useful controls. The Windows port
+voluntary Shadow must rejoin the body. Continuous mixed clears exist
+for levels 10 and 11. The level-12 return gates and Jinnee flask, the
+[active sword contact](level12-shadow-sword.md), and the level-13
+Flame handoff have bounded cases. Full mixed clears for 12 and 13 are
+open. The existing normal-form replays are useful controls. The Windows port
 still lacks the voluntary Temple trigger, so the existing suite provides a
 baseline without a continuous mixed-form comparison.
 
