@@ -271,12 +271,11 @@ Every 8 to 20 seconds a gust comes over, crossing the beach from one end (the sa
 end all the while) at 24 pixels a tick, room after room, and blows on each frond for
 2.5 to 6 seconds as it reaches it. A palm's crown by the cave bends frond by frond: ten
 sectors about the crown, each reached by the gust as it crosses it, so the wind
-ripples through the crown from its windward side. A frond bends a pixel, then fully for
-two to six ticks, back a pixel, upright for one to three, and again until the gust has
-passed; then it settles a pixel a tick. Its tips bend the most, two pixels fully, less
-nearer the crown, and none within 22 pixels of it. The grass on the dunes of room 1
-bends the same way, a few blades (six columns) at a time, its tops the most and its
-lower half not at all. Between gusts a frond now and then flutters a pixel for a
+ripples through the crown from its windward side. A frond bends a pixel, stays so for
+two to six ticks, comes back upright for one to three, and again until the gust has
+passed. Only its outer half bends, the tips; the rest of it and the 22 pixels about the
+crown stay still. The grass on the dunes of room 1 bends the same way, a few blades (six
+columns) at a time, only its tops. Between gusts a frond now and then flutters a pixel for a
 fraction of a second, about once in seven seconds a plant.
 
 Foliage is the painting's saturated greens; a pixel that bends takes the one as far
@@ -288,8 +287,11 @@ than 30 rows and no wider than 80 columns, which leaves out the moss on the far 
 rocks and log.
 
 Until round 6 the whole outer crown leaned a pixel at once, more than a thousand pixels
-jumping in one frame; the user asked whether the wind could be better, and this is the
-proposal.
+jumping in one frame; the user asked whether the wind could be better. Round 6 bent
+the fronds one by one, two pixels at the tips and one nearer the crown; the user found
+it interesting but wanted it subtler, so in round 7 a frond bends only a pixel
+(`BREEZE_BENDS`, which can bend more if raised), its outer half only: at most about
+300 pixels change in a frame instead of 1,100. This is still a proposal.
 
 ## Seams
 
