@@ -1892,17 +1892,19 @@ class RooftopPhysics:
                     # minus13, not SetCharFloor's106+120*row. Thus the
                     # working actor is six pixels below his standing Y.
                     state.current_y = 6
-                    if not invulnerable and (velocity >= 63 or state.actor_type == 2):
+                    # Falling 6:0224 bypasses the damage call for type 1
+                    # while the impact still releases the floor.
+                    if (not invulnerable and state.actor_type != 1
+                            and (velocity >= 63 or state.actor_type == 2)):
                         events.append(TerrainEvent('damage', 100))
                     break
-                # HitFloor 6:0348-0444 makes an ordinary NPC's >=50 fall
-                # fatal; the Prince can survive 50..62 with one life lost.
-                # HitFloor 6:0358-0392: every opponent type (skeletons too) lands
-                # armed in SEQS:63 and dies from 50, except types 1 and 6
-                # (6:036a-0374), which land in SEQS 17 like the unarmed Kid.
+                # HitFloor 6:0348-0356 sends a live type-1 Shadow down
+                # the safe landing path at any speed. Types 1 and 6
+                # use the unarmed sequence on safe impacts (6:036a-0374).
                 npc = state.actor_type not in (0, None)
-                fatal = not alive or not invulnerable and velocity >= (50 if npc else 63)
-                sequence = (22 if fatal else 20 if velocity >= 50
+                hard_impact = velocity >= 50 and state.actor_type != 1
+                fatal = not alive or hard_impact and not invulnerable and (npc or velocity >= 63)
+                sequence = (22 if fatal else 20 if hard_impact
                             else 187 if state.actor_type == 2 and state.sequence_id == 186
                             else 63 if (sword_drawn or npc) and state.actor_type not in (1, 6)
                             else 17)
@@ -1927,14 +1929,14 @@ class RooftopPhysics:
                     self.fatal_fall(motion, state)
                 self.select(runtime, sequence)
                 # HitFloor 6:039c/03fe/0436 distinguishes safe, hurt and fatal impacts.
-                state.sound_events.append(7 if fatal else 13 if velocity >= 50
+                state.sound_events.append(7 if fatal else 13 if hard_impact
                                           else 61 if state.actor_type == 4 else 296)
                 if state.actor_type == 0 and state.level_kind == 2:
                     # HitFloor 6:048a-0492: an audible Prince landing sets
                     # the same movement/noise flag AutoCtrl 4:053a reads.
                     state.callback_flag = 1
                 events.append(TerrainEvent("death" if motion.dead else "land",
-                                           int(not invulnerable and not fatal and 50 <= velocity < 63)))
+                                           int(hard_impact and not invulnerable and not fatal)))
                 break
             motion.row += 1
             state.current_y -= TILE_HEIGHT

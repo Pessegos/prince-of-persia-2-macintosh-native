@@ -17,7 +17,7 @@ from pop2.audio_formats import Sample, digitized_sound, mohawk_resources
 from pop2.audio import scene_sound_key
 from pop2.mac_resources import get_data_fork, parse_resource_fork
 from pop2.mac_resources import get_resource_fork
-from pop2.intro import STORY_RECT, ScriptAnimation
+from pop2.intro import FINAL_SPELL_TIMING, STORY_RECT, ScriptAnimation, fade_ticks
 from tools.extract_audio import render_midi
 from tools.extract_enemy_profiles import expand_a5_data
 
@@ -442,13 +442,15 @@ def recover_scenes(program, nis, entries=(0x45c2, 0x4ee8), arguments=(), a5_word
     return scenes
 
 
-def expand_animations(operations, nis, callbacks=None):
+def expand_animations(operations, nis, callbacks=None, *, callbacks_on_redraw=False):
     """Flatten persistent-background PlayTheAnimation flags 6.
 
     PlayTheAnimation 16:13d4-13f8 draws a frame, then calls the callback with
     the displayed frame number before copying it to the screen (16:140a).
     ``callbacks`` maps a callback name to {frame: operations}; frames without
-    operations return zero, as TreeFunc does for every frame except two."""
+    operations return zero, as TreeFunc does for every frame except two.
+    In NIS 5 the callback counts redraws (16:135e, 13ee, 1464).
+    Script steps that write no layer still advance the animation clock."""
     resources = nis if isinstance(nis, dict) else parse_resource_fork(nis)
     callbacks = callbacks or {}
     result = []
@@ -487,6 +489,7 @@ def expand_animations(operations, nis, callbacks=None):
             mirrored.update(shapes) if direction & 3 else mirrored.difference_update(shapes)
 
         def add_frame_operations(frame):
+            blocked_ticks = 0
             for operation in frame_operations.get(frame, ()):
                 if operation['op'] == 'flip_horses':
                     flip(301, 360, operation['args'][0])
@@ -495,11 +498,14 @@ def expand_animations(operations, nis, callbacks=None):
                     flip(first, last[0] if last else 262, direction)
                 else:
                     result.append(operation)
+                    if callbacks_on_redraw and operation['op'] == 'fade':
+                        blocked_ticks += fade_ticks(operation['args'][2])
+            return blocked_ticks
 
         # A callback's frame 0 runs before the first frame is drawn.
         add_frame_operations(0)
         while not animation.done:
-            animation.step()
+            redraw = animation.step()
             for opcode, argument in animation.events:
                 if opcode == 3 and argument:
                     emit('sound', argument, 1)
@@ -508,6 +514,9 @@ def expand_animations(operations, nis, callbacks=None):
             animation.events.clear()
             if animation.done:
                 break
+            if callbacks_on_redraw and not redraw:
+                emit('wait', animation.interval)
+                continue
             rectangles = []
             for rectangle in previous:
                 emit('restore', rectangle)
@@ -528,12 +537,14 @@ def expand_animations(operations, nis, callbacks=None):
                 emit('shape', shape_id, x + dx, y + dy, flags | mirror)
                 rectangles.append([y + dy, x + dx, y + dy + height, x + dx + width])
             frame += 1
-            add_frame_operations(frame)
+            blocked_ticks = add_frame_operations(frame)
             for rectangle in previous + rectangles:
                 emit('copy', rectangle)
             if restore:
                 previous = rectangles
-            emit('wait', animation.interval)
+            # Maintain already set the deadline for the next script step
+            # (16:0454-0464). A blocking callback consumes time before it.
+            emit('wait', max(0, animation.interval - blocked_ticks))
     return result
 
 
@@ -971,7 +982,8 @@ def recover_final_spell(program, nis, happy):
                 item['args'][0] = palette
         if items:
             callbacks[frame] = items
-    operations = expand_animations(operations, resources, {'jaffar_magic': callbacks})
+    operations = expand_animations(operations, resources, {'jaffar_magic': callbacks},
+                                   callbacks_on_redraw=True)
     # The scene returns to native room 4, whose CUST enter hook (CODE
     # 9:1ab4-1b06) erases the screen and waits on sound 30500, started near
     # the scene's end (15:0afc-0b08): the black screen stays until it ends.
@@ -984,7 +996,7 @@ def extract_final_spell(image, program, nis, happy, directory, progress=lambda _
     directory = Path(directory)
     operations = recover_final_spell(program, nis, happy)
     audio = extract_scene_audio(image, operations, directory, progress, banked=True)
-    result = {'schema': 1, 'kind': 'final_spell',
+    result = {'schema': 1, 'kind': 'final_spell', 'timing': FINAL_SPELL_TIMING,
               'resource_files': {'Happy.rsrc': 1000000},
               'operations': operations, 'audio': audio}
     (directory / 'final_spell.json').write_text(json.dumps(result, indent=2) + '\n', encoding='ascii')

@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 from pop2.audio import scene_sound_key
-from pop2.intro import IntroAssets, IntroPlayer
+from pop2.intro import FINAL_SPELL_TIMING, MAC_TICKS_PER_SECOND, IntroAssets, IntroPlayer
 from tools.extract_intro import recover_final_spell
 
 
@@ -22,7 +22,21 @@ class FinalSpellRecoveryTests(unittest.TestCase):
         operations = recover_final_spell(*(
             (FORKS / name).read_bytes() for name in (
                 'Prince of Persia 2.bin', 'NIS.rsrc.bin', 'Happy.rsrc.bin')))
-        self.assertEqual(len(operations), 767)
+        # 16:0366/13ee: SCRP holds take time without counting as redraws.
+        script_step = 1
+        brightness = []
+        fades = []
+        for item in operations:
+            if item['op'] == 'wait':
+                script_step += 1
+            elif item['op'] == 'fade':
+                fades.append(script_step)
+            elif item['op'] == 'brightness':
+                brightness.append((script_step, item['args'][1]))
+        self.assertEqual(script_step, 79)
+        self.assertEqual(fades, [6])
+        self.assertEqual(brightness[:7], list(zip(range(57, 64), (120, 90, 140, 80, 160, 70, 180))))
+        self.assertEqual(brightness[-1], (78, 4))
         # 15:0ae4-0b0c starts 30500 once 10055 has ended; the earlier
         # extraction restarted 10055 instead.
         self.assertFalse(any(item['op'] == 'ensure_sound' for item in operations))
@@ -45,9 +59,10 @@ class FinalSpellRecoveryTests(unittest.TestCase):
             audio = {scene_sound_key(item['args'][0], item['args'][1]):
                      {'duration': 0.01, 'markers': {}}
                      for item in operations if item['op'] == 'sound'}
-            audio[scene_sound_key(30500, 1)] = {'duration': 0.01, 'markers': {}}
+            audio[scene_sound_key(10055, 1)]['duration'] = 208 / MAC_TICKS_PER_SECOND
+            audio[scene_sound_key(30500, 1)] = {'duration': 178 / MAC_TICKS_PER_SECOND, 'markers': {}}
             (destination / 'final_spell.json').write_text(json.dumps({
-                'schema': 1, 'kind': 'final_spell',
+                'schema': 1, 'kind': 'final_spell', 'timing': FINAL_SPELL_TIMING,
                 'resource_files': {'Happy.rsrc': 1000000},
                 'operations': operations, 'audio': audio,
             }), encoding='ascii')
@@ -57,9 +72,22 @@ class FinalSpellRecoveryTests(unittest.TestCase):
             self.assertTrue(shape_ids <= assets.shapes.keys())
             self.assertIn(1031001, assets.palettes)
             player = IntroPlayer(assets)
-            player.advance(30)
+            player.advance(452 / MAC_TICKS_PER_SECOND)
+            # At the last flash the actual displayed room contains brightened
+            # pixels. The original applies the factor before channel clipping.
+            frame = player.frame()
+            color = assets.palettes[1031001][player.display.getpixel((260, 100))]
+            expected = tuple(min(255, channel * 180 // 100) for channel in color)
+            self.assertNotEqual(color, expected)
+            self.assertEqual(frame.convert('RGB').getpixel((260, 100)), expected)
+            player.advance((564 - 452) / MAC_TICKS_PER_SECOND)
+            self.assertIsNone(player.frame().convert('RGB').getbbox())
+            cue, onset, _duration = player.playing[1]
+            self.assertEqual((cue, round(onset * MAC_TICKS_PER_SECOND)), (30500, 508))
+            self.assertFalse(player.done)
+            player.advance(10)
             self.assertTrue(player.done)
-            self.assertIsNotNone(player.frame().getbbox())
+            self.assertAlmostEqual(player.time * MAC_TICKS_PER_SECOND, 686)
 
 
 class SoundAfterTests(unittest.TestCase):

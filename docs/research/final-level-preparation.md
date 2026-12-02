@@ -1275,6 +1275,51 @@ Evidence: static reading; `tests.test_final_spell` rejects the old
 operation and checks the follow sound plays once and holds the end. A
 re-import writes the corrected scene and its 30500 entry.
 
+### The Final Battle redraws, flashes and black hold (2026-12-02)
+
+The supplied captures show four flashes above normal brightness in NIS 5
+on the Macintosh. The earlier port's four peaks stop at normal brightness.
+Identifying effects 10055 and 30500 by waveform puts 30500 about 0.85 s
+before the original room goes black and about 0.24 s after the earlier
+port goes black. The original black hold is 2.08 s and the earlier port's
+hold is 3.23 s in these recordings.
+
+PlayTheAnimation increments its display counter at 16:1464 when
+Maintain reports a dirty animation layer at 16:0468. An empty SCRP step
+still consumes seven ticks (16:0454-0464). TransFuncJaffarMagic receives
+the redraw number (16:13ee-13f8). Happy's SCRP 31002 has 78 timed steps,
+ten of them without layer writes. The fade belongs to redraw 2 (script
+step 6). It takes 25 ticks while the animation's clock continues, so
+the next step is due when it returns. The first flash belongs to redraw
+47 (script step 57). The sequence is 120, 90, 140, 80, 160, 70, 180,
+then 60 down to 4 in steps of four. SetNISCTAB (15:2626-2634) sends
+the full percentage to SetColors, which saturates each RGB channel at
+255 (17:052a-05bc). The animation terminates after redraw 68 and the
+coordinator clears the view. Room 4 waits for sound 30500 (9:1afe).
+
+`python -m tools.probe_final_spell_timing ../PoP2-Mac-Code-Recovery/resource_forks`
+runs original Maintain/RunScript (16:0366/08ee) on the preserved SCRP and
+TransFuncJaffarMagic (15:09fa), including SetNISCTAB, SetColors and the
+initial FadeInColors loop. Supplied are the vtable's relevant entries,
+the initialized animation record and palette handles, TickCount,
+Toolbox rectangle/handle primitives, shape mirroring, palette upload,
+and sound starts/status with lengths of 208 and 178 ticks. The probe
+compares all 223 colors in each of the 26 fade palettes and 22 callback
+palette writes, their ticks and the sound-start ticks. Its port side
+skips shape rasterization.
+The bedroom clears at tick 564, 56 ticks after the final effect starts at
+508, and normal playback ends at tick 686. This is a 122-tick black
+hold (2.03 s). The native room-enter wait is represented by the end of
+the supplied sound, and audio hardware and full captured pixels remain
+outside the comparison.
+
+NIS 5 imports carry the updated timing revision so old generated
+programs are refreshed. The port's rendering regression uses the
+preserved room shapes and actual indexed scene output at the last
+flash, the cut to black, and the wait for the final effect. The viewer
+now takes the existing cover at 6.4 s so its approved crop keeps the
+same pixels with the corrected playback.
+
 ## Saves and the retry (2026-11-16)
 
 A save keeps the rebirth snapshot only (`docs/SAVE_GAME.md`), never the
@@ -1498,6 +1543,47 @@ the port's existing Final defeat control can admit the bedroom on the
 update that reaches counter 7, and its general retry placement uses the
 checkpoint anchor (X 226 here) while the probe's SetKidDefaults has
 applied the saved facing's ten-pixel adjustment (X 216).
+
+## Shadow landing in the spider room (2026-12-02)
+
+In the new pair of recordings, the Shadow runs left from the first chess
+room (native 4) and enters the spider room (native 3) below it. LEVL 2013
+links 4 down to 3; CutChar (6:48f2) allows the normal downward cut and
+subtracts 360 from Y. The veto at 6:4caa applies to a departure downward
+from 3 or 5. The second chess room (native 5) has a stored down link to
+native room 9, whose three rows contain only a left wall and nine spaces.
+It shares the spider view's backdrop and provides no landing floor. The
+room-5 fall and return to the body follow the void rule described above.
+
+`python -m tools.probe_final_shadow_fall ../PoP2-Mac-Code-Recovery/resource_forks --landing`
+uses the same FrameAdv endpoints as the room-5 replay. It places the Kid
+at native X 484 (port X 277) in room 4, row 1, with 12/12 after the spell.
+Seed 1 and the turn inputs produce type 1 with 4/4. Holding Left from
+update 53 starts the fall at update 69. The cut occurs at 76 into row 0
+with Y 102 and velocity 54. On update 80 the Shadow lands in room 3,
+row 2, at port X 116 and local Y 346 with 4/4, ALIVE -1, pose 107,
+sequence 17, zero velocity and cue 296. The port's hidden input route
+matches the 12 sampled falling and landing updates for position, room,
+row, velocity, pose, selected sequence and life. Rasterization and audio
+device timing are outside the comparison.
+
+HitFloor (6:0348–0356) bypasses the hard-impact damage path for actor
+type 1 at speed 50 and above, including the usual fatal speed of 63.
+It selects the unarmed landing (6:036a–0394) and queues cue 296
+(6:03a2). The old port used the NPC death path and selected pose 185.
+The regression reaches the landing through real turn and movement inputs
+and verifies that the abandoned body remains in room 4.
+
+Falling also skips the loose-floor impact damage call for type 1
+(6:0214–0234), after the floor release (6:01ee–0210) and before halving
+velocity (6:0236–0244). The same command executes the bounded impact and
+DecLifePts (4:34f2) with supplied working actor, slot, speed and life. It
+starts after the release and stops before the Y write. It supplies no
+routine endpoints for this part. At speeds 49, 62 and 63, the Shadow's
+queued life delta is 0, the Kid's is 0, 0, −4, and the guard's is −4 in
+all three cases. All nine cases halve speed. A separate port fixture
+checks that the loose floor is released on its tile update and the Shadow
+continues falling at speed 31 after striking it at 63.
 
 ## Whole-route regression (2026-11-16)
 

@@ -19,6 +19,7 @@ from tools.extract_enemy_profiles import expand_a5_data
 class NativeRules:
     A5, LEVEL, STACK, END = 0x80000, 0xa0000, 0xf0000, 0xff000
     CODE_BASE = 0x100000
+    INSTRUCTION_BUDGET = 50000
     RANGES = {
         2: ((0x00e8, 0x017e), (0x5d98, 0x5e36)),
         4: ((0x26e2, 0x28a8), (0x28b6, 0x29c0), (0x322a, 0x3262), (0x39fc, 0x3a32)),
@@ -110,7 +111,7 @@ class NativeRules:
         self.cpu.mem_write(self.STACK, struct.pack('>I', self.END)
                            + arguments)
         self.cpu.reg_write(self.registers['a7'], self.STACK)
-        self.cpu.emu_start(self.address(segment, offset), 0, count=50000)
+        self.cpu.emu_start(self.address(segment, offset), 0, count=self.INSTRUCTION_BUDGET)
         if self.failure or not self.reached:
             pc = self.cpu.reg_read(self.registers['pc'])
             raise RuntimeError(self.failure or f'Native probe did not reach stop (PC {pc:x})')
