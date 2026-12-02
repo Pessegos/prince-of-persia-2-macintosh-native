@@ -46,7 +46,11 @@ default buttons (A, B, X, Y). Nothing is traced from another game.
 ### The controller as it is held
 
 While the Controller tab is shown, its drawing follows the real pad
-(`ControlsPage.follow_pads`, `controls_art.pad_live`):
+(`ControlsPage.follow_pads`, `controls_art.pad_live`). The Xbox and the
+DualSense drawings do all of it alike: on the DualSense its four arrow keys
+light one by one, the touchpad lights whole while clicked, and Create,
+Options, the PS button and Mic as the Xbox's View, Menu, guide and Share
+(checked on pictures only: no DualSense was at hand).
 
 - A pressed button lights in the colour of what it does in the game (the
   remap list's colours: Jump green, Crouch red, Sword blue, Time left yellow,

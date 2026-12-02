@@ -808,8 +808,7 @@ def draw_part(image, style, name, color=None):
         face_button(image, points[name], name, style, ramp=ramp(WELL),
                     ink=FACE_INK if color is None else glow_ink(color))
     elif name == 'touchpad':
-        paint(image, lit_levels(touchpad_mask(), rim=4, slope=0.12, bias=.04, smooth=1.5,
-                                thresholds=(0.05, 0.27, 0.5, 0.75, 0.92)), ramp(SHELL))
+        paint(image, touchpad_levels(), ramp(SHELL))
     elif name in DPAD_ARMS:
         turns = DPAD_ARMS.index(name)
         if layout == 'playstation':
@@ -854,6 +853,14 @@ def draw_part(image, style, name, color=None):
             small_button(image, points['misc1'], 'share', (15, 11), ramp(BUTTON), INK)
     else:
         raise ValueError(f'No such part: {name}')
+
+
+@lru_cache(maxsize=None)
+def touchpad_levels():
+    """The touchpad's shades, the same at rest and lit: worked out afresh for its lit
+    picture, they took 12 ms of one step of the Controls page's warm-up."""
+    return lit_levels(touchpad_mask(), rim=4, slope=0.12, bias=.04, smooth=1.5,
+                      thresholds=(0.05, 0.27, 0.5, 0.75, 0.92))
 
 
 def part_sprite(style, name, color=None):
