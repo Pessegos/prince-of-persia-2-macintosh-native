@@ -26,6 +26,15 @@ leaves the water and comes back, and rings spreading from there.
 
 A gull resting: now and then a gull flies in and comes down on the wood (the planks,
 the raft, the big log), stands a while and flies off, at once if the Prince comes near.
+
+A lizard: by the cave it lives in the crevices of the boulders, peeps out, basks on their
+lit tops doing push-ups now and then, darts along and runs in when the Prince comes near.
+
+Footprints: where his foot comes down on the sand, staying a while before the sand
+slides back in.
+
+The breeze: now and then a gust crosses the room, and the tips of the palms' fronds and
+the tops of the grass lean a pixel with it as it reaches them.
 """
 
 from dataclasses import dataclass, field
