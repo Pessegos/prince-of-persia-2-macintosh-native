@@ -56,11 +56,8 @@ While the Controller tab is shown, its drawing follows the real pad
   light one by one, all four in the Left/Right turquoise. The shoulders light
   in pairs by place, whatever they are bound to: both triggers in the menus'
   gold, both bumpers in the Grab orange.
-- A pressed button also sinks into the pad, one pixel: its outline (the rim
-  of its hole) stays and the button goes down under it, its own top edge just
-  below the rim. Two pixels looked far too much. The shoulders do not sink
-  (under the triggers it looked odd), nor do the sticks (they lean) and the
-  triggers (they fill).
+- A pressed button only lights, in its own place: sunk into the pad by one
+  pixel or two, it looked worse.
 - A stick's cap leans in its well, up to four pixels (three each way on the
   diagonal), and lights when the stick is clicked. A small dead zone keeps a
   stick at rest upright, and a lean moves on only once the value is past the

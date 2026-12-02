@@ -880,54 +880,6 @@ def _part_sprite(style, name, color):
     return image.crop(box), box[:2]
 
 
-# A pressed button sinks into the pad: its outline, the rim of the hole it sits in, stays
-# where it was; the button inside goes down under that rim, its own top edge just below the
-# rim (deeper, the hole's upper wall would show between them in shadow). One pixel, the
-# user's choice: two looked far too much. The shoulders do not sink: under the triggers it
-# looked odd; sticks lean and triggers fill instead.
-SINK = 1
-SINK_SHADOW = SHELL[1]   # the shell's own shadow, the hole's wall (shown only deeper than 1)
-SINKING = frozenset(('a', 'b', 'x', 'y', 'back', 'start', 'guide', 'misc1', 'touchpad', *DPAD_ARMS))
-
-
-def sunk(sprite, depth=SINK, shadow=SINK_SHADOW):
-    """A pressed control's sprite sunk `depth` pixels into the pad (SINK above): its outline
-    (the commonest colour round its edge) kept, all inside it moved down under it, and the
-    rows it leaves at the top in `shadow`. A slim one (the DualSense's Mic, two pixels
-    inside) sinks one pixel, so that it never vanishes into its shadow."""
-    pixels = np.array(sprite)
-    mask = pixels[..., 3] > 0
-    border = edge(mask)
-    colours, counts = np.unique(pixels[border][:, :3], axis=0, return_counts=True)
-    rim = border & (pixels[..., :3] == colours[counts.argmax()]).all(axis=-1)
-    inside = mask & ~rim
-    depth = min(depth, max(1, int(inside.sum(axis=0).max()) // 3))
-    moved = np.zeros_like(pixels)
-    moved[depth:] = pixels[:-depth]
-    covered = inside & (moved[..., 3] > 0)
-    out = np.zeros_like(pixels)
-    out[rim] = pixels[rim]
-    out[covered] = moved[covered]
-    out[inside & ~covered] = (*shadow, 255)
-    return Image.fromarray(out, 'RGBA')
-
-
-def pressed_sprite(style, name, color):
-    """(picture, place) of a control while it is pressed: lit in `color` and, if it is a
-    button, sunk into the pad."""
-    return _pressed_sprite(style, name, tuple(color))
-
-
-@lru_cache(maxsize=None)
-def _pressed_sprite(style, name, color):
-    sprite, place = part_sprite(style, name, color)
-    if name not in SINKING:
-        return sprite, place
-    # The Xbox D-pad's arms go down into its dark dish.
-    shadow = WELL[1] if name in DPAD_ARMS and layout_name(style) == 'xbox' else SINK_SHADOW
-    return sunk(sprite, SINK, shadow), place
-
-
 @lru_cache(maxsize=None)
 def pad_art(style='xbox'):
     layout = layout_name(style)
@@ -1010,7 +962,7 @@ def pad_live(style, view):
             image.alpha_composite(Image.fromarray(pixels, 'RGBA'), place)
     for name in ('leftshoulder', 'rightshoulder'):
         if name in lit:
-            sprite, place = pressed_sprite(style, name, lit[name])
+            sprite, place = part_sprite(style, name, lit[name])
             image.alpha_composite(sprite, place)
     leans = dict(zip(('leftcap', 'rightcap'), view.sticks))
     for name, pressed_only in part_order(style):
@@ -1021,7 +973,7 @@ def pad_live(style, view):
             color = lit.get(control)
         if pressed_only and color is None:
             continue
-        sprite, (x, y) = part_sprite(style, name) if color is None else pressed_sprite(style, name, color)
+        sprite, (x, y) = part_sprite(style, name, color)
         dx, dy = leans.get(name, (0, 0))
         image.alpha_composite(sprite, (x + dx, y + dy))
     return image

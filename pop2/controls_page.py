@@ -15,10 +15,10 @@ from PIL import Image, ImageColor, ImageDraw
 from pop2.bitmap_labels import label_text
 from pop2 import menu_theme
 from pop2.menu_theme import c
-from pop2.controls_art import (DPAD_ARMS, INK, LINE_GAP, MOVE_SIDES, PAD_HEIGHT, PAD_WIDTH, REST, SHOULDERS, SINKING,
+from pop2.controls_art import (DPAD_ARMS, INK, LINE_GAP, MOVE_SIDES, PAD_HEIGHT, PAD_WIDTH, REST, SHOULDERS,
                                STICK_TRAVEL, XBOX_COLORS, PadView, button_icon, draw_leds, key_top, keyboard_case,
                                keycap, legend_ink, pad_art, pad_live, pad_shell, part_order, part_sprite,
-                               pressed_sprite, stop_short, trigger_depth, trigger_rows, windows_flag)
+                               stop_short, trigger_depth, trigger_rows, windows_flag)
 from pop2.game_ui import DevelopmentMenu, centered_panel
 from pop2.input_bindings import ACTION_BY_NAME, LOCKED_KEYS, PAD_LOCKED, key_name, key_token, pad_name
 
@@ -590,10 +590,10 @@ class ControlsPage:
                 yield
             if name not in ('leftstick', 'rightstick', 'dpad'):
                 color = self.control_color({'leftcap': 'leftstick', 'rightcap': 'rightstick'}.get(name, name))
-                (pressed_sprite if name in SINKING else part_sprite)(style, name, color)
+                part_sprite(style, name, color)
                 yield
         for name in SHOULDERS:
-            (pressed_sprite if name in SINKING else part_sprite)(style, name, self.control_color(name))
+            part_sprite(style, name, self.control_color(name))
             if name.endswith('trigger'):
                 trigger_depth(style, name)
             yield

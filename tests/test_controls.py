@@ -1117,61 +1117,21 @@ class LivePadTests(unittest.TestCase):
         self.assertEqual(page.control_color('lefttrigger'), page.control_color('righttrigger'))
         self.assertNotEqual(page.control_color('lefttrigger'), page.control_color('leftshoulder'))
 
-    def test_a_pressed_button_sinks_into_the_pad(self):
-        sink, shadow = controls_art.SINK, controls_art.SINK_SHADOW
-        self.assertEqual(sink, 1)   # the user's choice: two pixels looked far too much
-        for style, name in (('xbox', 'a'), ('xbox', 'start'), ('xbox', 'guide'), ('xbox', 'dpup'),
-                            ('playstation', 'x'), ('nintendo', 'b')):
-            with self.subTest(style=style, name=name):
-                page = self.page(style)
-                color = page.control_color(name)
-                lit, place = controls_art.part_sprite(style, name, color)
-                pressed, pressed_place = controls_art.pressed_sprite(style, name, color)
-                self.assertEqual(pressed_place, place)
-                lit, pressed = np.array(lit), np.array(pressed)
-                mask = lit[:, :, 3] > 0
-                self.assertTrue(((pressed[:, :, 3] > 0) == mask).all())   # its own shape, no more
-                # The outline stays where it was; what it held moves down under it.
-                heights = mask.sum(axis=0)
-                tallest = np.nonzero(heights == heights.max())[0]
-                column = int(tallest[len(tallest) // 2])
-                rows = np.nonzero(mask[:, column])[0]
-                top, bottom = int(rows[0]), int(rows[-1])
-                self.assertEqual(tuple(pressed[top, column]), tuple(lit[top, column]))
-                self.assertEqual(tuple(pressed[bottom, column]), tuple(lit[bottom, column]))
-                for y in range(top + sink, bottom):
-                    self.assertEqual(tuple(pressed[y, column]), tuple(lit[y - sink, column]))
-                # Between the rim and the button's own top edge, the hole's wall in shadow
-                # (the Xbox D-pad's dark dish).
-                wall = controls_art.WELL[1] if name == 'dpup' and style == 'xbox' else shadow
-                for y in range(top + 1, top + sink):
-                    self.assertEqual(tuple(int(v) for v in pressed[y, column][:3]), wall)
-                # The pad drawn as held shows it sunk, not just lit.
-                self.held(page, (name,))
-                image = np.array(controls_art.pad_live(style, page.pad_view))
-                x, y = pressed_place
-                height, width = mask.shape
-                self.assertTrue((image[y:y + height, x:x + width][mask] == pressed[mask]).all())
-                self.assertFalse((pressed[mask] == lit[mask]).all())
-        # A slim one sinks a pixel only, so that it never vanishes into its shadow.
-        page = self.page('playstation')
-        color = page.control_color('misc1')
-        pressed = np.array(controls_art.pressed_sprite('playstation', 'misc1', color)[0])
-        glow = set(controls_art.glow_ramp(color, (0, 0, 0))[1:])
-        self.assertTrue(any(tuple(int(v) for v in pixel[:3]) in glow for pixel in pressed.reshape(-1, 4)))
-        # A stick's cap only lights when clicked, and a trigger fills: neither sinks, nor do the
-        # bumpers under the triggers (it looked odd there): they only light.
-        for name in ('leftcap', 'righttrigger', 'lefttrigger', 'leftshoulder', 'rightshoulder'):
-            self.assertNotIn(name, controls_art.SINKING)
-        page = self.page()
-        for name in ('leftshoulder', 'rightshoulder'):
-            color = page.control_color(name)
-            self.held(page, (name,))
-            sprite, (x, y) = controls_art.part_sprite('xbox', name, color)
-            lit = np.array(sprite)
-            mask = lit[:, :, 3] > 0
-            image = np.array(controls_art.pad_live('xbox', page.pad_view))
-            self.assertTrue((image[y:y + lit.shape[0], x:x + lit.shape[1]][mask] == lit[mask]).all())
+    def test_a_pressed_button_stays_where_it_is(self):
+        # Sunk into the pad by one pixel or two, it looked worse than only lit (the user's
+        # verdict): a pressed control is its lit picture, in its own place.
+        for style in ('xbox', 'playstation'):
+            page = self.page(style)
+            for name in ('a', 'start', 'guide', 'dpup', 'rightshoulder'):
+                with self.subTest(style=style, name=name):
+                    color = page.control_color(name)
+                    self.held(page, (name,))
+                    sprite, (x, y) = controls_art.part_sprite(style, name, color)
+                    lit = np.array(sprite)
+                    mask = lit[:, :, 3] > 0
+                    image = np.array(controls_art.pad_live(style, page.pad_view))
+                    self.assertTrue((image[y:y + lit.shape[0], x:x + lit.shape[1]][mask] == lit[mask]).all())
+        self.assertFalse(hasattr(controls_art, 'sunk'))
 
     def test_the_dpad_and_move_icons_light_only_the_way_they_are_held(self):
         page = self.page()
@@ -1482,14 +1442,12 @@ class LivePadTests(unittest.TestCase):
             with self.subTest(style=style):
                 page = self.page(style)
                 # Nothing kept from other tests: only the warm-up may have made the pictures.
-                for cached in (controls_art._part_sprite, controls_art._pressed_sprite, controls_art.button_icon,
-                               controls_page.faded_icon):
+                for cached in (controls_art._part_sprite, controls_art.button_icon, controls_page.faded_icon):
                     cached.cache_clear()
                 for _step in page.pad_warmup(FakeFont()):
                     pass
                 drawn = AssertionError('drawn at the press')
                 with patch('pop2.controls_art.draw_part', side_effect=drawn), \
-                        patch('pop2.controls_art.sunk', side_effect=drawn), \
                         patch('pop2.controls_art.lit_levels', side_effect=drawn):
                     for control in sorted(controls_page.LIT_CONTROLS) + ['lefttrigger', 'righttrigger']:
                         for leftx in (.6, -.6):
