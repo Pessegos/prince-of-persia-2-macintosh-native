@@ -90,6 +90,15 @@ again once he is 80 pixels away, or once he has stood still three seconds not to
 near. In room 1 he walks well above the lagoon's shore, so the crab there is only
 alarmed when he passes close above it; in room 2 the shore lies behind him.
 
+## A fish
+
+Every 25 to 50 seconds a fish leaps out of the lagoon: open water that is not the
+far sea, from row 200 down. It flies six to nine ticks in an arc four to eight
+pixels high at the foot of the screen (less further off) and six to twelve across,
+three pixels long, its back dark, tilted as it climbs, levels and dives. A splash
+of foam marks where it leaves the water and where it comes back, and from there a
+flat ring of lighter water spreads for six ticks, broken as it fades.
+
 ## Cost
 
 Walking in, the sand is already wet in places, as the last waves left it, without

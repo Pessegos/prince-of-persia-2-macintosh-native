@@ -20,6 +20,9 @@ bursts and gliding, seen only against the sky.
 A crab: it lives in a hole in the dry sand above the waves, comes out eyes first,
 stands, scuttles sideways along the shore, and runs back into its hole when the
 Prince comes near.
+
+A fish: now and then it leaps out of the lagoon in a short arc, with a splash where it
+leaves the water and comes back, and rings spreading from there.
 """
 
 from dataclasses import dataclass, field
@@ -169,6 +172,21 @@ CRAB_FIRST = (6, 40)
 # its shadow and its hole are.
 CRAB_INKS = dict(R=(214, 80, 2), L=(240, 144, 50), C=(173, 71, 1), D=(114, 44, 2), E=(80, 20, 0))
 CRAB_SHADOW, CRAB_HOLE, CRAB_HOLE_LIP = 0.16, 0.38, 0.2
+
+# -- a fish leaping in the lagoon -------------------------------------------------------------
+# Now and then a fish leaps out of the lagoon (not the far sea, and only this far down the
+# picture), in an arc a few pixels high and across, with a splash where it leaves the
+# water and where it comes back, and rings spreading from there.
+FISH_FIRST = (120, 360)
+FISH_EVERY = (300, 600)
+FISH_NEAREST_Y = 200
+FISH_LEAP = (6, 9)          # ticks in the air
+FISH_HIGH = (4, 8)          # pixels at the foot of the screen, less further off
+FISH_ACROSS = (6, 12)
+FISH_INKS = dict(B=(81, 110, 107), S=(215, 229, 195))
+RING_TICKS = 6
+RING_FLAT, RING_DEEPEST = 0.3, 2      # a ring's height, of its width, and at most
+RING_COLOURS = (FOAM_PALE, LAGOON_GLINT[1], LAGOON_GLINT[0])   # spreading, then fading
 
 
 def water_mask(rgb):
@@ -1113,6 +1131,113 @@ class Crabs:
         return [(numpy.array(xs), numpy.array(ys), numpy.array(colours))]
 
 
+# A fish three pixels long, its back dark, tilted as it climbs, levels and dives.
+FISH_POSES = dict(
+    climb=((-1, 1, 'B'), (0, 0, 'S'), (1, -1, 'S')),
+    level=((-1, 0, 'B'), (0, 0, 'S'), (1, 0, 'S')),
+    dive=((-1, -1, 'B'), (0, 0, 'S'), (1, 1, 'S')),
+)
+
+
+@dataclass(eq=False)
+class Leap:
+    x: int
+    y: int
+    way: int
+    born: int
+    ticks: int
+    high: float
+    across: int
+
+    @property
+    def end(self):
+        return self.born + self.ticks + RING_TICKS + 1
+
+    def pixels(self, tick, open_water):
+        age = tick - self.born
+        drawn = []
+
+        def put(x, y, colour):
+            if 0 <= x < WIDTH and 0 <= y < HEIGHT and open_water[y, x]:
+                drawn.append((x, y, colour))
+
+        splashes = []
+        if age == 0:
+            splashes.append(self.x)
+        if age == self.ticks:
+            splashes.append(self.x + self.way * self.across)
+        for x in splashes:
+            put(x - 1, self.y, FOAM)
+            put(x + 1, self.y, FOAM)
+            put(x, self.y - 1, FOAM_PALE)
+            put(x, self.y, FOAM_PALE)
+        if 0 < age < self.ticks:
+            share = age / self.ticks
+            x = int(round(self.x + self.way * self.across * share))
+            y = int(round(self.y - 4 * self.high * share * (1 - share)))
+            pose = 'climb' if share < 0.36 else 'dive' if share > 0.64 else 'level'
+            for dx, dy, ink in FISH_POSES[pose]:
+                px, py = x + dx * self.way, y + dy
+                if 0 <= px < WIDTH and 0 <= py < HEIGHT:
+                    drawn.append((px, py, FISH_INKS[ink]))
+        since = age - self.ticks
+        if 0 < since <= RING_TICKS:
+            # A ring spreading on the water, wider than tall, fading.
+            cx = self.x + self.way * self.across
+            across = 1.5 + 1.2 * since
+            deep = min(RING_DEEPEST, max(1.0, RING_FLAT * across))
+            colour = RING_COLOURS[min(len(RING_COLOURS) - 1, (since - 1) * len(RING_COLOURS) // RING_TICKS)]
+            # Round it, broken as it fades.
+            points = dict.fromkeys((int(round(cx + across * math.cos(angle))), int(round(self.y + deep * math.sin(angle))))
+                                   for angle in numpy.linspace(0, 2 * math.pi, 8 + 4 * since, endpoint=False))
+            for index, (x, y) in enumerate(points):
+                if since <= RING_TICKS - 2 or index % 2 == 0:
+                    put(x, y, colour)
+        return drawn
+
+
+@dataclass(eq=False)
+class Fish:
+    """A fish leaping in a room's lagoon now and then."""
+
+    air: BeachAir
+    rng: random.Random
+    leaps: list = field(default_factory=list)
+    wait: int = 0
+
+    def __post_init__(self):
+        self.wait = self.rng.randint(*FISH_FIRST)
+        ys, xs = self.air.glint_points
+        lagoon = (ys >= FISH_NEAREST_Y) & ~self.air.deep[ys, xs] if len(xs) else numpy.zeros(0, dtype=bool)
+        self.ys, self.xs = ys[lagoon], xs[lagoon]
+
+    def advance(self, tick):
+        self.leaps = [leap for leap in self.leaps if leap.end > tick]
+        if not len(self.xs):
+            return
+        self.wait -= 1
+        if self.wait > 0:
+            return
+        self.wait = self.rng.randint(*FISH_EVERY)
+        for _attempt in range(20):
+            index = self.rng.randrange(len(self.xs))
+            x, y = int(self.xs[index]), int(self.ys[index])
+            way, across = self.rng.choice((-1, 1)), self.rng.randint(*FISH_ACROSS)
+            share = min(1.0, max(0.0, (y - HORIZON_Y) / (NEAR_Y - HORIZON_Y)))
+            end = x + way * across
+            if 0 <= end < WIDTH and self.air.open_water[y, end]:
+                self.leaps.append(Leap(x, y, way, tick, self.rng.randint(*FISH_LEAP),
+                                       self.rng.uniform(*FISH_HIGH) * share, across))
+                return
+
+    def pixels(self, tick):
+        drawn = [pixel for leap in self.leaps for pixel in leap.pixels(tick, self.air.open_water)]
+        if not drawn:
+            return []
+        xs, ys, colours = zip(*drawn)
+        return [(numpy.array(xs), numpy.array(ys), numpy.array(colours))]
+
+
 @dataclass(eq=False)
 class BeachAmbience:
     room: int
@@ -1122,6 +1247,7 @@ class BeachAmbience:
     glints: Glints | None = None
     gulls: Gulls | None = None
     crabs: Crabs | None = None
+    fish: Fish | None = None
     sounds: list = field(default_factory=list)
     tick: int = 0
 
@@ -1130,6 +1256,7 @@ class BeachAmbience:
         self.glints = Glints(self.air, random.Random(self.rng.random()))
         self.gulls = Gulls(self.air, random.Random(self.rng.random()))
         self.crabs = Crabs(self.air, random.Random(self.rng.random()))
+        self.fish = Fish(self.air, random.Random(self.rng.random()))
 
     def see_gates(self, art):
         """Nothing on the beach watches the gates."""
@@ -1142,10 +1269,12 @@ class BeachAmbience:
         self.glints.advance(self.tick)
         self.gulls.advance(self.tick)
         self.crabs.advance(self.tick, footing)
+        self.fish.advance(self.tick)
 
     def draw(self, frame):
         parts = [part for surf in self.surf for part in surf.pixels(self.tick)]
         parts += self.glints.pixels(self.tick)
+        parts += self.fish.pixels(self.tick)
         parts += self.gulls.pixels(self.tick)
         parts += self.crabs.pixels(self.tick)
         if not parts:

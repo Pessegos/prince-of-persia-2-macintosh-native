@@ -13,6 +13,7 @@ from pop2 import beach_ambience
 from pop2.beach_ambience import (
     DEEP_GLINT, FIRST_GULLS, GLINT_STEPS, GULL_INKS, LAGOON_GLINT, OPEN_ROWS, Glints, Gulls, gull_flight,
     open_water, sky_band, sky_mask,
+    FISH_INKS, FISH_NEAREST_Y, RING_TICKS, Fish,
     CRAB_CALM, CRAB_INKS, CRAB_RANGE, Crabs, beach_air, place_crabs, warm_colours, pack, unpack,
     FOAM, FOAM_FADED, FOAM_PALE, HEIGHT, SHALLOW, SLANT_SPEED, SLANT_WOBBLE, WIDTH, BeachAir,
     BeachAmbience, Surf, darker, new_wave, read_shores,
@@ -407,6 +408,43 @@ class CrabTests(unittest.TestCase):
         colours = numpy.array([[254, 222, 165], [0, 37, 70], [1, 2, 3]])
         self.assertTrue((unpack(pack(colours)) == colours).all())
         self.assertTrue(len(warm_colours(colours)) == 1)
+
+
+class FishTests(unittest.TestCase):
+    def test_a_fish_leaps_in_the_lagoon_and_leaves_rings(self):
+        rgb = beach(240)
+        rgb[110:135] = (0, 37, 70)    # the far sea, where no fish leaps
+        air = sandy_air(rgb)
+        fish = Fish(air, random.Random(7))
+        fish.wait = 1
+        fish.advance(1)
+        (leap,) = fish.leaps
+        self.assertGreaterEqual(leap.y, FISH_NEAREST_Y)
+        self.assertFalse(air.deep[leap.y, leap.x])
+        inks = set(FISH_INKS.values())
+        flying = rings = 0
+        for tick in range(1, leap.end):
+            for xs, ys, colours in fish.pixels(tick):
+                for x, y, colour in zip(xs.tolist(), ys.tolist(), map(tuple, colours.tolist())):
+                    if colour in inks:
+                        flying += 1
+                        self.assertLess(y, leap.y + 2)
+                    else:
+                        self.assertTrue(air.open_water[y, x])
+                        rings += tick > leap.born + leap.ticks
+            fish.advance(tick + 1)
+        self.assertGreater(flying, 0)
+        self.assertGreater(rings, RING_TICKS)
+        self.assertEqual(fish.leaps, [])
+
+    def test_no_lagoon_no_fish(self):
+        rgb = numpy.zeros((HEIGHT, WIDTH, 3), dtype=numpy.uint8)
+        rgb[:] = SAND
+        rgb[110:135] = (0, 37, 70)
+        fish = Fish(sandy_air(rgb), random.Random(1))
+        for tick in range(1, 2000):
+            fish.advance(tick)
+            self.assertEqual(fish.leaps, [])
 
 
 class AmbienceTests(unittest.TestCase):
