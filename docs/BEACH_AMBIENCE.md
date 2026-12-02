@@ -6,8 +6,9 @@ surf, gulls, crabs, lizards or breeze. `pop2/beach_ambience.py` draws it while A
 ruins' ambience. It reads each of the three rooms from its own painting, draws
 only colours of the beach's palette (CTBL 3500) or of the painting, moves once
 per game tick and uses a private random generator, so it cannot change the game.
-`Desert.level_events` advances it; `LevelRenderer.ambient_layer` draws it behind
-the actors.
+`Desert.level_events` advances it, and so does each tick of the Prince getting up
+(the level's entry, `GameSession.entry_active`); `LevelRenderer.ambient_layer` draws
+it behind the actors.
 
 The user chose the ideas on 2026-12-02, in this order: the surf, sun glints on
 the water, far gulls, a crab (and perhaps other small animals), wet footprints
@@ -19,7 +20,8 @@ The user, reviewing the first round: the effects must behave as if all the rooms
 were one, as in the ruins. The beach's three rooms side by side (port rooms 0, 1
 and 2: by the cave, where he wakes, the far shore with the log; `BEACH_STRIPS`) are
 one `BeachWorld`, kept by the renderer for the level. A room joins it once it has
-been read, as he first comes in, and keeps its own effects from then on: going back,
+been read (ahead of his coming, in the game's spare time: see Seams) and keeps its
+own effects from then on: going back,
 its waves, crabs, lizard and footprints are as time has left them, not new. Every
 tick all the rooms read go on, his footing given only to his own, which costs about
 a quarter of a millisecond a room. The far gulls, the resting gull and the breeze
@@ -67,13 +69,35 @@ sand rather than shallow water.
 ## Glints
 
 The sun glints on the open water: water with water two rows above and below it and
-a pixel either side, clear of the animations. About 0.25 glints start a tick for
+a pixel either side, clear of the animations. About 0.125 glints start a tick for
 every thousand pixels of it, twice that on the deep sea, since a far pixel is more
 sea. A glint is a dash along the water, one pixel at the horizon and up to three
-near the foot of the screen. Over three to five ticks it goes from dim to bright,
-its middle pixel at its brightest, and back. On the lagoon it is the painting's own
+near the foot of the screen. Over three to five steps of two ticks each it goes from
+dim to bright, its middle pixel at its brightest, and back. The second round had a
+step a tick and twice as many starting; the user (and a second viewer) found the
+water too quick, most of all on the far shore: as many glints show at once now, each
+half as fast. On the lagoon it is the painting's own
 sparkle turquoise, a brighter turquoise and white; on the deep sea, three steps
 paler than the water rather than white.
+
+## The sun in the corner
+
+The sun is just off the top left corner of the screen (at -16, -24), where the
+light falls from in the paintings: the boulders by the cave and the log are lit from
+there. Being so far off, it is in the same corner in every room. Around it the sky
+lightens, as places further down the painter's own sky ramp, the ten blues from
+(12, 60, 221) at the top to (128, 195, 255) at the horizon, and white past the last:
+12.5 places at the sun, falling off as the 2.2 power of the distance, none from 300
+pixels. A pixel takes the lighter of its own place and the glow's, so the sky already
+as light low down stays as painted, and only right by the corner does it reach white.
+Fractions are dithered with a 4 by 4 ordered pattern, as the painted sky's own bands
+are. Five rays cross the glow (at 0.2 to 1.25 radians below the top edge, 0.04 wide,
+out to 380 pixels, up to 1.7 places more), each brightening and dimming on its own over
+5 to 9 seconds, the same sun over every room. Only colours on the ramp change: by the
+cave the cliff stands in that corner, so only a faint edge of the glow shows on the
+sky past it, and it keeps two pixels from the foliage, whose sky the breeze fills in
+from the painting. The user asked whether a sun's glow in a corner would look good;
+this is a proposal for them to judge.
 
 ## Gulls
 
@@ -94,27 +118,42 @@ bluer than green, which keeps the turquoise water out of it.
 
 A crab lives in a hole in the dry sand of the longest shore, three to nine pixels
 further up the sand than a full wave runs, and now and then a second on another
-stretch. Its hole is a small dash of two darker shades of the sand there. It peeps
-out eyes first, then stands (now and then twitching a claw) and scuttles sideways
+stretch. Its open hole is a small dash of two darker shades of the sand there. It
+starts under the sand, and the user found the hole appearing all at once too sudden:
+it digs its way out for one to one and a half seconds, throwing a grain or two of damp
+sand a tick out of the hole to either side (a pixel as dark as the hole or its lip,
+in an arc up to four pixels high, landing two to six out), the hole opening from a
+dent to half open to open and the damp sand heaping either side of it. Then it peeps
+out eyes first and climbs out a row a tick, three ticks, under the sand nothing of it
+showing; then it stands (now and then twitching a claw) and scuttles sideways
 along the shore a pixel a tick, a little up or down the sand at times, never more
 than 70 columns from its hole and never where the waves run. Seen from the front
 it is seven pixels across: eyes on stalks, an orange shell lit on top, darker claws
 at its sides and legs that change step as it goes, with a shadow under it.
 
 The Prince moving within 60 pixels of it, or coming within 24, alarms it: it raises
-its claws for three ticks, runs home two pixels a tick and goes in. It dares out
-again once he is 80 pixels away, or once he has stood still three seconds not too
-near. In room 1 he walks well above the lagoon's shore, so the crab there is only
+its claws for three ticks, runs home two pixels a tick and goes down the same way it
+came up, with a puff of grains. It dares out again once he is 80 pixels away, or once
+he has stood still three seconds not too near, out of its open hole without digging.
+Its hole stays open 20 to 40 seconds once it is in, then the sand fills it, half
+filled, a dent and gone, three seconds a step; the next time it digs out again. In room 1 he walks well above the lagoon's shore, so the crab there is only
 alarmed when he passes close above it; in room 2 the shore lies behind him.
 
 ## A fish
 
 Every 25 to 50 seconds a fish leaps out of the lagoon: open water that is not the
-far sea, from row 200 down. It flies six to nine ticks in an arc four to eight
-pixels high at the foot of the screen (less further off) and six to twelve across,
-three pixels long, its back dark, tilted as it climbs, levels and dives. A splash
-of foam marks where it leaves the water and where it comes back, and from there a
-flat ring of lighter water spreads for six ticks, broken as it fades.
+far sea, from row 200 down (rooms 1 and 2). The second round's fish was three pixels
+long and the user could see it only knowing where to look; now it is as big as it is
+near. In the lowest quarter of the picture (three quarters of the way from the
+horizon, row 297, down) it is twelve pixels long and flies eight to ten ticks in an
+arc 14 to 20 pixels high and 16 to 24 across; from row 247 nine pixels, seven to nine
+ticks, 9 to 13 high and 10 to 16 across; further off five pixels, six to eight ticks,
+5 to 8 high. Its back is dark, its sides silver, its belly white, nose up as it climbs,
+level, nose down as it dives, and under the water's face nothing of it shows. Where it
+leaves the water and where it comes back a splash of foam is thrown up, six drops near,
+four or two further off, each in an arc of three to five ticks; from where it comes back
+a flat ring of lighter water spreads for six ticks, wider the nearer it is, broken as it
+fades.
 
 ## A gull resting
 
@@ -131,6 +170,13 @@ part of the way, slowing as it comes down and landing wings up and legs down for
 four ticks. It stands 20 to 50 seconds, turning about now and then and at times
 sitting on its belly for a few seconds, then takes off the way it faces (now and
 then the other) and flies off climbing. The next comes 30 to 75 seconds later.
+
+Flying, it is as big as it is standing: the first rounds' flying gull was a thin
+stick, and the user saw it shrink and flatten as it took off. Its wing is as long as
+the bird, raised high, half raised gliding, or hanging below it, grey with a white far
+edge and a black tip, the far wing a darker grey behind it; its body as thick as it
+looks standing, with a round head, and its belly on the row it has standing, so that
+nothing drops as it lifts off.
 
 It is as big as its place in the picture makes it: 17 pixels tall standing on wood
 that rests on the row of the Prince's feet (a gull a fifth of a man), nothing at the
@@ -208,12 +254,34 @@ sand fill in behind them, all from the painting. The crowns are picked by hand; 
 tufts are found as clumps of green no taller than 30 rows and no wider than 80
 columns, which leaves out the moss on the far shore's rocks and log.
 
+## Seams
+
+The user: dying in one room and starting again in another, the effects were off
+while the Prince got up and then came on all at once; none of this may show. Now:
+
+- The level's entry (the Prince lying on the sand and getting up, seven ticks) is
+  played without the world phases, so the ambience is moved there too. The beach is
+  the same as before he died: the renderer keeps its `BeachWorld` across a restart.
+- `LevelRenderer.ambient_layer` draws the room he is in from the beach's rooms even
+  before the tick that moves the ambience there, so the very frame a restart draws
+  already has the waves.
+- In the game's spare time (`ScenePrototype.use_spare_time`) the beach's other rooms
+  are readied a step at a time, the nearest first: the room's drawing (the game's own,
+  which helps without the ambience too), then its reading, then it joins the beach. A
+  first walk into a room took up to 56 ms in one frame; now about 7.
+- Level one readies level two (`pop2.level_preparation.NextLevel`): its renderer with
+  the room he wakes in drawn and read, so that the level's first frame has the waves.
+
 ## Cost
 
 Walking into a room for the first time, the sand is already wet in places, as the
-last waves left it, without playing the beach ahead. Reading a room costs about 20 ms
-once per room; a tick of all three rooms costs under a millisecond, and drawing one
-about as much.
+last waves left it, without playing the beach ahead. Reading a room costs 20 to 35 ms
+once per room, in the spare time. A tick of all three rooms costs about half a
+millisecond, and drawing one, the sun's glow with it, under one. The surf was made
+faster without changing a pixel of it (the same output, checked tick by tick): each
+wave keeps its height by age and its run up the sand, waves not yet on the sand are
+passed over, and its pixels are worked out only where they are, which took about a
+third off its moving and a sixth off its drawing.
 
 `tests/test_beach_ambience.py` covers the reading, the waves, the animals and the integration
 (the level-two tests need the imported desert resources).
