@@ -1114,7 +1114,7 @@ def key_ramp(color):
 
 
 # How far a key held on the real keyboard goes down on the drawn one, of its front's 3 rows.
-KEY_TRAVEL = 2
+KEY_TRAVEL = 1
 KEY_WELL = BED[1]   # the shadow in the key's well, shown above a pressed key
 
 

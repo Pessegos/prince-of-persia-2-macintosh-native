@@ -114,7 +114,7 @@ lights its buttons: a key with an action in its action's colour, brighter
 row of a held key's action lights too: its swatch the same brighter colour
 and its label the pad's label shade (`label_glow`). Only the held keys are
 drawn again over the keyboard at rest. A held key also goes down,
-as a mechanical key does: its top `KEY_TRAVEL` (2) pixels lower, its front
+as a mechanical key does: its top `KEY_TRAVEL` (1) pixel lower, its front
 that much shorter and the well's shadow above it, its legend going down with
 it. (On the pad, pressed buttons only light: sunk, they looked worse.)
 
