@@ -1275,6 +1275,49 @@ Evidence: static reading; `tests.test_final_spell` rejects the old
 operation and checks the follow sound plays once and holds the end. A
 re-import writes the corrected scene and its 30500 entry.
 
+### The Final Battle redraws, flashes and black hold (2026-12-02)
+
+The supplied captures show four flashes above normal brightness in NIS 5
+on the Macintosh. The earlier port's four peaks stop at normal brightness.
+Identifying effects 10055 and 30500 by waveform puts 30500 about 0.85 s
+before the original room goes black and about 0.24 s after the earlier
+port goes black. The original black hold is 2.08 s and the earlier port's
+hold is 3.23 s in these recordings.
+
+PlayTheAnimation increments its display counter at 16:1464 when
+Maintain reports a dirty animation layer at 16:0468. An empty SCRP step
+still consumes seven ticks (16:0454-0464). TransFuncJaffarMagic receives
+the redraw number (16:13ee-13f8). Happy's SCRP 31002 has 78 timed steps,
+ten of them without layer writes. The fade belongs to redraw 2 (script
+step 6). It takes 25 ticks while the animation's clock continues, so
+the next step is due when it returns. The first flash belongs to redraw
+47 (script step 57). The sequence is 120, 90, 140, 80, 160, 70, 180,
+then 60 down to 4 in steps of four. SetNISCTAB (15:2626-2634) sends
+the full percentage to SetColors, which saturates each RGB channel at
+255 (17:052a-05bc). The animation terminates after redraw 68 and the
+coordinator clears the view. Room 4 waits for sound 30500 (9:1afe).
+
+`python -m tools.probe_final_spell_timing ../PoP2-Mac-Code-Recovery/resource_forks`
+runs original Maintain/RunScript (16:0366/08ee) on the preserved SCRP and
+TransFuncJaffarMagic (15:09fa), including SetNISCTAB, SetColors and the
+initial FadeInColors loop. Supplied are the vtable's relevant entries,
+the initialized animation record and palette handles, TickCount,
+Toolbox rectangle/handle primitives, shape mirroring, palette upload,
+and sound starts/status with lengths of 208 and 178 ticks. The probe
+compares all 223 colors in each of the 26 fade palettes and 22 callback
+palette writes, their ticks and the sound-start ticks. Its port side
+skips shape rasterization.
+The bedroom clears at tick 564, 56 ticks after the final effect starts at
+508, and normal playback ends at tick 686. This is a 122-tick black
+hold (2.03 s). The native room-enter wait is represented by the end of
+the supplied sound, and audio hardware and full captured pixels remain
+outside the comparison.
+
+NIS 5 imports carry the updated timing revision so old generated
+programs are refreshed. The port's rendering regression uses the
+preserved room shapes and actual indexed scene output at the last
+flash, the cut to black, and the wait for the final effect.
+
 ## Saves and the retry (2026-11-16)
 
 A save keeps the rebirth snapshot only (`docs/SAVE_GAME.md`), never the

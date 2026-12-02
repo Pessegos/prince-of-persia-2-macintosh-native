@@ -67,6 +67,13 @@ class InstallationTests(unittest.TestCase):
         (assets / 'audio' / 'scene-0-31030.wav').touch()
         self.assertIn('final_spell.json (needs reimport)', run_game.missing_assets(self.project))
 
+    def test_final_spell_with_old_animation_timing_requires_reimport(self):
+        path = self.project / 'assets' / 'final_spell.json'
+        scene = json.loads(path.read_text())
+        scene['kind'] = 'final_spell'
+        path.write_text(json.dumps(scene))
+        self.assertIn('final_spell.json (needs reimport)', run_game.missing_assets(self.project))
+
     def test_level_four_scenery_cannot_reuse_the_level_three_export(self):
         assets = self.project / 'assets'
         (assets / 'caverns_level4.json').write_bytes((assets / 'caverns_entry.json').read_bytes())

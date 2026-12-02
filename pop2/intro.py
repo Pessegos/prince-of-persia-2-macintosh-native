@@ -29,6 +29,7 @@ HORSE_SKY_PALETTES = {HORSE_STATUE_BACKDROP: 403500, HORSE_GALLOP_BACKDROP: 6253
 TEMPLE_EXTERIOR_SKY = frozenset({206, 216})
 # Classic Macintosh VBL clock, also used by Mini vMac's host timer.
 MAC_TICKS_PER_SECOND = 60.14742
+FINAL_SPELL_TIMING = 2
 STORY_RECT = (62, 64, 292, 448)
 OPERATIONS = {
     "shape": 4, "fill": 2, "copy": 1, "clip": 1, "dissolve": 1,
@@ -54,6 +55,8 @@ def read_program(path):
     data = json.loads(Path(path).read_text(encoding="ascii"))
     if data.get("schema") != 1 or not isinstance(data.get("audio"), dict):
         raise ValueError("Intro data needs to be imported again")
+    if data.get("kind") == "final_spell" and data.get("timing") != FINAL_SPELL_TIMING:
+        raise ValueError("The Final Battle timing needs to be imported again")
     programs = [data.get("operations"), *(data.get("variants") or {}).values()]
     for operations in programs:
         if not isinstance(operations, list) or not operations:
@@ -415,6 +418,7 @@ class ScriptAnimation:
         self.events = []
 
     def step(self):
+        redraw = False
         while self.cursor < len(self.data):
             opcode, length = self.data[self.cursor:self.cursor + 2]
             if self.LENGTHS.get(opcode) != length or self.cursor + length > len(self.data):
@@ -423,9 +427,9 @@ class ScriptAnimation:
             self.cursor += length
             if opcode == 0:
                 self.done = True
-                return
+                return redraw
             if opcode == 1:
-                return
+                return redraw
             if opcode == 4:
                 if args[0] <= 0:
                     raise ValueError("Invalid intro animation interval")
@@ -433,6 +437,7 @@ class ScriptAnimation:
             elif opcode in (2, 3):
                 self.events.append((opcode, args[0]))
             elif opcode in (5, 6, 7):
+                redraw = True
                 if not 1 <= args[0] <= len(self.layers):
                     raise ValueError("Invalid intro animation layer")
                 layer = self.layers[args[0] - 1]
@@ -727,8 +732,17 @@ class IntroPlayer:
             if self.title_started_at is not None:
                 tick = (self.time - self.title_started_at) * MAC_TICKS_PER_SECOND
                 self.draw_title(tick, self.title_frame_state[1])
-            for index, color in target.items():
-                self.palette[index] = tuple(round(a + (b - a) * progress) for a, b in zip(source[index], color))
+            if self.program_kind == "final_spell" and progress < 1:
+                # The bedroom fades from black in integer TickCount
+                # steps. FadeInColors 17:0b52-0b90 truncates the percentage.
+                elapsed = math.floor((self.time - start) * MAC_TICKS_PER_SECOND + 1e-9)
+                percent = elapsed * 100 // round(duration * MAC_TICKS_PER_SECOND)
+                for index, color in target.items():
+                    self.palette[index] = tuple(channel * percent // 100 for channel in color)
+            else:
+                for index, color in target.items():
+                    self.palette[index] = tuple(round(a + (b - a) * progress)
+                                                for a, b in zip(source[index], color))
             if progress >= 1:
                 self.title_started_at = None
         else:
@@ -996,10 +1010,14 @@ class IntroPlayer:
                                                         for a, b in zip(color, other))
                     self.changed()
                 return
+            # NIS 5's SetNISCTAB (15:2626) passes the full scale to
+            # SetColors, which saturates each channel at 255 (17:058a-05bc).
+            if self.program_kind != "final_spell":
+                percent = min(100, percent)
             for flag, colors in self.loaded.items():
                 if flags & flag:
                     for index, color in colors.items():
-                        self.palette[index] = tuple(channel * min(100, percent) // 100 for channel in color)
+                        self.palette[index] = tuple(min(255, channel * percent // 100) for channel in color)
             self.changed()
         elif op == "flash":
             # FadeIndex 15:2a90: 95 down to 0 percent, steps of five.

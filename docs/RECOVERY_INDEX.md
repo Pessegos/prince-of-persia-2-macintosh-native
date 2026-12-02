@@ -570,10 +570,12 @@ those palettes and retains the shared backdrops. Original LEVL keeps 3/9 and
 8/10 as separate collision and link records, so their IDs remain distinct.
 CODE 9:0760 calls NIS 5 in native room 2, followed by the room-4 reset in
 9:071a-075e. CODE 15:0880 opens `Happy.rsrc` for NIS 5, whose callback is
-`TransFuncJaffarMagic` 15:09fa; 766 operations are now recovered for import,
-plus room 4's wait on sound 30500 (9:1afe). From frame 51 the callback starts
-30500 once 10055 has ended (15:0ae4-0b0c, flag a5-0x245a); the extraction
-had restarted 10055 instead.
+`TransFuncJaffarMagic` 15:09fa. The import counts 68 redraws across 78 timed
+SCRP steps, including ten steps without a layer write (16:0366/13ee/1464).
+Original CPU comparison covers the 26 fade palettes, the 22 callback
+palette writes with RGB saturation and the sounds, with a supplied clock
+and audio state. From redraw 51 the callback starts 30500 once 10055 has
+ended (15:0ae4-0b0c, flag a5-0x245a). Room 4 waits on 30500 at 9:1afe.
 CODE 9:0760's room/bound/animation gate agreed with 27 original-code probes,
 with the saved-character copy and NIS/reset supplied. The port now plays the
 spell from room 2 and enters room 4 at native X 484 with SEQS 55. The gate
