@@ -55,6 +55,42 @@ def play(replay, *names):
     return replay.mark()
 
 
+def room18_slab(replay):
+    sim, level = replay.sim, replay.level
+    tile = level + 23 * 60 + 22 * 2
+    front = foreground(level, 24, 22)
+    replay.advance('s', 45)
+    stance = play(replay, 'leapcatchR5', 'climb', 'climb', 'climb')
+    expect(stance, frame=2066, room=18, row=0, x=215, actor=1, life=4)
+    if (sim.word(tile), sim.word(front)) != (11, 32):
+        raise AssertionError('Expected the intact slab after two native warnings')
+
+    split = Snapshot(sim)
+    split_frame, split_views = replay.frame, replay.views.copy()
+    shadow = play(replay, 'climb')
+    expect(shadow, frame=2114, room=18, row=0, x=203, actor=1)
+    shadow_phase = sim.word(front)
+    if (sim.word(tile), shadow_phase) != (11, 67):
+        raise AssertionError('The Shadow failed to produce a warning on the slab')
+    second_warning = play(replay, 'climb')
+    expect(second_warning, room=18, row=0, x=215, actor=1)
+    if (sim.word(tile), sim.word(front)) != (11, 32):
+        raise AssertionError('The Shadow opened the passage on a repeat attempt')
+
+    split.restore(sim)
+    replay.frame, replay.views = split_frame, split_views
+    sim.put(KID, 4, 0)  # Matched actor-type control. The original body record is left in place.
+    human = play(replay, 'climb')
+    expect(human, frame=2114, room=18, row=0, x=203, actor=0)
+    human_phase = sim.word(front)
+    if (sim.word(tile), human_phase) != (0, 3):
+        raise AssertionError('The human failed to release the slab on the same input')
+    crossed = play(replay, 'climb')
+    expect(crossed, frame=2170, room=24, row=2, x=202, actor=0, life=4)
+    return dict(stance=stance, shadow=shadow, shadow_phase=shadow_phase,
+                human=human, human_phase=human_phase, crossed=crossed)
+
+
 def room23_route(program, banks, shadow):
     replay = InputReplay.from_level(program, banks, 11, 12, 12)
     turn(replay.sim, replay.level, alternate=False)
@@ -86,6 +122,8 @@ def room23_route(program, banks, shadow):
     expect(body, actor=0, x=978, y=226, pose=185)
     report['climbed'] = play(replay, *ROOM_23[2:])
     expect(report['climbed'], room=25, row=1, x=460, life=3, actor=1)
+    slab_route = Snapshot(replay.sim)
+    slab_frame, slab_views = replay.frame, replay.views.copy()
     tile = replay.level + 24 * 60 + 19 * 2
     front = foreground(replay.level, 25, 19)
     if (replay.sim.word(tile), replay.sim.word(front)) != (10, 52):
@@ -101,7 +139,10 @@ def room23_route(program, banks, shadow):
     report['rejoined'] = replay.mark()
     expect(report['rejoined'], frame=2367, room=13, row=1, x=274, actor=0,
            life=4, capacity=4, body=None, sequence=231)
-    report['views'] = replay.views
+    report['views'] = replay.views.copy()
+    slab_route.restore(replay.sim)
+    replay.frame, replay.views = slab_frame, slab_views
+    report['overhead_slab'] = room18_slab(replay)
     return report
 
 

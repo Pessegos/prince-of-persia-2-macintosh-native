@@ -48,6 +48,30 @@ The harness supplies health at level entry. All subsequent changes in both
 replays come from the original code. The runs start with a separate
 level-11 setup at 12/12. The earlier level-10 replay exits at 2/4.
 
+## The overhead slab between rooms 18 and 24
+
+The probe branches at the room-25 potion to test the route out of room
+18. It holds Shift to finish drinking, then makes a running jump and
+three climb attempts. This reaches room 18, row 0, X 215, with the
+overhead slab at 24:22 intact at foreground 32 after the original warnings.
+
+| From the same saved state | First climb input | Second climb input |
+| --- | --- | --- |
+| Real Shadow, type 1 | Room 18, X 203. Tile 11, foreground 67 | Room 18, X 215. Tile 11, foreground 32 |
+| Human type supplied as 0 | Room 18, X 203. Tile replaced by space, foreground 3 | Room 24, row 2, X 202, 4/4 |
+
+The control changes only the working player type before the input.
+The same native health, actor position, slab state and existing body record
+are present at the split. This isolates the slab rule. It does not represent
+an in-play reunion in room 18. The third-shake path at `5:2818–2826`
+still chooses a warning for type 1. The native Shadow repeat attempts
+produce further warnings while keeping the route's climb closed.
+
+The peaceful Windows script reaches the same room 18 row and X 203
+after its preceding climb commands with the slab already gone.
+It then climbs to room 24 at X 202. The Shadow behavior therefore matters
+on this route even before the later door and gate mechanisms.
+
 ## Staged approach from room 29
 
 A separate human replay supplies a standing placement in room 29, row 0,
@@ -93,6 +117,7 @@ The Windows port does not yet expose the voluntary Temple transformation.
 
 The main frame path is `2:6224`. The probe checks the entry, room 18's
 early climb, guard and body records, potion consumption and the human
-reunion. In the staged run it checks the open exit, the slab and plate
-replacement and the gate after the Birdhead fight. The two replay
+reunion. It also checks the overhead slab from the same natural phase
+in both actor types. In the staged run it checks the open exit, the slab
+and plate replacement and the gate after the Birdhead fight. The replay
 fragments still leave a gap between the room-13 reunion and room 29.
