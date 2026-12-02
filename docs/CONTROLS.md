@@ -59,7 +59,10 @@ Options, the PS button and Mic as the Xbox's View, Menu, guide and Share
   lights. Its letter or icon turns dark on the lit dome. The D-pad's arms
   light one by one, all four in the Left/Right turquoise. The shoulders light
   in pairs by place, whatever they are bound to: both triggers in the menus'
-  gold, both bumpers in the Grab orange.
+  gold, both bumpers in the Grab orange. The DualSense's face buttons light in
+  their own symbols' colours, whatever they do (cross blue, circle red, square
+  pink, triangle green, a little greener than Move's turquoise); the actions'
+  colours came from the Xbox's buttons.
 - A pressed button only lights, in its own place: sunk into the pad by one
   pixel or two, it looked worse.
 - A stick's cap leans in its well, up to four pixels (three each way on the

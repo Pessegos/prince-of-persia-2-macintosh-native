@@ -191,6 +191,10 @@ INK = (74, 33, 16)            # callout lines over the shell, legends on light k
 # The Xbox face buttons' own colours; the Controls page colours the actions
 # those buttons do by default alike (Jump green as A, and so on).
 XBOX_COLORS = {'a': (52, 170, 88), 'b': (218, 50, 50), 'x': (48, 108, 196), 'y': (240, 194, 60)}
+# The DualSense's symbols' own colours, which its face buttons light in whatever they do
+# (the user's ask, after a photo of the pad): cross blue, circle red, square pink,
+# triangle green (greener than Move's turquoise, so the two never look alike).
+PS_COLORS = {'a': (122, 144, 222), 'b': (232, 84, 80), 'x': (232, 136, 196), 'y': (66, 206, 148)}
 
 
 # -- the controller -----------------------------------------------------------

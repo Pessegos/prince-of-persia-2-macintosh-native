@@ -1182,6 +1182,29 @@ class LivePadTests(unittest.TestCase):
         whole = np.array(controls_art.button_icon('move', 'xbox', move))
         self.assertTrue(all(tuple(whole[y, x][:3]) == move for arrow in controls_art.MOVE_ARROWS for x, y in arrow))
 
+    def test_dualsense_face_buttons_light_in_their_symbols_colours(self):
+        page = self.page('playstation')
+        symbols = {'a': 'cross', 'b': 'circle', 'x': 'square', 'y': 'triangle'}
+        for button, color in controls_art.PS_COLORS.items():
+            with self.subTest(button=symbols[button]):
+                self.assertEqual(page.control_color(button), color)
+                # Not the Xbox button's colour that the action took.
+                self.assertNotEqual(color, controls_art.XBOX_COLORS[button])
+                self.held(page, (button,))
+                image = np.array(page.draw(Image.new('RGBA', (512, 384), 'black'), FakeFont()))[:, :, :3]
+                row = next(row for entry in page.callouts() for row in entry[4] if row[0] == button)
+                # Its label (FakeFont's box) lights in it too.
+                self.assertTrue((image[row[3] - 8:row[3] + 12] == controls_page.label_glow(color)).all(axis=2).any())
+        # Whatever they do: a remapped one keeps its symbol's colour.
+        page.controller.assign('sword', 1, 'y')
+        self.assertEqual(page.control_color('y'), controls_art.PS_COLORS['y'])
+        # Triangle green and Move's turquoise never look alike.
+        self.assertGreater(math.dist(controls_art.PS_COLORS['y'], ACTION_COLORS['left']), 40)
+        # The Xbox keeps lighting them by what they do.
+        xbox = self.page('xbox')
+        xbox.controller.assign('sword', 1, 'y')
+        self.assertEqual(xbox.control_color('y'), ACTION_COLORS['sword'])
+
     def test_a_dpad_arm_lights_on_its_own(self):
         for style in ('xbox', 'nintendo'):
             cx, cy = controls_art.pad_art(style).points['dpad']
@@ -1372,7 +1395,7 @@ class LivePadTests(unittest.TestCase):
 
         page = self.page()
         colors = {page.control_color(button) for entry in page.callouts() for button, *_row in entry[4]}
-        colors |= {controls_page.NEUTRAL_GLOW, *ACTION_COLORS.values()}
+        colors |= {controls_page.NEUTRAL_GLOW, *ACTION_COLORS.values(), *controls_art.PS_COLORS.values()}
         for color in sorted(colors):
             with self.subTest(color=color):
                 shade = controls_page.shell_glow(color)

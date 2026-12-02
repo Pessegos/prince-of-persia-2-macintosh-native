@@ -16,7 +16,7 @@ from pop2.bitmap_labels import label_text
 from pop2 import menu_theme
 from pop2.menu_theme import c
 from pop2.controls_art import (DPAD_ARMS, INK, LINE_GAP, MOVE_SIDES, PAD_HEIGHT, PAD_WIDTH, REST, SHOULDERS,
-                               STICK_TRAVEL, XBOX_COLORS, PadView, button_icon, draw_leds, key_top, keyboard_case,
+                               STICK_TRAVEL, PS_COLORS, XBOX_COLORS, PadView, button_icon, draw_leds, key_top, keyboard_case,
                                keycap, legend_ink, pad_art, pad_live, pad_shell, part_order, part_sprite,
                                stop_short, trigger_depth, trigger_rows, windows_flag)
 from pop2.game_ui import DevelopmentMenu, centered_panel
@@ -531,9 +531,11 @@ class ControlsPage:
 
     def control_color(self, control):
         """The colour a control lights in: that of what it does in the game (the D-pad
-        Move's, the shoulders their pair's)."""
+        Move's, the shoulders their pair's, the DualSense's face buttons their symbols')."""
         if control == 'guide':
             return GUIDE_GLOW
+        if self.style == 'playstation' and control in PS_COLORS:
+            return PS_COLORS[control]
         if control in DPAD_ACTIONS or control in ('move', 'dpad'):
             return ACTION_COLORS['left']
         if control in SHOULDER_GLOW:
