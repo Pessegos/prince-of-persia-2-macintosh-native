@@ -340,10 +340,11 @@ PRINT_CLEAR = 8
 # Now and then a gust comes over, crossing the room from one side, and as it reaches
 # each frond of the palms (a sector of the crown, PALM_SECTORS about it) and each few
 # blades of the grass (GRASS_BLADES columns), they bend with it, one after the other as
-# it crosses them: the tips most, BREEZE_BENDS pixels, less nearer the crown or the foot,
-# none within PALM_STILL pixels of the crown or the lower GRASS_STILL of a tuft. A frond
-# bends a pixel, then fully for BREEZE_PEAK ticks, back a pixel, upright for BREEZE_BACK
-# ticks and again while the gust lasts; then it settles a pixel a tick. Between gusts a
+# it crosses them: the tips most, BREEZE_BENDS pixels, less nearer the crown or the foot
+# (with one, only the outer half), none within PALM_STILL pixels of the crown or the
+# lower GRASS_STILL of a tuft. A frond bends a pixel at a time up to fully, stays so for
+# BREEZE_PEAK ticks, comes back a pixel at a time, stays upright for BREEZE_BACK ticks and
+# again while the gust lasts; then it settles a pixel a tick. Between gusts a
 # frond now and then flutters a pixel for FLUTTER_TICKS (FLUTTER a tick, a plant).
 FOLIAGE_GREEN, FOLIAGE_RED = (28, 25), 110
 # The crowns the palms' fronds hang from, by the cave, picked by hand from the painting.
@@ -357,7 +358,7 @@ BREEZE_FIRST = (12, 60)
 BREEZE_EVERY = (96, 240)        # ticks between gusts
 BREEZE_TICKS = (30, 72)         # how long one blows on a frond
 BREEZE_SPEED = 24               # pixels a tick a gust crosses the room
-BREEZE_BENDS, BREEZE_PEAK, BREEZE_BACK = 2, (2, 6), (1, 3)
+BREEZE_BENDS, BREEZE_PEAK, BREEZE_BACK = 1, (2, 6), (1, 3)   # subtler, the user asked (round 7)
 FLUTTER, FLUTTER_TICKS = 0.012, (2, 4)
 
 # -- the sun's light in the corner of the sky ---------------------------------------------
@@ -2774,7 +2775,8 @@ class Breeze:
         if tick < plant.until[part]:
             return
         if plant.rising[part]:
-            plant.bends[part] += 1
+            # (A fluttering frond may be bent already.)
+            plant.bends[part] = min(plant.bends[part] + 1, BREEZE_BENDS)
             if plant.bends[part] >= BREEZE_BENDS:
                 plant.rising[part], plant.until[part] = False, tick + self.rng.randint(*BREEZE_PEAK)
             else:

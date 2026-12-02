@@ -994,9 +994,11 @@ class BreezeTests(unittest.TestCase):
         self.assertEqual(len(plant.parts), 2)
         for (part, bend, way), (xs, ys, _colours) in plant.changes.items():
             self.assertTrue(((xs < 203) if part == 0 else (xs >= 202)).all())
-        # Rows 80 to 99, the lower half still: bent a pixel its top six rows; fully, two
-        # pixels its top three and one the next five.
-        for bend, shifts in ((1, {range(80, 86): 1}), (2, {range(80, 83): 2, range(83, 88): 1})):
+        # Rows 80 to 99, the lower half still: bent a pixel its top six rows; bending two
+        # pixels, two its top three and one the next five.
+        bends = ((1, {range(80, 86): 1}), (2, {range(80, 83): 2, range(83, 88): 1}))
+        self.assertEqual({bend for _part, bend, _way in plant.changes}, set(range(1, BREEZE_BENDS + 1)))
+        for bend, shifts in bends[:BREEZE_BENDS]:
             leant = rgb.copy()
             for part in range(2):
                 xs, ys, colours = plant.changes[part, bend, 1]
@@ -1059,7 +1061,8 @@ class BreezeTests(unittest.TestCase):
                 for part, bend in enumerate(crown.bends):
                     if bend and part not in first:
                         first[part] = tick
-                apart |= len(set(crown.bends)) > 1 and 0 not in crown.bends
+                # Once the gust is on them all, some bent while others are not.
+                apart |= len(first) == 4 and 0 < sum(1 for bend in crown.bends if bend) < 4
                 self.assertEqual(len(breeze.pixels()), sum(1 for bend in crown.bends if bend))
         # From the right: the frond furthest right first.
         self.assertEqual([first[part] for part in range(4)],
@@ -1086,6 +1089,20 @@ class BreezeTests(unittest.TestCase):
         self.assertLess(flutters, 12 * 600 * FLUTTER * 2)
         self.assertGreaterEqual(held, flutters * FLUTTER_TICKS[0])
         self.assertLessEqual(held, flutters * FLUTTER_TICKS[1])
+
+    def test_a_gust_on_a_fluttering_frond_bends_it_no_further_than_fully(self):
+        crown = bare_plant(200, parts=(150, 200, 250))
+        breeze = Breeze(random.Random(2))
+        breeze.join((crown,))
+        breeze.way, breeze.next = 1, 10
+        crown.bends[:], crown.until[:] = [1, 1, 1], [10 ** 6] * 3
+        with mock.patch.object(beach_ambience, 'FLUTTER', 0):
+            for tick in range(1, 200):
+                breeze.advance(tick)
+                self.assertLessEqual(max(crown.bends), BREEZE_BENDS)
+                breeze.pixels()             # every bend it takes has its pixels
+                if tick == 20:
+                    crown.until[:] = [0] * 3
 
     def test_a_gust_crosses_the_rooms_one_after_the_other(self):
         here, next_door = bare_plant(400), bare_plant(100)
