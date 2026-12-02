@@ -8,7 +8,10 @@ Jinnee's whole lifetime and the full opening and closing of the return gate.
 
 Room 23 of level 12 holds the game's only flask of type 6, at cell 24. Its row
 runs east to gate 23:28, which has no link, and plate 23:29 behind it. That plate
-is the only one that reopens gate 18:19. The flask is how the plate gets pressed.
+is the eastern opener for return gate 18:19. A human uses the Jinnee to
+reach it. A Shadow can walk through the gate and press it, or bypass the
+closed return gate by staying Shadow until the reunion in room 18.
+[Native movement and reunion](level12-jinnee-gate.md#what-movement-changes-after-the-shadow-drinks)
 
 ## What it does
 

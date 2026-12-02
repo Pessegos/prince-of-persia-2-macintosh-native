@@ -62,15 +62,15 @@ floor. The effect admission at `4:45dc–45fe` depends on actor type.
 In a second level-12 run, a genuine Shadow drinks the Jinnee flask, then
 returns to the same body using Down. The floor is still empty and the Jinnee
 has not appeared after the human settles. The original held-kind word remains
-6. The test stops after reunion and the next 25 idle updates. This is a
-progression risk on the branch that uses the Jinnee to reopen gate
-18:19. The potion rule is already present in the Windows
+6. This test stops after reunion and the next 25 idle updates. The
+potion rule is already present in the Windows
 `Potions.consume_events` for an actor of type 1.
 
 The [level-12 comparison](level12-jinnee-gate.md) follows the human
-Jinnee through the whole gate cycle and checks the closed gate after
-Shadow reunion over 260 updates. The player's Macintosh recording
-shows a separate route to the exit that skips the Jinnee branch.
+Jinnee through the whole gate cycle. The Shadow can press the linked
+plate itself or cross the closed gate and rejoin on the west side if it
+left its body there. The player's Macintosh recording shows a separate
+route to the exit that skips the Jinnee branch.
 
 ## Drawing a sword and carrying the Flame
 

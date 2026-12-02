@@ -40,17 +40,40 @@ Down. In the Windows fixture, the actor type is supplied as 1 since
 Temple transformation is unavailable there. The flask, plate and gate
 show the same outcomes through 260 updates.
 
-Leaving the gate shut is a progression risk on the route that relies
-on the Jinnee to reopen it. The probe covers the actual gate effect and
-its duration. It does not claim a full return run or establish what
-other routes a player can use after losing the flask.
-
 The [player's Macintosh recording](level12-video-route.md#walkthrough-in-capture-order)
 shows a separate route to the stairs that skips the entire Jinnee branch.
 It uses the northern gate preparation and the western return through
 rooms 16, 6 and 17. This establishes that the Jinnee is optional for
-level completion. It leaves escape after entering the branch and
-consuming the flask in Shadow form open.
+level completion.
+
+## What movement changes after the Shadow drinks
+
+A second native pair runs east after the genuine Shadow drinks the
+flask. In the human branch, Down restores the Prince before he runs.
+He stops at X 462 in room 23 and never presses the plate. In the
+Shadow branch, the local gate at 23:28 stays closed while the Shadow
+runs through it. The controlled actor presses 23:29 at X 496, and the
+return gate begins moving on the next update. No Jinnee appears.
+The Shadow enters room 25, turns back and rejoins in room 23 with
+4/4 and the return gate at 206. The hidden Windows comparison
+supplies actor type and a standing pose at X 239. The human is
+blocked and the Shadow opens the gate, with no flask used in that
+fixture.
+
+The Shadow can also leave the body in room 18 and bypass the
+entire timed return. Starting at a supplied standing position on
+the western side, the genuine Shadow reaches room 23, drinks the
+flask, and goes directly west. It runs to X 29 at the foot of the
+spiked wall in room 24, holds Up to climb, then takes a careful step
+left through the closed gate into room 18. Down restores the human
+at X 448 with 4/4. Gate 18:19 stays at zero and the eastern opening
+plate stays untouched on every sampled update. This is a continuous
+input replay of the branch from room 18.
+
+The two returns distinguish body placement from the flask effect.
+The shadow-side gate predicate at `4:5b3a–5b4c` bypasses collision
+for type 1 in the Temple. The flask's missing release does not
+force a retry when the body is left on the western side.
 
 ## Reproduction
 
@@ -65,7 +88,8 @@ The probe uses native FrameAdv `2:6224`, flask admission
 `5:127e` and the real gate animation. In addition to keyboard, display,
 palette, sound, resource-handle, RNG, memory, rectangle and checksum
 services in the [base harness](temple-shadow-continuous.md#reproduction),
-the fixture preinstalls original Jinnee FRAM, AFRM and shapes in the
-opponent bank because the art-bank switch is supplied. This fixture has
-no other active opponents. Rasterization and actual device playback are
-outside the comparison.
+the flask cycle fixture preinstalls original Jinnee FRAM, AFRM and shapes
+because the art-bank switch is supplied. The native movement trials
+start in rooms 23 and 18 and retain the standard Birdhead bank.
+Rasterization, actual device playback and entry-to-stairs coverage
+are outside this comparison.
