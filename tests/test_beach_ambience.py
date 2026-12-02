@@ -1,0 +1,306 @@
+"""The optional ambience of level two's beach (a port addition): read from each room's
+painting, drawn in its own colours, never touching the game."""
+
+import random
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock
+
+import numpy
+from PIL import Image
+
+from pop2 import beach_ambience
+from pop2.beach_ambience import (
+    FOAM, FOAM_FADED, FOAM_PALE, HEIGHT, SHALLOW, SLANT_SPEED, SLANT_WOBBLE, WIDTH, BeachAir,
+    BeachAmbience, Surf, darker, new_wave, read_shores,
+)
+from pop2.paths import ASSET_DIR
+
+DESERT_INSTALLED = (ASSET_DIR / 'Desert.rsrc').is_file() and (ASSET_DIR / 'Prince.rsrc').is_file()
+
+SAND = (254, 222, 165)
+WATER = (1, 146, 156)
+EDGE = (211, 211, 168)      # the pale edge the painter drew towards the horizon
+OURS = {FOAM, FOAM_PALE, FOAM_FADED, SHALLOW}
+
+
+def beach(edge_row, *, sand_above=True, painted=0):
+    """An RGB room: sand on one side of row edge_row, water on the other, a painted edge
+    of this many pixels between them."""
+    rgb = numpy.zeros((HEIGHT, WIDTH, 3), dtype=numpy.uint8)
+    near, far = (SAND, WATER) if sand_above else (WATER, SAND)
+    rgb[:edge_row] = near
+    rgb[edge_row:] = far
+    if painted:
+        rgb[edge_row:edge_row + painted] = EDGE
+        if sand_above:
+            rgb[edge_row + painted:] = WATER
+    return rgb
+
+
+def drawn(surf, tick):
+    """{(x, y): colour} of what one shore draws on a tick."""
+    pixels = {}
+    for xs, ys, colours in surf.pixels(tick):
+        for x, y, colour in zip(numpy.asarray(xs).tolist(), numpy.asarray(ys).tolist(),
+                                numpy.asarray(colours).tolist()):
+            pixels[x, y] = tuple(colour)
+    return pixels
+
+
+class ReadingTests(unittest.TestCase):
+    def test_an_edge_is_the_sand_pixel_touching_the_water(self):
+        (shore,) = read_shores(beach(300))
+        self.assertEqual(shore.step, -1)
+        self.assertEqual(len(shore.xs), WIDTH)
+        self.assertEqual(set(shore.ys.tolist()), {299})
+        self.assertEqual(set(shore.gap.tolist()), {0})
+
+    def test_a_painted_edge_is_crossed_once(self):
+        # Allowing for the painted edge once found edges a pixel or two up the sand too,
+        # which left a band of dry sand between the water and a wave.
+        for painted in (1, 2):
+            (shore,) = read_shores(beach(300, painted=painted))
+            self.assertEqual(len(shore.xs), WIDTH)
+            self.assertEqual(set(shore.ys.tolist()), {299})
+            self.assertEqual(set(shore.gap.tolist()), {painted})
+
+    def test_sand_below_the_water(self):
+        (shore,) = read_shores(beach(150, sand_above=False))
+        self.assertEqual(shore.step, 1)
+        self.assertEqual(set(shore.ys.tolist()), {150})
+
+    def test_waves_reach_further_near_the_foot_of_the_screen(self):
+        (far,) = read_shores(beach(130))
+        (near,) = read_shores(beach(340))
+        self.assertLess(far.room.max(), near.room.max())
+        self.assertLessEqual(near.room.max(), beach_ambience.NEAR_REACH)
+
+    def test_nothing_where_the_native_animations_draw(self):
+        keep_out = numpy.zeros((HEIGHT, WIDTH), dtype=bool)
+        keep_out[250:340, 100:160] = True
+        shores = read_shores(beach(300), keep_out)
+        self.assertEqual(len(shores), 2)   # either side of it
+        for shore in shores:
+            self.assertFalse(((shore.xs >= 100) & (shore.xs < 160)).any())
+            sea_rows = shore.sea_rows()
+            for column, x in enumerate(shore.xs):
+                for d in numpy.nonzero(shore.sea[column])[0]:
+                    self.assertFalse(keep_out[sea_rows[column, d], x])
+
+    def test_wet_sand_keeps_the_sands_hue(self):
+        # The nearest darker colour by value alone was the painter's grey-green edge,
+        # which made the wet sand look dirty.
+        colours = numpy.array([SAND, (214, 202, 145), (212, 182, 139), (236, 188, 134), (219, 190, 119)])
+        self.assertEqual(darker(SAND, beach_ambience.WET_DARKER, colours), (212, 182, 139))
+
+    def test_a_waves_water_on_the_sand(self):
+        (front,) = read_shores(beach(300))
+        (far,) = read_shores(beach(300, painted=1))
+        self.assertEqual({tuple(colour) for colour in front.film.tolist()}, {SHALLOW})
+        # Towards the horizon, the painted edge coming up the sand.
+        self.assertEqual({tuple(colour) for colour in far.film.tolist()}, {EDGE})
+
+
+class SurfTests(unittest.TestCase):
+    def setUp(self):
+        self.rgb = beach(340)
+        (self.shore,) = read_shores(self.rgb)
+
+    def play(self, ticks, seed=1):
+        surf = Surf(self.shore, random.Random(seed))
+        for tick in range(1, ticks + 1):
+            surf.advance(tick)
+            yield tick, surf
+
+    def test_wet_sand_is_one_band_at_the_waters_edge(self):
+        # Sand drying pixel by pixel at random looked like dirt.
+        wet_colours = {tuple(colour) for colour in self.shore.wet.reshape(-1, 3).tolist()}
+        wet_colours |= {tuple(colour) for colour in self.shore.drying.reshape(-1, 3).tolist()}
+        rows = self.shore.pixel_rows()
+        seen = 0
+        for tick, surf in self.play(600):
+            pixels = drawn(surf, tick)
+            for column in range(0, len(self.shore.xs), 7):
+                x = int(self.shore.xs[column])
+                wet = [k for k in range(self.shore.depth)
+                       if pixels.get((x, int(rows[column, k]))) in wet_colours]
+                if wet:
+                    seen += 1
+                    self.assertEqual(wet, list(range(int(surf.covered[column]), wet[-1] + 1)))
+        self.assertGreater(seen, 1000)
+
+    def test_the_wet_edge_goes_back_towards_the_water_a_pixel_at_a_time(self):
+        last, went = None, 0
+        for _tick, surf in self.play(800):
+            if last is not None:
+                wet, covered = surf.wet, surf.covered
+                drying = covered < last[0]
+                change = wet - last[0]
+                self.assertTrue((change[drying & (covered < wet)] >= -1).all())
+                went += int((change == -1).sum())
+            last = surf.wet.copy(), surf.covered.copy()
+        self.assertGreater(went, 0)
+
+    def test_the_lace_stays_on_the_sand_as_the_water_goes_back(self):
+        # It was once taken away by the very wave that left it.
+        lace_on_sand = 0
+        for tick, surf in self.play(600):
+            rows = self.shore.pixel_rows()
+            lace = numpy.argwhere(surf.lace_until > tick)
+            for column, k in lace:
+                if k >= surf.covered[column]:
+                    pixels = drawn(surf, tick)
+                    self.assertIn(pixels[int(self.shore.xs[column]), int(rows[column, k])],
+                                  {FOAM, FOAM_PALE, FOAM_FADED})
+                    lace_on_sand += 1
+                    break
+        self.assertGreater(lace_on_sand, 10)
+
+    def test_a_wave_comes_in_over_the_water_first(self):
+        sea_rows = set(self.shore.sea_rows().ravel().tolist())
+        for tick, surf in self.play(200):
+            if any((~numpy.isnan(wave.coming(tick))).any() for wave in surf.waves):
+                pixels = drawn(surf, tick)
+                if any(y in sea_rows and colour == SHALLOW for (x, y), colour in pixels.items()):
+                    return
+        self.fail('no wave seen coming in')
+
+    def test_waves_meet_the_shore_at_a_slant(self):
+        rng = random.Random(4)
+        noise = numpy.random.default_rng(4)
+        for _ in range(20):
+            wave = new_wave(self.shore, 0, rng, noise)
+            self.assertEqual(wave.delay.min(), 0)
+            ends = wave.delay[0], wave.delay[-1]
+            spread = len(self.shore.xs) / SLANT_SPEED[1] - 2 * SLANT_WOBBLE
+            self.assertGreaterEqual(abs(int(ends[1]) - int(ends[0])), spread)
+
+    def test_only_the_paintings_colours_and_the_palettes_water_and_foam(self):
+        painting = {tuple(colour) for colour in numpy.unique(self.rgb.reshape(-1, 3), axis=0).tolist()}
+        colours = set()
+        for tick, surf in self.play(400):
+            colours |= set(drawn(surf, tick).values())
+        self.assertTrue(colours <= painting | OURS | {tuple(c) for c in self.shore.wet.reshape(-1, 3).tolist()}
+                        | {tuple(c) for c in self.shore.drying.reshape(-1, 3).tolist()})
+        self.assertTrue({FOAM, SHALLOW} <= colours)
+
+    def test_only_on_the_shore_and_the_water_beyond_it(self):
+        allowed = set()
+        rows, sea_rows = self.shore.pixel_rows(), self.shore.sea_rows()
+        for column, x in enumerate(self.shore.xs.tolist()):
+            allowed |= {(x, int(y)) for y in rows[column, :self.shore.room[column]]}
+            allowed |= {(x, int(y)) for y in sea_rows[column][self.shore.sea[column]]}
+        for tick, surf in self.play(300):
+            self.assertTrue(set(drawn(surf, tick)) <= allowed)
+
+
+class AmbienceTests(unittest.TestCase):
+    def test_its_random_numbers_are_its_own(self):
+        state = random.getstate()
+        ambience = BeachAmbience(1, BeachAir(read_shores(beach(320))), random.Random(2))
+        frame = Image.fromarray(beach(320)).convert('RGBA')
+        for _ in range(100):
+            ambience.advance()
+            frame = ambience.draw(frame)
+        self.assertEqual(random.getstate(), state)
+
+    def test_the_sand_is_wet_in_places_on_coming_in(self):
+        ambience = BeachAmbience(1, BeachAir(read_shores(beach(320))), random.Random(3))
+        self.assertGreater(sum(int(surf.wet.sum()) for surf in ambience.surf), 0)
+
+    def test_drawing_leaves_the_frame_alone_and_keeps_its_mode(self):
+        ambience = BeachAmbience(1, BeachAir(read_shores(beach(320))), random.Random(3))
+        frame = Image.fromarray(beach(320)).convert('RGBA')
+        before = frame.tobytes()
+        drawn_frame = ambience.draw(frame)
+        self.assertEqual(frame.tobytes(), before)
+        self.assertEqual(drawn_frame.mode, 'RGBA')
+
+
+class DesertTests(unittest.TestCase):
+    def scene(self, enabled):
+        renderer = Mock()
+        return SimpleNamespace(cave_ambience_enabled=enabled, level_renderer=renderer, room_id=1,
+                               level_map=None, terrain_motion=None, ledge_hanging=False, ledge_climbing=False,
+                               sequence_state=None)
+
+    def test_level_two_moves_the_beach_only_while_the_ambience_is_on(self):
+        from pop2.environments import Desert
+
+        for enabled in (False, True):
+            scene = self.scene(enabled)
+            Desert(scene).advance_ambience()
+            self.assertEqual(scene.level_renderer.advance_ambience.called, enabled)
+
+
+@unittest.skipUnless(DESERT_INSTALLED, 'Imported desert resources required')
+class LevelTwoTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from pop2.level_data import LevelDefinition
+        from pop2.level_rendering import LevelRenderer
+        from pop2.render_opening import load_resource_file
+
+        level = LevelDefinition.read(load_resource_file('Prince.rsrc'), 2)
+        cls.renderer = renderer = LevelRenderer(level, preload_room=False)
+        read, cls.kind = renderer.ambience_kind()
+        cls.air, cls.pictures = {}, {}
+        for room in (0, 1, 2):
+            art = renderer.room(room)
+            cls.air[room] = read(2, room, art)
+            cls.pictures[room] = numpy.asarray(Image.alpha_composite(art.background, art.foreground).convert('RGB'))
+
+    def test_level_two_is_the_beach(self):
+        self.assertIs(self.kind, BeachAmbience)
+
+    def test_the_shore_he_starts_on_meets_the_water(self):
+        front = max(self.air[1].shores, key=lambda shore: len(shore.xs))
+        self.assertEqual(front.step, -1)
+        self.assertLessEqual(front.xs.min(), 40)
+        self.assertGreaterEqual(front.xs.max(), 360)
+        rgb = self.pictures[1]
+        beyond = rgb[front.ys + 1, front.xs]
+        self.assertGreater((beyond == WATER).all(axis=1).mean(), 0.95)
+
+    def test_the_far_shore_and_the_far_beach(self):
+        steps = sorted((shore.step, len(shore.xs)) for shore in self.air[2].shores)
+        self.assertEqual([step for step, _count in steps], [-1, 1, 1])
+        self.assertGreater(max(count for step, count in steps if step == -1), 300)
+
+    def test_the_chamber_has_only_its_far_lagoon(self):
+        self.assertTrue(self.air[0].shores)
+        for shore in self.air[0].shores:
+            self.assertLess(shore.ys.max(), 140)
+            self.assertLessEqual(shore.room.max(), 2)
+
+    def test_no_wave_over_the_planks_or_the_rock(self):
+        for room in (1, 2):
+            keep_out = beach_ambience.animation_boxes(self.renderer.desert_rooms[room])
+            self.assertTrue(keep_out.any())
+            ambience = BeachAmbience(room, self.air[room], random.Random(room))
+            for _ in range(300):
+                ambience.advance()
+                for surf in ambience.surf:
+                    for xs, ys, _colours in surf.pixels(ambience.tick):
+                        self.assertFalse(keep_out[numpy.asarray(ys), numpy.asarray(xs)].any())
+
+    def test_its_water_and_foam_are_the_beachs_palette(self):
+        from pop2.render_opening import decode_ctbl, load_resource_file
+
+        palette = decode_ctbl(load_resource_file('Desert.rsrc')['CTBL'][3500]['data'])
+        self.assertTrue(OURS <= {tuple(colour[:3]) for colour in palette.values()})
+
+    def test_the_renderer_draws_it_behind_the_actors(self):
+        renderer = self.renderer
+        frame = Image.fromarray(self.pictures[1]).convert('RGBA')
+        changed = False
+        for _ in range(120):
+            renderer.advance_ambience(1, None)
+            changed |= renderer.ambient_layer(frame, 1).tobytes() != frame.tobytes()
+        self.assertIsInstance(renderer.ambience, BeachAmbience)
+        self.assertTrue(changed)
+
+
+if __name__ == '__main__':
+    unittest.main()

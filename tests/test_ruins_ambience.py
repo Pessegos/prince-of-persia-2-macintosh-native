@@ -11,6 +11,7 @@ from unittest.mock import patch
 import numpy
 from PIL import Image
 
+from pop2.beach_ambience import BeachAmbience
 from pop2.cavern_ambience import (
     GATE, LANDING_PUFF, MOST_LANDING_LOBES, SHUT_PUFF, SKID_PUFF, SLAM_PUFF, STEP_PUFF, TILE_PUFF, Footing, Thud,
     door_coming_down, tile_landing,
@@ -2258,7 +2259,9 @@ class RendererTests(unittest.TestCase):
             self.assertIs(self.renderer(number, 3).ambience_kind()[1], CavernAmbience)
         for number in (6, 7, 8, 9):
             self.assertIs(self.renderer(number, 4).ambience_kind()[1], RuinsAmbience)
-        for number, kind in ((2, 5), (10, 2), (13, 2), (14, 6)):
+        # Level two's beach has its own since the surf (pop2.beach_ambience).
+        self.assertIs(self.renderer(2, 1).ambience_kind()[1], BeachAmbience)
+        for number, kind in ((10, 2), (13, 2), (14, 6)):
             self.assertIsNone(self.renderer(number, kind).ambience_kind())
 
     def test_a_room_is_read_once_and_its_ambience_kept_until_he_leaves(self):

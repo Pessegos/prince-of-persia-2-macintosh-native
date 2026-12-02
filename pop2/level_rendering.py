@@ -173,7 +173,8 @@ class LevelRenderer:
 
     def ambience_kind(self):
         """(how a room is read, the ambience made of what is read) for this level, or
-        None: the caves' and the ruins' are different effects."""
+        None: the caves', the ruins' and the beach's are different effects."""
+        from pop2.beach_ambience import BEACH_LEVELS, BeachAmbience, beach_air
         from pop2.cavern_ambience import AMBIENCE_LEVELS, CavernAmbience, room_air
         from pop2.ruins_ambience import RUINS_LEVELS, RuinsAmbience, ruins_air
 
@@ -181,6 +182,11 @@ class LevelRenderer:
             return room_air, CavernAmbience
         if self.level.number in RUINS_LEVELS:
             return ruins_air, RuinsAmbience
+        if self.level.number in BEACH_LEVELS:
+            def read(number, room, art, terrain=None, raised=None):
+                # Where the room's native animations draw, kept clear of the waves.
+                return beach_air(number, room, art, terrain, raised, self.desert_rooms.get(room))
+            return read, BeachAmbience
         return None
 
     def advance_ambience(self, room_id, terrain, footing=None, thuds=(), shakes=()):

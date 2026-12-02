@@ -81,6 +81,26 @@ def advance_potions(scene):
             scene.level_renderer.cavern_program, scene.room_id, scene.level_map))
 
 
+def prince_footing(scene):
+    """Where the Prince's feet are, for the dust or the sand they raise. Only read."""
+    from pop2.cavern_ambience import Footing
+
+    state, motion = scene.sequence_state, scene.terrain_motion
+    # A ledge catch ends the fall without the Prince's feet touching down.
+    # Forget the old footing until he gets back onto the floor.
+    if motion is None or scene.ledge_hanging or scene.ledge_climbing:
+        return None
+    record = scene.frames[state.action]
+    foot = floor_contact_x(state.target_x, state.facing, record)
+    # A frame may carry the foot flag during a jump or fall.
+    grounded = (not motion.falling and state.current_y == 0
+                and state.animation_state in (0, 1, 5, 7, 8)
+                and scene.level_map.supports(motion.room, character_column(foot), motion.row))
+    return Footing(state.target_x, foot, floor_y(motion.row), bool(record.aux & 0x40),
+                   motion.falling, state.vertical_velocity, state.action, grounded=grounded,
+                   sequence=state.sequence_id, height=max(0, -state.current_y))
+
+
 class Environment:
     """No environment-specific work."""
 
@@ -1085,7 +1105,15 @@ class Desert(Environment):
                 scene.player_x = DESERT_FAR_SHORE_SOUND_X
                 scene.clear_keys(None)
                 scene.start_sequence(IDLE_SEQUENCE)
+        self.advance_ambience()
         return False
+
+    def advance_ambience(self):
+        """The beach's optional ambience (pop2.beach_ambience): one tick, pixels only."""
+        scene = self.scene
+        if getattr(scene, 'cave_ambience_enabled', False) and getattr(scene, 'level_renderer', None) is not None:
+            scene.level_renderer.advance_ambience(scene.room_id, getattr(scene, 'level_map', None),
+                                                  prince_footing(scene))
 
 
 class Caverns(Environment):
@@ -1292,23 +1320,7 @@ class Caverns(Environment):
 
     def prince_footing(self):
         """Where the Prince's feet are, for the dust they raise. Only read."""
-        from pop2.cavern_ambience import Footing
-
-        scene = self.scene
-        state, motion = scene.sequence_state, scene.terrain_motion
-        # A ledge catch ends the fall without the Prince's feet touching down.
-        # Forget the old footing until he gets back onto the floor.
-        if motion is None or scene.ledge_hanging or scene.ledge_climbing:
-            return None
-        record = scene.frames[state.action]
-        foot = floor_contact_x(state.target_x, state.facing, record)
-        # A frame may carry the foot flag during a jump or fall.
-        grounded = (not motion.falling and state.current_y == 0
-                    and state.animation_state in (0, 1, 5, 7, 8)
-                    and scene.level_map.supports(motion.room, character_column(foot), motion.row))
-        return Footing(state.target_x, foot, floor_y(motion.row), bool(record.aux & 0x40),
-                       motion.falling, state.vertical_velocity, state.action, grounded=grounded,
-                       sequence=state.sequence_id, height=max(0, -state.current_y))
+        return prince_footing(self.scene)
 
     def thuds(self):
         """What came down in this room this tick, for the dust. The tiles are taken, as
