@@ -145,6 +145,8 @@ Jinnee flask and the [active sword contact](level12-shadow-sword.md) have
 bounded comparisons. The existing normal-form replays provide controls.
 The Windows port still lacks the voluntary Temple trigger, so the existing
 suite provides a baseline without a continuous mixed-form comparison.
+The [comparison overview](temple-shadow-comparison.md) collects the paired
+controls and the cases that need the full Windows Temple transformation.
 
 ## Reproduction
 

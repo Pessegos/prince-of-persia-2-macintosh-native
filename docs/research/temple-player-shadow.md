@@ -4,6 +4,9 @@ Verified 2026-12-02 against the preserved Macintosh executable and `LEVL`
 2009–2012. The Windows comparison used `823d09b`. Room and cell references
 below use native one-based rooms and zero-based cells.
 
+The [comparison overview](temple-shadow-comparison.md) links the complete
+original routes, matched Windows controls and verification limits.
+
 ## When it works
 
 The standing-turn controller `6:115c–1184` calls `4:1fb2` for environment 2,
