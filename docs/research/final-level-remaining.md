@@ -154,13 +154,31 @@ rejects a wrong model:
 
 ### 6. Whole-route regressions
 
-- One hidden run from the level-13 exit to the introduction's return, with
-  a real AudioEngine on SDL's dummy device. **Partly done 2026-11-16**:
-  `tests.test_final_whole_route` runs level 14's first room to NIS 11 with
-  real keys. Since 2026-12-01, these include all three room-6 hits.
-  The first version found and fixed a frozen Prince after a fall onto an
-  opponent's bump. The level-13 exit, audio and the Hall of Fame have their
-  own tests.
+- **Continuous replay added 2026-12-03.** One hidden Windows scene plays
+  the hostile level-13 approach through the penultimate input macro. At
+  the start of the exit test the fixture supplies 11/12 life and an active
+  campaign clock with 37 minutes left. It enables the normal launcher's
+  introduction setting and connects `AudioEngine` to SDL's dummy device
+  before sending the last level-13 input macro. The Hall of Fame uses a
+  temporary table.
+- The normal stairs in room 32 select SEQS 70 with the Flame still active.
+  The test observes cue 187 playing and verifies the exit waits for it
+  before NIS 3. At the level-14 entry the Prince is human with mode 13 and
+  12/12. The same campaign clock survives the flight without advancing
+  during the exit wait or the cutscene.
+- The existing roof route plays on in the same scene. Normal inputs cross
+  the NIS 5 boundary, strike the three copies, transform and fire the final
+  shot at Jaffar. The test drives NIS 11 to completion and verifies the
+  Hall of Fame shows the remaining minutes from the victory. Typing a name
+  and confirming it writes the score in rank order. Closing the table lets
+  the introduction advance in a fresh level-1 session. The ending chapter
+  remains available through the existing New Game+ behavior.
+- The Macintosh completion caller probe confirms the NIS 11 and remaining
+  minutes handoff with its scene and dialog endpoints supplied. The winning
+  video records the score and the start of the introduction's return. The
+  Windows work adds coverage across those boundaries. See the
+  [winning-video timeline](final-level-video-reference.md).
+
 - The variants: a room-3 detour that drinks a life-enhancement flask; a
   Prince too weak for the eighth turn (collapse, method 17); 2 life or less
   (no cast); a missed fireball, then a healing flask restores the flame;
@@ -185,6 +203,12 @@ rejects a wrong model:
   him repeat SEQS 47/13 on row 1). The turning cycle with the Prince between
   his two turned positions is native. See the ledger's "Whole-level
   exploration".
+
+```powershell
+$env:POP2_SHARED_DESKTOP = '1'
+.venv\Scripts\python.exe -m unittest -v tests.test_final_whole_route tests.test_happy_ending
+.venv\Scripts\python.exe -m tools.probe_final_completion
+```
 
 ### 7. Needs the user's material, not done overnight
 

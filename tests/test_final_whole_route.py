@@ -7,6 +7,11 @@ strikes three copies. The fourth shimmers away and becomes the palace's
 Jaffar (9:19fa).
 """
 
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import time
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -86,23 +91,30 @@ class WholeRouteTests(unittest.TestCase):
     def test_from_the_roof_to_the_happy_ending(self):
         from tools import audit_temple_routes as audit
 
-        seen = []
-
-        def log(harness, name, moment):
-            scene = harness.scene
-            if moment == 'end':
-                bank = scene.combat.room_encounters.get(COPY_ROOM, ([], []))[0]
-                seen.append((name, scene.room_id, [figure.guard_record.cell for figure in bank]))
-
-        with patch.object(audit, 'settle', settle_after_spell(audit)), \
-                patch.dict(audit.MACROS, crystal_macros()):
-            reached, trace, harness = audit.replay(14, KEYBOARD_ROUTE, draw=False, peaceful=False,
-                                                   life=12, log=log)
+        harness = audit.Harness(14, peaceful=False)
         self.addCleanup(harness.close)
-        self.assertFalse(reached)
-        self.assertEqual(len(trace), len(KEYBOARD_ROUTE), trace)
-        self.assertTrue(all(step[-1] for step in trace), trace)
+        player = harness.scene.combat.player
+        player.life = player.max_life = 12
+        self.play_final_level(harness)
+
+    def play_final_level(self, harness):
+        from tools import audit_temple_routes as audit
+
+        harness.number = 14
+        self.assertTrue(audit.settle(harness, 300))
+        settle = settle_after_spell(audit)
+        macros = {**audit.MACROS, **crystal_macros()}
+        seen = []
         scene, combat = harness.scene, harness.scene.combat
+        for name in KEYBOARD_ROUTE:
+            audit.play(harness, macros[name])
+            audit.release_all(harness)
+            settle(harness)
+            self.assertTrue(combat.player.alive, (name, harness.player()))
+            self.assertFalse(harness.goal(), name)
+            bank = combat.room_encounters.get(COPY_ROOM, ([], []))[0]
+            seen.append((name, scene.room_id, [figure.guard_record.cell for figure in bank]))
+
         # Return from the spell into room 4, then strike the two upper
         # copies and approach the bottom one from the right.
         self.assertEqual(seen[KEYBOARD_ROUTE.index('stepL')][1], 3)
@@ -145,13 +157,126 @@ class WholeRouteTests(unittest.TestCase):
         harness.tick(2)
         audit.press(harness, 'ctrl', False)
         self.assertEqual(scene.sequence_state.selected_sequence_id, 242)
-        for _ in range(120):
+        for _ in range(800 if scene.audio is not None else 120):
             harness.tick()
             if scene.intro is not None:
                 break
+            if scene.game.exit is not None and scene.audio is not None:
+                time.sleep(0.025)
         self.assertFalse(jaffar.alive)
         self.assertEqual(jaffar.state.selected_sequence_id, 230)
         self.assertEqual(getattr(scene.intro, 'program_kind', None), 'happy')
+
+    @unittest.skipUnless(all((ASSET_DIR / name).is_file() for name in
+                            ('tower.json', 'final_spell.json', 'happy.json', 'intro.json', 'audio/manifest.json')),
+                         'Imported campaign scenes and audio required')
+    def test_from_the_temple_exit_through_victory_and_back_to_the_introduction(self):
+        from random import Random
+
+        from pop2.audio import AudioEngine
+        from pop2.hall_of_fame import Entry, load_hall, save_hall
+        from tests.test_temple_routes import LEVEL_13_HOSTILE, blades_exported
+        from tools import audit_temple_routes as audit
+
+        if not blades_exported(13):
+            self.skipTest('Imported Temple assets required for the level-13 approach')
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        hall_file = Path(directory.name) / 'hall.json'
+        env = patch.dict(os.environ, SDL_AUDIODRIVER='dummy')
+        env.start()
+        self.addCleanup(env.stop)
+        hall_path = patch('pop2.hall_of_fame.HALL_PATH', hall_file)
+        hall_path.start()
+        self.addCleanup(hall_path.stop)
+        save_hall([Entry('Previous', 50), Entry('Last', 4)], hall_file)
+
+        reached, _, harness = audit.replay(13, LEVEL_13_HOSTILE[:-1], draw=False,
+                                           peaceful=False, life=12)
+        self.addCleanup(harness.close)
+        scene = harness.scene
+        scene.with_intro = True  # The normal launcher enables the presentation.
+        # Scene updates and window pause transitions use one gameplay clock.
+        window_clock = patch('pop2.window_controls.time', harness.clock)
+        window_clock.start()
+        self.addCleanup(window_clock.stop)
+        self.assertFalse(reached)
+        self.assertEqual(scene.sequence_state.sequence_mode, 13)
+        # A campaign entering this approach can be wounded and have a
+        # partially used clock. Stage those fields at the start of the test.
+        scene.combat.player.life = 11
+        story = scene.game.story
+        story.minutes, story.tree_stage = 37, 3
+        scene.audio = audio = AudioEngine()
+        self.addCleanup(audio.close)
+        self.assertIsNotNone(audio.playback)
+        audio.configure_level(scene.game.level.data)
+        audit.play(harness, audit.MACROS[LEVEL_13_HOSTILE[-1]])
+        audit.release_all(harness)
+
+        for _ in range(30):
+            harness.tick()
+            if scene.game.exit is not None:
+                break
+        self.assertIsNotNone(scene.game.exit)
+        self.assertEqual((scene.room_id + 1, scene.sequence_state.source_sequence_id,
+                          scene.sequence_state.sequence_mode), (32, 70, 13))
+        self.assertEqual((scene.combat.player.life, scene.combat.player.max_life), (11, 12))
+        self.assertEqual((scene.game.exit.song, audio.current_music, audio.music_busy), (187, 187, True))
+        exit_clock = story.minutes, story.frames_remaining
+        request = scene.game.exit
+        harness.tick()
+        self.assertIs(scene.game.exit, request)
+        self.assertIsNone(scene.intro)
+        deadline = time.monotonic() + 30
+        while scene.intro is None and time.monotonic() < deadline:
+            time.sleep(0.025)
+            harness.tick()
+        self.assertEqual(getattr(scene.intro, 'program_kind', None), 'tower')
+        for _ in range(400):
+            harness.tick()
+            if scene.game.level.number == 14:
+                break
+        self.assertEqual(scene.game.level.number, 14)
+        self.assertIs(scene.game.story, story)
+        self.assertEqual((story.minutes, story.frames_remaining), exit_clock)
+        self.assertEqual((scene.sequence_state.actor_type, scene.sequence_state.sequence_mode,
+                          scene.combat.player.life, scene.combat.player.max_life), (0, 13, 12, 12))
+        scene.combat.rng = Random(1)
+
+        self.play_final_level(harness)
+        self.assertGreater(story.minutes, 0)
+        minutes = story.minutes
+        for _ in range(1200):
+            harness.tick()
+            if scene.game_menu is not None:
+                break
+        self.assertEqual(getattr(scene.game_menu, 'page', None), 'hall')
+        page = scene.game_menu.hall_page
+        self.assertEqual(page.rows()[1], ('', minutes, True))
+        self.assertEqual(scene.input_context(), 'text')
+
+        def tap(keysym, char):
+            key = SimpleNamespace(keysym=keysym, char=char, state=0)
+            scene.dev_key_press(key)
+            scene.dev_key_release(key)
+
+        for char in 'Kid':
+            tap(char, char)
+        tap('Return', '\r')
+        self.assertTrue(page.confirming)
+        tap('Return', '\r')
+        self.assertEqual(load_hall(hall_file), [Entry('Previous', 50), Entry('Kid', minutes), Entry('Last', 4)])
+        tap('Return', '\r')
+        self.assertIsNone(scene.game_menu)
+        self.assertFalse(scene.paused)
+        self.assertEqual((scene.game.level.number, scene.attract_stage), (1, 'intro'))
+        self.assertEqual(scene.game.story.minutes, 75)
+        self.assertIn('happy', scene.cutscene_collection.seen)
+        self.assertIsNotNone(scene.intro)
+        intro_time = scene.intro.time
+        harness.tick()
+        self.assertGreater(scene.intro.time, intro_time)
 
 
 if __name__ == '__main__':
