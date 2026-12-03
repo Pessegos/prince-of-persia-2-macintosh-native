@@ -56,11 +56,16 @@ alternating direction sequence without a life drain or change to type 1.
 The level-14 room-4 positive control reached type 1 and settled at 4/4. The
 ordinary turn path in `pop2/scene_prototype.py` calls an environment override,
 and only `Final` supplies it. `Temple.shadow()` is the scripted altar actor.
-The current terrain treats type 1 as the player for room cuts only in
-environment 6. Legacy live snapshots reject type 1. The current version-2
+The Windows special-case down-cut vetoes and falling-death handling for a
+controlled Shadow are scoped to environment 6. A supplied type 1 can take
+an ordinary vertical link in the Temple, as shown by the level-10 slab
+comparison. Legacy live snapshots reject type 1. The current version-2
 save format resumes at a checkpoint or level entry in human form. The
 [follow-up](temple-shadow-followup.md) checks those save paths, original room
 crossings and checkpoints, and the level-13 body return and altar.
+The [paired mechanism comparison](temple-shadow-mechanism-comparison.md)
+runs open stairs, closed trapdoors, hard impacts, a timed plate and flasks
+in both engines with supplied actor types.
 
 The [mixed native replays](temple-shadow-continuous.md#what-remains-to-compare)
 finish levels 10–13. Each uses actual transformation, a room cut, reunion
