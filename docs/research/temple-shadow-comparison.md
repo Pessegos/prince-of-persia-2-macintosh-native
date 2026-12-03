@@ -5,6 +5,63 @@ Rooms are one-based and cells are zero-based. The Windows comparisons use
 real hidden-scene updates. Supplied actor types and level-14 controls are
 identified below. The Macintosh executable is the behavioral reference.
 
+## Windows implementation and mixed clears
+
+The Windows port now runs the voluntary turn controller in environment 2.
+Eight quick alternating standing turns cost eight current and maximum
+life points, including the last three points while the body collapses.
+A Prince with 9/9 settles as Shadow at 1/1; at 9/12 he settles at 1/4.
+At 8/12 he collapses in human form. A stationary body keeps its physical
+room and X across cuts. Down within range takes the reunion before the
+ordinary ledge step and preserves the Shadow's life and capacity.
+
+Run all four routes on Windows from an imported checkout. The tests use
+the normal level entries and the keyboard handlers of a hidden
+`ScenePrototype`. Each level independently starts at 12/12 with seed 1.
+Opponents and traps remain active. Each route uses key input alone from
+that entry until stairs SEQS 70 completes.
+
+| Level | Voluntary Shadow section and exit | Human exit HP |
+| --- | --- | --- |
+| 10 | The slab at 12:21 opens the stairs. After transforming in 19, the Shadow crosses into 7, returns to the body in 19 and uses the stairs after reunion | 2/4 |
+| 11 | The Shadow drinks the small flask in 13, kills the fixed Birdhead in 23 and returns to 13. The human climbs past 26, opens the exit from 29 and returns to the stairs in 24 | 1/4 |
+| 12 | The body waits in 16 while the Shadow opens the exit at 24:23, passes the closed 18:19 gate and kills the room-6 Birdhead. The human reunites in 16, drops 1:26 onto 8:26, reopens 8:29 from above and reaches the stairs in 7 | 2/4 |
+| 13 | The human dies at the eastern altar and receives the Flame from the scripted shadow. The voluntary Flame-bearing Shadow crosses 4 → 13 → 4, reunites and reaches the stairs in 32 with mode 13 | 4/4 |
+
+```powershell
+$env:POP2_SHARED_DESKTOP = '1'
+.venv\Scripts\python.exe -m unittest -v tests.test_temple_shadow_routes tests.test_temple_shadow
+```
+
+The focused fixtures check an armed Birdhead and awake flaming sword
+against both forms, a standing Shadow and an impact on loose floors,
+closed hatches, a falling body below 12:21, and a body on level 13's
+pressure plate 10:10. The last fixture checks gate 19:11 after a real
+room cut and again after moving the body three pixels off the plate.
+They also check all four Temple checkpoint cells, plus a level-13
+chasm fall with and without a checkpoint. Space and version-2 save/load
+both restore a human at 12/12 at the original entry or saved checkpoint.
+The level-14 controls cover the same restore choices, body retention
+with five destination occupants, falling after support disappears, and
+the refusal to take a checkpoint during a genuine transformation.
+
+The port retains its separate body when the destination bank is full.
+The native stale-actor lookup and retry UI after native body loss remain
+outside the Windows implementation. The native retry probes call
+`2:1922` and `2:5cf4` directly. Checking native keyboard admission
+there requires the original Macintosh event loop. The probes do not
+replay the exact one-pixel ordering case after a body return from the
+level-13 chasm in Windows, or verify presentation and audio timing by
+physical input. The original snapshots and instructions for repeating
+that chasm setup are in the [follow-up](temple-shadow-followup.md#level-13-dying-away-from-the-body).
+Version-1 live-state files still reject a supplied type-1 actor. The
+supported version-2 writer records progress at the checkpoint or entry.
+
+## Baseline comparison before the Windows implementation
+
+The paired Windows observations below describe the research baseline.
+The verification commands now check the corrected build.
+
 ## Transformation and completion
 
 Rapid standing turns work in the original Temple from level 10 through
