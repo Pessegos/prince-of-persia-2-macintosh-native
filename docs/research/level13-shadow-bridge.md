@@ -105,6 +105,10 @@ at 237, while the body at X 18 leaves the plate up and the gate
 at zero. The observation covers the split body while the Shadow
 is in the neighboring room. It leaves the path after reunion open.
 
+The [range replay](level13-shadow-plate-range.md) follows the second case
+through five rooms west and a separate descent. It isolates the release by
+shifting the body three pixels while the Shadow stays in room 28.
+
 ## Reproduction
 
 ```powershell

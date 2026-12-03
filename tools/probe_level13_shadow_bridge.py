@@ -246,7 +246,7 @@ def leave_with_flame(replay):
                 next_level=14, mode=13)
 
 
-def body_plate(program, banks, local_x):
+def start_body_plate(program, banks, local_x):
     replay = InputReplay.from_level(program, banks, 13, 12, 12)
     sim, level = replay.sim, replay.level
     gate = foreground(level, 19, 11)
@@ -260,12 +260,20 @@ def body_plate(program, banks, local_x):
     expect(body, room=10, row=1, actor=1, life=4, body={'x': body_x, 'pose': 185})
     if (sim.word(gate), sim.word(plate)) != (237, 8299):
         raise AssertionError('Expected the plate to be depressed during transformation')
+    return replay
+
+
+def body_plate(program, banks, local_x):
+    replay = start_body_plate(program, banks, local_x)
+    gate = foreground(replay.level, 19, 11)
+    plate = foreground(replay.level, 10, 10)
+    body = replay.mark()
     replay.advance('l', 14)
     replay.advance(count=150)
     away = settle(replay)
     expect(away, frame=336, room=11, row=1, actor=1, life=4,
-           body={'x': body_x + 510, 'pose': 185})
-    end = dict(gate=sim.word(gate), plate=sim.word(plate))
+           body={'x': body['body']['x'] + 510, 'pose': 185})
+    end = dict(gate=replay.sim.word(gate), plate=replay.sim.word(plate))
     expect(end, gate=237 if local_x == 56 else 0, plate=8299 if local_x == 56 else 107)
     return dict(body=body, away=away, **end)
 
