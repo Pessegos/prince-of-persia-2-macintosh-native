@@ -1,9 +1,11 @@
-# Level 13 from Shadow reunion through the timed gate
+# Level 13 mixed Shadow route from entry to the Flame and exit
 
 Verified 2026-12-02 with the preserved Macintosh executable and
 `LEVL 2012`. Rooms are one-based and local X excludes the 207-pixel
 origin. The replay starts at the native room-3 placement with 12/12
-and QuickDraw seed 1. It uses only controller input after entry.
+and QuickDraw seed 1. A single run reaches the level-14 request with
+the Flame and 4/4. The harness supplies the clock service at the
+altar death prompt.
 
 The [first scythe replay](temple-shadow-continuous.md#blade-and-wall-spike-contact)
 showed that the human dies if he runs at the same blade the Shadow
@@ -25,6 +27,12 @@ blade in room 7.
 | Leap from the right and climb through the timed gate | Room 19, row 1, X 52 | 1/4 |
 | Defeat both Birdheads without taking another hit | Room 32, row 1, X 470 | 1/4 |
 | Leave the stairs room going west | Room 2, row 1, X 493 | 1/4 |
+| Fight the resident and the reinforcements, then sheathe and run west | Room 28, row 1, X 484 | 1/4 |
+| Jump west across the chasm and run to the east side of the altar room | Room 4, row 1, X 498 | 1/4 |
+| Let the Birdhead kill the Prince on the east side | Room 4, row 1, X 394, pose 185 | 0/4 |
+| The scripted Shadow takes the Flame and rematerializes | Room 4, row 1, X 405 | 4/4 |
+| Climb the chasm's east ledge and run east past the Birdheads | Room 2, row 1, X 70 | 4/4 |
+| Climb to the open stairs and request level 14 | Room 32, row 1, X 168 | 4/4 |
 
 At the room-9 opening, running off the lip drops the human all the
 way to room 16 and kills him. The caught ledge shortens that drop:
@@ -63,9 +71,28 @@ alternate updates in striking range. At update 2134, the two
 Birdheads have been defeated. The Prince sheathes his sword and
 crosses west into room 2 at update 2226 with 1/4.
 
-The [altar-to-exit replay](temple-shadow-continuous.md#drawing-a-sword-and-carrying-the-flame)
-starts from a separate altar fixture. The reinforcement passage
-west of room 32 still needs to be connected to that replay.
+## The altar and return to the stairs
+
+In room 2, the same controller handles the resident and subsequent
+guards, leaving the Prince with 1/4. At update 3238 there are no live
+Birdheads on his row. Down sheathes the sword so Left can take him out
+of the room. A running jump passes the gap in room 13 going west.
+
+The Prince enters the altar room from the east and lets the Birdhead
+strike. The corpse settles at local X 394 in pose 185, within the
+range for the original altar's revival. At update 3433, the headless
+replay runs `KeepTime` at `2:6838–6862` with the actual death-message
+words. The original code admits the scripted Shadow. The Prince is
+revived at 4/4 in mode 13 and the stairs at 32:12 are open at phase 79
+by update 3569. The original altar and merge run at `10:2a62` and
+`10:27d8`.
+
+The return leap from the west reaches the east edge of the chasm below
+standing height. Up and Shift pull the Prince back onto row 1 in
+room 13. He runs east past the bowing Birdheads and catches the ledge
+to the stairs at 32:12. The stairs request level 14 at update 3815.
+The separate [altar fixture](temple-shadow-continuous.md#drawing-a-sword-and-carrying-the-flame)
+also exercises voluntary transformation after acquiring the Flame.
 
 ## Can the abandoned body hold the gate?
 
@@ -86,10 +113,14 @@ is in the neighboring room. It leaves the path after reunion open.
 
 The replay inherits the [native FrameAdv endpoints](temple-shadow-continuous.md#reproduction).
 The scythe contact branch is `5:5894–58a0`. It uses original movement,
-opponents and terrain across the whole sampled route. Body reporting
+opponents and terrain across the whole sampled route. At the altar it sets
+the clock-ready word `a5-0x4fce` and carries back the admission flag from
+original `KeepTime`. The continuous run uses the original positions,
+life changes, opponents, terrain and stairs. Body reporting
 checks the tag written at `4:2302–2304` together with the live slot's
 type. The room-9 Birdhead shares the tag and loads as type 2.
 The plate comparison supplies placement in room 10 and uses the
-original pressure path at `5:127e`. The campaign clock, audiovisual
-playback and the late altar path are outside this run. The controller
-for room 32 reads the current actor poses and spacing to choose keys.
+original pressure path at `5:127e`. The campaign clock beyond the death
+prompt, audiovisual playback and the transition after requesting level 14
+are outside this run. The combat controller reads the current actor poses
+and spacing to choose keys.

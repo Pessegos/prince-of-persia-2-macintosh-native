@@ -4,8 +4,9 @@ Status: 2026-11-05 (the shadow presses plates and rises from a sword death: [rou
 unmapped regions and were disassembled from the CODE bytes). The burn, the
 flare and the shadow are ported (`pop2/temple_altar.py`,
 `pop2/temple_shadow.py`, `pop2/caverns.py`, the Temple environment,
-`tests/test_temple_altar.py`). No native probe yet. Native rooms are
-one-based.
+`tests/test_temple_altar.py`). The later [native mixed route](level13-shadow-bridge.md)
+runs the death, revival and stairs from the original entrance. Native rooms
+are one-based.
 
 ## Where it runs
 

@@ -137,12 +137,12 @@ keep in mind alongside the project's approved capacity safeguards.
 
 The original requires a human to enter the exit stairs, so a clear that uses
 voluntary Shadow must rejoin the body. Continuous mixed clears exist
-for levels 10–12. The level-12 return gates and Jinnee flask, the
-[active sword contact](level12-shadow-sword.md), and the level-13
-Flame handoff have bounded cases. The full mixed clear for 13 is
-open. The existing normal-form replays are useful controls. The Windows port
-still lacks the voluntary Temple trigger, so the existing suite provides a
-baseline without a continuous mixed-form comparison.
+for levels 10–13, including the [level-13 climb, altar and exit](level13-shadow-bridge.md).
+Each replay starts independently with 12/12. The level-12 return gates and
+Jinnee flask and the [active sword contact](level12-shadow-sword.md) have
+bounded comparisons. The existing normal-form replays provide controls.
+The Windows port still lacks the voluntary Temple trigger, so the existing
+suite provides a baseline without a continuous mixed-form comparison.
 
 ## Reproduction
 

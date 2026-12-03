@@ -1,4 +1,4 @@
-"""Replay the native level-13 Shadow excursion and the human route to the altar."""
+"""Replay a mixed Shadow Man completion of native level 13."""
 
 import argparse
 import json
@@ -10,7 +10,7 @@ from tools.probe_level11_route_bridge import live_birdheads
 from tools.probe_level11_shadow_route import play, settle
 from tools.probe_temple_player_shadow import expect, turn
 from tools.probe_temple_shadow_continuous import InputReplay, level13_blade_approach, transform
-from tools.probe_temple_shadow_followup import foreground
+from tools.probe_temple_shadow_followup import admit_altar_message, foreground
 
 
 def reunion(replay):
@@ -137,18 +137,16 @@ def fast_gate_climb(replay, gate):
     return dict(upper=upper, caught=caught, phase_at_catch=119, climbed=climbed)
 
 
-def birdhead_control(replay, kid, guards, tick, cadence=2, parry_end=153, reach=78):
+def birdhead_control(replay, kid, guards, tick):
     distance, _ = min(guards, key=lambda actor: abs(actor[0]))
     direction = 'l' if distance < 0 else 'r'
     if not replay.word(KID + 26):
         return 'a' if kid['pose'] in (15, 207) else ''
-    if any(152 <= pose <= parry_end and abs(dx) < 90 for dx, pose in guards):
+    if any(152 <= pose <= 153 and abs(dx) < 90 for dx, pose in guards):
         return 'u'
     if (distance < 0) != (replay.word(KID + 2) == -1):
         return direction
-    if abs(distance) > reach:
-        return direction if reach > 80 else ''
-    return 'a' if tick % cadence == 0 else ''
+    return 'a' if abs(distance) <= 78 and tick % 2 == 0 else ''
 
 
 def west_of_gate(replay):
@@ -172,6 +170,80 @@ def west_of_gate(replay):
     room2 = replay.mark()
     expect(room2, frame=2226, room=2, x=493, pose=12, life=1)
     return dict(entry=entry, fought=fought, room2=room2)
+
+
+def reach_altar(replay):
+    replay.advance(count=12)
+    settle(replay)
+    for tick in range(1000):
+        kid = replay.mark()
+        expect(kid, room=2, actor=0, life=1)
+        guards = live_birdheads(replay, kid)
+        replay.advance(birdhead_control(replay, kid, guards, tick) if guards else 'l')
+    fought = replay.mark()
+    expect(fought, frame=3238, room=2, x=317, pose=171, life=1)
+    if live_birdheads(replay, fought):
+        raise AssertionError('A reinforcement survived on the Prince\'s row')
+
+    replay.advance('d')
+    replay.advance('l', 51)
+    passage = replay.mark()
+    expect(passage, frame=3290, room=28, x=484, pose=7, life=1)
+    replay.advance('l', 43)
+    expect(replay.mark(), frame=3333, room=13, x=498, pose=10, life=1)
+    for keys, frames in (('l', 13), ('lu', 3), ('l', 18)):
+        replay.advance(keys, frames)
+    gap = replay.mark()
+    expect(gap, frame=3367, room=29, x=497, pose=8, life=1)
+    for keys, frames in (('l', 1), ('lu', 3), ('l', 32)):
+        replay.advance(keys, frames)
+    altar = replay.mark()
+    expect(altar, frame=3403, room=4, x=498, pose=14, life=1)
+    return dict(fought=fought, passage=passage, gap=gap, altar=altar)
+
+
+def take_flame(replay, program):
+    replay.advance('l', 4)
+    # FrameAdv omits the host clock that admits the original death prompt.
+    replay.sim.write_word(-0x4fce, 1)
+    replay.advance(count=26)
+    death = replay.mark()
+    expect(death, frame=3433, room=4, row=1, x=394, actor=0, pose=185, life=0)
+    if replay.word(-0x4fcc) != 600:
+        raise AssertionError('The original death prompt was not requested')
+    admit_altar_message(program, replay.sim)
+    replay.advance(count=136)
+    revived = replay.mark()
+    expect(revived, frame=3569, room=4, row=1, x=405, actor=0, pose=15, life=4, capacity=4)
+    if (replay.word(KID + 52), replay.sim.word(foreground(replay.level, 32, 12))) != (13, 79):
+        raise AssertionError('The original revival did not deliver the Flame and open the exit')
+    return dict(death=death, revived=revived, mode=13, stairs_phase=79)
+
+
+def leave_with_flame(replay):
+    for keys, frames in (('r', 14), ('ru', 3), ('r', 14), ('', 12)):
+        replay.advance(keys, frames)
+    room29 = replay.mark()
+    expect(room29, frame=3612, room=29, x=345, pose=15, life=4)
+
+    # Catch the east edge of the chasm, pull up, and release Up at the top.
+    for keys, frames in (('r', 23), ('rus', 3), ('rs', 12), ('us', 18)):
+        replay.advance(keys, frames)
+    expect(replay.mark(), frame=3668, room=13, row=1, x=355, pose=141, life=4)
+    across_gap = settle(replay)
+    expect(across_gap, frame=3679, room=13, row=1, x=343, pose=15, life=4)
+    replay.advance('r', 67)
+    room2 = replay.mark()
+    expect(room2, frame=3746, room=2, x=70, pose=11, life=4)
+
+    for keys, frames in (('r', 20), ('rus', 3), ('rs', 14), ('s', 4), ('us', 24), ('', 4)):
+        replay.advance(keys, frames)
+    stairs = replay.mark()
+    expect(stairs, frame=3815, room=32, row=1, x=168, actor=0, pose=0, life=4, capacity=4)
+    if (replay.word(KID + 52), replay.word(-0x4f92)) != (13, 14):
+        raise AssertionError('The original stairs did not request level 14 with the Flame')
+    return dict(room29=room29, across_gap=across_gap, room2=room2, stairs=stairs,
+                next_level=14, mode=13)
 
 
 def body_plate(program, banks, local_x):
@@ -205,6 +277,8 @@ def run(source):
              for name in ('Prince', 'Kid', 'Temple', 'Birdhead')}
     replay = InputReplay.from_level(program, banks, 13, 12, 12)
     return dict(reunion=reunion(replay), onward=middle_route(replay), west=west_of_gate(replay),
+                approach=reach_altar(replay), flame=take_flame(replay, program),
+                exit=leave_with_flame(replay),
                 views=replay.views,
                 body_plate=[body_plate(program, banks, x) for x in (53, 56)])
 

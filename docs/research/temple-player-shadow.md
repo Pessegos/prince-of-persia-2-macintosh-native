@@ -62,16 +62,13 @@ save format resumes at a checkpoint or level entry in human form. The
 [follow-up](temple-shadow-followup.md) checks those save paths, original room
 crossings and checkpoints, and the level-13 body return and altar.
 
-Use the existing normal routes as regressions. Add a bounded Shadow route in
-each level with transformation, a real room cut, a return to the body, and a
-human exit. On level 10 include the Birdhead generation fork and the loose
-floor/exit route. On 11 compare the timed plates, gates and rotating platform.
-On 12 compare the rotating platforms, flaming sword and the return route. On
-13 compare the manual Shadow at the altar against the normal death, scripted
-Shadow, Flame, and transition to 14. Also compare death away from the body,
-retry, and the port's save/resume behavior. Extend a route when those checks
-expose a difference in progression. An all-Shadow clear cannot exercise
-normal completion because the stairs require type 0.
+The [mixed native replays](temple-shadow-continuous.md#what-remains-to-compare)
+finish levels 10–13. Each uses actual transformation, a room cut, reunion
+and a human exit. The [follow-up](temple-shadow-followup.md#level-13-dying-away-from-the-body)
+also exercises death away from the body and rebirth. The ordinary Windows
+routes provide regression controls. A comparable Windows mixed run needs
+the voluntary Temple trigger and its body lifecycle. The stairs require
+type 0, so a progression check changes back to human before exiting.
 
 ## Reproduction
 

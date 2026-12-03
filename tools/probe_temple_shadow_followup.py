@@ -265,23 +265,27 @@ class AltarMessageAdmission(NativeRules):
     SUPPLIED = {}
 
 
+def admit_altar_message(program, sim):
+    admission = AltarMessageAdmission(parse_resource_fork(program))
+    admission.reset(sim.banks['Prince']['LEVL'][2012]['data'])
+    for offset in (-0x4fc2, -0x4fcc, -0x4fd4):
+        admission.put_word(offset, sim.word(sim.A5 + offset))
+    admission.call(2, 0x6838, stop=(2, 0x6862))
+    flag = admission.word(-0x4fd4)
+    if flag != 1:
+        raise AssertionError('Native death message did not admit the altar')
+    sim.write_word(-0x4fd4, flag)
+
+
 def revive_at_altar(program, banks):
     sim, level = setup(program, banks, 13, 1, 12)
     place_kid(sim, 4, 1, 625, -1)
     sim.write_word(-0x4fce, 1)  # Let the original death prompt be requested.
-    admission = AltarMessageAdmission(parse_resource_fork(program))
     trace = {}
     for frame in range(170):
         sim.advance(frame, -1 if frame <= 5 else 0)
         if frame == 31:
-            admission.reset(sim.banks['Prince']['LEVL'][2012]['data'])
-            for offset in (-0x4fc2, -0x4fcc, -0x4fd4):
-                admission.put_word(offset, sim.word(sim.A5 + offset))
-            admission.call(2, 0x6838, stop=(2, 0x6862))
-            flag = admission.word(-0x4fd4)
-            if flag != 1:
-                raise AssertionError('Native death message did not admit the altar')
-            sim.write_word(-0x4fd4, flag)
+            admit_altar_message(program, sim)
         if frame in (18, 31, 32, 120, 146):
             trace[frame] = dict(kid=read_actor(sim, level), mode=sim.word(sim.A5 + KID + 52),
                                 door=sim.word(foreground(level, 32, 12)),
