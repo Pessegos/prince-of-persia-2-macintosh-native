@@ -17,11 +17,11 @@ the exempt sound IDs 272, 17 and 192.
 `ReadKeyboard`'s dead-player branch (2:47e6-4820) accepts an event key or
 the raw action-button state only when the copied counter is greater than 6.
 After the supplied level-13 full-bank fall, a stale type-2 actor skips the
-counter increment at 4:3bfe. The original event loop reads Space with
-`ALIVE=0` and refuses the request. With the body present, Space at `ALIVE=7`
-restarts level 13 and restores the human at 12/12 at entry or checkpoint.
-The five-occupant replay and the limit imposed by its invalid sprite
-lookup are recorded in [the full-bank comparison](research/temple-shadow-body-loss.md#space-through-the-original-event-loop).
+counter increment at 4:3bfe. In System 7 the original game continues past
+the sprite lookup and refuses all four Space events at `ALIVE=0`. With
+the body present, Space at `ALIVE=7` restarts level 13 and restores the
+human at 12/12 at entry or checkpoint.
+[Full-bank comparison](research/temple-shadow-body-loss.md#replay-in-system-7)
 
 It does not require the restart message to be visible. A released early key
 is not a queued retry. The port also polls held Space, so holding it through

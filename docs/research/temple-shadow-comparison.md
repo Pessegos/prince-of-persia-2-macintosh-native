@@ -53,10 +53,11 @@ fall method 3 and the ordinary flame. [Paired altar trace and regressions](templ
 Windows retains its separate body when the destination bank is full. In
 the original level-13 event loop, the four-occupant fall accepts Space at
 `ALIVE=7` and re-enters as human at 12/12, in room 3 or checkpoint room 32.
-With five occupants, the stale Birdhead selection gives `ALIVE=0` and
-the first Space attempt is refused. The late diagnostic attempts are also
-refused when invalid sprite lookups return no extents. The unmodified
-headless run stops at that lookup. [Full-bank event trace and its limit](temple-shadow-body-loss.md#space-through-the-original-event-loop)
+With five occupants, the System 7 replay runs the original sprite lookup
+and the stale Birdhead falls out of the map. Space is refused on all four
+attempts at `ALIVE=0`, with or without the checkpoint. The game continues
+processing updates through the end of the observation at update 240.
+[Full-bank System 7 replay](temple-shadow-body-loss.md#replay-in-system-7)
 
 Version-1 live-state files still reject a supplied type-1 actor. The
 supported version-2 writer records progress at the checkpoint or entry.

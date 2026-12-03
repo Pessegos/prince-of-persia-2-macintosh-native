@@ -64,11 +64,65 @@ SEQS 230. `17:676e` dereferences a handle from before the shape table and
 Unicorn reports an unmapped read. The diagnostic continuation supplies no
 extents only for negative type-2 shape indices at `17:673a`. It makes no
 changes to actor type, life, death counter, event decoding or retry logic.
-The late key attempts are confirmed under that supplied endpoint. To see
-whether the unmodified game reaches those same updates, replay the exact
-five-occupant state in a full Macintosh environment with its own graphics
-heap and observe the lookup and later Space events. The Unicorn fault alone
-does not establish that the Macintosh application crashes there.
+The late key attempts in this probe are confirmed under that supplied
+endpoint. The System 7 runs below execute the real lookup and continue.
+
+### Replay in System 7
+
+The same four combinations ran in private copies of a System 7.0.1 disk on
+the Macintosh II configuration of Mini vMac DX, with a 68020 and 8 MB of
+RAM. The emulator source checkout was `5952ad7`. The application fork and
+the Prince, Kid, Temple and Birdhead forks matched the preserved copies
+byte for byte. The original drawing and sound code and the System 7 Event
+Manager ran in the guest.
+
+All runs transformed at 12/12 to 4/4, arrived in room 4 on update 23,
+fell out of the map on update 45, and reached `CutToKidRoom` on update 49.
+The four-occupant lookup loaded a human record, while the five-occupant
+lookup loaded the stale type-2 record at native X 275 in room 4. The
+checkpoint, when present, had been captured as a human in room 32, cell 19.
+
+| Occupants | Space decoded by the game | Without checkpoint | With checkpoint |
+| --- | --- | --- | --- |
+| Four | Update 51 refused at `ALIVE=1`. Update 57 accepted at `ALIVE=7` | Human at 12/12 in room 3, row 1, native X 421 | Human at 12/12 in room 32, row 1, native X 678 |
+| Five | Updates 51, 57, 90 and 120 refused at `ALIVE=0` | No re-entry through update 240 | No re-entry through update 240 |
+
+With five occupants, the original sprite-size routine returned from its
+first observed negative-index lookup on update 53. The application kept
+processing frames and keyboard events. Both the stale Birdhead's room and
+the view were 29 on update 51. The actor moved back to room 4 and fell again.
+By update 90 its actor room was 0 while the view stayed in room 4. The same
+room and actor state persisted through update 240 at 0/4. The checkpoint
+remained present in that variant. The game was still running when the
+observer stopped the trial.
+
+The Space results and the four-occupant restart placements match the
+headless diagnostic. The five-occupant trajectory differs. In System 7 the
+original lookups completed and the type-2 actor fell out of the map. With
+absent extents supplied by the diagnostic the actor settled in room 4.
+
+To repeat the System 7 trial, boot a fresh copy of the disk for each case
+and start the preserved game through the Event Manager. On the first
+active level-1 update at `2:6100`, request level 13 in the next-level field
+and set the reload flag. The native loader makes the transition. Use an
+emulator observer at `2:5c16` to supply 12 entry hearts for level 13 and at
+`2:5f9e` to supply the human start. For the checkpoint case, place the human in
+room 32 at native X 693, let the original checkpoint routine run, then
+place him in room 29 before `PrepCut`. For the other case, place him directly
+in room 29. Use row 1, native X 383 and the standing state from
+`altar_bank_setup` in `tools/probe_temple_shadow_body_loss.py`. Clone the
+room-4 resident by the same fixture rules after the checkpoint capture,
+when applicable, and supply random seed 1.
+
+Drive the alternating arrow tape from `turn` through the guest KeyMap for
+the first 100 updates, then hold Left for 50 updates. Count the fall and
+retry updates from the first of those 50. Deliver Space through the ADB
+keyboard queue. In this build, queuing the key at the end of updates 49,
+55, 88 and 118 delivered the key-down events at updates 51, 57, 90 and 120.
+Watch `4:2338` and `4:236a` for the body lookup, `17:673a` and `17:6770`
+for the shape lookup and its return, and `2:47f4`, `2:4918` and `2:5fbc`
+for decoding, acceptance and first view. Use the actual Macintosh heap
+and observe those instructions without changing their results.
 
 ## The level-14 chessboard control
 
