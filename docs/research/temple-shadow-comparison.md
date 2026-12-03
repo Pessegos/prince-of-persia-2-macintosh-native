@@ -45,15 +45,19 @@ The level-14 controls cover the same restore choices, body retention
 with five destination occupants, falling after support disappears, and
 the refusal to take a checkpoint during a genuine transformation.
 
-The port retains its separate body when the destination bank is full.
-The native stale-actor lookup and retry UI after native body loss remain
-outside the Windows implementation. The native retry probes call
-`2:1922` and `2:5cf4` directly. Checking native keyboard admission
-there requires the original Macintosh event loop. The probes do not
-replay the exact one-pixel ordering case after a body return from the
-level-13 chasm in Windows, or verify presentation and audio timing by
-physical input. The original snapshots and instructions for repeating
-that chasm setup are in the [follow-up](temple-shadow-followup.md#level-13-dying-away-from-the-body).
+The level-13 chasm return now uses the restored body's own X at the altar
+before cutting from room 4 to room 29. At native X 347, both engines burn
+the body, set death method 16 and start flare `0x85`. At 348, both keep
+fall method 3 and the ordinary flame. [Paired altar trace and regressions](temple-shadow-followup.md#level-13-dying-away-from-the-body)
+
+Windows retains its separate body when the destination bank is full. In
+the original level-13 event loop, the four-occupant fall accepts Space at
+`ALIVE=7` and re-enters as human at 12/12, in room 3 or checkpoint room 32.
+With five occupants, the stale Birdhead selection gives `ALIVE=0` and
+the first Space attempt is refused. The late diagnostic attempts are also
+refused when invalid sprite lookups return no extents. The unmodified
+headless run stops at that lookup. [Full-bank event trace and its limit](temple-shadow-body-loss.md#space-through-the-original-event-loop)
+
 Version-1 live-state files still reject a supplied type-1 actor. The
 supported version-2 writer records progress at the checkpoint or entry.
 
@@ -97,7 +101,7 @@ a genuine Windows Shadow for comparisons involving the existing body.
 | Case | Verified outcome and scope | Evidence |
 | --- | --- | --- |
 | Body location and reunion | The original carries the body's bank record across rooms with coordinates rebased to the current view. All four original round trips rejoin successfully. Windows Temple movement is covered with a supplied type 1. Authentic Windows Temple reunion requires the missing body lifecycle | [Round trips and rebirth](temple-shadow-rebirth-comparison.md) |
-| Body in a full destination bank | The original can lose it with five existing records. In a supplied level-13 case a later death lookup loads a stale Birdhead slot. Windows level 14 preserves its separate body and retries from it. Original restart setup can still restore the saved human state. The headless probe calls the restore routines directly. Native UI admission after the invalid actor selection needs the original retry event loop | [Full bank and fatal fall](temple-shadow-body-loss.md) |
+| Body in a full destination bank | The original loses the body with five existing records in the supplied cases. The level-13 lookup loads a stale Birdhead slot. The subsequent event-loop trace confirms the first Space refusal and records the sprite-read limit for later attempts. Windows level 14 preserves its separate body and retries from it | [Full bank and fatal fall](temple-shadow-body-loss.md) |
 | Body on unsupported floor or near a blade | Original: the body can fall, reach 0 HP, and still accept reunion. With supplied missing support in level 14, the original body falls on the first update after its room returns to view. Windows retains the old height. The original prone body clears a supplied extended scythe at a position where the upright human dies | [Body and terrain](temple-shadow-body-physics.md) |
 | The body presses a remote plate | Original plate 10:10 holds gate 19:11 after five westward cuts and four downward cuts. Moving the body three pixels off the plate in a paired snapshot releases the gate. Windows Temple body pressure needs the same missing body lifecycle | [Body and timed gate](level13-shadow-plate-range.md) |
 | Stairs, trapdoors, loose slabs and timed plates | Both engines admit only the human to stairs. Type 1 can stand on a closed hatch and can open it in a hard fall without injury. Windows ordinary Shadow footing releases the level-10 loose slab and opens the exit, which stays shut in the equivalent original fixture. Within each engine, human and Shadow have the same supplied level-11 timed plate trace | [Terrain and mechanisms](temple-shadow-mechanism-comparison.md) |
@@ -110,14 +114,10 @@ a genuine Windows Shadow for comparisons involving the existing body.
 | Flame palette and magic | The original ordinary Temple Shadow draws the sword. A voluntary level-13 transformation after the altar keeps mode 13 and requests the Flame palette. Projectile casting is gated to environment 6. A genuine Windows test of these Temple transformations needs the missing voluntary trigger | [Sword and Flame control](temple-shadow-continuous.md#drawing-a-sword-and-carrying-the-flame) |
 | Checkpoint and retry | The original rejects type 1 at all four Temple checkpoints. Windows admits all four supplied type-1 actors. On an equivalent genuine level-14 fall without a checkpoint, the original restore yields 12/12 at entry. Windows Space retry and a version-2 save both yield 4/4. A 12/12 checkpoint gives 12/12 on both engines. Native retry is sampled through restore and actor setup, with native retry prompt behavior outside the probe | [Checkpoints, saves and capacity](temple-shadow-rebirth-comparison.md) |
 
-The open Windows Temple gap is demonstrated by the entrance input test.
-Mechanics with supplied actor types, the genuine level-14 comparisons and
-original full routes cover the behaviors observable with the current tools.
-These are simulation-state comparisons. An interactive mixed Windows run,
-Macintosh UI retry admission, audiovisual equivalence and disk-save
-compatibility are outside the verified scope. The native full-bank loss
-and invalid actor selection are useful edge-case references. The port's
-existing body-retention safeguard is deliberate.
+This baseline is retained for comparison with the mixed Windows clears and
+the Macintosh Space-event replays above. The probes measure simulation
+state with the stated fixture inputs and device endpoints. The port's
+body-retention safeguard is deliberate.
 
 ## Verification
 
@@ -132,6 +132,8 @@ $env:POP2_SHARED_DESKTOP = '1'
 .venv\Scripts\python.exe -m tools.probe_temple_shadow_rebirth
 .venv\Scripts\python.exe -m tools.probe_temple_shadow_mechanisms
 .venv\Scripts\python.exe -m tools.probe_temple_shadow_hazards
+.venv\Scripts\python.exe -m tools.probe_temple_shadow_followup
+.venv\Scripts\python.exe -m tools.probe_temple_shadow_retry
 ```
 
 All four original entrance-to-exit routes, the transformation threshold,

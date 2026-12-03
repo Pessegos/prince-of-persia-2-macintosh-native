@@ -15,12 +15,12 @@ from tools.probe_crossing_frame import KID, append_record, bank_records, place_k
 from tools.probe_final_shadow_fall import (
     advance_chessboard_fall, sample, save_chessboard_checkpoint, setup as setup_chessboard,
 )
-from tools.probe_temple_player_shadow import expect, read_actor, setup, turn
+from tools.probe_temple_player_shadow import NativeTempleShadow, expect, read_actor, setup, turn
 from tools.probe_temple_shadow_followup import placed_actor
 
 
-def native_trial(program, banks, occupants, checkpointed):
-    sim, level = setup(program, banks, 13, 12, 12)
+def altar_bank_setup(program, banks, occupants, checkpointed, *, simulation=NativeTempleShadow):
+    sim, level = setup(program, banks, 13, 12, 12, simulation=simulation)
     sim.write_word(-0x4f98, 12)  # Entry capacity read by SetKidDefaults.
     if checkpointed:
         placed_actor(sim, 32, 19, 0)
@@ -38,7 +38,11 @@ def native_trial(program, banks, occupants, checkpointed):
     place_kid(sim, 29, 1, 383, 0)
     start = turn(sim, level)[99]
     expect(start, room=29, actor=1, life=4, capacity=4, body={'x': 166, 'pose': 185})
+    return sim, level, checkpoint
 
+
+def altar_bank_fall(program, banks, occupants, checkpointed):
+    sim, level, checkpoint = altar_bank_setup(program, banks, occupants, checkpointed)
     lookup = {}
 
     def trace_lookup(cpu, _address, _size, _user):
@@ -75,14 +79,18 @@ def native_trial(program, banks, occupants, checkpointed):
            sequence=230 if body_lost else 213)
     if sim.long(sim.A5 - 0x5018) != checkpoint:
         raise AssertionError('The fall changed the checkpoint')
+    return sim, level, dict(occupants=occupants, checkpoint=checkpointed, trace=trace, lookup=lookup)
 
+
+def native_trial(program, banks, occupants, checkpointed):
+    sim, _, report = altar_bank_fall(program, banks, occupants, checkpointed)
     sim.call(2, 0x1922)
     sim.call(2, 0x5cf4)
     retry = dict(sample(sim), turns=sim.word(sim.A5 - 0x5004),
                  sequence=sim.word(sim.A5 + KID + 40))
     room = 32 if checkpointed else 3
     expect(retry, room=room, view_request=room, actor=0, life=12, capacity=12, turns=0)
-    return dict(occupants=occupants, checkpoint=checkpointed, trace=trace, lookup=lookup, retry=retry)
+    return dict(report, retry=retry)
 
 
 def chessboard_occupants(resident, count):

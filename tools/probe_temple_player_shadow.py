@@ -39,10 +39,10 @@ class NativeTempleShadow(NativeFall):
         self.tick(frame, keys, horizontal=horizontal)
 
 
-def setup(program, banks, number, life, capacity):
+def setup(program, banks, number, life, capacity, *, simulation=NativeTempleShadow):
     opponent, scenery = ('Birdhead', 'Temple') if number in TEMPLE else ('Guard', 'Final')
-    sim = NativeTempleShadow(program, dict(Prince=banks['Prince'], Kid=banks['Kid'],
-                                          Skeleton=banks[opponent], Caverns=banks[scenery]))
+    sim = simulation(program, dict(Prince=banks['Prince'], Kid=banks['Kid'],
+                                   Skeleton=banks[opponent], Caverns=banks[scenery]))
     level = start_level(sim, number)
     install_sword_shapes(sim)
     header = tuple(sim.word(level + off) for off in (0x2186, 0x218a, 0x2198, 0x219a, 0x21a4))
