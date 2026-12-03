@@ -179,8 +179,16 @@ rejects a wrong model:
   Windows work adds coverage across those boundaries. See the
   [winning-video timeline](final-level-video-reference.md).
 
-- The variants: a room-3 detour that drinks a life-enhancement flask; a
-  Prince too weak for the eighth turn (collapse, method 17); 2 life or less
+- **Room-3 recovery replay added 2026-12-03.** From the normal roof entry
+  with the Flame and 10/10 HP, the Prince fights a generated copy,
+  drinks its life-enhancement flask, and exits room 3 after fighting a
+  second copy. The same replay restores lost hearts at the palace,
+  transforms at 11/11 and begins NIS 11 at 1/3 after a successful cast.
+  The executable comparison matches the measured combat and both
+  shimmer sequences. See the [route and native evidence](final-level-preparation.md#windows-recovery-through-room-3-2026-12-03).
+
+- The other variants: a Prince too weak for the eighth turn (collapse,
+  method 17); 2 life or less
   (no cast); a missed fireball, then a healing flask restores the flame;
   death and retry at the room-4 checkpoint. **Covered 2026-11-16** by
   hidden-scene tests (`tests.test_final_copies`, `tests.test_final_magic`).
@@ -212,8 +220,6 @@ $env:POP2_SHARED_DESKTOP = '1'
 
 ### 7. Needs the user's material, not done overnight
 
-- Room 3's fight timing and the pixels of SEQS 238/239: the winning video
-  skips that room, so a new Macintosh recording is needed.
 - The mode-13 palette compared with the video (inventory milestone 1).
 - The Hall of Fame's song cue 180 and the native pixel limit on the name.
   Both are on the Hall page, which is a menu, so they wait for the user.

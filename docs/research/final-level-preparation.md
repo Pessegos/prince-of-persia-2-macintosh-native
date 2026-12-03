@@ -2092,6 +2092,65 @@ the hit and the second guard's birth. The extended probe also compares
 the saved Up word and replays six more timelines covering release and
 held-input variants. See the [protected sword pose comparison](armed-input-priority.md#defense-after-a-counter-and-protected-sword-poses).
 
+The repeat for the recovery route matched the actor banks across all 104
+birth samples and all 266 duel updates (six 32-update cases and two
+37-update cases). Combat RNG draws and saved Up agreed on every duel
+update. The extra background draw during birth remains in the trace.
+The release and hold variants use the same birth setup, then duel seed
+23 or 25 and an initial gap of 70 or 75 pixels.
+
+The disappearance case keeps the Prince at the upper-floor start and
+lets the first copy reach pose 166 in both engines. It supplies only the
+copy's HP change to zero at that boundary, then ticks both normal frame
+drivers with no keys held. Both select SEQS 239 at update 96 (zero-based),
+display poses 242–254 on updates 96–108 and remove the copy on update
+109. The native trace observes RemoveChar at 4:48f8. The Windows trace
+checks the same copy's removal from the live opponent bank. This isolates
+the delay and animation from the inputs and strikes needed to kill a
+copy in normal play.
+
+### Windows recovery through room 3 (2026-12-03)
+
+The replay starts at the ordinary level-14 roof with opponents enabled.
+It supplies campaign state at entry (Flame mode 13 and 10/10 HP) and
+seeds the port's combat RNG once with `Random(16)`. From there the replay
+sends normal movement, climb, sword, and pickup keys in one hidden Tk
+scene. The same scene plays NIS 5 and continues from room 4 into room 3.
+Both room-3 copies fought by the Prince and the kind-2 drop use the
+game's generation rules and the resulting RNG draws.
+
+| Route milestone (native rooms) | Current / maximum HP |
+|---|---:|
+| Room 1 roof, carrying the Flame | 10/10 |
+| Room 3 lower floor after the drop from room 4, before the flask | 9/10 |
+| After the lower copy dies and the Prince drinks its flask from cell 26 | 11/11 |
+| After fighting the upper copy on the way out | 9/11 |
+| After the two ordinary healing flasks on the room-7 approach | 11/11 |
+| Room 8, after the eighth turn, with the body on the upper landing | 6/6 |
+| After the body settles | 3/3 |
+| After casting across the lower seam and burning Jaffar in room 7 | 1/3 |
+
+After the second duel, the Prince leaves by the ledges on the left,
+climbing through room 4's bottom platform and back onto the normal
+chessboard path. In room 6 he strikes the three false Princes; the first
+strike is taken a step farther back for the facing produced by this
+seed. The last copy provides Jaffar in room 8. The room-7 healing
+flasks repay damage from the upper duel, and the room-3 flask supplies
+the capacity for the third Shadow heart. Ctrl selects SEQS 242, Jaffar
+burns in SEQS 230, and the replay observes the start of NIS 11. The
+route can be replayed independently with temporary test user data:
+
+```powershell
+$env:POP2_SHARED_DESKTOP = '1'
+.venv\Scripts\python.exe -m unittest -v tests.test_final_whole_route.WholeRouteTests.test_from_the_roof_via_room_three_life_enhancement_to_victory
+```
+
+The paired recordings and the earlier frame/object probe cover the
+shimmer's appearance. The recent CPU probe compares pose timing and
+bank removal with its supplied state. The Windows run validates the
+complete recovery route; a continuous Macintosh input replay of that
+route remains unrecorded.
+
 ### Palace turns and fire contact (2026-12-01)
 
 ```powershell

@@ -1,4 +1,4 @@
-"""Compare the first room-3 guard duel on original FrameAdv and the port.
+"""Compare the room-3 guard duel and shimmer on original FrameAdv and the port.
 
 Run from the repository root as python -m tools.probe_final_room3_duel.
 The source directory is the preserved Macintosh resource_forks directory.
@@ -26,6 +26,7 @@ DISTANCE = 70
 HELD_UP_FRAME = 21
 READ_KEYBOARD = 0x255d2
 RANDOM = 0x116e06
+REMOVE_CHAR = 0x448f8
 COMBAT_ENTRIES = {0x43e3a: "ClearControls", 0x62780: "DoStrike", 0x6282a: "DoBlock"}
 SAVED_UP = -0x348e
 
@@ -127,8 +128,7 @@ def tick(sim, level, port, frame, keys):
                 native_up=sim.word(sim.A5 + SAVED_UP), port_up=scene.armed_input_bank().up)
 
 
-def run_case(program, banks, up_frames, ctrl_frames, *, distance=DISTANCE, seed=DUEL_SEED,
-             frames=DUEL_FRAMES):
+def start_room_three(program, banks):
     sim = NativeDuel(program, banks)
     level = start_level(sim, 14)
     install_sword_shapes(sim)
@@ -140,6 +140,12 @@ def run_case(program, banks, up_frames, ctrl_frames, *, distance=DISTANCE, seed=
     sim.write_word(-0x4fd2, 14)
     place_kid(sim, ROOM, 1, 200 + 207, 0)
     sim.write_long(-0x18fc, BIRTH_SEED)
+    return sim, level
+
+
+def run_case(program, banks, up_frames, ctrl_frames, *, distance=DISTANCE, seed=DUEL_SEED,
+             frames=DUEL_FRAMES):
+    sim, level = start_room_three(program, banks)
 
     # Use the normal hidden scene loop. Keep the actual room images available
     # to the room loader and suppress painting each sampled frame.
@@ -184,6 +190,56 @@ def run_case(program, banks, up_frames, ctrl_frames, *, distance=DISTANCE, seed=
     return dict(birth=birth, initial=initial, duel=duel, distance=distance, duel_seed=seed)
 
 
+def disappearance(program, banks):
+    """Set both naturally generated copies to 0 HP at the same standing pose.
+
+    Keep the Prince on the upper floor and watch the original RemoveChar
+    instruction and the port's removal of the same copy from its bank.
+    """
+    from unicorn import UC_HOOK_CODE
+
+    sim, level = start_room_three(program, banks)
+    port = Harness(14, peaceful=False)
+    try:
+        scene = port.scene
+        scene.jump_to_room(ROOM - 1, row=1, x=200, facing=1, redraw=False)
+        scene.combat.rng = TracedRandom(BIRTH_SEED)
+        for frame in range(BIRTH_FRAMES):
+            tick(sim, level, port, frame, ())
+        initial = sample(sim, level, scene)
+        if initial['native'] != initial['port'] or initial['native']['guard_count'] != 1:
+            raise ValueError(f'Shimmer fixture drifted: {initial}')
+        copy, = scene.combat.guards
+        sim.put(SLOTS, 15, 0)
+        copy.life = 0
+        native_removed, port_removed = None, None
+
+        def watch_removal(_cpu, _address, _size, _user):
+            nonlocal native_removed
+            native_removed = update
+
+        sim.cpu.hook_add(UC_HOOK_CODE, watch_removal, begin=REMOVE_CHAR, end=REMOVE_CHAR)
+        native, windows = [], []
+        for update in range(120):
+            if native_removed is None:
+                sim.tick(BIRTH_FRAMES + update, ())
+                actor = actor_native(sim, SLOTS)
+                if native_removed is None and actor['selected'] == 239:
+                    native.append((update, actor['pose']))
+            if port_removed is None:
+                port.tick()
+                if all(guard is not copy for guard in scene.combat.guards):
+                    port_removed = update
+                elif copy.state.source_sequence_id == 239:
+                    windows.append((update, copy.state.action))
+            if native_removed is not None and port_removed is not None:
+                break
+        return dict(initial=initial, native=native, port=windows,
+                    native_removed=native_removed, port_removed=port_removed)
+    finally:
+        port.close()
+
+
 def summarize(trace):
     birth, duel = trace["birth"], trace["duel"]
     return dict(
@@ -221,9 +277,13 @@ def main():
     }
     traces = {name: run_case(program, banks, **case) for name, case in cases.items()}
     summary = {name: summarize(trace) for name, trace in traces.items()}
+    removal = disappearance(program, banks)
+    summary['disappearance'] = dict(native_frames=len(removal['native']), port_frames=len(removal['port']),
+                                    matching_frames=bool(removal['native']) and removal['native'] == removal['port'],
+                                    native_removed=removal['native_removed'], port_removed=removal['port_removed'])
     digests = {name: hashlib.sha256(data).hexdigest() for name, data in source_banks.items()}
     result = dict(source_sha256={"program": hashlib.sha256(program).hexdigest(), **digests},
-                  birth_seed=BIRTH_SEED, summary=summary, traces=traces)
+                  birth_seed=BIRTH_SEED, summary=summary, traces=traces, disappearance=removal)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(summary, indent=2))

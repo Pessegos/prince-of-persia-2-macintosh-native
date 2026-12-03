@@ -33,7 +33,7 @@ def rapid_turns(harness, count=8):
 
 
 def duel(harness):
-    """Use the ordinary sword against the Birdhead on the current floor."""
+    """Use the ordinary sword against opponents on the current floor."""
     from pop2.combat import opponent_distance, strike_range
 
     scene = harness.scene

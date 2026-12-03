@@ -1,14 +1,8 @@
-"""Level 14 from its first room to the happy ending, with real keys.
-
-One hidden run with the opponents on: the descent to the spell (NIS 5),
-room 4 en garde, the false Princes of native room 6, the climb into the
-palace, eight turns into the shadow, a pursuit and NIS 11. The Prince
-strikes three copies. The fourth shimmers away and becomes the palace's
-Jaffar (9:19fa).
-"""
+"""Level 14 keyboard replays from the roof to NIS 11, with opponents on."""
 
 import os
 from pathlib import Path
+from random import Random
 from tempfile import TemporaryDirectory
 import time
 from types import SimpleNamespace
@@ -20,13 +14,22 @@ from pop2.paths import ASSET_DIR
 INSTALLED = all((ASSET_DIR / name).is_file() for name in ('Final.rsrc', 'final_level14.json'))
 
 COPY_ROOM, LEFT_PALACE, RIGHT_PALACE = 5, 6, 7
+RECOVERY_ROOM = 2
+ROOF_ROUTE = ('crawlL', 'descendL', 'stepL')
+CHESSBOARD_ROUTE = ('leapR5', 'runR5', 'runR5', 'hopcatchR')
 CRYSTAL_ROUTE = ('runR5', 'climb', 'tapR', 'crystal-stab', 'sheathe', 'hopcatchR',
                  'crystal-drawstab', 'sheathe', 'runR5', 'tapL', 'runL5',
                  'crystal-drawstab', 'sheathe', 'tapL', 'climb', 'climb', 'climb')
 LEFT_PALACE_ROUTE = ('hopR', 'hopcatchL', 'hopcatchR', 'stepL', 'stepL', 'hopL')
 RIGHT_PALACE_ROUTE = ('leapR5', 'stepR', 'stepR', 'hopR')
-KEYBOARD_ROUTE = (('crawlL', 'descendL', 'stepL', 'leapR5', 'runR5', 'runR5', 'hopcatchR')
-                  + CRYSTAL_ROUTE + LEFT_PALACE_ROUTE)
+KEYBOARD_ROUTE = ROOF_ROUTE + CHESSBOARD_ROUTE + CRYSTAL_ROUTE + LEFT_PALACE_ROUTE
+RECOVERY_DESCENT = ('stepR', 'descendR', 'tapL', 'down', 'runR11', 'runR5', 'tapL')
+RECOVERY_CLIMB = ('down', 'stepL', 'stepL', 'stepL', 'tapR', 'long-climb', 'tapL', 'climb',
+                  'stepL', 'tapR', 'long-climb', 'stepR', 'stepR')
+
+
+def climb_keys(ticks):
+    return [(('shift', 'up'), (), ticks), ((), ('shift', 'up'), 1)]
 
 # Historical explorer reports address snapshots by move number and name.
 ROUTE = ('crawlL', 'descendL', 'stepL', 'leapR5', 'runL5', 'leapcatchR20', 'tapR',
@@ -102,11 +105,19 @@ class WholeRouteTests(unittest.TestCase):
 
         harness.number = 14
         self.assertTrue(audit.settle(harness, 300))
+        self.play_moves(harness, ROOF_ROUTE)
+        self.assertEqual(harness.scene.room_id, 3)
+        self.play_to_palace(harness)
+        self.finish_in_palace(harness)
+
+    def play_moves(self, harness, names):
+        from tools import audit_temple_routes as audit
+
         settle = settle_after_spell(audit)
-        macros = {**audit.MACROS, **crystal_macros()}
+        macros = {**audit.MACROS, **crystal_macros(), 'long-climb': climb_keys(55)}
         seen = []
         scene, combat = harness.scene, harness.scene.combat
-        for name in KEYBOARD_ROUTE:
+        for name in names:
             audit.play(harness, macros[name])
             audit.release_all(harness)
             settle(harness)
@@ -114,24 +125,35 @@ class WholeRouteTests(unittest.TestCase):
             self.assertFalse(harness.goal(), name)
             bank = combat.room_encounters.get(COPY_ROOM, ([], []))[0]
             seen.append((name, scene.room_id, [figure.guard_record.cell for figure in bank]))
+        return seen
 
-        # Return from the spell into room 4, then strike the two upper
-        # copies and approach the bottom one from the right.
-        self.assertEqual(seen[KEYBOARD_ROUTE.index('stepL')][1], 3)
+    def play_to_palace(self, harness, first_crystal_approach='tapR'):
+        # Strike the two upper copies, then approach the bottom one from the right.
+        route = (CHESSBOARD_ROUTE + CRYSTAL_ROUTE[:2] + (first_crystal_approach,)
+                 + CRYSTAL_ROUTE[3:] + LEFT_PALACE_ROUTE)
+        seen = self.play_moves(harness, route)
         self.assertEqual([(room, cells) for name, room, cells in seen if name.startswith('crystal-')],
                          [(COPY_ROOM, [25, 7, 14]), (COPY_ROOM, [25, 14]), (COPY_ROOM, [])])
-        # The last one left room 6 as the palace's Jaffar.
+        info = harness.player()
+        self.assertEqual((info['room'], info['row']), (LEFT_PALACE, 0))
+
+    def finish_in_palace(self, harness):
+        from tools import audit_temple_routes as audit
+
+        scene, combat = harness.scene, harness.scene.combat
+        # The last copy left room 6 as the palace's Jaffar.
         self.assertEqual(combat.room_encounters[COPY_ROOM][0], [])
         jaffar, = combat.room_encounters[RIGHT_PALACE][0]
         self.assertEqual((jaffar.row, jaffar.final_path), (0, True))
-        info = harness.player()
-        self.assertEqual((info['room'], info['row']), (LEFT_PALACE, 0))
 
         # Jump into room 8 and onto the upper landing, then leave the body.
         for name in RIGHT_PALACE_ROUTE:
             audit.play(harness, audit.MACROS[name])
             self.assertTrue(audit.settle(harness), name)
         self.assertEqual((scene.room_id, combat.player.row), (RIGHT_PALACE, 0))
+        player = combat.player
+        life, capacity = player.life, player.max_life
+        self.assertGreaterEqual(life, 11)
         magic = None
         for _ in range(60):
             magic = scene.game.caverns.final_magic
@@ -142,7 +164,12 @@ class WholeRouteTests(unittest.TestCase):
             harness.tick()
             audit.press(harness, key, False)
         self.assertTrue(magic.shadow)
+        self.assertEqual((player.life, player.max_life), (life - 5, capacity - 5))
+        self.assertIsNotNone(magic.body)
+        self.assertEqual((magic.body.room, magic.body.row), (RIGHT_PALACE, 0))
         harness.tick(50)
+        self.assertFalse(magic.body.settling)
+        self.assertEqual((player.life, player.max_life), (life - 8, capacity - 8))
         self.assertEqual((jaffar.room, jaffar.row, jaffar.final_info.prev), (RIGHT_PALACE, 2, 1))
 
         # The shadow follows down the right ledges. Jaffar flees across the
@@ -164,15 +191,69 @@ class WholeRouteTests(unittest.TestCase):
             if scene.game.exit is not None and scene.audio is not None:
                 time.sleep(0.025)
         self.assertFalse(jaffar.alive)
+        self.assertEqual((player.life, player.max_life), (life - 10, capacity - 8))
         self.assertEqual(jaffar.state.selected_sequence_id, 230)
         self.assertEqual(getattr(scene.intro, 'program_kind', None), 'happy')
+
+    def test_from_the_roof_via_room_three_life_enhancement_to_victory(self):
+        from pop2.potions import potion_kind
+        from tests.test_temple_shadow_routes import duel
+        from tools import audit_temple_routes as audit
+
+        harness = audit.Harness(14, peaceful=False)
+        self.addCleanup(harness.close)
+        harness.number = 14
+        scene, combat = harness.scene, harness.scene.combat
+        player = combat.player
+        # Carry the Flame and ten hearts from the preceding level.
+        scene.sequence_state.sequence_mode = 13
+        player.life = player.max_life = 10
+        combat.rng = Random(16)
+        self.assertTrue(audit.settle(harness, 300))
+        self.assertEqual((scene.room_id, player.row), (0, 1))
+        flasks = scene.game.caverns.potions.tiles
+        self.assertNotIn((RECOVERY_ROOM, 26), flasks)
+
+        self.play_moves(harness, ROOF_ROUTE + RECOVERY_DESCENT)
+        self.assertEqual((scene.room_id, player.row), (RECOVERY_ROOM, 2))
+        lower, = [copy for copy in combat.active_guards() if copy.row == 2 and copy.alive]
+        self.assertEqual(lower.state.actor_type, 2)
+        duel(harness)
+        self.assertFalse(lower.alive)
+        harness.tick(10)
+        kind, foreground = flasks[RECOVERY_ROOM, 26]
+        self.assertEqual((kind, potion_kind(foreground)), (10, 2))
+        self.play_moves(harness, ('down', 'stepL'))
+        self.assertEqual((player.life, player.max_life), (9, 10))
+        self.play_moves(harness, ('drink',))
+        self.assertEqual((player.life, player.max_life), (11, 11))
+        self.assertEqual(flasks[RECOVERY_ROOM, 26], (1, 0))
+
+        self.play_moves(harness, ('runL11', 'runL5', 'tapR'))
+        # Continue from the second hang, where the copy on the middle floor attacks.
+        audit.play(harness, climb_keys(54))
+        self.assertTrue(scene.ledge_hanging)
+        self.assertEqual((scene.room_id, player.row), (RECOVERY_ROOM, 1))
+        upper, = [copy for copy in combat.active_guards() if copy.row == 1 and copy.alive]
+        duel(harness)
+        self.assertFalse(upper.alive)
+        self.assertEqual((player.life, player.max_life), (9, 11))
+        self.play_moves(harness, RECOVERY_CLIMB)
+        self.assertEqual((scene.room_id, player.row), (3, 1))
+
+        # This seed's first crystal copy faces right. Strike from a step away.
+        self.play_to_palace(harness, first_crystal_approach='stepR')
+        # The lower flask was picked up on the climb. The upper one restores
+        # the last lost heart before the jump to Jaffar's side of the palace.
+        self.assertEqual((player.life, player.max_life), (10, 11))
+        self.play_moves(harness, ('runL5', 'drink', 'runR8', 'stepR'))
+        self.assertEqual((player.life, player.max_life), (11, 11))
+        self.finish_in_palace(harness)
 
     @unittest.skipUnless(all((ASSET_DIR / name).is_file() for name in
                             ('tower.json', 'final_spell.json', 'happy.json', 'intro.json', 'audio/manifest.json')),
                          'Imported campaign scenes and audio required')
     def test_from_the_temple_exit_through_victory_and_back_to_the_introduction(self):
-        from random import Random
-
         from pop2.audio import AudioEngine
         from pop2.hall_of_fame import Entry, load_hall, save_hall
         from tests.test_temple_routes import LEVEL_13_HOSTILE, blades_exported
