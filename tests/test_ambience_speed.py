@@ -355,5 +355,181 @@ class NextDoorEntryTests(unittest.TestCase):
         scene.load_level(5)
         self.assertIsNot(scene.level_renderer, prepared)
 
+DESERT_INSTALLED = (ASSET_DIR / 'Desert.rsrc').is_file()
+
+
+@unittest.skipUnless(DESERT_INSTALLED, 'Imported desert resources required')
+class BeachSeamTests(unittest.TestCase):
+    """The beach's ambience shows no seam: not while he gets up after a restart, not on
+    walking into its other rooms, not on the first frame of the level."""
+
+    setUp = NextDoorEntryTests.setUp
+    frame_ms = NextDoorEntryTests.frame_ms
+
+    def drawn(self):
+        """Whether the ambience changes the frame drawn for the room he is in now."""
+        scene, renderer = self.scene, self.scene.level_renderer
+        art = renderer.rooms[scene.room_id]
+        frame = Image.alpha_composite(art.background, art.foreground)
+        return renderer.ambient_layer(frame, scene.room_id).tobytes() != frame.tobytes()
+
+    def test_a_restart_takes_it_back_to_the_levels_start_with_no_gap(self):
+        # The user, 2026-12-02: going on after he died made him look immortal; a new try
+        # goes back in time, the effects too. And none of it may be off a moment.
+        scene = self.scene
+        scene.cave_ambience_enabled = True
+        scene.load_level(2)
+        self.frame_ms()
+        renderer = scene.level_renderer
+        first = renderer.beach_world
+        began = (first.breeze.way, first.breeze.next, first.perched.until, first.rooms[scene.room_id].crabs.crabs[0].home)
+        for _ in range(12):
+            self.frame_ms()
+        scene.jump_to_room(2, 1, 200, 1)
+        for _ in range(12):
+            self.frame_ms()
+        scene.restart_level()
+        # The frame the restart draws already shows the room he wakes in.
+        self.assertTrue(scene.game.entry_active)
+        self.assertTrue(self.drawn())
+        world = renderer.beach_world
+        self.assertIsNot(world, first)
+        self.assertEqual((world.breeze.way, world.breeze.next, world.perched.until,
+                          world.rooms[scene.room_id].crabs.crabs[0].home), began)
+        ticks = []
+        while scene.game.entry_active:
+            self.frame_ms()
+            ticks.append(renderer.beach_world.tick)
+            self.assertEqual(renderer.ambience.room, scene.room_id)
+            self.assertTrue(self.drawn())
+        # One tick of the new beach each frame, from its start.
+        self.assertIs(renderer.beach_world, world)
+        self.assertEqual(ticks, list(range(ticks[0], ticks[0] + len(ticks))))
+        self.assertLessEqual(ticks[0], 2)
+
+    def test_the_resting_gull_flies_over_him_to_wood_nearer_than_he_is(self):
+        # The user, 2026-12-02: it flew in behind him to land on the big log in front of him.
+        scene = self.scene
+        scene.cave_ambience_enabled = True
+        scene.load_level(2)
+        scene.jump_to_room(2, 1, 200, 1)
+        for _ in range(4):
+            self.frame_ms()
+        world = scene.level_renderer.beach_world
+        origin = world.origin(2)
+        left, top, right, bottom = scene.player_bounds()
+        shown = {}
+        for base in (364, 200):     # the big log's base, below his floor; wood behind him
+            gull = world.perched
+            gull.perch = (origin + 470, 190, base)
+            gull.state, gull.born, gull.flight, gull.facing = 'coming', world.tick, 100000, 1
+            gull.start = gull.x, gull.y = (origin + (left + right) / 2, (top + bottom) / 2)
+            self.frame_ms()
+            frame = numpy.asarray(scene.screenshot_viewport.convert('RGB'))[:, 1:]
+            xs, ys, colours = gull.pixels(world.tick, origin)[0]
+            shown[base] = (frame[ys, xs] == colours).all(axis=1).mean()
+        self.assertEqual(shown[364], 1.0)
+        self.assertLess(shown[200], 0.9)
+
+    def test_its_other_rooms_are_ready_before_he_walks_in(self):
+        from pop2.scene_prototype import ANIMATION_INTERVAL_MS
+
+        scene = self.scene
+        scene.cave_ambience_enabled = True
+        scene.load_level(2)
+        for _ in range(10):
+            self.frame_ms()
+        for _ in range(10):
+            scene.next_animation_at = time.perf_counter() + 1
+            scene.use_spare_time()
+        renderer = scene.level_renderer
+        self.assertEqual(set(renderer.beach_world.rooms), {0, 1, 2})
+        scene.jump_to_room(2, 1, 200, 1)
+        self.assertLess(self.frame_ms(), ANIMATION_INTERVAL_MS / 2)
+        self.assertTrue(self.drawn())
+
+    def test_its_rooms_are_drawn_ahead_even_without_the_ambience(self):
+        scene = self.scene
+        scene.cave_ambience_enabled = False
+        scene.load_level(2)
+        self.frame_ms()
+        for _ in range(4):
+            scene.next_animation_at = time.perf_counter() + 1
+            scene.use_spare_time()
+        renderer = scene.level_renderer
+        self.assertEqual(set(renderer.rooms), {0, 1, 2})
+        self.assertEqual(renderer.ambience_air, {})
+        self.assertIsNone(renderer.beach_world)
+
+    def test_level_two_is_ready_from_level_one(self):
+        from pop2.level_preparation import NextLevel
+
+        scene = self.scene
+        scene.cave_ambience_enabled = True
+        prepared = NextLevel(scene.resources, 2, scene.terrain_enabled, ambience=lambda: True)
+        while prepared.step():
+            pass
+        renderer = prepared.renderer
+        start = scene.resources.level(2).start_room
+        self.assertIn(start, renderer.ambience_air)
+        scene.next_level = prepared
+        scene.load_level(2)
+        self.assertIs(scene.level_renderer, renderer)
+        # Its very first frame has the waves.
+        self.assertTrue(self.drawn())
+
+
+
+@unittest.skipUnless(DESERT_INSTALLED, 'Imported desert resources required')
+class QuicksandTests(unittest.TestCase):
+    """With the ambience the quicksand churns up about him as the game sinks him, in
+    place of the game's sprinkle; without it the game's own (the user, 2026-12-02: it was
+    just a straight line with him going into it)."""
+
+    setUp = NextDoorEntryTests.setUp
+    frame_ms = NextDoorEntryTests.frame_ms
+
+    def sink(self, ambience):
+        from pop2.beach_ambience import SINK_SURFACE
+        from pop2.desert import DesertScene
+        from pop2.desert_state import Stone
+
+        scene = self.scene
+        scene.cave_ambience_enabled = ambience
+        scene.load_level(2)
+        self.frame_ms()
+        scene.jump_to_room(0, x=278, facing=1)
+        scene.game.desert.stones = [Stone(0, 0, 0) for _ in range(6)]
+        sprinkles, bands, original = [], [], DesertScene.draw_sand
+
+        def counted(art, frame, *rest):
+            sprinkles.append(1)
+            return original(art, frame, *rest)
+
+        with patch.object(DesertScene, 'draw_sand', counted):
+            for _ in range(30):
+                self.frame_ms()
+                frame = numpy.asarray(scene.screenshot_viewport.convert('RGB'))[:, 1:511]
+                bands.append(frame[SINK_SURFACE - 6:SINK_SURFACE + 4, 180:320])
+        self.assertTrue(scene.terrain_motion.dead)
+        return len(sprinkles), bands
+
+    def test_the_sand_churns_up_about_him_in_place_of_the_games_sprinkle(self):
+        from pop2.beach_ambience import SINK_INKS
+
+        sprinkles, plain = self.sink(False)
+        self.assertGreater(sprinkles, 5)
+        sprinkles, churned = self.sink(True)
+        self.assertEqual(sprinkles, 0)
+        inks = {SINK_INKS['lit'], SINK_INKS['deep']}
+        shown = 0
+        for game, ours in zip(plain, churned):
+            changed = (game != ours).any(axis=2)
+            colours = {tuple(int(v) for v in colour) for colour in ours[changed]}
+            shown += changed.sum() >= 10 and inks <= colours
+        # From the first frame he is in the sand to the hollow he leaves.
+        self.assertGreater(shown, 20)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -2258,7 +2258,11 @@ class RendererTests(unittest.TestCase):
             self.assertIs(self.renderer(number, 3).ambience_kind()[1], CavernAmbience)
         for number in (6, 7, 8, 9):
             self.assertIs(self.renderer(number, 4).ambience_kind()[1], RuinsAmbience)
-        for number, kind in ((2, 5), (10, 2), (13, 2), (14, 6)):
+        # Level two's beach has its own since the surf (pop2.beach_ambience), its rooms one
+        # place since the user asked (2026-12-02).
+        beach = self.renderer(2, 1)
+        self.assertEqual(beach.ambience_kind()[1], beach.beach_room)
+        for number, kind in ((10, 2), (13, 2), (14, 6)):
             self.assertIsNone(self.renderer(number, kind).ambience_kind())
 
     def test_a_room_is_read_once_and_its_ambience_kept_until_he_leaves(self):
