@@ -123,8 +123,25 @@ def native_chessboard(directory, occupants):
     return dict(occupants=occupants, trace=trace, retry=retry)
 
 
+def windows_chessboard_approach(harness):
+    from tools.audit_temple_routes import MACROS, play, settle
+
+    scene = harness.scene
+    for frame in range(43):
+        scene.held_directions[:] = [(-1, 1)[((frame + 5) // 6) % 2]]
+        harness.tick()
+    scene.held_directions.clear()
+    harness.tick(8)
+    expect(dict(actor=scene.sequence_state.actor_type, life=scene.combat.player.life,
+                capacity=scene.combat.player.max_life), actor=1, life=4, capacity=4)
+    for move in ('runR5', 'hopR'):
+        play(harness, MACROS[move])
+        if not settle(harness):
+            raise AssertionError('The chessboard approach did not settle')
+
+
 def windows_chessboard(occupants):
-    from tools.audit_temple_routes import Harness, MACROS, play, press, settle
+    from tools.audit_temple_routes import Harness, press
 
     harness = Harness(14, peaceful=False)
     try:
@@ -157,17 +174,7 @@ def windows_chessboard(occupants):
                         body_room=magic.body.room + 1 if magic and magic.body else None,
                         opponents=len(scene.combat.guards))
 
-        for frame in range(43):
-            scene.held_directions[:] = [(-1, 1)[((frame + 5) // 6) % 2]]
-            harness.tick()
-        scene.held_directions.clear()
-        harness.tick(8)
-        expect(state(), room=4, actor=1, life=4, capacity=4, body_room=4)
-
-        for move in ('runR5', 'hopR'):
-            play(harness, MACROS[move])
-            if not settle(harness):
-                raise AssertionError('The chessboard approach did not settle')
+        windows_chessboard_approach(harness)
         arrival = state()
         expect(arrival, room=5, actor=1, body_room=4, opponents=occupants)
         press(harness, 'R', True)

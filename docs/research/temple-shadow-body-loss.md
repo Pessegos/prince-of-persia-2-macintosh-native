@@ -53,6 +53,9 @@ also returns to room 4 at 12/12 in both cases. The native and Windows
 movements are checked at the relevant milestones. Their full input timelines
 and animation updates are outside the comparison.
 
+A separate [terrain replay](temple-shadow-body-physics.md) follows the
+body after losing its footing, including a reunion after a fatal landing.
+
 ## Reproduction
 
 ```powershell
