@@ -67,24 +67,33 @@ def setup(source, native_x):
     return sim
 
 
+def advance_chessboard_fall(sim, frame):
+    horizontal = 0
+    if 2 <= frame <= 44:
+        horizontal = (-1, 1)[((frame + 3) // 6) % 2]
+    elif 53 <= frame < 58 or frame >= 68:
+        horizontal = 1
+    keys = ('up',) if 68 <= frame < 71 else ()
+    sim.write_word(-0x4fc4, 0)  # Normally cleared by ReadKeyboard.
+    sim.tick(frame, keys, horizontal=horizontal)
+
+
+def save_chessboard_checkpoint(sim):
+    sim.call(2, 0x1674, struct.pack('>h', 2))
+    checkpoint = sim.long(sim.A5 - 0x5018)
+    if sim.failure or not checkpoint or sim.word(checkpoint + 0x44) != 12:
+        raise AssertionError(('native save', sim.failure, checkpoint))
+    sim.write_long(-0x18fc, 1)
+    return checkpoint
+
+
 def run_probe(source):
     sim = setup(source, 433)
     trace = []
     for frame in range(150):
-        horizontal = 0
-        if 2 <= frame <= 44:
-            horizontal = (-1, 1)[((frame + 3) // 6) % 2]
-        elif 53 <= frame < 58 or frame >= 68:
-            horizontal = 1
-        keys = ('up',) if 68 <= frame < 71 else ()
-        sim.write_word(-0x4fc4, 0)  # Normally cleared by ReadKeyboard.
-        sim.tick(frame, keys, horizontal=horizontal)
+        advance_chessboard_fall(sim, frame)
         if frame == 0:
-            sim.call(2, 0x1674, struct.pack('>h', 2))
-            checkpoint = sim.long(sim.A5 - 0x5018)
-            if sim.failure or not checkpoint or sim.word(checkpoint + 0x44) != 12:
-                raise AssertionError(('native save', sim.failure, checkpoint))
-            sim.write_long(-0x18fc, 1)
+            checkpoint = save_chessboard_checkpoint(sim)
         if (sim.long(sim.A5 - 0x5018), sim.word(checkpoint + 0x44)) != (checkpoint, 12):
             raise AssertionError(('checkpoint changed', frame))
         trace.append(dict(frame=frame, **sample(sim)))

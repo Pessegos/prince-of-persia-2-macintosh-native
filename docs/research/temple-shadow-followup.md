@@ -99,6 +99,10 @@ native restore (`2:1922`) and initial actor setup (`2:5cf4`) then request room
 foreground to its saved value. The no-checkpoint test covers placement and
 health. It leaves the main-loop key handling and full resource reload out.
 
+The [full-bank follow-up](temple-shadow-body-loss.md) repeats the fall
+after a cut into room 4 with four or five other records. It traces the
+missing-body case and compares the same capacity limit in level 14.
+
 ## Level 13, the scripted altar event
 
 The ordinary human approach is a separate native replay. With 1/12 supplied

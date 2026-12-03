@@ -132,6 +132,8 @@ stays in Shadow form. `6:3304` removes the source before `6:358e` tries to appen
 at the destination. The five-opponent fixture does not establish how often
 normal gameplay reaches that state. The original loss is an edge case to
 keep in mind alongside the project's approved capacity safeguards.
+The [full-bank fall comparison](temple-shadow-body-loss.md) also
+tracks what happens on death after the body is lost in levels 13 and 14.
 
 ## What remains to compare
 
