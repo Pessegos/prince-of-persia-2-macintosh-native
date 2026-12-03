@@ -107,9 +107,21 @@ class LooseFloors:
 
     def press(self, terrain, motion, state, record):
         tile = pressure_tile(terrain, motion, state, record)
-        if tile is not None and tile.kind == 15:
+        if tile is None:
+            return ()
+        if tile.kind == 15:
             return self.break_shelf(terrain, tile, motion.room)
-        return self.trigger(tile) if tile is not None else ()
+        if state.actor_type == 1 and tile.kind == 11:
+            # TriggerLoose 5:2716–2728 only warns for type-1 ordinary
+            # contact. Falling's forced release still uses trigger().
+            key = tile.room, tile.row * 10 + tile.column
+            if tile.foreground & 15 or key in self.active or len(self.active) >= 20:
+                return ()
+            count = ((tile.foreground >> 4) + 1) & 3
+            self.tiles[key] = 11, (tile.foreground & 0xffcf) | (count << 4) | 0x40
+            self.active[key] = 1
+            return (28,)
+        return self.trigger(tile)
 
     def break_shelf(self, terrain, tile, visible_room=None):
         # 7:36a0: type15 becomes space immediately, spawning a ruins MOB3

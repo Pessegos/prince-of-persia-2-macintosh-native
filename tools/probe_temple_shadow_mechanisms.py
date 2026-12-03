@@ -106,12 +106,8 @@ def door_cases(program, banks):
                         expect(trace, tile=0, foreground=129, life=12 if kind else 0,
                                fall_speed=31 if number in (10, 12) else 0)
                 if scenario == 'impact':
-                    if kind or number in (11, 13):
-                        common = ('room', 'row', 'x', 'y', 'pose', 'sequence')
-                        expect(windows, **{key: native[key] for key in common})
-                    else:
-                        expect(native, pose=106, sequence=7)
-                        expect(windows, pose=185, sequence=22)
+                    common = ('room', 'row', 'x', 'y', 'pose', 'sequence', 'method')
+                    expect(windows, **{key: native[key] for key in common})
                 rows.append(dict(level=number, room=room, cell=cell, actor=kind, scenario=scenario,
                                  native=native, windows=windows))
     return rows
@@ -162,7 +158,10 @@ def windows_loose_floor(kind):
                                     slab=scene.level_map.tile(11, col, row).kind,
                                     door=scene.level_map.tile(18, 5, 1).foreground & 255)
         expect(trace[100], room=12, life=12, slab=11, door=0)
-        expect(trace[200], room=19, life=12 if kind else 0, slab=0, door=79)
+        if kind:
+            expect(trace[200], room=12, life=12, slab=11, door=0)
+        else:
+            expect(trace[200], room=19, life=0, slab=0, door=79)
         return trace
     finally:
         harness.close()
@@ -209,7 +208,8 @@ def compare_potions(program, banks):
         windows = windows_potion(fixture)
         expect(windows[103], holding=kind, tile=1)
         expect(windows[149], tile=native[149]['tile'], life=native[149]['state']['life'],
-               capacity=native[149]['state']['capacity'], holding=0, jinnee=kind == 6 and not actor)
+               capacity=native[149]['state']['capacity'],
+               holding=kind if actor and kind != 1 else 0, jinnee=kind == 6 and not actor)
         if bool(windows[149]['floating']) != bool(native[149]['floating']):
             raise AssertionError('The slow-fall effect differs')
         rows.append(dict(fixture, windows=windows))

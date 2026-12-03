@@ -60,7 +60,7 @@ class RebirthSnapshot:
         rooms = deepcopy(ruins.rooms, memo) if ruins is not None else None
         caverns = deepcopy(getattr(getattr(combat, 'terrain', None), 'caverns', None))
         if caverns is not None:
-            # Level 14's magic (turns, shadow, body, fire) is the Kid's, not
+            # The magic (turns, shadow, body, fire) is the Kid's, not
             # the world's: SetKidDefaults clears the turn count at every
             # level start and rebirth (2:5e56), so a checkpoint never keeps it.
             vars(caverns).pop('final_magic', None)

@@ -67,7 +67,7 @@ def windows_birdhead(kind, supplied_before_generation):
         scene.sequence_state.actor_type = kind
         harness.tick()
         after = windows_state(harness)
-        expect(after, room=11, actor=kind, life=11)
+        expect(after, room=11, actor=kind, life=12 if kind else 11)
         if guard.state.action != 154:
             raise AssertionError('The Birdhead did not take its contact step')
         return dict(before=before, after=after, birdhead_x=guard.state.target_x,

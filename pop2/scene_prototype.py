@@ -1400,6 +1400,13 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
     def start_standing_down(self):
         state = self.sequence_state
         bank = getattr(self, 'directional_input', None)
+        crouch = getattr(environment_for(self), 'crouch_sequence', None)
+        lie_down = crouch() if crouch is not None else None
+        if lie_down is not None:
+            if bank is not None:
+                self.directional_input = bank.consume('down', clear=True)
+            self.start_crouch_lower(lie_down)
+            return
         if getattr(self, 'level_map', None) is not None:
             motion = self.terrain_motion
             offset = self.level_map.down_ledge_step(
@@ -1421,17 +1428,14 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                 self.shift_held and self._try_start_ledge_hang()):
             self.start_crouch_lower()
 
-    def start_crouch_lower(self):
+    def start_crouch_lower(self, sequence=None):
         state = self.sequence_state
         # StairClimbing -> 1068 chooses 50; only running GenCtrl 125a uses 26.
         running = state.sequence_id in RUN_CYCLE_SEQUENCES and 4 <= state.action < 15
         self.run_active = False
         self.run_stop_requested = False
-        sequence = CROUCH_LOWER_SEQUENCE if running else CROUCH_STANDING_LOWER_SEQUENCE
-        crouch = getattr(environment_for(self), 'crouch_sequence', None)
-        lie_down = crouch() if crouch is not None and not running else None
-        if lie_down is not None:
-            sequence = lie_down
+        if sequence is None:
+            sequence = CROUCH_LOWER_SEQUENCE if running else CROUCH_STANDING_LOWER_SEQUENCE
         self.start_sequence(sequence)
         self.status.set(f"Crouch: original SEQS:{sequence}")
         if not self.in_animation_tick:
@@ -1845,7 +1849,8 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             self.schedule_next_animation()
             return
         if self.combat is not None and not self.combat.player.alive:
-            self.death.begin(0)
+            if not self.temple_fall_pending():
+                self.death.begin(0)
             # PlayerCtrl runs before AnimChar: count the previous dead pose,
             # not the first dead pose that this frame may be about to produce.
             self.death.advance(self.action, self.current_animation_interval_ms() / 1000,
@@ -2141,7 +2146,10 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             if state.sequence_id == 78:
                 return True
             potions.drinking = False
-            potions.held_kind = 0
+            # DoPickupEffect 4:45e4 skips the effect and leaves the kind
+            # word for a Shadow that drank anything other than a small heal.
+            if state.actor_type != 1 or potions.held_kind == 1:
+                potions.held_kind = 0
         queued = self.pending_potion_pickup
         if queued is not None and (
                 self._combat_controls_locked() or self.horizontal_input or self.up_held or self.down_held
@@ -2390,6 +2398,10 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             elif event.damage and not getattr(self, 'god_mode', False):
                 self.combat.player.life = max(0, self.combat.player.life - event.damage)
                 if not self.combat.player.alive:
+                    if self.temple_fall_pending():
+                        # 6:022c–0260: the fatal slab or hatch impact takes
+                        # all HP, but the fall continues at half speed.
+                        continue
                     motion.dead = True
                     self.death.begin(3)
                     self.physics.select(self.sequence_runtime, 22)
@@ -2607,14 +2619,22 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                  next(point for point in self.checkpoints if point.slot == 2))
         self.capture_rebirth_checkpoint(point)
 
+    def temple_fall_pending(self):
+        motion = self.terrain_motion
+        return (self.game.level.kind == 2 and motion is not None
+                and motion.falling and not motion.dead and self.death.counter < 0)
+
     def advance_rebirth(self):
         motion = getattr(self, "terrain_motion", None)
         if self.combat is None or motion is None or self.level_complete:
             return
         if not self.combat.player.alive:
-            self.death.begin(0)
+            if not self.temple_fall_pending():
+                self.death.begin(0)
             return
         state = self.sequence_state
+        if state.actor_type == 1:  # SaveRebirthPt 2:6b8c–6b94
+            return
         self.repair_throne_checkpoint()
         contact = floor_contact_x(state.target_x, state.facing, self.frames[state.action])
         for checkpoint in self.checkpoints:

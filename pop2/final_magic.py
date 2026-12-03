@@ -1,10 +1,10 @@
-"""The Prince's magic in the final tower: the shadow form and the fireball.
+"""The Prince's voluntary Shadow form and the final tower's fireball.
 
-Environment 6 (level 14). Rapid standing turns (CODE 4:1fb2, counted in
+In the Temple and final tower, rapid standing turns (CODE 4:1fb2, counted in
 a5-0x5004) cost life and capacity from the fourth; the eighth, with life
 to spare, leaves the body behind (4:2206) and makes the Kid record the
-shadow (actor type 1, draw mode 0x30, CTBL 2001 at palette 48). While the
-shadow's life is above 2 it carries the magic fire: in the palace (native
+shadow (actor type 1, draw mode 0x30, palette 48). In the final tower, while
+the shadow's life is above 2 it carries the magic fire: in the palace (native
 rooms 7/8) the sword key casts SEQS 242 (9:2674), whose pose 281 throws a
 fireball (9:2868). The fireball (ATM 9:27a0, wall test 9:25e4) burns
 Jaffar (9:24ee): SEQS 230, whose mode-12 ending advances the level.
@@ -18,6 +18,7 @@ from dataclasses import dataclass
 
 from pop2.sequence_runtime import SequenceState
 from pop2.temple_shadow import IMBUED_MODE
+from pop2.terrain import TerrainMotion
 
 TURN_SEQUENCE = 5
 TURN_POSES = range(46, 52)     # 4:250a: 0x2d < pose < 0x34
@@ -71,24 +72,22 @@ def turn_flash(pose, turns):
     return (phase + 1) % 3 != 0
 
 
-def count_turn_frame(magic, pose, selected, room):
-    """4:2174, GenCtrl's turn count for the Kid each frame (port room).
-    Standing (pose 15) clears the count; a turn pose (45-52) outside native
-    rooms 1/2 flashes once it reaches four (4:250a, draw mode 0x30); any
-    other pose outside SEQS 5 clears it and restores the palette (3:5f1c)."""
+def count_turn_frame(magic, pose, selected, final_room):
+    """4:2174: standing clears the count. Turn poses flash after four turns,
+    except in the final tower's first two rooms. Other sequences restore
+    the palette (3:5f1c). `final_room` is None in the Temple."""
     if pose == STANDING_POSE:
         magic.turns, magic.flash = 0, False
-    elif TURN_FIRST_POSE <= pose <= TURN_LAST_POSE and room not in (0, 1):
+    elif TURN_FIRST_POSE <= pose <= TURN_LAST_POSE and final_room not in (0, 1):
         if magic.turns >= GLOW_TURNS:
             magic.flash = turn_flash(pose, magic.turns)
     elif selected != TURN_SEQUENCE and magic.turns:
         magic.turns, magic.flash = 0, False
 
 
-def shadow_imbued(life, mode=0):
-    """IsShadowImbued 4:2590 in environment 6: mode 13 (the temple's flame,
-    which survives the level-13 exit), or life above 2."""
-    return mode == IMBUED_MODE or life > CAST_LIFE
+def shadow_imbued(life, mode=0, *, final=True):
+    """IsShadowImbued 4:2590: mode 13, or life above 2 in environment 6."""
+    return mode == IMBUED_MODE or final and life > CAST_LIFE
 
 
 def meter_palette(old_life, life, selected):
@@ -103,9 +102,9 @@ def meter_palette(old_life, life, selected):
     return None
 
 
-def glow_palette(life, imbued=False):
-    """4:1fdc-1ff6: PoPSetPalette(2000 + IsShadowImbued) on the eighth turn."""
-    return GLOW_PALETTE if imbued or shadow_imbued(life) else SHADOW_PALETTE
+def glow_palette(life, mode=0, *, final=True):
+    """4:1fdc-1ff6: PoPSetPalette(2000 + IsShadowImbued)."""
+    return GLOW_PALETTE if shadow_imbued(life, mode, final=final) else SHADOW_PALETTE
 
 
 def body_distance(shadow, body, body_row, shadow_row):
@@ -124,8 +123,16 @@ def body_distance(shadow, body, body_row, shadow_row):
 class Body:
     """The Prince's body, left lying where he transformed (4:2206)."""
     state: SequenceState
-    room: int
-    row: int
+    motion: TerrainMotion
+    settling: bool = True
+
+    @property
+    def room(self):
+        return self.motion.room
+
+    @property
+    def row(self):
+        return self.motion.row
 
 
 @dataclass

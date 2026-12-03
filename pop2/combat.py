@@ -437,7 +437,8 @@ def strike_range(attacker, defender):
 
 
 def contact_allowed(attacker, defender):
-    # CODE:6 0x5896: living target, same room/row, vertical difference <15.
+    # TestStrike 6:5896–593a checks geometry and actor types before
+    # considering damage, parries or the contact's sound.
     return (
         attacker.alive and defender.alive
         and attacker.sword_drawn
@@ -445,6 +446,8 @@ def contact_allowed(attacker, defender):
         and attacker.room == defender.room and attacker.row == defender.row
         and abs(attacker.state.current_y - defender.state.current_y) < 15
         and defender.state.animation_state != 8
+        and defender.state.actor_type not in (1, 10)
+        and not (attacker.state.actor_type == 1 and defender.state.actor_type == 0)
     )
 
 
@@ -2715,9 +2718,6 @@ class CombatEncounter:
             distance = opponent_distance(attacker, view)
             flame = attacker.flame_sword
             low, high = FLAME_PARRY_WINDOW if flame is not None else (61, 99)
-            if defender.flame_sword is not None:
-                # TestStrike 6:590a: the Prince's strikes never reach it.
-                continue
             if (attacker.state.facing != defender.state.facing
                     and low <= distance <= high
                     and defender.sword_drawn and defender.state.action in BLOCK_POSES):

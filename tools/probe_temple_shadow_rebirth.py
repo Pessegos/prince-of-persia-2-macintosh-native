@@ -48,7 +48,7 @@ def windows_turns(number):
             changes += facing != scene.sequence_state.facing
         end = windows_state(scene)
         expect(start, room=TEMPLE[number][0][0], actor=0, life=12, capacity=12)
-        expect(end, room=start['room'], actor=0, pose=15, life=12, capacity=12)
+        expect(end, room=start['room'], actor=1, pose=15, life=4, capacity=4)
         if changes != 8:
             raise AssertionError(('Wrong number of standing turns', changes))
         return dict(start=start, end=end, facing_changes=changes)
@@ -143,11 +143,13 @@ def windows_checkpoint(case, path):
         scene, row, col = windows_setup(harness, number, room, cell, kind)
         scene.checkpoint = None  # Start the admission case with a fresh point.
         harness.tick()
-        point = scene.checkpoint.checkpoint
-        expect(dict(room=point.room + 1, cell=point.tile), room=room, cell=row * 10 + col)
+        point = scene.checkpoint.checkpoint if scene.checkpoint else None
+        if kind == 0:
+            expect(dict(room=point.room + 1, cell=point.tile), room=room, cell=row * 10 + col)
         admitted = windows_state(scene)
         saved = saved_progress(scene, path)
-        expect(saved, version=2, room=room, actor=0, life=12, capacity=12, checkpoint=point.slot)
+        expect(saved, version=2, room=room if point else scene.game.level.start_room + 1,
+               actor=0, life=12, capacity=12, checkpoint=point.slot if point else None)
         return dict(admitted=admitted, save=saved)
     finally:
         harness.close()
@@ -157,12 +159,7 @@ def compare_checkpoints(program, banks, path):
     comparisons = []
     for native in checkpoint_matrix(program, banks):
         windows = windows_checkpoint(native, path)
-        expected_slot = native['saved_slot']
-        if native['actor']:
-            expected_slot = next(case['native']['saved_slot'] for case in comparisons
-                                 if case['native']['level'] == native['level']
-                                 and case['native']['room'] == native['room'])
-        expect(windows['admitted'], actor=native['actor'], checkpoint=expected_slot)
+        expect(windows['admitted'], actor=native['actor'], checkpoint=native['saved_slot'])
         comparisons.append(dict(native=native, windows=windows))
     return comparisons
 
@@ -210,7 +207,7 @@ def windows_retry(with_checkpoint, x, path):
             scene.capture_rebirth_checkpoint(scene.checkpoints[0])
         windows_chessboard_approach(harness)
         shadow = windows_state(scene)
-        expected_life = 12 if with_checkpoint else 4
+        expected_life = 12
         slot = 2 if with_checkpoint else None
         expect(shadow, room=5, actor=1, life=4, capacity=4, checkpoint=slot)
         saved = saved_progress(scene, path)
@@ -267,11 +264,11 @@ def windows_checkpoint_during_transformation():
 
         with patch.object(scene, 'capture_rebirth_checkpoint', side_effect=capture):
             windows_chessboard_approach(harness)
-        admitted, = trace
-        expect(admitted, update=43, slot=2, actor=1, capacity=7)
+        if trace:
+            raise AssertionError(('A checkpoint was captured during transformation', trace))
         end = windows_state(scene)
-        expect(end, room=5, actor=1, life=4, checkpoint=2, checkpoint_capacity=7)
-        return dict(capture=admitted, reached_chessboard=end)
+        expect(end, room=5, actor=1, life=4, checkpoint=None)
+        return dict(capture=None, reached_chessboard=end)
     finally:
         harness.close()
 

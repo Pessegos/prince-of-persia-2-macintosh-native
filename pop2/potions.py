@@ -70,6 +70,8 @@ class Potions:
     picking: tuple | None = None
     drinking: bool = False
     held_kind: int = 0
+    # Capacity at level entry, recorded before the first flask or turn drain
+    # changes it. Used by entry retries and progress saves without a checkpoint.
     starting_max_life: int | None = None
     effect_pending: bool = False
     shift_was_held: bool = False

@@ -111,7 +111,8 @@ class Scene:
         self.room_id = 6
         self.god_mode = False
         self.game = SimpleNamespace(caverns=SimpleNamespace(
-            final_magic=FinalMagic(turns=turns, shadow=shadow, palette=-1)))
+            final_magic=FinalMagic(turns=turns, shadow=shadow, palette=-1),
+            potions=SimpleNamespace(starting_max_life=None)))
         self.sequence_state = SimpleNamespace(selected_sequence_id=selected, sequence_mode=mode,
                                               sound_events=[])
         self.combat = SimpleNamespace(player=SimpleNamespace(life=life, max_life=capacity))
@@ -124,7 +125,7 @@ def port_turn(life, capacity, shadow, selected, mode, turns):
     final = Final(scene)
     outcome = []
 
-    def kill():
+    def kill(**_kwargs):
         # Final.kill_prince: life 0, SEQS 71, death method 17.
         outcome.append('kill')
         scene.combat.player.life = 0

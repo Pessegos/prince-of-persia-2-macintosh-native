@@ -193,8 +193,10 @@ def windows_support():
         press(harness, 'L', False)
         harness.tick(24)
         returned = state()
-        expect(returned, room=4, actor=1, life=4, capacity=4, body_room=4, body_row=1,
-               body_x=241, body_pose=185, body_y=0)
+        # Windows stores the physical room. Native X 243 and projected
+        # Y 466 in room 4 are the floor of room 3, at local Y 106.
+        expect(returned, room=4, actor=1, life=4, capacity=4, body_room=3, body_row=0,
+               body_x=243, body_pose=185, body_y=0)
         return dict(arrived=arrived, offscreen=offscreen, returned=returned)
     finally:
         harness.close()

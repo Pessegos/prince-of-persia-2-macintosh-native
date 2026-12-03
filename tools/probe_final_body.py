@@ -56,7 +56,9 @@ def port_crouch(shadow, body, shadow_row, body_row):
     from pop2.environments import Final
 
     state = SimpleNamespace(**vars(shadow))
-    magic = FinalMagic(shadow=True, body=Body(SimpleNamespace(**vars(body)), 3, body_row))
+    from pop2.terrain import TerrainMotion
+
+    magic = FinalMagic(shadow=True, body=Body(SimpleNamespace(**vars(body)), TerrainMotion(3, body_row)))
     scene = SimpleNamespace(
         room_id=3, game=SimpleNamespace(caverns=SimpleNamespace(final_magic=magic)),
         sequence_state=state, terrain_motion=SimpleNamespace(row=shadow_row),

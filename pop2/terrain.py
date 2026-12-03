@@ -112,7 +112,7 @@ class LevelMap:
         # their lower LEVL links. NPCs use Cut (6:472a), without this veto.
         # Room IDs here are zero-based.
         kind = struct.unpack_from(">H", self.level, 0x2186)[0]
-        if actor_type not in (0, None) and (actor_type, kind) != (1, 6):
+        if actor_type not in (0, None) and not (actor_type == 1 and kind in (2, 6)):
             return True
         blocked = {5: (10,), 6: (2, 4)}
         if room in blocked.get(kind, ()):
@@ -1458,7 +1458,7 @@ class RooftopPhysics:
                 tumble_below_floor=False):
         state = runtime.state
         # The transformed Kid still uses CutChar, including its vertical cuts.
-        shadow = state.actor_type == 1 and state.level_kind == 6
+        shadow = state.actor_type == 1 and state.level_kind in (2, 6) and cut_enabled
         player_room_cuts = state.actor_type in (0, None) or shadow
         motion.landing_pressure = None
         if motion.dead:
@@ -1825,7 +1825,7 @@ class RooftopPhysics:
 
         # Below a chasm the Prince is in room 0 (CutChar 6:4d64): its cells
         # are not the linked room's, so nothing aligns or lands him.
-        below_chasm = motion.void_fall or (state.actor_type in (0, None) and motion.row >= 3
+        below_chasm = motion.void_fall or (player_room_cuts and motion.row >= 3
                                          and self.map.chasm(motion.room))
         # Falling 6:0156-0174 corrects the foot before comparing its height
         # with the next floor, not only after it has reached that floor.
@@ -1837,7 +1837,7 @@ class RooftopPhysics:
         allows_down_cut = self.map.allows_down_cut(motion.room, state.actor_type)
         # 4:3788-37c8 keeps Falling active in the final rooms where CutChar
         # refuses the down link. Move's void-death path starts at row 11.
-        offscreen = not (shadow and not allows_down_cut) or motion.row >= 11
+        offscreen = not (shadow and state.level_kind == 6 and not allows_down_cut) or motion.row >= 11
         if (offscreen and absolute_y > void_limit
                 and (not allows_down_cut or self.map.neighbor(motion.room, "down") is None)):
             state.current_y = void_limit - floor_y(motion.row)

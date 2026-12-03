@@ -69,8 +69,7 @@ def windows_trial(kind):
         harness.tick()
         contact = sample()
         expect(contact, sword_pose=224, sword_life=6, kid_type=kind)
-        if not kind:
-            expect(contact, kid_pose=172, kid_life=11)
+        expect(contact, kid_pose=15 if kind else 172, kid_life=12 if kind else 11)
         harness.tick(11)
         return dict(before=before, contact=contact, eleven_updates_later=sample())
     finally:

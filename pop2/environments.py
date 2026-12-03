@@ -221,62 +221,12 @@ class Environment:
         return life
 
 
-class Final(Environment):
-    """The level-14 room-2 spell and its entry into the mental rooms."""
+class PlayerShadow(Environment):
+    """The voluntary transformation shared by the Temple and final tower."""
 
-    def frame_start(self):
-        from pop2.final_scenery import CRYSTAL_ROOM
+    final_tower = False
 
-        scene = self.scene
-        # FrameAdv 2:6230 steps the trobs of the room on screen before
-        # controls and PrepCut. Freshly triggered crystals wait for this tick.
-        if scene.room_id == CRYSTAL_ROOM:
-            self.advance_scenery()
-        # FinlWatchOpps reads the saved Prince record (a5-0x50d2), which
-        # trails the current actor through the native frame. Keep that
-        # pre-control snapshot when a room crossing happens in this tick.
-        # a5-0x3566 is GetCharEdges' right edge (4:5d5a-5d6a): working X
-        # (drawing X + 207) and exclusive, where the port's last sprite
-        # column is inclusive drawing X.
-        right = scene.player_collision_bounds()[2] + 1
-        scene.final_saved_prince = (scene.room_id, native_x(right),
-                                    scene.sequence_state.animation_state)
-
-    def frame_hook(self):
-        scene = self.scene
-        room, right_edge, animation = getattr(scene, 'final_saved_prince', (-1, 0, 4))
-        if not (room != 1 or right_edge > 486 or animation == 4
-                or not scene.combat.player.alive):
-            if scene.start_story_scene('final_spell.json', self.finish_spell, "Jaffar's spell"):
-                scene.intro.code_hooks[9] = self.enter_chess_room
-            return
-        # LeaveBody seeds pose 179 during the Kid's control. The body then
-        # participates in the same frame's opponent pass (2:648c).
-        self.advance_body()
-        self.change_meters()
-        self.advance_fireball()
-
-    def change_meters(self):
-        """ChangeMeters 2:54d6-54fa -> 4:210a: the shadow's colours follow
-        its life across 2 (a flask after a miss brings the glow back)."""
-        from pop2.final_magic import meter_palette
-
-        scene = self.scene
-        caverns = getattr(scene.game, 'caverns', None)
-        magic = getattr(caverns, 'final_magic', None)
-        combat = getattr(scene, 'combat', None)
-        if magic is None or combat is None:
-            return
-        life, old = combat.player.life, magic.meter_life
-        magic.meter_life = life
-        if magic.shadow and old is not None and old != life:
-            palette = meter_palette(old, life, scene.sequence_state.selected_sequence_id)
-            if palette is not None:
-                magic.palette = palette
-
-    # The Prince's magic (pop2.final_magic): turns, shadow, body and fire.
-    # The state lives on the level's environment record, since an
-    # Environment object is made for each call.
+    # Environment objects are transient. Keep the Kid's magic on the level.
 
     def magic(self):
         from pop2.final_magic import FinalMagic
@@ -287,14 +237,15 @@ class Final(Environment):
             magic = caverns.final_magic = FinalMagic()
         return magic
 
-    def kill_prince(self):
-        """SEQS 71, DecLifePts(100) and death method 17 (4:3196)."""
+    def kill_prince(self, *, exhausted=False):
+        """4:2010–2094: collapse during the turn drain or on turn eight."""
         from pop2.final_magic import COLLAPSE_SEQUENCE
 
         scene = self.scene
         scene.combat.player.life = 0
         scene.start_sequence(COLLAPSE_SEQUENCE)
-        scene.death.begin(17)
+        if self.final_tower or exhausted:
+            scene.death.begin(17 if self.final_tower else 13)
 
     def standing_turn(self):
         """4:1fb2, before a standing turn's JumpSeq(5) (6:1184).
@@ -307,8 +258,9 @@ class Final(Environment):
             TURN_SOUND, glow_palette)
 
         scene = self.scene
-        # 6:116c-1182: environment 6 outside native rooms 1/2 of level 14.
-        if scene.room_id in (0, 1) or getattr(scene.game, 'caverns', None) is None:
+        # 6:115c–1184 admits Temple rooms and final rooms other than 1/2.
+        if (self.final_tower and scene.room_id in (0, 1)
+                or getattr(scene.game, 'caverns', None) is None):
             return False
         magic = self.magic()
         state, player = scene.sequence_state, scene.combat.player
@@ -321,14 +273,17 @@ class Final(Environment):
             return False
         if magic.turns == GLOW_TURNS:
             # 4:2000: PoPSetPalette(2000 + IsShadowImbued, 48).
-            magic.palette = glow_palette(player.life, state.sequence_mode == 13)
+            magic.palette = glow_palette(player.life, state.sequence_mode, final=self.final_tower)
         state.sound_events.append(TURN_SOUND)
         life = player.life
         if not getattr(scene, 'god_mode', False):
+            potions = scene.game.caverns.potions
+            if potions.starting_max_life is None:
+                potions.starting_max_life = player.max_life
             if life <= 1:
                 # DecLifePts(1) is fatal; 4:203e still tests the eighth
                 # turn, whose low-life branch kills again and clears it.
-                self.kill_prince()
+                self.kill_prince(exhausted=True)
                 if magic.turns == TRANSFORM_TURNS:
                     magic.turns = 0
                 return True
@@ -353,6 +308,7 @@ class Final(Environment):
             COLLAPSE_SEQUENCE, TRANSFORM_SONG, TRANSFORM_SOUND, Body, glow_palette)
         from pop2.opponent_generation import EMPTY_TILES
         from pop2.sequence_runtime import SequenceRuntime, SequenceState
+        from pop2.terrain import TerrainMotion
 
         scene = self.scene
         state, motion = scene.sequence_state, scene.terrain_motion
@@ -368,14 +324,14 @@ class Final(Environment):
             state.target_x + shift * (1 if state.facing else -1))
         body = SequenceState(COLLAPSE_SEQUENCE, action=state.action, current_x=state.target_x,
                              target_x=state.target_x, facing=state.facing, actor_type=0,
-                             level_kind=state.level_kind)
+                             level_kind=state.level_kind, sequence_mode=state.sequence_mode)
         SequenceRuntime(scene.sequence_runtime.sequences, body).next_frame()
         body.sequence_events.clear()
         body.sound_events.clear()
         magic = self.magic()
-        magic.body = Body(body, motion.room, motion.row)
+        magic.body = Body(body, TerrainMotion(motion.room, motion.row))
         magic.shadow, magic.flash = True, False
-        magic.palette = glow_palette(scene.combat.player.life)
+        magic.palette = glow_palette(scene.combat.player.life, state.sequence_mode, final=self.final_tower)
         state.actor_type = 1
         scene.start_sequence(2)
         state.sound_events.append(TRANSFORM_SOUND)
@@ -393,7 +349,7 @@ class Final(Environment):
             return None
         magic = self.magic()
         body = magic.body
-        if not magic.shadow or body is None or body.room != scene.room_id:
+        if not magic.shadow or body is None or body.room != scene.room_id or body.motion.falling:
             return None
         state = scene.sequence_state
         distance = body_distance(state, body.state, body.row, scene.terrain_motion.row)
@@ -457,6 +413,178 @@ class Final(Environment):
         # Move's offscreen death (4:374a) calls CutToKidRoom in this frame.
         if self.scene.terrain_motion.falling and self.magic().shadow:
             self.shadow_died()
+
+    def controls(self):
+        """GenCtrl uses the turn count and rejoins from the dead pose."""
+        from pop2.final_magic import DEAD_POSE, REJOIN_REACH, body_distance, count_turn_frame
+
+        scene = self.scene
+        if getattr(scene.game, 'caverns', None) is None or scene.terrain_motion is None:
+            return
+        magic = self.magic()
+        state, motion = scene.sequence_state, scene.terrain_motion
+        fresh, magic.fresh_turn = magic.fresh_turn, False
+        if not fresh:
+            count_turn_frame(magic, state.action, state.selected_sequence_id,
+                             scene.room_id if self.final_tower else None)
+        if not magic.shadow:
+            return
+        if not scene.combat.player.alive:
+            self.shadow_died()
+        elif state.action == DEAD_POSE and magic.body is not None:
+            body = magic.body
+            if body.room == motion.room and not body.motion.falling:
+                if abs(body_distance(state, body.state, body.row, motion.row)) <= REJOIN_REACH:
+                    self.rejoin_body()
+
+    def advance_body(self):
+        """The body's frame (SEQS 71: 179, then SEQS 213 to 185). While it
+        falls (not 179/183/185), 6:0bcc-0c2a costs the Prince a point and a
+        unit of capacity each frame."""
+        from pop2.final_magic import DEAD_POSE
+        from pop2.sequence_runtime import SequenceRuntime
+
+        scene = self.scene
+        body = self.magic().body
+        if body is None:
+            return
+        state = body.state
+        if (body.settling and state.action not in (179, 183, DEAD_POSE)
+                and not getattr(scene, 'god_mode', False)):
+            player = scene.combat.player
+            if player.life > 1:
+                player.life -= 1
+                player.max_life = max(player.life, player.max_life - 1)
+        motion = body.motion
+        runtime = SequenceRuntime(scene.sequence_runtime.sequences, state)
+        if body.room == scene.room_id or motion.falling:
+            old_x = state.target_x
+            if state.action != DEAD_POSE:
+                runtime.next_frame()
+            if state.action == DEAD_POSE:
+                body.settling = False
+            if not body.settling or motion.falling:
+                # The body checks support in view. Once falling it follows
+                # the lower link and comes to rest prone.
+                bounds = scene.kid_bounds(state, floor_y(motion.row))
+                motion.dead = False
+                scene.physics.advance(motion, runtime, old_x, bounds, alive=False, barriers=False)
+                if motion.dead:
+                    motion.falling = False
+        state.current_x = state.target_x
+        state.sequence_events.clear()
+        state.sound_events.clear()
+        # CheckPress sees the body projected into the current room. Use
+        # its stored support cell, even across cuts, with a timed gate press.
+        record = scene.frames[state.action]
+        caverns = scene.game.caverns
+        sounds = scene.sequence_state.sound_events
+        sounds.extend(caverns.loose.press(scene.level_map, motion, state, record))
+        sounds.extend(caverns.trapdoors.check(scene.level_map, motion, state, record))
+        sounds.extend(caverns.plates.press(scene.level_map, motion, state, record,
+                                           sword_type=scene.game.sword_type))
+
+    def player_palette(self):
+        """Draw mode 0x30: the shadow, or a turn's flash, in CTBL 2000/2001."""
+        caverns = getattr(self.scene.game, 'caverns', None)
+        magic = getattr(caverns, 'final_magic', None)
+        if magic is not None and (magic.shadow or magic.flash):
+            return magic.palette
+        return None
+
+    def player_flame(self):
+        """SetupShadowFlame 4:2630 behind the shadow (type 1, 3:0884) while
+        IsShadowImbued 4:2590: life above 2, or mode 13 at any life."""
+        from pop2.final_magic import shadow_imbued
+
+        caverns = getattr(self.scene.game, 'caverns', None)
+        magic = getattr(caverns, 'final_magic', None)
+        return (magic is not None and magic.shadow
+                and shadow_imbued(self.scene.combat.player.life,
+                                  self.scene.sequence_state.sequence_mode, final=self.final_tower))
+
+    def extra_actors(self, size):
+        """The body lying where the Prince left it, in his own colours."""
+        from PIL import Image, ImageOps
+
+        from pop2.render_opening import character_sprite_top
+
+        scene = self.scene
+        caverns = getattr(scene.game, 'caverns', None)
+        magic = getattr(caverns, 'final_magic', None)
+        body = magic.body if magic is not None else None
+        if body is None or body.room != scene.room_id:
+            return ()
+        state = body.state
+        sprite = scene.player_sprite(state.action)
+        if sprite is None:
+            return ()
+        record = scene.frames[state.action]
+        anchor = record.offset_x
+        if state.facing:
+            sprite = ImageOps.mirror(sprite)
+            anchor = sprite.width - anchor
+        floor = floor_y(body.row)
+        x = state.target_x - anchor
+        y = character_sprite_top(floor + record.offset_y + state.current_y, sprite.height)
+        layer = Image.new('RGBA', size)
+        layer.paste(sprite, (x, y), sprite)
+        return ((state, record, scene.kid_bounds(state, floor), body.row, layer),)
+
+class Final(PlayerShadow):
+    """The level-14 room-2 spell and its entry into the mental rooms."""
+
+    final_tower = True
+
+    def frame_start(self):
+        from pop2.final_scenery import CRYSTAL_ROOM
+
+        scene = self.scene
+        # FrameAdv 2:6230 steps the trobs of the room on screen before
+        # controls and PrepCut. Freshly triggered crystals wait for this tick.
+        if scene.room_id == CRYSTAL_ROOM:
+            self.advance_scenery()
+        # FinlWatchOpps reads the saved Prince record (a5-0x50d2), which
+        # trails the current actor through the native frame. Keep that
+        # pre-control snapshot when a room crossing happens in this tick.
+        # a5-0x3566 is GetCharEdges' right edge (4:5d5a-5d6a): working X
+        # (drawing X + 207) and exclusive, where the port's last sprite
+        # column is inclusive drawing X.
+        right = scene.player_collision_bounds()[2] + 1
+        scene.final_saved_prince = (scene.room_id, native_x(right),
+                                    scene.sequence_state.animation_state)
+
+    def frame_hook(self):
+        scene = self.scene
+        room, right_edge, animation = getattr(scene, 'final_saved_prince', (-1, 0, 4))
+        if not (room != 1 or right_edge > 486 or animation == 4
+                or not scene.combat.player.alive):
+            if scene.start_story_scene('final_spell.json', self.finish_spell, "Jaffar's spell"):
+                scene.intro.code_hooks[9] = self.enter_chess_room
+            return
+        # LeaveBody seeds pose 179 during the Kid's control. The body then
+        # participates in the same frame's opponent pass (2:648c).
+        self.advance_body()
+        self.change_meters()
+        self.advance_fireball()
+
+    def change_meters(self):
+        """ChangeMeters 2:54d6-54fa -> 4:210a: the shadow's colours follow
+        its life across 2 (a flask after a miss brings the glow back)."""
+        from pop2.final_magic import meter_palette
+
+        scene = self.scene
+        caverns = getattr(scene.game, 'caverns', None)
+        magic = getattr(caverns, 'final_magic', None)
+        combat = getattr(scene, 'combat', None)
+        if magic is None or combat is None:
+            return
+        life, old = combat.player.life, magic.meter_life
+        magic.meter_life = life
+        if magic.shadow and old is not None and old != life:
+            palette = meter_palette(old, life, scene.sequence_state.selected_sequence_id)
+            if palette is not None:
+                magic.palette = palette
 
     def defeat(self):
         """GenCtrl 6:0780-07a0 -> 9:0062 for the dead Kid (type 0, ALIVE
@@ -526,63 +654,27 @@ class Final(Environment):
         """GenCtrl's environment-6 work for the Kid: 4:2174 (the turn count
         and its flashes), the cast's throw (6:0732-0742), the rejoining
         (6:0b5a)."""
-        from pop2.final_magic import (
-            CAST_POSES, DEAD_POSE, FIREBALL_SOUND, REJOIN_REACH, THROW_POSE, body_distance,
-            count_turn_frame, fire_hits_wall, throw_fireball)
+        from pop2.final_magic import CAST_POSES, FIREBALL_SOUND, THROW_POSE, fire_hits_wall, throw_fireball
 
         scene = self.scene
         if getattr(scene.game, 'caverns', None) is None or scene.terrain_motion is None:
             return
         magic = self.magic()
-        state, motion = scene.sequence_state, scene.terrain_motion
-        pose = state.action
-        fresh, magic.fresh_turn = magic.fresh_turn, False
-        if not fresh:
-            count_turn_frame(magic, pose, state.selected_sequence_id, scene.room_id)
         if not magic.shadow and not scene.combat.player.alive:
             self.defeat()
-        if magic.shadow:
-            if not scene.combat.player.alive:
-                self.shadow_died()
-            elif pose in CAST_POSES:
-                # 9:2868: sound 258 each cast frame; pose 281 throws.
-                state.sound_events.append(FIREBALL_SOUND)
-                if pose == THROW_POSE:
-                    # 9:2880 restarts the one fire object even in flight,
-                    # then tests its cell at once (9:28dc).
-                    ball = magic.fireball = throw_fireball(state, motion.room, motion.row,
-                                                           floor_y(motion.row))
-                    resets = []
-                    fire_hits_wall(ball, self.fire_wall, self.fireball_sprite(ball.shape).width,
-                                   state.sound_events, resets)
-                    self.reset_sounds(resets)
-            elif pose == DEAD_POSE and magic.body is not None and magic.body.room == motion.room:
-                distance = body_distance(state, magic.body.state, magic.body.row, motion.row)
-                if abs(distance) <= REJOIN_REACH:
-                    self.rejoin_body()
-
-    def advance_body(self):
-        """The body's frame (SEQS 71: 179, then SEQS 213 to 185). While it
-        falls (not 179/183/185), 6:0bcc-0c2a costs the Prince a point and a
-        unit of capacity each frame."""
-        from pop2.final_magic import DEAD_POSE
-        from pop2.sequence_runtime import SequenceRuntime
-
-        scene = self.scene
-        body = self.magic().body
-        if body is None:
-            return
-        state = body.state
-        if state.action not in (179, 183, DEAD_POSE) and not getattr(scene, 'god_mode', False):
-            player = scene.combat.player
-            if player.life > 1:
-                player.life -= 1
-                player.max_life = max(player.life, player.max_life - 1)
-        if state.action != DEAD_POSE:
-            SequenceRuntime(scene.sequence_runtime.sequences, state).next_frame()
-            state.current_x = state.target_x
-            state.sequence_events.clear()
-            state.sound_events.clear()
+        super().controls()
+        state, motion = scene.sequence_state, scene.terrain_motion
+        pose = state.action
+        if magic.shadow and pose in CAST_POSES:
+            # 9:2868: sound 258 each cast frame; pose 281 throws.
+            state.sound_events.append(FIREBALL_SOUND)
+            if pose == THROW_POSE:
+                # 9:2880 restarts the one fire object and tests its cell.
+                ball = magic.fireball = throw_fireball(state, motion.room, motion.row, floor_y(motion.row))
+                resets = []
+                fire_hits_wall(ball, self.fire_wall, self.fireball_sprite(ball.shape).width,
+                               state.sound_events, resets)
+                self.reset_sounds(resets)
 
     def fireball_sprite(self, shape):
         from pop2.final_magic import GLOW_PALETTE
@@ -843,53 +935,6 @@ class Final(Environment):
         (scene.new_game_plus if hasattr(scene, 'new_game_plus') else scene.start_intro)()
         if minutes > 0 and hasattr(scene, 'open_hall_of_fame'):
             scene.open_hall_of_fame(minutes)
-
-    def player_palette(self):
-        """Draw mode 0x30: the shadow, or a turn's flash, in CTBL 2000/2001."""
-        caverns = getattr(self.scene.game, 'caverns', None)
-        magic = getattr(caverns, 'final_magic', None)
-        if magic is not None and (magic.shadow or magic.flash):
-            return magic.palette
-        return None
-
-    def player_flame(self):
-        """SetupShadowFlame 4:2630 behind the shadow (type 1, 3:0884) while
-        IsShadowImbued 4:2590: life above 2, or mode 13 at any life."""
-        from pop2.final_magic import shadow_imbued
-
-        caverns = getattr(self.scene.game, 'caverns', None)
-        magic = getattr(caverns, 'final_magic', None)
-        return (magic is not None and magic.shadow
-                and shadow_imbued(self.scene.combat.player.life,
-                                  self.scene.sequence_state.sequence_mode))
-
-    def extra_actors(self, size):
-        """The body lying where the Prince left it, in his own colours."""
-        from PIL import Image, ImageOps
-
-        from pop2.render_opening import character_sprite_top
-
-        scene = self.scene
-        caverns = getattr(scene.game, 'caverns', None)
-        magic = getattr(caverns, 'final_magic', None)
-        body = magic.body if magic is not None else None
-        if body is None or body.room != scene.room_id:
-            return ()
-        state = body.state
-        sprite = scene.player_sprite(state.action)
-        if sprite is None:
-            return ()
-        record = scene.frames[state.action]
-        anchor = record.offset_x
-        if state.facing:
-            sprite = ImageOps.mirror(sprite)
-            anchor = sprite.width - anchor
-        floor = floor_y(body.row)
-        x = state.target_x - anchor
-        y = character_sprite_top(floor + record.offset_y + state.current_y, sprite.height)
-        layer = Image.new('RGBA', size)
-        layer.paste(sprite, (x, y), sprite)
-        return ((state, record, scene.kid_bounds(state, floor), body.row, layer),)
 
     def after_actors(self, frame, player_bounds):
         """DrawObjFireball 9:26be: SHAP 4115-4118 in flight, 4119-4122 as it
@@ -2078,7 +2123,7 @@ class Ruins(Caverns):
         return 2 if character_column(scene.sequence_state.target_x) >= 6 else 1
 
 
-class Temple(Caverns):
+class Temple(PlayerShadow, Caverns):
     """Levels 10-13 (environment 2): the temple's mechanisms, level 13's
     altar and the flight to the tower (docs/research/temple-*.md)."""
 
@@ -2164,6 +2209,8 @@ class Temple(Caverns):
         super().frame_hook()
         # The opponents (the shadow's AutoCtrl/AnimChar) run before the
         # environment hook (FrameAdv 2:7124).
+        if self.scene.game.caverns is not None:
+            self.advance_body()
         self.shadow()
         self.jinnee()
         self.altar()
@@ -2433,7 +2480,7 @@ class Temple(Caverns):
             caverns.jinnee = None
 
     def extra_actors(self, size):
-        return (*self.shadow_actors(size), *self.jinnee_actors(size))
+        return (*super().extra_actors(size), *self.shadow_actors(size), *self.jinnee_actors(size))
 
     def jinnee_actors(self, size):
         """The genie: FRAM 750's body and, as with the flaming sword, its AFRM
