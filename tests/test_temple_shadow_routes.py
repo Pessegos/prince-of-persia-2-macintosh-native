@@ -5,7 +5,8 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from pop2.environments import environment_for
+from pop2.caverns import FLARE
+from pop2.environments import Temple, environment_for
 from pop2.final_magic import DEAD_POSE, GLOW_PALETTE, REJOIN_SEQUENCE, SHADOW_PALETTE
 from tests.test_temple_routes import INSTALLED, LEVEL_10_HOSTILE, LEVEL_12_GENIE, LEVEL_13_HOSTILE, ROUTES
 from tools.audit_temple_routes import Harness, MACROS, play, press, release_all, settle
@@ -237,3 +238,62 @@ class TempleShadowRouteTests(unittest.TestCase):
         self.moves('tapR', 'stepR', *LEVEL_13_HOSTILE[46:])
         self.exit(32, 4)
         self.assertEqual(self.scene.sequence_state.sequence_mode, 13)
+
+    def altar_chasm_return(self, body_x, expected_x, sequence, method, flare):
+        self.start(13)
+        scene, harness = self.scene, self.harness
+        scene.jump_to_room(28, row=1, x=body_x - 207 + 10, facing=1, redraw=False)
+        self.player = scene.combat.player
+        self.player.life = self.player.max_life = 12
+        body = self.transform(29)
+        self.assertEqual(body.state.target_x + 207, body_x)
+        observations = []
+
+        def snapshot(phase):
+            state = scene.sequence_state
+            observations.append((phase, scene.room_id + 1, scene.terrain_motion.room + 1,
+                                 state.actor_type, state.target_x + 207, state.selected_sequence_id,
+                                 scene.death.method, scene.game.caverns.flame))
+
+        original_altar = Temple.altar
+        original_cut = scene.finish_room_entry
+
+        def altar(environment):
+            if scene.room_id == 3 and scene.sequence_state.actor_type == 0:
+                snapshot('before altar')
+            original_altar(environment)
+
+        def finish_cut():
+            if getattr(scene, 'pending_room_entry', None) == (3, 28):
+                snapshot('before cut')
+                original_cut()
+                snapshot('after cut')
+            else:
+                original_cut()
+
+        with patch.object(Temple, 'altar', altar), patch.object(scene, 'finish_room_entry', finish_cut):
+            self.cut('L', 4)
+            press(harness, 'L', True)
+            for _ in range(90):
+                harness.tick()
+                if not self.player.alive:
+                    break
+            press(harness, 'L', False)
+
+        self.assertEqual((self.player.life, self.player.max_life), (0, 4))
+        self.assertIsNone(scene.game.caverns.final_magic.body)
+        self.assertEqual(len(observations), 3, observations)
+        ordinary_flame = observations[0][-1]
+        self.assertIn(ordinary_flame, range(12))
+        final_flame = FLARE if flare else ordinary_flame
+        self.assertEqual(observations, [
+            ('before altar', 4, 29, 0, body_x, 213, 3, ordinary_flame),
+            ('before cut', 4, 29, 0, expected_x, sequence, method, final_flame),
+            ('after cut', 29, 29, 0, expected_x, sequence, method, final_flame),
+        ])
+
+    def test_level_13_shadow_returns_at_347_and_burns_before_room_cut(self):
+        self.altar_chasm_return(347, 335, 230, 16, True)
+
+    def test_level_13_shadow_returns_at_348_without_igniting_flare(self):
+        self.altar_chasm_return(348, 348, 213, 3, False)

@@ -126,6 +126,7 @@ class TempleShadowTests(unittest.TestCase):
                     rapid_turns(harness)
                     harness.tick(20)
                     self.assertEqual((scene.sequence_state.actor_type, player.life, player.max_life), (1, 4, 4))
+                    self.assertLessEqual(scene.game.caverns.final_magic.body.state.target_x + 207, 347)
                     destination = 32 if checkpointed else 3
                     saved = saved_progress(scene, self.save_path)
                     self.assertEqual((saved['version'], saved['room'], saved['actor'], saved['life'],
@@ -137,8 +138,9 @@ class TempleShadowTests(unittest.TestCase):
                         if not player.alive:
                             break
                     press(harness, 'L', False)
+                    # The old altar view burns the returned body before the cut.
                     self.assertEqual((scene.room_id, scene.sequence_state.actor_type, player.life,
-                                      scene.death.method), (28, 0, 0, 3))
+                                      scene.death.method), (28, 0, 0, 16))
                     self.assertIs(scene.checkpoint, snapshot)
                     harness.tick(24)
                     self.assertTrue(scene.death.can_restart)

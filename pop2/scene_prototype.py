@@ -2098,6 +2098,14 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             return
         self.pending_room_entry = None
         old_room, room = pending
+        if (self.room_id == old_room and self.combat.player.room == old_room
+                and self.terrain_motion.room == room):
+            # CutToKidRoom can restore the body during the actor phase.
+            # The actor is already in the destination's coordinates,
+            # while the view stays on the altar until this phase.
+            self.room_id = room
+            scenery = self.level_renderer.enter_room(room, self.game.caverns)
+            self.background, self.foreground = scenery.background, scenery.foreground
         if room != self.room_id or self.combat.player.room != old_room:
             return  # a warp or restart in between already placed him
         self.combat.enter_room(room, self.combat.player.row)
@@ -2528,7 +2536,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             combat.last_guard_at = time.perf_counter()
             return
         pending = getattr(self, 'pending_room_entry', None)
-        if pending is not None:
+        if pending is not None and pending[1] == self.room_id:
             # The crossing frame's opponent pass belongs to the room left
             # (finish_room_entry); the cut follows the combat phase.
             with combat.leaving_room(pending[1]):

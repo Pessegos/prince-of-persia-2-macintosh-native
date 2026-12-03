@@ -380,7 +380,7 @@ class PlayerShadow(Environment):
         scene.start_sequence(REJOIN_SEQUENCE)
         scene.status.set("Back in his body")
 
-    def shadow_died(self):
+    def shadow_died(self, *, defer_view=False):
         """4:2338: a dead shadow puts the Prince back in his dead body."""
         from dataclasses import fields
 
@@ -392,9 +392,9 @@ class PlayerShadow(Environment):
         state.actor_type = 0
         if body is None:
             return
-        # Enter the body's room as part of this frame and retain the saved
-        # rebirth point and the Shadow's current health and death method.
-        if body.room != scene.room_id:
+        # Retain the saved rebirth point and the Shadow's health and death
+        # method. The altar can see the restored actor before PrepCut.
+        if body.room != scene.room_id and not defer_view:
             scene.room_id = body.room
             room = scene.level_renderer.enter_room(body.room, scene.game.caverns)
             scene.background, scene.foreground = room.background, room.foreground
@@ -404,6 +404,10 @@ class PlayerShadow(Environment):
         for item in fields(state):
             if item.name not in ('level_kind',):
                 setattr(state, item.name, getattr(body.state, item.name))
+        if defer_view:
+            # The restored record supplies the body's current sequence
+            # (normally the settled SEQS 213) to the Temple hook.
+            state.selected_sequence_id = state.sequence_id
         motion = scene.terrain_motion
         motion.room, motion.row = body.room, body.row
         motion.falling, motion.dead, motion.void_fall = False, True, False
@@ -2130,6 +2134,20 @@ class Temple(PlayerShadow, Caverns):
     # GetEndSong 5:4e0c-4e3e selects LvTemple for environment 2.
     end_song = 187
 
+    def player_died(self):
+        from pop2.temple_altar import ALTAR_LEVEL, ALTAR_ROOM
+
+        scene = self.scene
+        magic = self.magic()
+        if ((scene.game.level.number, scene.room_id) == (ALTAR_LEVEL, ALTAR_ROOM)
+                and scene.terrain_motion.falling and magic.shadow
+                and magic.body is not None and magic.body.room != scene.room_id):
+            # CutToKidRoom 4:2338 restores the actor before the sacred
+            # flame check. PrepCut 2:532c changes the view afterwards.
+            self.shadow_died(defer_view=True)
+        else:
+            super().player_died()
+
     def ambient_audio(self, audio, motion):
         scene = self.scene
         special = None
@@ -2275,8 +2293,11 @@ class Temple(PlayerShadow, Caverns):
             return
         if (scene.game.level.number, scene.room_id) != (ALTAR_LEVEL, ALTAR_ROOM):
             return
+        # On a chasm return the old view runs 10:2a62 with the restored
+        # body's row and X, including a burn after a registered fall.
+        returning = getattr(scene, 'pending_room_entry', None) == (scene.room_id, motion.room)
         # A sword kill leaves the terrain motion alone: only the Fighter is dead.
-        if motion.dead or not scene.combat.player.alive:
+        if not returning and (motion.dead or not scene.combat.player.alive):
             # KeepTime 2:6838-685e: the death message there sets a5-0x4fd4.
             if caverns.altar == 0 and scene.death.prompt_visible:
                 caverns.altar = 1
@@ -2305,6 +2326,8 @@ class Temple(PlayerShadow, Caverns):
             scene.combat.player.life = 0
             state.sound_events.append(BURN_SOUND)
             scene.death.begin(BURN_DEATH_METHOD)
+            if returning:
+                scene.death.method = BURN_DEATH_METHOD
             scene.death.music_method = BURN_DEATH_METHOD
             caverns.flame = FLARE
             scene.player_x = state.target_x

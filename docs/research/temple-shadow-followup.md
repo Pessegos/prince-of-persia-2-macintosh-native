@@ -83,17 +83,27 @@ transformation and compares retry and saved capacity without a checkpoint.
 The probe places the human in room 29, then all subsequent movement to the
 fall uses ordinary controller input. The Shadow runs left into room 4, falls
 into the altar chasm and reaches room 0 with 0/4 and death method 3. The view
-stays in room 4. On the later return update, `4:2338` obtains the body from
-the active bank and restores the human record. The view moves to room 29.
+stays in room 4. The return frame runs `CutToKidRoom` at `4:2338`, then
+the room-4 altar hook at `10:27ba`, then `PrepCut` at `2:532c`. At
+`10:2a62` the old altar room is still in view, but the actor is already the
+human in room 29, on row 1 at 0/4 with SEQS 213 and fall method 3.
 
-A return on this frame exposes a specific ordering interaction. The room-4
-altar hook (`10:27ba`) sees the old view room and `10:2a62` reads the newly
-restored room-29 actor's native X. With the body at **X 347**, the altar
-changes the death to burn method 16, selects SEQS 230 and writes the room-4
-flare `0x85`. With the body a pixel farther right at **X 348**, the death
-stays method 3 with SEQS 213. The `10:2a62` hook trace has view 4 and actor
-room 29 in both cases. This is a reproduced original edge case. The branch
-contains research evidence and leaves the gameplay decision open.
+| Body native X | Altar result before the cut | State after the cut to room 29 |
+| --- | --- | --- |
+| 347 | Selects SEQS 230, forces X to 335, sets burn method 16 and writes flare `0x85` at `10:2ab4` | Human at X 335, SEQS 230, method 16, flare `0x85` |
+| 348 | Retains X 348, SEQS 213 and fall method 3. The flame keeps its ordinary phase, 4 in this replay | Human at X 348, SEQS 213, method 3, ordinary flame |
+
+The probe samples the last row of the transition at `2:62de`, just after
+`PrepCut`. The previous Windows build moved the view to the body early
+and rebased its X by 510 for the altar. The altar consequently saw 857
+or 858 and missed the burn at 347. Windows now runs the altar with the
+body's own coordinates while room 4 is still in view, then cuts to room 29.
+Two hidden-scene regressions reproduce the fall using the real turn and
+movement handlers. The human starts in native room 29, row 1, facing right
+at local X 150 or 151 with 12/12. Alternate Left and Right, let the body
+settle, then hold Left through the cut into room 4 and the fall. The
+regressions sample the altar and room cut on the same update and verify
+the sequence, death method and flame on both sides of the threshold.
 
 The replay runs both X values with and without a pre-existing native
 checkpoint. A human captures room 32, cell 19 through FrameAdv before the
@@ -124,6 +134,8 @@ open door and mode 13. The stairs request level 14 with the mode intact.
 
 ```powershell
 .venv\Scripts\python.exe -m tools.probe_temple_shadow_followup
+$env:POP2_SHARED_DESKTOP = '1'
+.venv\Scripts\python.exe -m unittest -v tests.test_temple_shadow_routes
 ```
 
 The probe extends `tools.probe_temple_player_shadow` and inherits its supplied
@@ -132,7 +144,6 @@ checkpoint checksum endpoints. The paired mechanisms and checkpoint fixtures
 supply actor placement and type. The active Birdhead fixture changes actor
 type immediately before contact. The scripted altar supplies the UI prompt
 admission and executes its original state-transfer branch separately. The
-covered field-level traces leave device playback, rasterization, uninterrupted
-end-to-end mixed routes and native post-stairs cutscene playback open. The
-current Windows port still lacks the voluntary Temple transformation needed
-for a full comparison from entry to exit.
+field-level probes leave device playback, rasterization and native
+post-stairs cutscene playback open. The Windows route tests also cover the
+four complete mixed clears with opponents active.

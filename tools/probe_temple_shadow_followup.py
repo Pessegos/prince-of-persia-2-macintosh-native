@@ -222,10 +222,14 @@ def altar_fall(program, banks, start_x, save_checkpoint):
     events = []
 
     def watch(_cpu, address, _size, _user):
-        events.append((f'{address >> 16}:{address & 0xffff:04x}', sim.word(sim.A5 - 0x4fc2),
-                       sim.word(sim.A5 + KID + 22), sim.word(sim.A5 + KID + 4)))
+        kid = sample(sim)
+        events.append(dict(code=f'{address >> 16}:{address & 0xffff:04x}',
+                           view=kid['view'], room=kid['room'], actor=kid['actor'],
+                           native_x=kid['x'] + 207, method=kid['method'],
+                           sequence=sim.word(sim.A5 + KID + 40),
+                           flame=sim.word(foreground(level, 4, 11))))
 
-    for address in (0x42338, 0xa2a62, 0xa2ab4):
+    for address in (0x42338, 0xa2a62, 0xa2ab4, 0x2532c, 0x262de):
         sim.cpu.hook_add(UC_HOOK_CODE, watch, begin=address, end=address)
     for frame in range(100, 175):
         events.clear()
@@ -244,11 +248,15 @@ def altar_fall(program, banks, start_x, save_checkpoint):
     burn = body_x == 347
     expect(actor, room=29, view=29, actor=0, life=0, capacity=4, method=16 if burn else 3,
            sequence=230 if burn else 213, x=(335 if burn else body_x) - 207)
-    wrote_flare = ('10:2ab4', 4, 29, body_x) in events
-    if wrote_flare != burn or (sim.word(foreground(level, 4, 11)) == 0x85) != burn:
-        raise AssertionError((body_x, events))
-    if ('10:2a62', 4, 29, body_x) not in events or sim.long(sim.A5 - 0x5018) != pointer:
+    expected_order = ['4:2338', '10:2a62', *(['10:2ab4'] if burn else []), '2:532c', '2:62de']
+    if [event['code'] for event in events] != expected_order or sim.long(sim.A5 - 0x5018) != pointer:
         raise AssertionError((events, actor))
+    expect(events[0], view=4, room=0, actor=1, method=3)
+    expect(events[1], view=4, room=29, actor=0, native_x=body_x, method=3, sequence=213)
+    for event, view in zip(events[-2:], (4, 29)):
+        expect(event, view=view, room=29, actor=0, native_x=335 if burn else body_x,
+               method=16 if burn else 3, sequence=230 if burn else 213,
+               flame=0x85 if burn else events[1]['flame'])
     sim.call(2, 0x1922)
     sim.call(2, 0x5cf4)
     retry = sample(sim)
