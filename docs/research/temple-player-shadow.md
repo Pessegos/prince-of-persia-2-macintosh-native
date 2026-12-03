@@ -66,6 +66,9 @@ crossings and checkpoints, and the level-13 body return and altar.
 The [paired mechanism comparison](temple-shadow-mechanism-comparison.md)
 runs open stairs, closed trapdoors, hard impacts, a timed plate and flasks
 in both engines with supplied actor types.
+The [paired rebirth and movement comparison](temple-shadow-rebirth-comparison.md)
+runs the Windows entrance turns and the four controlled crossings. It
+also reproduces checkpoint admission, progress saves and genuine Final retry.
 
 The [mixed native replays](temple-shadow-continuous.md#what-remains-to-compare)
 finish levels 10–13. Each uses actual transformation, a room cut, reunion

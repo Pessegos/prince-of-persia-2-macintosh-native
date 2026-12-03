@@ -73,6 +73,11 @@ checkpoint fixtures, version-2 saves also loaded successfully. The problem
 there was checkpoint admission itself, because the port created a checkpoint
 while the injected type-1 actor stood on it.
 
+The [paired reproduction](temple-shadow-rebirth-comparison.md) runs all
+eight Temple admission fixtures, including an actual version-2 write
+and read. Its genuine level-14 control also records a capture during
+transformation and compares retry and saved capacity without a checkpoint.
+
 ## Level 13, dying away from the body
 
 The probe places the human in room 29, then all subsequent movement to the
