@@ -158,7 +158,7 @@ LOCALPROC ObservePalaceUpdate(void)
 			++menu;
 		}
 	}
-	
+
 	if (!code2 || m68k_areg(5) != app) return;
 	if (pc == code2+0x6100 && !requested && get_word(app-0x4fd2)==1 && (short)get_word(app-0x5000)==-1) {
 		put_word(app-0x4f92, 14);
