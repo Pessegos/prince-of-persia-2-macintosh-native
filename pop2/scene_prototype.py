@@ -3913,18 +3913,25 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         self.palace_front_state = view, tick, tuple(current + burn), previous
         return previous + tuple(current)
 
-    def draw_objects(self, frame, actors, falling, attachments=(), *, palace=False, cast_flame=None):
+    def draw_objects(self, frame, actors, falling, attachments=()):
         """Draw characters, attachments and falling slabs in DrawObjs' order.
 
         A slab is drawn with the scenery behind everything; one sorted after a
         character covers it again with its own pixels, inside his.
         """
         objects = [actor_draw_object(actor[0], actor[2], ('actor', actor)) for actor in actors]
-        objects.extend(attachments)
+        cast_flame = None
+        for item in attachments:
+            if item.item[0] == 'cast_flame':
+                cast_flame = item.item[1]
+            else:
+                objects.append(item)
         objects.extend(DrawObject(x, y, mob_kind(mob_type), 0, ('slab', layer))
                        for mob_type, x, y, layer in falling)
+        level = getattr(getattr(self, 'game', None), 'level', None)
+        palace = getattr(level, 'number', None) == 14 and self.room_id in (6, 7)
         marks = self.palace_front_marks(actors, attachments, cast_flame) if palace else ()
-        room = self.room_cache.get(self.room_id) if attachments or cast_flame else None
+        room = self.room_cache.get(self.room_id) if attachments else None
         front = getattr(room, 'custom_occlusion', None)
         covered = None
         for item in sort_objects(objects):
@@ -4151,7 +4158,6 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                                     ctbl=player_palette() if player_palette is not None else None)
         drawn_bounds = None
         flame_layer = None
-        cast_flame = None
         if sprite is not None:
             record = self.frames[draw_action]
             if draw_height is not None and draw_height != sprite.height:
@@ -4201,13 +4207,18 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                 else:
                     sword_x = x - dx
                 sword_y = y + sprite.height + dy - sword.height
-                attachment_type = self.attachment_frames[self.frames[self.action].afrm_index][0]
+                attachment_type = 0
+                if (getattr(self, 'ordinary_attachment_frames', None) is not None
+                        and getattr(self.game, 'caverns', None) is not None):
+                    attachment_type = self.attachment_frames[self.frames[self.action].afrm_index][0]
                 if attachment_type == 5:
                     layer = Image.new('RGBA', frame.size)
                     layer.paste(sword, (sword_x, sword_y), sword)
                     bounds = (sword_x, sword_y - 1,
                               sword_x + sword.width - 1, sword_y + sword.height - 1)
-                    cast_flame = layer, bounds
+                    point = bounds[2] + 1 if draw_state.facing else sword_x
+                    attachments.append(DrawObject(point, bounds[3], 3, draw_action,
+                                                  ('cast_flame', (layer, bounds))))
                 elif attachment_type == 4:
                     # SetupFlame 10:2fbe adds the flame as its own object of
                     # kind 5, priority 50 (3:3e24): over every character.
@@ -4227,8 +4238,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             # CheckGateInFore draws each gate's stone once, over every
             # character inside its clip (CavernRoom.gate_clips).
             self.gate_peel_plan = self.gate_clip_plan(actors[0], opponents)
-            frame = self.draw_objects(frame, actors, falling, attachments,
-                                      palace=palace, cast_flame=cast_flame)
+            frame = self.draw_objects(frame, actors, falling, attachments)
         else:
             for state, record, bounds, row, layer in actors:
                 frame = self.composite_actor(frame, layer, row, bounds[3], state, bounds, record)
