@@ -2297,3 +2297,99 @@ following update. A local render check used the loaded room images in
 both directions and verified 360 distinguishing viewport pixels per
 direction on the impact frame. The port stores the burst point in
 Jaffar's physical room, in the coordinates used to render it.
+
+### Level 14 Flame palette comparison (2026-12-03)
+
+The preserved winning recording shows native room 8 at 1:48 with the
+standing human Prince in red at 12/12 HP. At about 1:52.3 the Shadow
+and its flame are blue, with the human body still in its ordinary
+colours and four hearts left. The H.264 recording gives visible poses,
+colours and HUD values. The saved actor's mode and the exact colour
+table come from the controlled executable comparison.
+
+```powershell
+$env:POP2_SHARED_DESKTOP = '1'
+.venv\Scripts\python.exe -m tools.probe_final_palace_palette ..\PoP2-Mac-Code-Recovery\resource_forks --output rendered\palace-palette
+```
+
+The tool uses the [palace turn fixture](#palace-turns-and-fire-contact-2026-12-01).
+The original executes the last copy's transfer after supplying the
+three earlier losses. The Windows Prince plays in from the chessboard.
+On the upper landing of native room 8 both actors receive the same mode
+and starting life. Three 72-update cases cover 12/12 and 10/10 with
+mode 13, and 10/10 with mode 0. Both engines get the same held
+directions. The original runs FrameAdv, including 4:2174, 4:1fb2 and
+4:210a. The probe observes PoPSetPalette at 3:508a, reads the saved
+actor's draw mode and checks the port's palette selection. The parent
+harness supplies the original resource handles, raw input words, RNG
+and the QuickDraw and audio endpoints. Rendering uses the actual
+Windows compositor for the sampled screenshots, and the Macintosh
+recording supplies the independent visual reference.
+
+| Sample in room 8 | Pose | Life | Mode | Controlled actor colours |
+|---|---:|---:|---:|---|
+| Before turning | 15 | 12/12 | 13 | CTBL 25006 |
+| Fourth turn, blue flash | 47 | 11/11 | 13 | CTBL 2001 |
+| First separate Shadow frame | 45 | 7/7 | 13 | CTBL 2001 |
+| Shadow at rest after the body falls | 15 | 4/4 | 13 | CTBL 2001 |
+| Shadow at rest in the 10/10 case | 15 | 2/2 | 13 | CTBL 2000, with the CTBL 4077 flame visible |
+
+The imported Kid CTBL 2000, 2001, 4077 and 25006 entries are
+byte-identical to the original resources. The composited port frames at
+12/12 and 4/4 show the red-to-blue change and the prone red body seen in
+the recording. The controlled 2/2 case shows that the meter changes
+the body colours to CTBL 2000 while mode 13 keeps its separate flame.
+
+Before the fix, the Windows Prince stayed blue for one extra update on
+the sixth and seventh turns. At zero-based updates 33 and 39 both
+engines show pose 46. The original has already processed pose 45 in
+4:2174, restoring ordinary colours. The Windows flag for a turn queued
+between updates skipped that check even when its first pose had already
+advanced. The port now skips it only while the sequence cursor is still
+at its start. `tests.test_final_magic` checks the ordinary colours
+between the neighbouring blue frames. All 216 updates now agree in
+room, actor, pose, current life, capacity, mode and selected colours.
+
+The roof entry carries mode 13 from the Temple. The tested route then
+clears it as the Prince uses Down to release the roof ledge. An original
+FrameAdv run with the Prince in room 1, row 2, local X 325 facing left
+at pose 91 of SEQS 68 also clears +0x34 and emits pose 81 of SEQS 99.
+The isolated release helper 6:1a84 preserves the word. The full input
+path through GenCtrl 6:1916 clears it before the release, which explains
+the difference between the two native experiments.
+
+### Visible Windows acceptance (2026-12-04)
+
+The desktop was reserved with the player's approval. The normal
+`run_game.py` launcher showed the introduction. A Windows F1 key event
+opened the game menu and a second one resumed the introduction. The
+test instance used private user data and was closed after the check.
+
+The acceptance runs reused the routes in `tests.test_final_whole_route`
+with mapped Tk windows. The driver generated press and release events
+for the game's ordinary movement, Shift, Ctrl and directional key
+bindings. It paced scene updates and let Tk present the rendered frames.
+The continuous run prepared the existing hostile Temple approach
+before enabling the real audio for the last approach to the stairs.
+Both runs opened the normal mixer at 48 kHz, 16-bit stereo with SDL's
+WASAPI backend. Sound verification used the live mixer and its cue
+state. The tests used temporary settings and score data.
+
+In the continuous run, the Temple exit accepted the last input with
+mode 13 and 11/12 HP. Cue 187 played before NIS 3. The Prince reached
+the roof at 12/12 with mode 13. NIS 5 used music 31030/31031 and
+effect 30500, then the chessboard entered with cue 267. The palace
+played cue 262, followed by cue 290 for the transformation and 265
+for the cast. The fatal hit crossed into room 7, with the Shadow at
+2/4. The visible epilogue played cues 30010 and 30020. The Hall opened,
+the fixture's name was saved, and closing the Hall advanced the
+introduction with music 25010.
+
+The second run used the roof entry with 10/10 HP and mode 13. It
+assigned `Random(16)` once to the port combat RNG at entry. Room 3
+played music 268 and the lower copy's death queued 189. The generated
+flask from cell 26 raised 9/10 to 11/11. After the second duel, the
+Prince climbed out with 9/11 and recovered the two lost hearts with
+the palace flasks. The Shadow had 3/3 after the body settled and 1/3
+when the shot across the lower seam killed Jaffar and began NIS 11.
+The test windows and temporary user data were closed after the runs.

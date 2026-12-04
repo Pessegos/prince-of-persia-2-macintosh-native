@@ -428,7 +428,9 @@ class PlayerShadow(Environment):
         magic = self.magic()
         state, motion = scene.sequence_state, scene.terrain_motion
         fresh, magic.fresh_turn = magic.fresh_turn, False
-        if not fresh:
+        # A turn chosen between updates starts with the previous pose still
+        # visible. Once AnimChar has emitted pose 45, 4:2174 samples it.
+        if not (fresh and state.cursor == 0):
             count_turn_frame(magic, state.action, state.selected_sequence_id,
                              scene.room_id if self.final_tower else None)
         if not magic.shadow:

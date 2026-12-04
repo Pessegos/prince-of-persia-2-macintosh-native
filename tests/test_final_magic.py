@@ -212,6 +212,26 @@ class ShadowSceneTests(unittest.TestCase):
         self.harness.tick()
         self.assertEqual((scene.action, magic.body.state.action, player.life), (46, 181, 6))
 
+    def test_sixth_and_seventh_turns_clear_the_flash_after_the_first_pose(self):
+        from pop2.final_magic import GLOW_PALETTE
+
+        scene = self.scene
+        scene.jump_to_room(7, row=0, x=260, facing=1, redraw=False)
+        scene.sequence_state.sequence_mode = 13
+        player = scene.combat.player
+        player.life = player.max_life = 12
+        sampled = {}
+        for frame in range(41):
+            horizontal = (-1, 1)[((frame + 3) // 6) % 2] if frame >= 2 else 0
+            scene.held_directions[:] = [horizontal] if horizontal else []
+            self.harness.tick()
+            if frame in (32, 33, 34, 38, 39, 40):
+                sampled[frame] = (scene.action, self.environment().player_palette())
+        self.assertEqual(sampled, {
+            32: (45, GLOW_PALETTE), 33: (46, None), 34: (47, GLOW_PALETTE),
+            38: (45, GLOW_PALETTE), 39: (46, None), 40: (47, GLOW_PALETTE),
+        })
+
     def test_crouching_on_the_body_rejoins_it(self):
         from tools.audit_temple_routes import press
 

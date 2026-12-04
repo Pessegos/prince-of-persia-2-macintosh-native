@@ -187,6 +187,11 @@ rejects a wrong model:
   The executable comparison matches the measured combat and both
   shimmer sequences. See the [route and native evidence](final-level-preparation.md#windows-recovery-through-room-3-2026-12-03).
 
+- **Visible Windows acceptance completed 2026-12-04.** The Temple
+  continuation reached the Hall and returned to the introduction.
+  The room-3 route won with 1/3 HP. Both used the Windows WASAPI device.
+  [Playtest setup and observations](final-level-preparation.md#visible-windows-acceptance-2026-12-04)
+
 - The other variants: a Prince too weak for the eighth turn (collapse,
   method 17); 2 life or less
   (no cast); a missed fireball, then a healing flask restores the flame;
@@ -220,7 +225,10 @@ $env:POP2_SHARED_DESKTOP = '1'
 
 ### 7. Needs the user's material, not done overnight
 
-- The mode-13 palette compared with the video (inventory milestone 1).
+- **Mode-13 palette checked 2026-12-03.** The recording and the original
+  palette resources agree with the restored turn flashes. The one-frame
+  extension of the sixth and seventh flashes is fixed.
+  [Palette evidence](final-level-preparation.md#level-14-flame-palette-comparison-2026-12-03)
 - The Hall of Fame's song cue 180 and the native pixel limit on the name.
   Both are on the Hall page, which is a menu, so they wait for the user.
 
