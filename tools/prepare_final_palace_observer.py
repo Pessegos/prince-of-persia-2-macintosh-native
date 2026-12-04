@@ -319,7 +319,8 @@ def prepare(source, destination):
     destination.mkdir(parents=True)
     for directory in ('src', 'cfg'):
         copytree(source / directory, destination / directory)
-    (destination / 'Makefile').write_bytes((source / 'Makefile').read_bytes())
+    for filename in ('COPYING.txt', 'Makefile'):
+        (destination / filename).write_bytes((source / filename).read_bytes())
     (destination / 'src/MINEM68K.c').write_text(cpu, encoding='ascii')
     (destination / 'src/OSGLUWIN.c').write_text(video, encoding='ascii')
 
