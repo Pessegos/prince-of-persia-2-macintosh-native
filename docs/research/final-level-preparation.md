@@ -2519,32 +2519,26 @@ fixes backed by the original calls and the replay are:
   put 1,329 pixels of the first room's moving layers into its bottom
   19 lines. The first displayed NIS image now matches throughout.
 
-The reproduced run compares 198 images, including the additional exit
-hold. 193 match exactly. The five differences are confined to 87 pixels
-across two foreground boundaries, with half-open viewport coordinates:
+The replay at `fc198ec` compared 198 images, including the additional
+exit hold. 193 matched exactly. The five differences then covered 87
+pixels, in half-open viewport coordinates. The [foreground follow-up](#palace-flame-foreground-clips-2026-12-04)
+resolved all five.
 
-| Update | Differing pixels | Bounds | Retained rendering difference |
+| Update | Differing pixels | Bounds | Appearance at `fc198ec` |
 | --- | --- | --- | --- |
 | 146 | 1 | `(281,225)–(282,226)` | The original exposes one blue flame pixel at the stair mask |
-| 171 | 15 | `(240,255)–(245,281)` | The original exposes the left edge of the casting flame where the Windows character mask covers it |
+| 171 | 15 | `(240,255)–(245,281)` | The original shows part of the held casting flame over the stair and the player |
 | 187 | 16 | `(367,347)–(377,349)` | The original exposes the burn overlay's last rows over the crystal |
 | 189 | 23 | `(364,349)–(384,351)` | Same crystal contact on burn pose 311 |
 | 190 | 32 | `(359,351)–(379,354)` | Same crystal contact on burn pose 312 |
 
-Every differing pixel in these five groups is blue from the matching
-flame in the guest and matches the foreground behind it in Windows.
-The Windows compositor applies a character mask to the Shadow flame and
-the entire custom foreground alpha to the burn flame. The native dirty
-front redraw exposes these edges in the recorded updates. Matching them
-exactly would require recovering the per-object front-buffer clips of
-`3:3322-3330` and `5:19f8` for these shapes instead of using the complete
-foreground mask. The comparisons and screenshots preserve those boundary
-cases. A separate boot also displayed the original transient “75 Minutes
-Left” HUD text for its first updates after the staged cut. That prelude
-depends on when the native game started. The released observer reproduced
-the selected run's initial picture, and both boot variants match the
-impact and first NIS frame. The shared-desktop scheduling, save boundaries,
-and separate body storage safeguard remain in effect.
+Every differing pixel in these five groups belonged to a blue flame in
+System 7. A separate boot also displayed the original transient “75
+Minutes Left” HUD text for its first updates after the staged cut. That
+prelude depends on when the native game started. The released observer
+reproduced the selected run's initial picture, and both boot variants
+match the impact and first NIS frame. The shared-desktop scheduling,
+save boundaries and separate body storage safeguard remain in effect.
 
 #### Reproduction
 
@@ -2584,3 +2578,82 @@ scenery, the palace copies and the Temple Shadow routes and altar. Full
 `unittest discover -q` ran 4,984 tests in 891.967 seconds with 4,971
 passes, 13 skips and no failures or errors. Dependency, Ruff, recovery
 catalog and whitespace checks passed.
+
+### Palace flame foreground clips (2026-12-04)
+
+The same tape reproduced all 87 differences on `fc198ec`. Removing the
+flame masks entirely introduced additional errors. The follow-up
+observer recorded rectangle arguments at `5:19f8`, cell intersections at
+`5:492a`, foreground marks at `3:1f30`, object dispatch at `3:3322-332e`
+and `3:409a-40b6`, and the clips forwarded from `3:301e` to the drawing
+routine at `17:5996`. These hooks read the running guest after the same
+fixture setup. The original drawing and QuickDraw calls run normally.
+The 199 raw framebuffer captures, including the separate NIS preparation
+copy, were byte-identical to the previous uninstrumented capture.
+
+The calls identify three independent changes:
+
+- **Update 146, Shadow.** `4:26ac-26bc` marked its kind-14 rectangle
+  `[245,210,286,297)` in room-8 drawing coordinates. The front
+  redraw of CUST shape 4189 in that area used `[266,226,287,240)`. The
+  blue pixel at viewport `(281,225)` belongs to the flame. Windows had
+  also applied its character
+  floor pass to the flame layer. The separate Shadow layer now retains
+  the room foreground mask and the floor pass is applied to the actor.
+- **Update 171, cast.** AFRM type 5 selects SHAP `4111 + piece` in
+  `3:0d2a-0d7e`, using the Flame CLUT. Shape 4115 occupies the rectangle
+  `[216,250,244,285)` in its object record. `3:0868-087a` links kind 3 to
+  its owner. `3:3ab0-3abe` draws it immediately after that actor. The
+  front draw of CUST shape 4185 ends at room X 240 in its intersecting
+  cell. Adding the missing shape restores 13 pixels. Linking it to the
+  player places the other two pixels over the player's pose.
+- **Updates 187, 189, 190, burn.** `10:2fbe-3014` adds kind 5. The
+  previous object's peel rectangle is fed to `MarkFRedraw` through
+  `3:04a6-04b2 -> 5:19f8`. `5:48e8-495e` intersects every mark with its
+  cell and unions the intersections in that cell as a bounding
+  rectangle. `3:1f30` feeds the front pass with the resulting clip.
+  The native front piece, CUST shape 4163, is drawn at X 346, top Y 339. At
+  update 187 its front repaint ends at Y 347, from the previous actor
+  body. The previous burn rectangle sets the end at Y 349 on update
+  189 and Y 351 on update 190. Those ends are exclusive, exposing 16,
+  23 and 32 pixels of the new flame. At update 188 the previous burn
+  covers the entire overlap down to the end of the current flame at
+  Y 349. Windows now clips the CUST mask for the burn layer using current
+  marks and the previous drawing's rectangles.
+  A repeated render of the same world update retains those marks.
+
+The first rerun with the Shadow and burn fixes plus a separately sorted
+cast still differed at two pixels on update 171. The owner link resolved
+both. The final RGB comparison returned **198 identical images out of
+198** with the logical crop above. The five full-frame digests added to
+`tests.test_final_palace_visual` each failed on `fc198ec` and pass with
+the corrections. The result covers the palace tape through the first
+composed NIS 11 image, including the preceding gameplay hold. In a
+separate Windows replay with an extra render after every render call,
+all 197 Windows samples also matched their native images.
+
+Use the preceding reproduction commands with the current observer.
+Set `$env:POP2_PALACE_FOREGROUND_TRACE = '1'` before launching the hidden
+observer to save `palace-foreground.txt` along with `palace-trace.txt`.
+The extra log covers both staircase and casting contact, the room cut
+and the burn. Its rectangles use QuickDraw's top, left, bottom, right
+order. The table above and the JSON comparison use viewport x, y order.
+
+#### Verification
+
+The 161 focused tests passed with `POP2_SHARED_DESKTOP=1`, including
+the palace framebuffer regression, the whole level-14 routes and the
+Temple Shadow, altar and foreground regressions. The first discovery
+run exposed two drawing call-site errors. The follow-up retained the
+existing `draw_objects` call shape and supported scenes that supply
+sword artwork without AFRM records. The two affected cases passed in
+the focused repeat and the 198-image comparison remained exact.
+
+The second single-process discovery ran all 4,984 cases and reported
+one failure in `tests.test_ui_audio.MenuSdlTests` with the dummy audio
+device. That module passed all 12 tests in a fresh process on both
+`fc198ec` and the corrected revision. The full repeat loaded the same
+4,984 discovered test IDs in 19 fresh process groups and ran the SDL
+menu audio module serially in its own process. It finished with 4,971
+passes, 13 recorded skips and zero failures or errors in shared-desktop
+mode. Dependency, Ruff, catalog and revision whitespace checks passed.
