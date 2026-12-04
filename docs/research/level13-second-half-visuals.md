@@ -164,7 +164,7 @@ therefore starts at the death's aftermath. It starts SEQS 213 at
 native X 561 (the sequence leaves the corpse at X 560), with the
 birdhead at X 597 and the Prince dead at 0/12. Its display counter
 starts at 128 and its ordinary flame counter at 8. The aligned images
-use native updates 197–217 and Windows updates 69–89. The shadow's
+use native updates 197–302 and Windows updates 69–174. The shadow's
 `SEQS 232` pose 154 and the current flame counter identify the join.
 The playfield includes the Shadow, the corpse and the birdhead.
 Windows runs the original input path and actor controllers with no
@@ -188,12 +188,15 @@ held keys, and ends with the human Prince alive at 12/12 in mode 13.
   foreground. The old flare pixels are repainted, and the same
   restored background appears in the Windows image.
 
-All 21 full playfield crops `(0,0,512,365)` match exactly. Differences
-in the complete images remain in the retry message at Y 367–381. The
-Windows retry presentation and indefinite wait stay in place. The
-paired manifest records the uncropped differences as well as the
-playfield check. The seven sampled hashes reject five updates at
-`694d15b` and accept all seven with the correction. The existing
+All 106 full playfield crops `(0,0,512,365)` match exactly. Through
+update 251 the full images differ in the retry message at Y367–381.
+The Windows retry presentation and indefinite wait stay in place.
+At update 252 both live games reunite the Shadow with the Prince's
+body at X560, restore 12/12 HP and set mode 13. From that update through
+302 all 51 **complete** logical framebuffers agree. The paired manifest
+records the uncropped differences as well as the playfield check.
+Five of the seven original sampled hashes rejected `694d15b`. The
+eighth sample checks the reunion itself. The existing
 foreground test now checks the short flare's clipped bottom and the
 composition test uses the real object sort for the two separate layers.
 

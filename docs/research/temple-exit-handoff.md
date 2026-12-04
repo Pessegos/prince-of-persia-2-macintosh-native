@@ -195,3 +195,21 @@ discovery or native probe run is claimed for this colour-only correction.
 The normal/previous-entry/fixed-entry corner comparison was inspected:
 fixed and normal have no differing pixels in that crop. Local evidence is
 ignored under `rendered/temple-door-corner`.
+
+## System 7 stair repaint rectangle (2026-12-04)
+
+The [continuous exit replay](flame-campaign-visual-replay.md#temple-return-and-the-stair-mask)
+showed the left tip of the Prince visible beyond the promoted doorway
+redraw in pose 218. `RedrawExit` 5:0eac reads the environment-2 rectangle
+`[-10,10,97,80)`, in QuickDraw top/left/bottom/right order, before
+`ComputeTrobMoveRect` 5:1186 offsets it by the door cell. In room 32
+cell 12, 5:19f8 marks `[110,112,217,182)`. The subsequent 3:301e
+redraws intersect that rectangle with the actual cells. The SHAP 3579
+front contribution now uses that clipped alpha. The ordinary floor
+and foreground passes remain part of the actual composition.
+
+The one-pixel regression rejects the full SHAP mask. The six-door test
+requires coverage of the native redraw rectangle. The fallen-birdhead
+fixture stages genuine overlap with the smaller rectangle, preserving
+its check that the mask applies to the Prince's layer without erasing
+the body.

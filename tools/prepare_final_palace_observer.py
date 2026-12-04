@@ -341,7 +341,7 @@ def replace_once(text, old, new):
     return text.replace(old, new, 1)
 
 
-def prepare(source, destination, *, cpu_observer=None):
+def prepare(source, destination, *, cpu_observer=None, video_observer=None):
     source, destination = source.resolve(), destination.resolve()
     if destination.exists() or source in destination.parents:
         raise ValueError('Use a new destination outside the Mini vMac source tree')
@@ -363,7 +363,7 @@ def prepare(source, destination, *, cpu_observer=None):
                          '\t\t(void) SetForegroundWindow(NewMainWindow);',
                          '\t\tShowWindow(NewMainWindow, SW_HIDE);')
     painter = 'LOCALPROC HaveChangedScreenBuff(si4b top, si4b left,\n\tsi4b bottom, si4b right)\n{'
-    video = replace_once(video, painter, VIDEO_OBSERVER + '\n' + painter)
+    video = replace_once(video, painter, (video_observer or VIDEO_OBSERVER) + '\n' + painter)
     destination.mkdir(parents=True)
     for directory in ('src', 'cfg'):
         copytree(source / directory, destination / directory)

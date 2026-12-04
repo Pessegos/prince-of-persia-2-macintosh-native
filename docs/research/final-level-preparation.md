@@ -34,11 +34,13 @@ SHPL 3500. `tools/extract_assets.py` now exports its rooms as
 
 ## What the level depends on
 
-Mode 13 carries over from level 13: SEQS -18 clears only the selected ID, so the
-Prince arrives with the flame. IsShadowImbued 4:2590 is true for mode 13, or in
-environment 6 with life above 2. SetupOpponent draws through 3:0852 there, and the
-Kid's colours are CTBL 2001 at palette base 48, not 2000
-([altar notes](temple-altar.md)).
+Windows carries mode 13 over from level 13. SEQS -18 clears the selected
+ID. The [live System 7 handoff](flame-campaign-visual-replay.md#joins-and-results)
+also shows the native level initializer reset the working mode at
+2:5e82 before saving the Kid at 2:5ec2. IsShadowImbued 4:2590 is true
+for mode 13, or in environment 6 with life above 2. SetupOpponent draws
+through 3:0852 there, using Kid CTBL 2001 at palette base 48 for the
+imbued case. See the [altar notes](temple-altar.md).
 
 The shadow's flame (3:0884 for type 1 in environment 6, then SetupShadowFlame
 4:2630) asks the same IsShadowImbued. No SEQS the shadow runs resets mode 13
@@ -911,7 +913,8 @@ the coordinator with Happy.rsrc open (a5-0x26b0, resource offset 1000000):
   TransFuncSetCTABframe1 15:09c0, which sets brightness (0x51, 100) at
   frame 1.
 - SetForeColor 17:0eae and the PaintRect trap after it become a `fill`.
-- The epilogue ANI 30004 (286 frames, callback HappyFunc 15:411a) is
+- The epilogue ANI 30004 (285 timed steps, 284 redraws, callback HappyFunc
+  15:411a) is
   recovered one frame at a time into a table (`happy_frames` in
   `happy.json`). Each frame's callback runs with persistent state
   a5-0x2340/-0x2342/-0x2344 and sound status a5-0x1f7c/-0x1f6e; the
@@ -934,8 +937,7 @@ Timeline in the port: bedroom 0-6 s, song 30010 from 8.35 s, the three
 narrative panels, the epilogue from 32.1 s, voices and dialog 32.7-46.1 s,
 fade 46.6 s, the observer from 50.6 s, done at 64.7 s once song 30020 ends.
 This matches the user's Macintosh capture (circle on black about 50 s,
-observer dimmed about 62 s, scene about 64.7 s). In that timeline the 286
-frames run out before song 30020 ends, so the -1 path is checked only with
+observer dimmed about 62 s, scene about 64.7 s). In that timeline the redraws run out before song 30020 ends, so the -1 path is checked only with
 a shortened song in the test.
 
 **Hall of Fame (CODE 2).** `pop2/hall_of_fame.py` and the `hall` menu page:
@@ -966,7 +968,9 @@ Port choices:
 
 `tests.test_happy_ending` checks the recovered program, the dialog order and
 the -1 end, the table rules, the page and the victory flow through real key
-events. No native CPU probe of HappyFunc's timing rules is claimed.
+events. The later [System 7 campaign comparison](flame-campaign-visual-replay.md#nis-11-and-the-hall-of-fame)
+checks HappyFunc indexing and the shape and background restore clip on
+all 351 composed NIS 11 animation redraws.
 
 ### The defeat variant (ported 2026-11-15)
 
@@ -1847,6 +1851,12 @@ pixel test checks all nine crystals over the five flash frames, the clean
 background while waiting, and the following flash. The previous renderer
 fails on the first waiting frame. The 2,326-case native scenery probe
 still agrees on the original timing, drawing records and redraw marks.
+
+The later [System 7 campaign comparison](flame-campaign-visual-replay.md#nis-3-the-roof-and-the-path-to-the-palace)
+captures the edge of SHAP 4136 on cells 12, 28 and 14. The star reaches
+outside the cell, but 9:202c → 3:246c–2486 intersects it with the current
+cell clip. The port now does the same. Three visible row comparisons
+reject the former spill and preserve the active glint inside its cell.
 
 ### Jaffar's palace crossings (2026-11-29)
 

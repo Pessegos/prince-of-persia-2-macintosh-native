@@ -22,7 +22,7 @@ REVIEWS = {
     (2, 'InitHallOfFame'): ("partial", 'pop2/hall_of_fame.py', 'Bad entry count discards the table; port JSON file instead of the Macintosh file'),
     (2, 'ShowHallOfFame'): ("partial", 'pop2/window_controls.py;tests/test_happy_ending.py', 'Alt+H shows the table; song cue 180 and the empty-table skip not ported'),
     (15, 'HappyEnding'): ("partial", 'tools/extract_intro.py;tests/test_happy_ending.py', 'NIS 11 coordinator with Happy.rsrc and inline bedroom 15:44e2, supplied CODE16 drawing/sound and Resource Manager endpoints; native pixel/audio parity excluded'),
-    (15, 'HappyFunc'): ("partial", 'tools/extract_intro.py;pop2/intro.py;tests/test_happy_ending.py', 'Per-frame steps by emulation with persistent state; time-dependent offset at cue 102, voiced dialog lines and -1 end applied by the player'),
+    (15, 'HappyFunc'): ("partial", 'tools/extract_intro.py;pop2/intro.py;tests/test_happy_ending.py', 'Steps indexed by redraw; persistent cue/voice state and temporary full-picture SHAP clip checked against a System 7 replay'),
     (15, 'HappyDialog'): ("partial", 'pop2/intro.py;tests/test_happy_ending.py', 'Voice 30004+line and text 30000 entry line+4 drawn under the panel copy'),
     (15, 'TransFuncSetCTABframe1'): ("partial", 'tools/extract_intro.py', 'Frame-1 brightness (0x51, 100) of the victory bedroom'),
     (15, "TransPrincessRoom"): ("partial", "tools/extract_intro.py;tests/test_final_spell.py;tests/test_final_spell_flow.py", "NIS 5 room-2 spell coordinator: Happy resource and SCRP 31002 redraw-aware playback with supplied display and audio endpoints; hidden port transition and closing sound wait tested"),
