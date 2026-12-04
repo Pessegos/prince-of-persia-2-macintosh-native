@@ -84,9 +84,53 @@ LOCALPROC PalaceState(FILE *log, CPTR app, int frame, int mask)
 	fflush(log);
 }
 
+
+LOCALPROC PalaceRect(FILE *log, CPTR rect)
+{
+	unsigned i;
+	for (i=0; i<4; ++i) fprintf(log, " %d", (short)get_word(rect+i*2));
+}
+
+LOCALPROC PalaceForeground(FILE *log, int frame, CPTR pc, CPTR app)
+{
+	CPTR code3 = get_word(app+0x322)==0x4ef9 ? get_long(app+0x324)-0x0130 : 0;
+	CPTR code5 = get_word(app+0x3e2)==0x4ef9 ? get_long(app+0x3e4)-0x19f8 : 0;
+	CPTR sp = m68k_areg(7);
+	CPTR a6 = m68k_areg(6);
+	if (code5 && pc == code5+0x19f8) {
+		fprintf(log,"%d mark from=%lx cb=%lx index=%d rect",frame,
+			(unsigned long)get_long(sp),(unsigned long)(get_long(sp+4)-app),
+			(short)get_word(sp+12));
+		PalaceRect(log,get_long(sp+8));
+	} else if (code5 && pc == code5+0x492a) {
+		fprintf(log,"%d intersect cell=%d rect",frame,(short)get_word(a6+12));
+		PalaceRect(log,a6-8);
+	} else if (code3 && pc == code3+0x1f30) {
+		fprintf(log,"%d front cell=%d rect",frame,(short)get_word(a6+8));
+		PalaceRect(log,app-0x4600);
+	} else if (code3 && pc == code3+0x301e) {
+		CPTR item = get_long(a6+8);
+		CPTR front = get_long(app-0x4ca6);
+		if (item < front || item >= front+38*get_word(app-0x482c)) return;
+		fprintf(log,"%d redraw index=%d point=%d,%d rect",frame,
+			(short)get_word(item+24),(short)get_word(item+26),(short)get_word(item+28));
+		PalaceRect(log,item+30);
+	} else if (code3 && pc == code3+0x40b2) {
+		fprintf(log,"%d obj kind=%d shape=%d rect",frame,(short)m68k_dreg(3),
+			(short)get_word(app-0x34c0));
+		PalaceRect(log,app-0x34bc);
+	} else if (code3 && pc == code3+0x3322) {
+		fprintf(log,"%d full object pass",frame);
+	} else {
+		return;
+	}
+	fputc('\n',log);
+}
+
 LOCALPROC ObservePalaceUpdate(void)
 {
 	static FILE *log = NULL;
+	static FILE *foreground = NULL;
 	static int initial = 1;
 	static CPTR code2 = 0;
 	static CPTR code15 = 0;
@@ -114,6 +158,8 @@ LOCALPROC ObservePalaceUpdate(void)
 		int keymask;
 		initial = 0;
 		log = fopen("palace-trace.txt", "w");
+		if (getenv("POP2_PALACE_FOREGROUND_TRACE"))
+			foreground = fopen("palace-foreground.txt", "w");
 		input = fopen("tape.txt", "r");
 		if (log == NULL || input == NULL) exit(2);
 		while (length < sizeof(tape) && fscanf(input, "%d", &keymask) == 1) {
@@ -199,6 +245,8 @@ LOCALPROC ObservePalaceUpdate(void)
 		mask = frame < length ? tape[frame] : 0;
 		drew = 0;
 	}
+	if (foreground && ((frame >= 142 && frame <= 148) || (frame >= 168 && frame <= 194)))
+		PalaceForeground(foreground,frame,pc,app);
 	if (frame >= 0 && pc == code2+0x5620) {
 		unsigned arrows = ((mask&1)?8:0) | ((mask&2)?16:0) | ((mask&4)?64:0) | ((mask&8)?32:0);
 		put_word(0x182, (get_word(0x182) & ~0x78) | arrows);

@@ -3766,13 +3766,6 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
     def attachment_frames(self, frames):
         self.ordinary_attachment_frames = frames
 
-    def attachment_is_flame(self):
-        """Whether sword_sprite gives SetupFlame's flame (poses 306-318)."""
-        frames = getattr(self, 'ordinary_attachment_frames', None)
-        if frames is None or getattr(self.game, 'caverns', None) is None:
-            return False
-        return self.attachment_frames[self.frames[self.action].afrm_index][0] == 4
-
     def sword_sprite(self):
         attachment_type, shape_index, dx, dy = self.attachment_frames[
             self.frames[self.action].afrm_index
@@ -3786,10 +3779,10 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             if key not in self.sword_sprite_cache:
                 self.sword_sprite_cache[key] = decode_shap(resources['SHAP'][shape_id]['data'], palette)
             return self.sword_sprite_cache[key], dx, dy
-        if attachment_type == 4 and self.game.caverns is not None:
-            # SetupFlame 10:2fbe (poses 306-318, before the sword branch):
-            # SHAP 4092 + index at palette base 224 (Kid CTBL 4077).
-            shape_id = 4092 + shape_index
+        if attachment_type in (4, 5) and self.game.caverns is not None:
+            # SetupFlame 10:2fbe and the held casting flame 3:0d2a use
+            # the same palette with different AFRM shape bases.
+            shape_id = (4092 if attachment_type == 4 else 4111) + shape_index
             key = 'flame', shape_id
             if key not in self.sword_sprite_cache:
                 colours = decode_ctbl(self.kid['CTBL'][4077]['data'])
@@ -3891,7 +3884,36 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             frame = room.draw_actor_foreground(frame, state, bounds, floor_exclusion)
         return frame
 
-    def draw_objects(self, frame, actors, falling, attachments=()):
+    def palace_front_marks(self, actors, attachments, cast_flame):
+        """Gather the current front marks and the previous drawing's rectangles."""
+        current = [bounds for _state, _record, bounds, _row, _layer in actors]
+        current.extend(self.attachment_rects.values())
+        if cast_flame is not None:
+            current.append(cast_flame[1])
+        burn = []
+        for item in attachments:
+            what, value = item.item
+            if what in ('actor', 'shadow_flame'):
+                current.append(value[2])
+            elif what == 'effect':
+                current.append(value[1])
+            elif what == 'burn_flame':
+                # SetupFlame emits a sprite without marking its own front.
+                # The previous object table still marks it on the next update.
+                burn.append(value[1])
+        # Repeated renders of the same world update use the same old marks.
+        view = (self.combat, self.room_id)
+        tick = self.combat.world_frame
+        old_view, old_tick, old_marks, previous = getattr(
+            self, 'palace_front_state', (None, None, (), ()))
+        if view != old_view or tick < old_tick:
+            previous = ()
+        elif tick != old_tick:
+            previous = old_marks
+        self.palace_front_state = view, tick, tuple(current + burn), previous
+        return previous + tuple(current)
+
+    def draw_objects(self, frame, actors, falling, attachments=(), *, palace=False, cast_flame=None):
         """Draw characters, attachments and falling slabs in DrawObjs' order.
 
         A slab is drawn with the scenery behind everything; one sorted after a
@@ -3901,20 +3923,39 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         objects.extend(attachments)
         objects.extend(DrawObject(x, y, mob_kind(mob_type), 0, ('slab', layer))
                        for mob_type, x, y, layer in falling)
+        marks = self.palace_front_marks(actors, attachments, cast_flame) if palace else ()
+        room = self.room_cache.get(self.room_id) if attachments or cast_flame else None
+        front = getattr(room, 'custom_occlusion', None)
         covered = None
         for item in sort_objects(objects):
             what, value = item.item
             if what == 'actor':
                 state, record, bounds, row, layer = value
                 frame = self.composite_actor(frame, layer, row, bounds[3], state, bounds, record)
+                if cast_flame is not None and value is actors[0]:
+                    # SetupKid 3:0868-087a links this kind-3 object to its
+                    # owner. DrawObjs 3:3ab0-3abe draws it immediately after him.
+                    casting, _ = cast_flame
+                    if front is not None:
+                        casting.putalpha(ImageChops.multiply(casting.getchannel('A'), ImageChops.invert(front)))
+                    frame = Image.alpha_composite(frame, casting)
                 alpha = layer.getchannel('A')
                 covered = alpha if covered is None else ImageChops.lighter(covered, alpha)
-            elif what == 'effect':
-                room = self.room_cache.get(self.room_id)
-                cover = getattr(room, 'custom_occlusion', None)
-                if cover is not None:
-                    value.putalpha(ImageChops.multiply(value.getchannel('A'), ImageChops.invert(cover)))
-                frame = Image.alpha_composite(frame, value)
+            elif what == 'shadow_flame':
+                state, record, bounds, row, layer = value
+                # SetupShadowFlame marks its own rectangle. Only the player
+                # object takes ClipChar and the character floor repaint.
+                cover = room.actor_mask(row, bounds[3], state, bounds, record,
+                                        peel=self.gate_peel_plan)
+                layer.putalpha(ImageChops.multiply(layer.getchannel('A'), ImageChops.invert(cover)))
+                frame = Image.alpha_composite(frame, layer)
+            elif what in ('effect', 'burn_flame'):
+                layer, _ = value
+                if front is not None:
+                    cover = (room.dirty_custom_foreground(marks)
+                             if what == 'burn_flame' and palace else front)
+                    layer.putalpha(ImageChops.multiply(layer.getchannel('A'), ImageChops.invert(cover)))
+                frame = Image.alpha_composite(frame, layer)
             elif covered is not None:
                 mask = ImageChops.multiply(covered.point(lambda level: 255 if level else 0),
                                            value.getchannel('A'))
@@ -4024,6 +4065,9 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             self.present_viewport()
             return
         environment = environment_for(self)
+        palace = getattr(environment, 'final_tower', False) and self.room_id in (6, 7)
+        if not palace:
+            self.palace_front_state = (None, None, (), ())
         frame = self.background.copy()
         falling = []
         frame = self.level_renderer.animated_layer(frame, self.room_id, self.harbor,
@@ -4088,8 +4132,10 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                         burn_layer = Image.new('RGBA', frame.size)
                         burn_layer.paste(sprite, (x, y), sprite)
                         bottom = y + sprite.height - 1
+                        # 10:2f1e includes the line above the first raster row.
+                        burn_bounds = (x, y - 1, x + sprite.width - 1, bottom)
                         attachments.append(DrawObject(point_x, bottom, 5, state.action,
-                                                      ('effect', burn_layer)))
+                                                      ('burn_flame', (burn_layer, burn_bounds))))
                 else:
                     sword = self.guard_art.draw(layer, state, ground, guard.palette_variant, piece=piece)
                     if sword is not None:
@@ -4105,6 +4151,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                                     ctbl=player_palette() if player_palette is not None else None)
         drawn_bounds = None
         flame_layer = None
+        cast_flame = None
         if sprite is not None:
             record = self.frames[draw_action]
             if draw_height is not None and draw_height != sprite.height:
@@ -4139,8 +4186,8 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                     bounds = (flame_x, flame_y, flame_x + flame.width - 1, bottom)
                     attachment = (draw_state, record, bounds, motion.row, layer)
                     point_x = bounds[2] + 1 if draw_state.facing else flame_x
-                    attachments.append(DrawObject(point_x, bottom, 14, draw_action,
-                                                  ('actor', attachment)))
+                    kind = 'shadow_flame' if palace else 'actor'
+                    attachments.append(DrawObject(point_x, bottom, 14, draw_action, (kind, attachment)))
                 else:
                     player_layer = layer
             player_layer.paste(sprite, (x, y), sprite)
@@ -4154,7 +4201,14 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                 else:
                     sword_x = x - dx
                 sword_y = y + sprite.height + dy - sword.height
-                if self.attachment_is_flame():
+                attachment_type = self.attachment_frames[self.frames[self.action].afrm_index][0]
+                if attachment_type == 5:
+                    layer = Image.new('RGBA', frame.size)
+                    layer.paste(sword, (sword_x, sword_y), sword)
+                    bounds = (sword_x, sword_y - 1,
+                              sword_x + sword.width - 1, sword_y + sword.height - 1)
+                    cast_flame = layer, bounds
+                elif attachment_type == 4:
                     # SetupFlame 10:2fbe adds the flame as its own object of
                     # kind 5, priority 50 (3:3e24): over every character.
                     flame_layer = Image.new("RGBA", frame.size)
@@ -4173,7 +4227,8 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             # CheckGateInFore draws each gate's stone once, over every
             # character inside its clip (CavernRoom.gate_clips).
             self.gate_peel_plan = self.gate_clip_plan(actors[0], opponents)
-            frame = self.draw_objects(frame, actors, falling, attachments)
+            frame = self.draw_objects(frame, actors, falling, attachments,
+                                      palace=palace, cast_flame=cast_flame)
         else:
             for state, record, bounds, row, layer in actors:
                 frame = self.composite_actor(frame, layer, row, bounds[3], state, bounds, record)

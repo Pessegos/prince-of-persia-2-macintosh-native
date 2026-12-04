@@ -8,7 +8,7 @@ from tests.test_final_whole_route import INSTALLED
 
 
 # Crops use the 512x384 logical picture, including the one-pixel side margin.
-# Full frames at the burn cut and at the first displayed image of NIS 11.
+# Full frames at the flame boundaries, burn cut and first image of NIS 11.
 PICTURES = {
     1: ((98, 249, 103, 274), '4daf4c03930b475a0229fcedf27550a053930c27488d8a6717eba5f84704a88f'),  # gargoyle edge spanning two cells
     44: ((326, 10, 398, 115), 'a59eaac422eb4d8599645e67f0cf323207a093bde13231e906a4db7d55411fae'),
@@ -16,11 +16,16 @@ PICTURES = {
     120: ((431, 126, 456, 225), '0f4f7496bb191cb04db45594ad571e273d8762e305c208acd2617bd55ab23384'),
     122: ((1, 245, 80, 347), 'd8d1ca4af8ccecb9cb15c38d9e08aea59da38e94f02e06ba38cc8d96afee700d'),
     142: ((235, 130, 320, 219), 'd987de3eb2522e40c740b70778c0856fc4af97079e5bbf0cf4f18b2aa6b14a95'),
+    146: ((0, 0, 512, 384), 'cf68773ea45e9bba170420e53276ec9821d0661e2be6d68e2075dc79bef1839b'),  # stair just above the floor repaint
+    171: ((0, 0, 512, 384), '33d255c956a5d1d616498bf8edc053cd86f9d9d3dbc078575fbb98ec16fa9af0'),  # held casting flame over its owner
     173: ((143, 273, 173, 309), 'e587006db7b26b33abce8fcfb4dae964517311ba12a1fbda4c681fd4acaf3704'),
     177: ((65, 266, 96, 312), 'f2490086d9dca2c71c295f1a277296fdc9a3ce88462a65fa1bbd66a15cb028a9'),
     183: ((0, 0, 512, 384), '5d26897b355fa55573e2dd1742f617a97b2c90e7d871af4d56bf4d2f5dfad5c9'),
     184: ((351, 260, 425, 340), '6bab743192d9cd53d712c7609f212e66d0f6c5eb6f922198c8d835b49ba90400'),
+    187: ((0, 0, 512, 384), '376c8adb0036888bd73ed798256e93b8bd2307a529baa8e353ce7cd96171a428'),
     188: ((0, 0, 512, 384), '0e36222bf8793236cc2b3a53403a543d1b40030602487eca1655ad53497a2b1b'),  # detached burn flame under the crystal
+    189: ((0, 0, 512, 384), '8ffa2f4f7fa891cf8eaca61aa66dbf7e9d8cbbba659329235455c7d0314b4440'),
+    190: ((0, 0, 512, 384), 'f5196de6ed9f11a81f5471a7aef82a56971a7fd9dc232e004daccb4cce4f7d8a'),
     195: ((0, 0, 512, 384), 'c7a032e5200a5ba975b5f0bd56a9199058fc43f037067d65afaf97bd0f063efd'),
 }
 

@@ -987,8 +987,10 @@ class Final(PlayerShadow):
         layer = Image.new('RGBA', size)
         # 9:24a6 puts half the height above its inclusive bottom (3:0302).
         bottom = ball.y + sprite.height // 2
-        layer.paste(sprite, (ball.x - sprite.width // 2, bottom + 1 - sprite.height), sprite)
-        return (DrawObject(ball.x, bottom, mob_kind(12), ball.frame, ('effect', layer)),)
+        left, top = ball.x - sprite.width // 2, bottom + 1 - sprite.height
+        layer.paste(sprite, (left, top), sprite)
+        bounds = (left, top, left + sprite.width - 1, bottom)
+        return (DrawObject(ball.x, bottom, mob_kind(12), ball.frame, ('effect', (layer, bounds))),)
 
     def enter_chess_room(self):
         """Room 4's enter hook 9:1ab4-1afe inside the spell scene: ChessRm

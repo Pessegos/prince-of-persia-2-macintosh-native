@@ -140,6 +140,31 @@ class CavernRoom(OpeningRoom):
             mask.paste(ImageChops.lighter(mask.crop(rect), cover), (x, y))
         return mask
 
+    def dirty_custom_foreground(self, bounds):
+        """CUST alpha within the dirty rectangles merged per cell (5:48e8)."""
+        mask = Image.new('L', self.custom_occlusion.size)
+        cells = {}
+        for left, top, right, bottom in bounds:
+            if left >= right or top >= bottom:
+                continue
+            for column, row in native_buffer_cells((left, top, right + 1, bottom + 1)):
+                if row < 0:  # Customized rooms have no upper room strip.
+                    continue
+                cell = column, row
+                cell_left = column * 51
+                cell_top = dirty_cell_top(row, customized=True)
+                x, y = max(left, cell_left), max(top, cell_top)
+                end_x, end_y = min(right + 1, cell_left + 51), min(bottom + 1, (row + 1) * 120 + 5)
+                if x < end_x and y < end_y:
+                    if cell in cells:
+                        old_left, old_top, old_right, old_bottom = cells[cell]
+                        x, y = min(x, old_left), min(y, old_top)
+                        end_x, end_y = max(end_x, old_right), max(end_y, old_bottom)
+                    cells[cell] = x, y, end_x, end_y
+        for rect in cells.values():
+            mask.paste(self.custom_occlusion.crop(rect), rect[:2])
+        return mask
+
     def gate_clips(self, kid, opponents):
         """CheckGateInFore 3:26e4 for one frame: {gate tile: clip}, the
         stone drawn over everything inside the clip (None: the whole cell
