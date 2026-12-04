@@ -223,7 +223,7 @@ def trigger(index, rng):
     return index | (rng.randrange(41) << 4) | TROB
 
 
-def enter_room(room, cells, rng):
+def enter_room(room, cells, rng, *, flask_phases=None):
     """KeepTime 2:4fd0's scan of a room (cells 0-29): the words its moving
     scenery starts with. `cells` maps cells to (kind, current word). The
     spider and the face keep their words; crystals and gargoyles are set
@@ -233,7 +233,11 @@ def enter_room(room, cells, rng):
     index = GARGOYLE_FIRST.get(room, 0)
     for cell in range(30):
         kind, word = cells.get(cell, (0, 0))
-        if room in TROB_KINDS:
+        if kind == 10 and flask_phases is not None:
+            # KeepTime 2:50ee interleaves TriggerFlask 5:1ce8 with the
+            # gargoyle triggers in the same increasing cell order.
+            flask_phases[room, cell] = (word & 0xffe0) | (rng.randrange(27) + 1)
+        elif room in TROB_KINDS:
             if kind == TROB_KINDS[room]:
                 words[cell] = word
         elif not word & TROB or room != CRYSTAL_ROOM and room not in GARGOYLE_ROOMS:
@@ -253,7 +257,9 @@ def prepare_room(caverns, terrain, room, rng):
     for cell in range(30):
         tile = terrain.tile(room, cell % 10, cell // 10)
         cells[cell] = tile.kind, words.pop((room, cell), tile.foreground)
-    entered = {(room, cell): word for cell, word in enter_room(room, cells, rng).items()}
+    flasks = caverns.potions.phases if room in GARGOYLE_ROOMS else None
+    entered = {(room, cell): word for cell, word in enter_room(
+        room, cells, rng, flask_phases=flasks).items()}
     words.update(entered)
     caverns.final_scenery_drawn.clear()
     if room != CRYSTAL_ROOM:

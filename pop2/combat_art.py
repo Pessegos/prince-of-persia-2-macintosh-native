@@ -225,6 +225,9 @@ class FinalCloneArtwork:
         self.attachments = parse_aframe_records(kid['AFRM'][25001]['data'])
         self.sword_art = sword_art
         self.cache = {}
+        self.burn_palette = {index - 223: color for index, color
+                             in decode_ctbl(kid['CTBL'][4077]['data']).items()}
+        self.burn_cache = {}
 
     def record(self, state):
         return self.frames[state.action]
@@ -248,11 +251,18 @@ class FinalCloneArtwork:
         return (left, character_sprite_top(bottom, body.height),
                 left + body.width - 1, bottom)
 
+    def display_bounds(self, state, floor_y):
+        left, top, right, bottom = self.bounds(state, floor_y)
+        point = right + 1 if state.facing else left
+        # ConvertX 4:33e6 subtracts a pixel from negative drawing points.
+        shift = int(point < 0)
+        return left - shift, top, right - shift, bottom
+
     def draw(self, image, state, floor_y, *, separate_sword=False):
         body = self.body(state)
         if body is None:
             return
-        bounds = self.bounds(state, floor_y)
+        bounds = self.display_bounds(state, floor_y)
         if state.facing:
             body = ImageOps.mirror(body)
         image.paste(body, bounds[:2], body)
@@ -264,6 +274,31 @@ class FinalCloneArtwork:
         layer = Image.new('RGBA', image.size) if separate_sword else image
         sword = self.sword_art.draw_sword(layer, state, bounds, attachment)
         return (layer, sword) if separate_sword else sword
+
+    def burn_flame(self, state, bounds):
+        """SetupOpponent 3:0a6e -> 10:2fbe puts the AFRM flame on top."""
+        if not 306 <= state.action <= 318:
+            return None
+        record = self.record(state)
+        _kind, piece, dx, dy = self.attachments[record.afrm_index]
+        shape = 4092 + piece
+        if shape not in self.shapes:
+            return None
+        if shape not in self.burn_cache:
+            self.burn_cache[shape] = decode_shap(self.shapes[shape]['data'], self.burn_palette)
+        sprite = self.burn_cache[shape]
+        bottom = bounds[3]
+        # Do not depend on the body's bounds. Poses 309 onward carry the
+        # FRAM anchor and the AFRM offset even though the body has no shape.
+        direction = 1 if state.facing else -1
+        source_x = state.target_x + direction * (record.offset_x + dx)
+        source_x -= int(source_x < 0)
+        x = source_x
+        if state.facing:
+            x -= sprite.width
+            sprite = ImageOps.mirror(sprite)
+        y = character_sprite_top(bottom + dy, sprite.height)
+        return sprite, x, y, source_x
 
     def collision_bounds(self, state, floor_y, sword_drawn):
         record = self.record(state)

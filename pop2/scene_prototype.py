@@ -3891,14 +3891,14 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             frame = room.draw_actor_foreground(frame, state, bounds, floor_exclusion)
         return frame
 
-    def draw_objects(self, frame, actors, falling, swords=()):
-        """Draw characters, separate blades and falling slabs in DrawObjs' order.
+    def draw_objects(self, frame, actors, falling, attachments=()):
+        """Draw characters, attachments and falling slabs in DrawObjs' order.
 
         A slab is drawn with the scenery behind everything; one sorted after a
         character covers it again with its own pixels, inside his.
         """
         objects = [actor_draw_object(actor[0], actor[2], ('actor', actor)) for actor in actors]
-        objects.extend(swords)
+        objects.extend(attachments)
         objects.extend(DrawObject(x, y, mob_kind(mob_type), 0, ('slab', layer))
                        for mob_type, x, y, layer in falling)
         covered = None
@@ -3909,6 +3909,12 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                 frame = self.composite_actor(frame, layer, row, bounds[3], state, bounds, record)
                 alpha = layer.getchannel('A')
                 covered = alpha if covered is None else ImageChops.lighter(covered, alpha)
+            elif what == 'effect':
+                room = self.room_cache.get(self.room_id)
+                cover = getattr(room, 'custom_occlusion', None)
+                if cover is not None:
+                    value.putalpha(ImageChops.multiply(value.getchannel('A'), ImageChops.invert(cover)))
+                frame = Image.alpha_composite(frame, value)
             elif covered is not None:
                 mask = ImageChops.multiply(covered.point(lambda level: 255 if level else 0),
                                            value.getchannel('A'))
@@ -4045,7 +4051,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             frame = self.level_renderer.ambient_layer(frame, self.room_id)
         hide_guards = getattr(self, "peaceful", False) and getattr(self, "demo", None) is None
         actors = []
-        swords = []
+        attachments = list(environment.effect_objects(frame.size))
         # The rectangle of the sword or flask drawn into a character's layer,
         # by id(layer), for its own front-redraw cells (composite_actor).
         self.attachment_rects = {}
@@ -4066,6 +4072,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                 piece = getattr(getattr(guard, 'flame_sword', None), 'piece', None)
                 bounds = self.guard_art.bounds(state, ground, piece=piece)
                 if clones is not None and state.actor_type == 6 and motion is not None:
+                    bounds = clones.display_bounds(state, ground)
                     weapon = clones.draw(layer, state, ground, separate_sword=True)
                     if weapon is not None:
                         sword_layer, sword = weapon
@@ -4074,7 +4081,15 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                         # puts it behind the characters (3:3cc0-3d46).
                         x = sword[2] + 1 if state.facing else sword[0]
                         attachment = (state, record, bounds, guard.row, sword_layer)
-                        swords.append(DrawObject(x, sword[3], 9, state.action, ('actor', attachment)))
+                        attachments.append(DrawObject(x, sword[3], 9, state.action, ('actor', attachment)))
+                    burn = clones.burn_flame(state, bounds)
+                    if burn is not None:
+                        sprite, x, y, point_x = burn
+                        burn_layer = Image.new('RGBA', frame.size)
+                        burn_layer.paste(sprite, (x, y), sprite)
+                        bottom = y + sprite.height - 1
+                        attachments.append(DrawObject(point_x, bottom, 5, state.action,
+                                                      ('effect', burn_layer)))
                 else:
                     sword = self.guard_art.draw(layer, state, ground, guard.palette_variant, piece=piece)
                     if sword is not None:
@@ -4111,8 +4126,23 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                 flame = self.shadow_flame_sprite()
                 if draw_state.facing:
                     flame = ImageOps.mirror(flame)
-                player_layer.paste(flame, (x + sprite.width // 2 - flame.width // 2,
-                                           y + sprite.height - flame.height), flame)
+                # 4:2680-2698 halves the inclusive character width.
+                flame_x = (x + sprite.width // 2 - (flame.width + 1) // 2
+                           if draw_state.facing else x + (sprite.width + 1) // 2 - flame.width // 2)
+                bottom = y + sprite.height - 1
+                flame_y = bottom + 1 - flame.height
+                layer = Image.new("RGBA", frame.size)
+                layer.paste(flame, (flame_x, flame_y), flame)
+                if motion is not None:
+                    # SetupShadowFlame 4:26a6 adds a separate kind-14 object.
+                    # Its priority is behind the Prince and the discarded body.
+                    bounds = (flame_x, flame_y, flame_x + flame.width - 1, bottom)
+                    attachment = (draw_state, record, bounds, motion.row, layer)
+                    point_x = bounds[2] + 1 if draw_state.facing else flame_x
+                    attachments.append(DrawObject(point_x, bottom, 14, draw_action,
+                                                  ('actor', attachment)))
+                else:
+                    player_layer = layer
             player_layer.paste(sprite, (x, y), sprite)
             drawn_bounds = (x, y, x + sprite.width - 1, y + sprite.height - 1)
             attachment = self.sword_sprite()
@@ -4134,7 +4164,6 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                     self.attachment_rects[id(player_layer)] = (
                         sword_x, sword_y, sword_x + sword.width - 1, sword_y + sword.height - 1)
 
-        motion = getattr(self, "terrain_motion", None)
         player_bounds = self.player_bounds() if motion is not None else None
         draw_bounds = drawn_bounds if draw_height is not None else player_bounds
         self.gate_peel_plan = None
@@ -4144,7 +4173,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             # CheckGateInFore draws each gate's stone once, over every
             # character inside its clip (CavernRoom.gate_clips).
             self.gate_peel_plan = self.gate_clip_plan(actors[0], opponents)
-            frame = self.draw_objects(frame, actors, falling, swords)
+            frame = self.draw_objects(frame, actors, falling, attachments)
         else:
             for state, record, bounds, row, layer in actors:
                 frame = self.composite_actor(frame, layer, row, bounds[3], state, bounds, record)

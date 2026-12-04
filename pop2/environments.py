@@ -47,13 +47,11 @@ def guard_frame_index(action):
     return index(action)
 
 
-def advance_potions(scene):
+def advance_potions(scene, *, animate_flasks=True):
     """The drunk flask's effect (DoPickupEffect 4:45dc), the slow fall and
     the flipped world, then the visible flasks' bubbling (5:13ec). Every
     environment with flasks runs this: the caverns, ruins, temple and the
     final tower."""
-    from pop2.caverns import cavern_flask_instances
-
     potions = scene.game.caverns.potions
     potions.consume_events(scene.sequence_state, scene.combat.player)
     potions.advance_float()
@@ -76,7 +74,14 @@ def advance_potions(scene):
         potions.jinnee_prompt = False
         scene.physics.select(scene.sequence_runtime, PRINCE_SEQUENCE)
         scene.status.set("Defeated")
-    potions.advance((tile.room, tile.row * 10 + tile.column)
+    if animate_flasks:
+        advance_flask_phases(scene)
+
+
+def advance_flask_phases(scene):
+    from pop2.caverns import cavern_flask_instances
+
+    scene.game.caverns.potions.advance((tile.room, tile.row * 10 + tile.column)
         for _command, tile in cavern_flask_instances(
             scene.level_renderer.cavern_program, scene.room_id, scene.level_map))
 
@@ -207,6 +212,9 @@ class Environment:
     def drawn_player(self, state):
         """(state, height) the Prince is drawn with; height None is his sprite's."""
         return state, None
+
+    def effect_objects(self, size):
+        return ()
 
     def after_actors(self, frame, player_bounds):
         """Drawn over the actors, before the front scenery."""
@@ -543,13 +551,17 @@ class Final(PlayerShadow):
     final_tower = True
 
     def frame_start(self):
-        from pop2.final_scenery import CRYSTAL_ROOM
+        from pop2.final_scenery import CRYSTAL_ROOM, GARGOYLE_ROOMS
 
         scene = self.scene
+        # FrameAdv 2:622c runs AnimMobs before GenCtrl can throw the spell.
+        self.move_fireball()
         # FrameAdv 2:6230 steps the trobs of the room on screen before
         # controls and PrepCut. Freshly triggered crystals wait for this tick.
-        if scene.room_id == CRYSTAL_ROOM:
+        if scene.room_id == CRYSTAL_ROOM or scene.room_id in GARGOYLE_ROOMS:
             self.advance_scenery()
+        if scene.room_id in GARGOYLE_ROOMS:
+            advance_flask_phases(scene)
         # FinlWatchOpps reads the saved Prince record (a5-0x50d2), which
         # trails the current actor through the native frame. Keep that
         # pre-control snapshot when a room crossing happens in this tick.
@@ -572,7 +584,7 @@ class Final(PlayerShadow):
         # participates in the same frame's opponent pass (2:648c).
         self.advance_body()
         self.change_meters()
-        self.advance_fireball()
+        self.check_fireball_hit()
 
     def change_meters(self):
         """ChangeMeters 2:54d6-54fa -> 4:210a: the shadow's colours follow
@@ -708,11 +720,9 @@ class Final(PlayerShadow):
             if audio is not None:
                 (audio.stop_song if cue == CAST_SONG else audio.stop_sound)(cue)
 
-    def advance_fireball(self):
-        """ATM 9:27a0 and, for Jaffar, the fire's collision 9:24ee."""
-        from pop2.combat import PALACE_ROOMS, select_sequence
-        from pop2.final_magic import (
-            BURN_SEQUENCE, BURN_SOUND, ROOM_WIDTH, SHADOW_PALETTE, advance_fireball, fireball_hits)
+    def move_fireball(self):
+        """AnimMobs 5:29e8 -> 9:27a0 steps the projectile before controls."""
+        from pop2.final_magic import ROOM_WIDTH, SHADOW_PALETTE, advance_fireball
 
         scene = self.scene
         if getattr(scene.game, 'caverns', None) is None:
@@ -735,46 +745,57 @@ class Final(PlayerShadow):
                 ball.active, ended = False, True
             else:
                 ball.room, ball.x = room, ball.x + shift
-        if ball.active and not ball.burst:
-            for figure in combat.active_guards():
-                figure_state = figure.state
-                if (figure_state.actor_type != 6 or not figure.alive
-                        or figure_state.selected_sequence_id == BURN_SEQUENCE):
-                    continue
-                offset = combat._room_offset(ball.room, figure.room)
-                left, _top, right, _bottom = combat.guard_art.bounds(figure_state, floor_y(figure.row))
-                if offset is None or not fireball_hits(ball, figure.row, left, right, offset):
-                    continue
-                # 9:258c-25d0: the fire bursts at his edge; DecLifePts(100),
-                # SEQS 230, AnimChar and sound 289.
-                ball.burst, ball.frame = True, 0
-                ball.room = figure.room
-                ball.x = left + 8 if ball.speed > 0 else right - 7
-                if figure.final_path and figure.room in PALACE_ROOMS and scene.room_id in PALACE_ROOMS:
-                    # 6:4940-4968 -> 9:052a selects the burn view by the
-                    # opponent's column in the old view's coordinate system.
-                    room = scene.room_id
-                    view_x = figure_state.target_x + combat._room_offset(figure.room, room)
-                    record = scene.frames[figure_state.action]
-                    column = character_column(floor_contact_x(view_x, figure_state.facing, record))
-                    left_room, right_room = PALACE_ROOMS
-                    magic.burn_view = room
-                    if room == left_room and column >= 10:
-                        magic.burn_view = right_room
-                    elif room == right_room and column < 0:
-                        magic.burn_view = left_room
-                figure.life = 0
-                select_sequence(figure, BURN_SEQUENCE)
-                figure.runtime.next_frame()
-                figure_state.current_x = figure_state.target_x
-                sounds.append(BURN_SOUND)
-                break
         scene.sequence_state.sound_events.extend(sounds)
         if ended:
             magic.fireball = None
             # 9:2838-2850: a weak Prince's colours go back to CTBL 2000.
             if combat.player.life <= 2:
                 magic.palette = SHADOW_PALETTE
+
+    def check_fireball_hit(self):
+        """9:24ee checks the projectile during Jaffar's opponent phase."""
+        from pop2.combat import PALACE_ROOMS, select_sequence
+        from pop2.final_magic import BURN_SEQUENCE, BURN_SOUND, fireball_hits
+
+        scene = self.scene
+        magic = self.magic()
+        ball = magic.fireball
+        if ball is None or ball.burst or not ball.active:
+            return
+        combat = scene.combat
+        for figure in combat.active_guards():
+            figure_state = figure.state
+            if (figure_state.actor_type != 6 or not figure.alive
+                    or figure_state.selected_sequence_id == BURN_SEQUENCE):
+                continue
+            offset = combat._room_offset(ball.room, figure.room)
+            left, _top, right, _bottom = combat.guard_art.bounds(figure_state, floor_y(figure.row))
+            if offset is None or not fireball_hits(ball, figure.row, left, right, offset):
+                continue
+            # 9:258c-25d0: the fire bursts at his edge; DecLifePts(100),
+            # SEQS 230, AnimChar and sound 289.
+            ball.burst, ball.frame = True, 0
+            ball.room = figure.room
+            ball.x = left + 8 if ball.speed > 0 else right - 7
+            if figure.final_path and figure.room in PALACE_ROOMS and scene.room_id in PALACE_ROOMS:
+                # 6:4940-4968 -> 9:052a selects the burn view by the
+                # opponent's column in the old view's coordinate system.
+                room = scene.room_id
+                view_x = figure_state.target_x + combat._room_offset(figure.room, room)
+                record = scene.frames[figure_state.action]
+                column = character_column(floor_contact_x(view_x, figure_state.facing, record))
+                left_room, right_room = PALACE_ROOMS
+                magic.burn_view = room
+                if room == left_room and column >= 10:
+                    magic.burn_view = right_room
+                elif room == right_room and column < 0:
+                    magic.burn_view = left_room
+            figure.life = 0
+            select_sequence(figure, BURN_SEQUENCE)
+            figure.runtime.next_frame()
+            figure_state.current_x = figure_state.target_x
+            scene.sequence_state.sound_events.append(BURN_SOUND)
+            break
 
     def prepare_burn_view(self):
         scene = self.scene
@@ -803,8 +824,11 @@ class Final(PlayerShadow):
 
     def entered_room(self):
         from pop2.final_magic import BURN_FIRST_POSE, BURN_SEQUENCE
+        from pop2.final_scenery import GARGOYLE_ROOMS, prepare_room
 
         scene = self.scene
+        if scene.room_id in GARGOYLE_ROOMS:
+            prepare_room(scene.game.caverns, scene.level_map, scene.room_id, scene.combat.rng)
         magic = getattr(scene.game.caverns, 'final_magic', None)
         if magic is None or magic.burn_view != scene.room_id:
             return
@@ -823,17 +847,18 @@ class Final(PlayerShadow):
         next-level word a5-0x4f92 to 15, the end of the game."""
         from pop2.final_magic import BURN_SEQUENCE
         from pop2.final_path import BURNED_MODE
-        from pop2.final_scenery import CRYSTAL_ROOM
+        from pop2.final_scenery import CRYSTAL_ROOM, GARGOYLE_ROOMS
 
         scene = self.scene
         combat = getattr(scene, 'combat', None)
         if combat is None or scene.level_complete:
             return False
         if getattr(scene.game, 'caverns', None) is not None:
-            if scene.room_id != CRYSTAL_ROOM:
+            palace = scene.room_id in GARGOYLE_ROOMS
+            if scene.room_id != CRYSTAL_ROOM and not palace:
                 self.advance_scenery()
             # The flasks of rooms 7, 8 and 10 (and room 3's drops) heal.
-            advance_potions(scene)
+            advance_potions(scene, animate_flasks=not palace)
             # FrameAdv 2:6230 ticks the existing flasks before the opponent
             # pass creates drops. Draw a new flask at its TriggerFlask phase.
             self.place_drops()
@@ -942,19 +967,28 @@ class Final(PlayerShadow):
         if minutes > 0 and hasattr(scene, 'open_hall_of_fame'):
             scene.open_hall_of_fame(minutes)
 
-    def after_actors(self, frame, player_bounds):
-        """DrawObjFireball 9:26be: SHAP 4115-4118 in flight, 4119-4122 as it
-        bursts, in CTBL 2001, centred on its point (9:2476-24ac)."""
+    def effect_objects(self, size):
+        """DrawObjFireball 9:26be adds kinds 12|0x80 through AddMobObj.
+
+        The crystal fronts are painted over its flight by MarkMobRedraw's
+        front-cell repaint (9:24c4 -> 5:33fa).
+        """
+        from PIL import Image
+
+        from pop2.object_order import DrawObject, mob_kind
+
         scene = self.scene
         caverns = getattr(scene.game, 'caverns', None)
         magic = getattr(caverns, 'final_magic', None)
         ball = magic.fireball if magic is not None else None
         if ball is None or not ball.active or ball.room != scene.room_id:
-            return frame
+            return ()
         sprite = self.fireball_sprite(ball.shape)
-        frame = frame.copy()
-        frame.paste(sprite, (ball.x - sprite.width // 2, ball.y - sprite.height // 2), sprite)
-        return frame
+        layer = Image.new('RGBA', size)
+        # 9:24a6 puts half the height above its inclusive bottom (3:0302).
+        bottom = ball.y + sprite.height // 2
+        layer.paste(sprite, (ball.x - sprite.width // 2, bottom + 1 - sprite.height), sprite)
+        return (DrawObject(ball.x, bottom, mob_kind(12), ball.frame, ('effect', layer)),)
 
     def enter_chess_room(self):
         """Room 4's enter hook 9:1ab4-1afe inside the spell scene: ChessRm

@@ -148,6 +148,18 @@ def read_program(path):
                       if (item['op'] == 'shape' and item.get('pc') == 0x7522
                           and item['args'][0] == 725314) else item for item in operations]
         data['operations'] = clip_tower_flight(align_tower_statue_flash(operations))
+    elif data.get('kind') == 'happy':
+        # PlayTheAnimation 16:1174-117c caps ANI 31001 at line 365.
+        # The static bedroom backdrop and the later epilogue fill the window.
+        bedroom = [index for index, item in enumerate(operations) if item.get('pc') == 0x4570]
+        if bedroom:
+            first, last = bedroom[0], bedroom[-1] + 1
+            data['operations'] = [
+                *operations[:first],
+                {'op': 'clip', 'args': [[0, 0, 365, 512]], 'pc': 0x4570},
+                *operations[first:last],
+                {'op': 'clip', 'args': [[0, 0, SIZE[1], SIZE[0]]], 'pc': 0x4574},
+                *operations[last:]]
     return data
 
 

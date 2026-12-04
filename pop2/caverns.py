@@ -9,6 +9,7 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageOps
 
+from pop2.coordinates import column_left
 from pop2.paths import ASSET_DIR
 from pop2.cavern_retouch import retouched_door_sprite, retouched_room_commands, retouched_sprite
 from pop2.opponent_generation import EMPTY_TILES, character_column
@@ -903,7 +904,7 @@ def draw_final_scenery(frame, room_id, state, *, level_number=14, front=False, t
     move them. Pass 1 is a front image; passes 0 and 11 are back ones.
     A room not yet entered (a map preview) draws its trob cells from the
     level's own words, `terrain` being its LevelMap."""
-    from pop2.final_scenery import CRYSTAL_ROOM, TROB_KINDS, scenery_images
+    from pop2.final_scenery import CRYSTAL_ROOM, GARGOYLE_ROOMS, TROB_KINDS, scenery_images
 
     # DrawBFItem 3:2f70-2f82 backs up the pixels under each crystal star.
     # Peel 3:05cc restores them before the next frame. Compose the crystals
@@ -924,7 +925,7 @@ def draw_final_scenery(frame, room_id, state, *, level_number=14, front=False, t
         return frame
     data = custom['data']
     first, count = struct.unpack_from('>H', data, 2)[0], struct.unpack_from('>H', data, 28)[0]
-    for _cell, word in words:
+    for cell, word in words:
         for image in scenery_images(room_id, word):
             if (image.draw_pass == 1) != front or not 0 <= image.record < count:
                 continue
@@ -933,6 +934,16 @@ def draw_final_scenery(frame, room_id, state, *, level_number=14, front=False, t
             bottom = image.bottom if image.bottom is not None else bottom + image.dy
             sprite = cavern_command_sprite(['back', first + shape_index, x, bottom, mode, 0, [], 4],
                                            resources, palette, shapes)
+            if room_id in GARGOYLE_ROOMS:
+                # The full room has the resting gargoyle across the cell
+                # seam. 9:2190/22fa redraws the active piece in its own
+                # cell. In room 8 this leaves its first five pixels intact.
+                left = column_left(cell % 10)
+                if x + sprite.width <= left:
+                    continue
+                if x < left:
+                    sprite = sprite.crop((left - x, 0, sprite.width, sprite.height))
+                    x = left
             frame.paste(sprite, (x, bottom - sprite.height), sprite)
     return frame
 

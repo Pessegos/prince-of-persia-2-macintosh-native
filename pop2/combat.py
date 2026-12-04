@@ -284,9 +284,10 @@ class _FinalKid:
     """The Kid control routines that 9:16fe calls on the Jaffar's record,
     over the port's terrain helpers (port facing: 1 right)."""
 
-    def __init__(self, encounter, figure, frames):
+    def __init__(self, encounter, figure, frames, bank_view):
         self.encounter, self.figure, self.frames = encounter, figure, frames
         self.terrain = encounter.terrain
+        self.bank_view = bank_view
 
     @property
     def state(self):
@@ -335,7 +336,11 @@ class _FinalKid:
     def jump_up(self):
         # DoJumpUp 6:1600: a ledge ahead (SEQS 24), behind (24/16), or the
         # vertical jump (28/14).
-        figure, state, record = self.figure, self.state, self._record()
+        # DoJumpUp 6:1600 runs on the live record in the Prince's bank.
+        # Rebasing to Jaffar's physical room can turn GetDist1's signed
+        # remainder positive and move the jump one tile short.
+        figure, record = self.bank_view, self._record()
+        state = figure.state
         offset = self.terrain.upper_ledge(figure.room, figure.row, state, record)
         if offset is not None:
             sequence = 24
@@ -344,8 +349,9 @@ class _FinalKid:
             if back is not None:
                 sequence, offset = back
             else:
+                bounds = self.encounter.guard_art.bounds(state, floor_y(figure.row))
                 sequence, offset = self.terrain.vertical_jump(
-                    figure.room, figure.row, state, record, self._bounds())
+                    figure.room, figure.row, state, record, bounds)
         self._move(offset)
         self.select(sequence)
 
@@ -2177,7 +2183,7 @@ class CombatEncounter:
             # read that record; terrain controls use the physical room.
             view = self._project_fighter(figure, player.room)
             jaffar = self._final_view(view, frames[state.action])
-            kid = _FinalKid(self, figure, frames)
+            kid = _FinalKid(self, figure, frames, view)
             for event in Controller(jaffar, prince, figure.final_info, frames, kid).run():
                 if event[0] == 'sound':
                     state.sound_events.append(event[1])
