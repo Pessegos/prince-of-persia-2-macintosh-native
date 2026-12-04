@@ -2393,3 +2393,194 @@ Prince climbed out with 9/11 and recovered the two lost hearts with
 the palace flasks. The Shadow had 3/3 after the body settled and 1/3
 when the shot across the lower seam killed Jaffar and began NIS 11.
 The test windows and temporary user data were closed after the runs.
+
+### System 7 and Windows palace framebuffer replay (2026-12-04)
+
+The fixture begins in native room 8, row 0, facing right, at native
+X 574 (Windows X 367), floor Y 106, pose 15, with 12/12 HP and Flame
+mode 13. The live sequence is 2 with cursor 3 and selected sequence
+13. Jaffar is at native X 622 (Windows X 415), row 0, facing left,
+pose 15, sequence 2 and 3/3 HP. His path words start at `(0, 0, 0)`.
+The game RNG begins at 1 in both engines. The guest QuickDraw seed
+also starts at 1. The display counter starts at 1, the result of the
+guest's room-4 update during setup.
+
+The native observer boots System 7.0.1 in a copy of the Macintosh II
+8 MB, 68020 disk from the [Shadow retry experiment](temple-shadow-body-loss.md#replay-in-system-7).
+It starts the preserved application through the Event Manager and requests
+level 14 from the level-1 loop at `2:6100`. At `2:5c16` it supplies 12
+entry hearts. At `2:5f9e` it stages room 4, row 1 and native X 433 so
+that `9:1ab4-1ac6` loads the real palette at base 208. After that hook,
+at `2:6298` it installs the above human record and the room-8 record
+produced by the verified last-copy transfer in the [palace turn probe](#palace-turns-and-fire-contact-2026-12-01),
+clears room 6's bank and requests room 8 through the original `PrepCut`.
+The skipped approach is outside the replay. A direct warp to room 8
+leaves the flame's palette base at zero and produces yellow artefacts,
+so captures from that earlier setup were discarded.
+
+The application, Prince and Kid forks in the input disk match their
+preserved copies byte for byte. The parsed resource payloads in Final,
+Guard, NIS and Happy match by type and ID. Each of those four forks
+differs in 11 padding bytes between its header and resource data.
+The Windows replay uses the hidden production scene and temporary
+user data. It starts with the normal room-6 fights, transfer and climb
+used by the whole-route fixtures. For the tape it sets the carried
+Flame mode and RNG, restores the untouched room-7 lower flask, and
+matches the initial room-8 flask words (`402e`, `402a`) and gargoyle
+words (`1012`, `10a3`) measured after the guest cut. No actor, input,
+projectile or rendering result is supplied after the start of the tape.
+
+A held-key mask changes at the guest's keyboard boundary (`2:5620`)
+and goes through the original `ReadKeyboard`; boot uses the actual
+ADB queue. In Windows the same edges go through the normal key
+handlers. A synchronous update requested by an edge is counted as
+that update. Advancing an additional scheduled tick on the same
+edge gave an incorrect one-pose lead in an earlier run. The verified
+tape starts with releases and eight turns, then descends the right
+ledges and casts left. It needs no load, room jump or second cast.
+
+| Update (zero-based) | Observation in both captures |
+| --- | --- |
+| −1 | Initial presentation before the tape |
+| 2 | First turn, pose 45 |
+| 20 | Fourth turn and Jaffar's first descent pose 148 |
+| 44 | Eighth turn, Shadow pose 45 at 7/7, body pose 180 |
+| 48 | Body is down at pose 185 and the Shadow is at 4/4 |
+| 122 | Jaffar is in the left jump, visible across the seam from room 8 |
+| 164 | Jaffar begins pose 67 at room-7 X 360, viewed from room 8 |
+| 173 | First fire object, X 158, Y 291, speed −12, image state 2 |
+| 180 | Fire centre crosses the seam while the view stays on room 8 |
+| 183 | Cross-room hit and full redraw in room 7, Jaffar pose 51 and 0 HP |
+| 184–193 | Jaffar's separate burn flame, including the poses with no body shape |
+| 194–195 | The last gameplay view is held, then the first NIS 11 animation image appears |
+
+The observer reads indexed guest video memory after the real draw dispatch
+at `2:6170`. When the exit request skips that dispatch, it samples the
+retained image at `2:6200`. The first NIS 11 image comes after
+`15:09c0`'s frame-one palette and the dirty-rectangle blits in
+`16:140a-1464`. The comparison includes that image and the exit-request
+hold, which is an exact repeat of guest update 194. The observer also
+retains the black preparation copy from `15:454c` in `m1001.ppm`. The
+black copy is inside the native NIS setup before animation frame one,
+with no separate update in the Windows scene. The guest runs its
+original heap, drawing, QuickDraw rasterization and sound calls. The
+observer records audio timing only through the guest loop and makes no
+waveform comparison. The port runs without audio or a visible window
+for this update test. The previous visible acceptance retains its own
+WASAPI coverage.
+
+The guest draws to an 8-bit 640×400 video buffer. The observer resolves
+indices with the guest's programmed CLUT, using the high byte of each
+16-bit RGB channel. The comparison crops `(64, 8, 576, 392)` to the
+512×384 logical game picture and its one-pixel side margins. Windows
+captures its completed logical viewport before host scaling. There is
+no resampling, registration shift, colour tolerance or exclusion mask.
+Each pair has both images, an RGB difference image and the input/state
+in `trace.json`. The comparator saves the original hold at update 195
+separately from that update's first NIS image.
+
+The compared Prince and Jaffar positions, orientations, rows, poses and
+life agree throughout the verified tape. The old port first differs in
+the gameplay image on update 1, at the left edge of the room-8 gargoyle.
+The negative control against `c168377`
+failed 14 checks across simulation and captured picture regions. The
+fixes backed by the original calls and the replay are:
+
+- `4:2630-26aa` places the Shadow flame from the inclusive body width
+  and adds a kind-14 object. It sits behind the human body and the
+  Shadow separately. The former flattened player layer could cover
+  the body with blue flame on update 44. Odd-width poses exposed the
+  anchor error at update 48.
+- `4:33e6` gives a negative drawing point one extra pixel to the left.
+  The adjustment applies to the drawn type-6 actor, with his collision
+  position kept in the physics representation. Updates 122 and 123
+  expose it at the left crystal. `6:1600/1bbe` also runs the later
+  ledge jump on the live record in the view's bank. At update 164 that
+  record has native X −22 and `GetDist1` returns 100. Normalizing first
+  gives 49 and leaves Jaffar at X 309 instead of X 360 in room 7.
+- `2:622c` advances existing moving objects before the player can throw
+  another at `6:0742 -> 9:2868`. The old port applied the first flight
+  step on the throw update. The corrected image retains state 2.
+  `9:2476-24ac` gives the sprite an inclusive bottom, and the room's
+  crystal foreground masks the projectile during its passage.
+- `3:0a6e-0a86 -> 10:2fbe-300e` adds a kind-5 flame over the figure
+  and the projectile using the FRAM anchor and the AFRM piece and
+  offsets. The port uses that anchor even after the body shape becomes
+  absent. The burn cut still shows Jaffar's pose 51 on the hit update.
+- `2:4fd0` initializes the palace flasks and gargoyles in the same
+  cell scan. The enter update shows the rolled phases and `2:6230`
+  advances them on the next update. The active room-8 gargoyle redraw
+  starts at its cell boundary, retaining the resting shape's portion
+  in the neighbouring cell. The native cut advances its RNG once more
+  after the four visible phases are set. The measured palace state and
+  the compared images are unaffected by that later draw through NIS 11.
+- `16:1174-117c` clips the victory bedroom ANI 31001 at line 365. The
+  backdrop and the later epilogue still fill the frame. The old port
+  put 1,329 pixels of the first room's moving layers into its bottom
+  19 lines. The first displayed NIS image now matches throughout.
+
+The reproduced run compares 198 images, including the additional exit
+hold. 193 match exactly. The five differences are confined to 87 pixels
+across two foreground boundaries, with half-open viewport coordinates:
+
+| Update | Differing pixels | Bounds | Retained rendering difference |
+| --- | --- | --- | --- |
+| 146 | 1 | `(281,225)–(282,226)` | The original exposes one blue flame pixel at the stair mask |
+| 171 | 15 | `(240,255)–(245,281)` | The original exposes the left edge of the casting flame where the Windows character mask covers it |
+| 187 | 16 | `(367,347)–(377,349)` | The original exposes the burn overlay's last rows over the crystal |
+| 189 | 23 | `(364,349)–(384,351)` | Same crystal contact on burn pose 311 |
+| 190 | 32 | `(359,351)–(379,354)` | Same crystal contact on burn pose 312 |
+
+Every differing pixel in these five groups is blue from the matching
+flame in the guest and matches the foreground behind it in Windows.
+The Windows compositor applies a character mask to the Shadow flame and
+the entire custom foreground alpha to the burn flame. The native dirty
+front redraw exposes these edges in the recorded updates. Matching them
+exactly would require recovering the per-object front-buffer clips of
+`3:3322-3330` and `5:19f8` for these shapes instead of using the complete
+foreground mask. The comparisons and screenshots preserve those boundary
+cases. A separate boot also displayed the original transient “75 Minutes
+Left” HUD text for its first updates after the staged cut. That prelude
+depends on when the native game started. The released observer reproduced
+the selected run's initial picture, and both boot variants match the
+impact and first NIS frame. The shared-desktop scheduling, save boundaries,
+and separate body storage safeguard remain in effect.
+
+#### Reproduction
+
+Use the local preserved disk, ROM and a clean Mini vMac DX `5952ad7`
+source tree configured as above. The module creates a separate build
+tree. Build in MinGW32 using its `make`, `gcc` and `windres`. Put
+`minivmac-dx.exe`, the ROM and a fresh copy of the bootable disk named
+`disk1.dsk` in the capture directory before launching the observer.
+Run it with that directory as its working directory. Its window stays
+hidden, and it exits on the first NIS picture. No original file is
+modified by the observer or the comparison.
+
+```powershell
+.venv\Scripts\python.exe -m tools.prepare_final_palace_observer $emulatorSource rendered\palace-visual\observer
+make -C rendered/palace-visual/observer CC=gcc WINDRES=windres
+.venv\Scripts\python.exe -m tools.replay_final_palace_visual tape rendered\palace-visual\mac\tape.txt
+$palaceCapture = (Resolve-Path rendered\palace-visual\mac).Path
+Start-Process -FilePath (Join-Path $palaceCapture 'minivmac-dx.exe') -WorkingDirectory $palaceCapture -WindowStyle Hidden -Wait
+$env:POP2_SHARED_DESKTOP = '1'
+.venv\Scripts\python.exe -m tools.replay_final_palace_visual windows rendered\palace-visual\windows
+.venv\Scripts\python.exe -m tools.replay_final_palace_visual compare rendered\palace-visual\mac rendered\palace-visual\windows rendered\palace-visual\paired
+.venv\Scripts\python.exe -m unittest -q tests.test_final_palace_visual tests.test_final_whole_route
+```
+
+The reproduction saves the native raw frames beside `palace-trace.txt`,
+the port's raw logical frames beside its narrower state trace, and the
+aligned originals, Windows images and RGB differences in the paired
+directory. Those local folders contain screenshots and are ignored.
+`tests.test_final_palace_visual` checks the verified frames and sampled
+regions by RGB digest and checks the relevant actor and scene state.
+
+#### Validation
+
+With `POP2_SHARED_DESKTOP=1`, all 146 focused tests passed. They cover
+this visual replay, the complete ending routes, actor layering, moving
+scenery, the palace copies and the Temple Shadow routes and altar. Full
+`unittest discover -q` ran 4,984 tests in 891.967 seconds with 4,971
+passes, 13 skips and no failures or errors. Dependency, Ruff, recovery
+catalog and whitespace checks passed.
