@@ -385,6 +385,8 @@ class AltarSceneTests(unittest.TestCase):
     def test_the_flame_burns_behind_the_shadow(self):
         # SortObjTable 3:3b62 draws object type 14 (priority 200) before the
         # shadow (127). Before, the flame was pasted over it.
+        from PIL import Image, ImageChops
+
         from pop2.temple_shadow import IMBUED_MODE
 
         scene = self.scene
@@ -393,15 +395,18 @@ class AltarSceneTests(unittest.TestCase):
         environment = environment_for(scene)
         environment.raise_shadow()
         shadow = scene.game.caverns.shadow
-        self.assertIsNotNone(shadow)
-        layer = lambda: environment.extra_actors((510, 365))[0][4]
-        plain = layer().copy()
+        blank = Image.new('RGBA', (510, 365))
+
+        def render_shadow():
+            return scene.draw_objects(blank, environment.extra_actors(blank.size), (),
+                                      environment.effect_objects(blank.size))
+
+        plain = render_shadow()
         shadow.state.sequence_mode = IMBUED_MODE
-        burning = layer()
-        self.assertNotEqual(plain.tobytes(), burning.tobytes())
-        for x, y in ((x, y) for y in range(plain.height) for x in range(plain.width)):
-            if plain.getpixel((x, y))[3]:
-                self.assertEqual(burning.getpixel((x, y)), plain.getpixel((x, y)))
+        burning = render_shadow()
+        self.assertIsNotNone(ImageChops.subtract(burning.getchannel('A'), plain.getchannel('A')).getbbox())
+        self.assertTrue(all(burned == original for original, burned in
+                            zip(plain.getdata(), burning.getdata()) if original[3]))
 
     def test_a_flare_is_drawn_over_the_characters_and_the_ordinary_flame_behind(self):
         # DrawTempSacredFlame 10:2dbe-2dce adds a flare's record with pass 1,
@@ -424,8 +429,8 @@ class AltarSceneTests(unittest.TestCase):
         caverns.flame = FLARE
         self.assertIsNone(environment.scenery_layer(blank, scene.terrain_motion).getbbox())
         front = environment.after_actors(blank, None)
-        # Record 14 (a5-0x2b7c[5]): SHAP 4089 at X 48, bottom 208.
-        self.assertEqual(front.getbbox()[3], 208)
+        # SHAP 4089 reaches Y 208. The rim covers its last opaque rows.
+        self.assertEqual(front.getbbox()[3], 206)
         self.assertLessEqual(front.getbbox()[0], 60)
 
     def test_the_door_opens_in_silence_from_the_altar(self):
@@ -497,6 +502,38 @@ class AltarSceneTests(unittest.TestCase):
         self.assertEqual(scene.game.caverns.altar, 0)
         self.assertIsNone(scene.game.caverns.shadow)
 
+
+@unittest.skipUnless((ASSET_DIR / 'temple_level13.json').exists(), 'Imported level 13 required')
+class AltarFramebufferTests(unittest.TestCase):
+    def test_the_altar_flare_and_shadow_match_system_7(self):
+        from hashlib import sha256
+
+        from tools.replay_flame_altar import PLAYFIELD, NATIVE_OFFSET, replay
+
+        # Native captures during the acquisition, the turn with the Flame,
+        # the two short flare frames and the restored ordinary backdrop.
+        expected = {
+            199: 'b0908f98f18cf9330e919288ad96c2904c0139d482534963288f17914f72aaf3',
+            202: '99171ff65823ed3bfc44e8b29414cf94ff413f966c8a8f39f7a81da1df0019d8',
+            203: '0037860edbf41338100f5112ff4a1e5c93322344d18d9628762dbd491f5ecdf5',
+            204: 'bcd2940a3045615aff2b0f15d3034b6d48c08e5db23eebcf6829a4456885ee11',
+            205: 'cfb7e96dfb3007f9cf3605d8105bea7df4b63b795a9c904b486cd1cdd3f2252a',
+            206: 'a121d8bab36269b067c2d87a58764a019d734c82b5740c360482601c41ae1575',
+            207: '28aa1e6d39711e0e9d088aeef80cc8f9eccb67f539aa64d177c7f869b2178bbb',
+        }
+        captured = {}
+
+        def observe(frame, image):
+            native_frame = frame + NATIVE_OFFSET
+            if native_frame in expected:
+                captured[native_frame] = sha256(image.crop(PLAYFIELD).convert('RGB').tobytes()).hexdigest()
+
+        samples = replay(observe=observe)
+        for native_frame, digest in expected.items():
+            with self.subTest(native_frame=native_frame):
+                self.assertEqual(captured[native_frame], digest)
+        prince = samples[-1]['prince']
+        self.assertEqual((prince['actor'], prince['mode'], prince['life']), (0, 13, 12))
 
 
 if __name__ == '__main__':

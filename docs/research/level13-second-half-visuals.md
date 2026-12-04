@@ -68,9 +68,9 @@ flame, as the user's capture of the original shows (pose 15 of SEQS 232,
 record 16). The port drew every record behind the characters; a flare is now
 drawn in `Temple.after_actors`.
 
-Not modelled: whether the original repaints the flare's pixels outside the
-ordinary flame when the flare ends (the front item is drawn under the full
-clip; what restores those pixels was not traced).
+The [System 7 replay](#system-7-acquisition-and-repaint-2026-12-04)
+checks the flame's return to the ordinary cycle, including the rim's
+repaint in front of the short flare.
 
 ## 5. The temple exit's top
 
@@ -145,3 +145,76 @@ song 253 in level 13 for native rooms 4 and 29 (5:543c-545a); in room 4 a
 Kid of actor type 1 with more than 2 HP gets 252 instead (5:53ec-5416). The
 port plays the same (`Temple.ambient_audio`). No other level 13 code tests
 room 29; its only mechanism is the flask.
+
+## System 7 acquisition and repaint (2026-12-04)
+
+The hidden Mini vMac DX observer boots the preserved game in a copy of
+its System 7.0.1 disk. The level-13 setup uses native room 4, row 1, X
+625, pose 15, left, 1/12 HP and mode 0 at `2:5f9e`. Game and QuickDraw
+seeds start at 1. The input tape holds Left for six updates, then
+releases it for the rest of the capture. The birdhead kills the Prince
+and the native shadow rises with the real death prompt, takes the
+Flame and revives him. The captured call at `2:6170` follows the
+original game drawing and QuickDraw. No actor state or drawing call is
+supplied while the tape runs.
+
+Windows and the guest start the same fight, but the birdheads first
+produce different poses at update 7. The Windows acquisition replay
+therefore starts at the death's aftermath. It starts SEQS 213 at
+native X 561 (the sequence leaves the corpse at X 560), with the
+birdhead at X 597 and the Prince dead at 0/12. Its display counter
+starts at 128 and its ordinary flame counter at 8. The aligned images
+use native updates 197–217 and Windows updates 69–89. The shadow's
+`SEQS 232` pose 154 and the current flame counter identify the join.
+The playfield includes the Shadow, the corpse and the birdhead.
+Windows runs the original input path and actor controllers with no
+held keys, and ends with the human Prince alive at 12/12 in mode 13.
+
+- At native update 203 the shadow turns right with pose 45. Kind 14
+  uses a half-open draw rectangle `[133,136,176,227)` with shape 4108.
+  The old port used the same rounding for both directions and drew
+  the blue flame a pixel too far right on this pose. The altar now
+  shares the `4:2680–2698` centre calculation with the palace and
+  draws kind 14 behind the actor in its own layer. Its rectangle
+  reaches the native room foreground without an extra actor floor
+  repaint.
+- At updates 204 and 205 (`0x81`, `0x80`), `3:301e` submits short
+  flare SHAP 4089 at `[48,135,93,208)`. The later CUST rim SHAP 4076
+  redraw in the next cell clips across `[51,192,85,208)`. At updates
+  202 and 203 the larger flare draws again after that rim. The port
+  now applies the rim mask to the short flare. The captured 78
+  incorrectly covered rim pixels agree in both frames.
+- At update 206 (`0x00`), the ordinary SHAP 4077 draws behind the
+  foreground. The old flare pixels are repainted, and the same
+  restored background appears in the Windows image.
+
+All 21 full playfield crops `(0,0,512,365)` match exactly. Differences
+in the complete images remain in the retry message at Y 367–381. The
+Windows retry presentation and indefinite wait stay in place. The
+paired manifest records the uncropped differences as well as the
+playfield check. The seven sampled hashes reject five updates at
+`694d15b` and accept all seven with the correction. The existing
+foreground test now checks the short flare's clipped bottom and the
+composition test uses the real object sort for the two separate layers.
+
+Use the preserved Mini vMac DX `5952ad7` build, the copied System 7 disk
+and MinGW32 as in the [palace comparison](final-level-preparation.md#reproduction).
+
+```powershell
+.venv/Scripts/python.exe -m tools.prepare_temple_altar_observer $emulatorSource rendered/flame-campaign/observer
+make -C rendered/flame-campaign/observer CC=gcc WINDRES=windres
+.venv/Scripts/python.exe -m tools.replay_flame_altar tape rendered/flame-campaign/mac/tape.txt
+$env:POP2_PALACE_FOREGROUND_TRACE = '1'
+# Copy the built executable, ROM and a fresh disk1.dsk into the mac directory.
+$capture = (Resolve-Path rendered/flame-campaign/mac).Path
+Start-Process -FilePath (Join-Path $capture 'minivmac-dx.exe') -WorkingDirectory $capture -WindowStyle Hidden -Wait
+$env:POP2_SHARED_DESKTOP = '1'
+.venv/Scripts/python.exe -m tools.replay_flame_altar windows rendered/flame-campaign/windows
+.venv/Scripts/python.exe -m tools.replay_flame_altar compare rendered/flame-campaign/mac rendered/flame-campaign/windows rendered/flame-campaign/paired
+.venv/Scripts/python.exe -m unittest -q tests.test_temple_altar tests.test_final_palace_visual
+```
+
+With the altar correction, the 198-image palace replay remains exact.
+The 113 focused tests passed. Full shared-desktop discovery ran 4,985
+cases in 1,038.606 seconds, with 4,972 passes and 13 desktop-exclusive
+skips. It reported no failures or errors.

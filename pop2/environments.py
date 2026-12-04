@@ -2598,13 +2598,34 @@ class Temple(PlayerShadow, Caverns):
         top = min(character_sprite_top(bottom, sprite.height) for sprite, _, bottom in placed)
         return ((state, record, (left, top, right, bottom), jinnee.motion.row, layer),)
 
+    def effect_objects(self, size):
+        """The altar Shadow's kind-14 flame has its own bounds and priority."""
+        from pop2.animation_data import shape_id_for_action
+        from pop2.object_order import DrawObject
+        from pop2.temple_shadow import IMBUED_MODE
+
+        scene = self.scene
+        shadow = getattr(scene.game.caverns, 'shadow', None)
+        if shadow is None or shadow.motion.room != scene.room_id:
+            return ()
+        state, row = shadow.state, shadow.motion.row
+        if (state.sequence_mode != IMBUED_MODE
+                or shape_id_for_action(scene.frames, scene.first_shape_id, state.action) not in scene.kid['SHAP']):
+            return ()
+        record = scene.frames[state.action]
+        silhouette = scene.kid_bounds(state, floor_y(row))
+        layer, bounds = scene.shadow_flame_layer(size, state, silhouette)
+        point = bounds[2] + 1 if state.facing else bounds[0]
+        attachment = state, record, bounds, row, layer
+        return (DrawObject(point, bounds[3], 14, state.action, ('shadow_flame', attachment)),)
+
     def shadow_actors(self, size):
         """The shadow: Kid frames in palette entries 48-63 (draw mode 0x30)."""
         from PIL import Image, ImageOps
 
         from pop2.animation_data import shape_id_for_action
         from pop2.render_opening import character_sprite_top, decode_ctbl, decode_shap
-        from pop2.temple_shadow import FLAME_PALETTE, IMBUED_MODE, flame_shape
+        from pop2.temple_shadow import FLAME_PALETTE
 
         scene = self.scene
         shadow = getattr(scene.game.caverns, 'shadow', None)
@@ -2635,19 +2656,6 @@ class Temple(PlayerShadow, Caverns):
         x = state.target_x - anchor
         y = character_sprite_top(floor + record.offset_y + state.current_y, sprite.height)
         layer = Image.new('RGBA', size)
-        if state.sequence_mode == IMBUED_MODE:
-            # SetupOpponent 3:0a4c -> SetupShadowFlame 4:2630: while
-            # IsShadowImbued (4:2590, mode 13) SHAP 4102 + frame % 9, palette
-            # base 224 (CTBL 4077, 10:2edc), centred on its image with the
-            # bottoms aligned (10:2f1e). It is object type 14: GetObjForePriority
-            # gives it 200 against the shadow's 127, and SortObjTable 3:3b62
-            # draws the higher priority first, so it burns behind the shadow.
-            combat = getattr(scene, 'combat', None)
-            flame = image(FLAME_PALETTE, flame_shape(combat.world_frame if combat is not None else 0))
-            if state.facing:
-                flame = ImageOps.mirror(flame)
-            layer.paste(flame, (x + sprite.width // 2 - flame.width // 2,
-                                y + sprite.height - flame.height), flame)
         layer.paste(sprite, (x, y), sprite)
         return ((state, record, scene.kid_bounds(state, floor), shadow.motion.row, layer),)
 
@@ -2762,7 +2770,7 @@ class Temple(PlayerShadow, Caverns):
             # 3378), under the full room clip (10:2d7e). It covers the shadow
             # and the Prince. The ordinary flame (pass 11) stays behind them.
             frame = draw_temple_flame(frame, scene.room_id, caverns.flame,
-                                      level_number=scene.game.level.number)
+                                      level_number=scene.game.level.number, cover=scene.foreground)
         if caverns is None or not caverns.rocks.bank:
             return frame
         layer = draw_slide_rocks(Image.new('RGBA', frame.size), scene.room_id, caverns.rocks,

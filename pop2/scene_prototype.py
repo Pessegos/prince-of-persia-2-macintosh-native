@@ -3743,6 +3743,21 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             self.sprite_cache[key] = decode_shap(self.kid["SHAP"][shape]["data"], colours)
         return self.sprite_cache[key]
 
+    def shadow_flame_layer(self, size, state, bounds):
+        left, _top, right, bottom = bounds
+        flame = self.shadow_flame_sprite()
+        width = right - left + 1
+        # SetupShadowFlame 4:2680-2698 halves the inclusive character width.
+        if state.facing:
+            flame = ImageOps.mirror(flame)
+            x = left + width // 2 - (flame.width + 1) // 2
+        else:
+            x = left + (width + 1) // 2 - flame.width // 2
+        y = character_sprite_top(bottom, flame.height)
+        layer = Image.new('RGBA', size)
+        layer.paste(flame, (x, y), flame)
+        return layer, (x, y, x + flame.width - 1, bottom)
+
     def sword_set(self):
         """LoadSwordSet 3:5a4e: sword type 2 draws SHPL 1200 with AFRM 25201
         (3:5aae-5ab6, 5b2a-5b3e); every other type SHPL 1000 with AFRM 25001."""
@@ -4174,30 +4189,19 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                 + (environment.draw_sag(combat.player) if combat is not None else 0),
                 sprite.height,
             )
+            drawn_bounds = (x, y, x + sprite.width - 1, y + sprite.height - 1)
             player_flame = getattr(environment, 'player_flame', None)
             if player_flame is not None and player_flame():
-                flame = self.shadow_flame_sprite()
-                if draw_state.facing:
-                    flame = ImageOps.mirror(flame)
-                # 4:2680-2698 halves the inclusive character width.
-                flame_x = (x + sprite.width // 2 - (flame.width + 1) // 2
-                           if draw_state.facing else x + (sprite.width + 1) // 2 - flame.width // 2)
-                bottom = y + sprite.height - 1
-                flame_y = bottom + 1 - flame.height
-                layer = Image.new("RGBA", frame.size)
-                layer.paste(flame, (flame_x, flame_y), flame)
+                layer, bounds = self.shadow_flame_layer(frame.size, draw_state, drawn_bounds)
                 if motion is not None:
                     # SetupShadowFlame 4:26a6 adds a separate kind-14 object.
-                    # Its priority is behind the Prince and the discarded body.
-                    bounds = (flame_x, flame_y, flame_x + flame.width - 1, bottom)
                     attachment = (draw_state, record, bounds, motion.row, layer)
-                    point_x = bounds[2] + 1 if draw_state.facing else flame_x
+                    point_x = bounds[2] + 1 if draw_state.facing else bounds[0]
                     kind = 'shadow_flame' if palace else 'actor'
-                    attachments.append(DrawObject(point_x, bottom, 14, draw_action, (kind, attachment)))
+                    attachments.append(DrawObject(point_x, bounds[3], 14, draw_action, (kind, attachment)))
                 else:
                     player_layer = layer
             player_layer.paste(sprite, (x, y), sprite)
-            drawn_bounds = (x, y, x + sprite.width - 1, y + sprite.height - 1)
             attachment = self.sword_sprite()
             if attachment is not None:
                 sword, dx, dy = attachment

@@ -896,11 +896,11 @@ def flame_record(counter):
     return FLARE_RECORDS[counter & 0x7f] if counter & 0x80 else counter + 2
 
 
-def draw_temple_flame(frame, room_id, counter, *, level_number=FLAME_LEVEL):
+def draw_temple_flame(frame, room_id, counter, *, level_number=FLAME_LEVEL, cover=None):
     """DrawTempSacredFlame 10:2d5a: the CUST 4075 record of `flame_record`
     (SHAP 4077 + record - 2, Kid.rsrc), at the record's X and bottom. A
-    flare record is drawn with pass 1 instead of 11; the port draws both in
-    the same layer."""
+    flare record is drawn with pass 1 after the actors. The ordinary flame
+    uses pass 11 behind them."""
     if (level_number, room_id) != (FLAME_LEVEL, FLAME_ROOM):
         return frame
     import struct
@@ -910,11 +910,18 @@ def draw_temple_flame(frame, room_id, counter, *, level_number=FLAME_LEVEL):
     if custom is None:
         return frame
     data = custom['data']
-    shape_index, bottom, x, _pass, mode = struct.unpack_from('>5h', data, 30 + flame_record(counter) * 32)
+    record = flame_record(counter)
+    shape_index, bottom, x, _pass, mode = struct.unpack_from('>5h', data, 30 + record * 32)
     shape = struct.unpack_from('>H', data, 2)[0] + shape_index
     sprite = cavern_command_sprite(['back', shape, x, bottom, mode, 0, [], 5], resources, palette, shapes)
+    top = bottom - sprite.height
+    alpha = sprite.getchannel('A')
+    if cover is not None and record == FLARE_RECORDS[0]:
+        # The short flare's edge is painted under the static altar rim.
+        front = cover.crop((x, top, x + sprite.width, bottom)).getchannel('A')
+        alpha = ImageChops.multiply(alpha, ImageChops.invert(front))
     frame = frame.copy()
-    frame.paste(sprite, (x, bottom - sprite.height), sprite)
+    frame.paste(sprite, (x, top), alpha)
     return frame
 
 

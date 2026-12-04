@@ -341,7 +341,7 @@ def replace_once(text, old, new):
     return text.replace(old, new, 1)
 
 
-def prepare(source, destination):
+def prepare(source, destination, *, cpu_observer=None):
     source, destination = source.resolve(), destination.resolve()
     if destination.exists() or source in destination.parents:
         raise ValueError('Use a new destination outside the Mini vMac source tree')
@@ -355,7 +355,7 @@ def prepare(source, destination):
     cpu = replace_once(cpu, loop, 'FORWARDPROC ObservePalaceUpdate(void);\n\n' + loop)
     cpu = replace_once(cpu, '\t\tV_regs.CurDecOpY = y;', '\t\tV_regs.CurDecOpY = y;\n\t\tObservePalaceUpdate();')
     decoder = 'LOCALFUNC ui5b my_reg_call get_disp_ea(ui5b base)'
-    cpu = replace_once(cpu, decoder, CPU_OBSERVER + '\n' + decoder)
+    cpu = replace_once(cpu, decoder, (CPU_OBSERVER if cpu_observer is None else cpu_observer) + '\n' + decoder)
     video = replace_once(video, '#include "COMOSGLU.h"', '#include "COMOSGLU.h"\n' + BOOT_KEYS)
     video = video.replace('MyWStyle = WS_VISIBLE | ', 'MyWStyle = ')
     video = replace_once(video, '\t\tShowWindow(NewMainWindow, SW_SHOW /* CmdShow */);\n'
