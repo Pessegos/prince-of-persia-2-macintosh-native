@@ -18,7 +18,7 @@ from tools.replay_final_palace_visual import MAC_VIEW
 # The Windows fixture stages the aftermath of the fight seen in the guest.
 NATIVE_OFFSET = 128
 PLAYFIELD = (0, 0, 512, 365)
-FIRST, LAST = 197, 217
+FIRST, LAST = 197, 302
 
 
 def actor(state, row):

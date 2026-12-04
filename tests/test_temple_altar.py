@@ -520,6 +520,7 @@ class AltarFramebufferTests(unittest.TestCase):
             205: 'cfb7e96dfb3007f9cf3605d8105bea7df4b63b795a9c904b486cd1cdd3f2252a',
             206: 'a121d8bab36269b067c2d87a58764a019d734c82b5740c360482601c41ae1575',
             207: '28aa1e6d39711e0e9d088aeef80cc8f9eccb67f539aa64d177c7f869b2178bbb',
+            252: '8e199dde1267aebdd9cdd3a3f9fdeeac912a5fa3302c17034f94efd9cf7e2692',
         }
         captured = {}
 

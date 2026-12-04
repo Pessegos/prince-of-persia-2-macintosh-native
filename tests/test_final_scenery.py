@@ -227,6 +227,31 @@ class LevelFourteenSceneryTests(unittest.TestCase):
         self.harness.tick()
         self.assertEqual(changed_crystals(), list(range(9)))
 
+    def test_room_six_glints_stop_at_the_owning_cell_edges(self):
+        scene = self.scene
+        scene.jump_to_room(5, row=0, x=110, facing=0)
+        # The three frame-4 flashes whose bright center row crosses the
+        # edge of the source cell in the System 7 replay.
+        examples = (
+            (12, 2, (154, 150, 159, 151), (153, 150, 154, 151)),
+            (28, 8, (404, 281, 409, 282), (409, 281, 410, 282)),
+            (14, 3, (202, 176, 205, 177), (205, 176, 206, 177)),
+        )
+        self.caverns.final_scenery = {
+            (5, cell): TROB | index | 30 << 4 for cell, index, _, _ in examples
+        }
+        scene.render()
+        rest = self.frame().copy()
+        for cell, index, outside, inside in examples:
+            with self.subTest(cell=cell):
+                key = (5, cell)
+                self.caverns.final_scenery[key] = TROB | ACTIVE | index | 4 << 4
+                scene.render()
+                glint = self.frame()
+                self.assertEqual(glint.crop(outside).tobytes(), rest.crop(outside).tobytes())
+                self.assertNotEqual(glint.crop(inside).tobytes(), rest.crop(inside).tobytes())
+                self.caverns.final_scenery[key] = TROB | index | 30 << 4
+
     def test_room_six_waits_for_the_first_frame_after_the_cut_to_step_its_glints(self):
         from tools.audit_temple_routes import press
 

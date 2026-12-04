@@ -1056,8 +1056,8 @@ def recover_happy(program, nis, happy):
             script = ScriptAnimation(resources['SCRP'][base - base % 100000 + script_id]['data'], layers)
             count = 0
             while not script.done:
-                script.step()
-                count += 1
+                if script.step() and not script.done:
+                    count += 1
             frames[item['args'][4]] = count
     bedroom = {}
     for frame in range(frames['bedroom'] + 1):
@@ -1073,7 +1073,8 @@ def recover_happy(program, nis, happy):
         if items:
             table[frame] = items
     steps = {frame: [{'op': 'happy_frame', 'args': [frame], 'pc': 0x411a}] for frame in range(frames['happy'] + 1)}
-    operations = expand_animations(operations, resources, {'bedroom': bedroom, 'happy': steps})
+    operations = expand_animations(operations, resources, {'bedroom': bedroom, 'happy': steps},
+                                   callbacks_on_redraw=True)
     # The end of HappyFunc's animation, where its -1 result leaves it.
     last = max(index for index, item in enumerate(operations) if item['pc'] == 0x40ae)
     operations.insert(last + 1, {'op': 'happy_end', 'args': [], 'pc': 0x40ae})

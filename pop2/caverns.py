@@ -964,8 +964,19 @@ def draw_final_scenery(frame, room_id, state, *, level_number=14, front=False, t
             shape_index, bottom, x, _pass, mode = struct.unpack_from('>5h', data, 30 + image.record * 32)
             x = image.x if image.x is not None else x + image.dx
             bottom = image.bottom if image.bottom is not None else bottom + image.dy
-            sprite = cavern_command_sprite(['back', first + shape_index, x, bottom, mode, 0, [], 4],
-                                           resources, palette, shapes)
+            command = ['back', first + shape_index, x, bottom, mode, 0, [], 4]
+            sprite = cavern_command_sprite(command, resources, palette, shapes)
+            if room_id == CRYSTAL_ROOM:
+                # DrawFinlCrystal 9:202c calls DrawCustomRoomImg, which
+                # intersects the SHAP with the current cell at 3:246c-2486.
+                row, column = divmod(cell, 10)
+                command[6] = (dirty_cell_top(row, customized=True), column_left(column),
+                              dirty_cell_top(row + 1, customized=True), column_left(column + 1))
+                clipped = clipped_sprite(sprite, command)
+                if clipped is not None:
+                    sprite, position = clipped
+                    frame.paste(sprite, position, sprite)
+                continue
             if room_id in GARGOYLE_ROOMS:
                 # The full room has the resting gargoyle across the cell
                 # seam. 9:2190/22fa redraws the active piece in its own
@@ -2004,6 +2015,16 @@ def cavern_room(room_id=0, entry_frame=0, animated=False, loose_key='', pressure
                 top = max(position[1], command[5] * 120 - 10)
                 cover = sprite.crop((0, top - position[1], sprite.width, sprite.height))
                 exit_foreground.append((cover, (position[0], top)))
+            elif index == 3579:
+                # RedrawExit 5:0eac takes the Temple rectangle from DATA.
+                # PIEC puts this SHAP 11 pixels left of the exit's column.
+                door_x, door_y = command[2] + 11, row * 120
+                top, left, bottom, right = command[6]
+                redraw_rect = (max(top, door_y - 10), max(left, door_x + 10),
+                               min(bottom, door_y + 97), min(right, door_x + 80))
+                promotion = clipped_sprite(scenery_sprite(command), [*command[:6], redraw_rect])
+                if promotion is not None:
+                    exit_foreground.append(promotion)
             else:
                 exit_foreground.append((sprite, position))
         if (layer == 'back' and library == 4

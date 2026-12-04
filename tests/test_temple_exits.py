@@ -93,6 +93,15 @@ class TempleExitSceneTests(unittest.TestCase):
         self.assertIsNotNone(self.scene.game.exit, 'Temple completion must schedule its exit, not freeze')
         self.assertEqual(self.scene.game.exit.song, 187)
 
+    def test_level_13_stair_redraw_leaves_the_prince_visible_beyond_its_left_edge(self):
+        self.open_exit(13, 31, 12)
+        self.harness.tick()
+        state = self.scene.sequence_state
+        self.assertEqual((state.action, state.target_x), (218, 110))
+        # System 7 update 224. The left edge of the promoted stone's
+        # redraw is at room X 112, beyond the Prince's pixel at X 109.
+        self.assertEqual(self.scene.native_viewport.getpixel((110, 210))[:3], (25, 10, 40))
+
     def test_room_32_exit_leaves_the_fallen_birdhead_in_front(self):
         from pop2.combat import select_sequence
 
@@ -111,7 +120,8 @@ class TempleExitSceneTests(unittest.TestCase):
         guard.life = 0
         guard.entry_x = None
         guard.state.facing = 1
-        guard.state.current_x = guard.state.target_x = 125
+        # Stage a corpse across the rectangle the guest actually redraws.
+        guard.state.current_x = guard.state.target_x = 147
         select_sequence(guard, 85)
         for _ in range(20):
             guard.runtime.next_frame()
@@ -129,6 +139,9 @@ class TempleExitSceneTests(unittest.TestCase):
         with patch.object(scene, 'composite_actor', side_effect=without_player):
             for pose in range(217, 227):
                 self.assertEqual(scene.sequence_state.action, pose)
+                # Overlap the new crop vertically. The floor-height
+                # corpse touches only the unpromoted bottom of this sprite.
+                guard.state.current_y = -8
                 scene.render()
                 actual = scene.native_viewport.convert('RGB')
                 with patch.object(CavernRoom, 'draw_actor_foreground',
@@ -150,7 +163,7 @@ class TempleExitSceneTests(unittest.TestCase):
                     self.assertIsNone(ImageChops.difference(actual, expected).getbbox())
                 self.harness.tick()
 
-    def test_each_door_keeps_its_stone_pixels_in_front_through_the_whole_entry(self):
+    def test_each_door_keeps_its_native_foreground_redraw_in_front_through_the_entry(self):
         scene = self.scene
         scene.audio = None
         observed, exposed = set(), set()
@@ -172,7 +185,16 @@ class TempleExitSceneTests(unittest.TestCase):
                     if command[:2] == ['back', 3579] and command[7] == 4:
                         sprite, position = clipped_sprite(
                             cavern_command_sprite(command, resources, palette, shapes), command)
-                        cover.paste(sprite.getchannel('A'), position)
+                        door = Image.new('L', cover.size)
+                        door.paste(sprite.getchannel('A'), position)
+                        # DATA template for RedrawExit 5:0eac, offset by the
+                        # command's original tile column and row.
+                        column, row = command[8:10]
+                        rectangle = (column * 51 + 10, row * 120 - 10,
+                                     column * 51 + 80, row * 120 + 97)
+                        inside = Image.new('L', cover.size)
+                        inside.paste(door.crop(rectangle), rectangle)
+                        cover = ImageChops.lighter(cover, inside)
                 self.assertIsNotNone(cover.getbbox())
                 for _ in range(36):
                     state = scene.sequence_state

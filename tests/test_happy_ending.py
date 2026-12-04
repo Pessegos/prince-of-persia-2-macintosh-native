@@ -32,11 +32,17 @@ class HappyEndingRecoveryTests(unittest.TestCase):
     def test_coordinator_bedroom_and_epilogue_frames(self):
         operations, table = self.operations, self.table
         self.assertFalse(any(item['op'] == 'animation' for item in operations))
-        # ANI 30004 has 286 frames, each handed to HappyFunc 15:411a; the
-        # table keeps those whose callback draws or sounds (142.. after cue 102).
-        self.assertTrue(set(table) <= set(range(286)))
+        # ANI 30004 waits through one SCRP step without redrawing. The
+        # original calls HappyFunc once at setup and once per redraw.
+        self.assertTrue(set(table) <= set(range(285)))
         self.assertTrue({2, 142, 182, 193} <= set(table))
-        self.assertEqual(sum(item['op'] == 'happy_frame' for item in operations), 286)
+        callbacks = [item['args'][0] for item in operations if item['op'] == 'happy_frame']
+        self.assertEqual(callbacks, list(range(285)))
+        epilogue = [item for item in operations if item['pc'] in (0x40ae, 0x411a)]
+        fade_at = next(index for index, item in enumerate(epilogue)
+                       if item['op'] == 'happy_frame' and item['args'] == [2])
+        self.assertEqual([item['op'] for item in epilogue[fade_at - 3:fade_at]],
+                         ['shape', 'shape', 'shape'])
         self.assertEqual([item['op'] for item in operations].count('happy_end'), 1)
         # TransFuncSetCTABframe1 15:09c0: the bedroom's first frame at 0x51 percent.
         self.assertIn('brightness', {item['op'] for item in operations})
@@ -108,6 +114,42 @@ class HappyEndingRecoveryTests(unittest.TestCase):
         self.assertTrue(player.happy['ending'])
         self.assertLess(max(frames), 200)
         self.assertIsNotNone(player.frame().getbbox())
+
+
+@unittest.skipUnless((ASSET_DIR / 'happy.json').is_file(), 'Imported NIS 11 required')
+class HappyEndingFramebufferTests(unittest.TestCase):
+    def test_epilogue_layers_keep_the_macintosh_clip_across_palette_changes(self):
+        from hashlib import sha256
+
+        from pop2.intro import IntroAssets, IntroPlayer
+
+        # System 7 redraws 151, 152, 172 and 283, after the corresponding
+        # HappyFunc call and the game's own CopyBits at CODE 16:1464.
+        expected = {
+            152: '1e1231517dacb0ce2b493eb4019b0b4b3f59586e42835c489583e100adea16b0',
+            153: '5d3bddbdda02bd9cbf5b6af7c9d10c807ff8a0fa415a307be5d6fbf9a50520e2',
+            173: '3742ea2ab4d02b4680387905e40f545ae5518cc07c032fd144b26f75baf65be1',
+            284: '81a2f84822c618045eb998a07fceee4a551e7d8e9df84782a7a9d296f9f85587',
+        }
+        player = IntroPlayer(IntroAssets(program_name='happy.json'))
+        execute = player.execute
+        callback = None
+        captured = {}
+
+        def observe(op, args):
+            nonlocal callback
+            execute(op, args)
+            if op == 'happy_frame':
+                callback = args[0]
+            if op == 'wait' and callback in expected and callback not in captured:
+                image = player.frame().crop((0, 0, 510, 384)).convert('RGB')
+                captured[callback] = sha256(image.tobytes()).hexdigest()
+
+        player.execute = observe
+        player.advance(100)
+        for callback, digest in expected.items():
+            with self.subTest(callback=callback):
+                self.assertEqual(captured.get(callback), digest)
 
 
 class HallOfFameTableTests(unittest.TestCase):

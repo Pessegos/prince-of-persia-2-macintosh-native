@@ -1,5 +1,6 @@
 """Native playback of the Macintosh opening scene program."""
 
+from itertools import groupby
 import json
 import math
 from pathlib import Path
@@ -149,6 +150,7 @@ def read_program(path):
                           and item['args'][0] == 725314) else item for item in operations]
         data['operations'] = clip_tower_flight(align_tower_statue_flash(operations))
     elif data.get('kind') == 'happy':
+        operations = clip_happy_epilogue(happy_redraw_callbacks(operations))
         # PlayTheAnimation 16:1174-117c caps ANI 31001 at line 365.
         # The static bedroom backdrop and the later epilogue fill the window.
         bedroom = [index for index, item in enumerate(operations) if item.get('pc') == 0x4570]
@@ -160,7 +162,54 @@ def read_program(path):
                 *operations[first:last],
                 {'op': 'clip', 'args': [[0, 0, SIZE[1], SIZE[0]]], 'pc': 0x4574},
                 *operations[last:]]
+        else:
+            data['operations'] = operations
     return data
+
+
+def happy_redraw_callbacks(operations):
+    # PlayTheAnimation 16:1366-136a skips the callback when SCRP didn't
+    # redraw. Older ANI 30004 imports count an idle step before redraw 2.
+    if not any(item['op'] == 'happy_frame' and item['args'] == [285] for item in operations):
+        return operations
+    corrected = []
+    for item in operations:
+        if item['op'] == 'happy_frame':
+            frame = item['args'][0]
+            if frame == 2:
+                continue
+            if frame > 2:
+                item = {**item, 'args': [frame - 1]}
+        corrected.append(item)
+    return corrected
+
+
+
+def clip_happy_epilogue(operations):
+    # PlayTheAnimation 16:118c-11b6 installs the ANI 30004 clip for its
+    # layers and the background restore. HappyFunc 15:42da-4354 can
+    # draw outside it. Keep those pixels available to the display copies.
+    epilogue_pc = 0x40ae
+    top, left, bottom, right = 106, 0, 248, 510
+    clipped = []
+    def is_layer(item):
+        return item.get('pc') == epilogue_pc and item['op'] == 'shape'
+
+    for layers, items in groupby(operations, key=is_layer):
+        if layers:
+            clipped.append({'op': 'clip', 'args': [[top, left, bottom, right]], 'pc': epilogue_pc})
+            clipped.extend(items)
+            clipped.append({'op': 'clip', 'args': [[0, 0, SIZE[1], SIZE[0]]], 'pc': epilogue_pc})
+            continue
+        for item in items:
+            if item.get('pc') == epilogue_pc and item['op'] == 'restore':
+                y1, x1, y2, x2 = item['args'][0]
+                rect = [max(top, y1), max(left, x1), min(bottom, y2), min(right, x2)]
+                if rect[0] >= rect[2] or rect[1] >= rect[3]:
+                    continue
+                item = {**item, 'args': [rect]}
+            clipped.append(item)
+    return clipped
 
 
 def clip_tower_flight(operations):
