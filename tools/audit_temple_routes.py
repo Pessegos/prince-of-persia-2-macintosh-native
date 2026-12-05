@@ -473,12 +473,15 @@ def macros():
             result[f'creep{side}{ticks}'] = [((side,), (), ticks), ((), (side,), 1)]
         del other
     result['jump'] = [(('up',), (), 3), ((), ('up',), 1)]
-    # The second Up is sampled after the standing pose returns. These two
-    # routes need different delays after releasing the horizontal key.
+    # Sample the second Up after the standing pose returns.
     for name, base, delay in (('hopcatchLstairs', 'hopcatchL', 10),
-                              ('hopcatchRroom3', 'hopcatchR', 5)):
+                              ('hopcatchRroom3', 'hopcatchR', 5),
+                              ('hopcatchLlate', 'hopcatchL', 6),
+                              ('hopcatchRlate', 'hopcatchR', 6)):
         result[name] = [(keys, released, ticks) for (keys, released, _), ticks
                         in zip(result[base], (3, 14, delay, 24, 1))]
+    result['leapcatchLroom27'] = [(keys, released, ticks) for (keys, released, _), ticks
+                                 in zip(result['leapcatchL20'], (20, 3, 14, 5, 24, 1))]
     # Level 12's return to room 9 after the grip timer advances at pose 80.
     result['leapcatchL11early'] = [
         (keys, released, ticks) for (keys, released, _), ticks

@@ -251,8 +251,30 @@ Down reaches X 251, pose 107, in room 29 after six updates with no
 life loss. The separately allocated moving-object bank already has
 the type-6 rock at X 459. Tested immediate and delayed eastward
 runs from this supplied landing failed to reach the lower floor
-alive. A clean guest replay now needs to confirm the rock timing
-and reproduce the video's separate turn and run.
+alive.
+
+A live replay follows the earlier room-23 and room-26 fights and
+room-28 blade approach, then supplies those descent keys from the
+normal idle pose in room 32 at update 3277. At 3340 it reaches the
+same X 251 and pose 107 with 5/12. Plate 29:4 changes to `204c`
+and a type-6 object occupies X 459 in the same update. A Right tap
+at 3356 turns the Prince and a new Right hold starts at 3367.
+By 3380 the Prince has reached X 373 and the rock is at X 379.
+The next update bumps him before he reaches the slab. The rock
+crushes him at update 3466. The video shows him already falling
+past that point as the rock enters the visible alcove. The timing
+of the turn and the first running sample still needs a living
+replay before changing the plate controller in the port.
+
+In the next guest run, release Down for 14 updates from the hang,
+then hold Right through the turn instead of pausing between the
+turn and run. The same landing presses the plate on update 3384.
+The Prince reaches X 394 at 3412, with the rock at X 403. The
+next collision stops the run, even though the slab proceeds
+through warning and release. The rock finishes the crush at
+3510. A supplied-state sweep over separate turn and run timings
+reaches X 399 with the rock at X 403, still on the top floor.
+The later exit plate remains untested on this live descent.
 
 On Windows the same sampled duel aligns through update 1649 with
 the live original when the fight is started from the matched
@@ -413,11 +435,17 @@ the revised approach, the corrected build takes the earlier
 
 Extending the 202-update tape with `9*80 0*22` and then the
 complete original tape's updates 285–370 passes the room-20
-blade and reaches room 9. Two further timing changes in a Windows
-preview let pose 15 display before a Shift-only step at 325 and
-before the Shift+Up request after SEQS 40 at 338. With those
-changes, the live actor samples agree from 124 through 370 and
-all 45 visible masks sampled at 313–357 match.
+blade and reaches room 9. GenCtrl sees pose 33 before AnimChar
+displays pose 15 at update 325. Shift alone starts the cautious
+step on 326. At 337 the actor finishes the step in pose 132,
+SEQS 40. AnimChar displays 15 at 338 before the held Shift+Up
+request starts the vertical jump at 339. Windows now observes
+both standing updates for these held inputs. A fresh replay of
+the changed game matches all 247 consecutive samples from
+124 through 370 and all 45 visible masks at 313–357. Holds after
+horizontal release are retimed at the level-11 climbs and return
+from room 20, the level-12 genie return, and the level-13 room-17
+climb. The exact level-10 tape still matches on all 558 samples.
 
 At 371 both start pose 107 at X 401. Original EnGarde runs at
 `2:6258` before the Prince moves. The opponent copy read by
@@ -663,10 +691,33 @@ then jumps over closer 16:21 and enters room 6 alive at update
 east blade loses the subsequent Birdhead encounter at update
 3763, X 308, method 10. An earlier rise at X 315 instead
 ends at update 3760, X 351, pose 267 and method 5 when the
-scythe intersects the standing animation. The route from the
-west gate still needs a successful blade-and-guard crossing.
-A replay that retains more health in the earlier encounters or
-changes the room-6 approach phase can test the remaining exit.
+scythe intersects the standing animation. A replay with earlier defense tests that crossing. Request Up when
+the Birdhead shows poses 151–154 within 94 pixels, and request Ctrl
+every fifth update in the ready range. This defeats the room-14
+Birdhead at update 3059, X 225, with 5/12. The west opener is
+pressed at 3641, X 220, and the jump begins at 3687, X 162, on
+gate phase 237. On the lower floor of room 6, hold Left+Down until
+X 292. The Prince has 4/12 there at update 3784 and defeats the
+second Birdhead at 3906 with 3/12. The rest of the replay clears
+the west blade, enters room 17 and drinks the small flask. The
+copied climb approach starts too far east at X 363. Repeated
+vertical jumps miss the shelf and the later input turns the Prince
+back into room 6, where the scythe kills him at update 4299.
+The remaining approach needs to reach the lower shelf from farther
+west before taking the stairs route.
+
+The same live capture records the control bank behind the first
+room-14 fight divergence. DoEngarde `6:1e80` clears the four
+directions and `6:1e84` writes 1 to Forward from the clear
+routine's return value. The next held Left keeps Forward at 1
+at GenCtrl `6:0560` and OnAlert `6:24bc` through the interval
+from the sword draw to pose 171. The Windows preview preserves
+that directional word on draw, through the draw update and through
+Ctrl release. From the same room-14 entry it matches all 90
+Prince samples through Windows 3013 and Macintosh 2865. At the
+next sample Windows takes a Birdhead strike while the Macintosh
+Prince still holds pose 171. The draw-input and guard scheduling
+changes have separate effects and still need route regressions.
 
 On the current Windows route the final run into room 6 reaches
 X 459. Start the crawl there. The former extra Left input started
@@ -878,3 +929,9 @@ Prince mask at update 164. The renderer keeps opening-scene actor
 adapters compatible. After that compatibility correction, the complete
 shared-desktop suite exercised 5,012 cases in sequential groups, with
 4,999 passes, 13 skips and zero failures.
+
+The two held-input assertions fail independently when the respective
+standing update is removed. The retimed Windows routes and the Shadow,
+Flame and finale paths passed 76 focused tests. Shared-desktop discovery
+exercised 5,013 cases in sequential batches, with 5,000 passes,
+13 skips and zero failures.

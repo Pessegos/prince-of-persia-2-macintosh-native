@@ -1984,14 +1984,19 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             # The failed vertical jump displays pose 15 before a run starts.
             run_after_vertical_jump = (human_temple and forward_only
                                        and previous_pose == 85 and state.source_sequence_id == 0)
-            # GenCtrl reads the forward-jump landing at pose 33 before
-            # AnimChar displays 15. Held Shift+Up is admitted next update.
-            jump_after_standing_landing = (human_temple and self.shift_held and self.up_held
-                                           and previous_pose == 33 and state.source_sequence_id == 3)
+            # GenCtrl sees the previous pose before AnimChar displays idle.
+            # The next Shift step or Shift+Up jump starts on the idle update.
+            previous_step = previous_pose, state.source_sequence_id
+            stationary_shift = not (self.horizontal_input or self.down_held or self.ctrl_held)
+            shift_after_landing = (human_temple and self.shift_held
+                                   and ((previous_step == (33, 3)
+                                         and (self.up_held or stationary_shift))
+                                        or (previous_step == (132, 40)
+                                            and stationary_shift and self.up_held)))
             # The climb's 15 is shown first: no GenCtrl branch admits 118/119,
             # so the standing gate acts on the frame after it (native order).
             if (not climb_completed and not wall_step_after_recovery and not run_after_vertical_jump
-                    and not turn_after_wall_step and not jump_after_standing_landing
+                    and not turn_after_wall_step and not shift_after_landing
                     and self.waiting_controls_available()
                     and self.update_waiting_controls(repeat=False)):
                 frame = self.sequence_runtime.next_frame()
@@ -2001,7 +2006,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                 and self.jump_repeat_armed
                 and not self.ledge_hanging
                 and not climb_completed
-                and not jump_after_standing_landing
+                and not shift_after_landing
             ):
                 self.jump_started_for_press = False
                 self.start_jump()

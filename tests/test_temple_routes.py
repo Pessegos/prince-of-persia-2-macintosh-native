@@ -21,12 +21,12 @@ ROUTES = {
          'climb', 'climb', 'hopcatchR', 'leapcatchL14', 'climb', 'climb', 'climb', 'tapL',
          'stepL', 'leapR5', 'rushcatchL', 'hopcatchL', 'tapL', 'tapR', 'climb', 'climb',
          'climb', 'climb', 'climb', 'hopcatchR', 'leapcatchL5', 'runL20', 'runL20', 'hopcatchR',
-         'climb', 'climb', 'hopcatchR', 'climb', 'climb', 'climb', 'stepR', 'runR20',
+         'climb', 'climb', 'hopcatchRlate', 'climb', 'climb', 'climb', 'stepR', 'runR20',
          'leapcatchL20', 'leapL14', 'climb', 'crawlL', 'descendhangR', 'runL5', 'leapcatchL11',
-         'climb', 'hopcatchR', 'descendhangR', 'hopcatchR', 'climb', 'hopcatchR', 'climb',
+         'climb', 'hopcatchR', 'descendhangR', 'hopcatchRlate', 'climb', 'hopcatchR', 'climb',
          'climb', 'leapR8', 'runR20', 'climb', 'leapcatchR11', 'tapR', 'tapL', 'tapL', 'stepL',
          'crawlL', 'creepL8', 'creepL8', 'creepL8', 'creepL8', 'creepL8', 'creepL8',
-         'leapcatchL11', 'leapcatchL20', 'leapcatchL8', 'crawlL', 'tapL', 'descendhangL',
+         'leapcatchL11', 'leapcatchLroom27', 'leapcatchL8', 'crawlL', 'tapL', 'descendhangL',
          'descendL', 'hopR', 'hopR', 'hopcatchR'],
     13: ['runL8', 'hopcatchRroom3', 'descendhangL', 'tapL', 'climb', 'leapL5', 'hopcatchL', 'leapL5',
          'leapL20', 'leapcatchL14', 'leapcatchL8', 'stepL', 'tapL', 'leapL14', 'leapL20',
@@ -57,7 +57,7 @@ def blades_exported(number):
 LEVEL_12_GENIE = ['leapR11', 'leapcatchL20', 'leapL5', 'runL11', 'leapcatchR5', 'runL5', 'runR20',
                   'leapcatchR11', 'leapL20', 'leapR11', 'descendhangR', 'descendhangR',
                   'leapcatchR20', 'climb', 'tapR', 'leapcatchR20', 'hopR', 'leapR20', 'crawlL',
-                  'descendhangL', 'runL20', 'hopcatchL', 'runR5']
+                  'descendhangL', 'runL20', 'hopcatchLlate', 'runR5']
 
 # The player's Macintosh recording (docs/research/level12-video-route.md), with
 # opponents on from a fresh load: up through loose 1:26 from room 8, slabs on
@@ -126,7 +126,7 @@ LEVEL_11_HOSTILE = [*ROUTES[11][:35], 'wait4', 'leapcatchL5', 'runL5', 'room23du
 # steps back east and three more steps bring the death and the flame.
 LEVEL_13_HOSTILE = ['runL8', 'hopcatchRroom3', 'crawlL', 'leapcatchL14', 'leapL5', 'leapcatchL20',
                     'runR11', 'runL5', 'descendhangL', 'jump', 'crawlL', 'runL20', 'leapL5',
-                    'climb', 'climb', 'hopL', 'hopcatchL', 'leapcatchR5', 'climb', 'hopcatchR',
+                    'climb', 'climb', 'hopL', 'hopcatchL', 'leapcatchR5', 'climb', 'hopcatchRlate',
                     'climb', 'climb', 'runR8', 'descendR', 'leapR5', 'leapL20', 'hopL',
                     'hopcatchL', 'leapcatchL8', 'descendL', 'leapL20', 'tapR', 'crawlL',
                     'runL5', 'creepL24', 'runR8', 'hopL', 'crawlR', 'hopL', 'leapL11',
@@ -375,6 +375,38 @@ class TempleRouteTests(unittest.TestCase):
         self.assertEqual((state.target_x, state.action, state.source_sequence_id), (262, 15, 3))
         harness.tick()
         self.assertEqual((state.target_x, state.action, state.source_sequence_id), (262, 67, 28))
+
+    def test_level_13_displays_idle_before_held_cautious_step_and_jump(self):
+        from tools.replay_temple_human import play_tape
+
+        harness = Harness(13, peaceful=False)
+        self.addCleanup(harness.close)
+        harness.number = 13
+        self.assertTrue(settle(harness, 300))
+        scene = harness.scene
+        advance = scene.advance_animation
+        samples = []
+
+        def observe():
+            advance()
+            state = scene.sequence_state
+            samples.append((scene.room_id + 1, state.target_x,
+                            state.action, state.source_sequence_id))
+
+        scene.advance_animation = observe
+        # System 7 input from the level entry to the room-9 approach.
+        runs = ((1, 8), (0, 12), (22, 3), (18, 14), (16, 4), (20, 24),
+                (0, 3), (8, 6), (9, 8), (0, 11), (1, 14), (21, 3), (17, 12),
+                (0, 18), (8, 20), (9, 122), (0, 25), (21, 3), (17, 14),
+                (16, 4), (20, 12))
+        play_tape(harness, [mask for mask, length in runs for _ in range(length)])
+
+        self.assertEqual(samples[324:327], [
+            (9, 494, 33, 3), (9, 496, 15, 3), (9, 494, 121, 40),
+        ])
+        self.assertEqual(samples[337:340], [
+            (9, 458, 132, 40), (9, 458, 15, 40), (9, 458, 67, 14),
+        ])
 
     def test_level_13_left_edge_draws_the_prince_at_the_native_negative_point(self):
         from tools.replay_temple_human import play_tape
