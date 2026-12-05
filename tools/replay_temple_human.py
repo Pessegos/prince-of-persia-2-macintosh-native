@@ -87,7 +87,9 @@ def record(level, destination, life=12, peaceful=False, capture=None, tape=None,
         advance = scene.advance_animation
 
         def observe():
-            frame, mask = len(updates), mask_for(scene)
+            frame = len(updates)
+            # Stairs may clear the game's controls while the tape still holds Up.
+            mask = mask_for(scene) if tape is None else tape[frame]
             advance()
             updates.append(window_state(scene, frame, mask))
             if capture is not None and capture[0] <= frame <= capture[1]:

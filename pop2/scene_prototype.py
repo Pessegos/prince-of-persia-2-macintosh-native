@@ -1663,9 +1663,16 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         if not self.native_ledge or self.ledge_climbing:
             return
         state = self.sequence_state
-        if state.action not in range(87, 100):
+        hanging = 87 <= state.action <= 99
+        # PlayerCtrl 4:3cc8-3cce decrements the Temple catch timer
+        # even while the initial pose 80 is still being displayed.
+        temple_catch = (state.action == 80 and state.source_sequence_id == 15
+                        and state.level_kind == 2 and state.actor_type == 0
+                        and state.sequence_mode != 13)
+        if hanging or temple_catch:
+            self.ledge_grip_delay = max(0, self.ledge_grip_delay - 1)
+        if not hanging:
             return
-        self.ledge_grip_delay = max(0, self.ledge_grip_delay - 1)
         # GenCtrl6:18e0-191e reads the same bank before terrain/support.
         request = self.native_ledge_request()
         if request == "climb":

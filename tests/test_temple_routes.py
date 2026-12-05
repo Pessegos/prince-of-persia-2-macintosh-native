@@ -30,7 +30,7 @@ ROUTES = {
     13: ['runL8', 'hopcatchR', 'descendhangL', 'tapL', 'climb', 'leapL5', 'hopcatchL', 'leapL5',
          'leapL20', 'leapcatchL14', 'leapcatchL8', 'stepL', 'tapL', 'leapL14', 'leapL20',
          'leapL11', 'leapL14', 'leapL11', 'drink', 'leapR20', 'leapcatchR5', 'stepR', 'leapR8',
-         'descendR', 'runL5', 'leapL11', 'leapcatchL11', 'runL8', 'leapcatchL11', 'altar',
+         'descendR', 'runL5', 'leapL5', 'leapcatchL5', 'runL8', 'leapcatchL11', 'altar',
          'leapR11', 'leapcatchR20', 'runR8', 'leapR20', 'leapcatchR20'],
 }
 
@@ -44,7 +44,7 @@ LEVEL_12_GATES = ['leapR11', 'leapcatchL20', 'leapL5', 'runR5', 'runL5', 'hopcat
                   'climb', 'climb', 'climb', 'climb', 'hopcatchR', 'leapcatchL11', 'tapL',
                   'hopcatchR', 'runL5', 'leapcatchR5', 'leapR11', 'jump', 'tapL', 'climb',
                   'hopR', 'runR11', 'hopcatchL', 'leapcatchL20', 'tapL', 'runL8',
-                  'leapcatchL11', 'hopcatchL', 'leapcatchR5']
+                  'leapcatchL11early', 'hopcatchL', 'leapcatchR5']
 
 def blades_exported(number):
     path = ASSET_DIR / f'temple_level{number}.json'
@@ -280,6 +280,26 @@ class TempleRouteTests(unittest.TestCase):
         self.assertEqual((state.target_x, state.action, state.source_sequence_id), (153, 15, 0))
         harness.tick()
         self.assertEqual((state.target_x, state.action, state.source_sequence_id), (156, 1, 1))
+
+    def test_level_10_catch_decrements_the_grip_timer_on_pose_80(self):
+        harness = Harness(10, peaceful=False)
+        self.addCleanup(harness.close)
+        scene = harness.scene
+        scene.jump_to_room(12, row=0, x=336, facing=1, redraw=False)
+        scene.advance_animation_now = lambda: None
+        press(harness, 'shift', True)
+        scene._begin_native_ledge(15)
+        scene.action = scene.sequence_runtime.next_frame().action
+        press(harness, 'up', True)
+        self.assertEqual((scene.action, scene.ledge_grip_delay), (80, 12))
+
+        # System 7 updates 317 and 328 from the first room-13 catch.
+        harness.tick()
+        self.assertEqual((scene.action, scene.ledge_grip_delay), (91, 11))
+        harness.tick(10)
+        self.assertEqual((scene.action, scene.ledge_grip_delay), (91, 1))
+        harness.tick()
+        self.assertEqual((scene.action, scene.ledge_grip_delay), (135, 0))
 
     def test_level_11_generated_birdhead_keeps_entry_landing_after_the_fall_link(self):
         harness = Harness(11, peaceful=False)

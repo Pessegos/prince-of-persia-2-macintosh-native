@@ -67,15 +67,11 @@ the update where Macintosh shows idle at X 153. Windows now displays
 pose 15 at 259 and starts the run on the next update. Both traces
 match through 327. The 18 crops from updates 254–271 have the same
 visible Kid masks. At 259 both show 975 Kid pixels and the wider
-crop has 24,445 RGB differences. At 328 the original starts the
-climb in room 13 at X 332 with pose 135, while Windows shows one
-more hanging pose 92.
+crop has 24,445 RGB differences.
 With modifiers and vertical requests
 applied before horizontal key callbacks within each sample, the
-Windows replay also reaches the room-19 stairs at update 578 with
-10/12. Compare finds 363 identical human actor samples across the
-558 paired observations including the entry. The final Up is held
-until stairs completion in both games. Applying Right before a
+Windows replay also reaches the room-19 stairs. The final Up is
+held until stairs completion in both games. Applying Right before a
 same-sample Shift+Up request instead produced a wrong jump in room 14
 and a fatal Windows fall. The fixed-sample harness uses ordinary key
 handlers and suppresses their extra immediate advances for the
@@ -93,20 +89,25 @@ the original two-update delay after drawing a new room
 (`2:60e2–60e4`, `6:4382–438c`). Poses 91 and 90 still show in room
 13 on updates 369 and 370. The nine visible masks in room 19
 match through update 379, including 927 visible pixels on the cut.
-Windows then shows one extra hanging pose 92 before pulling up.
+Before the grip timer correction Windows showed one extra hanging
+pose 92 before pulling up.
 
 The original sets the ledge timer to 12 in Catch at `4:392e–3930`.
 PlayerCtrl subtracts one from it at `4:3cc8–3cce` before checking
 the current pose. In both room-13 catches this includes the first
 update at pose 80. The traces show 12 → 11 on updates 317 and 369,
 then 1 → 0 on 328 and 380 before `6:18f2` accepts pending Up.
-The installed Windows controller begins decrementing on the first
-hanging pose. An experimental Windows replay moves the decrement
-ahead of that pose gate. It matches 67 consecutive actor samples
-and visible Kid masks on updates 316–382, including 86 pixels at
-the first pull-up and 835 at the second. The wider crops still have
-RGB differences. That experiment reaches the real stairs with 10/12
-at update 556. It needs route regressions before integration.
+Windows now starts counting on pose 80 for human Temple catches.
+It matches 67 consecutive actor samples and visible Kid masks on
+updates 316–382, including 86 pixels at the first pull-up and 835
+at the second. The wider crops still have RGB differences. Both
+reach the real stairs at 556 with 10/12. Compare finds 524
+matching actor samples from 558 paired observations including
+the entry. The first remaining difference is update 500, when
+Macintosh shows idle after the hard landing in room 19 and
+Windows has already started the automatic step. The replay logs
+the tape's held Up until the stairs finish even when the game
+clears its internal controls.
 
 For level 11 the separate FrameAdv replay in
 [room 26's route bridge](level11-route-bridge.md) leaves from the level
@@ -161,9 +162,30 @@ samples still brings the Prince to X 278 on the room-29 transition.
 The plate is pressed on the landing and the Prince dies to the
 rock at 3470 with the exit still closed. The alternate Shift+Down
 descent reaches X 285 and also activates the plate on the landing.
-It ends in a crush at 3518. The next comparison needs the plate
-and rock timeline of the successful FrameAdv route through its
-landing at X 309.
+It ends in a crush at 3518. The earlier bounded FrameAdv replay
+also presses 29:4, at tape sample 3314, and creates a type-6 rock
+at X 459. Its working moving-object record still has type 6 after
+the next movement. By the end of sample 3315 the stored record has
+type 357, outside the rock dispatcher. The harness leaves
+the moving-object array pointer at `A5−0x4496` null. At the next
+plate redraw, `5:494e–4958` writes a rectangle into the same
+low-memory addresses as the rock record. Giving the bank a
+separate 30-entry allocation prevents that alias. The old tape
+then dies in the room-23 fight with method 3 before reaching the
+rock. Use a fresh route with the intact object bank or a live guest
+run to continue the comparison through the exit plate.
+In a live observer of the object bank, the rock enters at X 459
+and moves two pixels per update. It is still type 6 at the crush,
+on update 3430, and stops at X 210.
+
+The current hostile Windows route uses eleven Right updates before
+its final Shift+Up. It reaches room 29 at update 3457, X 292,
+pose 108. Plate 29:4 stays at `004c` and the rock bank is empty.
+The slab releases at 3531 and the Prince presses exit plate 29:25
+at 3580. The live Macintosh landing described above starts from a
+different approach and depresses 29:4. Repeat the longer Windows
+run-up in the Macintosh guest and compare the approach and landing
+before assigning a difference to the plate controller.
 
 On Windows the same sampled duel aligns through update 1649 with
 the live original when the fight is started from the matched
@@ -271,11 +293,24 @@ That trial ends at 2592. The next approach starts the jump
 near X 342 while the Prince is still running. In that run the
 original crosses into room 29 at 2600 and enters the altar room
 at 2636 with 1/4. The human Prince dies at 2653 with death
-method 10. The altar restores 4/4 in Flame mode at 2899 and returns control
-standing at X 405 on update 2904. The live guest reaches this
-point through game input and the original altar sequence. The
-route from this revival to the level transition is being checked
-separately.
+method 10. The altar restores 4/4 in Flame mode at 2899 and
+returns control standing at X 405 on update 2904. A continuation
+runs through the real stairs in room 32 at update 3151, X 168,
+Y 184, 4/4, with checkpoint 1. The recorded keys repeat the
+complete result in a second System 7 boot with the ordinary static
+input observer. Both Macintosh traces match on all 3,153 samples
+including entry. The same Windows tape ends at update 1469 in
+room 18 with 0/4. The first pose difference remains at 44.
+Matching the room-17 transitions in a temporary build exposes a
+room-10 combat difference. The third Birdhead enters one update
+earlier on Windows (1361 versus 1362). At 1363 the second Birdhead
+chooses SEQS 57 at X 220 on Windows and SEQS 86 at X 217 on
+Macintosh. Separately, deferring the Windows post-jump Up until
+pose 15 makes the opening match through update 114. At 115 both
+select pose 102, and original Collide moves X 14 to X 24. The
+Windows response also reaches X 24 and then applies its wall
+clearance to the wider response frame, moving to X 33. That
+protection needs to stay in force while aligning the approach.
 
 ### The level-12 northern gate
 
@@ -423,8 +458,14 @@ starting the crawl avoids that cut. The Birdhead still hits the
 Prince at X 304 and continues attacking until his health reaches
 zero at update 2957, X 275, in SEQS 85. Starting the duel earlier
 at X 400 also leaves the Prince in the blade's range. The original
-dies at X 408 on update 2846. The next run needs to retreat farther
-east while the Birdhead is still offscreen, then rise for the duel.
+dies at X 408 on update 2846. A Right+Down retreat reaches X 451
+before the duel, but the scythe still kills the Prince at X 472
+on update 2874. Extending the retreat to X 522 takes him into
+room 22 at 2864, still with 6/12, and leaves the room-14 duel
+unfinished. Requesting the rise at X 483 also finishes the
+crawl into room 22. The Birdhead follows, but settles offscreen
+to the west. That approach needs a controlled re-entry into
+room 14 or a fight inside room 22 before replaying the return.
 
 On the current Windows route the final run into room 6 reaches
 X 459. Start the crawl there. The former extra Left input started
@@ -535,6 +576,38 @@ Compare each frame from `max(0, X - 100)` to `min(510, X + 75)`
 horizontally and from 120 to 340 vertically. At contact use
 `--mask-crop 424 359 120 510 340`.
 
+For the complete original level-13 run, use the standard observer
+with `--pose 15 --health 4` and expand the following 3,152 samples
+into its `tape.txt` as above. The guest runs the native altar and
+clock with no supplied admission. The last update requests level 14
+at 4/4. Use `replay 13` with `--health 4` to reproduce the remaining
+Windows differences from this trace.
+
+```text
+1*8 0*12 22*3 18*14 16*4 20*24 0*3 8*6 9*8 0*11 1*14 21*3 17*14 16*4
+20*24 0*12 1*5 5*2 8*5 9*100 0*12 21*3 17*14 16*4 20*24 0*6 17*12 0*1
+25*12 8*15 0*28 22*3 18*14 16*4 20*24 0*20 1*5 0*15 24*10 16*10 17*8
+21*24 0*27 4*3 0*16 8*6 9*8 0*121 1*20 0*121 1*5 5*3 1*14 0*16 20*34
+0*28 20*34 0*18 5*3 1*12 0*4 21*3 17*14 16*4 20*24 0*9 2*5 18*17 16*6
+20*24 0*10 20*34 0*18 22*3 18*14 16*4 20*24 0*2 20*34 0*17 20*34 0*22
+21*3 17*14 16*4 20*24 0*5 1*2 0*14 1*25 5*3 1*14 0*1 20*22 0*11 1*9 21*3
+17*14 16*2 20*37 0*14 1*5 0*11 32*1 0*57 32*1 0*1 32*1 0*15 32*1 0*1
+32*1 0*15 32*1 0*1 32*1 0*27 32*1 0*1 32*1 0*11 32*1 0*1 32*1 0*15 32*1
+0*1 32*1 0*9 32*1 0*1 32*1 0*9 32*1 0*1 32*1 0*17 32*1 0*1 32*1 0*33
+32*1 0*1 32*1 0*9 32*1 0*1 32*1 0*1 32*1 0*1 32*1 0*9 32*1 0*1 32*1 0*11
+32*1 0*1 32*1 0*1 32*1 0*9 32*1 0*1 32*1 0*9 32*1 0*1 4*2 0*3 8*40 0*8
+1*44 0*11 32*1 0*1 1*1 0*3 1*1 0*3 1*1 0*3 1*1 0*5 32*1 0*1 32*1 0*15
+32*1 0*1 32*1 0*15 32*1 0*1 32*1 0*19 32*1 0*1 32*1 0*5 1*1 0*11 32*1
+0*1 32*1 0*15 32*1 0*1 32*1 0*7 1*1 0*7 32*1 0*1 32*1 0*1 1*1 0*3 1*1
+0*3 1*1 0*3 1*1 0*3 1*1 0*3 1*1 0*3 1*1 0*3 1*1 0*3 1*1 0*5 32*1 0*1
+32*1 0*7 1*1 0*7 32*1 0*1 32*1 0*15 32*1 0*1 32*1 0*3 1*1 0*3 1*1 0*3
+1*1 0*3 1*1 0*45 32*1 0*1 32*1 0*9 32*1 0*1 4*2 0*8 32*1 0*1 32*1 0*21
+32*1 0*1 32*1 0*13 32*1 0*1 32*1 0*29 32*1 0*1 32*1 0*11 32*1 0*1 32*1
+0*23 32*1 0*1 32*1 0*11 32*1 0*1 32*1 0*29 32*1 0*1 32*1 0*11 32*1 0*1
+32*1 0*3 1*1 0*3 8*1 1*87 5*3 1*19 5*3 1*36 0*264 2*14 6*3 2*14 0*12
+2*23 22*3 18*12 20*18 0*12 2*87 22*3 18*14 16*4 20*24 0*4
+```
+
 The complete paired comparisons and the remaining checkpoints and
 foreground masks are in progress.
 
@@ -575,3 +648,12 @@ The room-8 vertical-jump regression rejects the earlier run at
 X 156 in place of idle. The 212 focused cases passed. Full
 shared-desktop discovery exercised 5,008 cases in sequential
 groups, with 4,995 passes, 13 skips and zero failures.
+
+The grip regression rejects the earlier timer value of 12 on
+the first hanging update. The level-12 gate route uses a slightly
+earlier Up after room 8 and still opens the three gates permanently.
+The peaceful level-13 route shortens its approach to the gap in
+room 13 and still reaches both the altar and the stairs. The 224
+focused cases passed. Full shared-desktop discovery exercised
+5,009 cases in sequential groups, with 4,996 passes, 13 skips
+and zero failures.

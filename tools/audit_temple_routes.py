@@ -473,6 +473,11 @@ def macros():
             result[f'creep{side}{ticks}'] = [((side,), (), ticks), ((), (side,), 1)]
         del other
     result['jump'] = [(('up',), (), 3), ((), ('up',), 1)]
+    # Level 12's return to room 9 after the grip timer advances at pose 80.
+    result['leapcatchL11early'] = [
+        (keys, released, ticks) for (keys, released, _), ticks
+        in zip(result['leapcatchL11'], (11, 3, 14, 2, 25, 1))
+    ]
     result['rise'] = [(('up',), (), 10), ((), ('up',), 1)]
     result['climb'] = [(('shift', 'up'), (), 34), ((), ('up', 'shift'), 1)]
     result['down'] = [(('down',), (), 10), ((), ('down',), 1)]

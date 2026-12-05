@@ -52,6 +52,14 @@ failed attempt with the sliding rock. The earlier
 [staged approach](level11-shadow-route.md#staged-approach-from-room-29)
 starts beyond the rock plate.
 
+The later [live comparison](temple-human-comparison.md#shared-inputs-in-the-original)
+found a limit in the bounded human replay. Its moving-object bank points
+at address zero and the redraw overwrites the active rock just after the
+plate triggers it. With a separate bank allocated, the recorded keys
+instead lose the earlier room-23 fight. The reported level-12 request
+records the old fixture's result. The room-29 route still needs a live
+finish with the moving rock active.
+
 On the return to room 28, the floor already has the opening used on the
 outward climb from room 26. The staged drop inputs fall fatally from
 this approach. Crawling less far and keeping Shift held during the
