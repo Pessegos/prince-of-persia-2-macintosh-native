@@ -373,6 +373,28 @@ class LevelTwelveFlameSwordTests(unittest.TestCase):
         self.assertEqual(state.action, 118)
         self.assertEqual((sword.state.action, sword.life), (215, 6))
 
+    def test_hover_flicker_samples_both_actor_poses_before_drawing(self):
+        sword = self.enter(345)
+        combat = self.scene.combat
+        self.tick()
+        combat.attack_pause = 5
+        for _ in range(25):
+            if sword.state.action == 217:
+                break
+            self.tick()
+            combat.attack_pause = 5
+        self.assertEqual(sword.state.action, 217)
+        self.assertEqual(sword.flame_sword.flicker, 0)
+        combat.rng = StepRandom(8)
+
+        # Native updates 2428–2429. Only the displayed piece 19 bobs.
+        self.tick()
+        self.assertEqual((sword.state.action, sword.flame_sword.piece, sword.state.current_y),
+                         (171, 19, 4))
+        self.tick()
+        self.assertEqual((sword.state.action, sword.flame_sword.piece, sword.state.current_y),
+                         (158, 22, 4))
+
     def test_a_fallen_sword_at_the_edge_moves_into_room_12_rises_and_fights(self):
         # The user's Macintosh capture: six parries drop the sword at room
         # 7's right edge, the Prince walks into room 12, and the sword rises

@@ -2047,6 +2047,8 @@ class CombatEncounter:
             # Each remaining AutoCtrl call decrements the shared timers,
             # including calls for corpses, before that NPC's decision.
             if not below_floor:
+                # FrameAdv 2:651a samples the sword before AutoCtrl.
+                self._sample_flame_sword_piece(guard)
                 self.parry_timer = max(0, self.parry_timer - 1)
                 self.advance_pause = max(0, self.advance_pause - 1)
                 self.attack_pause = max(0, self.attack_pause - 1)
@@ -2056,6 +2058,9 @@ class CombatEncounter:
             if guard.final_jaffar:
                 guard.runtime.rng = self.rng
             guard.runtime.next_frame()
+            if guard.flame_sword is not None and self._physics_admitted(guard):
+                # FrameAdv 2:65e6 samples the sword again after AnimChar and Move.
+                self._sample_flame_sword_piece(guard)
             if guard.final_jaffar and self._final_jaffar_removed(guard):
                 continue
             if guard.skeleton is not None:
@@ -2087,7 +2092,6 @@ class CombatEncounter:
         # FrameAdv 2:6740-6742 clears this frame's noise even when the
         # bank ends with a corpse or an armed guard (or is empty).
         self.player.state.callback_flag = 0
-        self._present_flame_swords()
 
     def remove_tumbled_guards(self):
         """CutOpponent 6:424c after PrepCut (2:62a8), for temple tumbles."""
@@ -2372,24 +2376,30 @@ class CombatEncounter:
         figure.bank_room = None
         self.room_encounters[FINAL_ROOM][0].append(figure)
 
-    def _present_flame_swords(self):
-        # SetupSword 3:0b1c/4:1be4 and SetupOpponent 3:0f3e run as the Kid
-        # room's opponents are drawn, after this frame's animation.
+    def _flame_sword_piece(self, guard):
         art = getattr(self, 'guard_art', None)
+        state = guard.state
+        if art is None or state.action == 0:
+            return -1
+        record = art.frames[guard_frame_index(state.action)]
+        return art.attachments[record.afrm_index][1]
+
+    def _sample_flame_sword_piece(self, guard):
+        flame = guard.flame_sword
+        if flame is not None:
+            flame.setup_piece(self._flame_sword_piece(guard))
+
+    def _present_flame_swords(self):
+        # SetupOpponent 3:0ef8 and 0f3e use the pose left by the strike pass.
         for guard in self.active_guards():
             flame = guard.flame_sword
-            if flame is None or art is None or guard.room != self.player.room:
+            if flame is None or guard.room != self.player.room:
                 continue
-            state = guard.state
-            if state.action == 0:
-                flame.piece = None
-                continue
-            record = art.frames[guard_frame_index(state.action)]
-            piece = art.attachments[record.afrm_index][1]
+            piece = self._flame_sword_piece(guard)
             if piece < 0:
                 flame.piece = None
-                continue
-            flame.present(guard, piece, self.rng)
+            else:
+                flame.present(guard, piece, self.rng)
 
     def _physics_admitted(self, guard):
         # FrameAdv 2:6550-65d6: Move, the terrain checks, EnemyCollide and
@@ -2812,6 +2822,8 @@ class CombatEncounter:
             else:
                 self.last_guard_at += interval_seconds
         events = self.resolve_contacts()
+        if advance:
+            self._present_flame_swords()
         if advance and final_copy_room:
             # FrameAdv 2:628c/62d0 calls FinlWatchOpps after the opponent pass.
             # The constructor has already advanced SEQS 238 to its first pose.

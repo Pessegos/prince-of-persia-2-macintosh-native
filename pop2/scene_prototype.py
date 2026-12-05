@@ -2007,7 +2007,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                                         and (previous_pose, state.source_sequence_id) in ((52, 47), (119, 20))
                                         and self.forward_requires_wall_step())
             turn_after_wall_recovery = (human_temple and horizontal_only and self.horizontal_input == -forward
-                                        and (previous_pose, state.source_sequence_id) in ((132, 34), (52, 47)))
+                                        and previous_step in ((132, 34), (52, 47), (119, 20)))
             stationary_shift = not (self.horizontal_input or self.down_held or self.ctrl_held)
             vertical_cautious = self.shift_held and stationary_shift and self.up_held
             cautious_forward = (self.shift_held and self.horizontal_input == forward

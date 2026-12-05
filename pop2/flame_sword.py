@@ -215,17 +215,19 @@ class FlameSword:
         actor.recovering = False
         actor.death_registered = True
 
-    def present(self, actor, record_piece, rng):
-        """SetupSword 3:0b1c/4:1be4 then SetupOpponent's 4:1cce, once per
-        drawn frame: the hovering pieces flicker through 19-22, and while one
-        of 4/19/20 is shown the sword bobs within 4 pixels of its floor."""
+    def setup_piece(self, record_piece):
+        """SetupSword 3:0b70 / 4:1be4 advances the hovering pieces through 19–22."""
         piece = record_piece
         if piece in HOVER_PIECES:
             if self.flicker:
                 piece = 18 - self.flicker
             self.flicker = self.flicker - 1 if self.flicker > -4 else 0
-        self.piece = piece
-        if piece not in HOVER_PIECES:
+        return piece
+
+    def present(self, actor, record_piece, rng):
+        """SetupOpponent 3:0ef8 / 0f3e sets the drawn piece and bobs it."""
+        self.piece = self.setup_piece(record_piece)
+        if self.piece not in HOVER_PIECES:
             return
         # Rnd(n) is 0..n. Native Y is the floor (row*120 + 106) + current_y.
         y = actor.state.current_y

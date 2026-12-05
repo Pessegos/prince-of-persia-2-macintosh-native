@@ -13,7 +13,7 @@ captures playfields for the contact frames.
 | --- | --- | --- | --- | --- |
 | 10 | Room 19 | 10/12 | None | 527 |
 | 11 | Room 24 | 6/12 | 2 | 4399 |
-| 12 | Room 7 | 2/12 | 1 | 4514 |
+| 12 | Room 7 | 2/12 | 1 | 4467 |
 | 13 | Room 32, Flame mode 13 | 12/12 | 1 | 3445 |
 
 Level 11 waits four updates before the room-13 catch. In room 23 it
@@ -27,9 +27,9 @@ Each replay reaches SEQS 70 with the level exit in progress.
 | Level | Complete Macintosh tape | What the same keys verify on Windows | Next comparison |
 | --- | --- | --- | --- |
 | 10 | Room 19 at 556 with 10/12 | All 558 actor samples agree, including entry, checkpoint state and exit. Paired crops cover the Birdhead, walls, catches and stairs. | Wider scenery RGB still differs in several crops. |
-| 11 | Room 24 at 4324 with 2/12 | Opening through 213, realignment after the wall, checkpoint at 1150, room-29 wall contact and final 58 samples from equivalent movement states. | Align the Birdhead encounters, beginning with the parry in room 23. |
+| 11 | Room 24 at 4324 with 2/12 | Opening through 213, realignment after the wall, checkpoint at 1150, a common tape that clears room 23, room-29 wall contact and final 58 samples from equivalent movement states. | Align the post-combat approach into room 26 and compare its Birdhead encounter. |
 | 12 | Room 7 at 4594 with 3/12 | Entry through 2260, room-2 checkpoint, linked-room bump, sword approach and 23 final stair samples. | Find shared timing through the retained closing-gate passage, then align the sword and Birdhead exchanges. |
-| 13 | Room 32 at 3151 with 4/4 after the altar | 283 aligned actor samples through the defended room-9 entry, including 37 matching Kid masks. Final 23 stair samples after both routes reach Flame mode. | Extend the defended room-9 comparison through the later Birdheads with shared inputs and the same starting capacity. |
+| 13 | Room 32 at 3151 with 4/4 after the altar | 399 aligned Prince samples through the defended room-9 entry and first exchange, including 37 matching Kid masks. Final 23 stair samples after both routes reach Flame mode. | Find a shared route out of room 9 past the remaining Birdheads. |
 
 ## Shared inputs in the original
 
@@ -388,6 +388,40 @@ strike pose. The two complete original routes with the same keys
 also differ in random words from update 56. This distinction
 matters when matching the opponent at the room-23 contact.
 
+A second room-23 tape branches after update 1639. Both games clear
+all four Birdheads and keep checkpoint 2 on these inputs. At 2397
+both stand in room 23 facing right at Y 226. Windows stands at
+X 261 with 8/12 and Macintosh at X 251 with 6/12. The two
+right-side Birdheads survive longer on Macintosh, and the final
+part of the tape finishes them without further injury on Windows.
+
+To repeat the room-23 trial, keep the full level-11 tape below
+through update 1639. Append these 465 samples at 1640–2104,
+then hold no keys for 293 updates.
+
+```text
+1*1 2*3 0*1 32*1 0*3 32*1 0*1 32*1 0*1 32*1 1*14 4*1 32*1 0*1 32*1 0*1 32*1
+0*1 32*1 0*1 32*1 1*7 0*2 4*1 0*1 32*1 0*1 32*1 0*1 32*1 0*1 32*1 0*1 32*1
+0*1 32*1 0*1 32*1 0*1 32*1 0*1 32*1 0*1 32*1 1*7 32*1 0*1 32*1 0*1 32*1 0*1
+32*1 0*1 32*1 0*1 32*1 0*1 32*1 0*1 32*1 0*1 32*1 0*1 32*1 0*1 32*1 0*1 2*1
+0*1 32*1 0*1 2*1 0*1 32*1 0*1 2*1 0*1 32*1 0*1 2*1 0*1 32*1 0*1 2*1 0*1 32*1
+0*1 32*1 0*1 32*1 0*1 2*1 0*1 32*1 0*1 2*1 0*1 32*1 0*1 2*1 0*1 32*1 0*1 2*1
+0*1 32*1 0*1 2*1 0*1 32*1 0*1 2*1 0*1 32*1 0*1 2*1 0*1 32*1 0*1 2*1 0*1 32*1
+0*1 2*1 0*1 32*1 0*1 2*1 0*1 32*1 0*1 2*1 0*1 32*1 0*1 32*1 0*1 32*1 0*1 2*1
+0*1 32*1 0*1 2*1 0*1 32*1 0*1 2*1 0*1 32*1 0*1 2*1 0*1 32*1 0*1 2*1 0*1 32*1
+0*1 2*1 0*1 32*1 0*1 2*1 0*1 32*1 0*1 4*1 0*1 32*1 0*1 2*1 0*1 32*1 0*1 2*1
+0*1 32*1 0*1 2*1 0*1 32*1 0*1 2*1 0*1 32*1 0*1 2*1 0*1 32*1 0*1 2*1 0*1 32*1
+0*1 2*1 0*1 32*1 0*1 2*1 0*1 32*1 0*1 2*1 0*1 32*1 4*1 2*1 0*1 32*1 0*1 2*1
+0*1 32*1 0*1 32*1 0*1 32*1 0*1 2*1 0*1 32*1 0*1 2*1 0*1 32*1 0*1 2*1 0*1
+32*1 0*1 2*1 0*1 32*1 0*1 32*1 0*1 32*1 4*1 32*1 0*1 32*1 0*1 2*1 0*1 32*1
+0*1 2*1 0*1 32*1 0*1 32*1 0*1 32*1 0*1 32*1 0*1 8*7 0*14 32*1 2*1 32*1 0*2
+32*1 4*3 0*2 32*1 0*2 32*1 0*2 32*1 0*2 32*1 1*3 0*2 1*2 0*1 32*1 0*1 1*5
+0*2 32*1 0*2 32*1 0*2 32*1 0*2 32*1 0*2 32*1 0*2 32*1 0*2 32*1 0*2 32*1 0*2
+1*3 32*1 0*2 32*1 0*2 32*1 0*2 32*1 4*3 0*2 32*1 0*2 32*1 0*1 4*2 2*1 4*1
+32*1 2*1 0*1 32*1 0*2 32*1 2*7 0*1 32*1 0*1 4*2 0*1 2*6 0*1 32*1 0*1 4*2
+8*29 0*8
+```
+
 A fresh Windows route also finishes through the first visit.
 Use the normal hostile route through the `runR20` that first
 enters room 32, then use the following macros. Continue with
@@ -639,9 +673,27 @@ Of the 37 drawn Prince masks, 20 match with those opponent states.
 
 The current Windows build matches all 283 Prince samples on this
 defended tape. A new capture matches all 37 Prince masks at updates
-370–406. Twenty-nine
-of those crops have other RGB differences. This tape establishes
-the initial exchange and leaves the later Birdheads to compare.
+370–406. Twenty-nine of those crops have other RGB differences.
+
+The following continuation after update 406 extends the exact
+Prince comparison to 522, for 399 consecutive samples from
+124 onward. Both Princes finish at X 406, Y 226, pose 154 and
+3/4. The Windows Birdhead at X 511 is dead. Three Macintosh
+Birdheads have 2 HP each, at X 614, 602 and 495. A new tape then
+sheathes, turns left and tries to climb. Windows falls into room
+16 and lands with 2/4. On Macintosh the Birdhead hits at 536,
+X 399, and the subsequent fall into room 16 kills the Prince at 551.
+
+The longer capture has 120 matching Prince body masks out of 123
+at 400–522. The three differences at 446–448 affect 3, 2 and 13
+body pixels while the right Birdhead's pose differs. The larger
+comparisons at 504 and 522 also pick up similarly coloured pixels
+outside the Prince's opaque shape, where the guards differ.
+
+```powershell
+@(0) + (@(32,0,0) * 13) + @(32,0,4,4,0,0) +
+    (@(32,0,0) * 16) + @(32,0,4,4,0,0) + (@(32,0,0) * 5) + @(32)
+```
 
 A second live trace samples the close guard's direct EnGarde branch
 at `4:0a82`–`4:0ac2`. It keeps working column 8 when the Birdhead
@@ -1003,8 +1055,11 @@ Windows and SEQS 50 on Macintosh. This is the preserved gate
 passage safeguard, which uses the cleared anchor at room 3 cell 18.
 Position and pose differ on the following update.
 On the current Windows build, the original tape reaches slot 1 and
-ends in room 7 at 2593 with 0/12. The separate Windows route reaches
-the stairs. After the gate, 90 actor samples agree again at 2345–2434.
+survives all 4,595 inputs. Different sword hits send the Windows
+Prince west through room 19 and into room 8. He ends at X 485 with
+3/12 where the original takes the stairs from room 7 with 3/12.
+The separate Windows route reaches the stairs. After the gate,
+90 actor samples agree again at 2345–2434.
 The dormant sword now checks for the Prince before he moves, as the
 original does at `2:6242–624a`. Both games show the resting sword in
 pose 213 at 2414 and wake it in pose 215 at 2415. The regression
@@ -1037,13 +1092,22 @@ piece 4 to pieces 20, 21 and 22 in order. SetupOpponent then displays
 22 without a bob draw. The port's single flicker advance had displayed
 piece 19 at that point and consumed an extra random draw.
 
-The diagnostic with all three SetupSword calls and the candle before
+Windows now samples the sword at both actor poses and at presentation
+after contacts. The diagnostic with these SetupSword calls and the candle before
 combat matches all 44 actor samples, 44 visible Prince masks and 44
 visible sword masks at 2410–2453. The full sword crops also match.
 The wider Prince crops differ in RGB on two updates. Extending shared
 candle draws across the Temple in a separate trial changes combat in
 levels 11–13 and breaks their existing Windows key tapes. The full
 route comparison still needs to account for those draw counts.
+
+The diagnostic continues through all six parries and the sword falls
+on update 2528. A later landing in room 22 reaches X 82, pose 119,
+SEQS 20 on update 2759. The original shows idle on 2760 with Left
+held and turns on 2761. Windows now waits for idle on that transition.
+The locally seeded replay matches 459 consecutive Prince samples
+from 2410 to 2868. At 2869 the room-14 Birdhead hits on Windows while
+Macintosh stays in pose 171. The diagnostic Windows run dies at 3002.
 
 On the current Windows route the final run into room 6 reaches
 X 459. Start the crawl there. The former extra Left input started
@@ -1394,3 +1458,8 @@ The jump-recovery, vertical bump and draw-input regressions passed
 with the Shadow, Flame and final-level routes in a 408-test focused
 run. Shared-desktop discovery exercised 5,024 cases sequentially,
 with 5,011 passes, 13 skips and zero failures.
+
+The cautious-step, replay and sword-wake changes passed all 121
+focused tests in the research checkout and 104 on primary. Full
+shared-desktop discovery exercised 5,028 cases, with 5,015 passes,
+13 skips and zero failures.
