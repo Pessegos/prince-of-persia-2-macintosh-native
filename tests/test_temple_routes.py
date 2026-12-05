@@ -301,6 +301,35 @@ class TempleRouteTests(unittest.TestCase):
         harness.tick()
         self.assertEqual((scene.action, scene.ledge_grip_delay), (135, 0))
 
+    def test_level_10_stair_approach_displays_idle_before_stepping_and_turning(self):
+        harness = Harness(10, peaceful=False)
+        self.addCleanup(harness.close)
+        scene = harness.scene
+        scene.jump_to_room(18, row=1, x=443, facing=1, redraw=False)
+        scene.start_sequence(20)
+        state = scene.sequence_state
+        for _ in range(34):
+            scene.sequence_runtime.next_frame()
+        self.assertEqual((state.action, state.source_sequence_id), (119, 20))
+        scene.action = state.action
+        scene.player_x = state.current_x = state.target_x = 443
+
+        # System 7 updates 500 and 501, after the hard landing in room 19.
+        press(harness, 'R', True)
+        harness.tick()
+        self.assertEqual((state.target_x, state.action, state.source_sequence_id), (443, 15, 20))
+        harness.tick()
+        self.assertEqual((state.target_x, state.action, state.source_sequence_id), (444, 121, 34))
+        harness.tick(5)
+
+        # Reverse during the step. The idle pose at 509 still faces right.
+        press(harness, 'R', False)
+        press(harness, 'L', True)
+        harness.tick(3)
+        self.assertEqual((state.target_x, state.action, state.facing), (462, 15, 1))
+        harness.tick()
+        self.assertEqual((state.target_x, state.action, state.facing), (450, 45, 0))
+
     def test_level_11_generated_birdhead_keeps_entry_landing_after_the_fall_link(self):
         harness = Harness(11, peaceful=False)
         self.addCleanup(harness.close)

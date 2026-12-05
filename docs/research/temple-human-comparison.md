@@ -101,11 +101,20 @@ Windows now starts counting on pose 80 for human Temple catches.
 It matches 67 consecutive actor samples and visible Kid masks on
 updates 316–382, including 86 pixels at the first pull-up and 835
 at the second. The wider crops still have RGB differences. Both
-reach the real stairs at 556 with 10/12. Compare finds 524
-matching actor samples from 558 paired observations including
-the entry. The first remaining difference is update 500, when
-Macintosh shows idle after the hard landing in room 19 and
-Windows has already started the automatic step. The replay logs
+reach the real stairs at 556 with 10/12.
+
+On the approach to the stairs in room 19, GenCtrl reads the
+displayed pose before AnimChar (`2:6354–6372`, `6:05fe–0618`).
+After the hard landing, the Prince shows pose 15 at X 443 on update
+500 before the automatic wall step (pose 121 at X 444 on 501).
+When the Prince reverses during the step, he still faces right in
+pose 15 at X 462 on update 509 and turns left in pose 45 at X 450
+on 510. Windows now reproduces both idle frames. All 558 paired
+observations from entry to the stair request agree on controls,
+actor state, displayed room, selected sequence and checkpoint slot.
+The 46 frame crops from 490–535 also agree on the visible Kid mask,
+including 978 pixels at 500 and 220 at 509. The wider crops still
+have RGB differences. The replay logs
 the tape's held Up until the stairs finish even when the game
 clears its internal controls.
 
@@ -186,6 +195,37 @@ at 3580. The live Macintosh landing described above starts from a
 different approach and depresses 29:4. Repeat the longer Windows
 run-up in the Macintosh guest and compare the approach and landing
 before assigning a difference to the plate controller.
+
+A bounded original CODE probe used the intact moving-object bank.
+It held Right+Shift from the same falling pose 106, just below the
+room entry, and varied only the Prince's X before one update. At
+the X 292 landing, HitFloor `6:0280` starts at X 283 and caches
+column 4 before the advance. CheckPress `5:127e` uses that column
+with the current landing pose 108 and calls PushPlate `5:240c`.
+Tile 29:4 changes to `204c` and starts a type-6 rock. A landing
+at X 296 still takes that branch. At X 297 the cached column is 5,
+the plate remains `004c` and no rock is created. This run supplies
+the donor position and moving-object array to the CPU harness and
+does not establish an input route to those positions.
+
+On the Windows tape at update 3457, the falling frame also resolves
+to column 4. Checking the advanced landing pose instead puts the
+supporting foot in column 5, which is an ordinary floor tile. In a
+Windows preview that feeds the cached column to CheckPress, the
+same tape starts the rock and the Prince is crushed at update 3569,
+X 213, with checkpoint 2 retained. The press correction is still
+experimental. A 0–2 cautious-step and 1–27 run-up sweep from X 102
+in the original CPU harness found no living room-29 route that kept
+the rock bank clear; the next route needs a different running-jump
+entry or a descent through the slab before the rock reaches it.
+A second sweep varied the length of the initial Right hold from 1
+to 26 updates, five jump or step requests of 1 or 4 updates, and
+four subsequent holds. The living landings in room 29 were all at
+X 271–291 with a type-6 rock active. In the Windows preview, pairs
+of step, run, jump, crouch and descent inputs started at six delays
+from the hard landing. None of those pairs got the Prince alive to
+a lower floor or another room. Both sweeps use saved harness states
+at the branch point; a fresh replay is still needed for a usable exit.
 
 On Windows the same sampled duel aligns through update 1649 with
 the live original when the fight is started from the matched
@@ -311,6 +351,21 @@ select pose 102, and original Collide moves X 14 to X 24. The
 Windows response also reaches X 24 and then applies its wall
 clearance to the wider response frame, moving to X 33. That
 protection needs to stay in force while aligning the approach.
+
+A short replay retains the wall clearance and realigns after the
+contact. Use the complete Macintosh tape through update 121, then
+append `0*18 8*20 9*42`. The live System 7 run and the Windows
+preview with the held-Up deferral agree through 114 and again from
+124 through 201. Both reach room 20 at 169 and finish at X 371,
+Y 226, pose 109 with 4/4. The visible Kid masks on the initial
+impact contain 1,367 pixels in each game, with 1,504 differing
+positions due to the nine-pixel X difference. Of the 83 aligned
+captures from 110–201, 78 masks match. The five differences are
+updates 164–168, where X is negative before the left cut. For
+example, at 164 Windows shows 918 Kid pixels and the Macintosh
+904, with 92 differing positions in X 1–36. Compare the room-edge
+clip and front pieces there while retaining the collision clearance.
+The held-Up change in this trial is experimental.
 
 ### The level-12 northern gate
 
@@ -467,6 +522,17 @@ crawl into room 22. The Birdhead follows, but settles offscreen
 to the west. That approach needs a controlled re-entry into
 room 14 or a fight inside room 22 before replaying the return.
 
+In a live re-entry trial, hold Down for 25 updates after crossing
+into room 22, then crawl west. The Prince returns to room 14 on
+update 2893 at X 483, with 6/12. Keeping Left+Down reaches X 336
+at 2940 with both blade tiles in phase 4. The Birdhead begins
+its attack at 2948, hits at 2950 and kills the Prince at 3022,
+X 258. In a separate replay, switching to Up at X 336 on update
+2940 starts the rise (SEQS 124) at 2945. Its forward motion puts
+the Prince at X 355 on update 2952, where the scythe reaches phase
+16 and cuts him (method 5, pose 267). The next repeat holds a
+crouch at the re-entry position until that blade phase passes.
+
 On the current Windows route the final run into room 6 reaches
 X 459. Start the crawl there. The former extra Left input started
 a run into the blade before the crouch. The new route still passes
@@ -550,6 +616,9 @@ For the room-8 wall step, use the same tape and crop bounds with
 capture 182–205 and `--mask-crop 187 10 234 215 358`.
 For the room-8 vertical-jump ending, use capture 254–271 and
 `--mask-crop 259 53 114 258 238`.
+For the room-19 stair approach, use capture 490–535 and
+`--mask-crop 500 343 114 510 238` and
+`--mask-crop 509 362 114 510 238`.
 
 For the level-13 lower crawl use the same expansion with the following
 counts. Prepare the guest for level 13 with `--pose 15 --health 4
@@ -657,3 +726,8 @@ room 13 and still reaches both the altar and the stairs. The 224
 focused cases passed. Full shared-desktop discovery exercised
 5,009 cases in sequential groups, with 4,996 passes, 13 skips
 and zero failures.
+
+The stair-approach regression fails independently when either
+of its two idle frames is removed. Shared-desktop discovery
+exercised 5,010 cases in sequential groups, with 4,997 passes,
+13 skips and zero failures.

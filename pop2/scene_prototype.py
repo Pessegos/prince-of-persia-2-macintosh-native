@@ -1970,21 +1970,24 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             self.player_x = frame.target_x
             state = self.sequence_state
             human_temple = state.level_kind == 2 and state.actor_type == 0 and state.sequence_mode != 13
-            forward_only = (self.horizontal_input == (1 if state.facing else -1)
-                            and not (self.shift_held or self.up_held or self.down_held or self.ctrl_held))
-            # The pose-52 wall-bump recovery has no GenCtrl step gate.
-            # A held forward key can select the automatic wall step once
-            # the terminal pose 15 has actually been displayed.
-            wall_step_after_bump = (human_temple and forward_only
-                                    and previous_pose == 52 and state.source_sequence_id == 47
-                                    and self.forward_requires_wall_step())
+            horizontal_only = not (self.shift_held or self.up_held or self.down_held or self.ctrl_held)
+            forward = 1 if state.facing else -1
+            forward_only = horizontal_only and self.horizontal_input == forward
+            # GenCtrl reads the displayed pose before AnimChar. A wall bump
+            # or hard landing displays idle before the automatic wall step.
+            wall_step_after_recovery = (human_temple and forward_only
+                                        and (previous_pose, state.source_sequence_id) in ((52, 47), (119, 20))
+                                        and self.forward_requires_wall_step())
+            turn_after_wall_step = (human_temple and horizontal_only and self.horizontal_input == -forward
+                                    and previous_pose == 132 and state.source_sequence_id == 34)
             # GenCtrl 6:05fe-0618 reads the displayed pose before AnimChar.
             # The failed vertical jump displays pose 15 before a run starts.
             run_after_vertical_jump = (human_temple and forward_only
                                        and previous_pose == 85 and state.source_sequence_id == 0)
             # The climb's 15 is shown first: no GenCtrl branch admits 118/119,
             # so the standing gate acts on the frame after it (native order).
-            if (not climb_completed and not wall_step_after_bump and not run_after_vertical_jump
+            if (not climb_completed and not wall_step_after_recovery and not run_after_vertical_jump
+                    and not turn_after_wall_step
                     and self.waiting_controls_available()
                     and self.update_waiting_controls(repeat=False)):
                 frame = self.sequence_runtime.next_frame()
