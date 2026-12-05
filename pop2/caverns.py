@@ -966,9 +966,10 @@ def draw_final_scenery(frame, room_id, state, *, level_number=14, front=False, t
             bottom = image.bottom if image.bottom is not None else bottom + image.dy
             command = ['back', first + shape_index, x, bottom, mode, 0, [], 4]
             sprite = cavern_command_sprite(command, resources, palette, shapes)
-            if room_id == CRYSTAL_ROOM:
-                # DrawFinlCrystal 9:202c calls DrawCustomRoomImg, which
-                # intersects the SHAP with the current cell at 3:246c-2486.
+            if room_id == CRYSTAL_ROOM or room_id in GARGOYLE_ROOMS:
+                # The crystal and gargoyle drawers call DrawCustomRoomImg
+                # (9:202c/22fa), which intersects the SHAP with the current
+                # cell at 3:246c-2486. A gargoyle's resting CUST can cross it.
                 row, column = divmod(cell, 10)
                 command[6] = (dirty_cell_top(row, customized=True), column_left(column),
                               dirty_cell_top(row + 1, customized=True), column_left(column + 1))
@@ -977,16 +978,6 @@ def draw_final_scenery(frame, room_id, state, *, level_number=14, front=False, t
                     sprite, position = clipped
                     frame.paste(sprite, position, sprite)
                 continue
-            if room_id in GARGOYLE_ROOMS:
-                # The full room has the resting gargoyle across the cell
-                # seam. 9:2190/22fa redraws the active piece in its own
-                # cell. In room 8 this leaves its first five pixels intact.
-                left = column_left(cell % 10)
-                if x + sprite.width <= left:
-                    continue
-                if x < left:
-                    sprite = sprite.crop((left - x, 0, sprite.width, sprite.height))
-                    x = left
             frame.paste(sprite, (x, bottom - sprite.height), sprite)
     return frame
 
@@ -1628,12 +1619,36 @@ DOOR_CLIP_TOP = {3562: -31, 3563: -31, 3566: 1, 3542: -19, 3547: -10, 3576: -19,
 EXIT_TRAVEL = {3583: 77}
 
 
-def pressure_drawing_commands(commands, records, phases, resources):
+def temple_plate_repaint(live, entry):
+    # RedrawPlate 5:0f38 uses DATA (95,0,126,91). The plate's own cell
+    # repaints the new position. In the next cell, the part of SHAP 3541
+    # above that rectangle still comes from the clean room draw.
+    top, left, bottom, right = live[6]
+    entry_top, entry_left, entry_bottom, entry_right = entry[6]
+    next_column = (live[2] // 51 + 1) * 51
+    dirty_top = live[5] * 120 + 95
+    if next_column >= right or min(top, entry_top) >= dirty_top:
+        return [live]
+
+    pieces = []
+    if top < dirty_top and left < next_column:
+        pieces.append([*live[:6], [top, left, min(bottom, dirty_top), next_column], *live[7:]])
+    if entry_top < dirty_top and max(entry_left, next_column) < entry_right:
+        pieces.append([*entry[:6], [entry_top, max(entry_left, next_column),
+                                   min(entry_bottom, dirty_top), entry_right], *entry[7:]])
+    if max(top, dirty_top) < bottom:
+        pieces.append([*live[:6], [max(top, dirty_top), left, bottom, right], *live[7:]])
+    return pieces
+
+
+def pressure_drawing_commands(commands, records, phases, resources, *, plate_entry_phases=()):
     overrides = {tuple(key): (record, phase) for record, phase in zip(records, phases)
                  for key in record['commands']}
-    # Ruins plates store the toggled state's commands for each changed slot.
+    # Ruins and Temple plates store the toggled commands for each changed slot.
     toggled = {tuple(key): command for record in records
                for key, command in zip(record['commands'], record.get('toggled', ()))}
+    plate_entry = {tuple(key): phase for record, phase in zip(records, plate_entry_phases)
+                   if record['kind'] == 5 for key in record['commands']}
     # DrawHalf/DrawFloorBuf repeat back-layer gates in the front pass too.
     # Their pressure binding comes from the room's back pass, but the repaint
     # must use the same live height rather than the imported initial position.
@@ -1659,9 +1674,14 @@ def pressure_drawing_commands(commands, records, phases, resources):
         record, phase = item
         command = list(source)
         if 'toggled' in record:
-            if phase != int(bool(record['foreground'] & 0x2000)):
+            initial = int(bool(record['foreground'] & 0x2000))
+            if phase != initial:
                 stored = toggled.get(key) or toggled[('back', *key[1:])]
                 command = [source[0], *stored[1:]]
+            if source[0] == 'back' and source[1] == 3541 and key in plate_entry and phase != plate_entry[key]:
+                entry = source if plate_entry[key] == initial else toggled[key]
+                result.extend(temple_plate_repaint(command, entry))
+                continue
             result.append(command)
             continue
         if record['kind'] == 27:
@@ -1883,7 +1903,7 @@ def without_fallen_planks(commands, fallen):
 
 def cavern_room(room_id=0, entry_frame=0, animated=False, loose_key='', pressure_key=(), retouched=False,
                 *, level_number=3, bridge_fallen=frozenset(), scythe_patch=(), bridge_wobble=frozenset(),
-                alternate_entry=False, redrawn=frozenset()):
+                alternate_entry=False, redrawn=frozenset(), plate_entry_phases=()):
     program, resources, palette, shapes = room_assets(level_number, room_id)
 
     def scenery_sprite(command):
@@ -1933,7 +1953,8 @@ def cavern_room(room_id=0, entry_frame=0, animated=False, loose_key='', pressure
                     entry['frames'][frame]['commands'])
     records = program.get('pressure_plates', {}).get('rooms', {}).get(str(room_id), ())
     if pressure_key:
-        commands = pressure_drawing_commands(commands, records, pressure_key, resources)
+        commands = pressure_drawing_commands(commands, records, pressure_key, resources,
+                                             plate_entry_phases=plate_entry_phases)
     if bridge_fallen:
         commands = without_fallen_planks(commands, bridge_fallen)
     if bridge_wobble:

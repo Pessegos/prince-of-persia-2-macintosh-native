@@ -580,6 +580,35 @@ class PressureDrawingTests(unittest.TestCase):
 
 @unittest.skipUnless((ASSET_DIR / 'caverns_entry.json').is_file(), 'Imported game resources required')
 class ImportedPressurePlateTests(unittest.TestCase):
+    @unittest.skipUnless((ASSET_DIR / 'temple_level13.json').is_file(),
+                         'Imported level-thirteen resources required')
+    def test_temple_plate_only_repaints_the_right_hand_cell_below_its_clip(self):
+        from hashlib import sha256
+
+        from pop2.game_session import GameResources, GameSession
+        from pop2.level_rendering import LevelRenderer
+
+        game = GameSession.load(GameResources.load(), 13)
+        renderer = LevelRenderer(game.level)
+        room, cell = 31, 10
+        contour = (51, 214, 91, 215)
+        # Native viewport X52 through X91, pressed update 212 of the exit tape.
+        reference = '627b4d742d45ce75f92e6dc45892085be4e5d0f56a0c5c652fb3a3470602c935'
+        released = renderer.enter_room(room, game.caverns).background
+        game.caverns.plates.foreground[room, cell] = 0x2000
+        pressed = renderer.enter_room(room, game.caverns).background
+        self.assertEqual(sha256(pressed.crop(contour).convert('RGB').tobytes()).hexdigest(), reference)
+        self.assertNotEqual(pressed.getpixel((48, 214)), released.getpixel((48, 214)))
+
+        # A fresh cut takes the depressed plate as the clean background.
+        renderer.enter_room(1, game.caverns)
+        recut = renderer.enter_room(room, game.caverns).background
+        self.assertNotEqual(recut.crop(contour).tobytes(), pressed.crop(contour).tobytes())
+        game.caverns.plates.foreground[room, cell] = 0
+        released_after_cut = renderer.enter_room(room, game.caverns).background
+        self.assertEqual(released_after_cut.crop(contour).tobytes(), recut.crop(contour).tobytes())
+        self.assertEqual(released_after_cut.getpixel((48, 214)), released.getpixel((48, 214)))
+
     @unittest.skipUnless((ASSET_DIR / 'caverns_level4.json').is_file(),
                          'Imported level-four resources required')
     def test_level_four_room_eleven_preserves_the_upper_pillar_during_gate_motion(self):

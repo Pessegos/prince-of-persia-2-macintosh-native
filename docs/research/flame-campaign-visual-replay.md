@@ -80,8 +80,15 @@ passes the DATA rectangle `(95,0,126,91)` at A5−0x458c to
 ComputeTrobMoveRect 5:1186. Its room-space top is Y215, one row below
 the unpressed shape's top. Update 207's complete line difference is
 40 pixels from viewport X52 to X91 in the cell to the right of the
-plate. The plate's own cell updates the line on both platforms. This
-change falls outside the doorway region used for the stair check.
+plate. The plate's own cell updates the line on both platforms. The
+renderer now uses the plate pose from the current room cut for the
+spill above the neighboring cell's clip. A fresh cut takes the plate's
+live pose. The regression checks the original 40-pixel strip and then
+re-enters with the plate down and releases it in the new view. This
+line falls outside the doorway region used for the stair check. All
+six strips match on the replay after the correction. The Prince crop
+matches on 173 of 176 room-32 pairs with equivalent actor state. The
+three remaining crop differences are inside the left candelabra.
 
 The stair poses agree by pairing native updates 223–234 with Windows
 222–233, after both have pressed Up+Shift. Each pair has the same
@@ -118,7 +125,10 @@ NIS 5 at its own redraw boundaries. All 68 redraws match using SCRP
 31002's redraw mapping, with its combined initial hold on Windows.
 At update 2071 the games agree again. Room 4 has 31 exact out of 34
 matched states. The three differences start at 2081 away from the Prince,
-in the small region `(68,49,95,87)`. Native game RNG at this point is
+in the face's draw region `(68,49,95,87)`. The three pairs at 2081,
+2082 and 2084 have native cell-1 words 12, 13 and 15 and Windows
+words 11, 12 and 14. The phase difference changes which of the
+repeated face pictures is drawn. Native game RNG at this point is
 1754711748 versus Windows 1300601360. All 75 room-5 frames through
 2179 match.
 
@@ -159,8 +169,23 @@ The crystal route clears the figures with seed 1 at the same room-5
 join. Set it in both replays, with no supplied hits or deaths. The
 Windows capture completes the room-7/8 route to X574, Y106, pose 15.
 The native same-tape run crosses rooms 6→7 at update 3241 and later
-enters room 8 via its lower rows. At exactly 3326 both princes have
-X471, Y346, pose 15, left and 12/12. At 3327, Up+Shift leaves the
+enters room 8 via its lower rows. Before the gargoyle correction, the
+first 27 room-7 images agree. At 3268 the actor state and gargoyle words in cells 13 and 14 agree
+(`0x1810` and `0x1021`). The only difference is 55 pixels in the first
+three rows of gargoyle 0's moving SHAP, outside the owning cell's top
+at Y125. DrawFinlGargoyle 9:22fa calls the same clipped
+DrawCustomRoomImg routine used by the crystal glints. The port now
+uses the full cell clip for both. The sampled regression compares
+the top and visible face against the native update. From 3241 to 3326,
+80 of 86 corresponding images now agree. The six remaining differences
+at 3317–3322 are within gargoyle 0's cell when it is active only on
+Windows. In room 6, 582 of the 588 later actor-state pairs differ at
+the retained pixel alone. The six others cover the false Prince's
+warp at 2902–2907, which begins one update earlier on Windows
+(pose 301 versus 15 when it begins).
+
+At update 3326 both princes have X471, Y346, pose 15, left and 12/12.
+At 3327, Up+Shift leaves the
 guest running left on the bottom row while Windows begins a jump up.
 The unstaged native run dies in room 8. This first control difference
 is outside the scope of the compositor correction.
@@ -173,9 +198,10 @@ are 532236123 and 1635, taken from this run's Windows trace. It changes
 only the Prince's record and those two counters. The native Jaffar
 carries forward from the real copy transfer. The suffix uses the same
 input masks through the cross-room jump and the approach to X574 on
-the upper floor of room 8. At 3478–3499 the Prince's state agrees while
-the gargoyle scenery differs at its unmatched phases. The first 56 room-8 images
-(3500–3555) agree in full RGB. The last approach to X574 has another
+the upper floor of room 8. Sixteen of the 22 images at 3478–3499 agree.
+The remaining six at 3485–3490 coincide with gargoyle 1 being active
+only on Macintosh. The first 56 room-8 images (3500–3555) agree in full
+RGB. The last approach to X574 has another
 movement phase difference from 3556. With one extra no-key update
 the guest settles at X574, Y106, pose 15, right, 12/12 and mode 0.
 Native 3572 and the last Windows frame are then exact RGB and have
@@ -227,18 +253,24 @@ integer rule for both fade directions, without changing fade deadlines.
 
 The fade comparator groups each native palette update with its Windows
 scene operation and the preceding picture. Six samples in both
-directions reject the former rounding. A pilot that preserved all 284
-epilogue redraws found an exact Windows picture for 515 of the 516
-pre-Hall palette writes. The unmatched transient write (`m4002`) changes
-the palette of the preceding display before the first buffered bedroom
-redraw. The buffered picture itself matches exactly.
+directions reject the former rounding. The rebuilt observer records
+all 284 epilogue redraws. All 449 writes across the seven fades and 47
+of the 48 other pre-Hall palette writes have exact Windows counterparts.
+A separate pilot had 515 of 516 exact pre-Hall palette writes. Both
+found the same exceptional write (`m4002`). It exposes the bedroom
+backdrop with some of the first frame's sprites still absent. The native
+first buffered draw (`m1000`) follows in the same TickCount and matches
+the Windows first image, which composes the backdrop and sprites
+together before presenting. The other 350 animation copies and all
+three narrative panels match in the rebuilt capture.
 
-The first instrumented runs matched every sampled write in the first
-six fades and all three panels. Their final fade began after only 201
-and 198 raw callback steps, with the epilogue voice cue advancing the
-animation offset by eleven. Those runs cannot pair the final fade to
-the end of the 284-redraw run. The score entry, persistence and return
-are checked separately under each platform's own interface.
+Earlier instrumented runs matched every sampled write in the first six
+fades and all three panels. Their final fade began after only 201 and
+198 raw callback steps, with the epilogue voice cue advancing the
+animation offset by eleven. The observer originally checked its host
+environment on every emulated instruction. Caching that check restored
+all callback steps and made the final fade comparable. The score entry,
+persistence and return are checked under each platform's own interface.
 
 ## Reproduction
 
@@ -327,6 +359,17 @@ repeat and the separate catalog check use the regenerated ledger.
 The fade milestone passed 156 focused tests. The concurrent discovery
 run found 4,989 cases and reported 13 skips and one failure. The setup
 progress test expected ten to nineteen elapsed seconds and observed
-twenty under load. It passed alone. The repeat ran one shared-desktop
-discovery process after the capture and the palace and Temple
-comparisons. The palace still matched all 198 logical RGB images.
+twenty under load. It passed alone. A follow-up in a single discovery
+process was stopped when it exceeded 20 GiB of private memory and the
+host had only 0.6 GiB free. A full record therefore needs fresh test
+processes, one batch at a time. The 321-test group containing the one
+failure passed in a fresh sequential repeat. That covers 4,976 passes
+and 13 shared-desktop skips from the 4,989 discovered IDs. The palace
+still matched all 198 logical RGB images after the fade correction
+and again after the plate and gargoyle corrections.
+
+Both new image regressions fail against 49e1f15 and pass with the
+corrections. The 187 focused Temple, cavern renderer and ending tests
+pass. The new route capture verifies six exact plate strips, 96 of
+108 matched room-7 RGB images, all 56 matched room-8 approach images,
+the matched standing image and all 198 palace RGB images.

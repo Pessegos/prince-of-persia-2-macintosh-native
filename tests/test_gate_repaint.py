@@ -81,8 +81,8 @@ class GateRepaintSceneTests(unittest.TestCase):
                 # pixels, all of which belong above the actor when fully open.
                 original = pressure_drawing_commands
 
-                def without_gate(commands, records, phases, resources):
-                    return [c for c in original(commands, records, phases, resources)
+                def without_gate(commands, records, phases, resources, **options):
+                    return [c for c in original(commands, records, phases, resources, **options)
                             if not (c[0] == 'front' and c[1] == 3576 and c[8:10] == [8, 1])]
 
                 current = scene.room_cache[2]

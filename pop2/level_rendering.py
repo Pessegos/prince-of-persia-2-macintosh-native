@@ -32,6 +32,7 @@ class LevelRenderer:
         self.cavern_display = None
         self.cavern_underlay = None
         self.cavern_scenery = None
+        self.temple_plate_entry = None
         self.cavern_map = None
         self.ambience = None
         self.desert_wind = None
@@ -103,6 +104,13 @@ class LevelRenderer:
         signature = (cavern_scene_signature(self.cavern_program, room_id, caverns)
                      if caverns is not None else '')
         pressure = cavern_pressure_signature(self.cavern_program, room_id, caverns) if caverns else ()
+        plate_entry_phases = ()
+        if self.temple_plate_entry is not None and self.temple_plate_entry[0] == room_id:
+            entry_phases = self.temple_plate_entry[1]
+            records = self.cavern_program.get('pressure_plates', {}).get('rooms', {}).get(str(room_id), ())
+            if any(record['kind'] == 5 and entry_phase != phase
+                   for record, entry_phase, phase in zip(records, entry_phases, pressure)):
+                plate_entry_phases = entry_phases
         fallen = caverns.bridge.fallen() if caverns is not None else frozenset()
         wobble = frozenset(caverns.bridge.wobble.items()) if caverns is not None else frozenset()
         scythe = (cavern_scythe_signature(self.cavern_program, room_id, caverns)
@@ -111,16 +119,17 @@ class LevelRenderer:
         alternate = caverns is not None and caverns.alternate_entry
         redrawn = frozenset(caverns.loose.redrawn) if caverns is not None else frozenset()
         return (room_id, frame if room_id == entry else 0, signature, pressure, fallen, scythe, wobble,
-                alternate, redrawn)
+                alternate, plate_entry_phases, redrawn)
 
     def cached_room(self, key):
         """The cave room drawn for a key, built once."""
         if key not in self.cavern_frames:
-            room_id, pressure, wobble = key[0], key[3], key[6]
+            room_id, pressure, wobble, plate_entry_phases = key[0], key[3], key[6], key[8]
             # Retain loose-floor variants, not every historical gate
-            # height or plank wobble.
+            # height, plank wobble or plate backdrop from a previous visit.
             for previous in tuple(self.cavern_frames):
-                if previous[0] == room_id and (previous[3] != pressure or previous[6] or wobble):
+                if previous[0] == room_id and (previous[3] != pressure or previous[6] or wobble
+                                               or previous[8] != plate_entry_phases):
                     del self.cavern_frames[previous]
             self.cavern_frames[key] = self.built_room(key)
         return self.cavern_frames[key]
@@ -128,11 +137,11 @@ class LevelRenderer:
     def built_room(self, key):
         from pop2.caverns import cavern_room
 
-        room_id, frame, signature, pressure, fallen, scythe, wobble, alternate, redrawn = key
+        room_id, frame, signature, pressure, fallen, scythe, wobble, alternate, plate_entry_phases, redrawn = key
         return cavern_room(room_id, entry_frame=frame, animated=True, loose_key=signature, pressure_key=pressure,
                            retouched=self.retouch_caverns, level_number=self.level.number,
                            bridge_fallen=fallen, scythe_patch=scythe, bridge_wobble=wobble,
-                           alternate_entry=alternate, redrawn=redrawn)
+                           alternate_entry=alternate, plate_entry_phases=plate_entry_phases, redrawn=redrawn)
 
     def room_with_gates_up(self, room_id):
         """The room as it stands now, but with every gate raised."""
@@ -149,13 +158,18 @@ class LevelRenderer:
         return drawn if pressure == key[3] else self.built_room((*key[:3], pressure, *key[4:]))
 
     def enter_room(self, room_id, caverns=None):
-        if caverns is not None and self.cavern_display is not None and self.cavern_display[0] != room_id:
+        display = self.cavern_display
+        cut = display is None or display[0] != room_id
+        if caverns is not None and display is not None and cut:
             # Entering a room repaints it whole: no crevice keeps a redraw.
             caverns.loose.redrawn.clear()
+        if self.level.kind == 2 and caverns is not None and cut:
+            from pop2.caverns import cavern_pressure_signature
+
+            self.temple_plate_entry = room_id, cavern_pressure_signature(self.cavern_program, room_id, caverns)
         room = self.room(room_id, caverns)
         if self.level.kind not in (2, 3, 4, 6):
             return room
-        display = self.cavern_display
         if display is not None and display[0] == room_id and display[1] is room:
             return display[2]
         if display is None or display[0] != room_id:
@@ -396,7 +410,7 @@ class LevelRenderer:
             if near is None or near not in rooms or near in self.ambience_air or near in self.ambience_ahead:
                 continue
             # Walking in repaints the room whole, so no crevice keeps a redraw then.
-            key = (*self.room_key(near, caverns)[:8], frozenset())
+            key = (*self.room_key(near, caverns)[:-1], frozenset())
             return near, (key, room_kinds(terrain, near)), {}
         return None
 

@@ -252,6 +252,18 @@ class LevelFourteenSceneryTests(unittest.TestCase):
                 self.assertNotEqual(glint.crop(inside).tobytes(), rest.crop(inside).tobytes())
                 self.caverns.final_scenery[key] = TROB | index | 30 << 4
 
+    def test_room_seven_gargoyle_repaints_only_below_its_cell_top(self):
+        from hashlib import sha256
+
+        scene = self.scene
+        scene.jump_to_room(6, row=2, x=100, facing=0)
+        self.caverns.final_scenery_drawn[6, 13] = TROB | ACTIVE | 1 << 4
+        scene.render()
+        # Native update 3268 has the same word 0x1810 and the cell starts at Y125.
+        image = self.frame().crop((173, 122, 195, 147)).convert('RGB')
+        self.assertEqual(sha256(image.tobytes()).hexdigest(),
+                         'f51232ddfb4b0bce3c9bc324699485e6d7973da5f2265a2560bd3360ad85e520')
+
     def test_room_six_waits_for_the_first_frame_after_the_cut_to_step_its_glints(self):
         from tools.audit_temple_routes import press
 
