@@ -62,6 +62,31 @@ processing updates through the end of the observation at update 240.
 Version-1 live-state files still reject a supplied type-1 actor. The
 supported version-2 writer records progress at the checkpoint or entry.
 
+## Room 28 sliding wall and developer room warp
+
+A genuine transformation on level 10's room-28 plate reproduced the crush
+on System 7 and Windows. Both now keep the pinned Shadow at 4/4 through
+pose 180 and the contact cue, reduce life to 0 as the wall stops, and play
+poses 181–185 before restoring the body. The trace records the remaining
+timing and placement differences.
+[Room setup, paired frames and replay commands](temple-slide-rock-contact.md#voluntary-shadow-in-level-10-room-28)
+
+The Windows F3 room warp used to create a human actor and leave the
+Shadow's abandoned body in the level. Same-level warps now carry the active
+Shadow, life and Flame mode, with the original body and checkpoint retained.
+The level-12 regression transforms at the normal entrance, warps to room 1
+and walks through a closed gate. It then warps to room 6 and approaches a
+living Birdhead without starting combat. Warping to the entrance again
+allows Down to reunite with the same body at 3/4. A separate level-13
+replay acquires the Flame at the altar, transforms in room 4, and uses
+the same menu to warp to room 13 with type 1, mode 13 and the body still
+in room 4.
+
+```powershell
+$env:POP2_SHARED_DESKTOP = '1'
+.venv/Scripts/python.exe -m unittest -v tests.test_temple_shadow.TempleShadowTests.test_dev_tools_teleports_the_shadow_across_a_gate_and_past_a_birdhead
+```
+
 ## Baseline comparison before the Windows implementation
 
 The paired Windows observations below describe the research baseline.

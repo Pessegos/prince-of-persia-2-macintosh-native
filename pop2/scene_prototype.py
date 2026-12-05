@@ -3412,7 +3412,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         return self.level_renderer.supported_rooms()
 
     def jump_to_room(self, room_id, row=1, x=None, facing=None, reset_guards=True,
-                     preserve_checkpoint=False, *, redraw=True, keep_music=False):
+                     preserve_checkpoint=False, *, redraw=True, keep_music=False, preserve_shadow=False):
         if self.level_map is None or not 0 <= room_id < 32 or not 0 <= row < 3:
             raise ValueError("Invalid level, room or floor")
         self.level_renderer.room(room_id, self.game.caverns)
@@ -3430,7 +3430,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         self.clear_keys(None)
         self.game.place(room_id, row, x,
                         self.sequence_state.facing if facing is None else facing,
-                        reset_guards, preserve_checkpoint)
+                        reset_guards, preserve_checkpoint, preserve_shadow=preserve_shadow)
         self.reset_level_controls()
         room = self.level_renderer.enter_room(room_id, self.game.caverns)
         self.background, self.foreground = room.background, room.foreground
@@ -3493,6 +3493,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
     def jump_to_screen(self, label):
         screens = self.dev_screens()
         room = screens[label]
+        shadow = self.game.active_shadow
         if self.game.level.number == 7:
             # Both entrances are starts (2:5eda): the level begins afresh
             # at the chosen one, its door closing behind the Prince.
@@ -3501,6 +3502,10 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             if room in (upper, lower):
                 return self.load_level(7, ruins_entry=2 if room == upper else 1)
         if room == self.level_map.start_room:
+            if shadow:
+                level = self.game.level
+                return self.jump_to_room(room, level.start_row, level.start_x, level.facing,
+                                         preserve_shadow=True)
             if not self.game.level.window_escape:
                 return self.load_level(self.game.level.number)
             return self.jump_to_room(room, row=1, x=411, facing=1)
@@ -3556,7 +3561,10 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             # A near-boundary spawn changes the phase of subsequent run stops.
             row, x = rows[0], 9 * TILE_WIDTH + 30
         if row is not None:
-            self.jump_to_room(room, row=row, x=x, facing=0)
+            self.jump_to_room(room, row=row, x=x, facing=0, preserve_shadow=shadow)
+        if shadow:
+            # The body and checkpoint stay in their physical rooms.
+            return
         # A dev warp simulates progress along the route, including the last
         # LEVL checkpoint it would pass. Normal play still uses the cell gate.
         route = list(screens.values())[:list(screens).index(label) + 1]

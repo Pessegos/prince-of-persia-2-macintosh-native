@@ -2172,6 +2172,18 @@ class Temple(PlayerShadow, Caverns):
     # GetEndSong 5:4e0c-4e3e selects LvTemple for environment 2.
     end_song = 187
 
+    @staticmethod
+    def rock_pinned(state):
+        return state.sequence_mode == 4 and state.source_sequence_id == 71
+
+    def controls(self):
+        state = self.scene.sequence_state
+        if state.actor_type == 1 and self.rock_pinned(state) and not self.scene.death.can_restart:
+            # A pinned Shadow cannot lie down to rejoin his body. CutToKidRoom
+            # restores it after the dead Shadow finishes counting up to ALIVE 7.
+            return
+        super().controls()
+
     def player_died(self):
         from pop2.temple_altar import ALTAR_LEVEL, ALTAR_ROOM
 
@@ -2242,17 +2254,20 @@ class Temple(PlayerShadow, Caverns):
         for mob, events in caverns.rocks.update(scene.level_map, (state.action, column, row)):
             if motion is not None and player.alive:
                 self.rock_events(mob, events)
-            if (motion is not None and player.alive
+            shadow = state.actor_type == 1
+            if (motion is not None and (player.alive or (shadow and self.rock_pinned(state)))
                     and caverns.rocks.crushes(mob, motion.room + 1, row, native_x(state.target_x),
                                               state.sequence_mode, state.facing, width)):
                 self.rock_contact(mob)
-            # The port marks the Prince dead as soon as the rock pins him.
-            # Keep checking the moving face for 10:1c34's later impact cue.
-            if (motion is not None and motion.dead and scene.death.method == 13
-                    and state.source_sequence_id == 71 and state.sequence_mode == 4
+            # 10:1c34 plays the cue on approach to the wall. A pinned
+            # Shadow still has HP until the rock reaches control 100.
+            if (motion is not None and motion.dead and self.rock_pinned(state)
+                    and (scene.death.method == 13) != shadow
                     and not crush_playing and CRUSH_CUE not in state.sound_events
                     and caverns.rocks.crush_impact(scene.level_map, mob, motion.room + 1, row)):
                 state.sound_events.append(CRUSH_CUE)
+                if shadow:
+                    scene.death.method = 13
         for kind, cue in caverns.rocks.sounds:
             if kind == 'play':
                 # 10:1f08-1f24 skips the ordinary wall-hit sound during the crush effect.
@@ -2727,9 +2742,10 @@ class Temple(PlayerShadow, Caverns):
             # when the rock's face is close enough), sequence mode 4, SEQS 71.
             state.sequence_mode = 4
             scene.physics.select(player.runtime, 71)
-            player.life = 0
             motion.dead = True
-            scene.death.begin(13)
+            if state.actor_type != 1:
+                player.life = 0
+                scene.death.begin(13)
         elif player.sword_drawn:
             player.sword_drawn = False
             scene.physics.select(player.runtime, 93)

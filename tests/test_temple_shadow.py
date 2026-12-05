@@ -88,6 +88,82 @@ class TempleShadowTests(unittest.TestCase):
         harness.tick(150)
         self.assertEqual(scene.level_map.tile(18, 1, 1).foreground, 0)
 
+    def test_room_28_rock_keeps_the_shadow_pinned_until_the_wall_stops(self):
+        harness = self.load(10)
+        scene = harness.scene
+        scene.jump_to_room(27, row=2, x=229, facing=0, redraw=False)
+        scene.combat.player.life = scene.combat.player.max_life = 12
+        tape = ('R',) * 2 + tuple(key for _ in range(3) for key in ('L',) * 6 + ('R',) * 6) + ('L',) * 6
+        expected = {
+            113: (1, 180, 4, 4, 0),
+            121: (1, 180, 4, 4, 13),
+            124: (1, 180, 4, 4, 13),
+            125: (1, 181, 4, 0, 13),
+            128: (1, 185, 4, 0, 13),
+            134: (1, 185, 4, 0, 13),
+            135: (0, 185, 0, 0, 13),
+        }
+        previous = None
+        for update, key in enumerate(tape + (None,) * 96):
+            if key != previous:
+                if previous is not None:
+                    press(harness, previous, False)
+                if key is not None:
+                    press(harness, key, True)
+                previous = key
+            harness.tick()
+            if update in expected:
+                with self.subTest(update=update):
+                    state = scene.sequence_state
+                    self.assertEqual((state.actor_type, state.action, state.sequence_mode,
+                                      scene.combat.player.life, scene.death.method), expected[update])
+                    self.assertFalse(scene.death.prompt_visible)
+        self.assertEqual(scene.combat.player.max_life, 4)
+        self.assertIsNone(scene.game.caverns.final_magic.body)
+        self.assertTrue(scene.death.can_restart)
+
+    def test_dev_tools_teleports_the_shadow_across_a_gate_and_past_a_birdhead(self):
+        harness = self.load(12)
+        scene = harness.scene
+        scene.combat.player.life = scene.combat.player.max_life = 12
+        rapid_turns(harness)
+        harness.tick(20)
+        shadow = scene.game.caverns.final_magic
+        body = shadow.body
+        origin = body.room, body.row, body.state.target_x
+        checkpoint = scene.checkpoint
+        scene.combat.player.life = 3
+
+        def teleport(room):
+            scene.open_dev_mode()
+            scene.dev_menu.screen_index = scene.dev_menu.screens.index(scene.screen_label(room - 1))
+            scene.apply_dev_action('go')
+            self.assertEqual((scene.room_id + 1, scene.sequence_state.actor_type), (room, 1))
+            self.assertEqual((scene.combat.player.life, scene.combat.player.max_life), (3, 4))
+            self.assertIs(shadow.body, body)
+            self.assertEqual((body.room, body.row, body.state.target_x), origin)
+            self.assertIs(scene.checkpoint, checkpoint)
+
+        teleport(1)
+        self.assertEqual(scene.level_map.tile(0, 3, 0).foreground & 255, 0)
+        hold(harness, 'R', 12)
+        harness.tick()
+        self.assertGreater(scene.player_x, 204)
+        self.assertEqual(scene.level_map.tile(0, 3, 0).foreground & 255, 0)
+
+        teleport(6)
+        guard, = [g for g in scene.combat.visible_guards() if g.room == scene.room_id and g.alive]
+        self.assertEqual(guard.state.actor_type, 2)
+        hold(harness, 'L', 10)
+        harness.tick(25)
+        self.assertEqual((scene.combat.player.life, scene.sword_drawn, guard.sword_drawn), (3, False, False))
+
+        # Returning to the original entry keeps the body available for reunion.
+        teleport(origin[0] + 1)
+        hold(harness, 'down', 20)
+        self.assertEqual((scene.sequence_state.actor_type, scene.combat.player.life), (0, 3))
+        self.assertIsNone(shadow.body)
+
     def test_temple_checkpoints_admit_the_human_only(self):
         from tools.probe_temple_shadow_mechanisms import windows_setup
 

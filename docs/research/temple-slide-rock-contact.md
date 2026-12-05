@@ -163,8 +163,8 @@ Production code, imports/assets, campaign and README remain untouched.
 
 The original requests effect 193 at 10:1c34 once the moving rock face reaches
 a wall or gate and the signed remainder of `(rock X - 18) / 51` is below 46.
-The Prince is still natively alive at that point. The port marks him dead
-when the rock first pins him and plays SEQS 71 from there. That earlier HP
+The Prince is still natively alive at that point. For the human Prince, the
+port marks him dead when the rock first pins him and plays SEQS 71 from there. That earlier HP
 change exits the damage path before the sound qualifies. The audio check now
 follows the moving rock in the same room and row during this crush death.
 A cue already queued or playing is coalesced, and the ordinary wall-hit cue
@@ -187,3 +187,73 @@ rock states use X 231, 217, 216, 215 at control -2 and X 210 at control 100.
 Only X 216 and 215 request 193. The resource lookup, nonmoving handle traps,
 sound endpoints and excluded frame scheduling are the same as in the probe
 above.
+
+## Voluntary Shadow in level 10, room 28
+
+The System 7 replay starts with an ordinary Prince at 12/12, native X 436,
+Y 346 on row 2 facing left, over the original room-28 plate (cell 24).
+The observer requests level 10 at `2:6100`, sets the entry capacity and header
+flag at `2:5c16`, and places the human at `2:5f9e`. Gameplay and QuickDraw
+seeds start at 1. The input tape then sets the hardware key map at `2:5620`.
+The original handles the turns, health drain, body, plate, rock, sound and
+death in its normal update loop. Windows uses the corresponding placement
+at scene X 229 and feeds those directions to the hidden scene's key handlers.
+
+Windows starts processing the tape a frame ahead of the Macintosh for this
+fixture. The first type-1 turn is Mac 42 / Windows 41, and the drain reaches
+4/4 at Mac 45 / Windows 44. The rock checks contact at `10:16f6–1726` and
+calls the continuous reaction at `10:1b04`. The table records the state after
+each update, except for the rock face X taken at the reaction.
+
+| Event | Macintosh update | Windows update | Paired observation |
+| --- | ---: | ---: | --- |
+| First pin | 114 | 113 | Face X 231, control −2. Shadow at X 423 with 4/4, mode 4, SEQS 71 and pose 180 |
+| Crush cue | 122 | 121 | Face X 215, control −2, cue 193 and death method 13. Shadow still at 4/4 |
+| Wall stops | 126 | 125 | Face X 210, control 100, Shadow at 0/4. Pose 181 at X 420, then 182 at X 417, 183 at X 415 and 185 at X 439 |
+| Return to dead body | 142 | 140 | Type 0, pose 185 and 0/4. Windows playback uses the imported cue's duration and the normal 12 Hz update interval |
+
+The prior Windows build restored the human body at update 113 and displayed
+the retry prompt at 121. The corrected port holds the Shadow in mode 4
+through the terminal crush poses and uses the ordinary audio-gated death
+counter before returning to the body. The human crush path keeps its earlier
+HP loss. In the silent Windows regression, the return happens at update 135.
+The timed comparison attaches `AudioEngine(split_mechanisms=False)` with
+`tests.test_audio.TimedPlayback` after room placement and advances that
+clock before each update by `scene.current_animation_interval_ms() / 1000`.
+It records one request for cue 193 with the wall at X 215 and 4/4 HP.
+
+Actor type, pose, X, Y, current and maximum HP, sequence mode, death method,
+and rock face and control match over all 27 paired updates from the first pin
+through Mac 140 / Windows 139. The original reaches `ALIVE=7` on Mac 141
+and restores the body on Mac 142. In the timed Windows replay the return
+is one update earlier after alignment. The Macintosh body first returns
+at X 446, Y 347 and the stopped wall moves
+it to X 454 on the following update. Windows stays at its saved body
+position X 446, Y 346. The room colors already differ before the crush in
+the captured playfields. This comparison checks the actor and rock state,
+pose, cue and body handoff. Full-playfield RGB parity and the later retry
+input are outside this tape.
+
+### Reproduce
+
+Use the [Macintosh II / System 7 setup](final-level-preparation.md#reproduction),
+including a fresh private disk with the original game and a clean Mini vMac DX
+source tree at `$emulatorSource`. Build with MinGW32.
+
+```powershell
+$root = 'rendered/shadow-rock'
+New-Item -ItemType Directory -Force "$root/mac" | Out-Null
+(@(2)*2) + ((@(1)*6 + @(2)*6)*3) + (@(1)*6) + (@(0)*190) |
+    Set-Content "$root/mac/tape.txt" -Encoding ascii
+.venv/Scripts/python.exe -m tools.prepare_temple_shadow_rock_observer $emulatorSource "$root/observer"
+make -C "$root/observer" CC=gcc WINDRES=windres
+# Put minivmac-dx.exe, the ROM and a fresh disk1.dsk in mac.
+$capture = (Resolve-Path "$root/mac").Path
+Start-Process -FilePath (Join-Path $capture 'minivmac-dx.exe') -WorkingDirectory $capture -WindowStyle Hidden -Wait
+Select-String -Path "$root/mac/palace-trace.txt" -Pattern '^rock frame=', '^frame 14[1-3] '
+```
+
+```powershell
+$env:POP2_SHARED_DESKTOP = '1'
+.venv/Scripts/python.exe -m unittest -v tests.test_temple_shadow.TempleShadowTests.test_room_28_rock_keeps_the_shadow_pinned_until_the_wall_stops
+```

@@ -167,12 +167,20 @@ class GameSession:
         # InitKid 2:5eaa-5eba: a5-0x503c is -1 (no sword) when a5-0x500a is.
         self.combat.player.sword_lost = self.sword_type == -1
 
-    def place(self, room, row, x, facing, reset_guards=True, preserve_checkpoint=False):
+    @property
+    def active_shadow(self):
+        magic = getattr(self.caverns, 'final_magic', None)
+        return (magic is not None and magic.shadow and magic.body is not None
+                and self.runtime.state.actor_type == 1 and self.combat.player.alive)
+
+    def place(self, room, row, x, facing, reset_guards=True, preserve_checkpoint=False, *, preserve_shadow=False):
         if (self.level_map is None or not 0 <= room < 32 or not 0 <= row < 3
                 or not 0 <= x < 510 or facing not in (0, 1)):
             raise ValueError("Invalid level, room or standing position")
+        shadow = preserve_shadow and self.active_shadow
+        life = self.combat.player.life
         self.death = DeathState()
-        if not preserve_checkpoint:
+        if not preserve_checkpoint and not shadow:
             self.checkpoint = None
         self.harbor = Harbor() if self.level.kind == 5 else None
         self.complete = False
@@ -192,7 +200,8 @@ class GameSession:
             self.opening.phase = "done"
         state = self.runtime.state
         fresh = SequenceState(IDLE_SEQUENCE, action=15, current_x=x, target_x=x,
-                              facing=facing, actor_type=0, level_kind=self.level.kind)
+                              facing=facing, actor_type=int(shadow), level_kind=self.level.kind,
+                              sequence_mode=13 if shadow and state.sequence_mode == 13 else 0)
         state.__dict__.update(fresh.__dict__)
         self.room_id = room
         self.motion = TerrainMotion(room, row)
@@ -206,7 +215,7 @@ class GameSession:
         self.combat.enter_room(room, row)
         if self.harbor is not None:
             self.harbor.enter_room(room, 15)
-        self.combat.player.life = self.combat.player.max_life
+        self.combat.player.life = life if shadow else self.combat.player.max_life
         self.combat.player.sword_drawn = False
         self.combat.player.targetable = True
         self.combat.player.recovering = False
