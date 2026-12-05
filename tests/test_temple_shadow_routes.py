@@ -180,7 +180,11 @@ class TempleShadowRouteTests(unittest.TestCase):
         self.harness.tick(150)  # Wait on guard before sheathing.
         self.moves('down', 'runR20')
         self.reunite(body)
-        self.moves('tapL', 'runL20', 'runL11', *route[38:48])
+        # Climb from below the ledge before the returning Birdheads draw.
+        self.moves('tapL', 'runL20', 'tapR', 'climb')
+        self.assertEqual((self.scene.room_id + 1, self.scene.terrain_motion.row, self.player.life),
+                         (23, 0, 4))
+        self.moves(*route[39:48])
         # Jump early from room 24 and drive the room-26 guard off the ledge.
         harness = self.harness
         press(harness, 'L', True)

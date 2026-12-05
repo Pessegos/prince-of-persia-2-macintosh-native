@@ -12,13 +12,14 @@ captures playfields for the contact frames.
 | Level | Exit | Final HP | Checkpoint slot | Update |
 | --- | --- | --- | --- | --- |
 | 10 | Room 19 | 10/12 | None | 521 |
-| 11 | Room 24 | 5/12 | 2 | 4235 |
+| 11 | Room 24 | 4/12 | 2 | 4172 |
 | 12 | Room 7 | 2/12 | 1 | 4482 |
 | 13 | Room 32, Flame mode 13 | 12/12 | 1 | 3431 |
 
-Level 11 uses keyboard-driven duels against the room-23 Birdheads and the
-approaching room-26 guard. The replay holds a short Left after sheathing
-in room 23 and uses an early running jump to engage the Birdhead in room 26.
+Level 11 waits four updates before the room-13 catch. In room 23 it
+chooses the closest Birdhead, turns to face arrivals from behind and
+parries the visible attack preparation. An early running jump engages
+the approaching Birdhead in room 26.
 Each replay reaches SEQS 70 with the level exit in progress.
 
 ## Shared inputs in the original
@@ -61,6 +62,18 @@ and a fatal Windows fall. The fixed-sample harness uses ordinary key
 handlers and suppresses their extra immediate advances for the
 purposes of the frame comparison.
 
+For the same level-10 tape, 25 actor-aligned crops at updates 346–370
+also have identical visible Kid masks on the hanging approach.
+Fifteen of the crops contain visible Kid pixels, peaking at 1,711 on
+update 361. The scenery RGB differs. On update 371, native CutChar
+`6:4918–4c0e` sees exclusive right edge X 554 and cuts right while
+pose 89 hangs at X 536. The original shows that pose at X 26 in
+room 19. Windows holds the same pose at X 536 in room 13.
+Windows terrain bypasses horizontal cuts while hanging. The original
+sets a two-update delay after drawing a new room
+(`2:60e2–60e4`, `6:4382–438c`), so the fix must also preserve the
+two intermediate poses in room 13.
+
 For level 11 the separate FrameAdv replay in
 [room 26's route bridge](level11-route-bridge.md) leaves from the level
 entrance and asks for level 12 at update 4705 with 5/12. The routes use
@@ -79,19 +92,30 @@ FrameAdv tape also reaches room 23 in System 7, where it loses the
 live fight. An adaptive System 7 input run clears the fight at update
 1916, X 293 with 6/12. Replaying its recorded inputs in a second
 System 7 boot matches the Prince until update 1727, then the original
-fight diverges and dies on the attempted exit from the room. Keep
-the native clear tied to the adaptive policy until the whole raw
-replay is reproducible.
+fight diverges and dies on the attempted exit from the room. A separate
+adaptive run clears room 23 at update 1907 with 5/12, reaches room 26
+using the FrameAdv route's remaining inputs, and dies in the second
+fight at update 2634. A live policy for both fights then wins in
+room 26 at update 2571 with 6/12. Its subsequent climb stays in
+room 26 and misses the blade passage in room 28. It later dies in
+room 23 at update 3713. The next comparison needs to match the
+climb from the end of the room-26 fight and reach the exit plate.
 
 On Windows the same sampled duel aligns through update 1649 with
 the live original when the fight is started from the matched
 room-13 crossing and its recorded random seed is supplied at that
 boundary. The second Birdhead lands at X 253. The original
 retains selected SEQS 186 while the active falling clip is 209, so
-HitFloor `6:0376–038c` starts SEQS 187 at pose 220. Windows tests the
-active clip and shows pose 229 from SEQS 63. A prototype compares the
-selected clip, matches the next two guard frames, then still differs
-when the first guard selects its next attack at update 1652.
+HitFloor `6:0376–038c` starts SEQS 187 at pose 220. The port now
+matches this transition and the next pose 221 at X 261, replacing
+pose 229 from SEQS 63. The first guard still chooses a different
+attack at update 1652.
+
+The Windows Shadow replay keeps the small flask, the first Birdhead
+duel and then reunion at 4/4. The human climbs from below the
+room-23 ledge instead of running past the new Birdheads and jumping
+back. The run passes the room-26 fight and finishes at the room-24
+stairs in human form with 1/4.
 
 A separate level-13 FrameAdv run reached the altar in human form,
 successfully revived and asked for level 14 at update 3606 with 4/4 in
@@ -113,6 +137,32 @@ with 4/4, but Macintosh uses pose 253 at X 233 while Windows uses
 pose 247 at X 245. The masks from those two frames correspond to
 different poses and positions. The next paired passage needs an
 aligned approach to compare overlap at the blade itself.
+
+### The level-13 wall impact in room 16
+
+The lower crawl extension reaches the same standing position at
+update 406 in room 16, row 1, X 338, facing left, with 3/4. The
+same Right, Shift and Up reach X 472, Y 244, pose 102 at update 423.
+On the next update, original Collide `2:639a` encounters the wall in
+jump mode 3, with SEQS 18, pose 103, X 484 and Y 252. Its
+GroundBump call at `4:582a` and correction at `4:5868` move the
+actor to X 459 and prepare SEQS 45, showing pose 102 at Y 257.
+Windows previously took the barrier correction to X 469 while
+retaining pose 103 at Y 252 because its falling flag was set.
+
+Windows now applies the jump collision response to this human Temple
+state. The Flame and free-fall paths retain their existing handling.
+Both actor traces now agree through update 426. All 14 crops from
+updates 413–426 match in both visible Kid pixels and full RGB,
+including the 1,317 visible Kid pixels at contact on update 424.
+At 427 both show pose 105 and Y 312 but differ by two pixels in X.
+The Macintosh still has horizontal velocity −2 from a fall in the
+earlier room. HitFloor zeros vertical velocity at `6:0476–0478`
+and retains horizontal velocity. Windows clears both at landing and
+clears horizontal velocity again entering the shaft bump. A local
+test preserving it at both points matches X, Y, pose and HP through
+update 511, then realigns at 570 through 886. The later route still
+needs alignment into the altar passage.
 
 ### The level-12 northern gate
 
@@ -208,9 +258,24 @@ while the recovery pose still overlaps it. At update 2261 the original
 responds with SEQS 50 after pose 114 at X 501 and moves to X 479.
 The next update ejects it again after the gate reaches phase zero.
 This landing has already cleared the gate's anchor and is covered
-by the port's retained passage protection. The original needs an
-approach that clears the whole sprite before the shutter closes.
-The one-point phase difference remains documented.
+by the port's retained passage protection. The one-point phase
+difference remains documented.
+
+A second tape holds Right and Down for 20 updates during the
+landing. Both versions make it through the shutter and capture
+checkpoint 1. Macintosh stands in room 11 at X 18 on update 2278,
+and Windows stands at X 32 on update 2280. The existing sword
+approach starts the jump too far east from those positions. Both
+reach X 124 and pose 102 on update 2290, then miss the upper
+platform in room 7 and die at update 2301. In Windows, lowering back
+towards room 3 and taking one cautious step left gives enough space
+for the running jump; this version reaches the stairs at 4570
+with 2/12. The System 7 prefix repeats the same repositioning. Both
+stand at X 488 facing left before the jump, then first land on room
+7's upper ledge at update 2383, X 331, with pose 108 and 10/12.
+On the idle control both show the sword's attack consequences and
+end at update 2528 on the lower floor, at X 280 with 5/12. The full
+native duel and stairs replay is the next comparison.
 
 ## Reproduction
 
@@ -263,6 +328,12 @@ $runs -split '\s+' | Where-Object { $_ } | ForEach-Object {
 .venv/Scripts/python.exe -m tools.replay_temple_human replay 10 "$root/windows-from-mac-10" "$root/mac-route-10/palace-trace.txt" --hold-final 30 --capture 52 110
 ```
 
+For the hanging approach use the same tape with capture 346–385.
+The actor-aligned crops use X − 100 to X + 105 and Y − 112 to
+Y + 12, clipped to the 510 × 360 playfield. After update 370 the
+camera and actor positions differ, so the two crops measure
+different overlaps.
+
 For the level-13 lower crawl use the same expansion with the following
 counts. Prepare the guest for level 13 with `--pose 15 --health 4
 --capture 195 280` and replay its trace on Windows with `--health 4`.
@@ -272,6 +343,18 @@ counts. Prepare the guest for level 13 with `--pose 15 --health 4
 1*14 21*3 17*14 16*4 20*24 0*12 1*5 5*2 8*5 9*100
 0*12
 ```
+
+For the room-16 impact, append the following samples to that tape and
+change the capture range to 413–426 in both games.
+
+```text
+21*3 17*14 16*4 20*24 0*6 17*12 0*1 25*12 8*15 0*28
+22*3 18*14 16*2
+```
+
+Compare each frame from `max(0, X - 100)` to `min(510, X + 75)`
+horizontally and from 120 to 340 vertically. At contact use
+`--mask-crop 424 359 120 510 340`.
 
 The complete paired comparisons and the remaining checkpoints and
 foreground masks are in progress.
@@ -289,3 +372,10 @@ the retained protection after the anchor clears. Shared-desktop
 discovery exercised 4,998 cases with 13 skips and no failures.
 The first four groups were repeated after the final change to the
 gate sample and all passed again.
+
+The Birdhead landing and room-16 wall regressions reject the previous
+poses 229 and 103, respectively. The focused run exercised 274 tests
+with one skip. Full shared-desktop discovery exercised 5,000 cases
+in sequential groups with 13 skips and zero failures. The tests include
+the four hostile Windows routes, the Shadow reunions and exits, the
+level-13 Flame approach, and the level-14 palace and campaign routes.

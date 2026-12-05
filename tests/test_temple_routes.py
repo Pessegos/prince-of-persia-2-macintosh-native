@@ -9,6 +9,7 @@ import unittest
 
 from pop2.paths import ASSET_DIR
 from pop2.scythes import CUT_SEQUENCE, CUT_SOUND, START_SOUND
+from pop2.terrain import TerrainMotion
 from tools.audit_temple_routes import Harness, MACROS, altar_death, play, press, replay, settle
 
 ROUTES = {
@@ -109,7 +110,7 @@ LEVEL_10_HOSTILE = ['leapL5', 'runR20', 'leapR11', 'leapR14', 'crawlL', 'hopcatc
 
 # Beat the reinforcements in room 23 and the Birdhead in room 26,
 # then use the same ledges and stairs as the peaceful route.
-LEVEL_11_HOSTILE = [*ROUTES[11][:36], 'runL5', 'room23duel', 'down', 'room23alignment',
+LEVEL_11_HOSTILE = [*ROUTES[11][:35], 'wait4', 'leapcatchL5', 'runL5', 'room23duel', 'down',
                     *ROUTES[11][38:48], 'room26duel', 'down', 'leapcatchL5',
                     'climb', 'climb', *ROUTES[11][55:]]
 
@@ -216,6 +217,28 @@ class TempleRouteTests(unittest.TestCase):
         self.assertEqual(harness.scene.checkpoint.checkpoint.slot, 2)
         self.assertEqual(harness.scene.sequence_state.actor_type, 0)
 
+    def test_level_11_generated_birdhead_keeps_entry_landing_after_the_fall_link(self):
+        harness = Harness(11, peaceful=False)
+        self.addCleanup(harness.close)
+        scene = harness.scene
+        scene.jump_to_room(22, row=1, x=360, facing=0, redraw=False)
+        guard = scene.combat.active_guards()[0]
+        guard.sword_drawn = False
+        guard.terrain_motion = TerrainMotion(22, 1, falling=True)
+        state = guard.state
+        # System 7 room 23, update 1649: SEQS 209 is playing, with
+        # SEQS 186 still selected and Y 196, descending at 33.
+        state.sequence_id, state.selected_sequence_id, state.cursor = 209, 186, 1
+        state.action, state.animation_state, state.facing = 219, 4, 1
+        state.current_x = state.target_x = 252
+        state.current_y, state.horizontal_velocity, state.vertical_velocity = -30, 1, 33
+        scene.combat._advance_guard_terrain(guard, 252)
+        self.assertEqual((guard.room, guard.row, state.target_x, state.current_y,
+                          state.action, state.source_sequence_id), (22, 1, 253, 0, 220, 187))
+        self.assertTrue(guard.sword_drawn)
+        guard.runtime.next_frame()
+        self.assertEqual((state.target_x, state.action), (261, 221))
+
     def test_level_13_is_finished_with_opponents_on(self):
         reached, trace, harness = replay(13, LEVEL_13_HOSTILE, draw=False, peaceful=False,
                                          life=LEVEL_12_VIDEO_LIFE)
@@ -295,6 +318,27 @@ class TempleRouteTests(unittest.TestCase):
                 scene.advance_terrain(x, previous)
                 self.assertEqual((state.target_x, state.action, state.source_sequence_id), expected)
                 self.assertEqual(scene.combat.player.life, 3)
+
+    def test_level_13_falling_jump_restarts_the_bump_when_it_meets_the_shaft_wall(self):
+        harness = Harness(13, peaceful=False)
+        self.addCleanup(harness.close)
+        scene = harness.scene
+        # System 7 room 16, update 424. The current pose 103 has reached
+        # X 484 / Y 252 and Collide selects the new SEQS 45 pose 102.
+        for mode, expected in ((0, (459, -89, 102, 45)), (13, (469, -94, 103, 18))):
+            with self.subTest(mode=mode):
+                scene.jump_to_room(15, row=2, x=472, facing=1, redraw=False)
+                scene.start_sequence(18)
+                state = scene.sequence_state
+                state.sequence_mode, state.animation_state = mode, 3
+                state.action, state.current_y = 102, -102
+                previous = scene.player_collision_bounds()
+                state.action, state.current_y = 103, -94
+                state.current_x = state.target_x = 484
+                scene.terrain_motion.falling = True
+                scene.advance_terrain(472, previous)
+                self.assertEqual((state.target_x, state.current_y, state.action,
+                                  state.source_sequence_id), expected)
 
     def test_level_12s_genie_reopens_the_gate_behind_the_prince(self):
         shut = []

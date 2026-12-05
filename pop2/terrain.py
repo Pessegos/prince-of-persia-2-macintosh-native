@@ -1682,7 +1682,12 @@ class RooftopPhysics:
             state.horizontal_velocity = 0
             # DOS-style recovery for the screen 7 -> 8 drop: retain barrier
             # correction, but do not replace the crouch/rise with GroundBump.
-            if not motion.falling and not (motion.smooth_landing and landing_recovery):
+            # A Temple jump can hit a wall during SEQS 18, before it
+            # reaches the free-fall mode. Collide 4:582a calls GroundBump.
+            falling_jump_bump = (state.level_kind == 2 and state.actor_type == 0
+                                 and state.sequence_mode != 13 and state.animation_state == 3
+                                 and state.source_sequence_id == 18)
+            if (not motion.falling or falling_jump_bump) and not (motion.smooth_landing and landing_recovery):
                 record = self.frames[state.action] if self.frames is not None else frame_record
                 contact = (floor_contact_x(corrected, state.facing, record)
                            if record is not None else corrected)
@@ -1936,8 +1941,10 @@ class RooftopPhysics:
                 npc = state.actor_type not in (0, None)
                 hard_impact = velocity >= 50 and state.actor_type != 1
                 fatal = not alive or hard_impact and not invulnerable and (npc or velocity >= 63)
+                # HitFloor 6:0376 reads the selected entry sequence even
+                # after its falling track links from SEQS 186 to SEQS 209.
                 sequence = (22 if fatal else 20 if hard_impact
-                            else 187 if state.actor_type == 2 and state.sequence_id == 186
+                            else 187 if state.actor_type == 2 and state.source_sequence_id == 186
                             else 63 if (sword_drawn or npc) and state.actor_type not in (1, 6)
                             else 17)
                 if state.actor_type == 2 and frame_record is not None:

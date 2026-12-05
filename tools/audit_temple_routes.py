@@ -350,6 +350,48 @@ def engage(side, reach=70, every=6, limit=60):
         guard_duel(reach, every)(harness)
     return macro
 
+
+def duel_room23(harness):
+    """Meet the level-11 reinforcements, including arrivals from behind."""
+    scene = harness.scene
+    press(harness, 'L', True)
+    for _ in range(24):
+        harness.tick()
+        if 150 <= harness.player()['action'] < 180:
+            break
+    press(harness, 'L', False)
+    quiet = 0
+    for tick in range(440):
+        kid = harness.player()
+        if not kid['alive'] or (kid['room'], kid['row']) != (22, 1):
+            break
+        guards = [g for g in scene.combat.active_guards() if g.alive and (g.room, g.row) == (22, 1)]
+        if not guards:
+            quiet += 1
+            if quiet == 8:
+                break
+            press(harness, 'down', True)
+            harness.tick()
+            continue
+        quiet = 0
+        press(harness, 'down', False)
+        nearest = min(guards, key=lambda g: abs(g.state.target_x - kid['x']))
+        distance = nearest.state.target_x - kid['x']
+        faces_guard = (distance > 0) == bool(kid['facing'])
+        on_guard = 150 <= kid['action'] < 180
+        parry = on_guard and any(
+            g.state.action == 152 and abs(g.state.target_x - kid['x']) < 100
+            and (g.state.target_x > kid['x']) == bool(kid['facing']) for g in guards)
+        move = not parry and (not faces_guard or abs(distance) > 64 and tick % 4 == 0)
+        press(harness, 'up', parry)
+        press(harness, 'ctrl', not parry and not move and on_guard and tick % 2 == 0)
+        press(harness, 'L', move and distance < 0)
+        press(harness, 'R', move and distance > 0)
+        harness.tick()
+    release_all(harness)
+    settle(harness)
+
+
 def approach_room26_guard(harness):
     """Use a short running jump to draw on the approaching level-11 Birdhead."""
     press(harness, 'L', True)
@@ -460,8 +502,7 @@ def macros():
     result['rushcatchL'] = [(('L',), (), 11), (('up',), (), 3), ((), ('up',), 9),
                             (('shift', 'up'), (), 3), ((), ('up',), 12), ((), (), 3),
                             (('up',), (), 26), ((), ('up', 'shift', 'L'), 1)]
-    result['room23duel'] = engage('L', reach=64, every=2, limit=24)
-    result['room23alignment'] = [(('L',), (), 1), ((), ('L',), 0)]
+    result['room23duel'] = duel_room23
     result['room26duel'] = approach_room26_guard
     return result
 
