@@ -1227,6 +1227,17 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             self.advance_animation_now()
         return True
 
+    def forward_requires_wall_step(self):
+        if getattr(self, "level_map", None) is None:
+            return False
+        state = self.sequence_state
+        boundary = self.level_map.step_boundary(
+            self.room_id, self.terrain_motion.row, state,
+            self.frames[state.action], self.player_bounds())
+        # GenCtrl 6:11a0-11d6: fresh forward near a solid barrier
+        # calls DoStepFwd instead of running acceleration.
+        return boundary.barrier_type == 1 and boundary.clearance < 27
+
     def dispatch_horizontal_action(self, command, was_running=False):
         self.jump_repeat_armed = False
         direction = command.direction
@@ -1295,15 +1306,9 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             self.start_standing_turn()
             return True
 
-        if getattr(self, "level_map", None) is not None:
-            boundary = self.level_map.step_boundary(
-                self.room_id, self.terrain_motion.row, self.sequence_state,
-                self.frames[self.sequence_state.action], self.player_bounds())
-            # GenCtrl 6:11a0-11d6: a fresh forward press near a solid
-            # barrier calls DoStepFwd, not the running acceleration sequence.
-            if boundary.barrier_type == 1 and boundary.clearance < 27:
-                return self.dispatch_horizontal_action(
-                    BufferedCommand("horizontal", direction, "step"))
+        if self.forward_requires_wall_step():
+            return self.dispatch_horizontal_action(
+                BufferedCommand("horizontal", direction, "step"))
 
         self.run_start_x = self.player_x
         self.begin_running_controls(direction)
@@ -1908,6 +1913,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             and self.sequence_state.sequence_id == LEDGE_HANG_SEQUENCE
         ):
             self.start_ledge_climb()
+        previous_pose = self.sequence_state.action
         sword_step_before_frame = self.sequence_state.sequence_id in SWORD_STEP_SEQUENCES
         if self.run_cycle_boundary_pending:
             self.run_cycle_boundary_pending = False
@@ -1955,9 +1961,19 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             JUMP_LANDING_SEQUENCE, IDLE_SEQUENCE
         ):
             self.player_x = frame.target_x
+            state = self.sequence_state
+            # The pose-52 wall-bump recovery has no GenCtrl step gate.
+            # A held forward key can select the automatic wall step once
+            # the terminal pose 15 has actually been displayed.
+            wall_step_after_bump = (previous_pose == 52 and state.source_sequence_id == 47
+                                    and state.level_kind == 2 and state.actor_type == 0
+                                    and state.sequence_mode != 13
+                                    and self.horizontal_input == (1 if state.facing else -1)
+                                    and not (self.shift_held or self.up_held or self.down_held or self.ctrl_held)
+                                    and self.forward_requires_wall_step())
             # The climb's 15 is shown first: no GenCtrl branch admits 118/119,
             # so the standing gate acts on the frame after it (native order).
-            if (not climb_completed and self.waiting_controls_available()
+            if (not climb_completed and not wall_step_after_bump and self.waiting_controls_available()
                     and self.update_waiting_controls(repeat=False)):
                 frame = self.sequence_runtime.next_frame()
             elif (

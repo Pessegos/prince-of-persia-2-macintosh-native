@@ -168,6 +168,10 @@ class WaitingControls:
         self.directional_input = relative.remap(facing_right=facing)
         if request is None:
             return False
+        if request == 'run' and relative.left > 0 and self.forward_requires_wall_step():
+            # GenCtrl 6:11b8-11da keeps Forward consumed at the wall.
+            # DoStepFwd is reserved for a fresh forward press.
+            return False
         if self.sword_sheathing:
             # GenCtrl leaves the sheathe at this gate; the sword is away.
             self.sword_sheathing = self.sword_drawn = False

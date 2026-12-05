@@ -135,12 +135,13 @@ def system7_trace(path):
     return updates
 
 
-def compare_masks(windows, mac, port, native, crops):
+def compare_masks(windows, mac, port, native, crops, mac_offset=0):
     resources = GameResources.load()
     palette = kid_palette_for_level(resources.kid, 2)
     samples = []
     for frame, left, top, right, bottom in crops:
-        win_state, mac_state = port['frames'][frame], native[frame]
+        mac_frame = frame + mac_offset
+        win_state, mac_state = port['frames'][frame], native[mac_frame]
         if any(win_state[key] != mac_state[key] for key in ('room', 'view', 'x', 'y', 'pose', 'facing', 'actor')):
             raise ValueError(f'The actors are not aligned at update {frame}')
         if win_state['actor'] != 0:
@@ -150,24 +151,44 @@ def compare_masks(windows, mac, port, native, crops):
         colors = {pixel[:3] for pixel in sprite.getdata() if pixel[3]}
         box = left, top, right, bottom
         with Image.open(windows.parent / f'w{frame:04}.png') as win, \
-                Image.open(mac.parent / f'm{frame:04}.ppm') as guest:
+                Image.open(mac.parent / f'm{mac_frame:04}.ppm') as guest:
             a, b = win.convert('RGB').crop(box), guest.crop(MAC_VIEW).crop(box)
         win_mask = bytes(pixel in colors for pixel in a.getdata())
         mac_mask = bytes(pixel in colors for pixel in b.getdata())
         samples.append(dict(frame=frame, crop=box, windows_pixels=sum(win_mask), mac_pixels=sum(mac_mask),
                             mask_difference=sum(p != q for p, q in zip(win_mask, mac_mask)),
                             rgb_difference=sum(any(pixel) for pixel in ImageChops.difference(a, b).getdata())))
+        if mac_offset:
+            samples[-1]['mac_frame'] = mac_frame
     return samples
 
 
-def compare(windows, mac, crops=()):
+def compare(windows, mac, crops=(), *, alignment=None):
     port = json.loads(windows.read_text(encoding='utf-8'))
     native = system7_trace(mac)
     first = None
     samples = 0
     exact = 0
-    for a in (port['start'], *port['frames']):
-        b = native.get(a['frame'])
+    frames = (port['start'], *port['frames'])
+    mac_offset = 0
+    windows_end, mac_end = port['frames'][-1], native[max(native)]
+    if alignment is not None:
+        win_first, mac_first, count = alignment
+        if win_first < 0 or mac_first < 0 or count < 1:
+            raise ValueError('Aligned segments need nonnegative start updates and a positive length')
+        mac_offset = mac_first - win_first
+        win_last, mac_last = win_first + count - 1, mac_first + count - 1
+        segment = port['frames'][win_first:win_last + 1]
+        if (len(segment) != count
+                or any(a['frame'] != win_first + i for i, a in enumerate(segment))
+                or any(frame not in native for frame in range(mac_first, mac_last + 1))):
+            raise ValueError('Both traces must cover the whole aligned segment')
+        if any(not win_first <= frame <= win_last for frame, *_ in crops or ()):
+            raise ValueError('Mask crops must be inside the aligned segment')
+        frames = segment
+        windows_end, mac_end = frames[-1], native[mac_last]
+    for a in frames:
+        b = native.get(a['frame'] + mac_offset)
         if b is None:
             break
         if a['mask'] != b['mask']:
@@ -181,9 +202,11 @@ def compare(windows, mac, crops=()):
             first = dict(frame=a['frame'], fields=fields, windows=a, mac=b)
     result = dict(level=port['level'], peaceful_windows=port['peaceful'],
                   compared_samples=samples, exact_samples=exact, first_difference=first,
-                  windows_end=port['frames'][-1], mac_end=native[max(native)])
+                  windows_end=windows_end, mac_end=mac_end)
+    if alignment is not None:
+        result['alignment'] = dict(windows_first=win_first, mac_first=mac_first, count=count)
     if crops:
-        result['mask_samples'] = compare_masks(windows, mac, port, native, crops)
+        result['mask_samples'] = compare_masks(windows, mac, port, native, crops, mac_offset)
     return result
 
 
@@ -204,6 +227,9 @@ def main():
     comparison = modes.add_parser('compare', help='compare frame state from the same tape')
     comparison.add_argument('windows', type=Path)
     comparison.add_argument('mac', type=Path)
+    comparison.add_argument('--align', type=int, nargs=3,
+                            metavar=('WINDOWS_FIRST', 'MAC_FIRST', 'UPDATES'),
+                            help='compare a shared-input segment that starts at different updates')
     comparison.add_argument('--mask-crop', action='append', type=int, nargs=5,
                             metavar=('FRAME', 'LEFT', 'TOP', 'RIGHT', 'BOTTOM'),
                             help='compare visible Kid palette pixels in a crop without other actors')
@@ -225,7 +251,7 @@ def main():
                         args.capture, tape, entry_pose)
         result = dict(start=report['start'], end=report['frames'][-1])
     else:
-        result = compare(args.windows, args.mac, args.mask_crop)
+        result = compare(args.windows, args.mac, args.mask_crop, alignment=args.align)
     print(json.dumps(result, indent=2))
 
 

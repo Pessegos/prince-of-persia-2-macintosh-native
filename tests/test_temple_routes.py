@@ -73,7 +73,7 @@ LEVEL_12_VIDEO = [
     'climb', 'runR11', 'hopR', 'leapcatchR11', 'nudgeR', 'wait4', 'landlowR', 'swordduel',
     'down', 'runR20', 'leapR5', 'tapR',
     'leapL11', 'runL11', 'runR5', 'runL5', 'crawlL', 'crawlL', 'crawlL', 'crawlL', 'crawlL', 'down',
-    'crawlL', 'duel', 'down', 'nudgeL', 'nudgeL', 'runL11', 'runL11', 'leapcatchL14', 'leapL20', 'runL20', 'descendL', 'crawlL',
+    'crawlL', 'duel', 'down', 'nudgeL', 'nudgeL', 'runL11', 'runL11', 'leapcatchL14', 'leapL20', 'runL20', 'crawlL',
     'crawlL', 'crawlL', 'crawlL', 'duelfar', 'down', 'stepL', 'stepL', 'crawlL', 'runL20',
     'descendhangL', 'hopcatchR',
     'climb', 'climb', 'climb', 'leapcatchR11', 'climb', 'leapcatchR11', 'runR8', 'runR20', 'runR20',
@@ -236,6 +236,28 @@ class TempleRouteTests(unittest.TestCase):
                 self.assertEqual((motion.room + 1, state.target_x), expected)
                 self.assertTrue(scene.ledge_hanging)
         self.assertEqual(motion.temple_hanging_cut_delay, 2)
+
+    def test_level_10_wall_bump_displays_idle_before_the_next_wall_step(self):
+        harness = Harness(10, peaceful=False)
+        self.addCleanup(harness.close)
+        scene = harness.scene
+        scene.jump_to_room(7, row=2, x=110, facing=1, redraw=False)
+        scene.start_sequence(47)
+        state = scene.sequence_state
+        for _ in range(3):
+            scene.sequence_runtime.next_frame()
+        self.assertEqual(state.action, 52)
+        scene.action = state.action
+        scene.player_x = state.current_x = state.target_x = 110
+        press(harness, 'R', True)
+
+        # Room 8, System 7 updates 187 and 188 after the first bump.
+        harness.tick()
+        self.assertEqual((state.target_x, state.action, state.source_sequence_id), (110, 15, 47))
+        harness.tick()
+        self.assertEqual((state.target_x, state.action, state.source_sequence_id), (110, 121, 31))
+        harness.tick(12)
+        self.assertEqual((state.target_x, state.action), (119, 15))
 
     def test_level_11_generated_birdhead_keeps_entry_landing_after_the_fall_link(self):
         harness = Harness(11, peaceful=False)

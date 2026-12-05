@@ -12,8 +12,8 @@ captures playfields for the contact frames.
 | Level | Exit | Final HP | Checkpoint slot | Update |
 | --- | --- | --- | --- | --- |
 | 10 | Room 19 | 10/12 | None | 521 |
-| 11 | Room 24 | 4/12 | 2 | 4172 |
-| 12 | Room 7 | 2/12 | 1 | 4482 |
+| 11 | Room 24 | 4/12 | 2 | 4173 |
+| 12 | Room 7 | 2/12 | 1 | 4504 |
 | 13 | Room 32, Flame mode 13 | 12/12 | 1 | 3431 |
 
 Level 11 waits four updates before the room-13 catch. In room 23 it
@@ -50,11 +50,21 @@ same keys once per Windows update matches the human actor and health
 from the entry through update 186, including the duel. All 59 visible
 Prince masks in the fight crops at 52–110 match; the wider RGB crops
 still have differences. At update 187 both are at X 110 in room 8 after
-the wall impact. Macintosh shows pose 15, and Windows skips directly to
-the next cautious step, pose 121. With modifiers and vertical requests
+the wall impact. The original shows pose 15 before the automatic forward
+step at 188. Windows had skipped directly to pose 121. The corrected
+port displays pose 15 first. It keeps the consumed Forward latch
+after the step at X 119, as `6:11b8–11da` does, so a held
+arrow leaves the Prince standing there. The traces now match through
+258. All 24 actor-aligned crops at updates 182–205 have identical
+visible Kid masks. At 187 the crop shows 271 Kid pixels behind the
+wall foreground. The Kid is fully hidden at 192–205. Background RGB
+differs across this span. At 259 both start from the same shelf in
+room 8. Macintosh shows the idle pose at X 153 while Windows starts
+the run at X 156.
+With modifiers and vertical requests
 applied before horizontal key callbacks within each sample, the
 Windows replay also reaches the room-19 stairs at update 578 with
-10/12. Compare finds 281 identical human actor samples across the
+10/12. Compare finds 306 identical human actor samples across the
 558 paired observations including the entry. The final Up is held
 until stairs completion in both games. Applying Right before a
 same-sample Shift+Up request instead produced a wrong jump in room 14
@@ -75,8 +85,6 @@ the original two-update delay after drawing a new room
 13 on updates 369 and 370. The nine visible masks in room 19
 match through update 379, including 927 visible pixels on the cut.
 Windows then shows one extra hanging pose 92 before pulling up.
-The same entrance-to-stairs tape still finishes in both games and
-now has 290 matching actor samples out of 558.
 
 For level 11 the separate FrameAdv replay in
 [room 26's route bridge](level11-route-bridge.md) leaves from the level
@@ -107,6 +115,23 @@ after the first jump in room 26 leads to the expected room-28
 climb at update 2765, with 5/12. The replay then dies to the room-28
 scythe at update 3037. Align the crawl and blade phase before the
 next jump to continue toward the exit plate.
+
+Extending the crawl to X 475 clears that scythe in System 7 and
+reaches room 29 at update 3341. The top-floor tile 29:7 changes
+foreground from `0050` to `0010` while the Prince recovers from
+the landing at X 303. The recorded Right tap and runs of six or
+eight updates keep him on that floor. On the return left, plate
+29:4 triggers the sliding rock. A separate live trial hops from
+X 307. The slab completes another warning cycle, foreground
+`0060`–`0063` then `0020`, and remains tile kind 11. The Prince
+reaches X 370 before the wall contact backs him to X 355 at 3434.
+He loses all health at update 3510, X 213, with death method 13.
+In a supplied FrameAdv placement with the intact slab, eight Right
+updates from X 303 let the route reach room 28 with 3/12 and open
+the exit. The live route still needs to reach the lower floor and
+the exit plate. A controlled repeat needs a drop or forced slab
+release ahead of the sliding rock; warning-phase changes alone
+leave the passage closed.
 
 On Windows the same sampled duel aligns through update 1649 with
 the live original when the fight is started from the matched
@@ -179,8 +204,19 @@ on updates 1096–1098 allows both to run off the edge and reach
 room 6 together at update 1105 with 1/4. The extended tape later
 leaves the Prince on different floors at the room-10 climb.
 System 7 dies at 1380 after dropping into room 17. Windows reaches
-room 11 and dies at 1462 during its next drop. The shorter Up
-inputs and waits need another paired check from the room-17 ledge.
+room 11 and dies at 1462 during its next drop.
+
+The next tape inserts two Shift-only samples before the first Up
+at 1117. Both then show idle at X 447 in room 6 on update 1118 and
+select SEQS 24, pose 67, at X 462 on update 1119. They agree through
+1222 in room 17. At 1223 Macintosh shows idle at X 166 after
+landing from SEQS 3, while Windows begins the automatic step at
+X 168, pose 121, one update early. Macintosh likewise shows idle
+after SEQS 40 at 1236, before its next jump. The remaining inputs
+take Macintosh through room 19 and into room 32 at update 1589,
+with 1/4, and activate checkpoint 1. Windows lands on the lower
+floor of room 19. Matching the terminal poses and the timed gate
+approach is still needed before the room-32 duel can be paired.
 
 ### The level-12 northern gate
 
@@ -308,6 +344,32 @@ differs near the blade, which kills the original Prince at update
 2997. That run supplies a live approach for a separate comparison
 of the room-14 fight.
 
+### The level-12 crawl in room 14
+
+After the adaptive Macintosh sword duel, Windows updates 3002–3022
+pair with Macintosh updates 2850–2870. The keys, room, row, position,
+pose, facing, health and checkpoint match on all 21 updates. The
+lower scythe tiles 14:26 and 14:27 also match on every update, cycling
+from phase 7 through 19 and from 0 back through 7. All 21 visible
+Kid masks match. At Windows 3018 and Macintosh 2866 both masks show
+1,079 pixels in the same position, with 3,000 RGB differences in
+the wider crop. The Birdhead fight after this crawl still diverges.
+In one trial the Prince crouched safely at X 336 until the observer
+stopped. Pressing Up to rise there in the next trial led to the
+blade cut at X 374 on Macintosh update 2885. A further trial held
+Left+Down from update 2871. A Birdhead strike reduces the Prince
+to 5/12 at X 304 on update 2878. The next update brings the cut
+at X 308 with death method 5. Waiting until scythe phase 14 before
+starting the crawl avoids that cut. The Birdhead still hits the
+Prince at X 304 and continues attacking until his health reaches
+zero at update 2957, X 275, in SEQS 85. Matching the guard's approach
+and starting the duel outside the blade's range remain open.
+
+On the current Windows route the final run into room 6 reaches
+X 459. Start the crawl there. The former extra Left input started
+a run into the blade before the crouch. The new route still passes
+the two room-6 blades and the fight before reaching the stairs.
+
 ## Reproduction
 
 Use the [Macintosh II / System 7 setup](final-level-preparation.md#reproduction),
@@ -341,6 +403,24 @@ compare the 75 visible Kid pixels on the crossing update. The other
 frames use `380 12 510 111` for updates 2153–2155 and
 `0 12 30 111` for updates 2157–2159.
 
+For the room-14 evidence, the Windows recording used the prior
+`c58d001` gameplay with the 20-update Right+Down landing, followed
+by `descendhangL` and `stepL` before the sword approach. Use
+`leapR5` as the approach inside the sword-duel script. The
+Macintosh trace won the duel with its observed wind-up parries,
+then resumed the Windows inputs at the start of the post-duel
+crouch. Capture 3002–3022 on Windows and 2850–2870 on Macintosh.
+With that archived pair, use:
+
+```powershell
+.venv/Scripts/python.exe -m tools.replay_temple_human compare "$root/windows-route-12-reposition-blade-capture/windows.json" "$root/system7-human-12-adaptive-guards/palace-trace.txt" --align 3002 2850 21 --mask-crop 3018 228 226 444 356
+```
+
+The alignment option requires the same key samples over the
+specified span and uses the matching Macintosh update for each
+mask crop. Coordinates for the other crops are X ± 108 horizontally
+and 226–356 vertically, clipped at the left and right room edges.
+
 The following 557 key samples reproduce the original level-10 duel
 route. Prepare the observer for level 10 with `--pose 15 --capture 52 110`
 and use these samples as its `tape.txt`. Each pair is a decimal mask and
@@ -363,6 +443,9 @@ For the hanging approach use the same tape with capture 346–385.
 The actor-aligned crops use X − 100 to X + 105 and Y − 112 to
 Y + 12, clipped to the 510 × 360 playfield. On the rightward cut at
 371 use `--mask-crop 371 0 0 131 118`.
+
+For the room-8 wall step, use the same tape and crop bounds with
+capture 182–205 and `--mask-crop 187 10 234 215 358`.
 
 For the level-13 lower crawl use the same expansion with the following
 counts. Prepare the guest for level 13 with `--pose 15 --health 4
@@ -418,3 +501,9 @@ room and speed. The new save round trip preserves the two-update
 delay and uses zero for earlier snapshots. The 252 focused cases
 passed. Full shared-desktop discovery exercised 5,003 cases with
 13 skips and zero failures.
+
+The room-8 wall-step regression rejects both earlier results:
+the immediate transition to the step and the repeated step with
+Forward still held. The 211 focused cases passed. Full
+shared-desktop discovery exercised 5,007 cases in sequential
+groups, with 4,994 passes, 13 skips and zero failures.
