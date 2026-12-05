@@ -525,6 +525,7 @@ class CombatEncounter:
         else:
             self._reset_initial_guard()
         self.world_frame = 0
+        self._flame_wake_frame = -1
         self.songs = []
         self.sound_stops = set()
         # a5-0x5010: the automatic sword turn starts enabled (2:5e5c); each
@@ -1564,13 +1565,23 @@ class CombatEncounter:
             if guard.skeleton is not None:
                 with self._local_opponents(guard):
                     guard.skeleton.try_wake(self, guard)
-            elif guard.flame_sword is not None and guard.room == self.player.room:
-                # FrameAdv 2:6242-624a runs 4:14c6 for a type-10 bank too.
-                # 4:14f0-151e/13b6 scan only the Kid room's records
-                # (a5-0x4fc2). A sword lying at a neighbour's visible edge
-                # was moved into his room on entry (6:2f4e) and wakes there.
+        if self._flame_wake_frame != self.world_frame:
+            self.wake_flame_swords()
+
+    def wake_flame_swords(self):
+        # 4:14f0–151e / 13b6 scan the Kid room. A visible sword at a
+        # neighbour's edge is moved into his room on entry (6:2f4e).
+        for guard in self.active_guards():
+            if guard.flame_sword is not None and guard.room == self.player.room:
                 with self._local_opponents(guard):
                     guard.flame_sword.try_wake(self, guard)
+
+    def prepare_flame_sword_wake(self, now, interval_seconds):
+        # FrameAdv 2:6242–624a calls 4:14c6 before the Kid moves. The
+        # wake test reads the preceding pose, including landing recovery.
+        if self._guard_step_due(now, interval_seconds) and self._flame_wake_frame != self.world_frame:
+            self._flame_wake_frame = self.world_frame
+            self.wake_flame_swords()
 
     def shake_bones(self, room, row):
         for guard in self.active_guards():
@@ -2778,11 +2789,14 @@ class CombatEncounter:
         self.refresh_target()
         return events
 
-    def step(self, now, interval_seconds, generation_player=None):
+    def _guard_step_due(self, now, interval_seconds):
         # Key events can advance the Prince immediately, but not speed up AI.
         # Tk rounds to whole milliseconds; preserve phase rather than missing
         # every other tick when an 83 ms callback is just short of 83.333 ms.
-        advance = self.last_guard_at is None or now - self.last_guard_at >= interval_seconds - 0.002
+        return self.last_guard_at is None or now - self.last_guard_at >= interval_seconds - 0.002
+
+    def step(self, now, interval_seconds, generation_player=None):
+        advance = self._guard_step_due(now, interval_seconds)
         final_copy_room = self.level_kind == 6 and self.player.room == FINAL_COPY_ROOM
         if advance:
             if not final_copy_room:

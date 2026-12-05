@@ -517,6 +517,31 @@ class TempleRouteTests(unittest.TestCase):
         self.assertEqual((bank.left, bank.modifier), (1, 0))
         self.assertEqual((state.target_x, state.action, state.source_sequence_id), (281, 171, 55))
 
+    def test_level_12_cautious_step_displays_idle_before_starting_the_run(self):
+        from tools.replay_temple_human import play_tape
+
+        harness = Harness(12, peaceful=False, draw=False)
+        self.addCleanup(harness.close)
+        harness.number = 12
+        scene = harness.scene
+        scene.jump_to_room(2, row=0, x=29, facing=1, redraw=False)
+        scene.start_sequence(40)
+        state = scene.sequence_state
+        for _ in range(16):
+            scene.sequence_runtime.next_frame()
+            if state.action == 132:
+                break
+        self.assertEqual(state.action, 132)
+        scene.action = state.action
+        scene.player_x = state.current_x = state.target_x = 29
+        scene.begin_waiting_controls(0)
+
+        # Native level 12 room 3, updates 2214 and 2215 on the earlier gate approach.
+        play_tape(harness, [2])
+        self.assertEqual((state.target_x, state.action, state.source_sequence_id), (29, 15, 40))
+        harness.tick()
+        self.assertEqual((state.target_x, state.action, state.source_sequence_id), (32, 1, 1))
+
     def test_temple_cautious_requests_wait_for_the_displayed_idle_pose(self):
         # Native level 11, update 115, and level 12, update 1260.
         cases = (
@@ -704,6 +729,24 @@ class TempleRouteTests(unittest.TestCase):
         self.assertTrue(reached, trace[-3:])
         self.assertFalse(harness.scene.peaceful)
         self.assertEqual(harness.scene.game.caverns.altar, -1)
+
+    def test_level_13_key_tape_can_continue_through_the_altar_revival(self):
+        from pop2.temple_shadow import IMBUED_MODE
+        from tools.replay_temple_human import play_tape
+
+        harness = Harness(13, draw=False)
+        self.addCleanup(harness.close)
+        harness.number = 13
+        scene = harness.scene
+        scene.jump_to_room(3, row=1, x=393, facing=0, redraw=False)
+        scene.combat.player.life = 0
+        scene.terrain_motion.dead = True
+        scene.sequence_state.select(213)
+        scene.death.begin(1)
+
+        play_tape(harness, [0] * 300, through_death=True)
+        self.assertTrue(scene.combat.player.alive)
+        self.assertEqual(scene.sequence_state.sequence_mode, IMBUED_MODE)
 
     def test_the_supplied_altar_death_keeps_opponents_on(self):
         # The fixture used to leave the scene peaceful, so a hostile replay

@@ -23,7 +23,8 @@ KEY_BITS = {key: 1 << bit for bit, key in enumerate(KEY_FIELDS)}
 # Apply modifiers and vertical requests before horizontal key callbacks
 # choose the movement. A System 7 sample has no order within its bit mask.
 SAMPLE_EDGE_ORDER = ('shift', 'ctrl', 'up', 'down', 'L', 'R')
-ACTOR_FIELDS = ('room', 'row', 'x', 'y', 'facing', 'pose', 'actor', 'mode', 'life', 'capacity')
+STATE_FIELDS = ('room', 'view', 'row', 'x', 'y', 'facing', 'pose', 'actor',
+                'mode', 'sequence', 'life', 'capacity')
 
 
 def window_state(scene, frame, mask):
@@ -43,7 +44,7 @@ def mask_for(scene):
     return sum(int(value) << bit for bit, value in enumerate(words))
 
 
-def play_tape(harness, tape):
+def play_tape(harness, tape, *, through_death=False):
     scene = harness.scene
     # ReadKeyboard supplies one sample per original update. Key callbacks
     # still set requests, but the tape itself owns the update clock.
@@ -57,12 +58,13 @@ def play_tape(harness, tape):
             if (mask & ~previous) & KEY_BITS[key]:
                 press(harness, key, True)
         harness.tick()
-        if harness.goal() or not scene.combat.player.alive:
+        if harness.goal() or (not through_death and not scene.combat.player.alive):
             break
         previous = mask
 
 
-def record(level, destination, life=12, peaceful=False, capture=None, tape=None, entry_pose=None):
+def record(level, destination, life=12, peaceful=False, capture=None, tape=None, entry_pose=None,
+           *, through_death=False):
     route = {10: LEVEL_10_HOSTILE, 11: ROUTES[11] if peaceful else LEVEL_11_HOSTILE,
              12: LEVEL_12_VIDEO, 13: LEVEL_13_HOSTILE}[level]
     destination.mkdir(parents=True, exist_ok=True)
@@ -107,7 +109,7 @@ def record(level, destination, life=12, peaceful=False, capture=None, tape=None,
                 if harness.goal() or not scene.combat.player.alive:
                     break
         else:
-            play_tape(harness, tape)
+            play_tape(harness, tape, through_death=through_death)
     (destination / 'tape.txt').write_text(''.join(f"{row['mask']}\n" for row in updates), encoding='ascii')
     report = dict(level=level, peaceful=peaceful, keys=KEY_FIELDS, start=start,
                   frames=updates, macros=markers)
@@ -195,7 +197,7 @@ def compare(windows, mac, crops=(), *, alignment=None):
             break
         if a['mask'] != b['mask']:
             raise ValueError(f"Tape mismatch at update {a['frame']}")
-        fields = [key for key in ACTOR_FIELDS if a[key] != b[key]]
+        fields = [key for key in STATE_FIELDS if a[key] != b[key]]
         if 'checkpoint' in b and a['checkpoint'] != b['checkpoint']:
             fields.append('checkpoint')
         samples += 1
@@ -226,6 +228,8 @@ def main():
     replayer.add_argument('native_trace', type=Path)
     replayer.add_argument('--hold-final', type=int, default=0, metavar='UPDATES',
                           help='keep holding the final sample after the native trace stops')
+    replayer.add_argument('--through-death', action='store_true',
+                          help='keep playing samples after zero HP, including the level-13 altar revival')
     comparison = modes.add_parser('compare', help='compare frame state from the same tape')
     comparison.add_argument('windows', type=Path)
     comparison.add_argument('mac', type=Path)
@@ -250,7 +254,7 @@ def main():
             tape.extend([tape[-1]] * args.hold_final)
             entry_pose = entry['pose']
         report = record(args.level, args.output, args.health, getattr(args, 'peaceful', False),
-                        args.capture, tape, entry_pose)
+                        args.capture, tape, entry_pose, through_death=getattr(args, 'through_death', False))
         result = dict(start=report['start'], end=report['frames'][-1])
     else:
         result = compare(args.windows, args.mac, args.mask_crop, alignment=args.align)

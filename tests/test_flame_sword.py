@@ -331,6 +331,9 @@ class LevelTwelveFlameSwordTests(unittest.TestCase):
         self.assertFalse(sword.native_alive)
         self.assertFalse(sword.flame_sword.native_alive)
         self.tick(30)
+        self.assertEqual(scene.sequence_state.action, 117)
+        self.assertFalse(sword.flame_sword.native_alive)
+        self.tick()
         self.assertTrue(sword.flame_sword.native_alive)
         self.assertTrue(sword.native_alive)
         self.assertEqual(sword.alert_mode, 3)
@@ -345,6 +348,30 @@ class LevelTwelveFlameSwordTests(unittest.TestCase):
         self.assertTrue(sword.flame_sword.native_alive)
         self.assertGreater(sword.life, 0)
         self.assertIsNone(self.scene.combat.health_opponent())
+
+    def test_wake_checks_the_landing_pose_before_the_prince_moves(self):
+        from pop2.combat import select_sequence
+
+        sword = self.enter(345)
+        scene = self.scene
+        select_sequence(scene.combat.player, 20)
+        state = scene.sequence_state
+        for _ in range(40):
+            scene.sequence_runtime.next_frame()
+            if state.action == 116:
+                break
+        self.assertEqual(state.action, 116)
+        scene.action = state.action
+        scene.player_x = state.current_x = state.target_x = 345
+
+        # Original room 7, 2414–2415. The first update reaches the
+        # eligible pose but the dormant sword only samples it next time.
+        self.tick()
+        self.assertEqual(state.action, 117)
+        self.assertEqual((sword.state.action, sword.life), (213, 0))
+        self.tick()
+        self.assertEqual(state.action, 118)
+        self.assertEqual((sword.state.action, sword.life), (215, 6))
 
     def test_a_fallen_sword_at_the_edge_moves_into_room_12_rises_and_fights(self):
         # The user's Macintosh capture: six parries drop the sword at room

@@ -13,8 +13,8 @@ class HumanTempleComparisonTests(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.windows = Path(directory.name) / 'windows.json'
         self.mac = self.windows.with_name('palace-trace.txt')
-        actor = dict(room=14, row=2, x=336, y=346, facing=0, pose=251,
-                     actor=0, mode=0, life=6, capacity=12, checkpoint=1)
+        actor = dict(room=14, view=14, row=2, x=336, y=346, facing=0, pose=251,
+                     actor=0, mode=0, sequence=95, life=6, capacity=12, checkpoint=1)
         starting = dict(actor, frame=-1, mask=0)
         windows_frames = [dict(actor, frame=i, mask=mask) for i, mask in enumerate((2, 9, 8, 0))]
         self.windows.write_text(json.dumps(dict(level=12, peaceful=False, start=starting,
@@ -42,6 +42,12 @@ class HumanTempleComparisonTests(unittest.TestCase):
             with self.subTest(alignment=alignment):
                 with self.assertRaisesRegex(ValueError, message):
                     compare(self.windows, self.mac, alignment=alignment)
+
+    def test_alignment_checks_the_view_and_selected_sequence(self):
+        self.native[5].update(view=15, sequence=90)
+        result = compare(self.windows, self.mac, alignment=(1, 4, 2))
+        self.assertEqual((result['compared_samples'], result['exact_samples']), (2, 1))
+        self.assertEqual(result['first_difference']['fields'], ['view', 'sequence'])
 
     def test_alignment_rejects_a_crop_outside_the_segment(self):
         with self.assertRaisesRegex(ValueError, 'inside the aligned segment'):

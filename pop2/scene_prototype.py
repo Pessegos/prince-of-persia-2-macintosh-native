@@ -1885,6 +1885,9 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             self.death.advance(self.action, self.current_animation_interval_ms() / 1000,
                                getattr(self, "audio", None), dead_pose=self.carpet_dead_pose())
         self.sample_keyboard()
+        if (self.combat is not None and self.game.level.number == 12 and not self.peaceful
+                and self.sequence_state.actor_type == 0 and self.sequence_state.sequence_mode != 13):
+            self.combat.prepare_flame_sword_wake(time.perf_counter(), self.current_animation_interval_ms() / 1000)
         old_x = self.sequence_state.target_x
         motion = getattr(self, "terrain_motion", None)
         old_bounds = self.player_collision_bounds() if motion is not None else None
@@ -2026,11 +2029,12 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                                             and vertical_cautious)))
             jump_idle_before_run = (human_temple and previous_step == (33, 3)
                                     and horizontal_only and not self.horizontal_input)
+            step_idle_before_run = human_temple and previous_step == (132, 40) and horizontal_only
             # The climb's 15 is shown first: no GenCtrl branch admits 118/119,
             # so the standing gate acts on the frame after it (native order).
             if (not climb_completed and not wall_step_after_recovery and not move_after_vertical_jump
                     and not turn_after_wall_recovery and not wall_stop_finished
-                    and not shift_after_landing and not jump_idle_before_run
+                    and not shift_after_landing and not jump_idle_before_run and not step_idle_before_run
                     and self.waiting_controls_available()
                     and self.update_waiting_controls(repeat=False)):
                 frame = self.sequence_runtime.next_frame()
