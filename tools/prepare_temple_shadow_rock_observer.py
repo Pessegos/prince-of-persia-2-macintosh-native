@@ -10,14 +10,26 @@ from tools.prepare_temple_altar_observer import observer_source as altar_observe
 ROCK_TRACE = r'''
 	if (frame >= 0 && get_word(app+0x0df2)==0x4ef9) {
 		CPTR rockCode=get_long(app+0x0df4)-0x16f6;
-		if (pc==rockCode+0x1b04 || pc==rockCode+0x1c34 || pc==rockCode+0x1726) {
+		if (pc==rockCode+0x1b04 || pc==rockCode+0x1c34 || pc==rockCode+0x1726 || pc==rockCode+0x1bb8) {
 			CPTR kid=(pc==rockCode+0x1726 ? app-0x50d2 : app-0x5056);
-			fprintf(log,"rock frame=%d pc=%lx face=%d control=%d kid=%d pose=%d x=%d hp=%d alive=%d seqmode=%d\n",frame,
+			fprintf(log,"rock frame=%d pc=%lx face=%d control=%d kid=%d pose=%d x=%d hp=%d alive=%d seqmode=%d width=%d\n",frame,
 				(unsigned long)(pc-rockCode),(short)get_word(app-0x44a6),(short)get_word(app-0x449e),
 				(short)get_word(kid+8),(short)get_word(kid+10),(short)get_word(kid+4),
-				(short)get_word(kid+30),(short)get_word(kid+28),(short)get_word(kid+52));
+				(short)get_word(kid+30),(short)get_word(kid+28),(short)get_word(kid+52),(short)get_word(app-0x3570));
 			fflush(log);
 		}
+	}
+'''
+
+
+RETURN_TRACE = r'''
+	if (frame >= 140 && frame <= 146 && (pc == code2+0x6358
+		|| pc == code2+0x63a2 || pc == code2+0x63a6 || pc == code2+0x6512)) {
+		CPTR kid=app-0x5056;
+		fprintf(log,"return frame=%d pc=%lx type=%d pose=%d x=%d y=%d alive=%d\n",
+			frame,(unsigned long)(pc-code2),(short)get_word(kid+8),(short)get_word(kid+10),
+			(short)get_word(kid+4),(short)get_word(kid+6),(short)get_word(kid+28));
+		fflush(log);
 	}
 '''
 
@@ -35,7 +47,8 @@ def observer_source():
     code = replace_once(code, 'get_word(app-0x4fd2) == 13', 'get_word(app-0x4fd2) == 10')
     code = replace_once(code, 'placed above the chasm in native room 4', 'placed on the plate in native room 28')
     anchor = '\n\tif (frame >= 0 && (pc == code2+0x6170'
-    return replace_once(code, anchor, ROCK_TRACE + anchor)
+    code = replace_once(code, '(frame >= 195 && frame <= 209)', '(frame >= 139 && frame <= 146)')
+    return replace_once(code, anchor, ROCK_TRACE + RETURN_TRACE + anchor)
 
 
 def main():

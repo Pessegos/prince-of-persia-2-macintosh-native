@@ -5,6 +5,7 @@ import random
 
 from pop2.bridge import Bridge
 from pop2.carpet import Carpet
+from pop2.final_magic import Body
 from pop2.loose_floors import LooseFloors
 from pop2.lava import Lava
 from pop2.pressure_plates import PressurePlates
@@ -39,6 +40,9 @@ class CavernState:
     scythes: Scythes = field(default_factory=Scythes)
     # The temple's sliding rocks (MOB type 6).
     rocks: SlideRocks = field(default_factory=SlideRocks)
+    # CutToKidRoom restores the player from this slot but the opponent record
+    # still draws the original body until the level is restarted.
+    rock_crush_body: Body | None = None
     trapdoors: TrapDoors = field(default_factory=TrapDoors)
     # a5-0x4818 in level 13's flame room (CUST 4075): 10:2cc2's counter.
     flame: int = 0

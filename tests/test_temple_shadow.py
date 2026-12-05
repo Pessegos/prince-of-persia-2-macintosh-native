@@ -1,6 +1,7 @@
 """Focused regressions for voluntary Shadow state, terrain and rebirth."""
 
 from contextlib import closing
+from hashlib import sha256
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -25,8 +26,8 @@ class TempleShadowTests(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
 
-    def load(self, level):
-        harness = Harness(level, peaceful=False)
+    def load(self, level, *, draw=False):
+        harness = Harness(level, peaceful=False, draw=draw)
         self.addCleanup(harness.close)
         harness.number = level
         self.assertTrue(settle(harness, 300))
@@ -89,8 +90,9 @@ class TempleShadowTests(unittest.TestCase):
         self.assertEqual(scene.level_map.tile(18, 1, 1).foreground, 0)
 
     def test_room_28_rock_keeps_the_shadow_pinned_until_the_wall_stops(self):
-        harness = self.load(10)
+        harness = self.load(10, draw=True)
         scene = harness.scene
+        scene.present_viewport = lambda: None
         scene.jump_to_room(27, row=2, x=229, facing=0, redraw=False)
         scene.combat.player.life = scene.combat.player.max_life = 12
         tape = ('R',) * 2 + tuple(key for _ in range(3) for key in ('L',) * 6 + ('R',) * 6) + ('L',) * 6
@@ -101,7 +103,9 @@ class TempleShadowTests(unittest.TestCase):
             125: (1, 181, 4, 0, 13),
             128: (1, 185, 4, 0, 13),
             134: (1, 185, 4, 0, 13),
-            135: (0, 185, 0, 0, 13),
+            135: (1, 185, 4, 0, 13),
+            136: (0, 185, 0, 0, 13),
+            137: (0, 185, 0, 0, 13),
         }
         previous = None
         for update, key in enumerate(tape + (None,) * 96):
@@ -117,10 +121,27 @@ class TempleShadowTests(unittest.TestCase):
                     state = scene.sequence_state
                     self.assertEqual((state.actor_type, state.action, state.sequence_mode,
                                       scene.combat.player.life, scene.death.method), expected[update])
-                    self.assertFalse(scene.death.prompt_visible)
+                    if update < 136:
+                        self.assertFalse(scene.death.prompt_visible)
+                    elif update in (136, 137):
+                        self.assertEqual((state.target_x, state.current_y),
+                                         (239 if update == 136 else 247, 1))
         self.assertEqual(scene.combat.player.max_life, 4)
         self.assertIsNone(scene.game.caverns.final_magic.body)
         self.assertTrue(scene.death.can_restart)
+        body = scene.game.caverns.rock_crush_body
+        self.assertEqual((body.state.target_x, body.state.current_y, body.state.action), (239, 1, 185))
+        # Mac 143: the rock covers the moved Kid, while the origin slot's
+        # hand is visible against the different room palette.
+        colors = {(87, 13, 13), (151, 62, 24), (230, 115, 58), (255, 148, 76)}
+        crop = scene.screenshot_viewport.crop((201, 321, 210, 354)).convert('RGB')
+        raw = crop.tobytes()
+        pixels = list(zip(raw[::3], raw[1::3], raw[2::3]))
+        mask = bytes(pixel in colors for pixel in pixels)
+        visible = bytes(channel for pixel in pixels if pixel in colors for channel in pixel)
+        self.assertEqual(sum(mask), 40)
+        self.assertEqual(sha256(mask + visible).hexdigest(),
+                         '333eddce39eb285776083732f3ffeec30c5b1e08609131503cba0b7f4da8e2ce')
 
     def test_dev_tools_teleports_the_shadow_across_a_gate_and_past_a_birdhead(self):
         harness = self.load(12)

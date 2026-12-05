@@ -210,29 +210,40 @@ each update, except for the rock face X taken at the reaction.
 | First pin | 114 | 113 | Face X 231, control −2. Shadow at X 423 with 4/4, mode 4, SEQS 71 and pose 180 |
 | Crush cue | 122 | 121 | Face X 215, control −2, cue 193 and death method 13. Shadow still at 4/4 |
 | Wall stops | 126 | 125 | Face X 210, control 100, Shadow at 0/4. Pose 181 at X 420, then 182 at X 417, 183 at X 415 and 185 at X 439 |
-| Return to dead body | 142 | 140 | Type 0, pose 185 and 0/4. Windows playback uses the imported cue's duration and the normal 12 Hz update interval |
+| Return to dead body | 142 | 141 | Type 0, pose 185 and 0/4 at X 446, Y 347 |
+| Stopped wall pushes the restored actor | 143 | 142 | Native X 428 during contact and X 454, Y 347 after floor spacing. The room still draws the original body slot at X 446 |
 
 The prior Windows build restored the human body at update 113 and displayed
 the retry prompt at 121. The corrected port holds the Shadow in mode 4
 through the terminal crush poses and uses the ordinary audio-gated death
 counter before returning to the body. The human crush path keeps its earlier
-HP loss. In the silent Windows regression, the return happens at update 135.
+HP loss. In the silent Windows regression, the return happens at update 136.
 The timed comparison attaches `AudioEngine(split_mechanisms=False)` with
 `tests.test_audio.TimedPlayback` after room placement and advances that
 clock before each update by `scene.current_animation_interval_ms() / 1000`.
 It records one request for cue 193 with the wall at X 215 and 4/4 HP.
 
 Actor type, pose, X, Y, current and maximum HP, sequence mode, death method,
-and rock face and control match over all 27 paired updates from the first pin
-through Mac 140 / Windows 139. The original reaches `ALIVE=7` on Mac 141
-and restores the body on Mac 142. In the timed Windows replay the return
-is one update earlier after alignment. The Macintosh body first returns
-at X 446, Y 347 and the stopped wall moves
-it to X 454 on the following update. Windows stays at its saved body
-position X 446, Y 346. The room colors already differ before the crush in
-the captured playfields. This comparison checks the actor and rock state,
-pose, cue and body handoff. Full-playfield RGB parity and the later retry
-input are outside this tape.
+and rock face and control now agree through the paired return and terminal
+contact. The Windows comparison uses the imported cue duration and the 12 Hz
+update interval. The original reaches `ALIVE=7` on Mac 141. PlayerCtrl at
+`6:07aa–07b2` sees it on the next update, after the rock's last contact with
+the Shadow. This ordering fixes the Windows handoff that was one update early.
+
+SetupOpponent `3:0efc -> 4:4518` sets the supported body on the room-28 plate
+to Y 347. On the update after `CutToKidRoom 4:2338`, the stopped rock snaps
+the active body from X 446 to X 428 using the saved width 50
+(`10:1b14–1bac`). CheckFloor `2:63a2 -> 5:1202 -> 4:35ba/3982` applies
+the 26-pixel supporting-foot correction. The active body stays at X 454
+with the same stopped-rock contact in the following updates.
+
+The original opponent slot remains at X 446, Y 347. The renderer draws
+its shape 79 as a kind-2 object after the handoff. The stopped wall covers
+the moved player record and leaves the same 40 pixels of the slot's hand
+visible at the left edge in all 47 sampled frames (Mac 114–160). The
+Windows regression compares those four sprite colors and every mask position
+in the local crop (X 201–209, Y 321–353). The room colors already differ before the crush. Full-playfield
+RGB parity and later retry input are outside this tape.
 
 ### Reproduce
 
@@ -249,8 +260,9 @@ New-Item -ItemType Directory -Force "$root/mac" | Out-Null
 make -C "$root/observer" CC=gcc WINDRES=windres
 # Put minivmac-dx.exe, the ROM and a fresh disk1.dsk in mac.
 $capture = (Resolve-Path "$root/mac").Path
+$env:POP2_PALACE_FOREGROUND_TRACE = '1'
 Start-Process -FilePath (Join-Path $capture 'minivmac-dx.exe') -WorkingDirectory $capture -WindowStyle Hidden -Wait
-Select-String -Path "$root/mac/palace-trace.txt" -Pattern '^rock frame=', '^frame 14[1-3] '
+Select-String -Path "$root/mac/palace-trace.txt" -Pattern '^rock frame=', '^return frame=', '^frame 14[1-3] '
 ```
 
 ```powershell

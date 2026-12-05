@@ -518,15 +518,17 @@ class PlayerShadow(Environment):
                                   self.scene.sequence_state.sequence_mode, final=self.final_tower))
 
     def extra_actors(self, size):
+        caverns = getattr(self.scene.game, 'caverns', None)
+        magic = getattr(caverns, 'final_magic', None)
+        return self.body_actors(magic.body if magic is not None else None, size)
+
+    def body_actors(self, body, size):
         """The body lying where the Prince left it, in his own colours."""
         from PIL import Image, ImageOps
 
         from pop2.render_opening import character_sprite_top
 
         scene = self.scene
-        caverns = getattr(scene.game, 'caverns', None)
-        magic = getattr(caverns, 'final_magic', None)
-        body = magic.body if magic is not None else None
         if body is None or body.room != scene.room_id:
             return ()
         state = body.state
@@ -2178,9 +2180,8 @@ class Temple(PlayerShadow, Caverns):
 
     def controls(self):
         state = self.scene.sequence_state
-        if state.actor_type == 1 and self.rock_pinned(state) and not self.scene.death.can_restart:
-            # A pinned Shadow cannot lie down to rejoin his body. CutToKidRoom
-            # restores it after the dead Shadow finishes counting up to ALIVE 7.
+        if state.actor_type == 1 and self.rock_pinned(state):
+            # The pinned Shadow cannot lie down to rejoin his body.
             return
         super().controls()
 
@@ -2220,8 +2221,6 @@ class Temple(PlayerShadow, Caverns):
             audio.add_song(INSCRIPTION_SONG, ambient=True)
 
     def frame_start(self):
-        from pop2.slide_rocks import CRUSH_CUE, WALL_CUE
-
         super().frame_start()
         scene = self.scene
         caverns = scene.game.caverns
@@ -2237,8 +2236,19 @@ class Temple(PlayerShadow, Caverns):
         if (caverns.trapdoors.advance() and audio is not None
                 and not audio.sound_playing(OPEN_CUE) and not audio.sound_playing(LOOP_CUE)):
             audio.add_sound(LOOP_CUE)
-        if not caverns.rocks.bank:
-            return
+        if caverns.rocks.bank:
+            self.advance_rocks(caverns.rocks, audio)
+        state = scene.sequence_state
+        # PlayerCtrl 6:07aa reads the previous ALIVE after MakeRubble.
+        # CutToKidRoom runs on the update after ALIVE reaches 7.
+        if state.actor_type == 1 and self.rock_pinned(state) and scene.death.can_restart:
+            caverns.rock_crush_body = self.magic().body
+            self.shadow_died()
+
+    def advance_rocks(self, rocks, audio):
+        from pop2.slide_rocks import CRUSH_CUE, WALL_CUE
+
+        scene = self.scene
         state, motion = scene.sequence_state, scene.terrain_motion
         player = scene.combat.player
         row = motion.row if motion is not None else -1
@@ -2251,30 +2261,48 @@ class Temple(PlayerShadow, Caverns):
         # The type-6 case of MakeRubble 5:2afa: motion 10:1d5c, then
         # CheckSlideRockCrush 10:16f6 against the Prince.
         crush_playing = audio is not None and audio.sound_playing(CRUSH_CUE)
-        for mob, events in caverns.rocks.update(scene.level_map, (state.action, column, row)):
+        restored_body = scene.game.caverns.rock_crush_body is not None
+        for mob, events in rocks.update(scene.level_map, (state.action, column, row)):
             if motion is not None and player.alive:
                 self.rock_events(mob, events)
             shadow = state.actor_type == 1
-            if (motion is not None and (player.alive or (shadow and self.rock_pinned(state)))
-                    and caverns.rocks.crushes(mob, motion.room + 1, row, native_x(state.target_x),
-                                              state.sequence_mode, state.facing, width)):
-                self.rock_contact(mob)
+            if (motion is not None and (player.alive or (shadow and self.rock_pinned(state)) or restored_body)
+                    and rocks.crushes(mob, motion.room + 1, row, native_x(state.target_x),
+                                      state.sequence_mode, state.facing, width)):
+                if restored_body and mob[4] == 100:
+                    self.rock_contact_restored_body(mob, width)
+                elif not restored_body:
+                    self.rock_contact(mob)
             # 10:1c34 plays the cue on approach to the wall. A pinned
             # Shadow still has HP until the rock reaches control 100.
             if (motion is not None and motion.dead and self.rock_pinned(state)
                     and (scene.death.method == 13) != shadow
                     and not crush_playing and CRUSH_CUE not in state.sound_events
-                    and caverns.rocks.crush_impact(scene.level_map, mob, motion.room + 1, row)):
+                    and rocks.crush_impact(scene.level_map, mob, motion.room + 1, row)):
                 state.sound_events.append(CRUSH_CUE)
                 if shadow:
                     scene.death.method = 13
-        for kind, cue in caverns.rocks.sounds:
+        for kind, cue in rocks.sounds:
             if kind == 'play':
                 # 10:1f08-1f24 skips the ordinary wall-hit sound during the crush effect.
                 if cue != WALL_CUE or not crush_playing:
                     state.sound_events.append(cue)
             elif audio is not None:
                 audio.stop_sound(cue)
+
+    def advance_body(self):
+        super().advance_body()
+        body = self.magic().body
+        scene = self.scene
+        if body is None or body.room != scene.room_id:
+            return
+        state = body.state
+        record = scene.frames[state.action]
+        column = character_column(floor_contact_x(state.target_x, state.facing, record))
+        # SetupOpponent 3:0efc -> 4:4518 sets Y to row * 120 + 107
+        # for a supported pose over a pressure plate.
+        if record.aux & 0x40 and scene.level_map.tile(body.room, column, body.row).kind == 6:
+            state.current_y = 1
 
     def frame_hook(self):
         super().frame_hook()
@@ -2556,7 +2584,9 @@ class Temple(PlayerShadow, Caverns):
             caverns.jinnee = None
 
     def extra_actors(self, size):
-        return (*super().extra_actors(size), *self.shadow_actors(size), *self.jinnee_actors(size))
+        body = self.scene.game.caverns.rock_crush_body
+        return (*super().extra_actors(size), *self.body_actors(body, size),
+                *self.shadow_actors(size), *self.jinnee_actors(size))
 
     def jinnee_actors(self, size):
         """The genie: FRAM 750's body and, as with the flaming sword, its AFRM
@@ -2714,6 +2744,25 @@ class Temple(PlayerShadow, Caverns):
         elif '6:1a84' in events and scene.native_ledge:
             # A rock reaching the hanging Prince's ledge makes him let go.
             scene.release_native_ledge()
+
+    def rock_contact_restored_body(self, mob, width):
+        from pop2.slide_rocks import EDGE_WALLS
+
+        scene = self.scene
+        state, motion = scene.sequence_state, scene.terrain_motion
+        # The restored Kid can contact a stopped rock at 0 HP. 10:1b14-1bac
+        # snaps using ShapeBounds, then CheckFloor (2:63a2 -> 4:3982)
+        # pushes his supporting foot out of the solid cell.
+        x = state.target_x
+        if native_x(x) - 229 > mob[0]:
+            x = scene_x(mob[0] + 223) - (0 if state.facing else width)
+        column = character_column(x - 12 - (width if state.facing else 0))
+        tile = scene.level_map.tile(motion.room, column, motion.row)
+        if tile.kind not in EDGE_WALLS:
+            return
+        state.target_x = column * TILE_WIDTH + 63 + (width + 6 if state.facing else 0)
+        scene.level_map.align_wall(motion.room, motion.row, state, scene.frames[state.action])
+        state.current_x = scene.player_x = state.target_x
 
     def rock_contact(self, mob):
         """10:1b04: the rock pushes the Prince to its face; against a wall it
