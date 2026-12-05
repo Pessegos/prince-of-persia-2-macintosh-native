@@ -276,6 +276,46 @@ through warning and release. The rock finishes the crush at
 reaches X 399 with the rock at X 403, still on the top floor.
 The later exit plate remains untested on this live descent.
 
+Revisiting the earlier part of the player's video shows a first
+visit to the upper-left alcove of room 29. The slab at the far
+side of that room drops while the Prince jumps in the left
+alcove. He climbs back to room 32 before lowering onto the
+right-hand passage.
+
+A bounded original CODE replay supplies the idle stance in room
+32, row 2, X 46 and the separate bank of moving objects. Eight
+Right updates reach the left alcove of room 29. The landing starts
+the warning at `5:284e`, with foreground `0050`. The first
+Shift+Up jump writes `0060` there and the warning advances
+at `5:0e24`. With a second jump and time for the countdown,
+29:7 reaches tile kind 0 and foreground `0003`, with plate
+29:4 still at `004c`. A Left turn, climb, cautious Left step,
+Right turn and second climb return to room 32, row 1, X 102.
+From there the cautious descent again presses 29:4. This time,
+the Prince can fall past the missing slab to X 416 on the bottom
+floor with 4/12. The continuation presses 29:25, opens the
+stairs, crawls under both lower blades, opens gate 26:19 with
+rubble and requests level 12 from room 24 with 3/12. That
+longer run still supplies the room-32 stance and bank, so the
+complete live comparison is a separate check.
+
+A fresh Windows route also finishes through the first visit.
+Use the normal hostile route through the `runR20` that first
+enters room 32, then use the following macros. Continue with
+`leapcatchL11` just before `leapcatchLroom27`, through the
+remaining stairs macros. This was replayed from the normal
+entry with 12/12 and finishes at X 321 in room 24 with 6/12.
+The native inputs from X 102 also reach the bottom on Windows.
+They diverge during the westbound steps and reach the blade in
+a run. The separate Windows sequence below crouches in time.
+
+```text
+runR8 climb climb tapL climb stepL tapR climb
+nudgeR nudgeR nudgeR tapL down runR28
+tapL stepL stepL stepL stepL crawlL
+creepL8 creepL8 creepL8 creepL8 creepL8 creepL8
+```
+
 On Windows the same sampled duel aligns through update 1649 with
 the live original when the fight is started from the matched
 room-13 crossing and its recorded random seed is supplied at that
@@ -475,14 +515,22 @@ A second live trace samples the close guard's direct EnGarde branch
 at `4:0a82`–`4:0ac2`. It keeps working column 8 when the Birdhead
 is in pose 171 at X 426 and checks the floor in cell 7. The
 Windows anchor is column 7, so it checks the gap in cell 6.
-The original branch did not reload the anchor at `6:2c90`. Using
-the supporting column for this narrow case in the Windows preview
-aligns both Birdheads' positions, poses, facings, health and selected
-sequences through updates 370–406. All 37 Prince masks now agree.
-The floor check by itself still permits the Windows routes in 10,
-11 and 13, but the current level-12 route then loses the room-6 duel
-on the way back. The combat order and floor check remain experimental
-until the affected route is reproduced.
+The original branch did not reload the anchor at `6:2c90`. Windows
+uses the supporting column for the front and back checks in this
+direct close-spacing branch. Other guard decisions still use the
+existing anchor rule. The regression uses the original room and
+FRAM record, and checks X 423, pose 164 and selected SEQS 86.
+The previous result was X 426, pose 160 and SEQS 57. Applying the
+floor check with previewed combat order aligns both Birdheads'
+positions, poses, facings, health and selected sequences through
+370–406. All 37 Prince masks then agree. The combat order remains
+experimental.
+
+The floor check by itself changes the end of the Windows level-12
+room-6 duel from X 254 to X 280. One cautious nudge after the run
+past the west blade takes the Prince from X 83 to X 51 for the
+existing descent into room 17. The adjusted Windows route still
+reaches the stairs.
 
 ### The level-12 northern gate
 
@@ -703,8 +751,16 @@ the west blade, enters room 17 and drinks the small flask. The
 copied climb approach starts too far east at X 363. Repeated
 vertical jumps miss the shelf and the later input turns the Prince
 back into room 6, where the scythe kills him at update 4299.
-The remaining approach needs to reach the lower shelf from farther
-west before taking the stairs route.
+In the next live replay, run west to X 298 and let the Prince
+stop before starting the opening climb. The shaft route reaches
+room 10 at update 4291, X 342, with 4/12. The returning Prince
+crosses the upper floor of room 8 and lands at X 394 with 3/12.
+Gate 8:29 is already down to phase 183 after that hard landing
+and reaches 0 as he approaches. At 4590 the room briefly changes
+to 19 at X −12. The closed gate pushes him back to room 8. The
+next comparison needs a descent that clears the closing plate
+8:26, or a timed passage from the upper opener 8:4 through
+the lower gate.
 
 The same live capture records the control bank behind the first
 room-14 fight divergence. DoEngarde `6:1e80` clears the four
@@ -714,8 +770,9 @@ at GenCtrl `6:0560` and OnAlert `6:24bc` through the interval
 from the sword draw to pose 171. The Windows preview preserves
 that directional word on draw, through the draw update and through
 Ctrl release. From the same room-14 entry it matches all 90
-Prince samples through Windows 3013 and Macintosh 2865. At the
-next sample Windows takes a Birdhead strike while the Macintosh
+Prince samples through Windows 3013 and Macintosh 2865. The ten
+visible Prince masks checked at Windows 3004–3013 also match. At
+the next sample Windows takes a Birdhead strike while the Macintosh
 Prince still holds pose 171. The draw-input and guard scheduling
 changes have separate effects and still need route regressions.
 
@@ -935,3 +992,9 @@ standing update is removed. The retimed Windows routes and the Shadow,
 Flame and finale paths passed 76 focused tests. Shared-desktop discovery
 exercised 5,013 cases in sequential batches, with 5,000 passes,
 13 skips and zero failures.
+
+The close Birdhead regression rejects SEQS 57 at X 426 in place of
+SEQS 86 at X 423. The focused run exercised 423 cases, with 422
+passes and one skip. Shared-desktop discovery exercised 5,014
+cases in sequential batches, with 5,001 passes, 13 skips and
+zero failures.

@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
+from functools import partial
 import struct
 
 from pop2.enemy_profiles import (
@@ -1105,10 +1106,15 @@ class CombatEncounter:
             if self.level is not None:
                 if state.source_sequence_id == 60:
                     return self._turned_guard_close_intent(guard, distance, low)
-                if state.source_sequence_id not in (57, 104) and self._guard_floor_clear(guard, 1, 1):
+                floor_clear = self._guard_floor_clear
+                if self.level_kind == 2 and state.actor_type == 2 and guard.sword_drawn:
+                    # Direct EnGarde 4:0a82-0adc uses the working foot column
+                    # for the front and back checks before DoOppInput.
+                    floor_clear = partial(floor_clear, column=self._supporting_column(guard))
+                if state.source_sequence_id not in (57, 104) and floor_clear(guard, 1, 1):
                     return GuardIntent(advance=True)
                 # EnGarde 4:0ae2-0b16: away from its bridge end it holds.
-                return GuardIntent(retreat=self._guard_floor_clear(guard, -1, 1)
+                return GuardIntent(retreat=floor_clear(guard, -1, 1)
                                    and not self._bridge_holds(guard))
             return GuardIntent(retreat=True)
         if distance >= high + 18:
@@ -1837,10 +1843,10 @@ class CombatEncounter:
             guard.sword_drawn = False
             guard.alert_mode = 0
 
-    def _guard_floor_clear(self, guard, direction, count):
-        # DoOppInput 6:2c90-2ca0 indexes the anchor before EnGarde/GenCtrl.
-        # LoadFrame 4:2a7c updates the supporting-foot cell later, for physics.
-        column = character_column(guard.state.target_x)
+    def _guard_floor_clear(self, guard, direction, count, *, column=None):
+        # DoOppInput 6:2c90-2ca0 normally indexes the anchor before GenCtrl.
+        if column is None:
+            column = character_column(guard.state.target_x)
         step = direction if guard.state.facing else -direction
         return all(advancable_tile(self._guard_tile(guard, column + step * n),
                                   guard.state.actor_type)

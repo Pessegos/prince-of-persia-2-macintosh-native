@@ -76,7 +76,7 @@ LEVEL_12_VIDEO = [
     'leapL11', 'runL11', 'runR5', 'runL5', 'crawlL', 'crawlL', 'crawlL', 'crawlL', 'crawlL', 'down',
     'crawlL', 'duel', 'down', 'nudgeL', 'nudgeL', 'runL11', 'runL11', 'leapcatchL14', 'leapL20', 'runL20', 'crawlL',
     'crawlL', 'crawlL', 'crawlL', 'duelfar', 'down', 'stepL', 'stepL', 'crawlL', 'runL20',
-    'descendhangL', 'hopcatchR',
+    'nudgeL', 'descendhangL', 'hopcatchR',
     'climb', 'climb', 'climb', 'leapcatchR11', 'climb', 'leapcatchR11', 'runR8', 'runR20', 'runR20',
     'hopcatchR']
 # Since the temple's parried attacker steps 13 forward (TestStrike 6:5a84,

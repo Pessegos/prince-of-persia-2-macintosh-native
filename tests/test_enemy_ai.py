@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from pop2.animation_data import sequence_words
+from pop2.animation_data import parse_frame_records, sequence_words
 from pop2.combat import (
     CombatEncounter, GuardIntent, GuardSpawn, advancable_tile, moving_fight_pose,
     nearest_opponent, select_sequence, strike_range,
@@ -420,6 +420,32 @@ class GuardDecisionTests(unittest.TestCase):
                             advance=opening == 104 and source == 227,
                             retreat=opening == 104 and source == 57))
                         self.assertEqual(c.rng.calls, [])
+
+    def test_close_temple_birdhead_advances_from_its_supporting_column(self):
+        c = self.encounter(rolls=(), player_action=152)
+        c.level_kind = 2
+        c.level = self.prince['LEVL'][2012]['data']
+        c.terrain = LevelMap(c.level)
+        birdhead = load_resource_file('Birdhead.rsrc')
+        c.guard_art = SimpleNamespace(frames=parse_frame_records(birdhead['FRAM'][750]['data']))
+
+        # Native level 13, room 9, update 388. The anchor indexes cell 6
+        # in front, over the gap, while working column 8 sees floor in 7.
+        guard = c.guard
+        guard.room = c.player.room = 8
+        guard.row = c.player.row = 1
+        state = guard.state
+        state.facing, state.level_kind = 0, 2
+        state.target_x = state.current_x = 426
+        state.selected_sequence_id = 58
+        c.player.state.facing, c.player.state.target_x = 1, 406
+        self.assertEqual((character_column(state.target_x), c._supporting_column(guard)), (7, 8))
+        self.assertEqual((c.terrain.tile(8, 6, 1).kind, c.terrain.tile(8, 7, 1).kind), (0, 1))
+
+        c.apply_guard_intent(c.decide_guard_intent())
+        guard.runtime.next_frame()
+        self.assertEqual((state.target_x, state.action, state.source_sequence_id), (423, 164, 86))
+        self.assertEqual(c.rng.calls, [])
 
     def test_alert_changes_with_gate_height_and_dynamic_floor(self):
         for kind, foreground, expected in ((4, 103, 1), (4, 104, 3),
