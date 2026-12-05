@@ -5,6 +5,7 @@ script found by the audit's search. When a deliberate physics change breaks
 one, run the audit again rather than editing its keys by hand.
 """
 
+from contextlib import closing
 import hashlib
 import unittest
 
@@ -310,27 +311,34 @@ class TempleRouteTests(unittest.TestCase):
         harness.tick()
         self.assertEqual((state.target_x, state.action, state.source_sequence_id), (156, 1, 1))
 
-    def test_level_11_wall_stop_displays_idle_before_turning_toward_the_rock(self):
-        harness = Harness(11, peaceful=False)
-        self.addCleanup(harness.close)
-        scene = harness.scene
-        scene.jump_to_room(28, row=0, x=244, facing=0, redraw=False)
-        scene.start_sequence(47)
-        state = scene.sequence_state
-        for _ in range(3):
-            scene.sequence_runtime.next_frame()
-        self.assertEqual(state.action, 52)
-        scene.action = state.action
-        scene.player_x = state.current_x = state.target_x = 244
-        press(harness, 'R', True)
+    def test_temple_wall_stop_displays_idle_before_the_next_request(self):
+        # Native level 11: room 29 at 3554, room 1 at 103.
+        # Native level 12: room 9 at 659, room 5 at 1237.
+        cases = (
+            (11, 29, 0, 244, 0, ('R',), (256, 45, 1)),
+            (11, 1, 1, 109, 0, ('shift', 'L'), (107, 121, 0)),
+            (12, 9, 0, 168, 0, ('ctrl',), (174, 207, 0)),
+            (12, 5, 2, 448, 1, ('shift', 'up'), (448, 67, 1)),
+        )
+        for level, room, row, x, facing, keys, expected in cases:
+            with self.subTest(level=level, room=room), closing(Harness(level, peaceful=False, draw=False)) as harness:
+                scene = harness.scene
+                scene.jump_to_room(room - 1, row=row, x=x, facing=facing, redraw=False)
+                scene.start_sequence(47)
+                state = scene.sequence_state
+                for _ in range(3):
+                    scene.sequence_runtime.next_frame()
+                self.assertEqual(state.action, 52)
+                scene.action = state.action
+                scene.player_x = state.current_x = state.target_x = x
+                for key in keys:
+                    press(harness, key, True)
 
-        # System 7 updates 3554 and 3555 after the stop in room 29.
-        harness.tick()
-        self.assertEqual((state.target_x, state.action, state.facing, state.source_sequence_id),
-                         (244, 15, 0, 47))
-        harness.tick()
-        self.assertEqual((state.target_x, state.action, state.facing, state.source_sequence_id),
-                         (256, 45, 1, 5))
+                harness.tick()
+                self.assertEqual((state.target_x, state.action, state.facing, state.source_sequence_id),
+                                 (x, 15, facing, 47))
+                harness.tick()
+                self.assertEqual((state.target_x, state.action, state.facing), expected)
 
     def test_level_11_rock_in_the_gap_changes_the_wall_bump(self):
         harness = Harness(11, peaceful=False, draw=False)
@@ -390,6 +398,104 @@ class TempleRouteTests(unittest.TestCase):
         ):
             with self.subTest(update=update):
                 self.assertEqual(frames[update:update + 2], expected)
+
+    def test_level_12_shift_release_does_not_run_on_the_cautious_step_handoff(self):
+        harness = Harness(12, peaceful=False, draw=False)
+        self.addCleanup(harness.close)
+        scene = harness.scene
+        scene.jump_to_room(0, row=2, x=467, facing=0, redraw=False)
+        scene.start_sequence(40)
+        state = scene.sequence_state
+        for _ in range(30):
+            scene.sequence_runtime.next_frame()
+            if state.action == 15:
+                break
+        self.assertEqual((state.action, state.source_sequence_id), (15, 40))
+        scene.action = state.action
+        scene.player_x = state.current_x = state.target_x = 467
+        scene.shift_held = True
+        scene.held_directions[:] = [-1]
+        scene.begin_waiting_controls(-1)
+        scene.advance_animation_now = lambda: None
+
+        # The keyboard sample following the room-1 cautious step releases both.
+        press(harness, 'shift', False)
+        press(harness, 'L', False)
+        harness.tick()
+        self.assertEqual((state.target_x, state.action, state.source_sequence_id), (467, 15, 40))
+
+    def test_level_12_captures_the_destination_checkpoint_after_the_room_cut(self):
+        crossing = LEVEL_12_VIDEO.index('runL11')
+        reached, trace, harness = replay(12, LEVEL_12_VIDEO[:crossing], draw=False,
+                                         peaceful=False, life=LEVEL_12_VIDEO_LIFE)
+        self.addCleanup(harness.close)
+        self.assertFalse(reached)
+        self.assertEqual(trace[-1][1:5], (5, 0, 2, 143))
+        scene = harness.scene
+        samples = []
+        advance = scene.advance_animation
+
+        def observe():
+            advance()
+            if scene.terrain_motion.room == 1:
+                state, snapshot = scene.sequence_state, scene.checkpoint
+                slot = snapshot.checkpoint.slot if snapshot is not None else None
+                samples.append((state.target_x, state.action, slot))
+
+        scene.advance_animation = observe
+        play(harness, MACROS['runL11'])
+        harness.tick(20)
+        self.assertEqual(samples[:3], [(485, 55, None), (479, 56, None), (479, 49, 2)])
+
+    def test_level_12_brake_pose_accepts_forward_and_up_in_one_sample(self):
+        from tools.replay_temple_human import play_tape
+
+        harness = Harness(12, peaceful=False, draw=False)
+        self.addCleanup(harness.close)
+        harness.number = 12
+        scene = harness.scene
+        scene.jump_to_room(0, row=0, x=7, facing=1, redraw=False)
+        scene.start_sequence(13)
+        state = scene.sequence_state
+        for _ in range(8):
+            scene.sequence_runtime.next_frame()
+        self.assertEqual(state.action, 52)
+        scene.action = state.action
+        scene.player_x = state.current_x = state.target_x = 7
+
+        # Forward and Up arrive on update 2103 in room 1.
+        play_tape(harness, [6])
+        self.assertEqual((state.target_x, state.action, state.source_sequence_id), (11, 16, 3))
+
+    def test_temple_cautious_requests_wait_for_the_displayed_idle_pose(self):
+        # Native level 11, update 115, and level 12, update 1260.
+        cases = (
+            (11, 1, 1, 80, 0, 37, 37, 132, 'up', (93, 67, 0)),
+            (12, 5, 2, 461, 1, 11, 0, 85, 'L', (449, 45, 0)),
+        )
+        for level, room, row, x, facing, clip, selected, pose, key, expected in cases:
+            with self.subTest(level=level, room=room), closing(Harness(level, peaceful=False, draw=False)) as harness:
+                scene = harness.scene
+                scene.jump_to_room(room - 1, row=row, x=x, facing=facing, redraw=False)
+                scene.start_sequence(clip)
+                state = scene.sequence_state
+                state.selected_sequence_id = selected
+                for _ in range(16):
+                    scene.sequence_runtime.next_frame()
+                    if state.action == pose:
+                        break
+                self.assertEqual(state.action, pose)
+                scene.action = state.action
+                scene.player_x = state.current_x = state.target_x = x
+                press(harness, 'shift', True)
+                if clip == 37:
+                    scene.begin_waiting_controls(-1)
+                press(harness, key, True)
+
+                harness.tick()
+                self.assertEqual((state.target_x, state.action, state.facing), (x, 15, facing))
+                harness.tick()
+                self.assertEqual((state.target_x, state.action, state.facing), expected)
 
     def test_level_10_catch_decrements_the_grip_timer_on_pose_80(self):
         harness = Harness(10, peaceful=False)

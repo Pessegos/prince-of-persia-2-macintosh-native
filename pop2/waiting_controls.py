@@ -118,7 +118,17 @@ class WaitingControls:
             self.queue_potion_pickup()
         if key in ('shift', 'down'):
             self.update_ledge_test_state()
-        if (key == 'up' and pressed and not previous and self._is_resting()
+        state = self.sequence_state
+        human_temple = state.level_kind == 2 and state.actor_type == 0 and state.sequence_mode != 13
+        # Lifting Shift after a cautious step can be part of the same sample
+        # as releasing Forward. Delay dispatch until both keys are sampled.
+        if (key == 'shift' and not pressed and human_temple and state.action == 15
+                and 29 <= state.source_sequence_id <= 42):
+            self.sample_waiting_controls()
+            return True
+        brake_ready = (human_temple and state.sequence_id == RUN_STOP_SEQUENCE
+                       and 50 <= state.action <= 52)
+        if (key == 'up' and pressed and not previous and (self._is_resting() or brake_ready)
                 and not self.horizontal_input):
             # Keep the existing host chord window at rest/ready poses.
             self.sample_waiting_controls()

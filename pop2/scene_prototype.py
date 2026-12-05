@@ -1977,6 +1977,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             self.player_x = frame.target_x
             state = self.sequence_state
             human_temple = state.level_kind == 2 and state.actor_type == 0 and state.sequence_mode != 13
+            previous_step = previous_pose, state.source_sequence_id
             horizontal_only = not (self.shift_held or self.up_held or self.down_held or self.ctrl_held)
             forward = 1 if state.facing else -1
             forward_only = horizontal_only and self.horizontal_input == forward
@@ -1987,23 +1988,29 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                                         and self.forward_requires_wall_step())
             turn_after_wall_recovery = (human_temple and horizontal_only and self.horizontal_input == -forward
                                         and (previous_pose, state.source_sequence_id) in ((132, 34), (52, 47)))
+            stationary_shift = not (self.horizontal_input or self.down_held or self.ctrl_held)
+            vertical_cautious = self.shift_held and stationary_shift and self.up_held
+            cautious_forward = (self.shift_held and self.horizontal_input == forward
+                                and not (self.up_held or self.down_held or self.ctrl_held))
+            sword_request = (self.ctrl_held and not (self.horizontal_input or self.shift_held
+                                                    or self.up_held or self.down_held))
+            wall_stop_finished = (human_temple and previous_step == (52, 47)
+                                  and (cautious_forward or vertical_cautious or sword_request))
             # GenCtrl 6:05fe-0618 reads the displayed pose before AnimChar.
             # The failed vertical jump displays pose 15 before moving again.
-            move_after_vertical_jump = (human_temple and horizontal_only and self.horizontal_input
-                                        and previous_pose == 85 and state.source_sequence_id == 0)
+            move_after_vertical_jump = (human_temple and previous_step == (85, 0) and self.horizontal_input
+                                        and not (self.up_held or self.down_held or self.ctrl_held))
             # GenCtrl sees the previous pose before AnimChar displays idle.
             # The next Shift step or Shift+Up jump starts on the idle update.
-            previous_step = previous_pose, state.source_sequence_id
-            stationary_shift = not (self.horizontal_input or self.down_held or self.ctrl_held)
             shift_after_landing = (human_temple and self.shift_held
                                    and ((previous_step == (33, 3)
                                          and (self.up_held or stationary_shift))
-                                        or (previous_step in ((132, 40), (85, 0))
-                                            and stationary_shift and self.up_held)))
+                                        or (previous_step in ((132, 37), (132, 40), (85, 0))
+                                            and vertical_cautious)))
             # The climb's 15 is shown first: no GenCtrl branch admits 118/119,
             # so the standing gate acts on the frame after it (native order).
             if (not climb_completed and not wall_step_after_recovery and not move_after_vertical_jump
-                    and not turn_after_wall_recovery and not shift_after_landing
+                    and not turn_after_wall_recovery and not wall_stop_finished and not shift_after_landing
                     and self.waiting_controls_available()
                     and self.update_waiting_controls(repeat=False)):
                 frame = self.sequence_runtime.next_frame()
@@ -2053,6 +2060,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         motion = getattr(self, "terrain_motion", None)
         old_room = motion.room if motion is not None else None
         trace = getattr(self, "frame_trace", None)
+        rebirth_sampled_before_cut = False
         for phase in WORLD_PHASES[mode]:
             if trace is not None:
                 trace.append((mode, phase))
@@ -2071,6 +2079,12 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                 self.advance_combat(old_x if swept else None, generation_player)
             elif phase == 'environment':
                 with self.room_left_view():
+                    # SaveRebirthPt runs at 2:6288, before the room cut at 2:6294.
+                    if getattr(self, 'pending_room_entry', None) is not None:
+                        state = self.sequence_state
+                        if state.level_kind == 2 and state.actor_type == 0 and state.sequence_mode != 13:
+                            self.advance_rebirth()
+                            rebirth_sampled_before_cut = True
                     self.advance_environment()
             elif phase == 'harbor':
                 with self.room_left_view():
@@ -2081,7 +2095,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                     self.combat.remove_tumbled_guards()
             elif phase == 'level_events':
                 self.advance_level_events()
-            elif phase == 'rebirth':
+            elif phase == 'rebirth' and not rebirth_sampled_before_cut:
                 self.advance_rebirth()
             elif phase == 'audio':
                 self.advance_audio()

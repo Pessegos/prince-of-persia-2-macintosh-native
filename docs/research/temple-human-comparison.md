@@ -12,9 +12,9 @@ captures playfields for the contact frames.
 | Level | Exit | Final HP | Checkpoint slot | Update |
 | --- | --- | --- | --- | --- |
 | 10 | Room 19 | 10/12 | None | 527 |
-| 11 | Room 24 | 6/12 | 2 | 4394 |
-| 12 | Room 7 | 2/12 | 1 | 4508 |
-| 13 | Room 32, Flame mode 13 | 12/12 | 1 | 3442 |
+| 11 | Room 24 | 6/12 | 2 | 4397 |
+| 12 | Room 7 | 2/12 | 1 | 4511 |
+| 13 | Room 32, Flame mode 13 | 12/12 | 1 | 3443 |
 
 Level 11 waits four updates before the room-13 catch. In room 23 it
 chooses the closest Birdhead, turns to face arrivals from behind and
@@ -351,20 +351,19 @@ including the whole exit. All 31 aligned visible masks agree, with
 30 other RGB differences in those crops. Windows has 6/12 and the
 Macintosh 2/12. At 4285, just after the small jump, Windows begins
 the run with pose 1 a sample early. Both still exit on the same Up
-sequence. Replaying all input from entry on Windows first differs
-at 103 in room 1, where a held cautious step replaces pose 15 after
-the wall stop, and ends with 0/12 in room 1 at 1041.
+sequence. Earlier Windows playback differed at 103 in room 1,
+where a held cautious step replaced pose 15 after the wall stop.
 
-A Windows input preview defers the held cautious step from pose
-52 and the held Shift+Up from pose 132, SEQS 37. The same original
-tape then matches through 213 and all 120 Kid masks from 94–213.
+Windows now defers the held cautious step from pose 52 and the
+held Shift+Up from pose 132, SEQS 37. The same original tape
+matches through 213 and all 120 Kid masks from 94–213.
 Forty-eight crops have other RGB differences. At 214 in room 4,
 Collide `2:639a` picks SEQS 46 and returns X 439, Y 339, pose 102.
 Windows reaches the same state inside its collision pass. Its wider
 response-pose sweep then moves X to 441 to keep clearance at the gate.
 That safeguard stays active. The next paired entry comparison needs
-to account for its two-pixel offset. The preview reaches room 23
-before it loses its Birdhead fight at 1799.
+to account for its two-pixel offset. The native tape reaches room 23
+on Windows before it loses its Birdhead fight at 1799.
 
 A fresh Windows route also finishes through the first visit.
 Use the normal hostile route through the `runR20` that first
@@ -899,42 +898,44 @@ changes have separate effects and still need route regressions.
 
 A clean guest replay of the captured 4,595 inputs reproduces all
 4,596 reported samples, including entry and the request to level 13.
-Playing the same tape on Windows now agrees from entry through
-update 453. GenCtrl `6:11e4` brakes on pose 7, one update after
+GenCtrl `6:11e4` brakes on pose 7, one update after
 the wrap from pose 14, in the ordinary run and the linked run after
 a jump. In room 8 the failed vertical jump displays pose 15 before
 either a held Shift+Up request or a reverse arrow starts the next
-sequence. The next difference at 454 is a released Shift+Left
-chord. Windows selects pose 1 at X 464 before Left releases while
-the original remains in pose 15 at X 467. Both jump from X 463 on
-the next sample. The full tape currently ends on Windows at update
-1641 in room 17, with 0/12. The separate Windows route finishes.
+sequence. At 454, a released Shift+Left chord previously selected
+pose 1 at X 464 before Left released. The original remains in pose
+15 at X 467. Both jump from X 463 on the next sample.
 All 176 visible Kid masks agree in the opening capture at updates
 26–201, covering the run stops in room 19 and vertical jump and
 turn in room 8. Fifty-five crops have other RGB differences.
 
-In a Windows preview, deferring the Shift release dispatch until
-the sampled frame preserves both stationary poses at 454 and 624.
-The second case follows the short cautious step in room 5 (SEQS 29).
-The same preview reaches room 7 at update 2611 before a Birdhead
-strike ends the tape. A narrower wall-stop preview also matches
-the sword draw after update 659. Timing further ready poses and
-preserving all Windows routes are still needed before integrating
-these preview changes.
+Deferring Shift release dispatch until the sample preserves both
+stationary poses at 454 and 624. The second follows the short
+cautious step in room 5 (SEQS 29). A sword request at 659 and a
+Shift+Up at 1237 also wait until the wall stop displays idle.
 
-The longer input preview reaches the room-2 checkpoint with an
+The longer replay reaches the room-2 checkpoint with an
 equivalent actor. On update 1563 both are X 485, pose 55, just after
-the camera cut. Windows captures slot 2 immediately. The original
+the camera cut. Windows previously captured slot 2 immediately. The original
 calls SaveRebirthPt at `2:6288`, before the cut at `2:6294`, and
 checks the room left on that update. It captures slot 2 at 1565,
-X 479, pose 49. Sampling the room left at a Temple cut matches this
-checkpoint in the Windows preview. The paired entry then agrees
-through 2102. At 2103 the original begins SEQS 3 in pose 16 from
-room 1, and Windows begins SEQS 14 in pose 67. Farther on, the
-second checkpoint reaches slot 1 in both runs.
+X 479, pose 49. Windows now checks the room left at that cut and
+matches both the capture and the two preceding updates. On another
+braking pose at 2102, the host now collects Forward and Up as one
+request, starting SEQS 3 in pose 16 on 2103.
 All 20 checkpoint crops at updates 1551–1570, including the cut and
-the later capture, match in both the Kid mask and the full crop RGB
-in that preview.
+the later capture, match in both the Kid mask and the full crop RGB.
+The paired entry agrees through 2120. At 2121, Windows starts the
+pending run one update earlier after the jump. A preview of the
+extra idle update matches through 2178. The route harness initially
+stops on that idle pose with a buffered direction still pending.
+Letting the existing request dispatch on its next update keeps the
+four Windows routes reproducible without changing their key scripts.
+The same preview aligns all 58 jump and stair samples in level 11
+apart from the life totals, and all 47 visible Kid masks agree.
+On the current Windows build,
+the original tape reaches slot 1 and ends in room 7 at 2611 with
+0/12. The separate Windows route reaches the stairs.
 
 On the current Windows route the final run into room 6 reaches
 X 459. Start the crawl there. The former extra Left input started
@@ -949,6 +950,17 @@ Set the observer's entry pose to the pose in the Windows recorder's
 `start` record. The level request, initial capacity and deterministic
 random seeds are supplied. The original LEVL placement and game controllers
 run in the guest.
+
+The keyboard harness uses a seeded Python random generator for repeatable
+Windows scripts. The guest seeds the original generator separately. A
+Windows comparison with the port's QuickDraw generator also seeded at 1
+still has different draw counts from the original. For example, on level
+11 the original seed is already 282475249 at update 0 while the Windows
+combat seed is 1. In that comparison the level-12 tape survives through
+update 4594 and finishes in room 8 with 3/12. Its original counterpart
+exits from room 7. The level-10 duel diverges at update 66 with this
+generator. The paired results in this document use the keyboard harness's
+seed unless a capture specifies another setup.
 
 ```powershell
 $root = 'rendered/temple-human'
@@ -1256,3 +1268,11 @@ continues through the Flame and level-14 handoff. The 290 focused
 tests passed, including Shadow, Flame and the finale. Shared-desktop
 discovery exercised all 5,018 cases in sequential batches, with
 5,005 passes, 13 skips and zero failures.
+
+The checkpoint regression follows the walking route into level 12's
+room 2 and rejects slot 2 on both the crossing frame and pose 56.
+The input regressions cover the wall-stop poses, cautious handoff,
+and the Forward+Up chord while braking. The 137 focused tests
+passed, including the Shadow and finale routes. Shared-desktop
+discovery exercised all 5,022 cases in sequential batches, with
+5,009 passes, 13 skips and zero failures.
