@@ -473,6 +473,12 @@ def macros():
             result[f'creep{side}{ticks}'] = [((side,), (), ticks), ((), (side,), 1)]
         del other
     result['jump'] = [(('up',), (), 3), ((), ('up',), 1)]
+    # The second Up is sampled after the standing pose returns. These two
+    # routes need different delays after releasing the horizontal key.
+    for name, base, delay in (('hopcatchLstairs', 'hopcatchL', 10),
+                              ('hopcatchRroom3', 'hopcatchR', 5)):
+        result[name] = [(keys, released, ticks) for (keys, released, _), ticks
+                        in zip(result[base], (3, 14, delay, 24, 1))]
     # Level 12's return to room 9 after the grip timer advances at pose 80.
     result['leapcatchL11early'] = [
         (keys, released, ticks) for (keys, released, _), ticks
@@ -516,6 +522,7 @@ MACROS = macros()
 # Fewer run lengths for the search; a replay can name any of MACROS.
 SEARCHED = {name: script for name, script in MACROS.items()
             if not name.startswith(('rush', 'hopshort', 'strike', 'sword', 'duel', 'wake', 'engage', 'room', 'landlow'))
+            and name not in ('hopcatchLstairs', 'hopcatchRroom3')
             and not any(name.endswith(suffix) for suffix in ('R7', 'L7', 'R9', 'L9', 'R13', 'L13',
                                                              'R15', 'L15', 'R16', 'L16', 'R28', 'L28'))}
 

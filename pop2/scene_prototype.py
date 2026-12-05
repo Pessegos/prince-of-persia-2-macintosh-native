@@ -1984,10 +1984,14 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             # The failed vertical jump displays pose 15 before a run starts.
             run_after_vertical_jump = (human_temple and forward_only
                                        and previous_pose == 85 and state.source_sequence_id == 0)
+            # GenCtrl reads the forward-jump landing at pose 33 before
+            # AnimChar displays 15. Held Shift+Up is admitted next update.
+            jump_after_standing_landing = (human_temple and self.shift_held and self.up_held
+                                           and previous_pose == 33 and state.source_sequence_id == 3)
             # The climb's 15 is shown first: no GenCtrl branch admits 118/119,
             # so the standing gate acts on the frame after it (native order).
             if (not climb_completed and not wall_step_after_recovery and not run_after_vertical_jump
-                    and not turn_after_wall_step
+                    and not turn_after_wall_step and not jump_after_standing_landing
                     and self.waiting_controls_available()
                     and self.update_waiting_controls(repeat=False)):
                 frame = self.sequence_runtime.next_frame()
@@ -1997,6 +2001,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                 and self.jump_repeat_armed
                 and not self.ledge_hanging
                 and not climb_completed
+                and not jump_after_standing_landing
             ):
                 self.jump_started_for_press = False
                 self.start_jump()

@@ -226,6 +226,14 @@ of step, run, jump, crouch and descent inputs started at six delays
 from the hard landing. None of those pairs got the Prince alive to
 a lower floor or another room. Both sweeps use saved harness states
 at the branch point; a fresh replay is still needed for a usable exit.
+Allocating the bank just before the old recorded room-32 launch
+also reproduces a live rock on an X 295 landing. That conditional
+experiment inherits the earlier null-bank run. Starting instead
+above room 20 in a supplied room-21 position reaches room 20 at
+X 93 under held Left. The fall is fatal on the lower floor at
+X 72. The tested run, catch and edge-descent inputs neither land
+alive nor catch the lower shelf. Gate 20:20 would provide an
+alternative approach from room 27 if it could be held open early.
 
 On Windows the same sampled duel aligns through update 1649 with
 the live original when the fight is started from the matched
@@ -345,8 +353,11 @@ Matching the room-17 transitions in a temporary build exposes a
 room-10 combat difference. The third Birdhead enters one update
 earlier on Windows (1361 versus 1362). At 1363 the second Birdhead
 chooses SEQS 57 at X 220 on Windows and SEQS 86 at X 217 on
-Macintosh. Separately, deferring the Windows post-jump Up until
-pose 15 makes the opening match through update 114. At 115 both
+Macintosh. Separately, the original shows pose 15 at X 262 on
+update 44 after the forward jump (pose 33, SEQS 3), then starts
+the vertical jump on 45 with Shift+Up still held. Deferring the
+Windows request to the same update makes the opening match
+through update 114. At 115 both
 select pose 102, and original Collide moves X 14 to X 24. The
 Windows response also reaches X 24 and then applies its wall
 clearance to the wider response frame, moving to X 33. That
@@ -354,8 +365,8 @@ protection needs to stay in force while aligning the approach.
 
 A short replay retains the wall clearance and realigns after the
 contact. Use the complete Macintosh tape through update 121, then
-append `0*18 8*20 9*42`. The live System 7 run and the Windows
-preview with the held-Up deferral agree through 114 and again from
+append `0*18 8*20 9*42`. The live System 7 run and the corrected
+Windows replay agree through 114 and again from
 124 through 201. Both reach room 20 at 169 and finish at X 371,
 Y 226, pose 109 with 4/4. The visible Kid masks on the initial
 impact contain 1,367 pixels in each game, with 1,504 differing
@@ -363,9 +374,40 @@ positions due to the nine-pixel X difference. Of the 83 aligned
 captures from 110–201, 78 masks match. The five differences are
 updates 164–168, where X is negative before the left cut. For
 example, at 164 Windows shows 918 Kid pixels and the Macintosh
-904, with 92 differing positions in X 1–36. Compare the room-edge
-clip and front pieces there while retaining the collision clearance.
-The held-Up change in this trial is experimental.
+904, with 92 differing positions in X 1–36. A second System 7
+capture logs AddCharObj `3:0178–017c` calling ConvertX `4:33e6`.
+At 163 it stores X 3 unchanged. At 164 it stores −3 from a
+drawing point of −2. The five updates with negative drawing points
+all subtract one before clipping to the viewport `(0,0,510,365)`.
+A Windows rendering preview applies this one-pixel adjustment
+without changing physics, matching the masks on all five updates.
+The before/after cut controls at updates 162–163 and 169–170
+also match. The rendering change remains experimental.
+The route tests wait slightly longer before the second Up in level
+13's opening and level 10's stair approach. The 558-sample paired
+level-10 tape still matches without any input changes. Without
+the revised approach, the corrected build takes the earlier
+3152-sample tape into a fatal blade contact in room 20 at 303.
+
+Extending the 202-update tape with `9*80 0*22` and then the
+complete original tape's updates 285–370 passes the room-20
+blade and reaches room 9. Two further timing changes in a Windows
+preview let pose 15 display before a Shift-only step at 325 and
+before the Shift+Up request after SEQS 40 at 338. With those
+changes, the live actor samples agree from 124 through 370 and
+all 45 visible masks sampled at 313–357 match.
+
+At 371 both start pose 107 at X 401. Original EnGarde runs at
+`2:6258` before the Prince moves. The opponent copy read by
+`2:6c64` is a Birdhead at X 425, Y 216, pose 211, mode 1 and
+alert 3. GetDist returns −24 at `2:6d1e`. The unarmed bump
+starts SEQS 47 at X 427 with pose 50. Windows has the same
+opponent position and pose at the bump call, with alert 1 from
+before its previous move. Rechecking just this alert in the
+preview reproduces the original bump. The next update tests the
+native repeated bump while Windows takes its existing SEQS
+46/47 gate. The available replay establishes this scheduling
+difference and leaves the broader combat ordering for follow-up.
 
 ### The level-12 northern gate
 
@@ -530,8 +572,16 @@ its attack at 2948, hits at 2950 and kills the Prince at 3022,
 X 258. In a separate replay, switching to Up at X 336 on update
 2940 starts the rise (SEQS 124) at 2945. Its forward motion puts
 the Prince at X 355 on update 2952, where the scythe reaches phase
-16 and cuts him (method 5, pose 267). The next repeat holds a
-crouch at the re-entry position until that blade phase passes.
+16 and cuts him (method 5, pose 267). Holding crouch there instead
+lets the Birdhead hit him at 2950 and the same phase cuts him
+at X 334. Waiting eight more updates in room 22 shifts the
+entire contact by eight updates without changing the blade phase.
+Waiting in a crouch from the first east-side sample at X 411
+changes the blade phase at the rise. Seven Down samples still
+lead to a phase-16 cut at X 364 on 2952. Fifteen Down samples get
+past phase 16 while crouched, but the rise retriggers the blade
+and it cuts at phase 2 on 2961, X 355. The next comparison needs
+a rise farther west or a fight moved clear of the blade's range.
 
 On the current Windows route the final run into room 6 reaches
 X 459. Start the crawl there. The former extra Left input started
@@ -731,3 +781,9 @@ The stair-approach regression fails independently when either
 of its two idle frames is removed. Shared-desktop discovery
 exercised 5,010 cases in sequential groups, with 4,997 passes,
 13 skips and zero failures.
+
+The forward-jump regression rejects the early pose 67 at update
+44. After retiming the two affected routes, 85 focused cases
+passed, including the Flame, voluntary Shadow and finale routes.
+Shared-desktop discovery exercised 5,011 cases in sequential
+groups, with 4,998 passes, 13 skips and zero failures.

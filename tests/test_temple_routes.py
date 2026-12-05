@@ -14,7 +14,7 @@ from tools.audit_temple_routes import Harness, MACROS, altar_death, play, press,
 
 ROUTES = {
     10: ['runR20', 'leapcatchR20', 'runR8', 'climb', 'hopR', 'leapR20', 'hopcatchR', 'leapR5',
-         'hopcatchL'],
+         'hopcatchLstairs'],
     11: ['runL20', 'leapcatchL5', 'hopcatchL', 'hopcatchL', 'hopcatchL', 'descendL', 'tapR',
          'climb', 'tapL', 'jump', 'tapR', 'climb', 'hopL', 'leapcatchR5', 'leapcatchR11',
          'climb', 'climb', 'hopcatchR', 'leapcatchL14', 'climb', 'climb', 'climb', 'tapL',
@@ -27,7 +27,7 @@ ROUTES = {
          'crawlL', 'creepL8', 'creepL8', 'creepL8', 'creepL8', 'creepL8', 'creepL8',
          'leapcatchL11', 'leapcatchL20', 'leapcatchL8', 'crawlL', 'tapL', 'descendhangL',
          'descendL', 'hopR', 'hopR', 'hopcatchR'],
-    13: ['runL8', 'hopcatchR', 'descendhangL', 'tapL', 'climb', 'leapL5', 'hopcatchL', 'leapL5',
+    13: ['runL8', 'hopcatchRroom3', 'descendhangL', 'tapL', 'climb', 'leapL5', 'hopcatchL', 'leapL5',
          'leapL20', 'leapcatchL14', 'leapcatchL8', 'stepL', 'tapL', 'leapL14', 'leapL20',
          'leapL11', 'leapL14', 'leapL11', 'drink', 'leapR20', 'leapcatchR5', 'stepR', 'leapR8',
          'descendR', 'runL5', 'leapL5', 'leapcatchL5', 'runL8', 'leapcatchL11', 'altar',
@@ -106,7 +106,7 @@ LEVEL_12_VIDEO_LIFE = 12
 # This one leaps past it from further back and costs two life points; it
 # also finishes with the three of a level loaded alone (one left).
 LEVEL_10_HOSTILE = ['leapL5', 'runR20', 'leapR11', 'leapR14', 'crawlL', 'hopcatchR', 'leapcatchR5',
-                    'leapR5', 'hopcatchR', 'leapR5', 'hopcatchL']
+                    'leapR5', 'hopcatchR', 'leapR5', 'hopcatchLstairs']
 
 # Beat the reinforcements in room 23 and the Birdhead in room 26,
 # then use the same ledges and stairs as the peaceful route.
@@ -123,7 +123,7 @@ LEVEL_11_HOSTILE = [*ROUTES[11][:35], 'wait4', 'leapcatchL5', 'runL5', 'room23du
 # route died leaping into native room 32. After the first three steps the
 # birdhead wounds him (12 -> 7) without killing him, so no flame yet; he
 # steps back east and three more steps bring the death and the flame.
-LEVEL_13_HOSTILE = ['runL8', 'hopcatchR', 'crawlL', 'leapcatchL14', 'leapL5', 'leapcatchL20',
+LEVEL_13_HOSTILE = ['runL8', 'hopcatchRroom3', 'crawlL', 'leapcatchL14', 'leapL5', 'leapcatchL20',
                     'runR11', 'runL5', 'descendhangL', 'jump', 'crawlL', 'runL20', 'leapL5',
                     'climb', 'climb', 'hopL', 'hopcatchL', 'leapcatchR5', 'climb', 'hopcatchR',
                     'climb', 'climb', 'runR8', 'descendR', 'leapR5', 'leapL20', 'hopL',
@@ -351,6 +351,29 @@ class TempleRouteTests(unittest.TestCase):
         self.assertTrue(guard.sword_drawn)
         guard.runtime.next_frame()
         self.assertEqual((state.target_x, state.action), (261, 221))
+
+    def test_level_13_forward_jump_displays_idle_before_held_shift_up(self):
+        harness = Harness(13, peaceful=False)
+        self.addCleanup(harness.close)
+        harness.number = 13
+        scene = harness.scene
+        self.assertTrue(settle(harness, 300))
+        # Replay one Macintosh keyboard sample per world update. Key
+        # callbacks still record their requests for the regular controller.
+        scene.advance_animation_now = lambda: None
+        play(harness, [
+            (('L',), (), 8), ((), ('L',), 12),
+            (('shift', 'up', 'R'), (), 3), ((), ('up',), 14),
+            ((), ('R',), 4), (('up',), (), 3),
+        ])
+        state = scene.sequence_state
+        self.assertEqual((state.target_x, state.action, state.source_sequence_id), (264, 33, 3))
+
+        # System 7 updates 44–45, with Shift and Up still held.
+        harness.tick()
+        self.assertEqual((state.target_x, state.action, state.source_sequence_id), (262, 15, 3))
+        harness.tick()
+        self.assertEqual((state.target_x, state.action, state.source_sequence_id), (262, 67, 28))
 
     def test_level_13_is_finished_with_opponents_on(self):
         reached, trace, harness = replay(13, LEVEL_13_HOSTILE, draw=False, peaceful=False,
