@@ -200,7 +200,9 @@ class TempleShadowRouteTests(unittest.TestCase):
         press(harness, 'up', False)
         duel(harness)
         self.moves('down', 'leapcatchL5', 'climb', 'climb', *route[55:])
-        self.exit(24, 1)
+        # Opening the slab from the west lets the human lower onto the
+        # east passage without the first hard landing.
+        self.exit(24, 2)
 
     def test_level_12_shadow_opens_exit_and_returns_through_closed_gate(self):
         self.start(12)

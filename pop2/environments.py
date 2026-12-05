@@ -1347,10 +1347,14 @@ class Caverns(Environment):
             state.sound_events.extend(loose.press(scene.level_map, motion, state, scene.frames[state.action]))
             state.sound_events.extend(scene.game.caverns.trapdoors.check(
                 scene.level_map, motion, state, scene.frames[state.action]))
+            landing = getattr(motion, 'landing_pressure', None)
+            if landing is not None:
+                motion.landing_pressure = None
             state.sound_events.extend(scene.game.caverns.plates.press(
                 scene.level_map, motion, state, scene.frames[state.action], scene.combat.player.alive,
                 sword_type=scene.game.sword_type, native_alive=_native_alive(scene.combat.player),
-                death_count=scene.death.counter, displayed_room=scene.room_id))
+                death_count=scene.death.counter, displayed_room=scene.room_id,
+                supporting_column=landing[0] if landing is not None else None))
             for guard in scene.combat.active_guards():
                 if guard.terrain_motion is not None:
                     column, pose = guard.terrain_motion.landing_pressure or (None, guard.state.action)

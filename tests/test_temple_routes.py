@@ -24,8 +24,11 @@ ROUTES = {
          'climb', 'climb', 'hopcatchRlate', 'climb', 'climb', 'climb', 'stepR', 'runR20',
          'leapcatchL20', 'leapL14', 'climb', 'crawlL', 'descendhangR', 'runL5', 'leapcatchL11',
          'climb', 'hopcatchR', 'descendhangR', 'hopcatchRlate', 'climb', 'hopcatchR', 'climb',
-         'climb', 'leapR8', 'runR20', 'climb', 'leapcatchR11', 'tapR', 'tapL', 'tapL', 'stepL',
-         'crawlL', 'creepL8', 'creepL8', 'creepL8', 'creepL8', 'creepL8', 'creepL8',
+         'climb', 'leapR8', 'runR20',
+         'runR8', 'climb', 'climb', 'tapL', 'climb', 'stepL', 'tapR', 'climb',
+         'nudgeR', 'nudgeR', 'nudgeR', 'tapL', 'down', 'runR28',
+         'tapL', 'stepL', 'stepL', 'stepL', 'stepL', 'crawlL',
+         'creepL8', 'creepL8', 'creepL8', 'creepL8', 'creepL8', 'creepL8',
          'leapcatchL11', 'leapcatchLroom27', 'leapcatchL8', 'crawlL', 'tapL', 'descendhangL',
          'descendL', 'hopR', 'hopR', 'hopcatchR'],
     13: ['runL8', 'hopcatchRroom3', 'descendhangL', 'tapL', 'climb', 'leapL5', 'hopcatchL', 'leapL5',
@@ -217,6 +220,31 @@ class TempleRouteTests(unittest.TestCase):
         self.assertEqual(trace[-1][1:3], (24, 2))
         self.assertEqual(harness.scene.checkpoint.checkpoint.slot, 2)
         self.assertEqual(harness.scene.sequence_state.actor_type, 0)
+
+    def test_level_11_hard_landing_uses_the_incoming_foot_to_start_the_rock(self):
+        approach = LEVEL_11_HOSTILE.index('leapR8') + 2
+        reached, trace, harness = replay(
+            11, LEVEL_11_HOSTILE[:approach] + ['climb'], draw=False,
+            peaceful=False, life=LEVEL_12_VIDEO_LIFE,
+        )
+        self.addCleanup(harness.close)
+        self.assertFalse(reached)
+        self.assertEqual(trace[-1][1:5], (32, 1, 1, 102))
+        scene = harness.scene
+        landings = []
+        advance = scene.advance_animation
+
+        def observe():
+            advance()
+            state, motion = scene.sequence_state, scene.terrain_motion
+            if (motion.room, motion.row, state.action) == (28, 0, 108):
+                plate = scene.level_map.tile(28, 4, 0)
+                landings.append((state.target_x, plate.foreground,
+                                 len(scene.game.caverns.rocks.bank)))
+
+        scene.advance_animation = observe
+        play(harness, MACROS['leapcatchR11'])
+        self.assertEqual(landings, [(292, 0x204c, 1)])
 
     def test_level_10_hanging_cut_waits_two_updates_after_the_room_changes(self):
         harness = Harness(10, peaceful=False)

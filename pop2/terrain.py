@@ -1962,7 +1962,9 @@ class RooftopPhysics:
                             else 187 if state.actor_type == 2 and state.source_sequence_id == 186
                             else 63 if (sword_drawn or npc) and state.actor_type not in (1, 6)
                             else 17)
-                if state.actor_type == 2 and frame_record is not None:
+                temple_hard_landing = (hard_impact and not fatal and state.level_kind == 2
+                                       and state.actor_type == 0 and state.sequence_mode != 13)
+                if (state.actor_type == 2 or temple_hard_landing) and frame_record is not None:
                     supporting_column = character_column(floor_contact_x(
                         state.target_x, state.facing, frame_record))
                     motion.landing_pressure = supporting_column, state.action
@@ -1979,8 +1981,7 @@ class RooftopPhysics:
                 state.vertical_velocity = 0
                 # HitFloor 6:0476 clears vertical speed. Keep the prior
                 # horizontal word after a surviving human Temple impact.
-                if not (hard_impact and not fatal and state.level_kind == 2
-                        and state.actor_type == 0 and state.sequence_mode != 13):
+                if not temple_hard_landing:
                     state.horizontal_velocity = 0
                 motion.falling = False
                 motion.dead = fatal

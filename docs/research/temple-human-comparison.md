@@ -208,16 +208,19 @@ the plate remains `004c` and no rock is created. This run supplies
 the donor position and moving-object array to the CPU harness and
 does not establish an input route to those positions.
 
-On the Windows tape at update 3457, the falling frame also resolves
-to column 4. Checking the advanced landing pose instead puts the
-supporting foot in column 5, which is an ordinary floor tile. In a
-Windows preview that feeds the cached column to CheckPress, the
-same tape starts the rock and the Prince is crushed at update 3569,
-X 213, with checkpoint 2 retained. The press correction is still
-experimental. A 0–2 cautious-step and 1–27 run-up sweep from X 102
-in the original CPU harness found no living room-29 route that kept
-the rock bank clear; the next route needs a different running-jump
-entry or a descent through the slab before the rock reaches it.
+On the earlier Windows tape at update 3457, the falling frame also
+resolves to column 4. Checking the advanced landing pose instead
+put the supporting foot in column 5, which is an ordinary floor
+tile. Windows now supplies the cached column when checking a plate
+on a surviving hard human Temple landing. The same normal input
+presses 29:4 at X 292 and starts the rock. Continuing the former
+route in the preview led to a crush at update 3569, X 213, with
+checkpoint 2 retained. The updated human route opens the slab
+before the rock runs. The route that reunites with the body in
+level 11 uses that descent after reunion and finishes with 2/4.
+A 0–2 cautious-step and 1–27 run-up sweep from X 102 in the
+original CPU harness found no living room-29 route that kept the
+rock bank clear.
 A second sweep varied the length of the initial Right hold from 1
 to 26 updates, five jump or step requests of 1 or 4 updates, and
 four subsequent holds. The living landings in room 29 were all at
@@ -299,15 +302,56 @@ rubble and requests level 12 from room 24 with 3/12. That
 longer run still supplies the room-32 stance and bank, so the
 complete live comparison is a separate check.
 
+The first live run of this first-visit route reaches the starting
+stance at update 3225, X 46 and 5/12. It continues through the
+lower plate and the first lower blade and reaches room 28 alive
+at update 3972. In this full replay the slabs at 28:22 and 28:23
+are already gone from the earlier traversal, and gate 26:19 is
+already at 255. The copied crawl walks off the lip at X 197,
+before the staged approach to X 165. It ends in a fatal original
+fall at update 4081, X 185, with checkpoint 2 retained. The
+staged stairs proof starts with both slabs intact in this second
+passage. The live route needs to hang from the remaining lip
+before dropping into room 26.
+
+The next live run starts this branch at 3251, again with 5/12.
+Crawl left to X 259 at the west lip of room 28, release and turn
+right. Hold Left+Shift+Down from X 243 to catch the room-26
+ledge, then release to land at X 192, Y 226 with 4/12. Two small
+right jumps bypass the closing plate and reach room 24 at 4174,
+with checkpoint 2 retained. In this run the loose floor at 24:22
+has already fallen. Holding Right reaches the bottom at X 129
+and then falls into room 18 at 4216. A supplied-state replay with
+24:22 removed crosses that gap from idle X 124 with a small right
+jump. It lands at X 289 with 4/12. One Right sample and a release
+settle X 369 inside the staircase's trigger range. Up then
+requests level 12 with 4/12. The two right jumps into room 24 in
+this probe supply the live run's defeated Birdhead, open gate and
+spent opener in room 26. The original live finish still needs a
+repeat with the third jump.
+
 A fresh Windows route also finishes through the first visit.
 Use the normal hostile route through the `runR20` that first
 enters room 32, then use the following macros. Continue with
 `leapcatchL11` just before `leapcatchLroom27`, through the
 remaining stairs macros. This was replayed from the normal
 entry with 12/12 and finishes at X 321 in room 24 with 6/12.
-The native inputs from X 102 also reach the bottom on Windows.
-They diverge during the westbound steps and reach the blade in
-a run. The separate Windows sequence below crouches in time.
+The same native input also reaches the bottom on Windows.
+For the contact comparison, the Windows recording supplies
+10 current life and capacity 12 at level entry. Its earlier duels
+leave it at 5/12, matching the original at X 102 in room 32,
+with checkpoint 2 taken, the slab already gone and the rock
+still stopped. All 73 consecutive observations through the soft
+landing and rock activation agree. On the repeat these are the
+original updates 3481–3553. The 23 paired visible-Kid masks at
+3531–3553 agree, including the moment with both silhouettes hidden
+at 3544. Nine of those crops have other RGB differences. On the next Right sample
+Macintosh displays idle at X 244 after SEQS 47, and Windows
+already turns. Preserving that idle update in a Windows preview
+matches 93 observations. The next difference is at rock contact.
+Macintosh moves to X 385, Y 106 and pose 50. Windows starts
+the fall at X 391, Y 111 and pose 102. The separate Windows
+sequence below crouches in time for the lower blade.
 
 ```text
 runR8 climb climb tapL climb stepL tapR climb
@@ -758,9 +802,35 @@ crosses the upper floor of room 8 and lands at X 394 with 3/12.
 Gate 8:29 is already down to phase 183 after that hard landing
 and reaches 0 as he approaches. At 4590 the room briefly changes
 to 19 at X −12. The closed gate pushes him back to room 8. The
-next comparison needs a descent that clears the closing plate
-8:26, or a timed passage from the upper opener 8:4 through
-the lower gate.
+earlier 8:26 link was already gone after the first slab fall.
+Its foreground changes from `006d` to `0000` at update 237
+on the initial visit. The upper opener 8:4 provides the timed
+return passage. A bounded original replay supplies rubble at
+8:26, the open exit at 7:23 and the room-9 standing stance
+at X 344. Sustained Right through room 8 presses 8:4 during
+the run and reaches room 19 with its gate still at phase 215.
+Release Right at X 170 in room 7, settle to X 203 and press
+Up. The replay requests level 13 with 3/12. The live run confirms rubble
+kind 14 at 8:26 on the return. From room 9, X 342 at update 4394,
+hold Right through room 8 and the shaft landing without stopping or
+jumping again. This presses 8:4 early in the run and costs one life
+on the landing. The Prince reaches X 171 on the bottom floor of
+room 7 at 4559. Release Right, settle at X 243 and press Up at
+4572. The original requests level 13 at 4594 in room 7, X 219,
+Y 304, pose 0, SEQS 70, with 3/12 and checkpoint 1. This was a live
+System 7 replay from the level entry with 12/12 and no actor edits.
+
+Windows reaches room 7 with 2/12, checkpoint 1 and pose 15 at X 203
+when Right is released at the first lower-floor sample at or beyond
+X 163 on its own route. The same 23 Macintosh samples starting with
+Up agree in room, position, facing, pose, sequence, form, capacity
+and checkpoint through the level-13 request. All 12 visible Kid
+masks from 4572–4583 agree in the crop `(110, 245, 268, 359)`.
+Updates 4584–4594 have no Kid shape. Ten visible samples still
+have other RGB changes in the crop. The earlier stretch from room 9
+is not aligned: Windows naturally arrives at X 344 with 3/12.
+Supplying the Macintosh X and life there still starts a run at
+the first held Right, where the original starts SEQS 3 in pose 16.
 
 The same live capture records the control bank behind the first
 room-14 fight divergence. DoEngarde `6:1e80` clears the four
@@ -862,6 +932,45 @@ For the room-8 vertical-jump ending, use capture 254–271 and
 For the room-19 stair approach, use capture 490–535 and
 `--mask-crop 500 343 114 510 238` and
 `--mask-crop 509 362 114 510 238`.
+
+The 4,595 captured level-12 inputs from the live route above expand
+in the same way. Prepare a clean level-12 observer with `--pose 50
+--health 12 --capture 4571 4594`. These are the observed input samples
+through the level request. The recorded live run chose its combat
+inputs from the observed actors.
+
+```text
+2*3 0*3 2*21 0*10 1*12 5*3 1*14 0*11 1*3 0*13 20*35 0*16 20*35 0*17 2*3
+0*3 4*4 0*55 1*3 0*3 20*35 0*17 2*3 0*3 6*4 2*6 0*9 18*4 0*9 18*4
+0*5 1*3 0*3 4*4 0*15 2*3 0*3 4*4 0*15 1*3 0*3 4*4 0*15 17*13 0*1
+5*4 1*12 0*14 1*6 5*3 1*14 0*9 17*13 0*1 17*13 0*1 2*3 0*3 20*35 0*19
+1*3 0*3 17*13 0*1 5*4 1*12 0*18 32*2 0*4 32*2 0*4 32*2 0*4 32*2 0*4
+32*2 0*4 32*2 0*4 32*2 0*4 32*2 0*4 32*2 0*4 32*2 0*194 1*3 0*1 8*9
+0*10 2*9 6*3 2*14 0*11 1*6 21*3 17*14 16*4 20*24 0*5 20*35 0*17 22*4 18*14
+16*4 20*24 0*6 20*35 0*19 2*21 22*3 18*14 16*4 20*25 0*10 17*13 0*1 21*4 17*14
+16*4 20*25 0*8 1*3 0*13 2*3 0*3 20*35 0*19 20*34 0*20 2*3 0*12 8*11 0*11
+1*6 0*14 5*4 1*12 0*14 1*12 0*11 2*6 0*14 1*6 21*3 17*14 16*4 20*24 0*9
+24*11 16*10 17*8 21*24 0*9 16*26 0*1 2*6 6*3 2*14 0*12 8*7 9*8 0*14 2*6
+22*3 18*14 16*4 20*24 0*11 20*35 0*19 20*34 0*20 20*34 0*20 20*34 0*20 2*12 0*11
+6*4 2*12 0*18 2*12 22*3 18*14 16*4 20*25 0*6 18*4 0*13 2*15 6*3 2*9 10*20
+0*16 24*11 16*10 17*8 21*25 0*4 17*13 0*1 2*6 6*3 2*14 0*42 32*1 0*6 1*1
+0*10 4*2 0*9 4*2 0*15 4*2 0*9 4*2 32*1 0*9 4*2 32*1 0*6 4*2 0*1
+32*1 0*7 4*2 32*1 0*6 4*2 0*1 32*1 0*7 4*2 32*1 8*11 0*8 2*21 0*10
+2*6 6*3 2*14 0*14 2*3 0*13 1*12 5*3 1*14 0*13 1*12 0*18 2*6 0*49 1*6
+0*11 9*71 0*6 32*1 1*26 4*2 0*1 1*12 0*2 4*2 32*1 1*1 0*2 1*21 4*2
+0*1 1*5 0*2 32*1 0*2 1*14 0*3 32*1 4*3 1*8 4*2 0*1 1*6 0*2 4*2
+32*1 1*1 0*2 1*13 4*2 0*1 1*6 0*4 32*1 4*3 1*14 4*2 32*1 1*1 0*2
+1*1 4*3 1*4 4*2 0*1 1*6 0*4 32*1 0*2 4*1 17*4 0*2 17*4 0*9 1*12
+0*11 1*12 0*11 1*15 21*3 17*14 16*4 20*24 0*3 1*21 5*3 1*14 0*6 1*21 0*2
+1*3 0*1 8*8 0*11 8*7 9*9 0*7 8*6 9*8 0*1 8*6 9*8 0*1 8*6 9*8
+0*9 32*1 0*1 4*1 0*5 1*2 0*7 32*1 0*7 1*2 0*151 8*11 0*8 17*13 0*1
+17*13 0*1 8*7 9*9 0*7 1*40 0*46 21*3 17*14 1*5 9*75 0*2 4*1 0*3 32*1
+0*4 32*1 0*3 2*2 0*3 2*2 0*4 2*2 0*3 32*1 0*4 32*1 0*4 32*1 0*2
+1*8 0*4 32*1 0*2 1*8 0*3 4*2 0*1 1*29 4*2 0*1 1*5 0*1 32*1 0*2
+1*8 8*11 0*8 17*13 0*1 17*13 0*1 8*7 9*9 0*7 1*20 0*7 24*10 16*10 17*8
+21*13 1*9 21*2 0*15 1*23 0*4 22*3 18*14 16*4 20*24 0*17 20*34 0*18 20*34 0*1
+20*34 0*11 2*12 22*3 18*14 16*4 20*24 0*13 20*34 2*165 0*12 4*1 0*12 4*10
+```
 
 For the level-13 lower crawl use the same expansion with the following
 counts. Prepare the guest for level 13 with `--pose 15 --health 4
@@ -998,3 +1107,10 @@ SEQS 86 at X 423. The focused run exercised 423 cases, with 422
 passes and one skip. Shared-desktop discovery exercised 5,014
 cases in sequential batches, with 5,001 passes, 13 skips and
 zero failures.
+
+The hard-landing regression rejects the old untouched plate at
+X 292. The level-11 human continuation after reunion now reaches
+the exit at 2/4 on the soft descent. The 223 focused tests pass,
+including the Shadow, Flame and level-14 routes. Full shared-desktop
+discovery exercised 5,015 cases in sequential batches, with
+5,002 passes, 13 skips and zero failures.
