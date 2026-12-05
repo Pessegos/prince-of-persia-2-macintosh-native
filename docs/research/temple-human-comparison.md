@@ -13,7 +13,7 @@ captures playfields for the contact frames.
 | --- | --- | --- | --- | --- |
 | 10 | Room 19 | 10/12 | None | 521 |
 | 11 | Room 24 | 5/12 | 2 | 4235 |
-| 12 | Room 7 | 2/12 | 1 | 4472 |
+| 12 | Room 7 | 2/12 | 1 | 4482 |
 | 13 | Room 32, Flame mode 13 | 12/12 | 1 | 3431 |
 
 Level 11 uses keyboard-driven duels against the room-23 Birdheads and the
@@ -50,19 +50,48 @@ from the entry through update 186, including the duel. All 59 visible
 Prince masks in the fight crops at 52–110 match; the wider RGB crops
 still have differences. At update 187 both are at X 110 in room 8 after
 the wall impact. Macintosh shows pose 15, and Windows skips directly to
-the next cautious step, pose 121. The tape then takes different
-positions through rooms 8 and 14 and falls fatally in room 13 on
-Windows at update 371. The actual held-key replay uses the ordinary
-Windows key handlers and one advance per recorded sample. Running the
-host's immediate extra advances on key callbacks loses the fight in
-room 11 and cannot be used as a one-to-one update comparison.
+the next cautious step, pose 121. With modifiers and vertical requests
+applied before horizontal key callbacks within each sample, the
+Windows replay also reaches the room-19 stairs at update 578 with
+10/12. Compare finds 281 identical human actor samples across the
+558 paired observations including the entry. The final Up is held
+until stairs completion in both games. Applying Right before a
+same-sample Shift+Up request instead produced a wrong jump in room 14
+and a fatal Windows fall. The fixed-sample harness uses ordinary key
+handlers and suppresses their extra immediate advances for the
+purposes of the frame comparison.
 
 For level 11 the separate FrameAdv replay in
 [room 26's route bridge](level11-route-bridge.md) leaves from the level
 entrance and asks for level 12 at update 4705 with 5/12. The routes use
-different duel and alignment inputs. The complete live System 7 comparison
-is in progress. Both games capture checkpoint 2 on that tape, at
-Macintosh update 1150 and Windows update 1151.
+different duel and alignment inputs. The live replay of the full
+Windows tape captures checkpoint 2 in both games, at Macintosh
+update 1150 and Windows update 1151. The original drops from room 13
+back into room 6 and dies at the blade on update 1566. Windows stays
+on the upper route to room 23 and exits through room 24. A shared
+route adds four idle updates after the hop in room 17. Both then
+show the same poses through the jump and catch in room 13 and enter
+room 23 without losing more life. On the shared duel input they are
+both at X 378 and 11/12 on update 1620. Their fight starts to diverge
+at the subsequent exchanges, and the original falls to room 31 and
+dies at update 1880 while Windows finishes. The alternate original
+FrameAdv tape also reaches room 23 in System 7, where it loses the
+live fight. An adaptive System 7 input run clears the fight at update
+1916, X 293 with 6/12. Replaying its recorded inputs in a second
+System 7 boot matches the Prince until update 1727, then the original
+fight diverges and dies on the attempted exit from the room. Keep
+the native clear tied to the adaptive policy until the whole raw
+replay is reproducible.
+
+On Windows the same sampled duel aligns through update 1649 with
+the live original when the fight is started from the matched
+room-13 crossing and its recorded random seed is supplied at that
+boundary. The second Birdhead lands at X 253. The original
+retains selected SEQS 186 while the active falling clip is 209, so
+HitFloor `6:0376–038c` starts SEQS 187 at pose 220. Windows tests the
+active clip and shows pose 229 from SEQS 63. A prototype compares the
+selected clip, matches the next two guard frames, then still differs
+when the first guard selects its next attack at update 1652.
 
 A separate level-13 FrameAdv run reached the altar in human form,
 successfully revived and asked for level 14 at update 3606 with 4/4 in
@@ -70,6 +99,20 @@ Flame mode. It starts with 4/4, takes the crawl past the first blade and
 supplies the altar's clock admission. The Windows comparison starts with
 12/12. A paired level-13 replay requires the same life and clock
 conditions in both games and a live replay of the altar inputs.
+System 7 confirms the earliest pose difference on the Windows tape,
+then stays below in room 20 and reaches the live scythe at update 238.
+It selects pose 267 and dies. Windows is already above that path and
+has moved into room 9. The next comparison takes the lower crawl in
+both games to reach the blade from comparable positions.
+
+The 288-sample tape below tries the lower crawl at 4/4. Both pass the
+first blade at room 20 and return to pose 15, with the original at
+X 145 and Windows at X 147. Movement under the blade differs by up
+to several updates. For example, at 240 both are on the same row
+with 4/4, but Macintosh uses pose 253 at X 233 while Windows uses
+pose 247 at X 245. The masks from those two frames correspond to
+different poses and positions. The next paired passage needs an
+aligned approach to compare overlap at the blade itself.
 
 ### The level-12 northern gate
 
@@ -129,6 +172,8 @@ displayed Kid shape and include 1,285, 1,551, 1,521, 75, 8, 67, and
 The original redraw on 2156 includes front rectangle
 `(left=0, top=5, right=29, bottom=91)` for piece 76 over the entry edge.
 
+### The level-12 closing gate at room 3 cell 18
+
 The corrected Windows tape now reaches room 3 in both games and
 continues after the bump. Macintosh is one update behind during the
 cautious step and has returned to pose 15 just as Windows begins
@@ -143,6 +188,29 @@ shown and backs off from the shutter. Windows continues east through
 its gate-passage history. This case needs a separate CheckGateForKid
 comparison. The existing safeguard against a false front bump from a
 gate the Prince has already passed stays in place.
+
+The follow-up observer now records real CheckGateForKid banks. At
+update 2261, room 3 column 8 has current and prior overlap words
+both `00ff` with gate foreground `005c`. `4:616e` reports a block.
+`4:619c` returns clearance 10, so `4:61b2` backs the Prince from
+X 473 to X 458 and leaves SEQS 50 ready to animate. The next update
+returns overlap `00f0` with `0000` foreground and no second
+response. Windows now reproduces the soft response during an ordinary
+landing with the horizontal anchor still under the active gate. It keeps
+the port's admitted passage protection after the anchor has crossed and
+the ordinary collision response for a true first crossing.
+
+The Windows route waits four ticks after the cautious step, then holds
+Down and Right through the landing to reach X 496 before standing.
+It collects checkpoint 1 and exits through room 7 with 2/12. On the
+same tape System 7 reaches the shelf at 11/12 but the gate closes
+while the recovery pose still overlaps it. At update 2261 the original
+responds with SEQS 50 after pose 114 at X 501 and moves to X 479.
+The next update ejects it again after the gate reaches phase zero.
+This landing has already cleared the gate's anchor and is covered
+by the port's retained passage protection. The original needs an
+approach that clears the whole sprite before the shutter closes.
+The one-point phase difference remains documented.
 
 ## Reproduction
 
@@ -192,7 +260,17 @@ $runs -split '\s+' | Where-Object { $_ } | ForEach-Object {
     $mask, $count = $_ -split '\*'
     @([int]$mask) * [int]$count
 } | Set-Content "$root/mac-route-10/tape.txt" -Encoding ascii
-.venv/Scripts/python.exe -m tools.replay_temple_human replay 10 "$root/windows-from-mac-10" "$root/mac-route-10/palace-trace.txt" --capture 52 110
+.venv/Scripts/python.exe -m tools.replay_temple_human replay 10 "$root/windows-from-mac-10" "$root/mac-route-10/palace-trace.txt" --hold-final 30 --capture 52 110
+```
+
+For the level-13 lower crawl use the same expansion with the following
+counts. Prepare the guest for level 13 with `--pose 15 --health 4
+--capture 195 280` and replay its trace on Windows with `--health 4`.
+
+```text
+1*8 0*12 22*3 18*14 16*4 20*24 0*3 8*6 9*8 0*11
+1*14 21*3 17*14 16*4 20*24 0*12 1*5 5*2 8*5 9*100
+0*12
 ```
 
 The complete paired comparisons and the remaining checkpoints and
@@ -204,3 +282,10 @@ passed. Shared-desktop discovery exercised 4,997 cases in sequential
 groups, with 13 skips. One test reported that the regenerated recovery
 catalog was missing the new index entry. After regeneration its
 entire 350-case group passed.
+
+The closing-gate regression rejects the previous no-contact result
+at X 473. It also checks the open phase, a true first crossing and
+the retained protection after the anchor clears. Shared-desktop
+discovery exercised 4,998 cases with 13 skips and no failures.
+The first four groups were repeated after the final change to the
+gate sample and all passed again.

@@ -69,7 +69,8 @@ LEVEL_12_VIDEO = [
     'descendL', 'leapR8', 'leapcatchL5', 'climb', 'hopcatchR', 'climb', 'leapcatchR20', 'stepL',
     'hopcatchL', 'tapL', 'tapR', 'climb', 'climb', 'tapR', 'down', 'runL5', 'hopL', 'runL11', 'runR5',
     'leapcatchL5', 'descendhangL', 'drink', 'leapR5', 'crawlL', 'leapcatchR5', 'climb', 'climb', 'climb',
-    'climb', 'runR11', 'hopR', 'leapcatchR11', 'nudgeR', 'leapR14', 'swordduel', 'down', 'runR20', 'leapR5', 'tapR',
+    'climb', 'runR11', 'hopR', 'leapcatchR11', 'nudgeR', 'wait4', 'landlowR', 'swordduel',
+    'down', 'runR20', 'leapR5', 'tapR',
     'leapL11', 'runL11', 'runR5', 'runL5', 'crawlL', 'crawlL', 'crawlL', 'crawlL', 'crawlL', 'down',
     'crawlL', 'duel', 'down', 'nudgeL', 'nudgeL', 'runL11', 'runL11', 'leapcatchL14', 'leapL20', 'runL20', 'descendL', 'crawlL',
     'crawlL', 'crawlL', 'crawlL', 'duelfar', 'down', 'stepL', 'stepL', 'crawlL', 'runL20',
@@ -89,6 +90,8 @@ LEVEL_12_VIDEO = [
 # At the room-1 wall near room 3, the running jump bumps into the next
 # room and returns to X 501 in room 1. One cautious step right enters
 # room 3 at X 29 before the long leap. Starting that leap at X 501 is fatal.
+# Keep Down and Right through the landing to clear the closing gate
+# before rising. Standing in its path starts the original soft response.
 # The recording's life bar shows twelve flasks on arrival; a level loaded on
 # its own starts with three, too few for the flaming sword.
 LEVEL_12_VIDEO_LIFE = 12
@@ -262,6 +265,36 @@ class TempleRouteTests(unittest.TestCase):
                     old_bounds=(423, 21, 495, 100), cut_enabled=cut_enabled)
                 self.assertEqual((motion.room + 1, state.target_x, state.current_y,
                                   state.action, state.source_sequence_id), (room, x, -7, 102, 46))
+
+    def test_level_12_closing_gate_reacts_during_landing_recovery(self):
+        harness = Harness(12, peaceful=False)
+        self.addCleanup(harness.close)
+        scene = harness.scene
+        # System 7 update 2261: 4:6164 has two 0x00ff overlap words.
+        # 4:619c returns clearance 10, so the response selects the
+        # crouch and backs up by 15 without animating it until next tick.
+        covering = (444, 161, 480, 226)
+        short = (432, 161, 466, 226)
+        # A previous body short of the gate still meets the new front
+        # contact through ordinary Collide, before CheckGateForKid.
+        # A leading pose whose anchor has cleared the gate keeps the
+        # admitted passage even while its trailing pixels still overlap.
+        for phase, x, pose, previous, expected in (
+                (92, 473, 117, covering, (458, 117, 50)),
+                (172, 473, 117, covering, (473, 117, 49)),
+                (92, 473, 117, short, (444, 50, 47)),
+                (92, 501, 114, (461, 177, 503, 226), (501, 114, 49))):
+            with self.subTest(phase=phase, previous=previous, x=x):
+                scene.jump_to_room(2, row=1, x=x, facing=1, redraw=False)
+                scene.game.caverns.plates.foreground[2, 18] = phase
+                scene.terrain_motion.gate_passages = ((2, 18),)
+                scene.terrain_motion.gate_contact_bounds = (2, 1, short, short)
+                scene.start_sequence(49)
+                state = scene.sequence_state
+                state.action, state.animation_state = pose, 1
+                scene.advance_terrain(x, previous)
+                self.assertEqual((state.target_x, state.action, state.source_sequence_id), expected)
+                self.assertEqual(scene.combat.player.life, 3)
 
     def test_level_12s_genie_reopens_the_gate_behind_the_prince(self):
         shut = []

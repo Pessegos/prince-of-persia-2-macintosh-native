@@ -19,6 +19,10 @@ from tools.replay_final_palace_visual import MAC_VIEW
 
 
 KEY_FIELDS = ('L', 'R', 'up', 'down', 'shift', 'ctrl')
+KEY_BITS = {key: 1 << bit for bit, key in enumerate(KEY_FIELDS)}
+# Apply modifiers and vertical requests before horizontal key callbacks
+# choose the movement. A System 7 sample has no order within its bit mask.
+SAMPLE_EDGE_ORDER = ('shift', 'ctrl', 'up', 'down', 'L', 'R')
 ACTOR_FIELDS = ('room', 'row', 'x', 'y', 'facing', 'pose', 'actor', 'mode', 'life', 'capacity')
 
 
@@ -46,11 +50,11 @@ def play_tape(harness, tape):
     scene.advance_animation_now = lambda: None
     previous = 0
     for mask in tape:
-        for bit, key in enumerate(KEY_FIELDS):
-            if (previous & ~mask) & (1 << bit):
+        for key in SAMPLE_EDGE_ORDER:
+            if (previous & ~mask) & KEY_BITS[key]:
                 press(harness, key, False)
-        for bit, key in enumerate(KEY_FIELDS):
-            if (mask & ~previous) & (1 << bit):
+        for key in SAMPLE_EDGE_ORDER:
+            if (mask & ~previous) & KEY_BITS[key]:
                 press(harness, key, True)
         harness.tick()
         if harness.goal() or not scene.combat.player.alive:
@@ -58,7 +62,7 @@ def play_tape(harness, tape):
         previous = mask
 
 
-def record(level, destination, life=12, peaceful=False, capture=None, tape=None):
+def record(level, destination, life=12, peaceful=False, capture=None, tape=None, entry_pose=None):
     route = {10: LEVEL_10_HOSTILE, 11: ROUTES[11] if peaceful else LEVEL_11_HOSTILE,
              12: LEVEL_12_VIDEO, 13: LEVEL_13_HOSTILE}[level]
     destination.mkdir(parents=True, exist_ok=True)
@@ -70,6 +74,13 @@ def record(level, destination, life=12, peaceful=False, capture=None, tape=None)
         scene.combat.player.life = scene.combat.player.max_life = life
         if not settle(harness, 300):
             raise RuntimeError('The level entry did not settle')
+        if entry_pose is not None:
+            for _ in range(60):
+                if scene.sequence_state.action == entry_pose:
+                    break
+                harness.tick()
+            else:
+                raise RuntimeError(f'The Windows entry did not reach pose {entry_pose}')
         scene.present_viewport = lambda: None
         start = window_state(scene, -1, 0)
         updates = []
@@ -188,6 +199,8 @@ def main():
         command.add_argument('--capture', type=int, nargs=2, metavar=('FIRST', 'LAST'))
     writer.add_argument('--peaceful', action='store_true')
     replayer.add_argument('native_trace', type=Path)
+    replayer.add_argument('--hold-final', type=int, default=0, metavar='UPDATES',
+                          help='keep holding the final sample after the native trace stops')
     comparison = modes.add_parser('compare', help='compare frame state from the same tape')
     comparison.add_argument('windows', type=Path)
     comparison.add_argument('mac', type=Path)
@@ -197,13 +210,19 @@ def main():
     args = parser.parse_args()
     if args.mode in ('record', 'replay'):
         tape = None
+        entry_pose = None
         if args.mode == 'replay':
             native = system7_trace(args.native_trace)
             entry = native[-1]
             if entry['next_level'] != args.level or entry['life'] != args.health or entry['capacity'] != args.health:
                 replayer.error('The trace must start at the requested level with the requested life and capacity')
+            if args.hold_final < 0:
+                replayer.error('--hold-final must be nonnegative')
             tape = [native[i]['mask'] for i in range(max(native) + 1)]
-        report = record(args.level, args.output, args.health, getattr(args, 'peaceful', False), args.capture, tape)
+            tape.extend([tape[-1]] * args.hold_final)
+            entry_pose = entry['pose']
+        report = record(args.level, args.output, args.health, getattr(args, 'peaceful', False),
+                        args.capture, tape, entry_pose)
         result = dict(start=report['start'], end=report['frames'][-1])
     else:
         result = compare(args.windows, args.mac, args.mask_crop)

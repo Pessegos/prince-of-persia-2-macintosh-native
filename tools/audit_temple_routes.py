@@ -443,6 +443,9 @@ def macros():
     # Level 12, replays only. A short standing hop, then the room-9 guard met
     # on landing: ten stabs push him off the platform onto plate 9:24.
     result['hopshortR'] = [(('up', 'R'), (), 3), ((), ('up',), 6), ((), ('R',), 1)]
+    # Keep moving into a crouch on the right of gate 3:18, before it closes.
+    result['landlowR'] = [(('R',), (), 14), (('up',), (), 3), ((), ('up',), 9),
+                          (('down',), (), 8)]
     result['strike'] = [((), (), 4)] + [(('ctrl',), (), 2), ((), ('ctrl',), 4)] * 10 + [((), (), 40)]
     result['swordduel'] = sword_duel
     result['swordpass'] = sword_pass
@@ -466,7 +469,7 @@ def macros():
 MACROS = macros()
 # Fewer run lengths for the search; a replay can name any of MACROS.
 SEARCHED = {name: script for name, script in MACROS.items()
-            if not name.startswith(('rush', 'hopshort', 'strike', 'sword', 'duel', 'wake', 'engage', 'room'))
+            if not name.startswith(('rush', 'hopshort', 'strike', 'sword', 'duel', 'wake', 'engage', 'room', 'landlow'))
             and not any(name.endswith(suffix) for suffix in ('R7', 'L7', 'R9', 'L9', 'R13', 'L13',
                                                              'R15', 'L15', 'R16', 'L16', 'R28', 'L28'))}
 

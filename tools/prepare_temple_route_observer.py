@@ -23,6 +23,22 @@ TERRAIN_TRACE = r'''
 		fputc('\n',log);
 		fflush(log);
 	}
+	if (code4 && frame >= FIRST && frame <= LAST && (
+		pc == code4+0x613c || pc == code4+0x6164 || pc == code4+0x616e ||
+		pc == code4+0x619c || pc == code4+0x61b2 || pc == code4+0x61e6)) {
+		int cell = (short)get_word(app-0x34a8);
+		fprintf(log,"gate frame=%d site=4:%04lx room=%d column=%d fg=%04x d0=%d",frame,
+			(unsigned long)(pc-code4),(short)get_word(app-0x34aa),cell,
+			(unsigned)get_word(app-0x34ae)&0xffff,(short)m68k_dreg(0));
+		if (cell >= 0 && cell < 10)
+			fprintf(log," current=%04x previous=%04x",
+				(unsigned)get_word(app - 0x354a + cell * 2)&0xffff,
+				(unsigned)get_word(app - 0x355e + cell * 2)&0xffff);
+		fputs(" working",log);
+		PalaceActor(log,app-0x5056);
+		fputc('\n',log);
+		fflush(log);
+	}
 '''
 
 

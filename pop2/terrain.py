@@ -1382,14 +1382,26 @@ class RooftopPhysics:
     def check_gate(self, motion, runtime, bounds, old_bounds, record, alive, sword_drawn,
                    contact_bounds=None, invulnerable=False):
         state = runtime.state
-        if (not alive or state.actor_type not in (0, None) or state.level_kind not in (3, 4)
+        # A Temple Prince still underneath a closing gate as he rises
+        # from a landing receives the separate CheckGateForKid response.
+        # Preserve the port's admitted passage once the anchor clears.
+        temple_landing = (state.level_kind == 2 and state.sequence_mode != 13
+                          and state.source_sequence_id == 49 and 110 <= state.action <= 119
+                          and not sword_drawn)
+        if (not alive or state.actor_type not in (0, None)
+                or (state.level_kind not in (3, 4) and not temple_landing)
                 or state.source_sequence_id == 118 or record is None):
             return None
         # CheckBarr 4:4e46/4fce skips the ordinary collision-buffer update
         # during mode 7. CheckGateForKid still reads the last two masks.
         # A turning arm must not create contact that the standing body lacked.
         context = (motion.room, motion.row)
-        if state.animation_state == 7:
+        if temple_landing:
+            # This bounded Temple path is not a continuous collision-bank
+            # cache. Always use the immediately preceding body sample.
+            current_bounds = bounds if contact_bounds is None else contact_bounds[0]
+            contact_bounds = (current_bounds, old_bounds or bounds)
+        elif state.animation_state == 7:
             cached = motion.gate_contact_bounds
             if cached is None or cached[:2] != context:
                 cached = (*context, old_bounds or bounds, old_bounds or bounds)
@@ -1409,6 +1421,10 @@ class RooftopPhysics:
             return None
         left = column * TILE_WIDTH + (40 if state.level_kind == 3 else 62)
         right = column * TILE_WIDTH + 72
+        # Limit the Temple soft response to active contact during the
+        # recovery. A landing already past the gate keeps its passage.
+        if temple_landing and (not tile.foreground or not left <= state.target_x < right):
+            return None
         # CheckGateForKid 4:613c-616e requires both CheckBarr masks to be
         # 0xff: overlap on the previous frame as well as this one.
         if (not all(body[0] < right and left < body[2] + 1
