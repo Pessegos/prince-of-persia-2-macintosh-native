@@ -54,17 +54,26 @@ the wall impact. The original shows pose 15 before the automatic forward
 step at 188. Windows had skipped directly to pose 121. The corrected
 port displays pose 15 first. It keeps the consumed Forward latch
 after the step at X 119, as `6:11b8–11da` does, so a held
-arrow leaves the Prince standing there. The traces now match through
-258. All 24 actor-aligned crops at updates 182–205 have identical
-visible Kid masks. At 187 the crop shows 271 Kid pixels behind the
+arrow leaves the Prince standing there. All 24 actor-aligned crops
+at updates 182–205 have identical visible Kid masks. At 187 the
+crop shows 271 Kid pixels behind the
 wall foreground. The Kid is fully hidden at 192–205. Background RGB
-differs across this span. At 259 both start from the same shelf in
-room 8. Macintosh shows the idle pose at X 153 while Windows starts
-the run at X 156.
+differs across this span.
+
+At 259 both start from the same shelf in room 8 after the vertical
+jump ends in pose 85. The active clip is SEQS 11, with selection 0
+retained. Before the correction, Windows showed a run at X 156 in
+the update where Macintosh shows idle at X 153. Windows now displays
+pose 15 at 259 and starts the run on the next update. Both traces
+match through 327. The 18 crops from updates 254–271 have the same
+visible Kid masks. At 259 both show 975 Kid pixels and the wider
+crop has 24,445 RGB differences. At 328 the original starts the
+climb in room 13 at X 332 with pose 135, while Windows shows one
+more hanging pose 92.
 With modifiers and vertical requests
 applied before horizontal key callbacks within each sample, the
 Windows replay also reaches the room-19 stairs at update 578 with
-10/12. Compare finds 306 identical human actor samples across the
+10/12. Compare finds 363 identical human actor samples across the
 558 paired observations including the entry. The final Up is held
 until stairs completion in both games. Applying Right before a
 same-sample Shift+Up request instead produced a wrong jump in room 14
@@ -85,6 +94,19 @@ the original two-update delay after drawing a new room
 13 on updates 369 and 370. The nine visible masks in room 19
 match through update 379, including 927 visible pixels on the cut.
 Windows then shows one extra hanging pose 92 before pulling up.
+
+The original sets the ledge timer to 12 in Catch at `4:392e–3930`.
+PlayerCtrl subtracts one from it at `4:3cc8–3cce` before checking
+the current pose. In both room-13 catches this includes the first
+update at pose 80. The traces show 12 → 11 on updates 317 and 369,
+then 1 → 0 on 328 and 380 before `6:18f2` accepts pending Up.
+The installed Windows controller begins decrementing on the first
+hanging pose. An experimental Windows replay moves the decrement
+ahead of that pose gate. It matches 67 consecutive actor samples
+and visible Kid masks on updates 316–382, including 86 pixels at
+the first pull-up and 835 at the second. The wider crops still have
+RGB differences. That experiment reaches the real stairs with 10/12
+at update 556. It needs route regressions before integration.
 
 For level 11 the separate FrameAdv replay in
 [room 26's route bridge](level11-route-bridge.md) leaves from the level
@@ -120,9 +142,10 @@ Extending the crawl to X 475 clears that scythe in System 7 and
 reaches room 29 at update 3341. The top-floor tile 29:7 changes
 foreground from `0050` to `0010` while the Prince recovers from
 the landing at X 303. The recorded Right tap and runs of six or
-eight updates keep him on that floor. On the return left, plate
-29:4 triggers the sliding rock. A separate live trial hops from
-X 307. The slab completes another warning cycle, foreground
+eight updates keep him on that floor. Plate 29:4 changes foreground
+from `004c` to `204c` on the hard landing at update 3342, before
+the first attempt to move right. That plate triggers the rock.
+A separate live trial hops from X 307. The slab completes another warning cycle, foreground
 `0060`–`0063` then `0020`, and remains tile kind 11. The Prince
 reaches X 370 before the wall contact backs him to X 355 at 3434.
 He loses all health at update 3510, X 213, with death method 13.
@@ -132,6 +155,15 @@ the exit. The live route still needs to reach the lower floor and
 the exit plate. A controlled repeat needs a drop or forced slab
 release ahead of the sliding rock; warning-phase changes alone
 leave the passage closed.
+
+Starting the running jump from room 32 after four more Right
+samples still brings the Prince to X 278 on the room-29 transition.
+The plate is pressed on the landing and the Prince dies to the
+rock at 3470 with the exit still closed. The alternate Shift+Down
+descent reaches X 285 and also activates the plate on the landing.
+It ends in a crush at 3518. The next comparison needs the plate
+and rock timeline of the successful FrameAdv route through its
+landing at X 309.
 
 On Windows the same sampled duel aligns through update 1649 with
 the live original when the fight is started from the matched
@@ -217,6 +249,33 @@ take Macintosh through room 19 and into room 32 at update 1589,
 with 1/4, and activate checkpoint 1. Windows lands on the lower
 floor of room 19. Matching the terminal poses and the timed gate
 approach is still needed before the room-32 duel can be paired.
+Deferring both of these Windows transitions in a temporary build
+matches the actor and selected sequence through update 1368. At
+1369 the Windows Birdhead kills the Prince in room 10 while the
+original survives the exchange. Those transition changes also
+break earlier tested routes in levels 11–13. They need route and
+guard checks before integration.
+
+With inputs picked from live Birdhead poses, the Macintosh replay
+clears the room-32 duel at update 1907, X 460, and enters room 2 at
+2001 with 1/4. The first Birdhead in room 2 loses all life at 2136.
+The next Birdhead enters the active bank at 2143. The first run
+treated the interval between them as the end of the fight and
+ran left into the next strike. It died at update 2176, X 227.
+In a second run the Prince waited and defeated that Birdhead at
+2233. Another appeared at 2243 and killed him at 2268, X 138,
+during the leftward run. A defended advance then reaches room 28
+at 2523 and room 13 at 2567, still at 1/4. The inherited jump
+timing leads into the room-13 gap before the Up input comes.
+That trial ends at 2592. The next approach starts the jump
+near X 342 while the Prince is still running. In that run the
+original crosses into room 29 at 2600 and enters the altar room
+at 2636 with 1/4. The human Prince dies at 2653 with death
+method 10. The altar restores 4/4 in Flame mode at 2899 and returns control
+standing at X 405 on update 2904. The live guest reaches this
+point through game input and the original altar sequence. The
+route from this revival to the level transition is being checked
+separately.
 
 ### The level-12 northern gate
 
@@ -362,8 +421,10 @@ to 5/12 at X 304 on update 2878. The next update brings the cut
 at X 308 with death method 5. Waiting until scythe phase 14 before
 starting the crawl avoids that cut. The Birdhead still hits the
 Prince at X 304 and continues attacking until his health reaches
-zero at update 2957, X 275, in SEQS 85. Matching the guard's approach
-and starting the duel outside the blade's range remain open.
+zero at update 2957, X 275, in SEQS 85. Starting the duel earlier
+at X 400 also leaves the Prince in the blade's range. The original
+dies at X 408 on update 2846. The next run needs to retreat farther
+east while the Birdhead is still offscreen, then rise for the duel.
 
 On the current Windows route the final run into room 6 reaches
 X 459. Start the crawl there. The former extra Left input started
@@ -446,6 +507,8 @@ Y + 12, clipped to the 510 × 360 playfield. On the rightward cut at
 
 For the room-8 wall step, use the same tape and crop bounds with
 capture 182–205 and `--mask-crop 187 10 234 215 358`.
+For the room-8 vertical-jump ending, use capture 254–271 and
+`--mask-crop 259 53 114 258 238`.
 
 For the level-13 lower crawl use the same expansion with the following
 counts. Prepare the guest for level 13 with `--pose 15 --health 4
@@ -507,3 +570,8 @@ the immediate transition to the step and the repeated step with
 Forward still held. The 211 focused cases passed. Full
 shared-desktop discovery exercised 5,007 cases in sequential
 groups, with 4,994 passes, 13 skips and zero failures.
+
+The room-8 vertical-jump regression rejects the earlier run at
+X 156 in place of idle. The 212 focused cases passed. Full
+shared-desktop discovery exercised 5,008 cases in sequential
+groups, with 4,995 passes, 13 skips and zero failures.

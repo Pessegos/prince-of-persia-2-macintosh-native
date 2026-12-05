@@ -259,6 +259,28 @@ class TempleRouteTests(unittest.TestCase):
         harness.tick(12)
         self.assertEqual((state.target_x, state.action), (119, 15))
 
+    def test_level_10_failed_vertical_jump_displays_idle_before_running(self):
+        harness = Harness(10, peaceful=False)
+        self.addCleanup(harness.close)
+        scene = harness.scene
+        scene.jump_to_room(7, row=1, x=153, facing=1, redraw=False)
+        scene.start_sequence(11)
+        state = scene.sequence_state
+        # The sequence link retains selection 0 after the failed catch.
+        state.selected_sequence_id = 0
+        for _ in range(5):
+            scene.sequence_runtime.next_frame()
+        self.assertEqual(state.action, 85)
+        scene.action = state.action
+        scene.player_x = state.current_x = state.target_x = 153
+        press(harness, 'R', True)
+
+        # The two original samples on the room-8 shelf are 259 and 260.
+        harness.tick()
+        self.assertEqual((state.target_x, state.action, state.source_sequence_id), (153, 15, 0))
+        harness.tick()
+        self.assertEqual((state.target_x, state.action, state.source_sequence_id), (156, 1, 1))
+
     def test_level_11_generated_birdhead_keeps_entry_landing_after_the_fall_link(self):
         harness = Harness(11, peaceful=False)
         self.addCleanup(harness.close)
