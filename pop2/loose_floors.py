@@ -177,6 +177,10 @@ class LooseFloors:
             tile = terrain.tile(room, cell % 10, cell // 10)
             value = (tile.foreground + 1) & 0xffff
             phase = value & 15
+            if phase == 3 and struct.unpack_from('>H', terrain.level, 0x2186)[0] == 2:
+                # The Temple's last crack frame can cross the slot boundary
+                # on a clean cut. AnimLoose's redraw clips it to that cell.
+                self.redrawn.add(key)
             if value & 0x40:
                 if phase >= 4:
                     value &= 0xffb0

@@ -421,6 +421,29 @@ class StruckTorchTests(unittest.TestCase):
 
 @unittest.skipUnless((ASSET_DIR / 'caverns_entry.json').is_file(), 'Imported game resources required')
 class ImportedLooseFloorTests(unittest.TestCase):
+    @unittest.skipUnless((ASSET_DIR / 'temple_level13.json').is_file(), 'Imported Temple required')
+    def test_temple_crack_keeps_the_next_cells_floor_pixel_on_a_dirty_redraw(self):
+        from PIL import Image
+
+        from pop2.game_session import GameResources, GameSession
+        from pop2.level_rendering import LevelRenderer
+
+        game = GameSession.load(GameResources.load(), 13)
+        renderer = LevelRenderer(game.level)
+        room = 12
+        renderer.enter_room(room, game.caverns)
+        loose = game.caverns.loose
+        loose.trigger(game.level_map.tile(room, 5, 1))
+        for _ in range(3):
+            loose.advance_tiles(game.level_map)
+        redraw = renderer.enter_room(room, game.caverns)
+        picture = Image.alpha_composite(redraw.background, redraw.foreground)
+        # System 7 updates 79 and 80 leave this pixel in the next cell's top.
+        self.assertEqual(picture.getpixel((306, 239))[:3], (33, 16, 22))
+        renderer.enter_room(28, game.caverns)
+        clean_cut = renderer.enter_room(room, game.caverns)
+        self.assertEqual(clean_cut.foreground.getpixel((306, 239))[:3], (57, 57, 57))
+
     def setUp(self):
         from tests.test_terrain import RooftopSceneTests
         RooftopSceneTests.setUp(self)

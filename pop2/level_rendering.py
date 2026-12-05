@@ -161,7 +161,7 @@ class LevelRenderer:
         display = self.cavern_display
         cut = display is None or display[0] != room_id
         if caverns is not None and display is not None and cut:
-            # Entering a room repaints it whole: no crevice keeps a redraw.
+            # A room cut repaints crevices and loose floors from their full-room commands.
             caverns.loose.redrawn.clear()
         if self.level.kind == 2 and caverns is not None and cut:
             from pop2.caverns import cavern_pressure_signature

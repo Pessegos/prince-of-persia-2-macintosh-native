@@ -1678,10 +1678,19 @@ def pressure_drawing_commands(commands, records, phases, resources, *, plate_ent
             if phase != initial:
                 stored = toggled.get(key) or toggled[('back', *key[1:])]
                 command = [source[0], *stored[1:]]
-            if source[0] == 'back' and source[1] == 3541 and key in plate_entry and phase != plate_entry[key]:
-                entry = source if plate_entry[key] == initial else toggled[key]
-                result.extend(temple_plate_repaint(command, entry))
-                continue
+            if key in plate_entry and phase != plate_entry[key]:
+                if source[0] == 'back' and source[1] == 3541:
+                    entry = source if plate_entry[key] == initial else toggled[key]
+                    result.extend(temple_plate_repaint(command, entry))
+                    continue
+                if source[0] == 'front' and source[1] == 3543:
+                    # The next row redraws its own foreground at Y245. The
+                    # translated lip still belongs to the plate's cell.
+                    top, left, bottom, right = command[6]
+                    bottom = min(bottom, (command[5] + 1) * 120 + 5)
+                    if top >= bottom:
+                        continue
+                    command[6] = [top, left, bottom, right]
             result.append(command)
             continue
         if record['kind'] == 27:
@@ -2019,6 +2028,14 @@ def cavern_room(room_id=0, entry_frame=0, animated=False, loose_key='', pressure
         if (animated and level_number in SCENERY_LEVELS[3] and program.get('version') >= 4
                 and library == 4 and 3581 <= index <= 3589):
             continue
+        if (animated and layer == 'front' and library == 4 and index == 3548
+                and level_number in TEMPLE_LEVELS and len(command) >= 10):
+            column, cell_row = command[8:10]
+            if (room_id, cell_row * 10 + column) in redrawn:
+                # RedrawLoose 5:0f90 and RedrawCell 3:1d3a intersect the
+                # cracking lip with its dirty cell rather than the room.
+                top, left, bottom, right = command[6]
+                command = [*command[:6], [top, left, bottom, min(right, column_left(column + 1))], *command[7:]]
         clipped = clipped_sprite(scenery_sprite(command), command)
         if clipped is None:
             continue

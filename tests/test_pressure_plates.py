@@ -609,6 +609,24 @@ class ImportedPressurePlateTests(unittest.TestCase):
         self.assertEqual(released_after_cut.crop(contour).tobytes(), recut.crop(contour).tobytes())
         self.assertEqual(released_after_cut.getpixel((48, 214)), released.getpixel((48, 214)))
 
+    @unittest.skipUnless((ASSET_DIR / 'temple_level13.json').is_file(),
+                         'Imported level-thirteen resources required')
+    def test_temple_pressed_plate_lip_stops_before_the_next_row(self):
+        from PIL import Image
+
+        from pop2.game_session import GameResources, GameSession
+        from pop2.level_rendering import LevelRenderer
+
+        game = GameSession.load(GameResources.load(), 13)
+        renderer = LevelRenderer(game.level)
+        renderer.enter_room(31, game.caverns)
+        game.caverns.plates.foreground[31, 10] = 0x2000
+        pressed = renderer.enter_room(31, game.caverns)
+        picture = Image.alpha_composite(pressed.background, pressed.foreground).convert('RGB')
+        # Native viewport X1–51 is the row below the lowered lip at update 212.
+        self.assertEqual(picture.crop((0, 245, 51, 246)).tobytes(), bytes((165, 49, 8)) * 51)
+        self.assertNotEqual(picture.getpixel((0, 244)), picture.getpixel((0, 245)))
+
     @unittest.skipUnless((ASSET_DIR / 'caverns_level4.json').is_file(),
                          'Imported level-four resources required')
     def test_level_four_room_eleven_preserves_the_upper_pillar_during_gate_motion(self):

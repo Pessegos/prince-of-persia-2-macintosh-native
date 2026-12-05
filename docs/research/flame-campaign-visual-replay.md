@@ -33,6 +33,14 @@ time. These are native image captures paired to the port's redraw schedule.
 | Palace | Independently stage both games after room 4 palette initialization with Jaffar supplied in room 8. | The published tape still gives **198 identical RGB images**, including the cast, kill, and first composed NIS 11 image. See [palace state and reproduction](final-level-preparation.md#reproduction). |
 | Ending to introduction | Continue from the palace tape through the real NIS 11. Enter Kid, confirm and wait out the native score table. Close the integrated Windows score page with Return. | Native `FSWrite` at 2:2a68 returned 0 and wrote the requested 62 bytes. `WriteHallOfFame` returned 1 at 2:2032. The native table shows Kid, 75 minutes, and returns via NIS 7 to NIS 4. Windows reloads the same name and score from temporary JSON and resumes its introduction. The score UIs and their dismissal rules differ by design. |
 
+At the end of the matched altar tape, native update 302 and Windows 174
+have the human Prince standing at X547, Y227, facing left, with pose 15,
+12/12 HP and Flame mode 13. For the independent return tape both keep
+the room, pose, facing and Flame mode. They stage the new position,
+4/4 HP, open stairs and active roster shown above. The native cut into
+level 14 on that tape is continuous from this setup. The later roof tape
+uses the second stair setup to start the approach at 12/12.
+
 ### Temple return and the stair mask
 
 The same-mask comparison first differs in room 29 at update 16, with the
@@ -70,6 +78,26 @@ and reproduce all 39 observed pixel substitutions. Subsequent candle
 updates change the word while those floor pixels retain the room-entry
 variant. That probe uses the existing exporter drawing endpoints. It
 does not supply a new QuickDraw comparison or change the Windows art.
+The same probe confirms the lip change in room 28 cells 10 and 13,
+room 2 cell 19 and room 32 cell 17. The raw traces record the native
+entry words 5, 5, `0x8000` and 1, respectively.
+
+The remaining playfield differences in matching Prince states in rooms
+29, 13, 28 and 32 lie inside the candle and flask drawing regions and
+the lip variants. Room 2 has those lip pixels and three updates with a
+birdhead visible at the left edge. Native updates 203 and 204 have
+exact sword crops at `(1,180,19,230)` one update earlier on Windows.
+This is a phase difference from the adjacent encounter with the same
+Prince state, consistent with the earlier birdhead differences at the
+altar.
+
+Room 13 also exposed an overdraw on updates 79 and 80, when the loose
+floor in cell 15 reaches its last crack frame. On the full room draw,
+SHAP 3548 can reach room X306. RedrawLoose 5:0f90 and the per-cell
+RedrawCell clip at 3:1d3a leave viewport pixel `(307,239)` to the next
+cell. The port now applies that edge when the crack updates in the
+current view. A clean room cut continues to use the full-room command.
+Both recorded pixels now match.
 
 Outside the candles, the first room-32 Prince-crop difference is at
 update 207. Both games depress the plate in cell 10 through update 212
@@ -89,6 +117,10 @@ line falls outside the doorway region used for the stair check. All
 six strips match on the replay after the correction. The Prince crop
 matches on 173 of 176 room-32 pairs with equivalent actor state. The
 three remaining crop differences are inside the left candelabra.
+On the same six updates, the translated front lip SHAP 3543 also
+reached Y245 on Windows, replacing the first line of the row below.
+The dirty front pass now ends at the cell boundary, retaining all
+51 pixels of the lower row from the original capture.
 
 The stair poses agree by pairing native updates 223–234 with Windows
 222–233, after both have pressed Up+Shift. Each pair has the same
