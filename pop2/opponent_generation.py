@@ -147,7 +147,7 @@ class OpponentGenerationPoint:
         return (self.remaining != 0 and row in (self.row, self.alternate_row)
                 and abs(self.column - column) > 2)
 
-    def eligible(self, player, guards, frame, level, *, player_column=None):
+    def eligible(self, player, guards, frame, level, *, player_column=None, guard_column=None):
         # IsTimeToGenOpp 6:3e0a. DIVU/SWAP/TST.L at 6:3e56 also retains
         # the quotient, so only a zero 16-bit counter fails.
         if (not player.alive or player.state.actor_type == 1
@@ -174,21 +174,23 @@ class OpponentGenerationPoint:
             between += 1
             if between >= self.max_between:
                 return False
-            guard_column = character_column(guard.state.target_x)
+            occupied_column = (character_column(guard.state.target_x) if guard_column is None
+                               else guard_column(guard))
             if self.column < player_column:
-                blocks_entry = guard_column <= self.column
+                blocks_entry = occupied_column <= self.column
             elif ship_approach:
-                blocks_entry = guard_column < self.column
+                blocks_entry = occupied_column < self.column
             else:
                 # In the normal right corridor 6:3f72–3f80 rejects a
                 # preceding guard at or beyond the right point.
-                blocks_entry = guard_column >= self.column
+                blocks_entry = occupied_column >= self.column
             if blocks_entry:
                 return False
         return True
 
-    def advance(self, player, guards, frame, level, *, player_column=None):
-        if not self.eligible(player, guards, frame, level, player_column=player_column):
+    def advance(self, player, guards, frame, level, *, player_column=None, guard_column=None):
+        if not self.eligible(player, guards, frame, level, player_column=player_column,
+                             guard_column=guard_column):
             return False
         # CheckOppGenPts 0x3a48-0x3a68 only counts eligible world frames.
         if self.countdown:

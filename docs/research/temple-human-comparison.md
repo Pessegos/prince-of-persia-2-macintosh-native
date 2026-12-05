@@ -14,7 +14,7 @@ captures playfields for the contact frames.
 | 10 | Room 19 | 10/12 | None | 527 |
 | 11 | Room 24 | 5/12 | 2 | 4439 |
 | 12 | Room 7 | 2/12 | 1 | 4467 |
-| 13 | Room 32, Flame mode 13 | 12/12 | 1 | 3445 |
+| 13 | Room 32, Flame mode 13 | 12/12 | 1 | 3446 |
 
 Level 11 waits four updates before the room-13 catch. In room 23 it
 chooses the closest Birdhead, turns to face arrivals from behind and
@@ -28,7 +28,7 @@ Each replay reaches SEQS 70 with the level exit in progress.
 | --- | --- | --- | --- |
 | 10 | Room 19 at 556 with 10/12 | All 558 actor samples agree, including entry, checkpoint state and exit. Paired crops cover the Birdhead, walls, catches and stairs. | Wider scenery RGB still differs in several crops. |
 | 11 | Room 24 at 4324 with 2/12 | Opening through 213, checkpoint at 1150, a common tape that clears room 23 and matches for 473 more physical samples through the first room-26 contact, room-29 wall contact and final 58 samples. | Align the remainder of the room-26 Birdhead fight on the shared approach. |
-| 12 | Room 7 at 4594 with 3/12 | Entry through 2260, room-2 checkpoint, linked-room bump, a common tape that defeats the sword with 10/12 in both games, and 23 final stair samples. | Continue through the sword's wake after the room-12 cut and the remaining Birdhead exchanges. |
+| 12 | Room 7 at 4594 with 3/12 | Entry through 2260, room-2 checkpoint, linked-room bump, both sword fights and the room-14 Birdhead on a common tape, plus 23 final stair samples. | Continue from the room-14 fight through room 6 and the final west opener on the same tape. |
 | 13 | Room 32 at 3151 with 4/4 after the altar | 399 aligned Prince samples through the defended room-9 entry and first exchange. A lower crawl and retimed jump bring both to the same checkpoint and first room-32 duel, with 273 consecutive matching actor samples and 26 matching visible masks at the gate. The final 23 stair samples agree after both routes reach Flame mode. | Align or find a common passage through the room-32 duel. |
 
 ## Shared inputs in the original
@@ -853,6 +853,16 @@ The original is still armed at X 466 with 6/12 and has two
 opponents to the west. A common continuation needs the two
 remaining guards or a safe passage around them.
 
+At update 1634 the first runner is at X 86 in pose 197. Its
+stored foot column is still 0. `IsTimeToGenOpp 6:3f68–3f70`
+reads that column from the active actor and keeps the entry blocked.
+Windows previously used its anchor column 1 and started the repeat
+countdown that update. Using the working foot for ordinary Temple
+combat keeps the countdown at 2, then produces 1, 0 and the spawn
+on 1637. Both now show the second runner at X −74 in pose 190 on
+1640. The independent random advance of the first guard still
+differs at 1660 on the same tape.
+
 To repeat the 319 counter samples, keep the gate tape through
 1669 and append the following masks:
 
@@ -1326,6 +1336,70 @@ facing left in pose 171 with 10/12 and checkpoint 1. Windows retains
 SEQS 57 and Macintosh retains SEQS 62. The next cut brings the resting
 sword into room 12 and wakes it at the west edge in both games.
 
+Continuing with `2*1 0*4 2*1 0*32` to back across the seam
+keeps the sword drawn. At 2578 Windows draws room 12 at X 51
+and Macintosh draws room 7 at X 561. Both show pose 158,
+SEQS 57, at the same world location. The one-update offset uses
+the port's documented completed-retreat allowance for held Backward.
+The original cuts on pose 170 at 2579. All 12 aligned body masks
+from 2571–2583 agree. The twelve wider crops have other RGB
+differences. On an Up-only defense after the second wake, both
+reach the east edge of the platform with 10/12. Their repeated
+retreats carry them into the same fatal fall to room 22. At
+2712 both show X 203, Y 346, pose 185 and 0/12. A counter after
+a parry cancels this retreat. The separate Windows trial uses
+Ctrl at pose 161 and clears the second sword with 10/12 while
+remaining on the platform.
+
+A paired trial also counterattacks at pose 161. Both defeat the
+awakened sword before the gap. At 2808 both are on the top platform
+in room 12, Y 106, facing left in pose 171, SEQS 66, with checkpoint
+1. The original stands at X 60 with 8/12 and Windows at X 91 with
+5/12. To repeat the trial, use the shared first duel through 2570
+and append these 238 samples.
+
+```text
+2*1 0*4 2*1 0*32 4*1 0*1 32*1 0*9 4*1 0*1 32*1 0*2 4*2 0*17 4*1 0*1 32*1 0*6
+4*2 0*1 32*1 0*6 4*2 0*1 32*1 4*2 0*1 2*1 0*4 4*2 0*12 4*1 0*1 32*1 0*5 4*2
+0*15 4*1 0*1 32*1 0*7 4*1 0*1 32*1 4*2 0*6 4*1 0*1 32*1 4*2 0*19 4*1 0*1
+32*1 4*2 0*12 4*1 0*1 32*1 0*29
+```
+
+Sheathe, take a cautious step west, turn east and make a running
+jump to the lower platform. Both games reach X 422, Y 226 on
+update 2888. They agree for 298 consecutive samples from 2859
+through 3156 on physical state, sequence, view and checkpoint.
+The inherited three-point life difference persists through the
+descent, turn in room 22 and approach under the room-14 blade.
+At 3158 the original is at X 308 in hurt pose 173 with 6/12,
+and the Windows Prince is still crouched at X 304 in pose 251
+with 4/12. At 3220 both have pose 161 and SEQS 62 after a parry,
+three pixels apart. At 3360 both have defeated the Birdhead and
+returned to pose 171, SEQS 75, with checkpoint 1. Windows is at
+X 89 with 1/12 and the original is at X 92 with 3/12.
+
+Append these 552 samples after 2808 to repeat that crossing and duel:
+
+```text
+8*10 0*9 17*3 0*10 2*2 0*7 2*9 6*3 2*14 0*13 2*3 0*13 1*12 5*3 1*14 0*13
+1*12 0*19 2*6 0*49 1*6 0*14 8*7 9*9 0*4 8*6 9*8 0*1 8*6 9*8 0*1 8*6 9*8 0*1
+8*6 9*8 0*1 8*10 0*1 8*6 9*8 0*1 4*4 32*1 0*1 32*1 0*1 32*1 0*1 32*1 0*1
+32*1 0*1 32*1 0*1 32*1 1*1 0*3 1*1 0*3 1*1 0*3 1*1 0*1 32*1 0*1 32*1 0*1
+32*1 0*1 32*1 4*3 32*1 0*1 32*1 0*1 32*1 0*1 32*1 4*1 1*1 0*3 1*1 0*3 1*1
+0*1 4*3 32*1 0*1 32*1 0*1 32*1 0*2 1*1 0*3 32*1 0*1 32*1 0*1 1*1 0*3 1*1 0*2
+32*1 4*3 0*1 1*1 0*3 1*1 0*2 32*1 0*1 32*1 0*2 1*1 0*3 1*1 0*1 32*1 0*1 4*2
+32*1 0*1 32*1 0*2 4*3 0*2 1*1 0*1 4*2 32*1 0*1 32*1 0*1 32*1 0*1 32*1 4*3
+32*1 0*1 32*1 0*1 32*1 0*1 32*1 0*3 1*1 0*3 1*1 0*2 4*7 0*2 1*1 0*3 4*2 32*1
+0*1 32*1 0*1 32*1 0*1 1*1 0*3 1*1 0*3 1*1 0*1 32*1 0*1 32*1 4*1 0*15
+```
+
+This Windows tape can continue to room 6, X 316, crouched beneath
+the east blade with 1/12 while the guard at X 239 starts pose 151.
+Trials with a crouch, retreat or earlier draw did not clear the
+fight at that life total. The next paired passage needs a defended
+entry before the guard's wind-up or more life from the earlier
+sword and Birdhead exchanges.
+
 On the current Windows route the final run into room 6 reaches
 X 459. Start the crawl there. The former extra Left input started
 a run into the blade before the crouch. The new route still passes
@@ -1710,3 +1784,10 @@ exercised 493 cases with 492 passes and one skip. Full shared-desktop
 discovery exercised all 5,035 cases in sequential batches, with
 5,022 passes, 13 skips and zero failures. The level-10 tape was replayed
 again with all 558 actor samples and 46 stair masks matching.
+
+The reinforcement regression rejects the early countdown when the
+anchor has cleared the generation column and the foot still occupies
+it. The focused run exercised 316 cases with 315 passes and one skip.
+Shared-desktop discovery exercised 5,036 cases, with 5,023 passes,
+13 skips and zero failures. Separate Windows entries still reach
+the stairs on all four Temple levels, including the Flame in level 13.

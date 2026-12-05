@@ -1906,6 +1906,12 @@ class CombatEncounter:
                         if guard.room != self.player.room and guard.alive
                         and (view := self._project_fighter(guard, self.player.room)) is not None)
         climb_changed_row = generation_player is not None and generation_player.row != self.player.row
+        state = self.player.state
+        # IsTimeToGenOpp 6:3f68–3f7e reads the preceding actor's foot
+        # column. The room-32 Birdhead still occupies the generator's tile
+        # for one update after its anchor has crossed the boundary.
+        guard_column = (self._supporting_column if self.level_kind == 2
+                        and state.actor_type == 0 and state.sequence_mode != 13 else None)
         for point in self.generation_points:
             sample_before_move = (generation_player is not None
                                   and self._uses_previous_generation_foot(point, climb_changed_row))
@@ -1915,7 +1921,8 @@ class CombatEncounter:
                 continue
             # CheckOppGenPts 6:3a2a selects the first active point through
             # GetOppGenPtOnRow 6:3d28 before checking its corridor and timer.
-            if not point.advance(player, blockers, self.world_frame, self.level, player_column=column):
+            if not point.advance(player, blockers, self.world_frame, self.level,
+                                 player_column=column, guard_column=guard_column):
                 break
             armed = abs(point.column - column) <= 3 and point.life >= 6
             state = SequenceState(90 if armed else 84, current_x=point.x,

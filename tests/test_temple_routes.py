@@ -692,6 +692,29 @@ class TempleRouteTests(unittest.TestCase):
                     play_tape(harness, [20])
                     self.assertEqual((state.target_x, state.action, state.source_sequence_id), (68, 67, 14))
 
+    def test_level_13_reinforcement_waits_until_the_running_birdheads_foot_clears(self):
+        with closing(Harness(13, peaceful=False, draw=False)) as harness:
+            harness.number = 13
+            self.assertTrue(settle(harness, 300))
+            scene = harness.scene
+            scene.jump_to_room(31, row=1, x=460, facing=0, redraw=False)
+            combat = scene.combat
+            point, = combat.generation_points
+            point.countdown = 0
+            combat.world_frame = 1615
+            combat.generate_opponents()
+            runner, = combat.active_guards()
+
+            # Native room 32, updates 1634–1637. At X 86, pose 197,
+            # the actor's foot still blocks column 0 for one update.
+            for x, pose, countdown, count in ((86, 197, 2, 1), (92, 198, 1, 1),
+                                               (93, 199, 0, 1), (117, 192, 2, 2)):
+                runner.state.target_x = runner.state.current_x = x
+                runner.state.action = pose
+                combat.world_frame += 1
+                combat.generate_opponents()
+                self.assertEqual((point.countdown, len(combat.active_guards())), (countdown, count))
+
     def test_temple_cautious_requests_wait_for_the_displayed_idle_pose(self):
         # Native level 11, update 115, and level 12, update 1260.
         cases = (
