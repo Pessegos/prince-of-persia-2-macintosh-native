@@ -2242,7 +2242,8 @@ class Temple(PlayerShadow, Caverns):
         # PlayerCtrl 6:07aa reads the previous ALIVE after MakeRubble.
         # CutToKidRoom runs on the update after ALIVE reaches 7.
         if state.actor_type == 1 and self.rock_pinned(state) and scene.death.can_restart:
-            caverns.rock_crush_body = self.magic().body
+            magic = self.magic()
+            magic.rock_crush_body = magic.body
             self.shadow_died()
 
     def advance_rocks(self, rocks, audio):
@@ -2261,7 +2262,7 @@ class Temple(PlayerShadow, Caverns):
         # The type-6 case of MakeRubble 5:2afa: motion 10:1d5c, then
         # CheckSlideRockCrush 10:16f6 against the Prince.
         crush_playing = audio is not None and audio.sound_playing(CRUSH_CUE)
-        restored_body = scene.game.caverns.rock_crush_body is not None
+        restored_body = self.magic().rock_crush_body is not None
         for mob, events in rocks.update(scene.level_map, (state.action, column, row)):
             if motion is not None and player.alive:
                 self.rock_events(mob, events)
@@ -2584,7 +2585,7 @@ class Temple(PlayerShadow, Caverns):
             caverns.jinnee = None
 
     def extra_actors(self, size):
-        body = self.scene.game.caverns.rock_crush_body
+        body = self.magic().rock_crush_body
         return (*super().extra_actors(size), *self.body_actors(body, size),
                 *self.shadow_actors(size), *self.jinnee_actors(size))
 

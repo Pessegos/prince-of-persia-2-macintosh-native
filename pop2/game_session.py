@@ -191,10 +191,10 @@ class GameSession:
         self.level_map.desert = self.desert
         if self.caverns is not None:
             self.caverns.crush.reset()
-            self.caverns.rock_crush_body = None
             magic = getattr(self.caverns, 'final_magic', None)
             if magic is not None:
                 magic.burn_view = None
+                magic.rock_crush_body = None
         if self.opening is not None:
             self.opening.active = False
             self.opening.tick = len(GLASS_POSITIONS)

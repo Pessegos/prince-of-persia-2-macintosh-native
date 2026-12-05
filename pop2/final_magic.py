@@ -167,6 +167,9 @@ class FinalMagic:
     fresh_turn: bool = False
     # The life ChangeMeters last saw (the saved record's life, a5-0x50b4).
     meter_life: int | None = None
+    # CutToKidRoom restores the player from this slot but the opponent record
+    # still draws the original body until the level restarts.
+    rock_crush_body: Body | None = None
 
 
 # 9:2880-28d8 starts the fire in state 2 (frame 2, not bursting).

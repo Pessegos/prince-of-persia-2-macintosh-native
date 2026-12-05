@@ -129,7 +129,7 @@ class TempleShadowTests(unittest.TestCase):
         self.assertEqual(scene.combat.player.max_life, 4)
         self.assertIsNone(scene.game.caverns.final_magic.body)
         self.assertTrue(scene.death.can_restart)
-        body = scene.game.caverns.rock_crush_body
+        body = scene.game.caverns.final_magic.rock_crush_body
         self.assertEqual((body.state.target_x, body.state.current_y, body.state.action), (239, 1, 185))
         # Mac 143: the rock covers the moved Kid, while the origin slot's
         # hand is visible against the different room palette.
