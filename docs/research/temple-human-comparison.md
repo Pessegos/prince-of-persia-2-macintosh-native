@@ -29,7 +29,7 @@ Each replay reaches SEQS 70 with the level exit in progress.
 | 10 | Room 19 at 556 with 10/12 | All 558 actor samples agree, including entry, checkpoint state and exit. Paired crops cover the Birdhead, walls, catches and stairs. | Wider scenery RGB still differs in several crops. |
 | 11 | Room 24 at 4324 with 2/12 | Opening through 213, checkpoint at 1150, a common tape that clears room 23 and matches for 473 more physical samples through the first room-26 contact, room-29 wall contact and final 58 samples. | Align the remainder of the room-26 Birdhead fight on the shared approach. |
 | 12 | Room 7 at 4594 with 3/12 | Entry through 2260, room-2 checkpoint, linked-room bump, both sword fights and the room-14 Birdhead on a common tape, plus 23 final stair samples. | Continue from the room-14 fight through room 6 and the final west opener on the same tape. |
-| 13 | Room 32 at 3151 with 4/4 after the altar | 399 aligned Prince samples through the defended room-9 entry and first exchange. A lower crawl and retimed jump bring both to the same checkpoint and first room-32 duel, with 273 consecutive matching actor samples and 26 matching visible masks at the gate. The final 23 stair samples agree after both routes reach Flame mode. | Align or find a common passage through the room-32 duel. |
+| 13 | Room 32 at 3054 with 12/12 after the altar | Both games complete one shared 3,055-update tape from the ordinary human entry. Paired coverage includes the room-19 gate and checkpoint, the room-32 and room-2 Birdheads, the room-13 jump, the altar and the final 23 stair samples. | Random combat choices, altar recovery timing and several scenery crops differ. |
 
 ## Shared inputs in the original
 
@@ -481,6 +481,15 @@ at the earlier room-23 fight on update 1651, despite the identical
 recorded inputs and initial seed. A further trial needs the same
 room-26 entry state before comparing those counters.
 
+A second boot with the exact observer binary and all 2,668 keys
+from the successful prefix still reaches a different room-23
+strike at 1651. The first random-word difference in that boot is at
+56 in room 1, with the same keys and actor state. Both later boots
+finish with the earlier room-26 state untested. A shared defense
+candidate can start at update 1640 in room 23, where both games
+have X 363, pose 163, SEQS 56 and 10/12. It can select the same
+new inputs for both from there before returning to room 26.
+
 A fresh Windows route also finishes through the first visit.
 Use the normal hostile route through the `runR20` that first
 enters room 32, then use the following macros. Continue with
@@ -874,6 +883,69 @@ $stepAndStrike = @(1,0,32,0)
   1,0,32,0,4,0,32,0,32,0,32,0) + ($stepAndStrike * 12) +
   @(1,0,32,4) + ($stepAndStrike * 24) + @(1,4,32,0) +
   ($stepAndStrike * 11) + @(1,0) + (@(8) * 7) + (@(0) * 42)
+```
+
+A second common defense clears room 32 in both games. Start from
+12/12 and keep the gate tape through 1649. Both games show 9/12
+when this fight starts. At 1665 the Windows Prince is parried at
+X 401 in pose 167, SEQS 69. The original shows X 408, pose 153,
+SEQS 75, with the same Ctrl sample. All 13 visible Prince masks
+from 1650–1662 agree. Other pixels differ in all 13 crops. At
+1920 each game has defeated three Birdheads and shows pose 171,
+SEQS 75, Y 226 with checkpoint 1. Windows is at X 111 with 8/12.
+Macintosh is at X 102 with 9/12. This tape reaches the same victory
+through the following 271 inputs:
+
+```text
+0*2 1*1 0*3 1*1 0*3 1*1 0*2 32*1 0*1 32*1 4*1 32*1 0*1 32*1 0*2 1*1 0*2 32*1
+4*3 0*1 1*1 0*2 4*2 32*1 0*2 1*1 0*3 1*1 0*3 32*1 0*1 32*1 4*1 32*1 0*1 32*1
+0*1 32*1 0*1 32*1 0*1 1*1 0*3 32*1 0*1 32*1 0*1 1*1 0*3 1*1 0*3 1*1 0*3 1*1
+32*1 0*1 4*2 32*1 0*1 32*1 0*1 32*1 0*1 32*1 1*1 0*2 32*1 0*1 32*1 0*1 32*1
+0*1 32*1 0*2 1*1 0*1 4*3 32*1 0*1 32*1 4*3 0*1 1*1 0*3 32*1 4*3 1*1 0*3 1*1
+0*2 32*1 4*3 0*1 1*1 0*3 1*1 0*1 32*1 0*1 4*2 32*1 0*1 32*1 0*3 1*1 0*3 32*1
+0*1 32*1 0*1 1*1 0*3 1*1 0*2 32*1 0*1 32*1 0*1 32*1 4*3 32*1 0*1 32*1 0*1
+32*1 4*3 32*1 1*1 0*3 1*1 0*1 32*1 0*1 32*1 4*1 0*2 1*1 0*3 1*1 0*2 32*1 0*1
+32*1 0*2 1*1 0*3 1*1 0*2 32*1 0*1 32*1 0*2 1*1 0*3 1*1 0*2 32*1 0*1 32*1 0*2
+1*1 0*3 1*1 0*1 32*1 0*1 32*1 0*1 32*1 0*30
+```
+
+Continue with the 1,134 samples below after 1920. The games hold
+near the east wall in room 2 until the west reinforcement point
+is spent and all nearby Birdheads are down. The Prince then runs
+left with 7/12 at X 479 on Macintosh and 8/12 at X 447 on Windows.
+The first trial jumped from X 377 and X 345. The original dropped
+below the platform and died in the gap. This tape keeps Left for
+two more updates, then adds Up when both actors have reached the
+jump area. They enter pose 34 in SEQS 4 together at X 326 on 2372.
+All 88 samples through 2459 agree in position, pose, view,
+sequence, form and checkpoint. The inherited life difference
+continues into the altar room.
+
+Both Princes fall to the altar Birdhead, on 2499 in the original
+and 2517 on Windows. The original death method is 10. The shared
+idle input lets the altar restore 12/12 in Flame mode on 2651 on
+Windows and 2736 in the original. These are elapsed gameplay
+updates in the two capture setups. The timing difference needs
+a synchronized trace of sound completion, death-message admission
+and the scripted Shadow's movement. Both
+resume pose 15, SEQS 231 with checkpoint 1 before movement
+continues. Their five-pixel difference at recovery disappears on
+the return to room 13. From 2872–2974 the actor records agree
+including life. The two actors are 44 pixels apart while braking
+before the stairs. At 3032 both snap to X 111 in pose 217, SEQS 70.
+All 23 samples from there through the exit agree including life
+and checkpoint. Both request level 14 on 3054 in room 32 at
+X 168, Y 184, pose 0, with 12/12 and checkpoint 1. This full
+tape was captured from the running original with shared inputs,
+then independently replayed from entry on Windows.
+
+```text
+8*1 1*28 0*12 32*1 0*21 4*2 32*1 0*1 32*1 0*2 4*3 0*13 4*2 32*1 0*1 32*1 0*2 4*3 0*6
+4*2 0*9 32*1 0*1 32*1 4*1 0*7 32*1 0*1 32*1 0*12 32*1 0*1 32*1 0*13 32*1 0*1 32*1
+0*20 4*2 32*1 0*13 32*1 0*1 32*1 0*27 32*1 0*1 32*1 0*11 32*1 0*1 32*1 0*25 4*2 32*1
+0*13 32*1 0*1 32*1 0*22 32*1 0*1 32*1 0*11 32*1 0*1 32*1 0*9 8*1 1*117 5*3 1*62
+0*306 17*3 0*16 2*14 6*3 2*14 0*12 2*23 22*3 18*12 20*18 0*12 2*87 22*3 18*14 16*4
+20*24 0*4 2*14 0*9 4*1 0*22
 ```
 
 A second live trace samples the close guard's direct EnGarde branch
@@ -1399,6 +1471,33 @@ Trials with a crouch, retreat or earlier draw did not clear the
 fight at that life total. The next paired passage needs a defended
 entry before the guard's wind-up or more life from the earlier
 sword and Birdhead exchanges.
+
+A separate Windows replay keeps that life by countering the first
+flaming sword while staying west of the transfer threshold. It observes
+both the attack pose and SEQS 109 before blocking. SEQS 103 can also show
+pose 221. After the first parry, one westward step brings the Prince to
+X 373 for the rest of the exchange. The sword falls in room 7 at X 355,
+west of the transfer threshold at X 378. The Prince leaves with 10/12,
+passes room 14 with 8/12 and room 6 with 7/12, and requests level 13 at
+4248. The exit state is room 7, X 219, Y 304, pose 0, SEQS 70, checkpoint
+1 and 6/12. For the Windows reproduction, keep the original tape through
+2417 and append these 1,831 updates:
+
+```text
+32*1 0*14 4*1 0*6 1*1 0*11 4*1 0*1 32*1 0*22 4*1 0*1 32*1 0*14 4*1 0*1 32*1 0*23 4*1
+0*1 32*1 0*7 4*1 0*1 32*1 0*10 4*1 0*1 32*1 0*23 8*10 0*9 2*16 0*11 2*9 6*3 2*14
+0*13 2*3 0*13 1*12 5*3 1*14 0*13 1*12 0*19 2*6 0*49 1*6 0*14 8*7 9*9 0*4 8*6 9*8 0*1
+8*6 9*8 0*1 8*6 9*8 0*1 8*6 9*8 0*1 8*10 0*1 8*6 9*8 0*1 4*4 32*1 0*1 32*1 0*1 32*1
+4*3 1*1 0*3 1*1 0*3 1*1 0*2 32*1 4*3 32*1 1*1 0*3 1*1 0*1 32*1 0*1 32*1 4*1 0*2 1*1
+0*3 1*1 0*3 4*3 32*1 0*1 32*1 0*2 1*1 0*3 1*1 0*3 4*2 32*1 0*1 1*1 0*3 1*1 0*3 1*1
+0*3 1*1 32*1 0*1 32*1 1*1 0*3 1*1 0*3 32*1 0*1 32*1 4*1 0*29 8*10 0*9 1*20 0*12 1*14
+21*3 17*14 16*4 20*24 0*3 1*20 5*3 1*14 0*1 1*24 0*15 8*6 9*8 0*8 8*6 9*8 0*1 8*6
+9*8 0*1 8*6 9*8 0*5 1*1 0*3 1*1 0*3 1*1 0*3 32*1 0*3 1*1 0*3 1*1 0*152 8*11 0*8
+17*13 0*1 17*13 0*1 8*7 9*9 0*7 1*20 0*7 17*3 0*6 24*10 16*10 17*8 21*24 0*17 22*4
+18*14 16*4 20*24 0*15 20*35 0*17 20*34 0*10 20*35 0*21 2*12 22*3 18*14 16*4 20*24
+0*13 20*35 0*19 2*12 22*3 18*14 16*4 20*24 0*58 2*9 0*11 2*21 0*11 2*21 0*11 22*4
+18*14 16*4 20*11 0*22
+```
 
 On the current Windows route the final run into room 6 reaches
 X 459. Start the crawl there. The former extra Left input started
