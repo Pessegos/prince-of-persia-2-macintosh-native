@@ -1355,7 +1355,16 @@ class RooftopPhysics:
         caverns = getattr(self.map, 'caverns', None)
         return caverns is not None and caverns.potions.floating
 
-    def check_floor(self, motion, runtime, frame_flags, frame_record, sword_drawn=False):
+    def rock_supports_tile(self, tile, state, bounds, *, margin=25):
+        caverns = getattr(self.map, 'caverns', None)
+        if (caverns is None or tile.room is None or bounds is None or state.level_kind != 2
+                or state.actor_type != 0 or state.sequence_mode == 13):
+            return False
+        width = bounds[2] - bounds[0] + 2
+        return caverns.rocks.in_cell(self.map.level, tile.room + 1, tile.column, tile.row,
+                                    state.facing, width, margin=margin)
+
+    def check_floor(self, motion, runtime, frame_flags, frame_record, sword_drawn=False, *, bounds=None):
         # CheckFloor 4:35ba tests FRAM bit 0x40, including late climb poses.
         if not frame_flags & 0x40:
             return False
@@ -1364,6 +1373,9 @@ class RooftopPhysics:
         # Wait for the crouch rise to return to standing mode before testing
         # the floor under its temporary forward lean.
         if state.animation_state == 5 and 110 <= state.action <= 116:
+            return False
+        if (state.animation_state == 5 and 50 <= state.action <= 52 and state.level_kind == 2
+                and state.actor_type == 0 and state.sequence_mode != 13):
             return False
         # CheckFloor 4:3638 / RoofClimbingIntoShip 23:12ba: the ship is
         # moving scenery, not a supporting tile in the level map.
@@ -1376,6 +1388,9 @@ class RooftopPhysics:
         if frame_record is not None and tile.kind in WALL_TILES:
             tile = self.map.align_wall(motion.room, motion.row, state, frame_record)
         if tile.kind in EMPTY_TILES or (tile.kind == 30 and (tile.foreground & 15) < 2):
+            # CheckFloor 4:3640 queries SlideRockInCell with margin 25.
+            if self.rock_supports_tile(tile, state, bounds):
+                return False
             self.start_fall(motion, runtime, sword_drawn)
             return True
         return False
@@ -1707,6 +1722,13 @@ class RooftopPhysics:
                 contact = (floor_contact_x(corrected, state.facing, record)
                            if record is not None else corrected)
                 supported = self.map.supports(motion.room, character_column(contact), motion.row)
+                if not supported and state.level_kind == 2 and record is not None:
+                    # Collide 4:5810 tests the rock in the cached space cell
+                    # with margin 12 before choosing the bump response.
+                    incoming_foot = floor_contact_x(corrected - delta, state.facing, record)
+                    tile = self.map.tile(motion.room, character_column(incoming_foot), motion.row)
+                    if tile.kind in EMPTY_TILES:
+                        supported = self.rock_supports_tile(tile, state, collision_bounds, margin=12)
                 # Collide 4:5826-584c / 589e: a low bump over solid floor
                 # stays on that floor. GroundBump (45) is the empty/high case.
                 # Opponents bump as armed characters: HitFloor arms them on
@@ -1865,7 +1887,7 @@ class RooftopPhysics:
         if frame_record is not None:
             frame_flags = frame_record.aux
         if not motion.falling:
-            if self.check_floor(motion, runtime, frame_flags, frame_record, sword_drawn):
+            if self.check_floor(motion, runtime, frame_flags, frame_record, sword_drawn, bounds=collision_bounds):
                 events.append(TerrainEvent("fall"))
             return tuple(events)
 

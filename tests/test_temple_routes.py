@@ -130,7 +130,7 @@ LEVEL_11_HOSTILE = [*ROUTES[11][:35], 'wait4', 'leapcatchL5', 'runL5', 'room23du
 LEVEL_13_HOSTILE = ['runL8', 'hopcatchRroom3', 'crawlL', 'leapcatchL14', 'leapL5', 'leapcatchL20',
                     'runR11', 'runL5', 'descendhangL', 'jump', 'crawlL', 'runL20', 'leapL5',
                     'climb', 'climb', 'hopL', 'hopcatchL', 'leapcatchR5', 'climb', 'hopcatchRlate',
-                    'climb', 'climb', 'runR8', 'descendR', 'leapR5', 'leapL20', 'hopL',
+                    'climb', 'climb', 'runR8', 'descendR', 'leapR5', 'leapL23', 'hopL',
                     'hopcatchL', 'leapcatchL8', 'descendL', 'leapL20', 'tapR', 'crawlL',
                     'runL5', 'creepL24', 'runR8', 'hopL', 'crawlR', 'hopL', 'leapL11',
                     'leapL11', 'leapL11', 'wake', 'runR5', 'creepR4', 'wake', 'stepR',
@@ -309,6 +309,87 @@ class TempleRouteTests(unittest.TestCase):
         self.assertEqual((state.target_x, state.action, state.source_sequence_id), (153, 15, 0))
         harness.tick()
         self.assertEqual((state.target_x, state.action, state.source_sequence_id), (156, 1, 1))
+
+    def test_level_11_wall_stop_displays_idle_before_turning_toward_the_rock(self):
+        harness = Harness(11, peaceful=False)
+        self.addCleanup(harness.close)
+        scene = harness.scene
+        scene.jump_to_room(28, row=0, x=244, facing=0, redraw=False)
+        scene.start_sequence(47)
+        state = scene.sequence_state
+        for _ in range(3):
+            scene.sequence_runtime.next_frame()
+        self.assertEqual(state.action, 52)
+        scene.action = state.action
+        scene.player_x = state.current_x = state.target_x = 244
+        press(harness, 'R', True)
+
+        # System 7 updates 3554 and 3555 after the stop in room 29.
+        harness.tick()
+        self.assertEqual((state.target_x, state.action, state.facing, state.source_sequence_id),
+                         (244, 15, 0, 47))
+        harness.tick()
+        self.assertEqual((state.target_x, state.action, state.facing, state.source_sequence_id),
+                         (256, 45, 1, 5))
+
+    def test_level_11_rock_in_the_gap_changes_the_wall_bump(self):
+        harness = Harness(11, peaceful=False, draw=False)
+        self.addCleanup(harness.close)
+        scene = harness.scene
+        scene.jump_to_room(28, row=0, x=394, facing=1, redraw=False)
+        caverns = scene.game.caverns
+        caverns.loose.tiles[28, 7] = (0, 3)
+        caverns.rocks.bank[:] = [[403, 116, 29, 0, -2, 6, 0, 459]]
+        scene.start_sequence(201)
+        state = scene.sequence_state
+        state.selected_sequence_id = 43
+        self.assertEqual(scene.sequence_runtime.next_frame().action, 7)
+        scene.action = state.action
+        scene.player_x = state.current_x = state.target_x = 394
+        press(harness, 'R', True)
+
+        # System 7 update 3574. The moving rock occupies the missing floor cell.
+        harness.tick()
+        self.assertEqual(caverns.rocks.bank[0][0], 401)
+        self.assertEqual((state.target_x, state.current_y, state.action, state.source_sequence_id),
+                         (385, 0, 50, 47))
+        self.assertFalse(scene.terrain_motion.falling)
+
+    def test_level_12_entry_displays_recovery_poses_before_the_next_request(self):
+        from tools.replay_temple_human import play_tape
+
+        harness = Harness(12, peaceful=False, draw=False)
+        self.addCleanup(harness.close)
+        harness.number = 12
+        scene = harness.scene
+        self.assertTrue(settle(harness, 300))
+        for _ in range(60):
+            if scene.sequence_state.action == 50:
+                break
+            harness.tick()
+        self.assertEqual(scene.sequence_state.action, 50)
+
+        frames = []
+        advance = scene.advance_animation
+
+        def observe():
+            advance()
+            state = scene.sequence_state
+            frames.append((state.target_x, state.action, state.facing))
+
+        scene.advance_animation = observe
+        samples = ((2, 3), (0, 3), (2, 21), (0, 10), (1, 12), (5, 3), (1, 14),
+                   (0, 11), (1, 3), (0, 13), (20, 35), (0, 16), (20, 35), (0, 17), (2, 2))
+        play_tape(harness, [mask for mask, count in samples for _ in range(count)])
+        # Native run brake in room 19, then the held jump and the turn in room 8.
+        for update, expected in (
+            (28, [(357, 7, 1), (357, 53, 1)]),
+            (68, [(-6, 7, 0), (-6, 53, 0)]),
+            (111, [(375, 15, 0), (348, 67, 0)]),
+            (196, [(299, 15, 0), (311, 45, 1)]),
+        ):
+            with self.subTest(update=update):
+                self.assertEqual(frames[update:update + 2], expected)
 
     def test_level_10_catch_decrements_the_grip_timer_on_pose_80(self):
         harness = Harness(10, peaceful=False)

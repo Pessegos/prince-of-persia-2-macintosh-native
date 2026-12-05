@@ -1928,7 +1928,14 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             self.player_x = self._clamp_rooftop_x(frame.target_x, frame.sequence_id)
             self.sequence_state.target_x = self.player_x
             self.sequence_state.current_x = self.player_x
-            if self.prepare_next_sequence(run_cycle_boundary=True):
+            state = self.sequence_state
+            # GenCtrl 6:11e4 brakes the run on displayed pose 7, after pose 14.
+            temple_brake = (state.level_kind == 2 and state.actor_type == 0 and state.sequence_mode != 13
+                            and state.source_sequence_id in (RUN_START_SEQUENCE, RUN_JUMP_SEQUENCE)
+                            and self.run_stop_requested
+                            and not (self.horizontal_input or self.up_held or self.down_held
+                                     or self.shift_held or self.ctrl_held))
+            if not temple_brake and self.prepare_next_sequence(run_cycle_boundary=True):
                 frame = self.sequence_runtime.next_frame()
         else:
             self.prepare_next_sequence()
@@ -1978,12 +1985,12 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             wall_step_after_recovery = (human_temple and forward_only
                                         and (previous_pose, state.source_sequence_id) in ((52, 47), (119, 20))
                                         and self.forward_requires_wall_step())
-            turn_after_wall_step = (human_temple and horizontal_only and self.horizontal_input == -forward
-                                    and previous_pose == 132 and state.source_sequence_id == 34)
+            turn_after_wall_recovery = (human_temple and horizontal_only and self.horizontal_input == -forward
+                                        and (previous_pose, state.source_sequence_id) in ((132, 34), (52, 47)))
             # GenCtrl 6:05fe-0618 reads the displayed pose before AnimChar.
-            # The failed vertical jump displays pose 15 before a run starts.
-            run_after_vertical_jump = (human_temple and forward_only
-                                       and previous_pose == 85 and state.source_sequence_id == 0)
+            # The failed vertical jump displays pose 15 before moving again.
+            move_after_vertical_jump = (human_temple and horizontal_only and self.horizontal_input
+                                        and previous_pose == 85 and state.source_sequence_id == 0)
             # GenCtrl sees the previous pose before AnimChar displays idle.
             # The next Shift step or Shift+Up jump starts on the idle update.
             previous_step = previous_pose, state.source_sequence_id
@@ -1991,12 +1998,12 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             shift_after_landing = (human_temple and self.shift_held
                                    and ((previous_step == (33, 3)
                                          and (self.up_held or stationary_shift))
-                                        or (previous_step == (132, 40)
+                                        or (previous_step in ((132, 40), (85, 0))
                                             and stationary_shift and self.up_held)))
             # The climb's 15 is shown first: no GenCtrl branch admits 118/119,
             # so the standing gate acts on the frame after it (native order).
-            if (not climb_completed and not wall_step_after_recovery and not run_after_vertical_jump
-                    and not turn_after_wall_step and not shift_after_landing
+            if (not climb_completed and not wall_step_after_recovery and not move_after_vertical_jump
+                    and not turn_after_wall_recovery and not shift_after_landing
                     and self.waiting_controls_available()
                     and self.update_waiting_controls(repeat=False)):
                 frame = self.sequence_runtime.next_frame()

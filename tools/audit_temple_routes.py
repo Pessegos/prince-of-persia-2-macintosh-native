@@ -487,6 +487,8 @@ def macros():
         (keys, released, ticks) for (keys, released, _), ticks
         in zip(result['leapcatchL11'], (11, 3, 14, 2, 25, 1))
     ]
+    # Keep the room-11 run held through the landing before braking in level 13.
+    result['leapL23'] = [(('L',), (), 23), *result['leapL20'][1:]]
     result['rise'] = [(('up',), (), 10), ((), ('up',), 1)]
     result['climb'] = [(('shift', 'up'), (), 34), ((), ('up', 'shift'), 1)]
     result['down'] = [(('down',), (), 10), ((), ('down',), 1)]

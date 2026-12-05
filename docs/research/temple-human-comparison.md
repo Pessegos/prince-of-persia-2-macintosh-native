@@ -11,10 +11,10 @@ captures playfields for the contact frames.
 
 | Level | Exit | Final HP | Checkpoint slot | Update |
 | --- | --- | --- | --- | --- |
-| 10 | Room 19 | 10/12 | None | 521 |
-| 11 | Room 24 | 4/12 | 2 | 4173 |
-| 12 | Room 7 | 2/12 | 1 | 4504 |
-| 13 | Room 32, Flame mode 13 | 12/12 | 1 | 3431 |
+| 10 | Room 19 | 10/12 | None | 527 |
+| 11 | Room 24 | 6/12 | 2 | 4394 |
+| 12 | Room 7 | 2/12 | 1 | 4508 |
+| 13 | Room 32, Flame mode 13 | 12/12 | 1 | 3442 |
 
 Level 11 waits four updates before the room-13 catch. In room 23 it
 chooses the closest Birdhead, turns to face arrivals from behind and
@@ -327,8 +327,44 @@ jump. It lands at X 289 with 4/12. One Right sample and a release
 settle X 369 inside the staircase's trigger range. Up then
 requests level 12 with 4/12. The two right jumps into room 24 in
 this probe supply the live run's defeated Birdhead, open gate and
-spent opener in room 26. The original live finish still needs a
-repeat with the third jump.
+spent opener in room 26. The next live run reaches the first-visit
+stance at 3311 at 3/12. It catches the same room-26 ledge, makes
+all three jumps, then presses Up in room 24 at 4302 from X 369.
+The original requests level 12 at update 4324, X 321, Y 304,
+SEQS 70, with 2/12 and checkpoint 2. This replay starts in the
+original level entry with 12/12 and uses controls throughout.
+The recorded inputs repeat all 4,326 actor and checkpoint samples
+in a clean boot with the static observer.
+
+Both games capture slot 2 on update 1150 during the room-6 climb,
+at X 404, Y 226, pose 141 and 11/12. The two routes use the same
+inputs at 1132–1161. All 30 paired actor samples and 30 Kid masks
+agree. The wider crops still contain scenery differences. At the
+capture update both masks contain 944 Kid pixels and 1,148 other
+RGB pixels differ in the crop `(299, 114, 509, 238)`.
+
+The Windows route reaches idle X 124 in the same room and row after
+its two `hopR` moves, with the loose slab gone and checkpoint 2.
+Apply the 58 Macintosh inputs at 4267–4324 from that stance. Forty-two
+samples agree in position, pose, form, capacity, sequence and checkpoint,
+including the whole exit. All 31 aligned visible masks agree, with
+30 other RGB differences in those crops. Windows has 6/12 and the
+Macintosh 2/12. At 4285, just after the small jump, Windows begins
+the run with pose 1 a sample early. Both still exit on the same Up
+sequence. Replaying all input from entry on Windows first differs
+at 103 in room 1, where a held cautious step replaces pose 15 after
+the wall stop, and ends with 0/12 in room 1 at 1041.
+
+A Windows input preview defers the held cautious step from pose
+52 and the held Shift+Up from pose 132, SEQS 37. The same original
+tape then matches through 213 and all 120 Kid masks from 94–213.
+Forty-eight crops have other RGB differences. At 214 in room 4,
+Collide `2:639a` picks SEQS 46 and returns X 439, Y 339, pose 102.
+Windows reaches the same state inside its collision pass. Its wider
+response-pose sweep then moves X to 441 to keep clearance at the gate.
+That safeguard stays active. The next paired entry comparison needs
+to account for its two-pixel offset. The preview reaches room 23
+before it loses its Birdhead fight at 1799.
 
 A fresh Windows route also finishes through the first visit.
 Use the normal hostile route through the `runR20` that first
@@ -341,17 +377,21 @@ For the contact comparison, the Windows recording supplies
 10 current life and capacity 12 at level entry. Its earlier duels
 leave it at 5/12, matching the original at X 102 in room 32,
 with checkpoint 2 taken, the slab already gone and the rock
-still stopped. All 73 consecutive observations through the soft
-landing and rock activation agree. On the repeat these are the
-original updates 3481–3553. The 23 paired visible-Kid masks at
-3531–3553 agree, including the moment with both silhouettes hidden
-at 3544. Nine of those crops have other RGB differences. On the next Right sample
-Macintosh displays idle at X 244 after SEQS 47, and Windows
-already turns. Preserving that idle update in a Windows preview
-matches 93 observations. The next difference is at rock contact.
-Macintosh moves to X 385, Y 106 and pose 50. Windows starts
-the fall at X 391, Y 111 and pose 102. The separate Windows
-sequence below crouches in time for the lower blade.
+still stopped. At 3554 the original displays idle at X 244 after
+SEQS 47, then turns on the next Right sample. At 3574 Collide
+`4:5738–5822` shifts X 404 to 401 with the released slab at cached
+cell 29:7. It passes margin 12 to `10:2036`, which admits the
+rock's left face at the cell's boundary. The original selects SEQS
+47, which lands on pose 50 at X 385, Y 106. The same branch is
+confirmed in the bounded replay from room 32, supplying its entry
+stance and a separate moving-object bank. `5:1202` skips CheckFloor
+on the three mode-5 bump poses. Windows now matches all 96 samples
+from 3481–3576 through the contact and all 46 visible-Kid masks at
+3531–3576, including the hidden silhouette at 3544. Nineteen of
+those crops still differ in other RGB pixels. At 3577 the original
+falls to X 401 and Windows falls to X 405. Both reach row 1 at
+Y 125 in pose 102. The separate Windows sequence below crouches in
+time for the lower blade.
 
 ```text
 runR8 climb climb tapL climb stepL tapR climb
@@ -487,6 +527,17 @@ select pose 102, and original Collide moves X 14 to X 24. The
 Windows response also reaches X 24 and then applies its wall
 clearance to the wider response frame, moving to X 33. That
 protection needs to stay in force while aligning the approach.
+
+The two completed routes share the final stair animation in Flame
+mode. Splice Macintosh 3124–3151 when the Windows route enters room
+32 and shows brake pose 53, X 80 on Windows and X 119 on Macintosh.
+The five approach samples retain this X difference. The next 23
+samples agree in position, pose, facing, mode, sequence and checkpoint,
+from the staircase snap to X 111 through the request to level 14.
+All 12 visible Kid masks agree, and six of those crops have other
+RGB differences. The Windows route has 12/12 and the Macintosh has
+4/4. This verifies the actor at the exit with controlled inputs
+from the braking pose after each game's route.
 
 A short replay retains the wall clearance and realigns after the
 contact. Use the complete Macintosh tape through update 121, then
@@ -846,6 +897,45 @@ the next sample Windows takes a Birdhead strike while the Macintosh
 Prince still holds pose 171. The draw-input and guard scheduling
 changes have separate effects and still need route regressions.
 
+A clean guest replay of the captured 4,595 inputs reproduces all
+4,596 reported samples, including entry and the request to level 13.
+Playing the same tape on Windows now agrees from entry through
+update 453. GenCtrl `6:11e4` brakes on pose 7, one update after
+the wrap from pose 14, in the ordinary run and the linked run after
+a jump. In room 8 the failed vertical jump displays pose 15 before
+either a held Shift+Up request or a reverse arrow starts the next
+sequence. The next difference at 454 is a released Shift+Left
+chord. Windows selects pose 1 at X 464 before Left releases while
+the original remains in pose 15 at X 467. Both jump from X 463 on
+the next sample. The full tape currently ends on Windows at update
+1641 in room 17, with 0/12. The separate Windows route finishes.
+All 176 visible Kid masks agree in the opening capture at updates
+26–201, covering the run stops in room 19 and vertical jump and
+turn in room 8. Fifty-five crops have other RGB differences.
+
+In a Windows preview, deferring the Shift release dispatch until
+the sampled frame preserves both stationary poses at 454 and 624.
+The second case follows the short cautious step in room 5 (SEQS 29).
+The same preview reaches room 7 at update 2611 before a Birdhead
+strike ends the tape. A narrower wall-stop preview also matches
+the sword draw after update 659. Timing further ready poses and
+preserving all Windows routes are still needed before integrating
+these preview changes.
+
+The longer input preview reaches the room-2 checkpoint with an
+equivalent actor. On update 1563 both are X 485, pose 55, just after
+the camera cut. Windows captures slot 2 immediately. The original
+calls SaveRebirthPt at `2:6288`, before the cut at `2:6294`, and
+checks the room left on that update. It captures slot 2 at 1565,
+X 479, pose 49. Sampling the room left at a Temple cut matches this
+checkpoint in the Windows preview. The paired entry then agrees
+through 2102. At 2103 the original begins SEQS 3 in pose 16 from
+room 1, and Windows begins SEQS 14 in pose 67. Farther on, the
+second checkpoint reaches slot 1 in both runs.
+All 20 checkpoint crops at updates 1551–1570, including the cut and
+the later capture, match in both the Kid mask and the full crop RGB
+in that preview.
+
 On the current Windows route the final run into room 6 reaches
 X 459. Start the crawl there. The former extra Left input started
 a run into the blade before the crouch. The new route still passes
@@ -932,6 +1022,49 @@ For the room-8 vertical-jump ending, use capture 254–271 and
 For the room-19 stair approach, use capture 490–535 and
 `--mask-crop 500 343 114 510 238` and
 `--mask-crop 509 362 114 510 238`.
+
+The 4,325 captured level-11 inputs use the same expansion. Prepare
+level 11 with `--pose 50 --health 12 --capture 4266 4324` for the
+last gap and stairs. These samples include the opening fights and
+both visits to room 29.
+
+```text
+1*21 0*10 1*6 21*3 17*14 16*4 20*24 0*11 21*4 17*14 16*4 20*25 0*8 21*4 17*14
+16*4 20*25 0*8 21*4 17*14 16*4 20*25 0*8 1*3 0*1 8*8 0*11 2*3 0*3 20*35
+0*17 1*3 0*3 4*4 0*15 2*3 0*3 20*35 0*17 5*4 1*12 0*9 2*6 22*3 18*14
+16*4 20*25 0*12 2*12 22*3 18*14 16*4 20*24 0*4 20*35 0*19 20*34 0*18 22*4 18*14
+16*4 20*25 0*6 1*15 21*3 17*14 16*4 20*24 0*15 20*35 0*19 20*34 0*20 20*34 0*22
+1*3 0*13 17*13 0*1 2*6 6*3 2*14 0*9 1*12 5*3 1*9 21*3 17*15 21*26 0*5
+21*4 17*14 16*4 20*24 0*12 1*3 0*13 2*3 0*3 20*35 0*19 20*34 0*20 20*34 0*20
+20*34 0*20 20*34 0*18 22*4 18*14 16*4 20*24 0*11 1*6 21*3 17*14 16*4 20*24 0*11
+1*6 0*10 1*19 0*3 1*16 32*1 0*2 32*1 0*2 32*1 0*2 32*1 0*2 32*1 2*3
+0*2 2*2 0*1 32*1 0*2 32*1 0*2 32*1 0*1 4*2 0*2 32*1 2*3 0*2 32*1
+0*2 32*1 2*3 1*4 0*1 32*1 0*2 2*1 1*8 32*1 0*2 32*1 0*2 32*1 0*1
+4*2 0*2 32*1 0*2 32*1 0*2 1*8 0*1 32*1 0*2 32*1 0*1 1*6 0*1 32*1
+0*2 32*1 0*2 32*1 0*2 1*4 0*2 32*1 0*1 4*2 0*2 32*1 0*2 32*1 1*15
+0*2 32*1 4*2 32*1 1*6 4*2 32*1 0*2 32*1 0*2 32*1 0*2 1*3 32*1 0*2
+32*1 0*2 32*1 1*7 0*1 32*1 0*2 32*1 0*1 4*2 0*2 32*1 0*2 32*1 0*2
+1*8 0*1 32*1 0*1 4*2 1*12 4*2 32*1 1*1 0*1 32*1 0*1 1*3 0*1 32*1
+0*1 4*2 0*2 1*4 4*2 32*1 0*2 32*1 0*1 4*2 0*2 32*1 0*2 32*1 0*2
+1*8 0*1 32*1 0*2 1*3 32*1 0*2 32*1 0*2 32*1 8*47 0*8 17*12 0*4 22*3
+18*14 16*4 20*24 0*13 20*34 0*14 20*34 0*3 22*3 18*14 16*4 20*24 0*13 20*34 0*3
+20*34 0*17 20*34 0*15 18*12 0*1 2*20 0*12 1*20 21*3 17*14 16*4 20*24 0*9 1*5
+5*3 1*14 0*2 32*1 4*2 32*1 0*1 32*1 0*1 32*1 0*1 1*1 2*2 0*1 32*1
+0*1 32*1 0*1 32*1 0*1 32*1 0*1 32*1 0*1 32*1 0*1 4*2 32*1 0*1 32*1
+0*1 32*1 4*3 32*1 0*1 32*1 0*1 32*1 0*1 32*1 0*1 2*14 32*1 0*1 32*1
+2*15 32*1 0*1 32*1 2*15 32*1 0*1 32*1 2*8 0*1 32*1 4*3 32*1 0*1 32*1
+0*1 32*1 0*1 32*1 2*2 0*1 32*1 2*2 0*1 32*1 0*1 32*1 0*1 32*1 0*1
+32*1 4*3 32*1 0*1 32*1 0*1 32*1 0*1 32*1 0*8 8*40 0*8 1*11 21*3 17*14
+16*4 20*24 0*9 20*19 0*45 20*34 0*22 22*3 18*14 16*4 20*24 0*5 10*67 0*3 10*1
+0*1 6*3 2*12 0*10 2*5 0*12 22*3 18*14 16*4 20*24 0*2 20*34 0*17 22*3 18*14
+16*4 20*24 0*10 20*34 0*1 20*34 0*11 2*11 6*3 2*14 0*12 2*20 0*12 2*8 0*17
+20*34 0*2 20*34 0*1 1*2 0*7 20*34 0*18 17*12 0*1 2*2 0*7 20*34 0*18 18*1
+0*12 18*1 0*12 18*1 0*12 1*1 0*8 8*10 0*14 2*29 0*6 1*2 0*7 17*12 0*1
+17*12 0*1 17*12 0*1 17*12 0*1 9*100 0*13 1*11 21*3 17*14 16*4 20*24 0*1 1*20
+21*3 17*14 16*4 20*24 0*3 1*8 21*3 17*14 16*4 20*24 0*19 8*6 9*8 0*15 1*2
+0*14 9*80 0*15 2*1 0*8 25*21 0*6 6*3 2*12 0*10 6*3 2*12 0*4 2*27 6*3
+2*12 0*4 2*1 0*15 4*23
+```
 
 The 4,595 captured level-12 inputs from the live route above expand
 in the same way. Prepare a clean level-12 observer with `--pose 50
@@ -1114,3 +1247,12 @@ the exit at 2/4 on the soft descent. The 223 focused tests pass,
 including the Shadow, Flame and level-14 routes. Full shared-desktop
 discovery exercised 5,015 cases in sequential batches, with
 5,002 passes, 13 skips and zero failures.
+
+The new stop and jump regressions reject the early turns and
+jumps. The level-11 rock test rejects the immediate fall at X 391
+and observes the original pose 50 at X 385 instead. The level-13
+hostile route starts its room-11 jump three updates later and
+continues through the Flame and level-14 handoff. The 290 focused
+tests passed, including Shadow, Flame and the finale. Shared-desktop
+discovery exercised all 5,018 cases in sequential batches, with
+5,005 passes, 13 skips and zero failures.
