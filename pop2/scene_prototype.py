@@ -1891,11 +1891,11 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         old_x = self.sequence_state.target_x
         motion = getattr(self, "terrain_motion", None)
         old_bounds = self.player_collision_bounds() if motion is not None else None
-        # CheckOppGenPts at 2:6252 reads the previous row on a climb.
+        # CheckOppGenPts at 2:6252 reads the Kid's preceding contact.
         generation_player = None
-        if (self.combat is not None and self.native_ledge and self.ledge_climbing
-                and not getattr(self, "peaceful", False)):
-            generation_player = self.combat.generation_player_snapshot()
+        if self.combat is not None and not getattr(self, "peaceful", False):
+            generation_player = self.combat.generation_player_snapshot(
+                climbing=self.native_ledge and self.ledge_climbing)
         environment_for(self).controls()
         if self.update_potion_controls():
             frame = self.sequence_runtime.next_frame()
@@ -2644,8 +2644,8 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         self._combat_events(combat, events)
 
     def _combat_pass(self, combat, old_x, generation_player=None):
+        motion = getattr(self, 'terrain_motion', None)
         if combat.choose_player_bump(old_x):
-            motion = getattr(self, 'terrain_motion', None)
             if motion is not None:
                 # The bump sets him on the floor (SEQS 46/47 open with -7 5,
                 # animation state 5): a slow fall into the opponent ends
@@ -2657,6 +2657,18 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             self.action = self.sequence_state.action
             self.player_x = self.sequence_state.target_x
             self.status.set("Blocked by opponent")
+        state = self.sequence_state
+        caverns = getattr(self.game, 'caverns', None)
+        if (state.level_kind == 2 and state.actor_type == 0 and state.sequence_mode != 13
+                and combat.player.alive and caverns is not None and motion is not None
+                and motion.room == combat.player.room):
+            # PushPlate 5:24bc sets the movement flag before AutoCtrl 4:053a.
+            # Sample only the cue here. The environment still applies the plate.
+            landing = motion.landing_pressure
+            column = landing[0] if landing is not None else None
+            if caverns.plates.fresh_prince_press(self.level_map, motion, state, self.frames[state.action],
+                                                supporting_column=column):
+                state.callback_flag = 1
         return combat.step(
             time.perf_counter(), self.current_animation_interval_ms() / 1000, generation_player,
         )

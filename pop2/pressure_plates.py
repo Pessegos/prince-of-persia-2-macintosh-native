@@ -59,6 +59,13 @@ class PressurePlates:
         if key in self.active or len(self.active) < 20:
             self.active[key] = phase
 
+    def fresh_prince_press(self, terrain, motion, state, record, *, supporting_column=None):
+        if terrain.caverns.potions.floating:
+            return False
+        tile = pressure_tile(terrain, motion, state, record, supporting_column=supporting_column)
+        return (tile is not None and tile.kind in (5, 6, 34)
+                and self.timer(terrain, tile.foreground & 255) < 2)
+
     def press(self, terrain, motion, state, record, alive=True, *, sword_type=None,
               native_alive=None, death_count=-1, displayed_room=None, supporting_column=None):
         if state.actor_type == 1 and 29 <= state.selected_sequence_id <= 42:

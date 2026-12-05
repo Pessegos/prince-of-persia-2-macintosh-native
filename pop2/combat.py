@@ -1876,8 +1876,20 @@ class CombatEncounter:
                    and guard.alert_mode == 1
                    and 186 <= guard.state.action <= 199 for guard in self.guards)
 
-    def generation_player_snapshot(self):
-        if not any(point.flags >= 1 and point.remaining for point in self.generation_points):
+    def _uses_previous_generation_foot(self, point, climbing):
+        if point.flags >= 1:
+            return climbing
+        state = self.player.state
+        # 2:6252 and 6:3a22–3a2a read the stored Kid row and column before
+        # movement. In level 13 room 11 this controls the Birdhead that
+        # crosses the edge of opener 10:10 for the room-19 gate.
+        return (point.flags == -1 and point.room == 10 and self.level_kind == 2
+                and struct.unpack_from('>H', self.level, 0x218a)[0] == 13
+                and state.actor_type == 0 and state.sequence_mode != 13)
+
+    def generation_player_snapshot(self, *, climbing):
+        if not any(point.remaining and self._uses_previous_generation_foot(point, climbing)
+                   for point in self.generation_points):
             return None
         player = self.player
         state = replace(player.state)
@@ -1895,7 +1907,9 @@ class CombatEncounter:
                         and (view := self._project_fighter(guard, self.player.room)) is not None)
         climb_changed_row = generation_player is not None and generation_player.row != self.player.row
         for point in self.generation_points:
-            player = generation_player if climb_changed_row and point.flags >= 1 else self.player
+            sample_before_move = (generation_player is not None
+                                  and self._uses_previous_generation_foot(point, climb_changed_row))
+            player = generation_player if sample_before_move else self.player
             column = self._supporting_column(player)
             if not point.active(player.row, column):
                 continue

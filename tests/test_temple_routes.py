@@ -599,6 +599,65 @@ class TempleRouteTests(unittest.TestCase):
         self.assertEqual((state.target_x, state.action, state.source_sequence_id), (487, 107, 50))
         self.assertEqual(scene.game.caverns.potions.picking, (24, 19))
 
+    def test_level_11_closer_plate_delays_guard_drawing_until_the_prince_passes(self):
+        from tools.replay_temple_human import play_tape
+
+        harness = Harness(11, peaceful=False, draw=False)
+        self.addCleanup(harness.close)
+        harness.number = 11
+        scene = harness.scene
+        scene.jump_to_room(25, row=1, x=485, facing=0, redraw=False)
+        state = scene.sequence_state
+        state.select(4)
+        state.action = scene.action = 36
+        state.cursor = 11
+        state.animation_state = 1
+        plates = scene.game.caverns.plates
+        plates.foreground[25, 19] = 193
+        plates.active[25, 19] = 0
+        bird, = scene.combat.active_guards()
+
+        # Native level 11 room 26, updates 2646–2648. The plate's new
+        # press and the next step each inhibit drawing for one update.
+        expected = ((473, 37, 353, 166, 77), (462, 38, 353, 166, 77),
+                    (431, 39, 370, 158, 90))
+        for sample in expected:
+            play_tape(harness, [1])
+            self.assertEqual((state.target_x, state.action, bird.state.target_x,
+                              bird.state.action, bird.state.source_sequence_id), sample)
+        self.assertEqual(scene.level_map.tile(25, 8, 1).foreground, 0x2049)
+
+    def test_level_13_birdhead_holds_the_remote_gate_on_the_original_updates(self):
+        from tools.replay_temple_human import play_tape
+
+        harness = Harness(13, peaceful=False, draw=False)
+        self.addCleanup(harness.close)
+        harness.number = 13
+        self.assertTrue(settle(harness, 300))
+        scene = harness.scene
+        # Native room 11 at update 1447, just before running away from
+        # the pending generator. The gate is already counting down.
+        scene.jump_to_room(10, row=1, x=489, facing=0, redraw=False)
+        gate = (18, 11)
+        plates = scene.game.caverns.plates
+        plates.foreground[gate], plates.active[gate] = 228, 0
+
+        play_tape(harness, [1] * 22)
+        self.assertEqual(scene.sequence_state.target_x, 276)
+        self.assertFalse(scene.combat.active_guards())
+        self.assertEqual(plates.foreground[gate], 206)
+
+        play_tape(harness, [1])
+        bird, = scene.combat.active_guards()
+        self.assertEqual((bird.state.target_x, bird.state.action), (561, 187))
+        self.assertEqual(plates.foreground[gate], 237)
+
+        play_tape(harness, [1] * 6)
+        self.assertEqual((bird.state.target_x, bird.state.action), (504, 193))
+        self.assertEqual(plates.foreground[gate], 237)
+        play_tape(harness, [1])
+        self.assertEqual(plates.foreground[gate], 236)
+
     def test_temple_cautious_requests_wait_for_the_displayed_idle_pose(self):
         # Native level 11, update 115, and level 12, update 1260.
         cases = (

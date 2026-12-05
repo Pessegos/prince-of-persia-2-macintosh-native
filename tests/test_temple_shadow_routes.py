@@ -9,7 +9,7 @@ from pop2.caverns import FLARE
 from pop2.environments import Temple, environment_for
 from pop2.final_magic import DEAD_POSE, GLOW_PALETTE, REJOIN_SEQUENCE, SHADOW_PALETTE
 from tests.test_temple_routes import INSTALLED, LEVEL_10_HOSTILE, LEVEL_12_GENIE, LEVEL_13_HOSTILE, ROUTES
-from tools.audit_temple_routes import Harness, MACROS, play, press, release_all, settle
+from tools.audit_temple_routes import Harness, MACROS, guard_duel, play, press, release_all, settle
 
 
 def hold(harness, key, ticks):
@@ -198,11 +198,14 @@ class TempleShadowRouteTests(unittest.TestCase):
                 break
         press(harness, 'L', False)
         press(harness, 'up', False)
-        duel(harness)
+        # The closer gives the Birdhead another update before drawing.
+        # Step in closer before striking to finish the duel with 3/4.
+        guard_duel(62, 2)(harness)
+        self.assertEqual(self.player.life, 3)
         self.moves('down', 'leapcatchL5', 'climb', 'climb', *route[56:])
         # Opening the slab from the west lets the human lower onto the
         # east passage without the first hard landing.
-        self.exit(24, 2)
+        self.exit(24, 1)
 
     def test_level_12_shadow_opens_exit_and_returns_through_closed_gate(self):
         self.start(12)
