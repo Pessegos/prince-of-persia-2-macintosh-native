@@ -172,6 +172,13 @@ class WaitingControls:
                            and (state.action == 15 or 50 <= state.action <= 52))
             if not early_chord:
                 return False
+        # After the vertical-jump recovery, StandingCtrl 6:0c50 tries the
+        # item before a fresh Shift+Forward+Up chord.
+        if (state.level_kind == 2 and state.actor_type == 0 and state.sequence_mode != 13
+                and state.source_sequence_id == 0
+                and relative.modifier == -1 and relative.up < 0 and relative.left < 0
+                and self._is_resting() and self.item_pickup_target() is not None):
+            return False
         relative, request = standing_input_request(
             relative, state.action, mode=state.animation_state,
             sequence=state.sequence_id, sword=not self.sword_lost())

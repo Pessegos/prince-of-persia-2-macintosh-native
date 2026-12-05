@@ -2213,6 +2213,15 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         # a skid is not kept: its release writes 0 (4:3f08) before pose 50.
         self.pending_potion_pickup = motion.room, motion.row, state.facing
 
+    def item_pickup_target(self):
+        from pop2.potions import SWORD_PICKUP_TOLERANCE, pickup_target
+
+        if self.game.caverns is None or self.terrain_motion is None:
+            return None
+        state = self.sequence_state
+        return pickup_target(self.level_map, self.terrain_motion, state, self.frames[state.action],
+                             sword_tolerance=SWORD_PICKUP_TOLERANCE)
+
     def carpet_dead_pose(self):
         # IsDeadPos 4:4814-4842: level five room 3 counts a dead Prince in
         # mode 10, the hidden carpet-crash pose.
@@ -2225,7 +2234,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         caverns = self.game.caverns
         if caverns is None:
             return False
-        from pop2.potions import SWORD_PICKUP_TOLERANCE, SWORD_TILE, pickup_target
+        from pop2.potions import SWORD_TILE
 
         potions, state, motion = caverns.potions, self.sequence_state, self.terrain_motion
         if not self.shift_held:
@@ -2251,10 +2260,12 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                 or not (self._is_resting() or state.sequence_id in RUN_CYCLE_SEQUENCES
                         or state.sequence_id == RUN_STOP_SEQUENCE)):
             self.pending_potion_pickup = queued = None
-        # StandingCtrl 6:0c50/0c58 tests held Shift every eligible frame.
-        # A failed try must not consume a still-held key: later eligible
-        # poses retry. A tap at rest gets the next tick's attempt only.
-        requested = self.shift_held or queued is not None
+        # StandingCtrl 6:0c50 tests the modifier word. A fresh Shift can
+        # retry after a failed attempt. A Temple climb already consumed it.
+        bank = getattr(self, 'directional_input', None)
+        temple_shift_consumed = (state.level_kind == 2 and state.actor_type == 0 and state.sequence_mode != 13
+                                  and bank is not None and bank.modifier == 1)
+        requested = queued is not None or (self.shift_held and not temple_shift_consumed)
         # PickItUp 6:1466-1482 permits the ordinary landing crouch, but
         # explicitly excludes SEQS:20's protected hard-fall recovery.
         crouched = (state.action == 109 and state.source_sequence_id != 20
@@ -2272,8 +2283,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         # GenCtrl 6:0c50/0a0c reaches TryPickUp only at an eligible pose.
         # A held Shift pressed in the air must survive until that handler.
         potions.shift_was_held = self.shift_held
-        target = pickup_target(self.level_map, motion, state, self.frames[state.action],
-                               sword_tolerance=SWORD_PICKUP_TOLERANCE)
+        target = self.item_pickup_target()
         self.pending_potion_pickup = None
         if target is None:
             potions.picking = None

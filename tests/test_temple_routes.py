@@ -22,7 +22,7 @@ ROUTES = {
          'climb', 'climb', 'hopcatchR', 'leapcatchL14', 'climb', 'climb', 'climb', 'tapL',
          'stepL', 'leapR5', 'rushcatchL', 'hopcatchL', 'tapL', 'tapR', 'climb', 'climb',
          'climb', 'climb', 'climb', 'hopcatchR', 'leapcatchL5', 'runL20', 'runL20', 'hopcatchR',
-         'climb', 'climb', 'hopcatchRlate', 'climb', 'climb', 'climb', 'stepR', 'runR20',
+         'climb', 'climb', 'drink', 'hopcatchRlate', 'climb', 'climb', 'climb', 'stepR', 'runR20',
          'leapcatchL20', 'leapL14', 'climb', 'crawlL', 'descendhangR', 'runL5', 'leapcatchL11',
          'climb', 'hopcatchR', 'descendhangR', 'hopcatchRlate', 'climb', 'hopcatchR', 'climb',
          'climb', 'leapR8', 'runR20',
@@ -113,11 +113,11 @@ LEVEL_12_VIDEO_LIFE = 12
 LEVEL_10_HOSTILE = ['leapL5', 'runR20', 'leapR11', 'leapR14', 'crawlL', 'hopcatchR', 'leapcatchR5',
                     'leapR5', 'hopcatchR', 'leapR5', 'hopcatchLstairs']
 
-# Beat the reinforcements in room 23 and the Birdhead in room 26,
-# then use the same ledges and stairs as the peaceful route.
+# Beat the reinforcements in room 23, drink from a fresh Shift press
+# after the room-25 climb, then clear the Birdhead in room 26.
 LEVEL_11_HOSTILE = [*ROUTES[11][:35], 'wait4', 'leapcatchL5', 'runL5', 'room23duel', 'down',
-                    *ROUTES[11][38:48], 'room26duel', 'down', 'leapcatchL5',
-                    'climb', 'climb', *ROUTES[11][55:]]
+                    *ROUTES[11][38:49], 'room26duel', 'down', 'leapcatchL5', 'climb', 'climb',
+                    *ROUTES[11][56:]]
 
 
 # Searched with opponents on (2026-11-16, life 12 supplied): from a fresh load
@@ -566,6 +566,38 @@ class TempleRouteTests(unittest.TestCase):
         self.assertEqual((state.target_x, state.action, state.facing), (82, 15, 1))
         harness.tick()
         self.assertEqual((state.target_x, state.action, state.facing), (70, 45, 0))
+
+    def test_level_11_shift_consumed_on_the_climb_preserves_the_flask(self):
+        from tools.replay_temple_human import play_tape
+        from pop2.mac_input import DirectionalInput
+
+        harness = Harness(11, draw=False)
+        self.addCleanup(harness.close)
+        harness.number = 11
+        scene = harness.scene
+        scene.combat.player.life, scene.combat.player.max_life = 6, 12
+        scene.jump_to_room(24, row=1, x=444, facing=1, redraw=False)
+        scene.shift_held = scene.up_held = True
+        scene.directional_input = DirectionalInput(up=-1, modifier=1)
+        scene.advance_animation_now = lambda: None
+        state = scene.sequence_state
+
+        # Level 11 room 25, update 2303. The held Shift word is positive
+        # after the climb, and the fresh Up starts the short vertical jump.
+        harness.tick()
+        self.assertEqual((state.target_x, state.action, state.source_sequence_id), (444, 67, 14))
+        self.assertIsNone(scene.game.caverns.potions.picking)
+
+        harness.tick(15)
+        press(harness, 'up', False)
+        press(harness, 'shift', False)
+        harness.tick(3)
+        self.assertEqual((state.target_x, state.action), (460, 15))
+
+        # Native 2322 gives the fresh Shift word priority over Right+Up.
+        play_tape(harness, [22])
+        self.assertEqual((state.target_x, state.action, state.source_sequence_id), (487, 107, 50))
+        self.assertEqual(scene.game.caverns.potions.picking, (24, 19))
 
     def test_temple_cautious_requests_wait_for_the_displayed_idle_pose(self):
         # Native level 11, update 115, and level 12, update 1260.

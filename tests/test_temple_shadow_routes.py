@@ -184,7 +184,7 @@ class TempleShadowRouteTests(unittest.TestCase):
         self.moves('tapL', 'runL20', 'tapR', 'climb')
         self.assertEqual((self.scene.room_id + 1, self.scene.terrain_motion.row, self.player.life),
                          (23, 0, 4))
-        self.moves(*route[39:48])
+        self.moves(*route[39:49])
         # Jump early from room 24 and drive the room-26 guard off the ledge.
         harness = self.harness
         press(harness, 'L', True)
@@ -199,7 +199,7 @@ class TempleShadowRouteTests(unittest.TestCase):
         press(harness, 'L', False)
         press(harness, 'up', False)
         duel(harness)
-        self.moves('down', 'leapcatchL5', 'climb', 'climb', *route[55:])
+        self.moves('down', 'leapcatchL5', 'climb', 'climb', *route[56:])
         # Opening the slab from the west lets the human lower onto the
         # east passage without the first hard landing.
         self.exit(24, 2)
