@@ -11,8 +11,8 @@ CODE 2:6170 (or 2:6200 if necessary) and animation copies at 16:12d4/1464.
 The gameplay tape carries held key masks sampled at 2:5620. Windows
 applies the same press and release edges through the hidden scene's game
 input and uses temporary user data. Native QuickDraw and Sound Manager
-run in the guest. The Windows comparison uses the scene clock and
-imported sound lengths, with no physical audio device.
+run in the guest. Windows uses the scene clock and imported sound
+lengths with no physical audio device.
 
 The logical RGB crop in the original capture is `(64,8,576,392)`. Compare
 each pixel, with no tolerance. The manifests keep both states, the first
@@ -26,9 +26,9 @@ time. These are native image captures paired to the port's redraw schedule.
 
 | Passage | Starting state and continuity | Evidence |
 | --- | --- | --- |
-| Altar | Native room 4, X625, row 1, pose 15, left, 1/12, mode 0, gameplay and QuickDraw seeds 1. Left for six updates, then released. Windows rejoins after the birdhead's fatal hit with the staged corpse at X560. | All 21 complete playfields match from native 197Ã¢â‚¬â€œ217, covering the Shadow, body, flare and repaint. The retry HUD differs deliberately. The guard's pose before the death first differs at update 7. See [altar setup and replay](level13-second-half-visuals.md#system-7-acquisition-and-repaint-2026-12-04). |
-| Return and exit | Fresh staged post-merge Temple room 4, X612, Y226, pose 15, left, 4/4, mode 13. Select SEQS 47, with the stairs already open at cell phase 79. Remove the active roster in room 2 to model the earlier fight. Both seeds 1 in the guest, Windows RNG 1. | The same tape crosses rooms 4 Ã¢â€ â€™ 29 Ã¢â€ â€™ 13 Ã¢â€ â€™ 28 Ã¢â€ â€™ 2 Ã¢â€ â€™ 32 and takes the real stairs with the Flame. Native NIS 3 follows the wait at update 400. Windows NIS 3 begins at 408 with dry audio. Both captures run continuously to the level-14 entry. |
-| First draw in level 14 | Room 1, X498, Y226, pose 15, right, 4/4 in both replays. | Entire first framebuffer matches. The guest resets the working Flame mode to 0 (`SetKidDefaults` 2:5e66Ã¢â‚¬â€œ5ec2). Windows retains 13 as in the existing campaign. The mode divergence is recorded even though this frame has no visual difference. The entry seeds and display phases also differ. |
+| Altar | Native room 4, X625, row 1, pose 15, left, 1/12, mode 0, gameplay and QuickDraw seeds 1. Left for six updates, then released. Windows rejoins after the birdhead's fatal hit with the staged corpse at X560. | All 106 complete playfields match from native 197–302, covering the Shadow, body, flare, repaint and reunion. The retry HUD differs up to the reunion. The last 51 full RGB images also match. The guard's pose before the death first differs at update 7. See [altar setup and replay](level13-second-half-visuals.md#system-7-acquisition-and-repaint-2026-12-04). |
+| Return and exit | Fresh staged post-merge Temple room 4, X612, Y226, pose 15, left, 4/4, mode 13. Select SEQS 47, with the stairs already open at cell phase 79. Remove the active roster in room 2 to model the earlier fight. Both seeds 1 in the guest, Windows RNG 1. | The same tape crosses rooms 4 → 29 → 13 → 28 → 2 → 32 and takes the real stairs with the Flame. Native NIS 3 follows the wait at update 400. Windows NIS 3 begins at 408 with dry audio. Both captures run continuously to the level-14 entry. |
+| First draw in level 14 | Room 1, X498, Y226, pose 15, right, 4/4 in both replays. | Entire first framebuffer matches. The guest resets the working Flame mode to 0 (`SetKidDefaults` 2:5e66–5ec2). Windows retains 13 as in the existing campaign. The mode divergence is recorded even though this frame has no visual difference. The entry seeds and display phases also differ. |
 | Fresh roof join | Independently stage by the open level-13 stairs in room 32, X336, Y226, pose 15, right, 12/12, mode 13 and initial seeds 1. Feed Up once and release. Continue naturally through NIS 3 into the roof. Windows uses the corresponding roof fixture. | Native 1999 and Windows initial have X498, Y226, pose 15, right, 12/12, mode 0, display 176, game seed 1300601360. Native QuickDraw seed 1. Use the same 1,472 gameplay masks sourced from the Windows test route. |
 | Palace | Independently stage both games after room 4 palette initialization with Jaffar supplied in room 8. | The published tape still gives **198 identical RGB images**, including the cast, kill, and first composed NIS 11 image. See [palace state and reproduction](final-level-preparation.md#reproduction). |
 | Ending to introduction | Continue from the palace tape through the real NIS 11. Enter Kid, confirm and wait out the native score table. Close the integrated Windows score page with Return. | Native `FSWrite` at 2:2a68 returned 0 and wrote the requested 62 bytes. `WriteHallOfFame` returned 1 at 2:2032. The native table shows Kid, 75 minutes, and returns via NIS 7 to NIS 4. Windows reloads the same name and score from temporary JSON and resumes its introduction. The score UIs and their dismissal rules differ by design. |
@@ -40,12 +40,51 @@ Prince's state still matched. The pair exposes the candelabra and the flask
 sparkles in that room. At update 33 the Prince's first pose mismatch is
 native 7 against Windows 53 at X519, Y226. Windows changes into rooms 28,
 2 and 32 each an update earlier than the guest. Nominal pairs in rooms 28
-and 2 have different actor states and cannot validate their actor masks.
-Room 4 has 17 exact images including entry and exit movement. Full room-32
-frame differences remain in other scenery.
+and 2 first have different actor states. A separate corridor alignment
+matches native update 123 to Windows 122 in room 28. Both are in pose 7,
+right, at Y226, with 4/4 HP and mode 13. Bring the Windows X from 220
+to the native 217 and stage the native game seed 1902737335 and display
+counter 124. Set the Windows draw X as well as the sequence X; a first
+trial left the drawing three pixels too far right on the join frame.
+Resume with native mask 124. The matching actor state and keys continue
+for all 44 room-28 frames, all 38 room-2 frames and the first 11
+room-32 frames. The Prince crop is exact in all 38 room-2 frames and
+31 of 44 room-28 frames. Every crop difference in the other 13 falls
+inside either candle's draw rectangle. The room-32 stop phase diverges
+before the independently matched stair poses. Room 4 has 17 exact full
+images.
 
-The stair poses agree by pairing native updates 223Ã¢â‚¬â€œ234 with Windows
-222Ã¢â‚¬â€œ233, after both have pressed Down+Shift. Each pair has the same
+Windows stages its independent candle and flask random streams at seed 1
+and logs the current candle and flask words. Native room entry consumes
+its game RNG. In a separate draw check, supplying only the native
+candle and flask words for frames 16, 17, 31, 61 and 62 removes the
+moving prop differences. The resulting images differ in 39 floor-lip
+pixels over four rows starting at Y240, below the Prince. Their colours
+come from two variants of the front lip under a torch (tile kind 19).
+Room 29's native cell 10 starts with foreground word 1 instead of the
+stored 2. Room 13's cell 16 starts with 4 instead of 5. Running the
+original DrawForeImg pass at 3:2598 in `tools.extract_caverns.recover_room`
+with just each captured word substituted selects SHAP 3530 and 3529,
+respectively, in place of 3529 and 3530. Both shapes have the same bounds
+and reproduce all 39 observed pixel substitutions. Subsequent candle
+updates change the word while those floor pixels retain the room-entry
+variant. That probe uses the existing exporter drawing endpoints. It
+does not supply a new QuickDraw comparison or change the Windows art.
+
+Outside the candles, the first room-32 Prince-crop difference is at
+update 207. Both games depress the plate in cell 10 through update 212
+(foreground bit `0x2000`). The Windows backdrop switches directly to
+the pressed SHAP 3541 and exposes a wall-coloured scanline at Y214.
+The original retains the unpressed contour there. RedrawPlate 5:0f38
+passes the DATA rectangle `(95,0,126,91)` at A5−0x458c to
+ComputeTrobMoveRect 5:1186. Its room-space top is Y215, one row below
+the unpressed shape's top. Update 207's complete line difference is
+40 pixels from viewport X52 to X91 in the cell to the right of the
+plate. The plate's own cell updates the line on both platforms. This
+change falls outside the doorway region used for the stair check.
+
+The stair poses agree by pairing native updates 223–234 with Windows
+222–233, after both have pressed Up+Shift. Each pair has the same
 pose, X/Y, facing, 4/4 and mode 13. The doorway crop `(83,92,196,226)`
 matched in 11 of the 12 images before the correction. On pose 218
 (native 224), viewport pixel `(110,210)` is the Prince's `(25,10,40)`
@@ -72,7 +111,7 @@ script wait 28. All 23 remaining differences are the intended rest pose
 replacement in rectangle `(280,161,298,202)`, 316 pixels per frame.
 
 For the roof join, the first 70 frames through rooms 1 and 2 are exact.
-At native 2069Ã¢â‚¬â€œ2070 the guest plays NIS 5 and has already drawn the
+At native 2069–2070 the guest plays NIS 5 and has already drawn the
 chessboard preparation poses 207/208 in room 4 by the gameplay observer's
 return. Windows still displays room 2 at the same input ordinal. Compare
 NIS 5 at its own redraw boundaries. All 68 redraws match using SCRP
@@ -83,7 +122,7 @@ in the small region `(68,49,95,87)`. Native game RNG at this point is
 1754711748 versus Windows 1300601360. All 75 room-5 frames through
 2179 match.
 
-The first traversal divergence after NIS 5 is at mask 20 (Down+Shift),
+The first traversal divergence after NIS 5 is at mask 20 (Up+Shift),
 native 2180 at X641, Y346, facing right, 12/12, mode 0. Native starts
 climb SEQS 10, pose 135, while Windows displays pose 92 before the same
 climb on the following update. The RGB frames at 2180/2181 still match
@@ -121,7 +160,7 @@ join. Set it in both replays, with no supplied hits or deaths. The
 Windows capture completes the room-7/8 route to X574, Y106, pose 15.
 The native same-tape run crosses rooms 6→7 at update 3241 and later
 enters room 8 via its lower rows. At exactly 3326 both princes have
-X471, Y346, pose 15, left and 12/12. At 3327, Down+Shift leaves the
+X471, Y346, pose 15, left and 12/12. At 3327, Up+Shift leaves the
 guest running left on the bottom row while Windows begins a jump up.
 The unstaged native run dies in room 8. This first control difference
 is outside the scope of the compositor correction.
@@ -147,8 +186,8 @@ from this geometry with mode 13 and seed 1.
 
 The 56 bedroom redraws, including its initial copy, and all 11 redraws
 of ANI 30002 match. ANI 30004 contains 285 timed script steps, one of
-them idle. PlayTheAnimation at 16:1366Ã¢â‚¬â€œ136a runs HappyFunc after a redraw
-and skips it on the idle step. Native callback entries 0Ã¢â‚¬â€œ284 were
+them idle. PlayTheAnimation at 16:1366–136a runs HappyFunc after a redraw
+and skips it on the idle step. Native callback entries 0–284 were
 recorded at 15:4154 with voice and music-cue status. The port skips the
 idle callback while keeping its time, and normalizes older imports from
 their 286-entry callback stream. New imports use the redraw count directly.
@@ -157,7 +196,7 @@ of the 284 epilogue redraws agreed. After advancing callbacks on redraws,
 the first 152 agreed, including every dialogue change.
 
 The remaining differences were outside the ANI 30004 clip installed by
-16:11b8, `[106,0,248,510)`. At callback 152, HappyFunc 15:42daÃ¢â‚¬â€œ4354 saves
+16:11b8, `[106,0,248,510)`. At callback 152, HappyFunc 15:42da–4354 saves
 the animation clip, draws SHAP 25378 and 25382 with a full-picture clip
 and restores the saved region. The later animation restores and shapes
 must respect the ANI clip while the display copies can still show the
@@ -171,11 +210,35 @@ instead of shape and restore left the mismatch in place.
 
 With the layer and restore clip, **284/284 epilogue redraws match**.
 Combined with the bedroom and ANI 30002, all **351 paired NIS 11
-animation copies** match. Between-copy VBL samples of static text panels
-and hardware palette changes were outside this comparison. The
-regressions reject the old callback numbering and three affected
-framebuffer digests. Both score paths were exercised all the way to
+animation copies** match. The regressions reject the old callback
+numbering and three affected framebuffer digests. Both score paths were exercised all the way to
 the initial scene, using their respective interfaces.
+
+### NIS 11 palette and narrative panels
+
+The three static narrative panels, captured after NISTextDraw returns
+to 15:3e4c, 3f34 and 3f54, are exact RGB. Draw events and palette
+events are recorded independently. `FadeInColors` 17:0b52–0b90
+and `FadeOutColors` 17:0da8–0de8 use integer TickCount percentages.
+SetColors 17:02de scales the eight-bit inks using integer arithmetic
+before ShowColors 17:0694 sends them to QuickDraw. Windows previously
+rounded a floating interpolation. The epilogue now uses the native
+integer rule for both fade directions, without changing fade deadlines.
+
+The fade comparator groups each native palette update with its Windows
+scene operation and the preceding picture. Six samples in both
+directions reject the former rounding. A pilot that preserved all 284
+epilogue redraws found an exact Windows picture for 515 of the 516
+pre-Hall palette writes. The unmatched transient write (`m4002`) changes
+the palette of the preceding display before the first buffered bedroom
+redraw. The buffered picture itself matches exactly.
+
+The first instrumented runs matched every sampled write in the first
+six fades and all three panels. Their final fade began after only 201
+and 198 raw callback steps, with the epilogue voice cue advancing the
+animation offset by eleven. Those runs cannot pair the final fade to
+the end of the 284-redraw run. The score entry, persistence and return
+are checked separately under each platform's own interface.
 
 ## Reproduction
 
@@ -230,6 +293,20 @@ the original's natural seed, give just Windows
 `--crystal-seed 1754711748` and leave the guest seed unset. Match the
 capture directories to the tape of each run.
 
+For the Temple corridor alignment, add `--corridor-join` to the Windows
+return command and compare that capture against the same native return
+tape. Keep the unaltered return capture for the first divergence and the
+stair alignment.
+
+For NIS 11 palette writes, enable `$env:POP2_FLAME_NIS11_TIMELINE = '1'`
+on a fresh ending run. From the same worktree, use the timeline
+recorder and comparator.
+
+```powershell
+.venv/Scripts/python.exe -m tools.replay_flame_campaign ending-timeline "$root/windows-ending-timeline"
+.venv/Scripts/python.exe -m tools.compare_flame_campaign ending-timeline "$root/mac-ending" "$root/windows-ending-timeline" "$root/paired-ending-timeline"
+```
+
 
 The comparer saves trace JSON and the first pair and RGB delta for each
 passage and failure class. Keep the disk images and framebuffer captures
@@ -246,3 +323,10 @@ SDL menu audio module in a separate process. The earlier discovery
 run for the ending-only milestone overlapped regeneration of the
 recovery catalog and failed that one catalog check. The grouped
 repeat and the separate catalog check use the regenerated ledger.
+
+The fade milestone passed 156 focused tests. The concurrent discovery
+run found 4,989 cases and reported 13 skips and one failure. The setup
+progress test expected ten to nineteen elapsed seconds and observed
+twenty under load. It passed alone. The repeat ran one shared-desktop
+discovery process after the capture and the palace and Temple
+comparisons. The palace still matched all 198 logical RGB images.

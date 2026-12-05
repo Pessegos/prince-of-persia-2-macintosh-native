@@ -98,6 +98,32 @@ AFTER_RETURN = r"""	if (phase==2 && pc == code2+0x6100 && get_word(app-0x4fd2)==
 }
 """
 
+ENDING_TIMELINE = r"""
+	static int observeTimeline = -1;
+	if (observeTimeline < 0) observeTimeline = getenv("POP2_FLAME_NIS11_TIMELINE") != NULL;
+	if (observeTimeline && phase==2 && code15) {
+		static int visible = 4000, hall = 0;
+		CPTR code17 = get_word(app+0x12b2)==0x4ef9 ? get_long(app+0x12b4)-0x6bb2 : 0;
+		if (pc == code2+0x1f2c) hall = 1;
+		if (!hall && code17 && pc == code17+0x06c6) {
+			CPTR stack = m68k_areg(6);
+			CPTR caller = get_long(stack+4);
+			fprintf(log,"palette_copy %d tick=%lu first=%d count=%d caller=%lx percent=%d\n",visible,
+				(unsigned long)get_long(0x16a),(short)get_word(stack+12),
+				(short)get_word(stack+14),(unsigned long)caller,(short)m68k_dreg(4));
+			CapturePalaceVideo(visible++);
+			fflush(log);
+		}
+		if (pc == code15+0x3e4c || pc == code15+0x3f34 || pc == code15+0x3f54) {
+			int panel = pc == code15+0x3e4c ? 1 : pc == code15+0x3f34 ? 2 : 3;
+			fprintf(log,"narrative_panel %d tick=%lu postpc=%lx\n",panel,
+				(unsigned long)get_long(0x16a),(unsigned long)(pc-code15));
+			CapturePalaceVideo(5000+panel);
+			fflush(log);
+		}
+	}
+"""
+
 ENDING = r"""
 	if (bedroom && code16 && (pc == code16+0x12d4 || pc == code16+0x1464)) {
 		static int sceneFrame = 1000;
@@ -235,7 +261,7 @@ def transition_source(stage):
 def observer_source(stage):
     if stage == 'ending':
         start = CPU_OBSERVER.index('\tif (bedroom && code16 &&')
-        return CPU_OBSERVER[:start] + ANIMATION_STATE + ENDING
+        return CPU_OBSERVER[:start] + ANIMATION_STATE + ENDING_TIMELINE + ENDING
     return transition_source(stage)
 
 

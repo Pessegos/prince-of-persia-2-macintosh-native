@@ -152,6 +152,31 @@ class HappyEndingFramebufferTests(unittest.TestCase):
                 self.assertEqual(captured.get(callback), digest)
 
 
+    def test_intermediate_fade_colors_match_macintosh_tickcount_samples(self):
+        from hashlib import sha256
+
+        from pop2.intro import MAC_TICKS_PER_SECOND, IntroAssets, IntroPlayer
+
+        # The paired System 7 ShowColors samples cover both fade directions,
+        # the bedroom, the narrative panels and the last epilogue fade.
+        expected = {
+            456: '3477d15ffa9815577fdf58fd429f2456d8cce5b5efc8613a33ff73a20107b55b',
+            485: 'e847820d4fa39af42d7eab268207ff4ff2ab9046e8b913f5987d239ca92ed475',
+            1022: '6952e51b3fe09ec29d4e67ed966b2386c33d9c72f410b166d30b67e5d2516829',
+            1132: '2e75e91a6a315c5be9628af0ee5572b4ef2db2329fb76cafee93a4c288984408',
+            1874: '90f04aa7279ae7069b07b5ea3480e160150a785a5c3e54f0f818368c6ac34527',
+            3696: '20781ac7f5ea51647ed642d598480bbb5b23bd728ce636867a11c871e0dea1fa',
+        }
+        player = IntroPlayer(IntroAssets(program_name='happy.json'))
+        for tick in range(1, max(expected) + 1):
+            player.advance(1 / MAC_TICKS_PER_SECOND)
+            if tick in expected:
+                image = player.frame().crop((0, 0, 510, 384)).convert('RGB')
+                digest = sha256(image.tobytes()).hexdigest()
+                with self.subTest(tick=tick):
+                    self.assertEqual(digest, expected[tick])
+
+
 class HallOfFameTableTests(unittest.TestCase):
     def table(self, *minutes):
         return [Entry(f'P{index}', value) for index, value in enumerate(minutes)]

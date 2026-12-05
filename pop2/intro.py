@@ -793,13 +793,16 @@ class IntroPlayer:
             if self.title_started_at is not None:
                 tick = (self.time - self.title_started_at) * MAC_TICKS_PER_SECOND
                 self.draw_title(tick, self.title_frame_state[1])
-            if self.program_kind == "final_spell" and progress < 1:
-                # The bedroom fades from black in integer TickCount
-                # steps. FadeInColors 17:0b52-0b90 truncates the percentage.
+            if self.program_kind in ("final_spell", "happy") and progress < 1:
+                # FadeInColors 17:0b52-0b90 and FadeOutColors 17:0da8-0de8
+                # truncate the elapsed percentage before scaling the inks.
                 elapsed = math.floor((self.time - start) * MAC_TICKS_PER_SECOND + 1e-9)
                 percent = elapsed * 100 // round(duration * MAC_TICKS_PER_SECOND)
+                initial = source if self.program_kind == "happy" else {}
                 for index, color in target.items():
-                    self.palette[index] = tuple(channel * percent // 100 for channel in color)
+                    self.palette[index] = tuple((start_color * (100 - percent) + end_color * percent) // 100
+                                                for start_color, end_color in zip(initial.get(index, (0, 0, 0)),
+                                                                                  color))
             else:
                 for index, color in target.items():
                     self.palette[index] = tuple(round(a + (b - a) * progress)

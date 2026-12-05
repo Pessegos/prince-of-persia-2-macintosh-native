@@ -3,7 +3,9 @@
 import argparse
 from collections import defaultdict
 import json
+from hashlib import sha256
 from pathlib import Path
+from random import Random
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -13,7 +15,7 @@ from PIL import Image
 from pop2.coordinates import native_x, scene_x
 from pop2.enemy_profiles import QuickDrawRandom
 from pop2.hall_of_fame import load_hall
-from pop2.intro import IntroAssets, IntroPlayer
+from pop2.intro import MAC_TICKS_PER_SECOND, IntroAssets, IntroPlayer
 from tests.test_final_whole_route import RIGHT_PALACE_ROUTE, ROOF_ROUTE, WholeRouteTests
 from tools import audit_temple_routes as audit
 from tools.audit_temple_routes import Harness
@@ -21,6 +23,7 @@ from tools.replay_final_palace_visual import KEYS, keys, replay_scene
 from tools.replay_flame_altar import actor
 
 
+TEMPLE_SCENERY_SEED = 1
 RETURN_HOLDS = (
     (2, 14), (6, 3), (2, 14), (0, 12), (2, 23), (22, 3),
     (18, 12), (20, 18), (0, 11), (2, 87), (22, 3), (18, 14),
@@ -32,9 +35,13 @@ def temple_input():
     return [mask for mask, count in RETURN_HOLDS for _ in range(count)]
 
 
-def temple_return(harness, capture):
+def temple_return(harness, capture, *, corridor_join=False):
     # Give the Windows exit music and asynchronous NIS 3 time to finish.
     tape = temple_input() + [0] * 420
+    if corridor_join:
+        # Windows enters room 28 one update earlier. Continue from the
+        # corresponding native input immediately after the room cut.
+        del tape[123]
     scene = harness.scene
     scene.present_viewport = lambda: None
     scene.jump_to_room(3, row=1, x=scene_x(612), facing=0, redraw=False)
@@ -56,10 +63,17 @@ def temple_return(harness, capture):
         shadow = caverns.shadow
         kid = actor(scene.sequence_state, scene.terrain_motion.row)
         kid.update(life=scene.combat.player.life, capacity=scene.combat.player.max_life)
-        trace.append(dict(frame=frame, room=scene.room_id+1, mask=mask, prince=kid,
+        candle_keys = ((record['room'], record['cell']) for record in
+                       scene.level_renderer.cavern_program.get('torches', {}).get(str(scene.room_id), ()))
+        torches = {f'{room + 1}:{cell}': caverns.torches[room, cell]
+                   for room, cell in candle_keys if (room, cell) in caverns.torches}
+        flasks = {cell: word for (room, cell), word in caverns.potions.phases.items() if room == scene.room_id}
+        trace.append(dict(frame=frame, room=scene.room_id + 1, mask=mask, prince=kid,
                           altar=caverns.altar, flame=caverns.flame, display=scene.combat.world_frame,
                           rng=getattr(scene.combat.rng, 'seed', None), prompt=scene.death.prompt_visible,
                           nis=getattr(scene.intro, 'program_kind', None), level=scene.game.level.number,
+                          torches=torches, flasks=flasks, torch_rng_seed=TEMPLE_SCENERY_SEED,
+                          prince_bounds=scene.player_bounds(),
                           shadow=None if shadow is None else actor(shadow.state, shadow.motion.row),
                           opponents=[{**actor(guard.state, guard.row), 'life': guard.life}
                                      for guard in scene.combat.visible_guards()]))
@@ -69,6 +83,20 @@ def temple_return(harness, capture):
 
     def advance():
         update()
+        state = scene.sequence_state
+        if corridor_join and scene.combat.world_frame == 123 and scene.game.level.number == 13:
+            if (scene.room_id, state.action, native_x(state.target_x)) != (27, 7, 220):
+                raise RuntimeError('The room-28 join requires pose 7 at native X220')
+            state.target_x -= 3
+            state.current_x -= 3
+            scene.player_x = state.target_x
+            scene.combat.rng = QuickDrawRandom(1902737335)
+            scene.combat.world_frame = 124
+            scene.render()
+            (capture / 'corridor-join.json').write_text(json.dumps({
+                'native_update': 123, 'windows_update': 122, 'room': 28, 'x': 217, 'y': 226,
+                'pose': 7, 'mode': 13, 'life': 4, 'max_life': 4, 'seed': 1902737335, 'display': 124,
+            }, indent=2), encoding='utf-8')
         record()
 
     scene.advance_animation = advance
@@ -210,6 +238,46 @@ def cutscene(kind, output):
     print(kind, len(rows), {hex(k):v for k,v in stack.items()}, flush=True)
 
 
+
+def ending_timeline(output):
+    player = IntroPlayer(IntroAssets(program_name='happy.json'))
+    execute, update_transition = player.execute, player.update_transition
+    rows = []
+    previous = None
+
+    def capture(operation, pc):
+        nonlocal previous
+        image = intro_view(player).convert('RGB')
+        digest = sha256(image.tobytes()).hexdigest()
+        if previous == digest:
+            return
+        previous = digest
+        name = f'p{len(rows):04}.png'
+        image.save(output / name)
+        rows.append(dict(operation=operation, pc=pc, tick=player.time * MAC_TICKS_PER_SECOND,
+                         image=name, sha256=digest))
+
+    def observe(op, args):
+        execute(op, args)
+        pc = player.operations[max(0, player.position - 1)]['pc']
+        animation = pc in (0x4570, 0x3dea, 0x40ae)
+        if op == 'wait' or not animation and op in ('copy', 'text', 'palette', 'fade', 'brightness', 'dissolve'):
+            capture(op, pc)
+
+    def advance_palette():
+        transition = player.transition
+        update_transition()
+        if transition is not None:
+            pc = player.operations[max(0, player.position - 1)]['pc']
+            capture(transition[0], pc)
+
+    player.execute = observe
+    player.update_transition = advance_palette
+    while not player.done:
+        player.advance(1 / MAC_TICKS_PER_SECOND)
+    (output / 'trace.json').write_text(json.dumps(rows, indent=2), encoding='utf-8')
+    print(f'{len(rows)} Windows NIS 11 picture changes')
+
 def ending(h, root, hall_path, indices=False):
     s = h.scene
     s.with_intro = True
@@ -287,9 +355,11 @@ def ending(h, root, hall_path, indices=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('stage', choices=('return-tape', 'roof-entry-tape', 'return', 'roof',
-                                          'tower', 'final_spell', 'ending'))
+                                          'tower', 'final_spell', 'ending', 'ending-timeline'))
     parser.add_argument('output', type=Path)
     parser.add_argument('--indices', action='store_true', help='also save Windows NIS 11 palette indices')
+    parser.add_argument('--corridor-join', action='store_true',
+                        help='align the Windows state and tape to native update 123 at the room-28 cut')
     parser.add_argument('--crystal-seed', type=int, help='stage a room-5 seed before the cut into room 6')
     parser.add_argument('--crystal-approach', default='tapR', choices=('tapR', 'stepR'))
     args = parser.parse_args()
@@ -300,20 +370,25 @@ def main():
         output.write_text(''.join(f'{mask}\n' for mask in mask_values), encoding='ascii')
         return
     output.mkdir(parents=True, exist_ok=True)
+    if args.stage == 'ending-timeline':
+        ending_timeline(output)
+        return
     if args.stage in ('tower', 'final_spell'):
         cutscene(args.stage, output)
         return
     with TemporaryDirectory(prefix='pop2-flame-campaign-') as user_data, \
             patch.dict('os.environ', POP2_USER_DATA=user_data):
         score = Path(user_data) / 'hall.json'
-        with patch('pop2.hall_of_fame.HALL_PATH', score):
+        with (patch('pop2.hall_of_fame.HALL_PATH', score),
+              patch('pop2.cavern_state.random', Random(TEMPLE_SCENERY_SEED)),
+              patch('pop2.potions.random', Random(TEMPLE_SCENERY_SEED))):
             level = 13 if args.stage == 'return' else 14
             harness = Harness(level, peaceful=False, draw=True)
             try:
                 if args.stage == 'ending':
                     ending(harness, output, score, args.indices)
                 elif args.stage == 'return':
-                    temple_return(harness, output)
+                    temple_return(harness, output, corridor_join=args.corridor_join)
                 else:
                     roof(harness, output, args.crystal_seed, args.crystal_approach)
             finally:

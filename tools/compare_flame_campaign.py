@@ -1,6 +1,7 @@
 """Pair logical RGB captures and retain the first difference from each Flame replay passage."""
 
 import argparse
+from hashlib import sha256
 from itertools import groupby
 import json
 from pathlib import Path
@@ -39,8 +40,11 @@ def game_pairs(stage, mac, windows):
     port = windows_trace(windows)
     if stage == 'return':
         index_by_frame = {row['frame']: row for row in port}
-        samples = [(frame, index_by_frame[frame], None) for frame in range(-1, 400)]
-        samples.extend((frame, index_by_frame[frame - 1], 'stair-mask') for frame in range(223, 235))
+        corridor_join = (windows / 'corridor-join.json').is_file()
+        samples = [(frame, index_by_frame[frame - int(corridor_join and frame >= 123)], None)
+                   for frame in range(-1, 400)]
+        if not corridor_join:
+            samples.extend((frame, index_by_frame[frame - 1], 'stair-mask') for frame in range(223, 235))
         samples.append((2000, port[-1], None))
     else:
         samples = [(1999, port[0], None)]
@@ -141,6 +145,13 @@ def compare(stage, mac, windows, output):
                       same_state_or_confirmed_timing=aligned, native_trace=' '.join(guest),
                       windows_trace=port, rgb_bounds=bounds, changed=pixel_count(diff,bounds),
                       playfield_bounds=playfield_bounds, playfield_changed=pixel_count(playfield_diff, playfield_bounds))
+        if gameplay and aligned and port.get('prince_bounds'):
+            left, top, right, bottom = port['prince_bounds']
+            bounds_in_view = (max(0, left + 1), max(0, top), min(512, right + 2), min(365, bottom + 1))
+            if bounds_in_view[0] < bounds_in_view[2] and bounds_in_view[1] < bounds_in_view[3]:
+                region = diff.crop(bounds_in_view)
+                record['prince_bounds'] = bounds_in_view
+                record['prince_bounds_changed'] = pixel_count(region, region.getbbox())
         records.append(record)
         differences = (('rgb', bounds is not None), ('playfield', playfield_bounds is not None),
                        ('state', gameplay and not aligned), ('matched-state-rgb', aligned and bounds is not None))
@@ -171,13 +182,92 @@ def ending_interfaces(mac, windows, output):
         rendered = Image.open(windows / f'{name}.png').convert('RGB')
         rendered.save(output / f'{name}-windows.png')
 
+
+def compare_ending_timeline(mac, windows, output):
+    output.mkdir(parents=True, exist_ok=True)
+    records = windows_trace(windows)
+    native = {int(fields[1]): fields for fields in native_trace(mac, 'palette_copy')}
+    # Native palette updates are collected after ShowColors. Limit each
+    # search to the corresponding fade's operation and its initial picture.
+    fades = (
+        ('bedroom-fade', 0x459c, False),
+        ('princess-reveal', 0x3d76, True),
+        ('first-panel-fade', 0x3eb0, False),
+        ('second-panel-reveal', 0x3ee2, True),
+        ('third-panel-fade', 0x3f7c, False),
+        ('epilogue-reveal', 0x411a, True),
+        ('epilogue-fade', 0x40ca, False),
+    )
+    native_fades = []
+    for _, rows in groupby(native.values(), key=lambda fields: fields[5]):
+        group = list(rows)
+        percent = [int(fields[-1].split('=')[1]) for fields in group]
+        # FadeInColors starts at zero and FadeOutColors at 100. The guest
+        # can skip intermediate percentages when its VBL clock runs ahead.
+        if percent[0] in (0, 100) and min(percent) >= 0 and max(percent) <= 100 and min(percent) != max(percent):
+            native_fades.append(group)
+    if len(native_fades) != len(fades):
+        raise ValueError(f'Expected {len(fades)} native fades, found {len(native_fades)}')
+    manifest = []
+
+    def pair(passage, frame, trace, candidates):
+        original = Image.open(mac / f'm{frame:04}.ppm').convert('RGB').crop(MAC_VIEW)
+        digest = sha256(original.tobytes()).hexdigest()
+        match = next((sample for sample in candidates if sample['sha256'] == digest), None)
+        manifest.append(dict(passage=passage, native_update=frame, native_trace=' '.join(trace),
+                             windows=match))
+        if match is None and not any(item['passage'] == passage and item['windows'] is None
+                                     for item in manifest[:-1]):
+            original.save(output / f'{passage}-{frame:04}-mac.png')
+            position = min(len(candidates) - 1, sum(row['passage'] == passage for row in manifest) - 1)
+            example = Image.open(windows / candidates[position]['image']).convert('RGB')
+            example.save(output / f'{passage}-{frame:04}-windows.png')
+            ImageChops.difference(original, example).save(output / f'{passage}-{frame:04}-rgb-diff.png')
+        return match
+
+    for (passage, pc, brightens), updates in zip(fades, native_fades):
+        percents = [int(fields[-1].split('=')[1]) for fields in updates]
+        if percents != sorted(percents, reverse=not brightens):
+            raise ValueError(f'Unexpected direction of native palette updates for {passage}')
+        indices = [i for i, row in enumerate(records) if row['pc'] == pc and row['operation'] == 'fade']
+        if not indices:
+            raise ValueError(f'No Windows palette updates for {passage}')
+        candidates = records[max(0, indices[0] - 1):indices[-1] + 1]
+        for fields in updates:
+            match = pair(passage, int(fields[1]), fields, candidates)
+            if match is not None:
+                # The windows scene can hold an unchanged visible palette.
+                candidates = candidates[candidates.index(match):]
+    panels = {int(fields[1]): fields for fields in native_trace(mac, 'narrative_panel')}
+    for panel, pc in enumerate((0x3e48, 0x3f30, 0x3f50), 1):
+        chosen = [sample for sample in records if sample['pc'] == pc and sample['operation'] == 'text']
+        if len(chosen) != 1:
+            raise ValueError(f'Expected one composed Windows picture for panel {panel}')
+        pair(f'panel-{panel}', 5000 + panel, panels[panel], chosen)
+
+    # Check for exact counterparts in the remaining pre-Hall hardware
+    # transitions as well. These include palette writes before the next
+    # buffered frame, and are kept distinct from the aligned fade groups.
+    shown = {row['native_update'] for row in manifest}
+    for frame, fields in sorted(native.items()):
+        if frame not in shown:
+            pair('other-palette-writes', frame, fields, records)
+    for passage in dict.fromkeys(row['passage'] for row in manifest):
+        samples = [row for row in manifest if row['passage'] == passage]
+        equal = sum(row['windows'] is not None for row in samples)
+        print(f'{passage}: {equal}/{len(samples)} exact RGB')
+    (output / 'trace.json').write_text(json.dumps(manifest, indent=2), encoding='utf-8')
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('stage', choices=('return', 'roof', 'tower', 'final_spell', 'ending'))
+    parser.add_argument('stage', choices=('return', 'roof', 'tower', 'final_spell', 'ending', 'ending-timeline'))
     parser.add_argument('mac', type=Path)
     parser.add_argument('windows', type=Path)
     parser.add_argument('output', type=Path)
     args = parser.parse_args()
+    if args.stage == 'ending-timeline':
+        compare_ending_timeline(args.mac, args.windows, args.output)
+        return
     compare(args.stage, args.mac, args.windows, args.output)
     if args.stage == 'ending':
         ending_interfaces(args.mac, args.windows, args.output)
