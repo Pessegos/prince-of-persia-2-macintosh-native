@@ -375,6 +375,9 @@ recorder and comparator.
 The comparer saves trace JSON and the first pair and RGB delta for each
 passage and failure class. Keep the disk images and framebuffer captures
 under ignored `rendered/`.
+The focused follow-up pairs for the lowered plate lip, loose-floor crack
+and adjacent birdhead are in `rendered/temple-final-counterexamples` with
+their held input, both states and capture regions.
 
 ## Validation
 
@@ -408,3 +411,11 @@ the matched standing image and all 198 palace RGB images.
 Shared-desktop discovery then ran all 4,991 test IDs in sequential
 fresh-process groups, with 4,978 passes, 13 skips and zero failures
 or errors.
+
+The final lower-lip and loose-floor crack samples fail against f5d18c0.
+Their correction passed 237 focused tests and all 4,980 available cases
+from 4,993 shared-desktop discovery IDs, with 13 skips and zero failures
+or errors in sequential fresh processes. The final Windows run saved
+Kid with 75 minutes in temporary user data and reached the introduction.
+It again matched all 351 buffered NIS 11 images, the 12 stair crops and
+the 198 palace RGB images against the saved System 7 captures.
