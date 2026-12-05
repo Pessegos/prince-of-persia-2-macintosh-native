@@ -1,0 +1,214 @@
+"""Record Windows Temple input and compare it with a System 7 observation."""
+
+import argparse
+from contextlib import closing
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from PIL import Image, ImageChops
+
+from pop2.animation_data import shape_id_for_action
+from pop2.game_session import GameResources
+from pop2.render_opening import decode_shap, kid_palette_for_level
+from pop2.terrain import floor_y
+from tests.test_temple_routes import LEVEL_10_HOSTILE, LEVEL_11_HOSTILE, LEVEL_12_VIDEO, LEVEL_13_HOSTILE, ROUTES
+from tools.audit_temple_routes import Harness, MACROS, play, press, release_all, settle
+from tools.replay_final_palace_visual import MAC_VIEW
+
+
+KEY_FIELDS = ('L', 'R', 'up', 'down', 'shift', 'ctrl')
+ACTOR_FIELDS = ('room', 'row', 'x', 'y', 'facing', 'pose', 'actor', 'mode', 'life', 'capacity')
+
+
+def window_state(scene, frame, mask):
+    state, motion = scene.sequence_state, scene.terrain_motion
+    player, point = scene.combat.player, scene.checkpoint
+    return dict(frame=frame, mask=mask, room=motion.room + 1, view=scene.room_id + 1, row=motion.row,
+                x=state.target_x, y=floor_y(motion.row) + state.current_y, facing=state.facing,
+                pose=state.action, actor=state.actor_type, mode=state.sequence_mode,
+                life=player.life, capacity=player.max_life, sequence=state.source_sequence_id,
+                checkpoint=None if point is None else point.checkpoint.slot,
+                exit=scene.game.exit is not None)
+
+
+def mask_for(scene):
+    held = scene.held_directions
+    words = (-1 in held, 1 in held, scene.up_held, scene.down_held, scene.shift_held, scene.ctrl_held)
+    return sum(int(value) << bit for bit, value in enumerate(words))
+
+
+def play_tape(harness, tape):
+    scene = harness.scene
+    # ReadKeyboard supplies one sample per original update. Key callbacks
+    # still set requests, but the tape itself owns the update clock.
+    scene.advance_animation_now = lambda: None
+    previous = 0
+    for mask in tape:
+        for bit, key in enumerate(KEY_FIELDS):
+            if (previous & ~mask) & (1 << bit):
+                press(harness, key, False)
+        for bit, key in enumerate(KEY_FIELDS):
+            if (mask & ~previous) & (1 << bit):
+                press(harness, key, True)
+        harness.tick()
+        if harness.goal() or not scene.combat.player.alive:
+            break
+        previous = mask
+
+
+def record(level, destination, life=12, peaceful=False, capture=None, tape=None):
+    route = {10: LEVEL_10_HOSTILE, 11: ROUTES[11] if peaceful else LEVEL_11_HOSTILE,
+             12: LEVEL_12_VIDEO, 13: LEVEL_13_HOSTILE}[level]
+    destination.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix='pop2-temple-route-') as user_data, patch.dict(
+            'os.environ', POP2_USER_DATA=user_data, POP2_SHARED_DESKTOP='1', POP2_NO_GAMEPAD='1'), \
+            closing(Harness(level, peaceful=peaceful, draw=capture is not None)) as harness:
+        scene = harness.scene
+        harness.number = level
+        scene.combat.player.life = scene.combat.player.max_life = life
+        if not settle(harness, 300):
+            raise RuntimeError('The level entry did not settle')
+        scene.present_viewport = lambda: None
+        start = window_state(scene, -1, 0)
+        updates = []
+        advance = scene.advance_animation
+
+        def observe():
+            frame, mask = len(updates), mask_for(scene)
+            advance()
+            updates.append(window_state(scene, frame, mask))
+            if capture is not None and capture[0] <= frame <= capture[1]:
+                scene.screenshot_viewport.save(destination / f'w{frame:04}.png')
+
+        scene.advance_animation = observe
+        markers = []
+        if tape is None:
+            for name in route:
+                start_frame = len(updates)
+                play(harness, MACROS[name])
+                release_all(harness)
+                settle(harness)
+                markers.append(dict(name=name, first=start_frame, last=len(updates) - 1))
+                if harness.goal() or not scene.combat.player.alive:
+                    break
+        else:
+            play_tape(harness, tape)
+    (destination / 'tape.txt').write_text(''.join(f"{row['mask']}\n" for row in updates), encoding='ascii')
+    report = dict(level=level, peaceful=peaceful, keys=KEY_FIELDS, start=start,
+                  frames=updates, macros=markers)
+    (destination / 'windows.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
+    return report
+
+
+def system7_trace(path):
+    updates = {}
+    for line in path.read_text(encoding='ascii').splitlines():
+        if not line.startswith('frame '):
+            continue
+        header, actor = line.split(' prince ', 1)
+        fields = header.split()
+        frame, mask = int(fields[1]), int(fields[3])
+        words = list(map(int, actor.split()[:31]))
+        updates[frame] = dict(frame=frame, mask=mask, room=words[11], row=words[7],
+                              x=words[2] - 207, y=words[3], facing=int(words[1] == 0),
+                              pose=words[5], actor=words[4], mode=words[26], life=words[15],
+                              capacity=words[16], sequence=words[20],
+                              view=int(fields[7]), next_level=int(fields[15]))
+        checkpoint = next((value for value in fields if value.startswith('checkpoint=')), None)
+        if checkpoint is not None:
+            updates[frame]['checkpoint'] = int(checkpoint.partition('=')[2]) or None
+    if -1 not in updates or 0 not in updates:
+        raise ValueError('The System 7 observer did not reach the replay entry')
+    return updates
+
+
+def compare_masks(windows, mac, port, native, crops):
+    resources = GameResources.load()
+    palette = kid_palette_for_level(resources.kid, 2)
+    samples = []
+    for frame, left, top, right, bottom in crops:
+        win_state, mac_state = port['frames'][frame], native[frame]
+        if any(win_state[key] != mac_state[key] for key in ('room', 'view', 'x', 'y', 'pose', 'facing', 'actor')):
+            raise ValueError(f'The actors are not aligned at update {frame}')
+        if win_state['actor'] != 0:
+            raise ValueError(f'Update {frame} does not show the human Prince')
+        shape = shape_id_for_action(resources.frames, resources.first_shape_id, win_state['pose'])
+        sprite = decode_shap(resources.kid['SHAP'][shape]['data'], palette)
+        colors = {pixel[:3] for pixel in sprite.getdata() if pixel[3]}
+        box = left, top, right, bottom
+        with Image.open(windows.parent / f'w{frame:04}.png') as win, \
+                Image.open(mac.parent / f'm{frame:04}.ppm') as guest:
+            a, b = win.convert('RGB').crop(box), guest.crop(MAC_VIEW).crop(box)
+        win_mask = bytes(pixel in colors for pixel in a.getdata())
+        mac_mask = bytes(pixel in colors for pixel in b.getdata())
+        samples.append(dict(frame=frame, crop=box, windows_pixels=sum(win_mask), mac_pixels=sum(mac_mask),
+                            mask_difference=sum(p != q for p, q in zip(win_mask, mac_mask)),
+                            rgb_difference=sum(any(pixel) for pixel in ImageChops.difference(a, b).getdata())))
+    return samples
+
+
+def compare(windows, mac, crops=()):
+    port = json.loads(windows.read_text(encoding='utf-8'))
+    native = system7_trace(mac)
+    first = None
+    samples = 0
+    exact = 0
+    for a in (port['start'], *port['frames']):
+        b = native.get(a['frame'])
+        if b is None:
+            break
+        if a['mask'] != b['mask']:
+            raise ValueError(f"Tape mismatch at update {a['frame']}")
+        fields = [key for key in ACTOR_FIELDS if a[key] != b[key]]
+        if 'checkpoint' in b and a['checkpoint'] != b['checkpoint']:
+            fields.append('checkpoint')
+        samples += 1
+        exact += not fields
+        if fields and first is None:
+            first = dict(frame=a['frame'], fields=fields, windows=a, mac=b)
+    result = dict(level=port['level'], peaceful_windows=port['peaceful'],
+                  compared_samples=samples, exact_samples=exact, first_difference=first,
+                  windows_end=port['frames'][-1], mac_end=native[max(native)])
+    if crops:
+        result['mask_samples'] = compare_masks(windows, mac, port, native, crops)
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    modes = parser.add_subparsers(dest='mode', required=True)
+    writer = modes.add_parser('record', help='record the Windows key tape')
+    replayer = modes.add_parser('replay', help='replay the key samples from a System 7 trace on Windows')
+    for command in (writer, replayer):
+        command.add_argument('level', type=int, choices=range(10, 14))
+        command.add_argument('output', type=Path)
+        command.add_argument('--health', type=int, choices=range(1, 13), default=12)
+        command.add_argument('--capture', type=int, nargs=2, metavar=('FIRST', 'LAST'))
+    writer.add_argument('--peaceful', action='store_true')
+    replayer.add_argument('native_trace', type=Path)
+    comparison = modes.add_parser('compare', help='compare frame state from the same tape')
+    comparison.add_argument('windows', type=Path)
+    comparison.add_argument('mac', type=Path)
+    comparison.add_argument('--mask-crop', action='append', type=int, nargs=5,
+                            metavar=('FRAME', 'LEFT', 'TOP', 'RIGHT', 'BOTTOM'),
+                            help='compare visible Kid palette pixels in a crop without other actors')
+    args = parser.parse_args()
+    if args.mode in ('record', 'replay'):
+        tape = None
+        if args.mode == 'replay':
+            native = system7_trace(args.native_trace)
+            entry = native[-1]
+            if entry['next_level'] != args.level or entry['life'] != args.health or entry['capacity'] != args.health:
+                replayer.error('The trace must start at the requested level with the requested life and capacity')
+            tape = [native[i]['mask'] for i in range(max(native) + 1)]
+        report = record(args.level, args.output, args.health, getattr(args, 'peaceful', False), args.capture, tape)
+        result = dict(start=report['start'], end=report['frames'][-1])
+    else:
+        result = compare(args.windows, args.mac, args.mask_crop)
+    print(json.dumps(result, indent=2))
+
+
+if __name__ == '__main__':
+    main()

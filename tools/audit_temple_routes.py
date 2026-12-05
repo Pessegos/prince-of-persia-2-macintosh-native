@@ -350,6 +350,21 @@ def engage(side, reach=70, every=6, limit=60):
         guard_duel(reach, every)(harness)
     return macro
 
+def approach_room26_guard(harness):
+    """Use a short running jump to draw on the approaching level-11 Birdhead."""
+    press(harness, 'L', True)
+    harness.tick(2)
+    press(harness, 'up', True)
+    for update in range(22):
+        harness.tick()
+        if update == 2:
+            press(harness, 'up', False)
+        if harness.scene.sword_drawn:
+            break
+    release_all(harness)
+    guard_duel(66, 2)(harness)
+
+
 def play(harness, script):
     """Runs (keys down, keys up, ticks) steps, or a scripted event."""
     if callable(script):
@@ -442,13 +457,16 @@ def macros():
     result['rushcatchL'] = [(('L',), (), 11), (('up',), (), 3), ((), ('up',), 9),
                             (('shift', 'up'), (), 3), ((), ('up',), 12), ((), (), 3),
                             (('up',), (), 26), ((), ('up', 'shift', 'L'), 1)]
+    result['room23duel'] = engage('L', reach=64, every=2, limit=24)
+    result['room23alignment'] = [(('L',), (), 1), ((), ('L',), 0)]
+    result['room26duel'] = approach_room26_guard
     return result
 
 
 MACROS = macros()
 # Fewer run lengths for the search; a replay can name any of MACROS.
 SEARCHED = {name: script for name, script in MACROS.items()
-            if not name.startswith(('rush', 'hopshort', 'strike', 'sword', 'duel', 'wake', 'engage'))
+            if not name.startswith(('rush', 'hopshort', 'strike', 'sword', 'duel', 'wake', 'engage', 'room'))
             and not any(name.endswith(suffix) for suffix in ('R7', 'L7', 'R9', 'L9', 'R13', 'L13',
                                                              'R15', 'L15', 'R16', 'L16', 'R28', 'L28'))}
 

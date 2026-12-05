@@ -1580,6 +1580,8 @@ class RooftopPhysics:
         collision_facing = None if sword_drawn else state.facing
         collision_bounds = (collision_bounds_for_state() if collision_bounds_for_state is not None
                             else bounds)
+        jump_cut_bounds = None
+        response_wall_shift = 0
         motion.gate_passages = self.map.gate_passage_history(
             motion.room, motion.row, collision_bounds, old_bounds, motion.gate_passages,
             state, sword_drawn)
@@ -1691,6 +1693,13 @@ class RooftopPhysics:
                     sequence = ((64 if delta * direction < 0 else 65) if armed else
                                 46 if action in (24, 25) or 40 <= action < 43
                                 or 102 <= action <= 106 else 47)
+                    if (not armed and 40 <= action < 43 and not vertical_jump_response
+                            and state.level_kind == 2 and state.actor_type == 0
+                            and state.sequence_mode != 13):
+                        # The Temple running-jump impact selects SEQS:46.
+                        # CutChar 6:4922 uses the pre-impact ShapeBounds, even
+                        # after Collide 4:589e has reloaded the Prince's pose.
+                        jump_cut_bounds = gate_contact[0]
                     if armed:
                         # Collide 4:592a-5998 (AddCharX 4:2bae): the rear bump
                         # moves 6 forward (17 more from SEQS 55's pose 207); a
@@ -1743,6 +1752,7 @@ class RooftopPhysics:
                             collision_facing, physical_row=motion.row, state=state)
                         if corrected != response_x:
                             shift = corrected - response_x
+                            response_wall_shift = shift
                             state.current_x = state.target_x = corrected
                             bounds = (bounds[0] + shift, bounds[1],
                                       bounds[2] + shift, bounds[3])
@@ -1791,9 +1801,15 @@ class RooftopPhysics:
             events.append(TerrainEvent("room"))
         elif cut_enabled and self.horse_leap(motion, state, bounds):
             events.append(TerrainEvent("next_level"))
-        elif cut_enabled and self.cut_horizontal(motion, state, collision_bounds):
+        elif cut_enabled and self.cut_horizontal(motion, state, jump_cut_bounds or collision_bounds):
             # CutChar6:4922-492a reads ShapeBounds' cached edges, which
             # already include GetCharEdges4:5e6e's sword-facing extension.
+            if jump_cut_bounds is not None:
+                # After the linked-room cut, keep the original impact X.
+                # The wider-pose wall safeguard still applies to an impact
+                # that stays in the room.
+                state.target_x -= response_wall_shift
+                state.current_x = state.target_x
             events.append(TerrainEvent("room"))
         defer_down_cut = motion.falling and player_room_cuts
         if (cut_enabled and not defer_down_cut and player_room_cuts

@@ -69,7 +69,7 @@ LEVEL_12_VIDEO = [
     'descendL', 'leapR8', 'leapcatchL5', 'climb', 'hopcatchR', 'climb', 'leapcatchR20', 'stepL',
     'hopcatchL', 'tapL', 'tapR', 'climb', 'climb', 'tapR', 'down', 'runL5', 'hopL', 'runL11', 'runR5',
     'leapcatchL5', 'descendhangL', 'drink', 'leapR5', 'crawlL', 'leapcatchR5', 'climb', 'climb', 'climb',
-    'climb', 'runR11', 'hopR', 'leapcatchR11', 'leapR14', 'swordduel', 'down', 'runR20', 'leapR5', 'tapR',
+    'climb', 'runR11', 'hopR', 'leapcatchR11', 'nudgeR', 'leapR14', 'swordduel', 'down', 'runR20', 'leapR5', 'tapR',
     'leapL11', 'runL11', 'runR5', 'runL5', 'crawlL', 'crawlL', 'crawlL', 'crawlL', 'crawlL', 'down',
     'crawlL', 'duel', 'down', 'nudgeL', 'nudgeL', 'runL11', 'runL11', 'leapcatchL14', 'leapL20', 'runL20', 'descendL', 'crawlL',
     'crawlL', 'crawlL', 'crawlL', 'duelfar', 'down', 'stepL', 'stepL', 'crawlL', 'runL20',
@@ -86,6 +86,9 @@ LEVEL_12_VIDEO = [
 # (FrameAdv 2:626c before PrepCut 2:629a, 2026-11-20) the room-14 birdhead
 # meets the crawling Prince a frame later and strikes him down; a crouch
 # before the last crawl lets it come first.
+# At the room-1 wall near room 3, the running jump bumps into the next
+# room and returns to X 501 in room 1. One cautious step right enters
+# room 3 at X 29 before the long leap. Starting that leap at X 501 is fatal.
 # The recording's life bar shows twelve flasks on arrival; a level loaded on
 # its own starts with three, too few for the flaming sword.
 LEVEL_12_VIDEO_LIFE = 12
@@ -100,6 +103,13 @@ LEVEL_12_VIDEO_LIFE = 12
 # also finishes with the three of a level loaded alone (one left).
 LEVEL_10_HOSTILE = ['leapL5', 'runR20', 'leapR11', 'leapR14', 'crawlL', 'hopcatchR', 'leapcatchR5',
                     'leapR5', 'hopcatchR', 'leapR5', 'hopcatchL']
+
+# Beat the reinforcements in room 23 and the Birdhead in room 26,
+# then use the same ledges and stairs as the peaceful route.
+LEVEL_11_HOSTILE = [*ROUTES[11][:36], 'runL5', 'room23duel', 'down', 'room23alignment',
+                    *ROUTES[11][38:48], 'room26duel', 'down', 'leapcatchL5',
+                    'climb', 'climb', *ROUTES[11][55:]]
+
 
 # Searched with opponents on (2026-11-16, life 12 supplied): from a fresh load
 # to the stairway, with the altar birdhead woken by three steps (`wake`), not
@@ -194,6 +204,15 @@ class TempleRouteTests(unittest.TestCase):
         self.assertTrue(reached, trace[-3:])
         self.assertEqual(trace[-1][1:3], (19, 1))
 
+    def test_level_11_is_finished_human_with_opponents_on(self):
+        reached, trace, harness = replay(11, LEVEL_11_HOSTILE, draw=False, peaceful=False,
+                                         life=LEVEL_12_VIDEO_LIFE)
+        self.addCleanup(harness.close)
+        self.assertTrue(reached, trace[-3:])
+        self.assertEqual(trace[-1][1:3], (24, 2))
+        self.assertEqual(harness.scene.checkpoint.checkpoint.slot, 2)
+        self.assertEqual(harness.scene.sequence_state.actor_type, 0)
+
     def test_level_13_is_finished_with_opponents_on(self):
         reached, trace, harness = replay(13, LEVEL_13_HOSTILE, draw=False, peaceful=False,
                                          life=LEVEL_12_VIDEO_LIFE)
@@ -221,6 +240,28 @@ class TempleRouteTests(unittest.TestCase):
             with self.subTest(room=room, cell=cell):
                 self.assertEqual(plates.timers[link], 31)
                 self.assertEqual(terrain.tile(room - 1, cell % 10, cell // 10).foreground & 255, 255)
+
+    def test_level_12_running_jump_wall_bump_uses_pre_impact_bounds_for_room_cut(self):
+        harness = Harness(12, peaceful=False)
+        self.addCleanup(harness.close)
+        scene = harness.scene
+        # System 7 update 2156: pose 41 reaches exclusive right X 527.
+        # Collide selects 46 at X 516. CutChar uses the earlier rectangle
+        # and rebases that pose to X 6 in native room 3.
+        for cut_enabled, room, x in ((True, 3, 6), (False, 1, 509)):
+            with self.subTest(cut_enabled=cut_enabled):
+                scene.jump_to_room(0, row=0, x=497, facing=1, redraw=False)
+                scene.start_sequence(4)
+                state, motion = scene.sequence_state, scene.terrain_motion
+                state.action, state.animation_state, state.current_y = 41, 1, -26
+                state.current_x = state.target_x = 527
+                scene.physics.advance(
+                    motion, scene.sequence_runtime, 497, scene.player_bounds(),
+                    frame_record=scene.frames[41], bounds_for_state=scene.player_bounds,
+                    collision_bounds_for_state=scene.player_collision_bounds,
+                    old_bounds=(423, 21, 495, 100), cut_enabled=cut_enabled)
+                self.assertEqual((motion.room + 1, state.target_x, state.current_y,
+                                  state.action, state.source_sequence_id), (room, x, -7, 102, 46))
 
     def test_level_12s_genie_reopens_the_gate_behind_the_prince(self):
         shut = []
