@@ -120,8 +120,11 @@ The maze's frame is 30 pixels tall at the top for its gargoyle and reaches
 23 pixels above the panel. The pages that fill the playfield or the window
 (Controls, saves, screenshots and the Cutscene Viewer) leave it no room there,
 and drawn smaller it would cover their titles. `menu_theme.fitted` then gives
-a narrower kind of the same theme (`escher-narrow`): the beams as they were
-first drawn, 12 pixels thick, with neither gargoyle nor arch. `frame_rect`,
+a narrower kind of the same theme (`escher-narrow`): the same loop of beams,
+drawn alike, with one course of cobbles instead of two and neither gargoyle
+nor arch. Its top and bottom beams still carry the blue script: 11 pixels
+wide at the top and the sides, 10 at the foot, where the Controls page leaves
+no more room. It stands 7 pixels above those panels and 7 below. `frame_rect`,
 `panel`, `panel_scaled` and the Cutscene Viewer's margins all ask `fitted`, so
 a page's layout and its frame always agree.
 

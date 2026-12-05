@@ -252,23 +252,52 @@ class MenuThemeTest(unittest.TestCase):
     def test_maze_beams_lie_over_one_another_in_a_loop(self):
         # Each beam lies over the next one clockwise: it alone reaches the
         # picture's edge at the corner where it ends, beyond the beam under it.
-        for name, reach, beam, top in (('escher', menu_theme._ESCHER_REACH, menu_theme._ESCHER_BEAM,
-                                        menu_theme._ESCHER_LIFT),
-                                       ('escher-narrow', menu_theme._NARROW_REACH, menu_theme._NARROW_BEAM, 0)):
+        beam = menu_theme._ESCHER_BEAM
+        for name, reach, widths, top in (('escher', menu_theme._ESCHER_REACH,
+                                          (beam + menu_theme._ESCHER_DEEPER, beam, beam, beam), menu_theme._ESCHER_LIFT),
+                                         ('escher-narrow', menu_theme._NARROW_REACH, menu_theme._NARROW_WIDTHS, 0)):
             with self.subTest(frame=name):
                 width, height = 160, 120
                 picture = menu_theme._frame_picture(name, (width, height)).load()
-                middle = reach + beam // 2
-                self.assertEqual(picture[width - 1, top + middle][3], 255)        # the top beam's end, over the right one
-                self.assertEqual(picture[width - 1 - middle, height - 1][3], 255)  # the right beam's, over the bottom
-                self.assertEqual(picture[0, height - 1 - middle][3], 255)         # the bottom beam's, over the left
-                self.assertEqual(picture[middle, top][3], 255)                     # the left beam's, over the top
+                upper, right, lower, left = (reach + across // 2 for across in widths)     # each beam's middle
+                self.assertEqual(picture[width - 1, top + upper][3], 255)         # the top beam's end, over the right one
+                self.assertEqual(picture[width - 1 - right, height - 1][3], 255)   # the right beam's, over the bottom
+                self.assertEqual(picture[0, height - 1 - lower][3], 255)          # the bottom beam's, over the left
+                self.assertEqual(picture[left, top][3], 255)                       # the left beam's, over the top
                 for point in ((width - 1, height // 2), (width // 2, height - 1), (0, height // 2), (width - 30, top)):
                     self.assertEqual(picture[point][3], 0)                        # elsewhere the room shows past the beams
                 # Where a beam passes under another, up or left of it, that one's shadow falls across it.
                 shadow = menu_theme._rgb(menu_theme._ESCHER_SHADOW) + (255,)
-                self.assertEqual(picture[reach + beam, top + middle], shadow)    # the top beam, under the left one
+                self.assertEqual(picture[reach + widths[3], top + upper], shadow)  # the top beam, under the left one
                 self.assertEqual(picture[width // 2, height // 2], menu_theme._rgb(ESCHER.colour('panel')) + (255,))
+
+    def test_maze_narrow_beams_are_drawn_like_the_wide_ones_and_fit_the_full_pages(self):
+        from pop2.screenshot_gallery import ScreenshotGallery
+
+        width, height = 300, 200
+        picture = menu_theme._frame_picture('escher-narrow', (width, height)).load()
+        reach, (upper, right, lower, left) = menu_theme._NARROW_REACH, menu_theme._NARROW_WIDTHS
+        # Each beam is as wide as its rows.
+        for number, across in enumerate(menu_theme._NARROW_WIDTHS):
+            self.assertEqual(len(menu_theme._narrow_profile(random.Random(0), 40, number)), across)
+        self.assertEqual(menu_theme._THICKNESS['escher-narrow'], (reach + max(left, right) + 1, reach + upper + 1,
+                                                                  reach + lower))
+        # The top and bottom beams carry the room's blue script, as the wide frame's do;
+        # the uprights show their shaded side.
+        blue = {menu_theme._rgb(colour) + (255,) for colour in (menu_theme._ESCHER_STROKE, menu_theme._ESCHER_STROKE_LIT)}
+        top_script = [reach + upper - 5 + row for row in range(5)]
+        bottom_script = [height - reach - 5 + row for row in range(5)]
+        for rows in (top_script, bottom_script):
+            strokes = {x for x in range(width) for y in rows if picture[x, y] in blue}
+            self.assertTrue(any(x < 100 for x in strokes) and any(x > 200 for x in strokes))
+        self.assertFalse(any(picture[x, y] in blue for x in range(reach, reach + left) for y in range(40, 160)))
+        # The full pages that get it give it all the room it needs, so it is drawn whole.
+        narrow = menu_theme._VARIANTS['escher-narrow']
+        for rect, limit in (((21, 7, 491, 357), menu_theme._LIMIT), ((28, 16, 484, 368), menu_theme._SCREEN),
+                            (ScreenshotGallery.PANEL, menu_theme._SCREEN), ((16, 10, 496, 368), (0, 0, 511, 383))):
+            with self.subTest(rect=rect):
+                self.assertIs(menu_theme.fitted(rect, True, limit, ESCHER), narrow)
+                self.assertEqual(menu_theme._grown(rect, narrow, True, limit), menu_theme._grown(rect, narrow, True))
 
     def test_maze_top_beam_carries_the_script_and_the_gargoyle_in_an_arch(self):
         width, height = 400, 300

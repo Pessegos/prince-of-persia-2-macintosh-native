@@ -261,7 +261,7 @@ THEMES = {theme.name: theme for theme in (NEUTRAL, PALACE, DESERT, CAVERNS, RUIN
                                           ESCHER)}
 # Where a page's panel leaves too little room round it for a theme's frame, the
 # narrower frame drawn instead, by theme (see fitted).
-_NARROW_THEMES = {'escher': replace(ESCHER, name='escher-narrow', frame='escher-narrow', grow=(2, 5, 7))}
+_NARROW_THEMES = {'escher': replace(ESCHER, name='escher-narrow', frame='escher-narrow', grow=(3, 7, 7))}
 _VARIANTS = {theme.name: theme for theme in _NARROW_THEMES.values()}
 
 # Level 14 (environment 6) changes look from room to room, so its menus take
@@ -733,7 +733,7 @@ def _rock_frame(theme, size, fill):
 _THICKNESS = {'rock': (9, 9, 9), 'sand': (11, 11, 11), 'studs': (9, 9, 9), 'columns': (13, 12, 12),
               'chess': (10, 10, 13), 'spider': (18, 18, 18), 'crystal': (12, 12, 12),
               # The maze's top: the arch over the gargoyle, then the wider top beam and its shadow.
-              'escher': (18, 30, 18), 'escher-narrow': (12, 12, 12)}
+              'escher': (18, 30, 18), 'escher-narrow': (14, 14, 12)}
 
 
 def _stepped(length, rng, values, runs=(5, 14)):
@@ -1769,14 +1769,14 @@ def _escher_glyph_columns(length):
     return columns[:length]
 
 
-def _escher_cobbles(rng, length):
-    """The two courses of a beam's cobbles, three rows and two: rounded stones,
-    each lit on its upper left, a shade darker along its foot, its corners
-    rounded off into the dark joints round it."""
+def _escher_cobbles(rng, length, courses=(3, 2)):
+    """A beam's courses of cobbles, three rows and two (or ``courses``): rounded
+    stones, each lit on its upper left, a shade darker along its foot, its
+    corners rounded off into the dark joints round it."""
     cobbles, lit = _escher_colours(_ESCHER_COBBLES), _escher_colours(_ESCHER_COBBLE_LIT)
     feet, joints = _escher_colours(_ESCHER_COBBLE_FOOT), _escher_colours(_ESCHER_JOINT)
     rows = []
-    for height in (3, 2):
+    for height in courses:
         course = [[None] * length for _ in range(height)]
         along = -rng.randint(0, 4)
         while along < length:
@@ -1806,11 +1806,26 @@ def _escher_profile(rng, length, horizontal):
     """A beam's rows across it from its upper (or left) edge, each ``length``
     long: the cobbled top's lit edge, the cobbles, the lip and the shadow under
     it, then the front face with its script or the upright's shaded side."""
+    rows = [_escher_lit_edge(rng, length)] + _escher_cobbles(rng, length) + _escher_lip(rng, length)
+    if horizontal:
+        rows.append(_escher_face_top(rng, length))
+        rows += _escher_script(rng, length)
+        rows.append([_rgb(_ESCHER_FACE_FOOT) + (255,)] * length)
+    else:
+        rows += _escher_side(rng, length, _ESCHER_SIDE)
+    return rows
+
+
+def _escher_lit_edge(rng, length):
+    """The row along a beam's cobbled top where the light catches its far edge."""
     cobbles, lit = _escher_colours(_ESCHER_COBBLES), _escher_colours(_ESCHER_COBBLE_LIT)
+    return [rng.choice(lit) if rng.random() < 0.6 else rng.choice(cobbles) for _ in range(length)]
+
+
+def _escher_lip(rng, length):
+    """The row of pale lumps along a beam's front edge and their shadow under it."""
     lips, lip_gap = _escher_colours(_ESCHER_LIP), _rgb(_ESCHER_LIP_GAP) + (255,)
     unders, lump = _escher_colours(_ESCHER_UNDER), _rgb(_ESCHER_UNDER_LUMP) + (255,)
-    rows = [[rng.choice(lit) if rng.random() < 0.6 else rng.choice(cobbles) for _ in range(length)]]
-    rows += _escher_cobbles(rng, length)
     lip, under, along = [], [], 0
     while along < length:
         size = rng.choice((2, 3, 3))
@@ -1819,30 +1834,39 @@ def _escher_profile(rng, length, horizontal):
             lip.append(lip_gap if gap else rng.choice(lips))
             under.append(rng.choice(unders) if gap or rng.random() < 0.4 else lump)
         along += size + 1
-    rows += [lip[:length], under[:length]]
-    if horizontal:
-        ground, low = _escher_colours(_ESCHER_GROUND), _rgb(_ESCHER_GROUND_LOW) + (255,)
-        stroke, stroke_lit, stroke_dark = _escher_colours((_ESCHER_STROKE, _ESCHER_STROKE_LIT, _ESCHER_STROKE_DARK))
-        tops = _escher_colours(_ESCHER_FACE_TOP)
-        rows.append([rng.choice(tops) for _ in range(length)])
-        script = _escher_glyph_columns(length)
-        for row in range(5):
-            line = []
-            for x in range(length):
-                if script[x][row]:
-                    line.append(stroke if row and script[x][row - 1] else stroke_lit)
-                elif row and x and script[x - 1][row - 1]:
-                    line.append(stroke_dark if rng.random() < 0.5 else low)
-                else:
-                    line.append(low if row == 4 else rng.choice(ground))
-            rows.append(line)
-        rows.append([_rgb(_ESCHER_FACE_FOOT) + (255,)] * length)
-    else:
-        sides = _escher_colours(_ESCHER_SIDE)
-        for shade in sides:
-            rows.append([shade if rng.random() < 0.85 else rng.choice(sides) for _ in range(length)])
-        rows.append([_rgb(_ESCHER_SIDE_FOOT) + (255,)] * length)
+    return [lip[:length], under[:length]]
+
+
+def _escher_face_top(rng, length):
+    tops = _escher_colours(_ESCHER_FACE_TOP)
+    return [rng.choice(tops) for _ in range(length)]
+
+
+def _escher_script(rng, length):
+    """The front face's five rows of blue script on the stone's ground, each
+    stroke casting a little shadow down and to the right; the last row darker."""
+    ground, low = _escher_colours(_ESCHER_GROUND), _rgb(_ESCHER_GROUND_LOW) + (255,)
+    stroke, stroke_lit, stroke_dark = _escher_colours((_ESCHER_STROKE, _ESCHER_STROKE_LIT, _ESCHER_STROKE_DARK))
+    script = _escher_glyph_columns(length)
+    rows = []
+    for row in range(5):
+        line = []
+        for x in range(length):
+            if script[x][row]:
+                line.append(stroke if row and script[x][row - 1] else stroke_lit)
+            elif row and x and script[x - 1][row - 1]:
+                line.append(stroke_dark if rng.random() < 0.5 else low)
+            else:
+                line.append(low if row == 4 else rng.choice(ground))
+        rows.append(line)
     return rows
+
+
+def _escher_side(rng, length, shades):
+    """An upright beam's shaded side, a row of each of ``shades``, and its foot."""
+    sides = _escher_colours(shades)
+    rows = [[shade if rng.random() < 0.85 else rng.choice(sides) for _ in range(length)] for shade in sides]
+    return rows + [[_rgb(_ESCHER_SIDE_FOOT) + (255,)] * length]
 
 
 def _escher_top_profile(rng, length):
@@ -1863,30 +1887,43 @@ def _escher_top_profile(rng, length):
 
 def _escher_beams(size, fill):
     """The four beams round the panel, without the arch."""
-    width, height = size
-    beam, reach, deeper = _ESCHER_BEAM, _ESCHER_REACH, _ESCHER_DEEPER
-    side, top = reach + beam + 1, reach + beam + deeper + 1      # the band at the sides and foot, at the top
-    picture = Image.new('RGBA', size, (0, 0, 0, 0))
-    picture.paste(fill + (255,), (side - 1, top - 1, width - side + 1, height - side + 1))
-    pixels = picture.load()
+    beam, deeper = _ESCHER_BEAM, _ESCHER_DEEPER
     rng = random.Random(0xE5C6)
+
+    def profile(number, length):
+        return _escher_top_profile(rng, length) if number == 0 else _escher_profile(rng, length, number == 2)
+
+    # The right beam is drawn as long as the others and gives up its first rows
+    # to the wider top beam.
+    return _escher_loop(size, fill, _ESCHER_REACH, (beam + deeper, beam, beam, beam), (0, deeper, 0, 0), profile)
+
+
+def _escher_loop(size, fill, reach, widths, dropped, profile):
+    """Four beams round the panel lying over one another in a loop, ``widths``
+    wide (top, right, bottom, left), their rows across them as ``profile``
+    (the beam's number, its length) gives them, ``dropped`` of them first given
+    up at each beam's start."""
+    width, height = size
+    top_width, right_width, bottom_width, left_width = widths
+    picture = Image.new('RGBA', size, (0, 0, 0, 0))
+    inner_right, inner_bottom = width - reach - right_width, height - reach - bottom_width
+    picture.paste(fill + (255,), (reach + left_width, reach + top_width, inner_right, inner_bottom))
+    pixels = picture.load()
     shadow = _rgb(_ESCHER_SHADOW) + (255,)
     end_lit, end_dark = _rgb(_ESCHER_END_LIT) + (255,), _rgb(_ESCHER_END_DARK) + (255,)
-    inner_right, inner_bottom = width - reach - beam, height - reach - beam
     # (horizontal, the beam's first row or column, where it runs from and to,
-    # its lit or dark ends, shaded at its start by the beam over it, the rows
-    # it gives up at its start to the wider top beam). The top beam lies
-    # under the left one and over the right one, out to the picture's edge.
-    plan = ((True, reach, reach + beam, width, (None, end_dark), True, 0),
-            (False, inner_right, reach + beam, height, (None, end_dark), True, deeper),     # right, over the bottom
-            (True, inner_bottom, 0, inner_right, (end_lit, None), False, 0),               # bottom, over the left
-            (False, reach, 0, inner_bottom, (end_lit, None), False, 0))                    # left, over the top
-    for number, (horizontal, first, start, stop, ends, shaded, dropped) in enumerate(plan):
-        rows = _escher_top_profile(rng, stop - start) if number == 0 else _escher_profile(rng, stop - start,
-                                                                                          horizontal)
-        start += dropped
+    # its lit or dark ends, shaded at its start by the beam over it). The top
+    # beam lies under the left one and over the right one, out to the
+    # picture's edge.
+    plan = ((True, reach, reach + left_width, width, (None, end_dark), True),
+            (False, inner_right, reach + top_width - dropped[1], height, (None, end_dark), True),   # right, over the bottom
+            (True, inner_bottom, 0, inner_right, (end_lit, None), False),                         # bottom, over the left
+            (False, reach, 0, inner_bottom, (end_lit, None), False))                              # left, over the top
+    for number, (horizontal, first, start, stop, ends, shaded) in enumerate(plan):
+        rows = profile(number, stop - start)
+        start += dropped[number]
         for across, row in enumerate(rows):
-            row = row[dropped:]
+            row = row[dropped[number]:]
             for index, colour in enumerate(row):
                 if shaded and index < 2:
                     # The beam over it, up or left of it, casts its shadow here.
@@ -1898,10 +1935,10 @@ def _escher_beams(size, fill):
                 along = start + index
                 pixels[(along, first + across) if horizontal else (first + across, along)] = colour
     # The top and left beams' shadows on the panel.
-    for x in range(reach + beam, inner_right):
-        pixels[x, top - 1] = shadow
-    for y in range(top, inner_bottom):
-        pixels[reach + beam, y] = shadow
+    for x in range(reach + left_width, inner_right):
+        pixels[x, reach + top_width] = shadow
+    for y in range(reach + top_width + 1, inner_bottom):
+        pixels[reach + left_width, y] = shadow
     return picture
 
 
@@ -1993,85 +2030,30 @@ def _escher_carve(picture, art):
 
 # The maze's narrow beams, where a page's panel leaves too little room round
 # it for the arch over the gargoyle (Controls, the saves, screenshots and the
-# Cutscene Viewer, whose panels nearly fill the screen): the same loop of four
-# beams, each nine pixels wide, its cobbled top's lit edge, two courses of
-# lumpy cobbles and the lit lip over a smooth front face (or the upright's
-# shaded side), as the first maze frame drew them.
-_NARROW_COBBLES = ('#f0c090', '#e4a46c', '#f0b880', '#d0a069', '#e4a46c')
-_NARROW_COBBLE_LIT = ('#f0d0b0', '#efdfd1', '#f0c090')
-_NARROW_JOINT = ('#a07a50', '#906840')
-_NARROW_LIP = ('#f0d0b0', '#efdfd1', '#f0d0b0', '#f0c090')
-_NARROW_FRONT = ('#a07038', '#805028', '#683818')
-_NARROW_SIDE = ('#906030', '#704820', '#603008')
-_NARROW_END_LIT, _NARROW_END_DARK = '#f0d0b0', '#683818'
-_NARROW_SHADOW = '#281808'
-_NARROW_BEAM, _NARROW_REACH = 9, 2      # a beam's width; how far one on top reaches past the one below
+# Cutscene Viewer, whose panels nearly fill the screen): the same loop of
+# beams, drawn alike, with one course of cobbles instead of two, and neither
+# the gargoyle nor its arch. The top and bottom beams carry the script; the
+# top one keeps the lit row over it, which the bottom one has no room for.
+_NARROW_REACH = 2                       # how far a beam on top reaches past the one under it
+_NARROW_COURSES = (2,)
+_NARROW_SIDE = _ESCHER_SIDE[:4] + _ESCHER_SIDE[5:]
+_NARROW_WIDTHS = (11, 11, 10, 11)       # top, right, bottom, left
 
 
-def _narrow_profile(rng, length, face):
-    """A beam lying along x, as rows across it from its upper (or left)
-    edge: the cobbled top's lit edge, two courses of lumpy cobbles, the lit
-    lip, then ``face``."""
-    cobbles = [_rgb(colour) + (255,) for colour in _NARROW_COBBLES]
-    lit = [_rgb(colour) + (255,) for colour in _NARROW_COBBLE_LIT]
-    joints = [_rgb(colour) + (255,) for colour in _NARROW_JOINT]
-    rows = [[rng.choice(lit) if rng.random() < 0.7 else rng.choice(cobbles) for _along in range(length)]]
-    offset = 0
-    for _course in range(2):
-        course = [[], []]
-        along = -offset
-        while len(course[0]) < length + offset:
-            size, colour = rng.randint(3, 6), rng.choice(cobbles)
-            for step in range(size):
-                last = step == size - 1
-                course[0].append(rng.choice(joints) if last and rng.random() < 0.6
-                                 else rng.choice(lit) if step and rng.random() < 0.5 else colour)
-                course[1].append(rng.choice(joints) if last or rng.random() < 0.35 else colour)
-            along += size
-        rows += [row[offset:offset + length] for row in course]
-        offset = rng.randint(1, 3)
-    rows.append([_rgb(rng.choice(_NARROW_LIP)) + (255,) for _along in range(length)])
-    rows += [[_rgb(colour) + (255,)] * length for colour in face]
-    return rows
+def _narrow_profile(rng, length, number):
+    """The rows across narrow beam ``number`` (0 top, 1 right, 2 bottom, 3 left)."""
+    rows = [_escher_lit_edge(rng, length)] + _escher_cobbles(rng, length, _NARROW_COURSES) + _escher_lip(rng, length)
+    if number == 0:
+        rows.append(_escher_face_top(rng, length))
+    if number % 2 == 0:
+        return rows + _escher_script(rng, length)
+    return rows + _escher_side(rng, length, _NARROW_SIDE)
 
 
 def _narrow_escher_frame(theme, size, fill):
-    width, height = size
-    beam, reach = _NARROW_BEAM, _NARROW_REACH
-    band = _THICKNESS['escher-narrow'][0]       # reach + beam + the shadow row
-    picture = Image.new('RGBA', size, (0, 0, 0, 0))
-    pixels = picture.load()
-    _fill_inside(picture, band - 1, fill + (255,))
-    rng = random.Random(0xE5C4)
-    shadow = _rgb(_NARROW_SHADOW) + (255,)
-    end_lit, end_dark = _rgb(_NARROW_END_LIT) + (255,), _rgb(_NARROW_END_DARK) + (255,)
-    inner_right, inner_bottom = width - reach - beam, height - reach - beam
-    # (horizontal, the beam's first row or column, where it runs from and to,
-    # its lit or dark ends, rows darkened by the beam over it at its start)
-    # Top: under the left beam, over the right one, out to the picture's edge.
-    beams = ((True, reach, reach + beam, width, (None, end_dark), True),
-             (False, inner_right, reach + beam, height, (None, end_dark), True),     # right, over the bottom
-             (True, inner_bottom, 0, inner_right, (end_lit, None), False),           # bottom, over the left
-             (False, reach, 0, inner_bottom, (end_lit, None), False))                # left, over the top
-    for horizontal, first, start, stop, ends, shaded in beams:
-        rows = _narrow_profile(rng, stop - start, _NARROW_FRONT if horizontal else _NARROW_SIDE)
-        for across, row in enumerate(rows):
-            for index, colour in enumerate(row):
-                if shaded and index < 2:
-                    # The beam over it, up or left of it, casts its shadow here.
-                    colour = shadow if index == 0 else _darker(colour)
-                elif index == 0 and ends[0] is not None:
-                    colour = ends[0]
-                elif index == len(row) - 1 and ends[1] is not None:
-                    colour = ends[1]
-                along = start + index
-                pixels[(along, first + across) if horizontal else (first + across, along)] = colour
-    # The top and left beams' shadows on the panel.
-    for x in range(reach + beam, inner_right):
-        pixels[x, reach + beam] = shadow
-    for y in range(reach + beam + 1, inner_bottom):
-        pixels[reach + beam, y] = shadow
-    return picture
+    rng = random.Random(0xE5C7)
+    return _escher_loop(size, fill, _NARROW_REACH, _NARROW_WIDTHS, (0, 0, 0, 0),
+                        lambda number, length: _narrow_profile(rng, length, number))
 
 
 class _EscherArt(NamedTuple):
