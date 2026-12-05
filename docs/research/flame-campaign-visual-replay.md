@@ -373,3 +373,6 @@ corrections. The 187 focused Temple, cavern renderer and ending tests
 pass. The new route capture verifies six exact plate strips, 96 of
 108 matched room-7 RGB images, all 56 matched room-8 approach images,
 the matched standing image and all 198 palace RGB images.
+Shared-desktop discovery then ran all 4,991 test IDs in sequential
+fresh-process groups, with 4,978 passes, 13 skips and zero failures
+or errors.
