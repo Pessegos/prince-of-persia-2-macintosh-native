@@ -107,7 +107,13 @@ class CutsceneGallery:
         self.layout_size = logical_width, theme.name
         # A theme's frame stands outside the panel: leave it room at the sides
         # and below, where the plain page only has a thin outline.
-        edge = max(8, theme.frame_width + 2) if theme.frame else 8
+        if theme.frame:
+            # A frame too deep for the room above the panel is drawn narrower (fitted).
+            wide = theme.frame_width + 2
+            framed = menu_theme.fitted((wide, 10, logical_width - wide, 368), True, (0, 0, logical_width, 383), theme)
+            edge = max(8, framed.frame_width + 2)
+        else:
+            edge = 8
         self.PANEL = (edge, 10, logical_width - edge, 368 if theme.frame else 363)
         self.STRIP = (edge + 12, 61, logical_width - edge - 12, 334)
         self.TRACK = (edge + 16, 342, logical_width - edge - 16, 348)

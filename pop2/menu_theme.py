@@ -6,14 +6,19 @@ them through ``c``; the current theme maps each neutral colour to its own.
 The neutral theme maps every colour to itself, so pages look exactly as
 they did before themes existed.
 
-The frames are drawn here from a few hard shades. They follow the colours of
-the level art but contain none of the game's own pictures, so they need no
-imported resources.
+The frames are drawn here from a few hard shades that follow the colours of
+the level art. Two of level 14's also show the level's own pictures, read
+from the imported level when they are first drawn (nothing of them is in the
+code): the gargoyle in the maze's top beam and the stars that twinkle on the
+crystal band. Without imported resources those frames are drawn without them.
 """
 
+import math
 import os
 import random
-from dataclasses import dataclass, field
+import struct
+from dataclasses import dataclass, field, replace
+from typing import NamedTuple
 
 import numpy
 from PIL import Image, ImageDraw
@@ -248,10 +253,14 @@ ESCHER = MenuTheme('escher', {
     'active': '#58a8e0', 'active_map': '#58a8e0', 'active_fill': '#183040',
     'active_field': '#201c1c', 'text_selection': '#305060',
     'danger': '#5a1808', 'danger_soft': '#3a1006',
-}, dim=130, frame='escher', grow=(2, 5, 7))
+}, dim=130, frame='escher', grow=(7, 23, 13))
 
 THEMES = {theme.name: theme for theme in (NEUTRAL, PALACE, DESERT, CAVERNS, RUINS, TEMPLE, CHESS, SPIDER, CRYSTAL,
                                           ESCHER)}
+# Where a page's panel leaves too little room round it for a theme's frame, the
+# narrower frame drawn instead, by theme (see fitted).
+_NARROW_THEMES = {'escher': replace(ESCHER, name='escher-narrow', frame='escher-narrow', grow=(2, 5, 7))}
+_VARIANTS = {theme.name: theme for theme in _NARROW_THEMES.values()}
 
 # Level 14 (environment 6) changes look from room to room, so its menus take
 # the theme of the room the Prince is in. Port (zero-based) rooms: 0-1 the
@@ -319,12 +328,31 @@ def frame_rect(rect, theme=None, clear_sides=False, limit=_LIMIT):
     A page whose content reaches the panel's sides asks for clear sides: the
     frame then stands wholly outside the panel there.
     """
+    return _grown(rect, fitted(rect, clear_sides, limit, theme), clear_sides, limit)
+
+
+def fitted(rect, clear_sides=False, limit=_LIMIT, theme=None):
+    """The theme whose frame is drawn round a panel at ``rect``: ``theme`` (the
+    current one by default), or its narrower variant where its own frame would
+    reach past ``limit`` and it has one: the maze's narrow beams, where a page's
+    panel nearly fills the screen and leaves no room for the arch over the
+    gargoyle. Its colours are the same."""
     theme = theme or _current
+    narrow = _NARROW_THEMES.get(theme.name)
+    if narrow is not None and _grown(rect, theme, clear_sides, limit) != _grown(rect, theme, clear_sides):
+        return narrow
+    return theme
+
+
+def _grown(rect, theme, clear_sides, limit=None):
+    """``rect`` grown by ``theme``'s margins, kept inside ``limit`` (when given)."""
     side, top, bottom = theme.grow
     if clear_sides:
         side = max(side, theme.frame_width)
-    return (max(limit[0], rect[0] - side), max(limit[1], rect[1] - top),
-            min(limit[2], rect[2] + side), min(limit[3], rect[3] + bottom))
+    grown = rect[0] - side, rect[1] - top, rect[2] + side, rect[3] + bottom
+    if limit is None:
+        return grown
+    return (max(limit[0], grown[0]), max(limit[1], grown[1]), min(limit[2], grown[2]), min(limit[3], grown[3]))
 
 
 WIDE_FROM = 136     # units past the classic page's 510 from which a window gets the wide pages
@@ -351,18 +379,20 @@ _LOOSE = {'spider': 11}
 
 
 def _frame_place(rect, theme, clear_sides, limit):
-    """Where a panel's frame picture lies, and the part of it that is shown.
+    """Where a panel's frame picture lies, and the part of it that is shown, for
+    the frame drawn in ``theme``'s place (fitted).
 
     A frame that would cross the area it may cover is drawn smaller, except
     for its loose outer pixels (the spider's hairs): those are cut off at the
     edge instead, so that the band stays in its place round the page.
     """
-    shown = frame_rect(rect, theme, clear_sides, limit)
+    theme = fitted(rect, clear_sides, limit, theme)
+    shown = _grown(rect, theme, clear_sides, limit)
     loose = _LOOSE.get(theme.frame, 0)
     if not loose:
         return shown, shown
     wider = (limit[0] - loose, limit[1] - loose, limit[2] + loose, limit[3] + loose)
-    return frame_rect(rect, theme, clear_sides, wider), shown
+    return _grown(rect, theme, clear_sides, wider), shown
 
 
 def panel(image, rect, clear_sides=False, limit=_LIMIT):
@@ -374,6 +404,7 @@ def panel(image, rect, clear_sides=False, limit=_LIMIT):
     if theme.frame is None:
         ImageDraw.Draw(image).rectangle(rect, fill=c('#181818'), outline=c('#858585'))
         return
+    theme = fitted(rect, clear_sides, limit, theme)
     whole, shown = _frame_place(rect, theme, clear_sides, limit)
     picture = _frame_picture(theme.name, (whole[2] - whole[0] + 1, whole[3] - whole[1] + 1))
     if shown != whole:
@@ -448,6 +479,7 @@ def panel_scaled(image, rect, point, limit=None):
     theme = _current
     if theme.frame is None:
         return False
+    theme = fitted(rect, True, limit or _SCREEN, theme)
     whole, shown = _frame_place(rect, theme, True, limit or _SCREEN)
     size = (whole[2] - whole[0] + 1, whole[3] - whole[1] + 1)
     left, top = point(whole[0], whole[1])
@@ -527,7 +559,7 @@ def _fill_inside(picture, margin, colour):
 def _frame_picture(name, size):
     key = name, size
     if key not in _frames:
-        theme = THEMES[name]
+        theme = THEMES.get(name) or _VARIANTS[name]
         fill = _rgb(theme.colour('panel'))
         _frames[key] = _PAINTERS[theme.frame](theme, size, fill)
     return _frames[key]
@@ -651,7 +683,8 @@ def _rock_frame(theme, size, fill):
 # --- Shared helpers for the drawn frames.
 _THICKNESS = {'rock': (9, 9, 9), 'sand': (11, 11, 11), 'studs': (9, 9, 9), 'columns': (13, 12, 12),
               'chess': (10, 10, 13), 'spider': (18, 18, 18), 'crystal': (12, 12, 12),
-              'escher': (12, 12, 12)}
+              # The maze's top: the arch over the gargoyle, then the wider top beam and its shadow.
+              'escher': (18, 30, 18), 'escher-narrow': (12, 12, 12)}
 
 
 def _stepped(length, rng, values, runs=(5, 14)):
@@ -1280,11 +1313,13 @@ def _columns_frame(theme, size, fill):
 
 # --- Level 14's chessboard: one row of the board's squares, violet and pearl
 # in turn, each lit on its upper edge and shaded on its lower and right edges
-# like the room's tiles; under the lower row, the board's dark front face.
+# like the room's tiles, its face polished like the board's (a lighter upper
+# left half over the plain face below the diagonal, two hard shades of the
+# room); under the lower row, the board's dark front face.
 _CHESS_SQUARES = (
-    # (upper edge, face, lower and right edges) for the violet and the pearl squares
-    ('#553c59', '#300838', '#221127'),
-    ('#f5f4f1', '#cfcfd0', '#aba4a7'),
+    # (upper edge, polished half, face, lower and right edges) for the violet and the pearl squares
+    ('#553c59', '#442643', '#300838', '#221127'),
+    ('#f5f4f1', '#e6e7e5', '#cfcfd0', '#aba4a7'),
 )
 _CHESS_FACE = ('#341f39', '#221127', '#1a0c1e')
 
@@ -1309,13 +1344,17 @@ def _chess_frame(theme, size, fill):
     board = height - face_rows      # the squares end here and the front face follows
 
     def square(left, top, right, low, kind):
-        upper, face, lower = squares[kind]
+        upper, polish, face, lower = squares[kind]
+        half = ((right - left) + (low - top)) // 2      # the polished half ends at this diagonal
         for y in range(top, low):
-            colour = upper if y == top else lower if y == low - 1 else face
             for x in range(left, right):
+                if y == top:
+                    colour = upper
+                elif y == low - 1 or x == right - 1:
+                    colour = lower
+                else:
+                    colour = polish if (x - left) + (y - top) < half else face
                 pixels[x, y] = colour
-        for y in range(top + 1, low - 1):
-            pixels[right - 1, y] = lower
 
     for top in (0, board - band):
         square(0, top, band, top + band, 0)
@@ -1481,130 +1520,452 @@ def _spider_frame(theme, size, fill):
     return picture
 
 
-# --- Level 14's crystals: long prisms lying end to end round the panel. Each
-# shows three faces along its length, lit from the upper left, and ends in
-# a point of two facets set against the next one's flat end; the edge
-# nearest the light is bright, and now and then a lit face carries the pale
-# iridescence of the room's crystals.
-_CRYSTAL_GREYS = ('#3c4448', '#505858', '#707070', '#919090', '#b8c0c0', '#d8d8d8', '#e4e6e0')
-_CRYSTAL_PASTELS = ('#f0d0b0', '#b8f0e8', '#f0f0b0', '#b4d0dc', '#f0d0b0', '#b8f0e8')
+# --- Level 14's crystals: a band of cut glass round the panel, seen through
+# like the room's crystals. A white line runs along its outer edge where the
+# light falls (top and left) and a grey one where it does not; inside it the
+# outer facet, tinted nearly opaque, then a ridge, then the table, tinted
+# half through and cut into long irregular trapezoids by facet lines that
+# lean one way and the other in turn; about one facet in three carries one of
+# the room's iridescent tints, and a facet next to a line catches a little
+# more light. A dark seam meets the panel. The corners are mitred.
+_CRYSTAL_GREYS = ('#303830', '#505858', '#707070', '#919090', '#b8c0c0', '#d8d8d8', '#e4e6e0')
 _CRYSTAL_EDGE = '#f4f6f2'
-_CRYSTAL_SEAM = '#303830'
-# How brightly the outer, middle and inner faces are lit on the top, right,
-# bottom and left sides (indices into the greys).
-_CRYSTAL_LIGHT = ((5, 3, 2), (2, 3, 4), (1, 2, 4), (4, 3, 2))
+_CRYSTAL_TINTS = ('#f0d0b0', '#b8f0e8', '#c0a8b8', '#f0f0b0')
+# Per side (top, right, bottom, left): the outer edge (a grey, or None for the
+# white line), the outer facet as (grey, opacity), the ridge, the table as
+# (grey, opacity) and the line next to the seam.
+_CRYSTAL_SIDES = (
+    (None, (5, 200), None, (4, 120), 2),
+    (3, (2, 170), 4, (3, 110), None),
+    (3, (1, 180), 4, (3, 110), None),
+    (None, (5, 185), None, (4, 120), 2),
+)
+_CRYSTAL_MITRE = (None, 4, 2, 4)        # the diagonal at the top left, top right, bottom right and bottom left
+_CRYSTAL_TABLE = range(5, 10)           # the table's depths into the band
+
+
+def _band_pixels(width, height, band):
+    """(x, y, side, along, depth, diagonal) for every pixel of a frame's band.
+
+    Sides: 0 top (along = x), 1 right (along = y), 2 bottom (along = x), 3
+    left (along = y). A pixel belongs to the side it is nearest; on a corner's
+    diagonal two are as near, ``diagonal`` is true and the first clockwise
+    from the top is given.
+    """
+    for y in range(height):
+        for x in _edge_columns(width, height, y, band):
+            distances = (y, width - 1 - x, height - 1 - y, x)
+            depth = min(distances)
+            if depth >= band:
+                continue
+            side = distances.index(depth)
+            yield x, y, side, (x, y, x, y)[side], depth, distances.count(depth) > 1
+
+
+def _corner_of(side, along, width, height):
+    """Which corner a diagonal pixel of ``side`` lies on: 0 top left, 1 top right,
+    2 bottom right, 3 bottom left."""
+    first_half = along < (width, height)[side % 2] / 2
+    return {(0, True): 0, (0, False): 1, (1, True): 1, (1, False): 2,
+            (2, True): 3, (2, False): 2, (3, True): 0, (3, False): 3}[side, first_half]
 
 
 def _crystal_frame(theme, size, fill):
     width, height = size
     band = _THICKNESS['crystal'][0]
-    picture = Image.new('RGBA', size, fill + (255,))
+    picture = Image.new('RGBA', size, (0, 0, 0, 0))
+    picture.paste(fill + (255,), (band, band, width - band, height - band))
     pixels = picture.load()
-    rng = random.Random(0xC857)
     greys = [_rgb(colour) + (255,) for colour in _CRYSTAL_GREYS]
-    pastels = [_rgb(colour) + (255,) for colour in _CRYSTAL_PASTELS]
-    edge, seam = _rgb(_CRYSTAL_EDGE) + (255,), _rgb(_CRYSTAL_SEAM) + (255,)
+    edge = _rgb(_CRYSTAL_EDGE) + (255,)
+    tints = [_rgb(colour) + (255,) for colour in _CRYSTAL_TINTS]
+    rng = random.Random(0xC8A)
     sides = []
     for length in (width, height, width, height):
-        prisms, along = [], -band - rng.randint(0, 20)
-        while along < length + band:
-            along += rng.randint(28, 56)
-            prisms.append({
-                'end': along, 'tip': rng.choice((4, 5, 5, 6)), 'slope': rng.choice((0.7, 0.9, 1.1)),
-                'split': (rng.choice((3, 4)), rng.choice((7, 8))), 'shift': rng.choice((-1, 0, 0, 1)),
-                'shimmer': (rng.choice(pastels), rng.choice(pastels), rng.uniform(0.3, 0.7))
-                if rng.random() < 0.45 else None})
-        sides.append(prisms)
+        # (where a facet line crosses the table's middle, its lean, the facet's
+        # extra opacity, its tint or None), along the side.
+        lines, along, lean = [], -rng.randint(0, 20), 1
+        while along < length + 20:
+            along += rng.randint(14, 44)
+            lean = -lean
+            lines.append((along, lean, rng.choice((-30, -15, 0, 15, 30, 45)),
+                          rng.choice(tints) if rng.random() < 0.33 else None))
+        sides.append(lines)
+    middle = (_CRYSTAL_TABLE[0] + _CRYSTAL_TABLE[-1]) / 2
 
-    def boundary(prism, depth):
-        return prism['end'] - abs(depth - prism['tip']) * prism['slope']
+    def colour(spec):
+        return edge if spec is None else greys[spec]
 
-    # Each side is drawn along its own rows, from its start; a corner pixel
-    # belongs to the nearest side (the first of two equally near, clockwise
-    # from the top), so the sides meet on the diagonals.
-    places = (lambda along, depth: (along, depth), lambda along, depth: (width - 1 - depth, along),
-              lambda along, depth: (width - 1 - along, height - 1 - depth), lambda along, depth: (depth, height - 1 - along))
-
-    def owned(side, along, depth):
-        x, y = places[side](along, depth)
-        distances = (y, width - 1 - x, height - 1 - y, x)
-        return min(distances) == depth and distances.index(depth) == side
-
-    for side, prisms in enumerate(sides):
-        length = (width, height)[side % 2]
-        place, lights = places[side], _CRYSTAL_LIGHT[side]
-        for depth in range(band):
-            # The side's pixels at this depth are one run, cut by the diagonals.
-            first, last = 0, length - 1
-            while first <= last and not owned(side, first, depth):
-                first += 1
-            while last >= first and not owned(side, last, depth):
-                last -= 1
-            if depth == band - 1:
-                for along in range(first, last + 1):
-                    pixels[place(along, depth)] = seam      # where the band meets the panel
-                continue
-            index = 0
-            for along in range(first, last + 1):
-                while boundary(prisms[index], depth) <= along:
-                    index += 1
-                pixels[place(along, depth)] = _crystal_pixel(prisms, index, along, depth, lights, greys, edge, seam,
-                                                             boundary, band)
+    for x, y, side, along, depth, diagonal in _band_pixels(width, height, band):
+        outer, outer_face, ridge, table, inner = _CRYSTAL_SIDES[side]
+        if depth == band - 1:
+            pixels[x, y] = greys[0]                     # the seam on the panel
+        elif diagonal:
+            pixels[x, y] = colour(_CRYSTAL_MITRE[_corner_of(side, along, width, height)])
+        elif depth == 0:
+            pixels[x, y] = colour(outer)
+        elif depth == 4:
+            pixels[x, y] = colour(ridge)
+        elif depth == band - 2:
+            pixels[x, y] = colour(inner)
+        elif depth < 4:
+            shade, opacity = outer_face
+            pixels[x, y] = greys[shade][:3] + (opacity,)
+        else:
+            pixels[x, y] = _crystal_table(sides[side], along, depth - middle, side in (0, 3), greys, edge, table)
     return picture
 
 
-def _crystal_pixel(prisms, index, along, depth, lights, greys, edge, seam, boundary, band):
-    """One pixel of a crystal frame's band: ``index`` is the prism it lies on."""
-    prism = prisms[index]
-    start = prisms[index - 1]['end'] if index else -2 * band - 20
-    end = boundary(prism, depth)
-    if along - start < 0:
-        return greys[1]                     # the shadow round the previous point
-    if along - start < 1:
-        return seam                         # the flat end the previous point rests against
-    if depth == 0:
-        return edge if lights[0] >= 4 else greys[1]
-    if end - along < 4 + abs(depth - prism['tip']) * 0.3:
-        # The point: two facets meeting at the tip's depth.
-        light = lights[0] + 1 if depth < prism['tip'] else lights[2] - 2
-        if end - along < 1 and depth < prism['tip'] and lights[0] >= 4:
-            return edge
-    else:
-        face = 0 if depth < prism['split'][0] else 1 if depth < prism['split'][1] else 2
-        light = lights[face]
-    light = max(0, min(6, light + prism['shift']))
-    shimmer = prism['shimmer']
-    if shimmer is not None and light >= 4:
-        part = (along - start) / max(1, prism['end'] - start)
-        return shimmer[0] if part < shimmer[2] else shimmer[1]
-    return greys[light]
+def _crystal_table(lines, along, offset, lit, greys, edge, table):
+    """A pixel of the crystal band's table, ``offset`` across it from its middle."""
+    shade, opacity = table
+    previous = None
+    for cut, lean, extra, tint in lines:
+        here = cut + round(offset * lean)
+        if along == here:
+            return edge if lit else greys[4]           # a facet line
+        if along < here:
+            near = previous is not None and along - previous <= 1
+            alpha = max(60, min(230, opacity + extra + (40 if near else 0)))
+            return (tint if tint is not None else greys[shade])[:3] + (alpha,)
+        previous = here
+    return (0, 0, 0, 0)
 
 
 # --- Level 14's maze: four sandstone beams round the panel, each lying over
 # the next at one corner and under the previous one at the other, a loop no
-# real frame could make. All four are seen from the same side and lit from
-# the upper left, as the room's beams are: the horizontal ones show their
-# cobbled top above a smooth front face, the upright ones their cobbled top
-# left of a shaded side, and their shadows fall down and to the right. A
-# beam on top reaches a little past the one under it.
-_ESCHER_COBBLES = ('#f0c090', '#e4a46c', '#f0b880', '#d0a069', '#e4a46c')
-_ESCHER_COBBLE_LIT = ('#f0d0b0', '#efdfd1', '#f0c090')
-_ESCHER_JOINT = ('#a07a50', '#906840')
-_ESCHER_LIP = ('#f0d0b0', '#efdfd1', '#f0d0b0', '#f0c090')
-_ESCHER_FRONT = ('#a07038', '#805028', '#683818')
-_ESCHER_SIDE = ('#906030', '#704820', '#603008')
-_ESCHER_END_LIT, _ESCHER_END_DARK = '#f0d0b0', '#683818'
+# real frame could make. They are drawn as the room draws its beams, lit from
+# the upper left: a top of rounded cobbles (each stone lit on its upper left,
+# a shade darker at its foot, dark joints round it), the row of pale lumps
+# along the front edge with their shadow under it, and on the top and bottom
+# beams the front face carrying the room's blue script; the upright beams show
+# their shaded side instead. A beam on top reaches a little past the one under
+# it, and the top and left beams cast their shadows on the panel.
+#
+# In the middle of the top beam sits the gargoyle of native room 7 with its
+# folded wings: the room's own drawing, read from the imported level when the
+# frame is first drawn (nothing of it is in the code), cut to the figure and
+# lightened a few steps up the room's browns into the beam's light. It sits
+# in the frieze as in the room: the beam's top (its lit line, two pixels
+# thick, the cobbles, the lip and the under-lip) swells up over it in an
+# arch, so the frieze grows as tall as the gargoyle, and the script stops
+# either side of it at a ringed dot the same distance away. Now and then it
+# opens its mouth as in the room (frame_motion). Without the imported level
+# the beam runs on plain under the room the arch would have covered.
+_ESCHER_BEAM, _ESCHER_REACH = 15, 2     # a beam's width; how far one on top reaches past the one under it
+_ESCHER_DEEPER = 3                      # the top beam is wider: its frieze is as tall as the gargoyle
+_ESCHER_UP, _ESCHER_RAMP, _ESCHER_LINE = 8, 20, 2   # the arch: its rise, its slopes' length, its lit line's rows
+_ESCHER_LIFT = _ESCHER_UP + _ESCHER_LINE - 1        # how far the arch rises above the beams
+_ESCHER_TOP_BAND = 8                    # the beam's rows that the arch lifts: lit edge, cobbles, lip, under-lip
+_ESCHER_SCRIPT_ROWS = range(10, 15)     # the top beam's script
+_ESCHER_COBBLES = ('#f0c090', '#e4a46c', '#f0b880', '#d0a069', '#e0b081', '#c89058')
+_ESCHER_COBBLE_LIT = ('#f0d0b0', '#efdfd1', '#f0e0c0')
+_ESCHER_COBBLE_FOOT = ('#c09068', '#b08048', '#bc8654')
+_ESCHER_JOINT = ('#906840', '#805838', '#a07a50')
+_ESCHER_LIP, _ESCHER_LIP_GAP = ('#f0d0b0', '#efdfd1', '#f0e0c0'), '#e4a46c'
+_ESCHER_UNDER, _ESCHER_UNDER_LUMP = ('#805028', '#704820'), '#a07a50'
+_ESCHER_FACE_TOP, _ESCHER_FACE_FOOT = ('#b08048', '#a07a50'), '#683818'
+_ESCHER_GROUND, _ESCHER_GROUND_LOW = ('#886850', '#886850', '#a07a50', '#805838'), '#705840'
+_ESCHER_STROKE_LIT, _ESCHER_STROKE, _ESCHER_STROKE_DARK = '#58a8e0', '#305060', '#083860'
+_ESCHER_SIDE, _ESCHER_SIDE_FOOT = ('#a07038', '#906030', '#805028', '#704820', '#704820', '#603008'), '#503008'
 _ESCHER_SHADOW = '#281808'
-_ESCHER_BEAM, _ESCHER_REACH = 9, 2      # a beam's width; how far one on top reaches past the one below
+_ESCHER_END_LIT, _ESCHER_END_DARK = '#f0d0b0', '#683818'
+_ESCHER_GLYPHS = (
+    ('.##.', '#..#', '###.', '#...', '.###'),          # e
+    ('.###', '#...', '.##.', '...#', '###.'),          # S
+    ('#.', '#.', '#.', '#.', '.#'),                    # l
+    ('###.', '#..#', '###.', '#.#.', '#..#'),          # R
+    ('.###', '#..#', '.###', '...#', '.##.'),          # g
+    ('.##', '#..', '###', '#..', '#..'),               # f
+    ('.###.', '#...#', '#.#.#', '#...#', '.###.'),     # a ringed dot
+)
+# The room's browns, darkest first: the gargoyle is lightened up this ramp.
+_ESCHER_BROWNS = ('#000000', '#101810', '#281808', '#312110', '#402008', '#503018', '#604028', '#704820',
+                  '#805838', '#906840', '#a07a50', '#b08048', '#c09068', '#d0a069', '#e4a46c', '#f0c090',
+                  '#f0d0b0')
+_ESCHER_FACE_STEPS, _ESCHER_WING_STEPS = 4, 3
+# The gargoyle: its rows (of the room's 25) that the figure keeps, brow to chin,
+# and each wing column's first and last row; columns count from the face's left
+# edge (the face is 22 wide). Its jaw ends where the room's light floor begins
+# (this bright and up), cut alike on both sides.
+_ESCHER_FACE_ROWS = (3, 20)
+_ESCHER_WINGS = {-9: (12, 14), -8: (10, 15), -7: (7, 15), -6: (6, 16), -5: (5, 17), -4: (4, 16), -3: (4, 16),
+                 -2: (4, 17), -1: (4, 16),
+                 22: (4, 15), 23: (4, 15), 24: (4, 16), 25: (4, 16), 26: (5, 15), 27: (6, 15), 28: (7, 16),
+                 29: (8, 14), 30: (10, 15), 31: (12, 16)}
+_ESCHER_FLOOR = 77
+_ESCHER_GAP = 2                         # between a wing and the ringed dot beside it
+# The gargoyle is a pixel wider on its right than a mirror would be: the
+# script's right half stands a pixel further out, as far from it as the left.
+_ESCHER_SHIFT = 1
+# AnimFinlGargoyle's records (a5-0x2946 + 2) and how many ticks each is held
+# on the frame, a little slower than the room's one each.
+_ESCHER_MOUTH = (4, 3, 4, 5, 3, 4, 2)
+_ESCHER_HOLDS = (1, 2, 1, 2, 2, 1, 1)
 
 
-def _escher_profile(rng, length, face):
+def _escher_colours(names):
+    return [_rgb(colour) + (255,) for colour in names]
+
+
+def _escher_glyph_columns(length):
+    """The script's columns from its start, ``length`` of them: each the five rows' strokes."""
+    columns = []
+    while len(columns) < length:
+        for glyph in _ESCHER_GLYPHS:
+            for column in range(len(glyph[0])):
+                columns.append(tuple(glyph[row][column] == '#' for row in range(5)))
+            columns.append((False,) * 5)
+        columns.append((False,) * 5)
+    return columns[:length]
+
+
+def _escher_cobbles(rng, length):
+    """The two courses of a beam's cobbles, three rows and two: rounded stones,
+    each lit on its upper left, a shade darker along its foot, its corners
+    rounded off into the dark joints round it."""
+    cobbles, lit = _escher_colours(_ESCHER_COBBLES), _escher_colours(_ESCHER_COBBLE_LIT)
+    feet, joints = _escher_colours(_ESCHER_COBBLE_FOOT), _escher_colours(_ESCHER_JOINT)
+    rows = []
+    for height in (3, 2):
+        course = [[None] * length for _ in range(height)]
+        along = -rng.randint(0, 4)
+        while along < length:
+            size = rng.randint(4, 6)
+            colour, foot, joint = rng.choice(cobbles), rng.choice(feet), rng.choice(joints)
+            for step in range(size):
+                x = along + step
+                if not 0 <= x < length:
+                    continue
+                last = step == size - 1
+                for row in range(height):
+                    bottom = row == height - 1
+                    if last or bottom and step == 0:
+                        course[row][x] = joint
+                    elif bottom:
+                        course[row][x] = foot
+                    elif row == 0 and (step in (1, 2) or step == 0 and height == 3):
+                        course[row][x] = lit[(step + row) % len(lit)]
+                    else:
+                        course[row][x] = colour
+            along += size
+        rows += course
+    return rows
+
+
+def _escher_profile(rng, length, horizontal):
+    """A beam's rows across it from its upper (or left) edge, each ``length``
+    long: the cobbled top's lit edge, the cobbles, the lip and the shadow under
+    it, then the front face with its script or the upright's shaded side."""
+    cobbles, lit = _escher_colours(_ESCHER_COBBLES), _escher_colours(_ESCHER_COBBLE_LIT)
+    lips, lip_gap = _escher_colours(_ESCHER_LIP), _rgb(_ESCHER_LIP_GAP) + (255,)
+    unders, lump = _escher_colours(_ESCHER_UNDER), _rgb(_ESCHER_UNDER_LUMP) + (255,)
+    rows = [[rng.choice(lit) if rng.random() < 0.6 else rng.choice(cobbles) for _ in range(length)]]
+    rows += _escher_cobbles(rng, length)
+    lip, under, along = [], [], 0
+    while along < length:
+        size = rng.choice((2, 3, 3))
+        for step in range(size + 1):
+            gap = step == size
+            lip.append(lip_gap if gap else rng.choice(lips))
+            under.append(rng.choice(unders) if gap or rng.random() < 0.4 else lump)
+        along += size + 1
+    rows += [lip[:length], under[:length]]
+    if horizontal:
+        ground, low = _escher_colours(_ESCHER_GROUND), _rgb(_ESCHER_GROUND_LOW) + (255,)
+        stroke, stroke_lit, stroke_dark = _escher_colours((_ESCHER_STROKE, _ESCHER_STROKE_LIT, _ESCHER_STROKE_DARK))
+        tops = _escher_colours(_ESCHER_FACE_TOP)
+        rows.append([rng.choice(tops) for _ in range(length)])
+        script = _escher_glyph_columns(length)
+        for row in range(5):
+            line = []
+            for x in range(length):
+                if script[x][row]:
+                    line.append(stroke if row and script[x][row - 1] else stroke_lit)
+                elif row and x and script[x - 1][row - 1]:
+                    line.append(stroke_dark if rng.random() < 0.5 else low)
+                else:
+                    line.append(low if row == 4 else rng.choice(ground))
+            rows.append(line)
+        rows.append([_rgb(_ESCHER_FACE_FOOT) + (255,)] * length)
+    else:
+        sides = _escher_colours(_ESCHER_SIDE)
+        for shade in sides:
+            rows.append([shade if rng.random() < 0.85 else rng.choice(sides) for _ in range(length)])
+        rows.append([_rgb(_ESCHER_SIDE_FOOT) + (255,)] * length)
+    return rows
+
+
+def _escher_top_profile(rng, length):
+    """The top beam's rows: a ground row more above the script, and the script's
+    shadow and a darker row under it, before the face's foot."""
+    rows = _escher_profile(rng, length, True)
+    extra = random.Random(0xE5D1)
+    grounds, low = _escher_colours(_ESCHER_GROUND), _rgb(_ESCHER_GROUND_LOW) + (255,)
+    strokes = _escher_colours((_ESCHER_STROKE, _ESCHER_STROKE_LIT))
+    stroke_dark = _rgb(_ESCHER_STROKE_DARK) + (255,)
+    head, script, foot = rows[:9], rows[9:14], rows[14]
+    script[4] = [extra.choice(grounds) if colour == low else colour for colour in script[4]]
+    stroked = [colour in strokes for colour in script[4]]
+    shadow = [stroke_dark if x and stroked[x - 1] and extra.random() < 0.5 else extra.choice(grounds)
+              for x in range(length)]
+    return head + [[extra.choice(grounds) for _ in range(length)]] + script + [shadow, [low] * length, foot]
+
+
+def _escher_beams(size, fill):
+    """The four beams round the panel, without the arch."""
+    width, height = size
+    beam, reach, deeper = _ESCHER_BEAM, _ESCHER_REACH, _ESCHER_DEEPER
+    side, top = reach + beam + 1, reach + beam + deeper + 1      # the band at the sides and foot, at the top
+    picture = Image.new('RGBA', size, (0, 0, 0, 0))
+    picture.paste(fill + (255,), (side - 1, top - 1, width - side + 1, height - side + 1))
+    pixels = picture.load()
+    rng = random.Random(0xE5C6)
+    shadow = _rgb(_ESCHER_SHADOW) + (255,)
+    end_lit, end_dark = _rgb(_ESCHER_END_LIT) + (255,), _rgb(_ESCHER_END_DARK) + (255,)
+    inner_right, inner_bottom = width - reach - beam, height - reach - beam
+    # (horizontal, the beam's first row or column, where it runs from and to,
+    # its lit or dark ends, shaded at its start by the beam over it, the rows
+    # it gives up at its start to the wider top beam). The top beam lies
+    # under the left one and over the right one, out to the picture's edge.
+    plan = ((True, reach, reach + beam, width, (None, end_dark), True, 0),
+            (False, inner_right, reach + beam, height, (None, end_dark), True, deeper),     # right, over the bottom
+            (True, inner_bottom, 0, inner_right, (end_lit, None), False, 0),               # bottom, over the left
+            (False, reach, 0, inner_bottom, (end_lit, None), False, 0))                    # left, over the top
+    for number, (horizontal, first, start, stop, ends, shaded, dropped) in enumerate(plan):
+        rows = _escher_top_profile(rng, stop - start) if number == 0 else _escher_profile(rng, stop - start,
+                                                                                          horizontal)
+        start += dropped
+        for across, row in enumerate(rows):
+            row = row[dropped:]
+            for index, colour in enumerate(row):
+                if shaded and index < 2:
+                    # The beam over it, up or left of it, casts its shadow here.
+                    colour = shadow if index == 0 else _darker(colour)
+                elif index == 0 and ends[0] is not None:
+                    colour = ends[0]
+                elif index == len(row) - 1 and ends[1] is not None:
+                    colour = ends[1]
+                along = start + index
+                pixels[(along, first + across) if horizontal else (first + across, along)] = colour
+    # The top and left beams' shadows on the panel.
+    for x in range(reach + beam, inner_right):
+        pixels[x, top - 1] = shadow
+    for y in range(top, inner_bottom):
+        pixels[reach + beam, y] = shadow
+    return picture
+
+
+def _escher_frame(theme, size, fill):
+    width, height = size
+    picture = Image.new('RGBA', size, (0, 0, 0, 0))
+    picture.paste(_escher_beams((width, height - _ESCHER_LIFT), fill), (0, _ESCHER_LIFT))
+    art = _escher_art() if _escher_fits(width) else None
+    if art is not None:
+        _escher_carve(picture, art)
+    return picture
+
+
+def _escher_fits(width):
+    """Whether a top beam this long has room for the gargoyle, its wings, the
+    arch's slopes and a dot either side, clear of the upright beams."""
+    figure = max(_ESCHER_WINGS) - min(_ESCHER_WINGS) + 1
+    return width >= 2 * (_ESCHER_REACH + _ESCHER_BEAM + _ESCHER_RAMP + 1) + figure
+
+
+def _escher_carve(picture, art):
+    """Lay the top beam's script out again either side of the gargoyle, swell
+    the beam's top over it and set the figure in the frieze."""
+    width = picture.width
+    pixels = picture.load()
+    reach, beam, blank = _ESCHER_REACH, _ESCHER_BEAM, (False,) * 5
+    top = _ESCHER_LIFT + reach                  # the top beam's first row
+    face_left = (width - 22) // 2
+    rng = random.Random(0x5E12)
+    grounds = _escher_colours(_ESCHER_GROUND)
+    stroke, stroke_lit, stroke_dark = _escher_colours((_ESCHER_STROKE, _ESCHER_STROKE_LIT, _ESCHER_STROKE_DARK))
+    script_rows = [top + row for row in _ESCHER_SCRIPT_ROWS]
+    shadow_row = script_rows[-1] + 1
+    first_x, last_x = reach + beam + 3, width - reach - beam - 1
+    # The beam's own script goes, its stones' ground staying ground.
+    for y in script_rows + [shadow_row]:
+        for x in range(first_x, last_x):
+            if pixels[x, y] in (stroke, stroke_lit, stroke_dark):
+                pixels[x, y] = rng.choice(grounds)
+    # Laid out again from the gargoyle outwards: a ringed dot beyond each wing,
+    # the left half the mirror of the right.
+    dot = _ESCHER_GLYPHS[-1]
+    right_dot = face_left + max(_ESCHER_WINGS) + 1 + _ESCHER_GAP
+    right_half = {right_dot + column: tuple(dot[row][column] == '#' for row in range(5))
+                  for column in range(len(dot[0]))}
+    start = right_dot + len(dot[0]) + 1
+    for index, column in enumerate(_escher_glyph_columns(last_x - start)):
+        right_half[start + index] = column
+    axis = 2 * face_left + 21                   # x and axis - x mirror each other about the face
+    layout = {axis - x: column for x, column in right_half.items() if first_x <= axis - x}
+    layout.update({x + _ESCHER_SHIFT: column for x, column in right_half.items() if x + _ESCHER_SHIFT < last_x})
+    for x in range(first_x, last_x):
+        column, before = layout.get(x), layout.get(x - 1, blank)
+        if column is None and not any(before):
+            continue
+        column = column or blank
+        for row, y in enumerate(script_rows):
+            if column[row]:
+                pixels[x, y] = stroke if row and column[row - 1] else stroke_lit
+            elif row and before[row - 1] and rng.random() < 0.5:
+                pixels[x, y] = stroke_dark
+        if before[4] and not column[4] and rng.random() < 0.5:
+            pixels[x, shadow_row] = stroke_dark
+    # The arch: over the figure the beam's top stands _ESCHER_UP rows higher,
+    # easing back down either side over _ESCHER_RAMP columns; the frieze's
+    # ground fills the rows it leaves, and its lit line runs along its top.
+    figure, offset = art.figure
+    left = face_left + offset
+    right = left + figure.width
+    plain = picture.copy().load()
+    edge = _escher_colours(_ESCHER_COBBLE_LIT)
+    up, ramp, band = _ESCHER_UP, _ESCHER_RAMP, _ESCHER_TOP_BAND
+    for x in range(left - ramp - 1, right + ramp + 1):
+        if left <= x < right:
+            rise = up
+        else:
+            away = left - x if x < left else x - right + 1
+            rise = 0 if away > ramp else round(up * (1 + math.cos(math.pi * away / ramp)) / 2)
+        if not rise:
+            continue
+        for row in range(band + 1):
+            pixels[x, top + row - rise] = plain[x, top + row]
+        for row in range(band - rise + 1, band + 1):
+            pixels[x, top + row] = rng.choice(grounds)
+        for row in range(_ESCHER_LINE):
+            pixels[x, top - rise - row] = edge[(x + row) % len(edge)]
+    picture.alpha_composite(figure, (left, top))
+
+
+# The maze's narrow beams, where a page's panel leaves too little room round
+# it for the arch over the gargoyle (Controls, the saves, screenshots and the
+# Cutscene Viewer, whose panels nearly fill the screen): the same loop of four
+# beams, each nine pixels wide, its cobbled top's lit edge, two courses of
+# lumpy cobbles and the lit lip over a smooth front face (or the upright's
+# shaded side), as the first maze frame drew them.
+_NARROW_COBBLES = ('#f0c090', '#e4a46c', '#f0b880', '#d0a069', '#e4a46c')
+_NARROW_COBBLE_LIT = ('#f0d0b0', '#efdfd1', '#f0c090')
+_NARROW_JOINT = ('#a07a50', '#906840')
+_NARROW_LIP = ('#f0d0b0', '#efdfd1', '#f0d0b0', '#f0c090')
+_NARROW_FRONT = ('#a07038', '#805028', '#683818')
+_NARROW_SIDE = ('#906030', '#704820', '#603008')
+_NARROW_END_LIT, _NARROW_END_DARK = '#f0d0b0', '#683818'
+_NARROW_SHADOW = '#281808'
+_NARROW_BEAM, _NARROW_REACH = 9, 2      # a beam's width; how far one on top reaches past the one below
+
+
+def _narrow_profile(rng, length, face):
     """A beam lying along x, as rows across it from its upper (or left)
     edge: the cobbled top's lit edge, two courses of lumpy cobbles, the lit
     lip, then ``face``."""
-    cobbles = [_rgb(colour) + (255,) for colour in _ESCHER_COBBLES]
-    lit = [_rgb(colour) + (255,) for colour in _ESCHER_COBBLE_LIT]
-    joints = [_rgb(colour) + (255,) for colour in _ESCHER_JOINT]
+    cobbles = [_rgb(colour) + (255,) for colour in _NARROW_COBBLES]
+    lit = [_rgb(colour) + (255,) for colour in _NARROW_COBBLE_LIT]
+    joints = [_rgb(colour) + (255,) for colour in _NARROW_JOINT]
     rows = [[rng.choice(lit) if rng.random() < 0.7 else rng.choice(cobbles) for _along in range(length)]]
     offset = 0
     for _course in range(2):
@@ -1620,21 +1981,21 @@ def _escher_profile(rng, length, face):
             along += size
         rows += [row[offset:offset + length] for row in course]
         offset = rng.randint(1, 3)
-    rows.append([_rgb(rng.choice(_ESCHER_LIP)) + (255,) for _along in range(length)])
+    rows.append([_rgb(rng.choice(_NARROW_LIP)) + (255,) for _along in range(length)])
     rows += [[_rgb(colour) + (255,)] * length for colour in face]
     return rows
 
 
-def _escher_frame(theme, size, fill):
+def _narrow_escher_frame(theme, size, fill):
     width, height = size
-    beam, reach = _ESCHER_BEAM, _ESCHER_REACH
-    band = _THICKNESS['escher'][0]       # reach + beam + the shadow row
+    beam, reach = _NARROW_BEAM, _NARROW_REACH
+    band = _THICKNESS['escher-narrow'][0]       # reach + beam + the shadow row
     picture = Image.new('RGBA', size, (0, 0, 0, 0))
     pixels = picture.load()
     _fill_inside(picture, band - 1, fill + (255,))
     rng = random.Random(0xE5C4)
-    shadow = _rgb(_ESCHER_SHADOW) + (255,)
-    end_lit, end_dark = _rgb(_ESCHER_END_LIT) + (255,), _rgb(_ESCHER_END_DARK) + (255,)
+    shadow = _rgb(_NARROW_SHADOW) + (255,)
+    end_lit, end_dark = _rgb(_NARROW_END_LIT) + (255,), _rgb(_NARROW_END_DARK) + (255,)
     inner_right, inner_bottom = width - reach - beam, height - reach - beam
     # (horizontal, the beam's first row or column, where it runs from and to,
     # its lit or dark ends, rows darkened by the beam over it at its start)
@@ -1644,7 +2005,7 @@ def _escher_frame(theme, size, fill):
              (True, inner_bottom, 0, inner_right, (end_lit, None), False),           # bottom, over the left
              (False, reach, 0, inner_bottom, (end_lit, None), False))                # left, over the top
     for horizontal, first, start, stop, ends, shaded in beams:
-        rows = _escher_profile(rng, stop - start, _ESCHER_FRONT if horizontal else _ESCHER_SIDE)
+        rows = _narrow_profile(rng, stop - start, _NARROW_FRONT if horizontal else _NARROW_SIDE)
         for across, row in enumerate(rows):
             for index, colour in enumerate(row):
                 if shaded and index < 2:
@@ -1664,10 +2025,97 @@ def _escher_frame(theme, size, fill):
     return picture
 
 
+class _EscherArt(NamedTuple):
+    figure: tuple       # (the gargoyle with its wings, cut and lightened; its left edge from the face's)
+    mouth: dict         # record -> the face of that record, cut and lightened like the figure's
+
+
+_escher_art_kept = []
+
+
+def _escher_art():
+    """The gargoyle of native room 7 as the frame draws it (_EscherArt), read from
+    the imported level the first time; None without it."""
+    if not _escher_art_kept:
+        try:
+            _escher_art_kept.append(_read_escher_art())
+        except (OSError, KeyError, ValueError, IndexError, struct.error):
+            _escher_art_kept.append(None)
+    return _escher_art_kept[0]
+
+
+def _custom_sprites(room, resource, records):
+    """Records of a CUST resource of a level 14 room (the port's numbering), drawn
+    as the room draws them: record -> (picture, its bottom, its x)."""
+    from pop2.caverns import cavern_command_sprite, room_assets
+
+    _program, resources, palette, shapes = room_assets(14, room)
+    data = resources['CUST'][resource]['data']
+    first = struct.unpack_from('>H', data, 2)[0]
+    sprites = {}
+    for record in records:
+        shape, bottom, x, _pass, mode = struct.unpack_from('>5h', data, 30 + record * 32)
+        sprite = cavern_command_sprite(['back', first + shape, 0, 0, mode, 0, [], 4], resources, palette, shapes)
+        sprites[record] = sprite.convert('RGBA'), bottom, x
+    return sprites
+
+
+def _read_escher_art():
+    from pop2.final_scenery import GARGOYLE_POSITIONS
+
+    # Record 0 is the room's back picture, with the gargoyle's face at rest
+    # and its wings; records 2-5 are its face's frames (CUST 4150, room 7).
+    sprites = _custom_sprites(6, 4150, (0, 2, 3, 4, 5))
+    back, bottom, x = sprites[0]
+    gargoyle_bottom, gargoyle_x = GARGOYLE_POSITIONS[0]
+    left, top = x + gargoyle_x, gargoyle_bottom - 24 - (bottom - back.height)
+    source = back.load()
+    first, last = _ESCHER_FACE_ROWS
+    browns = [_rgb(colour) for colour in _ESCHER_BROWNS]
+
+    def lighter(colour, steps):
+        red, green, blue, alpha = colour
+        if blue > red + 20:                     # leave anything bluish alone
+            return colour
+        near = min(range(len(browns)), key=lambda i: sum((a - b) ** 2 for a, b in zip(browns[i], colour)))
+        return browns[min(len(browns) - 1, near + steps)] + (alpha,)
+
+    def light(colour):
+        return (colour[0] * 3 + colour[1] * 6 + colour[2]) // 10
+
+    # The jaw ends where the room's light floor under it begins, column by
+    # column from the foot up (so no holes), and alike on both sides.
+    bottoms = []
+    for column in range(22):
+        row = last - 1
+        while row >= first and light(source[left + column, top + row]) >= _ESCHER_FLOOR:
+            row -= 1
+        bottoms.append(row)
+    face = {(column, row) for column in range(22) for row in range(first, max(bottoms[column], bottoms[21 - column]) + 1)}
+    offset = min(_ESCHER_WINGS)
+    figure = Image.new('RGBA', (max(_ESCHER_WINGS) - offset + 1, last - first), (0, 0, 0, 0))
+    pixels = figure.load()
+    for column, (top_row, bottom_row) in _ESCHER_WINGS.items():
+        for row in range(top_row, bottom_row + 1):
+            pixels[column - offset, row - first] = lighter(source[left + column, top + row], _ESCHER_WING_STEPS)
+    for column, row in face:
+        pixels[column - offset, row - first] = lighter(source[left + column, top + row], _ESCHER_FACE_STEPS)
+    mouth = {}
+    for record in set(_ESCHER_MOUTH):
+        frame = sprites[record][0].load()
+        shown = Image.new('RGBA', (22, last - first), (0, 0, 0, 0))
+        drawn = shown.load()
+        for column, row in face:
+            drawn[column, row - first] = lighter(frame[column, row], _ESCHER_FACE_STEPS)
+        mouth[record] = shown
+    return _EscherArt((figure, offset), mouth)
+
+
 def _darker(colour):
     return tuple(value * 3 // 5 for value in colour[:3]) + (255,)
 
 
 _PAINTERS = {'rock': _rock_frame, 'bands': _band_frame, 'sand': _sand_frame,
              'studs': _studs_frame, 'columns': _columns_frame, 'chess': _chess_frame,
-             'spider': _spider_frame, 'crystal': _crystal_frame, 'escher': _escher_frame}
+             'spider': _spider_frame, 'crystal': _crystal_frame, 'escher': _escher_frame,
+             'escher-narrow': _narrow_escher_frame}

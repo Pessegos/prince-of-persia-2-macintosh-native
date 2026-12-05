@@ -37,10 +37,10 @@ an oversight.
 | caverns | 3-5 | dark brown panel, rough rock frame, bone text, flame accent, darker room behind |
 | ruins | 6-9 | indigo panel, violet band of square sockets falling apart, the serpent sign as a watermark, sand-gold accent |
 | temple | 10-13 | dark red panel, two red columns under a carved frieze, flame accent |
-| chess | 14, native rooms 4-5 | violet-black panel, a row of violet and pearl chessboard squares, pearl text, the bronze pieces' gold accent |
+| chess | 14, native rooms 4-5 | violet-black panel, a row of polished violet and pearl chessboard squares, pearl text, the bronze pieces' gold accent |
 | spider | 14, native rooms 3 and 9 | near-black red-brown panel, a tarantula's coat of hair round it, the spider's fur faintly over the whole panel, cream text, tawny accent, wine selection |
-| crystal | 14, native room 6 | slate panel, long crystal prisms end to end round it, a few faces washed with pale iridescence, white text, peach accent |
-| escher | 14, native rooms 7, 8 and 10 | dark brown panel, four sandstone beams round it lying over one another in an impossible loop, cream text, sand accent, the glyphs' blue for the selection |
+| crystal | 14, native room 6 | slate panel, a band of cut glass round it that the room shows through, a few facets washed with pale iridescence, the room's crystal stars twinkling on it now and then, white text, peach accent |
+| escher | 14, native rooms 7, 8 and 10 | dark brown panel, four sandstone beams round it lying over one another in an impossible loop, the room's gargoyle in the top beam opening its mouth now and then, cream text, sand accent, the glyphs' blue for the selection |
 
 The last level (kind 6) changes look from room to room, so its menus follow
 the Prince's room, not the level (`_FINAL_ROOM_THEMES`). The tower over the
@@ -78,10 +78,10 @@ for another. The theme names its kind in `frame`:
 | `rock` | caverns | speckled stone with a worn edge; the theme gives its `grain` and the extra `shades` for lit and shadowed edges |
 | `studs` | ruins | the palace wall's band of sunk square sockets with a carved ring at each corner; straight edges, damaged in a different way at each place (a piece broken out, a flake, a nick, a crack, a bite out of the inner edge, a crumbled socket, one lost corner), never deeper than five of its nine rows |
 | `columns` | temple | two columns with leaf capitals and plinths between the same carved band above and below: a frieze of rosettes between leaves, laid out in whole motifs for any width, with a rosette block at each corner |
-| `chess` | chess | one row of the board's squares, violet and pearl in turn, lit on the upper edge and shaded on the lower and right edges like the room's tiles; an odd number of near-square runs on each side keeps a violet square at every corner, and the board's dark front face runs under the lower row |
+| `chess` | chess | one row of the board's squares, violet and pearl in turn, lit on the upper edge and shaded on the lower and right edges like the room's tiles, the face polished like the board's (a lighter upper left half above the diagonal, a hard shade below it); an odd number of near-square runs on each side keeps a violet square at every corner, and the board's dark front face runs under the lower row |
 | `spider` | spider | a tarantula's coat: a velvet band of dark browns carrying the same lobes as the panel's fur, smaller (deep crevices, shaded sides, lit tops with a glint, a few pores); short fuzz in two layers standing out of it; long bristles in tufts that thicken and thin along each side, each at its own angle, now and then two or three from one root splaying apart, a third of them catching the light; and, only where the coat is thin, a few long guard hairs on their own. Nothing is combed one way. The coat, the band's lobes and the guard hairs have random sequences of their own, so changing one leaves the others as they are |
-| `crystal` | crystal | long prisms lying end to end, each with three faces along its length lit from the upper left (the outer face brightest on the top and left sides), ending in a point of two facets set into the next one's flat end with a little shadow round it; the top and left edges catch the light, a dark seam lies where the band meets the panel, and nearly half the prisms have one lit face washed with two of the room's pale iridescent colours |
-| `escher` | escher | four sandstone beams, each running its side's whole length and lying over the next one clockwise at the corner where it ends, reaching two pixels past it: a loop no real frame could make. All four are seen from one side and lit from the upper left, like the room's beams: lumpy cobbles on top, a lit lip, then the horizontal beams' front face below and the upright beams' shaded side to the right. Shadows fall down and to the right: on the panel under the top and right of the left beam, and across a beam where it passes under the top or left one |
+| `crystal` | crystal | a band of cut glass that the room shows through, as it shows through the room's crystals: a white line along the outer edge where the light falls (top and left) and a grey one where it does not, then the outer facet tinted nearly opaque, a ridge, and the table tinted half through and cut into long irregular trapezoids by facet lines leaning one way and the other in turn; about one facet in three carries one of the room's iridescent tints, a facet next to a line catches a little more light, a dark seam meets the panel and the corners are mitred |
+| `escher` | escher | four sandstone beams, each running its side's whole length and lying over the next one clockwise at the corner where it ends, reaching two pixels past it: a loop no real frame could make. All four are seen from one side and lit from the upper left, like the room's beams: lumpy cobbles on top, a lit lip, then the horizontal beams' front face below and the upright beams' shaded side to the right. Shadows fall down and to the right: on the panel under the top and right of the left beam, and across a beam where it passes under the top or left one. The top and bottom beams' front faces carry the room's blue script, symmetric about the middle. In the middle of the top beam sits the gargoyle of native room 7 with its folded wings, the room's own drawing lightened a few steps into the beam's light: the beam's top swells up over it in an arch eight rows high, so that it sits in the frieze as in the room, and the script stops either side of it at a ringed dot the same distance away |
 
 `_THICKNESS` gives each kind's thickness at the sides, top and bottom. The
 temple's bands and columns are thicker than the others, so its frame reaches a
@@ -99,8 +99,11 @@ off at that edge instead, so that its band keeps its place on the Controls
 page, which fills the playfield.
 
 Frames are drawn by code from a few hard shades taken from the level's
-palette. They contain none of the game's pictures, so they need no imported
-resources and the tests run without assets. The rock frame has no outline and
+palette. Only two show the game's own pictures: the maze's gargoyle and the
+crystals' twinkling stars, read from the imported level when they are first
+drawn (`_escher_art`, `_crystal_glints`). Nothing of them is in the code;
+without imported resources the maze's top beam runs on plain and the crystal
+band does not twinkle, and the tests skip only what needs them. The rock frame has no outline and
 no black: its worn edge lets the room show through, and only its shadow on the
 panel is black. A frame is drawn once for each size and kept; the rock frame is painted
 with whole arrays, pixel for pixel as its first painter drew it. The painters
@@ -112,6 +115,15 @@ pixel, as comparing every lobe with every pixel. The spider is still the
 costliest theme the first time a page opens, because its band and its fur are
 both computed: about a tenth of a second for the F1 menu (the other themes
 take one or two hundredths), once per page size.
+
+The maze's frame is 30 pixels tall at the top for its gargoyle and reaches
+23 pixels above the panel. The pages that fill the playfield or the window
+(Controls, saves, screenshots and the Cutscene Viewer) leave it no room there,
+and drawn smaller it would cover their titles. `menu_theme.fitted` then gives
+a narrower kind of the same theme (`escher-narrow`): the beams as they were
+first drawn, 12 pixels thick, with neither gargoyle nor arch. `frame_rect`,
+`panel`, `panel_scaled` and the Cutscene Viewer's margins all ask `fitted`, so
+a page's layout and its frame always agree.
 
 Saves and screenshots are drawn at the window's resolution. They call
 `menu_theme.panel_scaled(image, rect, point)`, which draws the same frame at

@@ -188,7 +188,9 @@ class MenuThemeTest(unittest.TestCase):
 
     def test_chess_frame_alternates_between_violet_corners(self):
         rgb = menu_theme._rgb
-        violet, pearl = (rgb(shades[1]) + (255,) for shades in menu_theme._CHESS_SQUARES)
+        # Below each square's diagonal its plain face, above it the board's polish.
+        violet, pearl = (rgb(shades[2]) + (255,) for shades in menu_theme._CHESS_SQUARES)
+        polished = rgb(menu_theme._CHESS_SQUARES[0][1]) + (255,)
         for size in ((120, 90), (391, 305), (417, 340)):
             with self.subTest(size=size):
                 width, height = size
@@ -196,6 +198,8 @@ class MenuThemeTest(unittest.TestCase):
                 board = height - 3
                 for x, y in ((5, 5), (width - 5, 5), (5, board - 5), (width - 5, board - 5)):
                     self.assertEqual(picture[x, y], violet)
+                for x, y in ((2, 2), (width - 8, 2), (2, board - 8)):
+                    self.assertEqual(picture[x, y], polished)
                 # Along each side the squares change at every run, so no two
                 # neighbours share a colour and both corners end violet.
                 for spans, point in (
@@ -208,45 +212,99 @@ class MenuThemeTest(unittest.TestCase):
                 for row, colour in enumerate(menu_theme._CHESS_FACE):
                     self.assertEqual(picture[width // 2, board + row], rgb(colour) + (255,))
 
-    def test_crystal_band_is_solid_prisms_with_a_seam_on_the_panel(self):
+    def test_crystal_band_is_cut_glass_that_the_room_shows_through(self):
         rgb = menu_theme._rgb
+        edge = rgb(menu_theme._CRYSTAL_EDGE) + (255,)
+        seam = rgb(menu_theme._CRYSTAL_GREYS[0]) + (255,)
+        tints = {rgb(colour) for colour in menu_theme._CRYSTAL_TINTS}
         for size in ((120, 90), (460, 360), (31, 40)):
             with self.subTest(size=size):
                 width, height = size
                 picture = menu_theme._frame_picture('crystal', size).load()
                 band = menu_theme._THICKNESS['crystal'][0]
-                seam = rgb(menu_theme._CRYSTAL_SEAM) + (255,)
                 panel = rgb(CRYSTAL.colour('panel')) + (255,)
-                for x in range(width):
-                    for y in range(height):
-                        depth = min(x, y, width - 1 - x, height - 1 - y)
-                        if depth < band:
-                            self.assertEqual(picture[x, y][3], 255)
-                            self.assertNotEqual(picture[x, y], panel)
-                        if depth == band - 1:
-                            self.assertEqual(picture[x, y], seam)
-                # The top's outer edge catches the light; the bottom's does not.
-                self.assertEqual(picture[width // 2, 0], rgb(menu_theme._CRYSTAL_EDGE) + (255,))
-                self.assertNotEqual(picture[width // 2, height - 1], rgb(menu_theme._CRYSTAL_EDGE) + (255,))
+                tinted = 0
+                for y in range(height):
+                    for x in range(width):
+                        distances = (y, width - 1 - x, height - 1 - y, x)
+                        depth = min(distances)
+                        if depth >= band:
+                            self.assertEqual(picture[x, y], panel)
+                        elif depth == band - 1:
+                            self.assertEqual(picture[x, y], seam)       # where the glass meets the panel
+                        elif depth in (0, 4, band - 2) or distances.count(depth) > 1:
+                            self.assertEqual(picture[x, y][3], 255)     # its lines and mitres
+                        elif depth < 4 or picture[x, y][3] < 255:
+                            # The facets are tinted glass: the room shows through, never quite gone.
+                            self.assertTrue(60 <= picture[x, y][3] <= 230, (x, y, picture[x, y]))
+                            tinted += picture[x, y][:3] in tints
+                        else:
+                            # The table's facet lines, white where the light falls.
+                            self.assertIn(picture[x, y], (edge, rgb(menu_theme._CRYSTAL_GREYS[4]) + (255,)))
+                # The light falls from the upper left: white lines along the top and left edges.
+                self.assertEqual(picture[width // 2, 0], edge)
+                self.assertEqual(picture[0, height // 2], edge)
+                self.assertNotEqual(picture[width // 2, height - 1], edge)
+                self.assertNotEqual(picture[width - 1, height // 2], edge)
+                if width > 100:
+                    self.assertGreater(tinted, 0)   # some facets carry the room's iridescence
 
     def test_maze_beams_lie_over_one_another_in_a_loop(self):
         # Each beam lies over the next one clockwise: it alone reaches the
         # picture's edge at the corner where it ends, beyond the beam under it.
-        width, height = 120, 90
-        picture = menu_theme._frame_picture('escher', (width, height)).load()
-        reach, beam = menu_theme._ESCHER_REACH, menu_theme._ESCHER_BEAM
-        middle = reach + beam // 2
-        self.assertEqual(picture[width - 1, middle][3], 255)          # the top beam's end, over the right one
-        self.assertEqual(picture[width - 1 - middle, height - 1][3], 255)   # the right beam's, over the bottom
-        self.assertEqual(picture[0, height - 1 - middle][3], 255)     # the bottom beam's, over the left
-        self.assertEqual(picture[middle, 0][3], 255)                  # the left beam's, over the top
-        for point in ((width - 1, height // 2), (width // 2, height - 1), (0, height // 2), (width // 2, 0)):
-            self.assertEqual(picture[point][3], 0)                    # elsewhere the room shows past the beams
-        # Where a beam passes under another, up or left of it, that one's shadow falls across it.
-        shadow = menu_theme._rgb(menu_theme._ESCHER_SHADOW) + (255,)
-        self.assertEqual(picture[reach + beam, middle], shadow)      # the top beam, under the left one
-        self.assertEqual(picture[width - 1 - middle, reach + beam], shadow)   # the right beam, under the top one
-        self.assertEqual(picture[width // 2, height // 2], menu_theme._rgb(ESCHER.colour('panel')) + (255,))
+        for name, reach, beam, top in (('escher', menu_theme._ESCHER_REACH, menu_theme._ESCHER_BEAM,
+                                        menu_theme._ESCHER_LIFT),
+                                       ('escher-narrow', menu_theme._NARROW_REACH, menu_theme._NARROW_BEAM, 0)):
+            with self.subTest(frame=name):
+                width, height = 160, 120
+                picture = menu_theme._frame_picture(name, (width, height)).load()
+                middle = reach + beam // 2
+                self.assertEqual(picture[width - 1, top + middle][3], 255)        # the top beam's end, over the right one
+                self.assertEqual(picture[width - 1 - middle, height - 1][3], 255)  # the right beam's, over the bottom
+                self.assertEqual(picture[0, height - 1 - middle][3], 255)         # the bottom beam's, over the left
+                self.assertEqual(picture[middle, top][3], 255)                     # the left beam's, over the top
+                for point in ((width - 1, height // 2), (width // 2, height - 1), (0, height // 2), (width - 30, top)):
+                    self.assertEqual(picture[point][3], 0)                        # elsewhere the room shows past the beams
+                # Where a beam passes under another, up or left of it, that one's shadow falls across it.
+                shadow = menu_theme._rgb(menu_theme._ESCHER_SHADOW) + (255,)
+                self.assertEqual(picture[reach + beam, top + middle], shadow)    # the top beam, under the left one
+                self.assertEqual(picture[width // 2, height // 2], menu_theme._rgb(ESCHER.colour('panel')) + (255,))
+
+    def test_maze_top_beam_carries_the_script_and_the_gargoyle_in_an_arch(self):
+        width, height = 400, 300
+        picture = menu_theme._frame_picture('escher', (width, height))
+        pixels = picture.load()
+        lift, reach = menu_theme._ESCHER_LIFT, menu_theme._ESCHER_REACH
+        top = lift + reach                                      # the top beam's first row
+        blue = {menu_theme._rgb(colour) + (255,) for colour in (menu_theme._ESCHER_STROKE, menu_theme._ESCHER_STROKE_LIT)}
+        script = [top + row for row in menu_theme._ESCHER_SCRIPT_ROWS]
+        strokes = {x for x in range(width) for y in script if pixels[x, y] in blue}
+        self.assertTrue(any(x < 100 for x in strokes) and any(x > 300 for x in strokes))
+        # Above the beams there is only the room, but for the arch.
+        self.assertTrue(all(pixels[x, y][3] == 0 for x in range(0, 120) for y in range(lift)))
+        if menu_theme._escher_art() is None:
+            self.skipTest('the imported level 14 is not available: the beam runs on plain')
+        face = (width - 22) // 2
+        # The arch: its lit line, two rows thick, stands _ESCHER_UP rows over the beam's top.
+        edge = {menu_theme._rgb(colour) + (255,) for colour in menu_theme._ESCHER_COBBLE_LIT}
+        for row in (top - menu_theme._ESCHER_UP, top - menu_theme._ESCHER_UP - 1):
+            self.assertIn(pixels[face + 11, row], edge)
+        self.assertEqual(pixels[face + 11, top - menu_theme._ESCHER_UP - 2][3], 0)
+        # The figure sits in the frieze, its head at the beam's first row.
+        figure, offset = menu_theme._escher_art().figure
+        shown = picture.crop((face + offset, top, face + offset + figure.width, top + figure.height))
+        laid = numpy.asarray(figure)[..., 3] > 0
+        self.assertTrue(numpy.array_equal(numpy.asarray(shown)[laid], numpy.asarray(figure)[laid]))
+        # The script stops either side of it, as far from each wing (the right one is a
+        # pixel wider than a mirror of the left).
+        near = max(x for x in strokes if x < face)
+        far = min(x for x in strokes if x > face + 21)
+        wings = face + min(menu_theme._ESCHER_WINGS), face + max(menu_theme._ESCHER_WINGS)
+        self.assertEqual(wings[0] - near - 1, menu_theme._ESCHER_GAP + 1)
+        self.assertEqual(far - wings[1] - 1, menu_theme._ESCHER_GAP + 1)
+        # Without the room for its arch, a page's frame is the narrow beams.
+        self.assertIs(menu_theme.fitted(GameMenu.PANEL, True, theme=ESCHER), ESCHER)
+        self.assertEqual(menu_theme.fitted((21, 7, 491, 357), True, theme=ESCHER).frame, 'escher-narrow')
 
     def test_frame_stays_inside_the_playfield(self):
         # The F1 list no longer scrolls, so its panel is shorter than the playfield.
@@ -324,9 +382,27 @@ class MenuThemeTest(unittest.TestCase):
                     for point in ((60, 14), (60, 75), (14, 45), (105, 45)):    # in the velvet band
                         self.assertEqual(picture[point][3], 255)
                         self.assertGreater(sum(picture[point][:3]), 20)
+                elif theme.frame == 'crystal':
+                    # Cut glass: its lines are solid, its facets show the room through them.
+                    self.assertEqual(theme.frame_width, 12)
+                    picture = menu_theme._frame_picture(theme.name, (120, 90)).load()
+                    self.assertEqual(picture[60, 45], menu_theme._rgb(theme.colour('panel')) + (255,))
+                    for point in ((60, 0), (60, 89), (0, 45), (119, 45), (60, 4), (60, 11)):
+                        self.assertEqual(picture[point][3], 255)
+                        self.assertGreater(sum(picture[point][:3]), 30)
+                    for point in ((60, 2), (60, 87), (2, 45), (117, 45)):
+                        self.assertLess(picture[point][3], 255)
+                elif theme.frame == 'escher':
+                    # The maze's beams, wider, with the arch over the gargoyle above the top one.
+                    self.assertEqual(theme.frame_width, 18)
+                    picture = menu_theme._frame_picture(theme.name, (120, 90)).load()
+                    self.assertEqual(picture[60, 45], menu_theme._rgb(theme.colour('panel')) + (255,))
+                    for point in ((60, menu_theme._ESCHER_LIFT + 5), (60, 86), (3, 45), (116, 45)):
+                        self.assertEqual(picture[point][3], 255)
+                        self.assertGreater(sum(picture[point][:3]), 30)
                 elif theme.frame is not None:
-                    # Drawn frames: sand, the ruins' band of sockets, the temple's columns,
-                    # level 14's chessboard squares, crystal prisms and maze beams.
+                    # Drawn frames: sand, the ruins' band of sockets, the temple's columns
+                    # and level 14's chessboard squares.
                     self.assertIn(theme.frame_width, (9, 10, 11, 12, 13))
                     picture = menu_theme._frame_picture(theme.name, (120, 90)).load()
                     self.assertEqual(picture[60, 45], menu_theme._rgb(theme.colour('panel')) + (255,))
@@ -372,11 +448,12 @@ class MenuThemeTest(unittest.TestCase):
                         return round((x - 1) * scale), round(y * scale)
 
                     # The panel as all of it laid by its transparency.
+                    framed = menu_theme.fitted(rect, True, limit or menu_theme._SCREEN, theme)
                     whole, shown = menu_theme._frame_place(rect, theme, True, limit or menu_theme._SCREEN)
                     left, top = point(whole[0], whole[1])
                     right, bottom = point(whole[2] + 1, whole[3] + 1)
                     picture = menu_theme._frame_picture(
-                        theme.name, (whole[2] - whole[0] + 1, whole[3] - whole[1] + 1)).resize(
+                        framed.name, (whole[2] - whole[0] + 1, whole[3] - whole[1] + 1)).resize(
                         (right - left, bottom - top), Image.Resampling.NEAREST)
                     cut = (*point(shown[0], shown[1]), *point(shown[2] + 1, shown[3] + 1))
                     picture = picture.crop((cut[0] - left, cut[1] - top, cut[2] - left, cut[3] - top))
@@ -386,7 +463,7 @@ class MenuThemeTest(unittest.TestCase):
                     masked.clear()
                     with mock.patch.object(Image.Image, 'paste', counted):
                         self.assertTrue(menu_theme.panel_scaled(image, rect, point, limit))
-                    self.assertIsNone(ImageChops.difference(image, expected).getbbox())
+                    self.assertIsNone(ImageChops.difference(image, expected).getbbox(alpha_only=False))
                     self.assertLess(sum(masked), picture.width * picture.height / 4)
 
     def test_window_resolution_pages_get_the_frame_enlarged_without_smoothing(self):
@@ -627,6 +704,7 @@ class MenuThemeTest(unittest.TestCase):
         def depths(theme, rect, sides, limit):
             """How far the band's inner edge lies inside the panel, on each side."""
             whole = menu_theme._frame_place(rect, theme, sides, limit)[0]
+            theme = menu_theme.fitted(rect, sides, limit, theme)       # the frame that page shows
             across, top, bottom = ((theme.frame_width,) * 3 if theme.frame == 'bands'
                                    else menu_theme._THICKNESS[theme.frame])
             return (whole[0] + across - rect[0], whole[1] + top - rect[1],
