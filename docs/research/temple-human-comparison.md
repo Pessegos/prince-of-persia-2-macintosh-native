@@ -69,10 +69,14 @@ update 361. The scenery RGB differs. On update 371, native CutChar
 `6:4918–4c0e` sees exclusive right edge X 554 and cuts right while
 pose 89 hangs at X 536. The original shows that pose at X 26 in
 room 19. Windows holds the same pose at X 536 in room 13.
-Windows terrain bypasses horizontal cuts while hanging. The original
-sets a two-update delay after drawing a new room
-(`2:60e2–60e4`, `6:4382–438c`), so the fix must also preserve the
-two intermediate poses in room 13.
+Windows now allows the human Temple cut while hanging and honours
+the original two-update delay after drawing a new room
+(`2:60e2–60e4`, `6:4382–438c`). Poses 91 and 90 still show in room
+13 on updates 369 and 370. The nine visible masks in room 19
+match through update 379, including 927 visible pixels on the cut.
+Windows then shows one extra hanging pose 92 before pulling up.
+The same entrance-to-stairs tape still finishes in both games and
+now has 290 matching actor samples out of 558.
 
 For level 11 the separate FrameAdv replay in
 [room 26's route bridge](level11-route-bridge.md) leaves from the level
@@ -98,8 +102,11 @@ using the FrameAdv route's remaining inputs, and dies in the second
 fight at update 2634. A live policy for both fights then wins in
 room 26 at update 2571 with 6/12. Its subsequent climb stays in
 room 26 and misses the blade passage in room 28. It later dies in
-room 23 at update 3713. The next comparison needs to match the
-climb from the end of the room-26 fight and reach the exit plate.
+room 23 at update 3713. Allowing 45 updates for the slab to fall
+after the first jump in room 26 leads to the expected room-28
+climb at update 2765, with 5/12. The replay then dies to the room-28
+scythe at update 3037. Align the crawl and blade phase before the
+next jump to continue toward the exit plate.
 
 On Windows the same sampled duel aligns through update 1649 with
 the live original when the fight is started from the matched
@@ -158,11 +165,22 @@ including the 1,317 visible Kid pixels at contact on update 424.
 At 427 both show pose 105 and Y 312 but differ by two pixels in X.
 The Macintosh still has horizontal velocity −2 from a fall in the
 earlier room. HitFloor zeros vertical velocity at `6:0476–0478`
-and retains horizontal velocity. Windows clears both at landing and
-clears horizontal velocity again entering the shaft bump. A local
-test preserving it at both points matches X, Y, pose and HP through
-update 511, then realigns at 570 through 886. The later route still
-needs alignment into the altar passage.
+and retains horizontal velocity. Windows now preserves it after a
+surviving hard landing in human form in the Temple and on entry to
+that shaft bump. The same samples match X, Y, pose and HP through
+update 511, then realign at 570 through 886. An additional 23 crops
+match in both visible Kid pixels and full RGB at 427–449, including
+the five visible pixels before the downward cut and 425 on the
+landing in room 1. In room 18, at update 1096, the original keeps
+running on a brief Right+Shift+Up and Windows starts a standing
+jump. This is the documented first-running-pose chord allowance in
+[intentional port extensions](../INPUT_RECOVERY.md). Omitting Up
+on updates 1096–1098 allows both to run off the edge and reach
+room 6 together at update 1105 with 1/4. The extended tape later
+leaves the Prince on different floors at the room-10 climb.
+System 7 dies at 1380 after dropping into room 17. Windows reaches
+room 11 and dies at 1462 during its next drop. The shorter Up
+inputs and waits need another paired check from the room-17 ledge.
 
 ### The level-12 northern gate
 
@@ -274,8 +292,21 @@ with 2/12. The System 7 prefix repeats the same repositioning. Both
 stand at X 488 facing left before the jump, then first land on room
 7's upper ledge at update 2383, X 331, with pose 108 and 10/12.
 On the idle control both show the sword's attack consequences and
-end at update 2528 on the lower floor, at X 280 with 5/12. The full
-native duel and stairs replay is the next comparison.
+end at update 2528 on the lower floor, at X 280 with 5/12. With the
+full duel tape both actors match from update 2345 through 2433.
+Windows takes the first wound at 2434. At 2447 the same Up parries
+in Windows while Macintosh takes another hit. The original reaches
+the lower passage of room 7 alive with 2/12. The stairs at 7:23
+is still closed on the last input, at update 4570. Matching the
+flaming sword exchange and the exit-plate approach remains needed.
+
+An adaptive System 7 duel instead parries on its own observed
+wind-up frames and defeats the sword at update 2530 with 7/12.
+From there, the remaining Windows inputs reach the upper ledge in
+room 14 and align again through the lower crawl. The next fight
+differs near the blade, which kills the original Prince at update
+2997. That run supplies a live approach for a separate comparison
+of the room-14 fight.
 
 ## Reproduction
 
@@ -330,9 +361,8 @@ $runs -split '\s+' | Where-Object { $_ } | ForEach-Object {
 
 For the hanging approach use the same tape with capture 346–385.
 The actor-aligned crops use X − 100 to X + 105 and Y − 112 to
-Y + 12, clipped to the 510 × 360 playfield. After update 370 the
-camera and actor positions differ, so the two crops measure
-different overlaps.
+Y + 12, clipped to the 510 × 360 playfield. On the rightward cut at
+371 use `--mask-crop 371 0 0 131 118`.
 
 For the level-13 lower crawl use the same expansion with the following
 counts. Prepare the guest for level 13 with `--pose 15 --health 4
@@ -351,6 +381,9 @@ change the capture range to 413–426 in both games.
 21*3 17*14 16*4 20*24 0*6 17*12 0*1 25*12 8*15 0*28
 22*3 18*14 16*2
 ```
+
+To capture through 449, append `16*1 20*22` and extend the same
+capture range in both games.
 
 Compare each frame from `max(0, X - 100)` to `min(510, X + 75)`
 horizontally and from 120 to 340 vertically. At contact use
@@ -379,3 +412,9 @@ with one skip. Full shared-desktop discovery exercised 5,000 cases
 in sequential groups with 13 skips and zero failures. The tests include
 the four hostile Windows routes, the Shadow reunions and exits, the
 level-13 Flame approach, and the level-14 palace and campaign routes.
+
+The hanging cut and horizontal velocity checks reject the previous
+room and speed. The new save round trip preserves the two-update
+delay and uses zero for earlier snapshots. The 252 focused cases
+passed. Full shared-desktop discovery exercised 5,003 cases with
+13 skips and zero failures.

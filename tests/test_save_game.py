@@ -434,6 +434,20 @@ class SaveFormatTests(unittest.TestCase):
         self.assertIsNone(loaded.motion.gate_contact_bounds)
         self.assertEqual(loaded.motion.gate_passages, ())
 
+    def test_temple_hanging_cut_delay_survives_save_and_defaults_in_old_records(self):
+        game = GameSession.load(self.resources, 10)
+        game.motion.temple_hanging_cut_delay = 2
+        document = capture(game)
+        write_save(self.path, document)
+        restored, _saved = read_save(self.path, self.resources)
+        self.assertEqual(restored.motion.temple_hanging_cut_delay, 2)
+
+        actor = dict(document['state']['map'])['player']['fields']
+        del actor['terrain_motion']['fields']['temple_hanging_cut_delay']
+        write_save(self.path, document)
+        restored, _saved = read_save(self.path, self.resources)
+        self.assertEqual(restored.motion.temple_hanging_cut_delay, 0)
+
     def test_failed_atomic_replace_preserves_previous_save_and_removes_temporary(self):
         self.path.write_bytes(b'old-save')
         with patch('pop2.save_game.os.replace', side_effect=OSError('Disk unavailable')):

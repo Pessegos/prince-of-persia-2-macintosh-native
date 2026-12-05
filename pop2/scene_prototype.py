@@ -2352,6 +2352,8 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                     return
             if self.run_start_x is not None:
                 self.run_start_x += dx
+            if self.sequence_state.level_kind == 2 and self.sequence_state.actor_type == 0:
+                motion.temple_hanging_cut_delay = 2
             self.room_id = motion.room
             room = self.level_renderer.enter_room(self.room_id, self.game.caverns)
             self.background, self.foreground = room.background, room.foreground

@@ -217,6 +217,26 @@ class TempleRouteTests(unittest.TestCase):
         self.assertEqual(harness.scene.checkpoint.checkpoint.slot, 2)
         self.assertEqual(harness.scene.sequence_state.actor_type, 0)
 
+    def test_level_10_hanging_cut_waits_two_updates_after_the_room_changes(self):
+        harness = Harness(10, peaceful=False)
+        self.addCleanup(harness.close)
+        scene = harness.scene
+        scene.jump_to_room(12, row=0, x=509, facing=1, redraw=False)
+        scene.native_ledge = scene.ledge_hanging = True
+        state, motion = scene.sequence_state, scene.terrain_motion
+        state.animation_state = 2
+        state.current_x = state.target_x = 536
+        motion.temple_hanging_cut_delay = 2
+        # After the cut up from room 14, the original shows two hang
+        # poses in room 13 before the rightward cut at update 371.
+        for pose, expected in ((91, (13, 536)), (90, (13, 536)), (89, (19, 26))):
+            with self.subTest(pose=pose):
+                state.action = pose
+                scene.advance_terrain(536)
+                self.assertEqual((motion.room + 1, state.target_x), expected)
+                self.assertTrue(scene.ledge_hanging)
+        self.assertEqual(motion.temple_hanging_cut_delay, 2)
+
     def test_level_11_generated_birdhead_keeps_entry_landing_after_the_fall_link(self):
         harness = Harness(11, peaceful=False)
         self.addCleanup(harness.close)
@@ -335,10 +355,28 @@ class TempleRouteTests(unittest.TestCase):
                 previous = scene.player_collision_bounds()
                 state.action, state.current_y = 103, -94
                 state.current_x = state.target_x = 484
+                state.horizontal_velocity = -2
                 scene.terrain_motion.falling = True
                 scene.advance_terrain(472, previous)
                 self.assertEqual((state.target_x, state.current_y, state.action,
                                   state.source_sequence_id), expected)
+                self.assertEqual(state.horizontal_velocity, -2 if mode == 0 else 0)
+
+    def test_level_13_surviving_hard_landing_keeps_horizontal_velocity(self):
+        harness = Harness(13, peaceful=False)
+        self.addCleanup(harness.close)
+        scene = harness.scene
+        # The fall into room 16 at update 372 keeps -2 through HitFloor.
+        scene.jump_to_room(15, row=1, x=359, facing=0, redraw=False)
+        scene.start_sequence(12)
+        state = scene.sequence_state
+        state.action, state.animation_state, state.current_y = 106, 4, -12
+        state.horizontal_velocity, state.vertical_velocity = -2, 52
+        scene.terrain_motion.falling = True
+        scene.advance_terrain(359, scene.player_collision_bounds())
+        self.assertEqual((state.action, state.source_sequence_id), (108, 20))
+        self.assertEqual((state.horizontal_velocity, state.vertical_velocity), (-2, 0))
+        self.assertEqual(scene.combat.player.life, 2)
 
     def test_level_12s_genie_reopens_the_gate_behind_the_prince(self):
         shut = []

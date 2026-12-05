@@ -1140,6 +1140,7 @@ class TerrainMotion:
     landing_pressure: tuple[int, int] | None = None
     # Used by a soft landing after the room has already cut down.
     fall_crossed_down: bool = False
+    temple_hanging_cut_delay: int = 0
 
 
 @dataclass(frozen=True)
@@ -1476,6 +1477,9 @@ class RooftopPhysics:
         # The transformed Kid still uses CutChar, including its vertical cuts.
         shadow = state.actor_type == 1 and state.level_kind in (2, 6) and cut_enabled
         player_room_cuts = state.actor_type in (0, None) or shadow
+        recent_temple_cut = motion.temple_hanging_cut_delay > 0
+        if recent_temple_cut:
+            motion.temple_hanging_cut_delay -= 1
         motion.landing_pressure = None
         if motion.dead:
             motion.gate_passages = ()
@@ -1495,10 +1499,20 @@ class RooftopPhysics:
                                    invulnerable=invulnerable)
             if gate is not None:
                 return (gate,)
-            # A held/climbing ledge bypasses free-fall physics, not CutChar.
-            if (cut_enabled and player_room_cuts
-                    and (self.cut_up(motion, state) or self.cut_down(motion, state, bounds))):
-                return (TerrainEvent("room"),)
+            if cut_enabled and player_room_cuts:
+                # CutAllOpponents 6:4382 waits two updates after drawing
+                # a room. The Temple Prince can then cut while hanging.
+                hanging_cut = (not recent_temple_cut and state.level_kind == 2
+                               and state.actor_type == 0 and state.sequence_mode != 13
+                               and state.animation_state == 2)
+                if self.cut_up(motion, state):
+                    return (TerrainEvent("room"),)
+                if hanging_cut:
+                    edges = collision_bounds_for_state() if collision_bounds_for_state else bounds
+                    if self.cut_horizontal(motion, state, edges):
+                        return (TerrainEvent("room"),)
+                if self.cut_down(motion, state, bounds):
+                    return (TerrainEvent("room"),)
             return ()
         if motion.sinking:
             motion.gate_passages = ()
@@ -1679,7 +1693,6 @@ class RooftopPhysics:
             bounds = (bounds[0] + delta, bounds[1], bounds[2] + delta, bounds[3])
             collision_bounds = (collision_bounds[0] + delta, collision_bounds[1],
                                 collision_bounds[2] + delta, collision_bounds[3])
-            state.horizontal_velocity = 0
             # DOS-style recovery for the screen 7 -> 8 drop: retain barrier
             # correction, but do not replace the crouch/rise with GroundBump.
             # A Temple jump can hit a wall during SEQS 18, before it
@@ -1687,6 +1700,8 @@ class RooftopPhysics:
             falling_jump_bump = (state.level_kind == 2 and state.actor_type == 0
                                  and state.sequence_mode != 13 and state.animation_state == 3
                                  and state.source_sequence_id == 18)
+            if not falling_jump_bump:
+                state.horizontal_velocity = 0
             if (not motion.falling or falling_jump_bump) and not (motion.smooth_landing and landing_recovery):
                 record = self.frames[state.action] if self.frames is not None else frame_record
                 contact = (floor_contact_x(corrected, state.facing, record)
@@ -1961,7 +1976,12 @@ class RooftopPhysics:
                     state.target_x += self.map.landing_offset(
                         motion.room, motion.row, state, frame_record, crouch_drop=crouch_drop)
                 state.current_y = 0
-                state.horizontal_velocity = state.vertical_velocity = 0
+                state.vertical_velocity = 0
+                # HitFloor 6:0476 clears vertical speed. Keep the prior
+                # horizontal word after a surviving human Temple impact.
+                if not (hard_impact and not fatal and state.level_kind == 2
+                        and state.actor_type == 0 and state.sequence_mode != 13):
+                    state.horizontal_velocity = 0
                 motion.falling = False
                 motion.dead = fatal
                 if fatal:
