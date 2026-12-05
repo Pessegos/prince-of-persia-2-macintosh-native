@@ -4467,11 +4467,15 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             # The port's menus take the colours and frame of the level being played.
             menu_theme.use(menu_theme.theme_for(self.game))
         drawn = viewport
+        # The frame the pages lay last at the game's resolution: its moving parts are shown
+        # over them (show_frame_motion).
+        menu_theme.forget_drawn_frame()
         if self.dev_menu is not None:
             drawn = self.dev_menu.draw(drawn, self.ui_font)
         if self.game_menu is not None:
             self.refresh_game_menu()
             drawn = self.game_menu.draw(drawn, self.ui_font)
+        self.menu_frame = menu_theme.drawn_frame()
         if drawn is viewport and menus:
             # A page drawn elsewhere (the Cutscene Viewer) leaves the picture itself, which the
             # notice may then be drawn into: it gets a copy, and the picture stays kept for the

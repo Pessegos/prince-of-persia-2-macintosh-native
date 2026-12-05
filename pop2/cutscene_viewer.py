@@ -436,6 +436,7 @@ class CutsceneControls:
         self._cutscene_gallery_frame = (gallery, previous[1] if fast else frame,
                                        self.image_ref, state, moving, appearance())
         self.keep_cutscene_shelf(gallery)
+        self.frame_place = 'scaled', gallery.framed(size), position, size   # its frame's moving parts
         return True
 
     def park_cutscene_gallery(self):

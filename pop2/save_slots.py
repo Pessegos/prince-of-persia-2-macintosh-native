@@ -245,6 +245,20 @@ class SaveBrowser:
         return (round((rect[0] - 1 + self.shift) * sx), round(rect[1] * sy),
                 round((rect[2] - 1 + self.shift) * sx), round(rect[3] * sy))
 
+    def framed(self, size):
+        """The framed panel on top, as draw lays it on a visible picture of this size (the
+        dialog's while one is open): (its rectangle, the page's point to the picture's
+        pixel, how far its frame may reach), for menu_theme.scaled_frame."""
+        sy = size[1] / 384
+        sx = sy if self.spread else size[0] / 510
+        shift = self.shift
+
+        def point(x, y):
+            return round((x - 1 + shift) * sx), round(y * sy)
+
+        wide = (math.ceil(1 - shift), 0, math.floor(510 + self.spread + shift), 383) if self.spread else None
+        return (self.DIALOG if self.confirmation or self.editing else self.PANEL), point, wide
+
     @property
     def list_growth(self):
         return max(0, self.spread - self.WIDE_PREVIEW)

@@ -683,6 +683,17 @@ class CutsceneGallery:
         return ((x, y, x + width, y + stroke), (x, y + height - stroke, x + width, y + height),
                 (x, y, x + stroke, y + height), (x + width - stroke, y, x + width, y + height))
 
+    def framed(self, size):
+        """The framed panel as draw lays it on a visible picture of this size: (its
+        rectangle, the page's point to the picture's pixel, how far its frame may
+        reach), for menu_theme.scaled_frame."""
+        scale = size[1] / 384
+
+        def point(x, y):
+            return round((x - 1) * scale), round(y * scale)
+
+        return tuple(round(value) for value in self.PANEL), point, (1, 0, math.floor(size[0] / scale), 383)
+
     def prepare(self, viewport, font, *, visible=False, background_key=None):
         """Bring the page's ground and its shelf of cards up to date for ``viewport``, as
         draw() lays them; gives back the scale. When only the selected chapter has moved,

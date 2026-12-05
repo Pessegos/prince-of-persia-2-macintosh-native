@@ -125,6 +125,29 @@ first drawn, 12 pixels thick, with neither gargoyle nor arch. `frame_rect`,
 `panel`, `panel_scaled` and the Cutscene Viewer's margins all ask `fitted`, so
 a page's layout and its frame always agree.
 
+## Frames that move
+
+Now and then a part of a frame changes as the room it comes from does, at the
+game's rate of twelve ticks a second (`menu_theme.frame_motion(name, size)`):
+the crystals catch the light in seven places along the band, each on its own,
+with the room's glints growing and shrinking over five ticks and then waiting
+40 to 79 ticks as the room's do; the room's largest glint is left out, since it
+would cover the menu's text. The maze's gargoyle opens its mouth with the
+room's frames, held a little longer, then waits 40 to 80 ticks. The other
+frames have no moving parts.
+
+The page is not drawn again for these parts. The window shows each in a small
+canvas item of its own, just above the page's photo
+(`pop2/frame_motion_view.py`), laid on the window's pixels exactly as the
+enlarged frame under it: the window gives, for each axis, the frame picture's
+column or row under each of its pixels (`native_axes`, `scaled_axes`). The
+pages drawn at the game's resolution record the frame they last drew
+(`menu_theme.drawn_frame`, cleared by `forget_drawn_frame` before the scene
+draws its menus); the pages drawn at the window's resolution describe their
+top frame with `framed(size)` (the saves and screenshots pages give their open
+dialog's frame while one is shown). `menu_theme.scaled_frame` gives where such
+a frame lies on the page.
+
 Saves and screenshots are drawn at the window's resolution. They call
 `menu_theme.panel_scaled(image, rect, point)`, which draws the same frame at
 the game's resolution and enlarges it without smoothing; it returns False for

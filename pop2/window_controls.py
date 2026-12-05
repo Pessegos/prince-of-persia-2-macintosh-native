@@ -11,7 +11,9 @@ from typing import NamedTuple
 import numpy
 from PIL import Image, ImageChops, ImageTk
 
+from pop2 import menu_theme
 from pop2.app_window import create_root
+from pop2.frame_motion_view import FrameMotionView, native_axes, scaled_axes
 from pop2.game_menu import GameMenu
 from pop2.input_routing import InputRouting
 from pop2.game_ui import (DevelopmentMenu, VISIBLE_SIZE, VISIBLE_VIEWPORT, fit_viewport,
@@ -2412,8 +2414,10 @@ class WindowControls(InputRouting):
     def redraw_dev_menu(self):
         # F3 pauses the world; pointer changes only need the frozen picture under the menu.
         underlay = self.kept_menu_underlay()
+        menu_theme.forget_drawn_frame()
         self.native_viewport = self.draw_screenshot_notice(
             self.dev_menu.draw(self.screenshot_viewport if underlay is None else underlay, self.ui_font))
+        self.menu_frame = menu_theme.drawn_frame()
         self.present_viewport()
 
     def kept_menu_underlay(self):
@@ -2599,7 +2603,41 @@ class WindowControls(InputRouting):
 
     def present_viewport(self, canvas_size=None):
         """Show the picture in the window. ``canvas_size``: drawn for a canvas of that
-        size instead of the canvas's own (see present_before_fullscreen)."""
+        size instead of the canvas's own (see present_before_fullscreen). The moving
+        parts of the frame of the page shown (a glint, the gargoyle's mouth) go over it
+        in items of their own (show_frame_motion)."""
+        self.frame_place = None
+        self.present_page(canvas_size)
+        self.show_frame_motion()
+
+    def show_frame_motion(self):
+        """Show the moving parts of the frame of the page just shown over it, or take
+        them away; ``frame_place`` tells where that page went (present_page)."""
+        place = getattr(self, 'frame_place', None)
+        motion = axes = None
+        if place is not None and place[0] == 'native':
+            drawn = getattr(self, 'menu_frame', None)
+            motion = menu_theme.frame_motion(*drawn[:2]) if drawn is not None else None
+            if motion is not None:
+                _kind, size, position, visible = place
+                columns, rows = nearest_axes((visible[2] - visible[0], visible[3] - visible[1]), size)
+                axes = native_axes(drawn, size, position, visible, columns, rows)
+        elif place is not None and place[1] is not None:
+            _kind, framed, position, page_size = place
+            placed = menu_theme.scaled_frame(*framed)
+            motion = menu_theme.frame_motion(*placed[:2]) if placed is not None else None
+            if motion is not None:
+                axes = scaled_axes(placed, position, page_size, *nearest_axes(placed[1], placed[3]))
+        view = getattr(self, 'frame_motion_view', None)
+        if motion is None:
+            if view is not None:
+                view.hide()
+            return
+        if view is None:
+            view = self.frame_motion_view = FrameMotionView(self.root, self.canvas)
+        view.show(motion, axes)
+
+    def present_page(self, canvas_size=None):
         if self.native_viewport is None:
             return
         width, height = canvas_size or (self.canvas.winfo_width(), self.canvas.winfo_height())
@@ -2614,8 +2652,10 @@ class WindowControls(InputRouting):
                 # The window became wider or narrower: the map page is drawn for its new width.
                 dev.page_width = units
                 underlay = self.kept_menu_underlay()
+                menu_theme.forget_drawn_frame()
                 self.native_viewport = self.draw_screenshot_notice(
                     dev.draw(self.screenshot_viewport if underlay is None else underlay, self.ui_font))
+                self.menu_frame = menu_theme.drawn_frame()
             if dev.map_width != 510:
                 size, position = map_size, map_position
                 visible = (1, 0, 1 + dev.map_width, VISIBLE_SIZE[1])
@@ -2764,6 +2804,7 @@ class WindowControls(InputRouting):
                                              gallery.list_drawn, gallery.modal_drawn)
             self.show_screenshot_lava(frame, lava, position, refresh_lava)
             self.show_screenshot_held(gallery, size, position)
+            self.frame_place = 'scaled', gallery.framed(frame.size), position, frame.size
             return
         self.hide_screenshot_held()
         self.hide_screenshot_lava()
@@ -2771,6 +2812,7 @@ class WindowControls(InputRouting):
         if getattr(game_menu, 'page', None) == 'saves':
             browser = game_menu.save_browser
             size, position, source, page, frame, state, listing = self.save_page_frame(browser, width, height)
+            self.frame_place = 'scaled', browser.framed(frame.size), position, frame.size
             redrawn = browser.redrawn
             modal = browser.editing or browser.confirmation
             previous = getattr(self, 'save_menu_frame', None)
@@ -2832,6 +2874,7 @@ class WindowControls(InputRouting):
                 source = source.convert('RGB')  # cheaper here than on the enlarged frame
             elif (game_menu is not None or menu is not None or getattr(self, 'copy_challenge', None) is not None
                   or getattr(self, 'paused', False)):
+                self.frame_place = 'native', size, position, visible
                 # A still picture: drawn again, only what changed is sent (a paused game too).
                 if native_menu is None:
                     # Back from a wide page: the menu's own photo, as it was under that page.

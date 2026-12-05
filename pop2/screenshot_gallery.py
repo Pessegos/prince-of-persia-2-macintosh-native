@@ -400,6 +400,26 @@ class ScreenshotGallery:
         return (round((rect[0] - 1 + self.shift) * sx), round(rect[1] * sy),
                 round((rect[2] - 1 + self.shift) * sx), round(rect[3] * sy))
 
+    def framed(self, size):
+        """The framed panel on top, as draw lays it on a visible picture of this size (a
+        dialog's while one is open, centred on a wide page): (its rectangle, the page's
+        point to the picture's pixel, how far its frame may reach), for
+        menu_theme.scaled_frame."""
+        sy = size[1] / 384
+        sx = sy if self.spread else size[0] / 510
+        modal = self.choosing or self.deleting
+        shift = self.shift + (self.dialog_shift if modal else 0)
+
+        def point(x, y):
+            return round((x - 1 + shift) * sx), round(y * sy)
+
+        wide = None
+        if self.spread:
+            dialog = self.dialog_shift if modal else 0
+            wide = (math.ceil(1 - self.shift) - dialog, 0, math.floor(510 + self.spread + self.shift) - dialog, 383)
+        rect = (48, 44, 464, 338) if self.choosing else (80, 121, 432, 270) if self.deleting else self.PANEL
+        return rect, point, wide
+
     def __init__(self, folder, scale=3, include_ui=False):
         self.lay_out()
         self.folder, self.scale, self.include_ui = Path(folder), scale, include_ui

@@ -11,6 +11,8 @@ the level art. Two of level 14's also show the level's own pictures, read
 from the imported level when they are first drawn (nothing of them is in the
 code): the gargoyle in the maze's top beam and the stars that twinkle on the
 crystal band. Without imported resources those frames are drawn without them.
+The parts of a frame that move (frame_motion) are shown over the page by
+pop2.frame_motion_view.
 """
 
 import math
@@ -411,6 +413,34 @@ def panel(image, rect, clear_sides=False, limit=_LIMIT):
         picture = picture.crop((shown[0] - whole[0], shown[1] - whole[1],
                                 shown[2] - whole[0] + 1, shown[3] - whole[1] + 1))
     image.paste(picture, shown[:2], picture)
+    _note_drawn(rect, clear_sides, limit)
+
+
+_drawn = None       # the frame laid last at the game's resolution (drawn_frame)
+
+
+def _note_drawn(rect, clear_sides, limit):
+    global _drawn
+    if rect is None or _current.frame is None:
+        _drawn = None
+        return
+    theme = fitted(rect, clear_sides, limit)
+    whole, _shown = _frame_place(rect, theme, clear_sides, limit)
+    _drawn = theme.name, (whole[2] - whole[0] + 1, whole[3] - whole[1] + 1), whole, limit
+
+
+def drawn_frame():
+    """The frame that panel or ground laid last, at the game's resolution: (the theme
+    that drew it, its picture's size, the picture's place on the page, the area it may
+    cover), or None after a page without one. The window shows that frame's moving
+    parts (frame_motion) over a page drawn at the game's resolution."""
+    return _drawn
+
+
+def forget_drawn_frame():
+    """Forget the frame laid last, before the pages are drawn again."""
+    global _drawn
+    _drawn = None
 
 
 _dim_levels = {}     # alpha -> the level each channel takes under black at that alpha
@@ -459,11 +489,13 @@ def ground(viewport, rect=None, clear_sides=False, limit=_LIMIT):
         drawn = Image.alpha_composite(viewport, Image.new('RGBA', viewport.size, (0, 0, 0, theme.dim)))
         if rect is not None:
             panel(drawn, rect, clear_sides, limit)
+        _note_drawn(rect, clear_sides, limit)
         if viewport is not _held:
             return drawn
         if len(_grounds) >= 8:
             _grounds.clear()
         kept = _grounds[key] = theme, drawn
+    _note_drawn(rect, clear_sides, limit)
     return kept[1].copy()
 
 
@@ -507,6 +539,23 @@ def panel_scaled(image, rect, point, limit=None):
 
 
 _frames = {}
+
+
+def scaled_frame(rect, point, limit=None):
+    """Where panel_scaled lays the current theme's frame round a panel at ``rect`` on a
+    page drawn at the window's resolution: (the theme that draws it, the frame picture's
+    size, its first pixel on the page, its enlarged size, the page's pixels it may cover
+    as (left, top, right, bottom)); None for a theme without a frame."""
+    if _current.frame is None:
+        return None
+    limit = limit or _SCREEN
+    theme = fitted(rect, True, limit)
+    whole, _shown = _frame_place(rect, theme, True, limit)
+    left, top = point(whole[0], whole[1])
+    right, bottom = point(whole[2] + 1, whole[3] + 1)
+    cover = (*point(limit[0], limit[1]), *point(limit[2] + 1, limit[3] + 1))
+    return (theme.name, (whole[2] - whole[0] + 1, whole[3] - whole[1] + 1), (left, top),
+            (max(1, right - left), max(1, bottom - top)), cover)
 
 
 def _scaled_parts(native, scaled):
@@ -2119,3 +2168,123 @@ _PAINTERS = {'rock': _rock_frame, 'bands': _band_frame, 'sand': _sand_frame,
              'studs': _studs_frame, 'columns': _columns_frame, 'chess': _chess_frame,
              'spider': _spider_frame, 'crystal': _crystal_frame, 'escher': _escher_frame,
              'escher-narrow': _narrow_escher_frame}
+
+
+# --- Frames that move. Now and then a part of a frame changes as the room it
+# comes from does, at the game's rate of twelve ticks a second: the crystals
+# catch the light in a few places along the band, each place on its own, with
+# the room's own glints growing and shrinking over five ticks, then waiting 40
+# to 79 as AnimFinlCrystal waits (the room's fourth glint, 28 pixels across, is
+# left out: it would cover the menu's text); the maze's gargoyle opens its mouth
+# with AnimFinlGargoyle's frames, held a little longer than in the room, then
+# waits 40 to 80 ticks. Like the gargoyle, the glints are read from the imported
+# level. The window shows these parts over the page, each in a small item of its
+# own (pop2.frame_motion_view): the page is not drawn again for them.
+TICK = 1 / 12
+_CRYSTAL_GLINTS = (8, 9, 10, 9, 8)      # CUST 4125 records of native room 6, one a tick
+
+
+class _Cycle:
+    """A part of a frame shown now and then: its frames (dx, dy, picture, ticks) in
+    turn from (x, y), then nothing for ``waits`` ticks (fewest, most), then again."""
+
+    def __init__(self, x, y, frames, first_wait, waits, rng):
+        self.x, self.y, self.frames, self.waits, self.rng = x, y, tuple(frames), waits, rng
+        self.frame = None                   # the frame shown; None while the part waits
+        self.left = max(1, first_wait)      # ticks until it changes
+
+    def step(self):
+        self.left -= 1
+        if self.left > 0:
+            return False
+        if self.frame is not None and self.frame + 1 == len(self.frames):
+            self.frame, self.left = None, self.rng.randint(*self.waits)
+        else:
+            self.frame = 0 if self.frame is None else self.frame + 1
+            self.left = self.frames[self.frame][3]
+        return True
+
+    def shown(self):
+        if self.frame is None:
+            return None
+        dx, dy, picture, _ticks = self.frames[self.frame]
+        return self.x + dx, self.y + dy, picture
+
+
+class FrameMotion:
+    """The moving parts of one frame picture. ``step`` moves them on by a tick and
+    tells whether any of them changed; ``parts`` gives each part's (x, y, picture) in
+    the frame picture's pixels while it shows, and None while it does not."""
+
+    def __init__(self, cycles):
+        self.cycles = tuple(cycles)
+
+    def step(self):
+        changed = [cycle.step() for cycle in self.cycles]
+        return any(changed)
+
+    def parts(self):
+        return [cycle.shown() for cycle in self.cycles]
+
+
+_motions = {}
+
+
+def frame_motion(name, size):
+    """The moving parts (FrameMotion) of the frame picture of ``size`` that theme
+    ``name`` draws (as drawn_frame and scaled_frame name it), or None when it has
+    none. The same parts are given while that frame stays in use, so a page drawn
+    again goes on with them where they were."""
+    theme = THEMES.get(name) or _VARIANTS.get(name)
+    maker = _MOTIONS.get(theme.frame) if theme is not None else None
+    if maker is None:
+        return None
+    key = name, size
+    if key not in _motions:
+        if len(_motions) >= 8:
+            _motions.clear()
+        _motions[key] = maker(size)
+    return _motions[key]
+
+
+_glints_kept = []
+
+
+def _crystal_glints():
+    """The crystal room's glints by record, read from the imported level the first
+    time; None without it."""
+    if not _glints_kept:
+        try:
+            sprites = _custom_sprites(5, 4125, sorted(set(_CRYSTAL_GLINTS)))
+            _glints_kept.append({record: sprite for record, (sprite, _bottom, _x) in sprites.items()})
+        except (OSError, KeyError, ValueError, IndexError, struct.error):
+            _glints_kept.append(None)
+    return _glints_kept[0]
+
+
+def _crystal_motion(size):
+    width, height = size
+    glints = _crystal_glints() if width > 60 and height > 80 else None
+    if glints is None:
+        return None
+    # Three places along the top, one on each upright, two along the foot.
+    rng = random.Random(0x9117)
+    places = ([(rng.randint(30, width - 31), 4) for _ in range(3)] + [(4, rng.randint(40, height - 41))]
+              + [(rng.randint(30, width - 31), height - 11) for _ in range(2)]
+              + [(width - 11, rng.randint(40, height - 41))])
+    frames = [(-(glints[record].width // 2), -(glints[record].height // 2), glints[record], 1)
+              for record in _CRYSTAL_GLINTS]
+    return FrameMotion([_Cycle(x, y, frames, rng.randint(0, 45) + 1, (40, 79), rng) for x, y in places])
+
+
+def _escher_motion(size):
+    width = size[0]
+    art = _escher_art() if _escher_fits(width) else None
+    if art is None:
+        return None
+    frames = [(0, 0, art.mouth[record], ticks) for record, ticks in zip(_ESCHER_MOUTH, _ESCHER_HOLDS)]
+    return FrameMotion([_Cycle((width - 22) // 2, _ESCHER_LIFT + _ESCHER_REACH, frames, 12, (40, 80),
+                               random.Random(0x6A26))])
+
+
+_MOTIONS = {'crystal': _crystal_motion, 'escher': _escher_motion}
