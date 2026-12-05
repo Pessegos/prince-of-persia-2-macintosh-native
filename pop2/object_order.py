@@ -38,6 +38,11 @@ class DrawObject:
     item: Any = None
 
 
+def object_drawing_x(point):
+    """ConvertX 4:33e6 subtracts one from a negative drawing point."""
+    return point - int(point < 0)
+
+
 def character_kind(actor_type):
     """AddCharObj's kind for a character of this type (3:0dbe, 3:0f10-0f44)."""
     return actor_type if actor_type in (0, 1, 6, 7, 8, 10) else 2

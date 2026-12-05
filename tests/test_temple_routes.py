@@ -5,6 +5,7 @@ script found by the audit's search. When a deliberate physics change breaks
 one, run the audit again rather than editing its keys by hand.
 """
 
+import hashlib
 import unittest
 
 from pop2.paths import ASSET_DIR
@@ -374,6 +375,30 @@ class TempleRouteTests(unittest.TestCase):
         self.assertEqual((state.target_x, state.action, state.source_sequence_id), (262, 15, 3))
         harness.tick()
         self.assertEqual((state.target_x, state.action, state.source_sequence_id), (262, 67, 28))
+
+    def test_level_13_left_edge_draws_the_prince_at_the_native_negative_point(self):
+        from tools.replay_temple_human import play_tape
+
+        harness = Harness(13, peaceful=False, draw=True)
+        self.addCleanup(harness.close)
+        harness.number = 13
+        self.assertTrue(settle(harness, 300))
+        scene = harness.scene
+        scene.present_viewport = lambda: None
+        # The paired System 7 tape through 164 reaches X -1 before the
+        # room-3 cut. The screenshot mask comes from that update's capture.
+        runs = ((1, 8), (0, 12), (22, 3), (18, 14), (16, 4), (20, 24),
+                (0, 3), (8, 6), (9, 8), (0, 11), (1, 14), (21, 3), (17, 12),
+                (0, 18), (8, 20), (9, 5))
+        play_tape(harness, [mask for mask, length in runs for _ in range(length)])
+        self.assertEqual((scene.room_id, scene.player_x, scene.action), (2, -1, 109))
+        self.assertEqual(scene.player_bounds(), (-2, 183, 35, 226))
+        colors = {pixel[:3] for pixel in scene.player_sprite(109).getdata() if pixel[3]}
+        crop = scene.screenshot_viewport.convert('RGB').crop((0, 110, 110, 249))
+        mask = bytes(pixel in colors for pixel in crop.getdata())
+        self.assertEqual(sum(mask), 904)
+        self.assertEqual(hashlib.sha256(mask).hexdigest(),
+                         'f3e3d6672938073ef769a7c502cfaf60c731d02dc27f9da5b114ad7941ac77d3')
 
     def test_level_13_is_finished_with_opponents_on(self):
         reached, trace, harness = replay(13, LEVEL_13_HOSTILE, draw=False, peaceful=False,

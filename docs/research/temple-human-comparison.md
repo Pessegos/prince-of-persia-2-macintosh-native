@@ -235,6 +235,25 @@ X 72. The tested run, catch and edge-descent inputs neither land
 alive nor catch the lower shelf. Gate 20:20 would provide an
 alternative approach from room 27 if it could be held open early.
 
+The player's Macintosh level-11 video shows a successful human exit
+and another way down from room 32. Around 296–300 seconds, the Prince
+steps toward the right edge, turns left, hangs, releases and lands
+softly in room 29. He turns right and runs over slab 29:7 while
+the rock moves above the lower passage. He returns west past the
+lower blade and takes the stairs before the level-12 entry near 354
+seconds. The video gives the route and visible poses. It does not
+supply the game updates or keyboard samples.
+
+A staged original CPU replay at X 102 in room 32 reproduces the first
+part using three Right+Shift taps with 12 idle updates after each, a
+Left tap with eight idle updates, then ten Down updates. Releasing
+Down reaches X 251, pose 107, in room 29 after six updates with no
+life loss. The separately allocated moving-object bank already has
+the type-6 rock at X 459. Tested immediate and delayed eastward
+runs from this supplied landing failed to reach the lower floor
+alive. A clean guest replay now needs to confirm the rock timing
+and reproduce the video's separate turn and run.
+
 On Windows the same sampled duel aligns through update 1649 with
 the live original when the fight is started from the matched
 room-13 crossing and its recorded random seed is supplied at that
@@ -379,10 +398,13 @@ capture logs AddCharObj `3:0178–017c` calling ConvertX `4:33e6`.
 At 163 it stores X 3 unchanged. At 164 it stores −3 from a
 drawing point of −2. The five updates with negative drawing points
 all subtract one before clipping to the viewport `(0,0,510,365)`.
-A Windows rendering preview applies this one-pixel adjustment
-without changing physics, matching the masks on all five updates.
-The before/after cut controls at updates 162–163 and 169–170
-also match. The rendering change remains experimental.
+Windows now uses this drawing conversion for the unarmed human
+Prince in the Temple and retains his collision and clip bounds.
+All 83 aligned visible masks from 110–201 agree after the change,
+including the five negative-point updates. Sixty-two of the wider
+crops still differ in RGB. The regression replays the original
+input through 164 and checks the original 904-pixel mask and
+the unchanged collision position.
 The route tests wait slightly longer before the second Up in level
 13's opening and level 10's stair approach. The 558-sample paired
 level-10 tape still matches without any input changes. Without
@@ -408,6 +430,31 @@ preview reproduces the original bump. The next update tests the
 native repeated bump while Windows takes its existing SEQS
 46/47 gate. The available replay establishes this scheduling
 difference and leaves the broader combat ordering for follow-up.
+
+A defended entry avoids the repeated bump with ordinary inputs.
+Keep the extended tape through 370, then use
+`2*1 0*3` and repeat `32*1 0*1 4*1 0*1` eight times. A live
+Macintosh replay and a Windows preview with original alert and
+generation order agree on all 283 Prince samples from 124–406.
+Both finish the segment at X 406, Y 226, pose 154 with 3/4.
+The first Birdhead still diverges at 388. It advances in SEQS 86
+at X 423 on Macintosh and retreats in SEQS 57 at X 426 in the
+preview. The second Birdhead's entry agrees. Supplying the recorded
+Macintosh random seed before the duel did not change that result.
+Of the 37 drawn Prince masks, 20 match with those opponent states.
+
+A second live trace samples the close guard's direct EnGarde branch
+at `4:0a82`–`4:0ac2`. It keeps working column 8 when the Birdhead
+is in pose 171 at X 426 and checks the floor in cell 7. The
+Windows anchor is column 7, so it checks the gap in cell 6.
+The original branch did not reload the anchor at `6:2c90`. Using
+the supporting column for this narrow case in the Windows preview
+aligns both Birdheads' positions, poses, facings, health and selected
+sequences through updates 370–406. All 37 Prince masks now agree.
+The floor check by itself still permits the Windows routes in 10,
+11 and 13, but the current level-12 route then loses the room-6 duel
+on the way back. The combat order and floor check remain experimental
+until the affected route is reproduced.
 
 ### The level-12 northern gate
 
@@ -582,6 +629,44 @@ lead to a phase-16 cut at X 364 on 2952. Fifteen Down samples get
 past phase 16 while crouched, but the rise retriggers the blade
 and it cuts at phase 2 on 2961, X 355. The next comparison needs
 a rise farther west or a fight moved clear of the blade's range.
+
+Rising in room 22 and re-entering upright reaches room 14 at 2877
+and draws both swords by 2890, with the Prince still at 6/12. Holding
+Left fails to start the armed steps at X 477. Left pulses every four
+updates move west, but phase 2 of the blade cuts at X 425 on 2899.
+
+The successful crossing so far follows the player's video more
+closely. After the first lower-floor return from room 22, hold
+Left+Down continuously through the blade. This gets past it before
+the Birdhead closes from the left. Release at X 264 (update 2848),
+rise, and use the recorded Left, Ctrl and Up duel. The Birdhead is
+defeated at 3058, X 148, with 2/12. The replay then reaches room 16
+but jumps over the opener 16:23, depresses the closer 16:21 and
+stops short of the west gate. A follow-up walks onto the opener
+first and times the jump past the closer while the gate is open.
+
+Windows reaches the matched lower room-14 entry using its keyboard
+route. Its update 2924 pairs with Macintosh 2776 at X 501, Y 346,
+pose 49, 6/12 and checkpoint 1. Splicing the identical Macintosh
+samples there gives 83 consecutive matches through Windows 3006
+and Macintosh 2858. All 83 visible Kid masks agree, and both
+scythe tiles agree on every phase. With the next Left, Macintosh
+is at X 281 in ready pose 170 (SEQS 55) while Windows has started
+the armed step, X 282 (SEQS 56, pose 163). The Windows replay
+ends at X 219 with 0/12. The Macintosh reaches X 197 with 2/12
+at the corresponding sample, and then wins the duel.
+
+The next live Macintosh replay walks onto plate 16:23 at update
+3636, X 193. It waits at X 134 for the gate to reach phase 237,
+then jumps over closer 16:21 and enters room 6 alive at update
+3695, X 477, Y 346, with 2/12. Holding Left+Down through the
+east blade loses the subsequent Birdhead encounter at update
+3763, X 308, method 10. An earlier rise at X 315 instead
+ends at update 3760, X 351, pose 267 and method 5 when the
+scythe intersects the standing animation. The route from the
+west gate still needs a successful blade-and-guard crossing.
+A replay that retains more health in the earlier encounters or
+changes the room-6 approach phase can test the remaining exit.
 
 On the current Windows route the final run into room 6 reaches
 X 459. Start the crawl there. The former extra Left input started
@@ -787,3 +872,9 @@ The forward-jump regression rejects the early pose 67 at update
 passed, including the Flame, voluntary Shadow and finale routes.
 Shared-desktop discovery exercised 5,011 cases in sequential
 groups, with 4,998 passes, 13 skips and zero failures.
+
+The negative-drawing-point regression rejects the previous 918-pixel
+Prince mask at update 164. The renderer keeps opening-scene actor
+adapters compatible. After that compatibility correction, the complete
+shared-desktop suite exercised 5,012 cases in sequential groups, with
+4,999 passes, 13 skips and zero failures.

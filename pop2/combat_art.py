@@ -11,7 +11,7 @@ from pop2.animation_data import (
 from pop2.render_opening import (
     ROOM_ORIGIN_X, character_sprite_top, decode_ctbl, decode_shap,
 )
-from pop2.object_order import DrawObject, character_kind
+from pop2.object_order import DrawObject, character_kind, object_drawing_x
 
 
 def sword_palette_for_level(prince, level_kind):
@@ -254,9 +254,8 @@ class FinalCloneArtwork:
     def display_bounds(self, state, floor_y):
         left, top, right, bottom = self.bounds(state, floor_y)
         point = right + 1 if state.facing else left
-        # ConvertX 4:33e6 subtracts a pixel from negative drawing points.
-        shift = int(point < 0)
-        return left - shift, top, right - shift, bottom
+        offset = object_drawing_x(point) - point
+        return left + offset, top, right + offset, bottom
 
     def draw(self, image, state, floor_y, *, separate_sword=False):
         body = self.body(state)

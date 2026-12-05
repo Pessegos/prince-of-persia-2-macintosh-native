@@ -16,7 +16,7 @@ from pop2.combat import (
     PLAYER_COMBAT_TURN_SEQUENCE, contact_allowed, strike_pose,
 )
 from pop2.flame_sword import SWING_CUE as FLAME_SWING_CUE
-from pop2.object_order import DrawObject, mob_kind, sort_objects
+from pop2.object_order import DrawObject, mob_kind, object_drawing_x, sort_objects
 from pop2.combat_art import (
     HealthArtwork, HitArtwork, _CurrentFrames, actor_draw_object, opponent_artwork,
     slab_crush_draw_state, sword_palette_for_level,
@@ -4247,7 +4247,14 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                     attachments.append(DrawObject(point_x, bounds[3], 14, draw_action, (kind, attachment)))
                 else:
                     player_layer = layer
-            player_layer.paste(sprite, (x, y), sprite)
+            body_x = x
+            if (getattr(draw_state, 'level_kind', None) == 2 and draw_state.actor_type == 0
+                    and draw_state.sequence_mode != 13 and not self.sword_drawn):
+                # AddCharObj 3:0178 uses ConvertX for painting. ClipChar
+                # runs beforehand and keeps the original unshifted bounds.
+                point = x + sprite.width if draw_state.facing else x
+                body_x += object_drawing_x(point) - point
+            player_layer.paste(sprite, (body_x, y), sprite)
             attachment = self.sword_sprite()
             if attachment is not None:
                 sword, dx, dy = attachment
