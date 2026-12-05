@@ -33,7 +33,7 @@ ROUTES = {
          'leapcatchL11', 'leapcatchLroom27', 'leapcatchL8', 'crawlL', 'tapL', 'descendhangL',
          'descendL', 'hopR', 'hopR', 'hopcatchR'],
     13: ['runL8', 'hopcatchRroom3', 'descendhangL', 'tapL', 'climb', 'leapL5', 'hopcatchL', 'leapL5',
-         'leapL20', 'leapcatchL14', 'leapcatchL8', 'stepL', 'tapL', 'leapL14', 'leapL20',
+         'leapL20', 'leapcatchL14', 'leapcatchL8', 'tapL', 'leapL14', 'leapL20',
          'leapL11', 'leapL14', 'leapL11', 'drink', 'leapR20', 'leapcatchR5', 'stepR', 'leapR8',
          'descendR', 'runL5', 'leapL5', 'leapcatchL5', 'runL8', 'leapcatchL11', 'altar',
          'leapR11', 'leapcatchR20', 'runR8', 'leapR20', 'leapcatchR20'],
@@ -657,6 +657,40 @@ class TempleRouteTests(unittest.TestCase):
         self.assertEqual(plates.foreground[gate], 237)
         play_tape(harness, [1])
         self.assertEqual(plates.foreground[gate], 236)
+
+    def test_level_13_climbing_into_a_closing_gate_crouches_and_clears_the_edge(self):
+        from tools.replay_temple_human import play_tape
+
+        cases = (
+            (31, ((98, 141, 50), (95, 107, 50), (89, 108, 50), (75, 109, 50))),
+            (255, ((98, 141, 10),)),
+        )
+        for start_phase, expected in cases:
+            with self.subTest(start_phase=start_phase), closing(Harness(13, draw=False)) as harness:
+                harness.number = 13
+                self.assertTrue(settle(harness, 300))
+                scene = harness.scene
+                scene.jump_to_room(18, row=2, x=121, facing=0, redraw=False)
+                scene.native_ledge = scene.ledge_climbing = True
+                state = scene.sequence_state
+                state.select(10)
+                state.cursor = 8
+                state.action = scene.action = 140
+                state.animation_state = 1
+                plates = scene.game.caverns.plates
+                plates.foreground[18, 11], plates.active[18, 11] = start_phase, 1
+
+                # Native room 19, update 1569. The gate selects the crouch
+                # on the landing frame and pushes 7 pixels west at pose 109.
+                for sample in expected:
+                    harness.tick()
+                    self.assertEqual((state.target_x, state.action, state.source_sequence_id), sample)
+                    self.assertEqual(scene.terrain_motion.row, 1)
+                if start_phase == 31:
+                    play_tape(harness, [20] * 11)
+                    self.assertEqual((state.target_x, state.action, state.source_sequence_id), (68, 15, 49))
+                    play_tape(harness, [20])
+                    self.assertEqual((state.target_x, state.action, state.source_sequence_id), (68, 67, 14))
 
     def test_temple_cautious_requests_wait_for_the_displayed_idle_pose(self):
         # Native level 11, update 115, and level 12, update 1260.

@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import struct
 
-from pop2.caverns import cavern_assets, pressure_drawing_commands
+from pop2.caverns import cavern_assets, pressure_draw_phase, pressure_drawing_commands
 from pop2.level_data import LevelDefinition
 from pop2.mac_resources import parse_resource_fork
 from tools.extract_caverns import CavernRecovery, recover_room
@@ -42,7 +42,8 @@ def run_probe(source):
                     keys = {('front', *key[1:]) for key in record['commands']}
 
                     def selected(commands):
-                        return [c for c in commands if (c[0], c[1], *c[7:10]) in keys]
+                        return [c for c in commands if (c[0], c[1], *c[7:10]) in keys
+                                or (c[0], c[1], *c[7:10], c[2], c[5]) in keys]
 
                     def visible(commands):
                         # Runtime clips to its 510x365 canvas; native commands
@@ -59,14 +60,12 @@ def run_probe(source):
                                if selected(commands)]
                     for name, commands, options in sources:
                         slots = {(c[9], c[8], 2) for c in selected(commands)}
-                        for position in (0, 4, 92, 180, 184, 255):
+                        for position in (0, 3, 4, 15, 27, 51, 92, 180, 184, 255):
                             mutable = bytearray(level)
                             struct.pack_into('>H', mutable, offset, (initial & 0xff00) | position)
-                            phases = [min(r['foreground'] & 255, 184) // 4 if r['kind'] == 4 else
-                                      min(r['foreground'] & 255, 79) if r['kind'] == 17 else
-                                      r['foreground'] & 7 if r['kind'] in (27, 33) else
-                                      int(bool(r['foreground'] & 0x2000)) for r in records]
-                            phases[index] = min(position, 184) // 4
+                            phases = [pressure_draw_phase(r['kind'], r['foreground'], temple=True)
+                                      for r in records]
+                            phases[index] = pressure_draw_phase(4, position, temple=True)
                             actual = selected(pressure_drawing_commands(commands, records, phases, resources))
                             native = selected(recover_room(executable, temple, bytes(mutable), room_id, prince,
                                 _machine=machine, only=slots, **options)['commands'])
@@ -76,13 +75,13 @@ def run_probe(source):
                             digest.update(json.dumps(actual).encode('ascii'))
                             comparisons += 1
                             gates.add((number, room_id + 1, record['cell']))
-    if len(gates) != 41 or (12, 3, 18) not in gates:
-        raise AssertionError('Incomplete temple gate coverage')
+    if not {(10, 9, 6), (12, 3, 18)} <= gates:
+        raise AssertionError('Missing the known Temple floor repaint controls')
     return {'comparisons': comparisons, 'gates': len(gates), 'mismatches': 0,
             'outputs_sha256': digest.hexdigest(),
             'inputs_sha256': {name: hashlib.sha256(data).hexdigest() for name, data in files.items()},
             'scope': 'Native DrawHalf3:3480 / DrawFloorBuf3:371c -> DrawTempGateMovable10:0976-0a44. '
-                     'All imported own-room temple gates with front repaint commands; six supplied positions; '
+                     'All imported own-room temple gates with front repaint commands; ten supplied positions; '
                      'command clips normalized to the 510x365 viewport. '
                      'Original CODE, LEVL, PIEC, SHAP headers; same command-capture exporter as import. '
                      'Supplied per-cell traversal/dirty clips, resource handles, rectangle services, '

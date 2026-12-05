@@ -28,8 +28,8 @@ Each replay reaches SEQS 70 with the level exit in progress.
 | --- | --- | --- | --- |
 | 10 | Room 19 at 556 with 10/12 | All 558 actor samples agree, including entry, checkpoint state and exit. Paired crops cover the Birdhead, walls, catches and stairs. | Wider scenery RGB still differs in several crops. |
 | 11 | Room 24 at 4324 with 2/12 | Opening through 213, checkpoint at 1150, a common tape that clears room 23 and matches for 473 more physical samples through the first room-26 contact, room-29 wall contact and final 58 samples. | Align the remainder of the room-26 Birdhead fight on the shared approach. |
-| 12 | Room 7 at 4594 with 3/12 | Entry through 2260, room-2 checkpoint, linked-room bump, sword approach and 23 final stair samples. | Find shared timing through the retained closing-gate passage, then align the sword and Birdhead exchanges. |
-| 13 | Room 32 at 3151 with 4/4 after the altar | 399 aligned Prince samples through the defended room-9 entry and first exchange. A lower crawl and retimed jump take both games through the room-19 gate to checkpoint 1, with 19 matching body masks at the gate. The final 23 stair samples agree after both routes reach Flame mode. | Align the gate contact at the top of the climb and the room-32 duel. |
+| 12 | Room 7 at 4594 with 3/12 | Entry through 2260, room-2 checkpoint, linked-room bump, a common tape that defeats the sword with 10/12 in both games, and 23 final stair samples. | Continue through the sword's wake after the room-12 cut and the remaining Birdhead exchanges. |
+| 13 | Room 32 at 3151 with 4/4 after the altar | 399 aligned Prince samples through the defended room-9 entry and first exchange. A lower crawl and retimed jump bring both to the same checkpoint and first room-32 duel, with 273 consecutive matching actor samples and 26 matching visible masks at the gate. The final 23 stair samples agree after both routes reach Flame mode. | Align or find a common passage through the room-32 duel. |
 
 ## Shared inputs in the original
 
@@ -793,12 +793,78 @@ match at 1550–1568. The wider crops differ in RGB.
 
 At 1569 both show pose 141 at X 98, Y 226. The native gate test
 sees two solid collision samples at column 1 and selects SEQS 50.
-Windows continues SEQS 10 and the visible body mask differs by
-ten pixels. Both later capture checkpoint 1 by entering room 32.
-Windows first takes it at 1623, X 502, and dies in the subsequent
-fight at 1694. Macintosh still has 1/4 at update 1699. The next
-comparison needs the gate contact after the climb and the
-different state at the entrance to the fight.
+Windows formerly continued SEQS 10 and took the checkpoint at
+1623, X 502. Admitting the gate response alone made the wall
+sweep apply a second bump on update 1570. The admitted passage
+now carries through the first crouch poses. At pose 109 the
+original subtracts seven pixels using the collision right edge
+X 120 (`4:5d56–5d6a`, `4:6202–62a6`). The drawing rectangle's
+right edge is X 119. Windows now uses the collision edge for
+this shove, reaching X 75 without moving the gate or adding
+another bump. On update 1583 the held Shift+Up waits for pose
+15 after SEQS 49, then starts the jump on 1584.
+
+The peaceful route used by the Flame acquisition regression also
+crosses this gate. It recovers at X 68 instead of X 110 and starts
+the room-32 crossing directly. The old extra cautious step left
+the Prince short of his footing at the room-13 jump. With the new
+start he reaches the altar, wakes the Birdhead with three steps
+and completes the existing Flame route.
+
+With these changes, the two runs agree at all 273 actor samples
+from 1402–1674, including checkpoint 1 on 1614, X 481, pose 49.
+Windows dies in the subsequent fight on 1675 and Macintosh has
+1/4 at 1699. With the old quarter-phase drawing, the 26 aligned
+gate captures at 1550–1575 matched 19 visible body masks. The
+seven differences were at 1569–1575, near the gate at X 102–107.
+The opaque body test found 5, 25, 14, 5, 10, 5 and 3 pixels
+affected, respectively. All seven gate foreground bytes are three
+past a multiple of four. `DrawTempGateMovable 10:09d8–09f0`
+halves that byte and clamps the displacement at 92 pixels. The
+old drawing omitted one pixel of travel at those positions.
+
+Both room drawing and actor repaints now use the native pixel
+displacement for the Temple stone. Floor repaints also preserve
+the exported dirty clip where it is tighter than the gate's own
+row limit. All 26 visible body masks match in a new Windows run
+of the same inputs. Twenty-four body rectangles are pixel-identical
+in RGB. The other two differ by 7 and 9 pixels outside the body
+at 1568 and 1569. Wider scenery crops still differ. The accompanying
+command probe compares ten positions for each of the eight
+applicable own-room gate repaints in the current export and finds
+zero differences. It supplies drawing endpoints and clip traversal.
+
+On a counter tape after 1669, Windows clears three Birdheads
+and stays in room 32, X 382 with 1/4. The original shows pose
+150 instead of 161 on 1674 after Ctrl, at the same X 442 and
+SEQS 62. The front Windows Birdhead advances at 1660, six
+updates earlier than its Macintosh counterpart. The original
+uses the same advance threshold of 100 at `4:11f6`. Its six
+draws from 1660 to 1665 exceed the threshold, and the draw of
+62 at 1666 succeeds. A second Birdhead also spawns one update
+earlier in Windows, at 1636. On 1674 the
+Windows Birdhead is parried at X 403 in pose 167. The native
+Birdhead is at X 356 in pose 171. The guard states already
+differ when the Prince uses Ctrl. At 4/4 entry life the original
+Prince dies at X 449 by 1958. Repeating the same inputs from
+12/12 gives the same first pose difference at 1674, now with
+9/12 in both games. At 1988 Windows stands at X 382 with 9/12.
+The original is still armed at X 466 with 6/12 and has two
+opponents to the west. A common continuation needs the two
+remaining guards or a safe passage around them.
+
+To repeat the 319 counter samples, keep the gate tape through
+1669 and append the following masks:
+
+```powershell
+$stepAndStrike = @(1,0,32,0)
+@(1,0,32,4,32,0,32,0,1,0,32,4,1,0,32,0,1,0,32,0,
+  1,4,32,0,32,0,32,0,1,0,32,0,1,0,32,0,1,0,32,0,
+  32,4,32,0,1,0,32,0,1,0,4,0,32,0,32,0,1,0,32,0,
+  1,0,32,0,4,0,32,0,32,0,32,0) + ($stepAndStrike * 12) +
+  @(1,0,32,4) + ($stepAndStrike * 24) + @(1,4,32,0) +
+  ($stepAndStrike * 11) + @(1,0) + (@(8) * 7) + (@(0) * 42)
+```
 
 A second live trace samples the close guard's direct EnGarde branch
 at `4:0a82`–`4:0ac2`. It keeps working column 8 when the Birdhead
@@ -1225,6 +1291,41 @@ The first advance is 2858 on Windows and 2867 on Macintosh. One cut
 draw alone does not align the fight. The remaining candle admissions
 and the room-14 advance choice still require comparison.
 
+A Windows-only alternative uses `swordpass` in place of `swordduel`,
+omits the following `down`, and holds Right for 12 updates in place
+of `runR20`. It reaches room 12 at X 83 with 10/12. The rest of the
+Windows tape reaches the level-12 stairs at update 4269 with 4/12
+and checkpoint 1. Its sword exchange starts later in the enemy's
+rise than the shared tape. Grafting its sampled inputs at the
+shared recovery in room 7 at updates 2418–2421 lets Windows pass
+the sword at first, but the wrong guard timing leaves it armed
+again on the room-12 cut. In a retimed trial, Up on 2464 parries at
+2465 and Down sheathes at 2469. The next lunge still hits as the
+Prince runs off the east edge, leaving him in room 12 with 9/12.
+The recorded continuation then dies. The shared approach needs a
+safe release from this second sword attack before the room-12 jump.
+
+A separate paired tape defeats the sword before crossing. Keep the
+archived Macintosh inputs through 2417 and append these 153 samples:
+
+```text
+32*1 0*14 4*1 0*2 4*1 0*19 4*1 0*1 4*2 0*1 4*1 0*9 4*1 0*1 4*2 0*1 4*1 0*13
+4*1 0*1 4*1 0*6 4*1 0*1 4*1 0*5 4*1 0*1 4*1 0*6 4*1 0*1 4*1 0*5 4*1 0*1 4*1
+0*8 4*1 0*1 4*1 0*2 4*2 0*7 4*1 0*21
+```
+
+During discovery both games exposed their previous samples and
+accepted the same next key mask. This let one Up press cover each
+game's own wind-up. The captured keys replay independently on Windows.
+All 13 visible Prince masks match in the 2418–2430 crops. Ten crops
+match exactly in RGB and the last three include different sword pixels.
+Forty of the 153 full actor samples match. At 2434 the Windows Prince
+turns left in pose 177 at X 372 while the original still faces right
+in pose 150 at X 369. Both defeat the sword and finish at X 529, Y 106,
+facing left in pose 171 with 10/12 and checkpoint 1. Windows retains
+SEQS 57 and Macintosh retains SEQS 62. The next cut brings the resting
+sword into room 12 and wakes it at the west edge in both games.
+
 On the current Windows route the final run into room 6 reaches
 X 459. Start the crawl there. The former extra Left input started
 a run into the blade before the crouch. The new route still passes
@@ -1601,3 +1702,11 @@ The 393 focused cases passed. Shared-desktop discovery exercised
 5,033 cases, with 5,020 passes, 13 skips and zero failures. The
 complete level-10 tape still matches all 558 actor samples and
 all 46 stair-approach masks.
+
+The closing-gate regression rejects the earlier SEQS 10 at pose 141.
+Drawing tests reject the one-pixel error at foreground positions 3,
+15 and 27 and require the tighter floor-buffer clip. The focused run
+exercised 493 cases with 492 passes and one skip. Full shared-desktop
+discovery exercised all 5,035 cases in sequential batches, with
+5,022 passes, 13 skips and zero failures. The level-10 tape was replayed
+again with all 558 actor samples and 46 stair masks matching.

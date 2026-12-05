@@ -58,9 +58,9 @@ import struct
 
 import numpy as np
 
-from pop2.caverns import (FINAL_MOVING_SHAPES, SCENERY_LEVELS, cavern_command_sprite, cavern_room,
-                          clipped_sprite, custom_foreground_records, room_assets, scenery_available,
-                          scenery_resource)
+from pop2.caverns import (FINAL_MOVING_SHAPES, SCENERY_LEVELS, TEMPLE_LEVELS, cavern_command_sprite, cavern_room,
+                          clipped_sprite, custom_foreground_records, pressure_draw_phase, room_assets,
+                          scenery_available, scenery_resource)
 from pop2.level_data import LevelDefinition
 from pop2.mac_resources import parse_resource_fork
 from tools.extract_caverns import CavernRecovery, customized_room, dirty_cell_top, hide_crevices, recover_room
@@ -289,18 +289,7 @@ def run_variant_probe(source, levels=LEVELS, rooms=None, units=None, pairs=False
                 executable_sha256=hashlib.sha256(executable).hexdigest(), scope=__doc__)
 
 
-def pressure_phase(kind, foreground):
-    """The port's drawing phase of a trigger target (cavern_pressure_signature)."""
-    if kind == 4:
-        return min(foreground & 255, 184) // 4
-    if kind == 17:
-        return min(foreground & 255, 79)
-    if kind in (27, 33):
-        return foreground & 7
-    return int(bool(foreground & 0x2000))
-
-
-def pressure_states(record):
+def pressure_states(record, *, temple=False):
     """Foreground words of one trigger target's other phases: a sample of a
     gate's heights and an exit's openings, every bar and dart phase, a plate
     pressed or released."""
@@ -313,8 +302,8 @@ def pressure_states(record):
         words = [(foreground & ~7) | phase for phase in range(4 if kind == 27 else 7)]
     else:
         words = [foreground ^ 0x2000]
-    rest = pressure_phase(kind, foreground)
-    return [word for word in words if pressure_phase(kind, word) != rest]
+    rest = pressure_draw_phase(kind, foreground, temple=temple)
+    return [word for word in words if pressure_draw_phase(kind, word, temple=temple) != rest]
 
 
 def run_pressure_probe(source, levels=LEVELS, rooms=None):
@@ -328,6 +317,7 @@ def run_pressure_probe(source, levels=LEVELS, rooms=None):
         if not scenery_available(number):
             continue
         level = probe_level(number, prince)
+        temple = number in TEMPLE_LEVELS
         scenery = (directory / f'{scenery_resource(number)}.bin').read_bytes()
         program = room_assets(number, 0)[0]
         with CavernRecovery(executable, scenery, prince) as machine:
@@ -338,12 +328,13 @@ def run_pressure_probe(source, levels=LEVELS, rooms=None):
                     if struct.unpack_from('>H', level, offset)[0] != record['foreground']:
                         raise AssertionError(f"Level {number} room {room}: record {record['room']}:"
                                              f"{record['cell']} has another foreground")
-                rest = [pressure_phase(record['kind'], record['foreground']) for record in records]
+                rest = [pressure_draw_phase(record['kind'], record['foreground'], temple=temple)
+                        for record in records]
                 for index, record in enumerate(records):
-                    for word in pressure_states(record):
+                    for word in pressure_states(record, temple=temple):
                         mutable = bytearray(level)
                         struct.pack_into('>H', mutable, 0x780 + record['room'] * 120 + record['cell'] * 4, word)
-                        phase = pressure_phase(record['kind'], word)
+                        phase = pressure_draw_phase(record['kind'], word, temple=temple)
                         phases = tuple(phase if other == index else value for other, value in enumerate(rest))
                         room_art = cavern_room(room, animated=True, level_number=number, pressure_key=phases)
                         totals['states'] += 1

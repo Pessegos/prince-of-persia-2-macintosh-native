@@ -168,7 +168,7 @@ class SharedSlotKeyTests(unittest.TestCase):
         shape = {'data': bytes(4) + (30).to_bytes(2, 'big') + (126).to_bytes(2, 'big')}
         records = [{'room': 4, 'cell': 0, 'kind': 4, 'foreground': 0,
                     'commands': [['back', 3576, 4, 0, 0, 50, 0]]}]
-        own, left = pressure_drawing_commands([self.OWN, self.LEFT], records, (10,), {'SHAP': {3576: shape}})
+        own, left = pressure_drawing_commands([self.OWN, self.LEFT], records, (20,), {'SHAP': {3576: shape}})
         self.assertEqual(own[3], 235 - 20)
         self.assertEqual(left, self.LEFT)
 

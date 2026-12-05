@@ -28,8 +28,10 @@ DrawHalf `CODE 3:3480` and DrawFloorBuf `3:371c` reach
 DrawTempGateMovable `10:0976-0a44`, which admits drawing passes 5 and 2.
 At `10:09ac-09b8` it sets the row limit to `row*120-19`; at
 `09d8-09f0` it reads the live foreground byte and clamps its half-height
-to 92. The port already quantizes gate presentation into quarter phases;
-this correction retains that policy.
+to 92. This correction originally retained the port's quarter-phase drawing.
+The level-13 room-19 replay later established the one-pixel difference
+in overlap at intermediate heights. Current Temple draws use the exact
+half-byte displacement and retain tighter dirty-floor clips.
 
 For room 3 cell 18, supplied foreground positions 0/92/184 yield native
 gate bottoms 235/189/143 and command tops 109/101/101. Both floor and
@@ -43,6 +45,11 @@ and every exported climb pose containing that gate. There are 294 command
 comparisons with zero differences, after normalizing clips to the viewport.
 Native LEVL environment/level/foreground and imported SHAP headers are checked;
 original executable and resource hashes are recorded in the local report.
+
+The current import provides eight own-room gates with applicable front
+repaint commands. The expanded probe covers ten positions including 3,
+15, 27 and 51. All 80 pairs match. The [live level-13 capture](temple-human-comparison.md#shared-inputs-in-the-original)
+also matches all 26 visible Prince masks on the timed gate climb.
 
 The exporter supplies per-cell traversal and dirty rectangles, resource
 handles, rectangle services, shape-header lookup and recorded draw endpoints;

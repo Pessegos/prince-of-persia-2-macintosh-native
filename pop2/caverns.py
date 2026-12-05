@@ -1588,8 +1588,21 @@ def cavern_command_sprite(command, resources, palette, shapes):
     return shapes[key]
 
 
+def pressure_draw_phase(kind, foreground, *, temple=False):
+    if kind == 4:
+        # DrawTempGateMovable 10:09d8–09f0 halves the foreground byte.
+        # The cavern and ruins drawers retain their two-pixel increments.
+        return min(foreground & 255, 184) // (2 if temple else 4)
+    if kind == 17:
+        return min(foreground & 255, 79)
+    if kind in (27, 33):
+        return foreground & 7
+    return int(bool(foreground & 0x2000))
+
+
 def cavern_pressure_signature(program, room_id, state):
     records = program.get('pressure_plates', {}).get('rooms', {}).get(str(room_id), ())
+    temple = program.get('level') in TEMPLE_LEVELS
     phases = []
     for record in records:
         value = state.plates.foreground.get((record['room'], record['cell']), record['foreground'])
@@ -1597,16 +1610,15 @@ def cavern_pressure_signature(program, room_id, state):
             presentation = state.crush.gate_phase((record['room'], record['cell']))
             if presentation is not None:
                 value = (value & 0xff00) | presentation
-        phases.append(min(value & 255, 184) // 4 if record['kind'] == 4 else
-                      min(value & 255, 79) if record['kind'] == 17 else
-                      value & 7 if record['kind'] in (27, 33) else int(bool(value & 0x2000)))
+        phases.append(pressure_draw_phase(record['kind'], value, temple=temple))
     return tuple(phases)
 
 
 def cavern_gates_up(program, room_id, phases):
     """A room's pressure phases with each of its gates at the top."""
     records = program.get('pressure_plates', {}).get('rooms', {}).get(str(room_id), ())
-    return tuple(184 // 4 if record['kind'] == 4 else phase for record, phase in zip(records, phases))
+    raised = pressure_draw_phase(4, 184, temple=program.get('level') in TEMPLE_LEVELS)
+    return tuple(raised if record['kind'] == 4 else phase for record, phase in zip(records, phases))
 
 
 # Row clip of a moving door's SHAP relative to its row's top: the export
@@ -1705,20 +1717,22 @@ def pressure_drawing_commands(commands, records, phases, resources, *, plate_ent
             command[6] = [max(0, command[3] - height), max(0, command[2]),
                           min(365, command[3]), min(510, command[2] + width)]
         elif record['kind'] in (4, 17):
-            # Stone gates move two pixels/quarter-phase; exits move one pixel.
-            # Both keep their native row clip and the SHAP's bottom alignment.
+            # Keep the native row clip and the SHAP's bottom alignment.
             exit_door = record['kind'] == 17
-            initial = (min(record['foreground'] & 255, 79) if exit_door else
-                       min(record['foreground'] & 255, 184) // 4)
+            temple_gate = command[1] == 3576
+            initial = pressure_draw_phase(record['kind'], record['foreground'], temple=temple_gate)
             travel = EXIT_TRAVEL.get(command[1])
             if exit_door and travel is not None:
                 command[3] -= min(phase, travel) - min(initial, travel)
             else:
-                command[3] -= (1 if exit_door else 2) * (phase - initial)
+                command[3] -= (1 if exit_door or temple_gate else 2) * (phase - initial)
             height = struct.unpack_from('>H', resources['SHAP'][command[1]]['data'], 6)[0]
             clip = list(command[6])
-            clip[0] = max(0, command[5] * 120 + DOOR_CLIP_TOP.get(command[1], 1 if exit_door else -31),
-                          command[3] - height)
+            row_top = max(0, command[5] * 120 + DOOR_CLIP_TOP.get(command[1], 1 if exit_door else -31))
+            clip[0] = max(row_top, command[3] - height)
+            if temple_gate and command[0] == 'front' and source[6][0] > max(row_top, source[3] - height):
+                # DrawFloorBuf and DrawHalf can impose a tighter dirty clip.
+                clip[0] = max(clip[0], source[6][0])
             clip[2] = min(365, command[3])
             if command[1] == 3562 and phase != initial:
                 # GetCells/ComputeClipRect repaints this cell from row*120+5.

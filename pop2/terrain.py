@@ -1401,18 +1401,22 @@ class RooftopPhysics:
         # A Temple Prince still underneath a closing gate as he rises
         # from a landing receives the separate CheckGateForKid response.
         # Preserve the port's admitted passage once the anchor clears.
-        temple_landing = (state.level_kind == 2 and state.sequence_mode != 13
-                          and state.source_sequence_id == 49 and 110 <= state.action <= 119
-                          and not sword_drawn)
+        temple_human = state.level_kind == 2 and state.sequence_mode != 13 and not sword_drawn
+        temple_landing = (temple_human and state.source_sequence_id == 49
+                          and 110 <= state.action <= 119)
+        temple_climb = temple_human and state.source_sequence_id == 10 and state.action == 141
+        temple_crouch = (temple_human and state.source_sequence_id == 50 and state.action == 109
+                         and bool(motion.gate_passages))
+        temple_gate_contact = temple_landing or temple_climb or temple_crouch
         if (not alive or state.actor_type not in (0, None)
-                or (state.level_kind not in (3, 4) and not temple_landing)
+                or (state.level_kind not in (3, 4) and not temple_gate_contact)
                 or state.source_sequence_id == 118 or record is None):
             return None
         # CheckBarr 4:4e46/4fce skips the ordinary collision-buffer update
         # during mode 7. CheckGateForKid still reads the last two masks.
         # A turning arm must not create contact that the standing body lacked.
         context = (motion.room, motion.row)
-        if temple_landing:
+        if temple_gate_contact:
             # This bounded Temple path is not a continuous collision-bank
             # cache. Always use the immediately preceding body sample.
             current_bounds = bounds if contact_bounds is None else contact_bounds[0]
@@ -1441,6 +1445,10 @@ class RooftopPhysics:
         # recovery. A landing already past the gate keeps its passage.
         if temple_landing and (not tile.foreground or not left <= state.target_x < right):
             return None
+        key = tile.room, tile.row * 10 + tile.column
+        if ((temple_climb and not (tile.foreground & 255))
+                or (temple_crouch and key not in motion.gate_passages)):
+            return None
         # CheckGateForKid 4:613c-616e requires both CheckBarr masks to be
         # 0xff: overlap on the previous frame as well as this one.
         if (not all(body[0] < right and left < body[2] + 1
@@ -1464,6 +1472,10 @@ class RooftopPhysics:
             # JumpSeq here does not run AnimChar until the next update.
             distance = self.map.step_boundary(motion.room, motion.row, state, record, bounds).clearance
             state.select(50)
+            if temple_climb:
+                # The crouch already owns the response. Retain the passage
+                # through its first poses so the wall sweep cannot bump him again.
+                motion.gate_passages = tuple(sorted({*motion.gate_passages, key}))
             if distance < 25:
                 state.target_x += (distance - 25) * (1 if state.facing else -1)
             state.current_x = state.target_x
@@ -1474,10 +1486,13 @@ class RooftopPhysics:
             state.select(118)
             motion.dead, motion.falling = True, False
             return TerrainEvent("death", death_method=0)
-        # A fully closed gate (or a drawn sword) ejects the actor to the
-        # nearer side, rather than using the cavern crushing animation.
-        front = left - (bounds[2] + 1) if state.facing else bounds[0] - right
-        back = bounds[0] - right if state.facing else left - (bounds[2] + 1)
+        # A crouching Prince, a fully closed gate or an armed contact can
+        # reach the ejection to the nearer side.
+        # In the Temple crouch, 4:5d56–5d6a supplies the collision edge
+        # one pixel beyond the tight drawing rectangle to 4:6202.
+        right_edge = bounds[2] + (2 if temple_crouch else 1)
+        front = left - right_edge if state.facing else bounds[0] - right
+        back = bounds[0] - right if state.facing else left - right_edge
         offset = -(abs(front) + 3) if abs(front) < abs(back) else abs(back)
         state.target_x += offset * (1 if state.facing else -1)
         state.current_x = state.target_x

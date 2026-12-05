@@ -59,11 +59,11 @@ import struct
 
 import numpy as np
 
-from pop2.caverns import (SCENERY_LEVELS, cavern_command_sprite, cavern_room, clipped_sprite, room_assets,
-                          scenery_available, scenery_resource)
+from pop2.caverns import (SCENERY_LEVELS, TEMPLE_LEVELS, cavern_command_sprite, cavern_room, clipped_sprite,
+                          pressure_draw_phase, room_assets, scenery_available, scenery_resource)
 from pop2.terrain import LevelMap
 from tools.extract_caverns import CavernRecovery, recover_room
-from tools.probe_foreground_cells import SIZE, pressure_phase, pressure_states, probe_level, probed_rooms
+from tools.probe_foreground_cells import SIZE, pressure_states, probe_level, probed_rooms
 
 LEVELS = tuple(number for number in sorted(n for numbers in SCENERY_LEVELS.values() for n in numbers)
                if number <= 13)
@@ -139,6 +139,7 @@ def run_probe(source, levels=LEVELS, rooms=None, modes=False):
         if not scenery_available(number):
             continue
         level = probe_level(number, prince)
+        temple = number in TEMPLE_LEVELS
         terrain = LevelMap(level)
         scenery = (directory / f'{scenery_resource(number)}.bin').read_bytes()
         program = room_assets(number, 0)[0]
@@ -151,13 +152,14 @@ def run_probe(source, levels=LEVELS, rooms=None, modes=False):
                     continue
                 _program, resources, palette, shapes = room_assets(number, room)
                 art = resources, palette, shapes
-                rest = [pressure_phase(record['kind'], record['foreground']) for record in records]
+                rest = [pressure_draw_phase(record['kind'], record['foreground'], temple=temple)
+                        for record in records]
                 states = [(None, None, tuple(rest))]
                 for index, record in enumerate(records):
                     if record['kind'] != 4:
                         continue
-                    for word in pressure_states(record):
-                        phases = tuple(pressure_phase(4, word) if other == index else value
+                    for word in pressure_states(record, temple=temple):
+                        phases = tuple(pressure_draw_phase(4, word, temple=temple) if other == index else value
                                        for other, value in enumerate(rest))
                         states.append((record, word, phases))
                 for record, word, phases in states:
@@ -322,6 +324,7 @@ def run_drawing_probe(source, levels=LEVELS, rooms=None):
             continue
         level = probe_level(number, prince)
         environment = struct.unpack_from('>H', level, 0x2186)[0]
+        temple = environment == 2
         shapes = set(CHANGED_SHAPES[environment][4])
         scenery = (directory / f'{scenery_resource(number)}.bin').read_bytes()
         if number in SCENERY_LEVELS[2]:
@@ -336,17 +339,18 @@ def run_drawing_probe(source, levels=LEVELS, rooms=None):
                 resources = room_assets(number, room)[1]
                 commands = program['rooms'][str(room)]
                 commands = commands['commands'] if isinstance(commands, dict) else commands
-                rest = [pressure_phase(record['kind'], record['foreground']) for record in records]
+                rest = [pressure_draw_phase(record['kind'], record['foreground'], temple=temple)
+                        for record in records]
                 for index, record in enumerate(records):
                     if record['kind'] != 4:
                         continue
                     if old_export(number, room, record, records):
-                        totals['old_export_states'] += len(pressure_states(record))
+                        totals['old_export_states'] += len(pressure_states(record, temple=temple))
                         continue
-                    for word in pressure_states(record):
+                    for word in pressure_states(record, temple=temple):
                         mutable = bytearray(level)
                         struct.pack_into('>H', mutable, 0x780 + record['room'] * 120 + record['cell'] * 4, word)
-                        phases = tuple(pressure_phase(4, word) if other == index else value
+                        phases = tuple(pressure_draw_phase(4, word, temple=temple) if other == index else value
                                        for other, value in enumerate(rest))
                         port = on_screen(pressure_drawing_commands(commands, records, phases, resources), shapes)
                         native = on_screen(recover_room(executable, scenery, bytes(mutable), room, prince,
