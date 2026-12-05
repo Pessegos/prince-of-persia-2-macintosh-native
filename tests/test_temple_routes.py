@@ -447,7 +447,7 @@ class TempleRouteTests(unittest.TestCase):
         harness.tick(20)
         self.assertEqual(samples[:3], [(485, 55, None), (479, 56, None), (479, 49, 2)])
 
-    def test_level_12_brake_pose_accepts_forward_and_up_in_one_sample(self):
+    def test_level_12_brake_chord_and_forward_jump_idle(self):
         from tools.replay_temple_human import play_tape
 
         harness = Harness(12, peaceful=False, draw=False)
@@ -463,9 +463,59 @@ class TempleRouteTests(unittest.TestCase):
         scene.action = state.action
         scene.player_x = state.current_x = state.target_x = 7
 
-        # Forward and Up arrive on update 2103 in room 1.
-        play_tape(harness, [6])
-        self.assertEqual((state.target_x, state.action, state.source_sequence_id), (11, 16, 3))
+        samples = []
+        advance = scene.advance_animation
+
+        def observe():
+            advance()
+            samples.append((state.target_x, state.action, state.source_sequence_id))
+
+        scene.advance_animation = observe
+        # Forward and Up arrive on update 2103 in room 1, then both release.
+        play_tape(harness, [6] * 4 + [2] * 12 + [0] * 4)
+        self.assertEqual(samples[0], (11, 16, 3))
+        self.assertEqual(samples[-2:], [(172, 15, 3), (175, 1, 1)])
+
+    def test_level_12_vertical_bump_keeps_the_linked_view_until_idle(self):
+        harness = Harness(12, peaceful=False, draw=False)
+        self.addCleanup(harness.close)
+        scene = harness.scene
+        scene.jump_to_room(0, row=0, x=507, facing=1, redraw=False)
+        scene.game.caverns.plates.foreground[2, 0] = 51
+        scene.start_sequence(14)
+        state = scene.sequence_state
+        for _ in range(9):
+            scene.sequence_runtime.next_frame()
+        self.assertEqual(state.action, 75)
+        scene.action = state.action
+        scene.player_x = state.current_x = state.target_x = 507
+        press(harness, 'shift', True)
+        press(harness, 'up', True)
+
+        # System 7 updates 2179–2182. The bump crosses on the cached bounds.
+        frames = []
+        for _ in range(4):
+            harness.tick()
+            frames.append((scene.room_id + 1, state.target_x, state.action))
+        self.assertEqual(frames, [(3, -25, 50), (3, -25, 51), (3, -25, 52), (1, 485, 15)])
+
+    def test_level_12_sword_draw_consumes_forward_through_ctrl_release(self):
+        from tools.replay_temple_human import play_tape
+
+        harness = Harness(12, draw=False)
+        self.addCleanup(harness.close)
+        harness.number = 12
+        scene = harness.scene
+        scene.jump_to_room(13, row=2, x=303, facing=0, redraw=False)
+        scene.combat.player.life = 6
+
+        # Native room 14, updates 2854–2865. Ctrl draws and Left is
+        # already consumed when it replaces Ctrl on the next sample.
+        play_tape(harness, [32] + [1] * 11)
+        state = scene.sequence_state
+        bank = scene.armed_input_bank().remap(facing_right=False)
+        self.assertEqual((bank.left, bank.modifier), (1, 0))
+        self.assertEqual((state.target_x, state.action, state.source_sequence_id), (281, 171, 55))
 
     def test_temple_cautious_requests_wait_for_the_displayed_idle_pose(self):
         # Native level 11, update 115, and level 12, update 1260.

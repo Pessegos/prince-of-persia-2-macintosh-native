@@ -1751,10 +1751,11 @@ class RooftopPhysics:
                     sequence = ((64 if delta * direction < 0 else 65) if armed else
                                 46 if action in (24, 25) or 40 <= action < 43
                                 or 102 <= action <= 106 else 47)
-                    if (not armed and 40 <= action < 43 and not vertical_jump_response
+                    if (not armed and ((40 <= action < 43 and not vertical_jump_response)
+                                       or (vertical_jump_response and action == 76))
                             and state.level_kind == 2 and state.actor_type == 0
                             and state.sequence_mode != 13):
-                        # The Temple running-jump impact selects SEQS:46.
+                        # The Temple running or vertical jump selects SEQS 46/47.
                         # CutChar 6:4922 uses the pre-impact ShapeBounds, even
                         # after Collide 4:589e has reloaded the Prince's pose.
                         jump_cut_bounds = gate_contact[0]
@@ -1810,7 +1811,7 @@ class RooftopPhysics:
                             collision_facing, physical_row=motion.row, state=state)
                         if corrected != response_x:
                             shift = corrected - response_x
-                            response_wall_shift = shift
+                            response_wall_shift = shift if not vertical_jump_response else 0
                             state.current_x = state.target_x = corrected
                             bounds = (bounds[0] + shift, bounds[1],
                                       bounds[2] + shift, bounds[3])
@@ -1854,12 +1855,18 @@ class RooftopPhysics:
         if gate is not None:
             events.append(gate)
             return tuple(events)
+        # CutAllOpponents 6:4382 waits two updates after drawing the linked room.
+        # Keep that view through the vertical bump's recovery poses 51 and 52.
+        hold_bump_view = (recent_temple_cut and state.level_kind == 2 and state.actor_type == 0
+                          and state.sequence_mode != 13 and state.action in (51, 52)
+                          and state.source_sequence_id == 47)
         if (cut_enabled and player_room_cuts
                 and self.cut_up(motion, state)):
             events.append(TerrainEvent("room"))
         elif cut_enabled and self.horse_leap(motion, state, bounds):
             events.append(TerrainEvent("next_level"))
-        elif cut_enabled and self.cut_horizontal(motion, state, jump_cut_bounds or collision_bounds):
+        elif (cut_enabled and not hold_bump_view
+              and self.cut_horizontal(motion, state, jump_cut_bounds or collision_bounds)):
             # CutChar6:4922-492a reads ShapeBounds' cached edges, which
             # already include GetCharEdges4:5e6e's sword-facing extension.
             if jump_cut_bounds is not None:

@@ -686,6 +686,15 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                 if fresh:
                     self.queue_sword_action("sword_attack")
                 else:
+                    state = self.sequence_state
+                    if (not pressed and state.source_sequence_id == SWORD_DRAW_SEQUENCE
+                            and state.level_kind == 2 and state.actor_type == 0 and state.sequence_mode != 13):
+                        # Ctrl release clears its own word. The next direction
+                        # sample still sees the Forward consumed by DoEngarde.
+                        bank = self.armed_input_bank()
+                        self.armed_input = replace(bank, modifier=sample_modifier(
+                            bank.modifier, self.shift_held, self.ctrl_held))
+                        return "break"
                     self.sample_armed_controls()
             elif fresh:
                 self.queue_sword_action("sword_draw")
@@ -799,8 +808,12 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                     motion.gate_contact_bounds = (motion.room, motion.row, bounds, bounds)
                 self.player_x += offset * (1 if state.facing else -1)
             self.sword_drawn = True
-            # The drawn sword's bank starts with the holds consumed (6:0cb6).
-            self.armed_input = None
+            state = self.sequence_state
+            if state.level_kind == 2 and state.actor_type == 0 and state.sequence_mode != 13:
+                # DoEngarde 6:1e80–1e8a leaves Forward=1 and modifier=2.
+                self.armed_input = DirectionalInput(left=1, modifier=2).remap(facing_right=bool(state.facing))
+            else:
+                self.armed_input = None
             self.sequence_state.sound_events.append(14)
         elif kind == "sword_sheathe":
             self.sword_sheathing = True
@@ -909,6 +922,10 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         if not self.armed_controls_available():
             return False
         state = self.sequence_state
+        if (state.cursor == 0 and state.sequence_id == SWORD_DRAW_SEQUENCE
+                and state.level_kind == 2 and state.actor_type == 0 and state.sequence_mode != 13):
+            # Keep the new bank until the first draw pose has loaded.
+            return False
         if state.animation_state >= 2 or state.cursor == 0:
             bank = self.sample_armed_controls()
             if state.animation_state in (4, 5, 9):
@@ -2007,10 +2024,13 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                                          and (self.up_held or stationary_shift))
                                         or (previous_step in ((132, 37), (132, 40), (85, 0))
                                             and vertical_cautious)))
+            jump_idle_before_run = (human_temple and previous_step == (33, 3)
+                                    and horizontal_only and not self.horizontal_input)
             # The climb's 15 is shown first: no GenCtrl branch admits 118/119,
             # so the standing gate acts on the frame after it (native order).
             if (not climb_completed and not wall_step_after_recovery and not move_after_vertical_jump
-                    and not turn_after_wall_recovery and not wall_stop_finished and not shift_after_landing
+                    and not turn_after_wall_recovery and not wall_stop_finished
+                    and not shift_after_landing and not jump_idle_before_run
                     and self.waiting_controls_available()
                     and self.update_waiting_controls(repeat=False)):
                 frame = self.sequence_runtime.next_frame()

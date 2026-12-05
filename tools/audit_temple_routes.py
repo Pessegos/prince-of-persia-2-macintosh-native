@@ -432,12 +432,22 @@ def release_all(harness):
 def settle(harness, limit=REST_TIMEOUT):
     """Ticks until the Prince stands, or dies; False when he never settles."""
     scene = harness.scene
+    waited_for_queued_run = False
     for _ in range(limit):
         if harness.goal() or not scene.combat.player.alive:
             return True
         motion = scene.terrain_motion
         if scene._is_resting() and not motion.falling and not scene.ledge_hanging:
-            return True
+            state, bank = scene.sequence_state, scene.directional_input
+            # The Temple jump displays idle before a released arrow's queued
+            # run. Let that request advance before the next route macro.
+            if (waited_for_queued_run or state.level_kind != 2 or state.actor_type != 0
+                    or state.sequence_mode == 13 or (state.source_sequence_id, state.action) != (3, 15)
+                    or bank is None or min(bank.left, bank.right) >= 0
+                    or scene.horizontal_input or scene.up_held or scene.down_held
+                    or scene.shift_held or scene.ctrl_held):
+                return True
+            waited_for_queued_run = True
         if scene.sequence_state.action == PRONE_REST:
             return True  # Lying under a blade waits for the next key.
         harness.tick()

@@ -29,9 +29,8 @@ class ArmedControls:
     def armed_input_bank(self):
         bank = getattr(self, 'armed_input', None)
         if bank is None:
-            # Drawing (6:0cb6) and DoEngarde (6:1e80) leave the directions
-            # cleared (0) and the modifier consumed; a held modifier is not
-            # a fresh request.
+            # A draw or restored stance with no saved bank starts with the
+            # modifier consumed. Temple DoEngarde sets its own bank on draw.
             bank = DirectionalInput(modifier=-self.armed_raw_modifier())
         return bank
 
