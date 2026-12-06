@@ -1679,6 +1679,45 @@ adding Left. A Windows trial with seven Down samples, a revised
 room-6 duel and a separate turn before the west blade requests
 level 13 on 4361 with 5/12 and checkpoint 1.
 
+The original replay of that input matches all 89 physical,
+sequence, view and checkpoint samples at 3065–3153, including
+the crouch and the first Birdhead hit. All 61 visible masks at
+3065–3125 agree. The tight RGB crops are identical throughout
+and 59 wider crops are identical. In the earlier room-18 flask
+window at 2950–2990, all 41 visible Prince masks agree and one
+wider RGB crop is identical.
+
+At 3154 the Princes are at X 295. Macintosh takes the next hit
+and shows pose 172, SEQS 74. Windows is still in pose 165, SEQS 56.
+The shared tape gives the two sword fights different positions.
+The original keeps 8/12 as it retreats east, then the blade cuts
+it at X 337 on 3203 while Windows is at X 274 with 7/12. The next
+paired trial begins at X 309, pose 164 before that first hit and
+chooses the same defense from both actor banks.
+
+That trial clears room 14 in both games. At 3351 both show pose
+171, SEQS 75 and checkpoint 1. The original stands at X 253
+with 9/12 and Windows at X 277 with 7/12. They realign on the
+room-16 return and match on all 78 physical, sequence, view and
+checkpoint samples from 3550–3627. The last sample is room 6,
+X 326, Y 346, pose 255, SEQS 122. The next Up during the defense
+starts the original rise while the blade is close. On 3635 the
+original is rising at X 307 in SEQS 124 and Windows is hurt in
+pose 172 at that X. The original is cut at X 345 on 3640 while
+Windows is armed at X 312 with 6/12. A continuation can keep
+crawling until both have cleared the blade's area before rising.
+To reproduce the paired approach, keep the 1,891-sample
+continuation through 3068 and then use these 559 samples:
+
+```text
+8*7 9*42 32*1 0*1 32*1 0*1 32*1 0*1 32*1 0*1 32*1 0*1 32*1 0*1 32*1 0*1 32*1 0*1 32*1
+0*1 32*1 0*1 32*1 0*1 32*1 0*1 32*1 0*1 4*4 1*1 0*3 1*1 0*1 4*2 0*3 4*2 32*1 0*2 1*1
+4*4 0*2 32*1 1*1 0*3 1*1 0*3 1*1 0*4 4*2 32*1 0*1 32*1 0*2 4*1 0*6 32*1 0*15 32*1
+0*25 32*1 0*2 4*1 0*12 32*1 0*17 32*1 0*2 4*1 0*12 32*1 0*15 32*1 0*23 32*1 0*20 8*11
+0*16 1*35 0*13 1*14 21*3 17*14 16*4 20*24 0*3 1*20 5*3 1*14 0*1 1*24 0*15 8*6 9*8 0*8
+8*6 9*8 0*1 8*6 9*8 0*1 8*6 9*4
+```
+
 On the current Windows route the final run into room 6 reaches
 X 459. Start the crawl there. The former extra Left input started
 a run into the blade before the crouch. The new route still passes
@@ -2077,3 +2116,8 @@ exercised all 5,036 cases in sequential batches, with 5,023 passes,
 13 skips and zero failures. A fresh Windows playback matches all
 558 level-10 actor samples. The complete shared level-13 tape still
 requests level 14 on update 3054 with 12/12 and checkpoint 1.
+
+Combining the correction with the updated level-14 menus added ten
+discovered cases. Full shared-desktop discovery then exercised 5,046
+cases in sequential batches, with 5,033 passes, 13 skips and zero
+failures.
