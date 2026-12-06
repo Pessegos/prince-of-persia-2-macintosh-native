@@ -338,6 +338,31 @@ class TempleExitSceneTests(unittest.TestCase):
                 self.assertIsNone(scene.intro)
                 self.assertEqual(scene.room_id, scene.game.level.start_room)
 
+    def test_temple_exit_song_starts_on_the_update_after_stair_pose_224(self):
+        from pop2.audio import AudioEngine
+        from tests.test_audio import TimedPlayback
+
+        scene = self.scene
+        for number, room, cell in DOORS[:3] + (DOORS[-2],):
+            with self.subTest(level=number):
+                audio = scene.audio = AudioEngine(playback=object())
+                backend = audio.playback = TimedPlayback(audio.cues)
+                self.open_exit(number, room, cell)
+                for _ in range(40):
+                    if scene.sequence_state.action == 224:
+                        break
+                    self.harness.tick()
+                self.assertEqual(scene.sequence_state.action, 224)
+                self.assertFalse(audio.song_playing(187))
+                self.harness.tick()
+                self.assertEqual(scene.sequence_state.action, 225)
+                self.assertFalse(scene.level_complete)
+                self.assertEqual(audio.current_music, 187)
+                self.assertTrue(audio.song_playing(187))
+                backend.advance(.5)
+                self.complete_stairs()
+                self.assertAlmostEqual(backend.remaining['music'], audio.cues[187]['duration'] - .5)
+
     def test_a_gate_shutting_during_the_exit_song_is_heard(self):
         # FrameAdv keeps running while the end song plays (2:6100-6168).
         # The port moved the gate but only drained its cue: nothing flushed

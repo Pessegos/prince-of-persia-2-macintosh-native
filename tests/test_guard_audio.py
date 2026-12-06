@@ -107,14 +107,32 @@ class GuardAudioTests(unittest.TestCase):
         self.assertEqual([cue for cue in played if cue in (30, 7)], [30, 7])
 
     def test_room9_guard_death_plays_one_victory_song_after_the_native_count(self):
-        harness, backend, _guard = self.falling_room9_guard()
-        for _ in range(7):
+        harness, backend, guard = self.falling_room9_guard()
+        # A fatal landing already shows 185. Each update advances its
+        # registered count in both PlayerCtrl and GetOppDeadSeq.
+        for expected in (1, 3, 5, 6):
             self.tick(harness, backend)
+            self.assertEqual(guard.state.action, 185)
+            self.assertEqual(guard.death_song_frames, expected)
             self.assertFalse(self.kill_songs(harness.scene))
         self.tick(harness, backend)
         self.assertEqual(len(self.kill_songs(harness.scene)), 1)
         self.tick(harness, backend, 20)
         self.assertEqual(len(self.kill_songs(harness.scene)), 1)
+
+    def test_birdhead_pose_185_advances_the_victory_count_without_a_corpse_variant(self):
+        harness, backend = self.harness(10, 12, 1, 220)
+        scene = harness.scene
+        guard = scene.combat.active_guards()[0]
+        self.assertEqual(guard.bank_slot, 0)
+        guard.life = 1
+        scene.combat._hurt('guard', guard, scene.combat.player)
+        self.tick(harness, backend, 5)
+        self.assertEqual(guard.state.action, 185)
+        self.assertEqual(guard.death_song_frames, 5)
+        self.assertFalse(self.kill_songs(scene))
+        self.tick(harness, backend, 2)
+        self.assertEqual(len(self.kill_songs(scene)), 1)
 
     def test_already_playing_scream_stops_on_surviving_and_fatal_landings(self):
         for velocity, fatal in ((20, False), (63, True)):

@@ -2521,6 +2521,10 @@ class CombatEncounter:
         if corpse is not None:
             select_sequence(guard, corpse)
             guard.runtime.next_frame()
+        # 4:009c-00a4 also advances the ALIVE count, even in slot zero
+        # with no variant. The audio counter only needs the gate at six.
+        if guard.state.actor_type == 2 and 0 <= guard.death_song_frames < 6:
+            guard.death_song_frames += 1
 
     def _opponent_tumble(self, target, *, supporting_column=None):
         terrain, art = getattr(self, "terrain", None), getattr(self, "guard_art", None)

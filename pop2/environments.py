@@ -386,6 +386,9 @@ class PlayerShadow(Environment):
         magic.shadow, magic.body, magic.turns, magic.flash = False, None, 0, False
         scene.sequence_state.actor_type = 0
         scene.start_sequence(REJOIN_SEQUENCE)
+        # 4:2618 runs AnimChar inside GenCtrl, before FrameAdv's normal
+        # animation call at 2:6372. The first draw is already pose 183.
+        scene.sequence_runtime.next_frame()
         scene.status.set("Back in his body")
 
     def shadow_died(self, *, defer_view=False):
@@ -2237,12 +2240,15 @@ class Temple(PlayerShadow, Caverns):
 
             caverns.flame = advance_flame(caverns.flame)
         audio = getattr(scene, 'audio', None)
+        state = scene.sequence_state
+        # 6:0fea-0ff2 reads the displayed stair pose before AnimChar.
+        if audio is not None and state.source_sequence_id == 70 and state.action == 224:
+            audio.add_song(self.end_song)
         if (caverns.trapdoors.advance() and audio is not None
                 and not audio.sound_playing(OPEN_CUE) and not audio.sound_playing(LOOP_CUE)):
             audio.add_sound(LOOP_CUE)
         if caverns.rocks.bank:
             self.advance_rocks(caverns.rocks, audio)
-        state = scene.sequence_state
         # PlayerCtrl 6:07aa reads the previous ALIVE after MakeRubble.
         # CutToKidRoom runs on the update after ALIVE reaches 7.
         if state.actor_type == 1 and self.rock_pinned(state) and scene.death.can_restart:

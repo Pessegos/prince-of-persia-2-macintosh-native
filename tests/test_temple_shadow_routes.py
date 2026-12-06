@@ -135,7 +135,9 @@ class TempleShadowRouteTests(unittest.TestCase):
         for _ in range(24):
             harness.tick()
             state = scene.sequence_state
-            reunited |= state.actor_type == 0 and state.source_sequence_id == REJOIN_SEQUENCE
+            if not reunited and state.actor_type == 0 and state.source_sequence_id == REJOIN_SEQUENCE:
+                self.assertEqual(state.action, 183)
+                reunited = True
             if reunited and not hold_down:
                 break
         press(harness, 'down', False)

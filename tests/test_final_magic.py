@@ -243,11 +243,15 @@ class ShadowSceneTests(unittest.TestCase):
         self.harness.tick(8)
         press(self.harness, 'down', True)
         sequences = []
+        first_reunion_pose = None
         for _ in range(8):
             self.harness.tick(1)
-            sequences.append(scene.sequence_state.selected_sequence_id)
+            state = scene.sequence_state
+            sequences.append(state.selected_sequence_id)
+            if state.selected_sequence_id == REJOIN_SEQUENCE and first_reunion_pose is None:
+                first_reunion_pose = state.action
         self.assertIn(COLLAPSE_SEQUENCE, sequences)
-        self.assertIn(REJOIN_SEQUENCE, sequences)
+        self.assertEqual(first_reunion_pose, 183)
         self.assertFalse(self.magic().shadow)
         self.assertIsNone(self.magic().body)
         self.assertEqual(scene.sequence_state.actor_type, 0)

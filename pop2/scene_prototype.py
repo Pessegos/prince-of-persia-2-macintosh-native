@@ -2540,17 +2540,18 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             self.up_held, self.down_held = self.down_held, self.up_held
 
     def advance_level_events(self):
-        if environment_for(self).level_events():
+        environment = environment_for(self)
+        if environment.level_events():
             return
         if self.game.consume_completion():
             if self.game.level.number == 6:
-                self.game.ruins_entry = environment_for(self).exit_entry()
+                self.game.ruins_entry = environment.exit_entry()
             if self.game.level.number in (1, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13):
                 import json
                 from pop2.level_transition import LevelExit
                 from pop2.paths import ASSET_DIR
 
-                song = environment_for(self).exit_song()
+                song = environment.exit_song()
                 if song is None:
                     self.game.exit = LevelExit(None, 0)
                 else:
@@ -2558,7 +2559,11 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                             {int(key): item for key, item in json.loads(
                                 (ASSET_DIR / "audio/manifest.json").read_text(encoding="ascii"))["cues"].items()})
                     self.game.exit = LevelExit(song, cues[song]["duration"])
-                    if self.audio is not None:
+                    # The Temple starts LvTemple on the stairs. Keep its
+                    # playback position when the transition takes over.
+                    if self.audio is not None and (
+                        self.game.level.kind != 2 or self.audio.current_music != song
+                    ):
                         self.audio.add_song(song)
             self.clear_keys(None)
             self.status.set(f"Level {self.game.level.number} complete")
