@@ -72,6 +72,15 @@ I wanted the menus to feel like part of the game itself, so I gave them differen
 
 <img src="docs/github readme/menus/menu-themes.gif" alt="The F1 menu in its palace, desert, cavern, ruins and temple themes" width="700">
 
+<details>
+<summary>Show final-level menu themes — spoilers</summary>
+
+The menu theme changes with the room.
+
+<img src="docs/github readme/menus/menu-themes-final.gif" alt="The F1 menu cycles through four themes from the final level." width="700">
+
+</details>
+
 ### Options
 
 Here you can adjust the sound and display settings, enable extras like Ambient Effects, or disable the original copy protection. I also added sounds for navigating the menus, which can be turned off separately from the game's audio.
@@ -210,7 +219,19 @@ The animation also required some careful masking to prevent overlapping, and I f
 
 ## Ambient Effects
 
-I wanted the game to feel a little more alive, so I've been adding optional visual ambience to its different areas, starting with the caverns and the ruins. In the caverns of levels 3-5, torches and lava cast a subtle, shifting glow with a little heat haze, while water drips from stalactites and ash and dust float through the air.
+Ambient Effects are off by default. Turn them on with Alt+A or from Options in the F1 menu. The setting is saved between sessions.
+
+### Beach (Level 2)
+
+Waves wet the sand, sunlight glints on the water, crabs move along the shore, and gulls land on the driftwood. The Prince leaves footprints that gradually fill in.
+
+<p align="center">
+  <img src="docs/github readme/beach-ambience-shore.gif" alt="The Prince walks along the same stretch of beach twice. With Ambient Effects on, he leaves footprints in the sand." width="700">
+</p><br/>
+
+### Caverns (Levels 3-5)
+
+In the caverns, torches and lava cast a subtle, shifting glow with a little heat haze, while water drips from stalactites and ash and dust float through the air.
 <br/>
 <p align="center">
   <img src="docs/github readme/cave-ambience-preview.gif" alt="Ambient effects off for two seconds, then on for four seconds, as droplets land on the cavern floor and in lava" width="700">
@@ -222,9 +243,9 @@ The Prince also kicks up dust when running or landing, along with gates, doors a
 </p>
 <br/>
 
-### Ruins
+### Ruins (Levels 6-9)
 
-The ruins in levels 6-9 have effects of their own. Under the open sky the stars twinkle, the odd shooting star streaks past, wind blows through and bats fly by in the distance.
+The ruins have effects of their own. Under the open sky the stars twinkle, the odd shooting star streaks past, wind blows through and bats fly by in the distance.
 
 <p align="center">
   <img src="docs/github readme/ruins-ambience-sky.gif" alt="Ambient effects off for two seconds, then on, as wind blows past the Level 7 columns, a shooting star crosses the sky and a distant bat flies by" width="700">
@@ -241,7 +262,6 @@ In the level 9 desert, the wind blows sand across the dunes, dust devils wander 
 <p align="center">
   <img src="docs/github readme/ruins-ambience-desert.gif" alt="Ambient effects off and on in the Level 9 desert as the Prince runs across the sand, with a dust devil on the dunes" width="700">
 </p><br/>
-The effects are off by default, but can be enabled through F1 > Options or with Alt+A. The setting is saved between sessions.
 
 <br/>
 
