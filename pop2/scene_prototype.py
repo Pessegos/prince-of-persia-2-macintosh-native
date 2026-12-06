@@ -2025,8 +2025,10 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             shift_after_landing = (human_temple and self.shift_held
                                    and ((previous_step == (33, 3)
                                          and (self.up_held or stationary_shift))
-                                        or (previous_step in ((132, 37), (132, 40), (85, 0), (119, 49))
-                                            and vertical_cautious)))
+                                        or (previous_step in ((132, 37), (132, 40), (85, 0))
+                                            and vertical_cautious)
+                                        or (previous_step == (119, 49)
+                                            and (vertical_cautious or cautious_forward))))
             jump_idle_before_run = (human_temple and previous_step == (33, 3)
                                     and horizontal_only and not self.horizontal_input)
             step_idle_before_run = human_temple and previous_step == (132, 40) and horizontal_only

@@ -12,7 +12,7 @@ captures playfields for the contact frames.
 | Level | Exit | Final HP | Checkpoint slot | Update |
 | --- | --- | --- | --- | --- |
 | 10 | Room 19 | 10/12 | None | 527 |
-| 11 | Room 24 | 5/12 | 2 | 4439 |
+| 11 | Room 24 | 5/12 | 2 | 4440 |
 | 12 | Room 7 | 2/12 | 1 | 4467 |
 | 13 | Room 32, Flame mode 13 | 12/12 | 1 | 3446 |
 
@@ -27,7 +27,7 @@ Each replay reaches SEQS 70 with the level exit in progress.
 | Level | Complete Macintosh tape | What the same keys verify on Windows | Next comparison |
 | --- | --- | --- | --- |
 | 10 | Room 19 at 556 with 10/12 | All 558 actor samples agree, including entry, checkpoint state and exit. Paired crops cover the Birdhead, walls, catches and stairs. | Wider scenery RGB still differs in several crops. |
-| 11 | Room 24 at 4324 with 2/12 | Opening through 213, checkpoint at 1150, room-23 Birdheads, 615 aligned physical samples from the room-13 gate through the room-26 draw, the room-29 wall contact and the final 58 samples. | Continue the shared tape through the room-26 fight and later passages. |
+| 11 | Room 24 at 4324 with 2/12 | Opening through 213, checkpoint at 1150, both room-23 and room-26 fights, 615 aligned physical samples from the room-13 gate through the room-26 draw, the room-28 jump and low blade, the room-29 wall contact, the lower route into room 20 and the final 58 samples. | Align the room-20 wall stop and the second visit to room 28. |
 | 12 | Room 7 at 4594 with 3/12 | Entry through 2260, room-2 checkpoint, linked-room bump, both sword fights and the room-14 Birdhead on a common tape, plus 23 final stair samples. | Continue from the room-14 fight through room 6 and the final west opener on the same tape. |
 | 13 | Room 32 at 3054 with 12/12 after the altar | Both games complete one shared 3,055-update tape from the ordinary human entry. Paired coverage includes the room-19 gate and checkpoint, the room-32 and room-2 Birdheads, the room-13 jump, the altar and the final 23 stair samples. | Random combat choices, altar recovery timing and several scenery crops differ. |
 
@@ -565,6 +565,103 @@ alive. The original has crossed to room 13 at X −22 in hurt pose
 The controller stops when their rooms differ. To pursue this input
 branch, the controller needs to read and defend each actor in its
 own room through the seam before applying the gate alignment.
+
+A later native boot reproduces the original room-26 entry, with
+X 358, pose 171, SEQS 127 and 7/12 at 2741. The first boot of
+that observer gives random word 1652354189 at update 427. The
+matched boot gives 1061382253 there and reproduces the earlier
+room-23 victory. Both games then clear the room-26 Birdhead with
+shared defense. At 2850 the original stands at X 412 with 7/12,
+facing east. Windows stands at X 437 with 6/12, facing west.
+They sheathe and run to the closed gate at X 513, then return to
+X 374, Y 226, pose 15, SEQS 13, facing west with checkpoint 2.
+Keep the earlier shared input through 2741 and append these
+420 samples to reach the lower platform in room 28:
+
+```text
+32*1 0*3 4*3 0*4 32*1 0*15 32*1 0*1 32*1 0*4 32*1 0*1 4*2 0*15 32*1 0*4 2*1 0*3 2*1
+0*3 2*1 0*5 4*2 32*1 0*7 2*1 0*5 32*1 0*20 8*11 0*18 2*65 0*14 1*12 0*18 1*5 21*3
+17*14 16*4 20*24 0*9 20*34 0*24 20*34 0*22
+```
+
+On the next `22*3 18*14 16*4` chord, Windows buffers the
+forward jump from the turn and takes off. The original shows
+idle facing east at X 108 and remains on the west platform.
+The subsequent vertical jumps leave the original in range of
+the spikes. It dies on 3212 in pose 188, SEQS 54, with death
+method 4. Both games take the jump if the turn is sampled separately.
+Append this block after 3161 to jump from the west platform, advance,
+then rise after the crouch:
+
+```text
+0*4 2*1 0*15 22*3 18*9 16*4 20*24 0*18 24*10 16*10
+```
+
+Both show pose 16 at X 112 on 3182, land at X 273 on 3200 and
+reach X 328 in pose 119 on 3259. They agree for 97 consecutive
+physical samples from 3163 through 3259, with life carried forward
+from the earlier fights. All 53 frame crops from 3163–3215 have
+identical visible Kid masks and tight RGB. The wider crops agree on
+28 frames and have four differing pixels each on the other 25.
+
+With Shift+Right still held, on 3260 the original displays pose 15
+in SEQS 49 at X 328, then starts the cautious step in pose 121,
+SEQS 44. GenCtrl reads the previously displayed pose before AnimChar
+(`2:6354–6372`, `6:05fe–0618`). Windows used to dispatch the cautious
+step while drawing the new idle pose. It now waits for the next update,
+extending the contiguous physical match through 3269. At 3270 the
+original shows pose 118 at X 328, while Windows is at X 309 in the
+wall stop. On this branch the original is cut by the scythe on 3290.
+A lower crossing keeps the Prince crouched past that blade. From 3260,
+use `0*3 8*7 10*101 0*20`. Both replays pass the blade alive and
+physically agree for 170 consecutive updates from 3163 through 3332.
+All 71 visible Kid masks agree at 3260–3330. Tight RGB agrees on 70
+frames and wider RGB on 68. At 3330 both show pose 261 with 497
+visible Kid pixels. That crop still has 11 tight and 435 wider
+other RGB differences. Native terrain and video capture use the real
+level and actor bank with only entry setup and the keyboard supplied.
+
+Windows crosses to room 27 one update earlier at 3349. The original
+stops the last crawl sooner, at X 106 instead of X 129. Both reach
+X 309, Y 346 in pose 67 at 3423. The next 214 physical samples match,
+as do 182 from 4136–4317 through the lower room-29 blade and into room
+20. The original holds on the west wall for two additional frames on
+the fall into room 19. After both climb back into room 20, both reach
+X 93 in the wall-stop pose 52 at 4395. With Shift+Left+Up held on 4396,
+the original displays pose 15 at X 93. Windows jumps in pose 16 from
+X 89. From there the tape reaches the stairs on Windows at 4773 with
+4/12 and checkpoint 2. The original remains behind on that input,
+returns to room 28 later and is cut on 4610 with checkpoint 2. A
+shared continuation needs to settle both wall stops before sampling
+a fresh jump or leaving room 20 under the wall.
+
+To repeat the two outcomes, follow the low crossing with these 1,383
+updates from 3391 through the Windows stair request:
+
+```text
+22*3 18*14 16*6 20*24 0*6 20*34 0*20 20*34 0*18 22*3 18*14 16*4 20*24 0*8 20*34 0*12 20*34 0*23
+2*9 6*3 2*14 0*12 2*21 0*11 2*9 0*16 20*35 0*23 20*34 0*13 1*3 0*3 20*35 0*17 17*13 0*1
+2*3 0*3 20*35 0*17 18*4 0*9 18*4 0*9 18*4 0*9 1*3 0*3 8*11 0*14 2*29 0*5 1*3 0*3
+17*13 0*1 17*13 0*1 17*13 0*1 17*13 0*1 8*7 9*9 0*7 1*8 0*1 1*8 0*1 1*8 0*1 1*8
+0*1 1*8 0*4 1*9 0*11 1*12 21*3 17*14 16*4 20*24 0*22 1*21 21*4 17*14 16*5 20*24 0*7 1*9
+21*3 17*14 16*4 20*24 0*18 8*7 9*9 0*7 1*2 0*7 24*10 16*10 17*8 21*24 0*19 1*3 0*1 8*8
+0*13 6*4 2*12 0*9 6*4 2*12 0*31 22*4 18*14 16*4 20*11 0*22
+```
+
+A lower continuation from room 20 already reaches the stairs on a
+fresh Windows replay. Change sample 4396 from 21 to 17, keep the same
+input through 4414, then append this block:
+
+```text
+0*3 8*7 9*240 0*16 2*1 0*8 17*3 25*21 0*20
+```
+
+This gets to X 234 in room 28 after crawling, turns to face east
+and catches the room-26 ledge. At 4733 it is standing at X 192,
+Y 226, pose 15, SEQS 11, facing west. Append updates 4196–4324
+from the complete original tape below. On Windows this requests
+level 12 on 4862 with 4/12 and checkpoint 2. The original replay
+of this new room-20 branch remains to be verified.
 
 A fresh Windows route also finishes through the first visit.
 Use the normal hostile route through the `runR20` that first
@@ -1718,6 +1815,31 @@ continuation through 3068 and then use these 559 samples:
 8*6 9*8 0*1 8*6 9*8 0*1 8*6 9*4
 ```
 
+Holding Left+Down for eight more updates gets both beyond the
+first cut attempt. Both draw during the ensuing fight. On 3686
+the original faces east at X 259 with 7/12 and Windows faces
+west at X 242 with 6/12. Both are in pose 171. Ctrl at 3687 then
+puts the Windows weapon-facing rectangle over the west blade.
+On 3690 the working pose is 154, with collision bounds
+`(164, 292, 272, 348)` and supporting column 3. The lower blade
+at 6:22 is in phase 17 (`00d1`) and cuts Windows. The original
+stays alive facing east. To reproduce the approach before that
+counter, append these 59 samples after 3627:
+
+```text
+9*8 4*3 0*1 1*1 0*3 4*2 32*1 0*1 1*1 0*2 4*3 0*2 1*1 0*3 1*1 0*3 4*4 0*1 32*1 0*2
+1*1 0*6 32*1 0*7
+```
+
+Holding back Ctrl in that west-blade phase lets both survive the
+next counters. Windows defeats its Birdhead. The original still has
+one guard with four HP, just east of the Prince outside
+counter range. After 3776 they are still alive at X 251 and X 242,
+with 7/12 and 6/12 respectively. Waiting in stance without closing
+on the eastern guard leaves both there through the observer's last
+update at 5500. A continuation needs to close that gap while keeping
+the extended attack bounds away from the lower blades.
+
 On the current Windows route the final run into room 6 reaches
 X 459. Start the crawl there. The former extra Left input started
 a run into the blade before the crouch. The new route still passes
@@ -2121,3 +2243,15 @@ Combining the correction with the updated level-14 menus added ten
 discovered cases. Full shared-desktop discovery then exercised 5,046
 cases in sequential batches, with 5,033 passes, 13 skips and zero
 failures.
+
+The crouch-rise regression rejects the skipped idle on the held
+cautious step in level 11. The ordinary room-28 descent and the
+level-12 genie route retain their results after holding Right for
+one more sample. The 250 focused cases passed across the Temple,
+Shadow, Flame, level-14 and revival modules. The complete level-10
+shared run still matches all 558 actor samples. The complete
+level-13 shared run still exits on 3054 with 12/12 and checkpoint 1.
+It also matches the crouch rise at update 535 in room 1.
+Full shared-desktop discovery exercised 5,047 cases in sequential batches,
+with 5,034 passes, 13 skips and zero failures. These runs include the
+Shadow, Flame and final-level regressions.

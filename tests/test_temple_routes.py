@@ -24,7 +24,7 @@ ROUTES = {
          'climb', 'climb', 'climb', 'hopcatchR', 'leapcatchL5', 'runL20', 'runL20', 'hopcatchR',
          'climb', 'climb', 'drink', 'hopcatchRlate', 'climb', 'climb', 'climb', 'stepR', 'runR20',
          'leapcatchL20', 'leapL14', 'climb', 'crawlL', 'descendhangR', 'runL5', 'leapcatchL11',
-         'climb', 'hopcatchR', 'descendhangR', 'hopcatchRlate', 'climb', 'hopcatchR', 'climb',
+         'climb', 'hopcatchR', 'descendhangR9', 'hopcatchRlate', 'climb', 'hopcatchR', 'climb',
          'climb', 'leapR8', 'runR20',
          'runR8', 'climb', 'climb', 'tapL', 'climb', 'stepL', 'tapR', 'climb',
          'nudgeR', 'nudgeR', 'nudgeR', 'tapL', 'down', 'runR28',
@@ -59,7 +59,7 @@ def blades_exported(number):
 # The way east and back. Plate 16:7 reopens gate 16:28 after 16:1 shut it, and the
 # flask's genie reopens gate 18:19 after 24:22 shut it behind the Prince.
 LEVEL_12_GENIE = ['leapR11', 'leapcatchL20', 'leapL5', 'runL11', 'leapcatchR5', 'runL5', 'runR20',
-                  'leapcatchR11', 'leapL20', 'leapR11', 'descendhangR', 'descendhangR',
+                  'leapcatchR11', 'leapL20', 'leapR11', 'descendhangR', 'descendhangR9',
                   'leapcatchR20', 'climb', 'tapR', 'leapcatchR20', 'hopR', 'leapR20', 'crawlL',
                   'descendhangL', 'runL20', 'hopcatchLlate', 'runR5']
 
@@ -567,6 +567,31 @@ class TempleRouteTests(unittest.TestCase):
                                  (82, 15, 1, 20))
                 harness.tick()
                 self.assertEqual((state.target_x, state.action, state.facing, state.source_sequence_id), expected)
+
+    def test_level_11_crouch_rise_displays_idle_before_a_cautious_step(self):
+        from tools.replay_temple_human import play_tape
+
+        harness = Harness(11, draw=False)
+        self.addCleanup(harness.close)
+        harness.number = 11
+        scene = harness.scene
+        scene.jump_to_room(27, row=2, x=328, facing=1, redraw=False)
+        scene.start_sequence(49)
+        state = scene.sequence_state
+        for _ in range(20):
+            scene.sequence_runtime.next_frame()
+            if state.action == 119:
+                break
+        self.assertEqual(state.action, 119)
+        scene.action = state.action
+        scene.player_x = state.current_x = state.target_x = 328
+        scene.begin_waiting_controls(1)
+
+        # Native level 11 room 28, updates 3260 and 3261 after the crouch rise.
+        play_tape(harness, [18])
+        self.assertEqual((state.target_x, state.action, state.source_sequence_id), (328, 15, 49))
+        harness.tick()
+        self.assertEqual((state.target_x, state.action, state.source_sequence_id), (328, 121, 44))
 
     def test_level_11_shift_consumed_on_the_climb_preserves_the_flask(self):
         from tools.replay_temple_human import play_tape
