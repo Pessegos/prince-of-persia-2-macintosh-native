@@ -27,7 +27,7 @@ Each replay reaches SEQS 70 with the level exit in progress.
 | Level | Complete Macintosh tape | What the same keys verify on Windows | Next comparison |
 | --- | --- | --- | --- |
 | 10 | Room 19 at 556 with 10/12 | All 558 actor samples agree, including entry, checkpoint state and exit. Paired crops cover the Birdhead, walls, catches and stairs. | Wider scenery RGB still differs in several crops. |
-| 11 | Room 24 at 4324 with 2/12 | Opening through 213, checkpoint at 1150, a common tape that clears room 23 and matches for 473 more physical samples through the first room-26 contact, room-29 wall contact and final 58 samples. | Align the remainder of the room-26 Birdhead fight on the shared approach. |
+| 11 | Room 24 at 4324 with 2/12 | Opening through 213, checkpoint at 1150, room-23 Birdheads, 615 aligned physical samples from the room-13 gate through the room-26 draw, the room-29 wall contact and the final 58 samples. | Continue the shared tape through the room-26 fight and later passages. |
 | 12 | Room 7 at 4594 with 3/12 | Entry through 2260, room-2 checkpoint, linked-room bump, both sword fights and the room-14 Birdhead on a common tape, plus 23 final stair samples. | Continue from the room-14 fight through room 6 and the final west opener on the same tape. |
 | 13 | Room 32 at 3054 with 12/12 after the altar | Both games complete one shared 3,055-update tape from the ordinary human entry. Paired coverage includes the room-19 gate and checkpoint, the room-32 and room-2 Birdheads, the room-13 jump, the altar and the final 23 stair samples. | Random combat choices, altar recovery timing and several scenery crops differ. |
 
@@ -490,6 +490,67 @@ candidate can start at update 1640 in room 23, where both games
 have X 363, pose 163, SEQS 56 and 10/12. It can select the same
 new inputs for both from there before returning to room 26.
 
+A shared defense starts after update 1639 from X 362, Y 226,
+pose 158, SEQS 75, 10/12 and checkpoint 2 on both games. All
+16 actor samples from 1640–1655 agree. At 1656 the original
+Prince is parried at X 362, pose 167, SEQS 69, while Windows
+shows X 355, pose 153, SEQS 75. Both clear the Birdheads.
+On 2016 the original stands armed at X 322 with 5/12 and
+Windows at X 381 with 4/12. Both have pose 171, SEQS 75,
+and checkpoint 2. A fresh Windows playback of the original's
+captured keys reproduces the Windows result. To reproduce the
+fighting inputs, use the level-11 archive through 1639 and
+append these 377 samples:
+
+```text
+2*1 0*1 32*1 0*1 2*1 0*1 32*1 0*1 32*1 0*1 32*1 0*1 32*1 0*1 32*1 4*3 32*1 0*1 32*1
+0*3 1*1 0*2 32*1 0*1 4*4 32*1 4*3 32*1 0*1 32*1 1*1 0*3 1*1 32*1 0*1 32*1 0*1 32*1 0*1
+32*1 0*1 4*4 0*3 4*3 32*1 0*1 32*1 0*1 32*1 4*3 32*1 0*1 32*1 0*1 32*1 0*1 32*1 0*2
+1*1 0*3 1*1 32*1 0*1 32*1 0*1 32*1 0*1 32*1 4*3 32*1 0*1 32*1 0*1 32*1 0*1 32*1 0*2
+1*1 0*3 1*1 0*1 32*1 0*1 4*2 32*1 0*1 32*1 0*1 32*1 4*3 32*1 0*1 32*1 0*1 32*1 0*1
+32*1 0*3 1*1 0*3 1*1 32*1 0*1 32*1 4*1 0*3 1*1 0*3 32*1 0*1 32*1 0*1 32*1 4*3 32*1 0*1
+32*1 0*1 32*1 0*1 32*1 0*1 1*1 0*1 32*1 0*1 32*1 0*1 32*1 0*1 32*1 4*3 32*1 0*1 32*1
+0*1 32*1 0*1 32*1 0*1 1*1 0*3 1*1 4*3 32*1 0*1 32*1 0*1 32*1 4*1 0*2 1*1 0*2 32*1 0*1
+32*1 4*3 0*3 1*1 0*1 32*1 0*1 32*1 0*1 32*1 0*1 32*1 0*1 32*1 0*1 2*1 0*1 32*1 0*1
+32*1 0*3 2*1 0*2 4*1 2*1 0*1 4*1 0*1 2*1 32*1 0*2 2*1 0*3 2*1 32*1 0*1 32*1 2*1 0*3
+2*1 0*1 4*3 32*1 0*1 32*1 0*1 32*1 0*2 2*1 0*3 4*2 0*2 2*1 0*2 32*1 0*1 32*1 0*1 32*1
+0*1 32*1 0*1 32*1 0*1 32*1 0*1 32*1 0*1 32*1 0*1 32*1 0*1 32*1 0*2 1*1 0*3 1*1 4*3
+32*1 0*1 32*1 0*1 1*1 0*3 1*1 4*3 32*1 0*1 32*1 0*1 32*1 4*3 32*1 0*1 32*1 0*1 32*1
+0*1 32*1 0*1 1*1 0*3 1*1 0*2 32*1 0*1 32*1 0*31
+```
+
+Run east to the closed gate in room 13 to bring the two positions
+together at X 207, then turn and drink from room 13 cell 11. Both
+reach X 111 and gain one life point. Both then return west, climb
+through room 25, drink from cell 19 there and approach room 26.
+They match for all 615 physical, sequence, view and checkpoint
+samples at 2127–2741. At 2741 the Prince is armed in pose 171,
+SEQS 127, at X 358, Y 226 with checkpoint 2. The original has
+7/12 and Windows has 6/12. To reproduce the approach append:
+
+```text
+8*10 0*14 2*72 0*14 1*9 0*16 16*3 0*45 1*28 0*16 22*3 18*14 16*4 20*24 0*13 20*34
+0*14 20*34 0*3 16*4 18*13 16*4 20*24 0*13 20*34 0*3 20*34 0*17 20*34 0*15 18*12 0*1
+2*20 0*12 1*20 21*3 17*14 16*4 20*24 0*9 1*5 5*3 1*14 0*2 32*1 4*2 32*1 0*1 32*1 0*1
+32*1 0*1 1*1 2*2 0*1 32*1 0*1 32*1 0*1
+```
+
+At the room-13 gate and flask, 48 of the 51 visible Prince masks
+at 2110–2160 agree, and nine wider RGB crops are identical. The
+three mask differences are at 2152–2154 as the Prince reaches
+for the flask. They affect 16, 24 and 35 body pixels. All 22
+body masks from 2720–2741 agree through the closer and Birdhead
+draw, and three wider RGB crops are identical.
+
+On Ctrl at 2742, Windows shows pose 160 at X 359 and the original
+shows pose 151 at X 358. The Windows counter tape clears room 26
+at X 353, facing west with 6/12, and eventually reaches the room-24
+stairs on 4531 with 4/12 and checkpoint 2. The same keys leave the
+Macintosh Prince facing east at X 326 on 2816 with 7/12 and an
+active Birdhead. The original loses the room-26 encounter and dies
+after a fall into room 23 by 2880. The next paired defense starts
+at the shared pose and position before the Ctrl at 2742.
+
 A fresh Windows route also finishes through the first visit.
 Use the normal hostile route through the `runR20` that first
 enters room 32, then use the following macros. Continue with
@@ -925,10 +986,14 @@ Both Princes fall to the altar Birdhead, on 2499 in the original
 and 2517 on Windows. The original death method is 10. The shared
 idle input lets the altar restore 12/12 in Flame mode on 2651 on
 Windows and 2736 in the original. These are elapsed gameplay
-updates in the two capture setups. The timing difference needs
-a synchronized trace of sound completion, death-message admission
-and the scripted Shadow's movement. Both
-resume pose 15, SEQS 231 with checkpoint 1 before movement
+updates in the two capture setups. The Windows recorder uses
+`audio=None` and reaches the death prompt and spawns the scripted
+Shadow on 2530. The original shows the death message on 2615 and
+spawns the Shadow on 2616. From spawn to recovery takes 121 updates
+in the recorder and 120 in the original. Native death admission checks
+effect and music completion at `4:3c60–3c9a` and `2:6838–685e`.
+The prompt delay in audible Windows play needs synchronized audio.
+Both resume pose 15, SEQS 231 with checkpoint 1 before movement
 continues. Their five-pixel difference at recovery disappears on
 the return to room 13. From 2872–2974 the actor records agree
 including life. The two actors are 44 pixels apart while braking
@@ -937,7 +1002,22 @@ All 23 samples from there through the exit agree including life
 and checkpoint. Both request level 14 on 3054 in room 32 at
 X 168, Y 184, pose 0, with 12/12 and checkpoint 1. This full
 tape was captured from the running original with shared inputs,
-then independently replayed from entry on Windows.
+then independently replayed from entry on Windows and in a new
+static System 7 boot. The two Macintosh runs agree on 3,049 of
+3,056 samples including entry. Seven differ during the altar
+recovery at 2735–2741. The exit and all preceding inputs repeat.
+
+The second Macintosh run also captures the render at the late
+jump, altar approach and stairs. All 27 visible Prince masks
+at 2372–2398 agree, including the jump and room cut. Sixteen
+wider RGB crops are identical. In the 24 altar approach samples
+at 2436–2459, 22 visible masks agree. At 2456 and 2459 the
+Birdhead's X and life agree, and its pose differs. The Prince's
+body shows 2 and 24 different mask pixels at those overlaps.
+Nineteen wider crops are identical. The Flame stair run matches
+all 12 visible masks from 3032–3043. The Prince is hidden for
+the remaining 11 updates through the exit. Nine Prince sprite
+rectangles are pixel-identical and two wider crops are identical.
 
 ```text
 8*1 1*28 0*12 32*1 0*21 4*2 32*1 0*1 32*1 0*2 4*3 0*13 4*2 32*1 0*1 32*1 0*2 4*3 0*6
@@ -1498,6 +1578,37 @@ passes room 14 with 8/12 and room 6 with 7/12, and requests level 13 at
 0*13 20*35 0*19 2*12 22*3 18*14 16*4 20*24 0*58 2*9 0*11 2*21 0*11 2*21 0*11 22*4
 18*14 16*4 20*11 0*22
 ```
+
+A static System 7 boot from the same 12/12 entry plays all those
+inputs through the first duel. At 2434 the original is at X 369,
+pose 150, SEQS 62, and at 2567 it is still fighting at X 419 with
+4/12. The Right run then takes the original into room 12 with the
+sword active. The Prince drops to 0/12 on 2655 at X 62, Y 106
+with checkpoint 1. This shortcut therefore remains a Windows route.
+The paired passage needs a defense chosen from both swords' actual
+wind-ups, or a crossing with enough health for the revival fight.
+
+A shared defense holds the first fight in room 7, west of the
+transfer threshold. Use the original tape through 2417. The
+following 179 updates combine Up during the SEQS 109 wind-up,
+Ctrl after the player's parry and short westward steps when both
+fighters can take them. The original sword is down at X 355 and
+the Windows sword at X 348, each in pose 213, SEQS 107, below
+X 378. By 2596 both Princes stand armed in pose 171, SEQS 57,
+with checkpoint 1. Macintosh has X 383 and 10/12. Windows has
+X 373 and 7/12.
+
+```text
+32*1 0*14 4*1 0*2 4*1 0*11 1*1 0*5 4*1 0*1 32*1 0*8 4*2 32*1 0*7 4*1 0*1 32*1 0*6 4*2
+0*1 32*1 0*9 4*1 0*1 32*1 0*7 4*1 0*1 32*1 0*9 1*1 0*9 4*1 0*1 4*2 0*7 4*1 0*1 32*1
+4*2 0*9 4*1 0*1 32*1 0*8 4*1 0*1 32*1 0*9 1*1 0*5 4*1 0*13
+```
+
+The Windows continuation drinks the two small flasks at 22:28
+and 18:22 before returning to room 14 with 8/12. It defeats that
+Birdhead with 7/12, clears room 6 with 5/12 and requests level 13
+on 4486 with 4/12 and checkpoint 1. This continuation starts with
+the shared first-duel tape above.
 
 On the current Windows route the final run into room 6 reaches
 X 459. Start the crawl there. The former extra Left input started
