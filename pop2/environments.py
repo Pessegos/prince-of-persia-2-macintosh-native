@@ -2861,12 +2861,22 @@ class Temple(PlayerShadow, Caverns):
             self.finish_via_story(number + 1)
         else:
             # CheckPlayNIS(13, 14) shows NIS 3, the flight to the tower.
+            flight = None
+
             def finish():
                 scene.game.exit = None
                 from pop2.caverns import scenery_available
 
                 if scenery_available(14):
-                    scene.enter_next_level(14)
+                    audio = getattr(scene, 'audio', None)
+                    # The normal NIS 3 return leaves 25009 playing into the
+                    # roof. NIS 5 replaces it when the window opens.
+                    keep_music = (flight is not None and flight.done and audio is not None
+                                  and audio.song_playing(25009))
+                    if keep_music:
+                        scene.enter_next_level(14, keep_music=True)
+                    else:
+                        scene.enter_next_level(14)
                 else:
                     # A running installation may lose the final files after
                     # startup; name the missing handoff instead of claiming
@@ -2875,7 +2885,9 @@ class Temple(PlayerShadow, Caverns):
                     scene.status.set('Level 14 files missing; reimport game files')
             scene.game.exit = None
             scene.level_complete = False
-            if not scene.start_tower_flight(finish):
+            if scene.start_tower_flight(finish):
+                flight = getattr(scene, 'intro', None)
+            else:
                 finish()
 
 

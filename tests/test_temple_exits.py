@@ -391,6 +391,43 @@ class TempleExitSceneTests(unittest.TestCase):
         self.assertTrue(scene.level_complete)
         self.assertTrue(any(bus in ('mechanism', 'closing') for bus, _cue in played), played)
 
+    @unittest.skipUnless(all((ASSET_DIR / name).is_file()
+                             for name in ('tower.json', 'final_level14.json')),
+                         'Imported flight and final level required')
+    def test_tower_flight_music_continues_on_the_roof_after_normal_completion(self):
+        from pop2.audio import AudioEngine
+        from tests.test_audio import TimedPlayback
+
+        scene = self.scene
+        for skipped in (False, True):
+            with self.subTest(skipped=skipped):
+                audio = scene.audio = AudioEngine(playback=object())
+                backend = audio.playback = TimedPlayback({**audio.cues, **audio.scene_cues})
+                self.open_exit(*DOORS[-2])
+                self.complete_stairs()
+                backend.advance(audio.cues[187]['duration'] + 1)
+                self.harness.tick()
+                self.assertEqual(scene.intro.program_kind, 'tower')
+                for _ in range(60):
+                    if audio.song_playing(25009):
+                        break
+                    backend.advance(.101)
+                    self.harness.tick()
+                self.assertTrue(audio.song_playing(25009))
+                backend.advance(1)
+                remaining = backend.remaining['music']
+
+                if skipped:
+                    scene.finish_tree(skipped=True)
+                else:
+                    scene.intro.done = True
+                    self.harness.tick()
+
+                self.assertEqual(scene.game.level.number, 14)
+                self.assertIsNone(scene.intro)
+                self.assertEqual(audio.song_playing(25009), not skipped)
+                self.assertEqual(backend.remaining['music'], 0 if skipped else remaining)
+
     def test_silent_transitions_use_duration_fallback_and_keep_the_tree_handoff(self):
         scene = self.scene
         scene.audio = None
