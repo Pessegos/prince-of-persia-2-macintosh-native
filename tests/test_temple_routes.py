@@ -542,30 +542,31 @@ class TempleRouteTests(unittest.TestCase):
         harness.tick()
         self.assertEqual((state.target_x, state.action, state.source_sequence_id), (32, 1, 1))
 
-    def test_level_12_hard_landing_displays_idle_before_a_reverse_turn(self):
+    def test_level_12_hard_landing_displays_idle_before_horizontal_movement(self):
         from tools.replay_temple_human import play_tape
 
-        harness = Harness(12, draw=False)
-        self.addCleanup(harness.close)
-        harness.number = 12
-        scene = harness.scene
-        scene.jump_to_room(21, row=2, x=82, facing=1, redraw=False)
-        scene.start_sequence(20)
-        state = scene.sequence_state
-        for _ in range(40):
-            scene.sequence_runtime.next_frame()
-            if state.action == 119:
-                break
-        self.assertEqual(state.action, 119)
-        scene.action = state.action
-        scene.player_x = state.current_x = state.target_x = 82
-        scene.begin_waiting_controls(1)
+        # Native room 22 shows idle before turning at 2761 and running at 2826.
+        for mask, expected in ((1, (70, 45, 0, 5)), (2, (85, 1, 1, 1))):
+            with self.subTest(mask=mask), closing(Harness(12, draw=False)) as harness:
+                harness.number = 12
+                scene = harness.scene
+                scene.jump_to_room(21, row=2, x=82, facing=1, redraw=False)
+                scene.start_sequence(20)
+                state = scene.sequence_state
+                for _ in range(40):
+                    scene.sequence_runtime.next_frame()
+                    if state.action == 119:
+                        break
+                self.assertEqual(state.action, 119)
+                scene.action = state.action
+                scene.player_x = state.current_x = state.target_x = 82
+                scene.begin_waiting_controls(1)
 
-        # Native level 12 room 22, the landing at 2759 precedes the turn.
-        play_tape(harness, [1])
-        self.assertEqual((state.target_x, state.action, state.facing), (82, 15, 1))
-        harness.tick()
-        self.assertEqual((state.target_x, state.action, state.facing), (70, 45, 0))
+                play_tape(harness, [mask])
+                self.assertEqual((state.target_x, state.action, state.facing, state.source_sequence_id),
+                                 (82, 15, 1, 20))
+                harness.tick()
+                self.assertEqual((state.target_x, state.action, state.facing, state.source_sequence_id), expected)
 
     def test_level_11_shift_consumed_on_the_climb_preserves_the_flask(self):
         from tools.replay_temple_human import play_tape

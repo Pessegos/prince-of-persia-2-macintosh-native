@@ -2000,14 +2000,14 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             previous_step = previous_pose, state.source_sequence_id
             horizontal_only = not (self.shift_held or self.up_held or self.down_held or self.ctrl_held)
             forward = 1 if state.facing else -1
-            forward_only = horizontal_only and self.horizontal_input == forward
-            # GenCtrl reads the displayed pose before AnimChar. A wall bump
-            # or hard landing displays idle before the automatic wall step.
-            wall_step_after_recovery = (human_temple and forward_only
-                                        and (previous_pose, state.source_sequence_id) in ((52, 47), (119, 20))
-                                        and self.forward_requires_wall_step())
-            turn_after_wall_recovery = (human_temple and horizontal_only and self.horizontal_input == -forward
-                                        and previous_step in ((132, 34), (52, 47), (119, 20)))
+            turning = self.horizontal_input == -forward
+            # GenCtrl reads the displayed pose before AnimChar. A hard
+            # landing shows idle before either horizontal move.
+            wait_for_recovery_idle = (human_temple and horizontal_only and self.horizontal_input
+                                      and (previous_step == (119, 20)
+                                           or (previous_step == (52, 47)
+                                               and (turning or self.forward_requires_wall_step()))
+                                           or (previous_step == (132, 34) and turning)))
             stationary_shift = not (self.horizontal_input or self.down_held or self.ctrl_held)
             vertical_cautious = self.shift_held and stationary_shift and self.up_held
             cautious_forward = (self.shift_held and self.horizontal_input == forward
@@ -2032,8 +2032,8 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             step_idle_before_run = human_temple and previous_step == (132, 40) and horizontal_only
             # The climb's 15 is shown first: no GenCtrl branch admits 118/119,
             # so the standing gate acts on the frame after it (native order).
-            if (not climb_completed and not wall_step_after_recovery and not move_after_vertical_jump
-                    and not turn_after_wall_recovery and not wall_stop_finished
+            if (not climb_completed and not wait_for_recovery_idle and not move_after_vertical_jump
+                    and not wall_stop_finished
                     and not shift_after_landing and not jump_idle_before_run and not step_idle_before_run
                     and self.waiting_controls_available()
                     and self.update_waiting_controls(repeat=False)):

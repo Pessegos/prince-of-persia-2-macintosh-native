@@ -551,6 +551,21 @@ active Birdhead. The original loses the room-26 encounter and dies
 after a fall into room 23 by 2880. The next paired defense starts
 at the shared pose and position before the Ctrl at 2742.
 
+A fresh System 7 boot that waits for the shared controller at
+2742 misses that duel setup. With the same earlier tape, the Prince's
+first difference is a hit at 1656 in room 23, pose 172 with 9/12.
+The recorded live defense previously gave pose 167 with 10/12.
+The new boot loses the earlier fight at 1847. An uninterrupted
+paired run from room 23 can choose defense from both actor banks
+and continue to the room-26 encounter in the same session.
+
+The next live paired trial reaches update 1958 with both actors
+alive. The original has crossed to room 13 at X −22 in hurt pose
+174 with 3/12. Windows is at X 546 in room 23, pose 157 with 7/12.
+The controller stops when their rooms differ. To pursue this input
+branch, the controller needs to read and defend each actor in its
+own room through the seam before applying the gate alignment.
+
 A fresh Windows route also finishes through the first visit.
 Use the normal hostile route through the `runR20` that first
 enters room 32, then use the following macros. Continue with
@@ -1604,11 +1619,65 @@ X 373 and 7/12.
 4*2 0*9 4*1 0*1 32*1 0*8 4*1 0*1 32*1 0*9 1*1 0*5 4*1 0*13
 ```
 
-The Windows continuation drinks the two small flasks at 22:28
-and 18:22 before returning to room 14 with 8/12. It defeats that
+The original and Windows leave the first sword behind. Their
+initial ten-pixel difference disappears on the room-12 landing.
+With Right held after the hard landing in room 22, both draw
+pose 119 at X 82, Y 346 on update 2824. GenCtrl `6:05fe–0618`
+reads that pose before AnimChar and skips the standing input
+gate. The original shows pose 15, SEQS 20 on 2825 and starts
+the run on 2826. Windows had started the run one update early.
+That one update crosses a braking boundary, so the two stop at
+X 348 and X 397 with the same keys. From X 348 the original
+misses the first small flask. The following Right run stops
+too early for the flask in room 18 as well.
+
+Windows now waits through the hard-landing transition for both
+plain horizontal directions. The original keys reproduce all
+42 physical, sequence, view and checkpoint samples at 2823–2864,
+including the stop at X 348. All 25 captured Prince masks at
+2840–2864 agree. Nine tight sprite rectangles and five wider
+RGB crops are identical. The regression checks the earlier turn
+and the forward run. Before the fix the forward case displayed
+X 85 and pose 1. The expected update displays X 82 and pose 15.
+
+Add one Right sample before releasing at 2849 to take the longer
+approach to the flask. Windows then drinks the small flasks at
+22:28 and 18:22 and returns to room 14 with 8/12. It defeats that
 Birdhead with 7/12, clears room 6 with 5/12 and requests level 13
-on 4486 with 4/12 and checkpoint 1. This continuation starts with
-the shared first-duel tape above.
+on 4487 with 4/12 and checkpoint 1. Append these 1,891 samples to
+the joint room-7 victory through 2596:
+
+```text
+8*10 0*9 2*16 0*11 2*9 6*3 2*14 0*13 2*3 0*13 1*12 5*3 1*14 0*13 1*12 0*19 2*6 0*47
+2*26 0*16 16*3 0*46 2*13 0*16 16*3 0*46 1*60 0*16 9*45 32*1 0*1 32*1 0*1 32*1 0*1
+32*1 0*1 32*1 0*1 32*1 0*1 32*1 0*1 32*1 0*1 32*1 0*1 32*1 0*1 32*1 0*1 32*1 0*1 32*1
+0*1 32*1 0*1 32*1 0*1 4*4 0*1 1*1 0*3 1*1 0*3 1*1 4*3 32*1 0*9 32*1 0*13 32*1 0*4
+32*1 0*6 2*1 0*3 2*1 0*6 32*1 0*21 8*10 0*9 1*36 0*12 1*14 21*3 17*14 16*4 20*24 0*3
+1*20 5*3 1*14 0*1 1*24 0*15 8*6 9*8 0*8 8*6 9*8 0*1 8*6 9*8 0*1 8*6 9*8 0*5 1*1 0*3
+1*1 0*3 1*1 0*3 32*1 0*3 1*1 0*3 1*1 0*152 8*11 0*8 18*12 0*12 1*1 0*17 17*13 0*1
+17*13 0*1 8*7 9*9 0*7 1*20 0*7 17*3 0*6 24*10 16*10 17*8 21*24 0*17 22*4 18*14 16*4
+20*24 0*15 20*35 0*17 20*34 0*10 20*35 0*21 2*12 22*3 18*14 16*4 20*24 0*13 20*35
+0*19 2*12 22*3 18*14 16*4 20*24 0*58 2*9 0*11 2*21 0*11 2*21 0*11 22*4 18*14 16*4
+20*11 0*22
+```
+
+A fresh System 7 boot of this tape matches all 417 physical,
+sequence, view and checkpoint samples at 2652–3068. Both drink
+the room-22 flask and stand at X 430 on 2911. Both drink the
+room-18 flask and stand at X 124 on 2969. They then reach room
+14 at X 447, Y 346 in pose 15, with 11/12 in the original and
+8/12 on Windows. The 36 captured Prince masks at the first flask,
+2865–2900, all agree. Thirty-five of the wider crops are identical.
+
+The next input sends Left and Down together. Original GenCtrl
+sees both and selects SEQS 1, beginning the run at 3069. The
+Windows recorder sends Down to its callback ahead of Left, so
+pose 107, SEQS 50 appears immediately. The original starts its
+running crouch on 3073 and the scythe kills it on 3076. To test
+the crouch from equivalent input states, press Down alone before
+adding Left. A Windows trial with seven Down samples, a revised
+room-6 duel and a separate turn before the west blade requests
+level 13 on 4361 with 5/12 and checkpoint 1.
 
 On the current Windows route the final run into room 6 reaches
 X 459. Start the crawl there. The former extra Left input started
@@ -2001,3 +2070,10 @@ it. The focused run exercised 316 cases with 315 passes and one skip.
 Shared-desktop discovery exercised 5,036 cases, with 5,023 passes,
 13 skips and zero failures. Separate Windows entries still reach
 the stairs on all four Temple levels, including the Flame in level 13.
+
+The hard-landing run correction passed 249 focused cases, including
+the Shadow, Flame and final-level routes. Full shared-desktop discovery
+exercised all 5,036 cases in sequential batches, with 5,023 passes,
+13 skips and zero failures. A fresh Windows playback matches all
+558 level-10 actor samples. The complete shared level-13 tape still
+requests level 14 on update 3054 with 12/12 and checkpoint 1.
