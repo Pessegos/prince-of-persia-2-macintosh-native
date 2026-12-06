@@ -1,7 +1,7 @@
 """Record Windows Temple input and compare it with a System 7 observation."""
 
 import argparse
-from contextlib import closing
+from contextlib import ExitStack, closing
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -10,12 +10,14 @@ from unittest.mock import patch
 from PIL import Image, ImageChops
 
 from pop2.animation_data import shape_id_for_action
+from pop2.combat import select_sequence
 from pop2.game_session import GameResources
 from pop2.render_opening import decode_shap, kid_palette_for_level
 from pop2.terrain import floor_y
 from tests.test_temple_routes import LEVEL_10_HOSTILE, LEVEL_11_HOSTILE, LEVEL_12_VIDEO, LEVEL_13_HOSTILE, ROUTES
 from tools.audit_temple_routes import Harness, MACROS, play, press, release_all, settle
 from tools.replay_final_palace_visual import MAC_VIEW
+from tools.replay_audio import capture_replay_audio
 
 
 KEY_FIELDS = ('L', 'R', 'up', 'down', 'shift', 'ctrl')
@@ -64,13 +66,14 @@ def play_tape(harness, tape, *, through_death=False):
 
 
 def record(level, destination, life=12, peaceful=False, capture=None, tape=None, entry_pose=None,
-           *, through_death=False):
+           *, through_death=False, audio=False):
     route = {10: LEVEL_10_HOSTILE, 11: ROUTES[11] if peaceful else LEVEL_11_HOSTILE,
              12: LEVEL_12_VIDEO, 13: LEVEL_13_HOSTILE}[level]
     destination.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix='pop2-temple-route-') as user_data, patch.dict(
             'os.environ', POP2_USER_DATA=user_data, POP2_SHARED_DESKTOP='1', POP2_NO_GAMEPAD='1'), \
-            closing(Harness(level, peaceful=peaceful, draw=capture is not None)) as harness:
+            closing(Harness(level, peaceful=peaceful, draw=capture is not None)) as harness, \
+            ExitStack() as stack:
         scene = harness.scene
         harness.number = level
         scene.combat.player.life = scene.combat.player.max_life = life
@@ -84,6 +87,7 @@ def record(level, destination, life=12, peaceful=False, capture=None, tape=None,
             else:
                 raise RuntimeError(f'The Windows entry did not reach pose {entry_pose}')
         scene.present_viewport = lambda: None
+        sound = stack.enter_context(capture_replay_audio(scene, destination)) if audio else None
         start = window_state(scene, -1, 0)
         updates = []
         advance = scene.advance_animation
@@ -92,6 +96,8 @@ def record(level, destination, life=12, peaceful=False, capture=None, tape=None,
             frame = len(updates)
             # Stairs may clear the game's controls while the tape still holds Up.
             mask = mask_for(scene) if tape is None else tape[frame]
+            if sound is not None:
+                sound.update(frame, level, interval=scene.current_animation_interval_ms() / 1000)
             advance()
             updates.append(window_state(scene, frame, mask))
             if capture is not None and capture[0] <= frame <= capture[1]:
@@ -137,6 +143,34 @@ def system7_trace(path):
     if -1 not in updates or 0 not in updates:
         raise ValueError('The System 7 observer did not reach the replay entry')
     return updates
+
+
+def record_birdhead_fall(destination):
+    """Follow the ordinary Windows hit reaction across the room-10 down edge."""
+    destination.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix='pop2-birdhead-fall-') as user_data, patch.dict(
+            'os.environ', POP2_USER_DATA=user_data, POP2_SHARED_DESKTOP='1', POP2_NO_GAMEPAD='1'), \
+            closing(Harness(10, peaceful=False, draw=True)) as harness:
+        scene = harness.scene
+        scene.jump_to_room(9, row=1, x=289, facing=0)
+        scene.present_viewport = lambda: None
+        guard = scene.combat.active_guards()[0]
+        guard.sword_drawn = True
+        select_sequence(guard, 90)
+        guard.runtime.next_frame()
+        guard.state.target_x = guard.state.current_x = 219
+        guard.state.facing = 1
+        scene.combat._hurt('guard', guard, scene.combat.player)
+        frames = []
+        with capture_replay_audio(scene, destination) as sound:
+            for frame in range(30):
+                sound.update(frame, 10, interval=scene.current_animation_interval_ms() / 1000)
+                harness.tick()
+                frames.append(dict(window_state(scene, frame, 0), guard_room=guard.room + 1,
+                                   guard_life=guard.life, guard_pose=guard.state.action))
+        if (scene.room_id, guard.room, guard.life) != (9, 22, 0):
+            raise RuntimeError('The fixture did not land the Birdhead in room 23 with the camera above')
+    (destination / 'guard-fall.json').write_text(json.dumps(frames, indent=2) + '\n', encoding='utf-8')
 
 
 def compare_masks(windows, mac, port, native, crops, mac_offset=0):
@@ -224,12 +258,17 @@ def main():
         command.add_argument('output', type=Path)
         command.add_argument('--health', type=int, choices=range(1, 13), default=12)
         command.add_argument('--capture', type=int, nargs=2, metavar=('FIRST', 'LAST'))
+        command.add_argument('--audio', action='store_true', help='record real-time SDL audio and cue events')
     writer.add_argument('--peaceful', action='store_true')
     replayer.add_argument('native_trace', type=Path)
     replayer.add_argument('--hold-final', type=int, default=0, metavar='UPDATES',
                           help='keep holding the final sample after the native trace stops')
+    replayer.add_argument('--neutral-at', type=int, nargs=2, metavar=('UPDATE', 'COUNT'),
+                          help='insert a neutral wait before continuing the shared movement samples')
     replayer.add_argument('--through-death', action='store_true',
                           help='keep playing samples after zero HP, including the level-13 altar revival')
+    fall = modes.add_parser('birdhead-fall', help='record the staged room-10 fall with real SDL audio')
+    fall.add_argument('output', type=Path)
     comparison = modes.add_parser('compare', help='compare frame state from the same tape')
     comparison.add_argument('windows', type=Path)
     comparison.add_argument('mac', type=Path)
@@ -240,6 +279,9 @@ def main():
                             metavar=('FRAME', 'LEFT', 'TOP', 'RIGHT', 'BOTTOM'),
                             help='compare visible Kid palette pixels in a crop without other actors')
     args = parser.parse_args()
+    if args.mode == 'birdhead-fall':
+        record_birdhead_fall(args.output)
+        return
     if args.mode in ('record', 'replay'):
         tape = None
         entry_pose = None
@@ -251,10 +293,16 @@ def main():
             if args.hold_final < 0:
                 replayer.error('--hold-final must be nonnegative')
             tape = [native[i]['mask'] for i in range(max(native) + 1)]
+            if args.neutral_at is not None:
+                update, count = args.neutral_at
+                if not 0 <= update <= len(tape) or count < 0:
+                    replayer.error('--neutral-at requires an update in the tape and a nonnegative count')
+                tape[update:update] = [0] * count
             tape.extend([tape[-1]] * args.hold_final)
             entry_pose = entry['pose']
         report = record(args.level, args.output, args.health, getattr(args, 'peaceful', False),
-                        args.capture, tape, entry_pose, through_death=getattr(args, 'through_death', False))
+                        args.capture, tape, entry_pose, through_death=getattr(args, 'through_death', False),
+                        audio=args.audio)
         result = dict(start=report['start'], end=report['frames'][-1])
     else:
         result = compare(args.windows, args.mac, args.mask_crop, alignment=args.align)

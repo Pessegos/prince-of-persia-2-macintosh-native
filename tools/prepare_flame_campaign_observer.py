@@ -190,7 +190,9 @@ ENDING = r"""
 		fprintf(log,"after hall NIS %d\n",(short)get_word(m68k_areg(7)+4));
 		fflush(log);
 		phase = 4;
+		code16 = 0;
 	}
+	if (phase==4 && !code16 && get_word(app+0x0f5a)==0x4ef9) code16=get_long(app+0x0f5c)-0x100c;
 	if (phase==4 && code16 && pc == code16+0x1464) {
 		CapturePalaceVideo(3002);
 		exit(0);
@@ -286,9 +288,10 @@ def main():
     parser.add_argument('stage', choices=('return', 'roof', 'ending'))
     parser.add_argument('source', type=Path, help='clean Mini vMac DX 5952ad7 source directory')
     parser.add_argument('destination', type=Path, help='new directory for the instrumented build')
+    parser.add_argument('--audio', action='store_true', help='record native audio events and mono PCM')
     args = parser.parse_args()
     prepare(args.source, args.destination, cpu_observer=observer_source(args.stage),
-            video_observer=video_with_indices())
+            video_observer=video_with_indices(), capture_audio=args.audio)
 
 
 if __name__ == '__main__':

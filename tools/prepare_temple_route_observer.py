@@ -42,13 +42,43 @@ TERRAIN_TRACE = r'''
 '''
 
 
-def observer_source(level, health, pose, capture):
+BIRDHEAD_FIXTURE = r'''
+	if (frame >= 0 && !supplied && pc == code2+0x64dc &&
+			get_word(app-0x504e)==2 && get_word(app-0x5040)==10) {
+		CPTR guard=app-0x5056;
+		put_word(guard+2,0);
+		put_word(guard+4,416);
+		put_word(guard+6,226);
+		put_word(guard+10,172);
+		put_word(guard+14,2);
+		put_word(guard+18,0);
+		put_word(guard+20,0);
+		put_word(guard+26,0);
+		put_word(guard+30,2);
+		put_word(guard+36,0);
+		put_word(guard+38,82);
+		put_word(guard+40,82);
+		supplied=1;
+		fputs("Supplied SEQS 82 at cursor 0 in the real room-10 guard slot\n",log);
+	}
+'''
+
+
+def observer_source(level, health, pose, capture, *, birdhead_fall=False, seed_at=None):
     code = altar_observer()
-    start = code.index('LOCALPROC PlaceAltar(')
-    stop = code.index('LOCALPROC PalaceActor(', start)
-    code = code[:start] + code[stop:]
-    code = replace_once(code, '\t\tPlaceAltar(app);\n', '')
-    code = replace_once(code, 'placed above the chasm in native room 4', 'using original Temple entry')
+    if birdhead_fall:
+        code = replace_once(code, '10, -1, 625, 226', '10, -1, 496, 226')
+        code = replace_once(code, '4, 0, 0, -1, 1, 12', '10, 0, 0, -1, 12, 12')
+        code = replace_once(code, 'placed above the chasm in native room 4', 'placed on ledge in room 10')
+        code = replace_once(code, 'static int drew = 0;', 'static int drew = 0;\n\tstatic int supplied = 0;')
+        before_render = '\n\tif (frame >= 0 && (pc == code2+0x6170'
+        code = replace_once(code, before_render, BIRDHEAD_FIXTURE + before_render)
+    else:
+        start = code.index('LOCALPROC PlaceAltar(')
+        stop = code.index('LOCALPROC PalaceActor(', start)
+        code = code[:start] + code[stop:]
+        code = replace_once(code, '\t\tPlaceAltar(app);\n', '')
+        code = replace_once(code, 'placed above the chasm in native room 4', 'using original Temple entry')
     code = replace_once(code, '0x4f92, 13', f'0x4f92, {level}')
     code = replace_once(code, 'request level 13', f'request level {level}')
     for site in ('0x5c16', '0x5f9e'):
@@ -69,6 +99,13 @@ def observer_source(level, health, pose, capture):
                         '\t\tif (item < front || item >= front+38*get_word(app-0x482c)) return;')
     code = replace_once(code, '\t\tif (frame < 0) {',
                         f'\t\tif (frame < 0) {{\n\t\t\tif (get_word(app-0x50c8) != {pose}) return;')
+    if seed_at is not None:
+        update, seed = seed_at
+        advance = '\t\t++frame;'
+        code = replace_once(code, advance, advance
+                            + f'\n\t\tif (frame == {update}) {{'
+                            + f' put_long(app-0x18fc,{seed}UL);'
+                            + f' fputs("supplied game seed {seed} at update {update}\\n", log); }}')
     capture_first, capture_last = capture
     span = f'frame >= {capture_first} && frame <= {capture_last}'
     code = replace_once(code, '\n\tif (code6 && frame >= 155',
@@ -90,11 +127,21 @@ def main():
     parser.add_argument('--pose', type=int, default=15, help='entry pose immediately before the first key sample')
     parser.add_argument('--capture', type=int, nargs=2, default=(0, 0), metavar=('FIRST', 'LAST'),
                         help='inclusive video capture range within the traced tape')
+    parser.add_argument('--audio', action='store_true', help='record native audio events and mono PCM')
+    parser.add_argument('--birdhead-fall', action='store_true', help='stage the level-10 room-10 post-hit fall')
+    parser.add_argument('--seed-at', type=int, nargs=2, metavar=('UPDATE', 'SEED'),
+                        help='align a later native game RNG state for a bounded comparison')
     args = parser.parse_args()
     if not 1 <= args.health <= 12 or not 0 <= args.capture[0] <= args.capture[1] < 16000:
         parser.error('health must be 1–12 and capture must be an ascending range of tape updates')
+    if args.birdhead_fall and (args.level, args.health, args.pose) != (10, 12, 15):
+        parser.error('The room-10 Birdhead fixture uses level 10, health 12 and entry pose 15')
+    if args.seed_at is not None and not (0 <= args.seed_at[0] < 16000 and 0 <= args.seed_at[1] < 2**31):
+        parser.error('--seed-at requires an update in the tape and a nonnegative signed 32-bit seed')
     prepare(args.source, args.destination, cpu_observer=observer_source(
-        args.level, args.health, args.pose, args.capture))
+        args.level, args.health, args.pose, args.capture, birdhead_fall=args.birdhead_fall,
+        seed_at=args.seed_at),
+        capture_audio=args.audio)
 
 
 if __name__ == '__main__':

@@ -6,6 +6,11 @@ MIDI files but omitted their WAVs. See [temple music](research/temple-music.md)
 for the bounded fix, existing native selection rules and validation. This
 does not change the horse scene's music-ending policy.
 
+The [Temple and final-level audio replays](research/temple-final-audio-comparison.md)
+record the original System 7 audio dispatcher and emulator PCM alongside
+the Windows mixer. The Temple exit theme starts on the update after stair
+pose 224 and continues through the level handoff.
+
 The subsequent approved horse-to-temple transition carries ToTempl2's audible
 ending into level10, with a1.25s PCM fade out and a1s fade in for the first
 ambient cue. Source WAVs remain intact; the in-memory theme drops its silent

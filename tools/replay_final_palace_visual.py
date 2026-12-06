@@ -40,7 +40,7 @@ def replay(output=None, *, observe=None):
             harness.close()
 
 
-def replay_scene(harness, output, observe):
+def replay_scene(harness, output, observe, *, sound=None):
     scene = harness.scene
     jaffar, _ = port_setup(harness, 8, 12)
     scene.sequence_state.sequence_mode = 13
@@ -86,6 +86,9 @@ def replay_scene(harness, output, observe):
             scene.screenshot_viewport.save(output / f'w{frame:04}.png')
 
     def update_and_sample():
+        if sound is not None:
+            sound.update(len(trace) - 1, scene.game.level.number,
+                         interval=scene.current_animation_interval_ms() / 1000)
         update()
         sample()
 

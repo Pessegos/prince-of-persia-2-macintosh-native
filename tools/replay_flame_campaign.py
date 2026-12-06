@@ -2,6 +2,7 @@
 
 import argparse
 from collections import defaultdict
+from contextlib import nullcontext
 import json
 from hashlib import sha256
 from pathlib import Path
@@ -19,6 +20,7 @@ from pop2.intro import MAC_TICKS_PER_SECOND, IntroAssets, IntroPlayer
 from tests.test_final_whole_route import RIGHT_PALACE_ROUTE, ROOF_ROUTE, WholeRouteTests
 from tools import audit_temple_routes as audit
 from tools.audit_temple_routes import Harness
+from tools.replay_audio import capture_replay_audio
 from tools.replay_final_palace_visual import KEYS, keys, replay_scene
 from tools.replay_flame_altar import actor
 
@@ -35,7 +37,7 @@ def temple_input():
     return [mask for mask, count in RETURN_HOLDS for _ in range(count)]
 
 
-def temple_return(harness, capture, *, corridor_join=False):
+def temple_return(harness, capture, *, corridor_join=False, sound=None):
     # Give the Windows exit music and asynchronous NIS 3 time to finish.
     tape = temple_input() + [0] * 420
     if corridor_join:
@@ -82,6 +84,9 @@ def temple_return(harness, capture, *, corridor_join=False):
     update = scene.advance_animation
 
     def advance():
+        if sound is not None:
+            interval = .101 if scene.intro is not None else scene.current_animation_interval_ms() / 1000
+            sound.update(len(trace) - 1, scene.game.level.number, interval=interval)
         update()
         state = scene.sequence_state
         if corridor_join and scene.combat.world_frame == 123 and scene.game.level.number == 13:
@@ -126,7 +131,7 @@ def temple_return(harness, capture, *, corridor_join=False):
     print(len(trace), 'Windows frames')
 
 
-def roof(h, output, crystal_seed=None, crystal_approach='tapR'):
+def roof(h, output, crystal_seed=None, crystal_approach='tapR', *, sound=None):
     scene = h.scene
     scenario = WholeRouteTests()
     h.number = 14
@@ -181,6 +186,9 @@ def roof(h, output, crystal_seed=None, crystal_approach='tapR'):
             }, indent=2), encoding='utf-8')
             crystal_seed = None
         mask = None if scene.intro is not None else sum(1 << index for index, key in enumerate(KEYS) if key in held)
+        if sound is not None:
+            interval = .101 if scene.intro is not None else scene.current_animation_interval_ms() / 1000
+            sound.update(len(rows) - 1, scene.game.level.number, interval=interval)
         update()
         observe(mask)
 
@@ -278,7 +286,7 @@ def ending_timeline(output):
     (output / 'trace.json').write_text(json.dumps(rows, indent=2), encoding='utf-8')
     print(f'{len(rows)} Windows NIS 11 picture changes')
 
-def ending(h, root, hall_path, indices=False):
+def ending(h, root, hall_path, indices=False, *, sound=None):
     s = h.scene
     s.with_intro = True
     s.present_viewport = lambda: None
@@ -287,7 +295,7 @@ def ending(h, root, hall_path, indices=False):
         if frame == 195:
             image.save(root / 'initial.png')
 
-    data = replay_scene(h, None, save_initial)
+    data = replay_scene(h, None, save_initial, sound=sound)
     assert data[-1]['nis'] == 'happy'
     s.advance_animation = advance
     scene = s.intro
@@ -312,9 +320,13 @@ def ending(h, root, hall_path, indices=False):
         counts[pc] = seq + 1
         rows.append(dict(pc=pc,index=seq,image=name,t=scene.time,op=idx,dialog=scene.happy.copy()))
     scene.execute = capture
-    for _ in range(6000):
+    if sound is not None:
+        sound.event('ending.enter')
+    for frame in range(len(data) - 1, len(data) + 5999):
         if s.game_menu is not None:
             break
+        if sound is not None:
+            sound.update(frame, 14, interval=1 / 60)
         h.clock.now += 1 / 60
         s.advance_animation()
     else:
@@ -339,9 +351,13 @@ def ending(h, root, hall_path, indices=False):
     assert loaded[0].name == 'Kid' and loaded[0].minutes == 75, loaded
     tap('Return', '\r')
     assert s.game_menu is None and s.intro is not None and s.attract_stage == 'intro'
-    for _ in range(80):
+    if sound is not None:
+        sound.event('ending.resume_intro')
+    for frame in range(frame, frame + 80):
         if s.intro.time > 0.5:
             break
+        if sound is not None:
+            sound.update(frame, 14, interval=1 / 60)
         h.clock.now += 1 / 60
         s.advance_animation()
     s.native_viewport.save(root / 'intro-return.png')
@@ -362,7 +378,10 @@ def main():
                         help='align the Windows state and tape to native update 123 at the room-28 cut')
     parser.add_argument('--crystal-seed', type=int, help='stage a room-5 seed before the cut into room 6')
     parser.add_argument('--crystal-approach', default='tapR', choices=('tapR', 'stepR'))
+    parser.add_argument('--audio', action='store_true', help='record real-time SDL audio for return, roof or ending')
     args = parser.parse_args()
+    if args.audio and args.stage not in ('return', 'roof', 'ending'):
+        parser.error('--audio is supported by return, roof and ending')
     output = args.output
     if args.stage.endswith('-tape'):
         output.parent.mkdir(parents=True, exist_ok=True)
@@ -385,12 +404,14 @@ def main():
             level = 13 if args.stage == 'return' else 14
             harness = Harness(level, peaceful=False, draw=True)
             try:
-                if args.stage == 'ending':
-                    ending(harness, output, score, args.indices)
-                elif args.stage == 'return':
-                    temple_return(harness, output, corridor_join=args.corridor_join)
-                else:
-                    roof(harness, output, args.crystal_seed, args.crystal_approach)
+                capture = capture_replay_audio(harness.scene, output) if args.audio else nullcontext()
+                with capture as sound:
+                    if args.stage == 'ending':
+                        ending(harness, output, score, args.indices, sound=sound)
+                    elif args.stage == 'return':
+                        temple_return(harness, output, corridor_join=args.corridor_join, sound=sound)
+                    else:
+                        roof(harness, output, args.crystal_seed, args.crystal_approach, sound=sound)
             finally:
                 harness.close()
 
