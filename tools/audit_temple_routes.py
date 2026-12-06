@@ -492,9 +492,13 @@ def macros():
                         in zip(result[base], (3, 14, delay, 24, 1))]
     result['leapcatchLroom27'] = [(keys, released, ticks) for (keys, released, _), ticks
                                  in zip(result['leapcatchL20'], (20, 3, 14, 5, 24, 1))]
-    # The extra sample follows the idle pose after a crouch rise.
+    # Allow the idle frames after the crouch rise and the jump's wall stop.
     descend = result['descendhangR']
-    result['descendhangR9'] = [*descend[:2], (('R',), (), 9), *descend[3:]]
+    result['descendhangR9'] = [*descend[:2], (('R',), (), 9), (('up',), (), 25), descend[4]]
+    # After the room-20 wall, stay low through the westward return to room 28.
+    result['crawlLroom28'] = [((), (), 3), (('down',), (), 7), (('L',), (), 221), ((), ('down', 'L'), 16)]
+    result['descendhangLroom28'] = [(('R',), (), 1), ((), ('R',), 8), (('shift', 'L'), (), 3),
+                                   (('down',), (), 21), ((), ('shift', 'down', 'L'), 20)]
     # Level 12's return to room 9 after the grip timer advances at pose 80.
     result['leapcatchL11early'] = [
         (keys, released, ticks) for (keys, released, _), ticks

@@ -2010,12 +2010,16 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                                            or (previous_step == (132, 34) and turning)))
             stationary_shift = not (self.horizontal_input or self.down_held or self.ctrl_held)
             vertical_cautious = self.shift_held and stationary_shift and self.up_held
-            cautious_forward = (self.shift_held and self.horizontal_input == forward
-                                and not (self.up_held or self.down_held or self.ctrl_held))
+            shift_forward = (self.shift_held and self.horizontal_input == forward
+                             and not (self.down_held or self.ctrl_held))
+            cautious_forward = shift_forward and not self.up_held
             sword_request = (self.ctrl_held and not (self.horizontal_input or self.shift_held
                                                     or self.up_held or self.down_held))
+            # Mode 5 clears the controls before the wall-stop clip displays idle.
+            # A jump that already struck the wall cannot restart on that update.
             wall_stop_finished = (human_temple and previous_step == (52, 47)
-                                  and (cautious_forward or vertical_cautious or sword_request))
+                                  and (cautious_forward or vertical_cautious or sword_request
+                                       or (shift_forward and self.jump_started_for_press)))
             # GenCtrl 6:05fe-0618 reads the displayed pose before AnimChar.
             # The failed vertical jump displays pose 15 before moving again.
             move_after_vertical_jump = (human_temple and previous_step == (85, 0) and self.horizontal_input

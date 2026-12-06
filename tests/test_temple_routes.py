@@ -30,8 +30,8 @@ ROUTES = {
          'nudgeR', 'nudgeR', 'nudgeR', 'tapL', 'down', 'runR28',
          'tapL', 'stepL', 'stepL', 'stepL', 'stepL', 'crawlL',
          'creepL8', 'creepL8', 'creepL8', 'creepL8', 'creepL8', 'creepL8',
-         'leapcatchL11', 'leapcatchLroom27', 'leapcatchL8', 'crawlL', 'tapL', 'descendhangL',
-         'descendL', 'hopR', 'hopR', 'hopcatchR'],
+         'leapcatchL11', 'leapcatchLroom27', 'crawlLroom28', 'descendhangLroom28',
+         'hopR', 'hopR', 'hopcatchR'],
     13: ['runL8', 'hopcatchRroom3', 'descendhangL', 'tapL', 'climb', 'leapL5', 'hopcatchL', 'leapL5',
          'leapL20', 'leapcatchL14', 'leapcatchL8', 'tapL', 'leapL14', 'leapL20',
          'leapL11', 'leapL14', 'leapL11', 'drink', 'leapR20', 'leapcatchR5', 'stepR', 'leapR8',
@@ -339,6 +339,29 @@ class TempleRouteTests(unittest.TestCase):
                                  (x, 15, facing, 47))
                 harness.tick()
                 self.assertEqual((state.target_x, state.action, state.facing), expected)
+
+    def test_level_11_wall_stop_displays_idle_after_a_held_jump_hits_the_wall(self):
+        harness = Harness(11, peaceful=False, draw=False)
+        self.addCleanup(harness.close)
+        scene = harness.scene
+        scene.jump_to_room(19, row=2, x=93, facing=0, redraw=False)
+        scene.start_sequence(47)
+        state = scene.sequence_state
+        for _ in range(3):
+            scene.sequence_runtime.next_frame()
+        self.assertEqual((state.action, state.animation_state), (52, 5))
+        scene.action = state.action
+        scene.player_x = state.current_x = state.target_x = 93
+        for key in ('shift', 'L', 'up'):
+            press(harness, key, True)
+        scene.jump_started_for_press = True
+        scene.jump_repeat_armed = False
+
+        # Native level 11 room 20, updates 4396 and 4397 after the impact.
+        harness.tick()
+        self.assertEqual((state.target_x, state.action, state.source_sequence_id), (93, 15, 47))
+        press(harness, 'up', False)
+        self.assertEqual((state.target_x, state.action, state.source_sequence_id), (92, 121, 32))
 
     def test_level_11_rock_in_the_gap_changes_the_wall_bump(self):
         harness = Harness(11, peaceful=False, draw=False)
