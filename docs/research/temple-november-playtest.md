@@ -404,3 +404,47 @@ Verification: guard-audio **10 OK**, terrain/scene-audio/cliff checks
 checks pass. No full/import suite, CPU probe, live game/emulator, focus,
 shared settings/saves or original-resource writes. Next bounded check is
 playtesting the same room-9 fall after restart.
+
+## Level 10 room 10 guard fall (2026-12-06)
+
+The paired recordings show the last Birdhead dropping from the right ledge.
+In the Macintosh clip, the audible fall cue starts near 13.21 s and the
+impact follows about 0.10 s later. Neither cue matched the audio of the
+corresponding Windows fall near 20.5 s. The human level-10 route in
+[the paired Temple comparison](temple-human-comparison.md) bypasses room 10.
+That replay compares gameplay state and poses.
+
+A bounded System 7 run places the Prince at native X 496, Y 226 in room 10
+and supplies SEQS 82 at cursor 0 in the original type-2 guard slot as it
+loads at `2:64dc`. The guard starts at native X 416, Y 226 on floor row 2,
+facing right and unarmed with 2/3 HP. The original routines and room data
+handle the subsequent updates with neutral input and the original audio
+dispatcher. The setup supplies the fall after the strike, a level request
+and the initial random seeds. The observer records the sound dispatch.
+The uploaded clips provide the comparison of the recorded sound.
+
+On update 6 the guard reaches Y 448 at speed 60. Falling `6:00e8`
+requests cue 30 and marks speed 64. On update 7 HitFloor selects the
+fatal impact at `6:0436` and requests cue 7 at `6:0484`. AddSFX `5:4cde`
+receives both on their respective updates. The original retains the guard
+in the room-10 actor bank while sampling the floor in room 23 and landing
+at Y 466. The port logs the same two requests on consecutive updates, but
+has already transferred the guard record below the camera when it drains
+audio. Its room filter discarded both sounds.
+
+The port now admits the scream and impact from an active Temple Birdhead
+still in the current room's bank when its record has moved to the room
+directly below. Other offscreen effects retain the camera gate. The real
+Windows room-10 regression starts with the normal nonfatal hit reaction,
+follows the room-23 transfer with the camera still in room 10 and checks
+that cue 30 plays before cue 7 replaces it. It also checks that a queued
+offscreen sword swing is discarded. The test reproduces the silent fall
+before the correction and uses timed AudioEngine playback.
+
+Verification covered 307 focused cases, with 306 passing and one skipped.
+The saved Macintosh tapes for levels 10–13 were replayed on Windows and
+retained the actor comparison counts and exit updates. The level-10 tape
+still matches all 558 actor samples.
+
+Shared-desktop discovery exercised 5,049 cases in sequential batches,
+with 5,036 passing, 13 skipped and zero failures.

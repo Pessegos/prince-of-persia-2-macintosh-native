@@ -2815,7 +2815,15 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                         # NPCs use 6:5ab4-5af8, after the valid-target gate;
                         # the flaming sword's swing is 239 (6:5ae6-5af4).
                         guard.state.sound_events.append(FLAME_SWING_CUE if guard.state.actor_type == 10 else 11)
-                    audio.drain(guard.state, not self.peaceful and guard.room == self.room_id)
+                    audible = guard.room == self.room_id
+                    if (not audible and guard.state.actor_type == 2 and guard.state.level_kind == 2
+                            and motion is not None and guard.bank_room == self.room_id
+                            and guard.room == self.level_map.neighbor(self.room_id, 'down')):
+                        # The original plays Falling and HitFloor from the upper room.
+                        # Preserve those requests across the port's earlier down cut.
+                        guard.state.sound_events[:] = [cue for cue in guard.state.sound_events if cue in (30, 7)]
+                        audible = True
+                    audio.drain(guard.state, not self.peaceful and audible)
             for actor in self.combat.visible_ruins():
                 audio.drain(actor.state, not self.peaceful)
         motion = getattr(self, "terrain_motion", None)

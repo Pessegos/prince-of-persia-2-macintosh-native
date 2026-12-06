@@ -77,6 +77,35 @@ class GuardAudioTests(unittest.TestCase):
         audio.playback.stop_effect.assert_any_call(30)
         self.assertIn(7, [call.args[0] for call in audio.playback.play_effect.call_args_list])
 
+    def test_room10_guard_fall_is_audible_after_transfer_to_room23(self):
+        harness, backend = self.harness(10, 9, 1, 289)
+        scene = harness.scene
+        scene.sequence_state.facing = 0
+        guard = scene.combat.active_guards()[0]
+        guard.sword_drawn = True
+        select_sequence(guard, 90)
+        guard.runtime.next_frame()
+        guard.state.target_x = guard.state.current_x = 219
+        guard.state.facing = 1
+        # Supply the nonfatal strike at the right lip, then run the room below.
+        scene.combat._hurt('guard', guard, scene.combat.player)
+
+        self.tick(harness, backend, 6)
+        self.assertEqual((scene.room_id, guard.bank_room, guard.room), (9, 9, 22))
+        self.assertTrue(guard.terrain_motion.falling)
+        self.assertFalse(scene.audio.sound_playing(30))
+        guard.state.sound_events.append(11)  # Ordinary offscreen sword FX stay quiet.
+        self.tick(harness, backend)
+        self.assertTrue(guard.terrain_motion.falling)
+        self.assertTrue(scene.audio.sound_playing(30))
+
+        self.tick(harness, backend)
+        self.assertEqual((guard.room, guard.row, guard.life), (22, 0, 0))
+        self.assertFalse(scene.audio.sound_playing(30))
+        played = [call.args[0] for call in scene.audio.playback.play_effect.call_args_list]
+        self.assertNotIn(11, played)
+        self.assertEqual([cue for cue in played if cue in (30, 7)], [30, 7])
+
     def test_room9_guard_death_plays_one_victory_song_after_the_native_count(self):
         harness, backend, _guard = self.falling_room9_guard()
         for _ in range(7):
