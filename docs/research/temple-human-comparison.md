@@ -12,7 +12,7 @@ captures playfields for the contact frames.
 | Level | Exit | Final HP | Checkpoint slot | Update |
 | --- | --- | --- | --- | --- |
 | 10 | Room 19 | 10/12 | None | 527 |
-| 11 | Room 24 | 5/12 | 2 | 4440 |
+| 11 | Room 24 | 5/12 | 2 | 4557 |
 | 12 | Room 7 | 2/12 | 1 | 4467 |
 | 13 | Room 32, Flame mode 13 | 12/12 | 1 | 3446 |
 
@@ -27,8 +27,8 @@ Each replay reaches SEQS 70 with the level exit in progress.
 | Level | Complete Macintosh tape | What the same keys verify on Windows | Next comparison |
 | --- | --- | --- | --- |
 | 10 | Room 19 at 556 with 10/12 | All 558 actor samples agree, including entry, checkpoint state and exit. Paired crops cover the Birdhead, walls, catches and stairs. | Wider scenery RGB still differs in several crops. |
-| 11 | Room 24 at 4324 with 2/12 | Opening through 213, checkpoint at 1150, both room-23 and room-26 fights, 615 aligned physical samples from the room-13 gate through the room-26 draw, the room-28 jump and low blade, the room-29 wall contact, the lower route into room 20 and the final 58 samples. | Align the room-20 wall stop and the second visit to room 28. |
-| 12 | Room 7 at 4594 with 3/12 | Entry through 2260, room-2 checkpoint, linked-room bump, both sword fights and the room-14 Birdhead on a common tape, plus 23 final stair samples. | Continue from the room-14 fight through room 6 and the final west opener on the same tape. |
+| 11 | Room 24 at 4862 with 5/12 | Both games complete one shared 4,863-update tape. It covers checkpoint 2, both Birdhead fights, the room-28 blades and ledge catch, the room-29 moving rock and the exit. Windows finishes with 4/12. | Earlier combat leaves different HP. The recovery at the second room-28 blade remains one update apart, with three differing Kid-mask pixels at the room-26 ledge approach. |
+| 12 | Room 7 at 4547 with 6/12 | Both games complete one shared 4,548-update tape. It covers the checkpoint, both sword fights, the room-14 and room-6 Birdheads, the west crossing, the timed room-8 opener and the stairs. Windows finishes with 5/12. | Earlier combat leaves different HP. The final gate crossing is one update apart, with the same body masks after alignment. |
 | 13 | Room 32 at 3054 with 12/12 after the altar | Both games complete one shared 3,055-update tape from the ordinary human entry. Paired coverage includes the room-19 gate and checkpoint, the room-32 and room-2 Birdheads, the room-13 jump, the altar and the final 23 stair samples. | Random combat choices, altar recovery timing and several scenery crops differ. |
 
 ## Shared inputs in the original
@@ -628,15 +628,22 @@ as do 182 from 4136–4317 through the lower room-29 blade and into room
 20. The original holds on the west wall for two additional frames on
 the fall into room 19. After both climb back into room 20, both reach
 X 93 in the wall-stop pose 52 at 4395. With Shift+Left+Up held on 4396,
-the original displays pose 15 at X 93. Windows jumps in pose 16 from
-X 89. From there the tape reaches the stairs on Windows at 4773 with
-4/12 and checkpoint 2. The original remains behind on that input,
-returns to room 28 later and is cut on 4610 with checkpoint 2. A
-shared continuation needs to settle both wall stops before sampling
-a fresh jump or leaving room 20 under the wall.
+the original displays pose 15 at X 93. Windows used to jump in pose 16
+from X 89. The preceding jump had already struck the wall in SEQS 47
+and the original was still in animation mode 5. GenCtrl routes that
+mode through `6:05ee–05fa` before AnimChar draws idle. Windows now
+waits when the earlier jump used the held chord. On the following
+sample both show pose 121 at X 92, SEQS 32. The wall-stop regression
+requires idle at X 93 before that cautious movement. The wider trial
+that also suppressed a chord still pending at the start of the bump
+broke the earlier room-28 approach. The correction distinguishes the
+jump that already took off from a request waiting on the wall step.
 
-To repeat the two outcomes, follow the low crossing with these 1,383
-updates from 3391 through the Windows stair request:
+Before the wall-stop correction, the following 1,383 samples took
+Windows to the stairs at 4773 with 4/12. The original trailed from
+room 20 and was cut at 4610 on its second room-28 visit. Use the block
+as written through 4414, with the replacement described below, to
+reproduce the subsequent successful shared route:
 
 ```text
 22*3 18*14 16*6 20*24 0*6 20*34 0*20 20*34 0*18 22*3 18*14 16*4 20*24 0*8 20*34 0*12 20*34 0*23
@@ -648,20 +655,40 @@ updates from 3391 through the Windows stair request:
 0*13 6*4 2*12 0*9 6*4 2*12 0*31 22*4 18*14 16*4 20*11 0*22
 ```
 
-A lower continuation from room 20 already reaches the stairs on a
-fresh Windows replay. Change sample 4396 from 21 to 17, keep the same
-input through 4414, then append this block:
+The full shared route takes a lower continuation from room 20.
+Change sample 4396 from 21 to 17 and keep the inputs through 4414.
+The next block supplies samples 4415–4733.
 
 ```text
 0*3 8*7 9*240 0*16 2*1 0*8 17*3 25*21 0*20
 ```
 
-This gets to X 234 in room 28 after crawling, turns to face east
-and catches the room-26 ledge. At 4733 it is standing at X 192,
-Y 226, pose 15, SEQS 11, facing west. Append updates 4196–4324
-from the complete original tape below. On Windows this requests
-level 12 on 4862 with 4/12 and checkpoint 2. The original replay
-of this new room-20 branch remains to be verified.
+Both get to X 234 in room 28 after crawling, turn to face east
+and catch the room-26 ledge. At 4733 both stand at X 192, Y 226,
+pose 15, SEQS 11, facing west. Append updates 4196–4324 from the
+separate original tape in Reproduction. Both games request level 12
+at update 4862 in room 24 at X 321, Y 304, pose 0 and SEQS 70.
+The original has 5/12 and Windows has 4/12. Both retain checkpoint 2.
+The run starts with 12/12 at the ordinary room-5 entry pose 50.
+The fresh original observer verifies its boot against the earlier
+room-23 and room-26 states and the room-20 impact at update 4395.
+The entry setup and keys are supplied, with the original level,
+combat, trap and checkpoint state used throughout.
+
+This tape matches 1,421 of 4,864 samples including entry, or 3,464
+when the inherited difference in HP is excluded. It matches 273
+consecutive physical samples at 4382–4654 and 125 at 4679–4803.
+Windows leaves the blade recovery a sample earlier on 4655. Both
+settle at X 234 in room 28 before the turn on 4681. The 18 aligned
+blade captures at 4640–4680 have identical body masks. The 23
+other captures show different positions or poses at the same sample.
+The ledge sequence at 4681–4734 matches 53 of 54 body masks and
+wider crops. At 4702, three Kid pixels differ at viewport Y 338–339 as the Prince drops
+past the floor. The original floor and actor draw rectangles at
+that sample would isolate the cause. At 4706 the Kid is fully hidden in both games. All 22
+visible masks from 4830 through the stairs agree. The tight RGB
+matches on 16 of those 22 and wider RGB on four. Updates 4852–4862
+show no Kid figure in either capture.
 
 A fresh Windows route also finishes through the first visit.
 Use the normal hostile route through the `runR20` that first
@@ -1837,8 +1864,72 @@ one guard with four HP, just east of the Prince outside
 counter range. After 3776 they are still alive at X 251 and X 242,
 with 7/12 and 6/12 respectively. Waiting in stance without closing
 on the eastern guard leaves both there through the observer's last
-update at 5500. A continuation needs to close that gap while keeping
-the extended attack bounds away from the lower blades.
+update at 5500. From 3687, use these opening counters and one Right
+sample to close the gap, followed by the counter at 3786 and the
+sheathing controls.
+
+```text
+0*6 32*1 0*2 4*1 0*83 2*1 0*5 32*1 0*23 8*11 0*11
+```
+
+The Right sample at 3780 advances the original to X 269 and backs
+Windows to X 258. The next Ctrl hits the original Birdhead. The blow
+pushes it into the east blade at X 349. At the start of 3793 the
+original shows the Birdhead in pose 241, SEQS 190 with zero life.
+Windows cleared its guard earlier. On 3831 both have finished
+sheathing and show pose 15, SEQS 92. The original faces east at
+X 262 with 7/12 and Windows faces west at X 265 with 6/12. A bare
+Left to turn the original sends Windows running closer to the west
+blade. With the former crouch timing Windows is cut at X 139 on
+3886. Starting with Shift+Left, then Down before the crawl, keeps
+the Windows actor alive. An independent Windows replay of that
+continuation reaches room 7 at 4580 with 5/12 and checkpoint 1.
+
+For the shared crossing, append the next 518 samples after 3831.
+Shift+Left turns the original and advances Windows one cautious
+step. Down followed by Left+Down keeps both below the west blade.
+At 3950 both are alive in room 17. They return to the same X 284,
+Y 346, pose 15, SEQS 33 at 3999 and climb east. The live original
+received the recorded masks. The Windows comparison for this
+segment uses a fresh replay of the full tape. The initial paired
+host loop reset its previous-mask state at every update and left
+released keys held on the Windows side.
+
+```text
+17*1 0*15 8*7 9*96 0*18 1*31 0*13 22*4 18*14 16*4 20*24 0*15 20*35 0*17 20*34 0*10 20*35
+0*21 2*12 22*3 18*14 16*4 20*24 0*13 20*35 0*19
+```
+
+Both reach X 344 facing east on the top floor of room 9 at 4349,
+with SEQS 11 selected. Windows displays pose 15, and the original
+is one update behind in pose 85. The older passage jumps and stops
+on room 8's upper floor. Its original 8:29 gate closes before the
+return from the shaft. At 4530 the original briefly changes to
+room 19, then the closed gate sends him back to room 8, where he
+stops at X 485 with 6/12.
+
+The shared route holds Right from that room-9 position to use the
+timed opener during one continuous run. Use `2*162 0*13 4*23` after
+4349. Windows presses 8:4 at 4387 and the original at 4388. Gate
+8:29 is at phase 219 just before the crossing into room 19 on
+Windows update 4452 and Macintosh update 4453. The Prince in both
+runs reaches the staircase and requests level 13 on 4547 at X 219,
+Y 304, pose 0 and SEQS 70 with checkpoint 1. The original has 6/12
+and Windows 5/12. The full tape starts in the ordinary room-19
+entry at 12/12 and pose 50. It matches 2,384 of 4,549 actor samples
+including entry, or 3,060 when life is excluded. The clean original
+boot repeats the earlier contact states and completes the same
+4,548 masks used in the fresh Windows playback.
+
+In the room-8 descent, Windows updates 4380–4419 align with the
+original one update later. All 40 Kid masks agree, with 35 tight
+RGB crops and 29 wider crops identical. The same offset aligns the
+64 captures at 4431–4494 through the gate and corridor. All 64 Kid
+masks agree, with 62 tight and 59 wider RGB crops identical. Both
+settle at the same sample on 4523 and their physical and checkpoint
+samples match through 4547. All 14 visible masks and tight RGB crops
+agree on 4523–4536, with nine wider crops identical. Updates
+4537–4547 show no Kid figure in either capture.
 
 On the current Windows route the final run into room 6 reaches
 X 459. Start the crawl there. The former extra Left input started
@@ -2255,3 +2346,14 @@ It also matches the crouch rise at update 535 in room 1.
 Full shared-desktop discovery exercised 5,047 cases in sequential batches,
 with 5,034 passes, 13 skips and zero failures. These runs include the
 Shadow, Flame and final-level regressions.
+
+The held-jump wall-stop regression rejects the original Windows result
+of X 89 and pose 16 with a jump that had already struck the wall.
+The ordinary and post-Shadow level-11 routes retain their exits. The
+level-12 genie route retains the potion and gate assertions after the
+wall-stop idle is allowed for. The 251 focused cases passed. Full
+shared-desktop discovery exercised 5,048 cases in sequential batches,
+with 5,035 passes, 13 skips and zero failures. The complete shared key
+tapes for levels 10–13 were verified in Windows and the original.
+The Shadow reunion and crush, Flame and level-14 regressions passed
+within that test coverage.
