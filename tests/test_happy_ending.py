@@ -118,6 +118,28 @@ class HappyEndingRecoveryTests(unittest.TestCase):
 
 @unittest.skipUnless((ASSET_DIR / 'happy.json').is_file(), 'Imported NIS 11 required')
 class HappyEndingFramebufferTests(unittest.TestCase):
+    def test_first_dialogue_plays_on_the_music_marker_at_the_instant_copy(self):
+        from PIL import ImageChops
+
+        from pop2.intro import IntroAssets, IntroPlayer
+
+        player = IntroPlayer(IntroAssets(program_name='happy.json'))
+        execute = player.execute
+        boundaries = {}
+
+        def observe(op, args):
+            execute(op, args)
+            if op == 'cue' and args == [97]:
+                boundaries['marker'] = player.wait_until
+            if op == 'dissolve':
+                self.assertIsNone(ImageChops.difference(player.display, player.target).getbbox())
+            if op == 'sound' and args == [29100, 1]:
+                boundaries.setdefault('dialogue', player.time)
+
+        with patch.object(player, 'execute', observe):
+            player.advance(20)
+        self.assertAlmostEqual(boundaries['dialogue'], boundaries['marker'])
+
     def test_epilogue_layers_keep_the_macintosh_clip_across_palette_changes(self):
         from hashlib import sha256
 

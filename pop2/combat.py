@@ -2253,9 +2253,6 @@ class CombatEncounter:
         state.sequence_events.clear()
         if frames is not None and getattr(self, 'terrain', None) is not None:
             self._final_path_terrain(figure, frames, old_x)
-        if state.sound_events:
-            self.player.state.sound_events.extend(state.sound_events)
-            state.sound_events.clear()
 
     def _final_path_terrain(self, figure, frames, old_x):
         from pop2.final_path import LEDGE_SEQUENCES

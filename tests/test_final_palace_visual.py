@@ -1,7 +1,11 @@
 """The level-14 palace tape and RGB samples captured from System 7."""
 
+from contextlib import closing
 from hashlib import sha256
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
+from unittest.mock import Mock, patch
 
 from pop2.paths import ASSET_DIR
 from tests.test_final_whole_route import INSTALLED
@@ -32,6 +36,28 @@ PICTURES = {
 
 @unittest.skipUnless(INSTALLED and (ASSET_DIR / 'happy.json').is_file(), 'Imported Macintosh ending required')
 class PalaceFramebufferTests(unittest.TestCase):
+    def test_jaffars_footsteps_remain_audible_while_kid_is_a_shadow(self):
+        from pop2.audio import AudioEngine
+        from tools.audit_temple_routes import Harness
+        from tools.replay_final_palace_visual import replay_scene
+
+        playback = Mock()
+        playback.busy.return_value = False
+        playback.playing_effects.return_value = ()
+        effects = []
+
+        def update(frame, _level, *, interval):
+            playback.play_effect.side_effect = lambda cue: effects.append((frame, cue))
+
+        with TemporaryDirectory() as user_data, patch.dict('os.environ', POP2_USER_DATA=user_data), \
+                closing(Harness(14, peaceful=False)) as harness:
+            harness.scene.audio = AudioEngine(playback=playback)
+            samples = replay_scene(harness, None, None, sound=SimpleNamespace(update=update))
+
+        footsteps = [frame for frame, cue in effects if 115 <= frame <= 135 and cue in (294, 295)]
+        self.assertEqual(footsteps, [116, 120, 127, 129, 133, 135])
+        self.assertTrue(all(samples[frame + 1]['prince']['actor_type'] == 1 for frame in footsteps))
+
     def test_palace_tape_matches_the_original_update_and_picture_samples(self):
         from tools.replay_final_palace_visual import replay
 

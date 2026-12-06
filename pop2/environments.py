@@ -155,6 +155,15 @@ class Environment:
 
     def queue_songs(self, audio):
         """Songs the level mechanisms requested this frame."""
+        caverns = getattr(getattr(self.scene, 'game', None), 'caverns', None)
+        if caverns is None:
+            return
+        for cue in (*caverns.plates.songs, *caverns.potions.songs, *caverns.bridge.songs):
+            if audio is not None and not audio.song_playing(cue):
+                audio.add_song(cue)
+        caverns.plates.songs.clear()
+        caverns.potions.songs.clear()
+        caverns.bridge.songs.clear()
 
     def gate_audio(self):
         """Attributed gate cues, or None for unmodified native arbitration."""
@@ -1917,15 +1926,6 @@ class Caverns(Environment):
         events = tuple(self.scene.game.caverns.plates.gate_sounds)
         self.scene.game.caverns.plates.gate_sounds.clear()
         return events
-
-    def queue_songs(self, audio):
-        caverns = self.scene.game.caverns
-        for cue in (*caverns.plates.songs, *caverns.potions.songs, *caverns.bridge.songs):
-            if audio is not None and not audio.song_playing(cue):
-                audio.add_song(cue)
-        caverns.plates.songs.clear()
-        caverns.potions.songs.clear()
-        caverns.bridge.songs.clear()
 
     def ambient_audio(self, audio, motion, *, special=None):
         scene = self.scene

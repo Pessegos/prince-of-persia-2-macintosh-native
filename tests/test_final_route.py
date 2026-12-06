@@ -1,6 +1,7 @@
 """Level 14 route rules found by playing native room 1 to Jaffar."""
 
 import unittest
+from unittest.mock import Mock
 
 from PIL import Image, ImageChops
 
@@ -75,7 +76,8 @@ class FinalRouteTests(unittest.TestCase):
         self.assertEqual(scene.sequence_state.selected_sequence_id, CAST_SEQUENCE)
         self.assertFalse(scene.sword_drawn)
 
-    def test_palace_flasks_are_drawn_and_heal(self):
+    def test_palace_flasks_are_drawn_heal_and_play_the_drink_song(self):
+        from pop2.audio import AudioEngine
         from pop2.caverns import draw_cavern_flasks
 
         # Flasks are library-1 front commands the static room leaves out;
@@ -96,11 +98,20 @@ class FinalRouteTests(unittest.TestCase):
         scene.jump_to_room(6, row=2, x=4 * 51 + 35, facing=0, reset_guards=False)
         player = self.combat.player
         player.life, player.max_life = 1, 4
+        playback = Mock()
+        playback.busy.return_value = False
+        playback.playing_effects.return_value = ()
+        scene.audio = AudioEngine(playback=playback)
         scene.shift_held = True
         self.harness.tick(28)
         self.assertEqual(scene.level_map.tile(6, 4, 2).kind, 1)
         self.assertEqual(player.life, 2)
         self.assertFalse(caverns.potions.effect_pending)
+        expected = [('play_effect', (23,)), ('play', ('music', 24))]
+        drink = [(call[0], call.args) for call in playback.method_calls
+                 if (call[0], call.args) in expected]
+        self.assertEqual(drink, expected)
+        self.assertEqual(caverns.potions.songs, [])
 
 
 if __name__ == '__main__':

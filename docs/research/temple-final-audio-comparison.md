@@ -132,6 +132,23 @@ update 576 both start effect 260 and song 290. The guest also requests
 the turn cue 288, which Windows plays alongside the transformation as
 part of its overlapping-effects policy.
 
+### Shadow entrance controls on levels 11–13
+
+Each level starts at 12/12 with seed 1 and takes the same 83 inputs
+from its ordinary entrance. The start plus all 83 actor samples agree
+per level. The actor turns into the Shadow at 42, finishes draining
+to 4/4 by 62, and reunites at 69. The merged Prince stands at 4/4
+at the end. On each level, both play the turn cue 288 at 18, 24, 30
+and 36, then effect 260 and song 290 at 42. The original requests
+288 at 42 as well. Windows plays it alongside 260. Both return to
+ordinary Temple ambient music when 290 finishes, with a different
+selection at native 58 and Windows 59. Windows also selects an
+ambient track on the first update of this capture. The guest's
+initial music is already running before the input window starts.
+The paired PCM has signal in all six clips. The full routes and
+the controls for Shadow state, traversal and persistence are in the
+[Temple Shadow comparison](temple-shadow-comparison.md#windows-implementation-and-mixed-clears).
+
 ## Other human paths and the ending
 
 | Replay with PCM capture | Verified scope | Remaining comparison |
@@ -140,29 +157,21 @@ part of its overlapping-effects policy.
 | Level 12 ordinary entry | Both complete the full 4,548-input tape and reach room 7. The comparison has 2,384 matching actor samples, 178 paired effect starts and 11 paired song starts. | The original still exits with one extra HP. Gate, combat and music changes after the first actor divergence require local alignment. |
 | Level 13 ordinary entry | System 7 exits with 12/12 and checkpoint 1 at 3054. Insert 30 neutral Windows samples before source update 2743, after the audible altar death. Windows then also exits with 12/12 and checkpoint 1, at 3084. The aligned 312-update suffix has 142 matching actor samples. | The unmodified tape replays the crouch input while Windows is still recovering from the audible revival. Different guard exchanges and music lengths already separate the death and altar recovery timing. |
 | Level 13 return and NIS 3 | The staged post-altar return runs the real stairs into level 14. Both start resources 25009, 10053, 10053, 10054, 10053 and 10053 in that order. The flight theme now plays into the Windows roof. | The requested moving fades intentionally change the shot timing. See the [NIS 3 notes](final-level-preparation.md#resting-pose-and-moving-fades-2026-11-21). |
-| Level 14 approach and NIS 5 | The independent roof replay captures the window spell. Both start 31030, 10055, 31031 and 30500 in that order. | Compare the room music handoffs and combat from the chessboard to the palace, including the staged crystal seed. |
-| Level 14 palace and NIS 11 | The real ending starts the same 14 cues in order. Both save Kid with 75 minutes and resume the introduction, beginning with 25010. | The inline dialogue effect offsets vary within the cutscene. The score UIs have their existing deliberate differences. |
+| Level 14 approach and NIS 5 | The roof replay captures the window spell and continues across the chessboard, crystal room and gargoyles to room 8. Both start 31030, 10055, 31031 and 30500 in that order. The room 7 flask plays its recovery song. | The successful passages use the supplied crystal seed and late upper-landing alignment described below. |
+| Level 14 palace and NIS 11 | The real ending starts the same 14 cues in order. Both save Kid with 75 minutes and resume the introduction, beginning with 25010. | The prepared MIDI clock and System 7 take different amounts of time to reach later markers. The score UIs have their existing deliberate differences. |
 
 Measure each scene relative to its first cue using guest ticks and the
 Windows PCM cursor. NIS 3's last resource 10053 starts about 18.67 s into
 the guest scene and 18.06 s into the Windows capture. The last NIS 5 cue
-30500 starts at 8.48 and 8.64 s. The ending score music 30020 starts at
-51.03 and 52.01 s. The three NIS 11 dialogue effects (29100) use the
-same resource. The three captured bedroom/panel shot groups have 350
-matching RGB images in the audio replay. The first bedroom comparison
-image still differs. The existing cutscene comparisons and score UI
-choices are documented in the [Flame campaign](flame-campaign-visual-replay.md).
+30500 starts at 8.48 and 8.64 s. In the baseline ending capture the
+score music 30020 starts at 51.03 and 52.01 s. The existing cutscene
+comparisons and score UI choices are documented in the
+[Flame campaign](flame-campaign-visual-replay.md).
 
 Sampling the Windows script on its game clock separates scene timing
 from the wall-clock capture. Relative to the first cue, the three
 remaining NIS 5 cue offsets are all two Macintosh ticks earlier on that
-clock. In NIS 11 the 29100 effects are about ten ticks later, while the
-last score music is about 21 ticks earlier. Those are the remaining
-timing cases to isolate from the SDL and Sound Manager playback clocks.
-The first dialogue animation at 15:3dea follows music marker 97 at
-15:3dac and the dissolve at 15:3dba. The next scene waits for marker
-98 at 15:3e0e. Compare those boundaries separately from PCM wake-up
-and completion times.
+clock. Their intervals from the first effect agree to the guest tick.
 
 Windows previously stopped music on loading level 14, roughly 22
 seconds into flight resource 25009 (prepared length 30.05 seconds).
@@ -174,6 +183,101 @@ continues through the window spell into room 4. The mixer preserves
 25009 at the level cut and replaces it with 31030 without restarting
 25009. The regression checks retention of the playback position and
 that skipping the flight clears its theme.
+
+### Level 14 room music and the upper flask
+
+Compare the audio at the aligned gameplay samples from the
+[roof-to-palace replay](flame-campaign-visual-replay.md#nis-3-the-roof-and-the-path-to-the-palace).
+The successful crystal route supplies RNG seed 1 at the room-5 join
+and repositions the guest in room 7 after update 3477. The initial
+Crystal theme starts at the same room-6 entry. After the first
+false-Prince fight, Windows restarts it 21 updates earlier. The room
+watch tests whether the track is still busy. That first performance
+lasts 36.18 s in the guest trace, and the prepared track is 34.77 s.
+The next warp and its JafPoof song start one update earlier on
+Windows, with the same cue 260. In three aligned strikes in room 6,
+the guest requests both
+cues 31 and 260. Windows mixes both and System 7 starts only 260.
+At the spell's end, the original queues cue 14 and ChessRm inside
+NIS 5, then starts them as 30500 ends. Windows starts ChessRm during
+the spell's closing wait and cue 14 on returning to gameplay. Both
+start Escher in room 8 after the upper join.
+
+At the small flask in room 7, actor, pose and inputs agree. The
+original plays the drink effect 23 on update 3313, then the short
+Drink1 song 24 on update 3322 when the healing event runs, even at
+12/12. DoPickupEffect 4:4640–465a goes straight to the AddSong call
+at 4:4654 when current life equals maximum life. The Windows potion
+controller generated the request, but environment 6 never drained
+that queue. The shared dispatch now submits it for any environment
+with the cavern scenery state. The regression picks up the room-7 flask
+through the normal
+controls, checks the heal, and verifies that the effect and song reach
+the mixer in order and that the song queue drains. In the repeated
+roof capture, both starts align on the corresponding updates. Windows
+plays effect 23 at script update 1426 and song 24 at 1435.
+
+### Level 14 palace footsteps during Shadow play
+
+Run the staged palace tape from room 8 through the Flame cast, burn and
+victory. Both games start effect 260 and transformation music 290 at
+44, the casting song at 162, the cast effect at 164, and the impact
+effect 289 and palace music at 183. The native Escher restart at 60
+follows the short transformation song. Windows restarts at 61.
+
+The earlier Windows capture lacks six audible steps from Jaffar at
+116, 120, 127, 129, 133 and 135. A focused guest replay observes
+CODE 4:3118, the call from AnimCharTap to AddSound, with the working
+actor type at a5−0x504e and the cue on the stack. All six calls come
+from type 6. The guest also requests type-6 steps at 44, 48, 52 and
+113 while another effect occupies its single channel. Windows had
+forwarded Jaffar's sequence effects through the Prince, whose
+type-1 audio filter discarded them. His effects now drain under his
+own actor type, with the active bank retained for audio when he
+crosses into the adjacent physical room.
+
+The repeated Windows PCM contains a step on each of the six formerly
+silent updates. Four use the other member of the alternating pair
+294/295, whose initial counter phase depends on the preceding steps.
+The extra Windows starts at 44, 48, 52 and 113 have the corresponding
+type-6 requests in the native trace. This is the existing overlapping
+effects policy. The replay still reaches the epilogue on update 195.
+
+### Level 14 epilogue marker and picture cut
+
+The ending observer with `--audio` records `music_marker` at CODE
+16:208a and the entry and return of the first two marker waits in
+`ending_boundary`. On a fresh ending run, 30010 starts at tick 1763.
+The marker 97 callback writes its value at 1929. The wait at 15:3dac
+returns and 15:3dba enters DoDissolve (15:2bda) without a dissolve
+table. It goes through the full-picture copy at 15:2c06 and returns
+at 15:3dbe. ANI 30002 and its effect 29100 start at tick 1929 too.
+The following two 29100 starts are at +54 and +84 ticks. The next
+wait at 15:3e0e ends at marker 98 and starts voice 30001 at tick
+2165. The observer changes no program state in these waits. The
+ending replay uses the same supplied palace placement and score
+input as the documented visual pass.
+
+Windows used a synthetic dissolve table and delayed all three 29100
+starts by 15 ticks. NIS 11 now uses the existing direct-copy path.
+The first effect starts on marker 97 and the rest keep the original
+54- and 84-tick intervals. The first is 164 ticks after song 30010
+on the Windows script clock, versus 166 in both guest captures. The
+fresh Windows recording matches all 351 animation copies against
+the original comparison guest. The separately instrumented guest
+yields 346 of 351 exact pairs. All five RGB differences around the
+late epilogue fade were present with either Windows build.
+
+The System 7 marker callbacks arrive 166, 402, 823, 1361, 1512
+and 2487 ticks after the start of 30010 in the instrumented run.
+The Windows scene uses the markers in the imported MIDI at about
+164, 394, 804, 1329, 1476 and 2424 ticks. This changes absolute
+dialogue and score-music offsets even though the same cues follow
+each marker. The score theme also lasts about 14.53 s on System 7
+and 14.12 s in the prepared sample. The port retains the cue
+markers of its own soundtrack and the established host synthesis.
+The PCM cursor is reported separately from the script clock because
+it includes device buffers and capture execution time.
 
 ### Level 11 combat RNG alignment
 
@@ -198,6 +302,29 @@ same native request on that update, including sword effect 14 at 660.
 The native single-effect queue discards that cue in favor of 11.
 Across the aligned level-13 return, 44 of 54 differing start updates
 contain a footstep on both games with opposite variants 294 and 295.
+
+### Level 13 voluntary transformation with the Flame
+
+Continue the live altar recording through native 2872 / Windows 2902.
+Both begin the new input segment in room 13 at X550 native, Y226,
+pose 15, facing right, mode 13 and 12/12. The next 63 actor samples
+agree. On native 2915 / Windows 2945 they transform, beginning cue
+260 and song 290, then settle at 4/4 with the Flame active. Windows
+layers the native turn request over the transformation, as in the
+other Shadow recordings. Ordinary ambience resumes when 290 ends,
+one update earlier in the guest with a different track selection.
+
+The first Down at native 2936 / Windows 2966 is a ledge control.
+The guest's StairClimbing path selects the ledge descent SEQS 68
+at 6:0f3e–0f48 before the crouch call at 6:0f4e. It draws pose 148
+at X562, drops to the next row and falls out of the map. The port's
+standing Down checks for reunion before checking the ledge. It lies
+on the body and returns as human at Windows 2972, still carrying the
+Flame at 4/4. The comparison retains that reunion priority. A paired
+reunion at this specific body would need a stable approach from the
+supported side before pressing Down. The ordinary paired reunions
+and the full Windows Flame-bearing clear are covered in the
+[Temple Shadow comparison](temple-shadow-comparison.md).
 
 ## Checkpoint and retry coverage
 
@@ -245,7 +372,22 @@ to the audio system.
 
 For level 13 add `--through-death --neutral-at 2743 30` to the Windows
 replay. Compare the prefix with `0 0 2743` and the suffix with
-`2743 2773 312`. The [Flame campaign reproduction](flame-campaign-visual-replay.md#reproduction)
+`2743 2773 312`.
+
+For the Shadow entrance controls on levels 11, 12 and 13, use this tape.
+Each pair is the decimal input mask and its repeat count. Use `--pose 50`
+for 11 and 12 and `--pose 15` for 13. Compare `0 0 83`.
+
+```text
+2*1 1*6 2*6 1*6 2*6 1*6 2*6 1*6 0*20 8*10 0*10
+```
+
+For the Flame-bearing room-13 control, take the first 2,873 samples of
+the level-13 human tape. Append the entrance tape above with its Left and
+Right masks exchanged because the Prince faces right after the altar.
+Use the same 30-sample Windows wait and compare `2873 2903 83`.
+
+The [Flame campaign reproduction](flame-campaign-visual-replay.md#reproduction)
 accepts `--audio` on both observer preparation and the Windows
 `return`, `roof` and `ending` capture commands.
 The continuous flight-to-spell check runs `temple_return` and then
@@ -260,6 +402,14 @@ victory count and the level-14 first reunion pose. The pre-flight-fix
 slow import and frame-cost tests also passed when run serially.
 
 The flight regression rejects the old level-load music reset. The
-final shared-desktop discovery ran 5,054 cases with 5,041 passes and 13 skips (ten
-exclusive-desktop, two opt-in slow cases and one other prerequisite).
-Dependency, Ruff F/E9, recovery-catalog and whitespace checks passed.
+flight validation ran 5,054 cases with 5,041 passes and 13 skips.
+A focused follow-up passed 128 cases across the palace replay, final
+path, Jaffar, copies, route and audio. The epilogue and flask
+regressions reject the old dissolve and missing queue dispatch. The
+palace audio regression rejects the old routing through the Prince.
+
+Final shared-desktop discovery used `tools.run_tests --jobs 3` with
+`POP2_SHARED_DESKTOP=1`. It ran 5,056 cases in 428 seconds, with
+5,043 passes and 13 skips. The skips cover ten exclusive-desktop
+cases, two opt-in slow cases and one other prerequisite. Dependency,
+Ruff F/E9, recovery-catalog and whitespace checks passed.

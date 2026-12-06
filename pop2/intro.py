@@ -642,7 +642,10 @@ class IntroPlayer:
         self.title_started_at = None
         self.revision = 0
         self.frame_cache = None
-        self.dissolve_words = dissolve_words(assets.program.get("dissolve"))
+        # NIS 11 reaches 15:3dba without a dissolve table. DoDissolve takes
+        # the full-picture copy at 15:2c06, then the dialogue starts at once.
+        self.dissolve_words = (None if self.program_kind == 'happy'
+                               else dissolve_words(assets.program.get("dissolve")))
         self.saved_rects = {}
         self.text_panel = None
         # NIS 11: steps of a HappyFunc frame run before the next program

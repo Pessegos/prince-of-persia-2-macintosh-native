@@ -2820,7 +2820,11 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                         # NPCs use 6:5ab4-5af8, after the valid-target gate;
                         # the flaming sword's swing is 239 (6:5ae6-5af4).
                         guard.state.sound_events.append(FLAME_SWING_CUE if guard.state.actor_type == 10 else 11)
-                    audible = guard.room == self.room_id
+                    # The final Jaffar advances and emits sound from the
+                    # active bank even while his physical room is adjacent.
+                    # Submit his footsteps as his own, independent of Kid's form.
+                    audible = (guard.room == self.room_id
+                               or guard.final_path and guard.bank_room == self.room_id)
                     if (not audible and guard.state.actor_type == 2 and guard.state.level_kind == 2
                             and motion is not None and guard.bank_room == self.room_id
                             and guard.room == self.level_map.neighbor(self.room_id, 'down')):

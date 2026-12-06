@@ -200,6 +200,21 @@ ENDING = r"""
 }
 """
 
+ENDING_AUDIO_CUES = r"""
+	if (phase==2 && code16 && pc==code16+0x208a) {
+		fprintf(log,"music_marker tick=%lu marker=%u item=%u\n",
+			(unsigned long)get_long(0x16a),(unsigned)(m68k_dreg(0)&255),
+			(unsigned)get_word(app-0x1f7a));
+	}
+	if (phase==2 && code15 && (pc==code15+0x3dac || pc==code15+0x3db0
+			|| pc==code15+0x3dba || pc==code15+0x2c06 || pc==code15+0x3dbe
+			|| pc==code15+0x3dea || pc==code15+0x3e0e || pc==code15+0x3e12)) {
+		fprintf(log,"ending_boundary tick=%lu pc=%lx cue=%u\n",
+			(unsigned long)get_long(0x16a),(unsigned long)(pc-code15),
+			(unsigned)get_word(app-0x1f6e));
+	}
+"""
+
 def transition_source(stage):
     source = CPU_OBSERVER
     start = source.index('LOCALPROC PlacePalace(')
@@ -260,10 +275,11 @@ def transition_source(stage):
     return source[:start] + ANIMATION_STATE + TRANSITION + continuation
 
 
-def observer_source(stage):
+def observer_source(stage, *, capture_audio=False):
     if stage == 'ending':
         start = CPU_OBSERVER.index('\tif (bedroom && code16 &&')
-        return CPU_OBSERVER[:start] + ANIMATION_STATE + ENDING_TIMELINE + ENDING
+        audio_cues = ENDING_AUDIO_CUES if capture_audio else ''
+        return CPU_OBSERVER[:start] + ANIMATION_STATE + ENDING_TIMELINE + audio_cues + ENDING
     return transition_source(stage)
 
 
@@ -290,7 +306,7 @@ def main():
     parser.add_argument('destination', type=Path, help='new directory for the instrumented build')
     parser.add_argument('--audio', action='store_true', help='record native audio events and mono PCM')
     args = parser.parse_args()
-    prepare(args.source, args.destination, cpu_observer=observer_source(args.stage),
+    prepare(args.source, args.destination, cpu_observer=observer_source(args.stage, capture_audio=args.audio),
             video_observer=video_with_indices(), capture_audio=args.audio)
 
 
