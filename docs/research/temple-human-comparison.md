@@ -1936,6 +1936,70 @@ X 459. Start the crawl there. The former extra Left input started
 a run into the blade before the crouch. The new route still passes
 the two room-6 blades and the fight before reaching the stairs.
 
+## Level 11 room-23 health difference
+
+The paired audio tape first differs in health on update 1676. Both
+reach the room-23 duel at 10/12, both take a hit on 1665, and both
+start 1676 at 9/12. On Macintosh the Prince attacks at native X600,
+pose 154. The front Birdhead at X663 is within its reach at distance
+84. The rear Birdhead at X525 marks the Prince's pending wound. The
+Prince also marks the front Birdhead. CheckStab `6:50ec–50f6` clears
+the Prince's wound while processing the wounded Birdhead, so the
+Prince keeps 9/12. On Windows the same input produces an attack at
+X576, at distance 59 from the front Birdhead and outside the 61–99
+range. The rear Birdhead hits at distance 70, and Windows reaches 8/12.
+
+A Windows control supplies the native actor snapshots immediately
+before `CombatEncounter.resolve_contacts`. Native TestStrike
+`6:581c`/`6:5856` calls `6:5896` with the attacker at `a5−0x5056`
+and defender at `a5−0x5094`. The Windows control takes room, row,
+X/Y, direction, pose, sword flag and HP from those snapshots and runs
+contact resolution alone. The Prince keeps 9/12 and the front Birdhead
+goes from two HP to one. Changing just the Prince's pose from 154 to
+153 reverses the result, with the Prince losing one HP instead.
+
+The RNG difference is already observable on 1652, before these wounds.
+With the guest seed supplied at that update, two candle calls to
+`Rnd(5)` precede the Birdhead's `Rnd(255)` at `4:137a`. The strike
+draw is 161 against 50 at `4:1390`, so the Birdhead holds its attack.
+Starting the Windows QuickDraw stream with the same word at the update
+boundary gives the Birdhead the first draw, 9. Aligning the stream
+immediately before the combat roll gives it 161 and the same decision.
+The ordinary Windows tape uses the keyboard harness's seeded Python RNG.
+
+For the bounded replay, use the level-11 shared tape through 1676,
+`--pose 50 --seed-at 1652 579642951 --audio` on the guest observer
+and the same entry on Windows. The guest probe observes the return
+value of `Rnd` at `17:6e34` and the contact records described above.
+Supply these guest combat rolls to `CombatEncounter._chance` by update
+and call order. Run the normal Windows route until 1652 and evaluate
+each supplied roll against the port's own threshold.
+
+```text
+1652 161    1653 124    1655 43 217   1656 24 232
+1659 58     1660 10 93  1661 234 107  1662 187 17
+1663 33     1665 134    1667 119      1668 125
+1669 108    1670 167    1672 9        1673 144 154
+1674 222 182           1675 253 121   1676 206
+```
+
+The port consumes all 27 rolls with no extra combat calls. All 25
+samples from 1652–1676 agree for the Prince and active Birdheads on X,
+pose, HP and selected sequence. The inputs and initial replay setup
+are supplied as above. The controls compare combat decisions and the
+first distinct wound with the native rolls supplied at their calls.
+
+The 1676 HP gap closes at 1684. The one-point lead carried into the
+later route starts at 1966, after both momentarily reach 5/12. On
+Macintosh all four Birdheads are already dead. On Windows the fourth
+is still attacking, lands pose 154 at distance 70 and drops the Prince
+to 4/12. Later flask heals and damage retain the one-point difference
+at the stairs. These are different fight histories under the same tape.
+
+The focused combat, AI, guard-bank, frame-phase, Temple route and replay
+comparison modules passed all 244 cases with `POP2_SHARED_DESKTOP=1`
+and `POP2_RESEARCH_DIR` set to the preserved resource checkout.
+
 ## Reproduction
 
 Use the [Macintosh II / System 7 setup](final-level-preparation.md#reproduction),
