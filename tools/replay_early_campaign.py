@@ -65,7 +65,7 @@ def read_tape(path, limit):
 
 def record(destination, tapes, *, capture=(), audio=False, seed=1, desert_seed=None,
            answer_manual=False, retry=None, save_restore=None, start_level=1, horse_leap=False,
-           level_seeds=None, clock_after_keys=False):
+           level_seeds=None, clock_after_keys=False, clock_levels=()):
     if horse_leap:
         start_level = 9
     destination.mkdir(parents=True, exist_ok=True)
@@ -108,13 +108,14 @@ def record(destination, tapes, *, capture=(), audio=False, seed=1, desert_seed=N
         manual = []
         for level, tape in enumerate(tapes, start=start_level):
             previous = 0
+            pace_after_keys = clock_after_keys or level in clock_levels
             # The gameplay tape ends at the doorway. Leave time for the
             # manual dialog's fade in, click and fade out.
             samples = chain(tape, repeat(0, 120)) if level == 2 and answer_manual else tape
             for frame_in_level, mask in enumerate(samples):
                 frame = len(updates)
                 interval = scene.current_animation_interval_ms() / 1000
-                if sound is not None and not clock_after_keys:
+                if sound is not None and not pace_after_keys:
                     sound.update(frame, level, interval=interval)
                 for key in SAMPLE_EDGE_ORDER:
                     if (previous & ~mask) & KEY_BITS[key]:
@@ -122,7 +123,7 @@ def record(destination, tapes, *, capture=(), audio=False, seed=1, desert_seed=N
                 for key in SAMPLE_EDGE_ORDER:
                     if (mask & ~previous) & KEY_BITS[key]:
                         press(harness, key, True)
-                if clock_after_keys:
+                if pace_after_keys:
                     interval = scene.current_animation_interval_ms() / 1000
                     if sound is not None:
                         sound.update(frame, level, interval=interval)
@@ -194,8 +195,8 @@ def main():
     parser.add_argument('--seed', type=int, default=1, help='Windows gameplay RNG seed')
     parser.add_argument('--level-seed', type=int, nargs=2, action='append', metavar=('LEVEL', 'SEED'),
                         help='restore a captured gameplay RNG at a level entrance')
-    parser.add_argument('--clock-after-keys', action='store_true',
-                        help='pace each tick after applying the key changes, as in route search')
+    parser.add_argument('--clock-after-keys', type=int, nargs='?', const=0, action='append', metavar='LEVEL',
+                        help='pace ticks after key changes for LEVEL, or for all tapes without LEVEL')
     parser.add_argument('--desert-seed', type=int, help='seed the independent desert puzzle generator')
     parser.add_argument('--answer-manual', action='store_true', help='enable and answer the level-2 manual challenge')
     parser.add_argument('--retry', type=int, nargs=2, metavar=('LEVEL', 'UPDATE'),
@@ -215,6 +216,9 @@ def main():
         for level, seed in level_seeds.items()
     ):
         parser.error('each level seed needs a different supplied level and a valid QuickDraw seed')
+    clock_levels = args.clock_after_keys or ()
+    if any(level and level not in supplied_levels for level in clock_levels):
+        parser.error('each clock selection needs a supplied level')
     if any(not 0 <= first <= last < args.updates * len(args.tape) for first, last in capture):
         parser.error('capture ranges must be ascending and inside the combined update limit')
     if args.retry is not None and not (args.retry[0] in supplied_levels and 0 <= args.retry[1] < args.updates):
@@ -230,7 +234,7 @@ def main():
                     desert_seed=args.desert_seed, answer_manual=args.answer_manual,
                     retry=tuple(args.retry) if args.retry is not None else None,
                     save_restore=args.save_restore, start_level=start_level, horse_leap=args.horse_leap,
-                    level_seeds=level_seeds, clock_after_keys=args.clock_after_keys)
+                    level_seeds=level_seeds, clock_after_keys=0 in clock_levels, clock_levels=clock_levels)
     last = report['frames'][-1]
     print(f"Level {last['level']}, room {last['room']}, pose {last['pose']}, "
           f"life {last['life']}/{last['capacity']} after {last['frame'] + 1} updates")
