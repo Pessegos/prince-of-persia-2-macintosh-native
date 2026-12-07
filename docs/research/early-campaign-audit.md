@@ -619,7 +619,7 @@ one input file per level.
 
 ```powershell
 $tapes = 'docs/research/early-campaign-tapes'
-.venv/Scripts/python.exe -m tools.replay_early_campaign "$root/windows-through-level-4" --desert-seed 20 --answer-manual --level-seed 3 1887409215 --level-seed 4 831266149 --tape "$tapes/level1-windows.rle" --tape "$tapes/level2-windows.rle" --tape "$tapes/level3-route.rle" --tape "$tapes/level4-windows.rle"
+.venv/Scripts/python.exe -m tools.replay_early_campaign "$root/windows-through-level-4" --desert-seed 20 --answer-manual --level-seed 2 1085208394 --level-seed 3 1887409215 --level-seed 4 831266149 --tape "$tapes/level1-windows.rle" --tape "$tapes/level2-windows.rle" --tape "$tapes/level3-route.rle" --tape "$tapes/level4-windows.rle"
 ```
 
 ### Level 5 carpet crash
@@ -658,6 +658,24 @@ it, and an exploratory suffix opens the gate and reaches room 20.
 The remaining traversal goes through the bridge in room 10 and
 returns to the upper carpet plate. Start the prefix with
 `--stage-level 5 --clock-after-keys` to repeat the search timing.
+
+The [Windows bridge approach](early-campaign-tapes/level5-bridge-windows.rle)
+extends that approach through the room-17 plate and gate, rooms 20
+and 25, the climb to room 6 and the upper path through rooms 11, 18
+and 12. It reaches room 10 at update 2186, row 1, X455/Y226 with
+one life. To use it after the ordinary level-4 exit, append
+`--level-seed 5 1 --clock-after-keys 5 --tape "$tapes/level5-bridge-windows.rle"`
+to the campaign command. The first 1666 samples already pass all
+the way from New Game into room 6 without reloading the level.
+
+The Macintosh New Game trial reaches level 5 at native update
+3589 and has the same actor coordinates, pose and health through
+entry+196. During the room-2 jump at 197, native X357/Y259 pose 102
+differs from Windows X367/Y254 pose 103. The original falls into the
+trap at 200, restores the level entrance at 214 and eventually
+returns to room 23 with two lives. Capture the jump and trap contacts
+at global updates 3775–3804 to check whether the gap is caused by the
+landing approach, the collision sweep or an earlier trap phase.
 
 ### Level 6 sword pickup
 
@@ -831,11 +849,15 @@ use the port's shape decoder.
 
 ## Level 9 approach, horse leap and level 10 entry
 
-The [Windows room-8 approach](early-campaign-tapes/level9-room8-windows.rle)
+The [shared room-8 approach](early-campaign-tapes/level9-room8-windows.rle)
 starts at the level-9 entrance, clears the heads in rooms 9, 5 and 4,
-crosses room 6 prone beneath the sweeping blade, and enters room 8
-in the lower corridor. The last sample is 602 at X501/Y346, pose 9,
-3/3 life, with two heads active. From the initializer use
+and crosses room 6 prone beneath the sweeping blade. Windows
+enters the lower room-8 corridor at 602, X501/Y346, pose 9 and
+3/3 life with two heads active. Macintosh is at X15/Y346 in
+room 6 at 602 and enters room 8 as it brakes through the cut.
+The preceding neutral Macintosh trial stopped in room 5 and
+took fatal damage. The shared approach adds the documented
+Ctrl pulses to win that fight. From the Windows initializer use
 `--stage-level 9 --seed 1 --clock-after-keys`. To inspect the blade
 and columns, add `--capture 465 602`. In the earlier recorder clock,
 update 50 skips the head's advance when the Prince starts to draw
@@ -843,12 +865,22 @@ his sword. That changes the room-9 fight and the same inputs kill
 the Prince at 84. The capture uses the route search clock, which
 chooses the next interval after sampling the key changes.
 
-The Macintosh experiment with the same room-9 and room-1 inputs
-reaches room 5 at 201. The next head damages the Prince at 230 and
-232 and kills him at 245. The original video shows the two room-8
-heads giving way to a lower visit to the horse room and a return via
-room 13's mechanism before the upper approach. The input joins through
-those fights and the return to the launch point remain open.
+The first actor mismatch was the released run in room 5 at entry+208.
+Macintosh draws pose 7 at X411/Y346, then brakes at 209. The previous
+Windows code drew pose 53 at 208. The same `GenCtrl` gate already
+verified on the level-6 running jump now covers the ordinary run in
+the ruins. After room 5 rejoins, the first five paired frames under
+the blade (480, 491, 506, 514 and 542) are pixel-identical. At 558
+only the blade changes, with 643 differing pixels. The two 90-update
+PCM intervals from 474 share four effect starts. The original changes
+to music resource 9917 at 537 and Windows starts 9922 at 555.
+The earlier room-5 fight aligns five effects over 57 updates,
+with additional Windows starts under its mixed-effects policy.
+
+The longplay shows the two room-8 heads giving way to a lower
+visit to the horse room, a room-13 health upgrade and a later
+upper approach via rooms 1, 5, 4 and 6. The continuous join
+between the lower approach and the final launch point remains open.
 [Macintosh longplay](https://www.youtube.com/watch?v=fXPzKBH4j78).
 
 The [short horse tape](early-campaign-tapes/level9-horse-leap.rle)
@@ -916,6 +948,12 @@ missing target method in the rooftop demo. The renderer now
 queries a ruins opponent only in a ruins impact. The focused run
 that replays every demo frame and checks the new routes passed
 19 tests after the change.
+After the demo and cave exit-song corrections, the shared-desktop
+suite ran 5,070 tests with no failures and 14 skips. The focused
+discovery, cavern, ruins, ending and audio run covered 102 tests
+with no failures and two skips. The earlier discovery run hit a
+native-probe allocation error in Unicorn; the failing test passed
+in isolation and in the successful 5,070-test run.
 The opening, checkpoint activation and restore, thunder, palette
 and cavern landing regressions all reject their prior results.
 Ruff F/E9, the
