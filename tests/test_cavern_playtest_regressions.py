@@ -231,6 +231,20 @@ class RuinsBorderJumpTests(unittest.TestCase):
                     self.assertEqual(tuple(frame[key] for key in ('x', 'pose', 'sword_drawn')),
                                      expected, f'update {update}')
 
+    def test_level_eight_crouch_recovery_displays_idle_before_jumping_or_running(self):
+        from tools.replay_early_campaign import read_tape, record
+
+        route = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes/level8-windows.rle'
+        with TemporaryDirectory() as output:
+            frames = record(Path(output), [read_tape(route, 412)], start_level=8,
+                            seed=1180522138, clock_after_keys=True)['frames']
+        for update, expected in (
+                (83, (4, 329, 119)), (84, (4, 329, 15)), (85, (4, 325, 16)),
+                (387, (20, 321, 119)), (388, (20, 321, 15)), (389, (20, 318, 1)),
+                (411, (22, 499, 11))):
+            with self.subTest(update=update):
+                self.assertEqual(tuple(frames[update][key] for key in ('room', 'x', 'pose')), expected)
+
     def test_ruins_playable_routes_expose_recovery_pose_before_next_input(self):
         from tools.replay_early_campaign import read_tape, record
 

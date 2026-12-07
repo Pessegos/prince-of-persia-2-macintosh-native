@@ -1109,10 +1109,12 @@ class RooftopSceneTests(unittest.TestCase):
             self.assertTrue(scene.native_ledge and scene.ledge_hanging)
             self.assertFalse(scene.terrain_motion.falling)
             self.assertEqual((scene.room_id, scene.terrain_motion.row), (23, 1))
-            # Holding Up can then finish climbing the surviving platform.
-            self.tick(30)
-        self.assertEqual((scene.action, scene.player_x, scene.terrain_motion.row), (15, 212, 0))
-        self.assertFalse(scene.terrain_motion.falling or scene.ledge_hanging)
+            # Native updates 59–60 show standing, then the held Up hops again.
+            self.tick(29)
+            self.assertEqual((scene.action, scene.player_x, scene.terrain_motion.row), (15, 212, 0))
+            self.assertFalse(scene.terrain_motion.falling or scene.ledge_hanging)
+            self.tick()
+            self.assertEqual((scene.action, scene.player_x), (67, 212))
 
     def test_room_17_button_climbs_from_the_right_with_native_high_jump(self):
         scene = self.scene
