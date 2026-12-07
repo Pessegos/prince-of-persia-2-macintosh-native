@@ -159,7 +159,7 @@ def new_game_observer(capture, seed=None, retry_at=None, story_video=False, last
 		fprintf(log," desert_symbol=%d desert_marked=%d desert_contact=%d desert_failed=%d",
 			(short)get_word(app-0x3464), (short)get_word(app-0x3462),
 			(short)get_word(app-0x33e0), (short)get_word(app-0x3460));
-	fprintf(log," level=%d",(short)get_word(app-0x4fd2));
+	fprintf(log," sword_type=%d level=%d",(short)get_word(app-0x500a),(short)get_word(app-0x4fd2));
 	fputs(" prince",log);''')
     start = code.index('\tif (pc == code2+0x6100 && !requested')
     stop = code.index('\tif (phase<=0)', start)
