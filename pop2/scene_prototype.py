@@ -2023,6 +2023,11 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             cautious_forward = shift_forward and not self.up_held
             sword_request = (self.ctrl_held and not (self.horizontal_input or self.shift_held
                                                     or self.up_held or self.down_held))
+            # GenCtrl 6:05fe-0618 cannot draw on the crouch recovery's pose 119.
+            # Leave Ctrl on its sampled bank until the standing pose is displayed.
+            ruins_draw_after_recovery = (state.level_kind == 4 and state.actor_type == 0
+                                        and state.sequence_mode != 13 and sword_request
+                                        and previous_step == (119, 49))
             # Mode 5 clears the controls before the wall-stop clip displays idle.
             # A jump that already struck the wall cannot restart on that update.
             wall_stop_finished = (previous_step == (52, 47) and
@@ -2057,7 +2062,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             # so the standing gate acts on the frame after it (native order).
             if (not climb_completed and not cavern_recovery
                     and not wait_for_recovery_idle and not move_after_vertical_jump
-                    and not wall_stop_finished
+                    and not wall_stop_finished and not ruins_draw_after_recovery
                     and not shift_after_landing and not jump_idle_before_run and not step_idle_before_run
                     and self.waiting_controls_available()
                     and self.update_waiting_controls(repeat=False)):

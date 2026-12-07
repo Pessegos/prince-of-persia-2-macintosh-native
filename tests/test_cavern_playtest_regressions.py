@@ -151,6 +151,22 @@ class CavernEntryReplayTests(unittest.TestCase):
 
 @unittest.skipUnless((ASSET_DIR / 'ruins_level6.json').is_file(), 'Imported game required')
 class RuinsBorderJumpTests(unittest.TestCase):
+    def test_room28_draw_waits_for_the_displayed_standing_pose(self):
+        from tools.replay_early_campaign import read_tape, record
+
+        route = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes/level7-windows.rle'
+        approach = read_tape(route, 1270)
+        for last_mask, last_frame in ((0, (414, 15, False)), (32, (420, 207, True))):
+            with self.subTest(held=bool(last_mask)), TemporaryDirectory() as output:
+                frames = record(Path(output), [approach + [32, last_mask]], start_level=7,
+                                clock_after_keys=True)['frames']
+                for update, expected in (
+                        (1269, (414, 119, False)), (1270, (414, 15, False)), (1271, last_frame)):
+                    frame = frames[update]
+                    self.assertEqual(frame['room'], 28)
+                    self.assertEqual(tuple(frame[key] for key in ('x', 'pose', 'sword_drawn')),
+                                     expected, f'update {update}')
+
     def test_ruins_playable_routes_expose_recovery_pose_before_next_input(self):
         from tools.replay_early_campaign import read_tape, record
 
