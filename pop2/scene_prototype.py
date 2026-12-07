@@ -1681,12 +1681,13 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             return
         state = self.sequence_state
         hanging = 87 <= state.action <= 99
-        # PlayerCtrl 4:3cc8-3cce decrements the Temple catch timer
-        # even while the initial pose 80 is still being displayed.
-        temple_catch = (state.action == 80 and state.source_sequence_id == 15
-                        and state.level_kind == 2 and state.actor_type == 0
-                        and state.sequence_mode != 13)
-        if hanging or temple_catch:
+        # PlayerCtrl 4:3cc8-3cce decrements the catch timer before GenCtrl.
+        # The paired Ruins replay covers the catch below a room cut.
+        initial_catch = (state.action == 80 and state.source_sequence_id == 15
+                         and state.actor_type == 0 and state.sequence_mode != 13
+                         and (state.level_kind == 2
+                              or state.level_kind == 4 and self.terrain_motion.row == 0))
+        if hanging or initial_catch:
             self.ledge_grip_delay = max(0, self.ledge_grip_delay - 1)
         if not hanging:
             return

@@ -19,6 +19,32 @@ class RuinsPlaytestTests(unittest.TestCase):
 
         RooftopSceneTests.tick(self, count)
 
+    def test_level_seven_room_twelve_climbs_ahead_of_the_head_below(self):
+        scene = self.scene
+        scene.load_level(7)
+        scene.peaceful = False
+        scene.advance_animation_now = lambda: None
+        scene.game.caverns.plates.foreground[11, 21] = 237
+        scene.jump_to_room(11, 2, 25, 1)
+
+        self.tick(8)
+        scene.horizontal_key(None, 1, True)
+        self.tick(7)
+        scene.set_key_state('up', True)
+        self.tick(10)
+        scene.set_key_state('up', False)
+        scene.set_key_state('shift', True)
+        self.tick(5)
+        self.assertEqual((scene.room_id, scene.player_x, scene.action), (9, 336, 80))
+
+        scene.horizontal_key(None, 1, False)
+        scene.set_key_state('up', True)
+        self.tick(12)
+        self.assertEqual((scene.room_id, scene.player_x, scene.action), (9, 332, 135))
+        self.tick(6)
+        self.assertEqual((scene.room_id, scene.player_x, scene.action), (11, 355, 141))
+        self.assertEqual(scene.combat.player.life, 3)
+
     def test_first_head_is_crushed_by_the_falling_shelf_and_stays_dead_on_return(self):
         from unittest.mock import patch
 

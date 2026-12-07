@@ -411,13 +411,15 @@ class RuinsBugReportTests(unittest.TestCase):
         scene.set_key_state('down', True)
         scene.in_animation_tick = False
         with patch.object(scene, 'render'), patch.object(scene, 'advance_audio'):
-            # Actual initial descent and climb from the supplied recording.
+            # The original admits Up on pose 91 as soon as the grip timer
+            # runs out. Send this tap one update later so the head has time
+            # to enter column 3 before the Prince cuts back upstairs.
             for tick in range(36):
                 if tick == 9:
                     scene.set_key_state('down', False)
-                elif tick == 16:
-                    scene.set_key_state('up', True)
                 elif tick == 18:
+                    scene.set_key_state('up', True)
+                elif tick == 20:
                     scene.set_key_state('up', False)
                 self.tick()
             scene.clear_keys(None)
