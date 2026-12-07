@@ -1,4 +1,4 @@
-"""Build a System 7 observer that replays inputs from a Temple level's entry."""
+"""Build a System 7 observer for a bounded replay from a level initializer."""
 
 import argparse
 from pathlib import Path
@@ -78,7 +78,7 @@ def observer_source(level, health, pose, capture, *, birdhead_fall=False, seed_a
         stop = code.index('LOCALPROC PalaceActor(', start)
         code = code[:start] + code[stop:]
         code = replace_once(code, '\t\tPlaceAltar(app);\n', '')
-        code = replace_once(code, 'placed above the chasm in native room 4', 'using original Temple entry')
+        code = replace_once(code, 'placed above the chasm in native room 4', f'using original level {level} entry')
     code = replace_once(code, '0x4f92, 13', f'0x4f92, {level}')
     code = replace_once(code, 'request level 13', f'request level {level}')
     for site in ('0x5c16', '0x5f9e'):
@@ -120,7 +120,7 @@ def observer_source(level, health, pose, capture, *, birdhead_fall=False, seed_a
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('level', type=int, choices=range(10, 14))
+    parser.add_argument('level', type=int, choices=range(3, 14))
     parser.add_argument('source', type=Path, help='clean Mini vMac DX 5952ad7 source directory')
     parser.add_argument('destination', type=Path, help='new directory for the instrumented build')
     parser.add_argument('--health', type=int, default=12)
@@ -128,6 +128,7 @@ def main():
     parser.add_argument('--capture', type=int, nargs=2, default=(0, 0), metavar=('FIRST', 'LAST'),
                         help='inclusive video capture range within the traced tape')
     parser.add_argument('--audio', action='store_true', help='record native audio events and mono PCM')
+    parser.add_argument('--mute-audio', action='store_true', help='mute the host device after recording guest PCM')
     parser.add_argument('--birdhead-fall', action='store_true', help='stage the level-10 room-10 post-hit fall')
     parser.add_argument('--seed-at', type=int, nargs=2, metavar=('UPDATE', 'SEED'),
                         help='align a later native game RNG state for a bounded comparison')
@@ -141,7 +142,7 @@ def main():
     prepare(args.source, args.destination, cpu_observer=observer_source(
         args.level, args.health, args.pose, args.capture, birdhead_fall=args.birdhead_fall,
         seed_at=args.seed_at),
-        capture_audio=args.audio)
+        capture_audio=args.audio, mute_audio=args.mute_audio)
 
 
 if __name__ == '__main__':

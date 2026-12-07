@@ -49,7 +49,7 @@ extern void CampaignMouse(ui4r x, ui4r y, blnr down);
 LOCALPROC ObserveManual(FILE *log, CPTR code2, CPTR pc)
 {
 	static ui5r at = 0;
-	static int stage = 0, x = 0, y = 0;
+	static int stage = 0, x = 0, y = 0, retries = 0;
 	ui5r now = get_long(0x16a);
 	if (stage==0 && pc==code2+0x1b4c) {
 		CPTR stack = m68k_areg(6);
@@ -59,6 +59,7 @@ LOCALPROC ObserveManual(FILE *log, CPTR code2, CPTR pc)
 		y=8+156+76*(symbol/5);
 		at=now;
 		stage=1;
+		retries=0;
 		CampaignMouse(x,y,falseblnr);
 		fprintf(log,"manual page=%d symbol=%d point=%d,%d tick=%lu\n",
 			page,symbol,x,y,(unsigned long)now);
@@ -73,13 +74,82 @@ LOCALPROC ObserveManual(FILE *log, CPTR code2, CPTR pc)
 	} else if (pc==code2+0x1b50) {
 		fprintf(log,"manual chosen=%d tick=%lu\n", (short)m68k_dreg(0),(unsigned long)now);
 		fflush(log);
+		stage=0;
+	} else if (stage==3 && now-at>=60 && pc==code2+0x1e2c && retries<2) {
+		++retries;
+		at=now;
+		stage=1;
+		CampaignMouse(x,y,falseblnr);
+		fprintf(log,"manual retry=%d tick=%lu\n",retries,(unsigned long)now);
+		fflush(log);
 	}
 }
 '''
 
 
+FILE_TRIAL = r'''
+LOCALPROC ObserveFileTrial(FILE *log, CPTR app, CPTR code2, CPTR pc,
+	int frame, int commands, ui5r *lastKey)
+{
+	static int dialog=0, step=0;
+	static ui5r started=0;
+	ui5r now=get_long(0x16a);
+	blnr inApp=(m68k_areg(5)==app);
+	if (inApp && (pc==code2+0xe36 || pc==code2+0xe5c)) {
+		dialog=commands;
+		started=now;
+		step=0;
+		if (*lastKey) {
+			PalaceBootKey((ui3r)*lastKey,falseblnr);
+			PalaceBootKey(MKC_Command,falseblnr);
+			*lastKey=0;
+		}
+		fprintf(log,"file_dialog which=%d frame=%d\n",dialog,frame);
+	} else if (inApp && pc==code2+0xe62) {
+		PalaceBootKey(MKC_Return,falseblnr);
+		fprintf(log,"file_return which=%d good=%d frame=%d\n",
+			dialog,(int)get_byte(m68k_areg(2)),frame);
+		dialog=step=0;
+		fflush(log);
+	} else if (dialog && step==0 && now-started>=50) {
+		CapturePalaceVideo(25000+dialog);
+		PalaceBootKey(dialog==1?MKC_Return:MKC_Down,trueblnr);
+		step=1;
+	} else if (dialog && step==1 && now-started>=58) {
+		PalaceBootKey(dialog==1?MKC_Return:MKC_Down,falseblnr);
+		step=2;
+	} else if (dialog==2 && step==2 && now-started>=75) {
+		CapturePalaceVideo(25003);
+		PalaceBootKey(MKC_Return,trueblnr);
+		step=3;
+	}
+}
+'''
+
+
+HORSE_LEAP_START = r'''
+	if (phase==1 && frame<0 && get_word(get_long(app-0x5014)+0x218a)==9) {
+		if (pc==code2+0x5cf4) {
+			CPTR map=get_long(app-0x5014);
+			put_word(map+0x2198,8);
+			put_word(map+0x219a,3);
+			put_word(map+0x219c,0);
+		} else if (pc==code2+0x5d6e) {
+			put_word(app-0x5052,390); /* local X 183 */
+		} else if (pc==code2+0x5e36) {
+			m68k_dreg(3)=2; /* ordinary standing sequence */
+		}
+	}
+'''
+
+
 def new_game_observer(capture, seed=None, retry_at=None, story_video=False, last_level=1,
-                      answer_manual=False):
+                      answer_manual=False, save_restore=None, horse_leap=False, stage_level=None):
+    if horse_leap:
+        stage_level = 9
+        story_video = True
+    if stage_level is not None:
+        last_level = max(last_level, stage_level)
     code = observer_source(1, health=3, pose=43, capture=capture)
     code = replace_once(code, '\n\tfputs(" prince",log);', r'''
 	if (get_word(app-0x4fd2)==1)
@@ -133,6 +203,30 @@ def new_game_observer(capture, seed=None, retry_at=None, story_video=False, last
         code = replace_once(code, anchor, MANUAL_INPUT + anchor)
         anchor = '\tif (!code2 || m68k_areg(5) != app) return;'
         code = replace_once(code, anchor, anchor + '\n\tObserveManual(log,code2,pc);')
+    if save_restore is not None:
+        save_at, restore_at = save_restore
+        anchor = 'LOCALPROC ObservePalaceUpdate(void)'
+        code = replace_once(code, anchor, FILE_TRIAL + anchor)
+        code = replace_once(code, '\tstatic int requested = 0;',
+                            '\tstatic int requested = 0;\n\tstatic int fileCommands = 0;')
+        anchor = 'if (lastKey == MKC_N) PalaceBootKey(MKC_Command, falseblnr);'
+        code = replace_once(code, anchor, 'if (lastKey == MKC_N || lastKey == MKC_S || lastKey == MKC_O)\n'
+                            '\t\t\t\tPalaceBootKey(MKC_Command, falseblnr);')
+        anchor = '\t\t} else if (!requested && !lastKey'
+        code = replace_once(code, anchor, r'''
+		} else if (requested && !lastKey && mode==-1 &&
+				((fileCommands==0 && frame>=SAVE) || (fileCommands==1 && frame>=RESTORE))) {
+			lastKey=fileCommands++==0?MKC_S:MKC_O;
+			keyDownAt=dt;
+			PalaceBootKey(MKC_Command,trueblnr);
+			PalaceBootKey((ui3r)lastKey,trueblnr);
+			fprintf(log,"file_key frame=%d key=%d tick=%lu\n",frame,(int)lastKey,(unsigned long)dt);
+			fflush(log);
+'''.lstrip('\n').replace('SAVE', str(save_at)).replace('RESTORE', str(restore_at)) + anchor)
+        anchor = '\tif (!code2 || m68k_areg(5) != app) return;'
+        code = replace_once(code, anchor,
+                            '\tif (fileCommands) ObserveFileTrial(log,app,code2,pc,frame,fileCommands,&lastKey);\n'
+                            + anchor)
     code = replace_once(code, '\tstatic int phase = 0;',
                         '\tstatic int phase = 0;\n\tstatic int level = 1;\n\tstatic int tapeStart = 0;')
     code = replace_once(code, 'pc == code2+0x6100 && get_word(app-0x4fd2) == 1',
@@ -174,6 +268,19 @@ def new_game_observer(capture, seed=None, retry_at=None, story_video=False, last
 		if (!length) exit(2);
 	}
 '''.replace('LAST_LEVEL', str(last_level)))
+    if stage_level is not None:
+        pose = 15 if horse_leap or stage_level == 6 else 45
+        code = replace_once(code, 'static int level = 1;', f'static int level = {stage_level};')
+        # Match the existing bounded observer's explicit level request.
+        code = replace_once(code, 'requested=phase=1;',
+                            f'requested=phase=1;\n\t\tput_word(app-0x4f92,{stage_level});'
+                            '\n\t\tput_word(app-0x4fac,1);')
+        code = replace_once(code, 'ordinary New Game, level 1',
+                            f'supplied level {stage_level} initializer')
+        code = replace_once(code, 'if (get_word(app-0x50c8) != 43) return;',
+                            f'if (get_word(app-0x50c8) != {pose}) return;')
+    if horse_leap:
+        code = replace_once(code, '\tif (phase<=0) return;', HORSE_LEAP_START + '\tif (phase<=0) return;')
     return code
 
 
@@ -190,6 +297,12 @@ def main():
                         help='continue through this level, using tape-NN.txt after each handoff')
     parser.add_argument('--answer-manual', action='store_true',
                         help='click the requested original manual symbol in the private guest')
+    parser.add_argument('--save-restore', type=int, nargs=2, metavar=('SAVE', 'RESTORE'),
+                        help='use the original File menu at these two gameplay updates')
+    parser.add_argument('--horse-leap', action='store_true',
+                        help='stage the short level-9 leap and capture the passage into level 10')
+    parser.add_argument('--stage-level', type=int, choices=range(3, 10),
+                        help='start a bounded probe at this level initializer')
     args = parser.parse_args()
     if not 0 <= args.capture[0] <= args.capture[1] < 16000:
         parser.error('--capture must be an ascending range of tape updates')
@@ -197,9 +310,12 @@ def main():
         parser.error('--seed must be a positive QuickDraw seed below 2147483647')
     if args.retry_at is not None and not 0 <= args.retry_at < 16000:
         parser.error('--retry-at must be an update in the tape')
+    if args.save_restore is not None and not 0 <= args.save_restore[0] < args.save_restore[1] < 16000:
+        parser.error('--save-restore needs two ascending updates in the tape')
     prepare(args.source, args.destination,
             cpu_observer=new_game_observer(args.capture, args.seed, args.retry_at, args.story_video,
-                                          args.last_level, args.answer_manual),
+                                          args.last_level, args.answer_manual, args.save_restore,
+                                          args.horse_leap, args.stage_level),
             capture_audio=True, mute_audio=True, input_glue=MANUAL_MOUSE if args.answer_manual else '')
 
 

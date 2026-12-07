@@ -19,6 +19,13 @@ device after copying the original PCM, so its device clock stays active.
 Audio comparison is by resource and timing, with samples available for
 listening. The two synthesizers can produce different waveforms.
 
+The recorded normal routes finish levels 1 and 2 on both platforms.
+Windows continues through levels 3 and 4 to playable level 5. The
+later comparisons start from level initializers or the stated short
+fixtures. They include the leap and the first playable frame of
+level 10. The full Macintosh routes for levels 3 and 4 and the
+normal routes through levels 5–9 remain open.
+
 ## Level 1
 
 The initial image is sample −1. Both Princes enter native room 4 in
@@ -182,7 +189,30 @@ facing left. The prior Windows build used only the base X277.
 Both Windows retry and progress-save load now apply the adjustment.
 The regression saves at Windows sample 639 and retries after a real
 drowning at 865, then reloads the same saved checkpoint at 880.
-The original harbor is reset on retry. Native save/load remains open.
+The original harbor is reset on retry.
+
+The Macintosh File menu also confirms both saves. In a fresh private
+copy of the reference disk, use the Macintosh tape through its first
+115 samples and append 150 neutral samples. Build with
+`--save-restore 115 160 --answer-manual --capture 112 175`.
+The original accepts Save Game at 116 and Open Game at 161.
+After the original manual prompt, update 162 shows the first fall
+pose 102, X349/Y140, with 3/3 in room 4 and no checkpoint.
+The observed moving sample follows the window entry pose 43.
+
+For the checkpoint save, use the first 648 Macintosh masks and
+200 neutral samples, with
+`--save-restore 648 690 --answer-manual --capture 645 705`.
+At 692 the original restores room 15 at X287/Y106, pose 15, with
+slot 2 and 3/3. Both original save trials accept the default
+`Level 1` filename. In the reference guest the open dialog initially
+selects the `Data` folder, and the observer sends Down then Return
+to select the saved game by the ordinary dialog handlers. Opening
+these unverified saves asks for the manual in the original. The
+Windows loader resumes directly, even with its ordinary level-2
+manual challenge enabled. A save made after the genuine level-2 challenge was solved
+was reopened in level 3 without a second prompt. The Windows policy
+for an unverified progress save remains open.
 
 ### Reproduction
 
@@ -323,14 +353,20 @@ After the emulated Space, the first traced moving frame is 1102,
 in room 2, X276, Y226, pose 257 and 3/3. The displayed puzzle
 symbol and previous support column are still in memory on the
 beach. Check the next chamber visit to see when it rerolls.
-Macintosh save/load still needs an original save-menu trial.
+
+The original save trial uses the same branch and
+`--save-restore 963 1100 --answer-manual`. The unassisted quicksand
+death still occurs. Save Game and Open Game both return success.
+After the manual prompt the original restores the beach and 3/3
+at update 1102, in pose 257, X276/Y226. Phase and stone state on the
+next chamber visit remain open.
 
 ## Level 3 entry and first landing
 
 The [short tape](early-campaign-tapes/level3-entry-landing.rle) uses
 the normal cave entry reached through the level-2 challenge.
 Put the expanded masks in Macintosh `tape-03.txt` and build with
-`--last-level 3 --answer-manual --story-video --capture 1175 1240`.
+`--last-level 3 --answer-manual --story-video --capture 1175 1260`.
 On Windows add the tape as the third `--tape` argument. Both enter
 room 1 at X238, Y226, pose 45, sequence 5, facing right and 3/3.
 With the same masks they fall across the foreground into room 4 at
@@ -343,11 +379,16 @@ The old Windows build immediately started pose 1 at X434. The first
 disagreement is on input after the landing, before any different
 guard action. GenCtrl sees the previous displayed pose at
 `6:05fe–0618`, ahead of AnimChar at `2:6372`. The Windows cavern
-controller uses the same one-update terminal idle already recovered
-in the Temple. The regression replays the arrival and actual hard
-landing from the normal level-3 initialization. The corrected
-Windows campaign capture agrees with the original on all 61
-observations from entry through the first running pose.
+controller uses the one-update terminal idle already recovered in
+the Temple. The same issue occurs in room 4 on the next landing,
+this time in SEQS 49. At entry+82 both have pose 119 and X501.
+Held Right leaves the original at pose 15/X501 on sample 1258,
+then pose 1/X504 on 1259. The previous Windows build skipped the
+idle here even after the first correction. The expanded tape and
+regression cover both landings. With both fixes the continuous
+Windows capture agrees through entry+114. At entry+115 the
+native mode word becomes 8 during a room-16 dart contact. The
+correction and a short retry branch are below.
 
 The visual samples include the advancing jump beside the room-1
 column, the fall at X390/Y286 and the room-4 hard landing.
@@ -365,9 +406,302 @@ and 5.03 seconds of Windows PCM. The two aligned effects are the
 entrance door and the hard landing. The guest starts ambient music
 resource 9837 at the level transition. Windows starts 9832 at its
 first gameplay update. Compare the cue-selection RNG before
-classifying this as a missing or premature song. The room-4 route
-after the landing, combat, traps, the two upgrades and the exit
-still need a continuous paired replay.
+classifying this as a missing or premature song. The safe route
+beyond room 16, combat, the two upgrades and the exit still need
+a continuous paired replay.
+
+### Room 16 darts and retry
+
+Append the [dart suffix](early-campaign-tapes/level3-darts.rle)
+to the short level-3 tape. The normal campaign reaches native room 16
+and takes two real projectile hits during the run. At entry+115
+the first dart takes one life and continues pose 37 at X218/Y226.
+Native `8:3154–3156` sets mode 8 on the impact update. Windows was
+already drawing the hit flash but left the mode at 0. It now sets
+mode 8 for that same flash and clears it on the next update.
+
+At entry+124 the second dart reduces life to zero. The original
+selects SEQS 85 through `8:3196 → 6:5562 → 6:57a6` and still
+draws pose 8 at X413. On entry+125 it draws the first death pose,
+179 at X413. The previous Windows controller advanced SEQS 85
+as soon as the dart selected it. Delaying that advance to the
+ordinary actor step matches the original two samples. The test
+plays the route and checks both the transient mode and the
+first visible death frame.
+
+For the native retry build, add `--retry-at 1350 --capture 1288 1365`.
+On Windows use `--retry 3 174` with the combined tape. This branch
+stays clear of checkpoint and sword state and returns to the
+cave entrance. Native sample 1352 is the first moving sample
+after retry in room 1, X238/Y226, pose 46 and 3/3.
+Windows restores the supported entry state, 3/3
+and the entrance-door startup. The save trial made a progress save
+from room 16 and reopened it after death. At native sample 1351
+the original accepts the file without another manual prompt.
+Sample 1352 restores room 1, X238/Y226 and 3/3 on the first update
+after load. Windows `--save-restore 3 112 174` restores the same
+entry pose as Retry, clears the darts and initializes the door at
+phase 79. Both games return to the start of the cave because there
+is no checkpoint in this trial.
+
+### Level 3 Windows exit and Macintosh join
+
+The [Windows tape](early-campaign-tapes/level3-windows.rle) leaves
+room 16 with one life, reaches the western rooms via room 22 and
+opens the room-30 exit from the ledge adjoining room 31. It takes
+the room-30 stairs at X321/Y304 and plays the discovery cutscene.
+The normal Windows campaign enters level 4 in room 1 at X289/Y346,
+3/3 life, pose 45. The `0` tail keeps the cutscene playing until
+the level number changes. This route uses a different exit from
+the user's Macintosh video, which shows room 13 and two upgrades.
+
+The first mismatch on this tape is native sample 1258 (entry
+update 82). With Shift held after the second room-4 hard landing,
+the native actor displays pose 15 at X501 for one update. Windows
+selects the first careful-step pose 121 at X503 on that update.
+When the careful step finishes in room 16, the native actor also
+has an extra standing update before the Shift+Up jump. The same
+inputs then start the running jump 34 pixels farther west on
+Macintosh, and the second dart kills the Prince. The neutral
+and held-Right landings are covered by the shorter tape above.
+An initializer trial with one additional Shift sample before update
+82 and one additional Shift+Up sample before 94 passes the two
+darts and enters room 3. It reaches room 14 with one life and dies
+there. The extra samples bring the dart crossing into alignment.
+The next movement join to verify is the start of the brake in
+room 3, at Windows update 152 and native update 154 on that trial.
+The held-modifier transitions and the Macintosh exit remain open.
+
+## Bounded level 4–9 entries
+
+These are paired entrance probes at each game's level initializer,
+before any dev room jump or changes to gates, items or opponents.
+The earlier levels are supplied so each short repeat can start
+without another campaign replay. Ambient Effects are off.
+The Macintosh entry observer supplies 3 HP and its usual fixture RNG
+settings. Independent ambient selections remain comparable by
+resource and timing when the seeds match.
+
+Use the [cavern inputs](early-campaign-tapes/cavern-entry.rle)
+for levels 4 and 5, and the [ruins inputs](early-campaign-tapes/ruins-entry.rle)
+for levels 6–9. The 60 updates have twelve neutral samples, fifteen
+of horizontal input and thirty-three neutral. All actor fields in
+the trace agree at entry and on all sixty input updates.
+The matched effect counts align resource and update. The native
+initial music starts before update 0 and the Windows start is
+at update 0. The independent seeds selected different cues.
+
+| Level | Entry room, X/Y and pose | Sampled playfield | Matched effect starts |
+| --- | --- | --- | --- |
+| 4 | 1, 289/346, 45 | 341–643 differing pixels within the low entrance room | 5 |
+| 5 | 1, 238/346, 45 | 640–764 differing pixels in the entry and dart section | 5 |
+| 6 | 27, 167/346, 15 | Exact through the sampled update 25. Twelve pixels near the cliff edge on 40 and 59 | 5 |
+| 7 | 32, 214/346, 45 | Stair interior differs at entry. Four pixels around the upper slab on samples 25–59 | 3 |
+| 8 | 16, 265/226, 45 | Stair interior differs at entry. Twelve pixels by the jamb on samples 12–59 | 5 |
+| 9 | 10, 316/226, 45 | Stair interior differs at entry. Differences return as the blade and floor move near the end | 7 |
+
+The level-5 dart at update 29 also shows the original mode 8,
+confirming the fix on a second real projectile. Windows plays
+additional simultaneous effects in the level-5, level-7 and level-9
+trials. The native single-effect bus admits fewer starts in those
+windows. For levels 7–9, the first two samples show the Windows
+stairs through the open entry arch and a dark interior on Macintosh.
+See the approved stair appearance in [Cavern Recovery](../CAVERN_RECOVERY.md#flasks-and-entry-door).
+The table leaves the remaining few pixels and unmatched effect
+timings open for room-specific checks.
+
+```powershell
+# Set $level, $tape and $pose for the row above. Expand the input
+# tape into tape.txt in the fresh native guest after compiling.
+.venv/Scripts/python.exe -m tools.prepare_temple_route_observer $level $emulatorSource "$root/entry-observer" --health 3 --pose $pose --capture 0 59 --audio --mute-audio
+make -C "$root/entry-observer" CC=gcc WINDRES=windres MDRV_HIFI=1
+.venv/Scripts/python.exe -m tools.replay_early_campaign "$root/windows-entry" --stage-level $level --tape $tape --capture 0 59 --audio
+.venv/Scripts/python.exe -m tools.compare_replay_audio $level "$root/mac-entry" "$root/windows-entry" "$root/paired-entry" 0 0 59
+```
+
+### Level 4 gate bump and Windows exit
+
+Start the [gate-bump tape](early-campaign-tapes/level4-gate-bump.rle)
+at the level-4 initializer. Both traces agree through update 51
+at room 2, X284/Y339, pose 43, 3/3 life and Right+Shift held. The
+first mismatch is the gate collision at `2:639a–639e`, where the
+Macintosh selects SEQS 47 at X279/Y346 and draws poses 50, 51 and
+52 at updates 52–54. The previous Windows code ended update 52 in
+pose 102 at X259/Y365. The mode-5 support gate in `5:1240–124c`
+keeps the active wall-bump poses out of the floor check. The Windows
+cavern Prince now finishes those poses and lets the floor check run
+before the buffered standing command on update 55. The next fall
+samples match through the catch in room 4 on update 59 at X285/Y106.
+The swept wall correction still supplies the safe impact position.
+
+The full room-2 frames at updates 48–58 differ by 109–131 pixels
+around the scenery at X406–463. The actor is outside that residual
+area. The five room-4 frames at updates 59–63 are pixel-identical,
+including the ledge overlap. The original PCM covers 1.32 s and
+the Windows PCM 1.37 s. The one effect start in that interval
+matches on the same update. The existing background music continues
+through the room cut in both captures.
+
+The [Windows level-4 tape](early-campaign-tapes/level4-windows.rle)
+crosses the gap and drops to the room-22 landing, then goes east via
+rooms 24, 25, 27 and 28 to the room-26 opener at row 1/column 8.
+It waits for the door, returns west to room 22 and takes the stairs
+at row 2/column 3. Windows enters level 5 at update 2455 in room 1,
+X238/Y346, pose 45 and 3/3 life after the tree cutscene. The Macintosh
+trial with the same corrected tape reaches the opener corridor
+in room 26 at update 737. On the way back the skeleton in room 24
+hits at 1106 and 1129. Moving the running jump from update 1103 to
+1094 moves the hits to 1098 and 1124. The replay still needs an
+original combat or avoidance route from the opener to the stairs.
+
+Replay the Windows sequence through level 5 from New Game with
+one input file per level.
+
+```powershell
+$tapes = 'docs/research/early-campaign-tapes'
+.venv/Scripts/python.exe -m tools.replay_early_campaign "$root/windows-through-level-4" --desert-seed 20 --answer-manual --tape "$tapes/level1-windows.rle" --tape "$tapes/level2-windows.rle" --tape "$tapes/level3-windows.rle" --tape "$tapes/level4-windows.rle"
+```
+
+### Level 5 carpet crash
+
+The [carpet crash trial](early-campaign-tapes/level5-carpet-crash.rle)
+starts at the level-5 initializer with 3/3 health. In Windows the
+Prince enters the carpet room through room 9, takes two careful
+steps to X211/Y346 and crouches with the ceiling bars closed. The
+carpet stalls and kills him at update 416, with pose 295, SEQS 129
+and death method 9. Space at update 470 restores room 1,
+X238/Y346, 3/3 health and entrance door phase 79. This branch carries
+no checkpoint. Bridge damage and gate state on a checkpoint retry
+are exercised separately by `tests.test_level5_retry`.
+
+On Macintosh both traces agree through update 131. With Shift held
+after pose 33 at the room-2 landing, native update 132 draws pose 15
+at X16. Windows begins careful-step pose 121 at X18. The resulting
+short replay diverges before the room-2 exit, so the Macintosh
+carpet cannot be compared from this tape yet. The room-3 CUST
+foreground and theme already have targeted evidence in
+[Level 5 native rules](level5-native-rules.md#carpet-chamber-audio-2026-10-24).
+The open-bars passage from a normal start and the Macintosh
+crash and checkpoint captures remain open.
+
+### Ruins death and no-checkpoint retry
+
+These short trials use the level initializer with normal room data
+and no checkpoint. On Macintosh the observer supplies the requested
+next level and the ordinary level-request flag. After the animation
+and retry prompt, it sends Space. The Windows scene reaches the
+same respawn anchor and begins its tree scene in these fresh
+fixtures. The ordinary campaign cutscene history is outside these
+initializer trials.
+
+| Tape | Actor and retry evidence | Image and audio evidence |
+| --- | --- | --- |
+| [Level 6 cliff](early-campaign-tapes/level6-death.rle) | After matching through update 21, the original enters room 0 at update 22 and registers method 3 at X319/Y168. Windows continues the camera-space fall and reaches zero life at update 32 with method 0. Both retry to room 27, X167/Y346 and 3/3. | Updates 17, 20 and 21 are pixel-identical. The scream resource 9760 starts at update 22 on Macintosh and 25 on Windows. The original trace is for running off the cliff. The earlier cautious descent uses a different starting pose. |
+| [Level 7 serpent](early-campaign-tapes/level7-death.rle) | The two runs reach room 31. Hard landing removes one life at update 53. The serpent kills the Prince at 57, with X339/Y346, pose 179 and method 7 in both. Space at 110 returns to room 32, X214/Y346 and 3/3. | Three effects and one music start match in updates 45–71. The fatal frame differs by four background pixels after the burst correction. The next update still has a separate serpent-body difference. |
+| [Level 8 serpent](early-campaign-tapes/level8-death.rle) | Both runs die at update 20 in room 16, X390/Y226, pose 179 and method 7. Space at 83 returns to room 16, X265/Y226 and 3/3. | Three effects and one music start match in updates 17–52. The frames before, during and after the fatal hit differ by the same 12 background pixels after the burst correction. |
+| [Level 9 fall](early-campaign-tapes/level9-death.rle) | The cut down to room 21 matches at update 29. At update 31 Macintosh moves to X471 and Windows to X481, both Y239, pose 106. Both die at update 33 with method 3. Space at 83 returns to room 10, X316/Y226 and 3/3. | The original scream starts at update 30, one update earlier. Windows also plays impact resource 9759 at 33. Trace the unlinked-room death and landing sound admission before changing the swept collision rules. |
+
+The first moving Macintosh frame after the Space trials is at 85
+in levels 6, 8 and 9, and at 112 in level 7. The Windows snapshot is
+taken immediately after Space. Use `--retry-at` with the Macintosh
+observer or `--retry LEVEL UPDATE` with the Windows replayer, as
+listed in the table. Both sets of numbers are local to the level
+initializer. The tests do not establish alternate level-7 entry
+from level 6 or restore the gates and checkpoints of a completed
+ruins route.
+
+#### Progress save and load from these starts
+
+Save and reopen in the same private session. Use the same input tape
+and supply `--save-restore SAVE RESTORE` on Macintosh or
+`--save-restore LEVEL SAVE RESTORE` on Windows. The Macintosh uses
+the original File menu and `--answer-manual` clicks the requested
+symbol. All six sessions accept the save and open dialogs. Since
+these staged sessions have no prior verification, the Macintosh
+asks for the manual before resuming. Windows loads the saves
+directly. The doors in the visible start rooms reset to the entry
+state. The first moving sample draws phase 47 in both versions and
+the second closes the door to phase 0. For level 6, the initial
+camera is in room 27, so this rule could not be observed in the
+original room-3 door during this trial.
+
+| Level and tape | Save / restore updates | First restored actor sample on each system |
+| --- | --- | --- |
+| 4, Windows route | 32 / 160 | Room 1, X289/Y346, pose 46, 3/3 |
+| 5, carpet crash | 125 / 470 | Room 1, X238/Y346, pose 46, 3/3 |
+| 6, cliff | 15 / 83 | Room 27, X167/Y346, pose 15, 3/3 |
+| 7, serpent | 40 / 110 | Room 32, X214/Y346, pose 46, 3/3 |
+| 8, serpent | 12 / 83 | Room 16, X265/Y226, pose 46, 3/3 |
+| 9, fall | 18 / 83 | Room 10, X316/Y226, pose 46, 3/3 |
+
+The recorded save precedes the fatal hit in levels 6–9, and the
+open follows it. The level-5 Macintosh trial opens from alive in
+room 2 because its tape diverged before the carpet. The level-4
+trial opens from alive after the room-4 drop. These trials do
+not establish what persists once the late gates and checkpoints
+have been reached.
+
+#### Prince hit burst against a serpent
+
+In both fatal serpent frames the previous Windows renderer shifted
+the burst 30 pixels above the body's draw anchor. Macintosh
+`SetupHit` `3:0c36–0c50` checks for type 11 in the opponent bank,
+applies the usual 14-pixel horizontal offset and leaves the Y
+anchor at floor level. The captured effects use Kid shape 218 at
+X309, bottom 346 in level 7 and X360, bottom 226 in level 8.
+Windows now gets the current ruins opponent for a Prince impact
+and leaves the burst at the same Y for this opponent type. The
+regression replays both fatal bites and checks the alpha bounds
+of the impact in the production renderer. The native actor and
+effect frames were captured in System 7. The capture does not
+use the port's shape decoder.
+
+## Level 9 horse leap and level 10 entry
+
+The [short horse tape](early-campaign-tapes/level9-horse-leap.rle)
+starts on native room 8's upper platform, X183/Y106, facing left,
+pose 15, SEQS 2, 3/3. The bounded Macintosh observer supplies
+the room, anchor, facing and starting sequence at the original
+level initializer. Windows uses the equivalent room placement.
+Both run the original-facing leap inputs under their ordinary
+gameplay and transition controllers. The full route from room 10
+of level 9 to this platform is still open.
+
+All sixteen actor observations from the supplied entry through
+update 14 agree. At update 7 the running jump is pose 34 at
+X122/Y106. At update 14 the trigger state is pose 41 at X−41/Y80.
+The Macintosh then calls NIS 2. Windows displays the start of the ride
+on the trigger update, in line with the approved cutscene handoff.
+After the unskipped ride both load level 10, room 22, row 2,
+X223/Y346, facing right, pose 15, SEQS 2 and 3/3. The first
+512×384 arrival images match exactly, including the red statue
+and the Prince. This is native sample 15 and Windows sample 2082
+in these captures.
+
+Both audio streams start 25004 and 25006 once, and start effects
+10053 eighteen times, 10056 fifteen times, 10057 nine times and
+10054 three times. Count from `nis=2` through `entered level 10`
+in the native trace. This includes the final 10054 at native
+tick 2489, after the level number changes to 10 during the cutscene.
+The corresponding Windows cue is at sample 1945, before playable
+level 10. Normalizing the trace to the first cutscene song, the three
+10054 starts are at 2.83/4.63/32.49 s in the guest PCM and
+2.94/4.82/33.72 s in the host PCM. Those host timestamps include
+the live capture pacing. The approved music delay for ToTempl2 and the
+marked right jamb of the distant doorway remain as described in
+[Horse cutscene](horse-cutscene.md#follow-up-continuous-leap-music-and-doorway-2026-11-04).
+The original stops ToTempl2 and starts the level-10 ambient resource
+9966 on entry. With an additional 45 neutral updates, Windows starts
+its selected ambient cue 202 at sample 2090 with the approved 1 s
+fade-in after the retained theme. The difference follows the
+[approved ending into Temple gameplay](horse-cutscene.md#approved-ending-into-temple-gameplay-2026-11-04).
+
+```powershell
+.venv/Scripts/python.exe -m tools.prepare_early_campaign_observer $emulatorSource "$root/horse-observer" --horse-leap --seed 1 --capture 0 25
+make -C "$root/horse-observer" CC=gcc WINDRES=windres MDRV_HIFI=1
+# Expand the horse tape into tape.txt in the fresh native guest.
+.venv/Scripts/python.exe -m tools.replay_early_campaign "$root/windows-horse" --horse-leap --tape docs/research/early-campaign-tapes/level9-horse-leap.rle --capture 0 24 --capture 2050 2110 --audio
+```
 
 ## Validation
 
@@ -378,6 +712,12 @@ and cavern landing corrections it ran 5,064 with no failures.
 Each run skipped 13 cases, ten requiring the exclusive desktop.
 The voyage and beach focused run passed 267 tests. The checkpoint
 and cavern run passed 347, with one exclusive-desktop skip.
+The later cavern and transition focused run passed 278. The ruins
+impact, combat and cavern replay run passed 149.
+The shared-desktop suite after the cavern bump and dart changes
+ran 5,066 tests with no failures and 14 skips, including one opt-in
+slow case. The captured cavern and serpent regressions fail on
+the corresponding previous behavior.
 The opening, checkpoint activation and restore, thunder, palette
 and cavern landing regressions all reject their prior results.
 Ruff F/E9, the
@@ -388,7 +728,7 @@ on private disk copies with PCM captured at the emulator output.
 
 | Levels | Reusable evidence | Campaign comparison still needed |
 | --- | --- | --- |
-| 2 | [Desert controller and rendering](../DESERT_RECOVERY.md), including the 15 stone variants, gate phase 19, sand peel, original challenge and deliberate artwork lift. Both ordinary passages enter the caverns and both quicksand trials return to the beach. | Macintosh save restoration, puzzle state on returning to the chamber after restart, and timed side trials for the stone-room rendering and audio differences. |
-| 3 | [User's clean Macintosh route](../LEVEL3_ROUTE_AUDIT.md). The new paired tape covers the ordinary cave entry and first hard landing. | Continue the aligned route through the exit and add short retry/save branches. |
-| 4–5 | [Cavern recovery](../CAVERN_RECOVERY.md) and [exit/bridge contours](cavern-ruins-exit-contours.md). | The ordinary entry through exit on both platforms, dynamic frame and audio joins, checkpoint and save restoration. |
-| 6–9 | [Ruins integration](level6-ruins-plan.md), [playtest and tunnel findings](ruins-overnight-playtest.md), [November corrections](ruins-november-playtest.md) and [horse evidence](horse-cutscene.md). | Both level-7 entrance paths where relevant, shared route tapes, audio/foreground joins, death and saves, plus the full normal route into the horse scene and the playable level-10 entry. |
+| 2 | [Desert controller and rendering](../DESERT_RECOVERY.md), including the 15 stone variants, gate phase 19, sand peel, original challenge and deliberate artwork lift. Both ordinary passages enter the caverns and both quicksand trials return to the beach. | Puzzle state on returning to the chamber after restart, and timed side trials for the stone-room rendering and audio differences. |
+| 3 | [User's clean Macintosh route](../LEVEL3_ROUTE_AUDIT.md). The paired tape covers ordinary entry, both hard landings, dart damage, death and save restoration. The Windows tape enters level 4. | Retest the held-modifier joins and replay the Macintosh through an exit. |
+| 4–5 | [Cavern recovery](../CAVERN_RECOVERY.md), save/load trials from fresh level starts and [exit/bridge contours](cavern-ruins-exit-contours.md). | The Macintosh level-4 exit and both level-5 exits, dynamic frame and audio joins, and the Macintosh bridge and checkpoint restoration. |
+| 6–9 | [Ruins integration](level6-ruins-plan.md), [playtest and tunnel findings](ruins-overnight-playtest.md), [November corrections](ruins-november-playtest.md), bounded death/save trials and [horse evidence](horse-cutscene.md). | Both level-7 entrance paths where relevant, shared routes through the later mechanisms, audio/foreground joins, and the normal level-9 approach to the horse platform. |
