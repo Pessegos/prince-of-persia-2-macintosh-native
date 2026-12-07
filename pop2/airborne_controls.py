@@ -20,6 +20,18 @@ class AirborneControls(RunningControls):
     def waiting_sequence(sequence):
         return sequence in AIRBORNE_INPUT_SEQUENCES or RunningControls.waiting_sequence(sequence)
 
+    def ruins_short_landing_recovery(self):
+        state = self.sequence_state
+        return (state.level_kind == 4 and state.actor_type == 0 and state.sequence_mode != 13
+                and state.source_sequence_id == 11 and self.action in (84, 85))
+
+    def sample_waiting_controls(self):
+        # The short landing has just cleared its directions. Sample all keys
+        # together on the next update. A release must not re-latch an arrow
+        # while the host is still delivering the rest of the releases.
+        if self.in_animation_tick or not self.ruins_short_landing_recovery():
+            super().sample_waiting_controls()
+
     def waiting_controls_available(self):
         state = self.sequence_state
         if (getattr(self, 'directional_input', None) is None

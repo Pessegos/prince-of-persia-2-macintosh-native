@@ -2039,6 +2039,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             move_after_vertical_jump = ((human_temple or human_cavern) and previous_step == (85, 0)
                                         and self.horizontal_input
                                         and not (self.up_held or self.down_held or self.ctrl_held))
+            short_landing_finished = self.ruins_short_landing_recovery()
             # GenCtrl sees the previous pose before AnimChar displays idle.
             # The next Shift step or Shift+Up jump starts on the idle update.
             shift_after_landing = (human_temple and self.shift_held
@@ -2062,7 +2063,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             # so the standing gate acts on the frame after it (native order).
             if (not climb_completed and not cavern_recovery
                     and not wait_for_recovery_idle and not move_after_vertical_jump
-                    and not wall_stop_finished and not ruins_draw_after_recovery
+                    and not wall_stop_finished and not ruins_draw_after_recovery and not short_landing_finished
                     and not shift_after_landing and not jump_idle_before_run and not step_idle_before_run
                     and self.waiting_controls_available()
                     and self.update_waiting_controls(repeat=False)):
@@ -2074,6 +2075,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                 and not self.ledge_hanging
                 and not climb_completed
                 and not cavern_recovery
+                and not short_landing_finished
                 and not shift_after_landing
             ):
                 self.jump_started_for_press = False
