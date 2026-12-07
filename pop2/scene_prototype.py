@@ -4,6 +4,7 @@ import time
 from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import dataclass, replace
+from functools import partial
 from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageOps
@@ -2705,17 +2706,23 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             combat.world_frame += 1
             combat.last_guard_at = time.perf_counter()
             return
+        # A scheduled Ruins callback has already waited for the preceding
+        # pose. Immediate key callbacks keep their existing guard limit.
+        interval = (getattr(self, 'scheduled_animation_interval', None)
+                    if self.sequence_state.level_kind == 4 else None)
+        if interval is None:
+            interval = self.current_animation_interval_ms() / 1000
         pending = getattr(self, 'pending_room_entry', None)
         if pending is not None and pending[1] == self.room_id:
             # The crossing frame's opponent pass belongs to the room left
             # (finish_room_entry); the cut follows the combat phase.
             with combat.leaving_room(pending[1]):
-                events = self._combat_pass(combat, old_x, generation_player)
+                events = self._combat_pass(combat, old_x, generation_player, interval)
         else:
-            events = self._combat_pass(combat, old_x, generation_player)
+            events = self._combat_pass(combat, old_x, generation_player, interval)
         self._combat_events(combat, events)
 
-    def _combat_pass(self, combat, old_x, generation_player=None):
+    def _combat_pass(self, combat, old_x, generation_player, interval):
         motion = getattr(self, 'terrain_motion', None)
         if combat.choose_player_bump(old_x):
             if motion is not None:
@@ -2741,9 +2748,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             if caverns.plates.fresh_prince_press(self.level_map, motion, state, self.frames[state.action],
                                                 supporting_column=column):
                 state.callback_flag = 1
-        return combat.step(
-            time.perf_counter(), self.current_animation_interval_ms() / 1000, generation_player,
-        )
+        return combat.step(time.perf_counter(), interval, generation_player)
 
     def _combat_events(self, combat, events):
         songs = getattr(combat, 'final_songs', None)
@@ -3790,6 +3795,13 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         self.next_animation_at = time.perf_counter()
         self.advance_animation()
 
+    def advance_scheduled_animation(self, interval):
+        self.scheduled_animation_interval = interval
+        try:
+            self.advance_animation()
+        finally:
+            self.scheduled_animation_interval = None
+
     def current_animation_interval_ms(self):
         if (getattr(self, "intro", None) is not None or getattr(self, "demo", None) is not None
                 or getattr(self, 'copy_challenge', None) is not None):
@@ -3806,6 +3818,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         if self.paused or (challenge is None and getattr(self, "level_complete", False) and self.game.exit is None):
             return
         now = time.perf_counter()
+        callback = self.advance_animation
         if challenge is None and getattr(self, "intro", None) is not None:
             # Intro time was sampled before rendering. Do not add render cost
             # to the next script deadline or quantize it to the host's 60 Hz.
@@ -3817,11 +3830,12 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             self.next_animation_at = self.last_demo_at + self.demo.next_update_delay()
             delay_ms = max(1, math.ceil((self.next_animation_at - now) * 1000))
         else:
+            interval_ms = self.current_animation_interval_ms()
             self.next_animation_at, delay_ms = next_animation_deadline(
-                self.next_animation_at, now,
-                interval_ms=self.current_animation_interval_ms(),
+                self.next_animation_at, now, interval_ms=interval_ms,
             )
-        self.animation_after_id = self.root.after(delay_ms, self.advance_animation)
+            callback = partial(self.advance_scheduled_animation, interval_ms / 1000)
+        self.animation_after_id = self.root.after(delay_ms, callback)
         if getattr(self, "intro", None) is None and getattr(self, "demo", None) is None:
             self.schedule_spare_work()
 

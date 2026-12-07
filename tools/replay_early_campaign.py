@@ -65,7 +65,7 @@ def read_tape(path, limit):
 
 def record(destination, tapes, *, capture=(), audio=False, seed=1, desert_seed=None,
            answer_manual=False, retry=None, save_restore=None, start_level=1, horse_leap=False,
-           level_seeds=None, clock_after_keys=False, clock_levels=()):
+           level_seeds=None, clock_after_keys=False, clock_levels=(), scheduled_guards=False):
     if horse_leap:
         start_level = 9
     destination.mkdir(parents=True, exist_ok=True)
@@ -106,6 +106,7 @@ def record(destination, tapes, *, capture=(), audio=False, seed=1, desert_seed=N
             scene.screenshot_viewport.save(destination / 'w-001.png')
         updates = []
         manual = []
+        scheduled_interval = scene.current_animation_interval_ms() / 1000
         for level, tape in enumerate(tapes, start=start_level):
             previous = 0
             pace_after_keys = clock_after_keys or level in clock_levels
@@ -128,7 +129,12 @@ def record(destination, tapes, *, capture=(), audio=False, seed=1, desert_seed=N
                     if sound is not None:
                         sound.update(frame, level, interval=interval)
                 harness.clock.now += interval - .101
-                harness.tick()
+                if scheduled_guards:
+                    with patch.object(scene, 'scheduled_animation_interval', scheduled_interval, create=True):
+                        harness.tick()
+                    scheduled_interval = scene.current_animation_interval_ms() / 1000
+                else:
+                    harness.tick()
                 next_level = scene.game.level.number
                 if next_level != level and next_level in level_seeds:
                     scene.combat.rng = QuickDrawRandom(level_seeds[next_level])
@@ -197,6 +203,8 @@ def main():
                         help='restore a captured gameplay RNG at a level entrance')
     parser.add_argument('--clock-after-keys', type=int, nargs='?', const=0, action='append', metavar='LEVEL',
                         help='pace ticks after key changes for LEVEL, or for all tapes without LEVEL')
+    parser.add_argument('--scheduled-guards', action='store_true',
+                        help='give opponents the interval carried by the preceding scheduled callback')
     parser.add_argument('--desert-seed', type=int, help='seed the independent desert puzzle generator')
     parser.add_argument('--answer-manual', action='store_true', help='enable and answer the level-2 manual challenge')
     parser.add_argument('--retry', type=int, nargs=2, metavar=('LEVEL', 'UPDATE'),
@@ -234,7 +242,8 @@ def main():
                     desert_seed=args.desert_seed, answer_manual=args.answer_manual,
                     retry=tuple(args.retry) if args.retry is not None else None,
                     save_restore=args.save_restore, start_level=start_level, horse_leap=args.horse_leap,
-                    level_seeds=level_seeds, clock_after_keys=0 in clock_levels, clock_levels=clock_levels)
+                    level_seeds=level_seeds, clock_after_keys=0 in clock_levels, clock_levels=clock_levels,
+                    scheduled_guards=args.scheduled_guards)
     last = report['frames'][-1]
     print(f"Level {last['level']}, room {last['room']}, pose {last['pose']}, "
           f"life {last['life']}/{last['capacity']} after {last['frame'] + 1} updates")

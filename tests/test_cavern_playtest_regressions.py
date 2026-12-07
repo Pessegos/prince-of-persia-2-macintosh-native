@@ -166,6 +166,34 @@ class CavernEntryReplayTests(unittest.TestCase):
 
 @unittest.skipUnless((ASSET_DIR / 'ruins_level6.json').is_file(), 'Imported game required')
 class RuinsBorderJumpTests(unittest.TestCase):
+    def test_scheduled_sword_draw_advances_opponents_on_the_due_update(self):
+        from pop2.control_mapping import SWORD_DRAW_SEQUENCE
+        from tools.audit_temple_routes import Harness
+
+        with closing(Harness(8, peaceful=False)) as harness:
+            scene = harness.scene
+            scene.jump_to_room(23, 2, 479, 0)
+            scene.start_sequence(SWORD_DRAW_SEQUENCE)
+            harness.tick()
+            self.assertEqual(scene.action, 207)
+            before = scene.combat.last_guard_at
+            self.assertIsNotNone(before)
+            start = harness.save()
+            with patch.object(scene.root, 'after', return_value='scheduled-draw') as timer, \
+                    patch.object(scene, 'schedule_spare_work'):
+                type(scene).schedule_next_animation(scene)
+                callback = timer.call_args.args[1]
+                harness.clock.now += .085
+                callback()
+            self.assertEqual(scene.action, 208)
+            self.assertGreater(scene.combat.last_guard_at, before)
+
+            harness.restore(start)
+            harness.clock.now += .085
+            scene.advance_animation()
+            self.assertEqual(scene.action, 208)
+            self.assertEqual(scene.combat.last_guard_at, before)
+
     def test_left_stair_song_starts_on_pose_224_and_continues_through_exit(self):
         from pop2.audio import AudioEngine
         from tests.test_audio import TimedPlayback
