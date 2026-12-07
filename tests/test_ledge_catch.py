@@ -189,14 +189,15 @@ class CavernSecondLedgeTests(unittest.TestCase):
         # Catch 4:37ca, SEQS 15 (mode 3) and 9/210 (mode 2) clear nothing;
         # fall poses 102-105 are mode 3, which GenCtrl's ClearControls gate
         # (6:0576-059c) skips. The pending Up climbs at the end of the 12-tick
-        # grip delay, released or not. The port previously discarded it.
+        # grip delay, released or not. In the native room-22 collapse,
+        # pose 80 at 30 sets the timer to 12 and pose 135 appears at 42.
         for pose in (102, 103, 104):
             for release in (True, False):
                 with self.subTest(pose=pose, release=release):
                     sequences, _ = self.collapse(up_at=pose, release_up=release)
                     self.assertIn(15, sequences)
                     self.assertIn(10, sequences)
-                    self.assertEqual(sequences.index(10) - sequences.index(15), 13)
+                    self.assertEqual(sequences.index(10) - sequences.index(15), 12)
 
     def test_a_mode_four_frame_discards_the_pending_up(self):
         # Without a catch the fall reaches pose 106 (mode 4), whose GenCtrl

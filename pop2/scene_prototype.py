@@ -1685,7 +1685,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         # The paired Ruins replay covers the catch below a room cut.
         initial_catch = (state.action == 80 and state.source_sequence_id == 15
                          and state.actor_type == 0 and state.sequence_mode != 13
-                         and (state.level_kind == 2
+                         and (state.level_kind in (2, 3)
                               or state.level_kind == 4 and self.terrain_motion.row == 0))
         if hanging or initial_catch:
             self.ledge_grip_delay = max(0, self.ledge_grip_delay - 1)

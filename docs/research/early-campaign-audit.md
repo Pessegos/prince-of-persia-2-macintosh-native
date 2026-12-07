@@ -491,10 +491,44 @@ Windows previously showed pose 53 on update 154. The existing
 `GenCtrl` gate at `6:11e4` now applies to the cavern run-jump
 and run-start sequences. The regression checks updates 154–155
 and the equivalent room-17 brake at updates 409–410.
-The next residual timing difference is the room-18 climb at
-update 504. Native shows pose 135 one update earlier. Both traces
-join again at the exit. The stairs from updates 1018–1028 match
-for actor position, pose, input and health.
+The room-18 climb used to start one update late. Replay the shared
+tape from the level initializer through 523 and capture 489–523.
+The original stages with gameplay seed 1735059710. The Windows
+capture uses seed 1887409215 and the clock sampled before key changes.
+Both carry one life and catch at 492, X336/Y106 in pose 80, holding
+Shift. Watch A5−0x4f96 in the original `PalaceState` after drawing.
+`Catch 4:392e–3936` sets the timer to 12. On the next update,
+`PlayerCtrl 4:3cc8–3cce` reduces it to 11 before `GenCtrl
+6:18f2–1902` reads it. The port used to hold 12 for that update.
+With Shift+Up held since 495, both now show pose 91 at 503, start
+climbing at 504 and enter room 17 at 510, X355/Y346 in pose 141.
+The route regression previously failed at 504 and 510.
+
+A second Macintosh fixture checks an in-room catch on row 1 in
+room 22. Supply room 22, cell 8 and facing word −1 during
+`SetKidDefaults 2:5cf4`, X667 at `2:5d6e` and standing SEQS 2
+at `2:5e36`. At the first `2:6100`, supply the collapse state
+that `BreakLoose 5:272a–2790` creates. Apply `(word & 0xffb0) | 11`
+to the foreground at `LEVL + 0x6f8 + 22*120 + 4*4` and append
+`(cell 4, room 22, forced 1, type 11)` at the next eight-byte slot
+in the Trob bank at A5−0x448e, incrementing A5−0x43e6. This
+supplies the forced activation and omits its initial warning cue.
+The original runs the falling floor, collision, hand catch and
+climb. Use `0*2 1*25 20 16*56` or `0*2 1*25 16*2 20*54`.
+Both catch in pose 80 at 30 with timer 12, decrement to 11 at 31,
+and draw pose 135 at 42. The first tape releases Up after one
+sample and the second holds it. The actual elapsed 12 updates
+also sets the existing Windows collapse regression expectation.
+
+The full viewport at 492, 493 and 503 is pixel-identical before
+and after the correction. At 504 and 505 the old build has 291
+and 548 differing pixels around the Prince. The fixed frames match
+exactly. Both now cut back to room 17 at 510, where 1,038 room
+pixels still differ. The grip effect starts at 492 on both systems
+(original 9761 and Windows cue 9, about 0.31 and 0.29 seconds).
+Both start music at 511. The original reports resource 9860 and
+Windows plays cue 108. The stairs from 1018–1028 still match for
+actor position, pose, input and health.
 
 On the room-30 stairs the paired effects start on the same updates.
 The taps alternate resources 10046 and 10047 with opposite initial
@@ -1463,12 +1497,31 @@ blade at 2466, X179/Y226, pose 267 and method 5. The
 room-21 door is fully open at phase 79. Space after 2600
 restores room 3, X12/Y106, pose 15, checkpoint 2 and
 3/3 at 2602. The door returns to phase 0 and the plate's
-foreground to 0x001d. A separate attempt to create a new
-save after activating the plate stopped between the File
-command and the original standard Save dialog. The capture
-shows the Prince still on the floor while the opening
-phase remains in memory. A successful post-plate File save and
-reload still need a working original Save dialog.
+foreground to 0x001d.
+
+For the post-plate File trial, use the same tape and issue a
+second Command+S after 2444. At 2445 the original Save dialog
+opens with the Prince still in room 8, X360/Y226, pose 15, with
+3/3 health. The plate word is 0x201d and the room-21 door is
+at phase 61. In the Save dialog type `a` over the selected name
+and press Return. The original reports success in `GetSaveGameLocation`
+at `2:0e62`. The guest disk then contains the new `SAVE`/`PRNc`
+file `Prince2/a` with a 14,182-byte data fork and no resource fork.
+The earlier `Prince2/Level 7` remains available as a control.
+
+Command+O after 2620 in the same guest, and a fresh Open with both
+files present, stopped before the standard dialog. For an isolated
+File Open, copy the new save's data fork byte-for-byte into the
+existing 14,182-byte `Prince2/Level 7` data fork on a private copy
+of the known working checkpoint-2 guest. The selected filename
+and Finder metadata stay the same as the verified control. Boot
+that copy for level 7 with `--open-at 30 --answer-manual`, using
+neutral input. The original Open returns success at 31. Once the
+manual prompt is accepted, update 32 is room 3, X12/Y106,
+pose 15, checkpoint 2 and 3/3 health. The door is at phase 0 and
+the plate foreground is 0x001d. The Windows File load and retry
+above restore the same gameplay state. The original checkpoint-2
+file on an unchanged third boot gives the same control result.
 
 Use the ordinary initializers to replay both lower entrances.
 
@@ -2098,10 +2151,10 @@ with PCM captured at the emulator output.
 | --- | --- | --- |
 | 1 | The paired New Game opening, rooftop and harbor, ship exit, and checkpoint and no-checkpoint trials. | Curtain redraw residues, music handoff differences, and the unverified-save manual prompt. |
 | 2 | [Desert controller and rendering](../DESERT_RECOVERY.md), including the 15 stone variants, gate phase 19, sand peel, original challenge and deliberate artwork lift. Both ordinary passages enter the caverns and both quicksand trials return to the beach. | Puzzle state on returning to the chamber after restart, and timed side trials for the stone-room rendering and audio differences. |
-| 3 | [User's clean Macintosh route](../LEVEL3_ROUTE_AUDIT.md). The paired tapes cover ordinary entry, both hard landings, dart damage, death and save restoration. Both normal campaigns enter level 4. | Trace the one-update room-18 climb difference, the two upgrades on the original video route and the remaining room imagery and audio differences. |
+| 3 | [User's clean Macintosh route](../LEVEL3_ROUTE_AUDIT.md). The paired tapes cover ordinary entry, both hard landings, dart damage, death and save restoration. Both normal campaigns enter level 4. | Trace the two upgrades on the original video route and the remaining room imagery and audio differences. |
 | 4 | [Cavern recovery](../CAVERN_RECOVERY.md) and both normal campaigns through the tree scene. | Compare the residual door and room art at aligned phases, and extend audio coverage to the return past the skeleton. |
 | 5 | Both complete New Game chains through checkpoint 2, bridge collapse, open gate and carpet into playable level 6, paired wall-spike and carpet-crash replays, and [exit/bridge contours](cavern-ruins-exit-contours.md). | Investigate remaining scenery differences at the matched climb frames. |
 | 6 | [Ruins integration](level6-ruins-plan.md), the cliff death, save/load, both sword pickups, the full Windows route to level 7, the corrected room-9 landing and the Macintosh arrival at room 16. | Clear the original room-16 head or pass it to reach the right exit, then test the left staircase on both systems. |
-| 7 | [Playtest and tunnel findings](ruins-overnight-playtest.md), paired serpent and save branches, paired catches from rooms 9 and 10, complete Windows passages from both entrances and the complete original lower entrance through its native save and retry, room-8 plate and tree scene into playable level 8. The original retry after the plate clears the exit state. | Verify an original File save and reload after the room-8 plate and compare the remaining blade and scenery frames. |
+| 7 | [Playtest and tunnel findings](ruins-overnight-playtest.md), paired serpent and save branches, paired catches from rooms 9 and 10, complete Windows passages from both entrances and the complete original lower entrance through its native save and retry, room-8 plate and tree scene into playable level 8. Both original retry and File load after the plate clear the exit state. | Compare the remaining blade and scenery frames. |
 | 8 | [November corrections](ruins-november-playtest.md), paired serpent and save branches, the shared room-12 checkpoint, room-20 head transfer, complete Windows route and both vision PCM streams, and the original route through room 22 with a supplied-RNG probe to the room-11 upper platform. | Compare the head record on checkpoint restore and the neck overlay and cue mix at the bite. Finish the original upper duel, throne and exit. |
 | 9 | Bounded death/save trials, the original room-8 duel through the blade and room-1 serpent to the upper horse platform, the full Windows route from room 10 and the [paired horse leap](horse-cutscene.md). | Avoid the head still active when the original returns to upper room 8. Record a continuous launch and the Macintosh arrival from the ordinary level-8 exit. The Windows tape already admits level 9 from that exit. |

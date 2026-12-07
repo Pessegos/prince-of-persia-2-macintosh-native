@@ -56,6 +56,21 @@ class CavernEntryReplayTests(unittest.TestCase):
                 row = cave_frames[update]
                 self.assertEqual(tuple(row[k] for k in ('room', 'x', 'pose', 'mode', 'sequence', 'life')), expected)
 
+    def test_level_three_grip_timer_counts_the_first_catch_update(self):
+        from tools.replay_early_campaign import read_tape, record
+
+        route = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes/level3-route.rle'
+        with TemporaryDirectory() as output:
+            frames = record(Path(output), [read_tape(route, 511)], start_level=3,
+                            seed=1887409215)['frames']
+
+        for update, expected in (
+                (492, (18, 336, 106, 80)), (493, (18, 332, 106, 91)),
+                (503, (18, 332, 106, 91)), (504, (18, 332, 106, 135)),
+                (510, (17, 355, 346, 141))):
+            with self.subTest(update=update):
+                self.assertEqual(tuple(frames[update][key] for key in ('room', 'x', 'y', 'pose')), expected)
+
     def test_level_four_gate_bump_finishes_before_the_prince_falls(self):
         from tools.replay_early_campaign import read_tape, record
 
