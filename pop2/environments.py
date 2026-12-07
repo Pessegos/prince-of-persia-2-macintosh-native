@@ -1469,7 +1469,10 @@ class Caverns(Environment):
         if caverns is None:
             return
         for actor in (scene.combat.player, *scene.combat.active_guards()):
-            actor.state.hit_flash = False
+            state = actor.state
+            if state.hit_flash and state.sequence_mode == 8:
+                state.sequence_mode = 0
+            state.hit_flash = False
         scene.sequence_state.sound_events.extend(caverns.spikes.advance(scene.level_map, scene.room_id))
         scene.sequence_state.sound_events.extend(caverns.plates.darts.advance(
             scene.level_map, scene.room_id, scene.player_collision_bounds(), scene.sequence_state))
@@ -1691,6 +1694,7 @@ class Caverns(Environment):
             state.hit_flash = True
             if actor.alive:
                 # A nonfatal dart does not select a hurt pose or stop a run.
+                state.sequence_mode = 8  # CheckDartHit 8:3154-3156.
                 state.sound_events.extend((29 if player else 59, 66))
                 continue
             if actor.skeleton is not None:
@@ -1710,7 +1714,12 @@ class Caverns(Environment):
             motion.dead, motion.falling = sequence != 18, sequence == 18
             motion.hit_fall = sequence == 18
             actor.recovering = False
-            scene.physics.select(actor.runtime, sequence)
+            if player and sequence == 85:
+                # The supported death selects the track after the Prince's
+                # animation pass. The hit update still draws the running pose.
+                state.select(sequence)
+            else:
+                scene.physics.select(actor.runtime, sequence)
             if sequence == 98:
                 state.sound_events.append(12)
             state.sound_events.append(66)

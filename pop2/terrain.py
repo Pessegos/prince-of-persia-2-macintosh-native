@@ -1374,7 +1374,7 @@ class RooftopPhysics:
         # the floor under its temporary forward lean.
         if state.animation_state == 5 and 110 <= state.action <= 116:
             return False
-        if (state.animation_state == 5 and 50 <= state.action <= 52 and state.level_kind == 2
+        if (state.animation_state == 5 and 50 <= state.action <= 52 and state.level_kind in (2, 3)
                 and state.actor_type == 0 and state.sequence_mode != 13):
             return False
         # CheckFloor 4:3638 / RoofClimbingIntoShip 23:12ba: the ship is

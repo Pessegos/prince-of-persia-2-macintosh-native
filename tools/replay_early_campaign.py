@@ -22,7 +22,7 @@ def player_state(scene, frame, mask):
         state['y'] = OPENING_FLOOR_Y + scene.sequence_state.current_y
     state.update(level=scene.game.level.number, complete=scene.level_complete,
                  story=scene.attract_stage, story_position=getattr(scene.intro, 'position', None),
-                 rng=getattr(scene.combat.rng, 'seed', None))
+                 rng=getattr(scene.combat.rng, 'seed', None), death_method=scene.death.method)
     state['opponents'] = [
         dict(room=guard.room + 1, row=guard.row, x=guard.state.target_x,
              y=floor_y(guard.row) + guard.state.current_y, pose=guard.state.action,
@@ -36,6 +36,12 @@ def player_state(scene, frame, mask):
         state['desert'] = dict(symbol=desert.symbol, marked=desert.marked_stone,
                                phases=[stone.phase for stone in desert.stones],
                                contact=desert.last_column, gate=desert.gate, failed=desert.failed)
+    if scene.game.caverns is not None:
+        cave = scene.game.caverns
+        state['darts'] = len(cave.plates.darts.projectiles)
+        if cave.entry_frames:
+            state['entry_door'] = dict(room=cave.entry_room + 1, cell=cave.entry_cell,
+                                       phase=cave.entry_frames[cave.entry_frame][0])
     return state
 
 
@@ -54,7 +60,9 @@ def read_tape(path, limit):
 
 
 def record(destination, tapes, *, capture=(), audio=False, seed=1, desert_seed=None,
-           answer_manual=False, retry=None, save_restore=None):
+           answer_manual=False, retry=None, save_restore=None, start_level=1, horse_leap=False):
+    if horse_leap:
+        start_level = 9
     destination.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix='pop2-campaign-replay-') as user_data, patch.dict(
             os.environ, POP2_USER_DATA=user_data, POP2_SHARED_DESKTOP='1', POP2_NO_GAMEPAD='1'), \
@@ -68,7 +76,7 @@ def record(destination, tapes, *, capture=(), audio=False, seed=1, desert_seed=N
         side_trials = []
         if desert_seed is not None:
             stack.enter_context(patch('pop2.desert_state.random', Random(desert_seed)))
-        harness = stack.enter_context(closing(Harness(1, peaceful=False, draw=bool(capture))))
+        harness = stack.enter_context(closing(Harness(start_level, peaceful=False, draw=bool(capture))))
         scene = harness.scene
         scene.cave_ambience_enabled = False
         scene.copy_protection_enabled = answer_manual
@@ -77,14 +85,19 @@ def record(destination, tapes, *, capture=(), audio=False, seed=1, desert_seed=N
         scene.combat.rng = QuickDrawRandom(seed)
         sound = stack.enter_context(capture_replay_audio(scene, destination)) if audio else None
         if sound is not None:
-            sound.update(-1, 1)
-        scene.new_game()
+            sound.update(-1, start_level)
+        if start_level == 1:
+            scene.new_game()
+        else:
+            scene.load_level(start_level)
+        if horse_leap:
+            scene.jump_to_room(7, 0, 183, 0)
         start = player_state(scene, -1, 0)
         if any(first == 0 for first, _ in capture):
             scene.screenshot_viewport.save(destination / 'w-001.png')
         updates = []
         manual = []
-        for level, tape in enumerate(tapes, start=1):
+        for level, tape in enumerate(tapes, start=start_level):
             previous = 0
             # The gameplay tape ends at the doorway. Leave time for the
             # manual dialog's fade in, click and fade out.
@@ -156,6 +169,10 @@ def main():
     parser.add_argument('output', type=Path)
     parser.add_argument('--tape', type=Path, action='append', required=True,
                         help='decimal masks or mask*count runs, one tape per level from New Game')
+    parser.add_argument('--stage-level', type=int, choices=range(3, 10), default=1,
+                        help='start a bounded probe at this level initializer')
+    parser.add_argument('--horse-leap', action='store_true',
+                        help='stage the short level-9 leap and capture the passage into level 10')
     parser.add_argument('--capture', type=int, nargs=2, action='append', metavar=('FIRST', 'LAST'))
     parser.add_argument('--audio', action='store_true', help='capture paced SDL mixer audio')
     parser.add_argument('--seed', type=int, default=1, help='Windows gameplay RNG seed')
@@ -168,13 +185,15 @@ def main():
     parser.add_argument('--updates', type=int, default=16000, help='maximum updates per level')
     args = parser.parse_args()
     capture = args.capture or ()
+    start_level = 9 if args.horse_leap else args.stage_level
+    supplied_levels = range(start_level, start_level + len(args.tape))
     if not 0 < args.updates <= 16000 or not 0 < args.seed < 2**31 - 1:
         parser.error('use 1–16000 updates and a positive QuickDraw seed below 2147483647')
     if any(not 0 <= first <= last < args.updates * len(args.tape) for first, last in capture):
         parser.error('capture ranges must be ascending and inside the combined update limit')
-    if args.retry is not None and not (1 <= args.retry[0] <= len(args.tape) and 0 <= args.retry[1] < args.updates):
+    if args.retry is not None and not (args.retry[0] in supplied_levels and 0 <= args.retry[1] < args.updates):
         parser.error('retry needs a supplied level and an update within that tape')
-    if args.save_restore is not None and not (1 <= args.save_restore[0] <= len(args.tape)
+    if args.save_restore is not None and not (args.save_restore[0] in supplied_levels
             and 0 <= args.save_restore[1] < args.save_restore[2] < args.updates):
         parser.error('save and restore need a supplied level and ascending updates within that tape')
     try:
@@ -183,7 +202,8 @@ def main():
         parser.error(str(error))
     report = record(args.output, tapes, capture=capture, audio=args.audio, seed=args.seed,
                     desert_seed=args.desert_seed, answer_manual=args.answer_manual,
-                    retry=tuple(args.retry) if args.retry is not None else None, save_restore=args.save_restore)
+                    retry=tuple(args.retry) if args.retry is not None else None,
+                    save_restore=args.save_restore, start_level=start_level, horse_leap=args.horse_leap)
     last = report['frames'][-1]
     print(f"Level {last['level']}, room {last['room']}, pose {last['pose']}, "
           f"life {last['life']}/{last['capacity']} after {last['frame'] + 1} updates")

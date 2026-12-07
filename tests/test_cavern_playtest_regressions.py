@@ -2,6 +2,7 @@
 
 from contextlib import closing
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -12,23 +13,69 @@ from pop2.story_progress import MESSAGE_FRAMES
 
 @unittest.skipUnless((ASSET_DIR / 'caverns_entry.json').is_file(), 'Imported game required')
 class CavernEntryReplayTests(unittest.TestCase):
-    def test_level_three_hard_landing_shows_idle_before_running(self):
+    def test_level_three_landings_show_idle_before_running(self):
         from tools.audit_temple_routes import Harness
         from tools.replay_early_campaign import read_tape
         from tools.replay_temple_human import play_tape
 
         route = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes/level3-entry-landing.rle'
-        masks = read_tape(route, 60)
+        masks = read_tape(route, 85)
         with closing(Harness(3, peaceful=False, draw=False)) as harness:
             harness.number = 3
             harness.scene.cave_ambience_enabled = False
-            play_tape(harness, masks[:-1])
-            state = harness.scene.sequence_state
-            # Native 1234: previous pose 119 consumes this update with idle.
-            self.assertEqual((harness.scene.room_id, state.target_x, state.action, state.source_sequence_id),
-                             (3, 431, 15, 20))
-            harness.tick()
-            self.assertEqual((state.target_x, state.action, state.source_sequence_id), (434, 1, 1))
+            advance = harness.tick
+            observed = []
+
+            def sample():
+                advance()
+                state = harness.scene.sequence_state
+                observed.append((harness.scene.room_id + 1, state.target_x, state.action, state.source_sequence_id))
+
+            with patch.object(harness, 'tick', side_effect=sample):
+                play_tape(harness, masks)
+            # Native 1234 and 1258: pose 119 consumes this update with idle.
+            self.assertEqual(observed[58:60], [(4, 431, 15, 20), (4, 434, 1, 1)])
+            self.assertEqual(observed[82:84], [(4, 501, 15, 49), (4, 504, 1, 1)])
+
+    def test_level_three_darts_flash_then_draw_the_death_track_on_the_next_update(self):
+        from tools.replay_early_campaign import read_tape, record
+
+        tapes = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes'
+        roof, desert, cave, darts = [read_tape(tapes / filename, 16000) for filename in (
+            'level1-windows.rle', 'level2-windows.rle', 'level3-entry-landing.rle', 'level3-darts.rle')]
+        with TemporaryDirectory() as output:
+            replay = record(Path(output), [roof, desert, cave + darts], desert_seed=20, answer_manual=True)
+        cave_frames = [row for row in replay['frames'] if row['level'] == 3]
+        for update, expected in {
+            115: (16, 218, 37, 8, 4, 1),
+            116: (16, 229, 38, 0, 4, 1),
+            124: (16, 413, 8, 0, 85, 0),
+            125: (16, 413, 179, 0, 85, 0),
+        }.items():
+            with self.subTest(update=update):
+                row = cave_frames[update]
+                self.assertEqual(tuple(row[k] for k in ('room', 'x', 'pose', 'mode', 'sequence', 'life')), expected)
+
+    def test_level_four_gate_bump_finishes_before_the_prince_falls(self):
+        from tools.replay_early_campaign import read_tape, record
+
+        route = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes/level4-gate-bump.rle'
+        with TemporaryDirectory() as output:
+            replay = record(Path(output), [read_tape(route, 64)], start_level=4)
+        # Native level-4 entry updates 51–59: gate contact, three bump
+        # poses, the fall and the catch after entering the room below.
+        frames = replay['frames'][51:60]
+        self.assertEqual([tuple(row[key] for key in ('room', 'x', 'y', 'pose')) for row in frames], [
+            (2, 284, 339, 43),
+            (2, 279, 346, 50),
+            (2, 279, 346, 51),
+            (2, 279, 346, 52),
+            (2, 259, 365, 102),
+            (2, 260, 376, 103),
+            (2, 257, 393, 104),
+            (2, 262, 416, 105),
+            (4, 285, 106, 80),
+        ])
 
 
 @unittest.skipUnless((ASSET_DIR / 'ruins_level6.json').is_file(), 'Imported game required')

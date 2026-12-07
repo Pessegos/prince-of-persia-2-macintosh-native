@@ -2001,12 +2001,13 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             horizontal_only = not (self.shift_held or self.up_held or self.down_held or self.ctrl_held)
             forward = 1 if state.facing else -1
             turning = self.horizontal_input == -forward
-            # GenCtrl reads the displayed pose before AnimChar. A hard
-            # landing shows idle before either horizontal move.
+            # GenCtrl reads the displayed pose before AnimChar. Landing
+            # recovery finishes before the next horizontal move.
             human_cavern = state.level_kind == 3 and state.actor_type == 0
-            hard_landing = (human_temple or human_cavern) and previous_step == (119, 20)
+            landing_idle = (human_temple and previous_step == (119, 20)
+                            or human_cavern and previous_step in ((119, 20), (119, 49)))
             wait_for_recovery_idle = (horizontal_only and self.horizontal_input
-                                      and (hard_landing
+                                      and (landing_idle
                                            or (human_temple and previous_step == (52, 47)
                                                and (turning or self.forward_requires_wall_step()))
                                            or (human_temple and previous_step == (132, 34) and turning)))
@@ -2019,9 +2020,10 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                                                     or self.up_held or self.down_held))
             # Mode 5 clears the controls before the wall-stop clip displays idle.
             # A jump that already struck the wall cannot restart on that update.
-            wall_stop_finished = (human_temple and previous_step == (52, 47)
-                                  and (cautious_forward or vertical_cautious or sword_request
-                                       or (shift_forward and self.jump_started_for_press)))
+            wall_stop_finished = (previous_step == (52, 47) and
+                                  (human_cavern or (human_temple and
+                                   (cautious_forward or vertical_cautious or sword_request
+                                    or (shift_forward and self.jump_started_for_press)))))
             # GenCtrl 6:05fe-0618 reads the displayed pose before AnimChar.
             # The failed vertical jump displays pose 15 before moving again.
             move_after_vertical_jump = (human_temple and previous_step == (85, 0) and self.horizontal_input
