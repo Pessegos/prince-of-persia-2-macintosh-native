@@ -77,6 +77,31 @@ class CavernEntryReplayTests(unittest.TestCase):
             (4, 285, 106, 80),
         ])
 
+    def test_cavern_recovery_displays_idle_before_buffered_moves(self):
+        from tools.replay_early_campaign import read_tape, record
+
+        tapes = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes'
+        for level, filename, expected in (
+                (3, 'level3-modifier-recovery.rle', {
+                    82: (4, 501, 15, 49), 83: (4, 503, 121, 40),
+                    95: (16, 29, 15, 40), 96: (16, 29, 67, 14),
+                    114: (16, 45, 15, 0), 115: (16, 48, 1, 1),
+                }),
+                (3, 'level3-route.rle', {
+                    154: (3, 69, 7, 4), 155: (3, 69, 53, 13),
+                    409: (17, 81, 7, 1), 410: (17, 81, 53, 13),
+                }),
+                (5, 'level5-carpet-crash.rle', {
+                    132: (2, 16, 15, 3), 133: (2, 18, 121, 40),
+                }),
+        ):
+            with self.subTest(level=level, tape=filename), TemporaryDirectory() as output:
+                masks = read_tape(tapes / filename, max(expected) + 1)
+                rows = record(Path(output), [masks], start_level=level)['frames']
+                for update, pose in expected.items():
+                    self.assertEqual(tuple(rows[update][key] for key in ('room', 'x', 'pose', 'sequence')),
+                                     pose, f'update {update}')
+
 
 @unittest.skipUnless((ASSET_DIR / 'ruins_level6.json').is_file(), 'Imported game required')
 class RuinsBorderJumpTests(unittest.TestCase):

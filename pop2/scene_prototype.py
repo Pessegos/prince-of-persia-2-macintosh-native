@@ -1950,12 +1950,12 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             self.sequence_state.current_x = self.player_x
             state = self.sequence_state
             # GenCtrl 6:11e4 brakes the run on displayed pose 7, after pose 14.
-            temple_brake = (state.level_kind == 2 and state.actor_type == 0 and state.sequence_mode != 13
-                            and state.source_sequence_id in (RUN_START_SEQUENCE, RUN_JUMP_SEQUENCE)
-                            and self.run_stop_requested
-                            and not (self.horizontal_input or self.up_held or self.down_held
-                                     or self.shift_held or self.ctrl_held))
-            if not temple_brake and self.prepare_next_sequence(run_cycle_boundary=True):
+            defer_brake = (state.level_kind in (2, 3) and state.actor_type == 0 and state.sequence_mode != 13
+                           and state.source_sequence_id in (RUN_START_SEQUENCE, RUN_JUMP_SEQUENCE)
+                           and self.run_stop_requested
+                           and not (self.horizontal_input or self.up_held or self.down_held
+                                    or self.shift_held or self.ctrl_held))
+            if not defer_brake and self.prepare_next_sequence(run_cycle_boundary=True):
                 frame = self.sequence_runtime.next_frame()
         else:
             self.prepare_next_sequence()
@@ -2001,13 +2001,15 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             horizontal_only = not (self.shift_held or self.up_held or self.down_held or self.ctrl_held)
             forward = 1 if state.facing else -1
             turning = self.horizontal_input == -forward
-            # GenCtrl reads the displayed pose before AnimChar. Landing
-            # recovery finishes before the next horizontal move.
+            # GenCtrl reads the displayed pose before AnimChar. The cavern
+            # landings and the careful step finish before buffered movement.
             human_cavern = state.level_kind == 3 and state.actor_type == 0
-            landing_idle = (human_temple and previous_step == (119, 20)
-                            or human_cavern and previous_step in ((119, 20), (119, 49)))
+            cavern_recovery = human_cavern and (
+                previous_step in ((119, 20), (119, 49))
+                or self.shift_held and previous_step in ((33, 3), (132, 40))
+            )
             wait_for_recovery_idle = (horizontal_only and self.horizontal_input
-                                      and (landing_idle
+                                      and ((human_temple and previous_step == (119, 20))
                                            or (human_temple and previous_step == (52, 47)
                                                and (turning or self.forward_requires_wall_step()))
                                            or (human_temple and previous_step == (132, 34) and turning)))
@@ -2026,7 +2028,8 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                                     or (shift_forward and self.jump_started_for_press)))))
             # GenCtrl 6:05fe-0618 reads the displayed pose before AnimChar.
             # The failed vertical jump displays pose 15 before moving again.
-            move_after_vertical_jump = (human_temple and previous_step == (85, 0) and self.horizontal_input
+            move_after_vertical_jump = ((human_temple or human_cavern) and previous_step == (85, 0)
+                                        and self.horizontal_input
                                         and not (self.up_held or self.down_held or self.ctrl_held))
             # GenCtrl sees the previous pose before AnimChar displays idle.
             # The next Shift step or Shift+Up jump starts on the idle update.
@@ -2042,7 +2045,8 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             step_idle_before_run = human_temple and previous_step == (132, 40) and horizontal_only
             # The climb's 15 is shown first: no GenCtrl branch admits 118/119,
             # so the standing gate acts on the frame after it (native order).
-            if (not climb_completed and not wait_for_recovery_idle and not move_after_vertical_jump
+            if (not climb_completed and not cavern_recovery
+                    and not wait_for_recovery_idle and not move_after_vertical_jump
                     and not wall_stop_finished
                     and not shift_after_landing and not jump_idle_before_run and not step_idle_before_run
                     and self.waiting_controls_available()
@@ -2054,6 +2058,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                 and self.jump_repeat_armed
                 and not self.ledge_hanging
                 and not climb_completed
+                and not cavern_recovery
                 and not shift_after_landing
             ):
                 self.jump_started_for_press = False
@@ -4435,7 +4440,8 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                                              state, bounds, record)
             layer = Image.new("RGBA", frame.size)
             player_state = combat.player.state
-            hit_opponent = combat.ruins_opponent() if player_state.animation_state == 10 else None
+            hit_opponent = (combat.ruins_opponent()
+                            if player_state.level_kind == 4 and player_state.animation_state == 10 else None)
             self.hit_art.draw(layer, player_state,
                               self.player_floor_y() + environment.draw_sag(combat.player),
                               serpent_opponent=(hit_opponent is not None and hit_opponent.state.actor_type == 11))
