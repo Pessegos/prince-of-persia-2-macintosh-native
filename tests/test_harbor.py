@@ -520,7 +520,7 @@ class HarborSceneTests(unittest.TestCase):
     def test_complete_level_route_from_window_escape_with_real_controls(self):
         scene = self.scene
         scene.peaceful = True
-        self.tick(19)
+        self.tick(20)
         self.assertFalse(scene.opening.active)
         scene.horizontal_key(None, -1, True)
         seen, jumps = set(), set()

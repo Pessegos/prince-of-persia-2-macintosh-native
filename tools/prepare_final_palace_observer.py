@@ -341,7 +341,8 @@ def replace_once(text, old, new):
     return text.replace(old, new, 1)
 
 
-def prepare(source, destination, *, cpu_observer=None, video_observer=None, capture_audio=False):
+def prepare(source, destination, *, cpu_observer=None, video_observer=None, capture_audio=False,
+            mute_audio=False):
     source, destination = source.resolve(), destination.resolve()
     if destination.exists() or source in destination.parents:
         raise ValueError('Use a new destination outside the Mini vMac source tree')
@@ -360,7 +361,7 @@ def prepare(source, destination, *, cpu_observer=None, video_observer=None, capt
         from tools.system7_audio_observer import cpu_with_audio, video_with_audio
 
         observer = cpu_with_audio(observer)
-        video = video_with_audio(video)
+        video = video_with_audio(video, mute=mute_audio)
     cpu = replace_once(cpu, decoder, observer + '\n' + decoder)
     video = replace_once(video, '#include "COMOSGLU.h"', '#include "COMOSGLU.h"\n' + BOOT_KEYS)
     video = video.replace('MyWStyle = WS_VISIBLE | ', 'MyWStyle = ')

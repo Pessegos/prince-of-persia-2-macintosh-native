@@ -507,7 +507,7 @@ class OpeningRoomTests(unittest.TestCase):
 
     def test_glass_fragments_are_clipped_by_parapet_foreground(self):
         opening = self.opening()
-        for _ in range(7):
+        for _ in range(8):
             opening.advance()
         image = self.render_scene(opening=opening)
         # Glass index 8 extends below the parapet, which must remain in front.

@@ -4256,6 +4256,15 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         self.level_renderer.remember_scenery(frame)
         if getattr(self, 'cave_ambience_enabled', False):
             frame = self.level_renderer.ambient_layer(frame, self.room_id)
+        if show_opening and opening.glass_frame is not None:
+            index = opening.glass_frame
+            glass = self.glass_sprites[index]
+            glass_x, glass_y = GLASS_POSITIONS[index]
+            layer = Image.new("RGBA", frame.size)
+            layer.paste(glass, (glass_x, character_sprite_top(glass_y, glass.height)), glass)
+            # DrawObjGlass is MOB kind 13, with priority 200. It is
+            # drawn behind the characters and under the roof foreground.
+            frame = self.composite_actor(frame, layer)
         hide_guards = getattr(self, "peaceful", False) and getattr(self, "demo", None) is None
         actors = []
         attachments = list(environment.effect_objects(frame.size))
@@ -4419,12 +4428,6 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             frame = self.composite_actor(frame, layer, motion.row if motion is not None else None,
                                          player_bounds[3] if player_bounds is not None else None,
                                          self.sequence_state, player_bounds, self.frames[self.action])
-        if show_opening and opening.glass_frame is not None:
-            glass = self.glass_sprites[opening.glass_frame]
-            glass_x, glass_y = GLASS_POSITIONS[opening.glass_frame]
-            layer = Image.new("RGBA", frame.size)
-            layer.paste(glass, (glass_x, character_sprite_top(glass_y, glass.height)), glass)
-            frame = self.composite_actor(frame, layer)
         frame = self.level_renderer.animated_layer(frame, self.room_id, self.harbor, front=True,
                                                   desert=getattr(self.game, "desert", None),
                                                   caverns=self.game.caverns)

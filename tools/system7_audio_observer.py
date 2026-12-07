@@ -84,7 +84,16 @@ def cpu_with_audio(source):
     return replace_once(source, app_ready, app_ready + '\n\tTraceReplayAudio(log,app,pc,code2,frame);')
 
 
-def video_with_audio(source):
+def video_with_audio(source, *, mute=False):
+    if mute:
+        # Keep the Windows device clock while submitting silence after capture.
+        convert = '\t\tConvertSoundBlockToNative((tpSoundSamp)'
+        source = replace_once(source, convert, '''\
+		tpSoundSamp samples = (tpSoundSamp)whdr[CurFillBuffer].lpData;
+		unsigned i;
+		for (i=0; i<kOneBuffLen; ++i)
+			samples[i] = 1U << ((8 * sizeof(*samples)) - 1);
+''' + convert)
     end_write = 'GLOBALOSGLUPROC MySound_EndWrite(ui4r actL)\n{'
     return replace_once(source, end_write,
                         PCM_OBSERVER + end_write + '\n\tCaptureReplayAudio(actL);')

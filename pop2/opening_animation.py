@@ -45,14 +45,13 @@ class OpeningEscape:
     def curtain_frame(self):
         if self.phase == "done":
             return 8
-        foreground = self.tick + 1
+        foreground = self.tick
         return ROOF_GLASS_FRAMES[foreground] if foreground < 14 else 8
 
     @property
     def glass_frame(self):
-        # The mob is advanced once after TriggerGlass, before the first draw.
-        index = self.tick + 1
-        return index if index < len(GLASS_POSITIONS) else None
+        # TriggerGlass initializes phase 0 for the first room draw.
+        return self.tick if self.tick < len(GLASS_POSITIONS) else None
 
     def _jump_sequence(self, sequence_id):
         self.state.select(sequence_id)
@@ -64,10 +63,9 @@ class OpeningEscape:
         self.tick += 1
         if self.phase == "window":
             # Finish pose 44; StartFall (CODE:4 0x4cf6) initializes SEQS:21.
-            # Its setup pose 102 precedes the first displayed falling pose 103.
+            # Display SEQS 21's first pose (102) in this update.
             self.runtime.next_frame()
             self._jump_sequence(21)
-            self.runtime.next_frame()
             self.phase = "fall"
         elif self.phase == "landing" and state.action == 109:
             # GenCtrl's unheld crouch exits to SEQS:49, not the idle pose.

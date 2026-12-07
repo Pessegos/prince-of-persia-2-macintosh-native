@@ -127,7 +127,7 @@ def compare(native, windows, destination, level, mac_first, win_first, length):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('level', type=int, choices=range(10, 15))
+    parser.add_argument('level', type=int, choices=range(1, 15))
     parser.add_argument('mac', type=Path)
     parser.add_argument('windows', type=Path)
     parser.add_argument('output', type=Path)

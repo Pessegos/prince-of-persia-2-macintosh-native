@@ -21,9 +21,10 @@ class OpeningEscapeTests(unittest.TestCase):
         return OpeningEscape(runtime, start_tile=2)
 
     def test_native_pose_and_position_timeline(self):
-        # Original SEQS/physics; checked against first screen.mp4 at 12 fps.
+        # System 7 FrameAdv trace from a normal New Game. Update 0 still
+        # displays the first pose of SEQS 21, before advancing to pose 103.
         expected = (
-            (43, 324, 127), (103, 355, 148), (104, 355, 160),
+            (43, 324, 127), (102, 349, 140), (103, 355, 148), (104, 355, 160),
             (105, 359, 176), (106, 373, 197), (106, 381, 224),
             (107, 391, 226), (108, 397, 226), (109, 404, 226),
             (110, 407, 226), (111, 409, 226), (112, 411, 226),
@@ -47,7 +48,7 @@ class OpeningEscapeTests(unittest.TestCase):
 
     def test_fall_velocity_and_landing_reset(self):
         opening = self.opening()
-        for _ in range(4):
+        for _ in range(5):
             opening.advance()
         self.assertEqual(opening.state.horizontal_velocity, 8)
         self.assertEqual(opening.state.vertical_velocity, 21)
@@ -65,13 +66,14 @@ class OpeningEscapeTests(unittest.TestCase):
         for _ in range(15):
             frames.append(opening.curtain_frame)
             opening.advance()
-        self.assertEqual(frames, [4, 3, 2, 1, 5, 6, 7, 6, 5, 0, 1, 2, 3, 8, 8])
+        self.assertEqual(frames, [8, 4, 3, 2, 1, 5, 6, 7, 6, 5, 0, 1, 2, 3, 8])
 
     def test_glass_uses_source_positions_and_expires(self):
         self.assertEqual(GLASS_POSITIONS[0], (263, 107))
         self.assertEqual(GLASS_POSITIONS[-1], (445, 231))
         opening = self.opening()
-        for index in range(1, 12):
+        # A normal System 7 New Game draws the still-unticked MOB first.
+        for index in range(12):
             self.assertEqual(opening.glass_frame, index)
             opening.advance()
         self.assertIsNone(opening.glass_frame)

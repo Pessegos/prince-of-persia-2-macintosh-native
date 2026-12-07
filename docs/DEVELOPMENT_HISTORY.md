@@ -383,8 +383,9 @@ old facing through action `65`, then toggles it before `SEQS:202`.
 The window escape is isolated in `pop2/opening_animation.py`. Main CODE:2
 `0x5d56`-`0x5ed8` supplies its tile-based X adjustment, nine pre-advances of
 `SEQS:4`, Y reset, and first displayed action `43`. The transition consumes
-jump action `44` and fall setup action `102` before displaying `103`, as in
-`first screen.mp4`. `SEQS:21` then enters `SEQS:12`; the velocity opcode sets
+jump action `44` and displays fall action `102` before `103`, as shown by
+the [System 7 replay](research/early-campaign-audit.md#window-fall-and-foreground).
+`SEQS:21` then enters `SEQS:12`. The velocity opcode sets
 8 pixels of horizontal speed and 15 of vertical speed. CODE:4 `0x341a` and
 `0x3464` add six pixels of gravity per falling tick. The rooftop landing uses
 `SEQS:17`, followed by the unheld crouch's `SEQS:49` recovery. These are the
@@ -394,9 +395,8 @@ or the terrain engine. Control returns at action `15`, X=411, bottom Y=226.
 The curtain uses CODE:23 `AnimRoofGlass`/`DrawRoofGlass`, DATA/A5 `cd00` and
 `cd1e`, and `SHAP:3588-3596`. The broken glass uses the original composite
 sprites `SHAP:3597-3608` and the `(Y, X)` table at DATA/A5 `cd42`. The glass
-mob advances once before the first room draw, so its first displayed index is
-1 and its final index is 11. Neither effect uses generated particles or new
-artwork. All three timelines remain on the movement clock of 12 fps.
+mob starts at index 0 on the first room draw and its final index is 11.
+The fragments draw behind the Prince using the original object priority.
 
 The input priorities are from `PoP2-Mac-Code-Recovery/code/02.asm`,
 `ReadKeyboard` at CODE:2 offset `0x55d2`. The step calculation is from

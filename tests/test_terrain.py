@@ -1067,9 +1067,20 @@ class RooftopSceneTests(unittest.TestCase):
         scene.combat.enter_room(room, row)
 
     def test_opening_is_unchanged_with_terrain_enabled(self):
-        self.tick(19)
+        self.tick(20)
         self.assertFalse(self.scene.opening.active)
         self.assertEqual((self.scene.action, self.scene.player_x), (15, 411))
+
+    def test_window_escape_draws_the_prince_in_front_of_glass(self):
+        scene = self.scene
+        scene.cave_ambience_enabled = False
+        scene.new_game()
+        # System 7's first room draw and first FrameAdv draw, in viewport RGB.
+        self.assertEqual(scene.screenshot_viewport.getpixel((289, 87))[:3], (255, 179, 110))
+        self.assertEqual(scene.screenshot_viewport.getpixel((285, 98))[:3], (169, 172, 178))
+        self.tick()
+        self.assertEqual(scene.screenshot_viewport.getpixel((329, 72))[:3], (0, 33, 66))
+        self.assertEqual(scene.screenshot_viewport.getpixel((313, 123))[:3], (17, 17, 28))
         self.assertEqual((self.scene.terrain_motion.room, self.scene.terrain_motion.row), (3, 1))
         self.tick(3)
         self.assertFalse(self.scene.terrain_motion.falling)
@@ -1373,7 +1384,7 @@ class RooftopSceneTests(unittest.TestCase):
         self.tick(2)
         self.assertTrue(scene.opening.active)
         self.assertGreater(scene.combat.guard.state.target_x, initial_x)
-        for _ in range(17):
+        for _ in range(18):
             self.assertEqual(scene.combat.player.life, 3)
             self.tick()
         self.assertFalse(scene.opening.active)
@@ -1641,7 +1652,7 @@ class RooftopSceneTests(unittest.TestCase):
         self.assertEqual(scene.opening.curtain_frame, 8)
         after_jump = scene.native_viewport.crop((220, 30, 350, 140)).tobytes()
         scene.restart_opening()
-        self.tick(19)
+        self.tick(20)
         self.assertEqual(scene.opening.curtain_frame, 8)
         self.assertEqual(scene.native_viewport.crop((220, 30, 350, 140)).tobytes(), after_jump)
 
@@ -1802,7 +1813,7 @@ class RooftopSceneTests(unittest.TestCase):
         self.tick(30)
         self.assertTrue(self.scene.terrain_motion.dead)
         self.scene.restart_opening()
-        self.tick(19)
+        self.tick(20)
         self.assertEqual((self.scene.action, self.scene.player_x), (15, 411))
         self.assertEqual((self.scene.sequence_state.current_y,
                           self.scene.sequence_state.horizontal_velocity,
@@ -1834,7 +1845,7 @@ class RooftopSceneTests(unittest.TestCase):
 
     def test_ctrl_after_opening_turns_toward_guard_without_falling(self):
         scene = self.scene
-        self.tick(19)
+        self.tick(20)
         scene.set_key_state("ctrl", True)
         scene.set_key_state("ctrl", False)
         self.assertEqual((scene.action, scene.player_x), (207, 370))
@@ -2111,7 +2122,7 @@ class RooftopSceneTests(unittest.TestCase):
         self.assertEqual(self.scene.combat.player.life, 3)
         self.assertEqual(set(self.scene.combat.room_encounters), {3})
         self.assertFalse(self.scene.terrain_motion.dead)
-        self.tick(19)
+        self.tick(20)
         self.assertEqual((self.scene.action, self.scene.player_x), (15, 411))
 
     def test_running_jump_clears_the_next_rooftop_gap(self):
@@ -2225,7 +2236,10 @@ class RooftopSceneTests(unittest.TestCase):
     def test_complete_opening_combat_and_first_room_exit(self):
         scene = self.scene
         with patch("pop2.scene_prototype.time.perf_counter", side_effect=lambda: self.now):
-            self.tick(19)
+            self.tick(20)
+            # Let the guard approach before drawing, so the reinforcement's
+            # corpse remains close enough to the left seam to transfer.
+            self.tick(3)
             scene.set_key_state("ctrl", True)
             scene.set_key_state("ctrl", False)
             self.tick(12)
