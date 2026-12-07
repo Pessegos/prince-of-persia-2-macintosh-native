@@ -573,7 +573,7 @@ class SaveSceneTests(unittest.TestCase):
         scene.combat.player.life = 0
         scene.death.counter = 7
         self.assertTrue(scene.restart_after_death())
-        self.assertEqual((scene.room_id, scene.player_x), (14, 277))
+        self.assertEqual((scene.room_id, scene.player_x), (14, 287))
 
     def test_airborne_save_returns_to_entry_without_motion_or_queued_inputs(self):
         scene = self.scene
@@ -680,7 +680,7 @@ class SaveSceneTests(unittest.TestCase):
         original = self.path.read_bytes()
         scene.load_level(3)
         scene.load_game_from(self.path)
-        self.assertEqual((scene.room_id, scene.player_x), (14, 277))
+        self.assertEqual((scene.room_id, scene.player_x), (14, 287))
         self.assertEqual(self.path.read_bytes(), original)
 
     def test_f1_browser_back_returns_to_menu_and_never_resumes_by_accident(self):

@@ -199,8 +199,11 @@ it; reaching a different slot can replace it.
 
 Level 1's checkpoint is native room 15, row 0, column 5: **F3 screen 8**, at
 the landing after descending from screen 7. Retry places the Prince at
-`column * 51 + 22` (X=277), with saved facing, restored maximum/full life
-and idle SEQS:2, without replaying the palace window escape. Before the
+`column * 51 + 22`, then calls AddCharX with −10
+(`2:5d72–5d7e → 4:2bae`). With saved facing left this gives X287.
+With saved facing right the same checkpoint gives X267. The saved
+maximum life, full health and idle SEQS:2 are restored without
+replaying the palace window escape. Before the
 checkpoint, retry starts the level normally. New Game (Alt+N) clears checkpoints;
 Restart Level (Alt+R) uses the checkpoint when one is active.
 F3 screen jumps seed the latest LEVL checkpoint on the selected route up to
@@ -213,9 +216,9 @@ room jumps clear the checkpoint unless explicitly preserving a retry snapshot.
 ## Saved World
 
 `SaveRebirthPtStatus` / the save block around 2:1674 and restore block
-2:19ba-1a34 preserve more than a position: tile/scenery maps, opponent banks,
-generation points, level, maximum life, facing and story state. Native startup
-reanchors the player to the checkpoint cell; it does not restore exact X/Y.
+2:19ba-1a34 preserve tile/scenery maps, opponent banks, generation points,
+level, maximum life, facing and story state. Native startup reanchors
+the player to the checkpoint cell and applies the saved facing offset.
 
 For the supported level-1 subset, the port snapshots its visited opponent
 and generator banks and restores an independent copy on each retry. Later

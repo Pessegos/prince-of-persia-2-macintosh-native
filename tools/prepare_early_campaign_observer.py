@@ -109,7 +109,7 @@ def new_game_observer(capture, seed=None, retry_at=None, story_video=False, last
     code = replace_once(code, '\n\t\t\tput_long(0x156,1);', '')
     code = replace_once(code, '\n\t\tif (get_word(app-0x4f92) == 2) exit(0);', '')
     if story_video:
-        code = replace_once(code, 'if (nis == 11) phase=2;', 'if (nis == 9) phase=2;')
+        code = replace_once(code, 'if (nis == 11) phase=2;', 'if (nis == 9 || nis == 2) phase=2;')
         code = replace_once(code, '\tstatic int bedroom = 0;\n', '')
         # Reserve a separate range from the gameplay tape for the voyage.
         start = code.index('\tif (code15 && pc == code15+0x454c)')
@@ -185,7 +185,7 @@ def main():
                         help='inclusive video and drawing-trace range')
     parser.add_argument('--seed', type=int, help='supply a captured gameplay seed at the first key sample')
     parser.add_argument('--retry-at', type=int, help='press Space after this update if the Prince is dead')
-    parser.add_argument('--story-video', action='store_true', help='capture the voyage image copies')
+    parser.add_argument('--story-video', action='store_true', help='capture the voyage and horse cutscene images')
     parser.add_argument('--last-level', type=int, choices=range(1, 10), default=1,
                         help='continue through this level, using tape-NN.txt after each handoff')
     parser.add_argument('--answer-manual', action='store_true',

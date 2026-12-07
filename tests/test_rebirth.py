@@ -30,6 +30,23 @@ class RebirthRulesTests(unittest.TestCase):
         self.assertEqual((impact['x'], impact['y'], impact['pose'], impact['life']), (266, 106, 108, 1))
         self.assertEqual(impact['checkpoint'], 2)
 
+    def test_rooftop_campaign_save_and_retry_use_the_facing_adjusted_checkpoint_anchor(self):
+        from tools.replay_early_campaign import read_tape, record
+
+        route = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes/level1-windows.rle'
+        masks = read_tape(route, 774) + [1] * 36 + [0] * 90
+        with TemporaryDirectory() as output:
+            report = record(Path(output), [masks], retry=(1, 865), save_restore=(1, 639, 880))
+        saved, after_death, loaded = report['side_trials']
+        self.assertEqual(saved['state']['x'], 266)
+        self.assertEqual(report['frames'][865]['life'], 0)
+        for observation in (after_death, loaded):
+            with self.subTest(action=observation['action']):
+                state = observation['state']
+                self.assertEqual((state['room'], state['row'], state['x'], state['y'], state['facing'],
+                                  state['pose'], state['life'], state['checkpoint'], state['ship']),
+                                 (15, 0, 287, 106, 0, 15, 3, 2, 0))
+
     def test_all_cavern_death_songs_gate_prompt_by_prepared_playback_not_a_fixed_delay(self):
         for rate in (10, 12):
             for method, cue in ((0, 64), (1, 71), (2, 62), (3, 6), (4, 285), (5, 279)):
@@ -124,6 +141,7 @@ class RebirthRulesTests(unittest.TestCase):
                                          (14, 0, 281, 1, False)):
             self.assertFalse(point.matches(room, row, x, mode, alive))
         self.assertEqual((point.row, point.x), (0, 277))
+        self.assertEqual((point.spawn_x(0), point.spawn_x(1)), (287, 267))
 
     def test_level_eight_first_checkpoint_has_a_story_flag_gate(self):
         point = Checkpoint(1, 8, 25)
@@ -320,7 +338,7 @@ class RebirthSceneTests(unittest.TestCase):
             self.assertFalse(scene.combat.player.alive)
         self.tick()
         self.assertTrue(scene.combat.player.alive)
-        self.assertEqual((scene.room_id, scene.player_x), (14, 277))
+        self.assertEqual((scene.room_id, scene.player_x), (14, 287))
         self.assertIn("space", scene.pause_resume_keys)
         self.assertFalse(scene.opening.active)
 
@@ -354,7 +372,7 @@ class RebirthSceneTests(unittest.TestCase):
         self.assertTrue(scene.restart_after_death())
         self.assertIs(scene.checkpoint, snapshot)
         self.assertEqual((scene.room_id, scene.terrain_motion.row, scene.player_x,
-                          scene.sequence_state.facing, scene.action), (14, 0, 277, 0, 15))
+                          scene.sequence_state.facing, scene.action), (14, 0, 287, 0, 15))
         self.assertEqual((scene.combat.player.life, scene.combat.player.max_life), (5, 5))
         self.assertFalse(scene.opening.active)
         self.assertEqual(scene.harbor.ship_frame, 0)
@@ -446,7 +464,7 @@ class RebirthSceneTests(unittest.TestCase):
         self.assertTrue(scene.death.prompt_visible)
         scene.dev_key_press(self.event("a"))
         self.assertIs(scene.checkpoint, snapshot)
-        self.assertEqual((scene.room_id, scene.player_x, scene.action), (14, 277, 15))
+        self.assertEqual((scene.room_id, scene.player_x, scene.action), (14, 287, 15))
 
     def test_prompt_is_centered_in_the_native_bottom_strip(self):
         scene = self.scene
@@ -730,7 +748,7 @@ class RebirthSceneTests(unittest.TestCase):
                 self.assertTrue(scene.restart_after_death())
                 self.assertEqual((scene.room_id, scene.terrain_motion.row, scene.player_x,
                                   scene.sequence_state.facing, scene.action),
-                                 (14, 0, 277, 0, 15))
+                                 (14, 0, 287, 0, 15))
                 self.assertFalse(scene.opening.active)
                 self.assertIs(scene.checkpoint, snapshot)
 

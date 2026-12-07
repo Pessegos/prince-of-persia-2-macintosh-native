@@ -2003,11 +2003,13 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             turning = self.horizontal_input == -forward
             # GenCtrl reads the displayed pose before AnimChar. A hard
             # landing shows idle before either horizontal move.
-            wait_for_recovery_idle = (human_temple and horizontal_only and self.horizontal_input
-                                      and (previous_step == (119, 20)
-                                           or (previous_step == (52, 47)
+            human_cavern = state.level_kind == 3 and state.actor_type == 0
+            hard_landing = (human_temple or human_cavern) and previous_step == (119, 20)
+            wait_for_recovery_idle = (horizontal_only and self.horizontal_input
+                                      and (hard_landing
+                                           or (human_temple and previous_step == (52, 47)
                                                and (turning or self.forward_requires_wall_step()))
-                                           or (previous_step == (132, 34) and turning)))
+                                           or (human_temple and previous_step == (132, 34) and turning)))
             stationary_shift = not (self.horizontal_input or self.down_held or self.ctrl_held)
             vertical_cautious = self.shift_held and stationary_shift and self.up_held
             shift_forward = (self.shift_held and self.horizontal_input == forward
@@ -2928,7 +2930,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                 # Restore the throne's post-vision theme after Alt+R,
                 # before jump_to_room resets and flushes the audio queues.
                 self.combat.ruins.songs.append(182)
-            self.jump_to_room(point.room, point.row, point.x, snapshot.facing,
+            self.jump_to_room(point.room, point.row, point.spawn_x(snapshot.facing), snapshot.facing,
                               reset_guards=False, preserve_checkpoint=True, redraw=redraw)
             self.next_animation_at = time.perf_counter()
             if not self.in_animation_tick:

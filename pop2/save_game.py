@@ -677,7 +677,7 @@ def restore_progress(document, resources):
             game.checkpoint = snapshot
             snapshot.restore_world(game.combat)
             point = snapshot.checkpoint
-            game.place(point.room, point.row, point.x, snapshot.facing,
+            game.place(point.room, point.row, point.spawn_x(snapshot.facing), snapshot.facing,
                        reset_guards=False, preserve_checkpoint=True)
         else:
             # The level's entry, as Restart Level: its sword lies where it was found

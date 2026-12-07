@@ -1,11 +1,34 @@
 """Reported post-alpha scenarios exercised through the scene host."""
 
+from contextlib import closing
+from pathlib import Path
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 from pop2.paths import ASSET_DIR
 from pop2.story_progress import MESSAGE_FRAMES
+
+
+@unittest.skipUnless((ASSET_DIR / 'caverns_entry.json').is_file(), 'Imported game required')
+class CavernEntryReplayTests(unittest.TestCase):
+    def test_level_three_hard_landing_shows_idle_before_running(self):
+        from tools.audit_temple_routes import Harness
+        from tools.replay_early_campaign import read_tape
+        from tools.replay_temple_human import play_tape
+
+        route = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes/level3-entry-landing.rle'
+        masks = read_tape(route, 60)
+        with closing(Harness(3, peaceful=False, draw=False)) as harness:
+            harness.number = 3
+            harness.scene.cave_ambience_enabled = False
+            play_tape(harness, masks[:-1])
+            state = harness.scene.sequence_state
+            # Native 1234: previous pose 119 consumes this update with idle.
+            self.assertEqual((harness.scene.room_id, state.target_x, state.action, state.source_sequence_id),
+                             (3, 431, 15, 20))
+            harness.tick()
+            self.assertEqual((state.target_x, state.action, state.source_sequence_id), (434, 1, 1))
 
 
 @unittest.skipUnless((ASSET_DIR / 'ruins_level6.json').is_file(), 'Imported game required')

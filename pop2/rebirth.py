@@ -22,8 +22,12 @@ class Checkpoint:
 
     @property
     def x(self):
-        # SetKidDefaults 2:5d50: tile anchor +22, without opening adjustment.
+        # SetKidDefaults 2:5d56-5d6a: tile anchor +22 before facing adjustment.
         return self.tile % 10 * 51 + 22
+
+    def spawn_x(self, facing):
+        # A restore supplies -10 to AddCharX (2:5d72-5d7e -> 4:2bae).
+        return self.x - 10 if facing else self.x + 10
 
     def matches(self, room, row, contact_x, animation_state, alive,
                 level_number=1, story_flag=0, *, supporting_column=None):

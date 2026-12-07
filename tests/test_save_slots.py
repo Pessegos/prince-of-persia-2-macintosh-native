@@ -72,7 +72,7 @@ class ProgressSaveTests(unittest.TestCase):
         write_save(self.path, capture(game))
         restored, _ = read_save(self.path, self.resources)
         self.assertEqual((restored.room_id, restored.motion.row, restored.runtime.state.target_x),
-                         (point.room, point.row, point.x))
+                         (point.room, point.row, point.spawn_x(game.checkpoint.facing)))
         self.assertEqual(restored.combat.player.max_life, 3)
         self.assertEqual(restored.checkpoint.checkpoint, point)
         self.assertIsNot(restored.checkpoint.room_encounters, restored.combat.room_encounters)

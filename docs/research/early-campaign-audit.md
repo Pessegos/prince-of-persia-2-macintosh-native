@@ -158,7 +158,7 @@ On Windows, save at sample 114 before the checkpoint and again at
 639 after the impact. To test the retry with the checkpoint, continue
 the tape through sample 773, then hold Left alone. The missed grip
 leaves the Prince dead in room 19 by drowning, with the ship at phase
-45. Space restores room 15, row 0, X277, pose 15, facing left, 3/3,
+45. Space restores room 15, row 0, X287, pose 15, facing left, 3/3,
 slot 2 and a fresh ship at phase 0. Reloading the first file restarts
 at room 4, X324, pose 43, facing right, 3/3, no checkpoint and one
 visited opponent bank. Reloading the second file restores the
@@ -175,12 +175,14 @@ sample 779, then Left alone for 36 samples and neutral for 190.
 Build with `--retry-at 865 --capture 776 950`. The unassisted
 harbor fall ends offscreen in pose 185 with 0/3 on 866. Space
 restores native room 15 at sample 867, X287 and Y106, row 0,
-pose 15, facing left, 3/3 and checkpoint 2. Windows respawns at
-X277 in the corresponding trial. The native route has the same
-checkpoint slot and input landing, so the 10-pixel respawn
-difference needs its own checkpoint-coordinate check. The original
-harbor is reset and only the roof opponents from the resumed room's
-setup are visible. Native save/load remains open.
+pose 15, facing left, 3/3 and checkpoint 2. The original reads the
+saved facing at `2:1a18` and passes −10 to AddCharX at
+`2:5d72–5d7e → 4:2bae`. This adds ten to the base anchor when
+facing left. The prior Windows build used only the base X277.
+Both Windows retry and progress-save load now apply the adjustment.
+The regression saves at Windows sample 639 and retries after a real
+drowning at 865, then reloads the same saved checkpoint at 880.
+The original harbor is reset on retry. Native save/load remains open.
 
 ### Reproduction
 
@@ -323,14 +325,62 @@ symbol and previous support column are still in memory on the
 beach. Check the next chamber visit to see when it rerolls.
 Macintosh save/load still needs an original save-menu trial.
 
+## Level 3 entry and first landing
+
+The [short tape](early-campaign-tapes/level3-entry-landing.rle) uses
+the normal cave entry reached through the level-2 challenge.
+Put the expanded masks in Macintosh `tape-03.txt` and build with
+`--last-level 3 --answer-manual --story-video --capture 1175 1240`.
+On Windows add the tape as the third `--tape` argument. Both enter
+room 1 at X238, Y226, pose 45, sequence 5, facing right and 3/3.
+With the same masks they fall across the foreground into room 4 at
+entry+25, X417, Y106, pose 108, 2/3. The trace agrees through entry+58,
+at X431, pose 119, SEQS 20.
+
+Keep Right at entry+59. The original in sample 1234 draws idle,
+pose 15 at X431, then starts the run at 1235 in pose 1 at X434.
+The old Windows build immediately started pose 1 at X434. The first
+disagreement is on input after the landing, before any different
+guard action. GenCtrl sees the previous displayed pose at
+`6:05fe–0618`, ahead of AnimChar at `2:6372`. The Windows cavern
+controller uses the same one-update terminal idle already recovered
+in the Temple. The regression replays the arrival and actual hard
+landing from the normal level-3 initialization. The corrected
+Windows campaign capture agrees with the original on all 61
+observations from entry through the first running pose.
+
+The visual samples include the advancing jump beside the room-1
+column, the fall at X390/Y286 and the room-4 hard landing.
+Eleven actor crops matched pixel for pixel when selecting colors
+from the corresponding Prince sprite. The fully occluded
+entry+24 sample has zero actor pixels in both images. On the first
+visible sample after the room cut both have 948. The full RGB
+playfield still differs by about 5,400 pixels in the entry room
+and 600–770 on the sampled room-4 landing frames. These tests
+check the actor masks at the aligned positions. They leave the
+background differences open.
+
+The first 58 gameplay samples include 4.81 seconds of Macintosh PCM
+and 5.03 seconds of Windows PCM. The two aligned effects are the
+entrance door and the hard landing. The guest starts ambient music
+resource 9837 at the level transition. Windows starts 9832 at its
+first gameplay update. Compare the cue-selection RNG before
+classifying this as a missing or premature song. The room-4 route
+after the landing, combat, traps, the two upgrades and the exit
+still need a continuous paired replay.
+
 ## Validation
 
 The first shared-desktop full suite ran 5,060 cases with no failures.
 After the voyage and beach corrections, the full suite including
-slow cases ran 5,062 with no failures. Both runs skipped 13 cases,
-ten requiring the exclusive desktop. The new focused run passed 267
-tests. The opening, landing checkpoint, thunder and palette
-regressions reject their previous Windows results. Ruff F/E9, the
+slow cases ran 5,062 with no failures. After the checkpoint restore
+and cavern landing corrections it ran 5,064 with no failures.
+Each run skipped 13 cases, ten requiring the exclusive desktop.
+The voyage and beach focused run passed 267 tests. The checkpoint
+and cavern run passed 347, with one exclusive-desktop skip.
+The opening, checkpoint activation and restore, thunder, palette
+and cavern landing regressions all reject their prior results.
+Ruff F/E9, the
 recovery catalog and `git diff --check` passed. The original ran
 on private disk copies with PCM captured at the emulator output.
 
@@ -339,6 +389,6 @@ on private disk copies with PCM captured at the emulator output.
 | Levels | Reusable evidence | Campaign comparison still needed |
 | --- | --- | --- |
 | 2 | [Desert controller and rendering](../DESERT_RECOVERY.md), including the 15 stone variants, gate phase 19, sand peel, original challenge and deliberate artwork lift. Both ordinary passages enter the caverns and both quicksand trials return to the beach. | Macintosh save restoration, puzzle state on returning to the chamber after restart, and timed side trials for the stone-room rendering and audio differences. |
-| 3 | [User's clean Macintosh route](../LEVEL3_ROUTE_AUDIT.md) and its room/timing landmarks. | An observed input tape with the ordinary arrival state, paired capture through the exit, and short retry/save branches. |
+| 3 | [User's clean Macintosh route](../LEVEL3_ROUTE_AUDIT.md). The new paired tape covers the ordinary cave entry and first hard landing. | Continue the aligned route through the exit and add short retry/save branches. |
 | 4–5 | [Cavern recovery](../CAVERN_RECOVERY.md) and [exit/bridge contours](cavern-ruins-exit-contours.md). | The ordinary entry through exit on both platforms, dynamic frame and audio joins, checkpoint and save restoration. |
 | 6–9 | [Ruins integration](level6-ruins-plan.md), [playtest and tunnel findings](ruins-overnight-playtest.md), [November corrections](ruins-november-playtest.md) and [horse evidence](horse-cutscene.md). | Both level-7 entrance paths where relevant, shared route tapes, audio/foreground joins, death and saves, plus the full normal route into the horse scene and the playable level-10 entry. |

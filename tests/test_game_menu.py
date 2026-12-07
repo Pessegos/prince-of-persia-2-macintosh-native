@@ -1879,7 +1879,7 @@ class GameMenuSceneTests(unittest.TestCase):
         self.press("r", 0x20000)
         point = snapshot.checkpoint
         self.assertEqual((scene.room_id, scene.terrain_motion.row, scene.player_x),
-                         (point.room, point.row, point.x))
+                         (point.room, point.row, point.spawn_x(snapshot.facing)))
         self.assertIs(scene.checkpoint, snapshot)
         self.assertEqual(scene.combat.player.life, scene.combat.player.max_life)
         self.assertFalse(scene.paused)
