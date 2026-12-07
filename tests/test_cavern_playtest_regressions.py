@@ -109,20 +109,24 @@ class RuinsBorderJumpTests(unittest.TestCase):
         from tools.replay_early_campaign import read_tape, record
 
         tapes = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes'
-        for level, seed, filename, expected in (
-                (6, 1884838136, 'level6-sword-windows.rle', {
+        for level, seed, clock_after_keys, filename, expected in (
+                (6, 1884838136, False, 'level6-sword-windows.rle', {
                     90: (1, 31, 7, 4), 91: (1, 31, 53, 13),
                 }),
-                (7, 1, 'level7-room22-windows.rle', {
+                (7, 1, False, 'level7-room22-windows.rle', {
                     166: (30, 212, 15, 3), 167: (30, 212, 67, 14),
                 }),
-                (8, 1, 'level8-room12-windows.rle', {
+                (8, 1, False, 'level8-room12-windows.rle', {
                     48: (13, 380, 15, 49), 49: (13, 380, 67, 28),
+                }),
+                (9, 1, True, 'level9-room8-windows.rle', {
+                    208: (5, 411, 7, 1), 209: (5, 411, 53, 13),
                 }),
         ):
             with self.subTest(level=level), TemporaryDirectory() as output:
                 masks = read_tape(tapes / filename, max(expected) + 1)
-                frames = record(Path(output), [masks], start_level=level, seed=seed)['frames']
+                frames = record(Path(output), [masks], start_level=level, seed=seed,
+                                clock_after_keys=clock_after_keys)['frames']
                 for update, expected_pose in expected.items():
                     frame = frames[update]
                     self.assertEqual(tuple(frame[key] for key in ('room', 'x', 'pose', 'sequence')),

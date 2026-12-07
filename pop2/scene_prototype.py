@@ -1950,8 +1950,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             self.sequence_state.current_x = self.player_x
             state = self.sequence_state
             # GenCtrl 6:11e4 brakes the run on displayed pose 7, after pose 14.
-            defer_brake = ((state.level_kind in (2, 3)
-                            or state.level_kind == 4 and state.source_sequence_id == RUN_JUMP_SEQUENCE)
+            defer_brake = (state.level_kind in (2, 3, 4)
                            and state.actor_type == 0 and state.sequence_mode != 13
                            and state.source_sequence_id in (RUN_START_SEQUENCE, RUN_JUMP_SEQUENCE)
                            and self.run_stop_requested
