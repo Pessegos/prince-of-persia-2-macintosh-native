@@ -43,7 +43,7 @@ I'm trying to stay as close to the original as possible, while still making some
 
 ## Gameplay Status
 
-All 14 levels are playable from start to finish, including the final fight and ending.
+All levels are playable from start to finish.
 
 <br/>
 
