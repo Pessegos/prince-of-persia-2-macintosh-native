@@ -1590,7 +1590,7 @@ def cavern_command_sprite(command, resources, palette, shapes):
 
 def pressure_draw_phase(kind, foreground, *, temple=False):
     if kind == 4:
-        # DrawTempGateMovable 10:09d8–09f0 halves the foreground byte.
+        # DrawTempGateMovable 10:09d8â€“09f0 halves the foreground byte.
         # The cavern and ruins drawers retain their two-pixel increments.
         return min(foreground & 255, 184) // (2 if temple else 4)
     if kind == 17:
@@ -1924,6 +1924,23 @@ def without_fallen_planks(commands, fallen):
                     and command[9] == 1 and command[8] in fallen)]
 
 
+def ruins_closing_stairs(commands, cell, resources):
+    # DrawRuinExitMovable 7:265a–2690 draws the dark stair image while the
+    # closing trob is active. The entry export supplies only the door word,
+    # so insert the missing back command ahead of the moving leaf.
+    row, column = divmod(cell, 10)
+    shape, dx, dy = struct.unpack_from('>3h', resources['PIEC'][3500]['data'], 0x156)
+    shape += 3500
+    width, height = struct.unpack_from('>2H', resources['SHAP'][shape]['data'], 4)
+    x, bottom = column * 51 + dx, (row + 1) * 120 + 5 + dy
+    for index, leaf in enumerate(commands):
+        if leaf[:2] == ['back', 3547] and leaf[7:10] == [4, column, row]:
+            stairs = ['back', shape, x, bottom, leaf[4], row,
+                      [bottom - height, x, bottom, x + width], 4, column, row]
+            return [*commands[:index], stairs, *commands[index:]]
+    return commands
+
+
 def cavern_room(room_id=0, entry_frame=0, animated=False, loose_key='', pressure_key=(), retouched=False,
                 *, level_number=3, bridge_fallen=frozenset(), scythe_patch=(), bridge_wobble=frozenset(),
                 alternate_entry=False, redrawn=frozenset(), plate_entry_phases=()):
@@ -1966,14 +1983,16 @@ def cavern_room(room_id=0, entry_frame=0, animated=False, loose_key='', pressure
         commands = variant['commands']
     alternate = program.get('alternate_entry') if alternate_entry else None
     if alternate is not None and room_id == alternate['room']:
-        # Level seven's upper entrance: its own closing door (no loose-floor
-        # variants of these frames are exported).
-        commands = alternate['frames'][entry_frame]['commands']
-    elif entry is not None and room_id == entry['room']:
+        # Level seven's upper entrance has no loose-floor variants.
+        entry = alternate
+        variant = None
+    if entry is not None and room_id == entry['room']:
         # With the other entrance in use, this door stays shut (2:5eda).
-        frame = len(entry['frames']) - 1 if alternate is not None else entry_frame
-        commands = (variant['entry_frames'][frame] if variant is not None else
-                    entry['frames'][frame]['commands'])
+        frame = len(entry['frames']) - 1 if alternate is not None and entry is not alternate else entry_frame
+        door = entry['frames'][frame]
+        commands = variant['entry_frames'][frame] if variant is not None else door['commands']
+        if level_number in RUINS_LEVELS and door['phase']:
+            commands = ruins_closing_stairs(commands, entry['cell'], resources)
     records = program.get('pressure_plates', {}).get('rooms', {}).get(str(room_id), ())
     if pressure_key:
         commands = pressure_drawing_commands(commands, records, pressure_key, resources,

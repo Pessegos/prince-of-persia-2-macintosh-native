@@ -163,6 +163,34 @@ class CavernExitTests(unittest.TestCase):
 
 @unittest.skipUnless((ASSET_DIR / 'caverns_entry.json').is_file(), 'Imported game resources required')
 class ImportedCavernExitTests(unittest.TestCase):
+    def test_ruins_entrance_shows_native_dark_stairs_until_the_door_shuts(self):
+        from hashlib import sha256
+        from tests.test_terrain import RooftopSceneTests
+
+        if not all((ASSET_DIR / f'ruins_level{n}.json').is_file() for n in (7, 8, 9)):
+            self.skipTest('Imported ruins 7–9 required')
+        RooftopSceneTests.setUp(self)
+        scene = self.scene
+        scene.cave_ambience_enabled = False
+        # Original Macintosh viewport crops for door phases 79, 47 and 0.
+        expected = (
+            '6ec22fb7ca05cbcc61b814ac0460aa7725ba4a8a0d4ac7e1f874e3584bf62763',
+            'a782a7dc945602746d2309135efcc55daf38475e516dc916ef88bef4f73e4189',
+            '4fdbc31a2f6d3fa94ae625dd0479c0bbed889e85966f599631cd7c044df3ddce',
+        )
+        entrances = ((7, None, (211, 255, 281, 334)), (7, 2, (262, 255, 332, 334)),
+                     (8, None, (262, 135, 332, 214)), (9, None, (313, 135, 383, 214)))
+        for number, ruins_entry, box in entrances:
+            with self.subTest(level=number, ruins_entry=ruins_entry):
+                scene.load_level(number, ruins_entry=ruins_entry)
+                observed = []
+                for frame in range(3):
+                    if frame:
+                        RooftopSceneTests.tick(self)
+                    viewport = scene.screenshot_viewport.convert('RGB')
+                    observed.append(sha256(viewport.crop(box).tobytes()).hexdigest())
+                self.assertEqual(tuple(observed), expected)
+
     def test_all_usable_ruins_exit_doors_clip_each_late_stair_frame(self):
         from unittest.mock import patch
         from tests.test_terrain import RooftopSceneTests

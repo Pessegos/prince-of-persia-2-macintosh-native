@@ -337,11 +337,19 @@ Windows 4145 on the seed-7 capture. It contains 21.77 seconds of
 Macintosh PCM and 22.27 seconds of Windows PCM, with seven effect and
 three music starts matching by resource and update. The first
 remaining audio difference is the repeating wave cue 51 two updates
-earlier on Windows. Stone rise and sink cues differ under the
-independently advanced puzzle RNGs. The gate-move cue is one update
-later on Macintosh. Match the puzzle delays and distinguish host
-mixer completion from controller timing before changing those
-triggers.
+earlier on Windows. The source clip lasts 3.301 seconds. The
+Macintosh voice reports completion after 3.310 seconds, just after
+update 952, and restarts on 953. The two Windows starts are 3.328
+seconds apart in the mixer capture. The retry follows each
+playback clock (`18:01ee–0206`).
+
+Native stone effect 52 replaces the wave on update 983. Windows
+keeps it eligible to overlap until the cave song starts at the
+equivalent of native update 1004. The overlap follows the
+[approved mixed-effects policy](../AUDIO_RECOVERY.md#mixed-gameplay-effects).
+Stone rise and sink starts still differ under the independently
+advanced puzzle RNGs. The gate-move cue is one update later on
+Macintosh. Align the puzzle delays before changing those triggers.
 
 ### Quicksand, retry and save
 
@@ -1224,14 +1232,34 @@ update 12700, exits on the carpet at 15402, enters playable level 6
 at 17146 and takes the right stairs at 19321. At 19543 the ordinary
 level-7 entrance places the Prince in room 4 with the entrance door
 at phase 79. The input files preserve the state across each exit.
-A separate room-4 initializer capture supplies the right-exit word
-2 at original `2:5eda` and selects the equivalent Windows entry.
-Both draw poses 45/46/47 and door phases 79/47/0. Windows shows
-stairs through the doorway while the native opening stays dark at
-the first two phases, accounting for 3,016 and 2,279 RGB pixels.
-The phase-0 frames at updates 1–3 are identical. Investigate the
-doorway's initialization draw flags before changing the imported
-stair commands.
+### Ruins entrance stair cover
+
+At the ordinary level-7 entrance, leave the controls neutral for
+the first three updates. Use the level-6 right exit to reach room 4
+or the left exit to reach room 32. For a shorter room-4 probe,
+supply exit word 2 at original `2:5eda` and use the equivalent
+Windows initializer. The level-8 room-16 and level-9 room-10
+initializers reproduce the same check. Keep Ambient Effects off.
+
+Both engines display poses 45/46/47 with door phases 79/47/0.
+At phases 79 and 47 the old Windows render exposes the stairs.
+The Macintosh aperture differs by 3,016 and 2,279 RGB pixels
+respectively at all four entrances. The original room-4 drawing
+trace shows `DrawRuinExitMovable 7:265a–2690` testing the live closing
+trob, queuing SHAP 3546 from PIEC 3500:`0x156` and then queuing the
+moving leaf and arch. The stair anchor is column times 51 plus 7,
+with its bottom 31 pixels above the row baseline. Redraw repeats
+the same ordering at phase 47. At phase 0 the native drawer
+omits SHAP 3546.
+
+The Windows entrance renderer restores the missing back command
+before the leaf in the existing phase frames. The complete viewport
+matches the Macintosh at all four entrances before input and in
+updates 0 and 1. The native phase-0 frame already agreed. The
+regression uses the Macintosh RGB aperture for each of the three
+phases and rejects the former rendering at both raised positions.
+The original closing sound (9772) starts at update 1. This change
+preserves the door phase, actor position and timing.
 
 ```powershell
 .venv/Scripts/python.exe -m tools.replay_early_campaign "$root/windows-level6" --stage-level 6 --clock-after-keys --tape "$tapes/level6-windows.rle" --capture 2080 2200
@@ -1808,18 +1836,18 @@ unskipped at 4506 and restores 3/3 health. The sword is still on the
 floor after wake. A held Shift picks it up in pose 229 at 4517,
 activating checkpoint 1 and loading the father's sword.
 
-The return passes room 1 at 4573 and room 24 at 4816. The Prince
+The return passes room 1 at 4574 and room 24 at 4817. The Prince
 fights through the heads, enters room 23 and depresses the floor
 plate. He sheaths before taking the left stairs. The exit is requested
-at 5284 with 2/3 health. At 6694 level 9 starts in room 10,
-X316/Y226, pose 45, 3/3 life and sword type 1. The level-9 tape then
-plays the full horse transition into level 10 at global sample 10458,
-room 22, X223/Y346, pose 15, 3/3. It does not need a room placement
-between levels 8 and 9 or between levels 9 and 10.
+at 5285 with 2/3 health. The Windows campaign from the lower level-7
+entrance loads level 9 at global 9456, room 10, X316/Y226, pose 45,
+3/3 life and sword type 1. The level-9 tape plays the full horse
+transition and reaches playable level 10 at global 13221, room 22,
+X223/Y346, pose 15 and 3/3.
 
 In the [throne retry branch](early-campaign-tapes/level8-throne-checkpoint-windows.rle)
-Windows saves after the sword at 4546 and takes a fatal head hit in
-room 1 at 4611. Space after 4720 and File load after 4730 return to
+Windows saves after the sword at 4547 and takes a fatal head hit in
+room 1 at 4612. Space after 4721 and File load after 4731 return to
 room 9, X267/Y346, pose 15 and 3/3, checkpoint 1. Both keep the
 vision complete, the picked-up sword in inventory and the room-23
 exit closed until its plate is pressed. The Macintosh ordinary
@@ -1905,8 +1933,18 @@ checkpoint 1. Appending the Windows return inputs from local 4549
 reaches native room 1 at 857, X498/Y347, with all three hearts.
 The first run ends when head record 22 hits at 881 and 883 before
 the sword draw; death follows at 896. Retry restores the throne at
-X267/Y346 with the father's sword and 3/3. Reproducing the approach
-with only the initial seed and completing the original exit remain
+X267/Y346 with the father's sword and 3/3.
+
+The original File trial uses the same supplied-RNG approach through
+update 790, then 240 neutral samples. Run the observer with
+`--save-restore 791 930 --answer-manual --capture 783 790`. Save
+returns success at 792 and Open returns success at 931. The first
+restored update is 932, room 9, X267/Y346, pose 15, checkpoint 1,
+father's sword and 3/3. Windows restores the same checkpoint and
+health on its separate retry and File branch. A clean boot of the
+original save also restores this state at update 32 with
+`--open-at 30 --answer-manual`. Reproducing the approach with
+only the initial seed and completing the original exit remain
 separate checks.
 
 The matched room-11 approach also exposes an input-order case.
@@ -2314,6 +2352,13 @@ discovery completed 5,083 tests with 14 skips and no failures.
 Ruff F/E9, the dependency check, recovery catalog and
 `git diff --check` passed. The original ran on private disk copies
 with PCM captured at the emulator output.
+
+The Ruins entrance drawing correction passed 187 focused tests.
+The aperture regression rejects the old Windows draw in both
+level-7 entrances and the level-8 and level-9 entrances. The
+Windows lower campaign reached level 10 again at update 13221
+after the complete horse scene. The full shared-desktop suite ran
+5,084 tests with 14 skips and no failures.
 
 ## Existing evidence for the next passages
 

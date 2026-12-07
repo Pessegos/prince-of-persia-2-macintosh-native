@@ -73,8 +73,10 @@ desert music request. Music disabled in the port suppresses this ambient song.
 
 The closed entrance uses the desert barrier branch in GetBarrCode (4:532e).
 The desert controller owns the outer shore boundaries rather than following
-dummy room links. Restart and F3 placement reset the puzzle; disabling the
-manual challenge never changes its solution or gate state.
+dummy room links. Space retry resets the stones and gate and keeps the selected
+symbol and marked stone. File load resets the selection and chooses again on
+chamber entry. F3 placement resets the puzzle. The manual option applies after
+the puzzle exit.
 
 ### Turning and jumping beside the closed door
 
