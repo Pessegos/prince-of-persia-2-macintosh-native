@@ -2043,10 +2043,13 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                                             and vertical_cautious)
                                         or (previous_step == (119, 49)
                                             and (vertical_cautious or cautious_forward))))
-            # The same displayed-pose gate delays a held vertical request
-            # after a forward jump or hard landing in the ruins.
+            # In the Ruins, GenCtrl sees idle after the running jump, hard
+            # landing or careful step before accepting a held modifier.
             shift_after_landing |= (state.level_kind == 4 and state.actor_type == 0
-                                    and vertical_cautious and previous_step in ((33, 3), (119, 49)))
+                                    and ((previous_step == (33, 3)
+                                          and self.shift_held and stationary_shift)
+                                         or (vertical_cautious
+                                             and previous_step in ((119, 49), (132, 40), (132, 42)))))
             jump_idle_before_run = (human_temple and previous_step == (33, 3)
                                     and horizontal_only and not self.horizontal_input)
             step_idle_before_run = human_temple and previous_step == (132, 40) and horizontal_only
