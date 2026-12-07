@@ -65,6 +65,28 @@ class UnlinkedDownCutTests(unittest.TestCase):
                 self.assertEqual(tuple(rows[update][key] for key in ('view', 'x', 'y', 'pose', 'life', 'death_method')),
                                  expected)
 
+    @unittest.skipUnless((ASSET_DIR / 'ruins_level9.json').is_file(), 'Imported ruins required')
+    def test_free_fall_wall_bump_backs_off_before_landing(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        from tools.replay_early_campaign import read_tape, record
+
+        tape = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes/level9-death.rle'
+        with TemporaryDirectory() as output:
+            frames = record(Path(output), [read_tape(tape, 35)], start_level=9)['frames']
+
+        for update, expected in {
+            30: (21, 479, 176, 106, 3, 0),
+            31: (21, 471, 239, 106, 3, 0),
+            32: (21, 471, 302, 106, 3, 0),
+            33: (21, 477, 346, 185, 0, 3),
+        }.items():
+            with self.subTest(update=update):
+                actors = frames[update]
+                self.assertEqual(tuple(actors[k] for k in ('room', 'x', 'y', 'pose', 'life', 'death_method')),
+                                 expected)
+
     def test_body_leaves_before_room_zero_continuation_and_camera_y_is_retained(self):
         data = bytearray(0x49ca)
         struct.pack_into('>H', data, 0x2186, 4)

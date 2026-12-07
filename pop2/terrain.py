@@ -1713,6 +1713,23 @@ class RooftopPhysics:
                 corrected = self.map.tile_correction(
                     motion.room, shift, corrected, translated, wall_old_bounds,
                     None, motion.row, state, solid_only=True)
+            if (motion.falling and state.level_kind == 4 and state.actor_type == 0
+                    and state.animation_state == 4 and not sword_drawn):
+                record = self.frames[state.action] if self.frames is not None else frame_record
+                if record is not None:
+                    foot = floor_contact_x(corrected, state.facing, record)
+                    if not self.map.supports(motion.room, character_column(foot), motion.row):
+                        # GroundBump 4:5868-5884 backs a falling Prince away
+                        # from the wall without interrupting the fall pose.
+                        backoff = -10 if state.facing else 10
+                        dx = corrected - state.target_x
+                        left, top, right, bottom = collision_bounds
+                        corrected_bounds = left + dx, top, right + dx, bottom
+                        backoff_bounds = left + dx + backoff, top, right + dx + backoff, bottom
+                        corrected = self.map.wall_correction(
+                            motion.room, corrected, corrected + backoff, backoff_bounds, corrected_bounds,
+                            1 - state.facing, physical_row=motion.row, state=state,
+                            gate_passages=motion.gate_passages)
             delta = corrected - state.target_x
             state.current_x = state.target_x = corrected
             bounds = (bounds[0] + delta, bounds[1], bounds[2] + delta, bounds[3])
