@@ -1599,13 +1599,6 @@ class RooftopPhysics:
                 return (TerrainEvent("death"),)
             return ()
         if motion.falling:
-            # AddKidScream 5:4b5a: retain the Prince's existing onset and
-            # harbor exclusions. Ordinary guard admission follows Move below.
-            if (state.actor_type != 2 and state.vertical_velocity >= 59
-                    and not motion.scream_played):
-                motion.scream_played = True
-                if state.actor_type == 0 and (state.level_kind != 5 or motion.room not in (14, 15, 18)):
-                    state.sound_events.append(8)
             before_x, before_y = state.target_x, state.current_y
             # Move, CODE:4 0x341a/0x3464: add gravity once per simulation frame.
             floating = self.floating()
@@ -1924,6 +1917,14 @@ class RooftopPhysics:
             if self.check_floor(motion, runtime, frame_flags, frame_record, sword_drawn, bounds=collision_bounds):
                 events.append(TerrainEvent("fall"))
             return tuple(events)
+
+        # Falling 6:00ae-00d2 runs after Move and queues the Prince's scream
+        # when this update first reaches 59. AddKidScream 5:4b5a keeps the
+        # harbor exclusions. Only the guard branch writes a new velocity.
+        if state.actor_type == 0 and state.vertical_velocity >= 59 and not motion.scream_played:
+            motion.scream_played = True
+            if state.level_kind != 5 or motion.room not in (14, 15, 18):
+                state.sound_events.append(8)
 
         # FrameAdv 2:6372-63a6 runs AnimChar/Move before Falling/Catch.
         # Catch must see this frame's displacement before the floor row advances.

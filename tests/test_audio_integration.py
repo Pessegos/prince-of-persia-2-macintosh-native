@@ -586,3 +586,21 @@ class SceneAudioTests(unittest.TestCase):
                 scene.sequence_state.sound_events.clear()
                 scene.advance_terrain(scene.player_x)
                 self.assertNotIn(8, scene.sequence_state.sound_events)
+
+    def test_prince_screams_on_the_update_gravity_reaches_the_threshold(self):
+        scene = self.scene
+        scene.load_level(7)
+        scene.jump_to_room(9, row=1, x=195, facing=1)
+        scene.physics.select(scene.sequence_runtime, 21)
+        state = scene.sequence_state
+        state.action = 106
+        state.animation_state = 4
+        state.current_y = -64
+        state.vertical_velocity = 54
+        scene.terrain_motion.falling = True
+
+        scene.advance_terrain(scene.player_x)
+        self.assertTrue(scene.terrain_motion.falling)
+        self.assertEqual(state.vertical_velocity, 60)
+        scene.advance_audio()
+        self.assertEqual(self.effects(), [8])
