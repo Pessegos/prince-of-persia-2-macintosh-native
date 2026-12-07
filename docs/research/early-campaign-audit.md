@@ -900,6 +900,29 @@ with one life. Use `--clock-after-keys`. The original trial with
 these inputs dies in room 30. The Windows next crossing must get
 from the gate to the opposite platform above room 10.
 
+A separate [supplied room-12 gap trial](early-campaign-tapes/level7-room12-gap.rle)
+starts the Prince at X60/Y346 facing right in pose 15, with 3/3 health
+and gate cell 21 at phase 237 without a closing timer. In the native
+observer request level 7, supply room 12 and cell 21 after the special
+entry chooser at `2:5d10`, facing word -1 in LEVL, X267 at `2:5d6e`
+and standing SEQS 2 at `2:5e36`. Set the low byte of the gate's
+first tile word at `2:6100`. In the Windows hidden scene load level 7,
+set `scene.game.caverns.plates.foreground[11, 21] = 237` and call
+`scene.jump_to_room(11, 2, 60, 1)` before the tape.
+
+The jump advances from X127/pose 34 at 20 to X149/pose 35 at 21.
+At 22 both display pose 102 at X175/Y351 and drop to room 10. Death
+is at 32, X210/Y346 and method 3. The actor samples match from 17
+through the fall. The selected images differ by up to 1,845 pixels
+around the gate and scenery in room 12, and match exactly at 29 in
+room 10. The PCM interval 16–38 shares three effect starts. The fall
+scream 9760 starts at 30 on the Macintosh and at 31 on Windows.
+The failure of this jump is therefore reproducible on both systems.
+The normal Windows trials also tested an earlier takeoff from X80,
+which reached X284 in pose 43 and fell short. The route from the
+right-hand level-6 entrance reached room 24 with the search inputs,
+and has yet to reach the level-7 exit.
+
 The [level-8 Windows corridor tape](early-campaign-tapes/level8-room12-windows.rle)
 reaches room 12 with X461/Y226 and 2/3 life at 339. At 48
 both hold Shift+Up after hard landing pose 119 in room 13.
@@ -988,6 +1011,22 @@ path through the throne and the exit remains open.
 ```powershell
 .venv/Scripts/python.exe -m tools.replay_early_campaign "$root/windows-level8-checkpoint" --stage-level 8 --seed 356842194 --clock-after-keys --tape "$tapes/level8-checkpoint.rle" --retry 8 470 --save-restore 8 347 520 --capture 329 370 --audio
 .venv/Scripts/python.exe -m tools.prepare_early_campaign_observer $emulatorSource "$root/mac-level8-checkpoint" --stage-level 8 --seed 1735059710 --capture 329 370 --retry-at 470 --save-restore 474 506 --answer-manual
+```
+
+### Level 8 Windows approach to the throne
+
+The [Windows room-11 tape](early-campaign-tapes/level8-room11-windows.rle)
+starts at the ordinary level initializer with seed 1180522138. The
+first head stays in room 2 on this seed. The Prince goes through
+rooms 12, 20 and 22, enters room 11 at 483 with 2/3 health and
+climbs to its upper platform. The final parry and counter from
+X340/Y106 kill the head at 611. The retreat drops the Prince back
+to the lower floor with both hearts. Reaching the throne in one
+pass still requires holding the upper platform after combat or
+making the climb again. The native route has yet to reach room 11.
+
+```powershell
+.venv/Scripts/python.exe -m tools.replay_early_campaign "$root/windows-level8-room11" --stage-level 8 --seed 1180522138 --clock-after-keys --tape "$tapes/level8-room11-windows.rle"
 ```
 
 ### Ruins death and no-checkpoint retry
@@ -1211,7 +1250,10 @@ suite ran 5,071 tests with no failures and 14 skips. The wall-spike
 change passed 235 focused cases. The following shared-desktop suite
 ran 5,072 tests with no failures and 14 skips. The carpet changes
 passed the 115 focused cases, followed by 5,073 shared-desktop
-cases with no failures and 14 skips.
+cases with no failures and 14 skips. The ruins head transfer passed
+148 focused cases and the full shared-desktop suite ran 5,074 cases,
+with no failures and 14 skips. Disabling the carry repeats the old
+room-entry behavior and fails the new regression.
 The opening, checkpoint activation and restore, thunder, palette
 and cavern landing regressions all reject their prior results.
 Ruff F/E9, the
@@ -1227,6 +1269,6 @@ on private disk copies with PCM captured at the emulator output.
 | 4 | [Cavern recovery](../CAVERN_RECOVERY.md) and both normal campaigns through the tree scene. | Compare the residual door and room art at aligned phases, and extend audio coverage to the return past the skeleton. |
 | 5 | The two normal entries, the paired wall-spike and carpet-crash replays, the complete Windows passage, Windows bridge checkpoint and [exit/bridge contours](cavern-ruins-exit-contours.md). | Continue the original from the room-20 gap to the bridge, test its checkpoint and reach the upper carpet plate for a paired open-bars exit. |
 | 6 | [Ruins integration](level6-ruins-plan.md), the cliff death, save/load, both sword pickups and the complete Windows route to level 7's alternate entrance. | Compare the head and climb in Macintosh room 4, verify its full route, and test the left staircase on both systems. |
-| 7 | [Playtest and tunnel findings](ruins-overnight-playtest.md), paired serpent and save branches, and the Windows prefix through room 22 to room 12. | Trace the fatal room-30 head, then validate the room-22 gate route and the alternative entrance from level 6. |
-| 8 | [November corrections](ruins-november-playtest.md), paired serpent and save branches, the shared room-12 checkpoint and room-20 entrance. | Compare the head record on checkpoint restore and the neck overlay and cue mix at the bite. Reach the throne and check the vision, sword and exit in the continuous route. |
+| 7 | [Playtest and tunnel findings](ruins-overnight-playtest.md), paired serpent and save branches, Windows through rooms 22 and 12, and the paired room-12 gap fixture. | Find a normal crossing or bypass of the room-12 gap, finish from the alternate entrance, and complete the native route beyond room 30. |
+| 8 | [November corrections](ruins-november-playtest.md), paired serpent and save branches, the shared room-12 checkpoint, room-20 head transfer and a Windows victory in room 11. | Compare the head record on checkpoint restore and the neck overlay and cue mix at the bite. Reach the throne and check the vision, sword and exit in the continuous route. |
 | 9 | Bounded death/save trials, the shared lower room-8 approach, the full Windows route from room 10 and the [paired horse leap](horse-cutscene.md). | Continue the original past the room-8 heads, capture its continuous horse approach, and run the arrival from the ordinary level-8 exit on both platforms. |
