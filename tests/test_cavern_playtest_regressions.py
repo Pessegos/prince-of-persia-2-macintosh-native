@@ -204,16 +204,39 @@ class RuinsBorderJumpTests(unittest.TestCase):
         from tools.replay_early_campaign import read_tape, record
 
         route = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes/level6-windows.rle'
-        approach = read_tape(route, 1595)
+        approach = read_tape(route, 1597)
         for masks, next_frame in (((0, 0), (396, 15)), ((2, 2), (399, 1))):
             with self.subTest(held=bool(masks[0])), TemporaryDirectory() as output:
                 frames = record(Path(output), [approach + list(masks)], start_level=6,
                                 clock_after_keys=True)['frames']
                 for update, expected in (
-                        (1594, (396, 85)), (1595, (396, 15)), (1596, next_frame)):
+                        (1596, (396, 85)), (1597, (396, 15)), (1598, next_frame)):
                     frame = frames[update]
                     self.assertEqual(frame['room'], 9)
                     self.assertEqual((frame['x'], frame['pose']), expected, f'update {update}')
+
+    def test_ruins_vertical_landing_samples_both_key_releases_together(self):
+        from tools.audit_temple_routes import Harness, press
+        from tools.replay_temple_human import KEY_BITS, SAMPLE_EDGE_ORDER
+
+        for held, final_pose in ((False, 15), (True, 67)):
+            with self.subTest(held=held), closing(Harness(8)) as harness:
+                scene = harness.scene
+                scene.cave_ambience_enabled = False
+                scene.jump_to_room(0, 2, 43, 0)
+                scene.advance_animation_now = lambda: None
+                chord = [key for key in SAMPLE_EDGE_ORDER if KEY_BITS[key] & 20]
+                for key in chord:
+                    press(harness, key, True)
+                harness.tick(21)
+                self.assertEqual((scene.player_x, scene.action), (27, 84))
+                self.assertEqual(scene.sequence_state.source_sequence_id, 0)
+                if not held:
+                    for key in chord:
+                        press(harness, key, False)
+                for expected in ((30, 85), (30, 15), (30, final_pose)):
+                    harness.tick()
+                    self.assertEqual((scene.player_x, scene.action), expected)
 
     def test_room28_draw_waits_for_the_displayed_standing_pose(self):
         from tools.replay_early_campaign import read_tape, record

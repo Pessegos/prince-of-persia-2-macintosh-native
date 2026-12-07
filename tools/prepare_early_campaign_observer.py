@@ -159,7 +159,7 @@ ENTRY_AMBIENT_SEED = r'''
 
 def new_game_observer(capture, seed=None, retry_at=None, story_video=False, last_level=1,
                       answer_manual=False, save_restore=None, horse_leap=False, stage_level=None,
-                      open_at=None, entry_ambient_seed=None):
+                      open_at=None, entry_ambient_seed=None, gameplay_seeds=()):
     if horse_leap:
         stage_level = 9
         story_video = True
@@ -306,6 +306,20 @@ def new_game_observer(capture, seed=None, retry_at=None, story_video=False, last
                             f'if (get_word(app-0x50c8) != {pose}) return;')
     if horse_leap:
         code = replace_once(code, '\tif (phase<=0) return;', HORSE_LEAP_START + '\tif (phase<=0) return;')
+    if gameplay_seeds:
+        # FrameAdv has displayed this update. The new value belongs to the next
+        # input sample. Require the recorded room to keep failed routes intact.
+        anchor = '\tif (phase<=0) return;'
+        blocks = ''.join(f'''
+	if (pc==code2+0x6100 && frame=={frame} && get_word(app-0x4fd2)=={level}
+			&& get_word(app-0x4fc2)=={room}) {{
+		put_long(app-0x18fc,{value}UL);
+		fprintf(log,"supplied gameplay RNG %lu after level=%d frame=%d room=%d\\n",
+			(unsigned long){value}UL,{level},frame,{room});
+		fflush(log);
+	}}
+''' for level, frame, room, value in gameplay_seeds)
+        code = replace_once(code, anchor, anchor + blocks)
     return code
 
 
@@ -333,6 +347,9 @@ def main():
                         help='start a bounded probe at this level initializer')
     parser.add_argument('--entry-ambient-seed', type=int,
                         help='seed the first original ambient draw before a staged level begins')
+    parser.add_argument('--gameplay-seed-at', type=int, nargs=4, action='append', default=[],
+                        metavar=('LEVEL', 'UPDATE', 'ROOM', 'SEED'),
+                        help='supply RNG after a recorded update in its original room for a bounded comparison')
     args = parser.parse_args()
     if not 0 <= args.capture[0] <= args.capture[1] < 16000:
         parser.error('--capture must be an ascending range of tape updates')
@@ -347,10 +364,16 @@ def main():
         parser.error('--open-at must be an update in the tape')
     if args.save_restore is not None and not 0 <= args.save_restore[0] < args.save_restore[1] < 16000:
         parser.error('--save-restore needs two ascending updates in the tape')
+    for level, frame, room, value in args.gameplay_seed_at:
+        if not (1 <= level <= 9 and 0 <= frame < 16000 and 1 <= room <= 32 and 0 < value < 2**31 - 1):
+            parser.error('--gameplay-seed-at needs a valid level, update, one-based room and positive QuickDraw seed')
+    if len({(level, frame) for level, frame, _, _ in args.gameplay_seed_at}) != len(args.gameplay_seed_at):
+        parser.error('--gameplay-seed-at can only set one seed per level and update')
     prepare(args.source, args.destination,
             cpu_observer=new_game_observer(args.capture, args.seed, args.retry_at, args.story_video,
                                           args.last_level, args.answer_manual, args.save_restore,
-                                          args.horse_leap, args.stage_level, args.open_at, args.entry_ambient_seed),
+                                          args.horse_leap, args.stage_level, args.open_at, args.entry_ambient_seed,
+                                          args.gameplay_seed_at),
             capture_audio=True, mute_audio=True, input_glue=MANUAL_MOUSE if args.answer_manual else '')
 
 

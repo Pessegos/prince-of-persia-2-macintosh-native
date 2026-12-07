@@ -22,8 +22,9 @@ class AirborneControls(RunningControls):
 
     def ruins_short_landing_recovery(self):
         state = self.sequence_state
+        # A vertical jump can reach these same landing frames through SEQS 0.
         return (state.level_kind == 4 and state.actor_type == 0 and state.sequence_mode != 13
-                and state.source_sequence_id == 11 and self.action in (84, 85))
+                and state.source_sequence_id in (0, 11) and self.action in (84, 85))
 
     def sample_waiting_controls(self):
         # The short landing has just cleared its directions. Sample all keys

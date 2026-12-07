@@ -1935,9 +1935,15 @@ The first run ends when head record 22 hits at 881 and 883 before
 the sword draw; death follows at 896. Retry restores the throne at
 X267/Y346 with the father's sword and 3/3.
 
-The original File trial uses the same supplied-RNG approach through
-update 790, then 240 neutral samples. Run the observer with
-`--save-restore 791 930 --answer-manual --capture 783 790`. Save
+The original File trial uses the throne-approach tape through
+update 790, then 240 neutral samples. Build the observer with
+`--stage-level 8 --seed 1264413954 --entry-ambient-seed 3
+--gameplay-seed-at 8 291 2 1180522138
+--gameplay-seed-at 8 411 22 948886004
+--save-restore 791 930 --answer-manual --capture 783 790`. The two
+supplied RNG values are logged with their level, update and room.
+An independent build with these flags repeats the unskipped vision,
+sword pickup and both File dialogs. Save
 returns success at 792 and Open returns success at 931. The first
 restored update is 932, room 9, X267/Y346, pose 15, checkpoint 1,
 father's sword and 3/3. Windows restores the same checkpoint and
@@ -1946,6 +1952,62 @@ original save also restores this state at update 32 with
 `--open-at 30 --answer-manual`. Reproducing the approach with
 only the initial seed and completing the original exit remain
 separate checks.
+
+### Room 1 return fight and vertical landing
+
+The [throne-save return tape](early-campaign-tapes/level8-throne-save-return-macintosh.rle)
+uses `--stage-level 8 --seed 1264413954 --entry-ambient-seed 3
+--open-at 30 --answer-manual` with the original level-8 save from the
+preceding trial. It has no intermediate RNG writes. Open restores the
+throne at 32 with 3/3 health. The Prince enters room 1 at 56, reaches
+pose 171 at 73 and strikes with fresh Ctrl at 77, 92, 111, 140 and
+153. Head records 22, 15 and 12 die at 95, 114 and 156. The Prince
+keeps all three hearts. A bounded Windows replay from the same
+checkpoint state agrees on the Prince and all live heads at those
+samples. A held Shift+Up around the left end takes the original
+into room 24 at 290 with 3/3. The next head rush still needs a
+successful continuation. A short branch releases Shift+Up and
+draws with Ctrl from 302, then strikes at 310. Both platforms
+take record 25 from 4 to 2 health at 313 in the staged comparison.
+The first opponent difference appears at 305, while the Prince's
+pose 208 and position still match. Windows leaves all three heads
+on their preceding sample when the new draw pose increases the
+interval from 5 to 6 Macintosh ticks. Supplying one opponent
+advance per sampled update aligns the first strike at 313.
+The room-entry music has already advanced the original RNG by
+291. The first remaining opponent split appears at 314, when
+the upper head advances in Windows and stays aloft in the
+original. The port limits early advances from host key callbacks.
+A separate scheduled-desktop
+capture is needed to establish whether its timer skips this
+particular opponent update during ordinary live play.
+
+The shared inputs also expose a controller difference before that
+room cut. In room 1, the failed vertical jump shows pose 83 in
+mode 5 at 227, pose 84 at 228 and pose 85 at 229. Release Shift and
+Up together at 229. Both display those first three frames with the
+same X positions of 30, 27 and 30. The original draws pose 15 at
+230 and stays at X30. In the old Windows run, releasing Shift
+while the Up release was still pending latched a second Up. The
+first differing update at 230 draws pose 67 and begins another
+jump. With both controls held, the original still draws pose 15
+at 230, then pose 67 at 231. The level-6 room-17 vertical jump
+has the same rule with a held sample. The original draws pose 85
+at X96, then idle, then pose 67 at X113, at 1048–1050 in the
+complete right-exit tape.
+
+The port samples both releases together at the update boundary
+and lets the vertical landing finish before dispatch. The bounded
+regression starts at X43/Y346, facing left, and checks both
+releasing and holding Shift+Up. The level-6 tape holds its commands
+through the new idle display at Windows 918 and 1149. The level-8
+tape takes the next vertical jump on a fresh Shift+Up after
+showing idle at local 4808. The old port differs by 769 pixels at
+230. After the correction, the paired saved-game capture at
+225–233 has the same Prince pixels. All nine viewports differ in
+the same 55 pixels at the far left room border. Neither soundtrack
+starts, stops or finishes a cue in that window. Captures elsewhere
+in this document retain the update numbers of their recorded builds.
 
 The matched room-11 approach also exposes an input-order case.
 At X390/Y226 in displayed pose 50, native Shift+Left+Up selects
@@ -2359,6 +2421,13 @@ level-7 entrances and the level-8 and level-9 entrances. The
 Windows lower campaign reached level 10 again at update 13221
 after the complete horse scene. The full shared-desktop suite ran
 5,084 tests with 14 skips and no failures.
+
+The vertical-landing correction passed 205 focused tests. The
+full shared-desktop suite ran 5,085 tests with 14 skips and no
+failures. The retimed Windows New Game and lower campaigns
+reach playable level 10 at updates 33043 and 13222 respectively.
+The dependency check, Ruff F/E9, recovery catalog and
+`git diff --check` all passed.
 
 ## Existing evidence for the next passages
 
