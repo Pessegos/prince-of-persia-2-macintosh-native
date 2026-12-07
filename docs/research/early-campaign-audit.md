@@ -19,8 +19,10 @@ device after copying the original PCM, so its device clock stays active.
 Audio comparison is by resource and timing, with samples available for
 listening. The two synthesizers can produce different waveforms.
 
-The recorded New Game routes finish levels 1–4 on both platforms.
-The later comparisons use the level initializer or the stated short
+The recorded New Game routes finish levels 1–4 on both platforms
+and go through the level-5 carpet crash in a separate branch. The
+Windows New Game route through levels 5 and 6 enters level 7. The
+other later comparisons use the level initializer or the stated short
 fixture. The Windows level-9 replay reaches playable level 10 via the
 unskipped horse scene. The Macintosh reaches the same playable
 arrival from the bounded leap fixture. The rest of the campaign
@@ -741,12 +743,50 @@ carpet going behind the ceiling and the first blood palette
 frames, match pixel for pixel. The PCM clips for 382–435
 share both music starts and the crash effect on their
 corresponding updates. This covers the closed-bars failure.
-The open-bars passage from the level initializer still
-depends on the bridge and room-7 gate route.
+The same Macintosh input after the normal level-5 arrival from
+New Game reaches room 3 at global update 3922 and repeats the
+boarding at 3980, the crash at 4014 and the retry after 4060.
+For this branch, append the paired input as `tape-05.txt` and
+build with `--last-level 5 --retry-at 4060` using the previous
+New Game setup.
 
 ```powershell
 .venv/Scripts/python.exe -m tools.replay_early_campaign "$root/windows-carpet" --stage-level 5 --clock-after-keys --tape "$tapes/level5-carpet-paired.rle" --retry 5 470 --capture 382 435 --audio
 .venv/Scripts/python.exe -m tools.prepare_early_campaign_observer $emulatorSource "$root/mac-carpet" --stage-level 5 --seed 1735059710 --capture 382 435 --retry-at 470
+```
+
+### Level 5 open carpet exit and bridge checkpoint
+
+The [complete Windows level-5 tape](early-campaign-tapes/level5-windows.rle)
+activates checkpoint 1 in room 16 at update 983 and checkpoint 2 in
+room 12 at 2230. It holds the opponent on the room-10 bridge until
+the collapse starts at counter 60. The Prince presses the room-10
+plate at cell 19, catches the left ledge and climbs out after losing
+his sword. The opened gate leads through room 7, past a dart and
+up the west shaft to room 4. In room 3 he crosses the upper plate
+to open the bars and safely descends to the carpet. At 2701 the
+carpet requests the exit at X218/Y-15, pose 295. The NIS 1 story
+plays and level 6 admits the Prince in room 27, X167/Y346, pose 15,
+with 3/3 health. The same tape works after the ordinary level-4 exit
+in the Windows New Game sequence below.
+
+The [bridge checkpoint trial](early-campaign-tapes/level5-bridge-checkpoint.rle)
+saves at update 2280 in room 10, X428/Y226 with one health, slot 2,
+an intact bridge and the room-7 gate open. Later the Prince falls
+through the bridge. At 2400 the bridge has lost columns 3 through 7
+and the gate is open. Space after 2440 and File load after 2460 both
+restore slot 2 in room 12, X83/Y226, pose 15, with 3/3 health, all
+eight bridge tiles intact and the room-7 gate closed. The separate
+room-1 entry door reads phase 0 after retry and 79 after File load.
+The original using this approach reaches room 15 but cannot reach
+the bridge. Shifting the room-15 input at updates 884–890 either
+leaves the actor short of the crossing or ends in the next spikes.
+Native bridge collapse, checkpoint restoration and the open carpet
+exit still need an uninterrupted route through those rooms.
+
+```powershell
+.venv/Scripts/python.exe -m tools.replay_early_campaign "$root/windows-level5" --stage-level 5 --clock-after-keys --tape "$tapes/level5-windows.rle"
+.venv/Scripts/python.exe -m tools.replay_early_campaign "$root/windows-bridge-checkpoint" --stage-level 5 --clock-after-keys --tape "$tapes/level5-bridge-checkpoint.rle" --retry 5 2440 --save-restore 5 2280 2460 --capture 2280 2461
 ```
 
 ### Level 6 sword pickup
@@ -797,10 +837,18 @@ taking the sword at X309. A tape joined at the paired X296/Y226
 sword sample reaches room 4 at 1335 and dies on the climb. The
 next comparison should capture the head and loose shelf together
 from that room's entry. The left stairs and the Macintosh
-level-7 admission from this exit remain open.
+level-7 admission from this exit remain open. A direct run to room 6
+from room 3 and three jump timings did not find an open crossing.
+
+The full Windows New Game command below enters level 5 at global
+update 12700, exits on the carpet at 15402, enters playable level 6
+at 17146 and takes the right stairs at 19320. At 19542 the ordinary
+level-7 entrance places the Prince in room 4 with the entrance door
+at phase 79. The input files preserve the state across each exit.
 
 ```powershell
 .venv/Scripts/python.exe -m tools.replay_early_campaign "$root/windows-level6" --stage-level 6 --clock-after-keys --tape "$tapes/level6-windows.rle" --capture 2080 2200
+.venv/Scripts/python.exe -m tools.replay_early_campaign "$root/windows-to-level7" --desert-seed 20 --answer-manual --level-seed 2 1085208394 --level-seed 3 1887409215 --level-seed 4 831266149 --level-seed 5 1 --level-seed 6 1 --clock-after-keys 5 --clock-after-keys 6 --tape "$tapes/level1-windows.rle" --tape "$tapes/level2-windows.rle" --tape "$tapes/level3-route.rle" --tape "$tapes/level4-windows.rle" --tape "$tapes/level5-windows.rle" --tape "$tapes/level6-windows.rle"
 ```
 
 ### Ruins corridor movement and early combat
@@ -1034,17 +1082,24 @@ at entry+3764 in playable level 10, room 22, X223/Y346, 3/3.
 The original reaches the lower room-8 corridor at 605 with the
 same tape, then dies to a head at 651. Holding Left three updates
 longer enters at 604, defeats the lower head, and dies to the upper
-head at 667. A second native route turns east after the blade, wins the
-room-1 serpent encounter and climbs through the upper passages
-to room 8. The upper head kills the Prince during the climb
-from the hanging ledge at 1415. The launch from a supplied
-platform remains the paired test below.
+head at 667. The [upper Macintosh route](early-campaign-tapes/level9-upper-macintosh.rle)
+turns east after the blade, wins the room-1 serpent encounter and
+climbs through the upper passages. It enters room 8 at 1392, catches
+the ledge at X423/Y226 on 1398 and starts the climb at 1410. The
+upper head kills the Prince with all three hearts remaining on the
+preceding update, method 6 at 1415. Delays of 5, 11, 17, 26, 38 and
+53 updates before the last room-6 jump only shift the same result.
+The open step is clearing that head or reaching the platform without
+dropping to this ledge. The launch from a supplied platform remains
+the paired test below.
 The longplay shows an optional room-13 health upgrade on the route
 back from the horse room. The Windows tape takes the direct return.
 [Macintosh longplay](https://www.youtube.com/watch?v=fXPzKBH4j78).
 
 ```powershell
 .venv/Scripts/python.exe -m tools.replay_early_campaign "$root/windows-level9" --stage-level 9 --seed 1 --clock-after-keys --tape "$tapes/level9-windows.rle" --capture 1679 1720
+.venv/Scripts/python.exe -m tools.prepare_early_campaign_observer $emulatorSource "$root/mac-level9-upper" --stage-level 9 --seed 1735059710 --capture 1388 1420 --story-video
+# Expand level9-upper-macintosh.rle to tape.txt in the fresh native guest.
 ```
 
 The [short paired horse tape](early-campaign-tapes/level9-horse-leap.rle)
@@ -1120,7 +1175,9 @@ in isolation and in the successful 5,070-test run.
 After the ruins control and blade comparisons, the shared-desktop
 suite ran 5,071 tests with no failures and 14 skips. The wall-spike
 change passed 235 focused cases. The following shared-desktop suite
-ran 5,072 tests with no failures and 14 skips.
+ran 5,072 tests with no failures and 14 skips. The carpet changes
+passed the 115 focused cases, followed by 5,073 shared-desktop
+cases with no failures and 14 skips.
 The opening, checkpoint activation and restore, thunder, palette
 and cavern landing regressions all reject their prior results.
 Ruff F/E9, the
@@ -1134,7 +1191,7 @@ on private disk copies with PCM captured at the emulator output.
 | 2 | [Desert controller and rendering](../DESERT_RECOVERY.md), including the 15 stone variants, gate phase 19, sand peel, original challenge and deliberate artwork lift. Both ordinary passages enter the caverns and both quicksand trials return to the beach. | Puzzle state on returning to the chamber after restart, and timed side trials for the stone-room rendering and audio differences. |
 | 3 | [User's clean Macintosh route](../LEVEL3_ROUTE_AUDIT.md). The paired tapes cover ordinary entry, both hard landings, dart damage, death and save restoration. Both normal campaigns enter level 4. | Trace the one-update room-18 climb difference, the two upgrades on the original video route and the remaining room imagery and audio differences. |
 | 4 | [Cavern recovery](../CAVERN_RECOVERY.md) and both normal campaigns through the tree scene. | Compare the residual door and room art at aligned phases, and extend audio coverage to the return past the skeleton. |
-| 5 | The two normal entries, the paired wall-spike and carpet-crash replays, the Windows approach to room 10, no-checkpoint save/load and [exit/bridge contours](cavern-ruins-exit-contours.md). | Complete the room-20 crossing over the bridge, reach the upper carpet plate on both systems, and run a real checkpoint save and retry. |
+| 5 | The two normal entries, the paired wall-spike and carpet-crash replays, the complete Windows passage, Windows bridge checkpoint and [exit/bridge contours](cavern-ruins-exit-contours.md). | Continue the original from room 15 to the bridge, test its checkpoint and reach the upper carpet plate for a paired open-bars exit. |
 | 6 | [Ruins integration](level6-ruins-plan.md), the cliff death, save/load, both sword pickups and the complete Windows route to level 7's alternate entrance. | Compare the head and climb in Macintosh room 4, verify its full route, and test the left staircase on both systems. |
 | 7 | [Playtest and tunnel findings](ruins-overnight-playtest.md), paired serpent and save branches, and the Windows prefix through room 22 to room 12. | Trace the fatal room-30 head, then validate the room-22 gate route and the alternative entrance from level 6. |
 | 8 | [November corrections](ruins-november-playtest.md), paired serpent and save branches, the shared room-12 checkpoint and room-20 entrance. | Compare the head at room 20 update 363, then reach the throne and check the vision, sword and exit in the continuous route. |
