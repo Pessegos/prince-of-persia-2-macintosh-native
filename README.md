@@ -43,9 +43,7 @@ I'm trying to stay as close to the original as possible, while still making some
 
 ## Gameplay Status
 
-Levels 1-13 are playable from start to finish.
-
-You can actually finish the game but Level 14 still needs a lot of work.
+All 14 levels are playable from start to finish, including the final fight and ending.
 
 <br/>
 
