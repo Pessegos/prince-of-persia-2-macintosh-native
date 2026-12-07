@@ -143,9 +143,23 @@ HORSE_LEAP_START = r'''
 '''
 
 
+ENTRY_AMBIENT_SEED = r'''
+	if (frame < 0 && get_word(app-0x4fd2)==level && get_word(app+0x3e2)==0x4ef9) {
+		static int entryAmbientSeedSet=0;
+		CPTR code5=get_long(app+0x3e4)-0x19f8;
+		if (!entryAmbientSeedSet && pc==code5+0x50b6) {
+			put_long(app-0x18fc,ENTRY_SEED);
+			entryAmbientSeedSet=1;
+			fputs("supplied RNG seed ENTRY_SEED for the staged entry ambient selection\n",log);
+			fflush(log);
+		}
+	}
+'''
+
+
 def new_game_observer(capture, seed=None, retry_at=None, story_video=False, last_level=1,
                       answer_manual=False, save_restore=None, horse_leap=False, stage_level=None,
-                      open_at=None):
+                      open_at=None, entry_ambient_seed=None):
     if horse_leap:
         stage_level = 9
         story_video = True
@@ -179,6 +193,10 @@ def new_game_observer(capture, seed=None, retry_at=None, story_video=False, last
                         f'\n\t\t\tfputs("supplied gameplay seed {seed} at entry\\n", log);')
     code = replace_once(code, '\n\t\t\tput_long(0x156,1);', '')
     code = replace_once(code, '\n\t\tif (get_word(app-0x4f92) == 2) exit(0);', '')
+    if entry_ambient_seed is not None:
+        anchor = '\tif (!code2 || m68k_areg(5) != app) return;'
+        ambient_seed = ENTRY_AMBIENT_SEED.replace('ENTRY_SEED', str(entry_ambient_seed))
+        code = replace_once(code, anchor, anchor + ambient_seed)
     if story_video:
         code = replace_once(code, 'if (nis == 11) phase=2;', 'if (nis == 9 || nis == 2) phase=2;')
         code = replace_once(code, '\tstatic int bedroom = 0;\n', '')
@@ -313,11 +331,16 @@ def main():
                         help='stage the short level-9 leap and capture the passage into level 10')
     parser.add_argument('--stage-level', type=int, choices=range(3, 10),
                         help='start a bounded probe at this level initializer')
+    parser.add_argument('--entry-ambient-seed', type=int,
+                        help='seed the first original ambient draw before a staged level begins')
     args = parser.parse_args()
     if not 0 <= args.capture[0] <= args.capture[1] < 16000:
         parser.error('--capture must be an ascending range of tape updates')
     if args.seed is not None and not 0 < args.seed < 2**31 - 1:
         parser.error('--seed must be a positive QuickDraw seed below 2147483647')
+    if args.entry_ambient_seed is not None and (
+            args.stage_level is None or not 0 < args.entry_ambient_seed < 2**31 - 1):
+        parser.error('--entry-ambient-seed needs --stage-level and a positive seed below 2147483647')
     if args.retry_at is not None and not 0 <= args.retry_at < 16000:
         parser.error('--retry-at must be an update in the tape')
     if args.open_at is not None and not 0 <= args.open_at < 16000:
@@ -327,7 +350,7 @@ def main():
     prepare(args.source, args.destination,
             cpu_observer=new_game_observer(args.capture, args.seed, args.retry_at, args.story_video,
                                           args.last_level, args.answer_manual, args.save_restore,
-                                          args.horse_leap, args.stage_level, args.open_at),
+                                          args.horse_leap, args.stage_level, args.open_at, args.entry_ambient_seed),
             capture_audio=True, mute_audio=True, input_glue=MANUAL_MOUSE if args.answer_manual else '')
 
 
