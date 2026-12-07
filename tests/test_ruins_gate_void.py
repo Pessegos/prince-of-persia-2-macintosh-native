@@ -4,6 +4,7 @@ import struct
 from types import SimpleNamespace
 import unittest
 
+from pop2.paths import ASSET_DIR
 from pop2.sequence_runtime import SequenceState
 from pop2.terrain import LevelMap, RooftopPhysics, TerrainMotion, floor_y
 
@@ -42,6 +43,28 @@ class RuinsGateTests(unittest.TestCase):
 
 
 class UnlinkedDownCutTests(unittest.TestCase):
+    @unittest.skipUnless((ASSET_DIR / 'ruins_level6.json').is_file(), 'Imported ruins required')
+    def test_running_cliff_death_is_registered_on_the_unlinked_cut(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        from tools.replay_early_campaign import read_tape, record
+
+        tape = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes/level6-death.rle'
+        with TemporaryDirectory() as output:
+            rows = record(Path(output), [read_tape(tape, 34)], start_level=6)['frames']
+        for update, expected in (
+                (21, (27, 316, 480, 106, 3, 0)),
+                (22, (27, 319, 528, 185, 0, 3)),
+                (23, (27, 322, 582, 185, 0, 3)),
+                (32, (27, 349, 1090, 185, 0, 3)),
+        ):
+            with self.subTest(update=update):
+                # The port keeps the old camera and uses its Y origin. The
+                # original room-zero Y is 360 lower after the cut.
+                self.assertEqual(tuple(rows[update][key] for key in ('view', 'x', 'y', 'pose', 'life', 'death_method')),
+                                 expected)
+
     def test_body_leaves_before_room_zero_continuation_and_camera_y_is_retained(self):
         data = bytearray(0x49ca)
         struct.pack_into('>H', data, 0x2186, 4)

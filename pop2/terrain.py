@@ -1507,6 +1507,7 @@ class RooftopPhysics:
         # The transformed Kid still uses CutChar, including its vertical cuts.
         shadow = state.actor_type == 1 and state.level_kind in (2, 6) and cut_enabled
         player_room_cuts = state.actor_type in (0, None) or shadow
+        ruins_player = state.level_kind == 4 and state.actor_type == 0
         recent_temple_cut = motion.temple_hanging_cut_delay > 0
         if recent_temple_cut:
             motion.temple_hanging_cut_delay -= 1
@@ -1900,8 +1901,18 @@ class RooftopPhysics:
             # Native Cut precedes the NEXT Move (2:6294/637e). Preserve the
             # host's existing camera timing, but finish Falling in the old
             # room before Cut recomputes GetRow for the following tick.
+            was_void = motion.void_fall
             if cut_enabled and defer_down_cut and self.cut_down(motion, state, bounds):
                 events.append(TerrainEvent("room"))
+            if motion.void_fall and ruins_player and not invulnerable:
+                # CutAllOpponents 6:4402–4432 registers the death when
+                # Cut enters room 0. Continue moving below the old camera.
+                state.action = 185
+                if not was_void and alive:
+                    if not motion.scream_played:
+                        state.sound_events.append(8)
+                        motion.scream_played = True
+                    events.append(TerrainEvent("death", death_method=3, impact=False))
             return tuple(events)
 
         if self.frames is not None:
@@ -1945,7 +1956,11 @@ class RooftopPhysics:
             motion.dead = True
             if not invulnerable:
                 self.fatal_fall(motion, state)
+            x = state.target_x
             self.select(runtime, 22)
+            if motion.void_fall and ruins_player:
+                # Move 4:374a–3776 sets the terminal pose at the current X.
+                state.current_x = state.target_x = x
             # Move 4:36a2-3738 supplies the rooftop impact; its non-rooftop
             # void branch 4:374a-3786 is silent. There is no floor to end a
             # scream here, even though the actor has reached its death state.
