@@ -110,9 +110,11 @@ Each action can have up to two keys, and controllers work both in-game and throu
 I tried to make the controller designs fit the game's pixel art style, taking inspiration from the palace in Level 1, with different designs depending on which controller is connected. For the keyboard, I went with a classic 90s look.<br/>
 I'm pretty happy with how they turned out!
 
+The keyboard and controller drawings respond as you use them.
+
 ### Keyboard & Controllers
 
-<img src="docs/github readme/menus/controls.gif" alt="Controls page: the keyboard, then the Xbox controller, then a DualSense connected in its place" width="700">
+<img src="docs/github readme/menus/controls.gif" alt="The Controls menu reacts to input from a keyboard, an Xbox controller, and a DualSense." width="700">
 
 ### Changing Keys and Buttons
 
