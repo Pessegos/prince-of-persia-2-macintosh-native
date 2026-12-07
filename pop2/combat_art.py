@@ -472,7 +472,7 @@ class HitArtwork:
         self.serpent_sprite = (decode_shap(serpent_art.shapes[serpent_art.base + 127]['data'],
                                            palette) if serpent_art is not None else None)
 
-    def draw(self, image, state, floor_y):
+    def draw(self, image, state, floor_y, *, serpent_opponent=False):
         from pop2.combat import actor_frame_index
 
         # SetupChar 0x07dc consumes state 10 on the first hurt/death pose.
@@ -486,6 +486,9 @@ class HitArtwork:
                   else self.guard_frames[actor_frame_index(state)])
         # 0x0ca4/0x0cb6 offset from the body's facing-relative draw anchor.
         dx, dy = (14, -30) if is_player else (11, -21)
+        if is_player and serpent_opponent:
+            # SetupHit 3:0c36-0c50 keeps the burst at the Prince's body Y.
+            dy = 0
         sprite = self.mirrored if state.facing else self.sprite
         if state.actor_type == 11 and self.serpent_sprite is not None:
             # SetupHit3:0bec-0c0e: Head library, shape127, Y+7 and

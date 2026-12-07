@@ -4434,8 +4434,11 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                 frame = self.composite_actor(frame, layer, guard.row, bounds[3],
                                              state, bounds, record)
             layer = Image.new("RGBA", frame.size)
-            self.hit_art.draw(layer, combat.player.state,
-                              self.player_floor_y() + environment.draw_sag(combat.player))
+            player_state = combat.player.state
+            hit_opponent = combat.ruins_opponent() if player_state.animation_state == 10 else None
+            self.hit_art.draw(layer, player_state,
+                              self.player_floor_y() + environment.draw_sag(combat.player),
+                              serpent_opponent=(hit_opponent is not None and hit_opponent.state.actor_type == 11))
             frame = self.composite_actor(frame, layer, motion.row if motion is not None else None,
                                          player_bounds[3] if player_bounds is not None else None,
                                          self.sequence_state, player_bounds, self.frames[self.action])

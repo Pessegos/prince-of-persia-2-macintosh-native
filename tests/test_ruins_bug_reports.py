@@ -31,6 +31,33 @@ class UnloadedRuinsContactTests(unittest.TestCase):
 
 
 @unittest.skipUnless((ASSET_DIR / 'ruins_level9.json').is_file(), 'Imported ruins required')
+class RuinsCampaignHitTests(unittest.TestCase):
+    def test_serpent_bites_draw_the_princes_hit_at_the_native_floor_anchor(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        from pop2.combat_art import HitArtwork
+        from tools.replay_early_campaign import read_tape, record
+
+        tapes = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes'
+        draw = HitArtwork.draw
+        for level, hit_frame, expected in (
+                (7, 57, (309, 303, 355, 347)), (8, 20, (360, 183, 406, 227))):
+            with self.subTest(level=level), TemporaryDirectory() as output:
+                bursts = []
+
+                def capture(artwork, image, state, ground, **options):
+                    draw(artwork, image, state, ground, **options)
+                    if state.actor_type == 0 and state.animation_state == 10 and state.action == 179:
+                        bursts.append(image.getbbox())
+
+                tape = read_tape(tapes / f'level{level}-death.rle', hit_frame + 2)
+                with patch.object(HitArtwork, 'draw', capture):
+                    record(Path(output), [tape], start_level=level, capture=((hit_frame, hit_frame),))
+                self.assertEqual(bursts, [expected])
+
+
+@unittest.skipUnless((ASSET_DIR / 'ruins_level9.json').is_file(), 'Imported ruins required')
 class RuinsBugReportTests(unittest.TestCase):
     def setUp(self):
         from tests.test_terrain import RooftopSceneTests
