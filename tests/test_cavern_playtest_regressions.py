@@ -105,6 +105,29 @@ class CavernEntryReplayTests(unittest.TestCase):
 
 @unittest.skipUnless((ASSET_DIR / 'ruins_level6.json').is_file(), 'Imported game required')
 class RuinsBorderJumpTests(unittest.TestCase):
+    def test_ruins_playable_routes_expose_recovery_pose_before_next_input(self):
+        from tools.replay_early_campaign import read_tape, record
+
+        tapes = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes'
+        for level, seed, filename, expected in (
+                (6, 1884838136, 'level6-sword-windows.rle', {
+                    90: (1, 31, 7, 4), 91: (1, 31, 53, 13),
+                }),
+                (7, 1, 'level7-room22-windows.rle', {
+                    166: (30, 212, 15, 3), 167: (30, 212, 67, 14),
+                }),
+                (8, 1, 'level8-room12-windows.rle', {
+                    48: (13, 380, 15, 49), 49: (13, 380, 67, 28),
+                }),
+        ):
+            with self.subTest(level=level), TemporaryDirectory() as output:
+                masks = read_tape(tapes / filename, max(expected) + 1)
+                frames = record(Path(output), [masks], start_level=level, seed=seed)['frames']
+                for update, expected_pose in expected.items():
+                    frame = frames[update]
+                    self.assertEqual(tuple(frame[key] for key in ('room', 'x', 'pose', 'sequence')),
+                                     expected_pose, f'update {update}')
+
     def test_the_prince_is_visible_through_the_top_after_the_ruins_floor_breaks(self):
         from PIL import Image
 

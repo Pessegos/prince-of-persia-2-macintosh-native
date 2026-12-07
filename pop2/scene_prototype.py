@@ -1950,7 +1950,9 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             self.sequence_state.current_x = self.player_x
             state = self.sequence_state
             # GenCtrl 6:11e4 brakes the run on displayed pose 7, after pose 14.
-            defer_brake = (state.level_kind in (2, 3) and state.actor_type == 0 and state.sequence_mode != 13
+            defer_brake = ((state.level_kind in (2, 3)
+                            or state.level_kind == 4 and state.source_sequence_id == RUN_JUMP_SEQUENCE)
+                           and state.actor_type == 0 and state.sequence_mode != 13
                            and state.source_sequence_id in (RUN_START_SEQUENCE, RUN_JUMP_SEQUENCE)
                            and self.run_stop_requested
                            and not (self.horizontal_input or self.up_held or self.down_held
@@ -2040,6 +2042,10 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                                             and vertical_cautious)
                                         or (previous_step == (119, 49)
                                             and (vertical_cautious or cautious_forward))))
+            # The same displayed-pose gate delays a held vertical request
+            # after a forward jump or hard landing in the ruins.
+            shift_after_landing |= (state.level_kind == 4 and state.actor_type == 0
+                                    and vertical_cautious and previous_step in ((33, 3), (119, 49)))
             jump_idle_before_run = (human_temple and previous_step == (33, 3)
                                     and horizontal_only and not self.horizontal_input)
             step_idle_before_run = human_temple and previous_step == (132, 40) and horizontal_only
