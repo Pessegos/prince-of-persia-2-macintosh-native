@@ -936,8 +936,16 @@ scream 9760 starts at 30 on the Macintosh and at 31 on Windows.
 The failure of this jump is therefore reproducible on both systems.
 The normal Windows trials also tested an earlier takeoff from X80,
 which reached X284 in pose 43 and fell short. The route from the
-right-hand level-6 entrance reached room 24 with the search inputs,
-and has yet to reach the level-7 exit.
+right-hand level-6 entrance reached room 24 in a separate exploratory
+trial. The [alternate room-10 tape](early-campaign-tapes/level7-alternate-room10-windows.rle)
+starts from the ordinary room-4 arrival, climbs into room 1, lowers
+from its platform and crawls through to room 10. Append it to the
+Windows New Game command above using `--level-seed 7 1`,
+`--clock-after-keys 7` and `--tape "$tapes/level7-alternate-room10-windows.rle"`.
+The combined run ends after 19,886 updates, in room 10, row 2,
+X416/Y346, pose 15, with 3/3 health. Attempts to climb from this
+floor or cross from the upper floor of room 5 have yet to reach the
+opposite side of the room-12 gap or the level-7 exit.
 
 The [level-8 Windows corridor tape](early-campaign-tapes/level8-room12-windows.rle)
 reached room 12 with X461/Y226 and 2/3 life at 339 before the
