@@ -778,15 +778,23 @@ and the gate is open. Space after 2440 and File load after 2460 both
 restore slot 2 in room 12, X83/Y226, pose 15, with 3/3 health, all
 eight bridge tiles intact and the room-7 gate closed. The separate
 room-1 entry door reads phase 0 after retry and 79 after File load.
-The original using this approach reaches room 15 but cannot reach
-the bridge. Shifting the room-15 input at updates 884–890 either
-leaves the actor short of the crossing or ends in the next spikes.
+The original using the Windows approach loses its last life in room
+15. The [Macintosh room-20 branch](early-campaign-tapes/level5-room20-macintosh.rle)
+retimes the room-15 jump at 886, crosses rooms 16 and 17 and reaches
+room 20 at 1637, X481/Y106 with one life. It lands near the edge
+of the eastern platform. Running and jumping again at 1644 starts
+SEQS 4 at X326, but the actor falls and dies at 1657, method 3.
+Three other nearby jump timings and braking at entry also fall.
 Native bridge collapse, checkpoint restoration and the open carpet
-exit still need an uninterrupted route through those rooms.
+exit still need a route past this platform. The next comparison
+starts with a shorter jump into room 20 and a separate takeoff across
+its central gap.
 
 ```powershell
 .venv/Scripts/python.exe -m tools.replay_early_campaign "$root/windows-level5" --stage-level 5 --clock-after-keys --tape "$tapes/level5-windows.rle"
 .venv/Scripts/python.exe -m tools.replay_early_campaign "$root/windows-bridge-checkpoint" --stage-level 5 --clock-after-keys --tape "$tapes/level5-bridge-checkpoint.rle" --retry 5 2440 --save-restore 5 2280 2460 --capture 2280 2461
+.venv/Scripts/python.exe -m tools.prepare_early_campaign_observer $emulatorSource "$root/mac-level5-room20" --stage-level 5 --seed 1735059710 --capture 1636 1665
+# Expand level5-room20-macintosh.rle to tape.txt in the fresh native guest.
 ```
 
 ### Level 6 sword pickup
@@ -921,22 +929,44 @@ The [checkpoint tape](early-campaign-tapes/level8-checkpoint.rle)
 continues the room-2 running jump. Both actors enter room 12 at 330,
 X494/Y226, pose 36, 2/3. The next jump takes them past the loose
 floor and gate and activates checkpoint 2 at 337. At 358 they
-enter room 20 in pose 14 at X498/Y226, still with 2/3. They agree
-through 362. At 363 the Macintosh head hits the Prince at X425,
-pose 172 and 1/3. Windows remains in pose 11 at X429. The
-Macintosh head kills at 365, method 6. Windows takes the drop to
-the lower platform and later dies to the serpent, method 7.
+enter room 20 in pose 14 at X498/Y226, still with 2/3.
 
-The captured images at 332 and 334 match pixel for pixel. At 337,
-21 pixels on the right edge differ. At 339 and later the head
-draws at different X, and by 350 the differences cover the head
-and part of the column it crosses. At 358 the HUD and scenery
-differ by 265 pixels. The two PCM intervals from 329 through 362
-share five effect starts. The original is continuing resource
-9925 from update 303 while Windows starts 9919 at 330 and 9924
-at 331. The original started effect 9883 alongside 9925 at 303.
-Windows starts 9883 at 331. The opponent scheduling and the
-effect and music admission still need a native control trace.
+Windows seed 356842194 rejoins the Macintosh RNG at update 329,
+1964764202, with the head at X146/Y193, pose 166 on both.
+On the next update `6:4582–4606` admits the living type-8 head
+as its X becomes 122 and `6:3304–33a0` moves its active record to
+room 12. The previous Windows code handled it as a side-room
+record and snapped it to a resting pose 150 at X608/Y193.
+`6:2db4–2df4` restores the carried current sequence and cursor and
+plays a frame on room entry. Windows now reloads that frame and
+clears flight velocity before the next update. At 330 the head is
+at X632/Y193, pose 165, on both; at 331 it is X629, pose 165,
+and at 332 it is X621, pose 166. The second pursuit cut to room 20
+at 358 carries the same head, which the previous Windows run lost.
+The ordinary side-room path and five-opponent capacity check remain
+in use.
+
+Both Prince traces agree through 363, when the head hits him at
+X425/Y226, pose 172 and 1/3. Both deaths are on update 365,
+method 6, pose 179 and X407/Y226. The source of the earlier
+Windows serpent death was the absent pursuing head. The head's
+later bite pose and vertical alignment still vary with the two
+RNG streams and timing at entry. Windows seed 1672412134 matches a later Macintosh capture of the
+same approach at 329, with RNG 2083386742 and identical actor
+state. Both native runs produce the same two cuts and death.
+In both comparisons the RNG diverges again before the second cut. The focused replay verifies both transfers and the
+changed death against the previous Windows output.
+
+The corrected images at 330, 332, 334, 337, 339 and 350 match
+pixel for pixel, including the gate, loose floors and the head where
+it crosses the column. The difference is 50 pixels at 358 and 412
+at 362. The 329–368 PCM pair has six common effect starts and
+eight updates with differences. The original continues song 9925
+from 303. Windows now also has no new song start in the interval.
+Windows adds footsteps and head cues in the mixed-effects policy;
+the original starts 9886 at 362 and the bite effect 9885 at 365.
+The remaining cue and neck-overlay differences need an aligned
+native draw and Sound Manager trace at the bite.
 
 Space after update 470 restarts both at checkpoint 2, native
 room 12, X287/Y226, facing left, pose 15, with 3/3 life. The
@@ -949,10 +979,14 @@ The gate in room 12 cell 15 stays at phase 200 on both. The
 Windows retry and load also restore the loose floors at cells
 16 and 17 from the fallen phase 3 to the intact baseline.
 The corresponding native foreground words return to zero.
-The path through the throne and the exit remains open.
+The restored native head resumes its room-entry record at X629/Y193,
+pose 165. Windows has a resting head at X506/Y193, pose 150.
+Follow the native record saved at the checkpoint to distinguish capture
+from reload before changing the save or retry rules. The continuous
+path through the throne and the exit remains open.
 
 ```powershell
-.venv/Scripts/python.exe -m tools.replay_early_campaign "$root/windows-level8-checkpoint" --stage-level 8 --clock-after-keys --tape "$tapes/level8-checkpoint.rle" --retry 8 470 --save-restore 8 347 520 --capture 329 370 --audio
+.venv/Scripts/python.exe -m tools.replay_early_campaign "$root/windows-level8-checkpoint" --stage-level 8 --seed 356842194 --clock-after-keys --tape "$tapes/level8-checkpoint.rle" --retry 8 470 --save-restore 8 347 520 --capture 329 370 --audio
 .venv/Scripts/python.exe -m tools.prepare_early_campaign_observer $emulatorSource "$root/mac-level8-checkpoint" --stage-level 8 --seed 1735059710 --capture 329 370 --retry-at 470 --save-restore 474 506 --answer-manual
 ```
 
@@ -1191,8 +1225,8 @@ on private disk copies with PCM captured at the emulator output.
 | 2 | [Desert controller and rendering](../DESERT_RECOVERY.md), including the 15 stone variants, gate phase 19, sand peel, original challenge and deliberate artwork lift. Both ordinary passages enter the caverns and both quicksand trials return to the beach. | Puzzle state on returning to the chamber after restart, and timed side trials for the stone-room rendering and audio differences. |
 | 3 | [User's clean Macintosh route](../LEVEL3_ROUTE_AUDIT.md). The paired tapes cover ordinary entry, both hard landings, dart damage, death and save restoration. Both normal campaigns enter level 4. | Trace the one-update room-18 climb difference, the two upgrades on the original video route and the remaining room imagery and audio differences. |
 | 4 | [Cavern recovery](../CAVERN_RECOVERY.md) and both normal campaigns through the tree scene. | Compare the residual door and room art at aligned phases, and extend audio coverage to the return past the skeleton. |
-| 5 | The two normal entries, the paired wall-spike and carpet-crash replays, the complete Windows passage, Windows bridge checkpoint and [exit/bridge contours](cavern-ruins-exit-contours.md). | Continue the original from room 15 to the bridge, test its checkpoint and reach the upper carpet plate for a paired open-bars exit. |
+| 5 | The two normal entries, the paired wall-spike and carpet-crash replays, the complete Windows passage, Windows bridge checkpoint and [exit/bridge contours](cavern-ruins-exit-contours.md). | Continue the original from the room-20 gap to the bridge, test its checkpoint and reach the upper carpet plate for a paired open-bars exit. |
 | 6 | [Ruins integration](level6-ruins-plan.md), the cliff death, save/load, both sword pickups and the complete Windows route to level 7's alternate entrance. | Compare the head and climb in Macintosh room 4, verify its full route, and test the left staircase on both systems. |
 | 7 | [Playtest and tunnel findings](ruins-overnight-playtest.md), paired serpent and save branches, and the Windows prefix through room 22 to room 12. | Trace the fatal room-30 head, then validate the room-22 gate route and the alternative entrance from level 6. |
-| 8 | [November corrections](ruins-november-playtest.md), paired serpent and save branches, the shared room-12 checkpoint and room-20 entrance. | Compare the head at room 20 update 363, then reach the throne and check the vision, sword and exit in the continuous route. |
+| 8 | [November corrections](ruins-november-playtest.md), paired serpent and save branches, the shared room-12 checkpoint and room-20 entrance. | Compare the head record on checkpoint restore and the neck overlay and cue mix at the bite. Reach the throne and check the vision, sword and exit in the continuous route. |
 | 9 | Bounded death/save trials, the shared lower room-8 approach, the full Windows route from room 10 and the [paired horse leap](horse-cutscene.md). | Continue the original past the room-8 heads, capture its continuous horse approach, and run the arrival from the ordinary level-8 exit on both platforms. |

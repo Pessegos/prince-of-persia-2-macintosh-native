@@ -178,6 +178,35 @@ class RuinsBorderJumpTests(unittest.TestCase):
                     self.assertEqual(tuple(frame[key] for key in ('room', 'x', 'pose', 'sequence')),
                                      expected_pose, f'update {update}')
 
+    def test_the_room12_head_continues_through_both_level8_room_cuts(self):
+        from tools.replay_early_campaign import read_tape, record
+
+        tapes = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes'
+        with TemporaryDirectory() as output:
+            masks = read_tape(tapes / 'level8-checkpoint.rle', 366)
+            frames = record(Path(output), [masks], start_level=8, seed=356842194,
+                            clock_after_keys=True)['frames']
+
+        self.assertEqual(frames[329]['rng'], 1964764202)
+        for update, expected in {
+            329: (2, 146, 166),
+            330: (12, 632, 165),
+            331: (12, 629, 165),
+            332: (12, 621, 166),
+            358: (20, 591, 165),
+            362: (20, 491, 165),
+        }.items():
+            with self.subTest(update=update):
+                frame = frames[update]
+                self.assertEqual([(actor['room'], actor['x'], actor['pose'])
+                                  for actor in frame['opponents'] if actor['actor'] == 8], [expected])
+
+        for update, expected in {362: (447, 10, 2, 0), 363: (425, 172, 1, 0),
+                                 365: (407, 179, 0, 6)}.items():
+            with self.subTest(update=update):
+                frame = frames[update]
+                self.assertEqual(tuple(frame[key] for key in ('x', 'pose', 'life', 'death_method')), expected)
+
     def test_the_prince_is_visible_through_the_top_after_the_ruins_floor_breaks(self):
         from PIL import Image
 

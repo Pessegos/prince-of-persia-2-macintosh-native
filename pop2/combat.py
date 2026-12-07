@@ -623,7 +623,7 @@ class CombatEncounter:
                         room_records.append((actor, view))
         self._load_room(room)
         if getattr(self, 'ruins', None) is not None and previous_room != room:
-            self.ruins.load_room(self, room)
+            self.ruins.load_room(self, room, from_room=previous_room)
         self.player.room, self.player.row = room, row
         self.guards, self.generation_points = self.room_encounters[room]
         terrain = getattr(self, "terrain", None)

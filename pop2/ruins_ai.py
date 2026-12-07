@@ -139,21 +139,25 @@ class RuinsCreatures:
     def actors(self, room):
         return self.rooms.get(room, [])
 
-    def load_room(self, encounter, room):
+    def load_room(self, encounter, room, *, from_room=None):
         # InitOpps rebuilds the room bank; a target from the old room cannot
         # prevent the new room's HeadGetAngry from banking a head.
-        self.banked = None
+        previous_banked, self.banked = self.banked, None
         existed = room in self.rooms
         self._ensure_room(encounter, room)
         # CheckSideRoomsForVisibleOpps6:2f4e-308a precedes InitOpps. It
         # moves records (not merely their drawing) into the entered room,
         # rebasing X by510 and deleting the source record. This applies to
         # opponent sets5/6 too: e.g. level7 room20's head ->28, and level9
-        # room13's serpent ->12. No continuous head side-cut is added here.
+        # room13's serpent ->12. Carry live heads from the just-left
+        # room first, while their running sequence and cursor are available.
         from pop2.combat import visible_side_opponent
         from pop2.terrain import LevelMap
 
         terrain = getattr(encounter, 'terrain', None) or LevelMap(encounter.level)
+        carried = self._carry_heads(terrain, from_room, room)
+        if any(previous_banked is actor for actor in carried):
+            self.banked = previous_banked
         transferred = []
         for side, offset in (('left', -510), ('right', 510)):
             source = terrain.neighbor(room, side)
@@ -175,7 +179,41 @@ class RuinsCreatures:
         for slot, actor in enumerate(self.rooms[room]):
             actor.ruins.slot = slot
             if (existed or any(actor is moved for moved in transferred)) and actor.alive and not actor.ruins.removed:
-                self._restart(encounter, actor)
+                if not any(actor is moved for moved in carried):
+                    self._restart(encounter, actor)
+
+    def _carry_heads(self, terrain, source, room):
+        # CutAllOpponents 6:4582-4606 carries a live head near the cut.
+        # InitOpps 6:2db4-2df4 reads the saved sequence and cursor, plays
+        # one frame and leaves flight motion for the next update.
+        if source is None or source == room:
+            return []
+        side = next((side for side in ('left', 'right') if terrain.neighbor(source, side) == room), None)
+        if side is None:
+            return []
+        towards_left = side == 'left'
+        offset = 510 if towards_left else -510
+        destination = self.rooms[room]
+        carried = []
+        for actor in tuple(self.actors(source)):
+            if len(destination) >= 5:
+                break
+            if actor.state.actor_type not in HEAD_TYPES or not actor.alive or actor.ruins.removed:
+                continue
+            x = actor.state.target_x
+            if (towards_left and x >= 124) or (not towards_left and x < 385):
+                continue
+            self.rooms[source].remove(actor)
+            actor.room = room
+            actor.state.target_x += offset
+            actor.state.current_x += offset
+            actor.state.selected_sequence_id = actor.selected_sequence = actor.state.sequence_id
+            self.stop(actor)
+            actor.runtime.next_frame()
+            self.stop(actor)
+            destination.append(actor)
+            carried.append(actor)
+        return carried
 
     def _ensure_room(self, encounter, room):
         if room in self.rooms:
