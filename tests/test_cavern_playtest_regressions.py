@@ -77,6 +77,26 @@ class CavernEntryReplayTests(unittest.TestCase):
             (4, 285, 106, 80),
         ])
 
+    def test_level_five_wall_bump_then_spike_death_on_the_catch(self):
+        from tools.replay_early_campaign import read_tape, record
+
+        tapes = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes'
+        with TemporaryDirectory() as output:
+            masks = read_tape(tapes / 'level5-wall-spike.rle', 201)
+            replay = record(Path(output), [masks], start_level=5, clock_after_keys=True)
+
+        self.assertEqual([
+            tuple(frame[key] for key in ('room', 'x', 'y', 'pose', 'sequence', 'life'))
+            for frame in replay['frames'][196:201]
+        ], [
+            (2, 370, 246, 102, 21, 3),
+            (2, 357, 259, 102, 45, 3),
+            (2, 357, 270, 103, 45, 3),
+            (2, 355, 287, 104, 45, 3),
+            (2, 337, 346, 188, 54, 0),
+        ])
+        self.assertEqual(replay['frames'][200]['death_method'], 4)
+
     def test_cavern_recovery_displays_idle_before_buffered_moves(self):
         from tools.replay_early_campaign import read_tape, record
 

@@ -2390,16 +2390,21 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         # (4:3f08): either key held catches, as either keeps the hang.
         if (motion.dead or motion.hit_fall or motion.void_fall or not self.combat.player.alive
                 or not falling_catch_scheduled(state)
-                or not (self.shift_held or self.ctrl_held) or self.sword_drawn
-                or not self.level_map.catch_ledge(motion.room, motion.row,
-                    state, self.frames[state.action], self.harbor)):
+                or not (self.shift_held or self.ctrl_held) or self.sword_drawn):
+            return False
+        falling_bounds = self.player_collision_bounds() if state.level_kind == 3 else None
+        if not self.level_map.catch_ledge(motion.room, motion.row, state, self.frames[state.action], self.harbor):
             return False
         motion.falling = False
         self.player_x = state.target_x
         self._begin_native_ledge(15)
         self.sequence_runtime.next_frame()
         # Catch 4:38da-3928 aligns using the first caught pose (80).
-        self.level_map.align_catch(motion.room, motion.row, state, self.frames[state.action])
+        column = self.level_map.align_catch(motion.room, motion.row, state, self.frames[state.action])
+        if falling_bounds is not None:
+            # Cavern spikes read the pre-catch bounds and the caught
+            # pose's column from before Catch finishes aligning X.
+            self.spike_catch_contact = falling_bounds, column
         return True
 
     def advance_terrain(self, old_x, old_bounds=None, defer_entry=False):
@@ -2407,6 +2412,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         the opponents in the room he is leaving until finish_room_entry,
         which the frame calls after the combat phase (see that method)."""
         self.jump_descent_frame = None
+        self.spike_catch_contact = None
         motion = getattr(self, "terrain_motion", None)
         if motion is None or self._opening_active():
             return

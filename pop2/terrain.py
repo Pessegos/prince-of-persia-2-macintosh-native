@@ -914,6 +914,7 @@ class LevelMap:
             offset -= 42
         state.target_x += offset * (1 if state.facing else -1)
         state.current_x = state.target_x
+        return column
 
     def align_wall(self, room, row, state, record):
         # CheckFloor -> CODE:4 3982: put the supporting foot out of a wall.
@@ -1726,11 +1727,11 @@ class RooftopPhysics:
                                 collision_bounds[2] + delta, collision_bounds[3])
             # DOS-style recovery for the screen 7 -> 8 drop: retain barrier
             # correction, but do not replace the crouch/rise with GroundBump.
-            # A Temple jump can hit a wall during SEQS 18, before it
-            # reaches the free-fall mode. Collide 4:582a calls GroundBump.
-            falling_jump_bump = (state.level_kind == 2 and state.actor_type == 0
-                                 and state.sequence_mode != 13 and state.animation_state == 3
-                                 and state.source_sequence_id == 18)
+            # Collide 4:582a calls GroundBump while these jump descents are
+            # still in mode 3, before they reach the free-fall mode.
+            falling_jump_bump = (state.actor_type == 0 and state.animation_state == 3
+                                 and state.sequence_mode != 13
+                                 and (state.level_kind, state.source_sequence_id) in ((2, 18), (3, 21)))
             if not falling_jump_bump:
                 state.horizontal_velocity = 0
             if (not motion.falling or falling_jump_bump) and not (motion.smooth_landing and landing_recovery):

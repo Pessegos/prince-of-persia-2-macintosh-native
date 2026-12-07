@@ -1594,17 +1594,22 @@ class Caverns(Environment):
             player = actor is scene.combat.player
             record = (scene.frames[state.action] if player else
                       scene.guard_art.frames[guard_frame_index(state.action)])
-            bounds = scene.player_bounds() if player else scene.guard_art.bounds(state, floor_y(motion.row))
-            spikes.approach(scene.level_map, motion, state, record, bounds, actor.sword_drawn)
+            caught = getattr(scene, 'spike_catch_contact', None) if player else None
+            caught_bounds, caught_column = caught or (None, None)
+            bounds = (caught_bounds or scene.player_bounds() if player else
+                      scene.guard_art.bounds(state, floor_y(motion.row)))
+            spikes.approach(scene.level_map, motion, state, record, bounds, actor.sword_drawn,
+                            supporting_column=caught_column)
             if player and getattr(scene, 'god_mode', False):
                 continue
-            collision = (scene.player_collision_bounds() if player else
+            collision = (caught_bounds or scene.player_collision_bounds() if player else
                          scene.guard_art.collision_bounds(state, floor_y(motion.row), actor.sword_drawn))
             width = collision[2] + 1 - collision[0]
             hit = spikes.contact(scene.level_map, motion, state, record, collision,
                                  actor.alive, actor.sword_drawn,
                                  rock_near=lambda tile, facing=state.facing, width=width:
-                                 scene.level_map.slide_rock_near_spikes(tile, facing, width))
+                                 scene.level_map.slide_rock_near_spikes(tile, facing, width),
+                                 supporting_column=caught_column)
             if hit is not None:
                 self.impale(actor, *hit)
 

@@ -49,11 +49,13 @@ class WallSpikes:
             # but never restarts a retracting or bloodied trap.
             self.foreground[key] = 143
 
-    def approach(self, terrain, motion, state, record, bounds, sword_drawn=False):
+    def approach(self, terrain, motion, state, record, bounds, sword_drawn=False, *, supporting_column=None):
         # CheckSpikes 5:3c42: look one supporting-foot column to the left.
         if state.actor_type == 4:
             return
-        column = character_column(floor_contact_x(state.target_x, state.facing, record))
+        column = supporting_column
+        if column is None:
+            column = character_column(floor_contact_x(state.target_x, state.facing, record))
         if column < 0 or floor_y(motion.row) + state.current_y < motion.row * 120 + 35:
             return
         tile = terrain.tile(motion.room, column - 1, motion.row)
@@ -66,7 +68,7 @@ class WallSpikes:
             self.trigger(tile)
 
     def contact(self, terrain, motion, state, record, bounds, alive=True, sword_drawn=False,
-                rock_near=None):
+                rock_near=None, *, supporting_column=None):
         # CheckSpikeHit 5:3af8. Dead poses, skeletons and mice never hit.
         if (not alive or state.actor_type in (1, 4) or state.source_sequence_id == 85
                 or state.action in (185, 242, 243, 266, 271)):
@@ -76,7 +78,9 @@ class WallSpikes:
         # which in the temple lifts the exemption beside a sliding rock.
         spared = (state.action == 15 or 121 <= state.action <= 132
                   or floor_y(motion.row) + state.current_y < motion.row * 120 + 56)
-        column = character_column(floor_contact_x(state.target_x, state.facing, record))
+        column = supporting_column
+        if column is None:
+            column = character_column(floor_contact_x(state.target_x, state.facing, record))
         for col in (column - 1, column):
             tile = terrain.tile(motion.room, col, motion.row)
             if tile.kind != 2 or not lethal(tile.foreground):

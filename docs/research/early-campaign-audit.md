@@ -19,12 +19,12 @@ device after copying the original PCM, so its device clock stays active.
 Audio comparison is by resource and timing, with samples available for
 listening. The two synthesizers can produce different waveforms.
 
-The recorded normal routes finish levels 1–3 on both platforms.
-Windows continues through level 4 to playable level 5. The
-later comparisons start from level initializers or the stated short
-fixtures. They include the leap and the first playable frame of
-level 10. The full Macintosh level-4 route and the normal routes
-through levels 5–9 remain open.
+The recorded New Game routes finish levels 1–4 on both platforms.
+The later comparisons use the level initializer or the stated short
+fixture. The Windows level-9 replay reaches playable level 10 via the
+unskipped horse scene. The Macintosh reaches the same playable
+arrival from the bounded leap fixture. The rest of the campaign
+coverage is listed by level below.
 
 ## Level 1
 
@@ -625,7 +625,8 @@ $tapes = 'docs/research/early-campaign-tapes'
 ### Level 5 carpet crash
 
 The [carpet crash trial](early-campaign-tapes/level5-carpet-crash.rle)
-starts at the level-5 initializer with 3/3 health. In Windows the
+starts at the level-5 initializer with 3/3 health. The Windows
+recording predates the room-2 wall-spike correction. In it the
 Prince enters the carpet room through room 9, takes two careful
 steps to X211/Y346 and crouches with the ceiling bars closed. The
 carpet stalls and kills him at update 417, with pose 295, SEQS 129
@@ -649,7 +650,7 @@ foreground and theme already have targeted evidence in
 The open-bars passage from a normal start and the Macintosh
 crash and checkpoint captures remain open.
 
-The [Windows room-17 prefix](early-campaign-tapes/level5-room17-windows.rle)
+The historical [Windows room-17 prefix](early-campaign-tapes/level5-room17-windows.rle)
 branches from the carpet approach and reaches the western side of
 room 17 at update 1135, row 0, X112/Y106, one life. It goes through
 rooms 5, 8, 13, 14, 15 and 16. The exit from room 17 is blocked by
@@ -659,23 +660,52 @@ The remaining traversal goes through the bridge in room 10 and
 returns to the upper carpet plate. Start the prefix with
 `--stage-level 5 --clock-after-keys` to repeat the search timing.
 
-The [Windows bridge approach](early-campaign-tapes/level5-bridge-windows.rle)
+The historical [Windows bridge approach](early-campaign-tapes/level5-bridge-windows.rle)
 extends that approach through the room-17 plate and gate, rooms 20
 and 25, the climb to room 6 and the upper path through rooms 11, 18
 and 12. It reaches room 10 at update 2186, row 1, X455/Y226 with
 one life. To use it after the ordinary level-4 exit, append
 `--level-seed 5 1 --clock-after-keys 5 --tape "$tapes/level5-bridge-windows.rle"`
 to the campaign command. The first 1666 samples already pass all
-the way from New Game into room 6 without reloading the level.
+the way from New Game into room 6 without reloading the level
+on commit `1472242`. The current game stops at the room-2
+spikes on that tape. The alternate route uses the room-2
+pressure plate to avoid the spike ledge.
 
 The Macintosh New Game trial reaches level 5 at native update
 3589 and has the same actor coordinates, pose and health through
-entry+196. During the room-2 jump at 197, native X357/Y259 pose 102
-differs from Windows X367/Y254 pose 103. The original falls into the
-trap at 200, restores the level entrance at 214 and eventually
-returns to room 23 with two lives. Capture the jump and trap contacts
-at global updates 3775–3804 to check whether the gap is caused by the
-landing approach, the collision sweep or an earlier trap phase.
+entry+196. During the room-2 descending jump, Macintosh takes the
+wall collision at `2:639a` into GroundBump `4:582a/5868`.
+Previous Windows applied the collision sweep at 197 and kept
+pose 103 at X367/Y254. The bump now uses that swept position,
+backs up ten pixels and displays pose 102 at X357/Y259. The
+three paired samples through 199 agree on the actor and differ by
+767–772 scenery pixels to his left.
+
+The [wall-spike tape](early-campaign-tapes/level5-wall-spike.rle)
+isolates the room-2 fault using the level-5 initializer and
+`--clock-after-keys`. At update 200, native Falling and Catch
+(`4:37cc`, `4:38b0`) both succeed. Catch's final X387 puts the
+actor in pose 80. CheckSpikes and CheckSpikeHit (`5:3c42`,
+`5:3af8`) use the collision rectangle from before Catch and the
+supporting-foot column 6 read before Catch's final alignment. Both
+original and corrected Windows then impale the Prince at X337/Y346,
+pose 188, SEQS 54, death method 4. Previous Windows used the caught
+pose's rectangle and the column from the final X387 and survived.
+The regression replays the bump, the catch and the death in order.
+
+The paired images at 200 and 201 differ by 778 pixels. The
+194–209 PCM interval shares one effect start. With the existing
+mixed-effects policy, Windows also starts 10034 and 9761 at 200,
+and 9778 at 203. Windows starts 9769 at 203 and Macintosh at 206.
+This comparison uses captured gameplay with Ambient Effects off.
+The replacement bridge route and the Macintosh carpet remain open.
+
+```powershell
+.venv/Scripts/python.exe -m tools.replay_early_campaign "$root/windows-wall-spike" --stage-level 5 --clock-after-keys --tape "$tapes/level5-wall-spike.rle" --capture 194 209 --audio
+.venv/Scripts/python.exe -m tools.prepare_early_campaign_observer $emulatorSource "$root/mac-wall-spike" --stage-level 5 --seed 1735059710 --capture 194 209
+# Expand level5-wall-spike.rle to tape.txt in the fresh native guest after compiling.
+```
 
 ### Level 6 sword pickup
 
@@ -877,20 +907,35 @@ to music resource 9917 at 537 and Windows starts 9922 at 555.
 The earlier room-5 fight aligns five effects over 57 updates,
 with additional Windows starts under its mixed-effects policy.
 
-The longplay shows the two room-8 heads giving way to a lower
-visit to the horse room, a room-13 health upgrade and a later
-upper approach via rooms 1, 5, 4 and 6. The continuous join
-between the lower approach and the final launch point remains open.
+The [complete Windows route](early-campaign-tapes/level9-windows.rle)
+continues from the ordinary room-10 initializer through the two
+room-8 heads. It returns east under the blade through rooms 6, 4
+and 5, clears the room-1 serpent and climbs to the top row.
+The upper return passes through rooms 5, 4 and 6 and climbs to
+the launching platform in room 8. The leftward running leap reaches
+pose 41 at X−41 at entry+1711. The unskipped horse scene ends
+at entry+3764 in playable level 10, room 22, X223/Y346, 3/3.
+
+The original reaches the lower room-8 corridor at 605 with the
+same tape, then dies to a head at 651. Holding Left three updates
+longer enters at 604, defeats the lower head, and dies to the upper
+head at 667. The next comparison point is the upper head's approach
+from row 1 and the Prince's defence before its first strike.
+The longplay shows an optional room-13 health upgrade on the route
+back from the horse room. The Windows tape takes the direct return.
 [Macintosh longplay](https://www.youtube.com/watch?v=fXPzKBH4j78).
 
-The [short horse tape](early-campaign-tapes/level9-horse-leap.rle)
+```powershell
+.venv/Scripts/python.exe -m tools.replay_early_campaign "$root/windows-level9" --stage-level 9 --seed 1 --clock-after-keys --tape "$tapes/level9-windows.rle" --capture 1679 1720
+```
+
+The [short paired horse tape](early-campaign-tapes/level9-horse-leap.rle)
 starts on native room 8's upper platform, X183/Y106, facing left,
 pose 15, SEQS 2, 3/3. The bounded Macintosh observer supplies
 the room, anchor, facing and starting sequence at the original
 level initializer. Windows uses the equivalent room placement.
 Both run the original-facing leap inputs under their ordinary
-gameplay and transition controllers. The full route from room 10
-of level 9 to this platform is still open.
+gameplay and transition controllers.
 
 All sixteen actor observations from the supplied entry through
 update 14 agree. At update 7 the running jump is pose 34 at
@@ -954,6 +999,9 @@ discovery, cavern, ruins, ending and audio run covered 102 tests
 with no failures and two skips. The earlier discovery run hit a
 native-probe allocation error in Unicorn; the failing test passed
 in isolation and in the successful 5,070-test run.
+After the ruins control and blade comparisons, the shared-desktop
+suite ran 5,071 tests with no failures and 14 skips. The wall-spike
+change passed 235 focused cases.
 The opening, checkpoint activation and restore, thunder, palette
 and cavern landing regressions all reject their prior results.
 Ruff F/E9, the
@@ -967,8 +1015,8 @@ on private disk copies with PCM captured at the emulator output.
 | 2 | [Desert controller and rendering](../DESERT_RECOVERY.md), including the 15 stone variants, gate phase 19, sand peel, original challenge and deliberate artwork lift. Both ordinary passages enter the caverns and both quicksand trials return to the beach. | Puzzle state on returning to the chamber after restart, and timed side trials for the stone-room rendering and audio differences. |
 | 3 | [User's clean Macintosh route](../LEVEL3_ROUTE_AUDIT.md). The paired tapes cover ordinary entry, both hard landings, dart damage, death and save restoration. Both normal campaigns enter level 4. | Trace the one-update room-18 climb difference, the two upgrades on the original video route and the remaining room imagery and audio differences. |
 | 4 | [Cavern recovery](../CAVERN_RECOVERY.md) and both normal campaigns through the tree scene. | Compare the residual door and room art at aligned phases, and extend audio coverage to the return past the skeleton. |
-| 5 | The two normal entries, Windows crash, no-checkpoint save/load and [exit/bridge contours](cavern-ruins-exit-contours.md). | Complete the room-20 crossing over the bridge, reach the upper carpet plate on both systems, and run a real checkpoint save and retry. |
+| 5 | The two normal entries, the paired wall-spike replay, no-checkpoint save/load and [exit/bridge contours](cavern-ruins-exit-contours.md). | Complete the room-20 crossing over the bridge, reach the upper carpet plate on both systems, and run a real checkpoint save and retry. |
 | 6 | [Ruins integration](level6-ruins-plan.md), the cliff death, save/load and both sword pickups. | Reproduce the climb from room 4 to room 8 and the two stair choices leading to level 7. |
 | 7 | [Playtest and tunnel findings](ruins-overnight-playtest.md), paired serpent and save branches, and the Windows prefix to room 22. | Trace the fatal room-30 head, then validate the room-22 gate route and the alternative entrance from level 6. |
 | 8 | [November corrections](ruins-november-playtest.md), paired serpent and save branches, and the room-12 approach. | Resolve the room-12 head and floor traversal to the throne, then check the vision, sword, checkpoint and exit in the continuous route. |
-| 9 | Bounded death/save trials, Windows to the lower room-8 corridor and the [paired horse leap](horse-cutscene.md). | Clear the remaining heads from the normal start, pass room 13's mechanism and capture the continuous approach to the level-10 handoff. |
+| 9 | Bounded death/save trials, the shared lower room-8 approach, the full Windows route from room 10 and the [paired horse leap](horse-cutscene.md). | Continue the original past the room-8 heads, capture its continuous horse approach, and run the arrival from the ordinary level-8 exit on both platforms. |
