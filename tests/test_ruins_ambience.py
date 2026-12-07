@@ -2111,18 +2111,25 @@ class GritTests(unittest.TestCase):
             self.assertTrue(all(trickle.shaken for trickle in ambience.trickles))
 
     def test_a_bump_of_his_head_shakes_down_less_than_a_slam_and_no_pebbles(self):
-        # The user, 2026-11-28: a bump shook down far too much sand for a bump.
-        bump = slam = pebbles = 0
+        # The user, 2026-11-28: a bump shook down far too much sand for a bump; and
+        # 2026-12-07, at half a blow's worth, still too much (0.4 of a slam's grains off
+        # his hands then, a quarter now).
+        bump = slam = bump_grains = slam_grains = pebbles = 0
         for seed in range(30):
             ambience = self.ambience(seed)
             ambience.shake(250, 1, ruins_ambience.STRENGTH['bump'], 'bump', TERRAIN)
-            bump += sum(abs(trickle.source.x - 250) > 17 for trickle in ambience.trickles)
+            off_hands = [trickle for trickle in ambience.trickles if abs(trickle.source.x - 250) > 17]
+            bump += len(off_hands)
+            bump_grains += sum(trickle.left for trickle in off_hands)
             pebbles += len(ambience.pebbles)
             ambience = self.ambience(seed)
             ambience.shake(250, 1, ruins_ambience.STRENGTH['slam'], 'slam', TERRAIN)
-            slam += sum(abs(trickle.source.x - 250) > 17 for trickle in ambience.trickles)
+            off_hands = [trickle for trickle in ambience.trickles if abs(trickle.source.x - 250) > 17]
+            slam += len(off_hands)
+            slam_grains += sum(trickle.left for trickle in off_hands)
         self.assertEqual(pebbles, 0)
         self.assertLess(bump, 0.75 * slam)
+        self.assertLess(bump_grains, 0.32 * slam_grains)
 
     def test_a_harder_blow_shakes_more_and_further_off_later(self):
         # One short ceiling, so that no blow opens as many cracks as it may.

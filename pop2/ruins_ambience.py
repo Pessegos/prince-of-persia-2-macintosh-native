@@ -295,9 +295,10 @@ STRENGTH = dict(bump=1.0, stamp=0.45, slam=0.9, tile=0.9, shut=0.35)
 HARD_LANDING = 18
 BUMP_REACH, BUMP_SPOTS, BUMP_GRAINS = 14, (3, 5), (4, 8)
 # A bump of his head shakes down only this share of the sand its strength would: a full
-# blow's worth, the most of any, was far too much for it (the user, 2026-11-28). The
-# grit right over his hands still falls; no pebbles. A bat still hears a full blow.
-BUMP_SHAKE = 0.5
+# blow's worth, the most of any, was far too much for it (the user, 2026-11-28), and
+# half of it still too much (the user, 2026-12-07). The grit right over his hands
+# still falls; no pebbles. A bat still hears a full blow.
+BUMP_SHAKE = 0.3
 SHAKE_REACH, SHAKE_SPREAD, SHAKE_EVERY, MOST_SPOTS = 120, 50, 12, 12
 ONE_BLOW_APART = 40
 # Pebbles: from blows this strong, how many, their fall, bounce and rest.
