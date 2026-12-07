@@ -1136,7 +1136,7 @@ class TerrainMotion:
     # Resolved (room, cell) identities admitted before a gate closes.
     # Per actor, retained through a pose/room change and optional in old saves.
     gate_passages: tuple[tuple[int, int], ...] = ()
-    # CheckPress immediately after HitFloor still sees the incoming foot.
+    # CheckPress and the rooftop hard-landing checkpoint see the incoming foot.
     landing_pressure: tuple[int, int] | None = None
     # Used by a soft landing after the room has already cut down.
     fall_crossed_down: bool = False
@@ -2008,7 +2008,9 @@ class RooftopPhysics:
                             else 17)
                 temple_hard_landing = (hard_impact and not fatal and state.level_kind == 2
                                        and state.actor_type == 0 and state.sequence_mode != 13)
-                if (state.actor_type == 2 or temple_hard_landing) and frame_record is not None:
+                rooftop_hard_landing = hard_impact and not fatal and state.level_kind == 5 and not npc
+                if (state.actor_type == 2 or temple_hard_landing
+                        or rooftop_hard_landing) and frame_record is not None:
                     supporting_column = character_column(floor_contact_x(
                         state.target_x, state.facing, frame_record))
                     motion.landing_pressure = supporting_column, state.action

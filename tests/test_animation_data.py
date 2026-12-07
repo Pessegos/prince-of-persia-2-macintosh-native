@@ -230,7 +230,7 @@ class AnimationDataTests(unittest.TestCase):
 
     def test_opening_hands_control_back_to_existing_idle_and_turn(self):
         scene = self.opening_scene()
-        for _ in range(19):
+        for _ in range(20):
             scene.advance_animation()
         self.assertFalse(scene.opening.active)
         self.assertEqual((scene.action, scene.player_x), (15, 411))
@@ -243,7 +243,7 @@ class AnimationDataTests(unittest.TestCase):
     def test_arrow_held_during_opening_is_read_after_landing(self):
         scene = self.opening_scene()
         scene.horizontal_key(None, -1, True)
-        for _ in range(20):
+        for _ in range(21):
             scene.advance_animation()
         self.assertFalse(scene.opening.active)
         self.assertEqual(scene.action, 45)

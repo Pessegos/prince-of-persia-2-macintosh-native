@@ -2766,12 +2766,19 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             return
         self.repair_throne_checkpoint()
         contact = floor_contact_x(state.target_x, state.facing, self.frames[state.action])
+        supporting_column = None
+        if state.level_kind == 5 and motion.landing_pressure is not None:
+            # SaveRebirthPt 2:6bd4 reads the column cached before HitFloor
+            # changed the Prince's pose and shifted his X.
+            supporting_column = motion.landing_pressure[0]
+            motion.landing_pressure = None
         for checkpoint in self.checkpoints:
             if (self.checkpoint_available(checkpoint)
                     and checkpoint.matches(motion.room, motion.row, contact,
                                   state.animation_state, self.combat.player.alive,
                                   level_number=self.game.level.number,
-                                  story_flag=self.game.sword_type)):
+                                  story_flag=self.game.sword_type,
+                                  supporting_column=supporting_column)):
                 if self.checkpoint is None or self.checkpoint.checkpoint != checkpoint:
                     self.capture_rebirth_checkpoint(checkpoint)
                 break

@@ -1,4 +1,6 @@
 import struct
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -14,6 +16,20 @@ from tests.test_audio import TimedPlayback
 
 
 class RebirthRulesTests(unittest.TestCase):
+    def test_rooftop_hard_landing_captures_checkpoint_with_incoming_foot(self):
+        from tools.replay_early_campaign import read_tape, record
+
+        route = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes/level1-windows.rle'
+        with TemporaryDirectory() as output:
+            samples = record(Path(output), [read_tape(route, 640)])['frames']
+        fall, impact = samples[-2:]
+        # Native updates 645–646. The selected pose 108's own foot is in
+        # column 4, while the incoming fall checked column 5.
+        self.assertEqual((fall['room'], fall['x'], fall['y'], fall['pose'], fall['checkpoint']),
+                         (15, 278, 102, 106, None))
+        self.assertEqual((impact['x'], impact['y'], impact['pose'], impact['life']), (266, 106, 108, 1))
+        self.assertEqual(impact['checkpoint'], 2)
+
     def test_all_cavern_death_songs_gate_prompt_by_prepared_playback_not_a_fixed_delay(self):
         for rate in (10, 12):
             for method, cue in ((0, 64), (1, 71), (2, 62), (3, 6), (4, 285), (5, 279)):
