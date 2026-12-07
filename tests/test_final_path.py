@@ -393,6 +393,54 @@ class PalaceSceneTests(unittest.TestCase):
         self.assertEqual(drawn[-1][0], 7)
         self.assertEqual(player.room, 7)
 
+    def assert_leftward_hit_finishes_the_burn(self, x, facing, path):
+        from pop2.environments import environment_for
+        from pop2.final_magic import BURN_SEQUENCE, Fireball
+        from pop2.final_path import BURNED_MODE
+
+        scene, player, jaffar = self.scene, self.combat.player, self.jaffar
+        scene.with_intro = True
+        scene.jump_to_room(7, row=2, x=216, facing=0, reset_guards=False, redraw=False)
+        player.state.actor_type = 1
+        player.state.sequence_mode = 13
+        player.life, player.max_life = 2, 4
+        self.combat._load_room(6)
+        self.combat.room_encounters[7][0].remove(jaffar)
+        self.combat.room_encounters[6][0].append(jaffar)
+        jaffar.room, jaffar.row = 6, 2
+        jaffar.final_info = path
+        jaffar.terrain_motion = None
+        jaffar.state.facing = facing
+        jaffar.state.target_x = jaffar.state.current_x = x
+        magic = environment_for(scene).magic()
+        magic.shadow = True
+        # A shot from room 8 is already approaching on room 7's lower floor.
+        magic.fireball = Fireball(6, x + 43, 291, 2, -15, frame=1)
+
+        self.ticks(1)
+        self.assertEqual((scene.room_id, magic.burn_view), (6, 6))
+        self.assertEqual((jaffar.life, jaffar.state.action), (0, 51))
+        self.assertTrue(magic.fireball.burst)
+        poses = []
+        for _ in range(24):
+            self.ticks(1)
+            self.assertEqual(jaffar.state.selected_sequence_id, BURN_SEQUENCE)
+            poses.append(jaffar.state.action)
+            if scene.intro is not None:
+                break
+
+        self.assertEqual(poses[:10], list(range(306, 316)))
+        self.assertEqual((jaffar.room, jaffar.state.sequence_mode), (6, BURNED_MODE))
+        self.assertEqual(getattr(scene.intro, 'program_kind', None), 'happy')
+
+    def test_a_fatal_hit_cannot_be_interrupted_by_the_palace_chase(self):
+        # At position 2, the weak Shadow makes Jaffar try to stop and cast.
+        self.assert_leftward_hit_finishes_the_burn(289, 1, PathInfo(1, 2, 2))
+
+    def test_a_fatal_hit_above_the_floor_gap_still_finishes_the_game(self):
+        # Jaffar can start falling over the lower floor gap on the hit frame.
+        self.assert_leftward_hit_finishes_the_burn(424, 1, PathInfo(1, 2, 1))
+
     def test_a_fall_through_the_left_views_floor_ends_in_room_6_and_back_at_the_start(self):
         # Native room 7's row-2 gap (column 3) opens onto room 6. Cut 6:472a
         # in UpdateOppInfo moves the falling record there; the port kept him

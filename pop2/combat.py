@@ -2208,15 +2208,21 @@ class CombatEncounter:
     def _advance_final_path(self, figure):
         """AutoCtrl 9:16fe for the final Jaffar, then AnimChar, the Kid's
         terrain rules with separate room coordinates for the active bank."""
+        from pop2.final_magic import BURN_SEQUENCE
         from pop2.final_path import Controller, PathInfo
         from pop2.final_tower import FATAL_DAMAGE
 
         frames = getattr(self, 'player_frames', None)
         state = figure.state
+        # A fatal fireball locks the palace view until SEQS 230 completes.
+        # Keep the burn poses advancing without letting the chase select a
+        # stop or a floor check replace the burn with a fall.
+        burning = state.selected_sequence_id == BURN_SEQUENCE
+        has_terrain = frames is not None and getattr(self, 'terrain', None) is not None
         if figure.final_info is None:
             figure.final_info = PathInfo()
         old_x = state.target_x
-        if frames is not None and getattr(self, 'terrain', None) is not None:
+        if has_terrain and not burning:
             player = self.player
             prince = replace(self._final_view(player, frames[player.state.action]),
                              turns=getattr(self, 'final_turns', 0))
@@ -2229,8 +2235,6 @@ class CombatEncounter:
             for event in Controller(jaffar, prince, figure.final_info, frames, kid).run():
                 if event[0] == 'sound':
                     state.sound_events.append(event[1])
-                elif event[0] == 'hit':
-                    self.final_hits = getattr(self, 'final_hits', 0) + 1
                 elif event[0] == 'kill' and player.alive and not getattr(self, 'god_mode', False):
                     # 9:14c8: the Prince takes SEQS 71, sound 12, 100 points
                     # (DecLifePts 4:34f2) and death method 17 (4:3196).
@@ -2251,7 +2255,7 @@ class CombatEncounter:
         figure.runtime.next_frame()
         state.current_x = state.target_x
         state.sequence_events.clear()
-        if frames is not None and getattr(self, 'terrain', None) is not None:
+        if has_terrain and not burning:
             self._final_path_terrain(figure, frames, old_x)
 
     def _final_path_terrain(self, figure, frames, old_x):

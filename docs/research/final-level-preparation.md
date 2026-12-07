@@ -2667,3 +2667,39 @@ device. That module passed all 12 tests in a fresh process on both
 menu audio module serially in its own process. It finished with 4,971
 passes, 13 recorded skips and zero failures or errors in shared-desktop
 mode. Dependency, Ruff, catalog and revision whitespace checks passed.
+
+## Palace ending blocked after a fatal hit (v0.7-test1)
+
+In the Windows playtest video, the Shadow leaves its body in native room 8,
+drops to the bottom floor and fires left. At about 13.5 seconds the projectile
+bursts as the camera switches to room 7 and Jaffar's life disappears from the
+HUD. Jaffar takes a few more steps and stands still through the end of the clip.
+The ZIP's build manifest identifies clean source commit `33aff16`. The same
+failure can be induced in that source at the hit boundary. The recording gives
+the order of actions and visible state, but no exact input tape or saved state.
+
+The original CPU check extended the room-8-to-7 case of
+`tools.probe_final_palace_burn_view` past the impact. After the last-copy
+transfer, it supplied a type-1 Prince on row 2 in room 8 at drawing X 216
+with 2 HP. It set Jaffar on row 2 of room 7 at drawing X 376, facing right,
+with path words `(1, 2, 2)`. It supplied the incoming fire at X 430, Y 291,
+speed -15 and frame 12, and neutral keyboard axes. `FrameAdv` (`2:6224`)
+ran the real hit (`9:258c–25d0`), camera cut and subsequent opponent passes.
+Rendering/audio endpoints and the earlier copy losses were supplied as in the
+burn-view probe. At impact Jaffar had 0 HP, SEQS 230 and pose 51. On the next
+update the close-in path selected SEQS 13 at `9:0a36`. He moved 33 pixels
+right, reached pose 15, and the next-level word stayed at 14 for the 24-update
+check. The original switched the view back to room 8 on the next update in
+this fixture. An earlier check stopped at the impact itself. The recorded
+stop animation follows from position, pose and remaining Shadow life, with no
+random choice in that decision.
+
+The Windows port deliberately keeps the camera on the confirmed burn. A
+cancelled SEQS 230 therefore leaves the view locked without reaching mode 12.
+The port now lets the fatal burn sequence finish without palace pursuit or
+floor responses replacing it. This also covers a hit on the update Jaffar
+falls over a gap in the lower floor. `tests.test_final_path.PalaceSceneTests`
+supplies approaching projectiles for both cases and uses the regular scene
+updates to verify the view cut, all ten flame poses, mode 12 and entry into
+NIS 11. The ordinary input tape and its Macintosh framebuffer samples remain
+covered by `tests.test_final_palace_visual`.

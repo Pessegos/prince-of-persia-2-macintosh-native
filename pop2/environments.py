@@ -876,16 +876,14 @@ class Final(PlayerShadow):
             # FrameAdv 2:6230 ticks the existing flasks before the opponent
             # pass creates drops. Draw a new flask at its TriggerFlask phase.
             self.place_drops()
-        # Read the mode directly as well as the controller event: the burn
-        # can reach mode 12 during the current frame's animation step.
+        # The burn reaches mode 12 during the current animation step.
         burnt = any(figure.final_path and figure.state.selected_sequence_id == BURN_SEQUENCE
                     and figure.state.sequence_mode == BURNED_MODE
                     for figure in combat.active_guards())
-        if not (burnt or getattr(combat, 'final_hits', 0)):
+        if not burnt:
             return False
         from pop2.level_transition import LevelExit
 
-        combat.final_hits = 0
         scene.level_complete = True
         scene.game.exit = LevelExit(None, 0)
         scene.clear_keys(None)
