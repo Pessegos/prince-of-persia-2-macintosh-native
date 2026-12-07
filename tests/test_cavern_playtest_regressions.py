@@ -97,6 +97,32 @@ class CavernEntryReplayTests(unittest.TestCase):
         ])
         self.assertEqual(replay['frames'][200]['death_method'], 4)
 
+    def test_level_five_carpet_boards_and_crashes_on_the_native_updates(self):
+        from tools.replay_early_campaign import read_tape, record
+
+        tapes = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes'
+        with TemporaryDirectory() as output:
+            masks = read_tape(tapes / 'level5-carpet-paired.rle', 425)
+            replay = record(Path(output), [masks], start_level=5, clock_after_keys=True)
+
+        samples = {
+            385: (206, 346, 132, 40, 1, 0),
+            386: (206, 346, 15, 40, 1, 0),
+            389: (222, 346, 109, 50, 1, 0),
+            390: (248, 346, 296, 128, 1, 0),
+            393: (248, 346, 296, 128, 1, 0),
+            394: (248, 346, 295, 128, 1, 0),
+            423: (248, 39, 295, 129, 1, 0),
+            424: (248, 39, 295, 129, 0, 9),
+        }
+        for update, expected in samples.items():
+            with self.subTest(update=update):
+                frame = replay['frames'][update]
+                self.assertEqual(frame['room'], 3)
+                self.assertEqual(tuple(frame[key] for key in
+                                       ('x', 'y', 'pose', 'sequence', 'life', 'death_method')),
+                                 expected)
+
     def test_cavern_recovery_displays_idle_before_buffered_moves(self):
         from tools.replay_early_campaign import read_tape, record
 

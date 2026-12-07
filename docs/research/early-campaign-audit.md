@@ -704,14 +704,49 @@ presses the room-2 plate, bypasses the spike ledge and reaches the floor
 of room 3. It continues through rooms 5, 8, 13–17, 20, 25, 6, 11,
 18 and 12 to room 10 at update 2253, X494/Y226, with one life.
 Use the level-5 initializer with `--clock-after-keys`. The bridge
-combat and carpet exit remain open. The original tries the same
-room-2 plate, loses one life during the running approach at 194,
-and dies to a later dart at 252 before entering room 3.
+combat and carpet exit remain open on that tape. The original
+loses one life at 194 on the running approach, and the same
+first branch dies to a later dart at 252. The paired carpet tape
+below uses a different input after the plate.
 
 ```powershell
 .venv/Scripts/python.exe -m tools.replay_early_campaign "$root/windows-wall-spike" --stage-level 5 --clock-after-keys --tape "$tapes/level5-wall-spike.rle" --capture 194 209 --audio
 .venv/Scripts/python.exe -m tools.prepare_early_campaign_observer $emulatorSource "$root/mac-wall-spike" --stage-level 5 --seed 1735059710 --capture 194 209
 # Expand level5-wall-spike.rle to tape.txt in the fresh native guest after compiling.
+```
+
+The [paired carpet tape](early-campaign-tapes/level5-carpet-paired.rle)
+uses the room-2 plate and a delayed forward jump to enter room 9
+at 279 and the carpet chamber at 332, with one life on both
+platforms. The same two careful steps approach the carpet. On
+update 386, GenCtrl `6:05fe–0618` still sees pose 132, so the
+original draws the idle at X206/Y346. Previous Windows already
+drew the crouch at X209. The port now admits Down on the next
+update.
+
+The original crouch selects SEQS 128 at `8:14b4–14bc`. The
+port previously played the first sequence frame in the control
+handler and advanced again in the same tick. The corrected
+handler selects the sequence for the regular animation phase,
+preserving all four pose-296 updates from 390 to 393. Both
+platforms draw pose 295 at 394, climb to the closed bars,
+enter SEQS 129 at X248/Y39 on 423 and registers method-9
+death at 424. The crash selector at `8:1466` now also lets
+the frame loop advance the sequence once. Space after 470
+restores room 1, X238/Y346 and 3/3 health, with the level's
+tree scene before play resumes.
+
+Fifteen paired 512×384 frames from 382–431, including the
+carpet going behind the ceiling and the first blood palette
+frames, match pixel for pixel. The PCM clips for 382–435
+share both music starts and the crash effect on their
+corresponding updates. This covers the closed-bars failure.
+The open-bars passage from the level initializer still
+depends on the bridge and room-7 gate route.
+
+```powershell
+.venv/Scripts/python.exe -m tools.replay_early_campaign "$root/windows-carpet" --stage-level 5 --clock-after-keys --tape "$tapes/level5-carpet-paired.rle" --retry 5 470 --capture 382 435 --audio
+.venv/Scripts/python.exe -m tools.prepare_early_campaign_observer $emulatorSource "$root/mac-carpet" --stage-level 5 --seed 1735059710 --capture 382 435 --retry-at 470
 ```
 
 ### Level 6 sword pickup
@@ -791,12 +826,16 @@ reaches room 22 with X13/Y226 and 1/3 life at 271. Both traces
 hold Shift+Up after a forward jump in room 30. At 166 the
 original draws pose 15 at X212/Y106 after pose 33. At 167 it
 starts pose 67. The previous Windows controller drew pose 67
-at 166. After this correction the first observed difference
-is at 173. The native Prince still falls with 2/3 life at Y139
-while the Windows opponent hit brings him to 1/3 at Y231.
-The original falls to room 30's bottom and dies to its head
-at 199. Repeat from 160 with actor-bank and contact traces
-before changing the head's admission or timing.
+at 166. The seed-1 Windows run diverges in the room-30 head's motion
+at 136. From the same X404/Y193 at 135, the original moves left
+by four pixels while Windows moves right by four. Windows
+seed 1180522138 restores the original gameplay RNG 434158733
+at the first head update. In that run the head coordinates and
+poses match through the approach, including the change to row 2.
+The Prince also agrees through 216, including the fall at 173
+and a fatal head strike at 203, method 6, X254/Y346. The
+remaining reentry difference after this sample is from the
+retry controls. This comparison required no enemy-code change.
 
 The [extended Windows tape](early-campaign-tapes/level7-room12-windows.rle)
 clears the room-22 head and goes through the upper gate, room 11
@@ -995,8 +1034,11 @@ at entry+3764 in playable level 10, room 22, X223/Y346, 3/3.
 The original reaches the lower room-8 corridor at 605 with the
 same tape, then dies to a head at 651. Holding Left three updates
 longer enters at 604, defeats the lower head, and dies to the upper
-head at 667. The next comparison point is the upper head's approach
-from row 1 and the Prince's defence before its first strike.
+head at 667. A second native route turns east after the blade, wins the
+room-1 serpent encounter and climbs through the upper passages
+to room 8. The upper head kills the Prince during the climb
+from the hanging ledge at 1415. The launch from a supplied
+platform remains the paired test below.
 The longplay shows an optional room-13 health upgrade on the route
 back from the horse room. The Windows tape takes the direct return.
 [Macintosh longplay](https://www.youtube.com/watch?v=fXPzKBH4j78).
@@ -1092,7 +1134,7 @@ on private disk copies with PCM captured at the emulator output.
 | 2 | [Desert controller and rendering](../DESERT_RECOVERY.md), including the 15 stone variants, gate phase 19, sand peel, original challenge and deliberate artwork lift. Both ordinary passages enter the caverns and both quicksand trials return to the beach. | Puzzle state on returning to the chamber after restart, and timed side trials for the stone-room rendering and audio differences. |
 | 3 | [User's clean Macintosh route](../LEVEL3_ROUTE_AUDIT.md). The paired tapes cover ordinary entry, both hard landings, dart damage, death and save restoration. Both normal campaigns enter level 4. | Trace the one-update room-18 climb difference, the two upgrades on the original video route and the remaining room imagery and audio differences. |
 | 4 | [Cavern recovery](../CAVERN_RECOVERY.md) and both normal campaigns through the tree scene. | Compare the residual door and room art at aligned phases, and extend audio coverage to the return past the skeleton. |
-| 5 | The two normal entries, the paired wall-spike replay, the Windows approach to room 10, no-checkpoint save/load and [exit/bridge contours](cavern-ruins-exit-contours.md). | Complete the room-20 crossing over the bridge, reach the upper carpet plate on both systems, and run a real checkpoint save and retry. |
+| 5 | The two normal entries, the paired wall-spike and carpet-crash replays, the Windows approach to room 10, no-checkpoint save/load and [exit/bridge contours](cavern-ruins-exit-contours.md). | Complete the room-20 crossing over the bridge, reach the upper carpet plate on both systems, and run a real checkpoint save and retry. |
 | 6 | [Ruins integration](level6-ruins-plan.md), the cliff death, save/load, both sword pickups and the complete Windows route to level 7's alternate entrance. | Compare the head and climb in Macintosh room 4, verify its full route, and test the left staircase on both systems. |
 | 7 | [Playtest and tunnel findings](ruins-overnight-playtest.md), paired serpent and save branches, and the Windows prefix through room 22 to room 12. | Trace the fatal room-30 head, then validate the room-22 gate route and the alternative entrance from level 6. |
 | 8 | [November corrections](ruins-november-playtest.md), paired serpent and save branches, the shared room-12 checkpoint and room-20 entrance. | Compare the head at room 20 update 363, then reach the throne and check the vision, sword and exit in the continuous route. |

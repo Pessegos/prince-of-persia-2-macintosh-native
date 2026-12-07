@@ -2007,7 +2007,8 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             human_cavern = state.level_kind == 3 and state.actor_type == 0
             cavern_recovery = human_cavern and (
                 previous_step in ((119, 20), (119, 49))
-                or self.shift_held and previous_step in ((33, 3), (132, 40))
+                or self.shift_held and previous_step == (33, 3)
+                or (self.shift_held or self.down_held) and previous_step == (132, 40)
             )
             wait_for_recovery_idle = (horizontal_only and self.horizontal_input
                                       and ((human_temple and previous_step == (119, 20))

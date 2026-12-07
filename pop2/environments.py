@@ -1825,7 +1825,8 @@ class Caverns(Environment):
             if CARPET_TILE in (scene.level_map.tile(motion.room, column, motion.row).kind,
                                scene.level_map.tile(motion.room, column - 1, motion.row).kind):
                 scene.clear_keys(None)
-                scene.physics.select(scene.sequence_runtime, SIT_SEQUENCE)
+                # GenCtrl selects before the tick's AnimChar advances it.
+                state.select(SIT_SEQUENCE)
                 state.target_x = state.current_x = scene.player_x = carpet.sit_x(state.facing)
                 caverns.plates.songs.append(OPEN_SONG if self.cave_bars_open() else CLOSED_SONG)
                 return True
@@ -1837,7 +1838,7 @@ class Caverns(Environment):
             if crash:
                 # 8:1456-1474: Y 39, hidden mode 10, SEQS 129.
                 state.current_y = 39 - floor_y(motion.row)
-                scene.physics.select(scene.sequence_runtime, CRASH_SEQUENCE)
+                state.select(CRASH_SEQUENCE)
                 state.sequence_mode = 10
             if kill and scene.combat.player.alive and not getattr(scene, 'god_mode', False):
                 # 8:1486-1498: DecLifePts(100) and death method 9.
