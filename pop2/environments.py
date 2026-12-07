@@ -1468,6 +1468,12 @@ class Caverns(Environment):
         caverns = scene.game.caverns
         if caverns is None:
             return
+        state = scene.sequence_state
+        audio = getattr(scene, 'audio', None)
+        # GenCtrl 6:0fea-0ff2 reads the displayed stair pose before AnimChar.
+        if (scene.game.level.kind == 3 and audio is not None
+                and state.source_sequence_id == 70 and state.action == 224):
+            audio.add_song(self.end_song)
         for actor in (scene.combat.player, *scene.combat.active_guards()):
             state = actor.state
             if state.hit_flash and state.sequence_mode == 8:

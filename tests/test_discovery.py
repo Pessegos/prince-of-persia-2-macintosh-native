@@ -5,7 +5,7 @@ import struct
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 import mido
 from PIL import Image, ImageChops
@@ -139,6 +139,32 @@ class DiscoveryHostTests(unittest.TestCase):
 
         RooftopSceneTests.setUp(self)
 
+    def test_exit_song_starts_on_the_stairs_and_continues_into_the_exit_gate(self):
+        scene = self.scene
+        scene.load_level(3)
+        scene.jump_to_room(29, 2, 264, 0)
+        playback = Mock()
+        playback.playing_effects.return_value = ()
+        scene.audio = AudioEngine(playback=playback)
+        scene.start_sequence(70)
+        stair_song = call('music', 32)
+
+        for _ in range(24):
+            previous_pose = scene.sequence_state.action
+            count = playback.play.call_args_list.count(stair_song)
+            scene.advance_animation()
+            self.assertEqual(playback.play.call_args_list.count(stair_song) - count,
+                             int(previous_pose == 224))
+            if previous_pose == 224:
+                self.assertEqual(scene.sequence_state.action, 225)
+                self.assertFalse(scene.game.complete)
+            if scene.game.complete:
+                break
+
+        self.assertTrue(scene.game.complete)
+        self.assertEqual(scene.game.exit.song, 32)
+        self.assertEqual(playback.play.call_args_list.count(stair_song), 1)
+
     def test_level_three_completion_starts_discovery_once_then_enters_four_with_health(self):
         scene = self.scene
         scene.load_level(3)
@@ -173,11 +199,12 @@ class DiscoveryHostTests(unittest.TestCase):
         scene.audio = Mock()
         scene.audio.cues = {32: {'duration': 7}}
         scene.audio.available.return_value = True
-        scene.audio.current_music = 32
+        scene.audio.current_music = None
         scene.audio.music_busy = True
         scene.audio.death_ready.return_value = True
         scene.advance_level_events()
         scene.audio.add_song.assert_called_once_with(32)
+        scene.audio.current_music = 32
         scene.game.exit.elapsed = 8
         scene.advance_animation()
         self.assertIsNone(scene.intro)

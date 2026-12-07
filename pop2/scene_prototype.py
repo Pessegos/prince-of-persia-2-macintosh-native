@@ -2568,10 +2568,9 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                             {int(key): item for key, item in json.loads(
                                 (ASSET_DIR / "audio/manifest.json").read_text(encoding="ascii"))["cues"].items()})
                     self.game.exit = LevelExit(song, cues[song]["duration"])
-                    # The Temple starts LvTemple on the stairs. Keep its
-                    # playback position when the transition takes over.
+                    # Preserve the song already playing from the stairs.
                     if self.audio is not None and (
-                        self.game.level.kind != 2 or self.audio.current_music != song
+                        self.game.level.kind not in (2, 3) or self.audio.current_music != song
                     ):
                         self.audio.add_song(song)
             self.clear_keys(None)
