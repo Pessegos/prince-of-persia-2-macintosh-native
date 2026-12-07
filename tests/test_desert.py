@@ -412,6 +412,40 @@ class CopyProtectionTests(unittest.TestCase):
 
 
 @unittest.skipUnless((ASSET_DIR / 'Caverns.rsrc').is_file(), 'Imported game resources required')
+class DesertRetryReplayTests(unittest.TestCase):
+    def test_quicksand_retry_keeps_the_stone_choice_and_file_load_rerolls(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from tools.replay_early_campaign import read_tape, record
+
+        directory = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes'
+        tapes = [read_tape(directory / name, 16000) for name in (
+            'level1-windows.rle', 'level2-quicksand-reentry.rle')]
+        for file_load in (False, True):
+            with self.subTest(file_load=file_load), TemporaryDirectory() as output:
+                args = {'save_restore': (2, 55, 215)} if file_load else {}
+                trace = record(Path(output), tapes, desert_seed=20, answer_manual=True,
+                               retry=(2, 188), **args)
+                frames = {row['level_update']: row for row in trace['frames'] if row['level'] == 2}
+                before = frames[55]['desert']
+                choice = (before['symbol'], before['marked'])
+                self.assertEqual(choice, (2, 2))
+                beach = frames[216 if file_load else 189]
+                self.assertEqual(tuple(beach[k] for k in ('room', 'x', 'y', 'pose', 'life')),
+                                 (2, 276, 226, 257, 3))
+                chamber = frames[277]
+                self.assertEqual(tuple(chamber[k] for k in ('room', 'x', 'y', 'pose', 'life')),
+                                 (1, 504, 226, 8, 3))
+                puzzle = chamber['desert']
+                self.assertEqual((puzzle['gate'], puzzle['contact'], puzzle['failed']), (0, -1, False))
+                self.assertEqual(puzzle['phases'], [0] * 6)
+                if file_load:
+                    self.assertNotEqual((puzzle['symbol'], puzzle['marked']), choice)
+                else:
+                    self.assertEqual((puzzle['symbol'], puzzle['marked']), choice)
+
+
+@unittest.skipUnless((ASSET_DIR / 'Caverns.rsrc').is_file(), 'Imported game resources required')
 class OriginalDesertTests(unittest.TestCase):
     def setUp(self):
         from tests.test_terrain import RooftopSceneTests

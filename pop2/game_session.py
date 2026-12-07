@@ -124,7 +124,13 @@ class GameSession:
         self.death = DeathState()
         self.complete = False
         self.exit = None
-        self.desert = DesertState() if level.kind == 1 else None
+        if level.kind == 1:
+            # RestartGame 2:5bca keeps the puzzle words. SetupDesert
+            # 18:0462 rerolls only after a full level load clears the symbol.
+            desert = self.desert
+            self.desert = DesertState() if desert is None else DesertState(desert.symbol, desert.marked_stone)
+        else:
+            self.desert = None
         previous = getattr(self, 'caverns', None)
         self.caverns = CavernState() if level.native_scenery else None
         if previous is not None and self.caverns is not None:
