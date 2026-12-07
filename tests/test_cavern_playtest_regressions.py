@@ -151,6 +151,40 @@ class CavernEntryReplayTests(unittest.TestCase):
 
 @unittest.skipUnless((ASSET_DIR / 'ruins_level6.json').is_file(), 'Imported game required')
 class RuinsBorderJumpTests(unittest.TestCase):
+    def test_left_stair_song_starts_on_pose_224_and_continues_through_exit(self):
+        from pop2.audio import AudioEngine
+        from tests.test_audio import TimedPlayback
+        from tools.audit_temple_routes import Harness
+
+        with closing(Harness(6)) as harness:
+            scene = harness.scene
+            scene.jump_to_room(15, 2, 159, 0)
+            scene.game.caverns.plates.foreground[(15, 22)] = 79
+            audio = scene.audio = AudioEngine(playback=object())
+            playback = audio.playback = TimedPlayback(audio.cues)
+            self.assertTrue(scene.start_cavern_exit())
+
+            for _ in range(40):
+                if scene.action == 224:
+                    break
+                harness.tick()
+            self.assertEqual(scene.action, 224)
+            self.assertFalse(audio.song_playing(124))
+
+            harness.tick()
+            self.assertEqual(scene.action, 225)
+            self.assertFalse(scene.level_complete)
+            self.assertTrue(audio.song_playing(124))
+
+            playback.advance(.5)
+            for _ in range(40):
+                if scene.level_complete:
+                    break
+                harness.tick()
+            self.assertTrue(scene.level_complete)
+            self.assertEqual(scene.game.exit.song, 124)
+            self.assertAlmostEqual(playback.remaining['music'], audio.cues[124]['duration'] - .5)
+
     def test_room9_short_landing_samples_the_next_input_after_idle(self):
         from tools.replay_early_campaign import read_tape, record
 

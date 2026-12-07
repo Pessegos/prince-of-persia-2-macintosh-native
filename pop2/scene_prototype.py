@@ -2593,7 +2593,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                     self.game.exit = LevelExit(song, cues[song]["duration"])
                     # Preserve the song already playing from the stairs.
                     if self.audio is not None and (
-                        self.game.level.kind not in (2, 3) or self.audio.current_music != song
+                        self.game.level.kind not in (2, 3, 4) or self.audio.current_music != song
                     ):
                         self.audio.add_song(song)
             self.clear_keys(None)
