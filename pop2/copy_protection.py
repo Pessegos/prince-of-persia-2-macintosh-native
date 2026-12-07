@@ -7,7 +7,7 @@ import struct
 from PIL import Image, ImageDraw
 
 from pop2.intro import SIZE, indexed_shape, MAC_TICKS_PER_SECOND
-from pop2.render_opening import decode_ctbl, decode_shap
+from pop2.render_opening import ROOM_ORIGIN_X, ROOM_WIDTH, decode_ctbl, decode_shap
 from pop2.game_ui import MacintoshFont
 
 
@@ -90,7 +90,7 @@ class CopyProtection:
     @staticmethod
     def rectangle(index):
         # ComputeSymbolRect 2:1c10/1c6e: five columns, 76-pixel pitch.
-        x, y = 80 + index % 5 * 76, 131 + index // 5 * 76
+        x, y = ROOM_ORIGIN_X + 80 + index % 5 * 76, 131 + index // 5 * 76
         return x - 5, y - 5, x + 55, y + 55
 
     def hit(self, x, y):
@@ -118,13 +118,15 @@ class CopyProtection:
         for i, sprite in enumerate(self.symbols):
             x, y = 80 + i % 5 * 76, 131 + i // 5 * 76
             image.paste(sprite, (x, y), sprite)
+        # The guest draws the 510-pixel dialog inside the same black gutters as play.
+        page = Image.new('RGBA', SIZE, 'black')
+        page.paste(image.crop((0, 0, ROOM_WIDTH, SIZE[1])), (ROOM_ORIGIN_X, 0))
         if self.focus is not None:
             left, top, right, bottom = self.rectangle(self.focus)
             # DrawSymbolBox uses palette color 27; QuickDraw Rect excludes right/bottom.
-            draw.rectangle((left, top, right - 1, bottom - 1),
-                           outline=self.palette[27], width=1)
+            ImageDraw.Draw(page).rectangle((left, top, right - 1, bottom - 1), outline=self.palette[27], width=1)
         brightness = self.brightness if hasattr(self, 'fade') else 1.0
         if brightness != 1:
             colors = [round(value * brightness) for value in range(256)]
-            image = image.convert('RGB').point(colors * 3).convert('RGBA')
-        return image
+            page = page.convert('RGB').point(colors * 3).convert('RGBA')
+        return page

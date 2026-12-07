@@ -295,9 +295,13 @@ class CopyProtectionTests(unittest.TestCase):
 
         image = challenge.draw(None, None)
 
-        self.assertEqual(image.getpixel((75, 126)), challenge.palette[27])
-        self.assertEqual(image.getpixel((134, 185)), challenge.palette[27])
-        self.assertEqual(image.getpixel((135, 185)), (123, 0, 0, 255))
+        self.assertEqual(image.getpixel((76, 126)), challenge.palette[27])
+        self.assertEqual(image.getpixel((135, 185)), challenge.palette[27])
+        self.assertEqual(image.getpixel((136, 185)), (123, 0, 0, 255))
+        self.assertIsNone(challenge.hit(75, 126))
+        self.assertEqual(challenge.hit(76, 126), 0)
+        self.assertEqual(image.getpixel((0, 100)), (0, 0, 0, 255))
+        self.assertEqual(image.getpixel((511, 100)), (0, 0, 0, 255))
 
     def test_copy_protection_text_shadow_uses_macintosh_offsets(self):
         class PixelFont:
@@ -316,10 +320,10 @@ class CopyProtectionTests(unittest.TestCase):
 
         image = challenge.draw(None, None)
 
-        self.assertEqual(image.getpixel((255, 50)), challenge.palette[27])
-        self.assertEqual(image.getpixel((256, 50)), challenge.palette[16])
-        self.assertEqual(image.getpixel((258, 50)), (0, 0, 0, 255))
-        self.assertNotEqual(image.getpixel((255, 51)), challenge.palette[27])
+        self.assertEqual(image.getpixel((256, 50)), challenge.palette[27])
+        self.assertEqual(image.getpixel((257, 50)), challenge.palette[16])
+        self.assertEqual(image.getpixel((259, 50)), (0, 0, 0, 255))
+        self.assertNotEqual(image.getpixel((256, 51)), challenge.palette[27])
 
     def test_fullscreen_cursor_is_visible_for_copy_challenge_only(self):
         host = WindowControls()

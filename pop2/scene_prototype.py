@@ -338,6 +338,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         self.controller_enabled = preferences.controller_enabled
         self.copy_verified = False
         self.copy_challenge = None
+        self.pending_save_load = None
 
         self.init_cutscene_viewer()
 
@@ -507,7 +508,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             return cache[key]
         return self.resume_preview(slot.document).crop((1, 0, 511, 365)).convert('RGB')
 
-    def load_game_from(self, path):
+    def load_game_from(self, path, *, verify_copy=False):
         from pop2.save_game import SaveGameError, read_save
 
         game, saved = read_save(path, self.resources)
@@ -530,19 +531,30 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                 artwork.bounds(guard.state, floor_y(guard.row))
         except (ValueError, KeyError, IndexError, TypeError, AttributeError) as error:
             raise SaveGameError(f'Save cannot be rendered: {error}') from error
+        # ResumeGameDialog 2:0c3a checks the application session before play.
+        if verify_copy and self.copy_protection_enabled and not self.copy_verified:
+            from pop2.copy_protection import CopyProtection
+
+            self.copy_challenge = CopyProtection(self.resources.prince)
+            self.pending_save_load = (path, game, saved, renderer)
+            self.last_copy_at = time.perf_counter()
+            return
+        self.install_loaded_game(path, game, saved, renderer)
+
+    def install_loaded_game(self, path, game, saved, renderer):
         if self.animation_after_id is not None:
             self.root.after_cancel(self.animation_after_id)
             self.animation_after_id = None
         self.cancel_gate_presentation()
         self.demo = self.live_combat = self.intro = self.attract_stage = None
         self.copy_challenge = None
+        self.pending_save_load = None
         self.clear_keys(None)
         self.reset_level_controls()
         self.bind_level(game, renderer, initialize_world=False)
         self.god_mode_added_hearts = 0
         self.terrain_enabled = True
         self.pause_resume_keys.update(self.window_keys_down)
-        self.copy_verified = saved['copy_verified']
         if self.audio is not None:
             self.audio.reset()
         self.next_animation_at = time.perf_counter()
@@ -2603,6 +2615,17 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         challenge = self.copy_challenge
         if not challenge.closed:
             return
+        pending = self.pending_save_load
+        if pending is not None:
+            self.pending_save_load = None
+            if challenge.accepted:
+                self.copy_verified = True
+                self.install_loaded_game(*pending)
+                self.update_cursor_visibility()
+            else:
+                self.set_paused(True, render=False)
+                self.root.after_idle(self.close_after_copy_failure)
+            return
         if challenge.accepted:
             self.copy_verified = True
             self.copy_challenge = None
@@ -2616,6 +2639,13 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             max_life = self.combat.player.max_life
             self.load_level(3)
             self.combat.player.life = self.combat.player.max_life = max_life
+
+    def close_after_copy_failure(self):
+        from tkinter import messagebox
+
+        messagebox.showerror('Copy protection', 'Three incorrect answers. Select OK to exit.',
+                             parent=self.root)
+        self.root.destroy()
 
     def resume_combat_turn(self):
         combat = getattr(self, "combat", None)
@@ -3143,8 +3173,8 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         self.active_save_path = None
         self.cutscene_collection = CutsceneCollection()
         self.reset_cutscene_tracking()
-        self.copy_verified = False
         self.copy_challenge = None
+        self.pending_save_load = None
         if self.game.level.number != 1:
             self.load_level(1)
         self.game.story = StoryProgress()
@@ -3772,17 +3802,18 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
 
     def schedule_next_animation(self):
         self.schedule_gate_presentation()
-        if self.paused or (getattr(self, "level_complete", False) and self.game.exit is None):
+        challenge = getattr(self, 'copy_challenge', None)
+        if self.paused or (challenge is None and getattr(self, "level_complete", False) and self.game.exit is None):
             return
         now = time.perf_counter()
-        if getattr(self, "intro", None) is not None:
+        if challenge is None and getattr(self, "intro", None) is not None:
             # Intro time was sampled before rendering. Do not add render cost
             # to the next script deadline or quantize it to the host's 60 Hz.
             self.next_animation_at = self.last_intro_at + self.intro.next_update_delay()
             # A zero-delay chain starves Tk's idle redraws when fullscreen
             # presentation costs more than the fade/dissolve frame budget.
             delay_ms = max(1, math.ceil((self.next_animation_at - now) * 1000))
-        elif getattr(self, "demo", None) is not None:
+        elif challenge is None and getattr(self, "demo", None) is not None:
             self.next_animation_at = self.last_demo_at + self.demo.next_update_delay()
             delay_ms = max(1, math.ceil((self.next_animation_at - now) * 1000))
         else:
@@ -4238,6 +4269,15 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         self.update_cutscene_watch()
         if self.render_cutscene_replay():
             return
+        challenge = getattr(self, "copy_challenge", None)
+        if challenge is not None:
+            # The challenge covers the window and suspends the scene under it.
+            viewport = challenge.draw(Image.new("RGBA", (VIEWPORT_WIDTH, VIEWPORT_HEIGHT), (0, 0, 0, 255)),
+                                      self.ui_font)
+            self.screenshot_viewport = viewport.copy()
+            self.native_viewport = self.draw_menus(viewport)
+            self.present_viewport()
+            return
         if getattr(self, "intro", None) is not None:
             viewport = Image.new("RGBA", (VIEWPORT_WIDTH, VIEWPORT_HEIGHT), (0, 0, 0, 255))
             intro_frame = self.intro.frame()
@@ -4252,16 +4292,6 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             if self.dev_menu is None and self.game_menu is None and self.paused:
                 viewport = self.draw_cutscene_pause(viewport)
             # A story scene plays after the level that leads to it: the menu takes that level's look.
-            self.native_viewport = self.draw_menus(viewport)
-            self.present_viewport()
-            return
-        challenge = getattr(self, "copy_challenge", None)
-        if challenge is not None:
-            # The challenge's page covers the whole window: the game under it is not drawn
-            # (about 5 ms of each of its 60 frames a second, and of each symbol the focus reached).
-            viewport = challenge.draw(Image.new("RGBA", (VIEWPORT_WIDTH, VIEWPORT_HEIGHT), (0, 0, 0, 255)),
-                                      self.ui_font)
-            self.screenshot_viewport = viewport.copy()
             self.native_viewport = self.draw_menus(viewport)
             self.present_viewport()
             return

@@ -656,6 +656,13 @@ class SaveSceneTests(unittest.TestCase):
         scene.apply_game_action(scene.game_menu.key('Return'))
         scene.apply_game_action(scene.game_menu.key('Right'))
         scene.apply_game_action(scene.game_menu.key('Return'))
+        self.assertEqual(scene.game.level.number, 3)
+        challenge = scene.copy_challenge
+        self.assertIsNotNone(challenge)
+        self.tick(6)
+        challenge.focus = challenge.answers[challenge.challenge][1]
+        scene.copy_challenge_key(challenge, 'Return')
+        self.tick(6)
         self.assertEqual(scene.game.level.number, 1)
         self.assertIsNone(scene.game_menu)
         self.assertFalse(scene.paused)
@@ -815,6 +822,68 @@ class SaveSceneTests(unittest.TestCase):
         self.assertIs(scene.game, current)
         self.assertTrue(scene.paused)
         self.assertEqual(browser.error, 'Could not load this save.')
+
+    def test_file_open_checks_the_manual_once_per_application(self):
+        scene = self.scene
+        checkpoint = GameSession.load(scene.resources, 3)
+        write_save(self.path, capture_progress(checkpoint, copy_verified=True))
+        before = scene.game
+        scene.open_save_browser(load=True)
+        scene.apply_game_action('slot_load')
+        self.assertIs(scene.game, before, 'The slot must stay pending until the manual check succeeds')
+        self.assertIsNone(scene.active_save_path)
+        self.assertIsNone(scene.game_menu)
+        challenge = scene.copy_challenge
+        self.assertIsNotNone(challenge)
+
+        self.tick(6)
+        challenge.focus = challenge.answers[challenge.challenge][1]
+        scene.copy_challenge_key(challenge, 'Return')
+        self.assertIs(scene.game, before)
+        self.tick(6)
+        self.assertEqual(scene.game.level.number, 3)
+        self.assertEqual(scene.active_save_path, self.path)
+        self.assertIsNone(scene.copy_challenge)
+
+        scene.new_game()
+        write_save(self.path, capture_progress(checkpoint))
+        scene.open_save_browser(load=True)
+        scene.apply_game_action('slot_load')
+        self.assertEqual(scene.game.level.number, 3)
+        self.assertIsNone(scene.copy_challenge)
+        self.assertTrue(scene.copy_verified)
+
+    def test_file_open_manual_failure_leaves_the_save_intact(self):
+        scene = self.scene
+        progress = capture_progress(GameSession.load(scene.resources, 3))
+        write_save(self.path, progress)
+        before, contents = scene.game, self.path.read_bytes()
+        scene.open_save_browser(load=True)
+        scene.apply_game_action('slot_load')
+        challenge = scene.copy_challenge
+        self.assertIsNotNone(challenge)
+        self.tick(6)
+        for _ in range(3):
+            challenge.focus = (challenge.answers[challenge.challenge][1] + 1) % 10
+            scene.copy_challenge_key(challenge, 'Return')
+        with patch('tkinter.messagebox.showerror') as alert, patch.object(scene.root, 'destroy') as close:
+            self.tick(6)
+            scene.root.update_idletasks()
+            alert.assert_called_once()
+            close.assert_called_once_with()
+        self.assertIs(scene.game, before)
+        self.assertIsNone(scene.active_save_path)
+        self.assertEqual(self.path.read_bytes(), contents)
+
+    def test_file_open_copy_protection_option_allows_direct_load(self):
+        scene = self.scene
+        write_save(self.path, capture_progress(GameSession.load(scene.resources, 3)))
+        scene.copy_protection_enabled = False
+        scene.open_save_browser(load=True)
+        scene.apply_game_action('slot_load')
+        self.assertEqual(scene.game.level.number, 3)
+        self.assertIsNone(scene.copy_challenge)
+        self.assertFalse(scene.copy_verified)
 
     def test_load_clears_held_keys_and_buffered_actions(self):
         scene = self.scene

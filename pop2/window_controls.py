@@ -429,6 +429,8 @@ class WindowControls(InputRouting):
             self.focus_pause_after_id = None
 
     def escape_key(self, _event=None):
+        if getattr(self, 'pending_save_load', None) is not None:
+            return "break"
         if not self.escape_held:
             self.escape_held = True
             if self.game_menu is not None:
@@ -1647,7 +1649,7 @@ class WindowControls(InputRouting):
         path = browser.entry.path
         try:
             if action == 'slot_load':
-                self.load_game_from(path)
+                self.load_game_from(path, verify_copy=True)
                 self.close_game_menu(resume=True)
                 return
             if action == 'slot_delete':
@@ -1791,6 +1793,11 @@ class WindowControls(InputRouting):
         repeated = event.keysym in self.window_keys_down or (
             len(event.keysym) == 1 and event.keysym.swapcase() in self.window_keys_down)
         self.window_keys_down.add(event.keysym)
+        if getattr(self, 'pending_save_load', None) is not None:
+            if event.keysym not in self.pause_resume_keys and (
+                    not repeated or event.keysym in ('Left', 'Right', 'Up', 'Down')):
+                self.copy_challenge_key(self.copy_challenge, event.keysym)
+            return 'break'
         if event.keysym == "F8":
             if not repeated and not alt and not event.state & (0x4 | 0x40):
                 if event.state & 0x1:

@@ -1442,6 +1442,7 @@ class GameMenuSceneTests(unittest.TestCase):
         from pop2.save_game import capture, write_save
 
         scene = self.scene
+        scene.copy_verified = True
         with TemporaryDirectory() as directory:
             folder = Path(directory)
             path = folder / 'journey.pop2save'
