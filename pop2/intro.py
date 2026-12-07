@@ -52,8 +52,16 @@ OPERATIONS = {
 }
 
 
+def voyage_operations(operations):
+    # NIS 9 calls SetSoundId(26005, 1) at both 15:1096 and 15:10f0.
+    # The second request has no Sound Manager start in System 7.
+    return [item for item in operations
+            if not (item.get('pc') == 0x10f0 and item['op'] == 'sound' and item['args'] == [26005, 1])]
+
+
 def read_program(path):
-    data = json.loads(Path(path).read_text(encoding="ascii"))
+    path = Path(path)
+    data = json.loads(path.read_text(encoding="ascii"))
     if data.get("schema") != 1 or not isinstance(data.get("audio"), dict):
         raise ValueError("Intro data needs to be imported again")
     if data.get("kind") == "final_spell" and data.get("timing") != FINAL_SPELL_TIMING:
@@ -73,6 +81,8 @@ def read_program(path):
                 or item["op"] in ("happy_frame", "happy_end")
                 or len(item.get("args", ())) != OPERATIONS[item["op"]] for item in items):
             raise ValueError("Invalid intro scene instruction")
+    if path.name == 'ending.json':
+        data['operations'] = voyage_operations(data['operations'])
     operations = data['operations']
     if (any(item.get('pc') == 0x0758 and item['op'] == 'palette'
             and item['args'] == [26028, 114, 0x40001] for item in operations)

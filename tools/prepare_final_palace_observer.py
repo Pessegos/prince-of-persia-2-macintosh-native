@@ -342,7 +342,7 @@ def replace_once(text, old, new):
 
 
 def prepare(source, destination, *, cpu_observer=None, video_observer=None, capture_audio=False,
-            mute_audio=False):
+            mute_audio=False, input_glue=''):
     source, destination = source.resolve(), destination.resolve()
     if destination.exists() or source in destination.parents:
         raise ValueError('Use a new destination outside the Mini vMac source tree')
@@ -363,7 +363,7 @@ def prepare(source, destination, *, cpu_observer=None, video_observer=None, capt
         observer = cpu_with_audio(observer)
         video = video_with_audio(video, mute=mute_audio)
     cpu = replace_once(cpu, decoder, observer + '\n' + decoder)
-    video = replace_once(video, '#include "COMOSGLU.h"', '#include "COMOSGLU.h"\n' + BOOT_KEYS)
+    video = replace_once(video, '#include "COMOSGLU.h"', '#include "COMOSGLU.h"\n' + BOOT_KEYS + input_glue)
     video = video.replace('MyWStyle = WS_VISIBLE | ', 'MyWStyle = ')
     video = replace_once(video, '\t\tShowWindow(NewMainWindow, SW_SHOW /* CmdShow */);\n'
                          '\t\t(void) BringWindowToTop(NewMainWindow);\n'

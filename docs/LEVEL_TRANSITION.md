@@ -14,8 +14,11 @@ through the ship's departure, the voyage cutscene and the beach arrival.
   original exemptions for effects 272, 17 and 192.
 - CheckPlayNIS selects NIS 9. Its coordinator is CODE:15 0cf2-1620, using
   the 28000-range artwork and dialogue from NIS.rsrc, MIDI 28100/28101 and
-  the original voice/effect resources. Import recovers 129 drawing, palette,
-  timer, audio-marker and wait operations into ending.json.
+  the original voice/effect resources. Playback uses 128 drawing, palette,
+  timer, audio and wait operations from ending.json. Two original requests at
+  15:1096 and 15:10f0 specify thunder resource 26005, but the live Macintosh
+  Sound Manager starts it only once. The Windows importer and legacy-program
+  loader retain the first start.
 - The scene uses separate frame and story palettes. Its initial fade restores
   both; the voyage's first dialogue uses the original large capital T.
 - LEVL:2001 starts level 2 in native room 2, tile 15, facing right. SetKidDefaults,
@@ -28,6 +31,10 @@ through the ship's departure, the voyage cutscene and the beach arrival.
 - DesertFunc, CODE:18 01ee-020a, checks `PrinceSndOn(51)` and queues wave
   sound 51 again when that specific cue finishes; unrelated effects do not
   suppress the repeat.
+- DesertFunc, CODE:18 0180-01d8, calls CycleColors at 17:06da every third
+  update for palette ranges 222–228, 229–239 and 240–244. The shore and
+  plank renderer retains those indices for the cycle. This animation runs
+  with Ambient Effects disabled.
 - DesertFunc, CODE:18 0334-0392, queues splash cue 56 in native room 3 once X
   reaches `0x30B` (779). It first checks `PrinceSndOn(56)`, then uses `Rnd(20)`
   to make the splash occasional while the cue is not playing. CutChar keeps the

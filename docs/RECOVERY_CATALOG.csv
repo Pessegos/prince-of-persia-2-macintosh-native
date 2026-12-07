@@ -595,7 +595,7 @@ segment,segment_name,name,body_offset,marker_offset,body_method,review_status,pr
 15,NISs,DissolveNIS,0x0bce,0x0be4,prologue,indexed-only,,No semantic review recorded in this prototype catalog,20,1
 15,NISs,NISDialog,0x0bf4,0x0c28,decoded,indexed-only,,No semantic review recorded in this prototype catalog,36,3
 15,NISs,DrawSHAPfromID,0x0c36,0x0ce0,jump_table,indexed-only,,No semantic review recorded in this prototype catalog,5,3
-15,NISs,AboardShip,0x0cf2,0x1622,prologue,indexed-only,,No semantic review recorded in this prototype catalog,0,137
+15,NISs,AboardShip,0x0cf2,0x1622,prologue,partial,pop2/intro.py;tools/extract_intro.py;tests/test_level_ending.py,Branch ledger rows with tested (T) scope citing CODE in this marker region: Voyage thunder,0,137
 15,NISs,NISCarpet,0x1630,0x19b4,prologue,indexed-only,,No semantic review recorded in this prototype catalog,0,48
 15,NISs,TransFunc1,0x19c2,0x1a36,jump_table,indexed-only,,No semantic review recorded in this prototype catalog,0,3
 15,NISs,TransFunc3,0x1a44,0x1a68,jump_table,indexed-only,,No semantic review recorded in this prototype catalog,0,1
@@ -699,7 +699,7 @@ segment,segment_name,name,body_offset,marker_offset,body_method,review_status,pr
 16,Anim & Audio,ResumeAudioSystem,0x22b0,0x22fc,jump_table,indexed-only,,No semantic review recorded in this prototype catalog,5,3
 16,Anim & Audio,SetVolumeLevel,0x2344,0x2384,jump_table,indexed-only,,No semantic review recorded in this prototype catalog,3,4
 16,Anim & Audio,SetSoundId,0x2396,0x23be,jump_table,indexed-only,,No semantic review recorded in this prototype catalog,39,2
-16,Anim & Audio,SetSoundItem,0x23cc,0x2538,jump_table,indexed-only,,No semantic review recorded in this prototype catalog,4,8
+16,Anim & Audio,SetSoundItem,0x23cc,0x2538,jump_table,partial,pop2/intro.py;tools/extract_intro.py;tests/test_level_ending.py,Branch ledger rows with tested (T) scope citing CODE in this marker region: Voyage thunder,4,8
 16,Anim & Audio,SetSoundItemKeepVal,0x2548,0x2598,jump_table,indexed-only,,No semantic review recorded in this prototype catalog,3,0
 16,Anim & Audio,SoundIdOn,0x25b0,0x25f0,jump_table,indexed-only,,No semantic review recorded in this prototype catalog,4,2
 16,Anim & Audio,SoundItemOn,0x25fe,0x264c,jump_table,partial,pop2/audio_loop.py;tests/test_audio_loop.py;tools/probe_stone_gate_audio.py;pop2/audio.py,Branch ledger rows with tested (T) scope citing CODE in this marker region: Cavern movement17 internal sustain loop and cue admission,12,0
@@ -721,7 +721,7 @@ segment,segment_name,name,body_offset,marker_offset,body_method,review_status,pr
 16,Anim & Audio,DrawCollideMark,0x2dbe,0x2df8,prologue,indexed-only,,No semantic review recorded in this prototype catalog,0,1
 17,PoP Tools,SetColors,0x02de,0x0686,jump_table,partial,tools/extract_intro.py;pop2/intro.py;tests/test_extract_intro.py;tests/test_tree_scenes.py;tests/test_happy_ending.py;tools/prepare_flame_campaign_observer.py;tools/replay_flame_campaign.py;tools/compare_flame_campaign.py,Branch ledger rows with tested (T) scope citing CODE in this marker region: Game-over title colours over the tree and its fade to black; NIS 11 fade arithmetic and narrative panel copies,36,10
 17,PoP Tools,ShowColors,0x0694,0x06cc,jump_table,partial,tools/extract_intro.py;pop2/intro.py;tests/test_extract_intro.py;tests/test_tree_scenes.py;tests/test_happy_ending.py;tools/prepare_flame_campaign_observer.py;tools/replay_flame_campaign.py;tools/compare_flame_campaign.py;tests/test_intro.py,Branch ledger rows with tested (T) scope citing CODE in this marker region: Game-over title colours over the tree and its fade to black; NIS 11 fade arithmetic and narrative panel copies; Story lettering baselines and three horizontal shadow/color passes,22,0
-17,PoP Tools,CycleColors,0x06da,0x074a,jump_table,indexed-only,,No semantic review recorded in this prototype catalog,3,0
+17,PoP Tools,CycleColors,0x06da,0x074a,jump_table,partial,pop2/desert.py;tests/test_desert.py,Branch ledger rows with tested (T) scope citing CODE in this marker region: Desert shore CLUT cycles,3,0
 17,PoP Tools,ReactivatePalette,0x075a,0x077a,jump_table,indexed-only,,No semantic review recorded in this prototype catalog,0,1
 17,PoP Tools,SetUpPalette,0x0790,0x087c,jump_table,indexed-only,,No semantic review recorded in this prototype catalog,1,1
 17,PoP Tools,AddWindow,0x088c,0x08a2,decoded,indexed-only,,No semantic review recorded in this prototype catalog,1,0

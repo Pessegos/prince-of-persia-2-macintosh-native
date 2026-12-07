@@ -33,7 +33,53 @@ VOYAGE_PANELS = r'''
 '''
 
 
-def new_game_observer(capture, seed=None, retry_at=None, story_video=False, last_level=1):
+MANUAL_MOUSE = r'''
+void CampaignMouse(ui4r x, ui4r y, blnr down);
+void CampaignMouse(ui4r x, ui4r y, blnr down)
+{
+	MyMousePositionSet(x,y);
+	MyMouseButtonSet(down);
+}
+'''
+
+
+MANUAL_INPUT = r'''
+extern void CampaignMouse(ui4r x, ui4r y, blnr down);
+
+LOCALPROC ObserveManual(FILE *log, CPTR code2, CPTR pc)
+{
+	static ui5r at = 0;
+	static int stage = 0, x = 0, y = 0;
+	ui5r now = get_long(0x16a);
+	if (stage==0 && pc==code2+0x1b4c) {
+		CPTR stack = m68k_areg(6);
+		int page=(short)get_word(stack-8), symbol=(short)get_word(stack-6);
+		if (page<1 || page>19 || symbol<0 || symbol>9) exit(7);
+		x=64+105+76*(symbol%5);
+		y=8+156+76*(symbol/5);
+		at=now;
+		stage=1;
+		CampaignMouse(x,y,falseblnr);
+		fprintf(log,"manual page=%d symbol=%d point=%d,%d tick=%lu\n",
+			page,symbol,x,y,(unsigned long)now);
+		CapturePalaceVideo(24999);
+		fflush(log);
+	} else if (stage==1 && now-at>=5) {
+		CampaignMouse(x,y,trueblnr);
+		stage=2;
+	} else if (stage==2 && now-at>=12) {
+		CampaignMouse(x,y,falseblnr);
+		stage=3;
+	} else if (pc==code2+0x1b50) {
+		fprintf(log,"manual chosen=%d tick=%lu\n", (short)m68k_dreg(0),(unsigned long)now);
+		fflush(log);
+	}
+}
+'''
+
+
+def new_game_observer(capture, seed=None, retry_at=None, story_video=False, last_level=1,
+                      answer_manual=False):
     code = observer_source(1, health=3, pose=43, capture=capture)
     code = replace_once(code, '\n\tfputs(" prince",log);', r'''
 	if (get_word(app-0x4fd2)==1)
@@ -82,6 +128,11 @@ def new_game_observer(capture, seed=None, retry_at=None, story_video=False, last
 			fprintf(log,"retry_key after=%d tick=%lu\n",frame,(unsigned long)dt);
 			fflush(log);
 '''.lstrip('\n').replace('RETRY_AT', str(retry_at)) + anchor)
+    if answer_manual:
+        anchor = 'LOCALPROC ObservePalaceUpdate(void)'
+        code = replace_once(code, anchor, MANUAL_INPUT + anchor)
+        anchor = '\tif (!code2 || m68k_areg(5) != app) return;'
+        code = replace_once(code, anchor, anchor + '\n\tObserveManual(log,code2,pc);')
     code = replace_once(code, '\tstatic int phase = 0;',
                         '\tstatic int phase = 0;\n\tstatic int level = 1;\n\tstatic int tapeStart = 0;')
     code = replace_once(code, 'pc == code2+0x6100 && get_word(app-0x4fd2) == 1',
@@ -137,6 +188,8 @@ def main():
     parser.add_argument('--story-video', action='store_true', help='capture the voyage image copies')
     parser.add_argument('--last-level', type=int, choices=range(1, 10), default=1,
                         help='continue through this level, using tape-NN.txt after each handoff')
+    parser.add_argument('--answer-manual', action='store_true',
+                        help='click the requested original manual symbol in the private guest')
     args = parser.parse_args()
     if not 0 <= args.capture[0] <= args.capture[1] < 16000:
         parser.error('--capture must be an ascending range of tape updates')
@@ -146,8 +199,8 @@ def main():
         parser.error('--retry-at must be an update in the tape')
     prepare(args.source, args.destination,
             cpu_observer=new_game_observer(args.capture, args.seed, args.retry_at, args.story_video,
-                                          args.last_level),
-            capture_audio=True, mute_audio=True)
+                                          args.last_level, args.answer_manual),
+            capture_audio=True, mute_audio=True, input_glue=MANUAL_MOUSE if args.answer_manual else '')
 
 
 if __name__ == '__main__':

@@ -2,11 +2,13 @@
 
 import argparse
 from contextlib import ExitStack, closing
+from itertools import chain, repeat
 import json
 import os
 from pathlib import Path
 from random import Random
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest.mock import patch
 
 
@@ -51,7 +53,8 @@ def read_tape(path, limit):
     return updates
 
 
-def record(destination, tapes, *, capture=(), audio=False, seed=1, desert_seed=None):
+def record(destination, tapes, *, capture=(), audio=False, seed=1, desert_seed=None,
+           answer_manual=False, retry=None, save_restore=None):
     destination.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix='pop2-campaign-replay-') as user_data, patch.dict(
             os.environ, POP2_USER_DATA=user_data, POP2_SHARED_DESKTOP='1', POP2_NO_GAMEPAD='1'), \
@@ -61,11 +64,14 @@ def record(destination, tapes, *, capture=(), audio=False, seed=1, desert_seed=N
         from tools.replay_audio import capture_replay_audio
         from tools.replay_temple_human import KEY_BITS, SAMPLE_EDGE_ORDER
 
+        checkpoint_save = Path(user_data) / 'trial.json'
+        side_trials = []
         if desert_seed is not None:
             stack.enter_context(patch('pop2.desert_state.random', Random(desert_seed)))
         harness = stack.enter_context(closing(Harness(1, peaceful=False, draw=bool(capture))))
         scene = harness.scene
         scene.cave_ambience_enabled = False
+        scene.copy_protection_enabled = answer_manual
         scene.advance_animation_now = lambda: None
         scene.present_viewport = lambda: None
         scene.combat.rng = QuickDrawRandom(seed)
@@ -77,9 +83,13 @@ def record(destination, tapes, *, capture=(), audio=False, seed=1, desert_seed=N
         if any(first == 0 for first, _ in capture):
             scene.screenshot_viewport.save(destination / 'w-001.png')
         updates = []
+        manual = []
         for level, tape in enumerate(tapes, start=1):
             previous = 0
-            for frame_in_level, mask in enumerate(tape):
+            # The gameplay tape ends at the doorway. Leave time for the
+            # manual dialog's fade in, click and fade out.
+            samples = chain(tape, repeat(0, 120)) if level == 2 and answer_manual else tape
+            for frame_in_level, mask in enumerate(samples):
                 frame = len(updates)
                 interval = scene.current_animation_interval_ms() / 1000
                 if sound is not None:
@@ -95,17 +105,48 @@ def record(destination, tapes, *, capture=(), audio=False, seed=1, desert_seed=N
                 state = player_state(scene, frame, mask)
                 state['level_update'] = frame_in_level
                 updates.append(state)
+                point = level, frame_in_level
+                reset = False
+                if point == retry:
+                    if scene.combat.player.alive:
+                        raise RuntimeError(f'Retry trial reached {point} with a live Prince')
+                    space = SimpleNamespace(keysym='space', state=0)
+                    scene.dev_key_press(space)
+                    scene.dev_key_release(space)
+                    if not scene.combat.player.alive:
+                        raise RuntimeError(f'Space did not restart the game at {point}')
+                    side_trials.append(dict(action='retry', state=player_state(scene, frame, 0)))
+                    reset = True
+                if save_restore is not None:
+                    saved_level, save_at, restore_at = save_restore
+                    if point == (saved_level, save_at):
+                        scene.save_game_to(checkpoint_save)
+                        side_trials.append(dict(action='save', state=state))
+                    if point == (saved_level, restore_at):
+                        scene.load_game_from(checkpoint_save)
+                        side_trials.append(dict(action='load', state=player_state(scene, frame, 0)))
+                        reset = True
                 if any(first <= frame <= last for first, last in capture):
                     scene.screenshot_viewport.save(destination / f'w{frame:04}.png')
+                challenge = scene.copy_challenge
+                if answer_manual and challenge is not None and challenge.input_ready and not challenge.accepted:
+                    page, symbol = challenge.answers[challenge.challenge]
+                    left, top, right, bottom = challenge.rectangle(symbol)
+                    center = ((left + right) // 2, (top + bottom) // 2)
+                    click = SimpleNamespace(num=1, x=center[0], y=center[1])
+                    with patch.object(scene, 'dev_pointer', return_value=center):
+                        scene.dev_click(click)
+                        scene.dev_release(click)
+                    manual.append(dict(frame=frame, page=page, symbol=symbol, accepted=challenge.accepted))
                 if scene.game.level.number != level:
                     if capture:
                         scene.screenshot_viewport.save(destination / f"entry-{state['level']:02}.png")
                     break
-                previous = 0 if scene.level_complete or scene.intro is not None else mask
+                previous = 0 if reset or scene.level_complete or scene.intro is not None else mask
             if scene.game.level.number != level + 1:
                 break
     (destination / 'tape.txt').write_text(''.join(f"{row['mask']}\n" for row in updates), encoding='ascii')
-    report = dict(start=start, frames=updates)
+    report = dict(start=start, frames=updates, manual=manual, side_trials=side_trials)
     (destination / 'windows.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
     return report
 
@@ -119,6 +160,11 @@ def main():
     parser.add_argument('--audio', action='store_true', help='capture paced SDL mixer audio')
     parser.add_argument('--seed', type=int, default=1, help='Windows gameplay RNG seed')
     parser.add_argument('--desert-seed', type=int, help='seed the independent desert puzzle generator')
+    parser.add_argument('--answer-manual', action='store_true', help='enable and answer the level-2 manual challenge')
+    parser.add_argument('--retry', type=int, nargs=2, metavar=('LEVEL', 'UPDATE'),
+                        help='press Space after this zero-based update for a death trial')
+    parser.add_argument('--save-restore', type=int, nargs=3, metavar=('LEVEL', 'SAVE', 'RESTORE'),
+                        help='save and load after these zero-based updates in the same level')
     parser.add_argument('--updates', type=int, default=16000, help='maximum updates per level')
     args = parser.parse_args()
     capture = args.capture or ()
@@ -126,12 +172,18 @@ def main():
         parser.error('use 1–16000 updates and a positive QuickDraw seed below 2147483647')
     if any(not 0 <= first <= last < args.updates * len(args.tape) for first, last in capture):
         parser.error('capture ranges must be ascending and inside the combined update limit')
+    if args.retry is not None and not (1 <= args.retry[0] <= len(args.tape) and 0 <= args.retry[1] < args.updates):
+        parser.error('retry needs a supplied level and an update within that tape')
+    if args.save_restore is not None and not (1 <= args.save_restore[0] <= len(args.tape)
+            and 0 <= args.save_restore[1] < args.save_restore[2] < args.updates):
+        parser.error('save and restore need a supplied level and ascending updates within that tape')
     try:
         tapes = [read_tape(path, args.updates) for path in args.tape]
     except (OSError, ValueError) as error:
         parser.error(str(error))
     report = record(args.output, tapes, capture=capture, audio=args.audio, seed=args.seed,
-                    desert_seed=args.desert_seed)
+                    desert_seed=args.desert_seed, answer_manual=args.answer_manual,
+                    retry=tuple(args.retry) if args.retry is not None else None, save_restore=args.save_restore)
     last = report['frames'][-1]
     print(f"Level {last['level']}, room {last['room']}, pose {last['pose']}, "
           f"life {last['life']}/{last['capacity']} after {last['frame'] + 1} updates")

@@ -419,6 +419,25 @@ class OriginalDesertTests(unittest.TestCase):
         self.scene.load_level(2)
         self.scene.peaceful = True
 
+    def test_native_water_palette_cycles_during_the_beach_entry(self):
+        from tests.test_terrain import RooftopSceneTests
+
+        scene = self.scene
+        scene.cave_ambience_enabled = False
+        points = ((400, 330), (273, 289), (350, 322))
+        # One pixel in each CLUT range, sampled at the actual System 7
+        # beach entry and after the first three rotations.
+        expected = (
+            ((1, 146, 156), (255, 222, 161), (3, 148, 150)),
+            ((0, 143, 148), (211, 225, 188), (1, 178, 187)),
+            ((3, 150, 150), (148, 205, 180), (3, 175, 172)),
+            ((5, 150, 163), (90, 196, 178), (1, 159, 167)),
+        )
+        for index, colors in enumerate(expected):
+            with self.subTest(rotation=index):
+                self.assertEqual(tuple(scene.screenshot_viewport.getpixel(point)[:3] for point in points), colors)
+            RooftopSceneTests.tick(self, 3)
+
     def test_cave_entry_has_no_ground_symbol_and_keeps_the_foreground_cliff(self):
         scene = self.scene
         scene.jump_to_room(0, x=440)

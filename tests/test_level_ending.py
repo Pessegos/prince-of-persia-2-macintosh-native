@@ -130,7 +130,7 @@ class OriginalEndingTests(unittest.TestCase):
 
         assets = IntroAssets(program_name="ending.json")
         ops = assets.program["operations"]
-        self.assertEqual(len(ops), 129)
+        self.assertEqual(len(ops), 128)
         self.assertIn({"op": "fade_in_both", "args": [0x40001], "pc": 0xde4}, ops)
         self.assertEqual(next(o["args"] for o in ops if o["op"] == "text" and o["args"][1]),
                          [28000, 1, 25005, 133, -9])
@@ -143,6 +143,15 @@ class OriginalEndingTests(unittest.TestCase):
         self.assertTrue(quick.done and regular.done)
         self.assertAlmostEqual(quick.time, regular.time, places=6)
         self.assertEqual(quick.frame().tobytes(), regular.frame().tobytes())
+
+    def test_voyage_starts_the_first_thunder_once(self):
+        from pop2.intro import IntroAssets, IntroPlayer
+
+        audio = Mock()
+        player = IntroPlayer(IntroAssets(program_name='ending.json'), audio)
+        player.advance(100)
+        thunder = [call.args for call in audio.play_intro.call_args_list if call.args[0] == 26005]
+        self.assertEqual(thunder, [(26005, 1)])
 
     def test_voyage_completion_enters_level_two_without_demo_or_roof_state(self):
         scene = self.scene

@@ -3,12 +3,38 @@
 from dataclasses import dataclass
 import struct
 
-from PIL import Image
+from PIL import Image, ImageChops
 
 from pop2.desert_retouch import retouched_background
 from pop2.render_opening import (
     OpeningRoom, ROOM_HEIGHT, ROOM_WIDTH, decode_ctbl, decode_shap,
 )
+
+# DesertFunc 18:0180-01d8 rotates these three independent CLUT ranges.
+SHORE_CYCLES = ((222, 7), (229, 11), (240, 5))
+SHORE_INDEX_PALETTE = {index: (index, index, index, 255) for index in range(256)}
+SHORE_INK = [index if 222 <= index < 245 else 0 for index in range(256)]
+
+
+def shore_inks(indices):
+    overlay = indices.point(SHORE_INK).convert('P')
+    overlay.info['transparency'] = 0
+    return overlay
+
+
+def shore_palette(palette, phase):
+    colors = bytearray(256 * 3)
+    for start, count in SHORE_CYCLES:
+        for offset in range(count):
+            entry = (start + offset) * 3
+            colors[entry:entry + 3] = bytes(palette[start + (offset + phase) % count][:3])
+    return bytes(colors)
+
+
+def draw_shore_inks(frame, overlay, colors, position):
+    image = overlay.copy()
+    image.putpalette(colors)
+    frame.alpha_composite(image.convert('RGBA'), position)
 
 
 @dataclass(frozen=True)
@@ -60,6 +86,9 @@ class DesertScene:
     shapes: dict
     kind: int
     first_shape: int
+    water: Image.Image | None = None
+    plank_water: tuple = ()
+    palette: dict | None = None
 
     def draw_sand(self, frame, frame_number, bounds):
         if self.kind != 6:
@@ -90,17 +119,33 @@ class DesertScene:
                 shapes[first_shape + index] = decode_shap(resources['SHAP'][first_shape + index]['data'], palette)
         background = Image.new('RGBA', (ROOM_WIDTH, ROOM_HEIGHT), (0, 0, 0, 255))
         foreground = Image.new('RGBA', background.size)
+        shore = kind in (7, 8)
+        indices = Image.new('L', background.size) if shore else None
         for record in records:
             index, bottom, x, draw_pass = record[:4]
             if draw_pass in (0, 1):
                 sprite = shapes[first_shape + index]
                 layer = foreground if draw_pass == 1 else background
                 layer.paste(sprite, (x, bottom - sprite.height), sprite)
+                if shore and draw_pass == 0:
+                    indexed = decode_shap(resources['SHAP'][first_shape + index]['data'], SHORE_INDEX_PALETTE)
+                    indices.paste(indexed.getchannel('R'), (x, bottom - sprite.height), indexed.getchannel('A'))
+        original = background
         if retouch:
             background = retouched_background(room_id, background)
         masks = {row: foreground.getchannel('A') for row in range(-1, 5)}
         room = OpeningRoom(background, foreground, masks, (), (), room_id, 1)
-        return cls(room, records, shapes, kind, first_shape)
+        if not shore:
+            return cls(room, records, shapes, kind, first_shape)
+        if background is not original:
+            red, green, blue, _ = ImageChops.difference(original, background).split()
+            edited = ImageChops.lighter(ImageChops.lighter(red, green), blue)
+            indices.paste(0, mask=edited.point([0] + [255] * 255))
+        plank_start = 2 if kind == 7 else 1
+        plank_water = tuple(shore_inks(decode_shap(
+            resources['SHAP'][first_shape + record[0]]['data'], SHORE_INDEX_PALETTE).getchannel('R'))
+            for record in records[plank_start:plank_start + 3])
+        return cls(room, records, shapes, kind, first_shape, shore_inks(indices), plank_water, palette)
 
     def draw(self, frame, frame_number, state, front=False):
         first = self.first_shape
@@ -111,8 +156,16 @@ class DesertScene:
 
         if self.kind in (7, 8):
             if not front:
-                record = self.records[(2 if self.kind == 7 else 1) + frame_number % 6 // 2]
+                plank = frame_number % 6 // 2
+                record = self.records[(2 if self.kind == 7 else 1) + plank]
+                colors = (shore_palette(self.palette, frame_number // 3)
+                          if self.water is not None and frame_number >= 3 else None)
+                if colors is not None:
+                    draw_shore_inks(frame, self.water, colors, (0, 0))
                 shape(record[0], record[1], record[2])
+                if colors is not None:
+                    sprite = self.shapes[first + record[0]]
+                    draw_shore_inks(frame, self.plank_water[plank], colors, (record[2], record[1] - sprite.height))
             return frame
         if state is None:
             return frame

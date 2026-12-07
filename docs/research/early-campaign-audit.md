@@ -117,16 +117,21 @@ rooms 3, 1, 10, 11, 12, 15, 16 and 19. The Prince actually boards the
 ship on update 826 with 1/3. At 910 the native run starts NIS 9 after
 the end-song/effect gate. The first update boundary after the voyage is
 sample 911 in level 2, native room 2, X277, Y226, pose 256 and 3/3.
-The logical beach image differs in 107 pixels along the animated
-planks at X1–88, Y120–128. This entry comparison leaves the phase
-of the individual planks open.
+The logical beach image differs in 107 pixels in the approved shallows
+retouch at X1–88, Y120–128. The beach animation comparison below
+covers the first 46 samples from this entry.
 
 The native voyage records songs 28100 and 28101 and audible starts of
-28001, 28002, 28003, 28005, 26005, 30500 and 10013. Those resources
-also appear on Windows, where the mixer additionally starts a second
-26005. The original CODE 15 has two guarded call sites at 1096 and
-10f0, and the importer emits both. Trace the calls and their Sound
-Manager results before attributing the difference to the importer.
+28001, 28002, 28003, 28005, 26005, 30500 and 10013. The original
+reaches both guarded calls for thunder 26005 at `15:1096` and
+`15:10f0`. Two independent full guest runs each logged one accepted
+Sound Manager start at `16:24ec`, after the first call. The previous
+Windows mixer started both, at updates 3175 and 3339. Run the full
+Windows tape with audio to reproduce it. The imported voyage and legacy
+ending-program loader now omit the second start. The finished Windows
+audio capture dispatches 26005 once at 3175 and retains the other eight
+resources. The reason the second native request has no audible start
+remains open.
 
 ### Hard landing, retry and saves
 
@@ -164,8 +169,18 @@ sample 134, then neutral input. Supply seed 1735059710 and
 `--retry-at 200` to the observer. The sword death reaches zero at
 134. A real emulated Space event after 200 restores 3/3 in room 4.
 The next traced moving frame is update 202, pose 102 at X349.
-Native checkpoint retry after drowning and native save/load remain
-separate trials.
+
+For the Macintosh checkpoint trial, use its campaign tape through
+sample 779, then Left alone for 36 samples and neutral for 190.
+Build with `--retry-at 865 --capture 776 950`. The unassisted
+harbor fall ends offscreen in pose 185 with 0/3 on 866. Space
+restores native room 15 at sample 867, X287 and Y106, row 0,
+pose 15, facing left, 3/3 and checkpoint 2. Windows respawns at
+X277 in the corresponding trial. The native route has the same
+checkpoint slot and input landing, so the 10-pixel respawn
+difference needs its own checkpoint-coordinate check. The original
+harbor is reset and only the roof opponents from the resumed room's
+setup are visible. Native save/load remains open.
 
 ### Reproduction
 
@@ -202,15 +217,16 @@ to one integer per line. Build with `--seed 1735059710` and copy the
 expanded masks to the guest's `tape.txt`. Add `--story-video` for the
 voyage image copies and `--capture 638 656` for the hard landing.
 
-## Level 2 Windows passage
+## Level 2
 
 The [263-update tape](early-campaign-tapes/level2-windows.rle) starts
-at the beach reached through the level-1 voyage. Use desert seed 7
-for symbol 1 and marked stone index 2, counting stones from zero.
-This seeds the port's existing generator and leaves its stone delays
-and controller running normally. The harness disables the optional
-manual check. The original controller and the manual check already have
-separate evidence in [Desert Recovery](../DESERT_RECOVERY.md).
+at the beach reached through the level-1 voyage. Both platforms use
+this same tape. Use Windows desert seed 20 for symbol 2 and marked
+stone index 2, counting stones from zero. The seed leaves the original
+stone delays and controller running normally on Windows. The native
+run draws the same symbol and marked stone after the supplied level-1
+seed. See [Desert Recovery](../DESERT_RECOVERY.md) for the controller
+and challenge rules.
 
 The Prince first stands at X247. Left crosses from native room 2 to
 room 1 at X504. Release before the stones and wait 45 updates for
@@ -219,39 +235,110 @@ the supporting foot in column 5 at X303. Left+Up jumps past the marked
 stone and lands in column 2, X138. Shift+Left sets off the remaining
 unmarked stone. The door reaches phase 19 at X100, then its phase 20
 limit before the final Left. The next frame that changes levels enters
-native room 1 of level 3 at X238, Y226, pose 45 and 3/3 health.
+native room 1 of level 3 at X238, Y226, pose 45 and 3/3 health
+after the manual challenge.
 
 ```powershell
-.venv/Scripts/python.exe -m tools.replay_early_campaign "$root/windows-to-caverns" --tape docs/research/early-campaign-tapes/level1-windows.rle --tape docs/research/early-campaign-tapes/level2-windows.rle --desert-seed 7 --capture 4140 4170 --capture 4190 4410 --audio
+.venv/Scripts/python.exe -m tools.replay_early_campaign "$root/windows-to-caverns" --tape docs/research/early-campaign-tapes/level1-windows.rle --tape docs/research/early-campaign-tapes/level2-windows.rle --desert-seed 20 --answer-manual --capture 4140 4470 --audio
+.venv/Scripts/python.exe -m tools.prepare_early_campaign_observer $emulatorSource "$root/observer-to-caverns" --seed 1735059710 --capture 900 1180 --story-video --last-level 2 --answer-manual
+make -C "$root/observer-to-caverns" CC=gcc WINDRES=windres MDRV_HIFI=1
 ```
 
 The harness switches tapes on the actual level change, since the voyage
-hold can differ with the mixer. Both tapes start from the campaign's
-natural entry. The level-2 report records the stone phases, gate and
-support contact with the same input and image samples.
+hold can differ with the mixer. For the private native guest, put the
+expanded Macintosh level-1 masks in `tape.txt` and the shared level-2
+masks in `tape-02.txt`. The two tools feed the actual input handlers
+one click on the correct challenge symbol after the prompt appears.
+The native observer selects the resource's actual answer and records
+the application return at `2:1b50`. Keep `--answer-manual` enabled
+for the ordinary campaign passage.
 
-The same level-2 tape follows the full native voyage in System 7.
-Both enter room 1 at X504 in pose 8, stop at X432, jump from X303
-to X138 and reach the opened exit. The native run draws symbol 2
-with marked stone index 2 and reaches the original manual prompt,
-NIS 100, at global guest sample 1174. Windows seed 20 chooses
-that symbol and marked stone. The native prompt response, level-3
-arrival, quicksand restart and save branches remain open.
+The native prompt is NIS 100 at sample 1174. The captured page 14
+asks for symbol 6, which is accepted. Arrival in level 3 occurs at
+sample 1175. The Windows capture accepts symbol 4 on page 4 at update
+4430 and enters level 3 at 4456 with the same actor state.
+
+### Beach palette and stone chamber
+
+The first beach entry is native sample 911 and Windows sample 4142
+in the audible replay. With Ambient Effects off, the prior Windows
+capture had about 29,500 incorrect RGB pixels beginning two updates
+after entry. The native routine at `18:0180–01d8` calls `17:06da`
+every third update to rotate three disjoint palette ranges in the
+original resource. Windows already drew the moving planks with the
+original images but flattened the colors before they could cycle.
+The renderer now retains the relevant source indices for shore and
+planks. The known shallows retouch remains in place. In the first
+46 beach samples, only its 107 pixels differ. Test the first three
+palette steps with the focused `test_native_water_palette_cycles_during_the_beach_entry`.
+Palette phase on later return to a shore room is still open.
+
+The chamber deliberately lifts the background to meet the beach.
+A second Windows capture suppresses just that artwork in the test
+renderer with `DesertScene.read(..., retouch=False)`. The original
+and Windows then agree over most of the chamber. At native sample
+1005, 1,068 pixels differ: 558 in the lagoon palette and 510 on the
+blue strip along the top. Larger local differences during stone
+rise and gate movement still need timing-aligned redraws. The lagoon
+pixels are consistent with the chamber retaining the palette that
+was active on leaving the beach. Compare the original palette
+before and after the room cut to verify that behavior.
+
+The seed-7 comparison uses the same marked stone and selects symbol 1
+on Windows. With the shared tape, 262 samples agree on the measured
+Prince pose, position, sequence and camera before the challenge.
+They include the shore transition in running pose 8, the stop at
+X432, the jump past the marked stone and the open-gate walk.
+
+The audio comparison for those samples starts at native 912 and
+Windows 4145 on the seed-7 capture. It contains 21.77 seconds of
+Macintosh PCM and 22.27 seconds of Windows PCM, with seven effect and
+three music starts matching by resource and update. The first
+remaining audio difference is the repeating wave cue 51 two updates
+earlier on Windows. Stone rise and sink cues differ under the
+independently advanced puzzle RNGs. The gate-move cue is one update
+later on Macintosh. Match the puzzle delays and distinguish host
+mixer completion from controller timing before changing those
+triggers.
+
+### Quicksand, retry and save
+
+The [quicksand tape](early-campaign-tapes/level2-quicksand.rle) crosses
+directly into the chamber without waiting for the stones. It starts
+from the ordinary beach on both platforms. In Windows use
+`--retry 2 188 --save-restore 2 55 215` with that tape in place of
+the main level-2 tape. Save in the chamber at X406, pose 56 and 3/3
+before the fatal sink. Space after the death and a later reload both
+restore the level entrance in room 2, X277, Y226, pose 256 and 3/3,
+with zero stone phases, a closed gate and no checkpoint. The two
+Windows resets draw new puzzle combinations.
+
+On Macintosh expand the same tape into `tape-02.txt`. Build the
+normal campaign observer with `--story-video --last-level 2
+--retry-at 1100 --capture 911 1280`. The crossing enters native
+method 8, reaches pose 185 by sample 991 and displays 0/3 by 999.
+After the emulated Space, the first traced moving frame is 1102,
+in room 2, X276, Y226, pose 257 and 3/3. The displayed puzzle
+symbol and previous support column are still in memory on the
+beach. Check the next chamber visit to see when it rerolls.
+Macintosh save/load still needs an original save-menu trial.
 
 ## Validation
 
-The shared-desktop full suite ran 5,060 cases with no failures.
-It skipped 13 cases, ten requiring the exclusive desktop. The
-opening timing and landing checkpoint regressions reject their
-previous Windows results. Ruff F/E9, the recovery catalog and
-`git diff --check` passed. The two native builds ran on private
-disk copies with sound captured at the emulator output.
+The first shared-desktop full suite ran 5,060 cases with no failures.
+After the voyage and beach corrections, the full suite including
+slow cases ran 5,062 with no failures. Both runs skipped 13 cases,
+ten requiring the exclusive desktop. The new focused run passed 267
+tests. The opening, landing checkpoint, thunder and palette
+regressions reject their previous Windows results. Ruff F/E9, the
+recovery catalog and `git diff --check` passed. The original ran
+on private disk copies with PCM captured at the emulator output.
 
 ## Existing evidence for the next passages
 
 | Levels | Reusable evidence | Campaign comparison still needed |
 | --- | --- | --- |
-| 2 | [Desert controller and rendering](../DESERT_RECOVERY.md), including the 15 stone variants, gate phase 19, sand peel, original challenge and deliberate artwork lift. The live passage reaches the caverns on Windows and the manual prompt on Macintosh. | Complete the native prompt and compare the stone-room image and audio, quicksand death and reset, and save restoration. |
+| 2 | [Desert controller and rendering](../DESERT_RECOVERY.md), including the 15 stone variants, gate phase 19, sand peel, original challenge and deliberate artwork lift. Both ordinary passages enter the caverns and both quicksand trials return to the beach. | Macintosh save restoration, puzzle state on returning to the chamber after restart, and timed side trials for the stone-room rendering and audio differences. |
 | 3 | [User's clean Macintosh route](../LEVEL3_ROUTE_AUDIT.md) and its room/timing landmarks. | An observed input tape with the ordinary arrival state, paired capture through the exit, and short retry/save branches. |
 | 4–5 | [Cavern recovery](../CAVERN_RECOVERY.md) and [exit/bridge contours](cavern-ruins-exit-contours.md). | The ordinary entry through exit on both platforms, dynamic frame and audio joins, checkpoint and save restoration. |
 | 6–9 | [Ruins integration](level6-ruins-plan.md), [playtest and tunnel findings](ruins-overnight-playtest.md), [November corrections](ruins-november-playtest.md) and [horse evidence](horse-cutscene.md). | Both level-7 entrance paths where relevant, shared route tapes, audio/foreground joins, death and saves, plus the full normal route into the horse scene and the playable level-10 entry. |

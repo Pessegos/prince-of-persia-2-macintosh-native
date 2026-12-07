@@ -17,7 +17,7 @@ from pop2.audio_formats import Sample, digitized_sound, mohawk_resources
 from pop2.audio import scene_sound_key
 from pop2.mac_resources import get_data_fork, parse_resource_fork
 from pop2.mac_resources import get_resource_fork
-from pop2.intro import FINAL_SPELL_TIMING, STORY_RECT, ScriptAnimation, fade_ticks
+from pop2.intro import FINAL_SPELL_TIMING, STORY_RECT, ScriptAnimation, fade_ticks, voyage_operations
 from tools.extract_audio import render_midi
 from tools.extract_enemy_profiles import expand_a5_data
 
@@ -635,7 +635,7 @@ def extract_intro(image, program, nis, directory, progress=lambda _text: None):
 def extract_ending(image, program, nis, directory, progress=lambda _text: None):
     """CheckPlayNIS selects NIS 9 for the level 1 -> 2 transition."""
     directory = Path(directory)
-    operations = recover_scenes(program, nis, entries=(0x0cf2,))
+    operations = voyage_operations(recover_scenes(program, nis, entries=(0x0cf2,)))
     audio = extract_scene_audio(image, operations, directory, progress)
     result = {"schema": 1, "operations": operations, "audio": audio}
     (directory / "ending.json").write_text(json.dumps(result, indent=2) + "\n", encoding="ascii")
