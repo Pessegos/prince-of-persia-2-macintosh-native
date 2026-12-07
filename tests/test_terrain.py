@@ -1085,6 +1085,24 @@ class RooftopSceneTests(unittest.TestCase):
         self.tick(3)
         self.assertFalse(self.scene.terrain_motion.falling)
 
+    def test_window_glass_uses_the_following_shape_dimensions_for_its_clip(self):
+        scene = self.scene
+        scene.cave_ambience_enabled = False
+        scene.new_game()
+        samples = {
+            3: (((320, 29), (205, 183, 139)), ((366, 105), (172, 157, 123))),
+            4: (((381, 116), (82, 124, 255)), ((364, 175), (218, 206, 163))),
+            5: (((462, 121), (82, 124, 255)), ((412, 131), (206, 190, 167))),
+            6: (((472, 171), (95, 144, 255)), ((467, 164), (74, 33, 16))),
+            7: (((400, 93), (68, 104, 255)), ((466, 219), (107, 41, 33))),
+            8: (((427, 132), (88, 134, 255)),),
+        }
+        for update in range(9):
+            self.tick()
+            for point, expected in samples.get(update, ()):
+                with self.subTest(update=update, point=point):
+                    self.assertEqual(scene.screenshot_viewport.getpixel(point)[:3], expected)
+
     def test_room_24_collapsing_climb_catches_the_next_ledge_with_shift(self):
         scene = self.scene
         scene.load_level(3)

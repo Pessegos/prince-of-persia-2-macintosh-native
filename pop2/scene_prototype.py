@@ -260,7 +260,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         ]
         self.glass_sprites = [
             decode_shap(roof["SHAP"][3597 + index]["data"], roof_palette)
-            for index in range(len(GLASS_POSITIONS))
+            for index in range(len(GLASS_POSITIONS) + 1)
         ]
 
         self.kid = self.resources.kid
@@ -4298,8 +4298,14 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             index = opening.glass_frame
             glass = self.glass_sprites[index]
             glass_x, glass_y = GLASS_POSITIONS[index]
+            # ATMGlass passes a zero-based index to GetBGSetImgSize, which
+            # reads the following shape. DrawObjGlass paints the current one.
+            clip_width, clip_height = self.glass_sprites[index + 1].size
+            glass_top = character_sprite_top(glass_y, glass.height)
+            clipped_top = max(0, glass.height - clip_height - 1)
+            glass = glass.crop((0, clipped_top, min(glass.width, clip_width), glass.height))
             layer = Image.new("RGBA", frame.size)
-            layer.paste(glass, (glass_x, character_sprite_top(glass_y, glass.height)), glass)
+            layer.paste(glass, (glass_x, glass_top + clipped_top), glass)
             # DrawObjGlass is MOB kind 13, with priority 200. It is
             # drawn behind the characters and under the roof foreground.
             frame = self.composite_actor(frame, layer)
