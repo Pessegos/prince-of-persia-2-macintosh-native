@@ -144,7 +144,8 @@ HORSE_LEAP_START = r'''
 
 
 def new_game_observer(capture, seed=None, retry_at=None, story_video=False, last_level=1,
-                      answer_manual=False, save_restore=None, horse_leap=False, stage_level=None):
+                      answer_manual=False, save_restore=None, horse_leap=False, stage_level=None,
+                      open_at=None):
     if horse_leap:
         stage_level = 9
         story_video = True
@@ -203,8 +204,14 @@ def new_game_observer(capture, seed=None, retry_at=None, story_video=False, last
         code = replace_once(code, anchor, MANUAL_INPUT + anchor)
         anchor = '\tif (!code2 || m68k_areg(5) != app) return;'
         code = replace_once(code, anchor, anchor + '\n\tObserveManual(log,code2,pc);')
-    if save_restore is not None:
-        save_at, restore_at = save_restore
+    if save_restore is not None or open_at is not None:
+        if open_at is not None:
+            file_due = f'fileCommands==0 && frame>={open_at}'
+            file_key = 'fileCommands=2;\n\t\t\tlastKey=MKC_O;'
+        else:
+            save_at, restore_at = save_restore
+            file_due = f'(fileCommands==0 && frame>={save_at}) || (fileCommands==1 && frame>={restore_at})'
+            file_key = 'lastKey=fileCommands++==0?MKC_S:MKC_O;'
         anchor = 'LOCALPROC ObservePalaceUpdate(void)'
         code = replace_once(code, anchor, FILE_TRIAL + anchor)
         code = replace_once(code, '\tstatic int requested = 0;',
@@ -215,14 +222,14 @@ def new_game_observer(capture, seed=None, retry_at=None, story_video=False, last
         anchor = '\t\t} else if (!requested && !lastKey'
         code = replace_once(code, anchor, r'''
 		} else if (requested && !lastKey && mode==-1 &&
-				((fileCommands==0 && frame>=SAVE) || (fileCommands==1 && frame>=RESTORE))) {
-			lastKey=fileCommands++==0?MKC_S:MKC_O;
+				(FILE_DUE)) {
+			FILE_KEY
 			keyDownAt=dt;
 			PalaceBootKey(MKC_Command,trueblnr);
 			PalaceBootKey((ui3r)lastKey,trueblnr);
 			fprintf(log,"file_key frame=%d key=%d tick=%lu\n",frame,(int)lastKey,(unsigned long)dt);
 			fflush(log);
-'''.lstrip('\n').replace('SAVE', str(save_at)).replace('RESTORE', str(restore_at)) + anchor)
+'''.lstrip('\n').replace('FILE_DUE', file_due).replace('FILE_KEY', file_key) + anchor)
         anchor = '\tif (!code2 || m68k_areg(5) != app) return;'
         code = replace_once(code, anchor,
                             '\tif (fileCommands) ObserveFileTrial(log,app,code2,pc,frame,fileCommands,&lastKey);\n'
@@ -297,8 +304,11 @@ def main():
                         help='continue through this level, using tape-NN.txt after each handoff')
     parser.add_argument('--answer-manual', action='store_true',
                         help='click the requested original manual symbol in the private guest')
-    parser.add_argument('--save-restore', type=int, nargs=2, metavar=('SAVE', 'RESTORE'),
-                        help='use the original File menu at these two gameplay updates')
+    file_menu = parser.add_mutually_exclusive_group()
+    file_menu.add_argument('--save-restore', type=int, nargs=2, metavar=('SAVE', 'RESTORE'),
+                           help='use the original File menu at these two gameplay updates')
+    file_menu.add_argument('--open-at', type=int, metavar='UPDATE',
+                           help='open a checkpoint save already on the private guest disk')
     parser.add_argument('--horse-leap', action='store_true',
                         help='stage the short level-9 leap and capture the passage into level 10')
     parser.add_argument('--stage-level', type=int, choices=range(3, 10),
@@ -310,12 +320,14 @@ def main():
         parser.error('--seed must be a positive QuickDraw seed below 2147483647')
     if args.retry_at is not None and not 0 <= args.retry_at < 16000:
         parser.error('--retry-at must be an update in the tape')
+    if args.open_at is not None and not 0 <= args.open_at < 16000:
+        parser.error('--open-at must be an update in the tape')
     if args.save_restore is not None and not 0 <= args.save_restore[0] < args.save_restore[1] < 16000:
         parser.error('--save-restore needs two ascending updates in the tape')
     prepare(args.source, args.destination,
             cpu_observer=new_game_observer(args.capture, args.seed, args.retry_at, args.story_video,
                                           args.last_level, args.answer_manual, args.save_restore,
-                                          args.horse_leap, args.stage_level),
+                                          args.horse_leap, args.stage_level, args.open_at),
             capture_audio=True, mute_audio=True, input_glue=MANUAL_MOUSE if args.answer_manual else '')
 
 
