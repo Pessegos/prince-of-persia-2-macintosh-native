@@ -261,26 +261,20 @@ What the user has reviewed and how each part ended up:
   faster he came down, and there is none on the
   lava. As he runs he drags the air along (`wake`), so grains he passes follow him
   and let go. Dust from the floor is drawn behind him like the rest of the ambience.
-- **Gates, doors and fallen tiles.** Whatever comes down knocks up a puff of dust
-  (`Cloud`): a few flat round lobes that go out low to both sides of its foot, hug the
-  floor, swell as they slow and thin away. Each lobe keeps its own outline, as a pixel takes
-  the thickest lobe over it and not their sum, and its top is thicker than its foot, so
-  it has a lit top and a dull underside. It is painted over the rock in three hard
-  shades of warm rock (`CLOUD_SHADES`), each pixel landing on the palette, and each pixel
-  has its own grain, which crumbles the edges and lets the puff go by breaking up. The
-  rock shows through, and the dust is always a little paler than what is behind it
-  (`CLOUD_PALER`), or a lit floor swallows it. This took six tries, and is the middle
-  ground the user asked for. Soft spots read as balls of cotton wool, a smooth dithered
-  veil was far too realistic for the game, loose pixels alone were too little, an ordered
-  dither made a grid of dots, a spray of pale palette pixels was only grey dots, and
-  lobes added together, or solid, were a flat stain on the floor. It keeps close to
-  what came down: at sixty pixels and more it was too long. Dust cannot pass through a
-  slab, which stands slanted, so the puff starts lower on its near side than on its
-  far side. An exit door faces the room, so two lobes in three come out at its front,
-  fanning out, and the rest go to the sides. There is none on the lava. The game tells
-  this in `PressurePlates.shut` and `LooseFloors.landed`, which are not game state and
-  are left out of saves. The entry door that slams behind him at the start of a level
-  does the same.
+- **Gates, doors and fallen tiles.** The cavern design in
+  `cavern_stone_dust.py` draws short pixel cels in the rock palette. A gate
+  drives dust sideways at the two different heights of its foot. A slow close
+  leaves a smaller mark. The entrance door pushes dust forward from its sill
+  and a little to the sides. A loose slab sheds a few grains from the opening
+  as it detaches. When it strikes stone, a low fracture spreads from the
+  rubble and two angular chips skip clear. In level 5, room 3, the horizontal
+  bars shake a few grains from two sockets as they finish closing over the
+  carpet. The current foreground covers each stroke, including pillars that
+  stand in front of landing rubble. The existing door, crush and falling-floor
+  events supply the timing. The previous lobe animation still serves the ruins.
+  Earlier cavern trials established the small footprint, brief duration and
+  broken edges. A smooth veil and an ordered grid both stood out against the
+  cave floor. Whole pixel clusters retain those limits in this version.
 - **Gates stop the torch's light.** The light is traced on the room with its gates up,
   whatever they are doing when the Prince comes in. Traced on a shut gate, the light
   stopped at its front part, went on over the rest of it, and left a hole where the gate

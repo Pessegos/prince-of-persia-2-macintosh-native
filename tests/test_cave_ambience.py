@@ -17,14 +17,14 @@ from pop2.pressure_plates import PressurePlates
 from pop2.save_game import OMIT
 from tests import test_pressure_plates
 from pop2.cavern_ambience import (
-    AMBIENCE_LEVELS, ALL_INKS, ASH_INKS, Air, Ash, CLOUD_SHADES, CLOUD_TOP_LIGHT, COARSE_DUST, CavernAmbience, Colours,
+    AMBIENCE_LEVELS, ALL_INKS, ASH_INKS, Air, Ash, COARSE_DUST, CavernAmbience, Colours,
     DUST_BRIGHT_LIFE,
     DUST_HEADING, DUST_LIFE_SPREAD, DUST_LONGEST_FADE_IN, DUST_LONGEST_FADE_OUT, DUST_PALE_INK, DUST_PATCH, DUST_POCKETS,
     DUST_SKEW,
     DROP_INKS, DROP_LAVA_INK, DROP_SHINE_LIGHT, DROP_WARM_LIGHT, SWELL_INKS,
     DUST_POCKETS_APART, DUST_REST_DEPTH, DUST_SHINE_INK, DUST_WARM_INK, Drip, FINE_DUST, FLASH_INKS, Flicker,
     Footing, GATE, GATE_FOOT, LANDING_FALL, LANDING_PUFF, MOST_CLOUDS, MOST_LANDING_LOBES,
-    SHUT_PUFF, SKID_PUFF, SLAM_PUFF, STEP_HEEL, STEP_PUFF, TILE_PUFF, Thud, gate_view,
+    SKID_PUFF, SLAM_PUFF, STEP_HEEL, STEP_PUFF, TILE_PUFF, Thud, gate_view,
     door_coming_down, tile_landing,
     WAKE_REACH,
     HAZE_OVER_FLAME, HAZE_OVER_POOL, HAZE_RISE, HAZE_WAVE, QUIET_DUST, flame_of, haze_of, haze_over, room_torches,
@@ -1849,175 +1849,130 @@ class DoorDustTests(unittest.TestCase):
     def scene(self, **options):
         return still_ambience(room_air(**options))
 
-    def puffed(self, thud, ticks=6, **options):
-        """What the dust alone paints, and the scene."""
+    def frames(self, thud, background=WALL, **options):
         scene = self.scene(**options)
         scene.thud(thud)
-        for _ in range(ticks):
-            scene.advance_clouds()
-        frame = wall_frame()
-        scene.draw_cloud(frame, scene.clouds[0])
-        return numpy.asarray(frame), scene
-
-    def painted(self, pixels):
-        return (pixels != WALL).any(axis=2)
-
-    def test_a_slam_drives_dust_to_both_sides_of_its_foot(self):
-        door = door_coming_down(4, 22, True)
-        scene = self.scene()
-        scene.thud(door)
-        cloud = scene.clouds[0]
-        self.assertEqual(len(cloud.x), SLAM_PUFF.lobes * 2)
-        self.assertTrue(((cloud.x <= door.left) | (cloud.x >= door.right)).all())
-        self.assertLess(float(cloud.x.min()), door.left)
-        self.assertGreater(float(cloud.x.max()), door.right)
-
-    def test_it_keeps_close_to_what_came_down(self):
-        # At sixty pixels and more the user found it too long.
-        door = door_coming_down(4, 25, True)
-        scene = self.scene()
-        scene.thud(door)
-        cloud = scene.clouds[0]
-        for _ in range(10):
-            scene.advance_clouds()
-        reach = numpy.maximum(door.left - cloud.x, cloud.x - door.right)
-        self.assertLess(float(reach.max()), 34)
-        self.assertLess(float(numpy.median(reach)), 18)
-
-    def test_it_goes_soon(self):
-        # Three seconds of it after every door was too long for the user.
-        self.assertLessEqual(SLAM_PUFF.life[1], 22)
-        self.assertLessEqual(SHUT_PUFF.life[1], 16)
-        self.assertLessEqual(TILE_PUFF.life[1], 26)
-
-    def test_it_keeps_low_and_thin(self):
-        # Eight pixels up and twenty tall was too high and too thick for the user.
-        scene = self.scene()
-        scene.thud(tile_landing(23))
-        cloud = scene.clouds[0]
-        for _ in range(TILE_PUFF.life[0]):
-            scene.advance_clouds()
-            frame = wall_frame()
-            scene.draw_cloud(frame, cloud)
-            rows = numpy.nonzero(self.painted(numpy.asarray(frame)).any(axis=1))[0]
-            if len(rows):
-                self.assertLessEqual(int(rows.max() - rows.min()), 18)
-            self.assertLess(float((cloud.floor - cloud.y).max()), 6)
-
-    def test_it_is_painted_in_a_few_hard_shades(self):
-        # A smooth cloud looked far too realistic for a game of 1993.
-        pixels, _scene = self.puffed(door_coming_down(17, 25, True))
-        self.assertGreater(int(self.painted(pixels).sum()), 20)
-        self.assertLessEqual(len(colours_in(Image.fromarray(pixels)) - {WALL}), len(CLOUD_SHADES))
-
-    def test_each_lobe_keeps_its_own_outline(self):
-        # Added together they melted into one flat stain on the floor.
-        scene = self.scene()
-        scene.thud(door_coming_down(4, 22, True))
-        self.assertLessEqual(float(scene.clouds[0].thickness().max()), 1 + CLOUD_TOP_LIGHT)
-
-    def test_a_lobe_is_lit_from_above(self):
-        scene = self.scene()
-        scene.thud(door_coming_down(4, 22, True))
-        cloud = scene.clouds[0]
-        for name in ('x', 'y', 'age', 'life'):
-            setattr(cloud, name, getattr(cloud, name)[:1])
-        # On a whole pixel, so that only the light can tell above from below.
-        cloud.y = numpy.round(cloud.y)
-        thickness = cloud.thickness()
-        row, column = int(round(cloud.y[0])) - cloud.top, int(round(cloud.x[0])) - cloud.left
-        self.assertGreater(thickness[row - 3, column], thickness[row + 3, column])
-
-    def test_the_rock_shows_through_it(self):
-        # Solid, it was a flat patch of sand lying on the floor.
-        for puff in (SLAM_PUFF, SHUT_PUFF, TILE_PUFF, STEP_PUFF, LANDING_PUFF):
-            self.assertLessEqual(puff.most, 0.8)
-
-    def test_it_is_paler_than_a_lit_floor(self):
-        # In the colours of the rock alone it vanished where the floor was lit.
-        scene = self.scene()
-        scene.thud(door_coming_down(4, 22, True))
-        frame = Image.new('RGBA', (WIDTH, HEIGHT), ROCK)
-        scene.draw_cloud(frame, scene.clouds[0])
-        pixels = numpy.asarray(frame)
-        painted = (pixels != ROCK).any(axis=2)
-        self.assertGreater(int(painted.sum()), 20)
-        self.assertGreater(float(pixels[painted][:, :3].sum(axis=1).min()), sum(ROCK[:3]))
-
-    def test_its_crumbled_edges_have_no_grid(self):
-        # An ordered dither made rows of dots, like a mesh laid over the floor.
-        _pixels, scene = self.puffed(door_coming_down(17, 25, True))
-        grain = scene.clouds[0].grain
-        for step in (2, 4):
-            self.assertLess(abs(numpy.corrcoef(grain[:, :-step].ravel(), grain[:, step:].ravel())[0, 1]), 0.2)
-            self.assertLess(abs(numpy.corrcoef(grain[:-step].ravel(), grain[step:].ravel())[0, 1]), 0.2)
-
-    def test_it_breaks_up_and_goes(self):
-        scene = self.scene()
-        scene.thud(door_coming_down(4, 22, True))
-        counts = []
-        for _ in range(SLAM_PUFF.life[1]):
+        frames = []
+        while scene.clouds:
             scene.advance_clouds()
             if scene.clouds:
-                frame = wall_frame()
+                frame = Image.new('RGBA', (WIDTH, HEIGHT), background)
                 scene.draw_cloud(frame, scene.clouds[0])
-                counts.append(int(self.painted(numpy.asarray(frame)).sum()))
-        self.assertEqual(scene.clouds, [])
-        self.assertLess(counts[-1], max(counts) / 4)
+                frames.append(numpy.asarray(frame))
+        return frames
 
-    def test_a_pixel_stays_until_it_goes(self):
-        # Dust that flickered at twelve frames a second would look like noise.
+    def masks(self, thud):
+        return [(frame != WALL).any(axis=2) for frame in self.frames(thud)]
+
+    def test_a_slam_drives_two_short_strokes_away_from_the_slanted_slab(self):
+        door = door_coming_down(GATE, 22, True)
+        near = (door.left, door.left_floor + 3)
+        far = (door.right - 5, door.right_floor - 3)
+        frames = self.masks(door)
+        for mask in frames:
+            y, x = numpy.nonzero(mask)
+            near_side = x <= near[0]
+            self.assertTrue(((x >= far[0]) | near_side).all())
+            self.assertTrue((abs(y[near_side] - near[1]) <= 5).all())
+            self.assertTrue((abs(y[~near_side] - far[1]) <= 5).all())
+            self.assertTrue(((near[0] - 25 <= x) & (x <= far[0] + 25)).all())
+        first = numpy.nonzero(frames[0])[1]
+        later = numpy.nonzero(frames[2])[1]
+        self.assertLess(later.min(), first.min())
+        self.assertGreater(later.max(), first.max())
+
+    def test_the_slow_shut_leaves_less_dust_and_settles_sooner(self):
+        slow = self.masks(door_coming_down(GATE, 22, False))
+        hard = self.masks(door_coming_down(GATE, 22, True))
+        self.assertGreater(slow[0].sum(), 0)
+        self.assertLess(max(mask.sum() for mask in slow), hard[0].sum() / 2)
+        self.assertLess(len(slow), len(hard))
+
+    def test_the_dust_breaks_into_grains_and_clears_in_under_a_second(self):
+        for thud in (door_coming_down(17, 25, True), door_coming_down(GATE, 22, True), tile_landing(23)):
+            frames = self.masks(thud)
+            counts = [mask.sum() for mask in frames]
+            self.assertTrue(3 <= len(frames) < 12)
+            self.assertTrue(30 < max(counts) < 160)
+            self.assertLess(counts[-1], max(counts) / 8)
+            self.assertLess(counts[-2], max(counts) / 3)
+            # Adjacent cels grow out of the same crest, without redrawing random noise.
+            self.assertGreater((frames[0] & frames[1]).sum(), counts[0] / 4)
+
+    def test_the_threshold_fans_towards_the_viewer_between_the_jambs(self):
+        frames = self.masks(door_coming_down(17, 25, True))
+        # The bottom of the level-four door panel is at y=334, its right jamb at x=324.
+        y, x = numpy.nonzero(frames[0])
+        self.assertLess(x.min(), 272)
+        self.assertGreater(x.max(), 324)
+        at_sill = slice(275, 322)
+        near, far = [numpy.nonzero(mask[:, at_sill])[0] for mask in (frames[0], frames[3])]
+        self.assertGreater(len(near), 0)
+        self.assertGreater(far.max(), near.max())
+        self.assertLessEqual(far.max(), 341)
+
+    def test_drawing_a_held_impact_is_stable_and_uses_the_room_palette(self):
         scene = self.scene()
-        scene.thud(door_coming_down(17, 25, True))
-        cloud = scene.clouds[0]
-        for _ in range(4):
-            scene.advance_clouds()
-        before = wall_frame()
-        scene.draw_cloud(before, cloud)
+        scene.thud(tile_landing(23))
         scene.advance_clouds()
-        after = wall_frame()
-        scene.draw_cloud(after, cloud)
-        one, other = self.painted(numpy.asarray(before)), self.painted(numpy.asarray(after))
-        self.assertGreater((one & other).sum() / max(1, one.sum()), 0.5)
+        images = [wall_frame(), wall_frame()]
+        for frame in images:
+            scene.draw_cloud(frame, scene.clouds[0])
+        self.assertEqual(images[0].tobytes(), images[1].tobytes())
+        shades = colours_in(images[0])
+        self.assertLessEqual(shades, set(palette().values()))
+        self.assertTrue(2 <= len(shades) <= 5)
 
-    def test_it_thins_as_it_ages(self):
-        young, _scene = self.puffed(door_coming_down(4, 22, True), 2)
-        old, _scene = self.puffed(door_coming_down(4, 22, True), SLAM_PUFF.life[0])
-        self.assertGreater(len(colours_in(Image.fromarray(young))), len(colours_in(Image.fromarray(old))))
+    def test_nearby_fire_tints_the_same_crest(self):
+        door = door_coming_down(GATE, 22, True)
+        x, y = door.left - 10, door.left_floor
+        dark = self.frames(door)[0]
+        lit = self.frames(door, flames=[(x, y)], torches=[burning_torch(x, y)])[0]
+        mask = (dark != WALL).any(axis=2)
+        self.assertTrue(mask.any())
+        self.assertTrue((lit[mask] != dark[mask]).any())
 
-    def test_it_is_warm_in_the_firelight(self):
-        door = door_coming_down(4, 22, True)
-        x, y = (door.left + door.right) // 2, door.right_floor
-        _pixels, dark = self.puffed(door, 2)
-        _pixels, lit = self.puffed(door, 2, flames=[(x, y)], torches=[burning_torch(x, y)])
-        warm = numpy.array(lit.air.inks[DUST_WARM_INK][:3])
-        self.assertLess(numpy.abs(lit.cloud_shades(lit.clouds[0])[1:] - warm).sum(),
-                        numpy.abs(dark.cloud_shades(dark.clouds[0])[1:] - warm).sum())
+    def test_the_stroke_is_visible_over_a_lit_floor_and_leaves_its_texture(self):
+        frames = self.frames(door_coming_down(GATE, 22, True), background=ROCK)
+        touched = (frames[0] != ROCK).any(axis=2)
+        self.assertGreater(touched.sum(), 20)
+        self.assertLess(touched.sum(), 120)
 
-    def test_it_does_not_show_through_the_slab(self):
-        pixels, scene = self.puffed(door_coming_down(4, 22, True))
-        cloud = scene.clouds[0]
-        rows, columns = numpy.nonzero(cloud.hidden)
-        self.assertGreater(len(rows), 100)
-        self.assertFalse(self.painted(pixels)[rows + cloud.top, columns + cloud.left].any())
-        self.assertTrue(self.painted(pixels).any())
+    def test_a_tile_kicks_two_chips_and_fractures_across_the_rubble(self):
+        from pop2.cavern_stone_dust import StoneChip
 
-    def test_it_stays_behind_the_foreground(self):
-        cover = bytearray(blank())
-        for y in range(HEIGHT):
-            cover[y * WIDTH:(y + 1) * WIDTH] = bytes([255]) * WIDTH
-        scene = self.scene(covered=bytes(cover))
-        scene.thud(door_coming_down(4, 22, True))
+        scene = self.scene()
+        scene.thud(tile_landing(23))
+        impact, = scene.clouds
+        chips = [source for source in impact.sources if isinstance(source, StoneChip)]
+        self.assertEqual(len(chips), 2)
+        for chip in chips:
+            path = [next(chip.pixels(t), None) for t in range(10)]
+            path = [grain for grain in path if grain]
+            self.assertLess(min(y for _, y, _ in path), chip.y - 2)
+            self.assertEqual(path[-1][1], chip.y)
+        masks = self.masks(tile_landing(23))
+        # The fracture opens between the two corners one tick after the first blow.
+        self.assertFalse(masks[0][345:356, 201:222].any())
+        self.assertTrue(masks[1][345:356, 201:222].any())
+
+    def test_it_stays_behind_the_current_foreground(self):
+        door = door_coming_down(GATE, 22, True)
+        self.assertFalse((self.frames(door, covered=blank(255))[0] != WALL).any())
+        scene = self.scene(covered=blank(255))
+        scene.thud(door)
+        # A foreground piece has moved since entry. Only its present pixels cover the dust.
+        front = Image.new('RGBA', (WIDTH, HEIGHT))
+        front.paste(ROCK, (0, 0, 150, HEIGHT))
+        scene.art = SimpleNamespace(foreground=front)
         frame = wall_frame()
-        scene.draw(frame)
-        self.assertEqual(colours_in(frame), {WALL})
-
-    def test_a_gate_that_lowers_itself_raises_much_less(self):
-        self.assertLessEqual(SHUT_PUFF.lobes, SLAM_PUFF.lobes / 2)
-        self.assertLess(SHUT_PUFF.fastest, SLAM_PUFF.fastest / 2)
+        scene.draw_cloud(frame, scene.clouds[0])
+        changed = (numpy.asarray(frame) != WALL).any(axis=2)
+        self.assertFalse(changed[:, :150].any())
+        self.assertTrue(changed[:, 150:].any())
 
     def test_a_gate_stands_where_it_is_drawn(self):
-        # Shapes 3562 and 3563 of room 23 of level 4, cell 22.
+        # Slanted mechanism in room index 23 of level 4, cell 22.
         door = door_coming_down(4, 22, True)
         self.assertEqual((door.left, door.right, door.left_floor, door.right_floor), (130, 194, 353, 339))
         self.assertTrue(door.slab)
@@ -2028,26 +1983,6 @@ class DoorDustTests(unittest.TestCase):
         self.assertEqual((door.left, door.right, door.left_floor, door.right_floor), (282, 332, 338, 338))
         self.assertFalse(door.slab)
         self.assertTrue(door.forward)
-
-    def test_an_exit_door_blows_out_at_the_front_and_a_little_to_the_sides(self):
-        # Only to the sides looked odd, and then only to the front was not right either.
-        door = door_coming_down(17, 25, True)
-        scene = self.scene()
-        scene.thud(door)
-        cloud = scene.clouds[0]
-        front, sides = cloud.dy > 0, cloud.dy < 0
-        self.assertGreater(int(front.sum()), int(sides.sum()))
-        self.assertGreaterEqual(int(sides.sum()), 4)
-        self.assertTrue(((door.left <= cloud.x[front]) & (cloud.x[front] <= door.right)).all())
-        self.assertTrue((cloud.floor[front] > door.left_floor).all())
-        self.assertTrue((cloud.x[sides] < door.left).any())
-        self.assertTrue((cloud.x[sides] > door.right).any())
-
-    def test_a_gate_blows_only_to_its_sides(self):
-        door = door_coming_down(4, 22, True)
-        scene = self.scene()
-        scene.thud(door)
-        self.assertTrue((scene.clouds[0].dy < 0).all())
 
     def test_a_fallen_tile_stands_on_its_cell(self):
         tile = tile_landing(23)
@@ -2063,6 +1998,54 @@ class DoorDustTests(unittest.TestCase):
         scene = self.scene(pools=[{x: 340 for x in range(100, 260)}])
         scene.thud(tile_landing(23))
         self.assertEqual(scene.clouds, [])
+
+    def test_a_hit_on_a_higher_storey_can_raise_dust_above_a_pool(self):
+        scene = self.scene(pools=[{x: 340 for x in range(100, 260)}])
+        scene.thud(tile_landing(13))
+        self.assertEqual(len(scene.clouds), 1)
+
+
+class StoneSeamTests(unittest.TestCase):
+    def setUp(self):
+        self.scene = still_ambience(room_air())
+        self.terrain = tile_map({})
+        self.loose = LooseFloors()
+        self.terrain.caverns = SimpleNamespace(loose=self.loose)
+
+    def test_only_a_new_slab_in_the_visible_room_sheds_grit(self):
+        self.loose.falling = [FallingFloor(1, 3, 1, 263), FallingFloor(0, 1, 1, 265, 8),
+                              FallingFloor(0, 2, 1, 263, mob_type=3)]
+        self.scene.advance(self.terrain)
+        self.assertEqual(self.scene.seams, [])
+        self.loose.falling.append(FallingFloor(0, 3, 1, 263))
+        self.scene.advance(self.terrain)
+        seam, = self.scene.seams
+        self.assertEqual((seam.x, seam.y), (153, 226))
+        self.assertEqual(list(seam.pixels()), [])
+        self.scene.advance(self.terrain)
+        self.assertEqual(self.scene.seams, [seam])
+        self.assertTrue(list(seam.pixels()))
+        for _ in range(9):
+            self.scene.advance(self.terrain)
+        self.assertEqual(self.scene.seams, [])
+        self.assertEqual(self.scene.clouds, [])
+
+    def test_the_grille_sheds_grit_only_on_finishing_a_close(self):
+        from pop2.carpet import CARPET_ROOM
+
+        self.scene.room = CARPET_ROOM
+        bars = SimpleNamespace(kind=27, foreground=0)
+        self.terrain.tile = lambda room, col, row: bars
+        for phase in (0, 0, 1, 2, 3, 3, 2, 1):
+            bars.foreground = phase
+            self.scene.advance(self.terrain)
+            self.assertEqual(self.scene.seams, [])
+        bars.foreground = 0
+        self.scene.advance(self.terrain)
+        seam, = self.scene.seams
+        self.assertTrue(list(seam.pixels()))
+        self.scene.advance(self.terrain)
+        self.assertEqual(self.scene.seams, [seam])
 
 
 class GateLightTests(unittest.TestCase):
@@ -3100,6 +3083,32 @@ class RealSceneTests(unittest.TestCase):
         program = {'pressure_plates': {'rooms': {'3': [{'kind': 4}, {'kind': 6}, {'kind': 4}]}}}
         self.assertEqual(cavern_gates_up(program, 3, (0, 1, 20)), (46, 1, 46))
         self.assertEqual(cavern_gates_up(program, 4, ()), ())
+
+    def test_loose_slab_sheds_grit_at_release_and_dust_on_the_lower_floor(self):
+        from tools.audit_temple_routes import Harness
+
+        harness = Harness(3, draw=True, god=True)
+        self.addCleanup(harness.close)
+        scene = harness.scene
+        scene.audio = None
+        scene.cave_ambience_enabled = True
+        # The Prince's weight alone releases the top slab in native room 14.
+        scene.jump_to_room(13, row=0, x=391, facing=1)
+        released, landed = [], []
+        for tick in range(32):
+            harness.tick()
+            ambience = scene.level_renderer.ambience
+            if any(seam.age == 0 for seam in ambience.seams):
+                released.append(tick)
+                self.assertEqual(scene.level_map.tile(13, 7, 0).kind, 0)
+                self.assertTrue(scene.game.caverns.loose.falling)
+            if any(cloud.kind == TILE_PUFF and cloud.age == 1 for cloud in ambience.clouds):
+                landed.append(tick)
+                self.assertFalse(scene.game.caverns.loose.falling)
+                self.assertEqual(scene.level_map.tile(13, 7, 2).kind, 32)
+        self.assertEqual(len(released), 1)
+        self.assertEqual(len(landed), 1)
+        self.assertGreater(landed[0], released[0])
 
     def test_a_landing_raises_dust_in_the_real_scene(self):
         harness = self.harness()

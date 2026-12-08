@@ -1658,6 +1658,24 @@ class PuffTests(unittest.TestCase):
         # None in front of the slab that came down: it is behind it.
         self.assertTrue(gate.hidden.any())
 
+    def test_the_ruins_keep_individual_top_lit_lobes_and_irregular_edges(self):
+        from pop2.cavern_ambience import CLOUD_TOP_LIGHT
+
+        ambience = self.ambience()
+        cloud, = self.made(ambience, thuds=[door_coming_down(GATE, 22, True)])
+        self.assertLessEqual(float(cloud.thickness().max()), 1 + CLOUD_TOP_LIGHT)
+        for step in (2, 4):
+            for grain in (cloud.grain, cloud.grain.T):
+                correlation = numpy.corrcoef(grain[:, :-step].ravel(), grain[:, step:].ravel())[0, 1]
+                self.assertLess(abs(correlation), .2)
+        for name in ('x', 'y', 'age', 'life'):
+            setattr(cloud, name, getattr(cloud, name)[:1])
+        cloud.y = numpy.round(cloud.y)
+        thickness = cloud.thickness()
+        row = int(cloud.y[0]) - cloud.top
+        col = int(round(cloud.x[0])) - cloud.left
+        self.assertGreater(thickness[row - 3, col], thickness[row + 3, col])
+
     def test_they_thin_away(self):
         ambience = self.ambience()
         self.made(ambience, thuds=[tile_landing(14)])

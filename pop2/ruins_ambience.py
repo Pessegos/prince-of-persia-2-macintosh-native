@@ -250,7 +250,7 @@ FADE_STEP = 2
 
 # The grit's colours, as RGB, each shown as the nearest of the room's palette.
 GRIT_PALE, GRIT_HEAD, GRIT_TAIL, GRIT_DIM = (173, 141, 141), (166, 131, 131), (135, 110, 110), (113, 87, 113)
-# The puffs' steps, thinnest first, as the caves' (CLOUD_SHADES): the colour, and how
+# The puffs' steps, thinnest first: the colour of the sand at each step, and how
 # much of what is behind it the step hides at full strength. The ruins' warm light
 # colours, the grit's pale rose; never lit by a torch, as nothing here is.
 PUFF_SHADES = (((160, 127, 127), 0.5), (GRIT_HEAD, 0.75), (GRIT_PALE, 1.0))
@@ -2620,9 +2620,8 @@ class RuinsAmbience:
 
     def draw_cloud(self, frame, cloud, colours):
         """A few hard shades over what is behind it, each pixel landing on the palette.
-        Unlike the caves', each step is worked out from what is behind it a few pixels
-        round, not from the pixel itself: over the speckled floors of the ruins the
-        pixel's own colour left the puff as speckles again, which hid it."""
+        Each step samples the surrounding floor. The sand stays legible against
+        the speckled paving."""
         box = cloud.left, cloud.top, cloud.right, cloud.bottom
         pixels = numpy.array(frame.crop(box))
         shown = pixels[..., :3].astype(numpy.int32)
