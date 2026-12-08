@@ -128,6 +128,29 @@ same level also selected cue 41 in the Temple observer's original
 New Game prelude. This is a variation in cue selection. Keep the RNG
 and the single-bus differences separate from missing audio.
 
+A Windows New Game replay with audio RNG seed 31 matches the playlist
+in two ordinary Macintosh runs, cues 40, 43 and 40. Both start the
+first song with the entry pose. Windows starts cue 43 at update 261
+and the third track at 537. The Macintosh starts them at 269 and
+561–562. The PCM intervals between starts are 24.58 s and 25.06 s
+on Windows and 25.20 s and 25.90 s on Macintosh. Spectral comparison
+of the same songs over seconds 2–23 aligns the original notes about
+2.8% and 3.4% farther apart, respectively. The difference is already
+present during the songs. The original wave sample still lasts about
+3.31 s against 3.30 s from the imported PCM. A third ordinary
+Macintosh run traces the timer callback and its next request at
+`11:0b9a` and `11:0bbc`, before calling `timerCreate 22:6ada`.
+This run selects cue 41 followed by 43. The MIDI controller schedules
+24,510 ms for cue 41 and 25,043 ms for cue 43, within 1 ms of their
+score durations. The guest PCM spans 25,137 ms and 25,838 ms over
+the corresponding 543 and 683 timer callbacks. The median time
+beyond the requested wait is 1.28 ms per callback in both songs.
+This accounts for the slower playback in the guest. The port's
+existing MIDI importer preserves the score's event times. Further
+work on a timing change needs to establish the latency on physical
+Macintosh hardware or distinguish the emulator's timer service from
+time taken by each native callback.
+
 The 45-update comparison after correcting the fall timing captures
 3.90 seconds of guest PCM at 22,255 Hz, mono, and 4.05 seconds of
 Windows PCM at 48 kHz, stereo. The glass onset is just before update 0
@@ -499,10 +522,24 @@ starts. The first wave 9803, one stone 9804 and music 9802 start on
 the same updates. The original stops the wave on its first stone
 cue at 981 and plays four stone starts. Windows overlaps the wave
 under its mixed-effects policy and plays two stone starts with its
-independently generated delays. On the return cut, Windows starts
-the next wave at 4238 and Macintosh starts at 1006, one update
-after its cut. Both stream captures preserve the cave song across
-the return.
+independently generated delays. On the return cut the old Windows
+mixer starts the next wave immediately at 4238. Macintosh starts
+the wave at 1006, one update after its cut. Both stream captures
+preserve the cave song across the return.
+
+A second paired record uses the same palette return tape and the
+six original delays. It cuts back to the shore on local input 95,
+Macintosh 1007. `DesertFunc 18:01ee–0238` tests the outgoing room
+before `PrepCut 2:532c`. The original requests and starts resource
+9803 on 1008. Windows now uses the outgoing room and position for
+the environment audio decision, then flushes the mixer at the usual
+point after the cut. In the new SDL replay cue 51 starts on input 96,
+with the same four stone starts and cave-song start as before. All
+16 viewport images across the return match the original painting.
+The focused wave test rejects the previous cut-time start and checks
+the first update on the beach. The next wave
+repeat still varies by up to two gameplay updates in these captures,
+which run with different Sound Manager and SDL device clocks.
 
 The two original first chamber entries store
 `01f0/0190/0170/01e0/01f0/0170` in the six stone foreground words
@@ -2714,6 +2751,12 @@ The arrival matches the Windows viewport including the HUD. Both
 hoof sequences play 10053, 10056, 10057 and 10054 exactly 18, 15, 9
 and 3 times between NIS 2 and playable entry. The final 10054 comes
 from the cutscene after the native level number changes to 10.
+An independent run with the maintained observer and a fresh guest
+reproduces all seven hit updates, the level-10 arrival image and all
+four hoof counts. Check for 9896 on the initial level-8 image. If
+the next song 9892 appears at 114, the room-2 opponent's first hit
+shifts to 347 and spoils this tape before the throne save. The
+reproduced starts of that song are at 123 or 124.
 
 ```powershell
 .venv/Scripts/python.exe -m tools.prepare_early_campaign_observer $emulatorSource "$root/mac-level8-same-app" --stage-level 8 --seed 1196577179 --entry-ambient-seed 3 --last-level 9 --capture 1548 1630 --save-restore 809 948 --answer-manual
@@ -3333,8 +3376,8 @@ in room 22 at X223/Y346, pose 15, with 3/3 health.
 
 | Level | Verified routes and bounded trials | Campaign comparison still needed |
 | --- | --- | --- |
-| 1 | The paired New Game opening, rooftop and harbor, ship exit, and checkpoint and no-checkpoint trials. File verification, the prompt raster, the glass clip, the curtain redraw and the end-song cue have paired regressions. The voyage trace also verifies why the second thunder request is silent. | Compare the ambient changes with the same music selection. |
-| 2 | [Desert controller and rendering](../DESERT_RECOVERY.md), including the 15 stone variants, gate phase 19, sand peel, original challenge and deliberate artwork lift. Both ordinary passages enter the caverns. The quicksand branches compare chamber reentry after retry and File load. The paired tapes cover the held palette, top scanline, Prince's edge clip, six synchronized stones, the floor clip, the four live stone starts and the gate's opening timing. | Align the original cross-level palette clock and narrow the remaining wave timing difference. |
+| 1 | The paired New Game opening, rooftop and harbor, ship exit, and checkpoint and no-checkpoint trials. File verification, the prompt raster, the glass clip, the curtain redraw and the end-song cue have paired regressions. The voyage trace verifies why the second thunder request is silent. Aligned rooftop audio and the MIDI timer trace distinguish score timing from playback latency in the guest. | Establish how much of the MIDI callback delay comes from emulation or the original platform's timer service. |
+| 2 | [Desert controller and rendering](../DESERT_RECOVERY.md), including the 15 stone variants, gate phase 19, sand peel, original challenge and deliberate artwork lift. Both ordinary passages enter the caverns. The quicksand branches compare chamber reentry after retry and File load. The paired tapes cover the held palette, top scanline, Prince's edge clip, six synchronized stones, the floor clip, the four live stone starts, the gate's opening timing and the first wave after returning to the beach. | Align the original cross-level palette clock and the timing of later wave repeats. |
 | 3 | [User's clean Macintosh route](../LEVEL3_ROUTE_AUDIT.md). The paired tapes cover ordinary entry, both hard landings, dart damage, death and save restoration. Both normal campaigns enter level 4. The live flask trials align the collection, drink, capacity increase and upgrade music in rooms 10 and 20. The room-10 crop also matches with the floor retouch off. | Rejoin the video's route through both upgrades from ordinary entry, and compare the remaining particle and ambient phases. |
 | 4 | [Cavern recovery](../CAVERN_RECOVERY.md) and both normal campaigns through the tree scene. The gate-bump images distinguish the approved room-2 floor join from the torch phase. A seeded trial and regression verify the stationary heap's room ownership. The post-plate death branch matches the exit, gate and entrance state after retry and File Open. | Match the staircase scenery, wake timing and step phase on the return. |
 | 5 | Both complete New Game chains through checkpoint 2, bridge collapse, open gate and carpet into playable level 6, paired wall-spike and carpet-crash replays, and [exit/bridge contours](cavern-ruins-exit-contours.md). The corrected last room-7 stride and the raw climb crops match. | Pair the remaining torch phases and the footstep variant clock. |

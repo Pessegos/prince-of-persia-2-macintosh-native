@@ -2130,6 +2130,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         old_room = motion.room if motion is not None else None
         trace = getattr(self, "frame_trace", None)
         rebirth_sampled_before_cut = False
+        desert_origin = None
         for phase in WORLD_PHASES[mode]:
             if trace is not None:
                 trace.append((mode, phase))
@@ -2150,6 +2151,8 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                 with self.room_left_view():
                     # SaveRebirthPt runs at 2:6288, before the room cut at 2:6294.
                     if getattr(self, 'pending_room_entry', None) is not None:
+                        if getattr(self.game, 'desert', None) is not None:
+                            desert_origin = self.room_id, self.player_x
                         state = self.sequence_state
                         if state.level_kind == 2 and state.actor_type == 0 and state.sequence_mode != 13:
                             self.advance_rebirth()
@@ -2167,7 +2170,10 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             elif phase == 'rebirth' and not rebirth_sampled_before_cut:
                 self.advance_rebirth()
             elif phase == 'audio':
-                self.advance_audio()
+                if desert_origin is None:
+                    self.advance_audio()
+                else:
+                    self.advance_audio(desert_origin=desert_origin)
             elif phase == 'render':
                 self.render()
         self.finish_room_entry()
@@ -2860,7 +2866,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         self.god_mode_added_hearts = 0
         return self.checkpoint
 
-    def advance_audio(self):
+    def advance_audio(self, *, desert_origin=None):
         if getattr(self, "intro", None) is not None:
             return
         audio = getattr(self, "audio", None)
@@ -2915,7 +2921,10 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                 audio.drain(actor.state, not self.peaceful)
         motion = getattr(self, "terrain_motion", None)
         if motion is not None:
-            environment.ambient_audio(audio, motion)
+            if desert_origin is None:
+                environment.ambient_audio(audio, motion)
+            else:
+                environment.ambient_audio(audio, motion, origin=desert_origin)
         audio.flush()
 
     def parry_clash_sounds(self):

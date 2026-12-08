@@ -579,6 +579,28 @@ class OriginalDesertTests(unittest.TestCase):
                                               art.room.background.convert('RGB')).crop(ground).getbbox())
         self.assertIsNotNone(art.room.foreground.getbbox())
 
+    def test_wave_restarts_on_the_update_after_crossing_to_the_shore(self):
+        from tests.test_terrain import RooftopSceneTests
+
+        scene = self.scene
+        scene.cave_ambience_enabled = False
+        scene.jump_to_room(0, x=504, facing=1)
+        scene.advance_animation_now = lambda: None
+        scene.audio = Mock(music_busy=True, music_enabled=True)
+        scene.audio.song_playing.side_effect = lambda cue: cue == 50
+        scene.audio.sound_playing.return_value = False
+        scene.horizontal_key(None, 1, True)
+        for _ in range(12):
+            scene.audio.add_sound.reset_mock()
+            RooftopSceneTests.tick(self)
+            if scene.room_id == 1:
+                break
+        self.assertEqual(scene.room_id, 1)
+        # Native room 2 appears at 1007. Cue 51 starts on 1008.
+        scene.audio.add_sound.assert_not_called()
+        RooftopSceneTests.tick(self)
+        scene.audio.add_sound.assert_called_once_with(51)
+
     def test_door_and_symbol_use_native_horizontal_offsets_in_the_background(self):
         scene = self.scene
         scene.jump_to_room(0, x=440)

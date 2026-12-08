@@ -1145,11 +1145,14 @@ class Desert(Environment):
         # update samples the shore or chamber that is being left.
         scene.game.desert.advance_palette(scene.room_id)
 
-    def ambient_audio(self, audio, motion):
+    def ambient_audio(self, audio, motion, *, origin=None):
         scene = self.scene
+        # DesertFunc runs before PrepCut. Keep that room and position when
+        # the audio mixer flushes after a room change.
+        room, x = origin if origin is not None else (scene.room_id, scene.player_x)
         # DesertFunc 18:01ee checks PrinceSndOn(51) before queuing another wave.
         # Cave cue 50 and puzzle cues 46/49 use AddSong instead.
-        if scene.room_id == 0:
+        if room == 0:
             # 18:0212-0238 retains waves until desert song 50 starts.
             if audio.song_playing(50):
                 audio.stop_sound(51)
@@ -1160,7 +1163,7 @@ class Desert(Environment):
                 audio.add_sound(51)
             # DesertFunc 18:0334-0392 checks native room 3, X >= 0x30B,
             # then gates cue 56 with Rnd(20) while it is not playing.
-            if (scene.room_id == 2 and scene.player_x >= DESERT_FAR_SHORE_SOUND_X
+            if (room == 2 and x >= DESERT_FAR_SHORE_SOUND_X
                     and not audio.sound_playing(56)):
                 if audio.rng.randrange(21) == 0:
                     audio.add_sound(56)
