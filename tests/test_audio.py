@@ -552,7 +552,7 @@ class PolyphonicCueTests(unittest.TestCase):
             Sample(b'\x90\x70' * 4000, 8000).wav())
         cues = {str(cue): {'mode': 1, 'priority': cue, 'file': 'sample.wav'}
                 for cue in (7, 8, 9, 10, 11, 12, 13, 14, 15, 17, 18, 20, 27, 31,
-                            38, 40, 51, 60, 61, 69, 71, 192, 272, 294, 295, 296, 300)}
+                            38, 40, 51, 52, 60, 61, 69, 71, 192, 272, 294, 295, 296, 300)}
         cues['17']['priority'] = cues['18']['priority'] = 110
         Path(self.directory.name, 'manifest.json').write_text(json.dumps({
             'schema': 1, 'cues': cues, 'death_cues': [38] * 16}))
@@ -629,6 +629,25 @@ class PolyphonicCueTests(unittest.TestCase):
             self.audio.flush()
             self.assertAlmostEqual(playback.effects[10], 0.463)
             self.assertAlmostEqual(playback.effects[61], 0.2)
+
+    def test_staggered_desert_stones_restart_the_same_voice_over_the_wave(self):
+        self.audio.cues[51]['duration'] = 3.301
+        self.audio.cues[52].update(mode=2, duration=0.738)
+        playback = TimedPlayback(self.audio.cues)
+        with patch.object(self.audio, 'playback', playback), \
+                patch.object(playback, 'play_effect', wraps=playback.play_effect) as play:
+            self.audio.add_sound(51)
+            self.audio.flush()
+            # The chamber's rise requests come at offsets 0, 2, 7 and 8.
+            # Simultaneous stones share one request.
+            for delay in (0, 2, 5, 1):
+                playback.advance(delay / 12)
+                self.audio.add_sound(52)
+                self.audio.add_sound(52)
+                self.audio.flush()
+                self.assertAlmostEqual(playback.effects[52], 0.738)
+            self.assertEqual(play.call_args_list, [call(51)] + [call(52)] * 4)
+            self.assertAlmostEqual(playback.effects[51], 3.301 - 8 / 12)
 
     def test_stop_sound_is_selective_and_idle_channels_are_reused(self):
         for cue in (61, 294, 17):

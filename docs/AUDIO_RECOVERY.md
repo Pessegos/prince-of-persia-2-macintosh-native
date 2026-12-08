@@ -126,6 +126,12 @@ Requests within one update still coalesce, and other effects can continue
 playing. The level 13 checkpoint recording shows a blocked counterattack
 about 0.3 seconds after the first clash, within its 0.463-second sample.
 
+Desert stone rises (cue 52) use the same mode-2 restart between
+updates. They share one voice, and simultaneous rises share its
+request. On the paired level-2 replay all four starts match the
+Macintosh. A rising stone leaves the shore wave playing under
+the port's mixed-effects policy.
+
 The controller retains its original integer cues/timing and supplies transient
 `GateSound` direction/source records alongside them. Scene audio attributes
 these before coalescing: opposite motions can overlap, but multiple gates

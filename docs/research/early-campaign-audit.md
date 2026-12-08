@@ -503,17 +503,30 @@ rectangles to locate the retained colors.
 
 At original 983, 985, 990 and 991, cue 52 starts or replaces
 itself. Windows requests it at the same four offsets, including
-duplicate requests from stones that start together. The normal
-mixed mixer coalesces the last three updates while its 0.738 s
-stone voice is active. The comparison replay with
+duplicate requests from stones that start together. The previous
+mixed mixer coalesced the last three updates while its 0.738 s
+stone voice was active. The comparison replay with
 `AudioEngine(mix_mechanisms=False, mix_effects=False)`, from the
 ordinary level-2 initializer and the same delays, starts all four
 stone sounds on the matching updates and stops the wave at the
 first start. It also starts the cave music on the same update.
 The three remaining wave starts lead the original by one, one
-and two updates. The wave's sample-clock timing and overlap in
-normal mixed mode follow the measured behavior above. The original
-mode-2 stone retrigger and the door redraw remain open.
+and two updates in that one-voice trial.
+
+The normal Windows mixer now restarts the rising-stone voice
+between updates under its native mode-2 rule
+(`18:0a18–0a20` and `SetCueSnd 5:530a`). Simultaneous stones
+still share a request. With the same delays, paced Windows
+from the ordinary level-2 initializer starts cue 52 at
+71, 73, 78 and 79. Compare Macintosh 912 and Windows 0 for
+154 updates with `tools.compare_replay_audio`. The two PCM
+captures share six effect starts and cave music 9802. The
+Windows wave still has about 0.69 s left when the first stone
+starts. It can finish its sample while the stone plays. The
+two remaining wave starts lead the Macintosh by one and two
+updates. The regression
+fails on the previous mixer at the second rise and also checks
+one dispatch per update and a continuing wave.
 
 The seed-7 comparison uses the same marked stone and selects symbol 1
 on Windows. With the shared tape, 262 samples agree on the measured
@@ -3010,7 +3023,7 @@ recovery catalog and diff checks passed.
 | Level | Verified routes and bounded trials | Campaign comparison still needed |
 | --- | --- | --- |
 | 1 | The paired New Game opening, rooftop and harbor, ship exit, and checkpoint and no-checkpoint trials. File verification, the prompt raster, the glass clip and the curtain redraw have paired regressions. | Trace the remaining music handoff differences. |
-| 2 | [Desert controller and rendering](../DESERT_RECOVERY.md), including the 15 stone variants, gate phase 19, sand peel, original challenge and deliberate artwork lift. Both ordinary passages enter the caverns. The quicksand branches compare chamber reentry after retry and File load. The return tape checks the held palette, top scanline, Prince's edge clip and six synchronized stones. | Align the original cross-level palette clock, trace the residue below the stones and the door redraw, and verify stone retriggers under mixed effects. |
+| 2 | [Desert controller and rendering](../DESERT_RECOVERY.md), including the 15 stone variants, gate phase 19, sand peel, original challenge and deliberate artwork lift. Both ordinary passages enter the caverns. The quicksand branches compare chamber reentry after retry and File load. The return tape checks the held palette, top scanline, Prince's edge clip, six synchronized stones and the four live stone starts. | Align the original cross-level palette clock, trace the residue below the stones and the door redraw, and narrow the remaining wave timing difference. |
 | 3 | [User's clean Macintosh route](../LEVEL3_ROUTE_AUDIT.md). The paired tapes cover ordinary entry, both hard landings, dart damage, death and save restoration. Both normal campaigns enter level 4. The live flask trials align the collection, drink, capacity increase and upgrade music in rooms 10 and 20. | Rejoin the video's route through both upgrades from ordinary entry, and compare the remaining room pixels and ambient cues. |
 | 4 | [Cavern recovery](../CAVERN_RECOVERY.md) and both normal campaigns through the tree scene. | Compare the residual door and room art at aligned phases and pair the remaining skeleton sounds on shared return inputs. |
 | 5 | Both complete New Game chains through checkpoint 2, bridge collapse, open gate and carpet into playable level 6, paired wall-spike and carpet-crash replays, and [exit/bridge contours](cavern-ruins-exit-contours.md). | Investigate remaining scenery differences at the matched climb frames. |

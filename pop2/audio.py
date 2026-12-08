@@ -556,9 +556,9 @@ class AudioEngine:
             playing = set(self.playback.playing_effects())
             for cue in self.pending_effects:
                 if cue in playing:
-                    # Mode 2 lets consecutive sword contacts restart cue 10
-                    # before its tail ends (SetCueSnd 5:530a).
-                    if cue != 10 or self.cues[cue]["mode"] != 2:
+                    # The original restarts sword clashes and staggered
+                    # desert stone rises before the preceding tail ends.
+                    if cue not in (10, 52) or self.cues[cue]["mode"] != 2:
                         continue
                     self.playback.stop_effect(cue)
                 self.playback.play_effect(cue)
