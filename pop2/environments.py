@@ -37,6 +37,7 @@ from pop2.terrain import floor_contact_x, floor_y
 from pop2.trapdoors import LOOP_CUE, OPEN_CUE
 
 DESERT_FAR_SHORE_SOUND_X = 0x30B
+CAVERN_LIP_REACH = 16  # pixels either side of the fingers on the hanging sprite
 
 
 def guard_frame_index(action):
@@ -1411,9 +1412,158 @@ class Caverns(Environment):
     def advance_ambience(self):
         scene = self.scene
         if getattr(scene, 'cave_ambience_enabled', False):
-            scene.level_renderer.advance_ambience(scene.room_id, scene.level_map, self.prince_footing(),
-                                                  self.thuds(), getattr(self, 'ambience_shakes', ()))
+            from pop2.cavern_ambience import CavernAmbience
+            from pop2.ledge_grit import contact_kind, touched_rim
+            from pop2.ruins_ambience import RuinsAmbience
+
+            renderer = scene.level_renderer
+            previous = renderer.ambience
+            last = previous.footing if isinstance(previous, (CavernAmbience, RuinsAmbience)) else None
+            feet = self.prince_footing()
+            renderer.advance_ambience(scene.room_id, scene.level_map, feet,
+                                      self.thuds(), getattr(self, 'ambience_shakes', ()))
+            ambience = renderer.ambience
+            if isinstance(ambience, (CavernAmbience, RuinsAmbience)):
+                if previous is not ambience and isinstance(previous, type(ambience)):
+                    # The flight may continue into the adjoining view. Particles
+                    # stay in their own room, and a camera cut is no foot strike.
+                    ambience.ledge_grit = previous.ledge_grit
+                    ambience.ledge_grit.breaks.clear()
+                grit = ambience.ledge_grit
+                approach = last if previous is ambience else None
+                kind = contact_kind(scene, last if scene.ledge_hanging else approach, feet)
+                if kind and not getattr(ambience, 'on_sand', False):
+                    rim = touched_rim(scene, renderer.rooms[scene.room_id], kind)
+                    if rim is not None:
+                        grit.loosen(rim, kind, sandstone=isinstance(ambience, RuinsAmbience))
+                grit.running_jump = feet is not None and (
+                    feet.sequence == 4 and 40 <= feet.action <= 43 or grit.running_jump and feet.falling)
+                if isinstance(ambience, CavernAmbience):
+                    self.update_catch_dust(ambience, approach)
             self.play_ambience_sounds()
+
+    def update_catch_dust(self, ambience, approach):
+        if not self.scene.ledge_hanging:
+            ambience.grip(None)
+            return
+        if not ambience.holding_edge:
+            edge = self.edge_contact()
+            ambience.grip(edge)
+            if edge is not None and approach is not None:
+                scuff = self.catch_wall_scuff(edge, approach)
+                if scuff is not None:
+                    ambience.wall_scuff = scuff
+            return
+        scuff = ambience.wall_scuff
+        if scuff is not None and scuff.catch_toe_x is not None:
+            strike = self.catch_boot_strike(scuff)
+            if strike is not None:
+                ambience.boot_strike = strike
+
+    def edge_contact(self):
+        from pop2.cavern_ambience import stone_at
+        from pop2.opponent_generation import EMPTY_TILES
+
+        scene = self.scene
+        if scene.ledge_climbing or scene.terrain_motion is None:
+            return None
+        state = scene.sequence_state
+        left, top, _, _ = scene.player_bounds()
+        ledge = floor_y(scene.terrain_motion.row) - TILE_HEIGHT
+        if abs(top - ledge) > 8:
+            return None
+        # On the hanging pictures the highest opaque pixels belong to the fingers.
+        sprite = scene.player_sprite(state.action)
+        if sprite is None:
+            return None
+        fingers = sprite.crop((0, 0, sprite.width, 3)).getbbox()
+        if fingers is None:
+            return None
+        middle = (fingers[0] + fingers[2] - 1) // 2
+        x = left + (sprite.width - 1 - middle if state.facing else middle)
+        side = -1 if state.facing else 1
+        # The hands must straddle an exposed lip. A wall face and the bridge
+        # can play contact pictures too, but neither sheds stone from an edge.
+        row = scene.terrain_motion.row - 1
+        space = scene.level_map.tile(scene.room_id, character_column(x + side * CAVERN_LIP_REACH), row)
+        if space.kind not in EMPTY_TILES or not stone_at(scene.level_map, scene.room_id, x - side * CAVERN_LIP_REACH, row):
+            return None
+        return x, top + fingers[1] + 1, side
+
+    def catch_wall_scuff(self, edge, approach):
+        """Dust where a sideways catch presses the tunic against solid cave rock (tile 20)."""
+        from pop2.cavern_contact_dust import WallScuff
+        from pop2.opponent_generation import EMPTY_TILES
+
+        scene = self.scene
+        state = scene.sequence_state
+        hand_x, _, side = edge
+        # The catch snaps him into pose 80. A descent, a vertical reach and
+        # the small swings while he holds on have no incoming body strike.
+        closing = (approach.x - state.target_x) * side
+        if ((state.sequence_id, state.action) != (15, 80) or approach.on_floor
+                or not 8 <= closing <= TILE_WIDTH):
+            return None
+        row = scene.terrain_motion.row
+        wall = scene.level_map.tile(scene.room_id, character_column(hand_x - side * CAVERN_LIP_REACH), row)
+        space = scene.level_map.tile(scene.room_id, character_column(hand_x + side * CAVERN_LIP_REACH), row)
+        if wall.room is None or space.room is None or wall.kind != 20 or space.kind not in EMPTY_TILES:
+            return None
+        # His tucked boots and outstretched fingers both project past his
+        # chest. Read the wall-facing outline of the tunic on the catch image.
+        sprite = scene.player_sprite(state.action)
+        chest_y = sprite.height * 7 // 16
+        chest = sprite.crop((0, chest_y, sprite.width, chest_y + 1)).getbbox()
+        if chest is None:
+            return None
+        left, top, _, _ = scene.player_bounds()
+        x = left + (sprite.width - 1 - chest[0] if state.facing else chest[0])
+        if not 0 <= (hand_x - x) * side <= CAVERN_LIP_REACH:
+            return None
+        toe = self.boot_tip(sprite, left, top, state.facing)
+        return WallScuff(x - side, top + chest_y, side, brush_from=edge[:2],
+                         catch_toe_x=toe[0] if toe else None)
+
+    @staticmethod
+    def boot_tip(sprite, left, top, facing):
+        # The lowest eight rows of the catch and hanging pictures contain the
+        # shoes. The forwardmost opaque column finds the pointed toe, including
+        # its height when one boot folds behind the other.
+        start = max(0, sprite.height - 8)
+        shoes = sprite.crop((0, start, sprite.width, sprite.height))
+        box = shoes.getbbox()
+        if box is None:
+            return None
+        u = box[0]
+        tip = shoes.crop((u, 0, u + 1, shoes.height)).getbbox()
+        x = left + (sprite.width - 1 - u if facing else u)
+        return x, top + start + (tip[1] + tip[3] - 1) // 2
+
+    def catch_boot_strike(self, scuff):
+        from pop2.cavern_contact_dust import BootStrike
+
+        scene = self.scene
+        state = scene.sequence_state
+        if not scene.ledge_climbing and (state.sequence_id, state.action) == (15, 80):
+            return None  # The catch picture is still held.
+        before = scuff.catch_toe_x
+        scuff.catch_toe_x = None
+        side = -1 if state.facing else 1
+        if scene.ledge_climbing or side != scuff.side or not 87 <= state.action <= 99:
+            return None
+        sprite = scene.player_sprite(state.action)
+        if sprite is None:
+            return None
+        left, top, _, _ = scene.player_bounds()
+        toe = self.boot_tip(sprite, left, top, state.facing)
+        if toe is None:
+            return None
+        x, y = toe
+        # The chest marked this exposed face at the catch. Only an inward
+        # swing that actually reaches it can dislodge another piece of rock.
+        if (before - x) * side < 4 or abs(x - scuff.x) > 4:
+            return None
+        return BootStrike(x - side, y, side, brush_from=(scuff.x, scuff.y))
 
     def play_ambience_sounds(self):
         """The ambience's own sounds this tick (the ruins' bat waking), at the effects'

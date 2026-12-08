@@ -80,13 +80,13 @@ class CavernRoom(OpeningRoom):
     torch_occlusion: dict | None = None
     exit_foreground: tuple = ()
     platform_contours: dict | None = None
-    ruins_floor_pieces: tuple = ()
+    stone_floor_pieces: tuple = ()
 
     @cached_property
     def grit_floor(self):
         from pop2.ruins_ambience import grit_floor_profile
 
-        return grit_floor_profile(self.ruins_floor_pieces)
+        return grit_floor_profile(self.stone_floor_pieces)
 
     def actor_mask(self, row, bottom=None, state=None, bounds=None, record=None, peel=None,
                    attachment=None):
@@ -2037,7 +2037,7 @@ def cavern_room(room_id=0, entry_frame=0, animated=False, loose_key='', pressure
                   3545 if level_number in RUINS_LEVELS else
                   3579 if level_number in TEMPLE_LEVELS else None)
     platform_contours = {}
-    ruins_floor_pieces = []
+    stone_floor_pieces = []
     ceilings = {}
     ceiling_shapes = (CAVERN_CEILINGS if level_number in SCENERY_LEVELS[3] else
                       RUINS_CEILINGS if level_number in RUINS_LEVELS else
@@ -2073,9 +2073,11 @@ def cavern_room(room_id=0, entry_frame=0, animated=False, loose_key='', pressure
         if clipped is None:
             continue
         sprite, position = clipped
-        if (level_number in RUINS_LEVELS and not customized and library == 4
-                and index in RUINS_FLOOR_SHAPES | RUINS_DEBRIS_SHAPES and 0 <= row < 3):
-            ruins_floor_pieces.append((row, sprite, position, index in RUINS_DEBRIS_SHAPES))
+        if library == 4 and 0 <= row < 3:
+            if level_number in RUINS_LEVELS and index in RUINS_FLOOR_SHAPES | RUINS_DEBRIS_SHAPES:
+                stone_floor_pieces.append((row, sprite, position, index in RUINS_DEBRIS_SHAPES))
+            elif level_number in SCENERY_LEVELS[3] and layer == 'back' and index in CAVERN_CEILINGS:
+                stone_floor_pieces.append((row, sprite, position))
         destination = background if layer == 'back' else foreground
         destination.paste(sprite, position, sprite)
         if layer == 'back' and library == 4 and index == exit_shape:
@@ -2256,4 +2258,4 @@ def cavern_room(room_id=0, entry_frame=0, animated=False, loose_key='', pressure
             visible_contours.setdefault(cell, []).append((cover, (x, y)))
     return CavernRoom(background, foreground, masks, (), (), room_id, 3, cell_masks,
                       redraw, floors, retained, gate_masks, custom_mask, torch_occlusion, tuple(exit_foreground),
-                      visible_contours or None, tuple(ruins_floor_pieces), ceiling_covers=ceilings)
+                      visible_contours or None, tuple(stone_floor_pieces), ceiling_covers=ceilings)

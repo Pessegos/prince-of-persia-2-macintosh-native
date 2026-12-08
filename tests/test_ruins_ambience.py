@@ -1649,21 +1649,118 @@ class PuffTests(unittest.TestCase):
         self.assertEqual(len(made[0].x), 2 * MOST_LANDING_LOBES)
         self.assertEqual(made[0].kind.size, LANDING_PUFF.size)
 
-    def test_a_tile_and_a_gate_coming_down_raise_theirs(self):
+    def contact_frames(self, thud, art=None):
         ambience = self.ambience()
-        tile, = self.made(ambience, thuds=[tile_landing(14)])
-        self.assertIs(tile.kind, TILE_PUFF)
-        gate, = self.made(ambience, thuds=[door_coming_down(GATE, 17, True)])
-        self.assertIs(gate.kind, SLAM_PUFF)
-        # None in front of the slab that came down: it is behind it.
-        self.assertTrue(gate.hidden.any())
+        if art is not None:
+            ambience.see_gates(art)
+        result = []
+        ambience.puff(None, None, [thud])
+        self.assertEqual(ambience.clouds, [])
+        while ambience.impacts:
+            ambience.advance_clouds()
+            frame = Image.new('RGBA', (WIDTH, HEIGHT), STONE + (255,))
+            ambience.draw_impacts(frame.load())
+            pixels = numpy.asarray(frame)[..., :3]
+            self.assertLessEqual({tuple(rgb) for _, rgb in frame.convert('RGB').getcolors()},
+                                 {STONE} | {rgb[:3] for rgb in PALETTE.values()})
+            if ambience.impacts:
+                result.append((pixels != STONE).any(axis=2))
+        return result
+
+    def test_the_iron_gate_kicks_at_its_visible_foot(self):
+        # Native level 8 room 12, cell 15. The near post ends at (306,234),
+        # 23 pixels to the right of the old cavern-based burst.
+        hard = self.contact_frames(door_coming_down(GATE, 15, True))
+        slow = self.contact_frames(door_coming_down(GATE, 15, False))
+        for mask in hard + slow:
+            ys, xs = numpy.nonzero(mask)
+            self.assertTrue(((306 <= xs) & (xs < 354)).all())
+            self.assertTrue(((212 <= ys) & (ys <= 236)).all())
+        self.assertTrue(hard[0][230:236, 306:325].any())
+        self.assertTrue(hard[0][212:222, 337:353].any())
+        self.assertGreater(hard[1].sum(), 2 * max(mask.sum() for mask in slow))
+        self.assertLess(len(slow), len(hard))
+        self.assertLess(hard[-1].sum(), hard[1].sum() / 4)
+
+    def test_the_door_sends_sand_forward_between_its_jambs(self):
+        frames = self.contact_frames(door_coming_down(17, 24, True))
+        for mask in frames:
+            ys, xs = numpy.nonzero(mask)
+            self.assertTrue(((215 <= xs) & (xs <= 278)).all())
+        first = numpy.nonzero(frames[0])[0]
+        later = numpy.nonzero(frames[3])[0]
+        self.assertTrue(330 <= first.max() <= 334)
+        self.assertGreater(later.max(), first.max())
+
+    def test_the_falling_floor_breaks_across_the_rubble(self):
+        frames = self.contact_frames(tile_landing(13))
+        first = frames[0]
+        self.assertTrue(first[231:239, 145:163].any())
+        self.assertTrue(first[214:222, 230:244].any())
+        self.assertFalse(first[232:240, 200:220].any())
+        self.assertTrue(frames[1][232:240, 200:220].any())
+        self.assertLess(frames[-1].sum(), first.sum() / 5)
+
+    def test_a_present_foreground_blocks_even_a_contact_in_an_open_entry_mask(self):
+        front = Image.new('RGBA', (WIDTH, HEIGHT))
+        front.paste((50, 20, 70, 255), (0, 0, 326, HEIGHT))
+        frames = self.contact_frames(door_coming_down(GATE, 15, True), SimpleNamespace(foreground=front))
+        self.assertTrue(frames[0][:, 326:].any())
+        for mask in frames:
+            self.assertFalse(mask[:, :326].any())
+
+    def test_a_missing_far_floor_cannot_be_a_source(self):
+        ambience = self.ambience()
+        ambience.grit_floor = numpy.zeros((3, 32, WIDTH), dtype=numpy.uint8)
+        ambience.grit_floor[1, 21, 136:205] = 1
+        ambience.advance(thuds=[tile_landing(13)])
+        impact, = ambience.impacts
+        self.assertTrue(all(source.x < 205 for source in impact.sources))
+        self.assertTrue(list(impact.pixels()))
+
+    def test_warning_and_transit_do_not_replay_a_shelf_break(self):
+        from pop2.loose_floors import FallingFloor
+
+        ambience = self.ambience()
+        loose = SimpleNamespace(falling=[])
+        terrain = SimpleNamespace(caverns=SimpleNamespace(loose=loose))
+        for block in (FallingFloor(11, 3, 1, 267, 8, 3), FallingFloor(12, 3, 1, 245, 0, 3)):
+            loose.falling.append(block)
+            ambience.loose_joints(terrain)
+            self.assertFalse(ambience.impacts)
+        loose.falling.append(FallingFloor(11, 3, 1, 245, 0, 3))
+        for _ in range(12):
+            ambience.loose_joints(terrain)
+            ambience.advance_clouds()
+            self.assertLessEqual(len(ambience.impacts), 1)
+        self.assertFalse(ambience.impacts)
+
+    def test_the_ruins_keep_individual_top_lit_lobes_and_irregular_edges(self):
+        from pop2.cavern_ambience import CLOUD_TOP_LIGHT
+
+        ambience = self.ambience()
+        self.made(ambience, footing=Footing(200, 200, 226, True, True, 36))
+        cloud, = self.made(ambience, footing=Footing(205, 200, 226, True, False))
+        self.assertLessEqual(float(cloud.thickness().max()), 1 + CLOUD_TOP_LIGHT)
+        for step in (2, 4):
+            for grain in (cloud.grain, cloud.grain.T):
+                correlation = numpy.corrcoef(grain[:, :-step].ravel(), grain[:, step:].ravel())[0, 1]
+                self.assertLess(abs(correlation), .2)
+        for name in ('x', 'y', 'age', 'life'):
+            setattr(cloud, name, getattr(cloud, name)[:1])
+        cloud.y = numpy.round(cloud.y)
+        thickness = cloud.thickness()
+        row = int(cloud.y[0]) - cloud.top
+        col = int(round(cloud.x[0])) - cloud.left
+        self.assertGreater(thickness[row - 3, col], thickness[row + 3, col])
 
     def test_they_thin_away(self):
         ambience = self.ambience()
-        self.made(ambience, thuds=[tile_landing(14)])
+        ambience.advance(thuds=[tile_landing(14)])
+        self.assertTrue(ambience.impacts)
         for _ in range(TILE_PUFF.life[1] + 1):
             ambience.advance()
-        self.assertEqual(ambience.clouds, [])
+        self.assertEqual(ambience.impacts, [])
 
     def landed(self, covered=None, rgb=None):
         ambience = self.ambience(covered)
@@ -2823,6 +2920,31 @@ class RealSceneTests(unittest.TestCase):
                                early_gain * 3)
         finally:
             harness.close()
+
+    def test_the_immediate_ruins_shelf_releases_grains_then_lands_once(self):
+        from tools.audit_temple_routes import Harness
+
+        harness = Harness(7, draw=True, god=True)
+        self.addCleanup(harness.close)
+        scene = harness.scene
+        scene.audio = None
+        scene.cave_ambience_enabled = True
+        scene.jump_to_room(5, row=0, x=175, facing=1)
+        released, landed = [], []
+        for tick in range(22):
+            harness.tick()
+            for impact in scene.level_renderer.ambience.impacts:
+                if impact.age != 1:
+                    continue
+                if scene.game.caverns.loose.falling:
+                    self.assertEqual(scene.level_map.tile(5, 3, 0).kind, 0)
+                    released.append(tick)
+                else:
+                    self.assertEqual(scene.level_map.tile(5, 3, 1).kind, 14)
+                    landed.append(tick)
+        self.assertEqual(len(released), 1)
+        self.assertEqual(len(landed), 1)
+        self.assertLess(released[0], landed[0])
 
     def test_grit_after_a_loose_floor_falls_in_level_6_room_9(self):
         """The user's screenshots, 2026-11-27: the loose floor of row 0, column 8 falls

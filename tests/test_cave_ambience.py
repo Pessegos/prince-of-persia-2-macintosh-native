@@ -17,14 +17,14 @@ from pop2.pressure_plates import PressurePlates
 from pop2.save_game import OMIT
 from tests import test_pressure_plates
 from pop2.cavern_ambience import (
-    AMBIENCE_LEVELS, ALL_INKS, ASH_INKS, Air, Ash, CLOUD_SHADES, CLOUD_TOP_LIGHT, COARSE_DUST, CavernAmbience, Colours,
+    AMBIENCE_LEVELS, ALL_INKS, ASH_INKS, Air, Ash, COARSE_DUST, CavernAmbience, Colours,
     DUST_BRIGHT_LIFE,
     DUST_HEADING, DUST_LIFE_SPREAD, DUST_LONGEST_FADE_IN, DUST_LONGEST_FADE_OUT, DUST_PALE_INK, DUST_PATCH, DUST_POCKETS,
     DUST_SKEW,
     DROP_INKS, DROP_LAVA_INK, DROP_SHINE_LIGHT, DROP_WARM_LIGHT, SWELL_INKS,
     DUST_POCKETS_APART, DUST_REST_DEPTH, DUST_SHINE_INK, DUST_WARM_INK, Drip, FINE_DUST, FLASH_INKS, Flicker,
     Footing, GATE, GATE_FOOT, LANDING_FALL, LANDING_PUFF, MOST_CLOUDS, MOST_LANDING_LOBES,
-    SHUT_PUFF, SKID_PUFF, SLAM_PUFF, STEP_HEEL, STEP_PUFF, TILE_PUFF, Thud, gate_view,
+    SKID_PUFF, SLAM_PUFF, STEP_HEEL, STEP_PUFF, TILE_PUFF, Thud, gate_view,
     door_coming_down, tile_landing,
     WAKE_REACH,
     HAZE_OVER_FLAME, HAZE_OVER_POOL, HAZE_RISE, HAZE_WAVE, QUIET_DUST, flame_of, haze_of, haze_over, room_torches,
@@ -1381,7 +1381,7 @@ class FeetTests(unittest.TestCase):
 
     def land(self, scene, speed=36, foot=200):
         scene.tread(Footing(200, foot, 226, True, True, speed))
-        scene.tread(Footing(205, foot, 226, True, False))
+        scene.tread(Footing(205, foot, 226, True, False, action=107, sequence=17))
 
     def test_there_is_no_dust_on_the_lava(self):
         pool = {x: 228 for x in range(150, 360)}
@@ -1429,6 +1429,196 @@ class FeetTests(unittest.TestCase):
                 self.assertTrue((cloud.x <= toe + 1).all())
                 self.assertTrue((cloud.dx < 0).all())
         self.assertEqual(skids, [55, 57])
+
+    def test_a_wall_bump_is_not_a_footfall_even_when_the_foot_jumps_forward(self):
+        # Level 4, room 11: the run-jump and the bump all have the foot flag.
+        scene = self.scene()
+        for x, foot, action, seq in ((280, 249, 36, 4), (292, 289, 37, 4),
+                                     (303, 287, 38, 4), (316, 314, 50, 47)):
+            scene.tread(replace(self.footing(x, foot, action), sequence=seq))
+        self.assertEqual(scene.clouds, [])
+
+    def test_the_push_off_stays_at_the_planted_shoe(self):
+        for direction in (-1, 1):
+            scene = self.scene()
+            for x, toe, action in ((-15, -2, 38), (0, 19, 39)):
+                foot = replace(self.footing(230 + direction * x, 215 + direction * toe, action), sequence=4)
+                scene.tread(foot)
+            self.assertEqual(len(scene.clouds), 1)
+            dust = scene.clouds[0]
+            self.assertEqual(dust.origins, [(215 - 4 * direction, 226)])
+            self.assertEqual(dust.sides, (-direction,))
+
+    def test_a_running_jump_scuffs_the_rock_on_the_first_grounded_frame(self):
+        scene = self.scene()
+        last = replace(self.footing(359, 373, 43), grounded=False, height=7, sequence=4)
+        hit = replace(self.footing(381, 378, 44), sequence=4)
+        terrain = tile_map({(6, 1): 1})
+        scene.tread(last, terrain)
+        scene.tread(hit, terrain)
+        self.assertEqual(len(scene.clouds), 1)
+        self.assertEqual(scene.clouds[0].sides, (-1,))
+        scene.tread(hit, terrain)
+        self.assertEqual(len(scene.clouds), 1)
+
+    def test_a_vertical_reach_only_displaces_grains_when_the_sole_settles_on_stone(self):
+        # At pose 81 the game reports he is grounded while the picture still
+        # ends four pixels above the walking line. Pose 82 brings the sole down.
+        for material in (0, 1, 20, 23, 24, 44):
+            with self.subTest(material=material):
+                scene = self.scene()
+                terrain = tile_map({(3, 1): material})
+                for action in (79, 81, 82, 82):
+                    foot = replace(self.footing(203, 205, action), sequence=28 if action == 79 else 11)
+                    scene.tread(foot, terrain)
+                    self.assertEqual(len(scene.clouds), int(material == 1 and action == 82))
+
+    def test_only_a_stone_lip_beside_open_space_can_crumble_in_either_direction(self):
+        from pop2.environments import Caverns
+
+        hand = Image.new("RGBA", (12, 40))
+        hand.paste((255, 255, 255, 255), (3, 0, 7, 3))
+        for facing, rock, space in ((0, 1, 2), (1, 2, 1)):
+            for kinds, expected in (({rock: 1}, True), ({rock: 1, space: 20}, False),
+                                    ({rock: 20}, False), ({rock: 44}, False), ({}, False)):
+                with self.subTest(facing=facing, kinds=kinds):
+                    scene = SimpleNamespace(ledge_climbing=False, terrain_motion=SimpleNamespace(row=1),
+                        sequence_state=SimpleNamespace(facing=facing, action=80), room_id=0,
+                        player_bounds=lambda: (120, 101, 131, 140), player_sprite=lambda _: hand,
+                        level_map=tile_map({(col, 0): kind for col, kind in kinds.items()}))
+                    contact = Caverns(scene).edge_contact()
+                    if expected:
+                        self.assertEqual(contact, (127, 102, -1) if facing else (124, 102, 1))
+                    else:
+                        self.assertIsNone(contact)
+
+    def test_body_dust_needs_a_sideways_catch_and_an_exposed_wall_below_the_lip(self):
+        from pop2.environments import Caverns
+
+        # A torso at x=2 in the unflipped sprite. Mirror the same catch around
+        # x=125, the native character-column boundary in this fixture.
+        sprite = Image.new("RGBA", (16, 80))
+        sprite.paste((180, 0, 0, 255), (2, 32, 12, 42))
+        for facing, side, wall_col in ((0, 1, 1), (1, -1, 2)):
+            for wall, near, closing, seq, grounded, expected in (
+                (20, 0, 30, 15, False, True),
+                (0, 0, 30, 15, False, False),    # a free-hanging shelf
+                (4, 0, 30, 15, False, False),    # gate
+                (44, 0, 30, 15, False, False),   # bridge
+                (20, 20, 30, 15, False, False),  # no exposed face
+                (20, 0, 0, 15, False, False),    # vertical grab
+                (20, 0, -20, 15, False, False),  # already moving away
+                (20, 0, 30, 10, False, False),   # lowering from above
+                (20, 0, 30, 15, True, False),
+            ):
+                with self.subTest(facing=facing, wall=wall, near=near, closing=closing, seq=seq, grounded=grounded):
+                    terrain = SimpleNamespace(tile=lambda room, col, row: SimpleNamespace(
+                        room=room, kind=wall if col == wall_col and row == 1 else near))
+                    state = SimpleNamespace(facing=facing, sequence_id=seq, action=80, target_x=125)
+                    scene = SimpleNamespace(room_id=0, terrain_motion=SimpleNamespace(row=1), level_map=terrain,
+                        sequence_state=state, player_bounds=lambda: (117, 101, 132, 180), player_sprite=lambda _: sprite)
+                    approach = Footing(125 + side * closing, 125, 226, grounded, not grounded, grounded=grounded)
+                    scuff = Caverns(scene).catch_wall_scuff((125, 102, side), approach)
+                    if expected:
+                        self.assertEqual((scuff.x, scuff.y, scuff.side), (131 if facing else 118, 136, side))
+                    else:
+                        self.assertIsNone(scuff)
+
+    def test_boot_needs_an_inward_first_swing_that_reaches_the_wall(self):
+        from pop2.cavern_contact_dust import WallScuff
+        from pop2.environments import Caverns
+
+        # The toe is at (2,18) in this left-facing picture. The knee projects
+        # past it, and the sole sits lower; neither supplies the contact point.
+        boot = Image.new("RGBA", (16, 22))
+        boot.paste((200, 80, 20, 255), (0, 8, 8, 13))
+        boot.paste((200, 80, 20, 255), (2, 18, 12, 19))
+        boot.paste((200, 80, 20, 255), (5, 19, 12, 22))
+        for facing, side, toe in ((0, 1, 102), (1, -1, 113)):
+            state = SimpleNamespace(facing=facing, sequence_id=9, action=91)
+            scene = SimpleNamespace(ledge_hanging=True, ledge_climbing=False, sequence_state=state,
+                player_sprite=lambda _: boot, player_bounds=lambda: (100, 160, 115, 181))
+            env = Caverns(scene)
+            for travel, gap, expected in ((9, 2, True), (0, 2, False), (-5, 2, False), (9, 8, False)):
+                with self.subTest(facing=facing, travel=travel, gap=gap):
+                    ambience = self.scene()
+                    ambience.holding_edge = True
+                    scuff = WallScuff(toe - side * gap, 140, side, catch_toe_x=toe + side * travel)
+                    ambience.wall_scuff = scuff
+                    env.update_catch_dust(ambience, None)
+                    strike = ambience.boot_strike
+                    if expected:
+                        self.assertEqual((strike.x, strike.y, strike.side), (toe - side, 178, side))
+                    else:
+                        self.assertIsNone(strike)
+                    self.assertIsNone(scuff.catch_toe_x)
+                    env.update_catch_dust(ambience, None)
+                    self.assertIs(ambience.boot_strike, strike)
+
+    def test_catch_powder_is_visible_between_contacts_and_respects_the_foreground(self):
+        from pop2.cavern_contact_dust import BootStrike, WallScuff
+
+        cover = numpy.zeros((HEIGHT, WIDTH), dtype=numpy.uint8)
+        cover[171:175] = 255
+        ambience = self.scene(covered=cover.tobytes())
+        ambience.wall_scuff = WallScuff(112, 142, 1, age=3, brush_from=(122, 102))
+        ambience.boot_strike = BootStrike(113, 195, 1, age=2, brush_from=(112, 142))
+        frame = wall_frame()
+        ambience.draw(frame)
+        changed = (numpy.asarray(frame) != WALL).any(axis=2)
+        # Both intervals were empty between the localized puffs. The finer dust
+        # follows the arm and leg and is still broken by scenery in front of it.
+        self.assertTrue(changed[118:126, 106:130].any())
+        self.assertTrue(changed[159:168, 102:132].any())
+        self.assertFalse(changed[171:175].any())
+        self.assertLessEqual(colours_in(frame), set(palette().values()))
+
+    def test_wall_powder_mirrors_with_the_catch_and_clips_at_the_room_edge(self):
+        from pop2.cavern_contact_dust import BootStrike
+
+        def picture(contact):
+            ambience = self.scene()
+            ambience.boot_strike = contact
+            frame = wall_frame()
+            ambience.draw(frame)
+            return numpy.asarray(frame)
+
+        right = picture(BootStrike(2, 195, 1, age=3, brush_from=(-1, 142)))
+        left = picture(BootStrike(WIDTH - 3, 195, -1, age=3, brush_from=(WIDTH, 142)))
+        self.assertTrue((right[:, :20] != WALL).any())
+        self.assertFalse((right[:, 20:] != WALL).any())
+        numpy.testing.assert_array_equal(right, left[:, ::-1])
+
+    def test_wall_scrape_leaves_most_of_the_rock_visible_even_at_the_boot_impact(self):
+        from pop2.cavern_contact_dust import BootStrike, WallScuff
+
+        ambience = self.scene()
+        scuff = WallScuff(112, 142, 1, brush_from=(122, 102))
+        boot = BootStrike(113, 195, 1, brush_from=(112, 142))
+        counts = []
+        for tick in range(9):
+            ambience.wall_scuff = scuff if tick < len(scuff.frames) else None
+            ambience.boot_strike = boot if 1 <= tick <= len(boot.frames) else None
+            scuff.age, boot.age = tick, tick - 1
+            frame = wall_frame()
+            ambience.draw(frame)
+            counts.append((numpy.asarray(frame) != WALL).any(axis=2).sum())
+        # The earlier veil repainted hundreds of native pixels in this pose.
+        # The strongest part of the brush should read as small clusters.
+        self.assertGreater(max(counts), 10)
+        self.assertLessEqual(max(counts), 64)
+
+    def test_releasing_a_catch_forgets_the_pending_boot_contact(self):
+        from pop2.cavern_contact_dust import WallScuff
+        from pop2.environments import Caverns
+
+        ambience = self.scene()
+        ambience.holding_edge = True
+        ambience.wall_scuff = WallScuff(112, 142, 1, catch_toe_x=123)
+        scene = SimpleNamespace(ledge_hanging=False)
+        Caverns(scene).update_catch_dust(ambience, None)
+        self.assertIsNone(ambience.wall_scuff.catch_toe_x)
+        self.assertIsNone(ambience.boot_strike)
 
     def test_a_slow_turn_raises_none(self):
         scene = self.scene()
@@ -1659,175 +1849,130 @@ class DoorDustTests(unittest.TestCase):
     def scene(self, **options):
         return still_ambience(room_air(**options))
 
-    def puffed(self, thud, ticks=6, **options):
-        """What the dust alone paints, and the scene."""
+    def frames(self, thud, background=WALL, **options):
         scene = self.scene(**options)
         scene.thud(thud)
-        for _ in range(ticks):
-            scene.advance_clouds()
-        frame = wall_frame()
-        scene.draw_cloud(frame, scene.clouds[0])
-        return numpy.asarray(frame), scene
-
-    def painted(self, pixels):
-        return (pixels != WALL).any(axis=2)
-
-    def test_a_slam_drives_dust_to_both_sides_of_its_foot(self):
-        door = door_coming_down(4, 22, True)
-        scene = self.scene()
-        scene.thud(door)
-        cloud = scene.clouds[0]
-        self.assertEqual(len(cloud.x), SLAM_PUFF.lobes * 2)
-        self.assertTrue(((cloud.x <= door.left) | (cloud.x >= door.right)).all())
-        self.assertLess(float(cloud.x.min()), door.left)
-        self.assertGreater(float(cloud.x.max()), door.right)
-
-    def test_it_keeps_close_to_what_came_down(self):
-        # At sixty pixels and more the user found it too long.
-        door = door_coming_down(4, 25, True)
-        scene = self.scene()
-        scene.thud(door)
-        cloud = scene.clouds[0]
-        for _ in range(10):
-            scene.advance_clouds()
-        reach = numpy.maximum(door.left - cloud.x, cloud.x - door.right)
-        self.assertLess(float(reach.max()), 34)
-        self.assertLess(float(numpy.median(reach)), 18)
-
-    def test_it_goes_soon(self):
-        # Three seconds of it after every door was too long for the user.
-        self.assertLessEqual(SLAM_PUFF.life[1], 22)
-        self.assertLessEqual(SHUT_PUFF.life[1], 16)
-        self.assertLessEqual(TILE_PUFF.life[1], 26)
-
-    def test_it_keeps_low_and_thin(self):
-        # Eight pixels up and twenty tall was too high and too thick for the user.
-        scene = self.scene()
-        scene.thud(tile_landing(23))
-        cloud = scene.clouds[0]
-        for _ in range(TILE_PUFF.life[0]):
-            scene.advance_clouds()
-            frame = wall_frame()
-            scene.draw_cloud(frame, cloud)
-            rows = numpy.nonzero(self.painted(numpy.asarray(frame)).any(axis=1))[0]
-            if len(rows):
-                self.assertLessEqual(int(rows.max() - rows.min()), 18)
-            self.assertLess(float((cloud.floor - cloud.y).max()), 6)
-
-    def test_it_is_painted_in_a_few_hard_shades(self):
-        # A smooth cloud looked far too realistic for a game of 1993.
-        pixels, _scene = self.puffed(door_coming_down(17, 25, True))
-        self.assertGreater(int(self.painted(pixels).sum()), 20)
-        self.assertLessEqual(len(colours_in(Image.fromarray(pixels)) - {WALL}), len(CLOUD_SHADES))
-
-    def test_each_lobe_keeps_its_own_outline(self):
-        # Added together they melted into one flat stain on the floor.
-        scene = self.scene()
-        scene.thud(door_coming_down(4, 22, True))
-        self.assertLessEqual(float(scene.clouds[0].thickness().max()), 1 + CLOUD_TOP_LIGHT)
-
-    def test_a_lobe_is_lit_from_above(self):
-        scene = self.scene()
-        scene.thud(door_coming_down(4, 22, True))
-        cloud = scene.clouds[0]
-        for name in ('x', 'y', 'age', 'life'):
-            setattr(cloud, name, getattr(cloud, name)[:1])
-        # On a whole pixel, so that only the light can tell above from below.
-        cloud.y = numpy.round(cloud.y)
-        thickness = cloud.thickness()
-        row, column = int(round(cloud.y[0])) - cloud.top, int(round(cloud.x[0])) - cloud.left
-        self.assertGreater(thickness[row - 3, column], thickness[row + 3, column])
-
-    def test_the_rock_shows_through_it(self):
-        # Solid, it was a flat patch of sand lying on the floor.
-        for puff in (SLAM_PUFF, SHUT_PUFF, TILE_PUFF, STEP_PUFF, LANDING_PUFF):
-            self.assertLessEqual(puff.most, 0.8)
-
-    def test_it_is_paler_than_a_lit_floor(self):
-        # In the colours of the rock alone it vanished where the floor was lit.
-        scene = self.scene()
-        scene.thud(door_coming_down(4, 22, True))
-        frame = Image.new('RGBA', (WIDTH, HEIGHT), ROCK)
-        scene.draw_cloud(frame, scene.clouds[0])
-        pixels = numpy.asarray(frame)
-        painted = (pixels != ROCK).any(axis=2)
-        self.assertGreater(int(painted.sum()), 20)
-        self.assertGreater(float(pixels[painted][:, :3].sum(axis=1).min()), sum(ROCK[:3]))
-
-    def test_its_crumbled_edges_have_no_grid(self):
-        # An ordered dither made rows of dots, like a mesh laid over the floor.
-        _pixels, scene = self.puffed(door_coming_down(17, 25, True))
-        grain = scene.clouds[0].grain
-        for step in (2, 4):
-            self.assertLess(abs(numpy.corrcoef(grain[:, :-step].ravel(), grain[:, step:].ravel())[0, 1]), 0.2)
-            self.assertLess(abs(numpy.corrcoef(grain[:-step].ravel(), grain[step:].ravel())[0, 1]), 0.2)
-
-    def test_it_breaks_up_and_goes(self):
-        scene = self.scene()
-        scene.thud(door_coming_down(4, 22, True))
-        counts = []
-        for _ in range(SLAM_PUFF.life[1]):
+        frames = []
+        while scene.clouds:
             scene.advance_clouds()
             if scene.clouds:
-                frame = wall_frame()
+                frame = Image.new('RGBA', (WIDTH, HEIGHT), background)
                 scene.draw_cloud(frame, scene.clouds[0])
-                counts.append(int(self.painted(numpy.asarray(frame)).sum()))
-        self.assertEqual(scene.clouds, [])
-        self.assertLess(counts[-1], max(counts) / 4)
+                frames.append(numpy.asarray(frame))
+        return frames
 
-    def test_a_pixel_stays_until_it_goes(self):
-        # Dust that flickered at twelve frames a second would look like noise.
+    def masks(self, thud):
+        return [(frame != WALL).any(axis=2) for frame in self.frames(thud)]
+
+    def test_a_slam_drives_two_short_strokes_away_from_the_slanted_slab(self):
+        door = door_coming_down(GATE, 22, True)
+        near = (door.left, door.left_floor + 3)
+        far = (door.right - 5, door.right_floor - 3)
+        frames = self.masks(door)
+        for mask in frames:
+            y, x = numpy.nonzero(mask)
+            near_side = x <= near[0]
+            self.assertTrue(((x >= far[0]) | near_side).all())
+            self.assertTrue((abs(y[near_side] - near[1]) <= 5).all())
+            self.assertTrue((abs(y[~near_side] - far[1]) <= 5).all())
+            self.assertTrue(((near[0] - 25 <= x) & (x <= far[0] + 25)).all())
+        first = numpy.nonzero(frames[0])[1]
+        later = numpy.nonzero(frames[2])[1]
+        self.assertLess(later.min(), first.min())
+        self.assertGreater(later.max(), first.max())
+
+    def test_the_slow_shut_leaves_less_dust_and_settles_sooner(self):
+        slow = self.masks(door_coming_down(GATE, 22, False))
+        hard = self.masks(door_coming_down(GATE, 22, True))
+        self.assertGreater(slow[0].sum(), 0)
+        self.assertLess(max(mask.sum() for mask in slow), hard[0].sum() / 2)
+        self.assertLess(len(slow), len(hard))
+
+    def test_the_dust_breaks_into_grains_and_clears_in_under_a_second(self):
+        for thud in (door_coming_down(17, 25, True), door_coming_down(GATE, 22, True), tile_landing(23)):
+            frames = self.masks(thud)
+            counts = [mask.sum() for mask in frames]
+            self.assertTrue(3 <= len(frames) < 12)
+            self.assertTrue(30 < max(counts) < 160)
+            self.assertLess(counts[-1], max(counts) / 8)
+            self.assertLess(counts[-2], max(counts) / 3)
+            # Adjacent cels grow out of the same crest, without redrawing random noise.
+            self.assertGreater((frames[0] & frames[1]).sum(), counts[0] / 4)
+
+    def test_the_threshold_fans_towards_the_viewer_between_the_jambs(self):
+        frames = self.masks(door_coming_down(17, 25, True))
+        # The bottom of the level-four door panel is at y=334, its right jamb at x=324.
+        y, x = numpy.nonzero(frames[0])
+        self.assertLess(x.min(), 272)
+        self.assertGreater(x.max(), 324)
+        at_sill = slice(275, 322)
+        near, far = [numpy.nonzero(mask[:, at_sill])[0] for mask in (frames[0], frames[3])]
+        self.assertGreater(len(near), 0)
+        self.assertGreater(far.max(), near.max())
+        self.assertLessEqual(far.max(), 341)
+
+    def test_drawing_a_held_impact_is_stable_and_uses_the_room_palette(self):
         scene = self.scene()
-        scene.thud(door_coming_down(17, 25, True))
-        cloud = scene.clouds[0]
-        for _ in range(4):
-            scene.advance_clouds()
-        before = wall_frame()
-        scene.draw_cloud(before, cloud)
+        scene.thud(tile_landing(23))
         scene.advance_clouds()
-        after = wall_frame()
-        scene.draw_cloud(after, cloud)
-        one, other = self.painted(numpy.asarray(before)), self.painted(numpy.asarray(after))
-        self.assertGreater((one & other).sum() / max(1, one.sum()), 0.5)
+        images = [wall_frame(), wall_frame()]
+        for frame in images:
+            scene.draw_cloud(frame, scene.clouds[0])
+        self.assertEqual(images[0].tobytes(), images[1].tobytes())
+        shades = colours_in(images[0])
+        self.assertLessEqual(shades, set(palette().values()))
+        self.assertTrue(2 <= len(shades) <= 5)
 
-    def test_it_thins_as_it_ages(self):
-        young, _scene = self.puffed(door_coming_down(4, 22, True), 2)
-        old, _scene = self.puffed(door_coming_down(4, 22, True), SLAM_PUFF.life[0])
-        self.assertGreater(len(colours_in(Image.fromarray(young))), len(colours_in(Image.fromarray(old))))
+    def test_nearby_fire_tints_the_same_crest(self):
+        door = door_coming_down(GATE, 22, True)
+        x, y = door.left - 10, door.left_floor
+        dark = self.frames(door)[0]
+        lit = self.frames(door, flames=[(x, y)], torches=[burning_torch(x, y)])[0]
+        mask = (dark != WALL).any(axis=2)
+        self.assertTrue(mask.any())
+        self.assertTrue((lit[mask] != dark[mask]).any())
 
-    def test_it_is_warm_in_the_firelight(self):
-        door = door_coming_down(4, 22, True)
-        x, y = (door.left + door.right) // 2, door.right_floor
-        _pixels, dark = self.puffed(door, 2)
-        _pixels, lit = self.puffed(door, 2, flames=[(x, y)], torches=[burning_torch(x, y)])
-        warm = numpy.array(lit.air.inks[DUST_WARM_INK][:3])
-        self.assertLess(numpy.abs(lit.cloud_shades(lit.clouds[0])[1:] - warm).sum(),
-                        numpy.abs(dark.cloud_shades(dark.clouds[0])[1:] - warm).sum())
+    def test_the_stroke_is_visible_over_a_lit_floor_and_leaves_its_texture(self):
+        frames = self.frames(door_coming_down(GATE, 22, True), background=ROCK)
+        touched = (frames[0] != ROCK).any(axis=2)
+        self.assertGreater(touched.sum(), 20)
+        self.assertLess(touched.sum(), 120)
 
-    def test_it_does_not_show_through_the_slab(self):
-        pixels, scene = self.puffed(door_coming_down(4, 22, True))
-        cloud = scene.clouds[0]
-        rows, columns = numpy.nonzero(cloud.hidden)
-        self.assertGreater(len(rows), 100)
-        self.assertFalse(self.painted(pixels)[rows + cloud.top, columns + cloud.left].any())
-        self.assertTrue(self.painted(pixels).any())
+    def test_a_tile_kicks_two_chips_and_fractures_across_the_rubble(self):
+        from pop2.cavern_stone_dust import StoneChip
 
-    def test_it_stays_behind_the_foreground(self):
-        cover = bytearray(blank())
-        for y in range(HEIGHT):
-            cover[y * WIDTH:(y + 1) * WIDTH] = bytes([255]) * WIDTH
-        scene = self.scene(covered=bytes(cover))
-        scene.thud(door_coming_down(4, 22, True))
+        scene = self.scene()
+        scene.thud(tile_landing(23))
+        impact, = scene.clouds
+        chips = [source for source in impact.sources if isinstance(source, StoneChip)]
+        self.assertEqual(len(chips), 2)
+        for chip in chips:
+            path = [next(chip.pixels(t), None) for t in range(10)]
+            path = [grain for grain in path if grain]
+            self.assertLess(min(y for _, y, _ in path), chip.y - 2)
+            self.assertEqual(path[-1][1], chip.y)
+        masks = self.masks(tile_landing(23))
+        # The fracture opens between the two corners one tick after the first blow.
+        self.assertFalse(masks[0][345:356, 201:222].any())
+        self.assertTrue(masks[1][345:356, 201:222].any())
+
+    def test_it_stays_behind_the_current_foreground(self):
+        door = door_coming_down(GATE, 22, True)
+        self.assertFalse((self.frames(door, covered=blank(255))[0] != WALL).any())
+        scene = self.scene(covered=blank(255))
+        scene.thud(door)
+        # A foreground piece has moved since entry. Only its present pixels cover the dust.
+        front = Image.new('RGBA', (WIDTH, HEIGHT))
+        front.paste(ROCK, (0, 0, 150, HEIGHT))
+        scene.art = SimpleNamespace(foreground=front)
         frame = wall_frame()
-        scene.draw(frame)
-        self.assertEqual(colours_in(frame), {WALL})
-
-    def test_a_gate_that_lowers_itself_raises_much_less(self):
-        self.assertLessEqual(SHUT_PUFF.lobes, SLAM_PUFF.lobes / 2)
-        self.assertLess(SHUT_PUFF.fastest, SLAM_PUFF.fastest / 2)
+        scene.draw_cloud(frame, scene.clouds[0])
+        changed = (numpy.asarray(frame) != WALL).any(axis=2)
+        self.assertFalse(changed[:, :150].any())
+        self.assertTrue(changed[:, 150:].any())
 
     def test_a_gate_stands_where_it_is_drawn(self):
-        # Shapes 3562 and 3563 of room 23 of level 4, cell 22.
+        # Slanted mechanism in room index 23 of level 4, cell 22.
         door = door_coming_down(4, 22, True)
         self.assertEqual((door.left, door.right, door.left_floor, door.right_floor), (130, 194, 353, 339))
         self.assertTrue(door.slab)
@@ -1838,26 +1983,6 @@ class DoorDustTests(unittest.TestCase):
         self.assertEqual((door.left, door.right, door.left_floor, door.right_floor), (282, 332, 338, 338))
         self.assertFalse(door.slab)
         self.assertTrue(door.forward)
-
-    def test_an_exit_door_blows_out_at_the_front_and_a_little_to_the_sides(self):
-        # Only to the sides looked odd, and then only to the front was not right either.
-        door = door_coming_down(17, 25, True)
-        scene = self.scene()
-        scene.thud(door)
-        cloud = scene.clouds[0]
-        front, sides = cloud.dy > 0, cloud.dy < 0
-        self.assertGreater(int(front.sum()), int(sides.sum()))
-        self.assertGreaterEqual(int(sides.sum()), 4)
-        self.assertTrue(((door.left <= cloud.x[front]) & (cloud.x[front] <= door.right)).all())
-        self.assertTrue((cloud.floor[front] > door.left_floor).all())
-        self.assertTrue((cloud.x[sides] < door.left).any())
-        self.assertTrue((cloud.x[sides] > door.right).any())
-
-    def test_a_gate_blows_only_to_its_sides(self):
-        door = door_coming_down(4, 22, True)
-        scene = self.scene()
-        scene.thud(door)
-        self.assertTrue((scene.clouds[0].dy < 0).all())
 
     def test_a_fallen_tile_stands_on_its_cell(self):
         tile = tile_landing(23)
@@ -1873,6 +1998,54 @@ class DoorDustTests(unittest.TestCase):
         scene = self.scene(pools=[{x: 340 for x in range(100, 260)}])
         scene.thud(tile_landing(23))
         self.assertEqual(scene.clouds, [])
+
+    def test_a_hit_on_a_higher_storey_can_raise_dust_above_a_pool(self):
+        scene = self.scene(pools=[{x: 340 for x in range(100, 260)}])
+        scene.thud(tile_landing(13))
+        self.assertEqual(len(scene.clouds), 1)
+
+
+class StoneSeamTests(unittest.TestCase):
+    def setUp(self):
+        self.scene = still_ambience(room_air())
+        self.terrain = tile_map({})
+        self.loose = LooseFloors()
+        self.terrain.caverns = SimpleNamespace(loose=self.loose)
+
+    def test_only_a_new_slab_in_the_visible_room_sheds_grit(self):
+        self.loose.falling = [FallingFloor(1, 3, 1, 263), FallingFloor(0, 1, 1, 265, 8),
+                              FallingFloor(0, 2, 1, 263, mob_type=3)]
+        self.scene.advance(self.terrain)
+        self.assertEqual(self.scene.seams, [])
+        self.loose.falling.append(FallingFloor(0, 3, 1, 263))
+        self.scene.advance(self.terrain)
+        seam, = self.scene.seams
+        self.assertEqual((seam.x, seam.y), (153, 226))
+        self.assertEqual(list(seam.pixels()), [])
+        self.scene.advance(self.terrain)
+        self.assertEqual(self.scene.seams, [seam])
+        self.assertTrue(list(seam.pixels()))
+        for _ in range(9):
+            self.scene.advance(self.terrain)
+        self.assertEqual(self.scene.seams, [])
+        self.assertEqual(self.scene.clouds, [])
+
+    def test_the_grille_sheds_grit_only_on_finishing_a_close(self):
+        from pop2.carpet import CARPET_ROOM
+
+        self.scene.room = CARPET_ROOM
+        bars = SimpleNamespace(kind=27, foreground=0)
+        self.terrain.tile = lambda room, col, row: bars
+        for phase in (0, 0, 1, 2, 3, 3, 2, 1):
+            bars.foreground = phase
+            self.scene.advance(self.terrain)
+            self.assertEqual(self.scene.seams, [])
+        bars.foreground = 0
+        self.scene.advance(self.terrain)
+        seam, = self.scene.seams
+        self.assertTrue(list(seam.pixels()))
+        self.scene.advance(self.terrain)
+        self.assertEqual(self.scene.seams, [seam])
 
 
 class GateLightTests(unittest.TestCase):
@@ -2801,8 +2974,124 @@ class RealSceneTests(unittest.TestCase):
                     ambience = scene.level_renderer.ambience
                     self.assertFalse(any(cloud.kind == LANDING_PUFF for cloud in ambience.clouds))
                     self.assertIsNone(ambience.footing)
+                    edge, = ambience.ledge_grit.breaks
+                    # The outside of the slab runs diagonally below the
+                    # curled fingers. The two rooms put it one tile apart.
+                    self.assertEqual((edge.x, edge.y, edge.side, edge.age),
+                                     (126 if level == 3 else 177, 109, 1, 0))
+                    self.assertEqual(len(edge.grains), 4)
+                    if level == 3:
+                        scuff = ambience.wall_scuff
+                        self.assertEqual((scuff.x, scuff.y, scuff.side, scuff.age), (112, 142, 1, 0))
+                        self.assertEqual(scuff.catch_toe_x, 123)
+                        self.assertEqual(scuff.brush_from, (122, 102))
+                        self.assertIsNone(ambience.boot_strike)
+                        for age in range(1, 8):
+                            harness.tick()
+                            self.assertEqual(ambience.ledge_grit.breaks, [edge])
+                            self.assertEqual(edge.age, age)
+                            boot = ambience.boot_strike
+                            self.assertEqual((boot.x, boot.y, boot.side, boot.age), (113, 195, 1, age - 1))
+                            self.assertEqual(boot.brush_from, (scuff.x, scuff.y))
+                            if age < 7:
+                                self.assertIs(ambience.wall_scuff, scuff)
+                                self.assertEqual((scuff.x, scuff.y, scuff.age), (112, 142, age))
+                            else:
+                                self.assertIsNone(ambience.wall_scuff)
+                            self.assertIsNone(ambience.footing)
+                        harness.tick()
+                        self.assertTrue(scene.ledge_hanging)
+                        self.assertEqual(ambience.ledge_grit.breaks, [edge])
+                        self.assertIsNone(ambience.wall_scuff)
+                        self.assertEqual(ambience.boot_strike.age, 7)
+                        harness.tick(3)
+                        self.assertIsNone(ambience.boot_strike)
+                        harness.tick(6)
+                        self.assertFalse(ambience.ledge_grit.breaks)
                 finally:
                     harness.close()
+
+    def test_a_boot_landing_on_the_painted_rim_and_a_controlled_descent(self):
+        from tools.audit_temple_routes import Harness, press
+
+        for level, room in ((3, 22), (9, 4)):
+            with self.subTest(level=level):
+                harness = Harness(level, draw=True, peaceful=True)
+                try:
+                    scene = harness.scene
+                    scene.audio = None
+                    scene.cave_ambience_enabled = True
+                    scene.jump_to_room(room, row=0, x=346, facing=0)
+                    contacts = []
+                    for tick in range(25):
+                        if tick in (2, 6):
+                            press(harness, 'up', tick == 2)
+                        harness.tick()
+                        for edge in scene.level_renderer.ambience.ledge_grit.breaks:
+                            if edge.age == 0:
+                                contacts.append((scene.action, edge.x, edge.y, edge.side, len(edge.grains)))
+                    self.assertEqual(contacts, [(82, 331 if level == 3 else 332, 105 if level == 3 else 104, -1, 2)])
+                    scene.jump_to_room(room, row=0, x=339, facing=1)
+                    hangs = []
+                    for tick in range(40):
+                        if tick == 2:
+                            press(harness, 'shift', True)
+                            press(harness, 'down', True)
+                        if tick == 20:
+                            press(harness, 'down', False)
+                            press(harness, 'up', True)
+                        harness.tick()
+                        hangs.append(scene.ledge_hanging)
+                        self.assertFalse(any(edge.age == 0 for edge in scene.level_renderer.ambience.ledge_grit.breaks))
+                    self.assertTrue(any(hangs))
+                finally:
+                    harness.close()
+
+    def test_a_cave_catch_behind_the_near_wall_cannot_shed_visible_chips(self):
+        from tools.audit_temple_routes import Harness, press
+
+        harness = Harness(3, draw=True, peaceful=True)
+        self.addCleanup(harness.close)
+        scene = harness.scene
+        scene.cave_ambience_enabled = True
+        scene.jump_to_room(22, row=0, x=28, facing=1)
+        scene.game.caverns.plates.foreground[22, 1] = 0x200 | 184
+        press(harness, 'R', True)
+        harness.tick(6)
+        scene.up_key(None)
+        scene.shift_held = True
+        for _ in range(24):
+            harness.tick()
+            if scene.ledge_hanging:
+                break
+        self.assertTrue(scene.ledge_hanging)
+        self.assertEqual(scene.action, 80)
+        for _ in range(6):
+            self.assertFalse(scene.level_renderer.ambience.ledge_grit.breaks)
+            harness.tick()
+
+    def test_running_into_the_wall_has_no_hand_or_floor_impact(self):
+        from tools.audit_temple_routes import press
+
+        harness = self.harness()
+        self.addCleanup(harness.close)
+        scene = harness.scene
+        scene.cave_ambience_enabled = True
+        scene.jump_to_room(10, row=1, x=194, facing=1)
+        harness.tick(8)
+        bumps = []
+        for tick in range(18):
+            if tick in (3, 8, 9):
+                press(harness, {3: 'R', 8: 'up', 9: 'shift'}[tick], True)
+            harness.tick()
+            ambience = scene.level_renderer.ambience
+            self.assertFalse(ambience.ledge_grit.breaks)
+            self.assertIsNone(ambience.wall_scuff)
+            self.assertIsNone(ambience.boot_strike)
+            if scene.sequence_state.sequence_id == 47:
+                bumps.append(scene.action)
+                self.assertFalse(any(cloud.kind.contact and cloud.age == 1 for cloud in ambience.clouds))
+        self.assertEqual(bumps, [50, 51, 52])
 
     def test_a_shut_gate_takes_no_torch_light_in_the_real_scene(self):
         # Room 11 of level 4: the torch stands nine pixels from the gate on its right.
@@ -2856,6 +3145,32 @@ class RealSceneTests(unittest.TestCase):
         program = {'pressure_plates': {'rooms': {'3': [{'kind': 4}, {'kind': 6}, {'kind': 4}]}}}
         self.assertEqual(cavern_gates_up(program, 3, (0, 1, 20)), (46, 1, 46))
         self.assertEqual(cavern_gates_up(program, 4, ()), ())
+
+    def test_loose_slab_sheds_grit_at_release_and_dust_on_the_lower_floor(self):
+        from tools.audit_temple_routes import Harness
+
+        harness = Harness(3, draw=True, god=True)
+        self.addCleanup(harness.close)
+        scene = harness.scene
+        scene.audio = None
+        scene.cave_ambience_enabled = True
+        # The Prince's weight alone releases the top slab in native room 14.
+        scene.jump_to_room(13, row=0, x=391, facing=1)
+        released, landed = [], []
+        for tick in range(32):
+            harness.tick()
+            ambience = scene.level_renderer.ambience
+            if any(seam.age == 0 for seam in ambience.seams):
+                released.append(tick)
+                self.assertEqual(scene.level_map.tile(13, 7, 0).kind, 0)
+                self.assertTrue(scene.game.caverns.loose.falling)
+            if any(cloud.kind == TILE_PUFF and cloud.age == 1 for cloud in ambience.clouds):
+                landed.append(tick)
+                self.assertFalse(scene.game.caverns.loose.falling)
+                self.assertEqual(scene.level_map.tile(13, 7, 2).kind, 32)
+        self.assertEqual(len(released), 1)
+        self.assertEqual(len(landed), 1)
+        self.assertGreater(landed[0], released[0])
 
     def test_a_landing_raises_dust_in_the_real_scene(self):
         harness = self.harness()

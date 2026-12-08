@@ -34,9 +34,13 @@ import random
 import numpy
 from PIL import Image
 
+from pop2.carpet import CARPET_ROOM
+from pop2.cavern_contact_dust import BootStrike, ShoeDust, WallScuff
+from pop2.ledge_grit import LedgeGrit, NON_ROCK
+from pop2.cavern_stone_dust import BAR_SOCKETS, SLAB_SEAM, SeamGrit, StoneImpact
 from pop2.control_mapping import SHIFT_STEP_SEQUENCE
 from pop2.firelight import DIRECTIONS, Firelight, gaussian, trace_firelight, trace_lavalight
-from pop2.opponent_generation import EMPTY_TILES, WALL_TILES
+from pop2.opponent_generation import EMPTY_TILES, WALL_TILES, character_column
 from pop2.terrain import TILE_HEIGHT, TILE_WIDTH, floor_y
 
 WIDTH, HEIGHT = 510, 365
@@ -197,16 +201,8 @@ STEP_HEEL = 12
 # the floor, and on 57 he is still skidding round into the turn: dust sprays a little
 # ahead of his toe, the way he is sliding, low along the floor.
 SKID_FRAMES = (55, 57)
-# Whatever comes down knocks up a puff of dust from the floor: a few round lobes that go
-# out low to both sides of its foot, hug the floor, swell as they slow and thin away. Each
-# lobe keeps its own outline and a lit top, and is painted in a few hard shades of warm
-# rock with crumbled edges, as an artist would draw a puff. That is the middle ground:
-# smooth it was far too realistic, as plain pixels, a spray or loose specks, it was only
-# grey dots, and with the lobes melted together or solid it was a flat stain on the floor.
-# A slam and a falling tile raise the most, a gate lowering itself a little, and his feet
-# the least of all: a landing a few lobes to each side, a step a couple behind him. Lobes
-# are to each side, size their width in pixels as they start and end, and most the share
-# of what is behind it that the thickest shade hides.
+# Shared impact descriptors. The ruins animate lobes from these profiles.
+# In the caverns the contact selects a drawing for a shoe, door or slab.
 @dataclass(frozen=True)
 class Puff:
     lobes: int
@@ -217,14 +213,17 @@ class Puff:
     most: float
     height: int = 26
     depth: tuple = (-3, 6)
+    contact: str = ''
 
 
 SLAM_PUFF = Puff(8, 3.0, (0.1, 0.45), (10, 22), (3, 6), 0.63)
 SHUT_PUFF = Puff(4, 1.4, (0.05, 0.25), (8, 16), (2.5, 4.5), 0.5)
 TILE_PUFF = Puff(9, 3.3, (0.12, 0.5), (12, 26), (3, 6), 0.72)
-STEP_PUFF = Puff(3, 0.7, (0.05, 0.18), (8, 14), (2.2, 4), 0.75, height=14, depth=(-2, 1))
-LANDING_PUFF = Puff(4, 1.1, (0.08, 0.25), (8, 16), (2.5, 4.5), 0.63, height=18, depth=(-2, 1))
-SKID_PUFF = Puff(5, 2.2, (0.04, 0.14), (9, 15), (2.5, 4), 0.8, height=12, depth=(-2, 1))
+STEP_PUFF = Puff(3, 0.7, (0.05, 0.18), (8, 14), (2.2, 4), 0.75, height=14, depth=(-2, 1), contact='heel')
+LANDING_PUFF = Puff(4, 1.1, (0.08, 0.25), (8, 16), (2.5, 4.5), 0.63, height=18, depth=(-2, 1), contact='fall')
+SKID_PUFF = Puff(5, 2.2, (0.04, 0.14), (9, 15), (2.5, 4), 0.8, height=12, depth=(-2, 1), contact='slide')
+TAP_PUFF = replace(STEP_PUFF, lobes=1, contact='tap')
+PUSH_PUFF = replace(TAP_PUFF, lobes=2)
 LANDING_FALL = 18
 MOST_LANDING_LOBES = 6
 MOST_CLOUDS = 10
@@ -242,10 +241,7 @@ CLOUD_TOP_LIGHT = 0.35
 CLOUD_STEPS = (0.25, 0.5, 0.8)
 CLOUD_CRUMBLE = 0.3
 CLOUD_BELOW = 12
-# The colour of each step, and how much of what is behind it that step hides at full
-# strength. In the light they warm. Dust is also always this much paler than what is
-# behind it: in the colours of the rock alone, a lit floor swallowed it.
-CLOUD_SHADES = ((86, 0.5), (76, 0.75), (74, 1.0))
+# Minimum contrast used by the ruins' lobe renderer.
 CLOUD_PALER = (44, 36, 26)
 # An exit door faces the room: two lobes in three come out at the front, all along its
 # foot and fanning out, and the rest to the sides. A share of the speed goes towards
@@ -347,10 +343,11 @@ DUST_PALE_INK = 67
 DUST_WARM_INK = 208
 DUST_SHINE_INK = 207
 DUST_HOT_INK = 210
+STONE_INKS = (86, 76, DUST_PALE_INK)
 ASH_INKS = (192, 189, 186, 212, 211, 110)
 ALL_INKS = frozenset((*DROP_INKS, *SWELL_INKS, *SPLASH_INKS, *STEAM_INKS, *FLASH_INKS, *ASH_INKS, DROP_LAVA_INK,
                       *(kind.ink for kind in DUST_KINDS), DUST_PALE_INK, DUST_WARM_INK, DUST_SHINE_INK,
-                      DUST_HOT_INK, *(ink for ink, _ in CLOUD_SHADES)))
+                      DUST_HOT_INK, *STONE_INKS))
 
 
 class Colours:
@@ -932,6 +929,10 @@ class Thud:
     forward: bool = False
 
 
+def stone_at(terrain, room, x, row):
+    return terrain.tile(room, character_column(x), row).kind not in NON_ROCK
+
+
 def foot_down(footing):
     return footing.action != FOOT_NOT_DOWN_YET and (footing.down or footing.action == FOOT_DOWN_UNMARKED)
 
@@ -1006,6 +1007,10 @@ class Cloud:
         self.bottom = min(HEIGHT, floor + CLOUD_BELOW + (PUFF_FORWARD_REACH if thud.forward else 0))
         self.hidden = self.behind(thud) if thud.slab else None
         self.grain = stir.random((max(0, self.bottom - self.top), max(0, self.right - self.left))) - 0.5
+
+    @property
+    def alive(self):
+        return bool(len(self.x))
 
     def behind(self, thud):
         """[y, x] of what stands behind the slab that came down."""
@@ -1156,6 +1161,13 @@ class CavernAmbience:
     flickers: list = field(default_factory=list)
     clouds: list = field(default_factory=list)
     footing: Footing | None = None
+    seams: list = field(default_factory=list)
+    releasing: set = field(default_factory=set)
+    bars_phase: int | None = None
+    holding_edge: bool = False
+    ledge_grit: LedgeGrit = field(default_factory=LedgeGrit)
+    wall_scuff: WallScuff | None = None
+    boot_strike: BootStrike | None = None
     # The room as it was last looked at for gates.
     art: object = None
     # The air he is dragging along this tick: where his body is, and how far he moved.
@@ -1163,6 +1175,7 @@ class CavernAmbience:
     tick: int = 0
 
     def __post_init__(self):
+        self.ledge_grit.rng.setstate(self.rng.getstate())
         self.falls = []
         for source in self.air.drips:
             period = self.rng.randint(*TICKS_BETWEEN_DROPS)
@@ -1374,9 +1387,14 @@ class CavernAmbience:
         shown = mix(lit, inks[DUST_SHINE_INK], min(1.0, DUST_FLASH * glint * light))
         return (*shown, min(1.0, kind.strength + light * DUST_LIT + DUST_GLINT * glint * light) * fade)
 
-    # His feet
+    # Contact with the rock
 
-    def tread(self, footing):
+    def grip(self, contact):
+        if contact is None and self.wall_scuff is not None:
+            self.wall_scuff.catch_toe_x = None
+        self.holding_edge = contact is not None
+
+    def tread(self, footing, terrain=None):
         """Dust from where his feet come down, and the air he drags along."""
         last, self.footing = self.footing, footing
         self.wake = None
@@ -1385,49 +1403,103 @@ class CavernAmbience:
         moved = footing.x - last.x
         if abs(moved) >= STEP_SPEED and not footing.falling:
             self.wake = footing.x, footing.floor - WAKE_HEIGHT, moved
-        # There is no dust on the lava.
-        if surface_under(self.air.pools, footing.foot) is not None:
+        if not footing.on_floor or abs(moved) > 40 or surface_under(self.air.pools, footing.foot) is not None:
             return
-        for thud in footfalls(last, footing):
-            self.thud(thud)
+        row = (footing.floor - floor_y(0)) // TILE_HEIGHT
+        if terrain is not None and not stone_at(terrain, self.room, footing.foot, row):
+            return
+        # The standing reach settles four pixels below pose 81. In the running
+        # jump, pose 43 still hangs above the ground and 44 plants the leading boot.
+        if (last.action, footing.action, footing.sequence) == (81, 82, 11) and last.floor == footing.floor:
+            thuds = [Thud(footing.foot - 3, footing.foot + 3, footing.floor, footing.floor, TAP_PUFF)]
+        elif (last.action, footing.action, footing.sequence) == (38, 39, 4) and last.on_floor and moved:
+            # One boot stays planted through 37, 38 and 39. In 39 the game's
+            # supporting-foot coordinate has already left the visible sole.
+            behind = -1 if moved > 0 else 1
+            toe = last.foot + 2 * behind
+            thuds = [Thud(toe, toe, last.floor, last.floor, PUSH_PUFF, only=behind)]
+        elif (last.action, footing.action, footing.sequence) == (43, 44, 4) and not last.on_floor:
+            behind = -1 if moved > 0 else 1
+            heel = footing.foot + behind * STEP_HEEL
+            thuds = [Thud(heel, heel, footing.floor, footing.floor, SKID_PUFF, only=behind)]
+        elif (last.falling and footing.sequence in (17, 20, 22, 63)
+              or not last.falling and footing.action in (6, 9, 12, *SKID_FRAMES)):
+            thuds = footfalls(last, footing)
+        else:
+            return
+        for thud in thuds:
+            if terrain is None or stone_at(terrain, self.room, (thud.left + thud.right) // 2, row):
+                self.thud(thud)
 
     def thud(self, thud):
         """A puff of dust from the floor. There is none on the lava."""
-        if surface_under(self.air.pools, (thud.left + thud.right) // 2) is not None:
+        surface = surface_under(self.air.pools, (thud.left + thud.right) // 2)
+        if surface is not None and (thud.kind.contact or abs(surface - thud.left_floor) < FLOOR_STRIP * 2):
             return
-        cloud = Cloud(thud, self.rng)
+        rng = random.Random(self.rng.getrandbits(32))
+        if thud.kind.contact:
+            cloud = ShoeDust(thud, rng)
+        else:
+            cloud = StoneImpact(thud, thud.kind == SLAM_PUFF, rng)
         # Off the side of the screen there is nothing to show.
-        if len(self.clouds) < MOST_CLOUDS and cloud.right - cloud.left >= 3 and cloud.bottom - cloud.top >= 3:
+        if (len(self.clouds) < MOST_CLOUDS
+                and min(WIDTH, cloud.right) - max(0, cloud.left) >= 3
+                and min(HEIGHT, cloud.bottom) - max(0, cloud.top) >= 3):
             self.clouds.append(cloud)
 
     def advance_clouds(self):
         for cloud in self.clouds:
             cloud.advance()
-        self.clouds = [cloud for cloud in self.clouds if len(cloud.x)]
+        self.clouds = [cloud for cloud in self.clouds if cloud.alive]
 
-    def cloud_shades(self, cloud):
-        """[step, RGB] of the dust of the rock, warm in the light."""
-        flame, pool = self.light_at((cloud.left + cloud.right) // 2, (cloud.top + cloud.bottom) // 2)
+    def advance_stone_grit(self, terrain):
+        for seam in self.seams:
+            seam.age += 1
+        self.seams = [seam for seam in self.seams if seam.age < 9]
+        caverns = getattr(terrain, 'caverns', None)
+        if caverns is None:
+            return
+        # The cavern loose-floor controller creates a slab at this exact
+        # position before gravity first advances it. The same pose may be
+        # shown for more than one update during a doorway presentation.
+        releasing = {(block.column, block.row) for block in caverns.loose.falling
+                     if block.room == self.room and block.mob_type == 0 and block.velocity in (0, 1)
+                     and block.y == (block.row + 1) * TILE_HEIGHT + 23}
+        for column, row in sorted(releasing - self.releasing):
+            self.seams.append(SeamGrit(column * TILE_WIDTH, floor_y(row), SLAB_SEAM))
+        self.releasing = releasing
+        if self.room == CARPET_ROOM:
+            tile = terrain.tile(self.room, 6, 0)
+            phase = tile.foreground & 7 if tile.kind == 27 else None
+            if self.bars_phase == 1 and phase == 0:
+                self.seams.append(SeamGrit(185, 39, BAR_SOCKETS))
+            self.bars_phase = phase
+
+    def draw_cloud(self, frame, cloud):
+        if isinstance(cloud, StoneImpact):
+            tick = max(0, cloud.age - 1)
+            for source in cloud.sources:
+                self.draw_grit(frame, source.pixels(tick), source.x, source.y, strength=.74, scenery=True)
+        else:
+            self.draw_grit(frame, cloud.pixels(), *cloud.origins[0])
+
+    def draw_grit(self, frame, grains, x, y, strength=1.0, scenery=False):
+        flame, pool = self.light_at(x, y)
         light = min(1.0, max(flame, pool) / DUST_FOCUS_LIGHT)
         inks = self.air.inks
         warm = inks[DUST_WARM_INK if flame >= pool else DUST_HOT_INK]
-        return numpy.array([(0, 0, 0)] + [mix(inks[ink], warm, light) for ink, _ in CLOUD_SHADES], dtype=numpy.float64)
-
-    def draw_cloud(self, frame, cloud):
-        """A few hard shades over what is behind it, each pixel landing on the palette."""
-        box = cloud.left, cloud.top, cloud.right, cloud.bottom
-        pixels = numpy.array(frame.crop(box))
-        shown = pixels[..., :3].astype(numpy.int32)
-        steps = numpy.digitize(cloud.thickness() + cloud.grain * CLOUD_CRUMBLE, CLOUD_STEPS)
-        amount = cloud.kind.most * numpy.array((0, *(share for _, share in CLOUD_SHADES)))[steps]
-        covered = numpy.frombuffer(self.air.covered, dtype=numpy.uint8).reshape(HEIGHT, WIDTH)
-        amount[covered[cloud.top:cloud.bottom, cloud.left:cloud.right] != 0] = 0
-        if cloud.hidden is not None:
-            amount[cloud.hidden] = 0
-        paler = numpy.maximum(self.cloud_shades(cloud)[steps], shown + CLOUD_PALER)
-        wanted = (shown + (paler - shown) * amount[..., None]).clip(0, 255)
-        pixels[..., :3] = self.air.colours.settle(shown, wanted)
-        frame.paste(Image.fromarray(pixels), box[:2])
+        rock = [mix(inks[ink], warm, .32 * light) for ink in STONE_INKS]
+        canvas = frame.load()
+        # A loose floor may have left since the room air was sampled.
+        cover = self.art.foreground.load() if scenery and self.art is not None else None
+        for x, y, shade in grains:
+            if not on_the_screen(x, y):
+                continue
+            hidden = self.air.is_covered(x, y) if cover is None else cover[x, y][3]
+            if not hidden:
+                under = canvas[x, y]
+                colour = mix(under, rock[shade - 1], strength * (.47, .73, .90)[shade - 1])
+                canvas[x, y] = self.air.colours.nearest(*(int(c) for c in colour))
 
     # Ash
 
@@ -1518,10 +1590,15 @@ class CavernAmbience:
         self.flecks = flecks
 
     def advance(self, terrain=None, footing=None, thuds=(), shakes=()):
-        """One game tick. The Prince's shakes are for the ruins' grit: no dust falls
-        from the caves' rock."""
+        """One game tick. Only direct contacts dislodge grit in the caverns."""
         self.tick += 1
-        self.tread(footing)
+        self.ledge_grit.advance()
+        if self.wall_scuff is not None:
+            self.wall_scuff = self.wall_scuff.advance()
+        if self.boot_strike is not None:
+            self.boot_strike = self.boot_strike.advance()
+        self.tread(footing, terrain)
+        self.advance_stone_grit(terrain)
         for thud in thuds:
             self.thud(thud)
         for fall in self.falls:
@@ -1648,7 +1725,14 @@ class CavernAmbience:
             self.shimmer(frame, haze)
         for cloud in self.clouds:
             self.draw_cloud(frame, cloud)
+        for seam in self.seams:
+            self.draw_grit(frame, seam.pixels(), seam.x, seam.y, strength=.69, scenery=True)
         canvas = frame.load()
+        for edge in self.ledge_grit.breaks:
+            self.draw_grit(frame, edge.pixels(), edge.x, edge.y, strength=.92, scenery=True)
+        for contact in (self.wall_scuff, self.boot_strike):
+            if contact is not None:
+                self.draw_grit(frame, contact.pixels(), contact.x, contact.y, strength=.61)
         for mote in self.motes:
             self.dust_spot(canvas, mote)
         for x, y, ink in self.crisp_pixels():
