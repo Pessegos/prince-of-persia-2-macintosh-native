@@ -57,12 +57,22 @@ class SequenceFrame:
     animation_state: int
 
 
+@dataclass
+class FootstepClock:
+    count: int = 0
+
+    def step(self):
+        self.count = (self.count + 1) & 0xFFFF
+        return self.count
+
+
 class SequenceRuntime:
     """Interpret the SEQS operations needed by the opening-room controls."""
 
-    def __init__(self, sequences, state, max_operations_per_frame=512):
+    def __init__(self, sequences, state, max_operations_per_frame=512, *, footsteps=None):
         self.sequences = sequences
         self.state = state
+        self.footsteps = footsteps
         self.max_operations_per_frame = max_operations_per_frame
 
     def _next_word(self):
@@ -183,8 +193,10 @@ class SequenceRuntime:
                         self.state.sequence_id, opcode_cursor, opcode
                     )
                 self.state.callback_counter += 1
+                # AnimCharTap 4:30f8 advances the application word even in the desert.
+                step = self.footsteps.step() if self.footsteps is not None else self.state.callback_counter
                 if self.state.level_kind != 1:
-                    sound_id = 0x126 + (self.state.callback_counter & 1)
+                    sound_id = 0x126 + (step & 1)
                     self.state.sound_events.append(sound_id)
                 # AnimCharTap 0x314e sets the movement flag only for the Prince.
                 if self.state.actor_type == 0:

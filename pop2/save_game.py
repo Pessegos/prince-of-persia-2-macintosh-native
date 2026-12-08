@@ -336,11 +336,9 @@ def _put_sword(document, game, sword=True):
         document['ruins_entry'] = game.ruins_entry
 
 
-def _load_session(resources, document):
-    entry = _ruins_entry(document)
-    if entry == 1:
-        return GameSession.load(resources, document['level'])
-    return GameSession.load(resources, document['level'], ruins_entry=entry)
+def _load_session(resources, document, *, footsteps=None):
+    return GameSession.load(resources, document['level'], ruins_entry=_ruins_entry(document),
+                            footsteps=footsteps)
 
 
 def _ruins_entry(document):
@@ -453,7 +451,9 @@ def read_snapshot(path, resources):
         else:
             raise SaveGameError('Invalid enemy random state')
         random.Random().setstate(saved['random'])
+        combat.player.runtime.footsteps = game.runtime.footsteps
         game.runtime = combat.player.runtime
+        combat.bind_opponent_footsteps()
         game.motion = combat.player.terrain_motion
         if not isinstance(game.motion, TerrainMotion) or game.motion.room != game.room_id:
             raise SaveGameError('Invalid saved movement')
@@ -599,14 +599,14 @@ def read_document(path):
         raise SaveGameError(f'Invalid or incompatible save: {error}') from error
 
 
-def read_save(path, resources):
+def read_save(path, resources, *, footsteps=None):
     random_before = random.getstate()
     try:
         document = read_document(path)
         if document['version'] == 1:
             legacy, state = read_snapshot(path, resources)
             document = capture(legacy, copy_verified=state['copy_verified'])
-        return restore_progress(document, resources)
+        return restore_progress(document, resources, footsteps=footsteps)
     finally:
         random.setstate(random_before)
 
@@ -617,7 +617,7 @@ def save_name(value):
     return value.strip()
 
 
-def restore_progress(document, resources):
+def restore_progress(document, resources, *, footsteps=None):
     random_before = random.getstate()
     try:
         if set(document) - {'format', 'version', 'level', 'level_sha256', 'created_at',
@@ -641,7 +641,8 @@ def restore_progress(document, resources):
         if 'preview_version' in document and (type(document['preview_version']) is not int
                                               or not 1 <= document['preview_version'] <= 1000):
             raise SaveGameError('Invalid save preview version')
-        game = _load_session(resources, document)
+        previous_steps = footsteps.count if footsteps is not None else 0
+        game = _load_session(resources, document, footsteps=footsteps)
         if document.get('level_sha256') != hashlib.sha256(game.level.data).hexdigest():
             raise SaveGameError('Save belongs to different original game files')
         _take_sword(document, game)
@@ -674,6 +675,9 @@ def restore_progress(document, resources):
                     raise SaveGameError('Invalid checkpoint generation point')
             if snapshot.ruins_rooms is not None:
                 _ruins_rooms_valid(snapshot.ruins_rooms, resources)
+            # The level's normal opening was only staged. Rebirth starts at
+            # the saved room and keeps the application's current step word.
+            game.runtime.footsteps.count = previous_steps
             game.checkpoint = snapshot
             snapshot.restore_world(game.combat)
             point = snapshot.checkpoint

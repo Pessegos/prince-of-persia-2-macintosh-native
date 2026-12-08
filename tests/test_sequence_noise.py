@@ -3,7 +3,7 @@
 import unittest
 
 from pop2.paths import ASSET_DIR
-from pop2.sequence_runtime import SequenceRuntime, SequenceState
+from pop2.sequence_runtime import FootstepClock, SequenceRuntime, SequenceState
 
 
 class SilentCallbackTests(unittest.TestCase):
@@ -56,6 +56,23 @@ class SilentCallbackTests(unittest.TestCase):
             SequenceRuntime({1: (-15, 1, 171)}, state).next_frame()
             self.assertEqual((state.callback_counter, state.callback_flag, state.sound_events),
                              (1, int(actor == 0), [0x127]))
+
+    def test_live_actors_alternate_the_shared_step_even_after_a_silent_desert_step(self):
+        steps = FootstepClock(0xFFFF)
+        sequences = {1: (-15, 1, 171)}
+        prince = SequenceRuntime(sequences, SequenceState(1, actor_type=0, level_kind=5),
+                                 footsteps=steps)
+        guard = SequenceRuntime(sequences, SequenceState(1, actor_type=2, level_kind=5),
+                                footsteps=steps)
+        desert = SequenceRuntime(sequences, SequenceState(1, actor_type=0, level_kind=1),
+                                 footsteps=steps)
+        prince.peek_frame()
+        self.assertEqual(steps.count, 0xFFFF)
+        for runtime in (guard, desert, prince):
+            runtime.next_frame()
+            self.assertEqual(runtime.state.callback_counter, 1)
+        self.assertEqual(steps.count, 2)
+        self.assertEqual([actor.state.sound_events for actor in (guard, desert, prince)], [[294], [], [294]])
 
 
 @unittest.skipUnless((ASSET_DIR / 'enemy_profiles.json').is_file(), 'Imported enemy profiles required')

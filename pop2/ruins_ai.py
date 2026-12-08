@@ -18,7 +18,7 @@ from pop2.opponent_selection import nearest_opponent
 from pop2.ruins_actors import (
     FLEE_REST, HEAD_TYPES, SERPENT_TYPE, chomp_again, frame_index, initial_state, ruins_spawns,
 )
-from pop2.sequence_runtime import SequenceRuntime, SequenceState
+from pop2.sequence_runtime import SequenceState
 from pop2.terrain import floor_contact_x, floor_edge_distance, floor_y
 
 # SetCharFloor 4:31fa-3222: heads float 33 pixels above the floor.
@@ -231,7 +231,7 @@ class RuinsCreatures:
             from pop2.combat import Fighter
 
             life = spawn.words[13] or 3
-            actor = Fighter(SequenceRuntime(encounter.sequences, state), life, life, room,
+            actor = Fighter(encounter.opponent_runtime(state), life, life, room,
                             spawn.row, sword_drawn=start.armed, skill=spawn.skill,
                             selected_sequence=start.sequence_id)
             actor.ruins = RuinsMind(spawn.actor_type, spawn.kind, spawn.skill, spawn.slot,

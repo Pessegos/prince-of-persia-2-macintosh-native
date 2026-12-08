@@ -343,7 +343,7 @@ class PlayerShadow(Environment):
         body = SequenceState(COLLAPSE_SEQUENCE, action=state.action, current_x=state.target_x,
                              target_x=state.target_x, facing=state.facing, actor_type=0,
                              level_kind=state.level_kind, sequence_mode=state.sequence_mode)
-        SequenceRuntime(scene.sequence_runtime.sequences, body).next_frame()
+        SequenceRuntime(scene.sequence_runtime.sequences, body, footsteps=scene.sequence_runtime.footsteps).next_frame()
         body.sequence_events.clear()
         body.sound_events.clear()
         magic = self.magic()
@@ -483,7 +483,7 @@ class PlayerShadow(Environment):
                 player.life -= 1
                 player.max_life = max(player.life, player.max_life - 1)
         motion = body.motion
-        runtime = SequenceRuntime(scene.sequence_runtime.sequences, state)
+        runtime = SequenceRuntime(scene.sequence_runtime.sequences, state, footsteps=scene.sequence_runtime.footsteps)
         if body.room == scene.room_id or motion.falling:
             old_x = state.target_x
             if state.action != DEAD_POSE:
@@ -2637,7 +2637,7 @@ class Temple(PlayerShadow, Caverns):
                               actor_type=SHADOW_TYPE, level_kind=kid.level_kind)
         caverns.shadow = TempleShadow(state, TerrainMotion(motion.room, motion.row),
                                       getattr(scene, 'step_cautious', True))
-        SequenceRuntime(scene.sequence_runtime.sequences, state).next_frame()
+        SequenceRuntime(scene.sequence_runtime.sequences, state, footsteps=scene.sequence_runtime.footsteps).next_frame()
         caverns.altar = -1
         audio = getattr(scene, 'audio', None)
         if audio is not None:
@@ -2662,7 +2662,7 @@ class Temple(PlayerShadow, Caverns):
         if shadow is None or shadow.motion.room != scene.room_id:
             return
         state, motion = shadow.state, shadow.motion
-        runtime = SequenceRuntime(scene.sequence_runtime.sequences, state)
+        runtime = SequenceRuntime(scene.sequence_runtime.sequences, state, footsteps=scene.sequence_runtime.footsteps)
         audio = getattr(scene, 'audio', None)
 
         def bounds(view=None):
@@ -2772,7 +2772,7 @@ class Temple(PlayerShadow, Caverns):
         if jinnee is None or jinnee.motion.room != scene.room_id:
             return
         state, motion = jinnee.state, jinnee.motion
-        SequenceRuntime(scene.sequence_runtime.sequences, state).next_frame()
+        SequenceRuntime(scene.sequence_runtime.sequences, state, footsteps=scene.sequence_runtime.footsteps).next_frame()
         state.current_x = state.target_x
         state.sequence_events.clear()
         record = jinnee.record

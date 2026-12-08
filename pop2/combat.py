@@ -545,6 +545,20 @@ class CombatEncounter:
             self.ruins.rooms, self.ruins.banked = {}, None
             self.ruins.load_room(self, self.player.room)
 
+    def bind_opponent_footsteps(self):
+        footsteps = self.player.runtime.footsteps
+        for actors, _ in self.room_encounters.values():
+            for actor in actors:
+                actor.runtime.footsteps = footsteps
+        ruins = getattr(self, 'ruins', None)
+        if ruins is not None:
+            for actors in ruins.rooms.values():
+                for actor in actors:
+                    actor.runtime.footsteps = footsteps
+
+    def opponent_runtime(self, state):
+        return SequenceRuntime(self.sequences, state, footsteps=self.player.runtime.footsteps)
+
     def _reset_initial_guard(self):
         self.player = Fighter(self.player_runtime, 3, 3,
                               self.spawn.room, self.spawn.row)
@@ -553,7 +567,7 @@ class CombatEncounter:
             target_x=self.spawn.x, facing=self.spawn.facing,
             actor_type=2, level_kind=self.level_kind,
         )
-        self.guard = Fighter(SequenceRuntime(self.sequences, state),
+        self.guard = Fighter(self.opponent_runtime(state),
                              self.spawn.life, self.spawn.life,
                              self.spawn.room, self.spawn.row, skill=self.spawn.skill,
                              selected_sequence=self.spawn.sequence_id,
@@ -581,7 +595,7 @@ class CombatEncounter:
                 state = SequenceState(spawn.sequence_id, current_x=spawn.x,
                                       target_x=spawn.x, facing=spawn.facing,
                                       actor_type=spawn.actor_type, level_kind=self.level_kind)
-                fighter = Fighter(SequenceRuntime(self.sequences, state),
+                fighter = Fighter(self.opponent_runtime(state),
                                   spawn.life, spawn.life, room, spawn.row,
                                   skill=spawn.skill, selected_sequence=spawn.sequence_id,
                                   palette_variant=spawn.palette_variant,
@@ -1935,7 +1949,7 @@ class CombatEncounter:
             state = SequenceState(90 if armed else 84, current_x=point.x,
                                   target_x=point.x, facing=point.facing,
                                   actor_type=2, level_kind=self.level_kind)
-            guard = Fighter(SequenceRuntime(self.sequences, state), point.life, point.life,
+            guard = Fighter(self.opponent_runtime(state), point.life, point.life,
                             point.room, point.row, sword_drawn=armed, skill=point.skill,
                             alert_mode=3 if armed else 0, entry_x=point.x,
                             selected_sequence=state.sequence_id, generation_flags=point.flags,
@@ -1962,7 +1976,7 @@ class CombatEncounter:
         state = SequenceState(APPEAR_SEQUENCE, current_x=x, target_x=x,
                               facing=1 if spawn.facing_right else 0,
                               actor_type=2, level_kind=6)
-        actor = Fighter(SequenceRuntime(self.sequences, state), spawn.life,
+        actor = Fighter(self.opponent_runtime(state), spawn.life,
                         spawn.life, self.player.room, spawn.row, skill=COPY_SKILL,
                         selected_sequence=APPEAR_SEQUENCE, palette_variant=3,
                         final_jaffar=True, native_alive=True,

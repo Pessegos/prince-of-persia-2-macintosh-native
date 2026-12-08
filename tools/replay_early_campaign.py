@@ -23,7 +23,8 @@ def player_state(scene, frame, mask):
     state.update(level=scene.game.level.number, complete=scene.level_complete,
                  story=scene.attract_stage, story_position=getattr(scene.intro, 'position', None),
                  rng=getattr(scene.combat.rng, 'seed', None), death_method=scene.death.method,
-                 sword_type=scene.game.sword_type, sword_drawn=scene.sword_drawn)
+                 sword_type=scene.game.sword_type, sword_drawn=scene.sword_drawn,
+                 footstep_count=scene.sequence_runtime.footsteps.count)
     opponents = scene.combat.active_guards()
     if scene.combat.ruins is not None:
         opponents.extend(scene.combat.ruins.living(scene.combat.player.room))
@@ -66,7 +67,8 @@ def read_tape(path, limit):
 
 def record(destination, tapes, *, capture=(), audio=False, seed=1, desert_seed=None,
            answer_manual=False, retry=None, save_restore=None, start_level=1, horse_leap=False,
-           level_seeds=None, clock_after_keys=False, clock_levels=(), scheduled_guards=False):
+           level_seeds=None, clock_after_keys=False, clock_levels=(), scheduled_guards=False,
+           initial_footsteps=0):
     if horse_leap:
         start_level = 9
     destination.mkdir(parents=True, exist_ok=True)
@@ -89,6 +91,8 @@ def record(destination, tapes, *, capture=(), audio=False, seed=1, desert_seed=N
         scene.advance_animation_now = lambda: None
         scene.present_viewport = lambda: None
         scene.combat.rng = QuickDrawRandom(seed)
+        # Harness constructed a provisional scene before the recorded initialization.
+        scene.sequence_runtime.footsteps.count = initial_footsteps
         sound = stack.enter_context(capture_replay_audio(scene, destination)) if audio else None
         if sound is not None:
             sound.update(-1, start_level)
@@ -200,6 +204,8 @@ def main():
     parser.add_argument('--capture', type=int, nargs=2, action='append', metavar=('FIRST', 'LAST'))
     parser.add_argument('--audio', action='store_true', help='capture paced SDL mixer audio')
     parser.add_argument('--seed', type=int, default=1, help='Windows gameplay RNG seed')
+    parser.add_argument('--initial-footsteps', type=int, default=0,
+                        help='application step counter before the recorded level initialization')
     parser.add_argument('--level-seed', type=int, nargs=2, action='append', metavar=('LEVEL', 'SEED'),
                         help='restore a captured gameplay RNG at a level entrance')
     parser.add_argument('--clock-after-keys', type=int, nargs='?', const=0, action='append', metavar='LEVEL',
@@ -219,6 +225,8 @@ def main():
     supplied_levels = range(start_level, start_level + len(args.tape))
     if not 0 < args.updates <= 16000 or not 0 < args.seed < 2**31 - 1:
         parser.error('use 1–16000 updates and a positive QuickDraw seed below 2147483647')
+    if not 0 <= args.initial_footsteps <= 0xFFFF:
+        parser.error('use an initial footstep count between 0 and 65535')
     level_seeds = dict(args.level_seed or ())
     if len(level_seeds) != len(args.level_seed or ()) or any(
         level not in supplied_levels or not 0 < seed < 2**31 - 1
@@ -244,7 +252,7 @@ def main():
                     retry=tuple(args.retry) if args.retry is not None else None,
                     save_restore=args.save_restore, start_level=start_level, horse_leap=args.horse_leap,
                     level_seeds=level_seeds, clock_after_keys=0 in clock_levels, clock_levels=clock_levels,
-                    scheduled_guards=args.scheduled_guards)
+                    scheduled_guards=args.scheduled_guards, initial_footsteps=args.initial_footsteps)
     last = report['frames'][-1]
     print(f"Level {last['level']}, room {last['room']}, pose {last['pose']}, "
           f"life {last['life']}/{last['capacity']} after {last['frame'] + 1} updates")

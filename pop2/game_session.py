@@ -13,7 +13,7 @@ from pop2.level_transition import LevelExit
 from pop2.opening_animation import GLASS_POSITIONS, OpeningEscape
 from pop2.rebirth import DeathState, RebirthSnapshot
 from pop2.render_opening import load_resource_file
-from pop2.sequence_runtime import SequenceRuntime, SequenceState
+from pop2.sequence_runtime import FootstepClock, SequenceRuntime, SequenceState
 from pop2.story_progress import StoryProgress
 from pop2.terrain import LevelMap, RooftopPhysics, TerrainMotion
 
@@ -92,14 +92,16 @@ class GameSession:
                 and self.runtime.state.sequence_id == self.level.entry_sequence)
 
     @classmethod
-    def load(cls, resources, number=1, terrain_enabled=True, encounter_factory=None, ruins_entry=1):
+    def load(cls, resources, number=1, terrain_enabled=True, encounter_factory=None, ruins_entry=1,
+             *, footsteps=None):
         level = resources.level(number).with_ruins_entry(ruins_entry)
         # Validate entry support before constructing any mutable world state.
         level.entry_sequence
         state = SequenceState(IDLE_SEQUENCE, action=15, current_x=level.start_x,
                               target_x=level.start_x, facing=level.facing,
                               actor_type=0, level_kind=level.kind)
-        runtime = SequenceRuntime(resources.sequences, state)
+        runtime = SequenceRuntime(resources.sequences, state,
+                                  footsteps=FootstepClock() if footsteps is None else footsteps)
         terrain = LevelMap(level.data) if terrain_enabled else None
         combat = None
         if terrain_enabled:

@@ -393,6 +393,7 @@ class LevelHostTests(unittest.TestCase):
     def test_restart_keeps_the_current_level_and_new_game_returns_to_level_one(self):
         scene = self.scene
         second = GameSession.load(scene.resources, 2)
+        second.runtime.footsteps.count = 22
         # This test isolates reset ownership from the beach renderer.
         scene.bind_level(second, scene.level_renderer)
         scene.combat.player.max_life = 5
@@ -412,5 +413,6 @@ class LevelHostTests(unittest.TestCase):
         self.assertIs(scene.sequence_state, scene.game.runtime.state)
         self.assertIs(scene.terrain_motion, scene.combat.player.terrain_motion)
         self.assertTrue(scene.opening.active)
+        self.assertEqual(scene.game.runtime.footsteps.count, 24)
         self.assertIsNotNone(scene.harbor)
         self.assertEqual(scene.combat.player.max_life, 3)

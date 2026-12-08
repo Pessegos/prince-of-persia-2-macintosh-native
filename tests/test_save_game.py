@@ -566,14 +566,23 @@ class SaveSceneTests(unittest.TestCase):
         self.tick()
         self.assertIsNotNone(scene.checkpoint)
         checkpoint = scene.checkpoint.checkpoint
+        scene.game.runtime.footsteps.count = 82
         scene.save_game_to(self.path)
         scene.load_level(3)
+        scene.game.runtime.footsteps.count = 122
         scene.load_game_from(self.path)
         self.assertEqual(scene.checkpoint.checkpoint, checkpoint)
+        self.assertEqual(scene.game.runtime.footsteps.count, 122)
+        scene.game.runtime.footsteps.count = 127
         scene.combat.player.life = 0
         scene.death.counter = 7
         self.assertTrue(scene.restart_after_death())
         self.assertEqual((scene.room_id, scene.player_x), (14, 287))
+        footsteps = scene.game.runtime.footsteps
+        self.assertEqual(footsteps.count, 127)
+        for actors, _ in scene.combat.room_encounters.values():
+            for actor in actors:
+                self.assertIs(actor.runtime.footsteps, footsteps)
 
     def test_airborne_save_returns_to_entry_without_motion_or_queued_inputs(self):
         scene = self.scene
@@ -583,9 +592,12 @@ class SaveSceneTests(unittest.TestCase):
         self.tick(2)
         scene.save_game_to(self.path)
         scene.load_level(3)
+        scene.game.runtime.footsteps.count = 19
         scene.load_game_from(self.path)
         self.assertEqual(scene.room_id, scene.game.level.start_room)
         self.assertTrue(scene.opening.active)
+        self.assertEqual(scene.game.runtime.footsteps.count, 21)
+        self.assertEqual(scene.sequence_state.sound_events, [294, 295])
 
     def test_bad_retained_pixel_does_not_replace_live_game(self):
         scene = self.scene

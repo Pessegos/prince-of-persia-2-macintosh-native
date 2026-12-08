@@ -357,6 +357,8 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         self.action = self.sequence_state.action
         self.player_x = self.sequence_state.target_x
         if with_intro:
+            # This opening was constructed behind the intro, before live play.
+            self.game.runtime.footsteps.count = 0
             self.start_intro()
         elif self.audio is not None:
             self.audio.add_sound(36)
@@ -511,7 +513,8 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
     def load_game_from(self, path, *, verify_copy=False):
         from pop2.save_game import SaveGameError, read_save
 
-        game, saved = read_save(path, self.resources)
+        footsteps = replace(self.game.runtime.footsteps)
+        game, saved = read_save(path, self.resources, footsteps=footsteps)
         # Decode and render the destination before replacing the live session.
         try:
             renderer = LevelRenderer(game.level, preload_room=False)
@@ -581,7 +584,9 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         entry = (ruins_entry if ruins_entry is not None and number == 7
                  else previous.ruins_entry if previous is not None and previous.level.number == 6
                  and number == 7 else 1)
-        game = GameSession.load(self.resources, number, self.terrain_enabled, ruins_entry=entry)
+        footsteps = replace(previous.runtime.footsteps) if previous is not None else None
+        game = GameSession.load(self.resources, number, self.terrain_enabled, ruins_entry=entry,
+                                footsteps=footsteps)
         if previous is not None:
             # The campaign clock and tree stage survive level changes (2:5af2).
             game.story = previous.story
@@ -3199,7 +3204,9 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         self.copy_challenge = None
         self.pending_save_load = None
         if self.game.level.number != 1:
+            steps = self.game.runtime.footsteps.count
             self.load_level(1)
+            self.game.runtime.footsteps.count = steps
         self.game.story = StoryProgress()
         self.restart_opening(play_sound=not self.with_intro)
         if self.with_intro:
@@ -3586,7 +3593,11 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             self.root.after_cancel(self.animation_after_id)
             self.animation_after_id = None
         self.clear_keys(None)
+        footsteps = self.game.runtime.footsteps
+        previous_steps = footsteps.count
         self.game.restart()
+        if not play_sound:
+            footsteps.count = previous_steps
         self.loaded_sword_type = self.game.sword_type
         if self.game.caverns is not None:
             self.game.caverns.configure_level_entry(self.level_renderer.cavern_program, self.game)
