@@ -15,7 +15,7 @@ a torch and around the lava is a table of what each palette colour becomes at
 each brightness, stepped through an ordered dither.
 
 It is meant to be barely noticed, and it is tied to the scenery. Drops hang
-from the tips of the stalactites and end on the floor or in the lava, single
+from the tips of the stalactites and break on the Prince, the floor or lava. Single
 grains of ash rise from the lava and the flame, and a little dust drifts through
 the open air. The flame stays exactly the game's. Its light does not: the frames'
 painted wall keeps still, and the light is traced over the relief of the rock by
@@ -1531,7 +1531,7 @@ class CavernAmbience:
 
     # Water
 
-    def advance_fall(self, fall, terrain):
+    def advance_fall(self, fall, terrain, water_contact=None):
         source = fall.source
         if fall.y is None:
             if fall.wait > 0:
@@ -1541,14 +1541,20 @@ class CavernAmbience:
             if fall.swell >= SWELL_TICKS:
                 fall.swell, fall.y, fall.speed = 0, float(source.top + 2), 0.0
             return
+        previous_y = int(fall.y)
         fall.speed = min(FASTEST_FALL, fall.speed + GRAVITY)
         fall.y += fall.speed
         bottom = self.fall_bottom(source, terrain)
-        if fall.y < bottom:
+        hit = None
+        if water_contact is not None and previous_y < bottom:
+            hit = water_contact(source.x, previous_y, min(int(fall.y), bottom - 1))
+        if hit is None and fall.y < bottom:
             return
         fall.y = None
         fall.wait = fall.period + self.rng.randint(-DROP_RHYTHM_JITTER, DROP_RHYTHM_JITTER)
-        if bottom < HEIGHT:
+        if hit is not None:
+            self.splash(source.x, hit)
+        elif bottom < HEIGHT:
             (self.hiss if source.into_lava else self.splash)(source.x, bottom)
 
     def fall_bottom(self, source, terrain):
@@ -1589,7 +1595,7 @@ class CavernAmbience:
                 flecks.append(fleck)
         self.flecks = flecks
 
-    def advance(self, terrain=None, footing=None, thuds=(), shakes=()):
+    def advance(self, terrain=None, footing=None, thuds=(), shakes=(), *, water_contact=None):
         """One game tick. Only direct contacts dislodge grit in the caverns."""
         self.tick += 1
         self.ledge_grit.advance()
@@ -1602,7 +1608,7 @@ class CavernAmbience:
         for thud in thuds:
             self.thud(thud)
         for fall in self.falls:
-            self.advance_fall(fall, terrain)
+            self.advance_fall(fall, terrain, water_contact)
         self.advance_dust(terrain)
         self.advance_clouds()
         self.advance_ash()

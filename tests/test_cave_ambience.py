@@ -1,5 +1,6 @@
 """The optional cave ambience: pixels only, tied to the scenery, off by default."""
 
+import contextlib
 from dataclasses import replace
 import math
 from pathlib import Path
@@ -192,6 +193,21 @@ class DropTests(unittest.TestCase):
         scene = still_ambience(room_air([Drip(100, 50, 200, True)]))
         self.assertTrue(run_until(scene, lambda: scene.flecks))
         self.assertEqual({fleck.inks for fleck in scene.flecks}, {STEAM_INKS, FLASH_INKS})
+
+    def test_a_fast_drop_hits_the_first_body_pixel_before_the_lava(self):
+        scene = still_ambience(room_air([Drip(100, 50, 200, True)]))
+        fall = scene.falls[0]
+        fall.y, fall.speed = 190.0, 14.0
+
+        def shoulder(x, first, last):
+            self.assertEqual((x, first, last), (100, 190, 199))
+            return 193
+
+        scene.advance(water_contact=shoulder)
+        self.assertIsNone(fall.y)
+        self.assertGreater(fall.wait, 0)
+        self.assertEqual({(bit.floor, bit.inks) for bit in scene.flecks}, {(193, SPLASH_INKS)})
+        self.assertTrue(all(bit.y < 193 for bit in scene.flecks))
 
     def test_a_floor_that_has_fallen_no_longer_stops_the_drop(self):
         drip = Drip(102, 50, 226, False)
@@ -2889,6 +2905,55 @@ class RealSceneTests(unittest.TestCase):
         harness.scene.audio = None
         harness.scene.jump_to_room(16, row=1, x=3 * 51 + 30, facing=1)
         return harness
+
+    def test_stalactite_hits_the_visible_outline_and_misses_after_a_step_aside(self):
+        from pop2.environments import environment_for
+
+        with contextlib.closing(self.harness()) as harness:
+            scene = harness.scene
+            scene.cave_ambience_enabled = True
+            for x, facing in ((279, 0), (279, 1), (270, 0), (302, 0)):
+                with self.subTest(x=x, facing=facing):
+                    scene.jump_to_room(16, row=1, x=x, facing=facing)
+                    harness.tick(4)
+                    air = scene.level_renderer.ambience
+                    fall = next(f for f in air.falls if f.source.x == 280)
+                    # Read the body column directly from this room's standing sprite.
+                    left, top, _, _ = scene.player_bounds()
+                    sprite = scene.player_sprite(scene.action)
+                    col = 280 - left
+                    if facing:
+                        col = sprite.width - 1 - col
+                    opaque = [top + y for y in range(sprite.height) if 0 <= col < sprite.width
+                              and sprite.getpixel((col, y))[3]]
+                    hit = min(opaque) if opaque else None
+                    contact = environment_for(scene).water_contact
+                    self.assertEqual(contact(280, 98, 225), hit)
+                    if hit is not None:
+                        self.assertIsNone(contact(280, 98, hit - 1))
+                    floor = air.fall_bottom(fall.source, scene.level_map)
+                    expected = hit if hit is not None else floor
+                    fall.y, fall.speed = float(expected - 8), 13.0
+                    with patch.object(air, 'splash', wraps=air.splash) as splash:
+                        harness.tick()
+                    splash.assert_any_call(280, expected)
+
+    def test_water_does_not_hit_the_prince_through_foreground_stone(self):
+        from pop2.environments import environment_for
+
+        with contextlib.closing(self.harness()) as harness:
+            scene = harness.scene
+            scene.cave_ambience_enabled = True
+            scene.jump_to_room(16, row=1, x=279, facing=0)
+            harness.tick(4)
+            contact = environment_for(scene).water_contact
+            self.assertEqual(contact(280, 98, 225), 148)
+            art = scene.level_renderer.rooms[16]
+            cover = Image.new('L', art.foreground.size)
+            cover.paste(255, (280, 148, 281, 155))
+            with patch.object(type(art), 'actor_mask', return_value=cover):
+                self.assertIsNone(contact(280, 98, 154))
+                self.assertEqual(contact(280, 98, 225), 155)
 
     def play(self, enabled):
         from tools.audit_temple_routes import press

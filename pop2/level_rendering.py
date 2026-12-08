@@ -247,8 +247,9 @@ class LevelRenderer:
             self.ambience = None
         self.drawn_ambience = None
 
-    def advance_ambience(self, room_id, terrain, footing=None, thuds=(), shakes=()):
+    def advance_ambience(self, room_id, terrain, footing=None, thuds=(), shakes=(), *, water_contact=None):
         """One game tick of the optional cave or ruins ambience; pixels only."""
+        from pop2.cavern_ambience import CavernAmbience
         from pop2.ruins_ambience import (
             DESERT_ROOMS, HORSE_ROOM, HORSE_STAR_DELAY_TICKS, WIDTH, RuinsAmbience, horse_shooting_star,
         )
@@ -294,7 +295,10 @@ class LevelRenderer:
             self.ambience.on_sand = on_sand
         if isinstance(self.ambience, RuinsAmbience) and self.ambience.air.grit_floor is not None:
             self.ambience.grit_floor = self.rooms[room_id].grit_floor
-        self.ambience.advance(terrain, footing, thuds, shakes)
+        if isinstance(self.ambience, CavernAmbience):
+            self.ambience.advance(terrain, footing, thuds, shakes, water_contact=water_contact)
+        else:
+            self.ambience.advance(terrain, footing, thuds, shakes)
         # The first tick in the room draws the entry frame.
         if (self.level.number == 9 and room_id == HORSE_ROOM and not self.horse_star_seen
                 and self.ambience.tick > HORSE_STAR_DELAY_TICKS):

@@ -1441,7 +1441,8 @@ class Caverns(Environment):
             last = previous.footing if isinstance(previous, (CavernAmbience, RuinsAmbience)) else None
             feet = self.prince_footing()
             renderer.advance_ambience(scene.room_id, scene.level_map, feet,
-                                      self.thuds(), getattr(self, 'ambience_shakes', ()))
+                                      self.thuds(), getattr(self, 'ambience_shakes', ()),
+                                      water_contact=self.water_contact)
             ambience = renderer.ambience
             if isinstance(ambience, (CavernAmbience, RuinsAmbience)):
                 if previous is not ambience and isinstance(previous, type(ambience)):
@@ -1461,6 +1462,54 @@ class Caverns(Environment):
                 if isinstance(ambience, CavernAmbience):
                     self.update_catch_dust(ambience, approach)
             self.play_ambience_sounds()
+
+    def water_contact(self, x, first, last):
+        """First visible body pixel crossed by a falling drop in the current pose."""
+        from PIL import Image, ImageChops
+        from pop2.caverns import cavern_clip_top, cavern_exit_clip
+
+        scene = self.scene
+        motion = scene.terrain_motion
+        if motion is None or motion.room != scene.room_id:
+            return None
+        state, height = self.drawn_player(scene.sequence_state)
+        if state.sequence_mode in (4, 5, 6, 7, 10, 12):
+            return None
+        action = scene.action if height is None else state.action
+        sprite = scene.player_sprite(action)
+        if sprite is None:
+            return None
+        record = scene.frames[action]
+        bounds, body_x = scene.player_draw_bounds(self, state, record, sprite, height)
+        col, top = x - body_x, bounds[1]
+        first, last = max(first, top, 0), min(last, bounds[3])
+        if not 0 <= col < sprite.width or first > last:
+            return None
+        clip_bounds = scene.player_bounds() if height is None else bounds
+        first = max(first, cavern_clip_top(scene.level_map, scene.room_id, motion.row, state, clip_bounds))
+        exit_clip = cavern_exit_clip(scene.level_map, scene.room_id, motion.row, state, record)
+        if exit_clip is not None:
+            if x >= exit_clip[1]:
+                return None
+            first = max(first, exit_clip[0])
+        if first > last:
+            return None
+        if height is not None and height != sprite.height:
+            sprite = sprite.resize((sprite.width, height), Image.Resampling.NEAREST)
+        if state.facing:
+            col = sprite.width - 1 - col
+        column = sprite.crop((col, first - top, col + 1, last - top + 1)).getchannel('A')
+        if column.getbbox() is None:
+            return None
+        art = scene.level_renderer.rooms[scene.room_id]
+        rect = (x, first, x + 1, last + 1)
+        cover = art.actor_mask(motion.row, clip_bounds[3], state, clip_bounds, record).crop(rect)
+        cover = ImageChops.lighter(cover, art.foreground.crop(rect).getchannel('A'))
+        if art.floor_redraw or art.climb_redraw:
+            repaint = art.draw_actor_floor_foreground(Image.new('RGBA', art.foreground.size), state, clip_bounds)
+            cover = ImageChops.lighter(cover, repaint.crop(rect).getchannel('A'))
+        visible = ImageChops.subtract(column, cover).getbbox()
+        return first + visible[1] if visible else None
 
     def update_catch_dust(self, ambience, approach):
         if not self.scene.ledge_hanging:

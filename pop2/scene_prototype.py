@@ -2411,6 +2411,22 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             return (self.player_x, self.player_floor_y(), self.player_x, self.player_floor_y())
         return self.kid_bounds(state, self.player_floor_y())
 
+    def player_draw_bounds(self, environment, state, record, sprite, height):
+        """Inclusive image bounds and the horizontal position used to paint the body."""
+        anchor = sprite.width - record.offset_x if state.facing else record.offset_x
+        left = (self.player_x if height is None else state.target_x) - anchor
+        combat = getattr(self, 'combat', None)
+        sag = environment.draw_sag(combat.player) if combat is not None else 0
+        bottom = self.player_floor_y() + record.offset_y + state.current_y + sag
+        top = character_sprite_top(bottom, sprite.height if height is None else height)
+        body_x = left
+        if (getattr(state, 'level_kind', None) in (1, 2, 3, 4) and state.actor_type == 0
+                and state.sequence_mode != 13 and not self.sword_drawn):
+            # AddCharObj uses ConvertX for painting; ClipChar keeps the unshifted bounds.
+            point = left + sprite.width if state.facing else left
+            body_x += object_drawing_x(point) - point
+        return (left, top, left + sprite.width - 1, bottom), body_x
+
     def kid_bounds(self, state, floor):
         """Image bounds of a Kid-framed actor (the Prince or the shadow)."""
         sprite = self.player_sprite(state.action)
@@ -4449,19 +4465,10 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             record = self.frames[draw_action]
             if draw_height is not None and draw_height != sprite.height:
                 sprite = sprite.resize((sprite.width, draw_height), Image.Resampling.NEAREST)
-            anchor_x = record.offset_x
             if draw_state.facing:
                 sprite = ImageOps.mirror(sprite)
-                anchor_x = sprite.width - anchor_x
-            x = (self.player_x if draw_height is None else draw_state.target_x) - anchor_x
-            y = character_sprite_top(
-                self.player_floor_y()
-                + record.offset_y
-                + draw_state.current_y
-                + (environment.draw_sag(combat.player) if combat is not None else 0),
-                sprite.height,
-            )
-            drawn_bounds = (x, y, x + sprite.width - 1, y + sprite.height - 1)
+            drawn_bounds, body_x = self.player_draw_bounds(environment, draw_state, record, sprite, draw_height)
+            x, y = drawn_bounds[:2]
             player_flame = getattr(environment, 'player_flame', None)
             if player_flame is not None and player_flame():
                 layer, bounds = self.shadow_flame_layer(frame.size, draw_state, drawn_bounds)
@@ -4473,13 +4480,6 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                     attachments.append(DrawObject(point_x, bounds[3], 14, draw_action, (kind, attachment)))
                 else:
                     player_layer = layer
-            body_x = x
-            if (getattr(draw_state, 'level_kind', None) in (1, 2, 3, 4) and draw_state.actor_type == 0
-                    and draw_state.sequence_mode != 13 and not self.sword_drawn):
-                # AddCharObj 3:0178 uses ConvertX for painting. ClipChar
-                # runs beforehand and keeps the original unshifted bounds.
-                point = x + sprite.width if draw_state.facing else x
-                body_x += object_drawing_x(point) - point
             player_layer.paste(sprite, (body_x, y), sprite)
             attachment = self.sword_sprite()
             if attachment is not None:
