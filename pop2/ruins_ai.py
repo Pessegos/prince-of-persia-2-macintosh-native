@@ -758,7 +758,8 @@ class RuinsCreatures:
     def able_to_flee(self, actor, encounter, prince):
         """IsAbleToFleeInRoom 7:1454."""
         mind = actor.ruins
-        others = self.actors(actor.room)
+        # The original room bank no longer contains records removed by SEQS -17.
+        others = [other for other in self.actors(actor.room) if not other.ruins.removed]
         if len(others) <= 1 or any(other.ruins.mode == 2 or other.ruins.kind == 8 for other in others):
             return False
         if self.rnd(encounter, mind.skill // 3 + 1):

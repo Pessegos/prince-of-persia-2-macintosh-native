@@ -28,6 +28,25 @@ class RuinsHelperTests(unittest.TestCase):
         self.assertEqual(self.serpent_alert({2: 20}, 2, mode=6), 3)
         self.assertEqual(self.serpent_alert({2: 20}, 1, mode=6, facing=-1), 0)
 
+    def test_head_flee_gate_ignores_removed_records(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        from pop2.ruins_ai import RuinsCreatures
+
+        def head(removed, life):
+            mind = SimpleNamespace(removed=removed, mode=1, kind=6, skill=6)
+            return SimpleNamespace(room=0, ruins=mind, life=life)
+
+        survivor, retired, dying = head(False, 2), head(True, 0), head(False, 0)
+        creatures = RuinsCreatures(rooms={0: [survivor, retired]})
+        with patch.object(creatures, 'rnd', return_value=1) as draw:
+            self.assertFalse(creatures.able_to_flee(survivor, None, None))
+            draw.assert_not_called()
+            creatures.actors(0).append(dying)
+            self.assertFalse(creatures.able_to_flee(survivor, None, None))
+            draw.assert_called_once_with(None, 3)
+
     def test_native_cell_windows_and_rows(self):
         from pop2.ruins_ai import character_row, signed_remainder, x_within_middle, y_within_middle
 

@@ -2848,6 +2848,74 @@ Prince first loses the matching state at 347 in room 2. At
 fight from the throne save. Confirm the opening music and
 the throne checkpoint before repeating those inputs.
 
+#### Paired return from the throne save
+
+Replay the [same-application exit
+tape](early-campaign-tapes/level8-throne-same-app-exit-macintosh.rle)
+from the ordinary room-16 initializer. Windows with gameplay
+seed 1196577179, the post-key clock and scheduled guards
+formerly started a cautious step at update 179 in room 4.
+Both actors had X366/Y346 and pose 52 at 178 with Right
+held. The original shows idle at 179 and first draws pose
+121 at 180. Supplying the original seed 1835776945 after 178
+leaves this difference intact in the old port. A native
+GenCtrl probe with pose 52, animation mode 5 and SEQS 47
+clears Forward at `6:0576–059c` and issues no request. The
+probe supplies the input and action endpoints and excludes
+full animation and scheduling. Windows now displays the
+terminal idle for the simple held horizontal input. The
+regression checks the preceding bump, idle and cautious step.
+
+Following the entire native approach on Windows still takes
+a fatal hit before the throne. To compare the return, use a
+real Windows checkpoint from the [throne retry
+tape](early-campaign-tapes/level8-throne-checkpoint-windows.rle).
+Keep its first 4,551 masks, then append the Macintosh tape
+from update 950 inclusive. Stage level 8 with seed 1180522138,
+use the post-key clock, save after 4547 and open after 4550.
+Both saves restore room 9, X267/Y346, pose 15, checkpoint 1,
+the father's sword and 3/3 health. Supply gameplay RNG
+1774992284 after Windows update 4551, when the restored
+actor still has that state. Windows samples in this splice
+are 3,601 higher than the original.
+
+The three head poses and health values agree on the room-1
+entry at native 974 and through the first attack. The
+first mode difference after the second hit is native 1061
+(Windows 4662), while both still show pose 170. The original
+keeps the surviving head in attack mode and displays the
+recoil from SEQS 153. Windows formerly counted the two
+heads already removed by SEQS opcode −17. That gave it
+three records and an extra RNG draw, and the survivor took
+the flee branch. Original `7:1454 → 7:161c` reads the
+current room bank, which has one record at that point. The
+port now counts records still in the room. A dying head
+still in the bank can count until its removal. The new
+regression checks both the lone survivor and the retained
+dying record.
+
+For the bounded fight, also supply Windows gameplay RNG
+18354043 after 4661 in room 1, X411/Y346, pose 153, to align
+the earlier ambient draw. At native 1065 both then show
+the head at X279/Y309 in pose 166, with 2 HP. The old port
+showed X273/Y313, pose 175, in flight SEQS 159. The corrected
+Prince keeps 3/3 through 1129, when the previous port died
+to the returning head, and reaches room 24 at 1208. The
+first later head difference is at 1081, during the Prince's
+sheathe pose 233. Macintosh advances the defeated head to
+pose 189 that update and Windows holds pose 188. This
+needs the two opponent passes traced around the sheathe
+at the same clock interval.
+
+The unaltered room-24 suffix first wounds Windows at 1250
+while the original still has 3/3. Supplying 471811957 after
+Windows update 4809, at the room-24 cut in pose 76, moves
+the first Windows wound to original 1283. Supplying
+1233936575 moves it to 1300. Both trials die in room 24.
+The next comparison needs the room-24 banks and ambient
+requests aligned through the first head move before the
+four-head fight in room 23 can be paired.
+
 #### From Save and Open in the same Macintosh application
 
 The [same-application exit tape](early-campaign-tapes/level8-throne-same-app-exit-macintosh.rle)
@@ -3592,5 +3660,5 @@ same worktree after linking the read-only reference.
 | 5 | Both complete New Game chains through checkpoint 2, bridge collapse, open gate and carpet into playable level 6, paired wall-spike and carpet-crash replays, and [exit/bridge contours](cavern-ruins-exit-contours.md). The corrected last room-7 stride and the raw climb crops match. | Pair the remaining torch phases and the footstep variant clock. |
 | 6 | [Ruins integration](level6-ruins-plan.md), cliff death and save, both sword pickups, the paired room-9 landing and the two complete exits on both platforms with the room-16 opponent present. | Match the footstep phase and remaining exit scenery. |
 | 7 | [Playtest and tunnel findings](ruins-overnight-playtest.md), paired serpent and save branches, paired catches from rooms 9 and 10, complete revised Windows passages from both entrances and the complete original lower entrance through its native save and retry, room-8 plate and tree scene into playable level 8. Both retry and File load after the plate clear the exit state on each platform. The fatal blade catch and all five cut poses now line up. | Trace the scenery residue beneath the ledge and remaining room audio history. |
-| 8 | [November corrections](ruins-november-playtest.md), paired serpent and save branches, checkpoint 2, both vision PCM streams, and complete original routes with same-application and fresh-guest reopens of the throne save. A post-plate death verifies the original door reset. | Pair the same-application room-23 fight with the equivalent four-head Windows history, and compare the neck overlay, bite mix and restored head record. |
+| 8 | [November corrections](ruins-november-playtest.md), paired serpent and save branches, checkpoint 2, both vision PCM streams, and complete original routes with same-application and fresh-guest reopens of the throne save. A post-plate death verifies the original door reset. | The paired throne-restore prefix reaches room 24. Align its head scheduling and ambient RNG to reach the original room-23 fight, then compare the four-head history, neck overlay and bite mix. |
 | 9 | Bounded death/save trials and complete routes through the horse scene. The Macintosh reaches playable level 10 after both ways of reopening the throne save. The normal and short replays verify the corrected left-edge clip before the leap. | Examine the remaining Windows room-8 head and scenery differences with aligned spawn history, RNG and music. |
