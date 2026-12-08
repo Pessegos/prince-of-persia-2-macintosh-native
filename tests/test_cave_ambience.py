@@ -1381,7 +1381,7 @@ class FeetTests(unittest.TestCase):
 
     def land(self, scene, speed=36, foot=200):
         scene.tread(Footing(200, foot, 226, True, True, speed))
-        scene.tread(Footing(205, foot, 226, True, False))
+        scene.tread(Footing(205, foot, 226, True, False, action=107, sequence=17))
 
     def test_there_is_no_dust_on_the_lava(self):
         pool = {x: 228 for x in range(150, 360)}
@@ -1429,6 +1429,68 @@ class FeetTests(unittest.TestCase):
                 self.assertTrue((cloud.x <= toe + 1).all())
                 self.assertTrue((cloud.dx < 0).all())
         self.assertEqual(skids, [55, 57])
+
+    def test_a_wall_bump_is_not_a_footfall_even_when_the_foot_jumps_forward(self):
+        # Level 4, room 11: the run-jump and the bump all have the foot flag.
+        scene = self.scene()
+        for x, foot, action, seq in ((280, 249, 36, 4), (292, 289, 37, 4),
+                                     (303, 287, 38, 4), (316, 314, 50, 47)):
+            scene.tread(replace(self.footing(x, foot, action), sequence=seq))
+        self.assertEqual(scene.clouds, [])
+
+    def test_the_push_off_stays_at_the_planted_shoe(self):
+        for direction in (-1, 1):
+            scene = self.scene()
+            for x, toe, action in ((-15, -2, 38), (0, 19, 39)):
+                foot = replace(self.footing(230 + direction * x, 215 + direction * toe, action), sequence=4)
+                scene.tread(foot)
+            self.assertEqual(len(scene.clouds), 1)
+            dust = scene.clouds[0]
+            self.assertEqual(dust.origins, [(215 - 4 * direction, 226)])
+            self.assertEqual(dust.sides, (-direction,))
+
+    def test_a_running_jump_scuffs_the_rock_on_the_first_grounded_frame(self):
+        scene = self.scene()
+        last = replace(self.footing(359, 373, 43), grounded=False, height=7, sequence=4)
+        hit = replace(self.footing(381, 378, 44), sequence=4)
+        terrain = tile_map({(6, 1): 1})
+        scene.tread(last, terrain)
+        scene.tread(hit, terrain)
+        self.assertEqual(len(scene.clouds), 1)
+        self.assertEqual(scene.clouds[0].sides, (-1,))
+        scene.tread(hit, terrain)
+        self.assertEqual(len(scene.clouds), 1)
+
+    def test_a_vertical_reach_only_displaces_grains_when_the_sole_settles_on_stone(self):
+        # At pose 81 the game reports he is grounded while the picture still
+        # ends four pixels above the walking line. Pose 82 brings the sole down.
+        for material in (0, 1, 20, 23, 24, 44):
+            with self.subTest(material=material):
+                scene = self.scene()
+                terrain = tile_map({(3, 1): material})
+                for action in (79, 81, 82, 82):
+                    foot = replace(self.footing(203, 205, action), sequence=28 if action == 79 else 11)
+                    scene.tread(foot, terrain)
+                    self.assertEqual(len(scene.clouds), int(material == 1 and action == 82))
+
+    def test_only_a_stone_lip_beside_open_space_can_crumble_in_either_direction(self):
+        from pop2.environments import Caverns
+
+        hand = Image.new("RGBA", (12, 40))
+        hand.paste((255, 255, 255, 255), (3, 0, 7, 3))
+        for facing, rock, space in ((0, 1, 2), (1, 2, 1)):
+            for kinds, expected in (({rock: 1}, True), ({rock: 1, space: 20}, False),
+                                    ({rock: 20}, False), ({rock: 44}, False), ({}, False)):
+                with self.subTest(facing=facing, kinds=kinds):
+                    scene = SimpleNamespace(ledge_climbing=False, terrain_motion=SimpleNamespace(row=1),
+                        sequence_state=SimpleNamespace(facing=facing, action=80), room_id=0,
+                        player_bounds=lambda: (120, 101, 131, 140), player_sprite=lambda _: hand,
+                        level_map=tile_map({(col, 0): kind for col, kind in kinds.items()}))
+                    contact = Caverns(scene).edge_contact()
+                    if expected:
+                        self.assertEqual(contact, (127, 102, -1) if facing else (124, 102, 1))
+                    else:
+                        self.assertIsNone(contact)
 
     def test_a_slow_turn_raises_none(self):
         scene = self.scene()
@@ -2801,8 +2863,43 @@ class RealSceneTests(unittest.TestCase):
                     ambience = scene.level_renderer.ambience
                     self.assertFalse(any(cloud.kind == LANDING_PUFF for cloud in ambience.clouds))
                     self.assertIsNone(ambience.footing)
+                    if level == 3:
+                        edge = ambience.edge_grit
+                        left, top, right, _ = scene.player_bounds()
+                        self.assertTrue(left <= edge.x <= right)
+                        self.assertLessEqual(abs(edge.y - top), 3)
+                        self.assertEqual((edge.side, edge.age), (1, 0))
+                        for age in range(1, 8):
+                            harness.tick()
+                            self.assertIs(ambience.edge_grit, edge)
+                            self.assertEqual(edge.age, age)
+                            self.assertIsNone(ambience.footing)
+                        harness.tick()
+                        self.assertTrue(scene.ledge_hanging)
+                        self.assertIsNone(ambience.edge_grit)
                 finally:
                     harness.close()
+
+    def test_running_into_the_wall_has_no_hand_or_floor_impact(self):
+        from tools.audit_temple_routes import press
+
+        harness = self.harness()
+        self.addCleanup(harness.close)
+        scene = harness.scene
+        scene.cave_ambience_enabled = True
+        scene.jump_to_room(10, row=1, x=194, facing=1)
+        harness.tick(8)
+        bumps = []
+        for tick in range(18):
+            if tick in (3, 8, 9):
+                press(harness, {3: 'R', 8: 'up', 9: 'shift'}[tick], True)
+            harness.tick()
+            ambience = scene.level_renderer.ambience
+            self.assertIsNone(ambience.edge_grit)
+            if scene.sequence_state.sequence_id == 47:
+                bumps.append(scene.action)
+                self.assertFalse(any(cloud.kind.contact and cloud.age == 1 for cloud in ambience.clouds))
+        self.assertEqual(bumps, [50, 51, 52])
 
     def test_a_shut_gate_takes_no_torch_light_in_the_real_scene(self):
         # Room 11 of level 4: the torch stands nine pixels from the gate on its right.

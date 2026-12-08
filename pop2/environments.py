@@ -1411,9 +1411,47 @@ class Caverns(Environment):
     def advance_ambience(self):
         scene = self.scene
         if getattr(scene, 'cave_ambience_enabled', False):
+            from pop2.cavern_ambience import CavernAmbience
+
             scene.level_renderer.advance_ambience(scene.room_id, scene.level_map, self.prince_footing(),
                                                   self.thuds(), getattr(self, 'ambience_shakes', ()))
+            ambience = scene.level_renderer.ambience
+            if isinstance(ambience, CavernAmbience):
+                if not scene.ledge_hanging:
+                    ambience.grip(None)
+                elif not ambience.holding_edge:
+                    ambience.grip(self.edge_contact())
             self.play_ambience_sounds()
+
+    def edge_contact(self):
+        from pop2.cavern_ambience import stone_at
+        from pop2.opponent_generation import EMPTY_TILES
+
+        scene = self.scene
+        if scene.ledge_climbing or scene.terrain_motion is None:
+            return None
+        state = scene.sequence_state
+        left, top, _, _ = scene.player_bounds()
+        ledge = floor_y(scene.terrain_motion.row) - TILE_HEIGHT
+        if abs(top - ledge) > 8:
+            return None
+        # On the hanging pictures the highest opaque pixels belong to the fingers.
+        sprite = scene.player_sprite(state.action)
+        if sprite is None:
+            return None
+        fingers = sprite.crop((0, 0, sprite.width, 3)).getbbox()
+        if fingers is None:
+            return None
+        middle = (fingers[0] + fingers[2] - 1) // 2
+        x = left + (sprite.width - 1 - middle if state.facing else middle)
+        side = -1 if state.facing else 1
+        # The hands must straddle an exposed lip. A wall face and the bridge
+        # can play contact pictures too, but neither sheds stone from an edge.
+        row = scene.terrain_motion.row - 1
+        space = scene.level_map.tile(scene.room_id, character_column(x + side * 16), row)
+        if space.kind not in EMPTY_TILES or not stone_at(scene.level_map, scene.room_id, x - side * 16, row):
+            return None
+        return x, top + fingers[1] + 1, side
 
     def play_ambience_sounds(self):
         """The ambience's own sounds this tick (the ruins' bat waking), at the effects'
