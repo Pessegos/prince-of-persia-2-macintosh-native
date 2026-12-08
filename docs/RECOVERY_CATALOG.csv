@@ -429,13 +429,13 @@ segment,segment_name,name,body_offset,marker_offset,body_method,review_status,pr
 7,Ruins,HeadClearInDir,0x08fa,0x0b04,jump_table,indexed-only,,No semantic review recorded in this prototype catalog,1,26
 7,Ruins,HeadDoneAttackingKid,0x0b16,0x0b56,decoded,indexed-only,,No semantic review recorded in this prototype catalog,2,3
 7,Ruins,HeadEnemyCollide,0x0b6e,0x0c4a,jump_table,indexed-only,,No semantic review recorded in this prototype catalog,1,5
-7,Ruins,HeadFleeProg,0x0c5e,0x0e7c,decoded,indexed-only,,No semantic review recorded in this prototype catalog,2,16
+7,Ruins,HeadFleeProg,0x0c5e,0x0e7c,decoded,partial,pop2/ruins_ai.py;tests/test_ruins_ai.py,Branch ledger rows with tested (T) scope citing CODE in this marker region: Removed heads leave the flee predicate's room bank,2,16
 7,Ruins,HeadFocusOnNeck,0x0e8c,0x0f74,decoded,indexed-only,,No semantic review recorded in this prototype catalog,1,8
 7,Ruins,HeadGetAngry,0x0f88,0x1002,decoded,indexed-only,,No semantic review recorded in this prototype catalog,4,7
 7,Ruins,HeadGetPeaceful,0x1012,0x1066,decoded,indexed-only,,No semantic review recorded in this prototype catalog,3,5
 7,Ruins,HeadGoToDest,0x107a,0x1154,decoded,indexed-only,,No semantic review recorded in this prototype catalog,1,5
 7,Ruins,HeadLockedProg,0x1164,0x1254,decoded,indexed-only,,No semantic review recorded in this prototype catalog,1,6
-7,Ruins,IsAbleToFleeInRoom,0x1454,0x16a2,jump_table,indexed-only,,No semantic review recorded in this prototype catalog,2,10
+7,Ruins,IsAbleToFleeInRoom,0x1454,0x16a2,jump_table,partial,pop2/ruins_ai.py;tests/test_ruins_ai.py,Branch ledger rows with tested (T) scope citing CODE in this marker region: Removed heads leave the flee predicate's room bank,2,10
 7,Ruins,IsHeadLockedOn,0x16b8,0x16f8,jump_table,indexed-only,,No semantic review recorded in this prototype catalog,1,1
 7,Ruins,XWithinMiddleOfCell,0x170a,0x17b0,decoded,indexed-only,,No semantic review recorded in this prototype catalog,2,1
 7,Ruins,YWithinMiddleOfCell,0x17c8,0x180c,decoded,indexed-only,,No semantic review recorded in this prototype catalog,2,1
