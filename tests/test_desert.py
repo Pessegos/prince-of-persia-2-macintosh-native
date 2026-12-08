@@ -457,6 +457,10 @@ class DesertRetryReplayTests(unittest.TestCase):
                 before = frames[55]['desert']
                 choice = (before['symbol'], before['marked'])
                 self.assertEqual(choice, (2, 2))
+                retry = next(row['state']['desert'] for row in trace['side_trials'] if row['action'] == 'retry')
+                self.assertGreater(before['palette_phase'], 0)
+                self.assertEqual(retry['palette_phase'], before['palette_phase'])
+                self.assertEqual(retry['palette_tick'], frames[188]['desert']['palette_tick'])
                 beach = frames[216 if file_load else 189]
                 self.assertEqual(tuple(beach[k] for k in ('room', 'x', 'y', 'pose', 'life')),
                                  (2, 276, 226, 257, 3))
@@ -467,6 +471,8 @@ class DesertRetryReplayTests(unittest.TestCase):
                 self.assertEqual((puzzle['gate'], puzzle['contact'], puzzle['failed']), (0, -1, False))
                 self.assertEqual(puzzle['phases'], [0] * 6)
                 if file_load:
+                    reopened = next(row['state']['desert'] for row in trace['side_trials'] if row['action'] == 'load')
+                    self.assertEqual(reopened['palette_phase'], 0)
                     self.assertNotEqual((puzzle['symbol'], puzzle['marked']), choice)
                 else:
                     self.assertEqual((puzzle['symbol'], puzzle['marked']), choice)
@@ -498,6 +504,51 @@ class OriginalDesertTests(unittest.TestCase):
             with self.subTest(rotation=index):
                 self.assertEqual(tuple(scene.screenshot_viewport.getpixel(point)[:3] for point in points), colors)
             RooftopSceneTests.tick(self, 3)
+
+    def test_native_palette_and_scanline_across_the_shore_return(self):
+        from hashlib import sha256
+        from pathlib import Path
+        from tests.test_terrain import RooftopSceneTests
+        from tools.replay_early_campaign import read_tape
+
+        scene = self.scene
+        scene.cave_ambience_enabled = False
+        scene.advance_animation_now = lambda: None
+        # The Macintosh return capture starts two updates before a rotation.
+        scene.game.desert.palette_tick = 1
+        tape = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes/level2-palette-return.rle'
+        expected = {
+            # The approved chamber painting lifts the lagoon sample by 20 rows.
+            47: (0, (341, 121), (3, 150, 150)),
+            80: (0, (341, 121), (3, 150, 150)),
+            94: (0, (341, 121), (3, 150, 150)),
+            95: (1, (400, 330), (3, 150, 150)),
+            96: (1, (400, 330), (3, 150, 150)),
+            97: (1, (400, 330), (5, 150, 163)),
+            152: (1, (400, 330), (1, 146, 156)),
+            153: (0, (341, 121), (1, 146, 156)),
+        }
+        horizon = scene.screenshot_viewport.crop((0, 0, 512, 1)).tobytes()
+        previous = 0
+        for update, mask in enumerate(read_tape(tape, 154)):
+            for bit, direction in ((1, -1), (2, 1)):
+                if (previous ^ mask) & bit:
+                    scene.horizontal_key(None, direction, bool(mask & bit))
+            RooftopSceneTests.tick(self)
+            if update in (46, 152):
+                with self.subTest(shore_edge=update):
+                    # Original samples 956/1062 have the same pose and edge crop.
+                    crop = scene.screenshot_viewport.crop((1, 152, 39, 227)).convert('RGB')
+                    self.assertEqual(sha256(crop.tobytes()).hexdigest(),
+                                     'c8588b1890b58d797d9df93f2de2a3c0e07526c16b810a570cc80ddf16e4b814')
+            if update in expected:
+                room, point, color = expected[update]
+                with self.subTest(update=update):
+                    viewport = scene.screenshot_viewport
+                    self.assertEqual(scene.room_id, room)
+                    self.assertEqual(viewport.getpixel(point)[:3], color)
+                    self.assertEqual(viewport.crop((0, 0, 512, 1)).tobytes(), horizon)
+            previous = mask
 
     def test_cave_entry_has_no_ground_symbol_and_keeps_the_foreground_cliff(self):
         scene = self.scene

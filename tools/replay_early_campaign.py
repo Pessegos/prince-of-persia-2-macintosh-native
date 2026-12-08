@@ -39,7 +39,8 @@ def player_state(scene, frame, mask):
         desert = scene.game.desert
         state['desert'] = dict(symbol=desert.symbol, marked=desert.marked_stone,
                                phases=[stone.phase for stone in desert.stones],
-                               contact=desert.last_column, gate=desert.gate, failed=desert.failed)
+                               contact=desert.last_column, gate=desert.gate, failed=desert.failed,
+                               palette_phase=desert.palette_phase, palette_tick=desert.palette_tick)
     if scene.game.caverns is not None:
         cave = scene.game.caverns
         state['darts'] = len(cave.plates.darts.projectiles)

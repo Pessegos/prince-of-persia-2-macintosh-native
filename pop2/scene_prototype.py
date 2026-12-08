@@ -1866,6 +1866,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             self.action, self.player_x = frame.action, frame.target_x
             if self.combat is not None:
                 self.combat.world_frame += 1
+            self.advance_environment()
             # The beach's optional ambience goes on while he gets up (pixels only), so
             # that it does not stop at a restart and start again once he stands.
             advance_ambience = getattr(environment_for(self), 'advance_ambience', None)
@@ -4434,7 +4435,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                 else:
                     player_layer = layer
             body_x = x
-            if (getattr(draw_state, 'level_kind', None) == 2 and draw_state.actor_type == 0
+            if (getattr(draw_state, 'level_kind', None) in (1, 2) and draw_state.actor_type == 0
                     and draw_state.sequence_mode != 13 and not self.sword_drawn):
                 # AddCharObj 3:0178 uses ConvertX for painting. ClipChar
                 # runs beforehand and keeps the original unshifted bounds.

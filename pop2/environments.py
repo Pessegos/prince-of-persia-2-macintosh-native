@@ -1128,6 +1128,12 @@ class Rooftops(Environment):
 class Desert(Environment):
     """Level two (environment kind 1)."""
 
+    def frame_hook(self):
+        scene = self.scene
+        # FrameAdv 2:628c calls DesertFunc before PrepCut. A crossing
+        # update samples the shore or chamber that is being left.
+        scene.game.desert.advance_palette(scene.room_id)
+
     def ambient_audio(self, audio, motion):
         scene = self.scene
         # DesertFunc 18:01ee checks PrinceSndOn(51) before queuing another wave.

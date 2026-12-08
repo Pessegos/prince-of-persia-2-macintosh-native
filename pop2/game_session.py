@@ -127,8 +127,11 @@ class GameSession:
         if level.kind == 1:
             # RestartGame 2:5bca keeps the puzzle words. SetupDesert
             # 18:0462 rerolls only after a full level load clears the symbol.
+            # The live beach capture also retains the chamber's palette on Space.
             desert = self.desert
-            self.desert = DesertState() if desert is None else DesertState(desert.symbol, desert.marked_stone)
+            self.desert = (DesertState() if desert is None else DesertState(
+                desert.symbol, desert.marked_stone, palette_phase=desert.palette_phase,
+                palette_tick=desert.palette_tick))
         else:
             self.desert = None
         previous = getattr(self, 'caverns', None)

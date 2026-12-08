@@ -399,7 +399,6 @@ The renderer now retains the relevant source indices for shore and
 planks. The known shallows retouch remains in place. In the first
 46 beach samples, only its 107 pixels differ. Test the first three
 palette steps with the focused `test_native_water_palette_cycles_during_the_beach_entry`.
-Palette phase on later return to a shore room is still open.
 
 The chamber deliberately lifts the background to meet the beach.
 A second Windows capture suppresses just that artwork in the test
@@ -423,10 +422,90 @@ Index 222 uses color 224 during the first chamber stay and on
 the first two return samples, 1005 and 1006. It changes to 225
 at 1007, then advances every third update on the beach. The
 second chamber stay holds color 222. Both room cuts preserve the
-preceding top scanline in each direction. The port needs to retain
-the accumulated palette changes and carry that row across the cut.
-Larger local differences during stone rise and door movement need
-timing-aligned redraws.
+preceding top scanline in each direction.
+
+The port now accumulates rotations on shore updates, using the
+room being left during a cut. The three-update cadence continues
+while the colors hold in the chamber. The room renderer keeps the
+shore's first scanline and uses the original source index for the
+lagoon. The approved lift still moves its 558 pixels up 20 rows.
+On the previous renderer the corresponding lagoon stayed at
+color 222, the beach jumped to the phase implied by the total time
+spent away, and the chamber replaced the retained scanline.
+The regression supplies the observed first rotation two updates
+after arrival and checks both cuts, the held lagoon, the return
+pulse and the second chamber visit. A second ordinary Macintosh New
+Game entered the beach at 911 and cut at 959, 1007 and 1065. Its
+first rotation comes three updates after arrival, and its first
+pulse after returning comes three updates after the cut. Unmodified
+Windows New Game matches this second clock phase. The first
+Macintosh run starts one update nearer its next rotation. The
+original reads the world word A5−0x349a at `18:018e–01a0` before
+`FrameAdv 2:6754` increments it. Windows initializes its three-step
+phase at level entry and preserves it across room cuts and retry.
+Cross-level alignment with the original's world clock is still open.
+
+The same replay exposed an actor difference in the last beach
+frame before each westward cut. At Macintosh 956 and 1062, the
+Prince has X4 in pose 7, and his mask lies one pixel left of the
+previous Windows drawing. The edge crop differs in 810 pixels.
+`AddCharObj 3:0174–017c` passes the drawing point to
+`ConvertX 4:33e6–3406`, which subtracts one when the point is
+negative. The port now applies this existing draw conversion to
+the unarmed Prince in the desert. Collision bounds use the original
+actor position. The regression checks the original RGB hash in the
+edge crop at local tape inputs 46 and 152.
+
+With Ambient Effects off and `DesertScene.read(..., retouch=False)`
+in the capture harness, compare 41 viewports from each original run
+with the corrected Windows New Game at 4144. From the first displayed
+beach frame, capture offsets 0–5, 44–54, 93–105 and 149–159. All 82
+paired viewports match pixel for pixel when the initial palette phase
+matches. Use the normal Windows phase for the Macintosh run starting
+at 911. Supply `scene.game.desert.palette_tick = 1` on entry for the
+run starting at 909. Both complete Windows campaign tapes still reach
+playable level 10 at 32546 and 32977, room 22, X223/Y346, pose 15, 3/3.
+
+The initial paired audio capture for the return tape covers 154
+updates beginning at Macintosh 910 and paced Windows 4143, with
+12.85 s and 13.29 s of PCM. Use `tools.compare_replay_audio` on these
+starts. The first wave 9803, one stone 9804 and music 9802 start on
+the same updates. The original stops the wave on its first stone
+cue at 981 and plays four stone starts. Windows overlaps the wave
+under its mixed-effects policy and plays two stone starts with its
+independently generated delays. On the return cut, Windows starts
+the next wave at 4238 and Macintosh starts at 1006, one update
+after its cut. Both stream captures preserve the cave song across
+the return.
+
+The two original first chamber entries store
+`01f0/0190/0170/01e0/01f0/0170` in the six stone foreground words
+at cells 12–17. For a second Windows comparison, supply
+`31,25,23,30,31,23` to the six `randint(21, 31)` calls in
+`DesertState.enter_room` and retain symbol 2 and marked stone 2.
+Read the low nibble as the stone phase. All six phases match
+throughout the chamber with the same keys. The normal-entry,
+paced recordings begin at original 911 and Windows 4142.
+With the original art in the test renderer, 147 of 155 viewports
+match. The remaining eight contain exactly 24 differing pixels
+in total, at Y245 or Y247 below moving stones. The first is
+Macintosh 989 against Windows 4220, with two differently colored
+pixels. A capture of the original stone redraw rectangles would
+show which layers retain those pixels.
+
+At original 983, 985, 990 and 991, cue 52 starts or replaces
+itself. Windows requests it at the same four offsets, including
+duplicate requests from stones that start together. The normal
+mixed mixer coalesces the last three updates while its 0.738 s
+stone voice is active. The comparison replay with
+`AudioEngine(mix_mechanisms=False, mix_effects=False)`, from the
+ordinary level-2 initializer and the same delays, starts all four
+stone sounds on the matching updates and stops the wave at the
+first start. It also starts the cave music on the same update.
+The three remaining wave starts lead the original by one, one
+and two updates. The wave's sample-clock timing and overlap in
+normal mixed mode follow the measured behavior above. The original
+mode-2 stone retrigger and the door redraw remain open.
 
 The seed-7 comparison uses the same marked stone and selects symbol 1
 on Windows. With the shared tape, 262 samples agree on the measured
@@ -501,6 +580,10 @@ separate Windows File load also draws a fresh pair. Native
 is −1. The Windows change preserves the two words across an in-level
 restart while resetting the gate and stones through the existing
 world setup. File saves retain the existing progress format.
+The earlier Space capture also returns to the beach with the
+rotated color at index 222 on original update 1102. The paired
+File Open returns with the base color. Windows now preserves
+the palette on Space and initializes it on Open Game.
 
 ## Level 3 entry and first landing
 
@@ -2741,7 +2824,7 @@ previous renderer and pass on the corrected one.
 | Level | Verified routes and bounded trials | Campaign comparison still needed |
 | --- | --- | --- |
 | 1 | The paired New Game opening, rooftop and harbor, ship exit, and checkpoint and no-checkpoint trials. File verification, the prompt raster, the glass clip and the curtain redraw have paired regressions. | Trace the remaining music handoff differences. |
-| 2 | [Desert controller and rendering](../DESERT_RECOVERY.md), including the 15 stone variants, gate phase 19, sand peel, original challenge and deliberate artwork lift. Both ordinary passages enter the caverns. The quicksand branches compare chamber reentry after retry and File load. | Timed side trials for the stone-room rendering and audio differences. |
+| 2 | [Desert controller and rendering](../DESERT_RECOVERY.md), including the 15 stone variants, gate phase 19, sand peel, original challenge and deliberate artwork lift. Both ordinary passages enter the caverns. The quicksand branches compare chamber reentry after retry and File load. The return tape checks the held palette, top scanline, Prince's edge clip and six synchronized stones. | Align the original cross-level palette clock, trace the residue below the stones and the door redraw, and verify stone retriggers under mixed effects. |
 | 3 | [User's clean Macintosh route](../LEVEL3_ROUTE_AUDIT.md). The paired tapes cover ordinary entry, both hard landings, dart damage, death and save restoration. Both normal campaigns enter level 4. | Trace the two upgrades on the original video route and the remaining room imagery and audio differences. |
 | 4 | [Cavern recovery](../CAVERN_RECOVERY.md) and both normal campaigns through the tree scene. | Compare the residual door and room art at aligned phases and pair the remaining skeleton sounds on shared return inputs. |
 | 5 | Both complete New Game chains through checkpoint 2, bridge collapse, open gate and carpet into playable level 6, paired wall-spike and carpet-crash replays, and [exit/bridge contours](cavern-ruins-exit-contours.md). | Investigate remaining scenery differences at the matched climb frames. |

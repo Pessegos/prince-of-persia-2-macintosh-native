@@ -5,7 +5,7 @@ import struct
 
 from PIL import Image, ImageChops
 
-from pop2.desert_retouch import retouched_background
+from pop2.desert_retouch import CHAMBER_LIFT, retouched_background
 from pop2.render_opening import (
     OpeningRoom, ROOM_HEIGHT, ROOM_WIDTH, decode_ctbl, decode_shap,
 )
@@ -35,6 +35,11 @@ def draw_shore_inks(frame, overlay, colors, position):
     image = overlay.copy()
     image.putpalette(colors)
     frame.alpha_composite(image.convert('RGBA'), position)
+
+
+def different_colors(first, second):
+    red, green, blue, _ = ImageChops.difference(first, second).split()
+    return ImageChops.lighter(ImageChops.lighter(red, green), blue).point([0] + [255] * 255)
 
 
 @dataclass(frozen=True)
@@ -120,14 +125,14 @@ class DesertScene:
         background = Image.new('RGBA', (ROOM_WIDTH, ROOM_HEIGHT), (0, 0, 0, 255))
         foreground = Image.new('RGBA', background.size)
         shore = kind in (7, 8)
-        indices = Image.new('L', background.size) if shore else None
+        indices = Image.new('L', background.size)
         for record in records:
             index, bottom, x, draw_pass = record[:4]
             if draw_pass in (0, 1):
                 sprite = shapes[first_shape + index]
                 layer = foreground if draw_pass == 1 else background
                 layer.paste(sprite, (x, bottom - sprite.height), sprite)
-                if shore and draw_pass == 0:
+                if draw_pass == 0:
                     indexed = decode_shap(resources['SHAP'][first_shape + index]['data'], SHORE_INDEX_PALETTE)
                     indices.paste(indexed.getchannel('R'), (x, bottom - sprite.height), indexed.getchannel('A'))
         original = background
@@ -135,12 +140,22 @@ class DesertScene:
             background = retouched_background(room_id, background)
         masks = {row: foreground.getchannel('A') for row in range(-1, 5)}
         room = OpeningRoom(background, foreground, masks, (), (), room_id, 1)
-        if not shore:
-            return cls(room, records, shapes, kind, first_shape)
         if background is not original:
-            red, green, blue, _ = ImageChops.difference(original, background).split()
-            edited = ImageChops.lighter(ImageChops.lighter(red, green), blue)
-            indices.paste(0, mask=edited.point([0] + [255] * 255))
+            edited = different_colors(original, background)
+            if not shore:
+                # The approved chamber lift moves the native lagoon. Carry
+                # its source inks where the edited pixels match that lift.
+                raised = Image.new('RGBA', original.size)
+                raised.paste(original, (0, -CHAMBER_LIFT))
+                moved = ImageChops.subtract(edited, different_colors(raised, background))
+                lifted_inks = Image.new('L', indices.size)
+                lifted_inks.paste(indices, (0, -CHAMBER_LIFT))
+                indices.paste(0, mask=edited)
+                indices.paste(lifted_inks, (0, 0), moved)
+            else:
+                indices.paste(0, mask=edited)
+        if not shore:
+            return cls(room, records, shapes, kind, first_shape, shore_inks(indices), palette=palette)
         plank_start = 2 if kind == 7 else 1
         plank_water = tuple(shore_inks(decode_shap(
             resources['SHAP'][first_shape + record[0]]['data'], SHORE_INDEX_PALETTE).getchannel('R'))
@@ -154,24 +169,22 @@ class DesertScene:
             sprite = self.shapes[first + index]
             frame.paste(sprite, (x, bottom - sprite.height), sprite)
 
-        if self.kind in (7, 8):
-            if not front:
-                plank = frame_number % 6 // 2
-                record = self.records[(2 if self.kind == 7 else 1) + plank]
-                colors = (shore_palette(self.palette, frame_number // 3)
-                          if self.water is not None and frame_number >= 3 else None)
-                if colors is not None:
-                    draw_shore_inks(frame, self.water, colors, (0, 0))
-                shape(record[0], record[1], record[2])
-                if colors is not None:
-                    sprite = self.shapes[first + record[0]]
-                    draw_shore_inks(frame, self.plank_water[plank], colors, (record[2], record[1] - sprite.height))
-            return frame
-        if state is None:
-            return frame
         if front:
             return frame
-        else:
+        phase = frame_number // 3 if self.plank_water else 0
+        if state is not None:
+            phase = state.palette_phase
+        colors = shore_palette(self.palette, phase) if self.water is not None and phase else None
+        if colors is not None:
+            draw_shore_inks(frame, self.water, colors, (0, 0))
+        if self.kind in (7, 8):
+            plank = frame_number % 6 // 2
+            record = self.records[(2 if self.kind == 7 else 1) + plank]
+            shape(record[0], record[1], record[2])
+            if colors is not None:
+                sprite = self.shapes[first + record[0]]
+                draw_shore_inks(frame, self.plank_water[plank], colors, (record[2], record[1] - sprite.height))
+        elif state is not None:
             # DrawDsrtExit (18:074c) moves CUST X, leaving Y and the
             # foreground cliff fixed. Both moving pieces use background pass 11.
             door, symbol = self.records[2], self.records[16]

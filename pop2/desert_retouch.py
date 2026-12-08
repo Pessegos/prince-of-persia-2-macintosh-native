@@ -15,6 +15,9 @@ from pathlib import Path
 from PIL import Image
 
 
+CHAMBER_LIFT = 20
+
+
 @lru_cache(maxsize=1)
 def _retouch_bundle():
     path = Path(__file__)

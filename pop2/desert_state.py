@@ -48,6 +48,15 @@ class DesertState:
     room: int | None = None
     gate_active: bool = False
     music_started: bool = False
+    palette_phase: int = 0
+    palette_tick: int = 0
+
+    def advance_palette(self, room):
+        # DesertFunc 18:0180–01d8 reads the world clock even in the
+        # chamber. Only a shore update rotates the three CLUT ranges.
+        self.palette_tick = (self.palette_tick + 1) % 3
+        if room != 0 and not self.palette_tick:
+            self.palette_phase += 1
 
     def enter_room(self, room):
         # SetupDesert (18:043c) resets contact/failure on each room load.
