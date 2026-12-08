@@ -965,24 +965,39 @@ GenCtrl `6:0560` with that pose and a supplied pending Up
 issues no action at 85 and requests Up at pose 15 via
 `6:05fe–0618`. The microprobe supplies the input and action
 endpoints and excludes physics and drawing. The corrected
-live replay agrees from the initial update through 893 in
+live replay originally agreed from the initial update through 893 in
 displayed room, Prince X/Y, pose and both health values.
-The first remaining separation is in room 22 at 894, pose
-105, where the port is ten pixels farther left. A repeated
+The first visible separation on `aa1d4290` was in room 22 at
+894, pose 105, with the Prince ten pixels farther left. A repeated
 read-only original trace from the level initializer follows
 `2:6376–63a6` and `4:582a/5868–5884` on 894. Move spends
 the retained horizontal speed of three, then the native
 wall contact restores X137 and backs off to X147 without
-changing pose. Both actors had horizontal speed three
-before the first room-22 landing at 833. The original
-keeps it at that landing and at the first high bump at 891.
-Windows clears it at those points. Its swept check returns
-X137 on 894. Restoring those two speed words diagnostically
-makes the Windows sweep see the contact, and the portable
-falling response still ends at X137. A correction needs to
-validate both the preserved speed and the mode-4 backoff
-against the existing collision safeguards. The actor samples
-rejoin at 953 before lowering in room 18.
+changing pose. Both actors entered the room-22 landing at
+833 with horizontal speed three. `HitFloor 6:0476` clears
+vertical speed, and the high bump at 891 takes the
+`4:5886` branch to SEQS 45 without clearing drift.
+The former port cleared speed at both points and remained
+at X137 on 894. The displayed positions then differed
+through 952.
+
+Windows retains horizontal speed at the cavern soft landing
+and on entering SEQS 45 from the high bump. The next mode-4
+falling contact over open space applies the ten-pixel recoil
+through the existing wall sweep and stops horizontal drift.
+A narrow fixture verifies that an opposing wall can limit the
+recoil. The two-flask regression checks seven original
+position, pose and velocity samples from 833 through 897.
+All 1,051 Windows updates now match the original New Game
+trace in input mask, displayed room, Prince X/Y, pose and
+health. Both recordings request effect 296 at the second
+landing on 897. The short original collision trace uses the
+normal level initializer and the full game loop with read-only
+observation of the collision and actor state.
+
+```powershell
+.venv/Scripts/python.exe -m tools.replay_early_campaign rendered/room22 --stage-level 3 --seed 1884838136 --tape docs/research/early-campaign-tapes/level3-both-upgrades.rle --capture 890 898 --audio
+```
 
 The room-20 Prince and flask crop `(400,10,512,110)` is
 pixel-identical at 1013, 1020, 1029, 1038 and 1050 with
@@ -3711,7 +3726,7 @@ and the 512×384 arrival image shared with the Macintosh.
 | --- | --- | --- |
 | 1 | The paired New Game opening, rooftop and harbor, ship exit, and checkpoint and no-checkpoint trials. File verification, the prompt raster, the glass clip, the curtain redraw and the end-song cue have paired regressions. The voyage trace verifies why the second thunder request is silent. Aligned rooftop audio and the MIDI timer trace distinguish score timing from playback latency in the guest. | Establish how much of the MIDI callback delay comes from emulation or the original platform's timer service. |
 | 2 | [Desert controller and rendering](../DESERT_RECOVERY.md), including the 15 stone variants, gate phase 19, sand peel, original challenge and deliberate artwork lift. Both ordinary passages enter the caverns. The quicksand branches compare chamber reentry after retry and File load. The paired tapes cover the held palette, top scanline, Prince's edge clip, six synchronized stones, the floor clip, the four live stone starts, the gate's opening timing and the first wave after returning to the beach. | Align the original cross-level palette clock and the timing of later wave repeats. |
-| 3 | [User's clean Macintosh route](../LEVEL3_ROUTE_AUDIT.md). The paired tapes cover ordinary entry, both hard landings, dart damage, death and save restoration. Both normal campaigns enter level 4. Both flasks have a shared New Game tape with paired capture and reach 5/5 in room 20. | Compare the room-22 collision during the eastern branch, the remaining particle and ambient phases, and the continuation from the second flask through room 13. |
+| 3 | [User's clean Macintosh route](../LEVEL3_ROUTE_AUDIT.md). The paired tapes cover ordinary entry, both hard landings, dart damage, death and save restoration. Both normal campaigns enter level 4. Both flasks have a shared New Game tape with paired capture and reach 5/5 in room 20. The room-22 landing, bumps and recoil now match the Macintosh. | Compare the remaining particle and ambient phases and the continuation from the second flask through room 13. |
 | 4 | [Cavern recovery](../CAVERN_RECOVERY.md) and both normal campaigns through the tree scene. The gate-bump images distinguish the approved room-2 floor join from the torch phase. A seeded trial and regression verify the stationary heap's room ownership. The post-plate death branch matches the exit, gate and entrance state after retry and File Open. | Match the staircase scenery, wake timing and step phase on the return. |
 | 5 | Both complete New Game chains through checkpoint 2, bridge collapse, open gate and carpet into playable level 6, paired wall-spike and carpet-crash replays, and [exit/bridge contours](cavern-ruins-exit-contours.md). The corrected last room-7 stride and the raw climb crops match. | Pair the remaining torch phases and the footstep variant clock. |
 | 6 | [Ruins integration](level6-ruins-plan.md), cliff death and save, both sword pickups, the paired room-9 landing and the two complete exits on both platforms with the room-16 opponent present. | Match the footstep phase and remaining exit scenery. |

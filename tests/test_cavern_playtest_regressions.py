@@ -92,6 +92,35 @@ class CavernEntryReplayTests(unittest.TestCase):
             with self.subTest(update=update):
                 self.assertEqual(tuple(frames[update][key] for key in ('room', 'x', 'y', 'pose')), expected)
 
+    def test_level_three_room_22_keeps_drift_until_the_second_wall_bump(self):
+        from tools.replay_early_campaign import player_state, read_tape, record
+
+        route = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes/level3-both-upgrades.rle'
+
+        def sample(scene, frame, mask):
+            row = player_state(scene, frame, mask)
+            state = scene.sequence_state
+            row['velocity'] = (state.horizontal_velocity, state.vertical_velocity)
+            return row
+
+        with TemporaryDirectory() as output, patch('tools.replay_early_campaign.player_state', side_effect=sample):
+            frames = record(Path(output), [read_tape(route, 1051)], start_level=3, seed=1884838136)['frames']
+
+        for update, expected in {
+            833: (206, 106, 107, (3, 0)),
+            891: (138, 98, 102, (3, 0)),
+            893: (140, 126, 104, (3, 0)),
+            894: (147, 153, 105, (0, 6)),
+            895: (147, 186, 106, (2, 33)),
+            896: (145, 225, 106, (2, 39)),
+            897: (141, 226, 107, (2, 0)),
+        }.items():
+            with self.subTest(update=update):
+                row = frames[update]
+                self.assertEqual(row['room'], 22)
+                self.assertEqual(tuple(row[key] for key in ('x', 'y', 'pose', 'velocity')), expected)
+        self.assertEqual(tuple(frames[-1][key] for key in ('room', 'x', 'life', 'capacity')), (20, 455, 5, 5))
+
     def test_level_four_gate_bump_finishes_before_the_prince_falls(self):
         from tools.replay_early_campaign import read_tape, record
 

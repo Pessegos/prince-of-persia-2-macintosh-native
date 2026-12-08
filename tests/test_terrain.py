@@ -972,6 +972,29 @@ class TerrainTests(unittest.TestCase):
         self.assertEqual(runtime.state.horizontal_velocity, 0)
         self.assertIn("wall", [event.kind for event in events])
 
+    def test_cavern_fall_wall_recoil_respects_an_opposing_wall(self):
+        from pop2.terrain import Tile
+
+        for walls, expected_x in (({3}, 142), ({1, 3}, 147)):
+            with self.subTest(walls=walls):
+                runtime = self.runtime(12, x=150)
+                state = runtime.state
+                state.level_kind = 3
+                state.current_y = -51
+                state.horizontal_velocity = 6
+                motion = TerrainMotion(0, 0, falling=True)
+                bounds = (126, 10, 175, 55)
+
+                def tile(room, column, row):
+                    return Tile(20 if row == 0 and column in walls else 0,
+                                room=room, column=column, row=row)
+
+                with patch.object(self.map, 'tile', side_effect=tile):
+                    events = RooftopPhysics(self.map, self.frames).advance(
+                        motion, runtime, 150, bounds, old_bounds=bounds, cut_enabled=False)
+                self.assertEqual((state.target_x, state.horizontal_velocity), (expected_x, 0))
+                self.assertIn("wall", [event.kind for event in events])
+
     def test_player_vertical_cut_rebases_360_at_the_native_camera_threshold(self):
         runtime = self.runtime(12, x=150)
         runtime.state.current_y = 439 - floor_y(3)

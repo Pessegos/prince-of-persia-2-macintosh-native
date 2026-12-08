@@ -1700,6 +1700,7 @@ class RooftopPhysics:
                                               physical_row=motion.row, state=state,
                                               gate_passages=motion.gate_passages))
         if corrected != state.target_x:
+            cavern_prince = state.level_kind == 3 and state.actor_type == 0 and not sword_drawn
             vertical_jump_response = (wall_old_bounds is not None and state.actor_type in (0, None)
                                       and not sword_drawn and state.source_sequence_id in (14, 28))
             if vertical_jump_response:
@@ -1713,7 +1714,7 @@ class RooftopPhysics:
                 corrected = self.map.tile_correction(
                     motion.room, shift, corrected, translated, wall_old_bounds,
                     None, motion.row, state, solid_only=True)
-            if (motion.falling and state.level_kind == 4 and state.actor_type == 0
+            if (motion.falling and state.level_kind in (3, 4) and state.actor_type == 0
                     and state.animation_state == 4 and not sword_drawn):
                 record = self.frames[state.action] if self.frames is not None else frame_record
                 if record is not None:
@@ -1742,6 +1743,7 @@ class RooftopPhysics:
             falling_jump_bump = (state.actor_type == 0 and state.animation_state == 3
                                  and state.sequence_mode != 13
                                  and (state.level_kind, state.source_sequence_id) in ((2, 18), (3, 21)))
+            incoming_speed = state.horizontal_velocity
             if not falling_jump_bump:
                 state.horizontal_velocity = 0
             if (not motion.falling or falling_jump_bump) and not (motion.smooth_landing and landing_recovery):
@@ -1822,6 +1824,9 @@ class RooftopPhysics:
                     if state.animation_state == 4:
                         state.horizontal_velocity = 0
                     else:
+                        # 4:5886 selects SEQS 45 without stopping drift.
+                        if cavern_prince:
+                            state.horizontal_velocity = incoming_speed
                         self.select(runtime, 45)
                         motion.falling = True
                 if bounds_for_state is not None:
@@ -2059,9 +2064,11 @@ class RooftopPhysics:
                         motion.room, motion.row, state, frame_record, crouch_drop=crouch_drop)
                 state.current_y = 0
                 state.vertical_velocity = 0
-                # HitFloor 6:0476 clears vertical speed. Keep the prior
-                # horizontal word after a surviving human Temple impact.
-                if not temple_hard_landing:
+                # HitFloor 6:0476 only clears vertical speed. Retain the
+                # horizontal word for cavern soft landings and surviving
+                # human Temple hard landings.
+                cavern_soft_landing = sequence == 17 and state.level_kind == 3 and state.actor_type == 0
+                if not (cavern_soft_landing or temple_hard_landing):
                     state.horizontal_velocity = 0
                 motion.falling = False
                 motion.dead = fatal
