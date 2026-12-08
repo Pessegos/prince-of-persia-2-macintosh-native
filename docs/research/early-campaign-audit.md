@@ -1359,6 +1359,16 @@ plays and level 6 admits the Prince in room 27, X167/Y346, pose 15,
 with 3/3 health. The same tape works after the ordinary level-4 exit
 in the Windows New Game sequence below.
 
+Both Windows tapes now press Right explicitly at update 2260.
+The previous tape relied on the same release-order behavior
+identified on the level-3 first-flask branch. In room 10 the
+Prince faces left at X453/Y226, pose 33 at 2259. With both
+keys released, the corrected callback handling leaves him
+standing at X455. The new one-update Right starts the required
+turn at 2260, X467/Y226, pose 45. It preserves the following
+bridge route and the two recorded restores. The Macintosh
+uses its own bridge inputs below.
+
 The [bridge checkpoint trial](early-campaign-tapes/level5-bridge-checkpoint.rle)
 saves at update 2280 in room 10, X428/Y226 with one health, slot 2,
 an intact bridge and the room-7 gate open. Later the Prince falls
