@@ -261,6 +261,12 @@ def new_game_observer(capture, seed=None, retry_at=None, story_video=False, last
     code = replace_once(code, '\tif (phase<=0) return;', r'''
 	if (get_word(app-0x4fd2)==1 && get_word(app+0x1f82)==0x4ef9) {
 		CPTR code23=get_long(app+0x1f84)-0x0c84;
+		if (pc == code23+0x0c66) {
+			CPTR rect=m68k_areg(6)-8;
+			fprintf(log,"curtain_dirty frame=%d top=%d left=%d bottom=%d right=%d\n",
+				frame,(short)get_word(rect),(short)get_word(rect+2),
+				(short)get_word(rect+4),(short)get_word(rect+6));
+		}
 		if (pc == code23+0x0cf2)
 			fprintf(log,"curtain frame=%d shape=%d\n",frame,3588+(short)m68k_dreg(3));
 		if (pc == code23+0x1436)

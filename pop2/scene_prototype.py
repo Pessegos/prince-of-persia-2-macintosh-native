@@ -67,11 +67,9 @@ from pop2.carpet import carpet_room
 from pop2.caverns import cavern_clip_top, cavern_exit_clip, loose_contact_floor_cell, ruins_clip_right
 from pop2.render_opening import (
     OPENING_FLOOR_Y,
-    ROOF_GLASS_OFFSETS,
     ROOM_ORIGIN_X,
     ROOM_HEIGHT,
     ROOM_WIDTH,
-    SCENERY_Y_OFFSET,
     TILE_HEIGHT,
     TILE_WIDTH,
     VIEWPORT_HEIGHT,
@@ -79,6 +77,7 @@ from pop2.render_opening import (
     character_sprite_top,
     decode_ctbl,
     decode_shap,
+    draw_opening_curtain,
     kid_palette_for_level,
     load_resource_file,
 )
@@ -4324,13 +4323,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         show_opening = opening is not None and (
             getattr(self, "level_map", None) is None or self.room_id == self.level_map.start_room)
         if show_opening:
-            curtain_index = opening.curtain_frame
-            curtain = self.curtain_sprites[curtain_index]
-            dx, dy = ROOF_GLASS_OFFSETS[curtain_index]
-            frame.paste(curtain, (
-                5 * TILE_WIDTH + dx,
-                TILE_HEIGHT + SCENERY_Y_OFFSET + dy - curtain.height,
-            ), curtain)
+            draw_opening_curtain(frame, self.curtain_sprites, opening.curtain_frame)
         combat = getattr(self, "combat", None)
         motion = getattr(self, "terrain_motion", None)
         if motion is not None:

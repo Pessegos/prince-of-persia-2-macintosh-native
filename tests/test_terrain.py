@@ -1103,6 +1103,21 @@ class RooftopSceneTests(unittest.TestCase):
                 with self.subTest(update=update, point=point):
                     self.assertEqual(scene.screenshot_viewport.getpixel(point)[:3], expected)
 
+    def test_window_curtain_retains_pixels_above_the_native_redraw(self):
+        scene = self.scene
+        scene.cave_ambience_enabled = False
+        scene.new_game()
+        self.tick()
+        initial = scene.screenshot_viewport
+        self.tick()
+        animated = scene.screenshot_viewport
+        for point, color in (((275, 38), (49, 41, 41)), ((275, 39), (89, 72, 73))):
+            with self.subTest(point=point):
+                self.assertEqual(initial.getpixel(point)[:3], color)
+                self.assertEqual(animated.getpixel(point)[:3], color)
+        self.assertEqual(initial.getpixel((275, 40))[:3], (132, 111, 102))
+        self.assertEqual(animated.getpixel((275, 40))[:3], (89, 72, 73))
+
     def test_room_24_collapsing_climb_catches_the_next_ledge_with_shift(self):
         scene = self.scene
         scene.load_level(3)

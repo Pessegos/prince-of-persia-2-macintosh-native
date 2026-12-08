@@ -90,9 +90,19 @@ one higher than the index read by `DrawMidItem 3:3144–3150`.
 `ComputeMobRect 5:32f6–3342` builds the clip from those dimensions.
 The port applies that rectangle to the current sprite before
 compositing. Both the retained and omitted pixels match on the six
-regression updates. In the complete paired viewport scan, the only
-differences at updates 1–12 are two to four curtain pixels near
-`(274, 38, 277, 40)`. Updates 13–23 remain exact.
+regression updates.
+
+The glass correction left two to four curtain pixels different at
+updates 1–12. With neutral inputs, the first differences are at
+viewport X275/Y38 and X275/Y39 on update 1. `AnimRoofGlass 23:0c48`
+passes A5−0x33be to `ComputeTrobMoveRect 5:1186`.
+The original call to `MarkBufsForRect 5:19f8` at `23:0c66` uses
+the rectangle `(265, 40, 341, 112)` in room coordinates. It leaves
+the first draw above Y40 visible and redraws the new curtain inside
+that rectangle. The port now uses the same bounds. The regression
+checks the two retained pixels and the changing pixel on Y40.
+The repeated New Game captures agree across all 512×384 pixels
+from the initial image through update 13.
 
 ### Sound and music
 
@@ -808,8 +818,8 @@ and Windows enters pose 107 at X161. The Macintosh carpet cannot
 be compared from this tape yet. The room-3 CUST
 foreground and theme already have targeted evidence in
 [Level 5 native rules](level5-native-rules.md#carpet-chamber-audio-2026-10-24).
-The open-bars passage from a normal start and the Macintosh
-crash and checkpoint captures remain open.
+The paired crash and bridge-checkpoint tapes below cover those
+branches from the ordinary initializer.
 
 The historical [Windows room-17 prefix](early-campaign-tapes/level5-room17-windows.rle)
 branches from the carpet approach and reaches the western side of
@@ -1861,8 +1871,9 @@ The corresponding native foreground words return to zero.
 The restored native head resumes its room-entry record at X629/Y193,
 pose 165. Windows has a resting head at X506/Y193, pose 150.
 Follow the native record saved at the checkpoint to distinguish capture
-from reload before changing the save or retry rules. The continuous
-path through the throne and the exit remains open.
+from reload before changing the save or retry rules. The full route
+below approaches the throne from the ordinary initializer and
+continues after reopening its own throne save.
 The [Macintosh checkpoint sprint](early-campaign-tapes/level8-room20-macintosh.rle)
 moves left on the first update after retry and enters room 20 in
 running-jump pose 42 at 495 with all three lives. The pursuing
@@ -2124,7 +2135,7 @@ before entering level 9. Two captures enter native room 10 at
 viewport is pixel-identical to the corrected Windows entry.
 
 Two clean reopens of the actual save from the single-seed approach
-also complete the same exit. A playback with the same commands can
+also complete the same exit, entering level 9 at 784. A playback with the same commands can
 diverge earlier if guest music changes the room-24 head states.
 Check for 3/3 and X479/Y346 in pose 171 at 389, then for the room-23
 plate at 460. The Windows lower
@@ -2161,7 +2172,8 @@ fixture invokes NIS 6 after update 28. Both live PCM streams start
 music 31020 and each of 32001, 32002, 32003, 32004, 32006 and 32008
 once, with their starts within 0.67 seconds of one another when
 measured from the first song. That pairs the vision audio from the
-supplied throne entry. The normal native approach and exit remain open.
+supplied throne entry. The ordinary original approach also plays
+the full vision and returns control before the sword pickup.
 
 ```powershell
 .venv/Scripts/python.exe -m tools.replay_early_campaign "$root/windows-level8-to-level10" --stage-level 8 --seed 1180522138 --level-seed 9 1 --clock-after-keys --tape "$tapes/level8-windows.rle" --tape "$tapes/level9-windows.rle"
@@ -2579,7 +2591,7 @@ The dependency check, Ruff F/E9, recovery catalog and
 
 | Levels | Reusable evidence | Campaign comparison still needed |
 | --- | --- | --- |
-| 1 | The paired New Game opening, rooftop and harbor, ship exit, and checkpoint and no-checkpoint trials. File verification and the glass clip have paired regressions. | Trace the remaining curtain pixels, prompt text and music handoff differences. |
+| 1 | The paired New Game opening, rooftop and harbor, ship exit, and checkpoint and no-checkpoint trials. File verification, the glass clip and the curtain redraw have paired regressions. | Trace the remaining prompt text and music handoff differences. |
 | 2 | [Desert controller and rendering](../DESERT_RECOVERY.md), including the 15 stone variants, gate phase 19, sand peel, original challenge and deliberate artwork lift. Both ordinary passages enter the caverns. The quicksand branches compare chamber reentry after retry and File load. | Timed side trials for the stone-room rendering and audio differences. |
 | 3 | [User's clean Macintosh route](../LEVEL3_ROUTE_AUDIT.md). The paired tapes cover ordinary entry, both hard landings, dart damage, death and save restoration. Both normal campaigns enter level 4. | Trace the two upgrades on the original video route and the remaining room imagery and audio differences. |
 | 4 | [Cavern recovery](../CAVERN_RECOVERY.md) and both normal campaigns through the tree scene. | Compare the residual door and room art at aligned phases and pair the remaining skeleton sounds on shared return inputs. |

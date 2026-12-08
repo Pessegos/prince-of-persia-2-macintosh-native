@@ -37,6 +37,9 @@ ROOF_GLASS_OFFSETS = (
     (19, -15), (19, -15), (14, -13), (10, -14), (10, -16),
     (19, -15), (19, -16), (19, -16), (11, -18),
 )
+# AnimRoofGlass 23:0c48 translates the A5-0x33be rectangle by cell (5, 0)
+# before MarkBufsForRect 5:19f8. The first draw survives outside this area.
+CURTAIN_REDRAW_RECT = (5 * TILE_WIDTH + 10, 40, 5 * TILE_WIDTH + 86, 112)
 # DrawRoofDecoration 23:018e, expanded DATA/A5 cca8 and ccea.
 # (SHAP index, X, bottom-Y offset, native drawing pass).
 ROOF_DECORATIONS = (
@@ -53,6 +56,25 @@ CLIMB_FOREGROUND_RECTS = (
     (109, 0, 120, 30), (112, 0, 120, 22), (112, 0, 120, 20),
     (112, 0, 120, 20),
 )
+
+
+def draw_opening_curtain(frame, sprites, index):
+    def paste_sprite(target, cel, origin_x=0, origin_y=0):
+        sprite = sprites[cel]
+        dx, dy = ROOF_GLASS_OFFSETS[cel]
+        x = 5 * TILE_WIDTH + dx - origin_x
+        y = TILE_HEIGHT + SCENERY_Y_OFFSET + dy - sprite.height - origin_y
+        target.paste(sprite, (x, y), sprite)
+
+    initial = ROOF_GLASS_FRAMES[0]
+    if index == initial:
+        paste_sprite(frame, initial)
+        return
+    dirty = frame.crop(CURTAIN_REDRAW_RECT)
+    paste_sprite(frame, initial)
+    origin = CURTAIN_REDRAW_RECT[:2]
+    paste_sprite(dirty, index, *origin)
+    frame.paste(dirty, origin)
 
 
 def add_alpha(mask, alpha, x, y):
