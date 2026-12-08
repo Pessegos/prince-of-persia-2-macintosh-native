@@ -1022,8 +1022,47 @@ previously ran the actor sprite bounds (right edge 528,
 inclusive) through its horizontal room-cut check on 308.
 It now keeps a stationary dormant heap in its room while
 its pose changes. The regression checks the room, anchor,
-health and pose across updates 307, 308 and 312. The later
-audio difference still needs matched wake timing and step phase.
+health and pose across updates 307, 308 and 312. The live
+Windows run also matches the original heap crop
+`(478,324,512,357)` on all seven updates from 306 to 312.
+The same pass records 2.46 s of mixed PCM across the
+late room-25 approach, against 2.42 s on Macintosh.
+Effects 27 and 17 still start one update earlier on
+Windows. That join needs matched wake timing and step phase.
+
+#### Retry and File Open after the exit plate
+
+Replay the first 1,061 masks of the Windows level-4 tape,
+then hold neutral for 2,489 updates. Start at the ordinary
+level-4 initializer. Save after update 1047. Both Prince states
+are in room 25, X451/Y346, pose 52, with 2/3 and no checkpoint.
+The room-22 exit (cell 24) is open at phase 79. The room-24
+gate (cell 22) is closed at foreground `0200`. Continuing
+neutral lets the skeleton kill the Prince in room 25 on
+Windows 1108 and Macintosh 1111. The exit is still open.
+
+Press Space after 1235. The Macintosh starts NIS 20 after 1236
+and displays pose 46 in room 1 at 1237. The Windows recorder
+counts the tree scene in its updates. Its first pose 46 is
+2424. Both are at X289/Y346, with 3/3, no checkpoint,
+the room-22 exit closed and the room-24 gate reset to
+`0200`. The entrance leaf is at phase 47 for pose 46
+and shuts at pose 47 and X292 in both recordings.
+
+Reopen the save after 1280 on Macintosh, with the original
+manual answer. Its first restored pose 46 is 1282. Let the
+Windows tree finish and load at 3450. Its first restored pose
+46 is 3451 and matches the retry and original File Open.
+Both resets discard the open exit state from the save. The
+Prince and entry-door crop `(220,246,325,347)` matches at
+poses 46 and 47 for both resets.
+
+```powershell
+.venv/Scripts/python.exe -c "from pathlib import Path; from tools.replay_early_campaign import read_tape; print(*(read_tape(Path('docs/research/early-campaign-tapes/level4-windows.rle'),1061)+[0]*2489),sep=chr(10))" | Set-Content -Encoding ascii "$root/l4-after-plate.txt"
+.venv/Scripts/python.exe -m tools.replay_early_campaign "$root/windows-level4-after-plate" --stage-level 4 --seed 831266149 --tape "$root/l4-after-plate.txt" --retry 4 1235 --save-restore 4 1047 3450
+.venv/Scripts/python.exe -m tools.prepare_early_campaign_observer $emulatorSource "$root/mac-level4-after-plate" --stage-level 4 --seed 1735059710 --capture 1229 1286 --retry-at 1235 --save-restore 1047 1280 --answer-manual
+# Use the same masks as tape.txt in the fresh native guest.
+```
 
 Replay the Windows sequence through level 5 from New Game with
 one input file per level.
@@ -2566,14 +2605,17 @@ updates earlier leaves the Prince at X251 and Up jumps in
 place. On the recorded run, resource 9876 starts as pose
 225 appears at 1612. The exit requests level 9 at 1626,
 plays NIS 20 after the end song, and enters room 10 at
-1841 with X316/Y226, pose 45 and 3/3. Two fresh builds of
-the maintained observer reproduce the same 83 complete
+1841 with X316/Y226, pose 45 and 3/3. With the maintained
+observer, two fresh guests reproduce the same 83 complete
 viewport images at 1548–1630 and the same audio starts
 through the last kill and staircase. The two runs reach
 the identical level-9 gameplay seed 1406123373. This trial uses
-the normal level-9 arrival and neutral follow-up; the
-clean-open route below supplies the established tape to
-the horse and level 10.
+the normal level-9 arrival and neutral follow-up. The clean-open
+route below supplies the established tape to the horse and level 10.
+In both captures, effect 9884 starts with the last hit at
+1554 and the end song starts about 4.98 s later in the guest
+PCM. The RGB SHA-256 for the 512×384 viewport at 1612 is
+`5bad3c7861ac6883b96d8436320844e2cb8afc11343bb1dee1c6052c8bedcb55`.
 
 Appending that clean-open level-9 tape to the same-application
 run reaches the lower room-8 approach, then loses the first
@@ -3188,7 +3230,16 @@ edit. The regenerated catalog and the full 5,113-case
 run passed, with 14 skips. The latter run covers the
 stone voice, harbor song and ruins edge corrections.
 The harbor and ruins-edge focused run passed 316 cases.
-The later cavern-edge focused run passed 290 cases.
+The later cavern-edge focused run passed 290 cases. The
+following shared-desktop suite ran 5,114 cases with 14 skips
+and no failures.
+
+The stationary heap correction passed all 379 focused
+cases. The full shared-desktop suite ran 5,115 tests with
+14 skips and no failures. Both Windows New Game routes reached playable level 10
+after the full horse scene. The right-exit route reached it
+at update 33044 and the left-exit route at 32613. Both arrive
+in room 22 at X223/Y346, pose 15, with 3/3 health.
 
 ## Remaining comparisons by level
 
@@ -3197,7 +3248,7 @@ The later cavern-edge focused run passed 290 cases.
 | 1 | The paired New Game opening, rooftop and harbor, ship exit, and checkpoint and no-checkpoint trials. File verification, the prompt raster, the glass clip, the curtain redraw and the end-song cue have paired regressions. | Compare the ambient changes with the same music selection and trace the suppressed second thunder request. |
 | 2 | [Desert controller and rendering](../DESERT_RECOVERY.md), including the 15 stone variants, gate phase 19, sand peel, original challenge and deliberate artwork lift. Both ordinary passages enter the caverns. The quicksand branches compare chamber reentry after retry and File load. The return tape checks the held palette, top scanline, Prince's edge clip, six synchronized stones and the four live stone starts. | Align the original cross-level palette clock, trace the residue below the stones and the door redraw, and narrow the remaining wave timing difference. |
 | 3 | [User's clean Macintosh route](../LEVEL3_ROUTE_AUDIT.md). The paired tapes cover ordinary entry, both hard landings, dart damage, death and save restoration. Both normal campaigns enter level 4. The live flask trials align the collection, drink, capacity increase and upgrade music in rooms 10 and 20. The room-10 crop also matches with the floor retouch off. | Rejoin the video's route through both upgrades from ordinary entry, and compare the remaining particle and ambient phases. |
-| 4 | [Cavern recovery](../CAVERN_RECOVERY.md) and both normal campaigns through the tree scene. The gate-bump images distinguish the approved room-2 floor join from the torch phase. A seeded trial and regression verify the stationary heap's room ownership. | Match the staircase scenery, wake timing and step phase on the return. |
+| 4 | [Cavern recovery](../CAVERN_RECOVERY.md) and both normal campaigns through the tree scene. The gate-bump images distinguish the approved room-2 floor join from the torch phase. A seeded trial and regression verify the stationary heap's room ownership. The post-plate death branch matches the exit, gate and entrance state after retry and File Open. | Match the staircase scenery, wake timing and step phase on the return. |
 | 5 | Both complete New Game chains through checkpoint 2, bridge collapse, open gate and carpet into playable level 6, paired wall-spike and carpet-crash replays, and [exit/bridge contours](cavern-ruins-exit-contours.md). The corrected last room-7 stride and the raw climb crops match. | Pair the remaining torch phases and the footstep variant clock. |
 | 6 | [Ruins integration](level6-ruins-plan.md), cliff death and save, both sword pickups, the paired room-9 landing and the two complete exits on both platforms with the room-16 opponent present. | Match the footstep phase and remaining exit scenery. |
 | 7 | [Playtest and tunnel findings](ruins-overnight-playtest.md), paired serpent and save branches, paired catches from rooms 9 and 10, complete revised Windows passages from both entrances and the complete original lower entrance through its native save and retry, room-8 plate and tree scene into playable level 8. Both retry and File load after the plate clear the exit state on each platform. The fatal blade catch and all five cut poses now line up. | Trace the scenery residue beneath the ledge and remaining room audio history. |
