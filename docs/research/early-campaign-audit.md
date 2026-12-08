@@ -3694,6 +3694,17 @@ and no failures. The nested worktree lacked the sibling reference
 directory for 37 of those tests. All 37 passed separately in the
 same worktree after linking the read-only reference.
 
+The final cavern controls passed 190 focused tests and a
+5,120-case shared-desktop discovery run, with 14 skips and
+no failures. After the ruins wall-stop and flee corrections,
+219 focused tests passed. The full shared-desktop suite
+ran 5,122 tests with 14 skips and no failures. Dependencies,
+Ruff F/E9, the recovery catalog and the diff check passed.
+Both final Windows New Game routes reached playable level 10
+at 32613 and 33044. A separate live replay of the horse scene
+reproduced both music starts, the four hoof-effect counts
+and the 512×384 arrival image shared with the Macintosh.
+
 ## Remaining comparisons by level
 
 | Level | Verified routes and bounded trials | Campaign comparison still needed |
