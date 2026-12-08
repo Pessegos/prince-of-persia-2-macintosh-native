@@ -1,6 +1,6 @@
 """Hand-drawn contact dust for the optional cavern atmosphere, in scene pixels."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy
 
@@ -119,26 +119,24 @@ class EdgeGrit:
 # the face for a beat, spreads into the opening, then separates and drops.
 # Each frame gives the outward and downward offsets of its upper inside pixel.
 WALL_BRUSH = (
-    (0, -3, ("1", "2", "21", "22", "1", "", "1")),
-    (0, -4, (" 1", "21", "232", " 221", " 21", "", " 2", " 1")),
-    (0, -3, ("  1", " 221", " 2322", "  221", "   11", "", "  2", "", "  1")),
-    (1, -1, (" 1", "  21", "  122", "    21", "", "     1", "", "   2", "   1")),
-    (2,  2, ("  1", "   21", "   12", "", "      1", "", "", "", "   2")),
-    (3,  6, ("   1", "     1", "", "      1", "", "", "", "    1")),
-    (4, 11, ("     1", "", "", "", "", "    1")),
+    (0, -2, ("2", "21", "1")),
+    (0, -3, (" 1", "22", " 21", "  1")),
+    (0, -2, (" 1", " 22", "  21", "", " 1")),
+    (1,  0, (" 1", "  21", "    1")),
+    (2,  3, ("   1", "    1")),
+    (3,  7, ("    1",)),
+    (4, 12, ()),
 )
 
-
-# A hard toe sends powder out across the wall, then the heavier grains fall.
 BOOT_BURST = (
-    (0, -2, ("21", "232", "2211", "12")),
-    (0, -3, (" 21", "2322", "2233221", " 2222221", "  12211", "   11")),
-    (1, -3, ("   21", "  23221", " 232222 21", "12211222221", "  11  1221", "       11")),
-    (2, -2, ("    21", "   2221  2", "  12122 221", "   1 11  121", "       1   1")),
-    (3,  1, ("   21   1", "   12  121", "     1   21", "          1")),
-    (4,  4, ("   1     1", "         21", "      1")),
-    (5,  8, ("     1", "         1")),
-    (6, 12, ("        1",)),
+    (0, -2, ("2", "232", "2211", "1")),
+    (0, -2, (" 21", "2221", " 23221", "  121")),
+    (1, -2, ("  2", " 221 1", "  12221", "     11")),
+    (2, -1, ("   1", "   21  1", "       21")),
+    (3,  1, ("   1", "        1")),
+    (4,  4, ("        1",)),
+    (5,  8, ()),
+    (6, 12, ()),
 )
 
 
@@ -148,6 +146,42 @@ class WallDust:
     y: int
     side: int
     age: int = 0
+    brush_from: tuple[int, int] | None = field(default=None, kw_only=True)
+
+    def powder(self, width, height):
+        """A veil released along the brushed face, at room resolution."""
+        if self.age == 0 or self.brush_from is None:
+            return None
+        start_x, start_y = self.brush_from
+        span = self.y - start_y
+        if span <= 0:
+            return None
+        left = max(0, min(start_x, self.x) - 32)
+        right = min(width, max(start_x, self.x) + 33)
+        top = max(0, start_y - 12)
+        bottom = min(height, self.y + 33)
+        if left >= right or top >= bottom:
+            return None
+        rows, columns = numpy.ogrid[top:bottom, left:right]
+        density = numpy.zeros((bottom - top, right - left))
+        # Each pocket follows a different part of the rock. The upper dust
+        # releases first; the folds widen, sag and lose their edges in the air.
+        for along, outward, radius, length, weight in self.pockets:
+            t = self.age - .85 * along
+            if t < 0:
+                continue
+            strength = numpy.interp(t, (0, 1, 2, 3, 5, 7), (.23, .79, 1, .9, .45, 0))
+            drift = t * (.35 + .10 * radius + .22 * outward)
+            cx = start_x + along * (self.x - start_x) + self.side * (outward + drift)
+            cy = start_y + along * span + (.21 + .12 * along) * t * t
+            dy = rows - cy
+            # A fold curls away from a projecting facet; its tail stays closer
+            # to the wall. The ripple moves with the powder as it settles.
+            curl = .95 * numpy.sin(dy * .54 + along * 9) + .55 * numpy.sin(dy * .97)
+            across = (columns - cx) * self.side - .22 * dy - curl
+            r2 = (across / (radius + .38 * t)) ** 2 + (dy / (length * span + .3 * t)) ** 2
+            density += weight * strength * numpy.maximum(0, 1 - r2) ** 2
+        return (left, top, right, bottom), numpy.minimum(density, .56)
 
     def advance(self):
         self.age += 1
@@ -164,12 +198,19 @@ class WallDust:
 @dataclass
 class WallScuff(WallDust):
     frames = WALL_BRUSH
+    # Fraction down the face, offset towards the opening, half-width, relative
+    # half-height, opacity. Narrow gaps leave the rock showing between folds.
+    pockets = ((.12, -1, 2.6, .16, .25), (.29, 0, 3.7, .24, .33),
+               (.52, -2.6, 4.2, .24, .33), (.70, -.5, 4.5, .22, .37), (.94, 2.4, 6.8, .26, .44))
     # Position of the toe before his legs swing in, consumed on the first swing.
     catch_toe_x: int | None = None
 
 
 class BootStrike(WallDust):
     frames = BOOT_BURST
+    pockets = ((.06, 1.5, 5.2, .19, .39), (.23, -1.6, 4.2, .22, .37),
+               (.44, 1.3, 5.8, .23, .35), (.57, 4.7, 6.1, .20, .36),
+               (.74, 3.3, 5.4, .23, .32), (.90, 0, 5.9, .18, .45), (.99, 3.8, 8.1, .16, .48))
 
     def pixels(self):
         yield from super().pixels()

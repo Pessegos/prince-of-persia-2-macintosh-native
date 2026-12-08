@@ -1502,7 +1502,8 @@ class Caverns(Environment):
         if not 0 <= (hand_x - x) * side <= CAVERN_LIP_REACH:
             return None
         toe = self.boot_tip(sprite, left, top, state.facing)
-        return WallScuff(x - side, top + chest_y, side, catch_toe_x=toe[0] if toe else None)
+        return WallScuff(x - side, top + chest_y, side, brush_from=edge[:2],
+                         catch_toe_x=toe[0] if toe else None)
 
     @staticmethod
     def boot_tip(sprite, left, top, facing):
@@ -1543,7 +1544,7 @@ class Caverns(Environment):
         # swing that actually reaches it can dislodge another piece of rock.
         if (before - x) * side < 4 or abs(x - scuff.x) > 4:
             return None
-        return BootStrike(x - side, y, side)
+        return BootStrike(x - side, y, side, brush_from=(scuff.x, scuff.y))
 
     def play_ambience_sounds(self):
         """The ambience's own sounds this tick (the ruins' bat waking), at the effects'

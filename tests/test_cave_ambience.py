@@ -1555,6 +1555,38 @@ class FeetTests(unittest.TestCase):
                     env.update_catch_dust(ambience, None)
                     self.assertIs(ambience.boot_strike, strike)
 
+    def test_catch_powder_is_visible_between_contacts_and_respects_the_foreground(self):
+        from pop2.cavern_contact_dust import BootStrike, WallScuff
+
+        cover = numpy.zeros((HEIGHT, WIDTH), dtype=numpy.uint8)
+        cover[171:175] = 255
+        ambience = self.scene(covered=cover.tobytes())
+        ambience.wall_scuff = WallScuff(112, 142, 1, age=3, brush_from=(122, 102))
+        ambience.boot_strike = BootStrike(113, 195, 1, age=2, brush_from=(112, 142))
+        frame = wall_frame()
+        ambience.draw(frame)
+        changed = (numpy.asarray(frame) != WALL).any(axis=2)
+        # Both intervals were empty between the localized puffs. The finer dust
+        # follows the arm and leg and is still broken by scenery in front of it.
+        self.assertTrue(changed[118:126, 106:130].any())
+        self.assertTrue(changed[159:168, 102:132].any())
+        self.assertFalse(changed[171:175].any())
+        self.assertLessEqual(colours_in(frame), set(palette().values()))
+
+    def test_wall_powder_mirrors_with_the_catch_and_clips_at_the_room_edge(self):
+        from pop2.cavern_contact_dust import BootStrike
+
+        def density(contact):
+            shown = numpy.zeros((HEIGHT, WIDTH))
+            (left, top, right, bottom), powder = contact.powder(WIDTH, HEIGHT)
+            shown[top:bottom, left:right] = powder
+            return shown
+
+        right = density(BootStrike(2, 195, 1, age=3, brush_from=(-1, 142)))
+        left = density(BootStrike(WIDTH - 3, 195, -1, age=3, brush_from=(WIDTH, 142)))
+        self.assertTrue(right[:, :20].any())
+        numpy.testing.assert_allclose(right, left[:, ::-1], atol=1e-12)
+
     def test_releasing_a_catch_forgets_the_pending_boot_contact(self):
         from pop2.cavern_contact_dust import WallScuff
         from pop2.environments import Caverns
@@ -2947,6 +2979,7 @@ class RealSceneTests(unittest.TestCase):
                         scuff = ambience.wall_scuff
                         self.assertEqual((scuff.x, scuff.y, scuff.side, scuff.age), (112, 142, 1, 0))
                         self.assertEqual(scuff.catch_toe_x, 123)
+                        self.assertEqual(scuff.brush_from, (edge.x, edge.y))
                         self.assertIsNone(ambience.boot_strike)
                         for age in range(1, 8):
                             harness.tick()
@@ -2954,6 +2987,7 @@ class RealSceneTests(unittest.TestCase):
                             self.assertEqual(edge.age, age)
                             boot = ambience.boot_strike
                             self.assertEqual((boot.x, boot.y, boot.side, boot.age), (113, 195, 1, age - 1))
+                            self.assertEqual(boot.brush_from, (scuff.x, scuff.y))
                             if age < 7:
                                 self.assertIs(ambience.wall_scuff, scuff)
                                 self.assertEqual((scuff.x, scuff.y, scuff.age), (112, 142, age))
