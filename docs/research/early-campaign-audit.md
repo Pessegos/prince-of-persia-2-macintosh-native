@@ -53,6 +53,26 @@ numbers in the level sections. A tape records held-key masks per
 update. The Windows recorder uses staged timing for reproducible
 comparison. Guest cutscenes play from the original resources.
 
+The current Ruins tapes include an idle update after prone rises.
+For a Windows capture timestamp quoted before that correction,
+add one update for each applicable insertion at or before the
+timestamp. The original guest timestamps stay the same.
+
+| Windows tape | Inserted before these prior local updates |
+| --- | --- |
+| Level 6 right, scheduled right and left exit | 311, 673, 1822 |
+| Level 6 sword detour | 311, 673 |
+| Level 7 lower, scheduled lower | 920, 2353, 2544 (lower) or 920, 2289, 2480 (scheduled lower) |
+| Level 7 alternate, scheduled alternate | 290, 1531, 2964, 3155 (alternate) or 290, 1531, 2899, 3090 (scheduled alternate) |
+| Level 7 checkpoint blade catch | 920 |
+| Level 7 checkpoint after the plate | 920, 2353 |
+| Level 9 shared approach and complete route | 604 |
+
+Both current scheduled New Game replays reach playable level 10,
+room 22, X223/Y346, pose 15, with 3/3 health. The left-stairs
+route reaches it at zero-based update 32620 and the right-stairs
+route at 33052.
+
 ## Level 1
 
 The initial image is sample −1. Both Princes enter native room 4 in
@@ -2494,7 +2514,8 @@ scenery carried into the frame. The blade activation, fatal
 cut and actor positions already agree.
 
 The live A/V comparison takes 14 samples beginning at Macintosh
-1216 and Windows 2149, with 1.18 s of guest PCM and 1.15–1.17 s
+1216 and Windows 2149 before the prone-rise retiming, with 1.18 s
+of guest PCM and 1.15–1.17 s
 of Windows PCM. Both start debris 9778 at the catch. Windows
 also starts catch 9761, blade 10029 and impact 10030 on the
 updates where the original requests them. The original's single
@@ -2511,7 +2532,8 @@ debris voice across updates. Simultaneous hits still share
 one request. The regression checks that the repeated impact
 starts and an overlapping cue continues. The new SDL capture
 starts 9778 at 2154 and 2160, matching both Macintosh impacts.
-Replay the checkpoint tape below with Ambient Effects off.
+The current checkpoint tape places those two starts at 2155
+and 2161. Replay it below with Ambient Effects off.
 
 Footfalls 10046 and 10047 start at the same offset in
 opposite variants in these independently staged runs. Starting
@@ -2594,8 +2616,8 @@ and 3/3 health. The level-9 inputs are shared by both runs.
 ```powershell
 .venv/Scripts/python.exe -m tools.replay_early_campaign "$root/windows-level7-to-level10" --stage-level 7 --seed 1 --level-seed 8 1180522138 --level-seed 9 1 --clock-after-keys --tape "$tapes/level7-windows.rle" --tape "$tapes/level8-windows.rle" --tape "$tapes/level9-windows.rle"
 .venv/Scripts/python.exe -m tools.replay_early_campaign "$root/windows-level7-scheduled-to-level10" --stage-level 7 --seed 1 --level-seed 8 1180522138 --level-seed 9 1 --clock-after-keys --scheduled-guards --tape "$tapes/level7-windows-scheduled.rle" --tape "$tapes/level8-windows-scheduled.rle" --tape "$tapes/level9-windows.rle"
-.venv/Scripts/python.exe -m tools.replay_early_campaign "$root/windows-level7-post-plate" --stage-level 7 --seed 1 --clock-after-keys --tape "$tapes/level7-checkpoint2-post-plate-windows.rle" --save-restore 7 973 2530 --retry 7 2510 --capture 2466 2475
-.venv/Scripts/python.exe -m tools.replay_early_campaign "$root/windows-level7-caught-scythe" --stage-level 7 --seed 1 --clock-after-keys --tape "$tapes/level7-checkpoint2-windows.rle" --updates 2170 --capture 2149 2162 --audio
+.venv/Scripts/python.exe -m tools.replay_early_campaign "$root/windows-level7-post-plate" --stage-level 7 --seed 1 --clock-after-keys --tape "$tapes/level7-checkpoint2-post-plate-windows.rle" --save-restore 7 974 2532 --retry 7 2512 --capture 2468 2477
+.venv/Scripts/python.exe -m tools.replay_early_campaign "$root/windows-level7-caught-scythe" --stage-level 7 --seed 1 --clock-after-keys --tape "$tapes/level7-checkpoint2-windows.rle" --updates 2171 --capture 2150 2163 --audio
 .venv/Scripts/python.exe -m tools.prepare_early_campaign_observer $emulatorSource "$root/mac-level7-room22" --stage-level 7 --seed 1475608308 --capture 231 286
 # Expand level7-room22-macintosh.rle, level7-room22-parries-macintosh.rle, level7-room3-macintosh.rle, level7-room29-macintosh.rle or level7-room2-macintosh.rle to tape.txt.
 .venv/Scripts/python.exe -m tools.prepare_early_campaign_observer $emulatorSource "$root/mac-level7-checkpoint2" --stage-level 7 --seed 1475608308 --capture 836 860 --retry-at 920 --save-restore 839 965 --answer-manual
@@ -2647,11 +2669,11 @@ and the adjusted jump rejoins the tape at X80/Y346 in pose 85.
 In level 7, six fresh Ctrl presses from update 1610 defeat the
 room-2 head at 1679, with one heart remaining. The alternate route
 joins the lower tape in room 28 before the sword draw.
-The run enters levels 7, 8 and 9 at global updates 19545, 22919
-and 29279. The unskipped horse scene ends in playable level 10 at
-33044, native room 22, X223/Y346, pose 15, with 3/3 health.
+The current tape enters levels 7, 8 and 9 at global updates
+19548, 22926 and 29286. The unskipped horse scene ends in playable
+level 10 at 33052, native room 22, X223/Y346, pose 15, with 3/3 health.
 The route from level 6's left stairs with the lower level-7
-tape reaches the same playable position at global 32613.
+tape reaches the same playable position at global 32620.
 
 The [continuous left-exit branch](#left-stairs-with-the-room-16-opponent-present)
 uses the far plate to supply level 7's lower entrance from New Game.
@@ -3588,15 +3610,14 @@ use the port's shape decoder.
 
 The [shared room-8 approach](early-campaign-tapes/level9-room8-windows.rle)
 starts at the level-9 entrance, clears the heads in rooms 9, 5 and 4,
-and crosses room 6 prone beneath the sweeping blade. Windows
-enters the lower room-8 corridor at 602, X501/Y346, pose 9 and
-3/3 life with two heads active. Macintosh is at X15/Y346 in
-room 6 at 602 and enters room 8 as it brakes through the cut.
+and crosses room 6 prone beneath the sweeping blade. The earlier
+Windows capture entered the lower room-8 corridor before the
+Macintosh, which was at X15/Y346 in room 6 at 602.
 The preceding neutral Macintosh trial stopped in room 5 and
 took fatal damage. The shared approach adds the documented
 Ctrl pulses to win that fight. From the Windows initializer use
 `--stage-level 9 --seed 1 --clock-after-keys`. To inspect the blade
-and columns, add `--capture 465 602`. In the earlier recorder clock,
+and columns, add `--capture 465 604`. In the earlier recorder clock,
 update 50 skips the head's advance when the Prince starts to draw
 his sword. That changes the room-9 fight and the same inputs kill
 the Prince at 84. The capture uses the route search clock, which
@@ -3608,7 +3629,7 @@ Windows code drew pose 53 at 208. The same `GenCtrl` gate already
 verified on the level-6 running jump now covers the ordinary run in
 the ruins. After room 5 rejoins, the first five paired frames under
 the blade (480, 491, 506, 514 and 542) are pixel-identical. At 558
-only the blade changes, with 643 differing pixels. The two 90-update
+the former renderer differed in 643 pixels around the blade. The two 90-update
 PCM intervals from 474 share four effect starts. The original changes
 to music resource 9917 at 537 and Windows starts 9922 at 555.
 The earlier room-5 fight aligns five effects over 57 updates,
@@ -3617,26 +3638,50 @@ with additional Windows starts under its mixed-effects policy.
 A separate trap-state replay of the shared masks starts both
 scythe halves at phase 13 on 536, completes the cycle at 542,
 and reaches phase zero on 543. Both halves remain at phase zero
-through 565, including 558. The blade image comparison therefore
-also needs the pre-existing scythe and room redraw state. The
-room-8 head comparison still needs matching spawn and music
-histories before the lower corridor cut.
+through 565, including 558. The former blade image difference
+was visible even with the same underlying phase.
+
+The last prone rise in room 6 shows pose 263 at X245/Y346 on
+556. Both files hold Left+Down through the following update.
+GenCtrl `6:06c4–06e4` routes that pose to `6:07ee`, whose
+range check at `6:07f6–0802` returns with SEQS 124 still
+selected. The original shows idle pose 15 at X246 on 557
+before starting the run at 558. Windows previously consumed
+the held direction as soon as the idle pose was ready and
+showed pose 1 at X243 on 557. Windows now lets the idle pose
+draw before using the standing controls, preserving the
+existing collision and mode-13 handling. The real-input
+regression checks the before/after pose boundary and the
+room cut.
+
+Extend the last Left hold by one update in the shared tape.
+With that adjustment, all 49 samples from 556 through 604
+agree on held keys, visible room, Prince position, pose and
+health. On 604 both enter room 8 at X501/Y346 in pose 9 with
+3/3 health. Both also load heads at X149/Y313 with eight
+health and X251/Y193 with six, in pose 150. The full viewport
+matches in all captured updates 552–562 and 601–603, including
+the blade at 558. On the cut update the only remaining 348
+RGB differences lie in the right-hand health meter. The
+gameplay and music histories differ in the subsequent combat
+samples. Continue the duel comparison from the matched
+entrance with the same inputs and the sampled original RNG.
 
 The [complete Windows route](early-campaign-tapes/level9-windows.rle)
 continues from the ordinary room-10 initializer through the two
-room-8 heads. It taps Down on update 677 for the corrected
+room-8 heads. It taps Down on update 678 for the corrected
 timing after the first head goes down. It then returns east
 under the blade through rooms 6, 4
 and 5, clears the room-1 serpent and climbs to the top row.
 The upper return passes through rooms 5, 4 and 6 and climbs to
 the launching platform in room 8. The leftward running leap reaches
-pose 34 at entry+1689, then pose 41 at X−41 at entry+1696.
+pose 34 at entry+1690, then pose 41 at X−41 at entry+1697.
 Use `--clock-after-keys` with the level initializer for these
 zero-based updates. The unskipped horse scene ends
-at entry+3764 in playable level 10, room 22, X223/Y346, 3/3.
+at entry+3765 in playable level 10, room 22, X223/Y346, 3/3.
 
 The original reaches the lower room-8 corridor at 605 with the
-same tape, then dies to a head at 651. Holding Left three updates
+earlier tape, then dies to a head at 651. Holding Left three updates
 longer enters at 604, defeats the lower head, and dies to the upper
 head at 667. The [Macintosh lower-duel tape](early-campaign-tapes/level9-room8-duel-macintosh.rle)
 puts the eight-health head into the retreating 179/180 poses while the
@@ -3991,4 +4036,4 @@ and the 512×384 arrival image shared with the Macintosh.
 | 6 | [Ruins integration](level6-ruins-plan.md), cliff death and save, both sword pickups, the paired room-9 landing and the two complete exits on both platforms with the room-16 opponent present. All eight timed footstep variants match on the left staircase. | Align the approach music and the remaining exit scenery. |
 | 7 | [Playtest and tunnel findings](ruins-overnight-playtest.md), paired serpent and save branches, paired catches from rooms 9 and 10, complete revised Windows passages from both entrances and the complete original lower entrance through its native save and retry, room-8 plate and tree scene into playable level 8. Both retry and File load after the plate clear the exit state on each platform. The fatal blade catch, five cut poses and both debris starts line up. | Reproduce the old scenery carried into the clipped redraws and align the room's preceding mixer history. |
 | 8 | [November corrections](ruins-november-playtest.md), paired serpent and save branches, checkpoint 2, both vision PCM streams, and complete original routes with same-application and fresh-guest reopens of the throne save. A post-plate death verifies the original door reset. The matched throne return covers the head's turn, the immediate bite into room 23, twenty exact viewports, the gate's start, the Prince's turn and retreat, the carried head's death and the cancelled follow-up bite. | Compare the music history before File Open, the head's draw anchor on 1401 and the rest of the fight. |
-| 9 | Bounded death/save trials and complete routes through the horse scene. The Macintosh reaches playable level 10 after both ways of reopening the throne save. The normal and short replays verify the corrected left-edge clip before the leap. | Examine the remaining Windows room-8 head and scenery differences with aligned spawn history, RNG and music. |
+| 9 | Bounded death/save trials and complete routes through the horse scene. The Macintosh reaches playable level 10 after both ways of reopening the throne save. The normal and short replays verify the corrected left-edge clip before the leap. The 49 actor samples through the lower room-8 cut and initial head placement agree, and all 14 captured viewports before the cut match. | Compare the right-hand health meter on the cut and the rest of the lower duel with aligned RNG and music. |

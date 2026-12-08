@@ -2043,10 +2043,10 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             cautious_forward = shift_forward and not self.up_held
             sword_request = (self.ctrl_held and not (self.horizontal_input or self.shift_held
                                                     or self.up_held or self.down_held))
-            # GenCtrl 6:05fe-0618 still reads crouch recovery pose 119.
-            # Standing draws this update; the sampled command can start after it.
+            # GenCtrl still reads crouch recovery pose 119 or the prone rise's
+            # pose 263 (6:05fe-0618 / 06c4-06e4). Draw idle before standing input.
             ruins_crouch_finished = (human_ruins and state.sequence_mode != 13
-                                     and previous_step == (119, 49))
+                                     and previous_step in ((119, 49), (263, 124)))
             # Mode 5 clears the controls before the wall-stop clip displays idle.
             # A jump that already struck the wall cannot restart on that update.
             wall_stop_finished = (previous_step == (52, 47) and
