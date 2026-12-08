@@ -62,10 +62,11 @@ the grains along its way. Over pale stone the grit is a step darker so that it s
 and all of it is a little gentler than its own colours.
 The paintings (the start room, the throne room, the horse and the desert) shed none.
 
-The puffs. Whatever comes down knocks up a puff of dust from the floor, as in the caves:
-the Prince's steps, skids and landings (but on the desert's sand, which raises sand
-instead), a loose floor landing, a gate or a door coming down. They are the caves' own
-puffs, in the pale rose of the ruins' grit.
+Floor dust. His steps, skids and landings raise pale rose puffs over stone. The
+desert sand has its own footprints and spray. The iron gates sift sand from their
+sloping feet and an entrance door pushes sand across its sill. A loose shelf
+sheds grains along the opening as it breaks free. A short fan and chips kick
+out beside the rubble when the slab lands.
 
 The desert. One wind runs from the chasm along the dunes of level nine and up to the
 horse. Wisps sweep across the left bank as sand trickles off its ledges. Rising
@@ -105,6 +106,7 @@ from pop2.cavern_ambience import (
     LANDING_PUFF, SKID_PUFF, SLAM_PUFF, STEP_PUFF, TILE_HEIGHT, TILE_PUFF, TILE_WIDTH, TIP_LUMINANCE, Cloud, Fleck,
     Thud, colours_of, floor_y, footfalls, landing, open_air,
 )
+from pop2.ruins_impact_dust import mechanism_dust, opening_joint
 
 WIDTH, HEIGHT = 510, 365
 
@@ -2524,6 +2526,9 @@ class RuinsAmbience:
     before_actors: Image.Image | None = None
     # The puffs of dust from the floor.
     clouds: list = field(default_factory=list)
+    impacts: list = field(default_factory=list)
+    releasing: set = field(default_factory=set)
+    impact_foreground: Image.Image | None = None
     # Whether his feet are on the desert's sand, which raises its own sand instead of puffs
     # (the user, 2026-11-27: the puffs covered it).
     on_sand: bool = False
@@ -2573,7 +2578,8 @@ class RuinsAmbience:
         return self.wind.streaks if self.wind is not None else ()
 
     def see_gates(self, art):
-        """The caves' torches watch the gates; nothing here does."""
+        # A broken shelf and a moving gate can uncover scenery since room entry.
+        self.impact_foreground = getattr(art, 'foreground', None)
 
     def advance(self, terrain=None, footing=None, thuds=(), shakes=()):
         """One game tick. shakes: (room, 'bump' or 'stamp', row) of the Prince's own
@@ -2585,6 +2591,7 @@ class RuinsAmbience:
         last = self.footing
         blows = self.hits(footing, thuds, shakes)
         self.puff(last, footing, thuds)
+        self.loose_joints(terrain)
         self.advance_flecks()
         # One blow in a place a tick: a stamp on landing is one shake, not two.
         done = []
@@ -2608,15 +2615,67 @@ class RuinsAmbience:
         if last is not None and footing is not None and not self.on_sand:
             raised += footfalls(last, footing)
         for thud in raised:
-            cloud = Cloud(thud, self.rng)
-            # Off the side of the screen there is nothing to show.
-            if len(self.clouds) < MOST_CLOUDS and cloud.right - cloud.left >= 3 and cloud.bottom - cloud.top >= 3:
-                self.clouds.append(cloud)
+            space = len(self.clouds) + len(self.impacts) < MOST_CLOUDS
+            if not (thud.forward or thud.slab or thud.kind == TILE_PUFF):
+                cloud = Cloud(thud, self.rng)
+                if space and cloud.right - cloud.left >= 3 and cloud.bottom - cloud.top >= 3:
+                    self.clouds.append(cloud)
+            else:
+                # The older puff also took one seed. Keep the ceiling grit,
+                # wind and the next footfall on their established sequences.
+                rng = random.Random(self.rng.getrandbits(32))
+                if space:
+                    impact = mechanism_dust(thud, rng)
+                    if self.grit_floor is not None:
+                        row = row_of(thud.left_floor)
+                        impact.sources = tuple(source for source in impact.sources
+                                               if 0 <= source.x < WIDTH and self.grit_floor[row, :, source.x].any())
+                    if impact.sources:
+                        self.impacts.append(impact)
+
+    def loose_joints(self, terrain):
+        caverns = getattr(terrain, 'caverns', None)
+        if caverns is None:
+            return
+        # Both the brittle shelf and the loose floor start a type-3 slab
+        # here. The warning frames, a slab already falling and a room cut
+        # to a slab in flight do not create another break in the masonry.
+        releasing = {(block.column, block.row) for block in caverns.loose.falling
+                     if block.room == self.room and block.mob_type == 3 and block.velocity in (0, 1)
+                     and block.y == (block.row + 1) * TILE_HEIGHT + 5}
+        for column, row in sorted(releasing - self.releasing):
+            if len(self.clouds) + len(self.impacts) < MOST_CLOUDS:
+                self.impacts.append(opening_joint(column, row))
+        self.releasing = releasing
 
     def advance_clouds(self):
         for cloud in self.clouds:
             cloud.advance()
-        self.clouds = [cloud for cloud in self.clouds if len(cloud.x)]
+        self.clouds = [cloud for cloud in self.clouds if cloud.alive]
+        for impact in self.impacts:
+            impact.age += 1
+        self.impacts = [impact for impact in self.impacts if impact.age <= impact.life]
+
+    def draw_impacts(self, canvas):
+        cover = self.impact_foreground.load() if self.impact_foreground is not None else None
+        air = self.air
+        shades = (GRIT_TAIL, GRIT_HEAD, GRIT_PALE)
+        grains = {}
+        for impact in self.impacts:
+            for x, y, ink in impact.pixels():
+                if 0 <= x < WIDTH and 0 <= y < HEIGHT:
+                    grains[x, y] = max(ink, grains.get((x, y), 0))
+        for (x, y), ink in grains.items():
+            hidden = air.is_covered(x, y) if cover is None else cover[x, y][3]
+            if hidden:
+                continue
+            behind = canvas[x, y][:3]
+            shade = shades[ink - 1]
+            if sum(behind) >= 3 * PALE_STONE:
+                shade = ON_PALE[shade]
+            colour = air.inks[shade][:3]
+            if colour != behind:
+                canvas[x, y] = air.gentle(behind, colour, (.60, .40, .26)[ink - 1])
 
     def draw_cloud(self, frame, cloud, colours):
         """A few hard shades over what is behind it, each pixel landing on the palette.
@@ -3573,6 +3632,8 @@ class RuinsAmbience:
                 if air.in_sky(x, y) and ((x, y) in drawn or matches_sky(canvas[x, y])):
                     canvas[x, y] = ink
                     drawn.add((x, y))
+        if self.impacts:
+            self.draw_impacts(canvas)
         if self.clouds:
             colours = colours_of(air.palette_key)
             for cloud in self.clouds:

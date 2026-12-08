@@ -271,7 +271,8 @@ What the user has reviewed and how each part ended up:
   bars shake a few grains from two sockets as they finish closing over the
   carpet. The current foreground covers each stroke, including pillars that
   stand in front of landing rubble. The existing door, crush and falling-floor
-  events supply the timing. The previous lobe animation still serves the ruins.
+  events supply the timing. The ruins use their own sand cels for mechanisms
+  and retain the lobe animation for the Prince's feet on stone.
   Earlier cavern trials established the small footprint, brief duration and
   broken edges. A smooth veil and an ordered grid both stood out against the
   cave floor. Whole pixel clusters retain those limits in this version.
