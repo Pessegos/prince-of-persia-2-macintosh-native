@@ -7,9 +7,10 @@ through the ship's departure, the voyage cutscene and the beach arrival.
 
 - SEQS:59 finishes boarding and emits opcode -16. SEQS:215 holds invisible
   pose 0 while the ship continues moving.
-- GetEndSong, CODE:5 4e0c-4e42, selects song 32 for the rooftop environment.
-  The port waits for that imported song's playback, not a fixed frame count.
-  Without an audio device it uses the imported duration instead.
+- The harbor callback at 23:0a86–0a96 starts the end song as SEQS 59
+  displays pose 149 in native room 19. GetEndSong (5:4e0c–4e42) selects
+  song 32 for the rooftop environment. The exit waits for that playback
+  to finish and uses the imported duration when audio is unavailable.
 - CODE:2 6134-6168 waits for the end song and the current effect, with the
   original exemptions for effects 272, 17 and 192.
 - CheckPlayNIS selects NIS 9. Its coordinator is CODE:15 0cf2-1620, using

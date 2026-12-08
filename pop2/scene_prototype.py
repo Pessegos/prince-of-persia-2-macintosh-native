@@ -2609,9 +2609,9 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                             {int(key): item for key, item in json.loads(
                                 (ASSET_DIR / "audio/manifest.json").read_text(encoding="ascii"))["cues"].items()})
                     self.game.exit = LevelExit(song, cues[song]["duration"])
-                    # Preserve the song already playing from the stairs.
+                    # Preserve the song already playing from the climb.
                     if self.audio is not None and (
-                        self.game.level.kind not in (2, 3, 4) or self.audio.current_music != song
+                        self.game.level.kind not in (2, 3, 4, 5) or self.audio.current_music != song
                     ):
                         self.audio.add_song(song)
             self.clear_keys(None)
@@ -4440,7 +4440,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                 else:
                     player_layer = layer
             body_x = x
-            if (getattr(draw_state, 'level_kind', None) in (1, 2) and draw_state.actor_type == 0
+            if (getattr(draw_state, 'level_kind', None) in (1, 2, 3, 4) and draw_state.actor_type == 0
                     and draw_state.sequence_mode != 13 and not self.sword_drawn):
                 # AddCharObj 3:0178 uses ConvertX for painting. ClipChar
                 # runs beforehand and keeps the original unshifted bounds.

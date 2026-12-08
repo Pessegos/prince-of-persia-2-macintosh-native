@@ -85,6 +85,30 @@ class LevelNineExitTests(unittest.TestCase):
 
 
 @unittest.skipUnless((ASSET_DIR / 'ruins_level9.json').is_file(), 'Imported level-nine resources required')
+class HorseLeapDrawingTests(unittest.TestCase):
+    def test_last_playable_pose_matches_the_macintosh_left_edge(self):
+        from hashlib import sha256
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        from PIL import Image
+        from tools.replay_early_campaign import read_tape, record
+
+        tape = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes/level9-horse-leap.rle'
+        with TemporaryDirectory() as output:
+            path = Path(output)
+            replay = record(path, [read_tape(tape, 14)], capture=((13, 13),), horse_leap=True)
+            with Image.open(path / 'w0013.png') as frame:
+                edge = frame.crop((0, 0, 64, 110)).convert('RGB')
+        pose = replay['frames'][13]
+        self.assertEqual((pose['room'], pose['x'], pose['y'], pose['pose']), (8, -11, 100, 40))
+        # Original update 13 from the bounded replay. This crop includes the
+        # clipped sprite and the wall pixels next to the window edge.
+        self.assertEqual(sha256(edge.tobytes()).hexdigest(),
+                         '9b16460c9cdf3c502fb7892a4fd897b3d58191396b77bb659c917fe9884503c8')
+
+
+@unittest.skipUnless((ASSET_DIR / 'ruins_level9.json').is_file(), 'Imported level-nine resources required')
 class HorseLeapTests(unittest.TestCase):
     """CutChar 6:4a68-4ad6: the leap off native room 8's top ledge (port 7)."""
 

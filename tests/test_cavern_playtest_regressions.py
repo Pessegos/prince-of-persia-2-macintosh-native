@@ -1,6 +1,7 @@
 """Reported post-alpha scenarios exercised through the scene host."""
 
 from contextlib import closing
+from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -13,6 +14,26 @@ from pop2.story_progress import MESSAGE_FRAMES
 
 @unittest.skipUnless((ASSET_DIR / 'caverns_entry.json').is_file(), 'Imported game required')
 class CavernEntryReplayTests(unittest.TestCase):
+    @unittest.skipUnless((ASSET_DIR / 'caverns_level5.json').is_file(), 'Imported level-five resources required')
+    def test_running_out_of_room_seven_matches_the_macintosh_left_edge(self):
+        from tools.audit_temple_routes import Harness, press
+
+        with closing(Harness(5, peaceful=False, draw=True)) as harness:
+            scene = harness.scene
+            scene.cave_ambience_enabled = False
+            scene.advance_animation_now = lambda: None
+            scene.present_viewport = lambda: None
+            scene.jump_to_room(6, 0, 61, 0)
+            press(harness, 'L', True)
+            harness.tick(8)
+            self.assertEqual((scene.room_id, scene.player_x, scene.player_floor_y(), scene.action),
+                             (6, 4, 106, 8))
+            crop = scene.screenshot_viewport.crop((0, 30, 46, 95)).convert('RGB')
+        # Macintosh bridge checkpoint replay, update 316. The crop
+        # ends above the port's approved floor artwork.
+        self.assertEqual(sha256(crop.tobytes()).hexdigest(),
+                         '85f349e03fa5499074ad0c3026073b3924586a1739aa96f9567b0978b39b359d')
+
     def test_level_three_landings_show_idle_before_running(self):
         from tools.audit_temple_routes import Harness
         from tools.replay_early_campaign import read_tape

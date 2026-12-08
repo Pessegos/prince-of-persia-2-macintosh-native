@@ -1083,6 +1083,10 @@ class Rooftops(Environment):
                 or scene.harbor.hanging_from_ship(motion.room, state)):
             state.target_x -= 2
             state.current_x = state.target_x
+        # 23:0a86–0a96 starts the end song on the final climb pose.
+        if (motion.room == 18 and state.sequence_id == SHIP_CLIMB_SEQUENCE
+                and state.action == 149 and scene.audio is not None):
+            scene.audio.add_song(self.end_song)
         scene.harbor.advance_water()
         if (not motion.dead and not getattr(scene, 'god_mode', False)
                 and scene.harbor.right_exit_is_fatal(motion.room, state)):

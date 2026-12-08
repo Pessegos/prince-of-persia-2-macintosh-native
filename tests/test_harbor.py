@@ -2,7 +2,7 @@ import struct
 import time
 import unittest
 from dataclasses import replace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from PIL import Image, ImageChops, ImageOps
 
@@ -559,9 +559,22 @@ class HarborSceneTests(unittest.TestCase):
         self.assertFalse(scene.terrain_motion.dead)
         self.assertGreater(scene.combat.player.life, 0)
 
-    def test_boat_climb_follows_original_poses_and_drifts_with_ship(self):
+    def test_boat_climb_follows_original_poses_and_starts_the_exit_song(self):
+        from pop2.audio import AudioEngine
+
         self.prepare('Room 9')
         scene = self.scene
+        scene.cave_ambience_enabled = False
+        playback = Mock()
+        song_poses = []
+        playback.busy.side_effect = lambda bus: bus == 'music' and bool(song_poses)
+
+        def capture_end_song(bus, cue):
+            if bus == 'music' and cue == 32:
+                song_poses.append(scene.action)
+
+        playback.play.side_effect = capture_end_song
+        scene.audio = AudioEngine(playback=playback, mix_mechanisms=False)
         scene.horizontal_key(None, -1, True)
         poses = []
         relative_x = []
@@ -579,6 +592,9 @@ class HarborSceneTests(unittest.TestCase):
         self.assertEqual(poses, list(range(135, 150)) + [118, 119])
         self.assertEqual(len(set(relative_x)), 1)
         self.assertTrue(scene.level_complete)
+        # The harbor callback at 23:0a8e starts it on pose 149 and the hidden pose
+        # then waits for the same song to finish.
+        self.assertEqual(song_poses, [149])
 
     def test_guards_stay_lowered_from_ship_grip_through_climb_and_exit_music(self):
         self.prepare('Room 9')
