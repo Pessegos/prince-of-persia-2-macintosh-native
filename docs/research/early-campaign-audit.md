@@ -32,17 +32,20 @@ initializer and level 9 from the throne save. The original level-9
 tape completes the horse scene and reaches playable level 10.
 The remaining coverage is listed by level below.
 
-| Level | Entry-to-exit replay | Verified handoff |
-| --- | --- | --- |
-| 1 | [Windows](early-campaign-tapes/level1-windows.rle) and [Macintosh](early-campaign-tapes/level1-macintosh.rle) from New Game | Ship, voyage and beach |
-| 2 | [Shared inputs](early-campaign-tapes/level2-windows.rle) after the voyage | Stone door, manual and level 3 |
-| 3 | [Shared inputs](early-campaign-tapes/level3-route.rle) after the manual | Room-30 stairs, discovery and level 4 |
-| 4 | [Windows](early-campaign-tapes/level4-windows.rle) and [Macintosh](early-campaign-tapes/level4-macintosh.rle) after discovery | Exit, tree and level 5 |
-| 5 | [Windows](early-campaign-tapes/level5-windows.rle) and [Macintosh](early-campaign-tapes/level5-macintosh.rle), with the original bridge save and retry | Carpet and level 6 |
-| 6 | [Windows](early-campaign-tapes/level6-windows-scheduled.rle) and [Macintosh](early-campaign-tapes/level6-macintosh.rle) from room 27 | Right stairs and level-7 room 4 |
-| 7 | [Windows lower entrance](early-campaign-tapes/level7-windows-scheduled.rle), [Windows alternate](early-campaign-tapes/level7-alternate-windows-scheduled.rle) and [Macintosh lower entrance](early-campaign-tapes/level7-lower-macintosh.rle) with the original checkpoint trial | Exit plate, tree and level 8 |
-| 8 | [Windows](early-campaign-tapes/level8-windows-scheduled.rle), [Macintosh approach](early-campaign-tapes/level8-throne-single-seed-macintosh.rle) and [Macintosh after reopening the throne save](early-campaign-tapes/level8-throne-save-exit-macintosh.rle) | Vision, sword, stairs and level 9 |
-| 9 | [Windows](early-campaign-tapes/level9-windows.rle), [Macintosh standalone](early-campaign-tapes/level9-macintosh.rle) and [Macintosh from level 8](early-campaign-tapes/level9-from-throne-save-macintosh.rle) | Full horse scene and playable level 10 |
+Both versions start these replays with 3/3 health. The entries
+below use Macintosh room numbers and viewport coordinates.
+
+| Level | Entry room, X/Y and pose | Entry-to-exit replay | Verified handoff |
+| --- | --- | --- | --- |
+| 1 | 4, 324/127, 43 | [Windows](early-campaign-tapes/level1-windows.rle) and [Macintosh](early-campaign-tapes/level1-macintosh.rle) from New Game | Ship, voyage and beach |
+| 2 | 2, 277/226, 256 | [Shared inputs](early-campaign-tapes/level2-windows.rle) after the voyage | Stone door, manual and level 3 |
+| 3 | 1, 238/226, 45 | [Shared inputs](early-campaign-tapes/level3-route.rle) after the manual | Room-30 stairs, discovery and level 4 |
+| 4 | 1, 289/346, 45 | [Windows](early-campaign-tapes/level4-windows.rle) and [Macintosh](early-campaign-tapes/level4-macintosh.rle) after discovery | Exit, tree and level 5 |
+| 5 | 1, 238/346, 45 | [Windows](early-campaign-tapes/level5-windows.rle) and [Macintosh](early-campaign-tapes/level5-macintosh.rle), with the original bridge save and retry | Carpet and level 6 |
+| 6 | 27, 167/346, 15 | [Windows](early-campaign-tapes/level6-windows-scheduled.rle) and [Macintosh](early-campaign-tapes/level6-macintosh.rle) from room 27 | Right stairs and level-7 room 4 |
+| 7 | 32, 214/346, 45 or 4, 265/346, 45 | [Windows lower entrance](early-campaign-tapes/level7-windows-scheduled.rle), [Windows alternate](early-campaign-tapes/level7-alternate-windows-scheduled.rle) and [Macintosh lower entrance](early-campaign-tapes/level7-lower-macintosh.rle) with the original checkpoint trial | Exit plate, tree and level 8 |
+| 8 | 16, 265/226, 45 | [Windows](early-campaign-tapes/level8-windows-scheduled.rle), [Macintosh approach](early-campaign-tapes/level8-throne-single-seed-macintosh.rle) and [Macintosh after reopening the throne save](early-campaign-tapes/level8-throne-save-exit-macintosh.rle) | Vision, sword, stairs and level 9 |
+| 9 | 10, 316/226, 45 | [Windows](early-campaign-tapes/level9-windows.rle), [Macintosh standalone](early-campaign-tapes/level9-macintosh.rle) and [Macintosh from level 8](early-campaign-tapes/level9-from-throne-save-macintosh.rle) | Full horse scene and playable level 10 |
 
 Use the starting seeds, guest build flags, save and retry update
 numbers in the level sections. A tape records held-key masks per
@@ -101,8 +104,8 @@ the rectangle `(265, 40, 341, 112)` in room coordinates. It leaves
 the first draw above Y40 visible and redraws the new curtain inside
 that rectangle. The port now uses the same bounds. The regression
 checks the two retained pixels and the changing pixel on Y40.
-The repeated New Game captures agree across all 512×384 pixels
-from the initial image through update 13.
+The maintained observers agree across all 512×384 pixels
+from the initial image through update 14.
 
 ### Sound and music
 
@@ -687,19 +690,20 @@ at update 0. The independent seeds selected different cues.
 | 4 | 1, 289/346, 45 | 341–643 differing pixels within the low entrance room | 5 |
 | 5 | 1, 238/346, 45 | 640–764 differing pixels in the entry and dart section | 5 |
 | 6 | 27, 167/346, 15 | Exact through the sampled update 25. Twelve pixels near the cliff edge on 40 and 59 | 5 |
-| 7 | 32, 214/346, 45 | Stair interior differs at entry. Four pixels around the upper slab on samples 25–59 | 3 |
-| 8 | 16, 265/226, 45 | Stair interior differs at entry. Twelve pixels by the jamb on samples 12–59 | 5 |
-| 9 | 10, 316/226, 45 | Stair interior differs at entry. Differences return as the blade and floor move near the end | 7 |
+| 7 | 32, 214/346, 45 | Stair interior differed at entry. Four pixels around the upper slab on samples 25–59 | 3 |
+| 8 | 16, 265/226, 45 | Stair interior differed at entry. Twelve pixels by the jamb on samples 12–59 | 5 |
+| 9 | 10, 316/226, 45 | Stair interior differed at entry. Differences return as the blade and floor move near the end | 7 |
 
 The level-5 dart at update 29 also shows the original mode 8,
 confirming the fix on a second real projectile. Windows plays
 additional simultaneous effects in the level-5, level-7 and level-9
 trials. The native single-effect bus admits fewer starts in those
-windows. For levels 7–9, the first two samples show the Windows
+windows. For levels 7–9, the original Windows captures show the
 stairs through the open entry arch and a dark interior on Macintosh.
-See the approved stair appearance in [Cavern Recovery](../CAVERN_RECOVERY.md#flasks-and-entry-door).
-The table leaves the remaining few pixels and unmatched effect
-timings open for room-specific checks.
+The [Ruins entrance stair cover](#ruins-entrance-stair-cover) below
+matches those first images after restoring the dark interior.
+The later pixels and unmatched effect timings remain open
+for room-specific checks.
 
 ```powershell
 # Set $level, $tape and $pose for the row above. Expand the input
@@ -784,6 +788,16 @@ room-22 cuts are at Windows 1082 and 1127 and native 3371 and
 commands. Check the skeleton and mechanism hit timing with a
 shared return input before treating their remaining sound starts
 as trigger differences.
+
+The bounded level-4 trial also locates the gate sound before the
+camera cuts. At `AddGateSound 5:3828`, read the cue at SP+4
+and the mechanism room and cell at A5−0x43ec and A5−0x43ee.
+Original update 532 starts 9769 for room 24, cell 22, while the
+camera is in room 25. On the Windows route the same gate first
+queues cue 17 at 533, also from room 25. On the return leg, the
+same gate starts again at native 1074 and Windows 1073. The native
+probe also starts 9769 at update 64 for room 2, cell 25, while the
+camera is in room 4. Both gates are audible offscreen in the original.
 
 Replay the Windows sequence through level 5 from New Game with
 one input file per level.
@@ -2062,10 +2076,19 @@ in the observer with `--stage-level 8 --seed 1196577179
 the approach through at least update 950. Save returns success at
 810. Open at 948 restores room 9, X267/Y346, pose 15, checkpoint 1
 with the father's sword and 3/3 at 950. Keep this game's disk as
-a private checkpoint. The same-application splice with the exit
-inputs below reaches room 23 and kills the pursuing head, then
-dies to active record 23 at 1419. The clean application starts
-from the same throne state and has a different room-23 head history.
+a private checkpoint. For the same-application splice, keep the
+neutral masks through update 949 and append the exit tape below
+starting at its zero-based input 32. The splice reaches room 23 and
+kills the pursuing head at 1395, then dies to active record 23 at
+1419. Starting with that same kill, hold Down for three updates
+from 1396 and then Left. The Prince gets through the first charge,
+takes a hit at 1418 and dies at 1430, X293/Y346. Adding Up to Left
+for updates 1412–1414 and then releasing both starts a running jump
+at 1413. It loses one heart at 1418 and the last at 1427, X252/Y346.
+The branch still needs a surviving approach to the stairs while
+tracking record 23 through the sheathe and jump. The clean
+application starts from the same throne state with different
+room-23 head history.
 
 ### Room 1 return fight and vertical landing
 
@@ -2601,9 +2624,9 @@ reach playable level 10 at updates 33043 and 13222 respectively.
 The dependency check, Ruff F/E9, recovery catalog and
 `git diff --check` all passed.
 
-## Existing evidence for the next passages
+## Remaining comparisons by level
 
-| Levels | Reusable evidence | Campaign comparison still needed |
+| Level | Verified routes and bounded trials | Campaign comparison still needed |
 | --- | --- | --- |
 | 1 | The paired New Game opening, rooftop and harbor, ship exit, and checkpoint and no-checkpoint trials. File verification, the glass clip and the curtain redraw have paired regressions. | Trace the remaining prompt text and music handoff differences. |
 | 2 | [Desert controller and rendering](../DESERT_RECOVERY.md), including the 15 stone variants, gate phase 19, sand peel, original challenge and deliberate artwork lift. Both ordinary passages enter the caverns. The quicksand branches compare chamber reentry after retry and File load. | Timed side trials for the stone-room rendering and audio differences. |
