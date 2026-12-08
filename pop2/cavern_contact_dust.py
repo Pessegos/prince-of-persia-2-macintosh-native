@@ -113,3 +113,36 @@ class EdgeGrit:
                 yield x, y, 3 if t < 2 else shade
                 if delay != 1 and t < 5:
                     yield x - self.side, y + 1, 2
+
+
+# The tunic brushes a short vertical strip of stone. The powder sticks to
+# the face for a beat, spreads into the opening, then separates and drops.
+# Each frame gives the outward and downward offsets of its upper inside pixel.
+WALL_BRUSH = (
+    (0, -3, ("1", "2", "21", "22", "1", "", "1")),
+    (0, -4, (" 1", "21", "232", " 221", " 21", "", " 2", " 1")),
+    (0, -3, ("  1", " 221", " 2322", "  221", "   11", "", "  2", "", "  1")),
+    (1, -1, (" 1", "  21", "  122", "    21", "", "     1", "", "   2", "   1")),
+    (2,  2, ("  1", "   21", "   12", "", "      1", "", "", "", "   2")),
+    (3,  6, ("   1", "     1", "", "      1", "", "", "", "    1")),
+    (4, 11, ("     1", "", "", "", "", "    1")),
+)
+
+
+@dataclass
+class WallScuff:
+    x: int
+    y: int
+    side: int
+    age: int = 0
+
+    @property
+    def alive(self):
+        return self.age < len(WALL_BRUSH)
+
+    def pixels(self):
+        dx, dy, drawing = WALL_BRUSH[self.age]
+        for row, line in enumerate(drawing):
+            for column, shade in enumerate(line):
+                if shade != ' ':
+                    yield self.x + (dx + column) * self.side, self.y + dy + row, int(shade)

@@ -34,7 +34,7 @@ import random
 import numpy
 from PIL import Image
 
-from pop2.cavern_contact_dust import EdgeGrit, ShoeDust
+from pop2.cavern_contact_dust import EdgeGrit, ShoeDust, WallScuff
 from pop2.control_mapping import SHIFT_STEP_SEQUENCE
 from pop2.firelight import DIRECTIONS, Firelight, gaussian, trace_firelight, trace_lavalight
 from pop2.opponent_generation import EMPTY_TILES, WALL_TILES, character_column
@@ -1167,6 +1167,7 @@ class CavernAmbience:
     footing: Footing | None = None
     holding_edge: bool = False
     edge_grit: EdgeGrit | None = None
+    wall_scuff: WallScuff | None = None
     # The room as it was last looked at for gates.
     art: object = None
     # The air he is dragging along this tick: where his body is, and how far he moved.
@@ -1583,6 +1584,10 @@ class CavernAmbience:
             self.edge_grit.age += 1
             if self.edge_grit.age >= 8:
                 self.edge_grit = None
+        if self.wall_scuff is not None:
+            self.wall_scuff.age += 1
+            if not self.wall_scuff.alive:
+                self.wall_scuff = None
         self.tread(footing, terrain)
         for thud in thuds:
             self.thud(thud)
@@ -1711,8 +1716,9 @@ class CavernAmbience:
         for cloud in self.clouds:
             self.draw_cloud(frame, cloud)
         canvas = frame.load()
-        if self.edge_grit is not None:
-            self.draw_grit(frame, self.edge_grit.pixels(), self.edge_grit.x, self.edge_grit.y)
+        for contact in (self.edge_grit, self.wall_scuff):
+            if contact is not None:
+                self.draw_grit(frame, contact.pixels(), contact.x, contact.y)
         for mote in self.motes:
             self.dust_spot(canvas, mote)
         for x, y, ink in self.crisp_pixels():

@@ -37,6 +37,7 @@ from pop2.terrain import floor_contact_x, floor_y
 from pop2.trapdoors import LOOP_CUE, OPEN_CUE
 
 DESERT_FAR_SHORE_SOUND_X = 0x30B
+CAVERN_LIP_REACH = 16  # pixels either side of the fingers on the hanging sprite
 
 
 def guard_frame_index(action):
@@ -1413,6 +1414,8 @@ class Caverns(Environment):
         if getattr(scene, 'cave_ambience_enabled', False):
             from pop2.cavern_ambience import CavernAmbience
 
+            previous_ambience = scene.level_renderer.ambience
+            approach = previous_ambience.footing if isinstance(previous_ambience, CavernAmbience) else None
             scene.level_renderer.advance_ambience(scene.room_id, scene.level_map, self.prince_footing(),
                                                   self.thuds(), getattr(self, 'ambience_shakes', ()))
             ambience = scene.level_renderer.ambience
@@ -1420,7 +1423,12 @@ class Caverns(Environment):
                 if not scene.ledge_hanging:
                     ambience.grip(None)
                 elif not ambience.holding_edge:
-                    ambience.grip(self.edge_contact())
+                    edge = self.edge_contact()
+                    ambience.grip(edge)
+                    if edge is not None and previous_ambience is ambience and approach is not None:
+                        scuff = self.catch_wall_scuff(edge, approach)
+                        if scuff is not None:
+                            ambience.wall_scuff = scuff
             self.play_ambience_sounds()
 
     def edge_contact(self):
@@ -1448,10 +1456,42 @@ class Caverns(Environment):
         # The hands must straddle an exposed lip. A wall face and the bridge
         # can play contact pictures too, but neither sheds stone from an edge.
         row = scene.terrain_motion.row - 1
-        space = scene.level_map.tile(scene.room_id, character_column(x + side * 16), row)
-        if space.kind not in EMPTY_TILES or not stone_at(scene.level_map, scene.room_id, x - side * 16, row):
+        space = scene.level_map.tile(scene.room_id, character_column(x + side * CAVERN_LIP_REACH), row)
+        if space.kind not in EMPTY_TILES or not stone_at(scene.level_map, scene.room_id, x - side * CAVERN_LIP_REACH, row):
             return None
         return x, top + fingers[1] + 1, side
+
+    def catch_wall_scuff(self, edge, approach):
+        """Dust where a sideways catch presses the tunic against solid cave rock (tile 20)."""
+        from pop2.cavern_contact_dust import WallScuff
+        from pop2.opponent_generation import EMPTY_TILES
+
+        scene = self.scene
+        state = scene.sequence_state
+        hand_x, _, side = edge
+        # The catch snaps him into pose 80. A descent, a vertical reach and
+        # the small swings while he holds on have no incoming body strike.
+        closing = (approach.x - state.target_x) * side
+        if ((state.sequence_id, state.action) != (15, 80) or approach.on_floor
+                or not 8 <= closing <= TILE_WIDTH):
+            return None
+        row = scene.terrain_motion.row
+        wall = scene.level_map.tile(scene.room_id, character_column(hand_x - side * CAVERN_LIP_REACH), row)
+        space = scene.level_map.tile(scene.room_id, character_column(hand_x + side * CAVERN_LIP_REACH), row)
+        if wall.room is None or space.room is None or wall.kind != 20 or space.kind not in EMPTY_TILES:
+            return None
+        # His tucked boots and outstretched fingers both project past his
+        # chest. Read the wall-facing outline of the tunic on the catch image.
+        sprite = scene.player_sprite(state.action)
+        chest_y = sprite.height * 7 // 16
+        chest = sprite.crop((0, chest_y, sprite.width, chest_y + 1)).getbbox()
+        if chest is None:
+            return None
+        left, top, _, _ = scene.player_bounds()
+        x = left + (sprite.width - 1 - chest[0] if state.facing else chest[0])
+        if not 0 <= (hand_x - x) * side <= CAVERN_LIP_REACH:
+            return None
+        return WallScuff(x - side, top + chest_y, side)
 
     def play_ambience_sounds(self):
         """The ambience's own sounds this tick (the ruins' bat waking), at the effects'

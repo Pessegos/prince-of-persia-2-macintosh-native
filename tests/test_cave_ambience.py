@@ -1492,6 +1492,38 @@ class FeetTests(unittest.TestCase):
                     else:
                         self.assertIsNone(contact)
 
+    def test_body_dust_needs_a_sideways_catch_and_an_exposed_wall_below_the_lip(self):
+        from pop2.environments import Caverns
+
+        # A torso at x=2 in the unflipped sprite. Mirror the same catch around
+        # x=125, the native character-column boundary in this fixture.
+        sprite = Image.new("RGBA", (16, 80))
+        sprite.paste((180, 0, 0, 255), (2, 32, 12, 42))
+        for facing, side, wall_col in ((0, 1, 1), (1, -1, 2)):
+            for wall, near, closing, seq, grounded, expected in (
+                (20, 0, 30, 15, False, True),
+                (0, 0, 30, 15, False, False),    # a free-hanging shelf
+                (4, 0, 30, 15, False, False),    # gate
+                (44, 0, 30, 15, False, False),   # bridge
+                (20, 20, 30, 15, False, False),  # no exposed face
+                (20, 0, 0, 15, False, False),    # vertical grab
+                (20, 0, -20, 15, False, False),  # already moving away
+                (20, 0, 30, 10, False, False),   # lowering from above
+                (20, 0, 30, 15, True, False),
+            ):
+                with self.subTest(facing=facing, wall=wall, near=near, closing=closing, seq=seq, grounded=grounded):
+                    terrain = SimpleNamespace(tile=lambda room, col, row: SimpleNamespace(
+                        room=room, kind=wall if col == wall_col and row == 1 else near))
+                    state = SimpleNamespace(facing=facing, sequence_id=seq, action=80, target_x=125)
+                    scene = SimpleNamespace(room_id=0, terrain_motion=SimpleNamespace(row=1), level_map=terrain,
+                        sequence_state=state, player_bounds=lambda: (117, 101, 132, 180), player_sprite=lambda _: sprite)
+                    approach = Footing(125 + side * closing, 125, 226, grounded, not grounded, grounded=grounded)
+                    scuff = Caverns(scene).catch_wall_scuff((125, 102, side), approach)
+                    if expected:
+                        self.assertEqual((scuff.x, scuff.y, scuff.side), (131 if facing else 118, 136, side))
+                    else:
+                        self.assertIsNone(scuff)
+
     def test_a_slow_turn_raises_none(self):
         scene = self.scene()
         self.run_through(scene, ((200, 197, 54), (198, 196, 55), (196, 195, 56), (194, 193, 57)))
@@ -2869,14 +2901,22 @@ class RealSceneTests(unittest.TestCase):
                         self.assertTrue(left <= edge.x <= right)
                         self.assertLessEqual(abs(edge.y - top), 3)
                         self.assertEqual((edge.side, edge.age), (1, 0))
+                        scuff = ambience.wall_scuff
+                        self.assertEqual((scuff.x, scuff.y, scuff.side, scuff.age), (112, 142, 1, 0))
                         for age in range(1, 8):
                             harness.tick()
                             self.assertIs(ambience.edge_grit, edge)
                             self.assertEqual(edge.age, age)
+                            if age < 7:
+                                self.assertIs(ambience.wall_scuff, scuff)
+                                self.assertEqual((scuff.x, scuff.y, scuff.age), (112, 142, age))
+                            else:
+                                self.assertIsNone(ambience.wall_scuff)
                             self.assertIsNone(ambience.footing)
                         harness.tick()
                         self.assertTrue(scene.ledge_hanging)
                         self.assertIsNone(ambience.edge_grit)
+                        self.assertIsNone(ambience.wall_scuff)
                 finally:
                     harness.close()
 
@@ -2896,6 +2936,7 @@ class RealSceneTests(unittest.TestCase):
             harness.tick()
             ambience = scene.level_renderer.ambience
             self.assertIsNone(ambience.edge_grit)
+            self.assertIsNone(ambience.wall_scuff)
             if scene.sequence_state.sequence_id == 47:
                 bumps.append(scene.action)
                 self.assertFalse(any(cloud.kind.contact and cloud.age == 1 for cloud in ambience.clouds))
