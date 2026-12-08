@@ -15,6 +15,7 @@ from pop2.bridge import (bridge_checked, bridge_column, bridge_engage, bridge_ga
 from pop2.enemy_alerts import alert_path_mode
 from pop2.opponent_records import GuardRoomRecord, corpse_sequence, is_dead_pose, removed_on_room_save
 from pop2.skeleton import exit_guarded
+from pop2.sword_controls import ruins_turn_ready
 from pop2.flame_sword import (
     ADVANCE_SEQUENCE as FLAME_ADVANCE, DEATH_METHOD as FLAME_DEATH_METHOD,
     GLIDE_SEQUENCE as FLAME_GLIDE, PARRY_WINDOW as FLAME_PARRY_WINDOW,
@@ -2888,8 +2889,11 @@ class CombatEncounter:
     def advance_player_recovery(self):
         player = self.player
         player.runtime.next_frame()
+        state = player.state
         # A wall bump may replace the selected crush sequence52 during its
         # rise. Both that bump and the original recovery finish at idle2;
         # the host lock must end there even when the selected ID is now47.
-        if player.recovering and player.state.sequence_id in (227, IDLE_SEQUENCE):
+        # A ruins bite can also turn into SEQS 127. Its link to SEQS 245
+        # displays guard pose 171, which DoRetreat 6:1d9c already accepts.
+        if player.recovering and (state.sequence_id in (227, IDLE_SEQUENCE) or ruins_turn_ready(state)):
             player.recovering = False

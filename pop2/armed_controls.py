@@ -16,7 +16,7 @@ unless the second press is still held at the next gate
 from dataclasses import replace
 
 from pop2.mac_input import DirectionalInput
-from pop2.sword_controls import armed_input_request, consume_armed_request
+from pop2.sword_controls import armed_input_request, consume_armed_request, ruins_turn_ready
 
 
 class ArmedControls:
@@ -143,6 +143,8 @@ class ArmedControls:
         if kind == 'sword_sheathe':
             return state.action in (158, 170, 171)
         if kind == 'sword_block':
+            return True
+        if kind == 'sword_retreat' and ruins_turn_ready(state):
             return True
         return (state.sequence_id == SWORD_GUARD_SEQUENCE
                 and state.action in (158, 170, 171))

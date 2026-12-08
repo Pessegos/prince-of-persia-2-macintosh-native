@@ -9,6 +9,11 @@ from dataclasses import replace
 from pop2.mac_input import DirectionalInput
 
 
+def ruins_turn_ready(state):
+    """SEQS 127 links to ready pose 171 in SEQS 245."""
+    return state.level_kind == 4 and state.sequence_id == 245 and state.action == 171
+
+
 def armed_input_request(bank, pose, *, actor_type=0):
     """CODE6:24bc-2584; left/right are Forward/Backward at this boundary."""
     if actor_type in (7, 8):

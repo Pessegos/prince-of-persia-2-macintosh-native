@@ -148,6 +148,8 @@ class RuinsControllerTests(unittest.TestCase):
         self.assertEqual(combat.rng.seed, 1951889066)
 
     def test_room23_bite_recovery_turns_to_the_head_at_the_first_armed_pose(self):
+        from types import SimpleNamespace
+        from pop2.armed_controls import ArmedControls
         from pop2.game_session import GameResources, GameSession
 
         combat = GameSession.load(GameResources.load(), 8).combat
@@ -165,6 +167,11 @@ class RuinsControllerTests(unittest.TestCase):
         self.assertTrue(combat.choose_player_turn())
         player.runtime.next_frame()
         self.assertEqual((state.target_x, state.action, state.source_sequence_id), (464, 177, 127))
+        for _ in range(5):
+            combat.advance_player_recovery()
+        self.assertEqual((state.target_x, state.action, state.sequence_id), (453, 171, 245))
+        self.assertFalse(player.controls_locked)
+        self.assertTrue(ArmedControls.armed_admits(SimpleNamespace(sequence_state=state), 'sword_retreat'))
 
     def test_level_six_heads_attack_and_serpents_move_headlessly(self):
         from tests.test_terrain import RooftopSceneTests
