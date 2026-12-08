@@ -90,13 +90,24 @@ class DesertState:
                 self.sink_stone(contact - 2, sounds)
         return sounds
 
+    def advance_gate(self, audio=None):
+        if not self.gate_active:
+            return False
+        if self.exit_open:
+            self.gate_active = False
+            if audio is not None:
+                audio.stop_sound(17)
+            return False
+        self.gate += 1
+        return audio is None or not audio.sound_playing(55)
+
     def advance(self, room, state, record, alive=True, audio=None):
         sounds = []
         if room != self.room:
             # The original room load follows AnimTrobs for the cut frame.
             self.enter_room(room)
             return sounds
-        # DesertFunc runs contact, puzzle checks, then object animations.
+        # DesertFunc checks standing contact and the puzzle solution.
         if room == 0 and alive:
             column = character_column(floor_contact_x(state.target_x, state.facing, record))
             if state.action in STANDING_POSES:
@@ -105,7 +116,7 @@ class DesertState:
                     if triggered and self.last_column == self.marked_stone + 2:
                         sounds.append(49)
                 self.last_column = column
-        if not self.gate and not self.failed:
+        if not self.gate_active and not self.gate and not self.failed:
             if self.last_column == self.marked_stone + 2:
                 self.failed = True
             ready = not self.failed and all(
@@ -137,15 +148,6 @@ class DesertState:
             if audio is None or not audio.song_playing(50):
                 self.music_started = True
                 sounds.append(50)
-        if self.gate_active:
-            if self.gate == 20:
-                self.gate_active = False
-                if audio is not None:
-                    audio.stop_sound(17)
-            else:
-                self.gate += 1
-                if audio is None or not audio.sound_playing(55):
-                    sounds.append(17)
         return sounds
 
     @property

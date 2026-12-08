@@ -24,8 +24,9 @@ does not. SetupDesert (18:043c-0448) clears contact and failure on room entry.
 Returning to the stone room schedules a fresh delayed rise for stones at phase 0.
 
 Keeping only the marked stone raised starts the original counter and cues 46,
-55 and 53, then opens the exit with song 47 (18:0050-0166). The gate takes twenty
-animation steps; effect 17 waits for cue 55 to finish and stops after phase 20
+55 and 53, then arms the exit with song 47 (18:0050-0166, 07ca–07fa).
+The first of the gate's twenty animation steps runs on the following gameplay
+update. Effect 17 waits for cue 55 to finish and stops after phase 20
 (18:067c-0706). The phase lives in the exit cell's five low foreground bits.
 The gate collision 4:5b0e lets the body through from phase 19. DesertFunc's
 exit check (18:02f8-0332) then ends the level as soon as the Kid's X in native
@@ -47,12 +48,13 @@ All fifteen combinations were compared with execution of CODE:18, including
 the complete opening sequence. Failure song 49 is requested on leaving the
 marked stone, after SinkDsrtStone succeeds (18:02c4-02e2), not on initial contact.
 
-A fresh controller audit compared 3,540 updates across thirty routes: all three
-symbols, all five marked-stone choices, and both stepping on and jumping over
-the marked stone. Stone phases, failure state, solution counter, gate position
-and puzzle/opening cues matched the original executable. Initial random rise
-delays were copied between simulations; drawing bookkeeping and ambient music
-were excluded. This confirms those puzzle rules, not every visual or audio state.
+A controller audit compared 3,540 updates across thirty routes covering all
+three symbols, all five marked-stone choices, and both stepping on and jumping
+over the marked stone. It compared stone phases, failure state, solution
+counter, gate position and puzzle cues with initial random rise delays copied
+between simulations. Drawing bookkeeping and ambient music were excluded.
+The later [campaign replay](research/early-campaign-audit.md#beach-palette-and-stone-chamber)
+also checks the order of the activation song and the first visible gate movement.
 
 CheckFloor (4:3616-3628) treats tile 30 as unsupported below phase 2.
 The live stone phases must therefore feed terrain queries, not just rendering.

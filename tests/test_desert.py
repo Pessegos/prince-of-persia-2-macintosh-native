@@ -65,6 +65,8 @@ class StoneTests(unittest.TestCase):
         desert = DesertState(marked_stone=3, stones=stones, room=0)
         cues = []
         for _ in range(50):
+            if desert.advance_gate():
+                cues.append(17)
             cues.extend(desert.advance(0, self.state(8), self.record))
         self.assertTrue(desert.exit_open)
         self.assertEqual(desert.stones[3].phase, 0)
@@ -112,17 +114,32 @@ class StoneTests(unittest.TestCase):
         desert = DesertState(room=0, gate_active=True)
         audio = Mock()
         audio.sound_playing.return_value = True
-        self.assertEqual(desert.advance(0, self.state(8), self.record, audio=audio), [])
+        self.assertFalse(desert.advance_gate(audio))
         self.assertEqual(desert.gate, 1)
         audio.sound_playing.return_value = False
-        self.assertEqual(desert.advance(0, self.state(8), self.record, audio=audio), [17])
+        self.assertTrue(desert.advance_gate(audio))
         for _ in range(18):
-            desert.advance(0, self.state(8), self.record, audio=audio)
+            desert.advance_gate(audio)
         self.assertTrue(desert.exit_open)
         audio.stop_sound.assert_not_called()
-        desert.advance(0, self.state(8), self.record, audio=audio)
+        self.assertFalse(desert.advance_gate(audio))
         audio.stop_sound.assert_called_once_with(17)
         self.assertFalse(desert.gate_active)
+
+    def test_solved_puzzle_arms_exit_on_song_update_before_door_motion(self):
+        # Macintosh 1136 starts song 47 at gate phase 0. Update 1137
+        # advances to phase 1 and starts effect 17.
+        desert = DesertState(room=0, marked_stone=2, counter=20)
+        desert.stones[2] = Stone(2, 0, -1)
+        audio = Mock()
+        audio.sound_playing.return_value = False
+        self.assertFalse(desert.advance_gate(audio))
+        self.assertEqual(desert.advance(0, self.state(1), self.record, audio=audio), [47])
+        self.assertTrue(desert.gate_active)
+        self.assertEqual(desert.gate, 0)
+        self.assertTrue(desert.advance_gate(audio))
+        self.assertEqual(desert.gate, 1)
+        self.assertEqual(desert.advance(0, self.state(1), self.record, audio=audio), [])
 
     def test_sequence_twenty_seven_freezes_rise_delays_across_animation_links(self):
         desert = DesertState(room=0)
@@ -153,8 +170,10 @@ class StoneTests(unittest.TestCase):
                         cues = []
                         for column in range(8, 0, -1):
                             pose = 52 if skip_marked and column == marked + 2 else 15
+                            desert.advance_gate()
                             cues.extend(desert.advance(0, self.state(column, pose), self.record))
                         for _ in range(60):
+                            desert.advance_gate()
                             cues.extend(desert.advance(0, self.state(1), self.record))
                         self.assertEqual(desert.exit_open, skip_marked)
                         self.assertEqual(desert.failed, not skip_marked)
@@ -775,6 +794,27 @@ class OriginalDesertTests(unittest.TestCase):
                 self.scene.game.desert.gate = phase
                 self.assertEqual(terrain.wall_correction(
                     0, 100, 75, (70, 160, 88, 226), (96, 160, 113, 226), 0, 1, jump), expected)
+
+    def test_gate_reaches_passable_phase_before_the_prince_moves(self):
+        from tests.test_terrain import RooftopSceneTests
+
+        scene = self.scene
+        scene.jump_to_room(0, x=90, facing=0)
+        desert = scene.game.desert
+        desert.gate, desert.gate_active = 18, True
+        bounds = (60, 160, 80, 226)
+        self.assertEqual(scene.level_map.wall_correction(0, 90, 80, bounds, facing=0), 92)
+        corrections = []
+        advance_terrain = scene.advance_terrain
+
+        def compare_gate(*args, **kwargs):
+            corrections.append(scene.level_map.wall_correction(0, 90, 80, bounds, facing=0))
+            return advance_terrain(*args, **kwargs)
+
+        with patch.object(scene, 'advance_terrain', side_effect=compare_gate):
+            RooftopSceneTests.tick(self)
+        self.assertEqual(corrections, [80])
+        self.assertEqual(desert.gate, 19)
 
     def test_cave_music_and_puzzle_effects_use_separate_audio_channels(self):
         from unittest.mock import Mock

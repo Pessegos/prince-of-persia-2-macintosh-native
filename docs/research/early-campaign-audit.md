@@ -46,7 +46,7 @@ below use Macintosh room numbers and viewport coordinates.
 | 6 | 27, 167/346, 15 | Right stairs on [Windows](early-campaign-tapes/level6-windows-scheduled.rle) and [Macintosh](early-campaign-tapes/level6-macintosh.rle). Left stairs on [Windows](early-campaign-tapes/level6-left-exit-windows.rle) and [Macintosh](early-campaign-tapes/level6-left-exit-macintosh.rle). | Level-7 room 4 from the right stairs or room 32 from the left |
 | 7 | 32, 214/346, 45 or 4, 265/346, 45 | [Windows lower entrance](early-campaign-tapes/level7-windows-scheduled.rle), [Windows alternate](early-campaign-tapes/level7-alternate-windows-scheduled.rle) and [Macintosh lower entrance](early-campaign-tapes/level7-lower-macintosh.rle) with the original checkpoint trial | Exit plate, tree and level 8 |
 | 8 | 16, 265/226, 45 | [Windows](early-campaign-tapes/level8-windows-scheduled.rle), [Macintosh with File Save and Open in the same application](early-campaign-tapes/level8-throne-same-app-exit-macintosh.rle), and [Macintosh after reopening in a fresh guest](early-campaign-tapes/level8-throne-save-exit-macintosh.rle) | Vision, sword, stairs and level 9 |
-| 9 | 10, 316/226, 45 | [Windows](early-campaign-tapes/level9-windows.rle), [Macintosh standalone](early-campaign-tapes/level9-macintosh.rle) and [Macintosh from level 8](early-campaign-tapes/level9-from-throne-save-macintosh.rle) | Full horse scene and playable level 10 |
+| 9 | 10, 316/226, 45 | [Windows](early-campaign-tapes/level9-windows.rle), [Macintosh standalone](early-campaign-tapes/level9-macintosh.rle), [Macintosh after reopening the level-8 save in a fresh guest](early-campaign-tapes/level9-from-throne-save-macintosh.rle) and [Macintosh after reopening that save in the same application](early-campaign-tapes/level9-room8-seven-strikes-macintosh.rle) | Full horse scene and playable level 10 |
 
 Use the starting seeds, guest build flags, save and retry update
 numbers in the level sections. A tape records held-key masks per
@@ -532,6 +532,24 @@ enabled, and both hashes fail on the old renderer. The separate
 Windows replay from the ordinary level-2 initializer uses the same
 six delays and original painting. All 155 viewport images, from the
 arrival image through input 153, match Macintosh 911–1065 exactly.
+
+For the door, use the [complete level-2 tape](early-campaign-tapes/level2-windows.rle)
+with symbol 2 and marked stone 2. At local input 224, Macintosh
+1136 starts song 47 with the door at phase 0, as recorded in
+the low five bits of foreground cell 10. The next update draws
+phase 1 and starts effect 17. The previous Windows port drew
+phase 1 and started effect 17 alongside the song. `DesertFunc`
+queues the exit and the song at `18:07ca–07fa`. The newly
+scheduled object first runs `AnimDsrtExit 18:067c` on the next
+update. Windows keeps the phase at 0 during activation and advances
+the gate before collision on subsequent updates, as the original's
+`AnimTrobs` call at `2:6230` does. A focused check verifies that
+the frame which reaches phase 19 already lets the Prince pass.
+The stage replay with the ordinary level-2 initializer,
+the six recorded delays and the original painting matches all 27
+door crops `(0,70,95,239)` at Macintosh 1132–1158. Song 47 starts
+at 224, effect 17 at 225 and effect 17 stops at 245, matching
+Macintosh 1136, 1137 and 1157. The replay still reaches level 3.
 
 At original 983, 985, 990 and 991, cue 52 starts or replaces
 itself. Windows requests it at the same four offsets, including
@@ -2673,6 +2691,30 @@ song and entry seed with `--entry-ambient-seed 269685049
 in the continuous replay because the ambient updates can drift by
 one or more key samples.
 
+The [seven-strike tape](early-campaign-tapes/level9-room8-seven-strikes-macintosh.rle)
+uses that staged initializer. Expand it into `tape.txt` and build
+with `--stage-level 9 --last-level 9 --story-video` and both seeds
+above. It delays the first hit on record 14
+until 688. Ctrl at 685, 698 and 712 takes its six hearts by 715.
+The Prince has 3/3 after both fights and can sheath at 743. The
+ordinary return on that tape requests the horse sequence at observer
+update 1688. The original guest plays both main cues, 25004 and
+25006. It enters playable level 10 at 1689 with room 22, X223/Y346,
+pose 15 and 3/3, and its 512×384 viewport matches Windows.
+
+For the continuous trial, expand the level-8 same-application tape
+into `tape.txt` and the seven-strike tape into `tape-09.txt`. Start
+with the level-8 initializer, gameplay seed 1196577179 and ambient
+seed 3 for cue 9896. Save after 809 and reopen after 948. Use the same
+observer flags as below with `--story-video` enabled. The native run
+enters level 9 at 1841 with seed 1406123373. It defeats the same
+two room-8 records at local 672 and 715 with 3/3 health, reaches
+NIS 2 at global 3530 and enters playable level 10 at 3531.
+The arrival matches the Windows viewport including the HUD. Both
+hoof sequences play 10053, 10056, 10057 and 10054 exactly 18, 15, 9
+and 3 times between NIS 2 and playable entry. The final 10054 comes
+from the cutscene after the native level number changes to 10.
+
 ```powershell
 .venv/Scripts/python.exe -m tools.prepare_early_campaign_observer $emulatorSource "$root/mac-level8-same-app" --stage-level 8 --seed 1196577179 --entry-ambient-seed 3 --last-level 9 --capture 1548 1630 --save-restore 809 948 --answer-manual
 # Expand level8-throne-same-app-exit-macintosh.rle into tape.txt in a clean guest.
@@ -3292,11 +3334,11 @@ in room 22 at X223/Y346, pose 15, with 3/3 health.
 | Level | Verified routes and bounded trials | Campaign comparison still needed |
 | --- | --- | --- |
 | 1 | The paired New Game opening, rooftop and harbor, ship exit, and checkpoint and no-checkpoint trials. File verification, the prompt raster, the glass clip, the curtain redraw and the end-song cue have paired regressions. The voyage trace also verifies why the second thunder request is silent. | Compare the ambient changes with the same music selection. |
-| 2 | [Desert controller and rendering](../DESERT_RECOVERY.md), including the 15 stone variants, gate phase 19, sand peel, original challenge and deliberate artwork lift. Both ordinary passages enter the caverns. The quicksand branches compare chamber reentry after retry and File load. The return tape checks the held palette, top scanline, Prince's edge clip, six synchronized stones, the floor clip and the four live stone starts. | Align the original cross-level palette clock, trace the door redraw, and narrow the remaining wave timing difference. |
+| 2 | [Desert controller and rendering](../DESERT_RECOVERY.md), including the 15 stone variants, gate phase 19, sand peel, original challenge and deliberate artwork lift. Both ordinary passages enter the caverns. The quicksand branches compare chamber reentry after retry and File load. The paired tapes cover the held palette, top scanline, Prince's edge clip, six synchronized stones, the floor clip, the four live stone starts and the gate's opening timing. | Align the original cross-level palette clock and narrow the remaining wave timing difference. |
 | 3 | [User's clean Macintosh route](../LEVEL3_ROUTE_AUDIT.md). The paired tapes cover ordinary entry, both hard landings, dart damage, death and save restoration. Both normal campaigns enter level 4. The live flask trials align the collection, drink, capacity increase and upgrade music in rooms 10 and 20. The room-10 crop also matches with the floor retouch off. | Rejoin the video's route through both upgrades from ordinary entry, and compare the remaining particle and ambient phases. |
 | 4 | [Cavern recovery](../CAVERN_RECOVERY.md) and both normal campaigns through the tree scene. The gate-bump images distinguish the approved room-2 floor join from the torch phase. A seeded trial and regression verify the stationary heap's room ownership. The post-plate death branch matches the exit, gate and entrance state after retry and File Open. | Match the staircase scenery, wake timing and step phase on the return. |
 | 5 | Both complete New Game chains through checkpoint 2, bridge collapse, open gate and carpet into playable level 6, paired wall-spike and carpet-crash replays, and [exit/bridge contours](cavern-ruins-exit-contours.md). The corrected last room-7 stride and the raw climb crops match. | Pair the remaining torch phases and the footstep variant clock. |
 | 6 | [Ruins integration](level6-ruins-plan.md), cliff death and save, both sword pickups, the paired room-9 landing and the two complete exits on both platforms with the room-16 opponent present. | Match the footstep phase and remaining exit scenery. |
 | 7 | [Playtest and tunnel findings](ruins-overnight-playtest.md), paired serpent and save branches, paired catches from rooms 9 and 10, complete revised Windows passages from both entrances and the complete original lower entrance through its native save and retry, room-8 plate and tree scene into playable level 8. Both retry and File load after the plate clear the exit state on each platform. The fatal blade catch and all five cut poses now line up. | Trace the scenery residue beneath the ledge and remaining room audio history. |
 | 8 | [November corrections](ruins-november-playtest.md), paired serpent and save branches, checkpoint 2, both vision PCM streams, and complete original routes with same-application and fresh-guest reopens of the throne save. A post-plate death verifies the original door reset. | Pair the same-application room-23 fight with the equivalent four-head Windows history, and compare the neck overlay, bite mix and restored head record. |
-| 9 | Bounded death/save trials, complete routes through the horse scene, and the reproduced continuous Macintosh passage from the level-8 throne save into playable level 10. The normal and short replays verify the corrected left-edge clip before the leap. | Examine the remaining room-8 head and scenery differences with aligned spawn history, RNG and music. |
+| 9 | Bounded death/save trials and complete routes through the horse scene. The Macintosh reaches playable level 10 after both ways of reopening the throne save. The normal and short replays verify the corrected left-edge clip before the leap. | Examine the remaining Windows room-8 head and scenery differences with aligned spawn history, RNG and music. |

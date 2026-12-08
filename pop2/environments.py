@@ -1132,6 +1132,13 @@ class Rooftops(Environment):
 class Desert(Environment):
     """Level two (environment kind 1)."""
 
+    def frame_start(self):
+        scene = self.scene
+        # AnimTrobs at 2:6230 advances the armed exit before collision.
+        # DesertFunc (2:628c) queues it later in the activation update.
+        if scene.game.desert.advance_gate(scene.audio):
+            scene.sequence_state.sound_events.append(17)
+
     def frame_hook(self):
         scene = self.scene
         # FrameAdv 2:628c calls DesertFunc before PrepCut. A crossing
