@@ -2624,6 +2624,19 @@ reach playable level 10 at updates 33043 and 13222 respectively.
 The dependency check, Ruff F/E9, recovery catalog and
 `git diff --check` all passed.
 
+After integrating the approved Ambient Effects changes, the final
+shared-desktop suite ran 5,108 tests with 14 skips and no failures.
+The focused Windows recheck ran 830 tests with one skip and no
+failures. The final curtain test failed on the previous render
+and passed with the native redraw bounds. Dependency, Ruff F/E9,
+recovery catalog and diff checks passed.
+
+The Windows route with the scheduled Ruins timer enters playable
+level 10 at update 32977 from New Game and at 13157 from the lower
+level-7 entrance. An independent live SDL play of the short horse
+tape records both songs, the four hoof effect resources and an
+arrival image identical to the two Macintosh throne-save reopens.
+
 ## Remaining comparisons by level
 
 | Level | Verified routes and bounded trials | Campaign comparison still needed |
