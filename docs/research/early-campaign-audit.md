@@ -39,9 +39,9 @@ The remaining coverage is listed by level below.
 | 3 | [Shared inputs](early-campaign-tapes/level3-route.rle) after the manual | Room-30 stairs, discovery and level 4 |
 | 4 | [Windows](early-campaign-tapes/level4-windows.rle) and [Macintosh](early-campaign-tapes/level4-macintosh.rle) after discovery | Exit, tree and level 5 |
 | 5 | [Windows](early-campaign-tapes/level5-windows.rle) and [Macintosh](early-campaign-tapes/level5-macintosh.rle), with the original bridge save and retry | Carpet and level 6 |
-| 6 | [Windows](early-campaign-tapes/level6-windows.rle) and [Macintosh](early-campaign-tapes/level6-macintosh.rle) from room 27 | Right stairs and level-7 room 4 |
-| 7 | [Windows lower entrance](early-campaign-tapes/level7-windows.rle), [Windows alternate](early-campaign-tapes/level7-alternate-windows.rle) and [Macintosh lower entrance](early-campaign-tapes/level7-lower-macintosh.rle) with the original checkpoint trial | Exit plate, tree and level 8 |
-| 8 | [Windows](early-campaign-tapes/level8-windows.rle), [Macintosh approach](early-campaign-tapes/level8-throne-single-seed-macintosh.rle) and [Macintosh after reopening the throne save](early-campaign-tapes/level8-throne-save-exit-macintosh.rle) | Vision, sword, stairs and level 9 |
+| 6 | [Windows](early-campaign-tapes/level6-windows-scheduled.rle) and [Macintosh](early-campaign-tapes/level6-macintosh.rle) from room 27 | Right stairs and level-7 room 4 |
+| 7 | [Windows lower entrance](early-campaign-tapes/level7-windows-scheduled.rle), [Windows alternate](early-campaign-tapes/level7-alternate-windows-scheduled.rle) and [Macintosh lower entrance](early-campaign-tapes/level7-lower-macintosh.rle) with the original checkpoint trial | Exit plate, tree and level 8 |
+| 8 | [Windows](early-campaign-tapes/level8-windows-scheduled.rle), [Macintosh approach](early-campaign-tapes/level8-throne-single-seed-macintosh.rle) and [Macintosh after reopening the throne save](early-campaign-tapes/level8-throne-save-exit-macintosh.rle) | Vision, sword, stairs and level 9 |
 | 9 | [Windows](early-campaign-tapes/level9-windows.rle), [Macintosh standalone](early-campaign-tapes/level9-macintosh.rle) and [Macintosh from level 8](early-campaign-tapes/level9-from-throne-save-macintosh.rle) | Full horse scene and playable level 10 |
 
 Use the starting seeds, guest build flags, save and retry update
@@ -1762,6 +1762,20 @@ pose 15 and 3/3 health.
 ```powershell
 .venv/Scripts/python.exe -m tools.replay_early_campaign "$root/windows-new-game-to-level10" --desert-seed 20 --answer-manual --level-seed 2 1085208394 --level-seed 3 1884838136 --level-seed 4 831266149 --level-seed 5 1 --level-seed 6 1 --level-seed 7 1 --level-seed 8 1180522138 --level-seed 9 1 --clock-after-keys 5 --clock-after-keys 6 --clock-after-keys 7 --clock-after-keys 8 --clock-after-keys 9 --tape "$tapes/level1-windows.rle" --tape "$tapes/level2-windows.rle" --tape "$tapes/level3-route.rle" --tape "$tapes/level4-windows.rle" --tape "$tapes/level5-windows.rle" --tape "$tapes/level6-windows.rle" --tape "$tapes/level7-alternate-windows.rle" --tape "$tapes/level8-windows.rle" --tape "$tapes/level9-windows.rle"
 ```
+
+The Ruins timer retime also has a complete New Game route. Add
+`--scheduled-guards` to that command and use
+`level6-windows-scheduled.rle`, `level7-alternate-windows-scheduled.rle`
+and `level8-windows-scheduled.rle` for their respective levels.
+Keep the other masks and seeds. In level 6 the room-4 duel uses
+Right at 1046, Up at 1049 and Ctrl at 1062. The head dies at 1065,
+and the adjusted jump rejoins the tape at X80/Y346 in pose 85.
+In level 7, six fresh Ctrl presses from update 1610 defeat the
+room-2 head at 1679, with one heart remaining. The alternate route
+joins the lower tape in room 28 before the sword draw.
+The run enters levels 7, 8 and 9 at global updates 19545, 22852
+and 29212. The unskipped horse scene ends in playable level 10 at
+32977, native room 22, X223/Y346, pose 15, with 3/3 health.
 
 Level 6's left exit would supply level 7's lower entrance during
 New Game. In room 16, the first plate opens the right door. The
