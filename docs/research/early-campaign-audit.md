@@ -1703,9 +1703,14 @@ above restore the same gameplay state. The original checkpoint-2
 file on an unchanged third boot gives the same control result.
 
 Use the ordinary initializers to replay both lower entrances.
+The second Windows command samples guard updates at the interval
+carried by the scheduled callback. Its two retimed tapes reach
+playable level 10 at update 13157, room 22, X223/Y346, pose 15
+and 3/3 health. The level-9 inputs are shared by both runs.
 
 ```powershell
 .venv/Scripts/python.exe -m tools.replay_early_campaign "$root/windows-level7-to-level10" --stage-level 7 --seed 1 --level-seed 8 1180522138 --level-seed 9 1 --clock-after-keys --tape "$tapes/level7-windows.rle" --tape "$tapes/level8-windows.rle" --tape "$tapes/level9-windows.rle"
+.venv/Scripts/python.exe -m tools.replay_early_campaign "$root/windows-level7-scheduled-to-level10" --stage-level 7 --seed 1 --level-seed 8 1180522138 --level-seed 9 1 --clock-after-keys --scheduled-guards --tape "$tapes/level7-windows-scheduled.rle" --tape "$tapes/level8-windows-scheduled.rle" --tape "$tapes/level9-windows.rle"
 .venv/Scripts/python.exe -m tools.replay_early_campaign "$root/windows-level7-checkpoint2" --stage-level 7 --seed 1 --clock-after-keys --tape "$tapes/level7-checkpoint2-windows.rle" --save-restore 7 973 2314 --retry 7 2274 --capture 2222 2226
 .venv/Scripts/python.exe -m tools.prepare_early_campaign_observer $emulatorSource "$root/mac-level7-room22" --stage-level 7 --seed 1475608308 --capture 231 286
 # Expand level7-room22-macintosh.rle, level7-room22-parries-macintosh.rle, level7-room3-macintosh.rle, level7-room29-macintosh.rle or level7-room2-macintosh.rle to tape.txt.

@@ -3834,7 +3834,8 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             self.next_animation_at, delay_ms = next_animation_deadline(
                 self.next_animation_at, now, interval_ms=interval_ms,
             )
-            callback = partial(self.advance_scheduled_animation, interval_ms / 1000)
+            if challenge is None and self.sequence_state.level_kind == 4:
+                callback = partial(self.advance_scheduled_animation, interval_ms / 1000)
         self.animation_after_id = self.root.after(delay_ms, callback)
         if getattr(self, "intro", None) is None and getattr(self, "demo", None) is None:
             self.schedule_spare_work()
