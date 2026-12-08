@@ -2907,14 +2907,59 @@ pose 189 that update and Windows holds pose 188. This
 needs the two opponent passes traced around the sheathe
 at the same clock interval.
 
+The room-1 repeat adds capture `1055 1092` to the native
+observer and records Windows 4656–4693. The Prince and head
+crop `(150,250,460,360)` is pixel-identical at the attack,
+recoil and death poses checked through 1080. At 1061 the
+stone column covers the middle of the blade and the
+Prince's upper body while the head remains visible on
+the other side. The left edge
+has a separate difference within `(1,345,6,360)`. The head's
+one-update delay first appears in the crop at 1081. The
+crop agrees again at 1092.
+
+The Windows PCM capture starts its SDL recorder on the
+first update after File Open. A continuous PCM attempt
+rejected Save at update 4547. Use the same input splice
+with unpaced setup through the restore for this short
+audio comparison. Four effect starts match within
+the captured interval. The mixed Windows bus also starts
+9763 at 1061 and 1074, and 9882 at 1074. The Windows music
+requests 9899 at 1074 and starts 9889 at 1083. The guest
+starts 9889 at 1092. Aligning the history before the audio
+capture is still needed for a music timing comparison.
+
 The unaltered room-24 suffix first wounds Windows at 1250
-while the original still has 3/3. Supplying 471811957 after
-Windows update 4809, at the room-24 cut in pose 76, moves
-the first Windows wound to original 1283. Supplying
-1233936575 moves it to 1300. Both trials die in room 24.
-The next comparison needs the room-24 banks and ambient
-requests aligned through the first head move before the
-four-head fight in room 23 can be paired.
+while the original still has 3/3. Supplying RNG 471811957
+after Windows update 4809, at the room-24 cut in pose 76,
+moves the wound to original 1283. Supplying 1233936575
+moves it to 1300. With the post-key interval alone, both
+branches die in room 24. In the latter branch the first
+head difference is 1223, one update after the draw.
+
+Use the interval from the preceding scheduled callback
+after the Windows File restore. The approach to the save
+keeps its existing post-key interval. For the bounded
+recorder, set `scene.scheduled_animation_interval` during
+`advance_animation` to the prior update's
+`current_animation_interval_ms() / 1000` from update 4551
+onward. Keep the RNG probes above and the room-24 seed
+1233936575. This aligns the head ticks at the room-1
+sheathe at 1081 and the room-24 draw at 1223. The first
+head mismatch now occurs on the second sheathe at 1318.
+An additional forced guard tick aligns the bodies that
+update. The carried head still differs at the room cut.
+
+Both executions enter room 23 at original 1378, with
+four head records. At 1377 both Princes have X8/Y346,
+pose 14 and 3/3 health. The carried head is at X50 on both
+sides, in pose 160 on the original and pose 165 on Windows.
+On the cut, the original carries it to X512/Y315 and it
+bites immediately. Windows carries it to X566/Y325 and
+takes its first wound at 1383. The port's Prince dies
+at 1404 before clearing the exit. A further paired trace
+needs the carried head's initial pose, velocity, bank slot
+and RNG aligned before the horizontal cut.
 
 #### From Save and Open in the same Macintosh application
 
@@ -3660,5 +3705,5 @@ same worktree after linking the read-only reference.
 | 5 | Both complete New Game chains through checkpoint 2, bridge collapse, open gate and carpet into playable level 6, paired wall-spike and carpet-crash replays, and [exit/bridge contours](cavern-ruins-exit-contours.md). The corrected last room-7 stride and the raw climb crops match. | Pair the remaining torch phases and the footstep variant clock. |
 | 6 | [Ruins integration](level6-ruins-plan.md), cliff death and save, both sword pickups, the paired room-9 landing and the two complete exits on both platforms with the room-16 opponent present. | Match the footstep phase and remaining exit scenery. |
 | 7 | [Playtest and tunnel findings](ruins-overnight-playtest.md), paired serpent and save branches, paired catches from rooms 9 and 10, complete revised Windows passages from both entrances and the complete original lower entrance through its native save and retry, room-8 plate and tree scene into playable level 8. Both retry and File load after the plate clear the exit state on each platform. The fatal blade catch and all five cut poses now line up. | Trace the scenery residue beneath the ledge and remaining room audio history. |
-| 8 | [November corrections](ruins-november-playtest.md), paired serpent and save branches, checkpoint 2, both vision PCM streams, and complete original routes with same-application and fresh-guest reopens of the throne save. A post-plate death verifies the original door reset. | The paired throne-restore prefix reaches room 24. Align its head scheduling and ambient RNG to reach the original room-23 fight, then compare the four-head history, neck overlay and bite mix. |
+| 8 | [November corrections](ruins-november-playtest.md), paired serpent and save branches, checkpoint 2, both vision PCM streams, and complete original routes with same-application and fresh-guest reopens of the throne save. A post-plate death verifies the original door reset. | Both throne-restore continuations now reach room 23 with four heads. Align the carried head before the cut and compare the neck overlay, bite mix and fight through the exit. |
 | 9 | Bounded death/save trials and complete routes through the horse scene. The Macintosh reaches playable level 10 after both ways of reopening the throne save. The normal and short replays verify the corrected left-edge clip before the leap. | Examine the remaining Windows room-8 head and scenery differences with aligned spawn history, RNG and music. |
