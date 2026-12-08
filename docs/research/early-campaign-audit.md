@@ -42,7 +42,7 @@ below use Macintosh room numbers and viewport coordinates.
 | 3 | 1, 238/226, 45 | [Shared inputs](early-campaign-tapes/level3-route.rle) after the manual | Room-30 stairs, discovery and level 4 |
 | 4 | 1, 289/346, 45 | [Windows](early-campaign-tapes/level4-windows.rle) and [Macintosh](early-campaign-tapes/level4-macintosh.rle) after discovery | Exit, tree and level 5 |
 | 5 | 1, 238/346, 45 | [Windows](early-campaign-tapes/level5-windows.rle) and [Macintosh](early-campaign-tapes/level5-macintosh.rle), with the original bridge save and retry | Carpet and level 6 |
-| 6 | 27, 167/346, 15 | [Windows](early-campaign-tapes/level6-windows-scheduled.rle) and [Macintosh](early-campaign-tapes/level6-macintosh.rle) from room 27 | Right stairs and level-7 room 4 |
+| 6 | 27, 167/346, 15 | Right stairs on [Windows](early-campaign-tapes/level6-windows-scheduled.rle) and [Macintosh](early-campaign-tapes/level6-macintosh.rle). Left stairs on [Windows](early-campaign-tapes/level6-left-exit-windows.rle) and [Macintosh](early-campaign-tapes/level6-left-exit-macintosh.rle). | Level-7 room 4 from the right stairs or room 32 from the left |
 | 7 | 32, 214/346, 45 or 4, 265/346, 45 | [Windows lower entrance](early-campaign-tapes/level7-windows-scheduled.rle), [Windows alternate](early-campaign-tapes/level7-alternate-windows-scheduled.rle) and [Macintosh lower entrance](early-campaign-tapes/level7-lower-macintosh.rle) with the original checkpoint trial | Exit plate, tree and level 8 |
 | 8 | 16, 265/226, 45 | [Windows](early-campaign-tapes/level8-windows-scheduled.rle), [Macintosh approach](early-campaign-tapes/level8-throne-single-seed-macintosh.rle) and [Macintosh after reopening the throne save](early-campaign-tapes/level8-throne-save-exit-macintosh.rle) | Vision, sword, stairs and level 9 |
 | 9 | 10, 316/226, 45 | [Windows](early-campaign-tapes/level9-windows.rle), [Macintosh standalone](early-campaign-tapes/level9-macintosh.rle) and [Macintosh from level 8](early-campaign-tapes/level9-from-throne-save-macintosh.rle) | Full horse scene and playable level 10 |
@@ -1306,6 +1306,58 @@ and 18.55 s to the host's tree-scene handoff. The regression
 fails at pose 225 on the old build and checks that initiating
 the exit gate does not restart the music.
 
+#### Left stairs with the room-16 opponent present
+
+The [Windows left-exit tape](early-campaign-tapes/level6-left-exit-windows.rle)
+starts at the ordinary room-27 initializer with seed 1 and the
+scheduled guard interval. It draws before the head reaches the
+western end of room 16 and wins with one heart. At local update 2117
+the head has zero health, pose 182, and the Prince is at X24/Y346
+in pose 154. The far plate in cell 27 reaches foreground `2025`
+at 2185, opening the left exit at phase 1 while the Prince is at
+X393/Y346. He turns at X425, stops on the return at X149/Y346
+and lets the door reach phase 79 at 2263. Shift+Up starts the
+climb at 2333, then the live audio run enters level 7 at 3753,
+room 32, X214/Y346, pose 45 and 3/3 health.
+
+The [Macintosh left-exit tape](early-campaign-tapes/level6-left-exit-macintosh.rle)
+also starts at room 27, with the established gameplay seed 1735059710
+and first ambient seed 4. It retains the right route's combat through
+the third parry. At 2733 record 25 dies and the Prince has one heart.
+The branch leaves the right stairs untouched, runs to the far plate
+and trips it at 2811 from X406/Y346. The plate reads `2025`
+and the left door starts at phase 1. The Prince briefly enters room 7
+to the east while braking, turns back through room 16 and stops at
+X183/Y346. The door reaches 79 at 2889. He climbs at 2973 and enters
+playable level 7 at 3209 in the same room and actor state as Windows.
+The opponent is active in both recordings until the Prince defeats it.
+
+The actor's room, X/Y, pose and health agree throughout the 23 aligned
+stair updates, beginning at native 2973 and Windows 2333. A second
+native run with video capture enters level 7 at 3210 with an identical
+512×384 arrival image. All 23 stair playfields are pixel-identical
+with Ambient Effects off. The remaining 37 viewport pixels in each
+sample belong to the blinking last heart at `(5, 373, 14, 380)`.
+DrawKidMeter's phase follows the world tick at `2:5442–546c`.
+Both live PCM streams start the end song 9876 on pose 225 and all
+eight steps at the same offsets. The step samples alternate in opposite phases.
+Original `AnimCharTap 4:30f8–3118` alternates from a shared A5 word
+while the port uses its current actor's count. The preceding paths
+and actor updates also differ. Windows begins ambient 9905 during
+the approach while the original continues 9898 until the end song.
+
+```powershell
+.venv/Scripts/python.exe -m tools.replay_early_campaign "$root/windows-level6-left" --stage-level 6 --seed 1 --clock-after-keys --scheduled-guards --tape "$tapes/level6-left-exit-windows.rle" --audio --capture 2329 2367
+.venv/Scripts/python.exe -m tools.prepare_early_campaign_observer $emulatorSource "$root/mac-level6-left-observer" --stage-level 6 --seed 1735059710 --entry-ambient-seed 4 --capture 2968 3001 --story-video --last-level 6
+# Expand level6-left-exit-macintosh.rle to tape.txt in the fresh native guest.
+```
+
+In the scheduled Windows New Game command, substitute the left-exit
+level-6 tape and use `level7-windows-scheduled.rle` for the room-32
+arrival. This campaign enters levels 7, 8 and 9 at global updates
+19724, 22421 and 28781. It plays the complete horse scene and reaches
+playable level 10 at 32546.
+
 A tape joined at the paired X296/Y226
 sword sample enters room 4 at 1335 with X99/Y346, pose 141 and 1/3.
 The [Macintosh room-4 tape](early-campaign-tapes/level6-room4-macintosh.rle)
@@ -1802,12 +1854,8 @@ The run enters levels 7, 8 and 9 at global updates 19545, 22852
 and 29212. The unskipped horse scene ends in playable level 10 at
 32977, native room 22, X223/Y346, pose 15, with 3/3 health.
 
-Level 6's left exit would supply level 7's lower entrance during
-New Game. In room 16, the first plate opens the right door. The
-plate on the far side starts opening the left door. A continuous
-run reaches the second plate, then the head kills the Prince before
-he can turn back. The lower entrance is covered by its separate
-ordinary-initializer tape.
+The [continuous left-exit branch](#left-stairs-with-the-room-16-opponent-present)
+uses the far plate to supply level 7's lower entrance from New Game.
 
 The [level-8 Windows corridor tape](early-campaign-tapes/level8-room12-windows.rle)
 reached room 12 with X461/Y226 and 2/3 life at 339 before the
@@ -2657,7 +2705,7 @@ arrival image identical to the two Macintosh throne-save reopens.
 | 3 | [User's clean Macintosh route](../LEVEL3_ROUTE_AUDIT.md). The paired tapes cover ordinary entry, both hard landings, dart damage, death and save restoration. Both normal campaigns enter level 4. | Trace the two upgrades on the original video route and the remaining room imagery and audio differences. |
 | 4 | [Cavern recovery](../CAVERN_RECOVERY.md) and both normal campaigns through the tree scene. | Compare the residual door and room art at aligned phases and pair the remaining skeleton sounds on shared return inputs. |
 | 5 | Both complete New Game chains through checkpoint 2, bridge collapse, open gate and carpet into playable level 6, paired wall-spike and carpet-crash replays, and [exit/bridge contours](cavern-ruins-exit-contours.md). | Investigate remaining scenery differences at the matched climb frames. |
-| 6 | [Ruins integration](level6-ruins-plan.md), cliff death and save, both sword pickups, the complete Windows and Macintosh right exit to room 4 of level 7, the paired room-9 landing and the paired left stairs into the lower entrance. | Reach the far plate and left exit in a continuous campaign passage with room-16 opponents present. |
+| 6 | [Ruins integration](level6-ruins-plan.md), cliff death and save, both sword pickups, the paired room-9 landing and the two complete exits on both platforms with the room-16 opponent present. | Match the footstep phase and remaining exit scenery. |
 | 7 | [Playtest and tunnel findings](ruins-overnight-playtest.md), paired serpent and save branches, paired catches from rooms 9 and 10, complete Windows passages from both entrances and the complete original lower entrance through its native save and retry, room-8 plate and tree scene into playable level 8. Both original retry and File load after the plate clear the exit state. | Compare the remaining blade and scenery frames. |
 | 8 | [November corrections](ruins-november-playtest.md), paired serpent and save branches, checkpoint 2, both vision PCM streams, the single-seed original approach, and the complete original route with a clean reopen of its throne save. A post-plate death verifies the original door reset. | Match the room-23 head history after same-application Open, and compare the neck overlay, bite mix and restored head record. |
 | 9 | Bounded death/save trials, complete routes through the horse scene, and the reproduced continuous Macintosh passage from the level-8 throne save into playable level 10. | Examine the room-8 head movement and remaining launch pixels at the same RNG and music history. |
