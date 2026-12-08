@@ -2467,9 +2467,13 @@ class CombatEncounter:
         bounds = lambda: self.guard_art.bounds(guard.state, floor_y(motion.row))
         collision_bounds = lambda: self.guard_art.collision_bounds(
             guard.state, floor_y(motion.row), guard.sword_drawn)
+        # FrameAdv 2:65da–6674 leaves a stationary heap in its room when
+        # only the edge of its shaking sprite crosses the room boundary.
+        parked_heap = (guard.skeleton is not None and guard.skeleton.phase == 'dormant'
+                       and not motion.falling and old_x == guard.state.target_x)
         events = self.guard_physics.advance(
             motion, guard.runtime, old_x, bounds(), sword_drawn=guard.sword_drawn,
-            bounds_for_state=bounds, cut_enabled=guard.entry_x is None, alive=guard.alive,
+            bounds_for_state=bounds, cut_enabled=guard.entry_x is None and not parked_heap, alive=guard.alive,
             old_bounds=old_bounds, collision_bounds_for_state=collision_bounds,
             native_alive=_native_alive(guard), tumble_below_floor=tumble_below_floor)
         guard.room, guard.row = motion.room, motion.row

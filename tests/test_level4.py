@@ -263,6 +263,21 @@ class LevelFourExitGuardedSkeletonTests(unittest.TestCase):
 
 @unittest.skipUnless((ASSET_DIR / 'caverns_level4.json').is_file(), 'Imported level-four resources required')
 class LevelFourHeapPlacementTests(unittest.TestCase):
+    def test_room_twenty_three_heap_does_not_follow_its_sprite_across_the_edge(self):
+        from tools.replay_early_campaign import read_tape, record
+
+        route = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes/level4-windows.rle'
+        with TemporaryDirectory() as output:
+            frames = record(Path(output), [read_tape(route, 313)], start_level=4, seed=831266149)['frames']
+
+        for update, pose in ((307, 207), (308, 208), (312, 209)):
+            with self.subTest(update=update):
+                opponents = frames[update]['opponents']
+                self.assertEqual(len(opponents), 1)
+                heap = opponents[0]
+                self.assertEqual((heap['actor'], heap['room'], heap['x'], heap['y'], heap['pose'], heap['life']),
+                                 (4, 23, 506, 346, pose, 0))
+
     def test_room_fourteen_heap_moves_off_the_flask_away_from_the_gap(self):
         # SkelAddOpponent 4:19f0-1a54: open space on the heap's left moves it
         # right; the original data put it on the type-5 flask's cell.

@@ -1006,9 +1006,24 @@ skeleton at X506 in pose 207. At 308 Macintosh keeps it in
 room 23 at X506, while Windows transfers it to neighbouring
 room 5 at X−4. Both display pose 208. The Prince and the mask
 still agree, but the RNG words differ (1592981850 and 831266149).
-An isolated CutAllOpponents trial from the same awake/parked state,
-with the same room and cached frame words, is needed before
-assigning the later one-update audio lead to a sound trigger.
+Replaying the first 340 inputs from the Windows tape on Macintosh with
+`--stage-level 4 --seed 1735059710 --gameplay-seed-at 4 307 23 831266149`
+uses the captured Windows seed before the next update. The
+Macintosh again keeps the heap at X506 in room 23 through
+312. The native RNG then advances in this room while the
+Windows RNG stays at the supplied value.
+
+The original opponent pass enters 2:65da and leaves at 2:6674
+with room 23 and native X713 on every observed heap update.
+`CutAllOpponents` reads a room-cut delay of 2 and 1 at
+308 and 309, and then calls `CutChar` for the Prince once the
+delay expires. The heap is stationary throughout. Windows
+previously ran the actor sprite bounds (right edge 528,
+inclusive) through its horizontal room-cut check on 308.
+It now keeps a stationary dormant heap in its room while
+its pose changes. The regression checks the room, anchor,
+health and pose across updates 307, 308 and 312. The later
+audio difference still needs matched wake timing and step phase.
 
 Replay the Windows sequence through level 5 from New Game with
 one input file per level.
@@ -1565,6 +1580,14 @@ A5−0x349c before the increment at `4:30f8` and actor type from
 A5−0x504e. The reinforcement reads 19 at 211 and the Prince
 reads 20 at 212. The earlier guard reads 2 after the two initial
 Prince calls. The counter crosses actor and room boundaries.
+The early guard's five steps start on original updates
+54/58/62/66/70. The Windows live replay with the same masks and
+its established seed 1 plays the same alternating resources
+10047/10046 one update earlier. The first difference is the
+guard's entrance at X−102, pose 187, which Windows reaches at
+46 and Macintosh at 47. The gameplay seeds in that pairing
+are independent. This comparison preserves the one-frame
+offset for the guard instead of adjusting the sound trigger.
 A second observer follows the ordinary ship voyage with the
 level-2 palette-return tape. It reads step word 124 on the final
 harbor update and the first beach frame, 911. The first desert
@@ -1573,8 +1596,23 @@ advance the word without playing a footstep (`4:30f8–3118`).
 The world word independently retains 910 across the voyage and
 the first beach frame. Log these words at the normal FrameAdv
 samples and read the step word again at callback entry. The
-observer writes neither word. The counter's behavior through
-Space, File Open and a second New Game remains to be confirmed.
+observer writes neither word. The harbor checkpoint trial
+also verifies Space and File Open. Save at 648 records step
+word 82 and world word 649. At death the step word is 122.
+It stays 122 when Space restores room 15 at 867 and when
+File Open at 885 restores the earlier save at 886. The
+world word is then 885. Both words follow the running
+application instead of the save slot. Use the existing
+checkpoint death suffix with `--retry-at 865 --save-restore
+648 885 --answer-manual` and read both words on the restored
+frames.
+
+A second-New-Game branch sends Command+N after update 920
+from the restored room-15 state. The original stops the active
+music on 921. No new gameplay sample follows in this capture.
+The next trial needs to record the application event or dialog
+after Command+N and the first frame of the restarted window
+sequence before inferring either counter's reset behavior.
 
 ```powershell
 .venv/Scripts/python.exe -m tools.replay_early_campaign "$root/windows-level6-left" --stage-level 6 --seed 1 --clock-after-keys --scheduled-guards --tape "$tapes/level6-left-exit-windows.rle" --audio --capture 2329 2367
@@ -2537,6 +2575,16 @@ the normal level-9 arrival and neutral follow-up; the
 clean-open route below supplies the established tape to
 the horse and level 10.
 
+Appending that clean-open level-9 tape to the same-application
+run reaches the lower room-8 approach, then loses the first
+heart at level-9 entry+633. Both Princes are at X421/Y346.
+The clean-open version is still in pose 171 with 3/3, while
+the same-application version is in pose 172 with 2/3.
+The two runs enter level 9 with the same actor and different
+gameplay seeds, 1964764202 and 1406123373. This further
+join needs an adapted lower-duel response. Both established
+routes into playable level 10 remain reproducible.
+
 ```powershell
 .venv/Scripts/python.exe -m tools.prepare_early_campaign_observer $emulatorSource "$root/mac-level8-same-app" --stage-level 8 --seed 1196577179 --entry-ambient-seed 3 --last-level 9 --capture 1548 1630 --save-restore 809 948 --answer-manual
 # Expand level8-throne-same-app-exit-macintosh.rle into tape.txt in a clean guest.
@@ -3133,6 +3181,15 @@ in the new regression. Both revised Windows campaigns and the
 post-plate save and retry branch replay successfully. Ruff F/E9,
 recovery catalog and diff checks passed.
 
+The staggered stone voice passed 442 focused tests. The
+first 5,112-case shared run found that the recovery index
+and generated catalog were out of sync during the next
+edit. The regenerated catalog and the full 5,113-case
+run passed, with 14 skips. The latter run covers the
+stone voice, harbor song and ruins edge corrections.
+The harbor and ruins-edge focused run passed 316 cases.
+The later cavern-edge focused run passed 290 cases.
+
 ## Remaining comparisons by level
 
 | Level | Verified routes and bounded trials | Campaign comparison still needed |
@@ -3140,7 +3197,7 @@ recovery catalog and diff checks passed.
 | 1 | The paired New Game opening, rooftop and harbor, ship exit, and checkpoint and no-checkpoint trials. File verification, the prompt raster, the glass clip, the curtain redraw and the end-song cue have paired regressions. | Compare the ambient changes with the same music selection and trace the suppressed second thunder request. |
 | 2 | [Desert controller and rendering](../DESERT_RECOVERY.md), including the 15 stone variants, gate phase 19, sand peel, original challenge and deliberate artwork lift. Both ordinary passages enter the caverns. The quicksand branches compare chamber reentry after retry and File load. The return tape checks the held palette, top scanline, Prince's edge clip, six synchronized stones and the four live stone starts. | Align the original cross-level palette clock, trace the residue below the stones and the door redraw, and narrow the remaining wave timing difference. |
 | 3 | [User's clean Macintosh route](../LEVEL3_ROUTE_AUDIT.md). The paired tapes cover ordinary entry, both hard landings, dart damage, death and save restoration. Both normal campaigns enter level 4. The live flask trials align the collection, drink, capacity increase and upgrade music in rooms 10 and 20. The room-10 crop also matches with the floor retouch off. | Rejoin the video's route through both upgrades from ordinary entry, and compare the remaining particle and ambient phases. |
-| 4 | [Cavern recovery](../CAVERN_RECOVERY.md) and both normal campaigns through the tree scene. The gate-bump images distinguish the approved room-2 floor join from the torch phase, and the return tape locates an earlier difference in skeleton room ownership. | Match the staircase scenery and check the room-23 skeleton transfer with the same cached state before changing the return sound timing. |
+| 4 | [Cavern recovery](../CAVERN_RECOVERY.md) and both normal campaigns through the tree scene. The gate-bump images distinguish the approved room-2 floor join from the torch phase. A seeded trial and regression verify the stationary heap's room ownership. | Match the staircase scenery, wake timing and step phase on the return. |
 | 5 | Both complete New Game chains through checkpoint 2, bridge collapse, open gate and carpet into playable level 6, paired wall-spike and carpet-crash replays, and [exit/bridge contours](cavern-ruins-exit-contours.md). The corrected last room-7 stride and the raw climb crops match. | Pair the remaining torch phases and the footstep variant clock. |
 | 6 | [Ruins integration](level6-ruins-plan.md), cliff death and save, both sword pickups, the paired room-9 landing and the two complete exits on both platforms with the room-16 opponent present. | Match the footstep phase and remaining exit scenery. |
 | 7 | [Playtest and tunnel findings](ruins-overnight-playtest.md), paired serpent and save branches, paired catches from rooms 9 and 10, complete revised Windows passages from both entrances and the complete original lower entrance through its native save and retry, room-8 plate and tree scene into playable level 8. Both retry and File load after the plate clear the exit state on each platform. The fatal blade catch and all five cut poses now line up. | Trace the scenery residue beneath the ledge and remaining room audio history. |
