@@ -495,10 +495,15 @@ The native word counts the gameplay display path at `2:674c–6754`.
 A Windows trace of the ordinary ship route shows the local combat
 frame frozen at 816 from the exit token through the level-2 load.
 The harbor continues animating during its exit-song wait. The
-combat counter therefore cannot seed the beach palette, and counting
-all host updates would include the voyage. Trace the displayed
-gameplay updates of the ship departure separately from NIS 9 before
-using an application clock for the desert.
+original's two runs reach the beach at world counts 908 and 910.
+In the second run it draws the ship at count 910 on the last
+departure sample, and the first beach pose after NIS 9 still reads
+910. The Windows palette recording advances 83 more exit-wait
+callbacks after the exit token, then switches to the voyage at
+902 and displays the beach at 4144. An application clock needs
+to count the Windows ship display updates and omit the voyage.
+To compare the beach phases, reproduce the end-song wait with
+the same number of gameplay displays before NIS 9.
 
 The same replay exposed an actor difference in the last beach
 frame before each westward cut. At Macintosh 956 and 1062, the
@@ -1042,11 +1047,36 @@ ordinary run supplies the successful restore evidence.
 
 The two-flask tape ends with the upgrade. The separate
 western tape above supplies the complete ordinary exit.
-Attempts to continue the two-flask branch past the room-20
-skeleton pressed the reversible plate and opened the west
-gate but lost the Prince during the fight. A surviving
-room-20 combat or evasion tape would let the eastern
-continuation to room 13 be compared from this same state.
+The [west trial](early-campaign-tapes/level3-both-upgrades-west-trial.rle)
+adds 155 inputs to the two-flask tape. It uses the same
+New Game setup in the original with 40 trailing neutral
+updates. On Windows use the staged level-3 recorder and
+seed 1884838136 as above. Match the first tape sample to
+the first advancing cave input, since the ship's music
+wait can shift the global index. In the repeated guest
+run that input is global 1176. The Prince's position,
+pose and health agree through local update 1142, X72/Y320,
+pose 41 and 4/5 in room 20.
+
+On local 1143 the running jump reaches X39/Y318 and
+pose 42 on both platforms. Original Collide
+(`2:639a → 4:5738 → 4:5766`) adds 31 pixels and selects
+SEQS 46 through `4:589e → 4:5a26`. It finishes at X75/Y339
+in pose 102. Windows also reaches X75 with that pose
+before its second sweep. That sweep keeps the newly loaded
+body outside the barrier. Its left edge is X63 before
+the sweep and X72 afterwards, shifting the anchor to
+X84. Retain the barrier safeguard. The extra clearance delays
+the next wall contact from 1146 to 1149. By 1153 the next
+Right press reaches the two actors in different poses.
+The opponent phase and gameplay RNG also differ in this trial,
+so the later combat is outside this terrain comparison.
+Windows crosses the west gate at 1190 and rests in room 21
+at X437/Y346 with 3/5. The same input leaves the Macintosh
+in room 20 with 2/5 at 1205. It dies during the neutral
+tail at 1242. A route retimed at the wall recovery and
+with the skeleton's starting state aligned is still needed
+for a shared comparison through room 13.
 
 ### Buffered cavern inputs after recovery
 
@@ -2377,6 +2407,8 @@ pose 244 at 918 and takes all three of the serpent's hearts
 at 919. The Prince keeps 3/3. At 930 the serpent has pose 288
 and is inactive. This route creates room for a later takeoff.
 
+#### Room 8 blade catch and cut
+
 The [Macintosh room-8 approach tape](early-campaign-tapes/level7-room8-macintosh.rle)
 sheathes at 940 and takes off at 970, X428/Y226 in pose 34.
 It catches at 988 from room 13 and climbs back into room 14
@@ -2461,17 +2493,34 @@ rubble word and the per-cell impact clip, with the old
 scenery carried into the frame. The blade activation, fatal
 cut and actor positions already agree.
 
-The final live A/V comparison takes 14 samples beginning at
-Macintosh 1216 and Windows 2149. It has 1.18 s of guest PCM
-and 1.17 s of Windows PCM. Both start debris 9778 at the catch.
-Windows also starts catch 9761, blade 10029 and impact 10030
-on the same updates as the original requests under the port's
-mixed-effects policy. The guest suppresses them while the first
-debris voice plays, then restarts debris 9778 at 1227. Windows
-coalesces that repeat. Footfalls 10046 and 10047 start at the same
-offset in opposite variants. Windows starts ambient 9918 on the
-blade update. The original does not request that ambient cue
-in this window.
+The live A/V comparison takes 14 samples beginning at Macintosh
+1216 and Windows 2149, with 1.18 s of guest PCM and 1.15–1.17 s
+of Windows PCM. Both start debris 9778 at the catch. Windows
+also starts catch 9761, blade 10029 and impact 10030 on the
+updates where the original requests them. The original's single
+effect voice suppresses them during the first debris sample.
+
+The original calls for cue 26 on both impacts
+(`MakeRubble 5:2c36–2f2c`). At 1227 the second request
+restarts 9778 while its 0.954 s sample is still playing.
+`SetCueSnd 5:530a` admits that restart for mode 2, priority
+8 in the imported cue table. The previous mixed Windows
+capture started cue 26 at 2154 and dropped its second
+request at 2160. The mixed playback now restarts the one
+debris voice across updates. Simultaneous hits still share
+one request. The regression checks that the repeated impact
+starts and an overlapping cue continues. The new SDL capture
+starts 9778 at 2154 and 2160, matching both Macintosh impacts.
+Replay the checkpoint tape below with Ambient Effects off.
+
+Footfalls 10046 and 10047 start at the same offset in
+opposite variants in these independently staged runs. Starting
+the staged runs with matching application step counts is
+necessary to compare the variants. The earlier capture includes
+ambient song 9918 on the blade update, while the repeat with
+the same input tape has no start there. The original does
+not request that song during this window. Align the preceding
+mixer busy state before comparing the ambient timing.
 
 The complete Windows tapes now start the shared west descent
 from X86/Y106 in pose 15. Use Macintosh input 1206 onward after
@@ -3139,6 +3188,16 @@ still reports X452. The later head positions diverge and the
 paired Windows fight still dies. Trace the order of the neck
 attachment draws and the upper head's opponent pass before
 retiming that specific fight.
+
+A live viewport repeat compares 1384–1414 against Windows
+4985–5015. Updates 1384–1394 and 1398–1400 agree pixel for
+pixel across the full 512×384 viewport. Together with
+1378–1383, twenty viewports match between the cut and the
+second turn. The dying head and the right meter differ on
+1395–1397. At 1401 the difference is forty pixels around
+the attached head at (451,268,457,282), with the rest of the
+viewport identical. Use the same input splice, save, and
+RNG samples with Ambient Effects disabled.
 
 The second guest run initially drew an extra ambient RNG
 value before the approach. At the end of update 1, use the
@@ -3926,10 +3985,10 @@ and the 512×384 arrival image shared with the Macintosh.
 | --- | --- | --- |
 | 1 | The paired New Game opening, rooftop and harbor, ship exit, and checkpoint and no-checkpoint trials. File verification, the prompt raster, the glass clip, the curtain redraw and the end-song cue have paired regressions. The voyage trace verifies why the second thunder request is silent. Aligned rooftop audio and the MIDI timer trace distinguish score timing from playback latency in the guest. | Establish how much of the MIDI callback delay comes from emulation or the original platform's timer service. |
 | 2 | [Desert controller and rendering](../DESERT_RECOVERY.md), including the 15 stone variants, gate phase 19, sand peel, original challenge and deliberate artwork lift. Both ordinary passages enter the caverns. The quicksand branches compare chamber reentry after retry and File load. The paired tapes cover the held palette, top scanline, Prince's edge clip, six synchronized stones, the floor clip, the four live stone starts, the gate's opening timing and the first wave after returning to the beach. | Align the original cross-level palette clock and the timing of later wave repeats. |
-| 3 | [User's clean Macintosh route](../LEVEL3_ROUTE_AUDIT.md). The paired tapes cover ordinary entry, both hard landings, dart damage, death and save restoration. Both normal campaigns enter level 4. Both flasks have a shared New Game tape with paired capture and reach 5/5 in room 20. The room-22 landing, bumps and recoil now match the Macintosh. | Compare the remaining particle and ambient phases and the continuation from the second flask through room 13. |
+| 3 | [User's clean Macintosh route](../LEVEL3_ROUTE_AUDIT.md). The paired tapes cover ordinary entry, both hard landings, dart damage, death and save restoration. Both normal campaigns enter level 4. The shared New Game detour reaches 5/5 after both flasks and locates the first room-20 wall response difference in the Windows safety sweep. The room-22 landing, bumps and recoil now match the Macintosh. | Compare the remaining particle and ambient phases and retime the room-20 skeleton evasion on the optional two-flask route to room 13. |
 | 4 | [Cavern recovery](../CAVERN_RECOVERY.md) and both normal campaigns through the tree scene. The gate-bump images distinguish the approved room-2 floor join from the torch phase. A seeded trial and regression verify the stationary heap's room ownership. The post-plate death branch matches the exit, gate and entrance state after retry and File Open. Five matched poses agree at the exit jamb. | Match the trailing skeletons, torch phases and the remaining room scenery. Align the return wake, footstep and gate sounds. |
 | 5 | Both complete New Game chains through checkpoint 2, bridge collapse, open gate and carpet into playable level 6, paired wall-spike and carpet-crash replays, and [exit/bridge contours](cavern-ruins-exit-contours.md). The corrected last room-7 stride and the raw climb crops match. The general footstep clock is shared across actors and levels. | Pair the remaining torch phases and compare the room-cut audio with matching actor and mixer histories. |
 | 6 | [Ruins integration](level6-ruins-plan.md), cliff death and save, both sword pickups, the paired room-9 landing and the two complete exits on both platforms with the room-16 opponent present. All eight timed footstep variants match on the left staircase. | Align the approach music and the remaining exit scenery. |
-| 7 | [Playtest and tunnel findings](ruins-overnight-playtest.md), paired serpent and save branches, paired catches from rooms 9 and 10, complete revised Windows passages from both entrances and the complete original lower entrance through its native save and retry, room-8 plate and tree scene into playable level 8. Both retry and File load after the plate clear the exit state on each platform. The fatal blade catch and all five cut poses now line up. | Trace the scenery residue beneath the ledge and remaining room audio history. |
-| 8 | [November corrections](ruins-november-playtest.md), paired serpent and save branches, checkpoint 2, both vision PCM streams, and complete original routes with same-application and fresh-guest reopens of the throne save. A post-plate death verifies the original door reset. The matched throne return covers the head's turn, the immediate bite into room 23, seven exact viewports, the gate's start, the Prince's turn and retreat, the carried head's death and the cancelled follow-up bite. | Compare the music history before File Open, the head's draw anchor on 1401 and the rest of the fight. |
+| 7 | [Playtest and tunnel findings](ruins-overnight-playtest.md), paired serpent and save branches, paired catches from rooms 9 and 10, complete revised Windows passages from both entrances and the complete original lower entrance through its native save and retry, room-8 plate and tree scene into playable level 8. Both retry and File load after the plate clear the exit state on each platform. The fatal blade catch, five cut poses and both debris starts line up. | Reproduce the old scenery carried into the clipped redraws and align the room's preceding mixer history. |
+| 8 | [November corrections](ruins-november-playtest.md), paired serpent and save branches, checkpoint 2, both vision PCM streams, and complete original routes with same-application and fresh-guest reopens of the throne save. A post-plate death verifies the original door reset. The matched throne return covers the head's turn, the immediate bite into room 23, twenty exact viewports, the gate's start, the Prince's turn and retreat, the carried head's death and the cancelled follow-up bite. | Compare the music history before File Open, the head's draw anchor on 1401 and the rest of the fight. |
 | 9 | Bounded death/save trials and complete routes through the horse scene. The Macintosh reaches playable level 10 after both ways of reopening the throne save. The normal and short replays verify the corrected left-edge clip before the leap. | Examine the remaining Windows room-8 head and scenery differences with aligned spawn history, RNG and music. |

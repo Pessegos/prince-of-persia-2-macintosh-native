@@ -132,6 +132,11 @@ request. On the paired level-2 replay all four starts match the
 Macintosh. A rising stone leaves the shore wave playing under
 the port's mixed-effects policy.
 
+Falling slabs can restart the debris voice (cue 26, mode 2).
+The room-8 blade trial in level 7 has two impacts six updates
+apart. Both starts are audible while simultaneous debris
+requests still share one voice. [Paired room-8 trial](research/early-campaign-audit.md#room-8-blade-catch-and-cut)
+
 The controller retains its original integer cues/timing and supplies transient
 `GateSound` direction/source records alongside them. Scene audio attributes
 these before coalescing: opposite motions can overlap, but multiple gates

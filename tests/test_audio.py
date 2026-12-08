@@ -551,7 +551,7 @@ class PolyphonicCueTests(unittest.TestCase):
         Path(self.directory.name, 'sample.wav').write_bytes(
             Sample(b'\x90\x70' * 4000, 8000).wav())
         cues = {str(cue): {'mode': 1, 'priority': cue, 'file': 'sample.wav'}
-                for cue in (7, 8, 9, 10, 11, 12, 13, 14, 15, 17, 18, 20, 27, 31,
+                for cue in (7, 8, 9, 10, 11, 12, 13, 14, 15, 17, 18, 20, 26, 27, 31,
                             38, 40, 51, 52, 60, 61, 69, 71, 192, 272, 294, 295, 296, 300)}
         cues['17']['priority'] = cues['18']['priority'] = 110
         Path(self.directory.name, 'manifest.json').write_text(json.dumps({
@@ -648,6 +648,23 @@ class PolyphonicCueTests(unittest.TestCase):
                 self.assertAlmostEqual(playback.effects[52], 0.738)
             self.assertEqual(play.call_args_list, [call(51)] + [call(52)] * 4)
             self.assertAlmostEqual(playback.effects[51], 3.301 - 8 / 12)
+
+    def test_loose_floor_impacts_restart_one_debris_voice_across_updates(self):
+        self.audio.cues[26].update(mode=2, duration=0.954)
+        self.audio.cues[9]['duration'] = 1.0
+        playback = TimedPlayback(self.audio.cues)
+        with patch.object(self.audio, 'playback', playback), \
+                patch.object(playback, 'play_effect', wraps=playback.play_effect) as play:
+            self.audio.add_sound(26)
+            self.audio.add_sound(9)
+            self.audio.flush()
+            playback.advance(6 / 12)
+            self.audio.add_sound(26)
+            self.audio.add_sound(26)
+            self.audio.flush()
+            self.assertEqual(play.call_args_list, [call(26), call(9), call(26)])
+            self.assertAlmostEqual(playback.effects[26], 0.954)
+            self.assertAlmostEqual(playback.effects[9], 0.5)
 
     def test_stop_sound_is_selective_and_idle_channels_are_reused(self):
         for cue in (61, 294, 17):
