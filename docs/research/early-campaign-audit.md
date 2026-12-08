@@ -463,8 +463,10 @@ beach frame, capture offsets 0–5, 44–54, 93–105 and 149–159. All 82
 paired viewports match pixel for pixel when the initial palette phase
 matches. Use the normal Windows phase for the Macintosh run starting
 at 911. Supply `scene.game.desert.palette_tick = 1` on entry for the
-run starting at 909. Both complete Windows campaign tapes still reach
-playable level 10 at 32546 and 32977, room 22, X223/Y346, pose 15, 3/3.
+run starting at 909. On this desert comparison build, both Windows
+campaigns reached playable level 10 at 32546 and 32977, room 22,
+X223/Y346, pose 15, 3/3. The later level-7 correction retimes the
+routes from the western descent onward.
 
 The initial paired audio capture for the return tape covers 154
 updates beginning at Macintosh 910 and paced Windows 4143, with
@@ -492,8 +494,12 @@ in total, at Y245 or Y247 below moving stones. The first is
 Macintosh 989 against Windows 4220, with two differently colored
 pixels. All 24 retain the color from the preceding framebuffer
 on the original. The preceding Windows frame has the same color
-at those coordinates. A capture of the original stone redraw
-rectangles would show which layers retain those pixels.
+at those coordinates. A second guest observer reads the scheduled
+rectangle at `18:0b54`. On 989 the two relevant rectangle bounds
+are `195,199,265,286` and `195,352,265,439` in QuickDraw order.
+The changed pixels at (251,245) and (404,245) lie inside them.
+Trace the background repaint and the stone's peel inside those
+rectangles to locate the retained colors.
 
 At original 983, 985, 990 and 991, cue 52 starts or replaces
 itself. Windows requests it at the same four offsets, including
@@ -688,6 +694,47 @@ level-2 and level-3 shared tapes to `tape.txt`, `tape-02.txt` and
 `tape-03.txt`. Build with `--last-level 3 --answer-manual --story-video`
 and the level-1 recorded seed 1735059710. Save the private guest's
 entry observation for level 4 before comparing the cutscene tail.
+
+### Both health upgrades
+
+The [user's level-3 route](../LEVEL3_ROUTE_AUDIT.md) identifies
+the flasks in rooms 10 and 20. The [native pickup and drawing probes](../CAVERN_RECOVERY.md#normal-and-mega-potions)
+already cover the tile types, phase table and mechanics. A live
+side trial supplies the actor at each flask after the original
+level initializer. It keeps the original resources, pickup
+controller and audio. For the first room supply room 10, cell 17,
+native X599/Y226 and 3/3 health. For the second supply room 20,
+cell 8, X650/Y106 and 4/4. Use the same entry state on Windows
+at viewport X392 and X443. The displayed pose is 15, with the
+Prince facing left. The first startup comparison faced Windows
+right and produced a different pickup alignment. After matching
+the observed facing, the actor position and pose agree on all
+41 samples in each room.
+
+Use held masks `0*6 16*25 0*28`. In the guest's level-3 observer,
+supply room and cell in LEVL at `2:5cf4`, X and entry capacity at
+`2:5d82` and standing SEQS 2 at `2:5e36`. Use seed 1735059710
+at the first key sample. In the Windows replay harness, resume
+from the specified room and use Ambient Effects off. The first
+drink poses are 191 at 9 and 198 at 16. The flask tile has been
+removed at 9. Both engines refill the Prince and increase capacity
+at 25, to 4/4 in room 10 and 5/5 in room 20. They return to pose 15
+at 29 at X417 and X468, respectively.
+
+The room-20 Prince and flask image agrees pixel for pixel in
+`(405,12,512,110)` from 9 through 40. Earlier flask particles
+and room scenery still vary. In room 10 the post-drink crop
+has 58 differing pixels in `(371,215,398,230)` from 10 onward.
+Compare the repaint after pickup and the room decorations at
+the same particle and torch phases. Both guest and Windows
+PCM play effect 9775 at 16 and the upgrade music 9776 at 25.
+They choose different ambient resources on each side of the
+upgrade. The first supplied Windows start still had the level
+entrance door closing and played its slam 9772 at 1. Set the
+Windows entry door to its last frame before sampling. The
+repeat has no slam and keeps both pickup cue offsets.
+The ordinary full route recorded above uses the western exit.
+These two trials verify the upgrades from supplied positions.
 
 ### Buffered cavern inputs after recovery
 
@@ -2378,6 +2425,17 @@ on 1460 and loses its last two hearts to the descending
 record 15 at 1464 and 1477. Record 15 still has six hearts
 after the final blow, and the door is fully open.
 
+A branch to fight record 15 instead taps Ctrl at 1455, 1468
+and 1481. Two guest launches diverged before those inputs.
+They had no opening music 9896 on sample −1 and started 9892
+at 1. The successful approach starts 9896 before the first
+key, finishes it at 123 and keeps the supplied gameplay seed
+until then. The two retries advance that seed at 1, and the
+Prince first loses the matching state at 347 in room 2. At
+809 he is still in room 4, so neither attempt tests the second
+fight from the throne save. Confirm the opening music and
+the throne checkpoint before repeating those inputs.
+
 ### Room 1 return fight and vertical landing
 
 The [throne-save return tape](early-campaign-tapes/level8-throne-save-return-macintosh.rle)
@@ -2940,13 +2998,20 @@ Both New Game routes through the ruins still reach playable
 level 10. Dependency, Ruff F/E9, recovery catalog and diff
 checks passed.
 
+After the ruins catch and blade correction, the shared-desktop
+suite ran 5,111 tests with 14 skips and no failures. All 277
+focused tests passed. The uncorrected scene survives the catch
+in the new regression. Both revised Windows campaigns and the
+post-plate save and retry branch replay successfully. Ruff F/E9,
+recovery catalog and diff checks passed.
+
 ## Remaining comparisons by level
 
 | Level | Verified routes and bounded trials | Campaign comparison still needed |
 | --- | --- | --- |
 | 1 | The paired New Game opening, rooftop and harbor, ship exit, and checkpoint and no-checkpoint trials. File verification, the prompt raster, the glass clip and the curtain redraw have paired regressions. | Trace the remaining music handoff differences. |
 | 2 | [Desert controller and rendering](../DESERT_RECOVERY.md), including the 15 stone variants, gate phase 19, sand peel, original challenge and deliberate artwork lift. Both ordinary passages enter the caverns. The quicksand branches compare chamber reentry after retry and File load. The return tape checks the held palette, top scanline, Prince's edge clip and six synchronized stones. | Align the original cross-level palette clock, trace the residue below the stones and the door redraw, and verify stone retriggers under mixed effects. |
-| 3 | [User's clean Macintosh route](../LEVEL3_ROUTE_AUDIT.md). The paired tapes cover ordinary entry, both hard landings, dart damage, death and save restoration. Both normal campaigns enter level 4. | Trace the two upgrades on the original video route and the remaining room imagery and audio differences. |
+| 3 | [User's clean Macintosh route](../LEVEL3_ROUTE_AUDIT.md). The paired tapes cover ordinary entry, both hard landings, dart damage, death and save restoration. Both normal campaigns enter level 4. The live flask trials align the collection, drink, capacity increase and upgrade music in rooms 10 and 20. | Rejoin the video's route through both upgrades from ordinary entry, and compare the remaining room pixels and ambient cues. |
 | 4 | [Cavern recovery](../CAVERN_RECOVERY.md) and both normal campaigns through the tree scene. | Compare the residual door and room art at aligned phases and pair the remaining skeleton sounds on shared return inputs. |
 | 5 | Both complete New Game chains through checkpoint 2, bridge collapse, open gate and carpet into playable level 6, paired wall-spike and carpet-crash replays, and [exit/bridge contours](cavern-ruins-exit-contours.md). | Investigate remaining scenery differences at the matched climb frames. |
 | 6 | [Ruins integration](level6-ruins-plan.md), cliff death and save, both sword pickups, the paired room-9 landing and the two complete exits on both platforms with the room-16 opponent present. | Match the footstep phase and remaining exit scenery. |
