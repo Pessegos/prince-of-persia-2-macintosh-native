@@ -870,20 +870,36 @@ the pickup. The original effect finishes at local 417 and
 music at 429. Windows plays their corresponding resources 23
 and 24, and resumes ambient music at 430.
 
-The first actor difference on the way to the flask is local 227,
-original 1401. Through 226 both are in room 3, at X507/Y346 in
-pose 33 with all keys released. The original draws standing
-pose 15 at X505 until Right is pressed at 232. Windows dispatches
-a pending Right on that idle transition, draws pose 1 at X508
-and enters room 2 early. Both accept the same tape and rejoin
-at local 329, room 14 X173/Y226, pose 37. The Windows directional
-bank at the transition still held a pending Right. The original
-GenCtrl probe at `6:0560` leaves pose 33 alone with either a
-neutral or a pending-Right bank. That probe supplies the actor
-state and bank and uses no-op action endpoints. It excludes
-keyboard sampling and AnimChar. The live original control
-trace is needed to distinguish a bank difference from the
-dispatch order.
+Before the correction, the first actor difference was local 227,
+original image 1401. Through 226 both were in room 3, at X507/Y346
+in pose 33 with all keys released. The original draws standing
+pose 15 at X505 until Right is pressed at 232. Windows dispatched
+a pending Right on the idle transition, drew pose 1 at X508 and
+entered room 2 early. It rejoined at local 329.
+
+The live guest was repeated from New Game with the same gameplay
+seed and a read-only control trace. At original controller sample
+1395, GenCtrl `6:074a–0760` calls ClearControls `4:3e3a` with
+pose 26 and selected SEQS 3. Forward is consumed before that call
+and zero afterward. At 1396, when both keys are up, SetControls
+`4:3e84` sees neutral axes and leaves the bank neutral. At 1402
+GenCtrl `6:0560` sees pose 33 and makes no selection. At 1407
+the fresh Right reaches the standing gate and `6:0006` selects
+SEQS 1. Controller event numbers precede the corresponding
+frame commits by the order of the observer's sampling sites.
+This trace uses original input, actor and animation routines
+and adds read-only logging at those entry and return points.
+
+The old port re-sampled Right during the Shift release callback
+while Right itself was still held in the host key list. The
+pose-26 clear had already run, so that transient sample wrote a
+fresh pending Right. Windows now lets the update sample both
+releases together during the cavern forward-jump recovery.
+The regression replays the ordinary prefix through 232. The
+old code fails at 227. After the correction all 438 updates
+match in displayed room, Prince X/Y, pose and current and
+maximum health. The same tape still reaches the flask with
+4/4, and the western route still reaches playable level 4.
 
 A second-upgrade attempt from this prefix passed the room-10
 plate and the room-15 spikes with 4/4 health. Direct drops from
@@ -3442,7 +3458,7 @@ same worktree after linking the read-only reference.
 | --- | --- | --- |
 | 1 | The paired New Game opening, rooftop and harbor, ship exit, and checkpoint and no-checkpoint trials. File verification, the prompt raster, the glass clip, the curtain redraw and the end-song cue have paired regressions. The voyage trace verifies why the second thunder request is silent. Aligned rooftop audio and the MIDI timer trace distinguish score timing from playback latency in the guest. | Establish how much of the MIDI callback delay comes from emulation or the original platform's timer service. |
 | 2 | [Desert controller and rendering](../DESERT_RECOVERY.md), including the 15 stone variants, gate phase 19, sand peel, original challenge and deliberate artwork lift. Both ordinary passages enter the caverns. The quicksand branches compare chamber reentry after retry and File load. The paired tapes cover the held palette, top scanline, Prince's edge clip, six synchronized stones, the floor clip, the four live stone starts, the gate's opening timing and the first wave after returning to the beach. | Align the original cross-level palette clock and the timing of later wave repeats. |
-| 3 | [User's clean Macintosh route](../LEVEL3_ROUTE_AUDIT.md). The paired tapes cover ordinary entry, both hard landings, dart damage, death and save restoration. Both normal campaigns enter level 4. The first flask has a paired New Game tape, picture and audio. The second matches from the supplied room-20 position. | Trace the room-3 recovery bank, reproduce the normal route to the second flask via rooms 19 and 22, and compare the remaining particle and ambient phases. |
+| 3 | [User's clean Macintosh route](../LEVEL3_ROUTE_AUDIT.md). The paired tapes cover ordinary entry, both hard landings, dart damage, death and save restoration. Both normal campaigns enter level 4. The first flask has a paired New Game tape, picture and audio. The second matches from the supplied room-20 position. | Reproduce the normal route to the second flask via rooms 19 and 22, and compare the remaining particle and ambient phases. |
 | 4 | [Cavern recovery](../CAVERN_RECOVERY.md) and both normal campaigns through the tree scene. The gate-bump images distinguish the approved room-2 floor join from the torch phase. A seeded trial and regression verify the stationary heap's room ownership. The post-plate death branch matches the exit, gate and entrance state after retry and File Open. | Match the staircase scenery, wake timing and step phase on the return. |
 | 5 | Both complete New Game chains through checkpoint 2, bridge collapse, open gate and carpet into playable level 6, paired wall-spike and carpet-crash replays, and [exit/bridge contours](cavern-ruins-exit-contours.md). The corrected last room-7 stride and the raw climb crops match. | Pair the remaining torch phases and the footstep variant clock. |
 | 6 | [Ruins integration](level6-ruins-plan.md), cliff death and save, both sword pickups, the paired room-9 landing and the two complete exits on both platforms with the room-16 opponent present. | Match the footstep phase and remaining exit scenery. |

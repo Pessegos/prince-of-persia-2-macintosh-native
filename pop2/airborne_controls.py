@@ -27,10 +27,13 @@ class AirborneControls(RunningControls):
                 and state.source_sequence_id in (0, 11) and self.action in (84, 85))
 
     def sample_waiting_controls(self):
-        # The short landing has just cleared its directions. Sample all keys
-        # together on the next update. A release must not re-latch an arrow
-        # while the host is still delivering the rest of the releases.
-        if self.in_animation_tick or not self.ruins_short_landing_recovery():
+        # These landings have just cleared their directions. A modifier
+        # release must not re-latch an arrow whose release is still queued.
+        state = self.sequence_state
+        cavern_forward_recovery = (state.level_kind == 3 and state.actor_type == 0
+                                   and state.sequence_id == 3 and state.cursor > 0
+                                   and 27 <= state.action <= 33)
+        if self.in_animation_tick or not (cavern_forward_recovery or self.ruins_short_landing_recovery()):
             super().sample_waiting_controls()
 
     def waiting_controls_available(self):
