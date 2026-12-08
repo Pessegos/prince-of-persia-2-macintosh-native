@@ -490,8 +490,10 @@ With the original art in the test renderer, 147 of 155 viewports
 match. The remaining eight contain exactly 24 differing pixels
 in total, at Y245 or Y247 below moving stones. The first is
 Macintosh 989 against Windows 4220, with two differently colored
-pixels. A capture of the original stone redraw rectangles would
-show which layers retain those pixels.
+pixels. All 24 retain the color from the preceding framebuffer
+on the original. The preceding Windows frame has the same color
+at those coordinates. A capture of the original stone redraw
+rectangles would show which layers retain those pixels.
 
 At original 983, 985, 990 and 991, cue 52 starts or replaces
 itself. Windows requests it at the same four offsets, including
@@ -1451,6 +1453,16 @@ A5−0x349c before the increment at `4:30f8` and actor type from
 A5−0x504e. The reinforcement reads 19 at 211 and the Prince
 reads 20 at 212. The earlier guard reads 2 after the two initial
 Prince calls. The counter crosses actor and room boundaries.
+A second observer follows the ordinary ship voyage with the
+level-2 palette-return tape. It reads step word 124 on the final
+harbor update and the first beach frame, 911. The first desert
+callback at 944 reads 124, then 125 at 948. These callbacks
+advance the word without playing a footstep (`4:30f8–3118`).
+The world word independently retains 910 across the voyage and
+the first beach frame. Log these words at the normal FrameAdv
+samples and read the step word again at callback entry. The
+observer writes neither word. The counter's behavior through
+Space, File Open and a second New Game remains to be confirmed.
 
 ```powershell
 .venv/Scripts/python.exe -m tools.replay_early_campaign "$root/windows-level6-left" --stage-level 6 --seed 1 --clock-after-keys --scheduled-guards --tape "$tapes/level6-left-exit-windows.rle" --audio --capture 2329 2367
@@ -1838,6 +1850,51 @@ original jump and the rest of the route reaches room 8 alive.
 The blade trips when the Prince catches its ledge at 1221,
 and hits at 1223 in pose 267, method 5. The corresponding
 Windows catch survives into the climb.
+
+The first split is the trap admission on the catch, one update
+before the first visible blade movement. At original 1221 and
+Windows 2154, both have X234/Y226 in pose 80 and hold Right+Shift.
+The original has 3/3 health and Windows has 1/3 on these routes.
+Both are alive at the trigger.
+The original cached supporting column is 3 and it sets cell 13
+to `0020`. Windows recalculates the foot at X238, column 4,
+selects ordinary tile 1 and leaves the trap idle. `Catch 4:38d2`
+loads the pose and its supporting column before `4:3922–392a`
+adjusts X. The original `5:5806–5816` trigger reads that cached
+column. Supply the pre-alignment column 3 only to the Windows
+trigger at this catch. The trial then dies at 2156, method 5
+and pose 267, on the same held Shift update as the original.
+The first death position is still X230 on Windows and X240 on
+Macintosh. An original guest capture shows that this position
+difference precedes death animation. At `5:57bc` on 1223,
+the original has already selected release sequence 11 and
+pose 81 at X240. Windows still has hanging pose 90 at X230.
+`5:596e–5972` changes the original to pose 267 at the same X.
+The trial on Windows supplies the column to the trigger only.
+It leaves the renderer, collision body and controls alone.
+
+The five playfields at 1216–1220 are pixel-identical before
+the catch. Both Windows runs differ by 56 pixels at 1221,
+below the ledge. At 1222 the baseline differs in 280 pixels
+and supplying the column reduces that to the same 56 pixels.
+The native audio trace requests effects 26 and 9 at the catch,
+277 on the blade start and 278 on impact. The original starts
+debris 9778 and neither blade cue starts while it plays in
+this window.
+
+At original 1223, `GenCtrl 6:196a–1990` finds empty space above
+column 4, where the loose tile has fallen. It releases the
+Prince with Shift still held. Windows applies that support
+test only in the Temple. Inspect the live Windows tile at
+2156 and it is also empty. In a second trial, apply the
+support test at this catch as well as supplying the earlier
+cached column. Windows now draws X240 and X239 in cut poses
+267 and 268 at 2156 and 2157. Through the fourth cut pose,
+the only 56 differing playfield pixels are still beneath the
+ledge. Starting at original 1227 there are another 52 near
+the cut body. This probe changes the two conditions only at
+the recorded catch. The production change still needs to
+preserve the complete level-7 routes.
 
 The [Macintosh checkpoint-to-exit tape](early-campaign-tapes/level7-checkpoint2-to-exit-macintosh.rle)
 takes a different approach from X86/Y106 at 1205. It lowers
@@ -2261,10 +2318,39 @@ to repeat the previous sword draw and plate approach. With the
 same Left continuation, the first wound moves to 1386 and the
 Prince dies at 1392. This gives a room-23 arrival with three
 hearts for a separate landing and fight trial.
+Keeping the same inputs through 1377, release Left on 1378–1381,
+hold Ctrl on 1382–1385 and tap it again at 1388, 1390 and 1396.
+The Prince starts braking at 1383, X355/Y346, pose 53, and keeps
+3/3 through 1385. He loses the first heart during the brake at
+1386, in pose 102, and dies at 1398. In both tapes, the original
+room-23 bank has dormant record 23 at X212 and a moving record
+20 on the right. On the walking approach, Ctrl at 1392 kills
+record 20 at 1395 before record 23 takes the last two hearts.
 The branch still needs a surviving approach to the stairs while
 tracking record 23 through the sheathe and jump. The clean
 application starts from the same throne state with different
 room-23 head history.
+
+The normal walking approach also permits an armed follow-up.
+Use the same-application splice through the first kill at 1395.
+Keep neutral through 1411, then tap Ctrl on 1412, 1414, 1420 and
+1426. The first attack starts in pose 151 and takes record 23
+from six hearts to four at 1415. The Prince keeps two hearts through
+1429 at X452/Y346. The second strike starts while the head is still
+126 pixels away and passes without contact. Record 23 takes the
+last two hearts at 1430 and 1432. This gives a reproducible fight
+to continue by delaying the second attack.
+
+With the same tape through 1412, keep neutral except for Ctrl
+at 1425 and 1438. Record 23 loses its third and fourth hearts
+at 1428 and its last two at 1441. The Prince still has 2/3 at
+X452/Y346. Holding the armed position through 1463 allows a
+different head to take the first remaining heart at 1464.
+The last falls at 1478. Another branch holds Down on 1442–1454
+and Left on 1455–1475. It sheathes from 1442, reaches X425
+on 1460 and loses its last two hearts to the descending
+record 15 at 1464 and 1477. Record 15 still has six hearts
+after the final blow, and the door is fully open.
 
 ### Room 1 return fight and vertical landing
 
@@ -2819,6 +2905,15 @@ and no failures. The focused run covered 330 tests with one skip
 and no failures. The two original prompt crops fail on the
 previous renderer and pass on the corrected one.
 
+After the desert palette and Prince drawing corrections, the
+shared-desktop suite ran 5,110 tests with 14 skips and no
+failures. The final focused run covered 506 tests with one
+skip and no failures. The old renderer fails the repeated
+shore-to-chamber checks and the two matching edge crops.
+Both New Game routes through the ruins still reach playable
+level 10. Dependency, Ruff F/E9, recovery catalog and diff
+checks passed.
+
 ## Remaining comparisons by level
 
 | Level | Verified routes and bounded trials | Campaign comparison still needed |
@@ -2829,6 +2924,6 @@ previous renderer and pass on the corrected one.
 | 4 | [Cavern recovery](../CAVERN_RECOVERY.md) and both normal campaigns through the tree scene. | Compare the residual door and room art at aligned phases and pair the remaining skeleton sounds on shared return inputs. |
 | 5 | Both complete New Game chains through checkpoint 2, bridge collapse, open gate and carpet into playable level 6, paired wall-spike and carpet-crash replays, and [exit/bridge contours](cavern-ruins-exit-contours.md). | Investigate remaining scenery differences at the matched climb frames. |
 | 6 | [Ruins integration](level6-ruins-plan.md), cliff death and save, both sword pickups, the paired room-9 landing and the two complete exits on both platforms with the room-16 opponent present. | Match the footstep phase and remaining exit scenery. |
-| 7 | [Playtest and tunnel findings](ruins-overnight-playtest.md), paired serpent and save branches, paired catches from rooms 9 and 10, complete Windows passages from both entrances and the complete original lower entrance through its native save and retry, room-8 plate and tree scene into playable level 8. Both original retry and File load after the plate clear the exit state. | Compare the remaining blade and scenery frames. |
+| 7 | [Playtest and tunnel findings](ruins-overnight-playtest.md), paired serpent and save branches, paired catches from rooms 9 and 10, complete Windows passages from both entrances and the complete original lower entrance through its native save and retry, room-8 plate and tree scene into playable level 8. Both original retry and File load after the plate clear the exit state. The room-8 trial aligns the cached column and the release into the blade. | Integrate the blade-catch behavior and check the remaining scenery and mixed audio. |
 | 8 | [November corrections](ruins-november-playtest.md), paired serpent and save branches, checkpoint 2, both vision PCM streams, the single-seed original approach, and the complete original route with a clean reopen of its throne save. A post-plate death verifies the original door reset. | Match the room-23 head history after same-application Open, and compare the neck overlay, bite mix and restored head record. |
 | 9 | Bounded death/save trials, complete routes through the horse scene, and the reproduced continuous Macintosh passage from the level-8 throne save into playable level 10. | Examine the room-8 head movement and remaining launch pixels at the same RNG and music history. |
