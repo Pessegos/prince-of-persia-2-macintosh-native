@@ -305,9 +305,10 @@ Windows prompt used 24 pixels and centered each trimmed line
 in the full panel. The port now applies the original rectangle,
 wrap and baselines. Both full original prompt images, on pages
 2 and 5, match the corrected Windows renderer pixel for pixel.
-The regression compares their text regions. The save-browser
-tests also cover application lifetime, final failure and the
-optional bypass.
+The regression compares their text regions. The matching page 14
+prompt is also visible at the ordinary level-2 exit. The
+save-browser tests cover application lifetime, final failure and
+the optional bypass.
 
 ### Reproduction
 
@@ -405,11 +406,27 @@ A second Windows capture suppresses just that artwork in the test
 renderer with `DesertScene.read(..., retouch=False)`. The original
 and Windows then agree over most of the chamber. At native sample
 1005, 1,068 pixels differ: 558 in the lagoon palette and 510 on the
-blue strip along the top. Larger local differences during stone
-rise and gate movement still need timing-aligned redraws. The lagoon
-pixels are consistent with the chamber retaining the palette that
-was active on leaving the beach. Compare the original palette
-before and after the room cut to verify that behavior.
+blue strip along the top. At the native cut from room 2 to room 1
+at 959, cycle index 222 displays the color from index 224.
+The same 558 lagoon pixels hold that color through update 1159.
+`DesertFunc 18:0186–018c` skips palette rotation in room 1.
+The top strip is identical to row 0 of the last beach framebuffer at
+958, including the two black gutters. The live chamber keeps both
+the entering palette and that scanline. A return across the boundary
+also has a bounded replay. Use the
+[palette return tape](early-campaign-tapes/level2-palette-return.rle)
+as the level-2 inputs after the recorded ship passage. Both games
+enter room 1 on local input 47 at X504 in pose 8, return to room 2
+on 95 at X10 in pose 10 and enter room 1 again on 153 at X504.
+The native capture's global samples are 957, 1005 and 1063.
+Index 222 uses color 224 during the first chamber stay and on
+the first two return samples, 1005 and 1006. It changes to 225
+at 1007, then advances every third update on the beach. The
+second chamber stay holds color 222. Both room cuts preserve the
+preceding top scanline in each direction. The port needs to retain
+the accumulated palette changes and carry that row across the cut.
+Larger local differences during stone rise and door movement need
+timing-aligned redraws.
 
 The seed-7 comparison uses the same marked stone and selects symbol 1
 on Windows. With the shared tape, 262 samples agree on the measured
@@ -1248,8 +1265,8 @@ still-closed left door. The head interrupts both attempts.
 The Macintosh death is at 2531 and Windows at 2087. The
 Windows route can reach the far plate by keeping Right+Shift
 from 2144. At 2157 the left exit starts opening at phase 1,
-two updates before the fatal head strike. A surviving campaign trial to that plate and back is still needed
-on both systems. The right staircase is now covered by the
+two updates before the fatal head strike. The complete left route is
+described below. The right staircase is covered by the
 [complete Macintosh tape](early-campaign-tapes/level6-macintosh.rle).
 Use the ordinary room-27 initializer, gameplay seed 1735059710 and
 entry ambient seed 4. The tape keeps two hearts through room 4 and
@@ -1345,6 +1362,12 @@ Original `AnimCharTap 4:30f8–3118` alternates from a shared A5 word
 while the port uses its current actor's count. The preceding paths
 and actor updates also differ. Windows begins ambient 9905 during
 the approach while the original continues 9898 until the end song.
+For a bounded check of the counter, replay the first 215 inputs
+of the Macintosh level-1 tape with seed 1735059710. Read
+A5−0x349c before the increment at `4:30f8` and actor type from
+A5−0x504e. The reinforcement reads 19 at 211 and the Prince
+reads 20 at 212. The earlier guard reads 2 after the two initial
+Prince calls. The counter crosses actor and room boundaries.
 
 ```powershell
 .venv/Scripts/python.exe -m tools.replay_early_campaign "$root/windows-level6-left" --stage-level 6 --seed 1 --clock-after-keys --scheduled-guards --tape "$tapes/level6-left-exit-windows.rle" --audio --capture 2329 2367
@@ -2144,6 +2167,9 @@ from 1396 and then Left. The Prince gets through the first charge,
 takes a hit at 1418 and dies at 1430, X293/Y346. Adding Up to Left
 for updates 1412–1414 and then releasing both starts a running jump
 at 1413. It loses one heart at 1418 and the last at 1427, X252/Y346.
+Starting Left+Up from the earlier idle at 1402 makes the Prince turn
+into pose 45 at X418 before the leap. That branch loses its first
+heart at 1418 and dies at 1430, X282/Y346.
 The branch still needs a surviving approach to the stairs while
 tracking record 23 through the sheathe and jump. The clean
 application starts from the same throne state with different
@@ -2695,6 +2721,12 @@ level 10 at update 32977 from New Game and at 13157 from the lower
 level-7 entrance. An independent live SDL play of the short horse
 tape records both songs, the four hoof effect resources and an
 arrival image identical to the two Macintosh throne-save reopens.
+
+After the prompt raster correction and the live left staircase
+replay, the shared-desktop suite ran 5,109 tests with 14 skips
+and no failures. The focused run covered 330 tests with one skip
+and no failures. The two original prompt crops fail on the
+previous renderer and pass on the corrected one.
 
 ## Remaining comparisons by level
 
