@@ -36,6 +36,10 @@ always obstructs a running jump, open or not
 three pixels **left** per phase, at unchanged heights, on background pass 11.
 The foreground cliff stays fixed. RedrawStone (18:0aa8-0b36) shows the small
 marked-stone symbol at phase 9 and its raised version only above that phase.
+DrawCustomRoomImg (3:2476–2486) intersects each rising stone with
+its tile redraw bounds. In the chamber they end at Y245, excluding
+the bottom dots of SHAP 4009 and 4012. The port applies the same
+clip when compositing the moving stones over the floor.
 
 The three symbol variants use the same puzzle controller. SetupDesert chooses
 Rnd(2) for the symbol and Rnd(4) + 1 for the marked stone (18:046a-0484).

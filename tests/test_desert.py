@@ -582,6 +582,26 @@ class OriginalDesertTests(unittest.TestCase):
                 self.assertIsNone(ImageChops.difference(front.convert('RGB'),
                                                       back.convert('RGB')).getbbox())
 
+    def test_native_stone_clip_keeps_the_chamber_floor_under_the_rising_stones(self):
+        scene = self.scene
+        scene.cave_ambience_enabled = False
+        scene.jump_to_room(0, x=475)
+        desert = scene.game.desert
+        desert.symbol, desert.marked_stone = 2, 2
+        observations = (
+            ((0, 5, 7, 0, 0, 7), 'b88d1fbcddde4d90c57970298ac9e846f5917e97697156c965cca1ba33da152c'),
+            ((2, 8, 10, 3, 2, 10), 'e65d10dbcfed9240ed40917cd1bce098bbba790868acf2d4965126a024e1171d'),
+        )
+        for phases, expected in observations:
+            with self.subTest(phases=phases):
+                for stone, phase in zip(desert.stones, phases):
+                    stone.phase = phase
+                scene.render()
+                # Macintosh updates 989 and 992. The crop excludes the actor
+                # and the approved artwork changes higher up the chamber.
+                crop = scene.screenshot_viewport.crop((145, 230, 434, 250)).convert('RGB')
+                self.assertEqual(sha256(crop.tobytes()).hexdigest(), expected)
+
     def test_marked_stone_symbol_appears_at_nine_then_uses_the_raised_variant(self):
         scene = self.scene
         scene.jump_to_room(0, x=440)
@@ -597,7 +617,9 @@ class OriginalDesertTests(unittest.TestCase):
                 expected = blank.copy()
                 record = art.records[phase + 2]
                 sprite = art.shapes[4000 + record[0]]
-                expected.paste(sprite, (204 + record[2], 240 + record[1] - sprite.height), sprite)
+                top = 240 + record[1] - sprite.height
+                sprite = sprite.crop((0, 0, sprite.width, min(sprite.height, 245 - top)))
+                expected.paste(sprite, (204 + record[2], top), sprite)
                 if symbol_id is not None:
                     symbol = art.shapes[symbol_id]
                     expected.paste(symbol, (234, symbol_bottom - symbol.height), symbol)

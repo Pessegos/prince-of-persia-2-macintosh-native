@@ -165,9 +165,12 @@ class DesertScene:
     def draw(self, frame, frame_number, state, front=False):
         first = self.first_shape
 
-        def shape(index, bottom, x):
+        def shape(index, bottom, x, clip_bottom=None):
             sprite = self.shapes[first + index]
-            frame.paste(sprite, (x, bottom - sprite.height), sprite)
+            top = bottom - sprite.height
+            if clip_bottom is not None and bottom > clip_bottom:
+                sprite = sprite.crop((0, 0, sprite.width, clip_bottom - top))
+            frame.paste(sprite, (x, top), sprite)
 
         if front:
             return frame
@@ -193,7 +196,9 @@ class DesertScene:
             for index, stone in enumerate(state.stones):
                 if stone.phase:
                     record = self.records[stone.phase + 2]
-                    shape(record[0], 240 + record[1], (index + 2) * 51 + record[2])
+                    # DrawCustomRoomImg (3:2476–2486) intersects the stone
+                    # with its tile redraw bounds, which end at Y245.
+                    shape(record[0], 240 + record[1], (index + 2) * 51 + record[2], clip_bottom=245)
                 if index == state.marked_stone and stone.phase >= 9:
                     mark = self.records[17 if stone.phase == 9 else 18]
                     bottom = (mark[1] if stone.phase == 9

@@ -198,8 +198,15 @@ Windows mixer started both, at updates 3175 and 3339. Run the full
 Windows tape with audio to reproduce it. The imported voyage and legacy
 ending-program loader now omit the second start. The finished Windows
 audio capture dispatches 26005 once at 3175 and retains the other eight
-resources. The reason the second native request has no audible start
-remains open.
+resources. A third ordinary New Game traced `SetSoundId 16:2396`
+and the return from `GetSndItemForId 16:1ea0` at `16:23aa`.
+At tick 7485, the first lookup returns item 2 and starts the effect.
+The Sound Manager finishes that effect at 7608. At 7653 the second
+lookup for resource 26005, on the same effects bus, returns 0.
+The branch at `16:23ac` returns without calling `SetSoundItem`.
+The observed gap is 168 native ticks between requests, with the
+effect slot clear at the second request. The comparison uses the
+original sound resources, controller and device clock.
 
 ### Hard landing, retry and saves
 
@@ -505,18 +512,26 @@ at cells 12–17. For a second Windows comparison, supply
 Read the low nibble as the stone phase. All six phases match
 throughout the chamber with the same keys. The normal-entry,
 paced recordings begin at original 911 and Windows 4142.
-With the original art in the test renderer, 147 of 155 viewports
-match. The remaining eight contain exactly 24 differing pixels
-in total, at Y245 or Y247 below moving stones. The first is
-Macintosh 989 against Windows 4220, with two differently colored
-pixels. All 24 retain the color from the preceding framebuffer
-on the original. The preceding Windows frame has the same color
-at those coordinates. A second guest observer reads the scheduled
-rectangle at `18:0b54`. On 989 the two relevant rectangle bounds
-are `195,199,265,286` and `195,352,265,439` in QuickDraw order.
-The changed pixels at (251,245) and (404,245) lie inside them.
-Trace the background repaint and the stone's peel inside those
-rectangles to locate the retained colors.
+With the original art in the test renderer, the previous port
+matched 147 of 155 viewports. The eight remaining frames had 24
+differing pixels in total at Y245 or Y247. The first is Macintosh
+989 against Windows 4220. The stones' scheduled redraw rectangles
+at `18:0b54` include the first two differing pixels at (251,245)
+and (404,245). The later drawing pass has a narrower clip.
+`RedrawStone 18:0aa8–0ad4` submits the phase image and
+`DrawCustomRoomImg 3:2476–2486` intersects it with the tile's
+redraw rectangle. The original drawing record at `3:301e` on
+989 has SHAP 4009 at X226/Y219 and X379/Y219, with a bottom of
+245 in both cells of each stone. On 992 the SHAP 4012 records
+at X221/Y214 and X374/Y214 have the same bottom. The old port
+drew those sprites uncut, including the ink at and below Y245.
+The port now clips both rising stone images at that row and retains
+the floor color in the exposed area. A focused regression checks
+native RGB crops for both updates with the approved chamber lift
+enabled, and both hashes fail on the old renderer. The separate
+Windows replay from the ordinary level-2 initializer uses the same
+six delays and original painting. All 155 viewport images, from the
+arrival image through input 153, match Macintosh 911–1065 exactly.
 
 At original 983, 985, 990 and 991, cue 52 starts or replaces
 itself. Windows requests it at the same four offsets, including
@@ -2623,9 +2638,40 @@ heart at level-9 entry+633. Both Princes are at X421/Y346.
 The clean-open version is still in pose 171 with 3/3, while
 the same-application version is in pose 172 with 2/3.
 The two runs enter level 9 with the same actor and different
-gameplay seeds, 1964764202 and 1406123373. This further
-join needs an adapted lower-duel response. Both established
-routes into playable level 10 remain reproducible.
+gameplay seeds, 1964764202 and 1406123373. On this second seed,
+the first displayed actor and all 624 subsequent Prince states up
+to the branch agree in two further same-application trials. Both
+start music 9904 just before the entry image. The first later
+difference in the random stream occurs at local 167 around the
+change to music 9896. The streams rejoin before the lower duel.
+
+For short defense trials, keep the same-application tape through
+the level-9 entry and use the clean-open level-9 inputs through
+local 625, counting the entry image as 0. Release Up at 626 and
+press it again for a single update at 632 or 633. At 632 the
+earlier press displays pose 169 at X420, but the next sample still
+shows the first hit. The later press coincides with that hit. Both
+trials lose their remaining hearts at 635 and 637. A third trial
+uses the upper-return tape and avoids the lower duel. It catches
+the upper room-8 ledge at local 1399, X423/Y226 with 3/3, and
+dies to the upper head at 1416 during the climb. The two
+established routes into playable level 10 remain reproducible.
+
+A follow-up prevents the first hit and kills the lower head with
+all three hearts intact. Keep the clean-open inputs through 624,
+clear 625–743 and hold Ctrl for three samples starting at 628,
+641, 655 and 669. Use Up at 634–635. On the genuine continuation
+the strikes take record 22 to six, four, two and zero health at
+631, 644, 658 and 672, respectively. A second continuation uses
+642 and 668 for the second and fourth strikes and kills it at 671.
+Record 14 descends from the upper ledge and is still at six health
+when it kills the Prince. Further Ctrl presses every 14 updates from
+683 or 682 leave it alive at the deaths at 714 and 710. For quick
+iteration, the staged level-9 initializer reaches the same opening
+song and entry seed with `--entry-ambient-seed 269685049
+--seed 1406123373`. Check the first hit and the head's descent again
+in the continuous replay because the ambient updates can drift by
+one or more key samples.
 
 ```powershell
 .venv/Scripts/python.exe -m tools.prepare_early_campaign_observer $emulatorSource "$root/mac-level8-same-app" --stage-level 8 --seed 1196577179 --entry-ambient-seed 3 --last-level 9 --capture 1548 1630 --save-restore 809 948 --answer-manual
@@ -3245,8 +3291,8 @@ in room 22 at X223/Y346, pose 15, with 3/3 health.
 
 | Level | Verified routes and bounded trials | Campaign comparison still needed |
 | --- | --- | --- |
-| 1 | The paired New Game opening, rooftop and harbor, ship exit, and checkpoint and no-checkpoint trials. File verification, the prompt raster, the glass clip, the curtain redraw and the end-song cue have paired regressions. | Compare the ambient changes with the same music selection and trace the suppressed second thunder request. |
-| 2 | [Desert controller and rendering](../DESERT_RECOVERY.md), including the 15 stone variants, gate phase 19, sand peel, original challenge and deliberate artwork lift. Both ordinary passages enter the caverns. The quicksand branches compare chamber reentry after retry and File load. The return tape checks the held palette, top scanline, Prince's edge clip, six synchronized stones and the four live stone starts. | Align the original cross-level palette clock, trace the residue below the stones and the door redraw, and narrow the remaining wave timing difference. |
+| 1 | The paired New Game opening, rooftop and harbor, ship exit, and checkpoint and no-checkpoint trials. File verification, the prompt raster, the glass clip, the curtain redraw and the end-song cue have paired regressions. The voyage trace also verifies why the second thunder request is silent. | Compare the ambient changes with the same music selection. |
+| 2 | [Desert controller and rendering](../DESERT_RECOVERY.md), including the 15 stone variants, gate phase 19, sand peel, original challenge and deliberate artwork lift. Both ordinary passages enter the caverns. The quicksand branches compare chamber reentry after retry and File load. The return tape checks the held palette, top scanline, Prince's edge clip, six synchronized stones, the floor clip and the four live stone starts. | Align the original cross-level palette clock, trace the door redraw, and narrow the remaining wave timing difference. |
 | 3 | [User's clean Macintosh route](../LEVEL3_ROUTE_AUDIT.md). The paired tapes cover ordinary entry, both hard landings, dart damage, death and save restoration. Both normal campaigns enter level 4. The live flask trials align the collection, drink, capacity increase and upgrade music in rooms 10 and 20. The room-10 crop also matches with the floor retouch off. | Rejoin the video's route through both upgrades from ordinary entry, and compare the remaining particle and ambient phases. |
 | 4 | [Cavern recovery](../CAVERN_RECOVERY.md) and both normal campaigns through the tree scene. The gate-bump images distinguish the approved room-2 floor join from the torch phase. A seeded trial and regression verify the stationary heap's room ownership. The post-plate death branch matches the exit, gate and entrance state after retry and File Open. | Match the staircase scenery, wake timing and step phase on the return. |
 | 5 | Both complete New Game chains through checkpoint 2, bridge collapse, open gate and carpet into playable level 6, paired wall-spike and carpet-crash replays, and [exit/bridge contours](cavern-ruins-exit-contours.md). The corrected last room-7 stride and the raw climb crops match. | Pair the remaining torch phases and the footstep variant clock. |
