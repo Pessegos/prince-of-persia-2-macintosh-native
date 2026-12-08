@@ -190,6 +190,19 @@ class CavernEntryReplayTests(unittest.TestCase):
                                      pose, f'update {update}')
 
 
+    def test_cavern_shift_and_arrow_release_together_after_turning(self):
+        from tools.replay_early_campaign import read_tape, record
+
+        tape = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes/level3-first-upgrade.rle'
+        prefix = read_tape(tape, 430) + [1] * 8 + [0] * 15 + [18] * 12
+        for mask, expected in ((0, (297, 15)), (2, (300, 1))):
+            with self.subTest(mask=mask), TemporaryDirectory() as output:
+                frames = record(Path(output), [prefix + [mask]], start_level=3)['frames']
+                self.assertEqual((frames[464]['room'], frames[464]['x'], frames[464]['pose']),
+                                 (10, 297, 15))
+                self.assertEqual((frames[465]['x'], frames[465]['pose']), expected)
+
+
 @unittest.skipUnless((ASSET_DIR / 'ruins_level6.json').is_file(), 'Imported game required')
 class RuinsBorderJumpTests(unittest.TestCase):
     def test_scheduled_sword_draw_advances_opponents_on_the_due_update(self):

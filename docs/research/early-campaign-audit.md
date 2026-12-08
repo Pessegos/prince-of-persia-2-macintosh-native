@@ -901,6 +901,23 @@ match in displayed room, Prince X/Y, pose and current and
 maximum health. The same tape still reaches the flask with
 4/4, and the western route still reaches playable level 4.
 
+After the first flask, append `1*8 0*15 18*12 0` to the
+first 430 inputs to reproduce a related room-10 difference.
+On update 464 both Princes face right at X297/Y226 in pose 15
+after the Shift turn. On 465 the original remains at X297
+when both keys are up. The previous Windows callback dispatched
+a run before the Right release arrived and drew pose 1 at X300.
+The original bank probe at `4:3e84` and `4:3d96`, through
+GenCtrl `6:0560`, starts with consumed Right, held Shift and
+displayed pose 15. Neutral axes yield a zero bank and no request.
+Keeping Right while releasing Shift yields Forward=1 and a
+run request. The probe supplies the actor and old bank and
+observes routing with action bodies as no-op call sinks. The
+ordinary run supplies the actual keyboard sample and animation
+result. Windows defers standing dispatch after the turn until
+both host events are sampled. The regression checks both
+releasing the arrow and continuing to hold it.
+
 A second-upgrade attempt from this prefix passed the room-10
 plate and the room-15 spikes with 4/4 health. Direct drops from
 room 17 through room 18 led to a fatal landing in room 20, and
@@ -1359,8 +1376,10 @@ plays and level 6 admits the Prince in room 27, X167/Y346, pose 15,
 with 3/3 health. The same tape works after the ordinary level-4 exit
 in the Windows New Game sequence below.
 
-Both Windows tapes now press Right explicitly at update 2260.
-The previous tape relied on the same release-order behavior
+Both Windows tapes now press Right explicitly at updates 1614
+and 2260. In room 20 after the standing turn, the press at
+1614 keeps the run starting at X355/Y106 in pose 1. In room 10
+the previous tape relied on the release-order behavior
 identified on the level-3 first-flask branch. In room 10 the
 Prince faces left at X453/Y226, pose 33 at 2259. With both
 keys released, the corrected callback handling leaves him

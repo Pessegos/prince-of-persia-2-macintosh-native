@@ -120,10 +120,12 @@ class WaitingControls:
             self.update_ledge_test_state()
         state = self.sequence_state
         human_temple = state.level_kind == 2 and state.actor_type == 0 and state.sequence_mode != 13
-        # Lifting Shift after a cautious step can be part of the same sample
-        # as releasing Forward. Delay dispatch until both keys are sampled.
-        if (key == 'shift' and not pressed and human_temple and state.action == 15
-                and 29 <= state.source_sequence_id <= 42):
+        # Lifting Shift can be part of the same sample as releasing
+        # Forward. Delay dispatch until both keys are sampled.
+        after_temple_step = human_temple and 29 <= state.source_sequence_id <= 42
+        after_cavern_turn = (state.level_kind == 3 and state.actor_type == 0
+                             and state.source_sequence_id == STANDING_TURN_SEQUENCE)
+        if key == 'shift' and not pressed and state.action == 15 and (after_temple_step or after_cavern_turn):
             self.sample_waiting_controls()
             return True
         brake_ready = (human_temple and state.sequence_id == RUN_STOP_SEQUENCE
