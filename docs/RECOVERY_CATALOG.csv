@@ -425,7 +425,7 @@ segment,segment_name,name,body_offset,marker_offset,body_method,review_status,pr
 7,Ruins,CharCanSeeOpp,0x00f8,0x0482,decoded,indexed-only,,No semantic review recorded in this prototype catalog,3,13
 7,Ruins,ChompAgain,0x0494,0x0566,decoded,indexed-only,,No semantic review recorded in this prototype catalog,1,1
 7,Ruins,HeadAddOpponent,0x0574,0x0638,jump_table,indexed-only,,No semantic review recorded in this prototype catalog,1,2
-7,Ruins,HeadAttackProg,0x064c,0x08e8,decoded,indexed-only,,No semantic review recorded in this prototype catalog,1,17
+7,Ruins,HeadAttackProg,0x064c,0x08e8,decoded,partial,pop2/ruins_ai.py;pop2/combat.py;tests/test_ruins_ai.py,"Branch ledger rows with tested (T) scope citing CODE in this marker region: A type-8 head can turn before its first swoop frame, then bite on a room cut",1,17
 7,Ruins,HeadClearInDir,0x08fa,0x0b04,jump_table,indexed-only,,No semantic review recorded in this prototype catalog,1,26
 7,Ruins,HeadDoneAttackingKid,0x0b16,0x0b56,decoded,indexed-only,,No semantic review recorded in this prototype catalog,2,3
 7,Ruins,HeadEnemyCollide,0x0b6e,0x0c4a,jump_table,indexed-only,,No semantic review recorded in this prototype catalog,1,5

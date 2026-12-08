@@ -1275,12 +1275,16 @@ class CombatEncounter:
                 select_sequence(guard, 57)
 
     def choose_player_turn(self, frame_record=None, bounds=None):
-        player, guard = self.player, self.guard
-        guard = self._project_fighter(guard, player.room) if guard is not None else None
+        player, target = self.player, self.guard
         state = player.state
+        if target is None and player.recovering and state.source_sequence_id == 94:
+            # A head's bite can arm the Prince. SwordCtrl 6:2174-21fa
+            # uses the ruins bank when the hurt track reaches mode 1.
+            target = self.ruins_opponent()
+        guard = self._project_fighter(target, player.room) if target is not None else None
         if (guard is None or not player.alive or not guard.alive
                 or not player.sword_drawn or not player.targetable
-                or not guard.targetable or not self._distance_routing(self.guard)
+                or not guard.targetable or not self._distance_routing(target)
                 or state.animation_state >= 2
                 or player.room != guard.room or player.row != guard.row):
             return False
@@ -1293,7 +1297,7 @@ class CombatEncounter:
         if (opponent_distance(player, guard) >= -15 or not getattr(self, 'automatic_turn', True)
                 or guard.state.actor_type == 6
                 or self._bridge_fight_room(player)
-                and self._bridge_engage(player, self.guard, guard)):
+                and self._bridge_engage(player, target, guard)):
             return False
         terrain = getattr(self, "terrain", None)
         offset = (terrain.combat_turn_offset(player.room, player.row, state, frame_record, bounds)
@@ -1323,7 +1327,10 @@ class CombatEncounter:
         terrain = getattr(self, 'terrain', None)
         cell = (self._guard_tile(player, self._supporting_column(player)).kind
                 if terrain is not None or self.level is not None else 0)
-        return guard is not None and (cell in (11, 15) or guard.alert_mode >= 2)
+        if guard is None:
+            return False
+        ruins = getattr(guard, 'ruins', None)
+        return cell in (11, 15) or (ruins.alert if ruins is not None else guard.alert_mode) >= 2
 
     def choose_voluntary_turn(self, frame_record=None, bounds=None):
         # SwordCtrl 6:22f2-2366: fresh Backward with Shift turns through the

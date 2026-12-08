@@ -98,6 +98,74 @@ class RuinsHelperTests(unittest.TestCase):
 
 @unittest.skipUnless((ASSET_DIR / 'Head.rsrc').is_file(), 'Imported game resources required')
 class RuinsControllerTests(unittest.TestCase):
+    def test_room24_head_turns_before_its_first_swoop_and_bites_at_the_cut(self):
+        from pop2.enemy_profiles import QuickDrawRandom
+        from pop2.ruins_ai import RuinsMind
+        from pop2.sequence_runtime import SequenceState
+        from pop2.terrain import floor_y
+        from tools.audit_temple_routes import Harness
+
+        harness = Harness(8, peaceful=False, draw=False)
+        self.addCleanup(harness.close)
+        combat = harness.scene.combat
+        combat.enter_room(23, 2)
+        player = combat.player
+        player.state.facing = 0
+        player.state.select(43)
+        head = combat.ruins.actors(23)[0]
+        head.runtime.state = SequenceState(141, cursor=9, action=165, target_x=63, current_x=63,
+                                           current_y=-33, facing=1, animation_state=0, actor_type=8,
+                                           level_kind=4, selected_sequence_id=0)
+        head.ruins = RuinsMind(8, 6, 6, 0, mode=1, timer=1, alert=3)
+        head.row, head.life, head.sword_drawn = 2, 2, True
+        combat.ruins.rooms[23] = [head]
+
+        for update, x, pose, expected in (
+                (1374, 32, 11, (66, 313, 160, 156)),
+                (1375, 16, 12, (55, 313, 159, 156)),
+                (1376, 14, 13, (50, 313, 165, 0)),
+                (1377, 8, 14, (50, 318, 160, 147))):
+            with self.subTest(update=update):
+                player.state.target_x = player.state.current_x = x
+                player.state.action = pose
+                combat.ruins.advance(combat)
+                state = head.state
+                self.assertEqual((state.target_x, floor_y(head.row) + state.current_y,
+                                  state.action, state.source_sequence_id), expected)
+
+        combat.ruins.before_prince(combat)
+        combat.rng = QuickDrawRandom(689580154)
+        player.state.target_x = player.state.current_x = 498
+        player.state.action = 7
+        with combat.leaving_room(22):
+            combat.step(0, 1 / 12)
+        combat.enter_room(22, 2)
+        self.assertEqual((player.state.target_x, player.state.action, player.life), (494, 172, 2))
+        self.assertEqual((head.room + 1, head.state.target_x, floor_y(head.row) + head.state.current_y,
+                          head.state.action, head.life), (23, 512, 315, 167, 2))
+        self.assertIsNone(head.ruins.neck)
+        self.assertEqual(len(combat.visible_ruins()), 4)
+        self.assertEqual(combat.rng.seed, 1951889066)
+
+    def test_room23_bite_recovery_turns_to_the_head_at_the_first_armed_pose(self):
+        from pop2.game_session import GameResources, GameSession
+
+        combat = GameSession.load(GameResources.load(), 8).combat
+        combat.enter_room(22, 2)
+        player = combat.player
+        state = player.state
+        player.life, player.sword_drawn, player.recovering = 2, True, True
+        state.select(94)
+        state.sequence_id, state.cursor, state.action, state.animation_state = 205, 3, 156, 1
+        state.facing, state.current_x, state.target_x = 0, 468, 468
+        head = combat.ruins.actors(22)[0]
+        head.state.target_x = 561
+        head.row, head.ruins.alert = 2, 3
+
+        self.assertTrue(combat.choose_player_turn())
+        player.runtime.next_frame()
+        self.assertEqual((state.target_x, state.action, state.source_sequence_id), (464, 177, 127))
+
     def test_level_six_heads_attack_and_serpents_move_headlessly(self):
         from tests.test_terrain import RooftopSceneTests
         from pop2.ruins_ai import RuinsCreatures

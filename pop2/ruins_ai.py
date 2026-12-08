@@ -211,6 +211,10 @@ class RuinsCreatures:
             self.stop(actor)
             actor.runtime.next_frame()
             self.stop(actor)
+            if actor.state.sequence_mode != 1:
+                # The reload can leave the bite's neck-attached pose mode.
+                # Its saved draw point belongs to the room just left.
+                actor.ruins.neck = None
             destination.append(actor)
             carried.append(actor)
         return carried
@@ -1253,7 +1257,18 @@ class RuinsCreatures:
                 self.count_death(actor, encounter)
             if actor.alive:
                 if actor.ruins.actor_type in HEAD_TYPES:
+                    unselected = actor.state.source_sequence_id == 0
                     self.control_head(actor, encounter)
+                    # The ordinary GenCtrl follows HeadCtrl before AnimChar.
+                    # The human Kid has alert 3, so SwordCtrl 6:2248-22e6
+                    # checks the rear distance even on ordinary floors.
+                    # DoStrike 6:2638-267a can replace a swoop that starts
+                    # from the ordinary hover after the selection clears.
+                    if (unselected and actor.state.actor_type == 8 and actor.state.source_sequence_id == 147
+                            and actor.sword_drawn and actor.state.animation_state < 2 and actor.ruins.mode != 3
+                            and encounter.player.state.actor_type == 0
+                            and self.distance(actor, self.prince(encounter)) < -15):
+                        self.jump(actor, 156)
                 else:
                     if not self.alerts_ready:
                         # Without a frame start (tests): the alert now.

@@ -2987,16 +2987,73 @@ head mismatch now occurs on the second sheathe at 1318.
 An additional forced guard tick aligns the bodies that
 update. The carried head still differs at the room cut.
 
-Both executions enter room 23 at original 1378, with
-four head records. At 1377 both Princes have X8/Y346,
-pose 14 and 3/3 health. The carried head is at X50 on both
-sides, in pose 160 on the original and pose 165 on Windows.
-On the cut, the original carries it to X512/Y315 and it
-bites immediately. Windows carries it to X566/Y325 and
-takes its first wound at 1383. The port's Prince dies
-at 1404 before clearing the exit. A further paired trace
-needs the carried head's initial pose, velocity, bank slot
-and RNG aligned before the horizontal cut.
+With that guard tick and gameplay RNG 689580154 supplied after
+Windows 4919, both Princes and heads agree through native
+1373. On 1374 (Windows 4975) the head is at X63/Y313 in
+pose 165, SEQS 141 with the selection cleared, both velocities
+zero and two life points. Both controllers select the swoop
+at `7:0728–073a`. On Macintosh, the ordinary GenCtrl follows
+HeadCtrl in the same opponent pass. SwordCtrl reads the human
+Prince's alert 3 and distance −31 at `6:2248–2256`.
+`DoStrike 6:2638–267a` replaces the pending swoop with the
+turn, SEQS 156, before AnimChar draws a frame. The original
+ends 1374 at X66/Y313. The former port missed that second
+decision and drew the first swoop frame at X63/Y318. The
+correction covers the type-8 head's swoop after the hover
+clears its selected sequence. The type-7 head on the level-6
+right approach has a separate input and pursuit history.
+
+On 1377 the head now matches X50/Y318, pose 160. On 1378
+both head banks have four records and the carried head
+matches X512/Y315, pose 167. The bite lands before the cut
+and leaves both Princes at X494/Y346 in pose 172, with 2/3.
+The former port carried the head to X566/Y325 in pose 165
+and landed the first bite five updates later. On the corrected
+cut, InitOpps advances SEQS 150 and clears the neck-attachment
+flag. Windows also discards its cached neck point from the
+room left. With that point retained the port hid 119 pixels of
+the biting head at the right edge. All seven 512×384 viewports
+from the cut through 1384 match with Ambient Effects off.
+The existing five-actor capacity guard remains in use.
+
+Both recordings request the bite on 1378 (cue 133, resource
+9885). The guest starts it five ticks after starting that
+gameplay update. Windows issues the mixer start on the same
+update as the request. The room-23 plate requests 294 and 27
+on 1376 in both. Macintosh starts only 9779, while the
+Windows mixed bus starts both. The guest also requests gate
+cue 17 on 1377–1384 and starts 9769 twice. The short Windows
+capture does not issue cue 17 in that window. Record the
+gate's request with matching audio history for a longer
+comparison.
+
+The bite arms the Prince. On 1382 the original selects
+SEQS 127 as soon as the hurt sequence displays mode-1 pose
+156. The former port still lacked a ruins target in this
+recovery step and displayed pose 157. Windows uses the
+nearest active ruins opponent and its alert while recovering
+from SEQS 94. The Prince and all four heads now match through
+1387. On 1388 the retreat shows pose 160 on both, at X453
+on Macintosh and X454 on Windows. The next update widens the
+gap and changes the head's path. The Windows replay of the
+Macintosh fight still dies before the exit. Compare the first
+retreat's movement and the collision and guard timing on
+1388–1389 before replaying the remaining fight.
+
+The [scheduled Windows route](early-campaign-tapes/level8-windows-scheduled.rle)
+starts from the ordinary level entrance and uses a different
+fight. A one-update Shift+Left command at 5037 turns the Prince
+back toward the advancing head after his recovery. The rest
+of the input tape is unchanged.
+
+The two short regressions supply the aligned room-24 starting
+state and room-23 recovery state. They check the original four
+turn and swoop samples, immediate injury at the cut, transferred
+head pose and RNG, and the first pose of the Prince's turn.
+
+```powershell
+.venv/Scripts/python.exe -m unittest -q tests.test_ruins_ai.RuinsControllerTests.test_room24_head_turns_before_its_first_swoop_and_bites_at_the_cut tests.test_ruins_ai.RuinsControllerTests.test_room23_bite_recovery_turns_to_the_head_at_the_first_armed_pose
+```
 
 #### From Save and Open in the same Macintosh application
 
@@ -3753,5 +3810,5 @@ and the 512×384 arrival image shared with the Macintosh.
 | 5 | Both complete New Game chains through checkpoint 2, bridge collapse, open gate and carpet into playable level 6, paired wall-spike and carpet-crash replays, and [exit/bridge contours](cavern-ruins-exit-contours.md). The corrected last room-7 stride and the raw climb crops match. | Pair the remaining torch phases and the footstep variant clock. |
 | 6 | [Ruins integration](level6-ruins-plan.md), cliff death and save, both sword pickups, the paired room-9 landing and the two complete exits on both platforms with the room-16 opponent present. | Match the footstep phase and remaining exit scenery. |
 | 7 | [Playtest and tunnel findings](ruins-overnight-playtest.md), paired serpent and save branches, paired catches from rooms 9 and 10, complete revised Windows passages from both entrances and the complete original lower entrance through its native save and retry, room-8 plate and tree scene into playable level 8. Both retry and File load after the plate clear the exit state on each platform. The fatal blade catch and all five cut poses now line up. | Trace the scenery residue beneath the ledge and remaining room audio history. |
-| 8 | [November corrections](ruins-november-playtest.md), paired serpent and save branches, checkpoint 2, both vision PCM streams, and complete original routes with same-application and fresh-guest reopens of the throne save. A post-plate death verifies the original door reset. | Both throne-restore continuations now reach room 23 with four heads. Align the carried head before the cut and compare the neck overlay, bite mix and fight through the exit. |
+| 8 | [November corrections](ruins-november-playtest.md), paired serpent and save branches, checkpoint 2, both vision PCM streams, and complete original routes with same-application and fresh-guest reopens of the throne save. A post-plate death verifies the original door reset. The matched throne return covers the head's turn, the immediate bite into room 23, seven exact viewports, and the Prince's recovery turn. | Compare the gate and bite timing with matching audio history, then the first armed retreat on 1388–1389 and the remainder of the fight. |
 | 9 | Bounded death/save trials and complete routes through the horse scene. The Macintosh reaches playable level 10 after both ways of reopening the throne save. The normal and short replays verify the corrected left-edge clip before the leap. | Examine the remaining Windows room-8 head and scenery differences with aligned spawn history, RNG and music. |
