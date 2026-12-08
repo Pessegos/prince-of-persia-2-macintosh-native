@@ -26,8 +26,28 @@ carpet. The Windows New Game route also finishes levels 6–9 and crosses into p
 unskipped horse scene. Level 6's right
 stairs supply the alternate level-7 entrance. A separate Windows
 replay finishes from level 7's ordinary lower initializer. The
-Macintosh reaches the same playable arrival after the bounded horse
-leap. The remaining coverage is listed by level below.
+Macintosh level 6 and the lower level-7 entrance also have complete
+routes. The original level-8 tapes reach the throne from the ordinary
+initializer and level 9 from the throne save. The original level-9
+tape completes the horse scene and reaches playable level 10.
+The remaining coverage is listed by level below.
+
+| Level | Entry-to-exit replay | Verified handoff |
+| --- | --- | --- |
+| 1 | [Windows](early-campaign-tapes/level1-windows.rle) and [Macintosh](early-campaign-tapes/level1-macintosh.rle) from New Game | Ship, voyage and beach |
+| 2 | [Shared inputs](early-campaign-tapes/level2-windows.rle) after the voyage | Stone door, manual and level 3 |
+| 3 | [Shared inputs](early-campaign-tapes/level3-route.rle) after the manual | Room-30 stairs, discovery and level 4 |
+| 4 | [Windows](early-campaign-tapes/level4-windows.rle) and [Macintosh](early-campaign-tapes/level4-macintosh.rle) after discovery | Exit, tree and level 5 |
+| 5 | [Windows](early-campaign-tapes/level5-windows.rle) and [Macintosh](early-campaign-tapes/level5-macintosh.rle), with the original bridge save and retry | Carpet and level 6 |
+| 6 | [Windows](early-campaign-tapes/level6-windows.rle) and [Macintosh](early-campaign-tapes/level6-macintosh.rle) from room 27 | Right stairs and level-7 room 4 |
+| 7 | [Windows lower entrance](early-campaign-tapes/level7-windows.rle), [Windows alternate](early-campaign-tapes/level7-alternate-windows.rle) and [Macintosh lower entrance](early-campaign-tapes/level7-lower-macintosh.rle) with the original checkpoint trial | Exit plate, tree and level 8 |
+| 8 | [Windows](early-campaign-tapes/level8-windows.rle), [Macintosh approach](early-campaign-tapes/level8-throne-single-seed-macintosh.rle) and [Macintosh after reopening the throne save](early-campaign-tapes/level8-throne-save-exit-macintosh.rle) | Vision, sword, stairs and level 9 |
+| 9 | [Windows](early-campaign-tapes/level9-windows.rle), [Macintosh standalone](early-campaign-tapes/level9-macintosh.rle) and [Macintosh from level 8](early-campaign-tapes/level9-from-throne-save-macintosh.rle) | Full horse scene and playable level 10 |
+
+Use the starting seeds, guest build flags, save and retry update
+numbers in the level sections. A tape records held-key masks per
+update. The Windows recorder uses staged timing for reproducible
+comparison. Guest cutscenes play from the original resources.
 
 ## Level 1
 
@@ -60,11 +80,19 @@ the fragments behind the Prince and retains the parapet mask.
 
 The prior build differed in 1,644 RGB pixels at entry and 4,481 in the
 first FrameAdv. Both 512×384 RGB images now match exactly at those
-points. Updates 1–12 still have residual curtain and glass pixels,
-including two pixels at the top of the curtain and up to 412
-differences at update 4. Updates 13–23 in the neutral capture are exact.
-The residual pixels need a comparison of the native redraw rectangles
-before changing the compositor again.
+points. In the neutral replay, the first glass differences appeared
+at update 3 and reached 412 pixels at update 4. The captured call at
+`23:1436` queues SHAP 3602 at X258/Y207 with a clip rectangle
+`(258, 97, 369, 208)` in room coordinates. Its clip uses the next
+shape's width 111 and height 110. `ATMGlass 23:13ca–13e8` passes its
+shape index to `GetBGSetImgSize 3:533a`, whose resource conversion is
+one higher than the index read by `DrawMidItem 3:3144–3150`.
+`ComputeMobRect 5:32f6–3342` builds the clip from those dimensions.
+The port applies that rectangle to the current sprite before
+compositing. Both the retained and omitted pixels match on the six
+regression updates. In the complete paired viewport scan, the only
+differences at updates 1–12 are two to four curtain pixels near
+`(274, 38, 277, 40)`. Updates 13–23 remain exact.
 
 ### Sound and music
 
@@ -211,18 +239,51 @@ slot 2 and 3/3. Both original save trials accept the default
 `Level 1` filename. In the reference guest the open dialog initially
 selects the `Data` folder, and the observer sends Down then Return
 to select the saved game by the ordinary dialog handlers. Opening
-these unverified saves asks for the manual in the original. The
-Windows loader resumes directly, even with its ordinary level-2
-manual challenge enabled. A save made after the genuine level-2 challenge was solved
-was reopened in level 3 without a second prompt. The Windows policy for an unverified progress save remains open.
+these saves asks for the manual on the first successful File Open
+of the application. A level-3 save made after the genuine level-2
+challenge bypasses the prompt when reopened in that application.
+Copy that guest disk, relaunch the original, and use
+`--open-at 30 --answer-manual` to reopen its existing save. The
+fresh application prompts at the File Open even though the same
+file was previously accepted. The original checks the application
+word A5−0x56d8 at `2:1a40` and sets it at `2:1a52`.
+
 In a separate original level-1 File trial, answer with the symbol one
 place after the requested symbol on each page. The three clicks are
 rejected and no restored gameplay frame follows Open. The successful
 load calls the optional copy check from `ResumeGameDialog 2:0c3a`.
 Three failures reach `2:1b98`, which calls `Terminate 17:2f6c` for
-the original alert. Windows File load currently resumes directly.
-Exercise acceptance, the already-verified case and the last wrong
-answer when pairing this branch with the Windows dialog.
+the original alert.
+
+On the previous Windows build, enable Copy protection and choose
+Open Game on any valid slot during a fresh application session.
+The port used to resume immediately. It now displays the existing
+manual challenge before committing the load. A correct answer
+restores the selected game after the fade and verifies subsequent
+interactive loads in that application. Turning Copy protection off
+allows direct load through the same save browser. The third wrong
+answer displays a Windows alert and closes the application after
+acknowledgment. The file remains intact. These checks cover what
+happens after a valid slot was selected. Invalid files still report
+the save error before a challenge is created.
+
+The Windows opening tape through update 115 supplies the level-start
+save. Through update 639 it supplies the harbor checkpoint save.
+Open those saves through the integrated menu with Copy protection
+enabled. After a correct answer the level-start case draws room 4,
+X324/Y127, pose 43, 3/3. Its next sample agrees with original 162
+at X349/Y140, pose 102. The harbor resumes in room 15 at X287/Y106,
+pose 15, checkpoint 2 with 3/3, matching original 692.
+
+The first prompt captures use the same manual pages on both systems.
+The former port placed the dialog one pixel left and filled both
+outer columns. Placing the 510-pixel panel at viewport X1 aligns the
+border, symbol sprites and highlight bounds with the original
+dialog. Of 24,780 and 24,791 differing pixels, 4,642 and 4,648
+remain. All remaining differences lie in the prompt text inside
+`(68, 50, 449, 95)`. Regressions cover the save-browser flow,
+application lifetime, final failure, the optional bypass and the
+adjusted symbol bounds.
 
 ### Reproduction
 
@@ -1949,9 +2010,32 @@ restored update is 932, room 9, X267/Y346, pose 15, checkpoint 1,
 father's sword and 3/3. Windows restores the same checkpoint and
 health on its separate retry and File branch. A clean boot of the
 original save also restores this state at update 32 with
-`--open-at 30 --answer-manual`. Reproducing the approach with
-only the initial seed and completing the original exit remain
-separate checks.
+`--open-at 30 --answer-manual`.
+
+The [single-seed Macintosh approach](early-campaign-tapes/level8-throne-single-seed-macintosh.rle)
+starts using the ordinary level-8 initializer, gameplay seed 1196577179
+and entry music seed 3. It has no writes to either RNG during play.
+There are 18 extra neutral samples before the turn at original 138.
+This keeps the second ambient cue's finish during the room-4
+approach and gives the room-2 and room-22 heads the successful decisions.
+The Prince reaches room 11 at 502, parries on the upper floor and
+starts the unskipped vision at 793. At 794 the vision returns 3/3
+health. Shift collects the father's sword at 802. An independent
+run with three additional neutral samples gets the same result
+three updates later. The recording without the added wait needed a
+host timing stall and proved sensitive to the first ambient finish.
+
+To create the throne save on a clean private disk, start this tape
+in the observer with `--stage-level 8 --seed 1196577179
+--entry-ambient-seed 3 --last-level 9 --capture 801 808
+--save-restore 809 948 --answer-manual`. Append neutral samples after
+the approach through at least update 950. Save returns success at
+810. Open at 948 restores room 9, X267/Y346, pose 15, checkpoint 1
+with the father's sword and 3/3 at 950. Keep this game's disk as
+a private checkpoint. The same-application splice with the exit
+inputs below reaches room 23 and kills the pursuing head, then
+dies to active record 23 at 1419. The clean application starts
+from the same throne state and has a different room-23 head history.
 
 ### Room 1 return fight and vertical landing
 
@@ -1965,22 +2049,26 @@ pose 171 at 73 and strikes with fresh Ctrl at 77, 92, 111, 140 and
 keeps all three hearts. A bounded Windows replay from the same
 checkpoint state agrees on the Prince and all live heads at those
 samples. A held Shift+Up around the left end takes the original
-into room 24 at 290 with 3/3. The next head rush still needs a
-successful continuation. A short branch releases Shift+Up and
+into room 24 at 290 with 3/3. A short branch releases Shift+Up and
 draws with Ctrl from 302, then strikes at 310. Both platforms
 take record 25 from 4 to 2 health at 313 in the staged comparison.
-The first opponent difference appears at 305, while the Prince's
-pose 208 and position still match. Windows leaves all three heads
-on their preceding sample when the new draw pose increases the
-interval from 5 to 6 Macintosh ticks. Supplying one opponent
-advance per sampled update aligns the first strike at 313.
+The first opponent difference appeared at 305, while the Prince's
+pose 208 and position still matched. The port left all three heads
+on their preceding sample when that draw pose changed the interval
+from five to six Macintosh ticks. A hidden Tk replay resumed this
+branch at 302 from its recorded checkpoint state. The scheduled
+update at 305 arrived after 85.37 ms, and the old guard test
+required 100 ms. The port now gives a scheduled guard update the
+interval carried by the callback that woke it. The repeated live
+sample at 305 advanced the opponents after 84.10 ms, using the
+preceding pose's 83.33 ms. The next update used the new 100 ms
+interval. Immediate key callbacks still use the guard time limit.
+The regression checks both entry points at an 85 ms interval.
 The room-entry music has already advanced the original RNG by
 291. The first remaining opponent split appears at 314, when
 the upper head advances in Windows and stays aloft in the
-original. The port limits early advances from host key callbacks.
-A separate scheduled-desktop
-capture is needed to establish whether its timer skips this
-particular opponent update during ordinary live play.
+original. The earlier RNG split still needs a paired music and
+opponent trace at the room transition.
 
 The shared inputs also expose a controller difference before that
 room cut. In room 1, the failed vertical jump shows pose 83 in
@@ -2008,6 +2096,45 @@ showing idle at local 4808. The old port differs by 769 pixels at
 the same 55 pixels at the far left room border. Neither soundtrack
 starts, stops or finishes a cue in that window. Captures elsewhere
 in this document retain the update numbers of their recorded builds.
+
+### Level 8 exit from the original throne save
+
+The [Macintosh throne-to-exit tape](early-campaign-tapes/level8-throne-save-exit-macintosh.rle)
+continues the preceding return tape through update 301. In a clean
+private guest with the original throne Save Game file, build with
+`--stage-level 8 --seed 1264413954 --entry-ambient-seed 3
+--open-at 30 --answer-manual --last-level 9 --capture 449 478`.
+Place the expanded commands in `tape.txt` and a neutral
+`tape-09.txt` to watch the arrival in level 9. On the reproduced
+route the room-24 record 25 dies at 326. Fresh strikes at 376 and
+390 defeat record 12 at 393. Record 15 pursues across the western
+boundary after taking two damage. The Prince enters room 23 at
+460 with 2/3 and presses the floor plate. The door already shows
+phase 2 on that sample. Ctrl at 474 kills the pursuer in room 23
+at 477. After sheathing, the Prince stops at X215/Y346 and climbs
+the open stairs. Pose 225 and end music 9876 start at 555. The
+next-level request appears at 598 and the original plays NIS 20
+before entering level 9. Two captures enter native room 10 at
+781 or 783, X316/Y226, pose 45, 3/3, sword type 1. The entry
+viewport is pixel-identical to the corrected Windows entry.
+
+Two clean reopens of the actual save from the single-seed approach
+also complete the same exit. A playback with the same commands can
+diverge earlier if guest music changes the room-24 head states.
+Check for 3/3 and X479/Y346 in pose 171 at 389, then for the room-23
+plate at 460. The Windows lower
+campaign reaches the same level-9 entry at global 9457, and its
+New Game campaign at 29278.
+
+For the original post-plate death branch, keep the same tape through
+update 473, hold Left until 493 inclusive and then remain neutral.
+Use `--retry-at 530 --capture 526 535` in the same clean-open trial.
+The Prince dies at 493. Read room 23's foreground words at LEVL
+`0x780 + 22*120 + 22*4` (door) and `0x780 + 22*120 + 29*4`
+(plate). On 530 they are `0048/002a`. Space restores the Prince at
+532 in room 9, X267/Y346, pose 15, checkpoint 1, 3/3 and the father's
+sword. The words are `0000/002a` after restart. The supplied
+observer only reads offscreen words and sends an ordinary Space.
 
 The matched room-11 approach also exposes an input-order case.
 At X390/Y226 in displayed pose 50, native Shift+Left+Up selects
@@ -2112,8 +2239,10 @@ and supply `--save-restore SAVE RESTORE` on Macintosh or
 the original File menu and `--answer-manual` clicks the requested
 symbol. All six sessions accept the save and open dialogs. Since
 these staged sessions have no prior verification, the Macintosh
-asks for the manual before resuming. Windows loads the saves
-directly. The doors in the visible start rooms reset to the entry
+asks for the manual before resuming. The bounded Windows recorder
+uses the load API to measure the restored positions. The interactive
+menu uses the application verification described in level 1.
+The doors in the visible start rooms reset to the entry
 state. The first moving sample draws phase 47 in both versions and
 the second closes the door to phase 0. For level 6, the initial
 camera is in room 27, so this rule could not be observed in the
@@ -2261,8 +2390,20 @@ pixel-identical to the Windows level-10 entry. At original updates
 pixels. The original room-8 head still pursues from farther to
 the east, where the full viewport differs. At 1640, the remaining
 comparison also includes the viewport edge at the jump. The full tape was reproduced on a second
-private guest with video capture enabled. The ordinary original
-level-8 exit into this initializer remains open.
+private guest with video capture enabled. The original throne-save
+route from level 8 reaches the same initializer after the stairs
+and tree scene. With the new entry seed 1964764202, the stand-alone
+level-9 tape matches Prince poses, positions and health through
+local 631. At 632 the staged tape takes a head hit while the
+continuous tape remains at X421/Y346 in pose 171 with 3/3.
+The [continuous level-9 tape](early-campaign-tapes/level9-from-throne-save-macintosh.rle)
+holds Right+Down 36 updates longer on the lower blade return.
+Use the expanded tape as `tape-09.txt` in the throne-save exit
+trial. Two independent clean reopens of the single-seed throne save
+reach playable level 10 at combined update 2474. NIS 2 plays
+unskipped. Music 25004 and hoof effects 10054/10053 lead into song
+25006. The final state is native room 22, X223/Y346, pose 15,
+3/3. Both arrival viewports are pixel-identical to Windows.
 The longplay shows an optional room-13 health upgrade on the route
 back from the horse room. The Windows tape takes the direct return.
 [Macintosh longplay](https://www.youtube.com/watch?v=fXPzKBH4j78).
@@ -2433,12 +2574,12 @@ The dependency check, Ruff F/E9, recovery catalog and
 
 | Levels | Reusable evidence | Campaign comparison still needed |
 | --- | --- | --- |
-| 1 | The paired New Game opening, rooftop and harbor, ship exit, and checkpoint and no-checkpoint trials. | Curtain redraw residues, music handoff differences, and the unverified-save manual prompt. |
+| 1 | The paired New Game opening, rooftop and harbor, ship exit, and checkpoint and no-checkpoint trials. File verification and the glass clip have paired regressions. | Trace the remaining curtain pixels, prompt text and music handoff differences. |
 | 2 | [Desert controller and rendering](../DESERT_RECOVERY.md), including the 15 stone variants, gate phase 19, sand peel, original challenge and deliberate artwork lift. Both ordinary passages enter the caverns. The quicksand branches compare chamber reentry after retry and File load. | Timed side trials for the stone-room rendering and audio differences. |
 | 3 | [User's clean Macintosh route](../LEVEL3_ROUTE_AUDIT.md). The paired tapes cover ordinary entry, both hard landings, dart damage, death and save restoration. Both normal campaigns enter level 4. | Trace the two upgrades on the original video route and the remaining room imagery and audio differences. |
 | 4 | [Cavern recovery](../CAVERN_RECOVERY.md) and both normal campaigns through the tree scene. | Compare the residual door and room art at aligned phases and pair the remaining skeleton sounds on shared return inputs. |
 | 5 | Both complete New Game chains through checkpoint 2, bridge collapse, open gate and carpet into playable level 6, paired wall-spike and carpet-crash replays, and [exit/bridge contours](cavern-ruins-exit-contours.md). | Investigate remaining scenery differences at the matched climb frames. |
 | 6 | [Ruins integration](level6-ruins-plan.md), cliff death and save, both sword pickups, the complete Windows and Macintosh right exit to room 4 of level 7, the paired room-9 landing and the paired left stairs into the lower entrance. | Reach the far plate and left exit in a continuous campaign passage with room-16 opponents present. |
 | 7 | [Playtest and tunnel findings](ruins-overnight-playtest.md), paired serpent and save branches, paired catches from rooms 9 and 10, complete Windows passages from both entrances and the complete original lower entrance through its native save and retry, room-8 plate and tree scene into playable level 8. Both original retry and File load after the plate clear the exit state. | Compare the remaining blade and scenery frames. |
-| 8 | [November corrections](ruins-november-playtest.md), paired serpent and save branches, the shared room-12 checkpoint, room-20 head transfer, complete Windows route and both vision PCM streams, and the original route through room 22 with a supplied-RNG probe to the room-11 upper platform. | Compare the head record on checkpoint restore and the neck overlay and cue mix at the bite. Finish the original exit and reproduce the room-11 approach with a single initial RNG seed. The supplied-RNG approach already activates the original vision and sword checkpoint. |
-| 9 | Bounded death/save trials, both complete routes from the ordinary room-10 initializer through the horse scene, and the [paired horse leap](horse-cutscene.md). | Record native level-9 arrival from the ordinary level-8 exit. The Windows tape already admits level 9 from that exit. |
+| 8 | [November corrections](ruins-november-playtest.md), paired serpent and save branches, checkpoint 2, both vision PCM streams, the single-seed original approach, and the complete original route with a clean reopen of its throne save. A post-plate death verifies the original door reset. | Match the room-23 head history after same-application Open, and compare the neck overlay, bite mix and restored head record. |
+| 9 | Bounded death/save trials, complete routes through the horse scene, and the reproduced continuous Macintosh passage from the level-8 throne save into playable level 10. | Examine the room-8 head movement and remaining launch pixels at the same RNG and music history. |
