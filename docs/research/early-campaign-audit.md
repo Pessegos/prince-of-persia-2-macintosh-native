@@ -491,6 +491,14 @@ original reads the world word A5−0x349a at `18:018e–01a0` before
 `FrameAdv 2:6754` increments it. Windows initializes its three-step
 phase at level entry and preserves it across room cuts and retry.
 Cross-level alignment with the original's world clock is still open.
+The native word counts the gameplay display path at `2:674c–6754`.
+A Windows trace of the ordinary ship route shows the local combat
+frame frozen at 816 from the exit token through the level-2 load.
+The harbor continues animating during its exit-song wait. The
+combat counter therefore cannot seed the beach palette, and counting
+all host updates would include the voyage. Trace the displayed
+gameplay updates of the ship departure separately from NIS 9 before
+using an application clock for the desert.
 
 The same replay exposed an actor difference in the last beach
 frame before each westward cut. At Macintosh 956 and 1062, the
@@ -2426,6 +2434,33 @@ Through the fourth cut pose, the only 56 differing playfield
 pixels are still beneath the ledge. Starting at original 1227
 there are another 52 near the cut body.
 
+The first residue covers `(205,230,212,240)` in viewport
+coordinates. It begins when the slab from column 3 lands.
+Both games write the rubble flag 0x20 in cell 13. On the
+original, `5:2f26 → 5:33fa` marks `(153,209,244,241)` on the
+back-buffer path. The live draw trace clips the cell-14
+piece (SHAP 3518) to the row at Y240, while the front redraw
+for that cell ends at Y206. Windows rebuilds the room from
+the new static slot. Enable `POP2_PALACE_FOREGROUND_TRACE=1`
+for the same bounded guest replay to see both clips. In a
+Windows layer comparison, the impact's new background
+under the preceding foreground matches all 56 Macintosh
+pixels at 1221. At 1227 the second slab lands on cell
+14. The original writes foreground 0x0040 in the ruins
+branch `5:2e56–2e92` and marks `(204,209,295,241)`.
+Windows' rubble record is kind 14, foreground 3. The
+existing normal-room export contains that same 3. The same
+layer substitution matches only 20 of the 56 pixels in the
+second impact's comparison crop. A bounded native drawer
+comparison supplies the two foreground words to the same
+room record. With 0x0040 the room emits one additional
+back command, SHAP 3514 at X206, bottom Y245. This probe
+supplies the room state and excludes the dirty draw loop
+and final raster. Finishing the redraw needs the correct
+rubble word and the per-cell impact clip, with the old
+scenery carried into the frame. The blade activation, fatal
+cut and actor positions already agree.
+
 The final live A/V comparison takes 14 samples beginning at
 Macintosh 1216 and Windows 2149. It has 1.18 s of guest PCM
 and 1.17 s of Windows PCM. Both start debris 9778 at the catch.
@@ -3490,6 +3525,14 @@ PCM intervals from 474 share four effect starts. The original changes
 to music resource 9917 at 537 and Windows starts 9922 at 555.
 The earlier room-5 fight aligns five effects over 57 updates,
 with additional Windows starts under its mixed-effects policy.
+
+A separate trap-state replay of the shared masks starts both
+scythe halves at phase 13 on 536, completes the cycle at 542,
+and reaches phase zero on 543. Both halves remain at phase zero
+through 565, including 558. The blade image comparison therefore
+also needs the pre-existing scythe and room redraw state. The
+room-8 head comparison still needs matching spawn and music
+histories before the lower corridor cut.
 
 The [complete Windows route](early-campaign-tapes/level9-windows.rle)
 continues from the ordinary room-10 initializer through the two
