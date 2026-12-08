@@ -115,28 +115,50 @@ class EdgeGrit:
                     yield x - self.side, y + 1, 2
 
 
-# The tunic brushes a short vertical strip of stone. The powder sticks to
-# the face for a beat, spreads into the opening, then separates and drops.
-# Each frame gives the outward and downward offsets of its upper inside pixel.
+# Cels for stone brushed loose against the vertical face. The dull underside
+# stays attached to the lit pixel until the fleck breaks up.
 WALL_BRUSH = (
-    (0, -2, ("2", "21", "1")),
-    (0, -3, (" 1", "22", " 21", "  1")),
-    (0, -2, (" 1", " 22", "  21", "", " 1")),
-    (1,  0, (" 1", "  21", "    1")),
-    (2,  3, ("   1", "    1")),
-    (3,  7, ("    1",)),
-    (4, 12, ()),
+    (0, -1, ("2", "11")),
+    (0, -1, ("21", " 11")),
+    (1,  0, (" 2", "11")),
+    (1,  2, (" 1", "  1")),
+    (1,  4, (" 1",)),
+    (2,  6, ()),
+    (2,  8, ()),
 )
 
 BOOT_BURST = (
-    (0, -2, ("2", "232", "2211", "1")),
-    (0, -2, (" 21", "2221", " 23221", "  121")),
-    (1, -2, ("  2", " 221 1", "  12221", "     11")),
-    (2, -1, ("   1", "   21  1", "       21")),
-    (3,  1, ("   1", "        1")),
-    (4,  4, ("        1",)),
-    (5,  8, ()),
-    (6, 12, ()),
+    (0, -1, ("21", "221", "1")),
+    (0, -2, (" 2", "2321", " 211")),
+    (1, -2, (" 21", "  221", "   11")),
+    (2, -1, ("   2", "  11", "     1")),
+    (3,  1, ("    11",)),
+    (3,  3, ("     1",)),
+    (4,  5, ()),
+    (4,  8, ()),
+)
+
+# The cloth pulls a thin edge down; the heavier boot pushes a little wedge
+# outwards. A few dark crumbs carry the movement between the two strokes.
+CLOTH_FLAKE = (
+    (0, -1, ("1", "21", " 1")),
+    (0, -1, ("11", " 21", " 121", "   1")),
+    (1,  0, (" 1", " 21", "  11", "    1")),
+    (1,  2, (" 1", " 11", "   1")),
+    (2,  5, (" 1", "   1")),
+)
+LEG_SCUFF = (
+    (0, -1, ("11", "121", " 11")),
+    (0, -1, (" 11", "1221", " 121", "   11", "     1")),
+    (1,  0, ("  1", " 121", "  1211", "    11", "      1")),
+    (1,  2, ("  1", "  21", "    11", "      1")),
+    (2,  4, ("   1", "     1")),
+)
+WALL_CRUMB = (
+    (0, 0, ("1", "11")),
+    (0, 1, ("11", " 1")),
+    (1, 3, ("1", " 1")),
+    (1, 5, (" 1",)),
 )
 
 
@@ -148,79 +170,52 @@ class WallDust:
     age: int = 0
     brush_from: tuple[int, int] | None = field(default=None, kw_only=True)
 
-    def powder(self, width, height):
-        """A veil released along the brushed face, at room resolution."""
-        if self.age == 0 or self.brush_from is None:
-            return None
-        start_x, start_y = self.brush_from
-        span = self.y - start_y
-        if span <= 0:
-            return None
-        left = max(0, min(start_x, self.x) - 32)
-        right = min(width, max(start_x, self.x) + 33)
-        top = max(0, start_y - 12)
-        bottom = min(height, self.y + 33)
-        if left >= right or top >= bottom:
-            return None
-        rows, columns = numpy.ogrid[top:bottom, left:right]
-        density = numpy.zeros((bottom - top, right - left))
-        # Each pocket follows a different part of the rock. The upper dust
-        # releases first; the folds widen, sag and lose their edges in the air.
-        for along, outward, radius, length, weight in self.pockets:
-            t = self.age - .85 * along
-            if t < 0:
-                continue
-            strength = numpy.interp(t, (0, 1, 2, 3, 5, 7), (.23, .79, 1, .9, .45, 0))
-            drift = t * (.35 + .10 * radius + .22 * outward)
-            cx = start_x + along * (self.x - start_x) + self.side * (outward + drift)
-            cy = start_y + along * span + (.21 + .12 * along) * t * t
-            dy = rows - cy
-            # A fold curls away from a projecting facet; its tail stays closer
-            # to the wall. The ripple moves with the powder as it settles.
-            curl = .95 * numpy.sin(dy * .54 + along * 9) + .55 * numpy.sin(dy * .97)
-            across = (columns - cx) * self.side - .22 * dy - curl
-            r2 = (across / (radius + .38 * t)) ** 2 + (dy / (length * span + .3 * t)) ** 2
-            density += weight * strength * numpy.maximum(0, 1 - r2) ** 2
-        return (left, top, right, bottom), numpy.minimum(density, .56)
-
     def advance(self):
         self.age += 1
         return self if self.age < len(self.frames) else None
 
-    def pixels(self):
-        dx, dy, drawing = self.frames[self.age]
+    def cel_pixels(self, x, y, cel):
+        dx, dy, drawing = cel
         for row, line in enumerate(drawing):
             for column, shade in enumerate(line):
                 if shade != ' ':
-                    yield self.x + (dx + column) * self.side, self.y + dy + row, int(shade)
+                    yield x + (dx + column) * self.side, y + dy + row, int(shade)
+
+    def pixels(self):
+        yield from self.cel_pixels(self.x, self.y, self.frames[self.age])
+        if self.brush_from is None:
+            return
+        start_x, start_y = self.brush_from
+        if start_y >= self.y:
+            return
+        for along, outward, delay, cels in self.brush:
+            tick = self.age - delay
+            if 0 <= tick < len(cels):
+                x = start_x + round((self.x - start_x) * along) + self.side * outward
+                y = start_y + round((self.y - start_y) * along)
+                yield from self.cel_pixels(x, y, cels[tick])
 
 
 @dataclass
 class WallScuff(WallDust):
     frames = WALL_BRUSH
-    # Fraction down the face, offset towards the opening, half-width, relative
-    # half-height, opacity. Narrow gaps leave the rock showing between folds.
-    pockets = ((.12, -1, 2.6, .16, .25), (.29, 0, 3.7, .24, .33),
-               (.52, -2.6, 4.2, .24, .33), (.70, -.5, 4.5, .22, .37), (.94, 2.4, 6.8, .26, .44))
+    brush = ((.42, -1, 1, CLOTH_FLAKE), (.63, 0, 2, WALL_CRUMB))
     # Position of the toe before his legs swing in, consumed on the first swing.
     catch_toe_x: int | None = None
 
 
 class BootStrike(WallDust):
     frames = BOOT_BURST
-    pockets = ((.06, 1.5, 5.2, .19, .39), (.23, -1.6, 4.2, .22, .37),
-               (.44, 1.3, 5.8, .23, .35), (.57, 4.7, 6.1, .20, .36),
-               (.74, 3.3, 5.4, .23, .32), (.90, 0, 5.9, .18, .45), (.99, 3.8, 8.1, .16, .48))
+    brush = ((.39, -1, 0, LEG_SCUFF), (.53, 1, 1, WALL_CRUMB), (.76, 0, 2, CLOTH_FLAKE))
 
     def pixels(self):
         yield from super().pixels()
-        for start_y, speed, lift, gravity, life in ((-1, 2.55, 2.35, .43, 8), (2, 1.12, .70, .52, 7)):
-            if self.age >= life:
-                continue
-            t = self.age
-            x = self.x + self.side * (2 + round(t * speed))
-            y = self.y + start_y + round(t * (gravity * t - lift))
-            shade = 3 if t < 3 else 2
-            yield x, y, shade if t < life - 2 else 1
-            if t < 5:
-                yield x - self.side, y + 1, 2
+        # One angular chip carries the kick beyond the toe as the leg recoils.
+        # Its longer edge turns away from the light before it drops.
+        t = self.age
+        if t < 7:
+            x = self.x + self.side * (2 + round(1.7 * t))
+            y = self.y - 1 + round(t * (.40 * t - 1.65))
+            yield x, y, 2 if t < 4 else 1
+            if t < 3:
+                yield x - self.side, y + 1, 1

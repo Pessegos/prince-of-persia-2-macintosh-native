@@ -1479,37 +1479,17 @@ class CavernAmbience:
         pixels[..., :3] = self.air.colours.settle(shown, wanted)
         frame.paste(Image.fromarray(pixels), box[:2])
 
-    def draw_wall_powder(self, frame, contact):
-        if contact is None:
-            return
-        patch = contact.powder(WIDTH, HEIGHT)
-        if patch is None:
-            return
-        box, density = patch
-        left, top, right, bottom = box
-        covered = numpy.frombuffer(self.air.covered, dtype=numpy.uint8).reshape(HEIGHT, WIDTH)
-        density[covered[top:bottom, left:right] != 0] = 0
-        rock = self.grit_shades(contact.x, contact.y)[1]
-        pixels = numpy.array(frame.crop(box))
-        shown = pixels[..., :3].astype(numpy.int32)
-        wanted = shown + (numpy.asarray(rock) - shown) * density[..., None]
-        pixels[..., :3] = self.air.colours.settle(shown, wanted)
-        frame.paste(Image.fromarray(pixels), box[:2])
-
-    def grit_shades(self, x, y):
+    def draw_grit(self, frame, grains, x, y, strength=1.0):
         flame, pool = self.light_at(x, y)
         light = min(1.0, max(flame, pool) / DUST_FOCUS_LIGHT)
         inks = self.air.inks
         warm = inks[DUST_WARM_INK if flame >= pool else DUST_HOT_INK]
-        return [mix(inks[ink], warm, .32 * light) for ink in (86, 76, DUST_PALE_INK)]
-
-    def draw_grit(self, frame, grains, x, y):
-        rock = self.grit_shades(x, y)
+        rock = [mix(inks[ink], warm, .32 * light) for ink in (86, 76, DUST_PALE_INK)]
         canvas = frame.load()
         for x, y, shade in grains:
             if 0 <= x < WIDTH and 0 <= y < HEIGHT and not self.air.is_covered(x, y):
                 under = canvas[x, y]
-                colour = mix(under, rock[shade - 1], (.47, .73, .90)[shade - 1])
+                colour = mix(under, rock[shade - 1], strength * (.47, .73, .90)[shade - 1])
                 canvas[x, y] = self.air.colours.nearest(*(int(c) for c in colour))
 
     # Ash
@@ -1738,12 +1718,12 @@ class CavernAmbience:
             self.shimmer(frame, haze)
         for cloud in self.clouds:
             self.draw_cloud(frame, cloud)
-        self.draw_wall_powder(frame, self.wall_scuff)
-        self.draw_wall_powder(frame, self.boot_strike)
         canvas = frame.load()
-        for contact in (self.edge_grit, self.wall_scuff, self.boot_strike):
+        if self.edge_grit is not None:
+            self.draw_grit(frame, self.edge_grit.pixels(), self.edge_grit.x, self.edge_grit.y)
+        for contact in (self.wall_scuff, self.boot_strike):
             if contact is not None:
-                self.draw_grit(frame, contact.pixels(), contact.x, contact.y)
+                self.draw_grit(frame, contact.pixels(), contact.x, contact.y, strength=.61)
         for mote in self.motes:
             self.dust_spot(canvas, mote)
         for x, y, ink in self.crisp_pixels():

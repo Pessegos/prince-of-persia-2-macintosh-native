@@ -1576,16 +1576,37 @@ class FeetTests(unittest.TestCase):
     def test_wall_powder_mirrors_with_the_catch_and_clips_at_the_room_edge(self):
         from pop2.cavern_contact_dust import BootStrike
 
-        def density(contact):
-            shown = numpy.zeros((HEIGHT, WIDTH))
-            (left, top, right, bottom), powder = contact.powder(WIDTH, HEIGHT)
-            shown[top:bottom, left:right] = powder
-            return shown
+        def picture(contact):
+            ambience = self.scene()
+            ambience.boot_strike = contact
+            frame = wall_frame()
+            ambience.draw(frame)
+            return numpy.asarray(frame)
 
-        right = density(BootStrike(2, 195, 1, age=3, brush_from=(-1, 142)))
-        left = density(BootStrike(WIDTH - 3, 195, -1, age=3, brush_from=(WIDTH, 142)))
-        self.assertTrue(right[:, :20].any())
-        numpy.testing.assert_allclose(right, left[:, ::-1], atol=1e-12)
+        right = picture(BootStrike(2, 195, 1, age=3, brush_from=(-1, 142)))
+        left = picture(BootStrike(WIDTH - 3, 195, -1, age=3, brush_from=(WIDTH, 142)))
+        self.assertTrue((right[:, :20] != WALL).any())
+        self.assertFalse((right[:, 20:] != WALL).any())
+        numpy.testing.assert_array_equal(right, left[:, ::-1])
+
+    def test_wall_scrape_leaves_most_of_the_rock_visible_even_at_the_boot_impact(self):
+        from pop2.cavern_contact_dust import BootStrike, WallScuff
+
+        ambience = self.scene()
+        scuff = WallScuff(112, 142, 1, brush_from=(122, 102))
+        boot = BootStrike(113, 195, 1, brush_from=(112, 142))
+        counts = []
+        for tick in range(9):
+            ambience.wall_scuff = scuff if tick < len(scuff.frames) else None
+            ambience.boot_strike = boot if 1 <= tick <= len(boot.frames) else None
+            scuff.age, boot.age = tick, tick - 1
+            frame = wall_frame()
+            ambience.draw(frame)
+            counts.append((numpy.asarray(frame) != WALL).any(axis=2).sum())
+        # The earlier veil repainted hundreds of native pixels in this pose.
+        # The strongest part of the brush should read as small clusters.
+        self.assertGreater(max(counts), 10)
+        self.assertLessEqual(max(counts), 64)
 
     def test_releasing_a_catch_forgets_the_pending_boot_contact(self):
         from pop2.cavern_contact_dust import WallScuff
