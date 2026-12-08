@@ -80,7 +80,8 @@ class RebirthSnapshot:
         if ruins is not None and self.ruins_rooms is not None:
             # Killed heads stay dead; the living restart at rest on entry.
             ruins.rooms = deepcopy(self.ruins_rooms, memo)
-        combat.bind_opponent_footsteps()
+        if hasattr(combat, 'bind_opponent_footsteps'):
+            combat.bind_opponent_footsteps()
         if ruins is not None and self.ruins_rooms is not None:
             ruins.load_room(combat, combat.player.room)
         combat.player.max_life = combat.player.life = self.max_life

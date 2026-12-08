@@ -337,8 +337,13 @@ def _put_sword(document, game, sword=True):
 
 
 def _load_session(resources, document, *, footsteps=None):
-    return GameSession.load(resources, document['level'], ruins_entry=_ruins_entry(document),
-                            footsteps=footsteps)
+    entry = _ruins_entry(document)
+    options = {}
+    if entry != 1:
+        options['ruins_entry'] = entry
+    if footsteps is not None:
+        options['footsteps'] = footsteps
+    return GameSession.load(resources, document['level'], **options)
 
 
 def _ruins_entry(document):
