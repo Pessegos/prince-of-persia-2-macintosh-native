@@ -89,7 +89,7 @@ class CavernRoom(OpeningRoom):
         return grit_floor_profile(self.stone_floor_pieces)
 
     def actor_mask(self, row, bottom=None, state=None, bounds=None, record=None, peel=None,
-                   attachment=None):
+                   attachment=None, *, exit_draw_y=None):
         """`peel`, when given, is the frame's `gate_clips`: the stones the
         original draws over every character inside each clip. `attachment`
         is the rectangle of the sword or flask drawn in the same layer."""
@@ -101,8 +101,8 @@ class CavernRoom(OpeningRoom):
             mask = ImageChops.lighter(mask, self.custom_occlusion)
         kind = getattr(state, 'level_kind', None)
         if (self.exit_foreground and kind in (2, 3, 4) and state.actor_type == 0
-                and 217 <= state.action <= 226
-                and (kind != 3 or state.current_y < -24)):
+                and 217 <= state.action <= 226 and
+                (kind != 3 or (state.current_y if exit_draw_y is None else exit_draw_y) < -24)):
             # Clip the Prince to the doorway contour, preserving the
             # previously drawn actors and scenery under his layer.
             mask = mask.copy()

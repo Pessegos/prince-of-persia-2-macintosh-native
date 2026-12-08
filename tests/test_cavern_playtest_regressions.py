@@ -142,6 +142,26 @@ class CavernEntryReplayTests(unittest.TestCase):
             (4, 285, 106, 80),
         ])
 
+    def test_level_four_exit_uses_the_opponent_height_for_the_front_staircase(self):
+        from PIL import Image
+        from tools.replay_early_campaign import read_tape, record
+
+        route = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes/level4-windows.rle'
+        expected = (
+            '4047b3ee1bfc1e82030df44ad1a712771f62f2787bddbc5e6d017712f0e6ff35',
+            'e3b7d035f015d541202d429f60c9b39f95ca074614e1ebae25d70fa5f7226aa2',
+        )
+        with TemporaryDirectory() as output:
+            path = Path(output)
+            replay = record(path, [read_tape(route, 1174)], start_level=4, seed=831266149,
+                            capture=((1172, 1173),))
+            for frame, digest in zip(replay['frames'][1172:1174], expected):
+                with self.subTest(pose=frame['pose']):
+                    self.assertEqual(frame['room'], 22)
+                    with Image.open(path / f"w{frame['frame']:04}.png") as viewport:
+                        crop = viewport.crop((216, 245, 285, 340)).convert('RGB')
+                    self.assertEqual(sha256(crop.tobytes()).hexdigest(), digest)
+
     def test_level_five_wall_bump_then_spike_death_on_the_catch(self):
         from tools.replay_early_campaign import read_tape, record
 

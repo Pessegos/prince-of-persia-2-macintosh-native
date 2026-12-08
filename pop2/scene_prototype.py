@@ -4102,6 +4102,14 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         plan = getattr(self, 'gate_peel_plan', None)
         attachment = getattr(self, 'attachment_rects', {}).get(id(layer))
         options = {} if attachment is None else {'attachment': attachment}
+        if (getattr(room, 'exit_foreground', ()) and getattr(state, 'level_kind', None) == 3
+                and state.actor_type == 0 and 217 <= state.action <= 226):
+            combat = getattr(self, 'combat', None)
+            guards = combat.active_guards() if combat is not None else []
+            if guards:
+                # DrawCaveExitMovable 8:1cfe reads the saved Kid's pose, but
+                # 8:1d0e reads the actor left by CutOpponent's bank traversal.
+                options['exit_draw_y'] = guards[-1].state.current_y
         mask = ((room.actor_mask(row, bottom, state, bounds, record, peel=plan, **options) if plan is not None
                  else room.actor_mask(row, bottom, state, bounds, record, **options))
                 if room is not None and row is not None else self.foreground.getchannel("A"))

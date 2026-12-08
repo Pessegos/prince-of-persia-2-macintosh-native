@@ -1232,9 +1232,31 @@ using the same disk preparation as level 3. Capture global updates
 1075–1215 from the bounded entry.
 Windows and Macintosh share the actor coordinates and poses up the
 stairs. The five matched room frames in poses 217, 219, 222, 224
-and 225 differ by 2,156–2,530 pixels. The two ordinary level-5
-entry images differ by 751 pixels across the lower scenery; both
-have the same standing anchor and life.
+and 225 formerly differed by 2,156–2,530 pixels. Most of the
+difference surrounds the skeletons and torches. Within the
+doorway crop `(216,245,285,340)`, the first three poses matched
+and the last two had 14 and 49 missing Prince pixels on Windows.
+
+In the bounded Macintosh replay, `DrawCaveExitMovable 8:1cfe`
+reads the saved Prince's pose while `8:1d0e–1d32` tests the
+working actor's height. During room 22's poses 224 and 225, the
+read-only trace sees the skeleton at row 2/Y346 in the working
+record left by `CutOpponent 6:424c–4366`. The Prince is at
+Y321 and Y320. The original does not promote the front stair
+shape. Windows used the Prince's height for both tests and
+hid his pixels at the jamb. The corrected draw samples the
+last active opponent's relative height when the bank contains
+an opponent. All five doorway crops now match. The regression
+compares the two affected crops on Windows 1172–1173 to the
+independently repeated native 1210–1211 images. The rectangular
+stair clip still applies. The two ordinary level-5 entry images
+differ by 751 pixels across the lower scenery, with the same
+standing anchor and life.
+
+```powershell
+.venv/Scripts/python.exe -m tools.replay_early_campaign rendered/level4-stairs --stage-level 4 --seed 831266149 --tape docs/research/early-campaign-tapes/level4-windows.rle --capture 1172 1173
+# Native stage 4, seed 1735059710, level4-macintosh.rle, capture 1210 1211.
+```
 
 On the westbound skeleton return, compare Windows 1050–1078
 and native 3340–3368. At 1050/3340, 1060/3350 and 1070/3360
@@ -3727,7 +3749,7 @@ and the 512×384 arrival image shared with the Macintosh.
 | 1 | The paired New Game opening, rooftop and harbor, ship exit, and checkpoint and no-checkpoint trials. File verification, the prompt raster, the glass clip, the curtain redraw and the end-song cue have paired regressions. The voyage trace verifies why the second thunder request is silent. Aligned rooftop audio and the MIDI timer trace distinguish score timing from playback latency in the guest. | Establish how much of the MIDI callback delay comes from emulation or the original platform's timer service. |
 | 2 | [Desert controller and rendering](../DESERT_RECOVERY.md), including the 15 stone variants, gate phase 19, sand peel, original challenge and deliberate artwork lift. Both ordinary passages enter the caverns. The quicksand branches compare chamber reentry after retry and File load. The paired tapes cover the held palette, top scanline, Prince's edge clip, six synchronized stones, the floor clip, the four live stone starts, the gate's opening timing and the first wave after returning to the beach. | Align the original cross-level palette clock and the timing of later wave repeats. |
 | 3 | [User's clean Macintosh route](../LEVEL3_ROUTE_AUDIT.md). The paired tapes cover ordinary entry, both hard landings, dart damage, death and save restoration. Both normal campaigns enter level 4. Both flasks have a shared New Game tape with paired capture and reach 5/5 in room 20. The room-22 landing, bumps and recoil now match the Macintosh. | Compare the remaining particle and ambient phases and the continuation from the second flask through room 13. |
-| 4 | [Cavern recovery](../CAVERN_RECOVERY.md) and both normal campaigns through the tree scene. The gate-bump images distinguish the approved room-2 floor join from the torch phase. A seeded trial and regression verify the stationary heap's room ownership. The post-plate death branch matches the exit, gate and entrance state after retry and File Open. | Match the staircase scenery, wake timing and step phase on the return. |
+| 4 | [Cavern recovery](../CAVERN_RECOVERY.md) and both normal campaigns through the tree scene. The gate-bump images distinguish the approved room-2 floor join from the torch phase. A seeded trial and regression verify the stationary heap's room ownership. The post-plate death branch matches the exit, gate and entrance state after retry and File Open. Five matched poses agree at the exit jamb. | Match the trailing skeletons, torch phases and the remaining room scenery. Align the return wake, footstep and gate sounds. |
 | 5 | Both complete New Game chains through checkpoint 2, bridge collapse, open gate and carpet into playable level 6, paired wall-spike and carpet-crash replays, and [exit/bridge contours](cavern-ruins-exit-contours.md). The corrected last room-7 stride and the raw climb crops match. | Pair the remaining torch phases and the footstep variant clock. |
 | 6 | [Ruins integration](level6-ruins-plan.md), cliff death and save, both sword pickups, the paired room-9 landing and the two complete exits on both platforms with the room-16 opponent present. | Match the footstep phase and remaining exit scenery. |
 | 7 | [Playtest and tunnel findings](ruins-overnight-playtest.md), paired serpent and save branches, paired catches from rooms 9 and 10, complete revised Windows passages from both entrances and the complete original lower entrance through its native save and retry, room-8 plate and tree scene into playable level 8. Both retry and File load after the plate clear the exit state on each platform. The fatal blade catch and all five cut poses now line up. | Trace the scenery residue beneath the ledge and remaining room audio history. |
