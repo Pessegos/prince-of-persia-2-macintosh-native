@@ -2019,6 +2019,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             # GenCtrl reads the displayed pose before AnimChar. The cavern
             # landings and the careful step finish before buffered movement.
             human_cavern = state.level_kind == 3 and state.actor_type == 0
+            human_ruins = state.level_kind == 4 and state.actor_type == 0
             cavern_recovery = human_cavern and (
                 previous_step in ((119, 20), (119, 49))
                 or self.shift_held and previous_step == (33, 3)
@@ -2038,14 +2039,17 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                                                     or self.up_held or self.down_held))
             # GenCtrl 6:05fe-0618 still reads crouch recovery pose 119.
             # Standing draws this update; the sampled command can start after it.
-            ruins_crouch_finished = (state.level_kind == 4 and state.actor_type == 0
-                                     and state.sequence_mode != 13 and previous_step == (119, 49))
+            ruins_crouch_finished = (human_ruins and state.sequence_mode != 13
+                                     and previous_step == (119, 49))
             # Mode 5 clears the controls before the wall-stop clip displays idle.
             # A jump that already struck the wall cannot restart on that update.
             wall_stop_finished = (previous_step == (52, 47) and
-                                  (human_cavern or (human_temple and
-                                   (cautious_forward or vertical_cautious or sword_request
-                                    or (shift_forward and self.jump_started_for_press)))))
+                                  (human_cavern
+                                   or (human_ruins and state.sequence_mode != 13
+                                       and horizontal_only and self.horizontal_input)
+                                   or (human_temple and
+                                       (cautious_forward or vertical_cautious or sword_request
+                                        or (shift_forward and self.jump_started_for_press)))))
             # GenCtrl 6:05fe-0618 reads the displayed pose before AnimChar.
             # The failed vertical jump displays pose 15 before moving again.
             move_after_vertical_jump = ((human_temple or human_cavern) and previous_step == (85, 0)
@@ -2063,7 +2067,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                                             and (vertical_cautious or cautious_forward))))
             # In the Ruins, GenCtrl sees idle after the running jump, hard
             # landing or careful step before accepting a held modifier.
-            shift_after_landing |= (state.level_kind == 4 and state.actor_type == 0
+            shift_after_landing |= (human_ruins
                                     and ((previous_step == (33, 3)
                                           and self.shift_held and stationary_shift)
                                          or (vertical_cautious

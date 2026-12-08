@@ -271,6 +271,19 @@ class RuinsBorderJumpTests(unittest.TestCase):
             self.assertEqual(scene.game.exit.song, 124)
             self.assertAlmostEqual(playback.remaining['music'], audio.cues[124]['duration'] - .5)
 
+    def test_ruins_wall_stop_displays_idle_before_held_forward(self):
+        from tools.replay_early_campaign import read_tape, record
+
+        tape = (Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes'
+                / 'level8-throne-same-app-exit-macintosh.rle')
+        with TemporaryDirectory() as output:
+            frames = record(Path(output), [read_tape(tape, 181)], start_level=8,
+                            seed=1196577179, clock_after_keys=True, scheduled_guards=True)['frames']
+        for update, expected in ((178, (366, 52, 47)), (179, (366, 15, 47)), (180, (368, 121, 30))):
+            state = frames[update]
+            self.assertEqual(state['room'], 4)
+            self.assertEqual((state['x'], state['pose'], state['sequence']), expected, f'update {update}')
+
     def test_room9_short_landing_samples_the_next_input_after_idle(self):
         from tools.replay_early_campaign import read_tape, record
 
