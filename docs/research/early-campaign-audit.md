@@ -2170,6 +2170,14 @@ at 1413. It loses one heart at 1418 and the last at 1427, X252/Y346.
 Starting Left+Up from the earlier idle at 1402 makes the Prince turn
 into pose 45 at X418 before the leap. That branch loses its first
 heart at 1418 and dies at 1430, X282/Y346.
+For a branch before the first wound, keep the same-application splice
+and add Up to the held Left on 1371–1377. The running jump starts
+at X81, pose 34. It crosses into room 23 at 1377 in pose 40,
+X458/Y340, with all three hearts. It lands near X345, too far west
+to repeat the previous sword draw and plate approach. With the
+same Left continuation, the first wound moves to 1386 and the
+Prince dies at 1392. This gives a room-23 arrival with three
+hearts for a separate landing and fight trial.
 The branch still needs a surviving approach to the stairs while
 tracking record 23 through the sheathe and jump. The clean
 application starts from the same throne state with different
