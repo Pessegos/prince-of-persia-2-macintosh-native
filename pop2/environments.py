@@ -1413,14 +1413,33 @@ class Caverns(Environment):
         scene = self.scene
         if getattr(scene, 'cave_ambience_enabled', False):
             from pop2.cavern_ambience import CavernAmbience
+            from pop2.ledge_grit import contact_kind, touched_rim
+            from pop2.ruins_ambience import RuinsAmbience
 
-            previous_ambience = scene.level_renderer.ambience
-            approach = previous_ambience.footing if isinstance(previous_ambience, CavernAmbience) else None
-            scene.level_renderer.advance_ambience(scene.room_id, scene.level_map, self.prince_footing(),
-                                                  self.thuds(), getattr(self, 'ambience_shakes', ()))
-            ambience = scene.level_renderer.ambience
-            if isinstance(ambience, CavernAmbience):
-                self.update_catch_dust(ambience, approach if previous_ambience is ambience else None)
+            renderer = scene.level_renderer
+            previous = renderer.ambience
+            last = previous.footing if isinstance(previous, (CavernAmbience, RuinsAmbience)) else None
+            feet = self.prince_footing()
+            renderer.advance_ambience(scene.room_id, scene.level_map, feet,
+                                      self.thuds(), getattr(self, 'ambience_shakes', ()))
+            ambience = renderer.ambience
+            if isinstance(ambience, (CavernAmbience, RuinsAmbience)):
+                if previous is not ambience and isinstance(previous, type(ambience)):
+                    # The flight may continue into the adjoining view. Particles
+                    # stay in their own room, and a camera cut is no foot strike.
+                    ambience.ledge_grit = previous.ledge_grit
+                    ambience.ledge_grit.breaks.clear()
+                grit = ambience.ledge_grit
+                approach = last if previous is ambience else None
+                kind = contact_kind(scene, last if scene.ledge_hanging else approach, feet)
+                if kind and not getattr(ambience, 'on_sand', False):
+                    rim = touched_rim(scene, renderer.rooms[scene.room_id], kind)
+                    if rim is not None:
+                        grit.loosen(rim, kind, sandstone=isinstance(ambience, RuinsAmbience))
+                grit.running_jump = feet is not None and (
+                    feet.sequence == 4 and 40 <= feet.action <= 43 or grit.running_jump and feet.falling)
+                if isinstance(ambience, CavernAmbience):
+                    self.update_catch_dust(ambience, approach)
             self.play_ambience_sounds()
 
     def update_catch_dust(self, ambience, approach):

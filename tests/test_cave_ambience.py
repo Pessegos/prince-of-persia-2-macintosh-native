@@ -2974,20 +2974,21 @@ class RealSceneTests(unittest.TestCase):
                     ambience = scene.level_renderer.ambience
                     self.assertFalse(any(cloud.kind == LANDING_PUFF for cloud in ambience.clouds))
                     self.assertIsNone(ambience.footing)
+                    edge, = ambience.ledge_grit.breaks
+                    # The outside of the slab runs diagonally below the
+                    # curled fingers. The two rooms put it one tile apart.
+                    self.assertEqual((edge.x, edge.y, edge.side, edge.age),
+                                     (126 if level == 3 else 177, 109, 1, 0))
+                    self.assertEqual(len(edge.grains), 4)
                     if level == 3:
-                        edge = ambience.edge_grit
-                        left, top, right, _ = scene.player_bounds()
-                        self.assertTrue(left <= edge.x <= right)
-                        self.assertLessEqual(abs(edge.y - top), 3)
-                        self.assertEqual((edge.side, edge.age), (1, 0))
                         scuff = ambience.wall_scuff
                         self.assertEqual((scuff.x, scuff.y, scuff.side, scuff.age), (112, 142, 1, 0))
                         self.assertEqual(scuff.catch_toe_x, 123)
-                        self.assertEqual(scuff.brush_from, (edge.x, edge.y))
+                        self.assertEqual(scuff.brush_from, (122, 102))
                         self.assertIsNone(ambience.boot_strike)
                         for age in range(1, 8):
                             harness.tick()
-                            self.assertIs(ambience.edge_grit, edge)
+                            self.assertEqual(ambience.ledge_grit.breaks, [edge])
                             self.assertEqual(edge.age, age)
                             boot = ambience.boot_strike
                             self.assertEqual((boot.x, boot.y, boot.side, boot.age), (113, 195, 1, age - 1))
@@ -3000,13 +3001,74 @@ class RealSceneTests(unittest.TestCase):
                             self.assertIsNone(ambience.footing)
                         harness.tick()
                         self.assertTrue(scene.ledge_hanging)
-                        self.assertIsNone(ambience.edge_grit)
+                        self.assertEqual(ambience.ledge_grit.breaks, [edge])
                         self.assertIsNone(ambience.wall_scuff)
                         self.assertEqual(ambience.boot_strike.age, 7)
                         harness.tick(3)
                         self.assertIsNone(ambience.boot_strike)
+                        harness.tick(6)
+                        self.assertFalse(ambience.ledge_grit.breaks)
                 finally:
                     harness.close()
+
+    def test_a_boot_landing_on_the_painted_rim_and_a_controlled_descent(self):
+        from tools.audit_temple_routes import Harness, press
+
+        for level, room in ((3, 22), (9, 4)):
+            with self.subTest(level=level):
+                harness = Harness(level, draw=True, peaceful=True)
+                try:
+                    scene = harness.scene
+                    scene.audio = None
+                    scene.cave_ambience_enabled = True
+                    scene.jump_to_room(room, row=0, x=346, facing=0)
+                    contacts = []
+                    for tick in range(25):
+                        if tick in (2, 6):
+                            press(harness, 'up', tick == 2)
+                        harness.tick()
+                        for edge in scene.level_renderer.ambience.ledge_grit.breaks:
+                            if edge.age == 0:
+                                contacts.append((scene.action, edge.x, edge.y, edge.side, len(edge.grains)))
+                    self.assertEqual(contacts, [(82, 331 if level == 3 else 332, 105 if level == 3 else 104, -1, 2)])
+                    scene.jump_to_room(room, row=0, x=339, facing=1)
+                    hangs = []
+                    for tick in range(40):
+                        if tick == 2:
+                            press(harness, 'shift', True)
+                            press(harness, 'down', True)
+                        if tick == 20:
+                            press(harness, 'down', False)
+                            press(harness, 'up', True)
+                        harness.tick()
+                        hangs.append(scene.ledge_hanging)
+                        self.assertFalse(any(edge.age == 0 for edge in scene.level_renderer.ambience.ledge_grit.breaks))
+                    self.assertTrue(any(hangs))
+                finally:
+                    harness.close()
+
+    def test_a_cave_catch_behind_the_near_wall_cannot_shed_visible_chips(self):
+        from tools.audit_temple_routes import Harness, press
+
+        harness = Harness(3, draw=True, peaceful=True)
+        self.addCleanup(harness.close)
+        scene = harness.scene
+        scene.cave_ambience_enabled = True
+        scene.jump_to_room(22, row=0, x=28, facing=1)
+        scene.game.caverns.plates.foreground[22, 1] = 0x200 | 184
+        press(harness, 'R', True)
+        harness.tick(6)
+        scene.up_key(None)
+        scene.shift_held = True
+        for _ in range(24):
+            harness.tick()
+            if scene.ledge_hanging:
+                break
+        self.assertTrue(scene.ledge_hanging)
+        self.assertEqual(scene.action, 80)
+        for _ in range(6):
+            self.assertFalse(scene.level_renderer.ambience.ledge_grit.breaks)
+            harness.tick()
 
     def test_running_into_the_wall_has_no_hand_or_floor_impact(self):
         from tools.audit_temple_routes import press
@@ -3023,7 +3085,7 @@ class RealSceneTests(unittest.TestCase):
                 press(harness, {3: 'R', 8: 'up', 9: 'shift'}[tick], True)
             harness.tick()
             ambience = scene.level_renderer.ambience
-            self.assertIsNone(ambience.edge_grit)
+            self.assertFalse(ambience.ledge_grit.breaks)
             self.assertIsNone(ambience.wall_scuff)
             self.assertIsNone(ambience.boot_strike)
             if scene.sequence_state.sequence_id == 47:

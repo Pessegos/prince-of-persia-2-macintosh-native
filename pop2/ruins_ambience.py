@@ -95,6 +95,7 @@ import random
 import numpy
 from PIL import Image
 
+from pop2.ledge_grit import LedgeGrit
 from pop2.control_mapping import (
     CROUCH_HOLD_SEQUENCE, CROUCH_LOWER_SEQUENCE, CROUCH_RISE_SEQUENCE, CROUCH_STANDING_LOWER_SEQUENCE,
     CROUCH_STEP_SEQUENCE, IDLE_SEQUENCE, JUMP_FORWARD_SEQUENCE, JUMP_VERTICAL_SEQUENCE, SHIFT_STEP_SEQUENCE,
@@ -2527,6 +2528,7 @@ class RuinsAmbience:
     # The puffs of dust from the floor.
     clouds: list = field(default_factory=list)
     impacts: list = field(default_factory=list)
+    ledge_grit: LedgeGrit = field(default_factory=LedgeGrit)
     releasing: set = field(default_factory=set)
     impact_foreground: Image.Image | None = None
     # Whether his feet are on the desert's sand, which raises its own sand instead of puffs
@@ -2550,6 +2552,7 @@ class RuinsAmbience:
     grit_floor: numpy.ndarray | None = field(init=False)
 
     def __post_init__(self):
+        self.ledge_grit.rng.setstate(self.rng.getstate())
         self.grit_floor = self.air.grit_floor
         self.twinkles = [[0, 0] for _ in self.air.stars]
         self.shooter_wait = self.rng.randint(*FIRST_SHOOTER)
@@ -2585,6 +2588,7 @@ class RuinsAmbience:
         """One game tick. shakes: (room, 'bump' or 'stamp', row) of the Prince's own
         blows on the ceiling and the floor this tick."""
         self.tick += 1
+        self.ledge_grit.advance()
         self.twinkle()
         self.advance_shooter()
         self.advance_bats()
@@ -2661,7 +2665,7 @@ class RuinsAmbience:
         air = self.air
         shades = (GRIT_TAIL, GRIT_HEAD, GRIT_PALE)
         grains = {}
-        for impact in self.impacts:
+        for impact in (*self.impacts, *self.ledge_grit.breaks):
             for x, y, ink in impact.pixels():
                 if 0 <= x < WIDTH and 0 <= y < HEIGHT:
                     grains[x, y] = max(ink, grains.get((x, y), 0))
@@ -3632,7 +3636,7 @@ class RuinsAmbience:
                 if air.in_sky(x, y) and ((x, y) in drawn or matches_sky(canvas[x, y])):
                     canvas[x, y] = ink
                     drawn.add((x, y))
-        if self.impacts:
+        if self.impacts or self.ledge_grit.breaks:
             self.draw_impacts(canvas)
         if self.clouds:
             colours = colours_of(air.palette_key)

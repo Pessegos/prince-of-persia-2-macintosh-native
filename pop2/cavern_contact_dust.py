@@ -95,26 +95,6 @@ class ShoeDust:
                 yield round(x), round(y), shade
 
 
-@dataclass
-class EdgeGrit:
-    """Three fragments flake off once, into the free space on the Prince's side."""
-    x: int
-    y: int
-    side: int
-    age: int = 0
-
-    def pixels(self):
-        for offset, speed, delay, life in ((3, 2.45, 0, 8), (1, 1.65, 1, 6), (5, 2.05, 2, 6)):
-            t = self.age - delay
-            if 0 <= t < life:
-                x = self.x + self.side * (offset + round(speed * t))
-                y = self.y + round(.58 * t * t - .35 * t)
-                shade = 2 if t < life - 2 else 1
-                yield x, y, 3 if t < 2 else shade
-                if delay != 1 and t < 5:
-                    yield x - self.side, y + 1, 2
-
-
 # Cels for stone brushed loose against the vertical face. The dull underside
 # stays attached to the lit pixel until the fleck breaks up.
 WALL_BRUSH = (

@@ -35,7 +35,8 @@ import numpy
 from PIL import Image
 
 from pop2.carpet import CARPET_ROOM
-from pop2.cavern_contact_dust import BootStrike, EdgeGrit, ShoeDust, WallScuff
+from pop2.cavern_contact_dust import BootStrike, ShoeDust, WallScuff
+from pop2.ledge_grit import LedgeGrit, NON_ROCK
 from pop2.cavern_stone_dust import BAR_SOCKETS, SLAB_SEAM, SeamGrit, StoneImpact
 from pop2.control_mapping import SHIFT_STEP_SEQUENCE
 from pop2.firelight import DIRECTIONS, Firelight, gaussian, trace_firelight, trace_lavalight
@@ -928,10 +929,6 @@ class Thud:
     forward: bool = False
 
 
-# Lava cells and the wooden bridge cannot shed fragments of cave rock.
-NON_ROCK = EMPTY_TILES | WALL_TILES | {23, 24, 44}
-
-
 def stone_at(terrain, room, x, row):
     return terrain.tile(room, character_column(x), row).kind not in NON_ROCK
 
@@ -1168,7 +1165,7 @@ class CavernAmbience:
     releasing: set = field(default_factory=set)
     bars_phase: int | None = None
     holding_edge: bool = False
-    edge_grit: EdgeGrit | None = None
+    ledge_grit: LedgeGrit = field(default_factory=LedgeGrit)
     wall_scuff: WallScuff | None = None
     boot_strike: BootStrike | None = None
     # The room as it was last looked at for gates.
@@ -1178,6 +1175,7 @@ class CavernAmbience:
     tick: int = 0
 
     def __post_init__(self):
+        self.ledge_grit.rng.setstate(self.rng.getstate())
         self.falls = []
         for source in self.air.drips:
             period = self.rng.randint(*TICKS_BETWEEN_DROPS)
@@ -1394,8 +1392,6 @@ class CavernAmbience:
     def grip(self, contact):
         if contact is None and self.wall_scuff is not None:
             self.wall_scuff.catch_toe_x = None
-        if contact is not None and not self.holding_edge:
-            self.edge_grit = EdgeGrit(*contact)
         self.holding_edge = contact is not None
 
     def tread(self, footing, terrain=None):
@@ -1596,10 +1592,7 @@ class CavernAmbience:
     def advance(self, terrain=None, footing=None, thuds=(), shakes=()):
         """One game tick. Only direct contacts dislodge grit in the caverns."""
         self.tick += 1
-        if self.edge_grit is not None:
-            self.edge_grit.age += 1
-            if self.edge_grit.age >= 8:
-                self.edge_grit = None
+        self.ledge_grit.advance()
         if self.wall_scuff is not None:
             self.wall_scuff = self.wall_scuff.advance()
         if self.boot_strike is not None:
@@ -1735,8 +1728,8 @@ class CavernAmbience:
         for seam in self.seams:
             self.draw_grit(frame, seam.pixels(), seam.x, seam.y, strength=.69, scenery=True)
         canvas = frame.load()
-        if self.edge_grit is not None:
-            self.draw_grit(frame, self.edge_grit.pixels(), self.edge_grit.x, self.edge_grit.y)
+        for edge in self.ledge_grit.breaks:
+            self.draw_grit(frame, edge.pixels(), edge.x, edge.y, strength=.92, scenery=True)
         for contact in (self.wall_scuff, self.boot_strike):
             if contact is not None:
                 self.draw_grit(frame, contact.pixels(), contact.x, contact.y, strength=.61)
