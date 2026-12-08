@@ -1715,7 +1715,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             # Ordinary wall support enters SEQS:25 once. Mode 6 bypasses
             # that test so its settling poses can finish at stationary 91.
             self.start_sequence(25)
-        elif self.game.level.kind == 2:
+        elif self.game.level.kind in (2, 4):
             # GenCtrl 6:196a-1990: after the input/wall branches, space
             # above the supporting foot releases the grip. In particular,
             # the loose floor may have disappeared since Catch admitted it.
@@ -2430,6 +2430,10 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             # Cavern spikes read the pre-catch bounds and the caught
             # pose's column from before Catch finishes aligning X.
             self.spike_catch_contact = falling_bounds, column
+        if state.level_kind == 4:
+            # The ruins scythe trigger reads the column loaded before
+            # Catch adjusts X at 4:3922–392a.
+            self.scythe_catch_column = column
         return True
 
     def advance_terrain(self, old_x, old_bounds=None, defer_entry=False):
@@ -2438,6 +2442,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         which the frame calls after the combat phase (see that method)."""
         self.jump_descent_frame = None
         self.spike_catch_contact = None
+        self.scythe_catch_column = None
         motion = getattr(self, "terrain_motion", None)
         if motion is None or self._opening_active():
             return

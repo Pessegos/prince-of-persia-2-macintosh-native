@@ -243,6 +243,24 @@ class RuinsBorderJumpTests(unittest.TestCase):
                     self.assertEqual(frame['room'], 9)
                     self.assertEqual((frame['x'], frame['pose']), expected, f'update {update}')
 
+    def test_room8_catch_releases_into_the_scythe_after_the_ledge_falls(self):
+        from tools.replay_early_campaign import read_tape, record
+
+        route = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes/level7-checkpoint2-windows.rle'
+        with TemporaryDirectory() as output:
+            frames = record(Path(output), [read_tape(route, 2158)], start_level=7,
+                            clock_after_keys=True)['frames']
+
+        for update, expected in (
+                (2153, (224, 176, 105, 0)), (2154, (234, 226, 80, 0)),
+                (2155, (230, 226, 91, 0)), (2156, (240, 226, 267, 5)),
+                (2157, (239, 226, 268, 5))):
+            with self.subTest(update=update):
+                frame = frames[update]
+                self.assertEqual((frame['room'], frame['checkpoint']), (8, 2))
+                self.assertEqual(tuple(frame[key] for key in ('x', 'y', 'pose', 'death_method')),
+                                 expected)
+
     def test_ruins_vertical_landing_samples_both_key_releases_together(self):
         from tools.audit_temple_routes import Harness, press
         from tools.replay_temple_human import KEY_BITS, SAMPLE_EDGE_ORDER

@@ -39,7 +39,7 @@ class Scythes:
         return ((tile.room, tile.row * 10 + tile.column),
                 (left.room, left.row * 10 + left.column))
 
-    def trigger(self, terrain, motion, state, record):
+    def trigger(self, terrain, motion, state, record, *, supporting_column=None):
         """5:57bc for a living Prince or guard, then TriggerScythe 5:5fde."""
         if state.actor_type in (7, 8, 11):
             return False
@@ -47,7 +47,9 @@ class Scythes:
         if floor_y(motion.row) + state.current_y < motion.row * 120 + 76:
             return False
         # LoadFrame's cached A5-504a is the supporting-foot column.
-        column = character_column(floor_contact_x(state.target_x, state.facing, record))
+        column = supporting_column
+        if column is None:
+            column = character_column(floor_contact_x(state.target_x, state.facing, record))
         tile = terrain.tile(motion.room, column, motion.row)
         # Native X beyond the column table's left edge (a5-0x4b88) + 28.
         if tile.room is None or tile.kind not in SCYTHE_TILES or state.target_x <= column_left(column) + 28:

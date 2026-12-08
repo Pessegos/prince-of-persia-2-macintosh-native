@@ -1811,7 +1811,8 @@ class Caverns(Environment):
             player = actor is scene.combat.player
             record = (scene.frames[state.action] if player else
                       scene.guard_art.frames[guard_frame_index(state.action)])
-            scythes.trigger(scene.level_map, motion, state, record)
+            caught_column = getattr(scene, 'scythe_catch_column', None) if player else None
+            scythes.trigger(scene.level_map, motion, state, record, supporting_column=caught_column)
             if player and getattr(scene, 'god_mode', False):
                 continue
             bounds = (scene.player_collision_bounds() if player else
