@@ -34,7 +34,7 @@ import random
 import numpy
 from PIL import Image
 
-from pop2.cavern_contact_dust import EdgeGrit, ShoeDust, WallScuff
+from pop2.cavern_contact_dust import BootStrike, EdgeGrit, ShoeDust, WallScuff
 from pop2.control_mapping import SHIFT_STEP_SEQUENCE
 from pop2.firelight import DIRECTIONS, Firelight, gaussian, trace_firelight, trace_lavalight
 from pop2.opponent_generation import EMPTY_TILES, WALL_TILES, character_column
@@ -1168,6 +1168,7 @@ class CavernAmbience:
     holding_edge: bool = False
     edge_grit: EdgeGrit | None = None
     wall_scuff: WallScuff | None = None
+    boot_strike: BootStrike | None = None
     # The room as it was last looked at for gates.
     art: object = None
     # The air he is dragging along this tick: where his body is, and how far he moved.
@@ -1389,6 +1390,8 @@ class CavernAmbience:
     # Contact with the rock
 
     def grip(self, contact):
+        if contact is None and self.wall_scuff is not None:
+            self.wall_scuff.catch_toe_x = None
         if contact is not None and not self.holding_edge:
             self.edge_grit = EdgeGrit(*contact)
         self.holding_edge = contact is not None
@@ -1585,9 +1588,9 @@ class CavernAmbience:
             if self.edge_grit.age >= 8:
                 self.edge_grit = None
         if self.wall_scuff is not None:
-            self.wall_scuff.age += 1
-            if not self.wall_scuff.alive:
-                self.wall_scuff = None
+            self.wall_scuff = self.wall_scuff.advance()
+        if self.boot_strike is not None:
+            self.boot_strike = self.boot_strike.advance()
         self.tread(footing, terrain)
         for thud in thuds:
             self.thud(thud)
@@ -1716,7 +1719,7 @@ class CavernAmbience:
         for cloud in self.clouds:
             self.draw_cloud(frame, cloud)
         canvas = frame.load()
-        for contact in (self.edge_grit, self.wall_scuff):
+        for contact in (self.edge_grit, self.wall_scuff, self.boot_strike):
             if contact is not None:
                 self.draw_grit(frame, contact.pixels(), contact.x, contact.y)
         for mote in self.motes:

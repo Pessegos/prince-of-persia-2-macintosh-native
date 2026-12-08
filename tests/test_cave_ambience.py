@@ -1524,6 +1524,49 @@ class FeetTests(unittest.TestCase):
                     else:
                         self.assertIsNone(scuff)
 
+    def test_boot_needs_an_inward_first_swing_that_reaches_the_wall(self):
+        from pop2.cavern_contact_dust import WallScuff
+        from pop2.environments import Caverns
+
+        # The toe is at (2,18) in this left-facing picture. The knee projects
+        # past it, and the sole sits lower; neither supplies the contact point.
+        boot = Image.new("RGBA", (16, 22))
+        boot.paste((200, 80, 20, 255), (0, 8, 8, 13))
+        boot.paste((200, 80, 20, 255), (2, 18, 12, 19))
+        boot.paste((200, 80, 20, 255), (5, 19, 12, 22))
+        for facing, side, toe in ((0, 1, 102), (1, -1, 113)):
+            state = SimpleNamespace(facing=facing, sequence_id=9, action=91)
+            scene = SimpleNamespace(ledge_hanging=True, ledge_climbing=False, sequence_state=state,
+                player_sprite=lambda _: boot, player_bounds=lambda: (100, 160, 115, 181))
+            env = Caverns(scene)
+            for travel, gap, expected in ((9, 2, True), (0, 2, False), (-5, 2, False), (9, 8, False)):
+                with self.subTest(facing=facing, travel=travel, gap=gap):
+                    ambience = self.scene()
+                    ambience.holding_edge = True
+                    scuff = WallScuff(toe - side * gap, 140, side, catch_toe_x=toe + side * travel)
+                    ambience.wall_scuff = scuff
+                    env.update_catch_dust(ambience, None)
+                    strike = ambience.boot_strike
+                    if expected:
+                        self.assertEqual((strike.x, strike.y, strike.side), (toe - side, 178, side))
+                    else:
+                        self.assertIsNone(strike)
+                    self.assertIsNone(scuff.catch_toe_x)
+                    env.update_catch_dust(ambience, None)
+                    self.assertIs(ambience.boot_strike, strike)
+
+    def test_releasing_a_catch_forgets_the_pending_boot_contact(self):
+        from pop2.cavern_contact_dust import WallScuff
+        from pop2.environments import Caverns
+
+        ambience = self.scene()
+        ambience.holding_edge = True
+        ambience.wall_scuff = WallScuff(112, 142, 1, catch_toe_x=123)
+        scene = SimpleNamespace(ledge_hanging=False)
+        Caverns(scene).update_catch_dust(ambience, None)
+        self.assertIsNone(ambience.wall_scuff.catch_toe_x)
+        self.assertIsNone(ambience.boot_strike)
+
     def test_a_slow_turn_raises_none(self):
         scene = self.scene()
         self.run_through(scene, ((200, 197, 54), (198, 196, 55), (196, 195, 56), (194, 193, 57)))
@@ -2903,10 +2946,14 @@ class RealSceneTests(unittest.TestCase):
                         self.assertEqual((edge.side, edge.age), (1, 0))
                         scuff = ambience.wall_scuff
                         self.assertEqual((scuff.x, scuff.y, scuff.side, scuff.age), (112, 142, 1, 0))
+                        self.assertEqual(scuff.catch_toe_x, 123)
+                        self.assertIsNone(ambience.boot_strike)
                         for age in range(1, 8):
                             harness.tick()
                             self.assertIs(ambience.edge_grit, edge)
                             self.assertEqual(edge.age, age)
+                            boot = ambience.boot_strike
+                            self.assertEqual((boot.x, boot.y, boot.side, boot.age), (113, 195, 1, age - 1))
                             if age < 7:
                                 self.assertIs(ambience.wall_scuff, scuff)
                                 self.assertEqual((scuff.x, scuff.y, scuff.age), (112, 142, age))
@@ -2917,6 +2964,9 @@ class RealSceneTests(unittest.TestCase):
                         self.assertTrue(scene.ledge_hanging)
                         self.assertIsNone(ambience.edge_grit)
                         self.assertIsNone(ambience.wall_scuff)
+                        self.assertEqual(ambience.boot_strike.age, 7)
+                        harness.tick(3)
+                        self.assertIsNone(ambience.boot_strike)
                 finally:
                     harness.close()
 
@@ -2937,6 +2987,7 @@ class RealSceneTests(unittest.TestCase):
             ambience = scene.level_renderer.ambience
             self.assertIsNone(ambience.edge_grit)
             self.assertIsNone(ambience.wall_scuff)
+            self.assertIsNone(ambience.boot_strike)
             if scene.sequence_state.sequence_id == 47:
                 bumps.append(scene.action)
                 self.assertFalse(any(cloud.kind.contact and cloud.age == 1 for cloud in ambience.clouds))

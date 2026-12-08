@@ -1420,16 +1420,26 @@ class Caverns(Environment):
                                                   self.thuds(), getattr(self, 'ambience_shakes', ()))
             ambience = scene.level_renderer.ambience
             if isinstance(ambience, CavernAmbience):
-                if not scene.ledge_hanging:
-                    ambience.grip(None)
-                elif not ambience.holding_edge:
-                    edge = self.edge_contact()
-                    ambience.grip(edge)
-                    if edge is not None and previous_ambience is ambience and approach is not None:
-                        scuff = self.catch_wall_scuff(edge, approach)
-                        if scuff is not None:
-                            ambience.wall_scuff = scuff
+                self.update_catch_dust(ambience, approach if previous_ambience is ambience else None)
             self.play_ambience_sounds()
+
+    def update_catch_dust(self, ambience, approach):
+        if not self.scene.ledge_hanging:
+            ambience.grip(None)
+            return
+        if not ambience.holding_edge:
+            edge = self.edge_contact()
+            ambience.grip(edge)
+            if edge is not None and approach is not None:
+                scuff = self.catch_wall_scuff(edge, approach)
+                if scuff is not None:
+                    ambience.wall_scuff = scuff
+            return
+        scuff = ambience.wall_scuff
+        if scuff is not None and scuff.catch_toe_x is not None:
+            strike = self.catch_boot_strike(scuff)
+            if strike is not None:
+                ambience.boot_strike = strike
 
     def edge_contact(self):
         from pop2.cavern_ambience import stone_at
@@ -1491,7 +1501,49 @@ class Caverns(Environment):
         x = left + (sprite.width - 1 - chest[0] if state.facing else chest[0])
         if not 0 <= (hand_x - x) * side <= CAVERN_LIP_REACH:
             return None
-        return WallScuff(x - side, top + chest_y, side)
+        toe = self.boot_tip(sprite, left, top, state.facing)
+        return WallScuff(x - side, top + chest_y, side, catch_toe_x=toe[0] if toe else None)
+
+    @staticmethod
+    def boot_tip(sprite, left, top, facing):
+        # The lowest eight rows of the catch and hanging pictures contain the
+        # shoes. The forwardmost opaque column finds the pointed toe, including
+        # its height when one boot folds behind the other.
+        start = max(0, sprite.height - 8)
+        shoes = sprite.crop((0, start, sprite.width, sprite.height))
+        box = shoes.getbbox()
+        if box is None:
+            return None
+        u = box[0]
+        tip = shoes.crop((u, 0, u + 1, shoes.height)).getbbox()
+        x = left + (sprite.width - 1 - u if facing else u)
+        return x, top + start + (tip[1] + tip[3] - 1) // 2
+
+    def catch_boot_strike(self, scuff):
+        from pop2.cavern_contact_dust import BootStrike
+
+        scene = self.scene
+        state = scene.sequence_state
+        if not scene.ledge_climbing and (state.sequence_id, state.action) == (15, 80):
+            return None  # The catch picture is still held.
+        before = scuff.catch_toe_x
+        scuff.catch_toe_x = None
+        side = -1 if state.facing else 1
+        if scene.ledge_climbing or side != scuff.side or not 87 <= state.action <= 99:
+            return None
+        sprite = scene.player_sprite(state.action)
+        if sprite is None:
+            return None
+        left, top, _, _ = scene.player_bounds()
+        toe = self.boot_tip(sprite, left, top, state.facing)
+        if toe is None:
+            return None
+        x, y = toe
+        # The chest marked this exposed face at the catch. Only an inward
+        # swing that actually reaches it can dislodge another piece of rock.
+        if (before - x) * side < 4 or abs(x - scuff.x) > 4:
+            return None
+        return BootStrike(x - side, y, side)
 
     def play_ambience_sounds(self):
         """The ambience's own sounds this tick (the ruins' bat waking), at the effects'

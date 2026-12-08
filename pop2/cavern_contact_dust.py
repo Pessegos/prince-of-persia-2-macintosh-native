@@ -129,20 +129,57 @@ WALL_BRUSH = (
 )
 
 
+# A hard toe sends powder out across the wall, then the heavier grains fall.
+BOOT_BURST = (
+    (0, -2, ("21", "232", "2211", "12")),
+    (0, -3, (" 21", "2322", "2233221", " 2222221", "  12211", "   11")),
+    (1, -3, ("   21", "  23221", " 232222 21", "12211222221", "  11  1221", "       11")),
+    (2, -2, ("    21", "   2221  2", "  12122 221", "   1 11  121", "       1   1")),
+    (3,  1, ("   21   1", "   12  121", "     1   21", "          1")),
+    (4,  4, ("   1     1", "         21", "      1")),
+    (5,  8, ("     1", "         1")),
+    (6, 12, ("        1",)),
+)
+
+
 @dataclass
-class WallScuff:
+class WallDust:
     x: int
     y: int
     side: int
     age: int = 0
 
-    @property
-    def alive(self):
-        return self.age < len(WALL_BRUSH)
+    def advance(self):
+        self.age += 1
+        return self if self.age < len(self.frames) else None
 
     def pixels(self):
-        dx, dy, drawing = WALL_BRUSH[self.age]
+        dx, dy, drawing = self.frames[self.age]
         for row, line in enumerate(drawing):
             for column, shade in enumerate(line):
                 if shade != ' ':
                     yield self.x + (dx + column) * self.side, self.y + dy + row, int(shade)
+
+
+@dataclass
+class WallScuff(WallDust):
+    frames = WALL_BRUSH
+    # Position of the toe before his legs swing in, consumed on the first swing.
+    catch_toe_x: int | None = None
+
+
+class BootStrike(WallDust):
+    frames = BOOT_BURST
+
+    def pixels(self):
+        yield from super().pixels()
+        for start_y, speed, lift, gravity, life in ((-1, 2.55, 2.35, .43, 8), (2, 1.12, .70, .52, 7)):
+            if self.age >= life:
+                continue
+            t = self.age
+            x = self.x + self.side * (2 + round(t * speed))
+            y = self.y + start_y + round(t * (gravity * t - lift))
+            shade = 3 if t < 3 else 2
+            yield x, y, shade if t < life - 2 else 1
+            if t < 5:
+                yield x - self.side, y + 1, 2
