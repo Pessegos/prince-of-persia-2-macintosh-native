@@ -11,6 +11,10 @@ from pop2.render_opening import ROOM_ORIGIN_X, ROOM_WIDTH, decode_ctbl, decode_s
 from pop2.game_ui import MacintoshFont
 
 
+# DoCopyDialog 2:1d22 uses this rectangle for its three text passes.
+PROMPT_RECT = (55, 40, 465, 100)
+
+
 class CopyProtection:
     def __init__(self, resources, rng=None):
         self.rng = rng or random.Random()
@@ -101,20 +105,28 @@ class CopyProtection:
         image = self.border.copy()
         draw = ImageDraw.Draw(image)
         draw.rectangle((13, 13, 496, 370), outline=(0, 0, 0, 255), width=1)
+        left, top, right, bottom = PROMPT_RECT
+        width = right - left - 2
         words = (self.message % self.answers[self.challenge][0]).split()
         lines = ['']
         for word in words:
             candidate = (lines[-1] + ' ' + word).strip()
-            if self.font.text(candidate).width > 400 and lines[-1]:
+            if self.font.text(candidate).width >= width and lines[-1]:
+                # TextInRect 17:2a78–2ae0 retains the breaking space.
+                lines[-1] += ' '
                 lines.append(word)
             else:
                 lines[-1] = candidate
+        line_height = self.font.line_height
+        top += (bottom - top - len(lines) * line_height) // 2
+        top += line_height - 4 - self.font.ascent
         for row, line in enumerate(lines):
-            text_x = (SIZE[0] - self.font.text(line).width) // 2
+            # TextInRect centers the measured string, including that space.
+            text_x = left + 1 + (width - self.font.text(line).width) // 2
             # DialogDrawStr uses three horizontal origins on the same baseline.
             for offset_x, color in ((3, (0, 0, 0, 255)), (1, self.palette[16]), (0, self.palette[27])):
                 text = self.font.text(line, color)
-                image.paste(text, (text_x + offset_x, 50 + row * 24), text)
+                image.paste(text, (text_x + offset_x, top + row * line_height), text)
         for i, sprite in enumerate(self.symbols):
             x, y = 80 + i % 5 * 76, 131 + i // 5 * 76
             image.paste(sprite, (x, y), sprite)

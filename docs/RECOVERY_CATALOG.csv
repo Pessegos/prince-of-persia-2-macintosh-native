@@ -772,10 +772,10 @@ segment,segment_name,name,body_offset,marker_offset,body_method,review_status,pr
 17,PoP Tools,StrItem,0x275a,0x279c,jump_table,indexed-only,,No semantic review recorded in this prototype catalog,4,0
 17,PoP Tools,StringRect,0x27a8,0x27e0,jump_table,indexed-only,,No semantic review recorded in this prototype catalog,10,2
 17,PoP Tools,CStrWidth,0x27ee,0x284c,prologue,indexed-only,,No semantic review recorded in this prototype catalog,0,0
-17,PoP Tools,TextInRect,0x285a,0x2c46,decoded,partial,pop2/intro.py;tests/test_intro.py,Branch ledger rows with tested (T) scope citing CODE in this marker region: Story lettering baselines and three horizontal shadow/color passes,1,2
+17,PoP Tools,TextInRect,0x285a,0x2c46,decoded,partial,pop2/scene_prototype.py;pop2/window_controls.py;pop2/copy_protection.py;tests/test_save_game.py;tests/test_game_menu.py;tests/test_desert.py;pop2/intro.py;tests/test_intro.py,Branch ledger rows with tested (T) scope citing CODE in this marker region: File Open manual check uses application verification; Story lettering baselines and three horizontal shadow/color passes,1,2
 17,PoP Tools,TextInRectHeight,0x2c54,0x2eac,decoded,indexed-only,,No semantic review recorded in this prototype catalog,1,0
 17,PoP Tools,CheckOSErr,0x2ec0,0x2f30,jump_table,indexed-only,,No semantic review recorded in this prototype catalog,14,5
-17,PoP Tools,Terminate,0x2f6c,0x2fa2,jump_table,partial,pop2/scene_prototype.py;pop2/window_controls.py;pop2/copy_protection.py;tests/test_save_game.py;tests/test_game_menu.py;tests/test_desert.py,Branch ledger rows with tested (T) scope citing CODE in this marker region: File Open manual check uses application verification,19,4
+17,PoP Tools,Terminate,0x2f6c,0x2fa2,jump_table,indexed-only,,No semantic review recorded in this prototype catalog,19,4
 17,PoP Tools,CheckWaitFunc,0x2fb0,0x2fd8,jump_table,indexed-only,,No semantic review recorded in this prototype catalog,4,0
 17,PoP Tools,ShowErrorAndExit,0x2fea,0x301e,decoded,indexed-only,,No semantic review recorded in this prototype catalog,2,1
 17,PoP Tools,GetTimer,0x3032,0x3082,jump_table,indexed-only,,No semantic review recorded in this prototype catalog,7,0

@@ -108,14 +108,16 @@ The original COPY:8005 resource supplies nineteen page/symbol pairs.
 TEXT:8005, SHAP:8005-8014, CTBL:8000 and NFNT:24878 supply the prompt,
 symbols, colors and font. CODE:02 also contains the native PlayNIS 100,
 CopyProtectionDialog and symbol drawing/selection routines. The port uses
-those resources and recovered layout, but implements the modal in its own
-renderer. No answer is inferred from the puzzle stones.
+those resources in its modal renderer. The original `TextInRect 17:285a`
+measures the breaking space on the first line and uses the font's
+ascent, descent and leading to set the baseline interval. The paired
+Open Game captures verify the full prompt raster.
 
-The dialog appears only when crossing the opened cavern exit from the stone
-room into level 3, not on entering the stone room. As on Macintosh, the mouse
-is required; clicking a symbol selects it. The world stops while the dialog is
-open. F1 can disable this challenge; it is enabled by default. Correct answers
-persist until New Game.
+When the application still needs verification, it asks for the manual
+on crossing the opened stone-room exit into level 3 or on opening a
+valid save. Clicking a symbol selects it. The world stops while the
+dialog is open. F1 can disable this challenge, which is enabled by
+default. A correct answer verifies the application session.
 
 DialogFadeIn (2:0746, flags at 0774) and DialogFadeOut (2:07da, flags at 07ee)
 pass 0x40001 to the palette fade routines 17:0ab6/0d0e: 4 percent per Macintosh

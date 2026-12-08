@@ -1,3 +1,4 @@
+from hashlib import sha256
 import random
 import struct
 from types import SimpleNamespace
@@ -280,6 +281,9 @@ class CopyProtectionTests(unittest.TestCase):
 
     def test_symbol_outline_uses_native_color_and_exclusive_bounds(self):
         class PixelFont:
+            line_height = 23
+            ascent = 15
+
             def text(self, _text, color=(255, 255, 255, 255)):
                 return Image.new('RGBA', (1, 1), color)
 
@@ -305,6 +309,9 @@ class CopyProtectionTests(unittest.TestCase):
 
     def test_copy_protection_text_shadow_uses_macintosh_offsets(self):
         class PixelFont:
+            line_height = 23
+            ascent = 15
+
             def text(self, _text, color=(255, 255, 255, 255)):
                 return Image.new('RGBA', (1, 1), color)
 
@@ -320,10 +327,26 @@ class CopyProtectionTests(unittest.TestCase):
 
         image = challenge.draw(None, None)
 
-        self.assertEqual(image.getpixel((256, 50)), challenge.palette[27])
-        self.assertEqual(image.getpixel((257, 50)), challenge.palette[16])
-        self.assertEqual(image.getpixel((259, 50)), (0, 0, 0, 255))
-        self.assertNotEqual(image.getpixel((256, 51)), challenge.palette[27])
+        self.assertEqual(image.getpixel((260, 62)), challenge.palette[27])
+        self.assertEqual(image.getpixel((261, 62)), challenge.palette[16])
+        self.assertEqual(image.getpixel((263, 62)), (0, 0, 0, 255))
+        self.assertNotEqual(image.getpixel((260, 63)), challenge.palette[27])
+
+    @unittest.skipUnless((ASSET_DIR / 'Prince.rsrc').is_file(), 'Imported game required')
+    def test_manual_prompt_text_matches_macintosh_open_dialog(self):
+        from pop2.render_opening import load_resource_file
+
+        challenge = CopyProtection(load_resource_file('Prince.rsrc'))
+        challenge.advance(25 / MAC_TICKS_PER_SECOND)
+        expected = {
+            2: 'c79fb7a4cfb8707cbdf2e723364cd1267e7f56de67e34d2a39ce1e28e89d1f4c',
+            5: '14a997a0626718288a27fd1663638e2c83783b1adc5b6705e59963e651884480',
+        }
+        for page, digest in expected.items():
+            with self.subTest(page=page):
+                challenge.challenge = next(i for i, (number, _) in enumerate(challenge.answers) if number == page)
+                text = challenge.draw(None, None).convert('RGB').crop((60, 46, 456, 100))
+                self.assertEqual(sha256(text.tobytes()).hexdigest(), digest)
 
     def test_fullscreen_cursor_is_visible_for_copy_challenge_only(self):
         host = WindowControls()

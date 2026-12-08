@@ -902,6 +902,7 @@ class MacintoshFont:
         header = struct.unpack_from(">13h", data)
         self.first, self.last = header[1:3]
         self.height, self.ascent = header[7], header[9]
+        self.line_height = sum(header[9:12])
         row_bytes = header[12] * 2
         count = self.last - self.first + 2
         locations_at = 26 + row_bytes * self.height

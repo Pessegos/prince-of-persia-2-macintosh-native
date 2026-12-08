@@ -292,11 +292,22 @@ The first prompt captures use the same manual pages on both systems.
 The former port placed the dialog one pixel left and filled both
 outer columns. Placing the 510-pixel panel at viewport X1 aligns the
 border, symbol sprites and highlight bounds with the original
-dialog. Of 24,780 and 24,791 differing pixels, 4,642 and 4,648
-remain. All remaining differences lie in the prompt text inside
-`(68, 50, 449, 95)`. Regressions cover the save-browser flow,
-application lifetime, final failure, the optional bypass and the
-adjusted symbol bounds.
+dialog. Of 24,780 and 24,791 differing pixels, that change left
+4,642 and 4,648 in the prompt text inside `(68, 50, 449, 95)`.
+
+`DoCopyDialog 2:1d22` calls `DialogDrawStr 2:0546` with the text
+rectangle. On page 2, the front pass of `TextInRect 17:285a`
+uses (55,40)–(465,100) and sends the lines to QuickDraw at
+(68,66) and (142,89). The width calculation uses 384 and 235
+pixels, with the breaking space still on the first line. Its
+line advance is 23 pixels from the NFNT metrics. The previous
+Windows prompt used 24 pixels and centered each trimmed line
+in the full panel. The port now applies the original rectangle,
+wrap and baselines. Both full original prompt images, on pages
+2 and 5, match the corrected Windows renderer pixel for pixel.
+The regression compares their text regions. The save-browser
+tests also cover application lifetime, final failure and the
+optional bypass.
 
 ### Reproduction
 
@@ -2641,7 +2652,7 @@ arrival image identical to the two Macintosh throne-save reopens.
 
 | Level | Verified routes and bounded trials | Campaign comparison still needed |
 | --- | --- | --- |
-| 1 | The paired New Game opening, rooftop and harbor, ship exit, and checkpoint and no-checkpoint trials. File verification, the glass clip and the curtain redraw have paired regressions. | Trace the remaining prompt text and music handoff differences. |
+| 1 | The paired New Game opening, rooftop and harbor, ship exit, and checkpoint and no-checkpoint trials. File verification, the prompt raster, the glass clip and the curtain redraw have paired regressions. | Trace the remaining music handoff differences. |
 | 2 | [Desert controller and rendering](../DESERT_RECOVERY.md), including the 15 stone variants, gate phase 19, sand peel, original challenge and deliberate artwork lift. Both ordinary passages enter the caverns. The quicksand branches compare chamber reentry after retry and File load. | Timed side trials for the stone-room rendering and audio differences. |
 | 3 | [User's clean Macintosh route](../LEVEL3_ROUTE_AUDIT.md). The paired tapes cover ordinary entry, both hard landings, dart damage, death and save restoration. Both normal campaigns enter level 4. | Trace the two upgrades on the original video route and the remaining room imagery and audio differences. |
 | 4 | [Cavern recovery](../CAVERN_RECOVERY.md) and both normal campaigns through the tree scene. | Compare the residual door and room art at aligned phases and pair the remaining skeleton sounds on shared return inputs. |
