@@ -3662,10 +3662,31 @@ health. On 604 both enter room 8 at X501/Y346 in pose 9 with
 health and X251/Y193 with six, in pose 150. The full viewport
 matches in all captured updates 552–562 and 601–603, including
 the blade at 558. On the cut update the only remaining 348
-RGB differences lie in the right-hand health meter. The
-gameplay and music histories differ in the subsequent combat
-samples. Continue the duel comparison from the matched
-entrance with the same inputs and the sampled original RNG.
+RGB differences lie in the right-hand health meter.
+
+A read-only guest repeat traces the remaining meter difference.
+Immediately after entering room 8, `2:53e2` caches opponent slot 0
+and `2:54ca` calls DrawOppMeter (`3:4a8e`) with slot 0 and
+eight health points. Four bottles appear on 604 before the heads'
+first control pass. Windows' ordinary meter requires an alert head,
+so it draws the same eight-point meter from 605. Every pixel
+agrees from 605 through 611. A general change to meter ownership
+needs comparison across other cuts where the current actor is
+unalerted, fleeing or carried into the room.
+
+Append `1*1 32*18 4*1` to the Windows room-8 tape to match
+the guest through 624. In the recorder's `player_state` callback,
+write original gameplay seed 2083386742 to `scene.combat.rng.seed`
+after recording the 604 cut. The Prince remains aligned through 624. On 605 the
+guest advances its RNG to 760108459 alongside the ambient-song
+request. The Windows comparison keeps the gameplay seed while
+drawing music from its separate RNG. In the 14-update PCM samples
+beginning at 601, footfall 10046 and the head wake effect 9883
+start on 604 and 605 in both. The guest starts music 9926 and
+Windows starts 9923 on 605. Extra Windows audible footsteps and
+the draw sword effect are requests the guest suppresses while
+9883 plays. Align the previous music state and selection before
+comparing the subsequent duel.
 
 The [complete Windows route](early-campaign-tapes/level9-windows.rle)
 continues from the ordinary room-10 initializer through the two
@@ -4019,10 +4040,21 @@ no failures. After the ruins wall-stop and flee corrections,
 219 focused tests passed. The full shared-desktop suite
 ran 5,122 tests with 14 skips and no failures. Dependencies,
 Ruff F/E9, the recovery catalog and the diff check passed.
-Both final Windows New Game routes reached playable level 10
+Both Windows New Game routes after that pass reached playable level 10
 at 32613 and 33044. A separate live replay of the horse scene
 reproduced both music starts, the four hoof-effect counts
 and the 512×384 arrival image shared with the Macintosh.
+
+The prone-rise correction and retimed tapes passed all 154
+focused tests. Its first full shared-desktop run timed out on
+a screenshot-gallery read. All 39 gallery tests passed alone.
+Full discovery on the same gameplay commit then ran 5,131
+tests with 14 skips and no failures. Dependencies, Ruff F/E9,
+the recovery catalog and the diff check passed. The two
+retimed New Game routes reached playable level 10 with 3/3
+health at 32620 and 33052. The fresh live horse replay matched
+the original song starts, hoof-effect counts and arrival
+viewport again.
 
 ## Remaining comparisons by level
 
@@ -4036,4 +4068,4 @@ and the 512×384 arrival image shared with the Macintosh.
 | 6 | [Ruins integration](level6-ruins-plan.md), cliff death and save, both sword pickups, the paired room-9 landing and the two complete exits on both platforms with the room-16 opponent present. All eight timed footstep variants match on the left staircase. | Align the approach music and the remaining exit scenery. |
 | 7 | [Playtest and tunnel findings](ruins-overnight-playtest.md), paired serpent and save branches, paired catches from rooms 9 and 10, complete revised Windows passages from both entrances and the complete original lower entrance through its native save and retry, room-8 plate and tree scene into playable level 8. Both retry and File load after the plate clear the exit state on each platform. The fatal blade catch, five cut poses and both debris starts line up. | Reproduce the old scenery carried into the clipped redraws and align the room's preceding mixer history. |
 | 8 | [November corrections](ruins-november-playtest.md), paired serpent and save branches, checkpoint 2, both vision PCM streams, and complete original routes with same-application and fresh-guest reopens of the throne save. A post-plate death verifies the original door reset. The matched throne return covers the head's turn, the immediate bite into room 23, twenty exact viewports, the gate's start, the Prince's turn and retreat, the carried head's death and the cancelled follow-up bite. | Compare the music history before File Open, the head's draw anchor on 1401 and the rest of the fight. |
-| 9 | Bounded death/save trials and complete routes through the horse scene. The Macintosh reaches playable level 10 after both ways of reopening the throne save. The normal and short replays verify the corrected left-edge clip before the leap. The 49 actor samples through the lower room-8 cut and initial head placement agree, and all 14 captured viewports before the cut match. | Compare the right-hand health meter on the cut and the rest of the lower duel with aligned RNG and music. |
+| 9 | Bounded death/save trials and complete routes through the horse scene. The Macintosh reaches playable level 10 after both ways of reopening the throne save. The normal and short replays verify the corrected left-edge clip before the leap. The 49 actor samples through the lower room-8 cut and initial head placement agree. All 21 captured viewports before and after the meter-only cut frame match. | Recover the meter's cached actor lifecycle at other room cuts and compare the rest of the lower duel with aligned RNG and music. |
