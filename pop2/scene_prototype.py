@@ -2051,7 +2051,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             move_after_vertical_jump = ((human_temple or human_cavern) and previous_step == (85, 0)
                                         and self.horizontal_input
                                         and not (self.up_held or self.down_held or self.ctrl_held))
-            short_landing_finished = self.ruins_short_landing_recovery()
+            short_landing_finished = self.short_landing_recovery()
             # GenCtrl sees the previous pose before AnimChar displays idle.
             # The next Shift step or Shift+Up jump starts on the idle update.
             shift_after_landing = (human_temple and self.shift_held

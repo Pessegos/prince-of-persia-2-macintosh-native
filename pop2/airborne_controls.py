@@ -20,11 +20,14 @@ class AirborneControls(RunningControls):
     def waiting_sequence(sequence):
         return sequence in AIRBORNE_INPUT_SEQUENCES or RunningControls.waiting_sequence(sequence)
 
-    def ruins_short_landing_recovery(self):
+    def short_landing_recovery(self):
         state = self.sequence_state
-        # A vertical jump can reach these same landing frames through SEQS 0.
-        return (state.level_kind == 4 and state.actor_type == 0 and state.sequence_mode != 13
+        # A vertical jump in the ruins can reach these frames through SEQS 0.
+        return state.actor_type == 0 and (
+            (state.level_kind == 3 and state.source_sequence_id == 11 and self.action == 85)
+            or (state.level_kind == 4 and state.sequence_mode != 13
                 and state.source_sequence_id in (0, 11) and self.action in (84, 85))
+        )
 
     def sample_waiting_controls(self):
         # These landings have just cleared their directions. A modifier
@@ -33,7 +36,7 @@ class AirborneControls(RunningControls):
         cavern_forward_recovery = (state.level_kind == 3 and state.actor_type == 0
                                    and state.sequence_id == 3 and state.cursor > 0
                                    and 27 <= state.action <= 33)
-        if self.in_animation_tick or not (cavern_forward_recovery or self.ruins_short_landing_recovery()):
+        if self.in_animation_tick or not (cavern_forward_recovery or self.short_landing_recovery()):
             super().sample_waiting_controls()
 
     def waiting_controls_available(self):
