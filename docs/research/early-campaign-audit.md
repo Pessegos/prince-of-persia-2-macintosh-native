@@ -986,17 +986,36 @@ rejoin at 953 before lowering in room 18.
 
 The room-20 Prince and flask crop `(400,10,512,110)` is
 pixel-identical at 1013, 1020, 1029, 1038 and 1050 with
-original floor art. The whole viewport matches at 1006
-during the room-18 descent. At the cut at 1010 the room
+original floor art. The right stone column crops the
+Prince's upper body the same way when he bends for the
+flask. The whole viewport matches at 1006 during the
+room-18 descent. At the cut at 1010 the room
 still shows different flask particles, and later the
 skeleton or floor patch differs around `(103,277,127,313)`.
 Both PCM streams start the drink and upgrade at 1020 and
 1029. Native playback finishes the effect at 1028 and
-music at 1040. On 1041 both start an ambient track, from
-different ambient histories. In the port's existing
-mixed-effects policy, the room-20 landing plays alongside
-the skeleton sound at 1010. The original single voice
-plays the skeleton cue 9813 alone in this capture.
+music at 1040. It starts cave ambience 9851 at 1012. The
+Windows ambience continues into the drink. On 1041 the
+original and Windows start ambient resources 9856 and
+9841, respectively. In the port's mixed-effects policy,
+landing 10048 plays alongside the skeleton sound at 1010.
+The original single voice plays skeleton cue 9813 alone.
+The 42-update PCM comparison starts at Macintosh 2183
+and Windows local 1008.
+
+To test File Save and Open after the second flask, append
+neutral updates to the tape. Windows `--save-restore 3 1038
+1050` saves 5/5 in room 20 and loads the original entry
+capacity of 3/3 with no checkpoint. Its first advancing
+sample at 1051 is room 1, X238/Y226, pose 46 and door
+phase 47. The next is X241, pose 47 and door phase zero.
+The native trial uses New Game, the same manual observer
+and `--save-restore 2213 2225`. It accepts both dialogs
+and draws the same first two room-1 states at 2227 and
+2228, including 3/3 health and the entrance door phases.
+The staged Macintosh attempt also accepted File Open
+but stopped at the menu before a playable sample. The
+ordinary run supplies the successful restore evidence.
 
 The two-flask tape ends with the upgrade. The separate
 western tape above supplies the complete ordinary exit.
