@@ -173,6 +173,54 @@ class RuinsControllerTests(unittest.TestCase):
         self.assertFalse(player.controls_locked)
         self.assertTrue(ArmedControls.armed_admits(SimpleNamespace(sequence_state=state), 'sword_retreat'))
 
+    def test_room23_turns_to_the_next_living_head_after_the_strike(self):
+        from pop2.game_session import GameResources, GameSession
+
+        combat = GameSession.load(GameResources.load(), 8).combat
+        combat.enter_room(22, 2)
+        player = combat.player
+        player.sword_drawn = True
+        state = player.state
+        state.select(75)
+        state.sequence_id, state.cursor, state.action, state.animation_state = 203, 5, 154, 1
+        state.facing, state.current_x, state.target_x = 1, 437, 437
+        head, defeated = combat.ruins.actors(22)[:2]
+        combat.ruins.rooms[22] = [head, defeated]
+        head.room, head.row, head.state.target_x, head.ruins.alert = 22, 2, 347, 3
+        defeated.life = 0
+        defeated.state.animation_state = 10
+
+        self.assertFalse(combat.choose_player_turn())
+        state.sequence_id, state.cursor, state.action = 205, 3, 156
+        self.assertTrue(combat.choose_player_turn())
+        player.runtime.next_frame()
+        self.assertEqual((state.target_x, state.facing, state.action, state.source_sequence_id),
+                         (441, 0, 177, 127))
+
+    def test_room23_defeated_head_clears_the_pending_bite_until_its_record_leaves(self):
+        from pop2.game_session import GameResources, GameSession
+
+        combat = GameSession.load(GameResources.load(), 8).combat
+        combat.enter_room(22, 2)
+        player = combat.player
+        player.life, player.sword_drawn = 2, True
+        player.state.action, player.state.animation_state = 213, 1
+        player.state.target_x = player.state.current_x = 434
+        head, defeated = combat.ruins.actors(22)[:2]
+        combat.ruins.rooms[22] = [head, defeated]
+        head.room, head.row, head.sword_drawn = 22, 2, True
+        head.state.action, head.state.sequence_mode = 167, 1
+        head.state.target_x = head.state.current_x = 452
+        defeated.life = 2
+        combat.ruins.stab(defeated, combat, sword_type=1)
+        self.assertEqual((defeated.life, defeated.state.animation_state), (0, 10))
+        self.assertEqual(combat.ruins.resolve(combat), [])
+        self.assertEqual((player.life, player.state.action), (2, 213))
+
+        defeated.ruins.removed = True
+        combat.ruins.resolve(combat)
+        self.assertEqual(player.life, 1)
+
     def test_level_six_heads_attack_and_serpents_move_headlessly(self):
         from tests.test_terrain import RooftopSceneTests
         from pop2.ruins_ai import RuinsCreatures

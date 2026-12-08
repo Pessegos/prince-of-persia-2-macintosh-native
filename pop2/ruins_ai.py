@@ -1086,6 +1086,11 @@ class RuinsCreatures:
             return 'hit'
         return None
 
+    def has_retained_head_wound(self, room):
+        # CheckStab 6:50d8-50fa still visits a defeated head in mode 10.
+        return any(actor.state.actor_type in HEAD_TYPES and actor.state.animation_state == 10
+                   and not actor.alive for actor in self.living(room))
+
     def resolve(self, encounter):
         """TestStrike/CheckStab for the ruins actors in the Prince's room."""
         from pop2.combat import CombatEvent
@@ -1107,7 +1112,7 @@ class RuinsCreatures:
                 stabbed.append(actor)
         for actor in stabbed:
             events.append(self.stab(actor, encounter, sword_type))
-        if prince_hit and not stabbed:
+        if prince_hit and not stabbed and not self.has_retained_head_wound(player.room):
             # 6:51ae: the striker is found again by its pose.
             striker = next((actor for actor in actors
                             if (actor.state.action in (167, 181) if actor.state.actor_type in HEAD_TYPES
@@ -1131,6 +1136,10 @@ class RuinsCreatures:
         if actor.alive:
             self.jump(actor, 153)
         else:
+            if actor.state.actor_type in HEAD_TYPES:
+                # TestStrike 6:59f8 marks the wound. SEQS 154 keeps that
+                # mode while the dead head continues through the bank.
+                actor.state.animation_state = 10
             self.kill(actor, encounter)
         self.set_floor(actor)
         actor.state.vertical_velocity = 0

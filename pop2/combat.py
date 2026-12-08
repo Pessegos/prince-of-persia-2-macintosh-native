@@ -1292,9 +1292,15 @@ class CombatEncounter:
     def choose_player_turn(self, frame_record=None, bounds=None):
         player, target = self.player, self.guard
         state = player.state
+        ruins = getattr(self, 'ruins', None)
         if target is None and player.recovering and state.source_sequence_id == 94:
             # A head's bite can arm the Prince. SwordCtrl 6:2174-21fa
             # uses the ruins bank when the hurt track reaches mode 1.
+            target = self.ruins_opponent()
+        elif (target is None and ruins is not None and state.action in (156, 213)
+              and ruins.has_retained_head_wound(player.room)):
+            # SwordCtrl takes the ready strike or turn pose against the
+            # next target while the defeated head still leaves the room.
             target = self.ruins_opponent()
         guard = self._project_fighter(target, player.room) if target is not None else None
         if (guard is None or not player.alive or not guard.alive

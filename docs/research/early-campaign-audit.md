@@ -3114,10 +3114,39 @@ admits the retreat there. Both draw pose 160 at X453, then pose
 157 at X437 on 1389. The Prince and the four heads stay aligned
 through 1397, including the death of the carried head at 1395.
 At 1398 the original turns toward a different head while
-Windows continues pose 157. Both still have 2/3 and RNG
-439340690. Compare the ordinary SwordCtrl target and the
-second head's controller before the first AnimChar on that
-update. The Windows replay of the original fight still dies.
+the former port continued pose 157. Both still had 2/3 and
+RNG 439340690. A second original replay instruments SwordCtrl
+and CheckStab. Slot 2 was the carried head. At 1398 the
+original loads slot 0, whose head is at X347 in pose 166, and
+selects SEQS 127 (SwordCtrl `6:2174–2258 → 6:2770`). Windows
+now considers the next living ruins opponent at the verified
+armed poses 156 and 213 while the defeated head remains in
+the room. The turn draws pose 177 at X441 on both platforms.
+
+On 1401 the second head reaches X452 and bite pose 167 before
+TestStrike. Macintosh sets the Prince's pending wound at
+`6:5a36`. CheckStab still visits the dead head in slot 2,
+with mode 10 and pose 188. Its pass clears the Prince's
+pending wound at `6:50ec–50fa`. The old Windows strike logic
+filtered out the dead head and took a heart. A sword kill
+now retains the head's wound mode through SEQS 154. The
+pending Prince wound clears while that record remains, and
+can apply after the record leaves. Both Princes stay at
+2/3 through 1408 with the same positions and turn poses.
+On 1401 the live Macintosh draw moves the attached head
+to X456 after contact testing. The Windows state recorder
+still reports X452. The later head positions diverge and the
+paired Windows fight still dies. Trace the order of the neck
+attachment draws and the upper head's opponent pass before
+retiming that specific fight.
+
+The second guest run initially drew an extra ambient RNG
+value before the approach. At the end of update 1, use the
+recorded gameplay seed 1196577179 if the extra draw left
+1835776945 with the original entry pose. All saves, controls
+and the return after File Open still use the real game
+controllers. The supplied seed repairs the staged input
+history before comparing the combat registers.
 
 The [scheduled Windows route](early-campaign-tapes/level8-windows-scheduled.rle)
 starts from the ordinary level entrance and uses a different
@@ -3536,7 +3565,9 @@ histories before the lower corridor cut.
 
 The [complete Windows route](early-campaign-tapes/level9-windows.rle)
 continues from the ordinary room-10 initializer through the two
-room-8 heads. It returns east under the blade through rooms 6, 4
+room-8 heads. It taps Down on update 677 for the corrected
+timing after the first head goes down. It then returns east
+under the blade through rooms 6, 4
 and 5, clears the room-1 serpent and climbs to the top row.
 The upper return passes through rooms 5, 4 and 6 and climbs to
 the launching platform in room 8. The leftward running leap reaches
@@ -3900,5 +3931,5 @@ and the 512×384 arrival image shared with the Macintosh.
 | 5 | Both complete New Game chains through checkpoint 2, bridge collapse, open gate and carpet into playable level 6, paired wall-spike and carpet-crash replays, and [exit/bridge contours](cavern-ruins-exit-contours.md). The corrected last room-7 stride and the raw climb crops match. The general footstep clock is shared across actors and levels. | Pair the remaining torch phases and compare the room-cut audio with matching actor and mixer histories. |
 | 6 | [Ruins integration](level6-ruins-plan.md), cliff death and save, both sword pickups, the paired room-9 landing and the two complete exits on both platforms with the room-16 opponent present. All eight timed footstep variants match on the left staircase. | Align the approach music and the remaining exit scenery. |
 | 7 | [Playtest and tunnel findings](ruins-overnight-playtest.md), paired serpent and save branches, paired catches from rooms 9 and 10, complete revised Windows passages from both entrances and the complete original lower entrance through its native save and retry, room-8 plate and tree scene into playable level 8. Both retry and File load after the plate clear the exit state on each platform. The fatal blade catch and all five cut poses now line up. | Trace the scenery residue beneath the ledge and remaining room audio history. |
-| 8 | [November corrections](ruins-november-playtest.md), paired serpent and save branches, checkpoint 2, both vision PCM streams, and complete original routes with same-application and fresh-guest reopens of the throne save. A post-plate death verifies the original door reset. The matched throne return covers the head's turn, the immediate bite into room 23, seven exact viewports, the gate's start, the Prince's turn and retreat and the carried head's death. | Compare the music history before File Open and the turn toward the next head at 1398. |
+| 8 | [November corrections](ruins-november-playtest.md), paired serpent and save branches, checkpoint 2, both vision PCM streams, and complete original routes with same-application and fresh-guest reopens of the throne save. A post-plate death verifies the original door reset. The matched throne return covers the head's turn, the immediate bite into room 23, seven exact viewports, the gate's start, the Prince's turn and retreat, the carried head's death and the cancelled follow-up bite. | Compare the music history before File Open, the head's draw anchor on 1401 and the rest of the fight. |
 | 9 | Bounded death/save trials and complete routes through the horse scene. The Macintosh reaches playable level 10 after both ways of reopening the throne save. The normal and short replays verify the corrected left-edge clip before the leap. | Examine the remaining Windows room-8 head and scenery differences with aligned spawn history, RNG and music. |
