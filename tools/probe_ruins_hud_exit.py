@@ -69,7 +69,8 @@ class NativeSelection(NativeRules):
 
 
 class NativeCutMeter(NativeSelection):
-    RANGES = {**NativeSelection.RANGES, 2: ((0x5398, 0x53ea), (0x542a, 0x54d4))}
+    RANGES = {2: ((0x5398, 0x53ea), (0x542a, 0x54d4)),
+              6: NativeSelection.RANGES[6] + ((0x42c0, 0x42dc),)}
 
     def dispatch(self, cpu, address, size, user):
         if address == self.address(3, 0x4a8e):
@@ -78,6 +79,7 @@ class NativeCutMeter(NativeSelection):
             stack = cpu.reg_read(self.registers['a7'])
             destination, slot, life = struct.unpack('>Ihh', cpu.mem_read(stack, 8))
             self.draws.append((slot, life))
+            self.put_word(-0x4aa0, life)
             self.services['DrawOppMeter arguments'] += 1
             cpu.reg_write(self.registers['a7'], stack + 4)
             cpu.reg_write(self.registers['pc'], destination)
@@ -124,6 +126,29 @@ def cut_meter_cases(program, level):
         actual = machine.word(-0x5098), machine.draws
         if actual != (expected_slot, expected_draw):
             raise AssertionError((name, actual, expected_slot, expected_draw))
+        if expected_slot < 0:
+            continue
+        # A later control pass may see an unalerted head or another nearer
+        # opponent. The meter pass still reads the slot chosen at the cut.
+        base = -0x5208 + expected_slot * 62
+        machine.put_word(base + 4, 25)
+        machine.draws.clear()
+        machine.call(2, 0x542a)
+        if machine.draws or machine.word(-0x5098) != expected_slot:
+            raise AssertionError((name, 'unchanged HP', machine.draws))
+        life = actors[expected_slot][3] - 1
+        machine.put_word(base + 0x1e, life)
+        machine.call(2, 0x542a)
+        if machine.draws != [(expected_slot, life)]:
+            raise AssertionError((name, 'changed HP', machine.draws))
+        # Execute the clear branch after the removal decision, with the
+        # departing slot supplied. The later meter pass does not replace it.
+        machine.put_word(-0x5056, expected_slot)
+        machine.draws.clear()
+        machine.call(6, 0x42c0, stop=(6, 0x42dc))
+        machine.call(2, 0x542a)
+        if machine.draws != [(expected_slot, 0)] or machine.word(-0x5098) != -1:
+            raise AssertionError((name, 'selected head removed', machine.draws))
     return len(cases)
 
 
@@ -269,8 +294,8 @@ def run_probe(source, cases=5000):
                       'checkpoint admission stops before matching/saving a checkpoint record; '
                       'DrawOppMeter positive HP shape/position loop stops before final port/copy; '
                       'GetOppIdxClosestToKid and nearest-on-side execute fully with no services. '
-                      'Cut HUD probe executes the PrepCut selection and first meter update, excluding actor transfer. '
-                      'Excludes full AI/frame order, bank target-cache lifecycle, pixel rasterization '
+                      'Cut HUD probe executes PrepCut selection, later meter passes and the selected-slot clear. '
+                      'Excludes full AI/frame order, actor transfer and removal scheduling, pixel rasterization '
                       'and complete level8 route.')
 
 

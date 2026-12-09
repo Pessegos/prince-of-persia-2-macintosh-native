@@ -3670,10 +3670,8 @@ and `2:54ca` calls DrawOppMeter (`3:4a8e`) with slot 0 and
 eight health points. Four bottles appear on 604 before the heads'
 first control pass. The previous Windows build waited for an alert
 and missed that first draw. At the live crossing the port now draws
-from the destination bank before the first alert pass. Its ordinary
-alert-based display resumes on the subsequent update. The corrected
-live replay matches all eleven complete RGB viewports at 601–611.
-The regression checks the empty meter at 603 and the four bottles
+from the destination bank before the first alert pass. The regression
+checks the empty meter at 603 and the four bottles
 at 604 and 605 directly against the original HUD crops.
 
 The bounded `tools.probe_ruins_hud_exit` cut trials start immediately
@@ -3682,9 +3680,32 @@ rebased bank, and an empty meter cache. Native `6:36f2` selects slot 0
 with the two fresh room-8 heads, slot 1 when the closer head is
 fleeing, and slot 1 when a carried head occupies the nearer position.
 A lone fleeing head selects no slot, and an empty bank requests a
-clear. The probe records DrawOppMeter arguments without rasterizing.
-It supplies the actor transfer and checks the cut draw only. The
-subsequent native HUD cache lifecycle remains a separate comparison.
+clear. The probe records DrawOppMeter arguments without rasterizing
+and supplies the post-transfer actor records.
+
+The room-8 guest requests no new opponent meter draw on 605–611.
+The meter from 604 stays on screen. The follow-up probe reuses the
+fresh, fleeing-neighbor and carried-head banks after their cut and
+runs `2:542a–54d4` again. At `2:546e` it reads the slot cached
+by the cut. Unchanged HP keeps the drawing even if the cached
+head has moved farther away. Lowering its HP by one draws the new
+value from that same slot. The selected-slot branch `6:42c0–42d8`
+clears the drawing and writes −1 to the cache when that record
+leaves. The next meter pass produces no replacement. These controls
+supply the HP and removal decision. They exclude transfer and
+removal scheduling, the rest of the opponent AI and rasterization.
+
+The previous Windows HUD dropped a quiet head's meter on the
+update after the cut. An eight-HP head selected during a real level-9
+room load exposed the missing bottles in the controlled viewport.
+Windows now retains the head's drawing through the quiet interval
+and uses its live HP until it leaves the bank, flees or is defeated.
+The separate alert-based path can take over when a different head
+engages. The new HUD regression checks persistence, damage and
+removal. All eleven live paired viewports from 601 through 611,
+including the original meter draw at 604, still match pixel for pixel.
+Competition among several engaged heads later in the duel remains
+outside this comparison.
 
 Append `1*1 32*18 4*1` to the Windows room-8 tape to match
 the guest through 624. In the recorder's `player_state` callback,
@@ -4080,4 +4101,4 @@ viewport again.
 | 6 | [Ruins integration](level6-ruins-plan.md), cliff death and save, both sword pickups, the paired room-9 landing and the two complete exits on both platforms with the room-16 opponent present. All eight timed footstep variants match on the left staircase. | Align the approach music and the remaining exit scenery. |
 | 7 | [Playtest and tunnel findings](ruins-overnight-playtest.md), paired serpent and save branches, paired catches from rooms 9 and 10, complete revised Windows passages from both entrances and the complete original lower entrance through its native save and retry, room-8 plate and tree scene into playable level 8. Both retry and File load after the plate clear the exit state on each platform. The fatal blade catch, five cut poses and both debris starts line up. | Reproduce the old scenery carried into the clipped redraws and align the room's preceding mixer history. |
 | 8 | [November corrections](ruins-november-playtest.md), paired serpent and save branches, checkpoint 2, both vision PCM streams, and complete original routes with same-application and fresh-guest reopens of the throne save. A post-plate death verifies the original door reset. The matched throne return covers the head's turn, the immediate bite into room 23, twenty exact viewports, the gate's start, the Prince's turn and retreat, the carried head's death and the cancelled follow-up bite. | Compare the music history before File Open, the head's draw anchor on 1401 and the rest of the fight. |
-| 9 | Bounded death/save trials and complete routes through the horse scene. The Macintosh reaches playable level 10 after both ways of reopening the throne save. The normal and short replays verify the corrected left-edge clip before the leap. The 49 actor samples through the lower room-8 cut and initial head placement agree. All eleven full viewports from 601 through 611 now match, including the first meter draw at 604. | Recover the meter's cached actor lifecycle after the crossing frame and compare the rest of the lower duel with aligned RNG and music. |
+| 9 | Bounded death/save trials and complete routes through the horse scene. The Macintosh reaches playable level 10 after both ways of reopening the throne save. The normal and short replays verify the corrected left-edge clip before the leap. The 49 actor samples through the lower room-8 cut and initial head placement agree. All eleven viewports from 601 through 611 match, including the first meter draw at 604. Post-cut controls verify the cached head's persistence, health update and removal. | Compare the rest of the lower duel, including meter handoff between engaged heads, with aligned RNG and music. |

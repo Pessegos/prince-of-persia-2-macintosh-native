@@ -125,6 +125,36 @@ class RuinsControllerTests(unittest.TestCase):
         four_bottles = '84022b7b4a4504b1e4ff0ae47adf9ab82087d4e2b22976e7b19bcbad83c48fe1'
         self.assertEqual(meters, [empty, four_bottles, four_bottles])
 
+    def test_room_eight_keeps_the_cut_meter_until_the_head_leaves(self):
+        from PIL import Image, ImageChops
+
+        from tools.audit_temple_routes import Harness
+
+        harness = Harness(9, peaceful=False, draw=False)
+        self.addCleanup(harness.close)
+        scene = harness.scene
+        scene.jump_to_room(5, 2, 294, 0)
+        combat = scene.combat
+        combat.enter_room(7, 2, crossing=True)
+        head = combat.ruins.actors(7)[0]
+        self.assertEqual((head.life, head.ruins.alert), (8, 0))
+
+        def meter():
+            canvas = Image.new("RGB", (512, 384))
+            scene.health_art.draw(canvas, combat)
+            return canvas.crop((448, 368, 511, 384))
+
+        first = meter()
+        self.assertIsNotNone(first.getbbox())
+        combat.world_frame += 1
+        self.assertIsNone(ImageChops.difference(first, meter()).getbbox())
+        head.life -= 1
+        combat.world_frame += 1
+        self.assertIsNotNone(ImageChops.difference(first, meter()).getbbox())
+        head.ruins.removed = True
+        combat.world_frame += 1
+        self.assertIsNone(meter().getbbox())
+
     def test_room24_head_turns_before_its_first_swoop_and_bites_at_the_cut(self):
         from pop2.enemy_profiles import QuickDrawRandom
         from pop2.ruins_ai import RuinsMind
