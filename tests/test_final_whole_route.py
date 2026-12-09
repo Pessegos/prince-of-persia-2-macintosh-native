@@ -218,7 +218,8 @@ class WholeRouteTests(unittest.TestCase):
         self.assertEqual((scene.room_id, player.row), (RECOVERY_ROOM, 2))
         lower, = [copy for copy in combat.active_guards() if copy.row == 2 and copy.alive]
         self.assertEqual(lower.state.actor_type, 2)
-        duel(harness)
+        # Tap on ready poses so refused swings do not hold the copy back.
+        duel(harness, ready_attacks=True)
         self.assertFalse(lower.alive)
         harness.tick(10)
         kind, foreground = flasks[RECOVERY_ROOM, 26]
@@ -235,7 +236,7 @@ class WholeRouteTests(unittest.TestCase):
         self.assertTrue(scene.ledge_hanging)
         self.assertEqual((scene.room_id, player.row), (RECOVERY_ROOM, 1))
         upper, = [copy for copy in combat.active_guards() if copy.row == 1 and copy.alive]
-        duel(harness)
+        duel(harness, ready_attacks=True)
         self.assertFalse(upper.alive)
         self.assertEqual((player.life, player.max_life), (9, 11))
         self.play_moves(harness, RECOVERY_CLIMB)
