@@ -69,10 +69,35 @@ macOS reports the app as damaged, remove the download quarantine:
 xattr -dr com.apple.quarantine /Applications/PoP2Mac.app
 ```
 
-Inside an app bundle, imported files, saves and settings are kept in
+Inside an app bundle, imported files and diagnostics are kept in
 `~/Library/Application Support/PoP2Mac` (`pop2.paths.frozen_project_dir`),
-because a downloaded app may run from a read-only location. A proper signed and
+because a downloaded app may run from a read-only location. Saves and settings
+are in `~/Saved Games/PoP2 Macintosh Native`, as on the other systems. A proper signed and
 notarized release would need an Apple Developer account (99 USD/year).
+
+## RecompLauncher
+
+Every build ships the same `distribution/recomplauncher.json` beside the
+program: at the top of the Linux folder, and beside `PoP2Mac.app` in the macOS
+ZIP (the launcher unwraps the one `PoP2Mac/` folder around everything, as for
+Windows). `start` and `prepare` list `PoP2Mac.exe`, `PoP2Mac.app` and
+`PoP2Mac`; the launcher runs the first that exists, so each system finds its
+own program. The player picks the disk image (the `game` input) and the
+launcher runs `--prepare --game=IMAGE` before the first Play. The launcher
+picks each player's file by the system and processor words in the release
+names (`windows-x64`, `linux-x86_64`, `macos-arm64`, `macos-x86_64`), so keep
+them; the guide does not say whether Linux prefers the native tarball to the
+Windows ZIP under Proton, but both carry the same manifest.
+
+`system` asks for glibc 2.35 (the Ubuntu 22.04 build) and macOS 13.3, the
+same floors as above. The Linux build keeps writing beside the program, as on
+Windows: the launcher's updates replace only the files a release ships, and
+`assets/` and `rendered/` are never shipped. The macOS app, which cannot write
+into itself, uses the launcher's data folder (`RECOMPLAUNCHER_DATA`,
+`{data}`) when the launcher starts it, so its logs are under `{data}/rendered`.
+`tools.smoke_unix` checks that the manifest is in each archive, that it starts
+that archive's program, and that `--prepare` without an image exits 2.
+RecompLauncher on macOS is new, so this path is not yet tried on a real Mac.
 
 ## Verified so far
 

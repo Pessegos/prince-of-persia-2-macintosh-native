@@ -142,21 +142,35 @@ class LauncherManifestTests(unittest.TestCase):
 
     def test_it_starts_the_portable_program_and_prepares_through_prepare_mode(self):
         self.assertEqual(self.manifest['format'], 1)
-        self.assertEqual(self.manifest['start']['program'], ['PoP2Mac.exe'])
+        self.assertNotIn('game', self.manifest)
+        # One manifest for every system: the launcher runs the first program
+        # that exists, so the Windows, macOS and Linux builds share it.
+        programs = ['PoP2Mac.exe', 'PoP2Mac.app', 'PoP2Mac']
+        self.assertEqual(self.manifest['start']['program'], programs)
         self.assertNotIn('args', self.manifest['start'])
         prepare = self.manifest['prepare']
-        self.assertEqual(prepare['program'], ['PoP2Mac.exe'])
+        self.assertEqual(prepare['program'], programs)
         self.assertEqual(prepare['args'][0], '--prepare')
         # The copy as one argument, as the launcher leaves out whole arguments.
-        self.assertEqual([item for item in prepare['args'] if '{game}' in item], ['--game={game}'])
+        self.assertEqual([item for item in prepare['args'] if '{input:game}' in item], ['--game={input:game}'])
         self.assertEqual(prepare_game.game_argument(
-            [item.replace('{game}', 'C:/a b/game.dsk') for item in prepare['args'][1:]]), 'C:/a b/game.dsk')
+            [item.replace('{input:game}', 'C:/a b/game.dsk') for item in prepare['args'][1:]]), 'C:/a b/game.dsk')
+
+    def test_the_system_floor_matches_the_unix_builds(self):
+        system = self.manifest['system']
+        self.assertEqual(system['linux'], {'glibc': '2.35'})
+        self.assertEqual(system['macos'], {'version': '13.3'})
+        build = (Path(__file__).resolve().parents[1] / 'tools' / 'build_unix.py').read_text(encoding='utf-8')
+        self.assertIn("'LSMinimumSystemVersion': '13.3'", build)
 
     def test_saves_and_logs_are_where_the_game_writes_them(self):
         saves = '{home}/Saved Games/PoP2 Macintosh Native'
         self.assertEqual(self.manifest['saves'], [saves])
         self.assertEqual(self.manifest['folders']['saves'], [{'path': saves}])
-        self.assertEqual(self.manifest['folders']['logs'], [{'path': '{install}/rendered'}])
+        # Windows and Linux log beside the program; the macOS app logs in the
+        # launcher's data folder (RECOMPLAUNCHER_DATA, see pop2.paths).
+        self.assertEqual(self.manifest['folders']['logs'],
+                         [{'path': '{install}/rendered'}, {'path': '{data}/rendered'}])
         # The tests redirect these folders (POP2_USER_DATA), so read the
         # players' defaults from the sources.
         code = Path(__file__).resolve().parents[1] / 'pop2'
@@ -169,9 +183,13 @@ class LauncherManifestTests(unittest.TestCase):
     def test_the_label_names_every_image_type_the_window_accepts(self):
         from pop2.setup_game import IMAGE_TYPES
 
-        label = self.manifest['game']['label']
-        for pattern in IMAGE_TYPES[1].split():
-            self.assertIn(pattern.removeprefix('*'), label)
+        (game,) = self.manifest['inputs']
+        self.assertEqual((game['id'], game['role']), ('game', 'game'))
+        patterns = IMAGE_TYPES[1].split()
+        for pattern in patterns:
+            self.assertIn(pattern.removeprefix('*'), game['label'])
+        self.assertEqual(game['formats'], [{'type': 'file', 'extensions': [
+            pattern.removeprefix('*.') for pattern in patterns]}])
 
 
 if __name__ == '__main__':
