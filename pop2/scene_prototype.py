@@ -3327,7 +3327,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                 # 2:61ce-61ea skips ResetSoundItem after levels five and nine:
                 # FlyinRug, started when the Prince sat down, plays on and
                 # the scene's cue operations wait for its markers a and c.
-                music = OPEN_SONG, played, game_song(OPEN_SONG)
+                music = OPEN_SONG, played, game_song(OPEN_SONG, audio=self.audio)
         self.end_demo()
         self.clear_keys(None)
         self.attract_stage = 'tree'
@@ -3358,7 +3358,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             if played is not None:
                 # Throne2, added at the collapse, plays on: the scene waits
                 # for its end (15:67f2) before the vision's own music.
-                music = 181, played, game_song(181)
+                music = 181, played, game_song(181, audio=self.audio)
         self.clear_keys(None)
         self.attract_stage = 'tree'
         self.tree_variant = None
@@ -4645,7 +4645,7 @@ if __name__ == "__main__":
     parser.add_argument("--skip-intro", action="store_true", help="Start directly in level 1")
     args = parser.parse_args()
     from pop2.audio import AudioEngine
-    audio = AudioEngine()
+    audio = AudioEngine(music_source=load_preferences().music_source)
     try:
         ScenePrototype(with_guard=not args.no_guard, peaceful=args.peaceful, audio=audio,
                        with_intro=not args.skip_intro and not args.no_guard).run()

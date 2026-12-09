@@ -21,6 +21,9 @@ class ReplayAudio:
     def __init__(self, engine, enabled=True):
         self.playback = self
         self.channels = {}
+        # The songs' lengths and cue points as the engine plays them (its music source).
+        self.song_metadata = getattr(engine, 'song_metadata', lambda _cue: None)
+        self.scene_metadata = getattr(engine, 'scene_metadata', dict)
         self.mixer = None
         self.enabled = enabled
         backend = getattr(engine, 'playback', None)

@@ -60,6 +60,19 @@ def prepare_renderer(project):
     return False
 
 
+def prepare_opl(project):
+    """Away from Windows, build the OPL emulator for the DOS music once (a
+    second with a C compiler). Optional: without it the Macintosh music plays."""
+    project = Path(project)
+    library = project / "vendor" / "nuked-opl3" / (
+        "libpop2opl.dylib" if sys.platform == "darwin" else "libpop2opl.so")
+    if sys.platform == "win32" or library.is_file() or not (shutil.which("cc") or os.environ.get("CC")):
+        return library.is_file() or sys.platform == "win32"
+    result = subprocess.run([sys.executable, "-m", "tools.build_opl"], cwd=project,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return result.returncode == 0 and library.is_file()
+
+
 def prepare_environment(project):
     project = Path(project)
     python = venv_python(project)
@@ -94,6 +107,7 @@ def main(argv=None):
     try:
         python = prepare_environment(PROJECT)
         prepare_renderer(PROJECT)
+        prepare_opl(PROJECT)
         return subprocess.call(
             [str(python), str(PROJECT / "run_game.py"),
              *(sys.argv[1:] if argv is None else argv)],

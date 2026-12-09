@@ -12,6 +12,7 @@ import numpy
 from PIL import Image, ImageChops, ImageTk
 
 from pop2 import menu_theme
+from pop2.audio import MUSIC_SOURCES
 from pop2.app_window import create_root
 from pop2.frame_motion_view import FrameMotionView, native_axes, scaled_axes
 from pop2.game_menu import GameMenu
@@ -926,6 +927,19 @@ class WindowControls(InputRouting):
         self.audio_notice_after_id = self.root.after(2000, self.clear_audio_notice)
         self.render()
 
+    def change_music_source(self):
+        """The Options page's Music row: the next prepared source, kept."""
+        audio = getattr(self, 'audio', None)
+        if audio is None:
+            return
+        sources = [source for source in MUSIC_SOURCES if audio.music_source_available(source)]
+        if len(sources) < 2:
+            return
+        source = sources[(sources.index(audio.music_source) + 1) % len(sources)]
+        if audio.set_music_source(source):
+            remember(music_source=source)
+            self.show_hud_notice(f"Music: {GameMenu.MUSIC_SOURCE_LABELS[source]}")
+
     def show_hud_notice(self, message, seconds=2.5):
         """A short status-strip message, like the sound on/off notice."""
         font = self.ui_font
@@ -1091,6 +1105,10 @@ class WindowControls(InputRouting):
             self.game_menu.music = self.music_enabled
             self.game_menu.cave_ambience = getattr(self, 'cave_ambience_enabled', False)
             self.game_menu.menu_sounds = getattr(self, 'menu_sounds_enabled', True)
+            audio = getattr(self, 'audio', None)
+            self.game_menu.music_source = getattr(audio, 'music_source', 'mac')
+            self.game_menu.music_sources = tuple(source for source in MUSIC_SOURCES
+                                                 if audio is not None and audio.music_source_available(source))
             self.game_menu.fullscreen = self.fullscreen
             self.game_menu.copy_protection = getattr(self, "copy_protection_enabled", True)
 
@@ -1261,6 +1279,8 @@ class WindowControls(InputRouting):
             if self.audio is not None:
                 getattr(self.audio, "set_" + name)(enabled)
             self.show_audio_notice(action, enabled)
+        elif action == "music_source":
+            self.change_music_source()
         elif action == "ambience":
             self.cave_ambience_enabled = not getattr(self, 'cave_ambience_enabled', False)
             remember(cave_ambience=self.cave_ambience_enabled)

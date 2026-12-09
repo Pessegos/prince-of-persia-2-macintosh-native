@@ -39,6 +39,14 @@ jobs:
       - name: Build the MIDI renderer from upstream source (Linux and macOS)
         if: runner.os != 'Windows'
         run: sh tools/build_smssynth.sh
+      - name: Build the OPL emulator for the DOS music (Linux and macOS)
+        if: runner.os != 'Windows'
+        run: python -m tools.build_opl
+      - name: The vendored Windows OPL DLL rebuilds byte for byte
+        if: runner.os == 'Linux'
+        run: |
+          python -m pip install ziglang==0.15.1
+          python -m tools.build_opl --check
       - run: python -m pip install -r requirements-dev.txt
       - run: python -m ruff check --select F,E9 .
       - run: python run_game.py --check-dependencies
@@ -82,7 +90,7 @@ jobs:
       - name: Host menu audio and isolated SDL UI channels
         run: python -m unittest -q tests.test_ui_audio
       - name: Tests without original game files
-        run: python -m unittest -q tests.test_bootstrap tests.test_extract_assets tests.test_extract_audio tests.test_extract_intro tests.test_extract_attract tests.test_recorded_game tests.test_attract tests.test_intro tests.test_audio tests.test_playback_navigation tests.test_mac_resources tests.test_run_game tests.test_setup_game tests.test_recovery_catalog tests.test_project_layout tests.test_window_controls tests.test_bitmap_presenter tests.test_game_menu.GameMenuModelTests tests.test_palettes tests.test_game_session tests.test_level_ending
+        run: python -m unittest -q tests.test_bootstrap tests.test_extract_assets tests.test_extract_audio tests.test_extract_intro tests.test_extract_attract tests.test_recorded_game tests.test_attract tests.test_intro tests.test_audio tests.test_playback_navigation tests.test_mac_resources tests.test_run_game tests.test_setup_game tests.test_recovery_catalog tests.test_project_layout tests.test_window_controls tests.test_bitmap_presenter tests.test_game_menu.GameMenuModelTests tests.test_palettes tests.test_game_session tests.test_level_ending tests.test_dos_audio
       - run: python -m tools.recovery_catalog --check
       - name: First-run import process and cancellation
         run: python -m unittest -q tests.test_asset_import tests.test_workers

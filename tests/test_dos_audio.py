@@ -1,0 +1,455 @@
+"""The DOS Sound Blaster music without original game files (synthetic data),
+and with them when POP2_DOS_GAME names the DOS game (folder or CD image)."""
+
+import json
+import os
+from pathlib import Path
+import struct
+import tempfile
+import unittest
+from unittest.mock import Mock
+import wave
+
+import numpy as np
+
+from pop2 import dos_audio, opl
+from pop2.audio import DOS_SB_MUSIC, AudioEngine, dos_music_entry
+from pop2.game_menu import GameMenu
+
+
+def number(value):
+    """A MIDI variable-length number."""
+    out = [value & 0x7f]
+    value >>= 7
+    while value:
+        out.insert(0, 0x80 | value & 0x7f)
+        value >>= 7
+    return bytes(out)
+
+
+def song(events, division=480, tracks=None):
+    """A format-0 MIDI file of (delta, bytes) events, ended at once."""
+    body = b''.join(number(delta) + data for delta, data in events) + b'\0\xff\x2f\0'
+    chunks = [body] if tracks is None else tracks
+    header = b'MThd' + struct.pack('>IHHH', 6, 0 if len(chunks) == 1 else 1, len(chunks), division)
+    return header + b''.join(b'MTrk' + struct.pack('>I', len(chunk)) + chunk for chunk in chunks)
+
+
+def tempo(microseconds):
+    return b'\xff\x51\x03' + microseconds.to_bytes(3, 'big')
+
+
+def dat(resources):
+    """A DOS DAT (version 2) of {(tag, id): body}, each after its checksum."""
+    data = bytearray(6)
+    records = {}
+    for (tag, resource_id), body in resources.items():
+        offset = len(data)
+        data.append((0xff - sum(body)) & 0xff)
+        data += body
+        records.setdefault(tag, []).append(struct.pack('<HIH', resource_id, offset, len(body)) + b'\0\0\0')
+    tags = sorted(records)
+    index = bytearray(struct.pack('<H', len(tags)))
+    sections = 2 + 6 * len(tags)
+    tables = bytearray()
+    for tag in tags:
+        index += tag.encode().ljust(4, b'\0')[::-1] + struct.pack('<H', sections + len(tables))
+        tables += struct.pack('<H', len(records[tag])) + b''.join(records[tag])
+    index += tables
+    struct.pack_into('<IH', data, 0, len(data), len(index))
+    return bytes(data + index)
+
+
+def archive(files):
+    """The DOS CD's installer archive of {path: bytes} (one folder level)."""
+    directory, data = bytearray(), bytearray()
+    folders = {}
+    for path, content in files.items():
+        folder, _, name = path.rpartition('/')
+        folders.setdefault(folder, []).append((name, content))
+    for folder, items in folders.items():
+        if folder:
+            directory += b'\1' + folder.encode().ljust(13, b'\0')
+        for name, content in items:
+            directory += b'\2' + name.encode().ljust(13, b'\0') + struct.pack('<I', len(content))
+            data += content
+        if folder:
+            directory += b'\3'
+    return b'1.01\0' + struct.pack('<H', len(directory)) + bytes(directory) + bytes(data)
+
+
+def iso(files):
+    """A minimal ISO 9660 image of {path: bytes}, one folder level deep."""
+    sectors = {}
+    next_sector = [20]
+
+    def place(content):
+        start = next_sector[0]
+        count = max(1, -(-len(content) // 2048))
+        next_sector[0] += count
+        sectors[start] = content
+        return start
+
+    def record(name, sector, size, folder):
+        identifier = name if folder or name in (b'\0', b'\1') else name + b';1'
+        length = 33 + len(identifier) + (len(identifier) + 1) % 2
+        return (bytes([length, 0]) + struct.pack('<I', sector) + struct.pack('>I', sector)
+                + struct.pack('<I', size) + struct.pack('>I', size) + bytes(7)
+                + bytes([2 if folder else 0, 0, 0]) + struct.pack('<H', 1) + struct.pack('>H', 1)
+                + bytes([len(identifier)]) + identifier + bytes(length - 33 - len(identifier)))
+
+    def folder(entries, sector):
+        body = record(b'\0', sector, 2048, True) + record(b'\1', sector, 2048, True)
+        for name, (start, size, is_folder) in entries.items():
+            body += record(name.encode(), start, size, is_folder)
+        return body.ljust(2048, b'\0')
+
+    tree = {}
+    for path, content in files.items():
+        parent, _, name = path.rpartition('/')
+        tree.setdefault(parent, {})[name] = content
+    root = {}
+    for parent, items in tree.items():
+        entries = {name: (place(content), len(content), False) for name, content in items.items()}
+        if parent:
+            sector = next_sector[0]
+            next_sector[0] += 1
+            sectors[sector] = folder(entries, sector)
+            root[parent] = (sector, 2048, True)
+        else:
+            root.update(entries)
+    sectors[18] = folder(root, 18)
+    descriptor = bytearray(2048)
+    descriptor[0:6] = b'\1CD001'
+    descriptor[156:156 + 34] = record(b'\0', 18, 2048, True)
+    sectors[16] = bytes(descriptor)
+    image = bytearray(next_sector[0] * 2048)
+    for start, content in sectors.items():
+        image[start * 2048:start * 2048 + len(content)] = content
+    return bytes(image)
+
+
+def stub_driver():
+    """A driver with the Broderbund header whose entry writes (AL, AH) to the
+    OPL ports: mov dx,388h / out dx,al / inc dx / mov al,ah / out dx,al / retf."""
+    driver = bytearray(0x200)
+    driver[:13] = b'Sound Blaster'
+    struct.pack_into('<I', driver, 0x90, dos_audio.DRIVER_MAGIC)
+    driver[0x100:0x10a] = bytes.fromhex('ba8803ee4288e0eecb90')
+    return bytes(driver)
+
+
+PRESETS = bytes([2]) + bytes(32)
+
+
+class NumberTests(unittest.TestCase):
+    def test_variable_length_numbers(self):
+        for value in (0, 0x40, 0x7f, 0x80, 0x2000, 0x3fff, 0x4000, 0x1fffff):
+            self.assertEqual(dos_audio.read_number(number(value) + b'\0', 0), (value, len(number(value))))
+
+    def test_a_four_byte_number_loses_the_bits_above_its_low_half(self):
+        # 1:451e shifts its two 16-bit halves apart: what crossed into the high
+        # half by the third byte is lost, so 2**22 + 2**15 reads as 2**15.
+        self.assertEqual(dos_audio.read_number(number(0x408000), 0), (0x8000, 4))
+
+
+class DatTests(unittest.TestCase):
+    def test_resources_and_checksums(self):
+        data = dat({('snd', 10246): b'\2MThd-song', ('snd', 7): b'\1wave', ('txt', 1): b'x'})
+        resources = dos_audio.dat_resources(data)
+        self.assertEqual(resources[('snd', 10246)], b'\2MThd-song')
+        self.assertEqual(dos_audio.songs(resources), {10246: b'MThd-song'})
+        damaged = bytearray(data)
+        damaged[8] ^= 1
+        with self.assertRaisesRegex(ValueError, 'checksum'):
+            dos_audio.dat_resources(bytes(damaged))
+
+
+class SequencerTests(unittest.TestCase):
+    def test_timer_rate_from_tempo(self):
+        # 480 ticks a beat at 120 BPM: four ticks per 1/240 s interrupt (16.16).
+        self.assertEqual(dos_audio.ticks_per_interrupt(500000, 480), 4 << 16)
+        self.assertEqual(dos_audio.ticks_per_interrupt(1000000, 480), 2 << 16)
+
+    def test_events_play_on_the_interrupt_that_reaches_them(self):
+        performance = dos_audio.perform(song([
+            (0, b'\xc1\x05'), (0, b'\x91\x3c\x40'), (4, b'\x3e\x40'), (5, b'\x81\x3c\x00'),
+            (480, b'\xff\x07\x01a')]))
+        self.assertEqual(performance.calls, [
+            (0, ('channel', 0xc0, 1, 5, 0)), (0, ('channel', 0x90, 1, 0x3c, 0x40)),
+            (1, ('channel', 0x90, 1, 0x3e, 0x40)), (3, ('channel', 0x80, 1, 0x3c, 0))])
+        # 489 ticks at four per interrupt: the 123rd; the end comes with it.
+        self.assertEqual(performance.markers, [(123, 'a')])
+        self.assertEqual(performance.end, 123)
+        self.assertEqual(performance.seconds_at(489), 123 / 240)
+
+    def test_tempo_bytes_read_as_the_game_reads_them(self):
+        # 0x07a120 (500000) is read as 0x0720a1 (467105): the song runs faster.
+        performance = dos_audio.perform(song([(0, tempo(500000)), (4800, b'\x90\x3c\x00')]))
+        expected = dos_audio.ticks_per_interrupt(0x0720a1, 480)
+        ticks, interrupt, fraction = 0, 0, 0
+        while ticks < 4800:
+            interrupt += 1
+            fraction += expected & 0xffff
+            ticks += (expected >> 16) + (fraction >> 16)
+            fraction &= 0xffff
+        self.assertEqual(performance.calls[-1][0], interrupt)
+        self.assertLess(performance.end / 240, 10.0)
+
+    def test_custom_messages_for_the_fm_device(self):
+        mute = b'\xf0\x06\0\0\x34\x21\x01\x09'           # device 33, mute channel 9
+        other = b'\xf0\x06\0\0\x34\x28\x01\x02'          # another card's: to the driver
+        unmute = b'\xf0\x06\0\0\x34\0\x02\x09'           # any device: unmute 9
+        block = b'\xf0\x06\0\0\x34\x21\x06\0'            # silence channel 15
+        performance = dos_audio.perform(song([
+            (0, mute), (0, other), (0, b'\x99\x24\x40'), (0, b'\x89\x24\x00'), (0, unmute),
+            (0, b'\x99\x26\x40'), (0, block), (0, b'\x9f\x30\x40'), (0, b'\x92\x30\x40')]))
+        sent = [call for _interrupt, call in performance.calls]
+        self.assertEqual(sent, [
+            ('sysex', 0xf0, 0, b'\0\0\x34\x28\x01\x02'),
+            ('channel', 0x80, 9, 0x24, 0),                # a muted channel's note-off still goes
+            ('channel', 0x90, 9, 0x26, 0x40),
+            ('channel', 0x90, 2, 0x30, 0x40)])
+
+    def test_redirected_channels(self):
+        redirect = b'\xf0\x07\0\0\x34\x21\x03\x02\x05'   # channel 2 plays on 5
+        performance = dos_audio.perform(song([(0, redirect), (0, b'\x92\x30\x40')]))
+        self.assertEqual(performance.calls, [(0, ('channel', 0x90, 5, 0x30, 0x40))])
+
+    def test_the_first_track_ends_the_song(self):
+        long_track = number(0) + b'\x91\x3c\x40' + number(9600) + b'\x81\x3c\0' + b'\0\xff\x2f\0'
+        short_track = number(480) + b'\xff\x2f\0'
+        performance = dos_audio.perform(song([], tracks=[short_track, long_track]))
+        self.assertEqual(performance.end, 120)
+        self.assertEqual([call[1] for _interrupt, call in performance.calls], [0x90])
+
+    def test_unplayable_songs(self):
+        with self.assertRaises(ValueError):
+            dos_audio.perform(b'RIFF')
+        with self.assertRaises(ValueError):
+            dos_audio.perform(song([], tracks=[number(0) + b'\x90\x3c\x40']))
+
+
+class SourceTests(unittest.TestCase):
+    FILES = {'MIDISND.DAT': b'songs', 'NISMIDI.DAT': b'scenes', 'SNDDRVRS/MSB_PRO.DRV': b'driver',
+             'SNDDRVRS/PRESET33.DEF': b'patches'}
+
+    def check(self, game):
+        self.assertEqual(game.read('midisnd.dat'), b'songs')
+        self.assertEqual(game.read('SNDDRVRS/msb_pro.drv'), b'driver')
+        self.assertFalse(game.has('PRINCE.EXE'))
+
+    def test_folder_with_any_letter_case(self):
+        with tempfile.TemporaryDirectory() as folder:
+            game = Path(folder, 'PoP2', 'Install')
+            (game / 'Snddrvrs').mkdir(parents=True)
+            (game / 'Midisnd.dat').write_bytes(b'songs')
+            (game / 'Snddrvrs' / 'Msb_pro.drv').write_bytes(b'driver')
+            self.check(dos_audio.open_dos_game(folder))
+            with self.assertRaises(dos_audio.DosFilesMissing):
+                dos_audio.open_dos_game(game / 'Snddrvrs')
+
+    def test_installer_archive_and_cd_images(self):
+        packed = archive(self.FILES)
+        with tempfile.TemporaryDirectory() as folder:
+            for name, data in (('PRINCE1', packed),
+                               ('collection.iso', iso({'PRINCE2/PRINCE1': packed, 'README.TXT': b'x'})),
+                               ('copy.iso', iso({'GAME/MIDISND.DAT': b'songs', 'GAME/X': b'y'}))):
+                path = Path(folder, name)
+                path.write_bytes(data)
+                game = dos_audio.open_dos_game(path)
+                self.assertEqual(game.read('MIDISND.DAT'), b'songs')
+            self.check(dos_audio.open_dos_game(Path(folder, 'collection.iso')))
+            Path(folder, 'other.iso').write_bytes(iso({'README.TXT': b'x'}))
+            with self.assertRaises(dos_audio.DosFilesMissing):
+                dos_audio.open_dos_game(Path(folder, 'other.iso'))
+
+
+class DriverTests(unittest.TestCase):
+    def test_the_driver_runs_in_the_emulator(self):
+        driver = dos_audio.FmDriver(stub_driver(), PRESETS)
+        # Function 1's chip setup, then the reset, the patch bank and the volume.
+        self.assertEqual(driver.take(), [(0x01, 0), (0xbd, 0), (0x01, 0x20), (4, 0), (6, 2), (5, 15)])
+        driver.send(('channel', 0x90, 3, 60, 100))
+        driver.send(('sysex', 0xf0, 7, b'\0\0\x34\0\0\x02'))
+        self.assertEqual(driver.take(), [(0x90, 3), (0xf0, 7)])
+
+    def test_other_files_are_refused(self):
+        with self.assertRaises(ValueError):
+            dos_audio.FmDriver(bytes(0x200), PRESETS)
+        with self.assertRaises(ValueError):
+            dos_audio.FmDriver(stub_driver(), bytes([128]) + bytes(16))
+
+
+@unittest.skipUnless(opl.available(), 'The OPL emulator is not built (python -m tools.build_opl)')
+class OplTests(unittest.TestCase):
+    NOTE = [(0x20, 0x01), (0x23, 0x01), (0x40, 0x10), (0x43, 0x00), (0x60, 0xf0), (0x63, 0xf0),
+            (0x80, 0x77), (0x83, 0x77), (0xa0, 0x98), (0xb0, 0x31)]
+
+    def test_a_note(self):
+        pcm = opl.render([(100, register, value) for register, value in self.NOTE], 4800, 48000)
+        self.assertEqual(pcm.shape, (4800, 2))
+        self.assertFalse(pcm[:100].any())
+        self.assertGreater(int(np.abs(pcm[200:]).max()), 1000)
+        self.assertFalse(opl.render([], 100, 48000).any())
+        with self.assertRaises(ValueError):
+            opl.render([(10, 0xb0, 0), (5, 0xb0, 0)], 100, 48000)
+
+    def test_a_song_ends_with_a_short_fade(self):
+        rendered = dos_audio.render_song(song([(0, b'\x90\x3c\x40'), (480, b'\x80\x3c\x00')]),
+                                         stub_driver(), PRESETS)
+        self.assertEqual(rendered.duration, 120 / 240)
+        self.assertEqual(len(rendered.pcm), 120 * 200 + round(dos_audio.FADE_SECONDS * 48000))
+
+
+@unittest.skipUnless(opl.available(), 'The OPL emulator is not built (python -m tools.build_opl)')
+class ExtractionTests(unittest.TestCase):
+    def test_songs_are_matched_by_name(self):
+        from tools.extract_dos_audio import extract_dos_audio
+
+        def named(name, events, division=480):
+            return song([(0, b'\xff\x03' + number(len(name)) + name.encode()), *events], division)
+
+        dos_song = named('RoofA.mff', [(0, b'\x90\x3c\x40'), (960, b'\xff\x07\x01a'), (480, b'\x80\x3c\0')])
+        scene = named('Opening1.mff', [(480, b'\x90\x3c\x40'), (480, b'\x80\x3c\0')])
+        files = {'MIDISND.DAT': dat({('snd', 10246): b'\2' + dos_song}),
+                 'NISMIDI.DAT': dat({('snd', 25010): b'\2' + scene}),
+                 'SNDDRVRS/MSB_PRO.DRV': stub_driver(), 'SNDDRVRS/PRESET33.DEF': PRESETS}
+        with tempfile.TemporaryDirectory() as folder:
+            audio = Path(folder, 'audio')
+            audio.mkdir()
+            # The Macintosh song marks 'a' and 'b'; the DOS one only 'a'.
+            (audio / 'cue-40.mid').write_bytes(named('RoofA.mmf', [
+                (480, b'\xff\x07\x01a'), (120, b'\xff\x07\x01b'), (120, b'\x80\x3c\0')], 240))
+            (audio / 'scene-0-25010.mid').write_bytes(named('Opening1.mmf', [(960, b'\x80\x3c\0')]))
+            (audio / 'cue-41.mid').write_bytes(named('Unknown.mmf', [(960, b'\x80\x3c\0')]))
+            manifest = {'schema': 1, 'cues': {
+                '40': {'kind': 'midi', 'file': 'cue-40.wav', 'name': 'RoofA.mmf'},
+                '41': {'kind': 'midi', 'file': 'cue-41.wav', 'name': 'Unknown.mmf'},
+                '7': {'kind': 'pcm', 'file': 'cue-7.wav'}},
+                'scene_cues': {'scene-0-25010': {'kind': 'midi', 'file': 'scene-0-25010.wav',
+                                                 'resource_id': 25010, 'source_archive': 'NISMIDI.dat'}}}
+            (audio / 'manifest.json').write_text(json.dumps(manifest), encoding='ascii')
+            game = dos_audio.DosGame({name: (lambda data=data: data) for name, data in files.items()}, 'test')
+            result = extract_dos_audio(game, audio, workers=2)
+            self.assertEqual(sorted(result['cues']), ['40'])
+            self.assertEqual(sorted(result['nis']), ['25010'])
+            self.assertEqual(result['unmatched'], ['cues 41'])
+            roof = result['cues']['40']
+            self.assertEqual(roof['duration'], 360 / 240)
+            # 'a' is the DOS song's own; 'b' the same beat in it (2.5 beats: tick 1200).
+            self.assertEqual(roof['markers'], {'a': 240 / 240, 'b': 300 / 240})
+            self.assertEqual(roof['derived_markers'], ['b'])
+            with wave.open(str(audio / DOS_SB_MUSIC / roof['file'])) as reader:
+                self.assertEqual((reader.getnchannels(), reader.getframerate()), (2, 48000))
+            saved = json.loads((audio / DOS_SB_MUSIC / 'manifest.json').read_text(encoding='ascii'))
+            self.assertEqual(saved['cues'], result['cues'])
+            self.assertFalse(list(audio.glob('.dos-sb-new')))
+
+
+class EngineTests(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        root = Path(self.directory.name)
+        (root / DOS_SB_MUSIC).mkdir()
+        for name in ('cue-40.wav', 'scene-0-25010.wav', f'{DOS_SB_MUSIC}/song-10246.wav',
+                     f'{DOS_SB_MUSIC}/nis-25010.wav'):
+            (root / name).write_bytes(b'')
+        self.manifest = {'schema': 1, 'death_cues': [], 'ambient': [], 'cues': {
+            '40': {'kind': 'midi', 'file': 'cue-40.wav', 'duration': 24.5, 'mode': 1, 'priority': 1},
+            '7': {'kind': 'pcm', 'file': 'cue-7.wav', 'duration': 1.0, 'mode': 1, 'priority': 1}},
+            'scene_cues': {'scene-0-25010': {'kind': 'midi', 'file': 'scene-0-25010.wav', 'duration': 67.0,
+                                             'resource_id': 25010, 'source_archive': 'NISMIDI.dat'}}}
+        (root / 'manifest.json').write_text(json.dumps(self.manifest), encoding='ascii')
+        self.dos = {'schema': 1, 'cues': {'40': {'file': 'song-10246.wav', 'duration': 21.0,
+                                                 'markers': {'a': 1.5}}},
+                    'nis': {'25010': {'file': 'nis-25010.wav', 'duration': 66.9, 'markers': {'a': 2.4}}}}
+        (root / DOS_SB_MUSIC / 'manifest.json').write_text(json.dumps(self.dos), encoding='ascii')
+
+    def tearDown(self):
+        self.directory.cleanup()
+
+    def engine(self, source):
+        playback = Mock()
+        playback.busy.return_value = False
+        return AudioEngine(self.directory.name, playback, music_source=source), playback
+
+    def test_the_macintosh_music_by_default(self):
+        audio, _playback = self.engine('mac')
+        self.assertEqual(audio.music_source, 'mac')
+        self.assertTrue(audio.music_source_available('dos-sb'))
+        self.assertEqual(audio.cues[40]['file'], 'cue-40.wav')
+        self.assertIsNone(audio.song_metadata(40))
+
+    def test_the_dos_music(self):
+        audio, _playback = self.engine('dos-sb')
+        self.assertEqual(audio.cues[40]['file'], f'{DOS_SB_MUSIC}/song-10246.wav')
+        self.assertEqual(audio.cues[40]['duration'], 21.0)
+        self.assertEqual(audio.cues[7]['file'], 'cue-7.wav')
+        self.assertEqual(audio.scene_cues['scene-0-25010']['file'], f'{DOS_SB_MUSIC}/nis-25010.wav')
+        self.assertEqual(audio.song_metadata(40), {'duration': 21.0, 'markers': {'a': 1.5}, 'kind': 0})
+        sounds = {'scene-0-25010': {'duration': 67.0, 'markers': {'a': 2.0}, 'kind': 0},
+                  '40': {'duration': 24.5, 'markers': {}, 'kind': 0},
+                  '7': {'duration': 1.0, 'markers': {}, 'kind': 1}}
+        scene = audio.scene_metadata(sounds)
+        self.assertEqual(scene['scene-0-25010']['markers'], {'a': 2.4})
+        self.assertEqual(scene['40']['duration'], 21.0)
+        self.assertIs(scene['7'], sounds['7'])
+
+    def test_switching_reloads_the_songs_and_restarts_ambient_music(self):
+        audio, playback = self.engine('mac')
+        audio.current_music, audio.current_music_ambient = 40, True
+        self.assertTrue(audio.set_music_source('dos-sb'))
+        changed = playback.reload.call_args.args[0]
+        self.assertEqual(set(changed), {40, 'scene-0-25010'})
+        playback.stop.assert_called_with('music')
+        self.assertIsNone(audio.current_music)
+        self.assertFalse(audio.set_music_source('dos-sb'))
+        audio.current_music, audio.current_music_ambient = 40, False
+        playback.stop.reset_mock()
+        self.assertTrue(audio.set_music_source('mac'))
+        playback.stop.assert_not_called()
+        self.assertEqual(audio.cues[40]['file'], 'cue-40.wav')
+
+    def test_missing_dos_music_keeps_the_macintosh_music(self):
+        (Path(self.directory.name) / DOS_SB_MUSIC / 'song-10246.wav').unlink()
+        entry = dos_music_entry(self.directory.name, self.dos, '40', self.manifest['cues']['40'])
+        self.assertIsNone(entry)
+        (Path(self.directory.name) / DOS_SB_MUSIC / 'manifest.json').unlink()
+        audio, _playback = self.engine('dos-sb')
+        self.assertEqual(audio.music_source, 'mac')
+        self.assertFalse(audio.music_source_available('dos-sb'))
+        self.assertFalse(audio.set_music_source('dos-sb'))
+
+
+class MenuTests(unittest.TestCase):
+    def test_the_music_row(self):
+        menu = GameMenu(page='options')
+        actions = [item.action for item in menu.items]
+        row = menu.items[actions.index('music_source')]
+        self.assertEqual((row.label, row.shortcut, row.enabled), ('Music', 'Macintosh', False))
+        menu = GameMenu(page='options', music_source='dos-sb', music_sources=('mac', 'dos-sb'))
+        row = menu.items[actions.index('music_source')]
+        self.assertEqual((row.shortcut, row.enabled), ('Sound Blaster', True))
+        menu.focus = actions.index('music_source')
+        self.assertEqual(menu.key('Return'), 'music_source')
+
+
+DOS_GAME = os.environ.get('POP2_DOS_GAME')
+
+
+@unittest.skipUnless(DOS_GAME and opl.available(), 'Set POP2_DOS_GAME to the DOS game folder or CD image')
+class RealFilesTests(unittest.TestCase):
+    def test_rooftop_song(self):
+        game = dos_audio.open_dos_game(DOS_GAME)
+        songs = dos_audio.songs(dos_audio.dat_resources(game.read('MIDISND.DAT')))
+        self.assertEqual(dos_audio.track_name(songs[10246]), 'roofa')
+        driver, presets = dos_audio.fm_files(game)
+        rendered = dos_audio.render_song(songs[10246], driver, presets)
+        # 235 BPM in the file, read as 0x0357e5 microseconds a beat.
+        self.assertEqual(rendered.duration, 5049 / 240)
+        self.assertGreater(int(np.abs(rendered.pcm).max()), 1000)
+
+
+if __name__ == '__main__':
+    unittest.main()

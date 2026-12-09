@@ -67,6 +67,9 @@ class GameMenu:
     copy_protection: bool = True
     cave_ambience: bool = False
     menu_sounds: bool = True
+    # The music's source (pop2.audio.MUSIC_SOURCES) and those prepared.
+    music_source: str = 'mac'
+    music_sources: tuple = ('mac',)
     screenshot_scale: int = 3
     screenshot_folder: str = ""
     screenshot_status: str = ""
@@ -86,10 +89,11 @@ class GameMenu:
     # The command list fits without scrolling; settings live on the Options page.
     PANEL = centered_panel(384, 36 + VISIBLE_ROWS * ROW_HEIGHT + 14)
     # Options: a heading (HEADING_HEIGHT) opens each group; Back stands apart.
-    OPTION_HEADINGS = {0: "Sound", 3: "Display", 5: "Game"}
+    OPTION_HEADINGS = {0: "Sound", 4: "Display", 6: "Game"}
     HEADING_HEIGHT = 24
     BACK_GAP = 10
-    OPTIONS_PANEL = centered_panel(384, 36 + 3 * HEADING_HEIGHT + 7 * ROW_HEIGHT + BACK_GAP + 14)
+    OPTIONS_PANEL = centered_panel(384, 36 + 3 * HEADING_HEIGHT + 8 * ROW_HEIGHT + BACK_GAP + 14)
+    MUSIC_SOURCE_LABELS = {'mac': 'Macintosh', 'dos-sb': 'Sound Blaster'}
     DIALOG = centered_panel(352, 166)
     # Hall of Fame: a heading row and five names (ComputeHallPlayerRect 2:20a6).
     HALL_PANEL = centered_panel(384, 300)
@@ -132,6 +136,10 @@ class GameMenu:
             MenuItem("sound", "Game sounds", "Alt+T", checked=self.sound),
             MenuItem("menu_sounds", "Menu sounds", "", checked=self.menu_sounds),
             MenuItem("music", "Ambient music", "Alt+M", checked=self.music),
+            # The value stands where a shortcut would; choosing the row moves to the next source.
+            MenuItem("music_source", "Music",
+                     self.MUSIC_SOURCE_LABELS.get(self.music_source, self.MUSIC_SOURCE_LABELS['mac']),
+                     len(self.music_sources) > 1),
             MenuItem("ambience", "Ambient effects", "Alt+A", checked=self.cave_ambience),
             MenuItem("fullscreen", "Fullscreen", "Alt+Enter", checked=self.fullscreen),
             MenuItem("copy_protection", "Copy protection", "", checked=self.copy_protection),
@@ -477,6 +485,8 @@ class GameMenu:
                 # The extra room goes above the heading; its gap to its own rows stays.
                 text(heading, 82, self.row_rect(i)[1] - 18, gold)
             button(self.row_rect(len(items) - 1), items[-1].label, self.focus == len(items) - 1)
+            if items[self.focus].action == 'music_source' and not items[self.focus].enabled:
+                text("Import the CD Collection ISO for the DOS music", 256, panel[3] + 5, muted, "center", 312)
         else:
             text("Game Menu", 256, panel_top + 14, gold, "center")
             for i in self.visible_indices():

@@ -36,6 +36,38 @@ def scene_sound_key(resource_id, kind):
     return f"scene-{kind}-{resource_id}"
 
 
+# The music: the Macintosh songs, or the DOS release's Sound Blaster
+# arrangements prepared beside them (tools.extract_dos_audio).
+MAC_MUSIC, DOS_SB_MUSIC = 'mac', 'dos-sb'
+MUSIC_SOURCES = (MAC_MUSIC, DOS_SB_MUSIC)
+
+
+def dos_music(directory):
+    """The manifest of the DOS Sound Blaster music in `directory`, or None."""
+    try:
+        manifest = json.loads((Path(directory) / DOS_SB_MUSIC / 'manifest.json').read_text(encoding='ascii'))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(manifest, dict) or manifest.get('schema') != 1 or not isinstance(manifest.get('cues'), dict):
+        return None
+    return manifest
+
+
+def dos_music_entry(directory, dos, key, entry):
+    """Song `entry` (key `key` of the audio manifest) as the DOS music plays
+    it: its file, length and cue points. None when it has no DOS version."""
+    if dos is None or not isinstance(entry, dict) or entry.get('kind') != 'midi' or not entry.get('file'):
+        return None
+    if entry.get('source_archive') == 'NISMIDI.dat':
+        found = dos.get('nis', {}).get(str(entry.get('resource_id')))
+    else:
+        found = dos['cues'].get(str(key))
+    if not isinstance(found, dict) or not (Path(directory) / DOS_SB_MUSIC / str(found.get('file'))).is_file():
+        return None
+    return {**entry, 'file': f"{DOS_SB_MUSIC}/{found['file']}", 'duration': found['duration'],
+            'markers': dict(found.get('markers', {})), 'music_source': DOS_SB_MUSIC}
+
+
 
 # a5-0x4396: the altar burn (16) and the final level's magic death (17).
 LATE_DEATH_CUES = {16: 250, 17: 263}
@@ -99,6 +131,7 @@ class MixerPlayback:
         self.ui_hover_notes = tuple(mixer.Sound(buffer=menu_pcm('hover', rate, channels, variant))
                                     for variant in range(len(HOVER_NOTES)))
         self.ui_hover_step = 0
+        self.directory = Path(directory)
         self.sounds = {cue: mixer.Sound(str(Path(directory) / item["file"]))
                        for cue, item in cues.items() if item.get("file")}
         # The screenshots page's burn, on the click's channel.
@@ -118,10 +151,7 @@ class MixerPlayback:
         # channel of their own.
         self.ambient_sounds = {'bat': mixer.Sound(buffer=bat_pcm(rate, channels))}
         self.ambient_channel = None
-        horse_theme = scene_sound_key(25006, 0)
-        if horse_theme in self.sounds:
-            self.sounds[horse_theme] = mixer.Sound(buffer=horse_music_ending(
-                self.sounds[horse_theme].get_raw(), rate, channels))
+        self._shape_music(self.sounds)
         for cue in GATE_SLAM_CUES & self.sounds.keys():
             # Sample-clock delay: independent of the slower gameplay tick,
             # and automatically paused/cancelled with the effect channel.
@@ -144,6 +174,23 @@ class MixerPlayback:
                 else:
                     self.sounds[cue] = mixer.Sound(buffer=seamless_loop(
                         original.get_raw(), channels, rate * 12 // 1000))
+
+    def _shape_music(self, cues):
+        rate, _bits, channels = self.mixer.get_init()
+        horse_theme = scene_sound_key(25006, 0)
+        if horse_theme in cues and horse_theme in self.sounds:
+            self.sounds[horse_theme] = self.mixer.Sound(buffer=horse_music_ending(
+                self.sounds[horse_theme].get_raw(), rate, channels))
+
+    def reload(self, cues):
+        """Load other files for these songs ({cue: manifest entry}), the
+        music of another source. A song already playing plays on."""
+        for cue, item in cues.items():
+            if item.get('file'):
+                self.sounds[cue] = self.mixer.Sound(str(self.directory / item['file']))
+            else:
+                self.sounds.pop(cue, None)
+        self._shape_music(cues)
 
     def _gate_voice(self, bus):
         if bus == getattr(self, 'gate_bus', 'effect'):
@@ -333,13 +380,22 @@ class MixerPlayback:
 
 class AudioEngine:
     def __init__(self, directory=ASSET_DIR / "audio", playback=None, rng=None,
-                 *, mix_mechanisms=True, mix_effects=None, split_mechanisms=None):
+                 *, mix_mechanisms=True, mix_effects=None, split_mechanisms=None, music_source=MAC_MUSIC):
         directory = Path(directory)
         self.manifest = json.loads((directory / "manifest.json").read_text(encoding="ascii"))
         if self.manifest.get("schema") != 1:
             raise ValueError("Game audio needs to be imported again")
         self.cues = {int(key): value for key, value in self.manifest["cues"].items()}
-        self.scene_cues = self.manifest.get("scene_cues", {})
+        self.scene_cues = dict(self.manifest.get("scene_cues", {}))
+        self.directory = directory
+        # The Macintosh songs' entries, and their DOS versions when prepared.
+        self.mac_music = {key: entry for key, entry in (*self.cues.items(), *self.scene_cues.items())
+                          if entry.get('kind') == 'midi' and entry.get('file')}
+        dos = dos_music(directory)
+        self.dos_sb_music = {key: found for key, entry in self.mac_music.items()
+                             if (found := dos_music_entry(directory, dos, key, entry)) is not None}
+        self.music_source = MAC_MUSIC
+        self._use_music(music_source if self.music_source_available(music_source) else MAC_MUSIC)
         self.mix_mechanisms = mix_mechanisms
         self.mix_effects = mix_mechanisms if mix_effects is None else mix_effects
         self.split_mechanisms = (self.mix_mechanisms and self.mix_effects
@@ -368,6 +424,61 @@ class AudioEngine:
         self.room_song_requested = False
         self.last_ui_hover_at = float('-inf')
         self.music_fade_in_pending = False
+
+    def music_source_available(self, source):
+        return source == MAC_MUSIC or source == DOS_SB_MUSIC and bool(getattr(self, 'dos_sb_music', None))
+
+    def _use_music(self, source):
+        """Point the songs' entries at `source`; {key: entry} of those changed."""
+        versions = self.dos_sb_music if source == DOS_SB_MUSIC else {}
+        changed = {}
+        for key, mac in self.mac_music.items():
+            entry = versions.get(key, mac)
+            table = self.cues if isinstance(key, int) else self.scene_cues
+            if table.get(key) is not entry:
+                table[key] = changed[key] = entry
+        self.music_source = source
+        return changed
+
+    def set_music_source(self, source):
+        """Play the songs from `source` (MUSIC_SOURCES) from now on. The song
+        playing goes on, except ambient music: it gives way at once."""
+        if source == self.music_source or not self.music_source_available(source):
+            return False
+        changed = self._use_music(source)
+        reload = getattr(self.playback, 'reload', None)
+        if reload is not None:
+            reload(changed)
+        if self.pending_song_ambient:
+            self.pending_song = None
+            self.pending_song_ambient = False
+        if self.current_music_ambient and self.current_music in changed:
+            self.playback.stop('music')
+            self.current_music = None
+            self.current_music_ambient = False
+            self.current_music_group = None
+        return True
+
+    def song_metadata(self, cue):
+        """game_song's metadata of a song when it plays from another source
+        than its MIDI file (the DOS music), else None."""
+        entry = self.cues.get(cue)
+        if not entry or entry.get('music_source') != DOS_SB_MUSIC:
+            return None
+        return {"duration": entry["duration"], "markers": dict(entry["markers"]), "kind": 0}
+
+    def scene_metadata(self, sounds):
+        """A scene's {key: sound metadata}, with the length and cue points of
+        the songs that play from another source (the DOS music)."""
+        result = dict(sounds)
+        for key, metadata in sounds.items():
+            if not isinstance(metadata, dict) or metadata.get('kind') != 0:
+                continue
+            entry = (self.scene_cues.get(key) if key in self.scene_cues
+                     else self.cues.get(int(key)) if str(key).isdigit() else None)
+            if entry and entry.get('music_source') == DOS_SB_MUSIC:
+                result[key] = {**metadata, 'duration': entry['duration'], 'markers': dict(entry['markers'])}
+        return result
 
     def play_ambient(self, kind, pan=0.0):
         """A sound of the optional ambience, such as the ruins' bat waking."""
