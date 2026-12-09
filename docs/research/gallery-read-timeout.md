@@ -30,3 +30,12 @@ worker idle in the queue while a key is absent from both queues and
 results points to a different failure. The queues and thread stacks
 are sampled in succession, so an individual sample can straddle a
 job's handoff.
+
+A second bounded Windows run exercised the exact scroll test 60 times
+while separate shared-desktop processes ran 178 terrain and Temple
+route tests and 119 cavern-retouch and game UI tests. It used the real
+gallery readers with synthetic PNGs in private temporary folders. All
+60 scroll tests and both load processes passed. Across 1,020 drains,
+the longest wait was 0.250 s against the 5 s deadline. The diagnostic
+never reported a pending read at deadline. The intermittent timeout
+remains under observation.
