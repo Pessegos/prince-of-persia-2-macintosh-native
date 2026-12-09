@@ -1,7 +1,6 @@
 import json
 from pathlib import Path
 import tempfile
-import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock
@@ -193,7 +192,7 @@ class OppositeGateSdlTests(test_audio_duck.SdlGateDuckTests):
         self.assertIs(self.playback.channels['mechanism'].get_sound(), opening)
         self.assertTrue(self.playback.busy('mechanism'))
         self.playback.stop('closing')
-        time.sleep(.03)
+        self.clock.wait(.03)
         self.assertAlmostEqual(self.level(), normal, delta=1)
 
     def test_approved_impact_duck_applies_to_both_motions(self):
@@ -201,9 +200,9 @@ class OppositeGateSdlTests(test_audio_duck.SdlGateDuckTests):
         self.playback.play('closing', 17)
         normal = self.level()
         self.playback.play_effect(26)
-        time.sleep(.03)
+        self.clock.wait(.03)
         self.assertAlmostEqual(self.level() / normal, GATE_IMPACT_GAIN, delta=.002)
-        time.sleep(.28)
+        self.clock.wait(.28)
         self.assertAlmostEqual(self.level() / normal, 1, delta=.002)
 
     def test_delayed_closing_slam_preserves_opening_and_its_sample_clock(self):
@@ -212,12 +211,12 @@ class OppositeGateSdlTests(test_audio_duck.SdlGateDuckTests):
         self.playback.play('closing', 20)
         self.assertTrue(self.playback.busy('mechanism'))
         self.assertIs(self.playback.channels['mechanism'].get_sound(), self.playback.sounds[17])
-        time.sleep(.03)
+        self.clock.wait(.03)
         self.assertAlmostEqual(self.level(), 8192, delta=1)
         voice = self.playback.closing_voice
         self.assertEqual((voice.effect_channel, voice.tail_channel), (7, 6))
         self.playback.pause(True)
-        time.sleep(.21)
+        self.clock.wait(.21)
         self.assertTrue(self.playback.busy('closing'))
         self.playback.pause(False)
         self.playback.stop('closing')
