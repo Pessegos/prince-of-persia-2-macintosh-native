@@ -928,7 +928,7 @@ class WindowControls(InputRouting):
         self.render()
 
     def apply_menu_volumes(self):
-        """The Options page's volumes: heard at once, kept for the next game."""
+        """The Sound page's volumes: heard at once, kept for the next game."""
         menu, audio = self.game_menu, getattr(self, 'audio', None)
         if menu is None:
             return
@@ -938,16 +938,18 @@ class WindowControls(InputRouting):
                 audio.set_volume_level(kind, levels[f'{kind}_volume'])
         remember(**levels)
 
-    def change_music_source(self):
-        """The Options page's Music row: the next prepared source, kept."""
+    def change_music_source(self, source=None):
+        """The Sound page's Soundtrack row: the source chosen there (by default
+        the next prepared one), kept."""
         audio = getattr(self, 'audio', None)
         if audio is None:
             return
         sources = [source for source in MUSIC_SOURCES if audio.music_source_available(source)]
         if len(sources) < 2:
             return
-        source = sources[(sources.index(audio.music_source) + 1) % len(sources)]
-        if audio.set_music_source(source):
+        if source is None:
+            source = sources[(sources.index(audio.music_source) + 1) % len(sources)]
+        if source in sources and source != audio.music_source and audio.set_music_source(source):
             remember(music_source=source)
             self.show_hud_notice(f"Music: {GameMenu.MUSIC_SOURCE_LABELS[source]}")
 
@@ -1132,7 +1134,8 @@ class WindowControls(InputRouting):
         if self.game_menu is not None:
             if self.game_menu.page != "confirm":
                 if page == "menu":
-                    if self.game_menu.page in ("screenshots", "saves", 'cutscenes', 'controls', 'options', 'hall'):
+                    if self.game_menu.page in ("screenshots", "saves", 'cutscenes', 'controls', 'options', 'sound',
+                                               'hall'):
                         self.dispose_screenshot_gallery()
                         self.game_menu.show_page("menu")
                         self.pause_resume_keys.update(self.window_keys_down)
@@ -1185,7 +1188,8 @@ class WindowControls(InputRouting):
         """Whether the page the Alt shortcut ``command`` opens is on show (Alt+S the
         saves page saving, Alt+O and Alt+L the same page loading)."""
         menu = getattr(self, 'game_menu', None)
-        if menu is None or menu.page != SHORTCUT_PAGES.get(command):
+        # The Sound page is one of the options' (Alt+P).
+        if menu is None or {'sound': 'options'}.get(menu.page, menu.page) != SHORTCUT_PAGES.get(command):
             return False
         if menu.page == 'saves':
             browser = menu.save_browser
@@ -1295,7 +1299,7 @@ class WindowControls(InputRouting):
                 getattr(self.audio, "set_" + name)(enabled)
             self.show_audio_notice(action, enabled)
         elif action == "music_source":
-            self.change_music_source()
+            self.change_music_source(getattr(menu, 'music_source', None))
         elif action == "volume":
             self.apply_menu_volumes()
             self.redraw_menu()
@@ -1794,7 +1798,7 @@ class WindowControls(InputRouting):
 
     def menu_key_action(self, menu, event):
         fields = ('page', 'focus', 'dropdown', 'option_index', 'level_index', 'screen_index',
-                  'screenshot_scale', *(f'{kind}_volume' for kind in VOLUME_KINDS))
+                  'screenshot_scale', 'music_source', *(f'{kind}_volume' for kind in VOLUME_KINDS))
         def state():
             browser = getattr(menu, 'save_browser', None)
             viewer = getattr(menu, 'cutscene_viewer', None) if menu.page == 'cutscenes' else None
@@ -2226,6 +2230,9 @@ class WindowControls(InputRouting):
         if getattr(self, 'save_scroll_dragging', False):
             self.save_scroll_dragging = False
             return 'break'
+        if getattr(getattr(self, 'game_menu', None), 'volume_drag', None) is not None:
+            self.game_menu.volume_drag = None
+            return 'break'
         browser = getattr(getattr(self, 'game_menu', None), 'save_browser', None)
         if browser is not None and browser.held is not None and getattr(event, 'num', 1) == 1:
             moved = browser.moving
@@ -2291,6 +2298,17 @@ class WindowControls(InputRouting):
                     (point[1] - gallery.LIST[1]) / (gallery.LIST[3] - gallery.LIST[1])))
                 self.redraw_screenshot_gallery()
                 self.schedule_screenshot_gallery()
+            return 'break'
+        menu = getattr(self, 'game_menu', None)
+        if getattr(menu, 'volume_drag', None) is not None and not getattr(event, 'state', 0x100) & 0x100:
+            menu.volume_drag = None   # let go where its release did not reach the window
+        if getattr(menu, 'volume_drag', None) is not None:
+            # A volume bar held: it follows the pointer, each step heard at its new volume.
+            point = self.dev_pointer(event)
+            if point is not None and menu.drag_volume(point[0]) == 'volume':
+                self.apply_menu_volumes()
+                self.play_menu_sound('hover')
+                self.redraw_menu()
             return 'break'
         browser = getattr(getattr(self, 'game_menu', None), 'save_browser', None)
         if browser is not None and browser.held is not None and self.game_menu.page == 'saves':

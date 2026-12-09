@@ -92,11 +92,14 @@ class GameMenuModelTests(unittest.TestCase):
         self.assertEqual(menu.key("Return"), "options")
         menu.show_page("options")
         self.assertEqual([item.action for item in menu.items][:-1],
-                         ["sound", "music_source", "sound_volume", "music", "menu_sounds", "ambience",
-                          "fullscreen", "copy_protection"])
-        self.assertEqual(menu.OPTION_HEADINGS, {0: "Sound", 5: "Display", 7: "Game"})
-        self.assertIs(GameMenu(page="options", menu_sounds=False).items[4].checked, False)
-        rect = menu.row_rect(4)
+                         ["sound_page", "menu_sounds", "ambience", "fullscreen", "copy_protection"])
+        self.assertEqual(menu.OPTION_HEADINGS, {0: "Sound", 2: "Display", 4: "Game"})
+        # The sounds' volumes, the music's source and their switches have a page of their own.
+        self.assertEqual([item.action for item in GameMenu(page="sound").items],
+                         ["master_volume", "music_volume", "sound_volume", "music_source", "sound", "music",
+                          "sound_back"])
+        self.assertIs(GameMenu(page="options", menu_sounds=False).items[1].checked, False)
+        rect = menu.row_rect(1)
         self.assertEqual(menu.click(rect[0] + 8, rect[1] + 8), "menu_sounds")
         menu.focus = 0
         menu.key("Up")
@@ -111,8 +114,41 @@ class GameMenuModelTests(unittest.TestCase):
         # Headings sit between rows, never on them.
         options = GameMenu(page="options")
         tops = [options.row_rect(i)[1] for i in options.visible_indices()]
-        self.assertEqual(tops[5] - tops[4], menu.ROW_HEIGHT + menu.HEADING_HEIGHT)
+        self.assertEqual(tops[2] - tops[1], menu.ROW_HEIGHT + menu.HEADING_HEIGHT)
         self.assertEqual(tops[1] - tops[0], menu.ROW_HEIGHT)
+
+    def test_the_sound_page_leads_back_to_the_options_as_they_were_opened(self):
+        for return_to_menu in (True, False):
+            with self.subTest(return_to_menu=return_to_menu):
+                menu = GameMenu(page="options", return_to_menu=return_to_menu)
+                self.assertEqual(menu.key("Return"), "changed")       # Sound...
+                self.assertEqual((menu.page, menu.focus), ("sound", 0))
+                self.assertEqual(menu.items[-1].label, "Back")
+                menu.focus = 2
+                self.assertEqual(menu.key("Escape"), "changed")
+                self.assertEqual((menu.page, menu.focus, menu.return_to_menu), ("options", 0, return_to_menu))
+                rect = menu.row_rect(0)
+                self.assertEqual(menu.click(rect[0] + 8, rect[1] + 8), "changed")
+                self.assertEqual(menu.page, "sound")
+                back = menu.row_rect(len(menu.items) - 1)
+                self.assertEqual(menu.click(back[0] + 8, back[1] + 8), "changed")
+                self.assertEqual(menu.page, "options")
+                self.assertEqual(menu.key("Escape"), "changed" if return_to_menu else "close")
+        # Its switches are the shortcuts' own; a volume row is only a volume.
+        menu = GameMenu(page="sound")
+        actions = [item.action for item in menu.items]
+        for action, shortcut in (("sound", "Alt+T"), ("music", "Alt+M")):
+            menu.focus = actions.index(action)
+            self.assertEqual((menu.items[menu.focus].shortcut, menu.key("Return")), (shortcut, action))
+        menu.focus = 0
+        self.assertEqual(menu.key("Return"), "changed")
+        self.assertEqual(menu.page, "sound")
+        # Its rows stand apart in two groups, Back below them, all inside the panel.
+        tops = [menu.row_rect(i)[1] for i in menu.visible_indices()]
+        self.assertEqual(tops[1] - tops[0], menu.ROW_HEIGHT)
+        self.assertEqual(tops[3] - tops[2], menu.ROW_HEIGHT + menu.SOUND_GAP)
+        self.assertEqual(tops[6] - tops[5], menu.ROW_HEIGHT + menu.BACK_GAP)
+        self.assertLess(menu.row_rect(6)[3], menu.SOUND_PANEL[3] - 10)
 
     def test_confirmation_defaults_to_cancel_and_returns_to_its_parent(self):
         menu = GameMenu(focus=1)
@@ -1597,7 +1633,7 @@ class GameMenuSceneTests(unittest.TestCase):
                     scene.close_game_menu()
                 self.press('F1')
                 menu = scene.game_menu
-                for page in ('menu', 'options', 'controls'):
+                for page in ('menu', 'options', 'sound', 'controls'):
                     if page == 'controls':
                         scene.open_controls_page()
                     else:
@@ -1987,12 +2023,12 @@ class GameMenuSceneTests(unittest.TestCase):
         self.press("Return")
         self.assertEqual(scene.game_menu.page, "options")
         self.assertTrue(scene.game_menu.return_to_menu)
-        scene.game_menu.focus = 4
+        scene.game_menu.focus = 1
         self.press("Return")
         self.assertFalse(scene.menu_sounds_enabled)
         self.assertFalse(load_preferences().menu_sounds)
         scene.refresh_game_menu()
-        self.assertIs(scene.game_menu.items[4].checked, False)
+        self.assertIs(scene.game_menu.items[1].checked, False)
         self.press("Escape")
         self.assertEqual(scene.game_menu.page, "menu")
         self.press("F1")
@@ -2041,6 +2077,12 @@ class GameMenuSceneTests(unittest.TestCase):
         self.assertEqual((scene.game_menu.page, scene.game_menu.save_browser.mode), ('saves', 'save'))
         self.press('o', 0x20000)
         self.assertEqual((scene.game_menu.page, scene.game_menu.save_browser.mode), ('saves', 'load'))
+        # The Sound page is one of the options': their shortcut closes it too.
+        self.press('p', 0x20000)
+        self.press('Return')
+        self.assertEqual(scene.game_menu.page, 'sound')
+        self.press('p', 0x20000)
+        self.assertIsNone(scene.game_menu)
         # Held down, it does not close what it opened.
         scene.dev_key_press(self.event('p', 0x20000))
         scene.dev_key_press(self.event('p', 0x20000))
@@ -2220,13 +2262,13 @@ class GameMenuSceneTests(unittest.TestCase):
 
     def test_all_pages_fit_the_native_canvas_and_leave_source_untouched(self):
         viewport = Image.new("RGBA", (512, 384), (80, 80, 80, 255))
-        for page in ("menu", "options", "confirm", "about"):
+        for page in ("menu", "options", "sound", "confirm", "about"):
             menu = GameMenu(page=page)
             rendered = menu.draw(viewport, self.scene.ui_font)
             self.assertEqual(rendered.size, viewport.size)
             self.assertEqual(viewport.getpixel((256, 192)), (80, 80, 80, 255))
             for rect in ([menu.row_rect(i) for i in menu.visible_indices()]
-                         if page in ("menu", "options") else menu.BUTTONS):
+                         if page in menu.LIST_PAGES else menu.BUTTONS):
                 self.assertTrue(0 <= rect[0] < rect[2] <= 512)
                 self.assertTrue(0 <= rect[1] < rect[3] <= 384)
 
@@ -2237,7 +2279,7 @@ class GameMenuSceneTests(unittest.TestCase):
         self.assertEqual(PLAYFIELD_VIEWPORT[3], ROOM_HEIGHT)
         viewport = Image.new("RGBA", (512, 384), (80, 80, 80, 255))
         menus = [(GameMenu(page=page), panel) for page, panel in (
-            ("menu", GameMenu.PANEL), ("options", GameMenu.OPTIONS_PANEL),
+            ("menu", GameMenu.PANEL), ("options", GameMenu.OPTIONS_PANEL), ("sound", GameMenu.SOUND_PANEL),
             ("screenshots", GameMenu.SCREENSHOT_PANEL),
             ("confirm", GameMenu.DIALOG), ("about", GameMenu.ABOUT_DIALOG))]
         for levels in ((), ((1, "Level 1", ("1", "2")),)):
@@ -2267,9 +2309,11 @@ class GameMenuSceneTests(unittest.TestCase):
         with patch.object(font, "text", wraps=font.text) as text:
             GameMenu().draw(self.scene.native_viewport, font)
             GameMenu(page="options").draw(self.scene.native_viewport, font)
+            GameMenu(page="sound").draw(self.scene.native_viewport, font)
         labels = [call.args[0] for call in text.call_args_list]
         self.assertIn("Alt-N", labels)
         self.assertIn("Alt-Enter", labels)
+        self.assertIn("Alt-T", labels)
         self.assertFalse(any("+" in label for label in labels))
 
     def test_about_credit_fits_below_the_button_inside_the_dialog(self):

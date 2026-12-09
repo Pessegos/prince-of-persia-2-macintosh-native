@@ -462,18 +462,35 @@ class EngineTests(unittest.TestCase):
 
 
 class MenuTests(unittest.TestCase):
-    def test_the_music_row(self):
-        # The Music row is the music's volume, and its source where a shortcut would stand.
-        menu = GameMenu(page='options')
-        actions = [item.action for item in menu.items]
-        row = menu.items[actions.index('music_source')]
-        self.assertEqual((row.label, row.shortcut, row.shortcut_enabled, row.volume),
-                         ('Music', 'Macintosh', False, 'music'))
-        menu = GameMenu(page='options', music_source='dos-sb', music_sources=('mac', 'dos-sb'))
-        row = menu.items[actions.index('music_source')]
+    def source_row(self, menu):
+        return [item.action for item in menu.items].index('music_source')
+
+    def test_the_soundtrack_row(self):
+        # On the Sound page: the music's source stands where a shortcut would.
+        menu = GameMenu(page='sound')
+        row = menu.items[self.source_row(menu)]
+        self.assertEqual((row.label, row.shortcut, row.shortcut_enabled), ('Soundtrack', 'Macintosh', False))
+        menu.focus = self.source_row(menu)
+        for key in ('Return', 'Left', 'Right'):
+            self.assertEqual(menu.key(key), 'changed')      # nothing else to choose
+        self.assertEqual(menu.music_source, 'mac')
+        menu = GameMenu(page='sound', music_source='dos-sb', music_sources=('mac', 'dos-sb'))
+        row = menu.items[self.source_row(menu)]
         self.assertEqual((row.shortcut, row.shortcut_enabled), ('Sound Blaster', True))
-        menu.focus = actions.index('music_source')
+        menu.focus = self.source_row(menu)
         self.assertEqual(menu.key('Return'), 'music_source')
+        self.assertEqual(menu.music_source, 'mac')
+        self.assertEqual(menu.key('Left'), 'music_source')
+        self.assertEqual(menu.music_source, 'dos-sb')
+
+    def test_a_click_on_either_side_of_the_source_goes_that_way(self):
+        menu = GameMenu(page='sound', music_sources=('mac', 'dos-sb', 'later'))
+        rect = menu.row_rect(self.source_row(menu))
+        self.assertEqual(menu.click(menu.VALUE_RIGHT - 2, rect[1] + 8), 'music_source')
+        self.assertEqual(menu.music_source, 'dos-sb')
+        self.assertEqual(menu.click(menu.VALUE_LEFT + 2, rect[1] + 8), 'music_source')
+        self.assertEqual(menu.click(menu.VALUE_LEFT + 2, rect[1] + 8), 'music_source')
+        self.assertEqual(menu.music_source, 'later')
 
     def test_the_value_and_the_hint_keep_their_width(self):
         # Every character a 9-pixel block (wider than the old 100-pixel limit
@@ -487,10 +504,10 @@ class MenuTests(unittest.TestCase):
             pixels = np.asarray(menu.draw(Image.new('RGBA', (512, 384), 'black'), font))
             return int((pixels == colour).all(axis=2).any(axis=0).sum())
 
-        menu = GameMenu(page='options', music_source='dos-sb', music_sources=('mac', 'dos-sb'))
+        menu = GameMenu(page='sound', music_source='dos-sb', music_sources=('mac', 'dos-sb'))
         self.assertEqual(width(menu, marked['Sound Blaster']), 117)
-        menu = GameMenu(page='options')
-        menu.focus = [item.action for item in menu.items].index('music_source')
+        menu = GameMenu(page='sound')
+        menu.focus = self.source_row(menu)
         self.assertEqual(width(menu, marked['Import the CD Collection ISO']), 252)
         self.assertEqual(width(menu, marked['for the DOS music']), 153)
 
@@ -507,9 +524,12 @@ class MenuTests(unittest.TestCase):
             return glyphs
 
         font = SimpleNamespace(text=refuse_squeezing, glyphs=game_font.glyphs)
-        for sources, focus in ((('mac', 'dos-sb'), 0), (('mac',), 1)):
-            menu = GameMenu(page='options', music_source=sources[-1], music_sources=sources, focus=focus)
-            menu.draw(Image.new('RGBA', (512, 384), 'black'), font)
+        for page in ('options', 'sound'):
+            for sources in (('mac', 'dos-sb'), ('mac',)):
+                menu = GameMenu(page=page, music_source=sources[-1], music_sources=sources,
+                                master_volume=7, music_volume=0)
+                menu.focus = 3 if page == 'sound' else 0
+                menu.draw(Image.new('RGBA', (512, 384), 'black'), font)
 
 
 DOS_GAME = os.environ.get('POP2_DOS_GAME')
