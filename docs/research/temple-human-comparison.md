@@ -2097,6 +2097,23 @@ starts with the extra wound at 1691 in the first-27-roll control.
 .venv/Scripts/python.exe -m tools.replay_temple_human record 11 "$root/windows-level11-hostile"
 ```
 
+### Level 13 Birdhead waits at the room 13 gap
+
+The December 9 Windows playtest leaves the Prince on the west
+platform of native room 13. The Birdheads from the east generator
+repeatedly jump into the gap. A hidden reproduction starts the
+Prince at port X15/Y226. The first runner starts SEQS 100 at about
+update 34, comes up short and starts SEQS 186. It drops into native
+room 15, after which the generator admits another runner. The
+generator starts with nine charges and the first fall leaves eight.
+
+The port now brakes westbound middle-row Birdheads at this gap with
+the ordinary stop sequence, SEQS 101. With the Prince still on the
+west platform after 240 updates, one Birdhead remains alive on the
+east platform and the generator still has eight charges. The
+hostile Windows route through the altar and stairs is also tested.
+This is a port safeguard for the short arc in this room.
+
 ## Reproduction
 
 Use the [Macintosh II / System 7 setup](final-level-preparation.md#reproduction),

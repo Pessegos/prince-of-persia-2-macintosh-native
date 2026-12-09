@@ -1808,6 +1808,12 @@ class CombatEncounter:
         kind = lambda n: self.terrain.tile(guard.room, column + direction * n, guard.row).kind
         if kind(3) not in EMPTY_TILES:
             return
+        if (state.level_kind == 2 and guard.room == 12 and guard.row == 1 and direction < 0
+                and struct.unpack_from('>H', self.level, 0x218a)[0] == 13):
+            # The westbound Birdhead arc ends short of this ledge. Braking
+            # here keeps the first guard on the east platform for the fight.
+            self._brake_guard(guard, 2)
+            return
         first = next(n for n in (1, 2, 3) if kind(n) in EMPTY_TILES)
         width = 1
         while width <= 4 and kind(first + width) in EMPTY_TILES:

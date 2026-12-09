@@ -142,6 +142,23 @@ INSTALLED = all(blades_exported(number) for number in (10, 11, 12, 13))
 
 @unittest.skipUnless(INSTALLED, 'Temple levels imported with their blades required')
 class TempleRouteTests(unittest.TestCase):
+    def test_level_13_birdhead_waits_at_the_room_13_gap(self):
+        from tools.audit_temple_routes import Harness
+
+        harness = Harness(13, peaceful=False)
+        self.addCleanup(harness.close)
+        scene = harness.scene
+        scene.jump_to_room(12, 1, 15, 1)
+        combat = scene.combat
+        for _ in range(240):
+            harness.tick()
+        guards = [actor for actor in combat.active_guards() if actor.state.actor_type == 2]
+        self.assertEqual(len(guards), 1)
+        guard, = guards
+        self.assertEqual((guard.room, guard.row, guard.life), (12, 1, 4))
+        self.assertGreaterEqual(guard.state.target_x, 6 * 51)
+        self.assertEqual(combat.generation_points[0].remaining, 8)
+
     def test_each_level_can_be_finished_from_a_fresh_load(self):
         for number, route in ROUTES.items():
             with self.subTest(level=number):
