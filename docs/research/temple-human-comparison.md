@@ -2128,13 +2128,22 @@ update 34, comes up short and starts SEQS 186. It drops into native
 room 15, after which the generator admits another runner. The
 generator starts with nine charges and the first fall leaves eight.
 
-The port now brakes westbound middle-row Birdheads when a kind-11
-tile precedes this gap, using the ordinary stop sequence, SEQS 101.
-With the Prince still on the west platform after 240 updates,
-one Birdhead remains alive on the
-east platform and the generator still has eight charges. The
-hostile Windows route through the altar and stairs is also tested.
-This is a port safeguard for the short arc in this room.
+The first port fix braked on approach to the kind-11 loose slab.
+With the slab intact, the runner stopped at X386, drew its sword
+and backed up to X433. With the slab already gone and the Prince at
+X65, the guard missed the braking condition entirely. All nine
+Birdheads jumped and fell within 600 updates.
+
+The requested cinematic uses the same sword-down pose as the docks.
+While the Prince is across the gap, the runner reaches solid column 6
+on the east platform, brakes with SEQS 101 and faces west in pose 166.
+It stays out of combat alert. At X15 the Prince can wait for 600 more
+updates with the same guard at X342 and eight charges still in reserve.
+Triggering the slab before the runner arrives gives the same result.
+Returning the Prince to the guard's side re-enables combat. Moving him
+back across the gap lets the guard finish its attack, lower the sword
+and turn back towards him. The hostile level 13 replay through the altar
+and stairs still reaches the exit in room 32 at update 3446.
 
 ## Reproduction
 

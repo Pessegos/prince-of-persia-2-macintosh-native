@@ -1481,16 +1481,20 @@ class CombatEncounter:
             # Ordinary living GenCtrl arms the pending-cue word (6:0982-098a).
             guard.death_song_pending = True
             guard.death_song_frames = -1
-        if self.rooftop_escape:
-            # Port cinematic improvement: once the Prince catches the ship,
-            # dock guards stand down through the climb and the exit music.
+        if self.rooftop_escape or self._temple_gap_separates(guard):
+            # At the docks, stop immediately. In the Temple, let the runner
+            # reach the first solid column east of the loose slab before braking.
             guard.alert_mode = 0
             guard.pursuing = False
             if guard.sword_drawn and state.action in GUARD_POSES and state.animation_state < 2:
                 guard.sword_drawn = False
                 select_sequence(guard, 77)
-            elif not guard.sword_drawn and state.action in (192, 196, 212) and guard.selected_sequence != 101:
+            elif (not guard.sword_drawn and state.action in (192, 196, 212)
+                  and guard.selected_sequence != 101
+                  and (self.rooftop_escape or state.facing or self._supporting_column(guard) <= 6)):
                 self._brake_guard(guard, 0)
+            elif not self.rooftop_escape and state.action == 166 and state.facing:
+                select_sequence(guard, 80)
             return
         if self.level is not None and not guard.sword_drawn:
             if guard.flame_sword is not None:
@@ -1638,7 +1642,8 @@ class CombatEncounter:
         # CODE:2 0x6e7e: nearest living enemy on either side can engage (3).
         # Other enemies wait (2); a wall blocks sight, a gap limits pursuit (1).
         primary = (self._nearest_guard(-1), self._nearest_guard(1))
-        if (self.rooftop_escape or not guard.alive or not self.player.alive or guard.room != self.player.room
+        if (self.rooftop_escape or self._temple_gap_separates(guard)
+                or not guard.alive or not self.player.alive or guard.room != self.player.room
                 or guard.row != self.player.row
                 or self.player.state.action == 0 or 217 <= self.player.state.action < 226
                 or self.player.state.actor_type == 1):
@@ -1652,6 +1657,15 @@ class CombatEncounter:
             guard.alert_mode = 2
         if guard.alert_mode:
             guard.pursuing = True
+
+    def _temple_gap_separates(self, guard):
+        # Native room 13, middle row: columns 2-4 are open, 5 is loose,
+        # and 6 is solid. Keep the Birdhead watching only from the east.
+        return (guard.room == self.player.room == 12 and guard.row == 1
+                and guard.state.actor_type == 2 and guard.state.level_kind == 2
+                and self.level is not None and struct.unpack_from('>H', self.level, 0x218a)[0] == 13
+                and not self._prince_imbued() and self._supporting_column(self.player) < 5
+                and guard.state.target_x >= 5 * TILE_WIDTH)
 
     def _supporting_column(self, fighter):
         # EnGarde 2:6f76-6f9c scans the stored supporting columns, not anchors.

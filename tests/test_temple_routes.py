@@ -143,21 +143,60 @@ INSTALLED = all(blades_exported(number) for number in (10, 11, 12, 13))
 @unittest.skipUnless(INSTALLED, 'Temple levels imported with their blades required')
 class TempleRouteTests(unittest.TestCase):
     def test_level_13_birdhead_waits_at_the_room_13_gap(self):
-        from tools.audit_temple_routes import Harness
-
         harness = Harness(13, peaceful=False)
         self.addCleanup(harness.close)
         scene = harness.scene
         scene.jump_to_room(12, 1, 15, 1)
         combat = scene.combat
-        for _ in range(240):
+        harness.tick(25)
+        guard, = combat.active_guards()
+        self.assertEqual(guard.state.actor_type, 2)
+        self.assertGreater(combat._supporting_column(guard), 6)
+        for _ in range(40):
             harness.tick()
-        guards = [actor for actor in combat.active_guards() if actor.state.actor_type == 2]
-        self.assertEqual(len(guards), 1)
-        guard, = guards
-        self.assertEqual((guard.room, guard.row, guard.life), (12, 1, 4))
-        self.assertGreaterEqual(guard.state.target_x, 6 * 51)
-        self.assertEqual(combat.generation_points[0].remaining, 8)
+            self.assertNotIn(guard.selected_sequence, (100, 186))
+        stop_x = guard.state.target_x
+        self.assertEqual(combat._supporting_column(guard), 6)
+        for _ in range(600):
+            harness.tick()
+            self.assertEqual((guard.room, guard.row, guard.life), (12, 1, 4))
+            self.assertEqual((guard.state.target_x, guard.state.facing, guard.state.action),
+                             (stop_x, 0, 166))
+            self.assertFalse(guard.sword_drawn)
+            self.assertFalse(combat.opponent_to_fight())
+            self.assertEqual(combat.generation_points[0].remaining, 8)
+
+        # Bring the Prince back onto the guard's platform, keeping the encounter.
+        scene.jump_to_room(12, 1, 390, 0, reset_guards=False)
+        harness.tick(5)
+        self.assertIs(combat.active_guards()[0], guard)
+        self.assertTrue(guard.sword_drawn)
+        self.assertEqual(guard.alert_mode, 3)
+
+        # Break contact again while the guard is facing east with his sword out.
+        scene.jump_to_room(12, 1, 65, 1, reset_guards=False)
+        harness.tick(50)
+        self.assertEqual((guard.state.action, guard.state.facing, guard.sword_drawn),
+                         (166, 0, False))
+
+    def test_room_13_birdhead_recognises_the_ledge_after_the_loose_floor_falls(self):
+        with closing(Harness(13, peaceful=False)) as harness:
+            scene = harness.scene
+            combat = scene.combat
+            west = combat.terrain.neighbor(12, 'left')
+            scene.jump_to_room(west, 1, 478, 1)
+            scene.game.caverns.loose.trigger(combat.terrain.tile(12, 5, 1), force=True)
+            play(harness, MACROS['runR5'])
+            harness.tick(30)
+            self.assertEqual((scene.room_id, scene.terrain_motion.row), (12, 1))
+            self.assertTrue(combat.player.alive)
+            self.assertEqual(combat.terrain.tile(12, 5, 1).kind, 0)
+            harness.tick(600)
+            guard, = combat.active_guards()
+            self.assertEqual((guard.room, guard.row, guard.life), (12, 1, 4))
+            self.assertEqual((combat._supporting_column(guard), guard.state.action), (6, 166))
+            self.assertFalse(guard.sword_drawn)
+            self.assertEqual(combat.generation_points[0].remaining, 8)
 
     def test_each_level_can_be_finished_from_a_fresh_load(self):
         for number, route in ROUTES.items():
