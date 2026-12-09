@@ -28,9 +28,14 @@ jobs:
           Xvfb :99 -screen 0 1600x1000x24 &
           echo "DISPLAY=:99" >> "$GITHUB_ENV"
           echo "SDL_AUDIODRIVER=dummy" >> "$GITHUB_ENV"
-      - name: Silent audio (macOS)
+      - name: Silent audio and precise timers (macOS)
         if: runner.os == 'macOS'
-        run: echo "SDL_AUDIODRIVER=dummy" >> "$GITHUB_ENV"
+        # The SDL playback tests measure real time against SDL's dummy audio
+        # thread, which sleeps once per buffer; macOS timer coalescing lets
+        # those sleeps overshoot on a shared runner.
+        run: |
+          echo "SDL_AUDIODRIVER=dummy" >> "$GITHUB_ENV"
+          sudo sysctl -w kern.timer.coalescing_enabled=0 || true
       - name: Build the MIDI renderer from upstream source (Linux and macOS)
         if: runner.os != 'Windows'
         run: sh tools/build_smssynth.sh
