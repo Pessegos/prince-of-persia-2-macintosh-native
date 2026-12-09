@@ -17,6 +17,7 @@ from PIL import Image
 from pop2 import dos_audio, opl
 from pop2.audio import DOS_SB_MUSIC, AudioEngine, dos_music_entry
 from pop2.game_menu import GameMenu
+from pop2.paths import ASSET_DIR
 
 
 def number(value):
@@ -462,33 +463,53 @@ class EngineTests(unittest.TestCase):
 
 class MenuTests(unittest.TestCase):
     def test_the_music_row(self):
+        # The Music row is the music's volume, and its source where a shortcut would stand.
         menu = GameMenu(page='options')
         actions = [item.action for item in menu.items]
         row = menu.items[actions.index('music_source')]
-        self.assertEqual((row.label, row.shortcut, row.enabled), ('Music', 'Macintosh', False))
+        self.assertEqual((row.label, row.shortcut, row.shortcut_enabled, row.volume),
+                         ('Music', 'Macintosh', False, 'music'))
         menu = GameMenu(page='options', music_source='dos-sb', music_sources=('mac', 'dos-sb'))
         row = menu.items[actions.index('music_source')]
-        self.assertEqual((row.shortcut, row.enabled), ('Sound Blaster', True))
+        self.assertEqual((row.shortcut, row.shortcut_enabled), ('Sound Blaster', True))
         menu.focus = actions.index('music_source')
         self.assertEqual(menu.key('Return'), 'music_source')
 
     def test_the_value_and_the_hint_keep_their_width(self):
-        # Every character a 10-pixel block; the texts under test in their own colour.
+        # Every character a 9-pixel block (wider than the old 100-pixel limit
+        # for "Sound Blaster"); the texts under test in their own colour.
         marked = {'Sound Blaster': (1, 2, 3, 255), 'Import the CD Collection ISO': (4, 5, 6, 255),
                   'for the DOS music': (7, 8, 9, 255)}
         font = SimpleNamespace(text=lambda value, color=None: Image.new(
-            'RGBA', (10 * len(value), 10), marked.get(value, color)))
+            'RGBA', (9 * len(value), 10), marked.get(value, color)))
 
         def width(menu, colour):
             pixels = np.asarray(menu.draw(Image.new('RGBA', (512, 384), 'black'), font))
             return int((pixels == colour).all(axis=2).any(axis=0).sum())
 
         menu = GameMenu(page='options', music_source='dos-sb', music_sources=('mac', 'dos-sb'))
-        self.assertEqual(width(menu, marked['Sound Blaster']), 130)
+        self.assertEqual(width(menu, marked['Sound Blaster']), 117)
         menu = GameMenu(page='options')
         menu.focus = [item.action for item in menu.items].index('music_source')
-        self.assertEqual(width(menu, marked['Import the CD Collection ISO']), 280)
-        self.assertEqual(width(menu, marked['for the DOS music']), 170)
+        self.assertEqual(width(menu, marked['Import the CD Collection ISO']), 252)
+        self.assertEqual(width(menu, marked['for the DOS music']), 153)
+
+    @unittest.skipUnless((ASSET_DIR / 'Prince.rsrc').is_file(), 'The game files are not imported')
+    def test_no_options_text_is_squeezed_in_the_game_s_font(self):
+        from pop2.game_session import GameResources
+        from pop2.game_ui import MacintoshFont
+
+        game_font = MacintoshFont(GameResources.load().prince['NFNT'][23331]['data'])
+
+        def refuse_squeezing(value, color=None):
+            glyphs = game_font.text(value, color)
+            glyphs.resize = lambda *_args, **_kwargs: self.fail(f'{value!r} squeezed')
+            return glyphs
+
+        font = SimpleNamespace(text=refuse_squeezing, glyphs=game_font.glyphs)
+        for sources, focus in ((('mac', 'dos-sb'), 0), (('mac',), 1)):
+            menu = GameMenu(page='options', music_source=sources[-1], music_sources=sources, focus=focus)
+            menu.draw(Image.new('RGBA', (512, 384), 'black'), font)
 
 
 DOS_GAME = os.environ.get('POP2_DOS_GAME')

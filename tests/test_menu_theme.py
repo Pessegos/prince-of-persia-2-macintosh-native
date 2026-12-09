@@ -339,7 +339,8 @@ class MenuThemeTest(unittest.TestCase):
         # The F1 list no longer scrolls, so its panel is shorter than the playfield.
         self.assertEqual(menu_theme.frame_rect(GameMenu.PANEL, CAVERNS), (62, 31, 450, 335))
         self.assertEqual(menu_theme.frame_rect(GameMenu.PANEL, PALACE), (63, 30, 449, 335))
-        self.assertEqual(menu_theme.frame_rect(GameMenu.OPTIONS_PANEL, CAVERNS), (62, 23, 450, 343))
+        # Options: three volume rows (one more row than the switches they replaced).
+        self.assertEqual(menu_theme.frame_rect(GameMenu.OPTIONS_PANEL, CAVERNS), (62, 12, 450, 354))
         self.assertEqual(menu_theme.frame_rect((0, 0, 511, 383), CAVERNS), (1, 0, 510, 364))
         # Controls: its labels reach the panel's sides, so the frame stands outside them.
         self.assertEqual(menu_theme.frame_rect((21, 7, 491, 357), CAVERNS, True), (12, 2, 500, 364))

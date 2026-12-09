@@ -54,6 +54,11 @@ class MenuItem:
     shortcut: str
     enabled: bool = True
     checked: bool | None = None
+    # A volume row: its kind (pop2.audio.VOLUME_KINDS) and level, shown as a bar.
+    volume: str | None = None
+    level: int = 0
+    # The shortcut (or value) in the muted colour: a value that cannot change.
+    shortcut_enabled: bool = True
 
 
 @dataclass
@@ -70,6 +75,10 @@ class GameMenu:
     # The music's source (pop2.audio.MUSIC_SOURCES) and those prepared.
     music_source: str = 'mac'
     music_sources: tuple = ('mac',)
+    # Volume levels, 0 to VOLUME_LEVELS (pop2.audio.VOLUME_KINDS).
+    master_volume: int = 10
+    music_volume: int = 10
+    sound_volume: int = 10
     screenshot_scale: int = 3
     screenshot_folder: str = ""
     screenshot_status: str = ""
@@ -89,11 +98,16 @@ class GameMenu:
     # The command list fits without scrolling; settings live on the Options page.
     PANEL = centered_panel(384, 36 + VISIBLE_ROWS * ROW_HEIGHT + 14)
     # Options: a heading (HEADING_HEIGHT) opens each group; Back stands apart.
-    OPTION_HEADINGS = {0: "Sound", 4: "Display", 6: "Game"}
+    OPTION_HEADINGS = {0: "Sound", 5: "Display", 7: "Game"}
     HEADING_HEIGHT = 24
     BACK_GAP = 10
-    OPTIONS_PANEL = centered_panel(384, 36 + 3 * HEADING_HEIGHT + 8 * ROW_HEIGHT + BACK_GAP + 14)
+    OPTIONS_PANEL = centered_panel(384, 36 + 3 * HEADING_HEIGHT + 9 * ROW_HEIGHT + BACK_GAP + 14)
     MUSIC_SOURCE_LABELS = {'mac': 'Macintosh', 'dos-sb': 'Sound Blaster'}
+    # A volume bar: VOLUME_LEVELS steps, in one column for every volume row,
+    # after the longest label ("Game sounds" ends at x 201) and 12 pixels
+    # before the longest value ("Sound Blaster", 123 wide, ends at 422).
+    VOLUME_LEVELS = 10
+    VOLUME_LEFT, VOLUME_STEP, VOLUME_WIDTH = 208, 8, 6
     DIALOG = centered_panel(352, 166)
     # Hall of Fame: a heading row and five names (ComputeHallPlayerRect 2:20a6).
     HALL_PANEL = centered_panel(384, 300)
@@ -133,13 +147,16 @@ class GameMenu:
     @property
     def option_items(self):
         return (
-            MenuItem("sound", "Game sounds", "Alt+T", checked=self.sound),
-            MenuItem("menu_sounds", "Menu sounds", "", checked=self.menu_sounds),
-            MenuItem("music", "Ambient music", "Alt+M", checked=self.music),
-            # The value stands where a shortcut would; choosing the row moves to the next source.
+            # Left and Right set a volume; choosing Master turns every sound on or off (Alt+T).
+            MenuItem("sound", "Master", "Alt+T", checked=self.sound,
+                     volume='master', level=self.master_volume),
+            # The music's source stands where a shortcut would; choosing the row moves to the next.
             MenuItem("music_source", "Music",
                      self.MUSIC_SOURCE_LABELS.get(self.music_source, self.MUSIC_SOURCE_LABELS['mac']),
-                     len(self.music_sources) > 1),
+                     volume='music', level=self.music_volume, shortcut_enabled=len(self.music_sources) > 1),
+            MenuItem("sound_volume", "Game sounds", "", volume='sound', level=self.sound_volume),
+            MenuItem("music", "Ambient music", "Alt+M", checked=self.music),
+            MenuItem("menu_sounds", "Menu sounds", "", checked=self.menu_sounds),
             MenuItem("ambience", "Ambient effects", "Alt+A", checked=self.cave_ambience),
             MenuItem("fullscreen", "Fullscreen", "Alt+Enter", checked=self.fullscreen),
             MenuItem("copy_protection", "Copy protection", "", checked=self.copy_protection),
@@ -192,7 +209,31 @@ class GameMenu:
         item = self.items[self.focus]
         if item.action == "options_back":
             return self.back()
+        if item.action == "sound_volume":   # a volume and nothing else: Left and Right set it
+            return "changed"
         return item.action if item.enabled else "changed"
+
+    def set_volume(self, kind, level):
+        """Set a volume row's level; "volume" when it changed, else "changed"."""
+        name = f"{kind}_volume"
+        level = max(0, min(self.VOLUME_LEVELS, level))
+        if level == getattr(self, name):
+            return "changed"
+        setattr(self, name, level)
+        return "volume"
+
+    def volume_rect(self, index, step):
+        """The bar's step `step` (0 is the first) on row `index`."""
+        top = self.row_rect(index)[1] + 5
+        left = self.VOLUME_LEFT + step * self.VOLUME_STEP
+        return left, top, left + self.VOLUME_WIDTH - 1, top + 10
+
+    def volume_step_at(self, index, x):
+        """The level a click at `x` on row `index`'s bar sets, or None off the bar."""
+        left = self.VOLUME_LEFT - self.VOLUME_STEP // 2
+        if not left <= x < self.VOLUME_LEFT + self.VOLUME_LEVELS * self.VOLUME_STEP:
+            return None
+        return max(0, min(self.VOLUME_LEVELS - 1, (x - self.VOLUME_LEFT) // self.VOLUME_STEP)) + 1
 
     def key(self, key, backwards=False, char='', control=False):
         if self.page == 'hall' and self.hall_page is not None:
@@ -240,6 +281,9 @@ class GameMenu:
                 delta = -1 if key == "Up" or key == "Tab" and backwards else 1
                 self.focus = (self.focus + delta) % len(self.items)
                 self.scroll_to_focus()
+            elif key in ("Left", "Right") and self.page == "options" and self.items[self.focus].volume:
+                item = self.items[self.focus]
+                return self.set_volume(item.volume, item.level + (-1 if key == "Left" else 1))
         elif self.page == "confirm":
             if key in ("Left", "Right"):
                 self.focus = 0 if key == "Left" else 1
@@ -363,6 +407,12 @@ class GameMenu:
         if index is None:
             return "changed"
         self.focus = index
+        item = self.items[index] if self.page == "options" else None
+        if item is not None and item.volume:
+            level = self.volume_step_at(index, x)
+            if level is not None:
+                # The first step when it is the only one lit turns the volume off.
+                return self.set_volume(item.volume, 0 if level == 1 == item.level else level)
         return self.activate()
 
     def draw(self, viewport, font, *, in_place=False):
@@ -419,11 +469,21 @@ class GameMenu:
                     draw.line(((x + 2, y + 5), (x + 4, y + 8), (x + 8, y + 2)),
                               fill=gold, width=2)
                 x += 20
-            label_end = text(item.label, x, y, color, max_width=204)
+            label_end = text(item.label, x, y, color,
+                             max_width=self.VOLUME_LEFT - 6 - x if item.volume else 204)
+            if item.volume:
+                # Lit steps in gold, in grey while every sound is off.
+                for step in range(self.VOLUME_LEVELS):
+                    lit = step < item.level
+                    draw.rectangle(self.volume_rect(index, step),
+                                   fill=(gold if self.sound else muted) if lit else c("#121212"),
+                                   outline=(gold if self.sound else muted) if lit else c("#626262"))
+                label_end = self.volume_rect(index, self.VOLUME_LEVELS - 1)[2] + 1
             # The game's NFNT replaces '+' with a trademark glyph. The shortcut
             # or value has the room the label leaves: squeezed, a glyph loses columns.
             right = rect[2] - 10
-            text(item.shortcut.replace("+", "-"), right, y, color, "right", right - label_end - 12)
+            text(item.shortcut.replace("+", "-"), right, y, color if item.shortcut_enabled else muted,
+                 "right", right - label_end - 12)
 
         panel_top = panel[1]
         if self.page == "screenshots":
@@ -488,7 +548,7 @@ class GameMenu:
                 # The extra room goes above the heading; its gap to its own rows stays.
                 text(heading, 82, self.row_rect(i)[1] - 18, gold)
             button(self.row_rect(len(items) - 1), items[-1].label, self.focus == len(items) - 1)
-            if items[self.focus].action == 'music_source' and not items[self.focus].enabled:
+            if items[self.focus].action == 'music_source' and not items[self.focus].shortcut_enabled:
                 # Two lines, each at the font's own width (one would be wider than the panel).
                 for line, words in enumerate(("Import the CD Collection ISO", "for the DOS music")):
                     text(words, 256, panel[3] + 5 + 14 * line, muted, "center")

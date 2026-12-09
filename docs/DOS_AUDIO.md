@@ -1,10 +1,23 @@
 # DOS music (Sound Blaster)
 
-The Options page has a **Music** row: **Macintosh** (the default, unchanged)
-or **Sound Blaster**, the DOS release's FM arrangement as an AdLib or Sound
-Blaster card played it. The choice is saved with the other preferences and
-applies at once: ambient music stops and its next song plays in the new
-version, a scene or story song that is playing finishes as it started.
+The Options page's **Music** row shows the music's source beside its volume:
+**Macintosh** (the default, unchanged) or **Sound Blaster**, the DOS
+release's FM arrangement as an AdLib or Sound Blaster card played it;
+choosing the row (Return or a click beside the bar) moves to the other. The
+choice is saved with the other preferences and applies at once: ambient
+music stops and its next song plays in the new version, a scene or story
+song that is playing finishes as it started.
+
+## Volumes
+
+The Options page's Sound group has three volumes, 0 to 10, set with Left
+and Right or a click on the bar: **Master** (everything, menu sounds too),
+**Music** (every song: ambient, scenes and cutscenes) and **Game sounds**.
+At 10, the default, each plays as recorded; a step down is a square law
+(5 is a quarter, -12 dB). Master's box is the Alt+T switch, which silences
+everything and gives back the chosen volumes; Alt+M still turns only the
+ambient music off. The volumes are saved with the other preferences, and
+the Cutscene Viewer plays at them too.
 
 Only the music changes. The DOS release's digitised sound effects are the
 same recordings as the Macintosh ones (80 of the 85 DOS samples are

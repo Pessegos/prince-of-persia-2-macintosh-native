@@ -82,6 +82,16 @@ AMBIENT_PAN = 0.6
 # 20% louder twice, and once more (2026-11-27). The port's own sound is made at this volume;
 # the user's recording is scaled.
 BURN_VOLUME = 0.88 * 1.2 * 1.2 * 1.2
+# The Options page's volumes: 'master' (everything, menu sounds too), 'music'
+# (every song) and 'sound' (the game's sounds), each a level from 0, silent,
+# to VOLUME_LEVELS, as recorded.
+VOLUME_LEVELS = 10
+VOLUME_KINDS = ('master', 'music', 'sound')
+
+
+def level_gain(level):
+    """A volume level's gain. Square law: even steps to the ear (5 is -12 dB)."""
+    return (max(0, min(VOLUME_LEVELS, int(level))) / VOLUME_LEVELS) ** 2
 
 
 def at_volume(mixer, sound, volume):
@@ -126,6 +136,7 @@ class MixerPlayback:
         rate, _bits, channels = mixer.get_init()
         # Hover notes have a channel of their own; the reveal run shares the click's.
         self.ui_channels = {'hover': mixer.Channel(3), 'click': mixer.Channel(4), 'reveal': mixer.Channel(4)}
+        self.ui_volume = 1.0
         self.ui_sounds = {kind: mixer.Sound(buffer=menu_pcm(kind, rate, channels)) for kind in ('click', 'reveal')}
         # One note for each step of the run that hovering plays, in turn.
         self.ui_hover_notes = tuple(mixer.Sound(buffer=menu_pcm('hover', rate, channels, variant))
@@ -315,6 +326,12 @@ class MixerPlayback:
         for channel in self.ui_channels.values():
             channel.stop()
 
+    def set_ui_volume(self, volume):
+        """The menu sounds' volume (a channel keeps it from one sound to the next)."""
+        self.ui_volume = volume
+        for channel in self.ui_channels.values():
+            channel.set_volume(volume)
+
     def stop(self, bus):
         self.channels[bus].stop()
         if bus == 'effect':
@@ -424,6 +441,31 @@ class AudioEngine:
         self.room_song_requested = False
         self.last_ui_hover_at = float('-inf')
         self.music_fade_in_pending = False
+        self.volume_levels = dict.fromkeys(VOLUME_KINDS, VOLUME_LEVELS)
+
+    def bus_volume(self, bus):
+        """The volume a bus plays at: the master volume times its own (the
+        music's, or the sounds' for every other bus), silent with sound off."""
+        if not self.sound_enabled:
+            return 0.0
+        levels = getattr(self, 'volume_levels', {})
+        own = levels.get('music' if bus == 'music' else 'sound', VOLUME_LEVELS)
+        return level_gain(levels.get('master', VOLUME_LEVELS)) * level_gain(own)
+
+    def set_volume_level(self, kind, level):
+        """Set one of VOLUME_KINDS to a level (kept within 0..VOLUME_LEVELS); the level set."""
+        level = max(0, min(VOLUME_LEVELS, int(level)))
+        self.volume_levels[kind] = level
+        self.apply_volumes()
+        return level
+
+    def apply_volumes(self):
+        # Keep the cue clock running while silent: death/retry waits on playback.
+        for bus in (*getattr(self, 'effect_buses', ('effect',)), "music"):
+            self.playback.set_volume(bus, self.bus_volume(bus))
+        set_ui_volume = getattr(self.playback, 'set_ui_volume', None)
+        if set_ui_volume is not None:
+            set_ui_volume(level_gain(getattr(self, 'volume_levels', {}).get('master', VOLUME_LEVELS)))
 
     def music_source_available(self, source):
         return source == MAC_MUSIC or source == DOS_SB_MUSIC and bool(getattr(self, 'dos_sb_music', None))
@@ -774,9 +816,7 @@ class AudioEngine:
             stop = getattr(self.playback, 'stop_ui', None)
             if stop is not None:
                 stop()
-        # Keep the cue clock running while muted: death/retry waits on playback.
-        for bus in (*getattr(self, 'effect_buses', ('effect',)), "music"):
-            self.playback.set_volume(bus, 1.0 if self.sound_enabled else 0.0)
+        self.apply_volumes()
 
     def set_music_enabled(self, enabled):
         self.music_enabled = bool(enabled)

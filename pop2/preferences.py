@@ -27,16 +27,25 @@ class Preferences:
     map_room_numbers: bool = False
     # Where the music comes from: 'mac' or 'dos-sb' (pop2.audio.MUSIC_SOURCES).
     music_source: str = 'mac'
+    # The Options page's volumes, 0 (silent) to 10 (as recorded): pop2.audio.VOLUME_KINDS.
+    master_volume: int = 10
+    music_volume: int = 10
+    sound_volume: int = 10
+
+
+def _saved():
+    """The file's contents: {} when missing or damaged."""
+    try:
+        data = json.loads(PREFERENCES_PATH.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
 
 
 def load_preferences():
     """What was chosen last time. A missing or damaged file means the defaults."""
-    try:
-        data = json.loads(PREFERENCES_PATH.read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        return Preferences()
-    if not isinstance(data, dict):
-        return Preferences()
+    data = _saved()
+
     def default(item):
         return item.default_factory() if item.default is MISSING else item.default
 
@@ -46,12 +55,14 @@ def load_preferences():
 
 
 def remember(**choices):
-    """Keep a change. The game carries on if the disk will not take it."""
+    """Keep a change. The game carries on if the disk will not take it. Choices
+    this version does not know (a later version's) stay in the file."""
     preferences = replace(load_preferences(), **choices)
+    content = {**_saved(), **asdict(preferences)}
     temporary = PREFERENCES_PATH.with_suffix('.tmp')
     try:
         PREFERENCES_PATH.parent.mkdir(parents=True, exist_ok=True)
-        temporary.write_text(json.dumps(asdict(preferences), indent=2) + '\n', encoding='utf-8')
+        temporary.write_text(json.dumps(content, indent=2) + '\n', encoding='utf-8')
         temporary.replace(PREFERENCES_PATH)
     except OSError:
         pass

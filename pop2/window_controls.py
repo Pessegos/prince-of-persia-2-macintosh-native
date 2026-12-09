@@ -12,7 +12,7 @@ import numpy
 from PIL import Image, ImageChops, ImageTk
 
 from pop2 import menu_theme
-from pop2.audio import MUSIC_SOURCES
+from pop2.audio import MUSIC_SOURCES, VOLUME_KINDS, VOLUME_LEVELS
 from pop2.app_window import create_root
 from pop2.frame_motion_view import FrameMotionView, native_axes, scaled_axes
 from pop2.game_menu import GameMenu
@@ -927,6 +927,17 @@ class WindowControls(InputRouting):
         self.audio_notice_after_id = self.root.after(2000, self.clear_audio_notice)
         self.render()
 
+    def apply_menu_volumes(self):
+        """The Options page's volumes: heard at once, kept for the next game."""
+        menu, audio = self.game_menu, getattr(self, 'audio', None)
+        if menu is None:
+            return
+        levels = {f'{kind}_volume': getattr(menu, f'{kind}_volume') for kind in VOLUME_KINDS}
+        if audio is not None and hasattr(audio, 'set_volume_level'):
+            for kind in VOLUME_KINDS:
+                audio.set_volume_level(kind, levels[f'{kind}_volume'])
+        remember(**levels)
+
     def change_music_source(self):
         """The Options page's Music row: the next prepared source, kept."""
         audio = getattr(self, 'audio', None)
@@ -1109,6 +1120,10 @@ class WindowControls(InputRouting):
             self.game_menu.music_source = getattr(audio, 'music_source', 'mac')
             self.game_menu.music_sources = tuple(source for source in MUSIC_SOURCES
                                                  if audio is not None and audio.music_source_available(source))
+            levels = getattr(audio, 'volume_levels', None)
+            if isinstance(levels, dict):
+                for kind in VOLUME_KINDS:
+                    setattr(self.game_menu, f'{kind}_volume', levels.get(kind, VOLUME_LEVELS))
             self.game_menu.fullscreen = self.fullscreen
             self.game_menu.copy_protection = getattr(self, "copy_protection_enabled", True)
 
@@ -1281,6 +1296,9 @@ class WindowControls(InputRouting):
             self.show_audio_notice(action, enabled)
         elif action == "music_source":
             self.change_music_source()
+        elif action == "volume":
+            self.apply_menu_volumes()
+            self.redraw_menu()
         elif action == "ambience":
             self.cave_ambience_enabled = not getattr(self, 'cave_ambience_enabled', False)
             remember(cave_ambience=self.cave_ambience_enabled)
@@ -1776,7 +1794,7 @@ class WindowControls(InputRouting):
 
     def menu_key_action(self, menu, event):
         fields = ('page', 'focus', 'dropdown', 'option_index', 'level_index', 'screen_index',
-                  'screenshot_scale')
+                  'screenshot_scale', *(f'{kind}_volume' for kind in VOLUME_KINDS))
         def state():
             browser = getattr(menu, 'save_browser', None)
             viewer = getattr(menu, 'cutscene_viewer', None) if menu.page == 'cutscenes' else None
@@ -1794,6 +1812,10 @@ class WindowControls(InputRouting):
                               char=getattr(event, 'char', ''), control=bool(event.state & 4))
         else:
             action = menu.key(event.keysym, backwards=bool(event.state & 1))
+        if action == 'volume':
+            # Before the step's note, so it sounds at the volume just set.
+            self.apply_menu_volumes()
+            action = 'changed'
         if (event.keysym in ('Up', 'Down', 'Left', 'Right', 'Tab')
                 and before != state()
                 and self.menu_sound_target(menu) is not None):
