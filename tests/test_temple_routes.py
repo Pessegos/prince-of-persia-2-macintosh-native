@@ -198,6 +198,87 @@ class TempleRouteTests(unittest.TestCase):
             self.assertFalse(guard.sword_drawn)
             self.assertEqual(combat.generation_points[0].remaining, 8)
 
+    def room_13_return_jump(self, *, draw=False):
+        harness = Harness(13, peaceful=False, draw=draw)
+        self.addCleanup(harness.close)
+        scene = harness.scene
+        scene.jump_to_room(12, 1, 400, 0)
+        play(harness, MACROS['leapcatchL7'])
+        harness.tick(25)
+        self.assertEqual(scene.room_id, 28)
+        play(harness, [(('R',), (), 9), ((), ('R',), 80)])
+        self.assertEqual(scene.room_id, 12)
+        self.assertEqual(scene.level_map.tile(12, 5, 1).kind, 0)
+        guard, = scene.combat.active_guards()
+        start_x = guard.state.target_x
+        play(harness, [(('R',), (), 5), (('shift', 'up'), (), 3), ((), ('up',), 13)])
+        self.assertTrue(scene.ledge_hanging)
+        return harness, guard, start_x
+
+    def test_room_13_guard_yields_before_the_catch_and_engages_after_the_pull_up(self):
+        harness, guard, start_x = self.room_13_return_jump()
+        scene = harness.scene
+        self.assertGreater(guard.state.target_x, start_x)
+        press(harness, 'R', False)
+        harness.tick(18)
+        self.assertFalse(scene.combat.opponent_to_fight())
+        press(harness, 'up', True)
+        harness.tick(2)
+        press(harness, 'up', False)
+        poses = set()
+        for _ in range(32):
+            harness.tick()
+            if not scene.ledge_hanging:
+                break
+            poses.add(scene.action)
+            self.assertFalse(scene.combat.opponent_to_fight())
+        self.assertIn(149, poses)
+        self.assertFalse(scene.ledge_hanging)
+        self.assertEqual((scene.room_id, scene.terrain_motion.row, scene.combat.player.life),
+                         (12, 1, 3))
+        press(harness, 'shift', False)
+        harness.tick(2)
+        self.assertTrue(scene.combat.opponent_to_fight())
+        press(harness, 'ctrl', True)
+        harness.tick(4)
+        self.assertTrue(scene.sword_drawn)
+        self.assertEqual(scene.combat.player.life, 3)
+
+    def test_room_13_ledge_repaint_preserves_the_overlapping_guards_feet(self):
+        from unittest.mock import patch
+
+        harness, guard, start_x = self.room_13_return_jump(draw=True)
+        scene = harness.scene
+        press(harness, 'R', False)
+        harness.tick(12)
+        composite_actor = scene.composite_actor
+
+        def image_with(*kinds):
+            def draw(frame, layer, row, bottom, state, *args, **kwargs):
+                if state.actor_type not in kinds:
+                    layer.putalpha(0)
+                    return frame
+                return composite_actor(frame, layer, row, bottom, state, *args, **kwargs)
+            with patch.object(scene, 'composite_actor', draw):
+                scene.render()
+            return scene.screenshot_viewport.crop((start_x - 20, 219, start_x + 10, 233))
+
+        for stage in ('hang', 'climb'):
+            if stage == 'climb':
+                press(harness, 'up', True)
+                harness.tick(5)
+                self.assertEqual(scene.sequence_state.source_sequence_id, 10)
+            # Keep the guard above the hands for this drawing, independently
+            # of the live retreat. Use the same pose for all four renders.
+            guard.state.current_x = guard.state.target_x = start_x
+            both, kid, bird, stone = (image_with(*kinds) for kinds in ((0, 2), (0,), (2,), ()))
+            feet = [(x, y) for y in range(bird.height) for x in range(bird.width)
+                    if bird.getpixel((x, y)) != stone.getpixel((x, y))
+                    and kid.getpixel((x, y)) == stone.getpixel((x, y))]
+            self.assertTrue(feet, stage)
+            for pixel in feet:
+                self.assertEqual(both.getpixel(pixel), bird.getpixel(pixel), (stage, pixel))
+
     def test_each_level_can_be_finished_from_a_fresh_load(self):
         for number, route in ROUTES.items():
             with self.subTest(level=number):
