@@ -14,7 +14,7 @@ class BootstrapTests(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.project = Path(directory.name) / "Game folder & files"
         self.project.mkdir()
-        self.python = self.project / ".venv" / "Scripts" / "python.exe"
+        self.python = bootstrap.venv_python(self.project)
 
     def existing_environment(self):
         self.python.parent.mkdir(parents=True)
@@ -56,6 +56,7 @@ class BootstrapTests(unittest.TestCase):
     def test_launcher_propagates_arguments_and_exit_status(self):
         with (
             patch.object(bootstrap, "prepare_environment", return_value=self.python),
+            patch.object(bootstrap, "prepare_renderer", return_value=True),
             patch.object(bootstrap.subprocess, "call", return_value=7) as launch,
         ):
             self.assertEqual(bootstrap.main(["--peaceful"]), 7)
@@ -82,6 +83,59 @@ class BootstrapTests(unittest.TestCase):
         ):
             self.assertEqual(bootstrap.main([]), 1)
         prepare.assert_not_called()
+
+
+    def test_environment_interpreter_follows_the_operating_system(self):
+        for platform, parts in (("win32", (".venv", "Scripts", "python.exe")),
+                                ("linux", (".venv", "bin", "python")),
+                                ("darwin", (".venv", "bin", "python"))):
+            with self.subTest(platform=platform), patch.object(bootstrap.sys, "platform", platform):
+                self.assertEqual(bootstrap.venv_python(self.project), self.project.joinpath(*parts))
+
+
+class RendererTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.project = Path(directory.name)
+        self.environment = patch.dict(bootstrap.os.environ, {"POP2_SMSSYNTH": ""})
+        self.environment.start()
+        self.addCleanup(self.environment.stop)
+
+    def prepare(self, platform="linux", tools=True):
+        with (
+            patch.object(bootstrap.sys, "platform", platform),
+            patch.object(bootstrap.shutil, "which",
+                         side_effect=lambda name: None if name == "smssynth" or not tools
+                         else f"/usr/bin/{name}"),
+            patch.object(bootstrap.subprocess, "run",
+                         return_value=SimpleNamespace(returncode=0)) as run,
+            patch("builtins.print"),
+        ):
+            return bootstrap.prepare_renderer(self.project), run
+
+    def test_windows_uses_the_vendored_renderer(self):
+        ready, run = self.prepare("win32")
+        self.assertTrue(ready)
+        run.assert_not_called()
+
+    def test_imported_audio_needs_no_renderer(self):
+        (self.project / "assets/audio").mkdir(parents=True)
+        (self.project / "assets/audio/manifest.json").touch()
+        ready, run = self.prepare()
+        self.assertTrue(ready)
+        run.assert_not_called()
+
+    def test_missing_renderer_is_built_from_source_when_tools_exist(self):
+        ready, run = self.prepare()
+        run.assert_called_once_with(["sh", str(self.project / "tools/build_smssynth.sh")],
+                                    cwd=self.project)
+        self.assertFalse(ready)   # the mocked build produced no executable
+
+    def test_missing_build_tools_explain_instead_of_failing(self):
+        ready, run = self.prepare(tools=False)
+        self.assertFalse(ready)
+        run.assert_not_called()
 
 
 if __name__ == "__main__":

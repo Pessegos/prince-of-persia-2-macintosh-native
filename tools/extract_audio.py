@@ -5,8 +5,10 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
 import struct
 import subprocess
+import sys
 import wave
 
 import mido
@@ -35,6 +37,29 @@ LATE_CAVERN_SONGS = (111, 112, 114, 115, 116, 119, 120, 121)
 RUINS_SONGS = (*range(139, 175), 124, 183, 176, 177, 136, 137, 185, 292, *range(179, 183),
                129, 135)
 SYNTH_DIR = Path(__file__).resolve().parents[1] / "vendor" / "smssynth"
+# Windows uses the vendored upstream release. Linux and macOS use the same
+# upstream source built natively (tools/build_smssynth.sh, or bundled in the
+# Linux/macOS builds) and placed beside it.
+RENDERER_NAME = "smssynth.exe" if sys.platform == "win32" else "smssynth"
+
+
+def renderer_executable(synth_dir=SYNTH_DIR):
+    """The MIDI renderer for this platform, or None when it is not installed.
+
+    Away from Windows, the default directory also accepts POP2_SMSSYNTH or an
+    `smssynth` on PATH (for example a resource_dasm installed system-wide).
+    """
+    synth_dir = Path(synth_dir)
+    candidates = [synth_dir / RENDERER_NAME]
+    if sys.platform != "win32" and synth_dir == SYNTH_DIR:
+        if os.environ.get("POP2_SMSSYNTH"):
+            candidates.insert(0, Path(os.environ["POP2_SMSSYNTH"]))
+        if found := shutil.which("smssynth"):
+            candidates.append(Path(found))
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return None
 
 
 def audio_tables(program):
@@ -96,11 +121,19 @@ def render_midi(directory, filename, output, synth_dir=SYNTH_DIR, *, work=""):
     `work` prefixes the renderer's working files, so renders into one
     directory can run at the same time; those prefixed files are removed.
     """
-    executable = Path(synth_dir) / "smssynth.exe"
-    if not executable.is_file():
-        raise ValueError("The bundled MIDI renderer is missing (vendor/smssynth)")
+    executable = renderer_executable(synth_dir)
+    if executable is None:
+        hint = "" if sys.platform == "win32" else "; build it with tools/build_smssynth.sh"
+        raise ValueError(f"The bundled MIDI renderer is missing (vendor/smssynth/{RENDERER_NAME}){hint}")
+    if sys.platform != "win32" and not os.access(executable, os.X_OK):
+        # An archive extracted without permissions drops the executable bit.
+        try:
+            executable.chmod(executable.stat().st_mode | 0o755)
+        except OSError as error:
+            raise ValueError(f"The MIDI renderer is not executable: {executable}") from error
     env = os.environ.copy()
-    env["PATH"] = str(Path(synth_dir).resolve()) + os.pathsep + env.get("PATH", "")
+    # The Windows build loads libc++.dll and libunwind.dll from its folder.
+    env["PATH"] = str(executable.parent.resolve()) + os.pathsep + env.get("PATH", "")
     constant = mido.MidiFile(type=0, ticks_per_beat=1000)
     track = mido.MidiTrack([mido.MetaMessage("set_tempo", tempo=1000000)])
     constant.tracks.append(track)

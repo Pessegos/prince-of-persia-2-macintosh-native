@@ -1,4 +1,4 @@
-"""Launch the import/cache workers from source or a portable Windows build."""
+"""Launch the import/cache workers from source or a portable build."""
 
 import os
 import sys
@@ -13,10 +13,16 @@ def runtime_command(*arguments):
             str(internal / 'worker/worker_entry.py'), *map(str, arguments)]
 
 
+WORKER_MODES = {'tools.extract_assets': '--import-assets', 'pop2.development_map': '--warm-map-cache'}
+
+
 def worker_command(module, *arguments):
     if BUNDLED or getattr(sys, 'frozen', False):
-        modes = {'tools.extract_assets': '--import-assets', 'pop2.development_map': '--warm-map-cache'}
-        return runtime_command(modes[module], *arguments)
+        if sys.platform != 'win32' and getattr(sys, 'frozen', False):
+            # Linux/macOS builds have no separate signed interpreter: the
+            # game executable runs the import or cache itself (packaged_app).
+            return [sys.executable, WORKER_MODES[module], *map(str, arguments)]
+        return runtime_command(WORKER_MODES[module], *arguments)
     unbuffered = ['-u'] if module == 'tools.extract_assets' else []
     return [sys.executable, *unbuffered, '-m', module, *map(str, arguments)]
 

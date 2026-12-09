@@ -368,6 +368,16 @@ Once everything is set up, the game can also be started with:
 
 The original Macintosh disk image is still required for the first launch.
 
+### Linux, Steam Deck & macOS
+
+Run `./Launch.sh` instead (on macOS you can also double-click `Launch.command`). You'll need Python 3.10 to 3.13 with Tk; on Linux that's usually the `python3`, `python3-tk` and `python3-venv` packages.
+
+The first launch also builds the MIDI renderer used during the import from its [upstream source](https://github.com/fuzziqersoftware/resource_dasm), which needs `git`, `cmake` and a C++ compiler and takes a few minutes. It can also be built manually with `sh tools/build_smssynth.sh`.
+
+Afterwards, the game can also be started with `.venv/bin/python run_game.py`.
+
+Ready-made Linux and macOS builds that don't need Python are produced by the [Linux and macOS builds](.github/workflows/linux-macos-build.yml) workflow; see [Linux and macOS builds](docs/LINUX_MACOS_BUILDS.md) for Steam Deck setup and macOS security notes.
+
 <br/>
 
 ## Controls
