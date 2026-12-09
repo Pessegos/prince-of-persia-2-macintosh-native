@@ -5,6 +5,14 @@ It records recovered conditions and known differences, not complete game
 parity. Addresses use `CODE:offset` in the original executable. The local
 recursive disassembly has unmapped ranges and indirect calls.
 
+The campaign comparison uses the Macintosh to diagnose gameplay bugs,
+opponent decisions and missing, incorrect or mistimed sounds. Preserve
+the port's responsive movement when a held or queued command is ready.
+An extra idle pose in a Macintosh replay, by itself, is evidence to record.
+Changing the port's timing needs a gameplay reason, such as a collision
+that fails or an action that consumes the wrong command. Verify the effect
+with the same inputs on both port builds.
+
 Since 2026-10-30 the directional bank is the only store of pending requests:
 the host's single pending command (`pending_action`) and its dispatcher are
 removed ([census and retirement](research/remaining-host-slot.md)). Sections
