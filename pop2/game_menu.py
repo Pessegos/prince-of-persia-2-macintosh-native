@@ -398,6 +398,7 @@ class GameMenu:
             capitals = font.text("H", color).getbbox()
             top = capitals[1] if capitals else ink[1] if ink else 0
             image.paste(glyphs, (x, y - top), glyphs)
+            return x + glyphs.width
 
         def button(rect, label, selected):
             draw.rectangle(rect, fill=c("#303030") if selected else c("#222222"),
@@ -418,9 +419,11 @@ class GameMenu:
                     draw.line(((x + 2, y + 5), (x + 4, y + 8), (x + 8, y + 2)),
                               fill=gold, width=2)
                 x += 20
-            text(item.label, x, y, color, max_width=204)
-            # The game's NFNT replaces '+' with a trademark glyph.
-            text(item.shortcut.replace("+", "-"), rect[2] - 10, y, color, "right", 100)
+            label_end = text(item.label, x, y, color, max_width=204)
+            # The game's NFNT replaces '+' with a trademark glyph. The shortcut
+            # or value has the room the label leaves: squeezed, a glyph loses columns.
+            right = rect[2] - 10
+            text(item.shortcut.replace("+", "-"), right, y, color, "right", right - label_end - 12)
 
         panel_top = panel[1]
         if self.page == "screenshots":
@@ -486,7 +489,9 @@ class GameMenu:
                 text(heading, 82, self.row_rect(i)[1] - 18, gold)
             button(self.row_rect(len(items) - 1), items[-1].label, self.focus == len(items) - 1)
             if items[self.focus].action == 'music_source' and not items[self.focus].enabled:
-                text("Import the CD Collection ISO for the DOS music", 256, panel[3] + 5, muted, "center", 312)
+                # Two lines, each at the font's own width (one would be wider than the panel).
+                for line, words in enumerate(("Import the CD Collection ISO", "for the DOS music")):
+                    text(words, 256, panel[3] + 5 + 14 * line, muted, "center")
         else:
             text("Game Menu", 256, panel_top + 14, gold, "center")
             for i in self.visible_indices():

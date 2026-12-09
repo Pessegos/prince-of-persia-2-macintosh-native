@@ -6,11 +6,13 @@ import os
 from pathlib import Path
 import struct
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 import wave
 
 import numpy as np
+from PIL import Image
 
 from pop2 import dos_audio, opl
 from pop2.audio import DOS_SB_MUSIC, AudioEngine, dos_music_entry
@@ -469,6 +471,24 @@ class MenuTests(unittest.TestCase):
         self.assertEqual((row.shortcut, row.enabled), ('Sound Blaster', True))
         menu.focus = actions.index('music_source')
         self.assertEqual(menu.key('Return'), 'music_source')
+
+    def test_the_value_and_the_hint_keep_their_width(self):
+        # Every character a 10-pixel block; the texts under test in their own colour.
+        marked = {'Sound Blaster': (1, 2, 3, 255), 'Import the CD Collection ISO': (4, 5, 6, 255),
+                  'for the DOS music': (7, 8, 9, 255)}
+        font = SimpleNamespace(text=lambda value, color=None: Image.new(
+            'RGBA', (10 * len(value), 10), marked.get(value, color)))
+
+        def width(menu, colour):
+            pixels = np.asarray(menu.draw(Image.new('RGBA', (512, 384), 'black'), font))
+            return int((pixels == colour).all(axis=2).any(axis=0).sum())
+
+        menu = GameMenu(page='options', music_source='dos-sb', music_sources=('mac', 'dos-sb'))
+        self.assertEqual(width(menu, marked['Sound Blaster']), 130)
+        menu = GameMenu(page='options')
+        menu.focus = [item.action for item in menu.items].index('music_source')
+        self.assertEqual(width(menu, marked['Import the CD Collection ISO']), 280)
+        self.assertEqual(width(menu, marked['for the DOS music']), 170)
 
 
 DOS_GAME = os.environ.get('POP2_DOS_GAME')
