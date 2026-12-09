@@ -2089,12 +2089,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                                           and self.shift_held and stationary_shift)
                                          or (vertical_cautious
                                              and previous_step in ((119, 49), (132, 40), (132, 42)))))
-            # With the keys released, GenCtrl sees SEQS 3 pose 33 before
-            # AnimChar exposes idle to the pending direction bank.
-            palace_jump_pending = (state.level_kind == 6 and state.actor_type == 0
-                                   and self.directional_input is not None
-                                   and self.directional_input.up < 0)
-            jump_idle_before_run = ((human_temple or palace_jump_pending) and previous_step == (33, 3)
+            jump_idle_before_run = (human_temple and previous_step == (33, 3)
                                     and horizontal_only and not self.horizontal_input)
             step_idle_before_run = human_temple and previous_step == (132, 40) and horizontal_only
             # The climb's 15 is shown first: no GenCtrl branch admits 118/119,

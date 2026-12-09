@@ -91,7 +91,7 @@ def settle_after_spell(audit):
 
 @unittest.skipUnless(INSTALLED, 'Imported Macintosh final level required')
 class WholeRouteTests(unittest.TestCase):
-    def test_released_forward_jump_displays_idle_before_queued_jump(self):
+    def test_released_forward_jump_chains_at_the_first_ready_update(self):
         from tools import audit_temple_routes as audit
         from tools.replay_early_campaign import read_tape
         from tools.replay_flame_campaign import replay_roof_keys
@@ -108,7 +108,7 @@ class WholeRouteTests(unittest.TestCase):
         for mask in tape[-3:]:
             replay_roof_keys(harness, [mask])
             observed.append((scene.sequence_state.action, scene.player_x + 207))
-        self.assertEqual(observed, [(33, 438), (15, 436), (16, 440)])
+        self.assertEqual(observed, [(33, 438), (16, 440), (17, 443)])
 
     def test_from_the_roof_to_the_happy_ending(self):
         from tools import audit_temple_routes as audit

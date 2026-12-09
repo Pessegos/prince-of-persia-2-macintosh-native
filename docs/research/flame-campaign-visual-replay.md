@@ -308,17 +308,18 @@ At the end of the resulting one-update offset, native update
 3676 still shows pose 33 at X603 while Windows already shows
 idle at X601.
 
-With the keys released and a jump pending, Windows now displays
-idle for one update after the palace's SEQS 3 pose 33. The
-existing horizontal-only macro route and the native shared tape
-both reach Jaffar. On the unchanged 1,685 masks, Prince state
-matches in 317 of 359 samples from 3326 through 3684. Corrected
-3676 now matches across the entire RGB viewport. Both replays
-arrive with the Prince at room 8, X601/Y106, pose 15 and 12/12,
-and active Jaffar at X622/Y106, pose 15 and 3 HP. The final RGB
-capture at 3684 is identical after the normal room cuts.
-The four scenery pixels at 3590 and the other 42 Prince-state
-differences remain outside these two timing corrections.
+The archived build at `d1bf8c3c` copied the displayed idle update
+at both boundaries. That build matched 317 of 359 samples from
+3326 through 3684, including every RGB pixel at 3676.
+
+At the user's request, current Windows takes the queued jump as
+soon as the landing has finished. The original's idle frames
+at 3345 and 3658 account for the difference around the jump,
+including 3676. With the same 1,685 masks, current Windows
+matches 276 of those 359 samples. Both runs still reach room 8
+with the Prince at X601/Y106, pose 15 and 12/12, and active
+Jaffar at X622/Y106, pose 15 and 3 HP. The final RGB capture at
+3684 is identical after the normal room cuts.
 
 ### NIS 11 and the Hall of Fame
 
