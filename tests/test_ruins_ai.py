@@ -98,6 +98,34 @@ class RuinsHelperTests(unittest.TestCase):
 
 @unittest.skipUnless((ASSET_DIR / 'Head.rsrc').is_file(), 'Imported game resources required')
 class RuinsControllerTests(unittest.TestCase):
+    def test_room_eight_draws_the_head_meter_on_the_cut(self):
+        from hashlib import sha256
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        from PIL import Image
+
+        from tools.replay_early_campaign import read_tape, record
+
+        tape = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes/level9-room8-windows.rle'
+        with TemporaryDirectory() as output:
+            path = Path(output)
+            replay = record(path, [read_tape(tape, 605) + [0]], capture=((603, 605),),
+                            start_level=9, clock_after_keys=True)
+            meters = []
+            for frame in range(603, 606):
+                with Image.open(path / f'w{frame:04}.png') as image:
+                    meter = image.crop((448, 368, 511, 384)).convert('RGB')
+                    meters.append(sha256(meter.tobytes()).hexdigest())
+
+        self.assertEqual([frame['room'] for frame in replay['frames'][603:606]], [6, 8, 8])
+        # The paired System 7 replay starts drawing the eight-point
+        # destination head at 604. The known matched crop at 605 shows
+        # the same four bottles in the same HUD positions.
+        empty = 'd44e6f5df89071a28ad85ee14d6623a9a81d6187fb543a98f2204b133c6cf32b'
+        four_bottles = '84022b7b4a4504b1e4ff0ae47adf9ab82087d4e2b22976e7b19bcbad83c48fe1'
+        self.assertEqual(meters, [empty, four_bottles, four_bottles])
+
     def test_room24_head_turns_before_its_first_swoop_and_bites_at_the_cut(self):
         from pop2.enemy_profiles import QuickDrawRandom
         from pop2.ruins_ai import RuinsMind

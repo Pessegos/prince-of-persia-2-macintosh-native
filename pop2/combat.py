@@ -513,6 +513,7 @@ class CombatEncounter:
         # The FRAM record LoadFrame (4:2a72) last loaded before a room entry's
         # InitOpps; None means the Prince's current frame.
         self.entry_frame = None
+        self.ruins_meter_entry_frame = None
         if self.spawn is None:
             if self.level is None:
                 raise ValueError("An encounter without an initial guard needs LEVL data")
@@ -624,9 +625,10 @@ class CombatEncounter:
                       if struct.unpack_from(">h", self.level, 0x21a4)[0] in (0, 7) else [])
             self.room_encounters[room] = (guards, points)
 
-    def enter_room(self, room, row):
+    def enter_room(self, room, row, *, crossing=False):
         """Keep the Prince and the visited room's NPC/generator objects intact."""
         previous_room = self.player.room
+        self.ruins_meter_entry_frame = self.world_frame if crossing and room != previous_room else None
         previous_active = self.active_guards()
         self.entry_frame = self._last_loaded_opponent_frame(previous_active) if previous_room != room else None
         room_records = []
@@ -999,6 +1001,11 @@ class CombatEncounter:
             # HeadGetAngry enables a meter; death/flee clears that head's
             # meter, but another already-angry head remains eligible. The
             # Prince's cached target is not a permanent HUD owner.
+            if self.ruins_meter_entry_frame == self.world_frame:
+                # PrepCut 2:53d8–53e2 selects from the rebuilt bank. The
+                # cut is drawn at 2:54ca before the new heads get an alert pass.
+                selected = self.ruins_opponent()
+                return selected if selected is not None and selected.state.actor_type in (7, 8) else None
             heads = [actor for actor in self.visible_ruins()
                      if actor.alive and actor.state.actor_type in (7, 8)
                      and actor.ruins.alert == 3 and actor.ruins.mode != 2]

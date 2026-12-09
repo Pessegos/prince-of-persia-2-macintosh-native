@@ -2255,7 +2255,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             self.background, self.foreground = scenery.background, scenery.foreground
         if room != self.room_id or self.combat.player.room != old_room:
             return  # a warp or restart in between already placed him
-        self.combat.enter_room(room, self.combat.player.row)
+        self.combat.enter_room(room, self.combat.player.row, crossing=True)
         environment_for(self).entered_room()
 
     def _opening_active(self):

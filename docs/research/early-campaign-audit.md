@@ -3668,11 +3668,22 @@ A read-only guest repeat traces the remaining meter difference.
 Immediately after entering room 8, `2:53e2` caches opponent slot 0
 and `2:54ca` calls DrawOppMeter (`3:4a8e`) with slot 0 and
 eight health points. Four bottles appear on 604 before the heads'
-first control pass. Windows' ordinary meter requires an alert head,
-so it draws the same eight-point meter from 605. Every pixel
-agrees from 605 through 611. A general change to meter ownership
-needs comparison across other cuts where the current actor is
-unalerted, fleeing or carried into the room.
+first control pass. The previous Windows build waited for an alert
+and missed that first draw. At the live crossing the port now draws
+from the destination bank before the first alert pass. Its ordinary
+alert-based display resumes on the subsequent update. The regression
+replays the recorded keys and checks the empty meter at 603 and the
+four bottles at 604 and 605 against the paired HUD crop.
+
+The bounded `tools.probe_ruins_hud_exit` cut trials start immediately
+after InitOpps at `2:5398` with the level-nine header, an already
+rebased bank, and an empty meter cache. Native `6:36f2` selects slot 0
+with the two fresh room-8 heads, slot 1 when the closer head is
+fleeing, and slot 1 when a carried head occupies the nearer position.
+A lone fleeing head selects no slot, and an empty bank requests a
+clear. The probe records DrawOppMeter arguments without rasterizing.
+It supplies the actor transfer and checks the cut draw only. The
+subsequent native HUD cache lifecycle remains a separate comparison.
 
 Append `1*1 32*18 4*1` to the Windows room-8 tape to match
 the guest through 624. In the recorder's `player_state` callback,
@@ -4068,4 +4079,4 @@ viewport again.
 | 6 | [Ruins integration](level6-ruins-plan.md), cliff death and save, both sword pickups, the paired room-9 landing and the two complete exits on both platforms with the room-16 opponent present. All eight timed footstep variants match on the left staircase. | Align the approach music and the remaining exit scenery. |
 | 7 | [Playtest and tunnel findings](ruins-overnight-playtest.md), paired serpent and save branches, paired catches from rooms 9 and 10, complete revised Windows passages from both entrances and the complete original lower entrance through its native save and retry, room-8 plate and tree scene into playable level 8. Both retry and File load after the plate clear the exit state on each platform. The fatal blade catch, five cut poses and both debris starts line up. | Reproduce the old scenery carried into the clipped redraws and align the room's preceding mixer history. |
 | 8 | [November corrections](ruins-november-playtest.md), paired serpent and save branches, checkpoint 2, both vision PCM streams, and complete original routes with same-application and fresh-guest reopens of the throne save. A post-plate death verifies the original door reset. The matched throne return covers the head's turn, the immediate bite into room 23, twenty exact viewports, the gate's start, the Prince's turn and retreat, the carried head's death and the cancelled follow-up bite. | Compare the music history before File Open, the head's draw anchor on 1401 and the rest of the fight. |
-| 9 | Bounded death/save trials and complete routes through the horse scene. The Macintosh reaches playable level 10 after both ways of reopening the throne save. The normal and short replays verify the corrected left-edge clip before the leap. The 49 actor samples through the lower room-8 cut and initial head placement agree. All 21 captured viewports before and after the meter-only cut frame match. | Recover the meter's cached actor lifecycle at other room cuts and compare the rest of the lower duel with aligned RNG and music. |
+| 9 | Bounded death/save trials and complete routes through the horse scene. The Macintosh reaches playable level 10 after both ways of reopening the throne save. The normal and short replays verify the corrected left-edge clip before the leap. The 49 actor samples through the lower room-8 cut and initial head placement agree. All 21 captured viewports around the cut match in the existing capture apart from the former meter delay, now covered by a paired HUD crop regression. | Recover the meter's cached actor lifecycle after the crossing frame and compare the rest of the lower duel with aligned RNG and music. |
