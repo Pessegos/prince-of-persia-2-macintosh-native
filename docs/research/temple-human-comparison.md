@@ -2042,6 +2042,12 @@ Windows run supplying native combat draws where available reaches
 call sequence, the supplied draws serve only as an exploratory check.
 This does not establish equivalence for the whole fight.
 
+Without supplied Windows rolls, the corrected build now stays at
+5/12 on update 1966 just like the original. The old shared input tape
+then loses the remaining Windows fight at 2040. The independent
+hostile Windows route above continues to the stairs using its own
+observed combat poses and retains checkpoint 2.
+
 For the bounded native trace, use the level-11 route observer with
 entry pose 50 and the existing seed supply at 1652. Record calls from
 CODE 6:2524 and 2780, CODE 4:11a8, 11ac and 11dc, and the Rnd entry
