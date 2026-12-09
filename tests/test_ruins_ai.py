@@ -110,17 +110,17 @@ class RuinsControllerTests(unittest.TestCase):
         tape = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes/level9-room8-windows.rle'
         with TemporaryDirectory() as output:
             path = Path(output)
-            replay = record(path, [read_tape(tape, 605) + [0]], capture=((603, 605),),
+            replay = record(path, [read_tape(tape, 604) + [0]], capture=((602, 604),),
                             start_level=9, clock_after_keys=True)
             meters = []
-            for frame in range(603, 606):
+            for frame in range(602, 605):
                 with Image.open(path / f'w{frame:04}.png') as image:
                     meter = image.crop((448, 368, 511, 384)).convert('RGB')
                     meters.append(sha256(meter.tobytes()).hexdigest())
 
-        self.assertEqual([frame['room'] for frame in replay['frames'][603:606]], [6, 8, 8])
-        # The paired System 7 HUD crops show the empty meter at 603
-        # and the same four bottles on both 604 and 605.
+        self.assertEqual([frame['room'] for frame in replay['frames'][602:605]], [6, 8, 8])
+        # Windows reaches the cut one update earlier. The HUD still shows
+        # the same empty meter before entry and four bottles from the cut.
         empty = 'd44e6f5df89071a28ad85ee14d6623a9a81d6187fb543a98f2204b133c6cf32b'
         four_bottles = '84022b7b4a4504b1e4ff0ae47adf9ab82087d4e2b22976e7b19bcbad83c48fe1'
         self.assertEqual(meters, [empty, four_bottles, four_bottles])

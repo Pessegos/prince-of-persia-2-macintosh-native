@@ -53,10 +53,10 @@ numbers in the level sections. A tape records held-key masks per
 update. The Windows recorder uses staged timing for reproducible
 comparison. Guest cutscenes play from the original resources.
 
-The current Ruins tapes include an idle update after prone rises.
-For a Windows capture timestamp quoted before that correction,
-add one update for each applicable insertion at or before the
-timestamp. The original guest timestamps stay the same.
+The Ruins comparison at `099acf09` included an idle update after
+prone rises. Its Windows captures used the insertions below.
+The current tapes use the faster port handoff and omit those
+insertions. The original guest timestamps stay the same.
 
 | Windows tape | Inserted before these prior local updates |
 | --- | --- |
@@ -70,8 +70,8 @@ timestamp. The original guest timestamps stay the same.
 
 Both current scheduled New Game replays reach playable level 10,
 room 22, X223/Y346, pose 15, with 3/3 health. The left-stairs
-route reaches it at zero-based update 32620 and the right-stairs
-route at 33052.
+route reaches it at zero-based update 32613 and the right-stairs
+route at 33044.
 
 ## Level 1
 
@@ -2667,16 +2667,16 @@ The Ruins timer retime also has a complete New Game route. Add
 `level6-windows-scheduled.rle`, `level7-alternate-windows-scheduled.rle`
 and `level8-windows-scheduled.rle` for their respective levels.
 Keep the other masks and seeds. In level 6 the room-4 duel uses
-Right at 1046, Up at 1049 and Ctrl at 1062. The head dies at 1065,
+Right at 1044, Up at 1047 and Ctrl at 1060. The head dies at 1063,
 and the adjusted jump rejoins the tape at X80/Y346 in pose 85.
-In level 7, six fresh Ctrl presses from update 1610 defeat the
-room-2 head at 1679, with one heart remaining. The alternate route
+In level 7, six fresh Ctrl presses from update 1608 defeat the
+room-2 head at 1677, with one heart remaining. The alternate route
 joins the lower tape in room 28 before the sword draw.
 The current tape enters levels 7, 8 and 9 at global updates
-19548, 22926 and 29286. The unskipped horse scene ends in playable
-level 10 at 33052, native room 22, X223/Y346, pose 15, with 3/3 health.
+19545, 22919 and 29279. The unskipped horse scene ends in playable
+level 10 at 33044, native room 22, X223/Y346, pose 15, with 3/3 health.
 The route from level 6's left stairs with the lower level-7
-tape reaches the same playable position at global 32620.
+tape reaches the same playable position at global 32613.
 
 The [continuous left-exit branch](#left-stairs-with-the-room-16-opponent-present)
 uses the far plate to supply level 7's lower entrance from New Game.
@@ -3651,13 +3651,15 @@ range check at `6:07f6–0802` returns with SEQS 124 still
 selected. The original shows idle pose 15 at X246 on 557
 before starting the run at 558. Windows previously consumed
 the held direction as soon as the idle pose was ready and
-showed pose 1 at X243 on 557. Windows now lets the idle pose
-draw before using the standing controls, preserving the
-existing collision and mode-13 handling. The real-input
-regression checks the before/after pose boundary and the
-room cut.
+showed pose 1 at X243 on 557. The matched capture below used
+the interim Windows idle frame. Current Windows again consumes
+the held direction on 557, as requested for the port. The
+real-input regression checks that advance and entry into room 8
+on 603.
 
-Extend the last Left hold by one update in the shared tape.
+To reproduce the archived paired capture, use the Windows
+build and tape from `d1bf8c3c`, which extend the last Left hold
+by one update.
 With that adjustment, all 49 samples from 556 through 604
 agree on held keys, visible room, Prince position, pose and
 health. On 604 both enter room 8 at X501/Y346 in pose 9 with
@@ -3674,8 +3676,9 @@ eight health points. Four bottles appear on 604 before the heads'
 first control pass. The previous Windows build waited for an alert
 and missed that first draw. At the live crossing the port now draws
 from the destination bank before the first alert pass. The regression
-checks the empty meter at 603 and the four bottles
-at 604 and 605 directly against the original HUD crops.
+checks the empty meter before entry and the four bottles on
+the entry and following update against the original HUD crops.
+On the current Windows tape those are 602, 603 and 604.
 
 The bounded `tools.probe_ruins_hud_exit` cut trials start immediately
 after InitOpps at `2:5398` with the level-nine header, an already
@@ -3705,8 +3708,10 @@ Windows now retains the head's drawing through the quiet interval
 and uses its live HP until it leaves the bank, flees or is defeated.
 The separate alert-based path can take over when a different head
 engages. The new HUD regression checks persistence, damage and
-removal. All eleven live paired viewports from 601 through 611,
-including the original meter draw at 604, still match pixel for pixel.
+removal. All eleven paired viewports from 601 through 611,
+including the meter draw at 604, matched pixel for pixel in
+the archived build. The current faster controller reaches
+the room cut one update earlier.
 Competition among several engaged heads later in the duel remains
 outside this comparison.
 
@@ -4104,4 +4109,4 @@ viewport again.
 | 6 | [Ruins integration](level6-ruins-plan.md), cliff death and save, both sword pickups, the paired room-9 landing and the two complete exits on both platforms with the room-16 opponent present. All eight timed footstep variants match on the left staircase. | Align the approach music and the remaining exit scenery. |
 | 7 | [Playtest and tunnel findings](ruins-overnight-playtest.md), paired serpent and save branches, paired catches from rooms 9 and 10, complete revised Windows passages from both entrances and the complete original lower entrance through its native save and retry, room-8 plate and tree scene into playable level 8. Both retry and File load after the plate clear the exit state on each platform. The fatal blade catch, five cut poses and both debris starts line up. | Reproduce the old scenery carried into the clipped redraws and align the room's preceding mixer history. |
 | 8 | [November corrections](ruins-november-playtest.md), paired serpent and save branches, checkpoint 2, both vision PCM streams, and complete original routes with same-application and fresh-guest reopens of the throne save. A post-plate death verifies the original door reset. The matched throne return covers the head's turn, the immediate bite into room 23, twenty exact viewports, the gate's start, the Prince's turn and retreat, the carried head's death and the cancelled follow-up bite. | Compare the music history before File Open, the head's draw anchor on 1401 and the rest of the fight. |
-| 9 | Bounded death/save trials and complete routes through the horse scene. The Macintosh reaches playable level 10 after both ways of reopening the throne save. The normal and short replays verify the corrected left-edge clip before the leap. The 49 actor samples through the lower room-8 cut and initial head placement agree. All eleven viewports from 601 through 611 match, including the first meter draw at 604. Post-cut controls verify the cached head's persistence, health update and removal. | Compare the rest of the lower duel, including meter handoff between engaged heads, with aligned RNG and music. |
+| 9 | Bounded death/save trials and complete routes through the horse scene. The Macintosh reaches playable level 10 after both ways of reopening the throne save. The normal and short replays verify the corrected left-edge clip before the leap. The archived aligned replay matches the 49 actor samples through the lower room-8 cut and eleven viewports around it. The current Windows replay crosses one update earlier and still draws the correct meter on entry. Post-cut controls verify the cached head's persistence, health update and removal. | Compare the rest of the lower duel, including meter handoff between engaged heads, with aligned RNG and music. |
