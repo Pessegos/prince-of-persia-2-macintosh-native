@@ -11,15 +11,16 @@ story song that is playing finishes as it started.
 
 ## Volumes
 
-The Sound page opens with three volumes, each a bar of ten steps with its
-percentage, set with Left and Right, a click on the bar or by dragging it:
-**Master** (everything, menu sounds too), **Music** (every song: ambient,
-scenes and cutscenes) and **Game sounds**. At 100%, the default, each plays
-as recorded; a step down is a square law (50% is a quarter, -12 dB). Below
-them, **All sounds** (Alt+T) silences everything and gives back the chosen
-volumes, and **Ambient music** (Alt+M) turns only the ambient music off; a
-bar that is not heard is drawn in grey. The volumes are saved with the other
-preferences, and the Cutscene Viewer plays at them too.
+The Sound page opens with three volumes, each a slider with its percentage
+in steps of 10%, set with Left and Right, a click on the slider or by
+dragging its knob: **Master** (everything, menu sounds too), **Music**
+(every song: ambient, scenes and cutscenes) and **Game sounds**. At 100%,
+the default, each plays as recorded; a step down is a square law (50% is a
+quarter, -12 dB). Below them, **All sounds** (Alt+T) silences everything and
+gives back the chosen volumes, and **Ambient music** (Alt+M) turns only the
+ambient music off; a slider that is not heard is drawn in grey. The volumes
+are saved with the other preferences, and the Cutscene Viewer plays at them
+too.
 
 Only the music changes. The DOS release's digitised sound effects
 (DIGISND.DAT, 8-bit at 11000 Hz against the Macintosh's 11025 Hz) are the

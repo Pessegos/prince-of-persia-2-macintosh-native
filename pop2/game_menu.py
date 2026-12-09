@@ -113,11 +113,13 @@ class GameMenu:
     MUSIC_SOURCE_LABELS = {'mac': 'Macintosh', 'dos-sb': 'Sound Blaster'}
     # The Sound page's values stand in one column, 15 pixels after the longest
     # label ("Game sounds" ends at x 201) and up to the rows' right margin: each
-    # volume's bar of VOLUME_LEVELS steps, then its percentage ("100%" is 42
-    # wide), and the music's source between its arrows.
+    # volume's slider, then its percentage ("100%" is 42 wide), and the music's
+    # source between its arrows. A slider's knob (2 * KNOB_HALF + 1 wide) stops
+    # at VOLUME_LEVELS + 1 places, VOLUME_STEP apart, its left edge at
+    # VALUE_LEFT when silent.
     VOLUME_LEVELS = 10
     VALUE_LEFT, VALUE_RIGHT = 216, 422
-    VOLUME_STEP, VOLUME_WIDTH = 15, 12
+    VOLUME_STEP, KNOB_HALF = 14, 3
     DIALOG = centered_panel(352, 166)
     # Hall of Fame: a heading row and five names (ComputeHallPlayerRect 2:20a6).
     HALL_PANEL = centered_panel(384, 300)
@@ -264,25 +266,28 @@ class GameMenu:
         self.music_source = sources[(index + step) % len(sources)]
         return "music_source"
 
-    def volume_rect(self, index, step):
-        """The bar's step `step` (0 is the first) on the Sound page's row `index`."""
-        top = self.row_rect(index)[1] + 5
-        left = self.VALUE_LEFT + step * self.VOLUME_STEP
-        return left, top, left + self.VOLUME_WIDTH - 1, top + 10
+    def volume_x(self, level):
+        """The middle of a slider's knob at `level`."""
+        return self.VALUE_LEFT + self.KNOB_HALF + level * self.VOLUME_STEP
 
-    def volume_step_at(self, x):
-        """The level a click at `x` on a bar sets, or None off the bar."""
-        left = self.VALUE_LEFT - self.VOLUME_STEP // 4
-        if not left <= x < self.VALUE_LEFT + self.VOLUME_LEVELS * self.VOLUME_STEP:
+    def volume_track(self, index):
+        """The groove of the slider on the Sound page's row `index`, from silence to the loudest."""
+        middle = self.row_rect(index)[1] + 10
+        return self.volume_x(0), middle - 2, self.volume_x(self.VOLUME_LEVELS), middle + 2
+
+    def volume_level_at(self, x, *, anywhere=False):
+        """The level nearest `x` on a slider; None off the slider, unless `anywhere`."""
+        reach = self.KNOB_HALF + 4
+        if not anywhere and not self.volume_x(0) - reach <= x <= self.volume_x(self.VOLUME_LEVELS) + reach:
             return None
-        return max(0, min(self.VOLUME_LEVELS - 1, (x - self.VALUE_LEFT) // self.VOLUME_STEP)) + 1
+        level = (x - self.volume_x(0) + self.VOLUME_STEP // 2) // self.VOLUME_STEP
+        return max(0, min(self.VOLUME_LEVELS, level))
 
     def drag_volume(self, x):
-        """The pointer holding a bar moved to `x`: left of the bar is silence, past it the loudest."""
+        """The pointer holding a slider moved to `x`: left of it is silence, past it the loudest."""
         if self.volume_drag is None:
             return "changed"
-        level = 0 if x < self.VALUE_LEFT else (x - self.VALUE_LEFT) // self.VOLUME_STEP + 1
-        return self.set_volume(self.volume_drag, level)
+        return self.set_volume(self.volume_drag, self.volume_level_at(x, anywhere=True))
 
     def key(self, key, backwards=False, char='', control=False):
         if self.page == 'hall' and self.hall_page is not None:
@@ -467,13 +472,12 @@ class GameMenu:
         self.focus = index
         item = self.items[index] if self.page == "sound" else None
         if item is not None and item.volume:
-            level = self.volume_step_at(x)
+            level = self.volume_level_at(x)
             if level is None:
                 return "changed"
-            # Held, the bar follows the pointer (drag_volume). The first step
-            # when it is the only one lit turns the volume off.
+            # The knob jumps to the nearest stop; held, it follows the pointer (drag_volume).
             self.volume_drag = item.volume
-            return self.set_volume(item.volume, 0 if level == 1 == item.level else level)
+            return self.set_volume(item.volume, level)
         if item is not None and item.action == "music_source":
             # The left half of the value goes back, as its left arrow points.
             return self.step_music_source(-1 if x < (self.VALUE_LEFT + self.VALUE_RIGHT) // 2 else 1)
@@ -543,14 +547,18 @@ class GameMenu:
             label_end = text(item.label, x, y, color,
                              max_width=self.VALUE_LEFT - 8 - x if in_column else 204)
             if item.volume:
-                # Lit steps in gold; in grey, with the percentage, while the volume is not heard.
+                # The groove filled in gold up to the knob; in grey, with the
+                # percentage, while the volume is not heard.
                 heard = (self.sound and (item.volume == 'master' or self.master_volume)
                          and (item.volume != 'music' or self.music))
-                lit = gold if heard else muted
-                for step in range(self.VOLUME_LEVELS):
-                    on = step < item.level
-                    draw.rectangle(self.volume_rect(index, step), fill=lit if on else c("#121212"),
-                                   outline=lit if on else c("#626262"))
+                left, top, end, bottom = self.volume_track(index)
+                knob = self.volume_x(item.level)
+                draw.rectangle((left, top, end, bottom), fill=c("#121212"), outline=c("#626262"))
+                if item.level:
+                    draw.rectangle((left, top, knob, bottom), fill=gold if heard else muted)
+                middle = (top + bottom) // 2
+                draw.rectangle((knob - self.KNOB_HALF, middle - 6, knob + self.KNOB_HALF, middle + 6),
+                               fill=(gold if selected else white) if heard else muted, outline=c("#121212"))
                 text(f"{item.level * 100 // self.VOLUME_LEVELS}%", right, y, white if heard else muted, "right")
                 return
             if item.action == "music_source":
