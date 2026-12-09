@@ -12,6 +12,7 @@ Linux and Steam Deck
   Desktop Mode (for example ~/Downloads) for the first-launch import.
 
 macOS
+  Needs macOS 13.3 or newer; pick the arm64 (Apple silicon) or x86_64 (Intel) ZIP.
   Unzip and move PoP2Mac.app to Applications. This build is not signed or
   notarized by Apple, so macOS blocks the first launch. Either right-click
   (Control-click) PoP2Mac.app > Open > Open, or allow it in System Settings >

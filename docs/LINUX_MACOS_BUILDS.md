@@ -56,6 +56,10 @@ Deck's 1280x800; Alt + Enter (or the F1 menu) toggles fullscreen.
 
 ## macOS
 
+The builds need macOS 13.3 (Ventura) or newer: the renderer uses C++
+`std::format`, whose floating-point support arrived in that release. There
+are separate Apple silicon (arm64) and Intel (x86_64) ZIPs.
+
 The app is ad-hoc signed by PyInstaller but not signed with an Apple Developer
 ID or notarized, so Gatekeeper blocks the first launch. Right-click the app >
 Open > Open, or use System Settings > Privacy & Security > Open Anyway. If
