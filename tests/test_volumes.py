@@ -1,4 +1,4 @@
-"""The Options page's volumes: master, music and the game's sounds."""
+"""The Sound page's volumes: master, music and the game's sounds."""
 
 import json
 from pathlib import Path
@@ -61,7 +61,7 @@ class EngineTests(unittest.TestCase):
 
 class MenuTests(unittest.TestCase):
     def test_left_and_right_set_a_volume(self):
-        menu = GameMenu(page='options')
+        menu = GameMenu(page='sound')
         for kind in ('master', 'music', 'sound'):
             menu.focus = row(menu, kind)
             self.assertEqual(menu.key('Right'), 'changed')        # already the loudest
@@ -70,19 +70,20 @@ class MenuTests(unittest.TestCase):
         menu.sound_volume = 0
         menu.focus = row(menu, 'sound')
         self.assertEqual(menu.key('Left'), 'changed')
-        # Left and Right do nothing on the other rows.
-        menu.focus = next(i for i, item in enumerate(menu.items) if item.action == 'menu_sounds')
+        # Left and Right do nothing on the switches.
+        menu.focus = next(i for i, item in enumerate(menu.items) if item.action == 'sound')
         self.assertEqual(menu.key('Left'), 'changed')
+        self.assertEqual(menu.master_volume, VOLUME_LEVELS - 1)
 
-    def test_choosing_a_volume_row(self):
-        menu = GameMenu(page='options')
-        menu.focus = row(menu, 'master')
-        self.assertEqual(menu.key('Return'), 'sound')               # every sound on or off, as Alt+T
-        menu.focus = row(menu, 'sound')
-        self.assertEqual(menu.key('Return'), 'changed')
+    def test_choosing_a_volume_row_does_nothing_else(self):
+        menu = GameMenu(page='sound')
+        for kind in ('master', 'music', 'sound'):
+            menu.focus = row(menu, kind)
+            self.assertEqual(menu.key('Return'), 'changed')
+            self.assertEqual(menu.page, 'sound')
 
     def test_a_click_on_the_bar_sets_the_level(self):
-        menu = GameMenu(page='options')
+        menu = GameMenu(page='sound')
         index = row(menu, 'music')
         left, top, right, bottom = menu.volume_rect(index, 3)
         self.assertEqual(menu.click(left + 2, top + 4), 'volume')
@@ -93,21 +94,46 @@ class MenuTests(unittest.TestCase):
         self.assertEqual(menu.music_volume, 1)
         self.assertEqual(menu.click(first[0], first[1]), 'volume')   # the only lit step: off
         self.assertEqual(menu.music_volume, 0)
-        # Beside the bar, the row is chosen as Return chooses it.
+        # Beside the bar the row is only chosen, and nothing is held.
+        menu.volume_drag = None
         rect = menu.row_rect(index)
-        self.assertEqual(menu.click(rect[0] + 8, rect[1] + 8), 'music_source')
+        menu.focus = 0
+        self.assertEqual(menu.click(rect[0] + 8, rect[1] + 8), 'changed')
+        self.assertEqual((menu.focus, menu.music_volume, menu.volume_drag), (index, 0, None))
+
+    def test_a_held_bar_follows_the_pointer(self):
+        menu = GameMenu(page='sound')
+        index = row(menu, 'sound')
+        step = menu.volume_rect(index, 5)
+        self.assertEqual(menu.click(step[0], step[1] + 2), 'volume')
+        self.assertEqual((menu.sound_volume, menu.volume_drag), (6, 'sound'))
+        self.assertEqual(menu.drag_volume(menu.volume_rect(index, 1)[0] + 3), 'volume')
+        self.assertEqual(menu.sound_volume, 2)
+        self.assertEqual(menu.drag_volume(menu.volume_rect(index, 1)[2]), 'changed')   # the same step
+        self.assertEqual(menu.drag_volume(menu.VALUE_LEFT - 1), 'volume')              # left of the bar
+        self.assertEqual(menu.sound_volume, 0)
+        self.assertEqual(menu.drag_volume(500), 'volume')                              # past it
+        self.assertEqual(menu.sound_volume, VOLUME_LEVELS)
+        # Only that bar: the others keep their levels; going back lets it go.
+        self.assertEqual((menu.master_volume, menu.music_volume), (VOLUME_LEVELS, VOLUME_LEVELS))
+        menu.back()
+        self.assertIsNone(menu.volume_drag)
+        self.assertEqual(menu.drag_volume(300), 'changed')
 
     def test_the_bars_and_the_panel_fit(self):
-        menu = GameMenu(page='options')
+        menu = GameMenu(page='sound')
         for kind in ('master', 'music', 'sound'):
             index = row(menu, kind)
             rect = menu.row_rect(index)
             first, last = menu.volume_rect(index, 0), menu.volume_rect(index, VOLUME_LEVELS - 1)
             self.assertGreater(first[1], rect[1])
             self.assertLess(last[3], rect[3])
-            # Clear of the longest value, "Sound Blaster" (123 pixels in the game's font).
-            self.assertLessEqual(last[2] + 1 + 12, rect[2] - 10 - 123)
-        self.assertLess(menu.OPTIONS_PANEL[3], 365)
+            # After the longest label ("Game sounds" ends at x 201) and clear of
+            # the widest percentage ("100%", 42 pixels in the game's font).
+            self.assertGreaterEqual(first[0], 201 + 12)
+            self.assertLessEqual(last[2] + 1 + 12, menu.VALUE_RIGHT - 42)
+            self.assertEqual(menu.VALUE_RIGHT, rect[2] - 10)
+        self.assertLess(menu.SOUND_PANEL[3], 365)
 
 
 class PreferencesTests(unittest.TestCase):
@@ -151,12 +177,17 @@ class SceneTests(unittest.TestCase):
         self.scene.dev_key_press(event)
         self.scene.dev_key_release(event)
 
-    def test_a_volume_set_on_the_options_page_is_heard_and_kept(self):
+    def open_sound_page(self):
+        self.press('p', 0x20000)
+        self.assertEqual(self.scene.game_menu.page, 'options')
+        self.press('Return')                           # Sound...
+        self.assertEqual(self.scene.game_menu.page, 'sound')
+        return self.scene.game_menu
+
+    def test_a_volume_set_on_the_sound_page_is_heard_and_kept(self):
         scene = self.scene
         scene.audio, playback = engine()
-        self.press('p', 0x20000)
-        menu = scene.game_menu
-        self.assertEqual(menu.page, 'options')
+        menu = self.open_sound_page()
         menu.focus = row(menu, 'music')
         self.press('Left')
         self.press('Left')
@@ -165,5 +196,35 @@ class SceneTests(unittest.TestCase):
         playback.set_volume.assert_called_with('music', level_gain(8))
         # The page shows the engine's levels when it opens again.
         self.press('Escape')
-        self.press('p', 0x20000)
-        self.assertEqual(scene.game_menu.music_volume, 8)
+        self.press('Escape')
+        self.assertIsNone(scene.game_menu)
+        self.assertEqual(self.open_sound_page().music_volume, 8)
+
+    def test_a_bar_dragged_with_the_pointer_is_heard_as_it_goes(self):
+        scene = self.scene
+        scene.audio, playback = engine()
+        menu = self.open_sound_page()
+        index = row(menu, 'master')
+        top = menu.volume_rect(index, 0)[1] + 2
+        with patch.object(scene, 'dev_pointer', side_effect=lambda event: (event.x, event.y)), \
+                patch.object(scene, 'play_menu_sound') as sound:
+            scene.dev_click(SimpleNamespace(x=menu.volume_rect(index, 6)[0], y=top, num=1))
+            self.assertEqual(scene.audio.volume_levels['master'], 7)
+            sound.reset_mock()
+            # From the seventh step leftwards, one step at a time, to the left of the bar.
+            for x in range(menu.volume_rect(index, 6)[0], menu.VALUE_LEFT - menu.VOLUME_STEP - 1,
+                           -menu.VOLUME_STEP):
+                scene.dev_hover(SimpleNamespace(x=x, y=top + 30, state=0x100))   # off the row: still held
+            self.assertEqual(scene.audio.volume_levels['master'], 0)
+            self.assertEqual(sound.call_args_list, [call('hover')] * 7)
+            scene.dev_release(SimpleNamespace(x=0, y=top, num=1))
+            scene.dev_hover(SimpleNamespace(x=menu.volume_rect(index, 9)[0], y=top, state=0))
+        self.assertEqual(scene.audio.volume_levels['master'], 0)
+        self.assertEqual(preferences.load_preferences().master_volume, 0)
+        playback.set_ui_volume.assert_called_with(0.0)
+        # A hold whose release never reached the window ends at the next plain move.
+        menu.volume_drag = 'music'
+        with patch.object(scene, 'dev_pointer', side_effect=lambda event: (event.x, event.y)):
+            scene.dev_hover(SimpleNamespace(x=menu.VALUE_LEFT, y=top, state=0))
+        self.assertIsNone(menu.volume_drag)
+        self.assertEqual(scene.audio.volume_levels['music'], VOLUME_LEVELS)

@@ -1,28 +1,32 @@
 # DOS music (Sound Blaster)
 
-The Options page's **Music** row shows the music's source beside its volume:
-**Macintosh** (the default, unchanged) or **Sound Blaster**, the DOS
-release's FM arrangement as an AdLib or Sound Blaster card played it;
-choosing the row (Return or a click beside the bar) moves to the other. The
-choice is saved with the other preferences and applies at once: ambient
-music stops and its next song plays in the new version, a scene or story
-song that is playing finishes as it started.
+The Sound page (Options, **Sound...**) has a **Soundtrack** row with the
+music's source: **Macintosh** (the default, unchanged) or **Sound Blaster**,
+the DOS release's FM arrangement as an AdLib or Sound Blaster card played
+it. Left and Right, Return or a click on either side of the name change it.
+Without the DOS music imported the row stays on Macintosh and says how to
+add it. The choice is saved with the other preferences and applies at once:
+ambient music stops and its next song plays in the new version, a scene or
+story song that is playing finishes as it started.
 
 ## Volumes
 
-The Options page's Sound group has three volumes, 0 to 10, set with Left
-and Right or a click on the bar: **Master** (everything, menu sounds too),
-**Music** (every song: ambient, scenes and cutscenes) and **Game sounds**.
-At 10, the default, each plays as recorded; a step down is a square law
-(5 is a quarter, -12 dB). Master's box is the Alt+T switch, which silences
-everything and gives back the chosen volumes; Alt+M still turns only the
-ambient music off. The volumes are saved with the other preferences, and
-the Cutscene Viewer plays at them too.
+The Sound page opens with three volumes, each a bar of ten steps with its
+percentage, set with Left and Right, a click on the bar or by dragging it:
+**Master** (everything, menu sounds too), **Music** (every song: ambient,
+scenes and cutscenes) and **Game sounds**. At 100%, the default, each plays
+as recorded; a step down is a square law (50% is a quarter, -12 dB). Below
+them, **All sounds** (Alt+T) silences everything and gives back the chosen
+volumes, and **Ambient music** (Alt+M) turns only the ambient music off; a
+bar that is not heard is drawn in grey. The volumes are saved with the other
+preferences, and the Cutscene Viewer plays at them too.
 
-Only the music changes. The DOS release's digitised sound effects are the
-same recordings as the Macintosh ones (80 of the 85 DOS samples are
-byte-identical to the Macintosh resources), so the game's own sounds stay as
-they are.
+Only the music changes. The DOS release's digitised sound effects
+(DIGISND.DAT, 8-bit at 11000 Hz against the Macintosh's 11025 Hz) are the
+Macintosh recordings: 77 of its 85 samples have byte-identical sample data in
+DigiSnd.dat and one more is the same recording, trimmed by three samples. The
+other seven have no byte match there (four of them have another header type,
+0x81) and were not compared further. The game's own sounds stay as they are.
 
 No DOS file is part of this repository or of a release. The music is made
 from the player's own copy of the DOS game while the game files are
@@ -127,7 +131,7 @@ DOS song's tempo map, and listed under `derived_markers` in the manifest.
 ## Tests and builds
 
 `tests/test_dos_audio.py` covers the archive readers, the sequencer quirks,
-the driver calls, the OPL renderer, the matching and the Options row with
+the driver calls, the OPL renderer, the matching and the Soundtrack row with
 synthetic data. With `POP2_DOS_GAME` naming a DOS source it also checks the
 real files.
 
