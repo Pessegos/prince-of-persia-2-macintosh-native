@@ -76,9 +76,16 @@ than the Macintosh music and starts with the same cue.
 4. **Synthesis.** Nuked OPL3 (`vendor/nuked-opl3`), cycle-accurate, plays
    the writes in OPL2 mode. The song ends with the driver's own reset, then
    up to half a second of decay, trimmed below -60 dBFS and faded over 5 ms.
-5. **Level.** The FM output is scaled by 0.25. That keeps the balance of
+5. **Output.** The chip's output is not centred on zero: its half and
+   quarter sine waveforms are positive only, and in some songs the offset is
+   most of the signal. A card's output is AC-coupled and passes none of it,
+   so the songs go through a first-order 5 Hz high-pass (30 Hz loses 0.1 dB).
+   Without it, a song the game stops in the middle drops from the offset to
+   silence: a click.
+6. **Level.** The FM output is scaled by 0.25. That keeps the balance of
    the FM music against the digitised effects of a Sound Blaster card in
-   DOSBox, and puts the median song level at the Macintosh music's.
+   DOSBox. The median song is about 4 dB quieter than its Macintosh version
+   (loudness of the sounding parts); the loudest peak is at -14.5 dBFS.
 
 ## Matching the Macintosh songs
 

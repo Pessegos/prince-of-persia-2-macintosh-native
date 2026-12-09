@@ -7,7 +7,7 @@ from pathlib import Path
 import struct
 import tempfile
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 import wave
 
 import numpy as np
@@ -300,6 +300,42 @@ class OplTests(unittest.TestCase):
                                          stub_driver(), PRESETS)
         self.assertEqual(rendered.duration, 120 / 240)
         self.assertEqual(len(rendered.pcm), 120 * 200 + round(dos_audio.FADE_SECONDS * 48000))
+
+    def test_the_chip_offset_is_blocked_as_by_the_card(self):
+        # A held note on the half sine (waveform 1, enabled by 0x01 bit 5) is
+        # positive only: the chip's output sits well above zero.
+        half_sine = [(0x01, 0x20), (0xe0, 0x01), (0xe3, 0x01)] + self.NOTE
+        raw = opl.render([(0, register, value) for register, value in half_sine], 48000, 48000)
+        held = raw[24000:].astype(np.float64)
+        self.assertGreater(held.mean(), 0.2 * np.abs(held).max())
+        blocked = dos_audio.remove_offset(raw, 48000)[24000:]
+        self.assertLess(abs(blocked.mean()), 0.01 * np.abs(blocked).max())
+        # The music itself passes: the lowest notes keep their level.
+        time = np.arange(48000) / 48000
+        bass = (10000 * np.sin(2 * np.pi * 40 * time))[:, None]
+        self.assertGreater(np.abs(dos_audio.remove_offset(bass, 48000)[24000:]).max(), 0.99 * 10000)
+
+    def test_a_stopped_song_steps_from_no_offset(self):
+        # Whatever offset the chip holds, a song cut in the middle drops from
+        # the music alone to silence, not from the offset (a click).
+        with patch.object(opl, 'render', lambda _writes, frames, _rate: np.full((frames, 2), 8000, np.int16)):
+            rendered = dos_audio.render_song(song([(0, b'\x90\x3c\x40'), (480, b'\x80\x3c\x00')]),
+                                             stub_driver(), PRESETS)
+        self.assertEqual(int(np.abs(rendered.pcm[0]).max()), 2000)
+        self.assertLess(int(np.abs(rendered.pcm[12000:]).max()), 8)
+
+
+class OffsetTests(unittest.TestCase):
+    def test_blocks_solve_the_recurrence(self):
+        samples = np.random.default_rng(7).integers(-32768, 32767, (1000, 2)).astype(np.float64) + 3000
+        a = np.exp(-2 * np.pi * dos_audio.OFFSET_CUTOFF / 48000)
+        expected, last_input, last_output = np.empty_like(samples), np.zeros(2), np.zeros(2)
+        for index, sample in enumerate(samples):
+            last_output = sample - last_input + a * last_output
+            expected[index], last_input = last_output, sample
+        for block in (1, 7, 256, 4096):
+            np.testing.assert_allclose(dos_audio.remove_offset(samples, 48000, block=block), expected,
+                                       rtol=0, atol=1e-6)
 
 
 @unittest.skipUnless(opl.available(), 'The OPL emulator is not built (python -m tools.build_opl)')

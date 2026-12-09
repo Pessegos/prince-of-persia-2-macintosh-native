@@ -566,7 +566,8 @@ class FmDriver:
 # samples at 64 times their values, a quarter of the 16-bit scale a Sound
 # Blaster's DAC gives them; the chip's own 16-bit output is scaled the same,
 # keeping the card's balance of music and effects (as DOSBox mixes them).
-# Across the songs this is also as loud as the Macintosh music (median).
+# Without the chip's offset (below), the median song sounds about 4 dB
+# quieter than its Macintosh version.
 FM_GAIN = 0.25
 # After the song the driver's reset stops every voice (frequency 0, key
 # off). What sounds on (the release of a voice it froze) is kept up to this
@@ -574,6 +575,32 @@ FM_GAIN = 0.25
 TAIL_SECONDS = 0.5
 FADE_SECONDS = 0.005
 SILENCE = 32
+# The chip's output is not centred on zero: the half and quarter sines of its
+# waveforms are positive only, so the sum carries an offset that follows the
+# notes (in some songs most of the signal). A card's output is AC-coupled and
+# passes none of it. Kept, the offset is a step, a click, whenever the game
+# stops a song in the middle. A first-order high-pass this low removes it and
+# leaves the music (30 Hz loses 0.1 dB); a new offset decays in 32 ms (1/e).
+OFFSET_CUTOFF = 5.0
+
+
+def remove_offset(pcm, rate, cutoff=OFFSET_CUTOFF, block=4096):
+    """`pcm` (frames, channels) through a first-order DC blocker,
+    y[n] = x[n] - x[n-1] + a y[n-1], as float64. Each block is solved at once:
+    y[k] = a^k (a y[-1] + sum over j <= k of d[j] / a^j), d the differences."""
+    a = np.exp(-2 * np.pi * cutoff / rate)
+    samples = np.asarray(pcm, dtype=np.float64)
+    output = np.empty_like(samples)
+    powers = a ** np.arange(block, dtype=np.float64)[:, None]
+    last_input = np.zeros(samples.shape[1:])
+    last_output = np.zeros(samples.shape[1:])
+    for start in range(0, len(samples), block):
+        chunk = samples[start:start + block]
+        scale = powers[:len(chunk)]
+        differences = np.diff(chunk, axis=0, prepend=last_input[None])
+        output[start:start + len(chunk)] = scale * (a * last_output + np.cumsum(differences / scale, axis=0))
+        last_input, last_output = chunk[-1], output[start + len(chunk) - 1]
+    return output
 
 
 @dataclass
@@ -600,8 +627,7 @@ def render_song(song, driver, presets, rate=SAMPLE_RATE, gain=FM_GAIN, device=FM
     writes.extend((end, register, value) for register, value in fm.take())
     tail, fade = round(TAIL_SECONDS * rate), round(FADE_SECONDS * rate)
     pcm = opl.render(writes, end + tail + fade, rate)
-    if gain != 1:
-        pcm = np.clip(np.rint(pcm.astype(np.float64) * gain), -32768, 32767).astype(np.int16)
+    pcm = np.clip(np.rint(remove_offset(pcm, rate) * gain), -32768, 32767).astype(np.int16)
     sounding = np.flatnonzero(np.abs(pcm[end:end + tail].astype(np.int32)).max(axis=1) >= SILENCE)
     length = end + (int(sounding[-1]) + 1 if len(sounding) else 0) + fade
     pcm = pcm[:length].copy()

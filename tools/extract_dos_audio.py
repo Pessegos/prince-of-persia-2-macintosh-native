@@ -28,8 +28,8 @@ from pop2.paths import ASSET_DIR
 
 DOS_FOLDER = 'dos-sb'
 SCHEMA = 1
-# Raised when renders change, so an older preparation is made again.
-RENDERING = 1
+# Raised when renders change; the manifest records it. 2: no DC offset.
+RENDERING = 2
 CREDITS_SONG = 10019      # MIDISnd 10019 (the credits; cue 267's resource)
 FIRST_SONG = 9752         # MIDISnd resource of cue 0
 
