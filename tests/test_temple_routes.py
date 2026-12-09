@@ -176,6 +176,18 @@ class TempleRouteTests(unittest.TestCase):
                     self.assertEqual(combat._supporting_column(guard), 6)
                     self.assertEqual((guard.state.action, guard.sword_drawn), (166, False))
 
+    def test_room_13_guard_crosses_when_the_prince_waits_at_the_west_exit(self):
+        with closing(Harness(13, peaceful=False)) as harness:
+            scene = harness.scene
+            scene.jump_to_room(12, 1, 15, 1)
+            combat = scene.combat
+            self.assertEqual(combat._supporting_column(combat.player), -1)
+            harness.tick(65)
+            guard, = combat.active_guards()
+            self.assertEqual((guard.room, guard.row, guard.life), (12, 1, 4))
+            self.assertLessEqual(combat._supporting_column(guard), 1)
+            self.assertTrue(guard.sword_drawn)
+
     def test_room_13_guard_brakes_if_the_slab_is_triggered_during_his_run(self):
         with closing(Harness(13, peaceful=False)) as harness:
             scene = harness.scene

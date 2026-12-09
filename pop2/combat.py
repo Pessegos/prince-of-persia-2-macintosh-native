@@ -1704,7 +1704,7 @@ class CombatEncounter:
         state = guard.state
         if (state.facing or guard.sword_drawn or guard.generation_flags < 1
                 or not self.player.alive or self.player.row != guard.row
-                or self._supporting_column(self.player) not in (0, 1)
+                or self._supporting_column(self.player) > 1
                 or not (state.action == 166 or 187 <= state.action <= 199)):
             return False
         slab = self._guard_tile(guard, 5)
