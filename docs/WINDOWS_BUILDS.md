@@ -63,7 +63,8 @@ lines; exit 0 ready, 1 unusable image, 2 no `--game`) and Play starts
 `PoP2Mac.exe` as usual. Keep its paths in step with the saves folder and
 `rendered/`; `tests.test_prepare_game` checks them. Release assets keep
 `windows-x64` in their names so the launcher picks them; it installs the
-latest full release and treats prereleases as betas.
+latest full release and treats prereleases as betas. The Linux and macOS
+builds ship the same manifest; see [LINUX_MACOS_BUILDS.md](LINUX_MACOS_BUILDS.md#recomplauncher).
 
 Bundled support art and the MIDI renderer live under `_internal`. Imported
 assets, diagnostics and the default user data live beside the executables in

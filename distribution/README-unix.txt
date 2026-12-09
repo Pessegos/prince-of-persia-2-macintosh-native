@@ -18,8 +18,17 @@ macOS
   (Control-click) PoP2Mac.app > Open > Open, or allow it in System Settings >
   Privacy & Security > Open Anyway. If macOS says the app is damaged, run in
   Terminal:  xattr -dr com.apple.quarantine /Applications/PoP2Mac.app
-  Imported files, saves and settings are kept in
-  ~/Library/Application Support/PoP2Mac, not inside the app.
+  Imported files and diagnostics are kept in
+  ~/Library/Application Support/PoP2Mac, not inside the app. Saves and
+  settings are in ~/Saved Games/PoP2 Macintosh Native on every system.
+
+RecompLauncher
+  The game can also be installed from RecompLauncher (recomplauncher.com) on
+  Windows, Linux, Steam Deck and macOS: pick your disk image there and the
+  launcher imports it before the first Play. recomplauncher.json describes
+  the game to the launcher; keep it beside the program. Under the launcher
+  the macOS app keeps its imported files in the launcher's game folder
+  (recompdata) instead of Application Support.
 
 On first launch, select your original Macintosh Prince of Persia 2 disk image.
 Original game resources, music and disk images are not included.

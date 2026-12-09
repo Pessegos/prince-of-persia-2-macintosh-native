@@ -102,6 +102,9 @@ if {mac!r}:
     shutil.copy2(ROOT / 'LICENSE', extras / 'LICENSE')
     shutil.copy2(ROOT / 'distribution/README-unix.txt', extras / 'README.txt')
     shutil.copy2(info_file, extras / 'BUILD-INFO.json')
+    # RecompLauncher reads the manifest at the top of the release, beside the
+    # program (the folder around everything is unwrapped).
+    shutil.copy2(ROOT / 'distribution/recomplauncher.json', extras / 'recomplauncher.json')
     copy_notices(extras)
     renderer_notices = extras / 'licenses/smssynth'
     renderer_notices.mkdir(parents=True)
