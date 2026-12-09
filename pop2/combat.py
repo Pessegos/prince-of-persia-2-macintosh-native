@@ -657,6 +657,11 @@ class CombatEncounter:
                         or removed_on_room_save(guard)
                         or len(self.guards) >= 5):
                     continue
+                # The east runner still has a chasm to cross. Keep him in
+                # room 13 instead of resuming his run in room 29's bank.
+                if (direction == 'left' and self._at_temple_east_ledge(view)
+                        and view.selected_sequence != 100):
+                    continue
                 if opponent_follows_cut(view, direction, len(self.guards),
                                         in_destination=self._position_room(guard) == room,
                                         bridge_room=self._bridge_fight_room(view),
@@ -1495,19 +1500,30 @@ class CombatEncounter:
                 self._brake_guard(guard, 0)
             return
         if self.rooftop_escape or self._temple_gap_separates(guard):
-            # At the docks, stop immediately. In the Temple, let the runner
-            # reach the first solid column east of the loose slab before braking.
+            # At the docks, stop immediately. In the Temple, the loose slab
+            # can still support a westbound jump until its collapse starts.
             guard.alert_mode = 0
             guard.pursuing = False
+            if not self.rooftop_escape and self._cross_intact_temple_slab(guard):
+                return
             if guard.sword_drawn and state.action in GUARD_POSES and state.animation_state < 2:
                 guard.sword_drawn = False
                 select_sequence(guard, 77)
+            elif (not self.rooftop_escape and not guard.sword_drawn and not state.facing
+                  and 187 <= state.action <= 199 and guard.selected_sequence != 100
+                  and state.target_x <= 7 * TILE_WIDTH):
+                # A runner resuming after a camera cut can reach the braking
+                # line between strides 192 and 196. Do not wait another stride.
+                self._brake_guard(guard, 0)
             elif (not guard.sword_drawn and state.action in (192, 196, 212)
                   and guard.selected_sequence != 101
                   and (self.rooftop_escape or state.facing or self._supporting_column(guard) <= 6)):
                 self._brake_guard(guard, 0)
             elif not self.rooftop_escape and state.action == 166 and state.facing:
                 select_sequence(guard, 80)
+            elif (not self.rooftop_escape and state.action == 166
+                  and self._supporting_column(guard) > 6):
+                self._resume_guard_run(guard)
             return
         if self.level is not None and not guard.sword_drawn:
             if guard.flame_sword is not None:
@@ -1675,18 +1691,48 @@ class CombatEncounter:
     def _at_temple_east_ledge(self, guard):
         # Native room 13, middle row: columns 2-4 are open, 5 is loose,
         # and 6 is solid. Keep the Birdhead watching only from the east.
-        return (guard.room == self.player.room == 12 and guard.row == 1
+        return (guard.room == 12 and guard.row == 1
                 and guard.state.actor_type == 2 and guard.state.level_kind == 2
                 and self.level is not None and struct.unpack_from('>H', self.level, 0x218a)[0] == 13
                 and not self._prince_imbued() and guard.state.target_x >= 5 * TILE_WIDTH)
 
     def _temple_gap_separates(self, guard):
-        return self._at_temple_east_ledge(guard) and self._supporting_column(self.player) < 5
+        return (guard.room == self.player.room and self._at_temple_east_ledge(guard)
+                and self._supporting_column(self.player) < 5)
+
+    def _cross_intact_temple_slab(self, guard):
+        state = guard.state
+        if (state.facing or guard.sword_drawn or guard.generation_flags < 1
+                or not self.player.alive or self.player.row != guard.row
+                or self._supporting_column(self.player) not in (0, 1)
+                or not (state.action == 166 or 187 <= state.action <= 199)):
+            return False
+        slab = self._guard_tile(guard, 5)
+        if slab.kind != 11:
+            return False
+        caverns = getattr(getattr(self, 'terrain', None), 'caverns', None)
+        # A warning shake settles. A triggered collapse loses its support,
+        # even on its first tick before the visible crack phase advances.
+        key = slab.room, slab.row * 10 + slab.column
+        triggered = caverns is not None and key in caverns.loose.active
+        if not slab.foreground & 0x40 and (triggered or slab.foreground & 15):
+            return False
+        # SEQS 100 runs west across the slab before lifting off. From X350
+        # its landing/brake puts the supporting foot on the west platform.
+        takeoff = 350
+        alignment = state.target_x - takeoff
+        if alignment < -12:
+            return False
+        if alignment <= 16:
+            select_sequence(guard, 100, offset=alignment)
+        elif state.action == 166:
+            self._resume_guard_run(guard)
+        return True
 
     def _returning_to_temple_ledge(self, guard):
         player = self.player
         state = player.state
-        if not (self._at_temple_east_ledge(guard) and player.alive and state.facing
+        if not (guard.room == player.room and self._at_temple_east_ledge(guard) and player.alive and state.facing
                 and player.row in (1, 2) and 4 * TILE_WIDTH <= state.target_x < 7 * TILE_WIDTH):
             return False
         if state.source_sequence_id in (3, 4):
@@ -1852,8 +1898,8 @@ class CombatEncounter:
         if (state.level_kind == 2 and guard.room == 12 and guard.row == 1 and direction < 0
                 and kind(first - 1) == 11
                 and struct.unpack_from('>H', self.level, 0x218a)[0] == 13):
-            # At this ledge the westbound arc ends short. Brake on
-            # the east platform so the Birdhead can still fight there.
+            # The ordinary takeoff alignment falls short here. The aligned
+            # pursuit across an intact slab is handled before ordinary AutoCtrl.
             self._brake_guard(guard, 2)
             return
         width = 1

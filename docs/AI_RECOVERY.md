@@ -430,10 +430,11 @@ the original decisions. The probability profiles above are unchanged.
   special-13 checks. Braking at pose 212 adds the native forward 12 pixels
   only when the rear cell is not advancable. The movement bucket includes
   pose 44; the separate anticipating-strike bucket still ends at 43.
-- Level 13, room 13 has an intentional cinematic exception. While the
-  Prince is across the middle-row gap, the Birdhead stops on solid ground
-  to the east and watches with its sword lowered, even after the loose
-  slab falls. Combat resumes when the Prince returns to its side.
+- Level 13, room 13 has an intentional port rule for the middle-row gap.
+  When the Prince reaches the west platform with the loose slab intact,
+  the Birdhead uses its ordinary running jump and lands beside him. Once
+  the slab starts collapsing, an approaching guard stops on the east
+  platform with its sword lowered and gives the returning Prince room to climb.
   [Room 13 playtest](research/temple-human-comparison.md#level-13-birdhead-waits-at-the-room-13-gap).
 - Standing AutoCtrl `4:04fc-057a` and GenCtrl `4:4996-49ec` preserve the
   close-behind draw, engagement-3 turn, selected-sheathing veto and dead-target
