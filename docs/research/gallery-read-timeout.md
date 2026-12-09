@@ -21,8 +21,7 @@ queues, completed results, and each reader's liveness, last job and
 stack. A test deliberately holds one worker while a second read waits
 in the queue and verifies that the message distinguishes them. The
 drain checks for remaining work after polling, so it only reports a
-timeout if the pending set is still populated at the deadline. The
-production reader and its timeout behavior are unchanged.
+timeout if the pending set is still populated at the deadline.
 
 If the failure returns, compare the pending keys to the queue and
 result snapshots. An active decoder or filesystem stack identifies

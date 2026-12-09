@@ -2009,9 +2009,8 @@ In the original, bank slot 3 enters at 1774, takes damage at 1823 and
 1837, and dies at 1848. In the baseline Windows run it enters at 1819,
 takes one hit at 1846 and keeps two HP through its attack at 1966.
 The original's last survivor is slot 2, which dies instead at 1951.
-The damage at 1966 is thus downstream of earlier differences in
-reinforcement admission and combat, rather than a difference in the
-damage applied by that strike.
+The damage at 1966 follows those earlier differences in reinforcement
+admission and combat.
 
 With the first 27 rolls supplied on Windows, the next difference in
 random call *admission* is at 1679, before the next different guard pose
@@ -2040,7 +2039,6 @@ That boundary changes the following decisions too. An exploratory
 Windows run supplying native combat draws where available reaches
 1966 with 3/12, while the original is at 5/12. Beyond the matching
 call sequence, the supplied draws serve only as an exploratory check.
-This does not establish equivalence for the whole fight.
 
 Without supplied Windows rolls, the corrected build now stays at
 5/12 on update 1966 just like the original. The old shared input tape
