@@ -34,7 +34,7 @@ class CavernEntryReplayTests(unittest.TestCase):
         self.assertEqual(sha256(crop.tobytes()).hexdigest(),
                          '85f349e03fa5499074ad0c3026073b3924586a1739aa96f9567b0978b39b359d')
 
-    def test_level_three_landings_show_idle_before_running(self):
+    def test_level_three_landings_chain_directly_into_running(self):
         from tools.audit_temple_routes import Harness
         from tools.replay_early_campaign import read_tape
         from tools.replay_temple_human import play_tape
@@ -54,9 +54,9 @@ class CavernEntryReplayTests(unittest.TestCase):
 
             with patch.object(harness, 'tick', side_effect=sample):
                 play_tape(harness, masks)
-            # Native 1234 and 1258: pose 119 consumes this update with idle.
-            self.assertEqual(observed[58:60], [(4, 431, 15, 20), (4, 434, 1, 1)])
-            self.assertEqual(observed[82:84], [(4, 501, 15, 49), (4, 504, 1, 1)])
+            # v0.7 consumes held forward on the first standing update.
+            self.assertEqual(observed[57:59], [(4, 431, 119, 20), (4, 434, 1, 1)])
+            self.assertEqual(observed[80:82], [(4, 501, 119, 49), (4, 504, 1, 1)])
 
     def test_level_three_darts_flash_then_draw_the_death_track_on_the_next_update(self):
         from tools.replay_early_campaign import read_tape, record
@@ -68,10 +68,10 @@ class CavernEntryReplayTests(unittest.TestCase):
             replay = record(Path(output), [roof, desert, cave + darts], desert_seed=20, answer_manual=True)
         cave_frames = [row for row in replay['frames'] if row['level'] == 3]
         for update, expected in {
-            115: (16, 218, 37, 8, 4, 1),
-            116: (16, 229, 38, 0, 4, 1),
-            124: (16, 413, 8, 0, 85, 0),
-            125: (16, 413, 179, 0, 85, 0),
+            109: (16, 191, 9, 8, 1, 1),
+            110: (16, 198, 10, 0, 1, 1),
+            124: (16, 462, 8, 0, 85, 0),
+            125: (16, 462, 179, 0, 85, 0),
         }.items():
             with self.subTest(update=update):
                 row = cave_frames[update]
@@ -80,22 +80,22 @@ class CavernEntryReplayTests(unittest.TestCase):
     def test_level_three_grip_timer_counts_the_first_catch_update(self):
         from tools.replay_early_campaign import read_tape, record
 
-        route = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes/level3-route.rle'
+        route = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes/level3-windows-responsive.rle'
         with TemporaryDirectory() as output:
-            frames = record(Path(output), [read_tape(route, 511)], start_level=3,
+            frames = record(Path(output), [read_tape(route, 501)], start_level=3,
                             seed=1887409215)['frames']
 
         for update, expected in (
-                (492, (18, 336, 106, 80)), (493, (18, 332, 106, 91)),
-                (503, (18, 332, 106, 91)), (504, (18, 332, 106, 135)),
-                (510, (17, 355, 346, 141))):
+                (482, (18, 336, 106, 80)), (483, (18, 332, 106, 91)),
+                (493, (18, 332, 106, 91)), (494, (18, 332, 106, 135)),
+                (500, (17, 355, 346, 141))):
             with self.subTest(update=update):
                 self.assertEqual(tuple(frames[update][key] for key in ('room', 'x', 'y', 'pose')), expected)
 
     def test_level_three_room_22_keeps_drift_until_the_second_wall_bump(self):
         from tools.replay_early_campaign import player_state, read_tape, record
 
-        route = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes/level3-both-upgrades.rle'
+        route = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes/level3-both-upgrades-responsive.rle'
 
         def sample(scene, frame, mask):
             row = player_state(scene, frame, mask)
@@ -107,13 +107,13 @@ class CavernEntryReplayTests(unittest.TestCase):
             frames = record(Path(output), [read_tape(route, 1051)], start_level=3, seed=1884838136)['frames']
 
         for update, expected in {
-            833: (206, 106, 107, (3, 0)),
-            891: (138, 98, 102, (3, 0)),
-            893: (140, 126, 104, (3, 0)),
-            894: (147, 153, 105, (0, 6)),
-            895: (147, 186, 106, (2, 33)),
-            896: (145, 225, 106, (2, 39)),
-            897: (141, 226, 107, (2, 0)),
+            834: (206, 106, 107, (3, 0)),
+            892: (138, 98, 102, (3, 0)),
+            894: (140, 126, 104, (3, 0)),
+            895: (147, 153, 105, (0, 6)),
+            896: (147, 186, 106, (2, 33)),
+            897: (145, 225, 106, (2, 39)),
+            898: (141, 226, 107, (2, 0)),
         }.items():
             with self.subTest(update=update):
                 row = frames[update]
@@ -153,9 +153,9 @@ class CavernEntryReplayTests(unittest.TestCase):
         )
         with TemporaryDirectory() as output:
             path = Path(output)
-            replay = record(path, [read_tape(route, 1174)], start_level=4, seed=831266149,
-                            capture=((1172, 1173),))
-            for frame, digest in zip(replay['frames'][1172:1174], expected):
+            replay = record(path, [read_tape(route, 1172)], start_level=4, seed=831266149,
+                            capture=((1170, 1171),))
+            for frame, digest in zip(replay['frames'][1170:1172], expected):
                 with self.subTest(pose=frame['pose']):
                     self.assertEqual(frame['room'], 22)
                     with Image.open(path / f"w{frame['frame']:04}.png") as viewport:
@@ -172,7 +172,7 @@ class CavernEntryReplayTests(unittest.TestCase):
 
         self.assertEqual([
             tuple(frame[key] for key in ('room', 'x', 'y', 'pose', 'sequence', 'life'))
-            for frame in replay['frames'][196:201]
+            for frame in replay['frames'][195:200]
         ], [
             (2, 370, 246, 102, 21, 3),
             (2, 357, 259, 102, 45, 3),
@@ -180,59 +180,53 @@ class CavernEntryReplayTests(unittest.TestCase):
             (2, 355, 287, 104, 45, 3),
             (2, 337, 346, 188, 54, 0),
         ])
-        self.assertEqual(replay['frames'][200]['death_method'], 4)
+        self.assertEqual(replay['frames'][199]['death_method'], 4)
 
-    def test_level_five_carpet_boards_and_crashes_on_the_native_updates(self):
+    def test_level_five_carpet_boards_from_crouch_and_crashes_at_the_ceiling(self):
         from tools.replay_early_campaign import read_tape, record
 
         tapes = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes'
         with TemporaryDirectory() as output:
-            masks = read_tape(tapes / 'level5-carpet-paired.rle', 425)
-            replay = record(Path(output), [masks], start_level=5, clock_after_keys=True)
+            masks = read_tape(tapes / 'level5-carpet-crash-responsive.rle', 425)
+            frames = record(Path(output), [masks], start_level=5, clock_after_keys=True)['frames']
 
         samples = {
             385: (206, 346, 132, 40, 1, 0),
-            386: (206, 346, 15, 40, 1, 0),
-            389: (222, 346, 109, 50, 1, 0),
-            390: (248, 346, 296, 128, 1, 0),
-            393: (248, 346, 296, 128, 1, 0),
-            394: (248, 346, 295, 128, 1, 0),
-            423: (248, 39, 295, 129, 1, 0),
-            424: (248, 39, 295, 129, 0, 9),
+            386: (209, 346, 107, 50, 1, 0),
+            388: (222, 346, 109, 50, 1, 0),
+            389: (248, 346, 296, 128, 1, 0),
+            392: (248, 346, 296, 128, 1, 0),
+            393: (248, 346, 295, 128, 1, 0),
+            422: (248, 39, 295, 129, 1, 0),
+            423: (248, 39, 295, 129, 0, 9),
         }
         for update, expected in samples.items():
             with self.subTest(update=update):
-                frame = replay['frames'][update]
+                frame = frames[update]
                 self.assertEqual(frame['room'], 3)
                 self.assertEqual(tuple(frame[key] for key in
                                        ('x', 'y', 'pose', 'sequence', 'life', 'death_method')),
                                  expected)
 
-    def test_cavern_recovery_displays_idle_before_buffered_moves(self):
+    def test_cavern_recovery_chains_buffered_moves(self):
         from tools.replay_early_campaign import read_tape, record
 
         tapes = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes'
         for level, filename, expected in (
                 (3, 'level3-modifier-recovery.rle', {
-                    82: (4, 501, 15, 49), 83: (4, 503, 121, 40),
-                    95: (16, 29, 15, 40), 96: (16, 29, 67, 14),
-                    114: (16, 45, 15, 0), 115: (16, 48, 1, 1),
+                    81: (4, 501, 119, 49), 82: (4, 503, 121, 40),
+                    93: (16, 29, 132, 40), 94: (16, 29, 67, 14),
+                    112: (16, 45, 15, 0), 113: (16, 48, 1, 1),
                 }),
                 (3, 'level3-route.rle', {
-                    154: (3, 69, 7, 4), 155: (3, 69, 53, 13),
-                    409: (17, 81, 7, 1), 410: (17, 81, 53, 13),
+                    151: (16, 493, 7, 4), 152: (16, 493, 53, 13),
                 }),
-                (3, 'level3-first-upgrade.rle', {
-                    220: (3, 484, 27, 3), 226: (3, 507, 33, 3),
-                    227: (3, 505, 15, 3), 231: (3, 505, 15, 3),
-                    232: (3, 508, 1, 1),
-                }),
-                (3, 'level3-both-upgrades.rle', {
-                    575: (14, 159, 85, 11), 576: (14, 159, 15, 11),
-                    577: (14, 156, 67, 24),
+                (3, 'level3-both-upgrades-responsive.rle', {
+                    225: (3, 507, 33, 3), 226: (3, 508, 1, 1),
+                    576: (14, 159, 85, 11), 577: (14, 156, 67, 24),
                 }),
                 (5, 'level5-carpet-crash.rle', {
-                    132: (2, 16, 15, 3), 133: (2, 18, 121, 40),
+                    131: (2, 18, 33, 3), 132: (2, 18, 121, 40),
                 }),
         ):
             with self.subTest(level=level, tape=filename), TemporaryDirectory() as output:
@@ -246,7 +240,7 @@ class CavernEntryReplayTests(unittest.TestCase):
     def test_cavern_shift_and_arrow_release_together_after_turning(self):
         from tools.replay_early_campaign import read_tape, record
 
-        tape = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes/level3-first-upgrade.rle'
+        tape = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes/level3-both-upgrades-responsive.rle'
         prefix = read_tape(tape, 430) + [1] * 8 + [0] * 15 + [18] * 12
         for mask, expected in ((0, (297, 15)), (2, (300, 1))):
             with self.subTest(mask=mask), TemporaryDirectory() as output:
@@ -320,7 +314,7 @@ class RuinsBorderJumpTests(unittest.TestCase):
             self.assertEqual(scene.game.exit.song, 124)
             self.assertAlmostEqual(playback.remaining['music'], audio.cues[124]['duration'] - .5)
 
-    def test_ruins_wall_stop_displays_idle_before_held_forward(self):
+    def test_ruins_wall_stop_accepts_held_forward_on_solid_ground(self):
         from tools.replay_early_campaign import read_tape, record
 
         tape = (Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes'
@@ -328,25 +322,34 @@ class RuinsBorderJumpTests(unittest.TestCase):
         with TemporaryDirectory() as output:
             frames = record(Path(output), [read_tape(tape, 181)], start_level=8,
                             seed=1196577179, clock_after_keys=True, scheduled_guards=True)['frames']
-        for update, expected in ((178, (366, 52, 47)), (179, (366, 15, 47)), (180, (368, 121, 30))):
+        for update, expected in ((178, (366, 52, 47)), (179, (368, 121, 30)), (180, (370, 122, 30))):
             state = frames[update]
             self.assertEqual(state['room'], 4)
             self.assertEqual((state['x'], state['pose'], state['sequence']), expected, f'update {update}')
 
-    def test_room9_short_landing_samples_the_next_input_after_idle(self):
-        from tools.replay_early_campaign import read_tape, record
+    def test_short_landing_consumes_jump_or_run_on_the_first_ready_update(self):
+        from tools.audit_temple_routes import Harness
+        from tools.replay_temple_human import play_tape
 
-        route = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes/level6-windows.rle'
-        approach = read_tape(route, 1597)
-        for masks, next_frame in (((0, 0), (396, 15)), ((2, 2), (399, 1))):
-            with self.subTest(held=bool(masks[0])), TemporaryDirectory() as output:
-                frames = record(Path(output), [approach + list(masks)], start_level=6,
-                                clock_after_keys=True)['frames']
-                for update, expected in (
-                        (1596, (396, 85)), (1597, (396, 15)), (1598, next_frame)):
-                    frame = frames[update]
-                    self.assertEqual(frame['room'], 9)
-                    self.assertEqual((frame['x'], frame['pose']), expected, f'update {update}')
+        # Measured in v0.7 with the same room, last landing pose and key mask.
+        for level, room, row, x, mask, expected in (
+                (3, 14, 2, 159, 4, (156, 67)), (3, 14, 2, 159, 0, (159, 15)),
+                (3, 16, 1, 45, 2, (48, 1)),
+                (6, 9, 0, 396, 2, (399, 1)), (6, 9, 0, 396, 0, (396, 15))):
+            with self.subTest(level=level, room=room, mask=mask), closing(Harness(level)) as harness:
+                scene = harness.scene
+                harness.number = level
+                scene.cave_ambience_enabled = False
+                scene.jump_to_room(room - 1, row, x, 1)
+                scene.start_sequence(11)
+                for _ in range(5):
+                    scene.sequence_runtime.next_frame()
+                scene.action = scene.sequence_state.action
+                self.assertEqual(scene.action, 85)
+                scene.player_x = scene.sequence_state.current_x = scene.sequence_state.target_x = x
+                scene.begin_waiting_controls(1)
+                play_tape(harness, [mask])
+                self.assertEqual((scene.player_x, scene.action), expected)
 
     def test_room8_catch_releases_into_the_scythe_after_the_ledge_falls(self):
         from tools.replay_early_campaign import read_tape, record
@@ -366,11 +369,11 @@ class RuinsBorderJumpTests(unittest.TestCase):
                 self.assertEqual(tuple(frame[key] for key in ('x', 'y', 'pose', 'death_method')),
                                  expected)
 
-    def test_ruins_vertical_landing_samples_both_key_releases_together(self):
+    def test_ruins_vertical_landing_preserves_held_and_released_queued_jump(self):
         from tools.audit_temple_routes import Harness, press
         from tools.replay_temple_human import KEY_BITS, SAMPLE_EDGE_ORDER
 
-        for held, final_pose in ((False, 15), (True, 67)):
+        for held in (False, True):
             with self.subTest(held=held), closing(Harness(8)) as harness:
                 scene = harness.scene
                 scene.cave_ambience_enabled = False
@@ -385,27 +388,27 @@ class RuinsBorderJumpTests(unittest.TestCase):
                 if not held:
                     for key in chord:
                         press(harness, key, False)
-                for expected in ((30, 85), (30, 15), (30, final_pose)):
+                for expected in ((30, 85), (30, 67), (30, 68)):
                     harness.tick()
                     self.assertEqual((scene.player_x, scene.action), expected)
 
-    def test_room28_draw_waits_for_the_displayed_standing_pose(self):
+    def test_room28_draw_starts_as_crouch_recovery_finishes(self):
         from tools.replay_early_campaign import read_tape, record
 
         route = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes/level7-windows.rle'
         approach = read_tape(route, 1270)
-        for last_mask, last_frame in ((0, (414, 15, False)), (32, (420, 207, True))):
+        for last_mask in (0, 32):
             with self.subTest(held=bool(last_mask)), TemporaryDirectory() as output:
                 frames = record(Path(output), [approach + [32, last_mask]], start_level=7,
                                 clock_after_keys=True)['frames']
                 for update, expected in (
-                        (1269, (414, 119, False)), (1270, (414, 15, False)), (1271, last_frame)):
+                        (1269, (414, 119, False)), (1270, (420, 207, True)), (1271, (420, 208, True))):
                     frame = frames[update]
                     self.assertEqual(frame['room'], 28)
                     self.assertEqual(tuple(frame[key] for key in ('x', 'pose', 'sword_drawn')),
                                      expected, f'update {update}')
 
-    def test_level_eight_crouch_recovery_displays_idle_before_jumping_or_running(self):
+    def test_level_eight_crouch_recovery_chains_into_jumping_or_running(self):
         from tools.replay_early_campaign import read_tape, record
 
         route = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes/level8-windows.rle'
@@ -413,38 +416,38 @@ class RuinsBorderJumpTests(unittest.TestCase):
             frames = record(Path(output), [read_tape(route, 412)], start_level=8,
                             seed=1180522138, clock_after_keys=True)['frames']
         for update, expected in (
-                (83, (4, 329, 119)), (84, (4, 329, 15)), (85, (4, 325, 16)),
-                (387, (20, 321, 119)), (388, (20, 321, 15)), (389, (20, 318, 1)),
-                (411, (22, 499, 11))):
+                (82, (4, 329, 119)), (83, (4, 329, 15)), (84, (4, 325, 16)),
+                (387, (20, 321, 119)), (388, (20, 318, 1)), (389, (20, 317, 2)),
+                (410, (22, 499, 11))):
             with self.subTest(update=update):
                 self.assertEqual(tuple(frames[update][key] for key in ('room', 'x', 'pose')), expected)
 
-    def test_ruins_playable_routes_expose_recovery_pose_before_next_input(self):
+    def test_ruins_playable_routes_chain_actions_at_the_first_ready_update(self):
         from tools.replay_early_campaign import read_tape, record
 
         tapes = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes'
         for level, seed, clock_after_keys, filename, expected in (
                 (6, 1884838136, False, 'level6-sword-windows.rle', {
-                    90: (1, 31, 7, 4), 91: (1, 31, 53, 13),
+                    89: (1, 11, 14, 4), 90: (1, 31, 53, 13),
                 }),
                 (7, 1, False, 'level7-room22-windows.rle', {
-                    166: (30, 212, 15, 3), 167: (30, 212, 67, 14),
+                    165: (30, 214, 33, 3), 166: (30, 212, 67, 14),
                 }),
                 (7, 1, True, 'level7-windows.rle', {
-                    210: (30, 413, 33, 3), 211: (30, 411, 15, 3),
-                    223: (30, 449, 132, 40), 224: (30, 449, 15, 40),
-                    479: (11, 180, 33, 3), 480: (11, 178, 15, 3),
-                    481: (11, 178, 121, 42), 492: (11, 220, 132, 42),
-                    493: (11, 220, 15, 42), 494: (11, 207, 67, 24),
+                    210: (30, 413, 33, 3), 211: (30, 413, 121, 40),
+                    222: (30, 449, 132, 40), 223: (30, 411, 67, 24),
+                    479: (11, 180, 33, 3), 480: (11, 178, 121, 42),
+                    491: (11, 220, 132, 42),
+                    492: (11, 207, 67, 24),
                 }),
                 (8, 1, False, 'level8-room12-windows.rle', {
-                    48: (13, 380, 15, 49), 49: (13, 380, 67, 28),
+                    47: (13, 380, 119, 49), 48: (13, 380, 67, 28),
                 }),
                 (9, 1, True, 'level9-room8-windows.rle', {
-                    208: (5, 411, 7, 1), 209: (5, 411, 53, 13),
+                    207: (5, 431, 14, 1), 208: (5, 411, 53, 13),
                     556: (6, 245, 263, 124), 557: (6, 243, 1, 1),
-                    558: (6, 242, 2, 1), 602: (6, 5, 8, 1),
-                    603: (8, 501, 9, 1),
+                    558: (6, 242, 2, 1), 601: (6, 5, 8, 1),
+                    602: (8, 501, 9, 1),
                 }),
         ):
             with self.subTest(level=level), TemporaryDirectory() as output:

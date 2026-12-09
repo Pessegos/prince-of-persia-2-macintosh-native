@@ -110,16 +110,16 @@ class RuinsControllerTests(unittest.TestCase):
         tape = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes/level9-room8-windows.rle'
         with TemporaryDirectory() as output:
             path = Path(output)
-            replay = record(path, [read_tape(tape, 604) + [0]], capture=((602, 604),),
+            replay = record(path, [read_tape(tape, 604) + [0]], capture=((601, 603),),
                             start_level=9, clock_after_keys=True)
             meters = []
-            for frame in range(602, 605):
+            for frame in range(601, 604):
                 with Image.open(path / f'w{frame:04}.png') as image:
                     meter = image.crop((448, 368, 511, 384)).convert('RGB')
                     meters.append(sha256(meter.tobytes()).hexdigest())
 
-        self.assertEqual([frame['room'] for frame in replay['frames'][602:605]], [6, 8, 8])
-        # Windows reaches the cut one update earlier. The HUD still shows
+        self.assertEqual([frame['room'] for frame in replay['frames'][601:604]], [6, 8, 8])
+        # The earlier running handoffs move the room cut to 602. The HUD shows
         # the same empty meter before entry and four bottles from the cut.
         empty = 'd44e6f5df89071a28ad85ee14d6623a9a81d6187fb543a98f2204b133c6cf32b'
         four_bottles = '84022b7b4a4504b1e4ff0ae47adf9ab82087d4e2b22976e7b19bcbad83c48fe1'

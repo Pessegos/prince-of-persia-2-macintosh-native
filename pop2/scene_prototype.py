@@ -1981,7 +1981,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             self.sequence_state.current_x = self.player_x
             state = self.sequence_state
             # GenCtrl 6:11e4 brakes the run on displayed pose 7, after pose 14.
-            defer_brake = (state.level_kind in (2, 3, 4)
+            defer_brake = (state.level_kind == 2
                            and state.actor_type == 0 and state.sequence_mode != 13
                            and state.source_sequence_id in (RUN_START_SEQUENCE, RUN_JUMP_SEQUENCE)
                            and self.run_stop_requested
@@ -2033,15 +2033,6 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             horizontal_only = not (self.shift_held or self.up_held or self.down_held or self.ctrl_held)
             forward = 1 if state.facing else -1
             turning = self.horizontal_input == -forward
-            # GenCtrl reads the displayed pose before AnimChar. The cavern
-            # landings and the careful step finish before buffered movement.
-            human_cavern = state.level_kind == 3 and state.actor_type == 0
-            human_ruins = state.level_kind == 4 and state.actor_type == 0
-            cavern_recovery = human_cavern and (
-                previous_step in ((119, 20), (119, 49))
-                or self.shift_held and previous_step == (33, 3)
-                or (self.shift_held or self.down_held) and previous_step == (132, 40)
-            )
             wait_for_recovery_idle = (human_temple and horizontal_only and self.horizontal_input
                                       and ((previous_step == (52, 47)
                                             and (turning or self.forward_requires_wall_step()))
@@ -2053,25 +2044,16 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             cautious_forward = shift_forward and not self.up_held
             sword_request = (self.ctrl_held and not (self.horizontal_input or self.shift_held
                                                     or self.up_held or self.down_held))
-            # GenCtrl reads crouch recovery pose 119 (6:05fe-0618).
-            # On the prone rise, let the port chain a sampled move at standing.
-            ruins_crouch_finished = (human_ruins and state.sequence_mode != 13
-                                     and previous_step == (119, 49))
             # Mode 5 clears the controls before the wall-stop clip displays idle.
             # A jump that already struck the wall cannot restart on that update.
-            wall_stop_finished = (previous_step == (52, 47) and
-                                  (human_cavern
-                                   or (human_ruins and state.sequence_mode != 13
-                                       and horizontal_only and self.horizontal_input)
-                                   or (human_temple and
-                                       (cautious_forward or vertical_cautious or sword_request
-                                        or (shift_forward and self.jump_started_for_press)))))
-            # The cavern failed-jump clip shows its last recovery pose
-            # before using horizontal input (GenCtrl 6:05fe-0618).
-            move_after_vertical_jump = (human_cavern and previous_step == (85, 0)
-                                        and self.horizontal_input
-                                        and not (self.up_held or self.down_held or self.ctrl_held))
-            short_landing_finished = self.short_landing_recovery()
+            wall_stop_finished = (human_temple and previous_step == (52, 47)
+                                  and (cautious_forward or vertical_cautious or sword_request
+                                       or (shift_forward and self.jump_started_for_press)))
+            # A gate can knock the Prince off the floor. Resolve that fall
+            # before a queued ground action changes the supporting foot.
+            unsupported_bump = (previous_step == (52, 47) and state.level_kind in (3, 4)
+                                and state.actor_type == 0 and self.terrain_enabled
+                                and self.crawl_cell(0)[1].kind in EMPTY_TILES)
             # GenCtrl sees the previous pose before AnimChar displays idle.
             # The next Shift step or Shift+Up jump starts on the idle update.
             shift_after_landing = (human_temple and self.shift_held
@@ -2081,21 +2063,13 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                                             and vertical_cautious)
                                         or (previous_step == (119, 49)
                                             and (vertical_cautious or cautious_forward))))
-            # In the Ruins, GenCtrl sees idle after the running jump, hard
-            # landing or careful step before accepting a held modifier.
-            shift_after_landing |= (human_ruins
-                                    and ((previous_step == (33, 3)
-                                          and self.shift_held and stationary_shift)
-                                         or (vertical_cautious
-                                             and previous_step in ((119, 49), (132, 40), (132, 42)))))
             jump_idle_before_run = (human_temple and previous_step == (33, 3)
                                     and horizontal_only and not self.horizontal_input)
             step_idle_before_run = human_temple and previous_step == (132, 40) and horizontal_only
             # The climb's 15 is shown first: no GenCtrl branch admits 118/119,
             # so the standing gate acts on the frame after it (native order).
-            if (not climb_completed and not cavern_recovery
-                    and not wait_for_recovery_idle and not move_after_vertical_jump
-                    and not wall_stop_finished and not ruins_crouch_finished and not short_landing_finished
+            if (not climb_completed and not unsupported_bump and not wait_for_recovery_idle
+                    and not wall_stop_finished
                     and not shift_after_landing and not jump_idle_before_run and not step_idle_before_run
                     and self.waiting_controls_available()
                     and self.update_waiting_controls(repeat=False)):
@@ -2106,9 +2080,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                 and self.jump_repeat_armed
                 and not self.ledge_hanging
                 and not climb_completed
-                and not cavern_recovery
-                and not ruins_crouch_finished
-                and not short_landing_finished
+                and not unsupported_bump
                 and not shift_after_landing
             ):
                 self.jump_started_for_press = False
