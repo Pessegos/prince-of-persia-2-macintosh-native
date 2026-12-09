@@ -31,9 +31,20 @@ the original's once-per-frame keyboard sample. This supersedes the
 | Up 35 ms window at rest; Forward/Backward + Up chord in run pose 1 (1-3 reversed); chord before the first pose loads | Keys within one frame are one sample | Kept: the port dispatches at event time, these windows (at most one frame) stand in for the frame sample |
 | Source46 wall-bump recovery | Mode-5 clears in 46/47/49 | Already native since 2026-10-30 (low bank owns 46/47) |
 
-Not changed and still different: the port acts at a ready pose (15, 158)
-in the same tick in which it is loaded, one frame earlier than the
-original, which shows it first; only the climb's completion now shows it.
+At the time of this audit, most ready poses (15, 158) could consume a
+command on the update that first displayed them. Later changes added
+an idle update at several individual recovery boundaries.
+
+The December 9 Windows comparison used the same masks on either
+side of the individual patches. On the level-9 approach to room 8,
+the run after pose 263 moved from update 557 to 558. In the level-14
+palace, a second jump after the keys were released moved from 3658
+to 3659. Both current paths display pose 15 during the extra update.
+The palace replay reported a nominal 83.3 ms interval in all four
+samples around the change, with the same interval on the earlier
+build. These trials measure the command handoff under the supplied
+inputs. They leave the feel of other input sequences and live
+keyboard-to-display latency open.
 
 ## Native State
 
