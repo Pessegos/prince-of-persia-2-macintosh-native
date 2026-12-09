@@ -2,9 +2,11 @@ import math
 import os
 from pathlib import Path
 import random
+import sys
 from tempfile import TemporaryDirectory
-from threading import get_ident
+from threading import Event, get_ident
 import time
+import traceback
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -41,10 +43,36 @@ class ScreenshotGalleryTests(unittest.TestCase):
         deadline = time.monotonic() + 5
         while gallery.reads.pending:
             gallery.poll()
-            if time.monotonic() >= deadline:
-                self.fail('Gallery reads did not finish')
+            if gallery.reads.pending and time.monotonic() >= deadline:
+                self.fail(self.read_timeout(gallery.reads))
             time.sleep(0.001)
         gallery.poll()
+
+    @staticmethod
+    def read_timeout(reads):
+        def queued(queue, key_index):
+            with queue.mutex:
+                return [item[key_index] for item in queue.queue]
+
+        queues = (f'jobs={queued(reads.jobs, 2)!r}, thumbs={queued(reads.thumbs, 2)!r}, '
+                  f'results={queued(reads.results, 0)!r}')
+        frames = sys._current_frames()
+        workers = []
+        for worker in (reads.thread, *reads.thumb_threads):
+            if worker is None:
+                continue
+            frame = frames.get(worker.ident)
+            job = None
+            cursor = frame
+            while cursor is not None:
+                if cursor.f_code is GalleryReads.work.__code__:
+                    job = cursor.f_locals.get('key')
+                    break
+                cursor = cursor.f_back
+            stack = ''.join(traceback.format_stack(frame, limit=8)) if frame else ''
+            workers.append(f'{worker.name} #{worker.ident} alive={worker.is_alive()}, last job={job!r}\n{stack}')
+
+        return '\n'.join((f'Gallery reads did not finish. Pending={reads.pending!r}; {queues}', *workers))
 
     def png(self, name='capture.png', color='red', size=(510, 384)):
         path = self.folder / name
@@ -118,6 +146,24 @@ class ScreenshotGalleryTests(unittest.TestCase):
         self.assertNotEqual(reads.cache[key].value, get_ident())
         reads.close()
         self.assertIsNone(reads.request(('test', 2), lambda: self.fail('Closed worker ran a task')))
+
+    def test_timeout_diagnostic_distinguishes_active_and_queued_reads(self):
+        reads = GalleryReads()
+        self.addCleanup(reads.close)
+        started, release = Event(), Event()
+        self.addCleanup(release.set)
+
+        def wait_for_release():
+            started.set()
+            release.wait()
+
+        reads.request(('image', 1), wait_for_release)
+        self.assertTrue(started.wait(5))
+        reads.request(('image', 2), lambda: None)
+        diagnosis = self.read_timeout(reads)
+        self.assertIn("jobs=[('image', 2)]", diagnosis)
+        self.assertIn("alive=True, last job=('image', 1)", diagnosis)
+        self.assertIn('wait_for_release', diagnosis)
 
     def test_hover_has_no_filesystem_reads_and_drawing_reuses_decoded_images(self):
         self.png()
