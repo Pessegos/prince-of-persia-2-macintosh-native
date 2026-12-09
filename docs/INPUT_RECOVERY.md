@@ -39,12 +39,25 @@ The December 9 Windows comparison used the same masks on either
 side of the individual patches. On the level-9 approach to room 8,
 the run after pose 263 moved from update 557 to 558. In the level-14
 palace, a second jump after the keys were released moved from 3658
-to 3659. Both current paths display pose 15 during the extra update.
+to 3659. Both interim paths displayed pose 15 during the extra update.
 The palace replay reported a nominal 83.3 ms interval in all four
 samples around the change, with the same interval on the earlier
 build. These trials measure the command handoff under the supplied
 inputs. They leave the feel of other input sequences and live
 keyboard-to-display latency open.
+
+The port now resumes the run on 557 and starts the palace jump on
+3658 again, using the existing direction bank at the first ready
+update. The original comparison remains recorded at `d1bf8c3c`.
+Treat the extra idle pose in that comparison as original timing
+evidence. The faster handoff is an intentional port choice.
+
+Other campaign changes that can be inspected for a similar visible pause
+include the cavern and Ruins landing recoveries (`44bdfd8a`, `d9e107d8`,
+`d58d3953`), the Ruins wall stop (`d93fb62b`), the Temple restart after a
+failed vertical jump (`9583f9ec`), the Temple hard landing and crouch rise
+(`8cb17c41`, `8e2d3c7a`), and the held Shift+Up follow-up in the Temple
+(`2a3b6ebe`). These commits cover different input and terrain conditions.
 
 ## Native State
 
