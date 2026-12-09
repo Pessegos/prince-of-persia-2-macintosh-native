@@ -332,6 +332,37 @@ class RuinsControllerTests(unittest.TestCase):
         self.assertTrue(head.ruins.removed)
         self.assertNotIn(head, combat.visible_ruins())
 
+    def test_room_four_defeated_head_does_not_draw_the_generic_hit_burst(self):
+        from PIL import Image
+
+        from pop2.terrain import floor_y
+        from tools.audit_temple_routes import Harness
+
+        harness = Harness(6, peaceful=False, draw=True)
+        self.addCleanup(harness.close)
+        scene = harness.scene
+        scene.cave_ambience_enabled = False
+        scene.jump_to_room(3, 2, 395, 0)
+        combat = scene.combat
+        head, = combat.ruins.actors(3)
+        head.row, head.life, head.sword_drawn = 2, 2, True
+        head.state.target_x = head.state.current_x = 300
+        combat.ruins.stab(head, combat, sword_type=1)
+        self.assertEqual((head.life, head.state.source_sequence_id, head.state.animation_state), (0, 154, 10))
+        self.assertIsNotNone(scene.guard_art.body(head.state))
+        self.assertTrue(combat.ruins.has_retained_head_wound(3))
+
+        layer = Image.new("RGBA", (510, 365))
+        scene.hit_art.draw(layer, head.state, floor_y(head.row))
+        self.assertIsNone(layer.getbbox())
+        for _ in range(40):
+            harness.tick()
+            if head.ruins.removed:
+                break
+            scene.hit_art.draw(layer, head.state, floor_y(head.row))
+            self.assertIsNone(layer.getbbox())
+        self.assertTrue(head.ruins.removed)
+
     def test_the_low_strike_kills_a_facing_serpent(self):
         from tests.test_terrain import RooftopSceneTests
 
