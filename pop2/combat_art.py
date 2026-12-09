@@ -475,6 +475,10 @@ class HitArtwork:
     def draw(self, image, state, floor_y, *, serpent_opponent=False):
         from pop2.combat import actor_frame_index
 
+        # SetupOpp 3:09b4–09c2 skips both floating head types. Their
+        # wound mode stays live through the death sequence for CheckStab.
+        if state.actor_type in (7, 8):
+            return
         # SetupChar 0x07dc consumes state 10 on the first hurt/death pose.
         # Keep rendering that pose until its next animation tick, not per paint.
         # SetupOpp 3:0994-09ce also draws the first mode-9 tumble pose.

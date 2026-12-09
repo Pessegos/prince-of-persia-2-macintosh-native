@@ -384,7 +384,10 @@ def duel_room23(harness):
             and (g.state.target_x > kid['x']) == bool(kid['facing']) for g in guards)
         move = not parry and (not faces_guard or abs(distance) > 64 and tick % 4 == 0)
         press(harness, 'up', parry)
-        press(harness, 'ctrl', not parry and not move and on_guard and tick % 2 == 0)
+        # A refused attack still refreshes the opponent advance pause.
+        # Let the reinforcements close while the Prince finishes his swing.
+        strike_ready = kid['action'] in (150, 157, 158, 161, 165, 170, 171)
+        press(harness, 'ctrl', not parry and not move and strike_ready and tick % 2 == 0)
         press(harness, 'L', move and distance < 0)
         press(harness, 'R', move and distance > 0)
         harness.tick()

@@ -81,6 +81,28 @@ class ArmedBufferSceneTests(unittest.TestCase):
         scene.advance_animation()
         return scene
 
+    def test_pending_strike_refreshes_advance_pause_before_pose_admission(self):
+        from types import SimpleNamespace
+
+        scene = self.fixture.guarded_sword_scene()
+        scene.start_sword_action('sword_attack')
+        for _ in range(3):
+            scene.advance_animation()
+        self.assertEqual(scene.sequence_state.action, 154)
+
+        scene.combat = SimpleNamespace(advance_pause=3)
+        scene.ctrl_held = True
+        scene.latch_armed_attack()
+        self.assertFalse(scene.dispatch_armed_request())
+        # OnAlert writes the pause before DoStrike refuses pose 154.
+        self.assertEqual(scene.combat.advance_pause, 15)
+        self.assertEqual((scene.sequence_state.action, scene.armed_input.modifier), (154, -2))
+
+        scene.combat.advance_pause = 3
+        scene.ctrl_held = False
+        self.assertFalse(scene.dispatch_armed_request())
+        self.assertEqual(scene.combat.advance_pause, 3)
+
     def test_conflicting_armed_requests_have_priority_in_either_arrival_order(self):
         from pop2.scene_prototype import BufferedCommand
         kinds = ('sword_attack', 'sword_sheathe', 'sword_block', 'sword_advance', 'sword_retreat')

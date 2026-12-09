@@ -96,6 +96,21 @@ are excluded. Local evidence: `rendered/ruins-bugs/native-serpent-hit-palette.js
 The strengthened both-facing pixel regression rejects6b8fe08 and checks the
 actual orange colour rather than deriving its expectation from the Head palette.
 
+## Level 6 room 4 head death drawing
+
+The December 9 Windows clip shows the generic red sword-hit burst
+following a defeated head and then staying at the wall. The change
+that retained mode 10 for CheckStab also inadvertently exposed that
+mode to the generic hit renderer for the whole death sequence.
+SetupOpp `3:09b4–09c2` skips the hit-object branch for actor types
+7 and 8 while preserving their combat mode.
+
+The renderer now applies that exclusion. A level-6 room-4 fixture
+supplies the final sword blow against the head at port X300 on the
+bottom row and advances it to removal. It checks the death sequence,
+the retained wound and the absence of the generic burst. The serpent
+still uses its own hit art.
+
 ## Father's sword pickup follow-up
 
 The supplied `macintosh dad sword behaviour.mp4` shows the floor sword still

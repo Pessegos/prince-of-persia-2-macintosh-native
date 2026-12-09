@@ -53,10 +53,10 @@ numbers in the level sections. A tape records held-key masks per
 update. The Windows recorder uses staged timing for reproducible
 comparison. Guest cutscenes play from the original resources.
 
-The current Ruins tapes include an idle update after prone rises.
-For a Windows capture timestamp quoted before that correction,
-add one update for each applicable insertion at or before the
-timestamp. The original guest timestamps stay the same.
+The Ruins comparison at `099acf09` included an idle update after
+prone rises. Its Windows captures used the insertions below.
+The current tapes use the faster port handoff and omit those
+insertions. The original guest timestamps stay the same.
 
 | Windows tape | Inserted before these prior local updates |
 | --- | --- |
@@ -70,8 +70,8 @@ timestamp. The original guest timestamps stay the same.
 
 Both current scheduled New Game replays reach playable level 10,
 room 22, X223/Y346, pose 15, with 3/3 health. The left-stairs
-route reaches it at zero-based update 32620 and the right-stairs
-route at 33052.
+route reaches it at zero-based update 32613 and the right-stairs
+route at 33044.
 
 ## Level 1
 
@@ -493,15 +493,18 @@ preceding top scanline in each direction.
 
 The port now accumulates rotations on shore updates, using the
 room being left during a cut. The three-update cadence continues
-while the colors hold in the chamber. The room renderer keeps the
-shore's first scanline and uses the original source index for the
-lagoon. The approved lift still moves its 558 pixels up 20 rows.
-On the previous renderer the corresponding lagoon stayed at
-color 222, the beach jumped to the phase implied by the total time
-spent away, and the chamber replaced the retained scanline.
-The regression supplies the observed first rotation two updates
-after arrival and checks both cuts, the held lagoon, the return
-pulse and the second chamber visit. A second ordinary Macintosh New
+while the colors hold in the chamber, including the 558 lagoon
+pixels moved up 20 rows by the approved lift.
+On the previous renderer the lagoon stayed at color 222 and the
+beach jumped to the phase implied by the total time spent away.
+The first palette fix also copied the shore's first scanline into
+the chamber. The December 9 Windows playtest showed the resulting
+blue strip crossing the rock. Room 1 now draws the approved
+chamber artwork all the way to its top edge. The native palette
+sequence remains active on both sides of the cut.
+The regression checks the top row on both sides of each cut, the
+held lagoon, the return pulse and the second chamber visit.
+A second ordinary Macintosh New
 Game entered the beach at 911 and cut at 959, 1007 and 1065. Its
 first rotation comes three updates after arrival, and its first
 pulse after returning comes three updates after the cut. Unmodified
@@ -2664,16 +2667,16 @@ The Ruins timer retime also has a complete New Game route. Add
 `level6-windows-scheduled.rle`, `level7-alternate-windows-scheduled.rle`
 and `level8-windows-scheduled.rle` for their respective levels.
 Keep the other masks and seeds. In level 6 the room-4 duel uses
-Right at 1046, Up at 1049 and Ctrl at 1062. The head dies at 1065,
+Right at 1044, Up at 1047 and Ctrl at 1060. The head dies at 1063,
 and the adjusted jump rejoins the tape at X80/Y346 in pose 85.
-In level 7, six fresh Ctrl presses from update 1610 defeat the
-room-2 head at 1679, with one heart remaining. The alternate route
+In level 7, six fresh Ctrl presses from update 1608 defeat the
+room-2 head at 1677, with one heart remaining. The alternate route
 joins the lower tape in room 28 before the sword draw.
 The current tape enters levels 7, 8 and 9 at global updates
-19548, 22926 and 29286. The unskipped horse scene ends in playable
-level 10 at 33052, native room 22, X223/Y346, pose 15, with 3/3 health.
+19545, 22919 and 29279. The unskipped horse scene ends in playable
+level 10 at 33044, native room 22, X223/Y346, pose 15, with 3/3 health.
 The route from level 6's left stairs with the lower level-7
-tape reaches the same playable position at global 32620.
+tape reaches the same playable position at global 32613.
 
 The [continuous left-exit branch](#left-stairs-with-the-room-16-opponent-present)
 uses the far plate to supply level 7's lower entrance from New Game.
@@ -3648,13 +3651,15 @@ range check at `6:07f6–0802` returns with SEQS 124 still
 selected. The original shows idle pose 15 at X246 on 557
 before starting the run at 558. Windows previously consumed
 the held direction as soon as the idle pose was ready and
-showed pose 1 at X243 on 557. Windows now lets the idle pose
-draw before using the standing controls, preserving the
-existing collision and mode-13 handling. The real-input
-regression checks the before/after pose boundary and the
-room cut.
+showed pose 1 at X243 on 557. The matched capture below used
+the interim Windows idle frame. Current Windows again consumes
+the held direction on 557, as requested for the port. The
+real-input regression checks that advance and entry into room 8
+on 603.
 
-Extend the last Left hold by one update in the shared tape.
+To reproduce the archived paired capture, use the Windows
+build and tape from `d1bf8c3c`, which extend the last Left hold
+by one update.
 With that adjustment, all 49 samples from 556 through 604
 agree on held keys, visible room, Prince position, pose and
 health. On 604 both enter room 8 at X501/Y346 in pose 9 with
@@ -3668,11 +3673,47 @@ A read-only guest repeat traces the remaining meter difference.
 Immediately after entering room 8, `2:53e2` caches opponent slot 0
 and `2:54ca` calls DrawOppMeter (`3:4a8e`) with slot 0 and
 eight health points. Four bottles appear on 604 before the heads'
-first control pass. Windows' ordinary meter requires an alert head,
-so it draws the same eight-point meter from 605. Every pixel
-agrees from 605 through 611. A general change to meter ownership
-needs comparison across other cuts where the current actor is
-unalerted, fleeing or carried into the room.
+first control pass. The previous Windows build waited for an alert
+and missed that first draw. At the live crossing the port now draws
+from the destination bank before the first alert pass. The regression
+checks the empty meter before entry and the four bottles on
+the entry and following update against the original HUD crops.
+On the current Windows tape those are 602, 603 and 604.
+
+The bounded `tools.probe_ruins_hud_exit` cut trials start immediately
+after InitOpps at `2:5398` with the level-nine header, an already
+rebased bank, and an empty meter cache. Native `6:36f2` selects slot 0
+with the two fresh room-8 heads, slot 1 when the closer head is
+fleeing, and slot 1 when a carried head occupies the nearer position.
+A lone fleeing head selects no slot, and an empty bank requests a
+clear. The probe records DrawOppMeter arguments without rasterizing
+and supplies the post-transfer actor records.
+
+The room-8 guest requests no new opponent meter draw on 605–611.
+The meter from 604 stays on screen. The follow-up probe reuses the
+fresh, fleeing-neighbor and carried-head banks after their cut and
+runs `2:542a–54d4` again. At `2:546e` it reads the slot cached
+by the cut. Unchanged HP keeps the drawing even if the cached
+head has moved farther away. Lowering its HP by one draws the new
+value from that same slot. The selected-slot branch `6:42c0–42d8`
+clears the drawing and writes −1 to the cache when that record
+leaves. The next meter pass produces no replacement. These controls
+supply the HP and removal decision. They exclude transfer and
+removal scheduling, the rest of the opponent AI and rasterization.
+
+The previous Windows HUD dropped a quiet head's meter on the
+update after the cut. An eight-HP head selected during a real level-9
+room load exposed the missing bottles in the controlled viewport.
+Windows now retains the head's drawing through the quiet interval
+and uses its live HP until it leaves the bank, flees or is defeated.
+The separate alert-based path can take over when a different head
+engages. The new HUD regression checks persistence, damage and
+removal. All eleven paired viewports from 601 through 611,
+including the meter draw at 604, matched pixel for pixel in
+the archived build. The current faster controller reaches
+the room cut one update earlier.
+Competition among several engaged heads later in the duel remains
+outside this comparison.
 
 Append `1*1 32*18 4*1` to the Windows room-8 tape to match
 the guest through 624. In the recorder's `player_state` callback,
@@ -4061,11 +4102,11 @@ viewport again.
 | Level | Verified routes and bounded trials | Campaign comparison still needed |
 | --- | --- | --- |
 | 1 | The paired New Game opening, rooftop and harbor, ship exit, and checkpoint and no-checkpoint trials. File verification, the prompt raster, the glass clip, the curtain redraw and the end-song cue have paired regressions. The voyage trace verifies why the second thunder request is silent. Aligned rooftop audio and the MIDI timer trace distinguish score timing from playback latency in the guest. | Establish how much of the MIDI callback delay comes from emulation or the original platform's timer service. |
-| 2 | [Desert controller and rendering](../DESERT_RECOVERY.md), including the 15 stone variants, gate phase 19, sand peel, original challenge and deliberate artwork lift. Both ordinary passages enter the caverns. The quicksand branches compare chamber reentry after retry and File load. The paired tapes cover the held palette, top scanline, Prince's edge clip, six synchronized stones, the floor clip, the four live stone starts, the gate's opening timing and the first wave after returning to the beach. | Align the original cross-level palette clock and the timing of later wave repeats. |
+| 2 | [Desert controller and rendering](../DESERT_RECOVERY.md), including the 15 stone variants, gate phase 19, sand peel, original challenge and deliberate artwork lift. Both ordinary passages enter the caverns. The quicksand branches compare chamber reentry after retry and File load. The paired tapes cover the held palette, Prince's edge clip, six synchronized stones, the floor clip, the four live stone starts, the gate's opening timing and the first wave after returning to the beach. The chamber keeps its approved top row across the cuts. | Align the original cross-level palette clock and the timing of later wave repeats. |
 | 3 | [User's clean Macintosh route](../LEVEL3_ROUTE_AUDIT.md). The paired tapes cover ordinary entry, both hard landings, dart damage, death and save restoration. Both normal campaigns enter level 4. The shared New Game detour reaches 5/5 after both flasks and locates the first room-20 wall response difference in the Windows safety sweep. The room-22 landing, bumps and recoil now match the Macintosh. | Compare the remaining particle and ambient phases and retime the room-20 skeleton evasion on the optional two-flask route to room 13. |
 | 4 | [Cavern recovery](../CAVERN_RECOVERY.md) and both normal campaigns through the tree scene. The gate-bump images distinguish the approved room-2 floor join from the torch phase. A seeded trial and regression verify the stationary heap's room ownership. The post-plate death branch matches the exit, gate and entrance state after retry and File Open. Five matched poses agree at the exit jamb. | Match the trailing skeletons, torch phases and the remaining room scenery. Align the return wake, footstep and gate sounds. |
 | 5 | Both complete New Game chains through checkpoint 2, bridge collapse, open gate and carpet into playable level 6, paired wall-spike and carpet-crash replays, and [exit/bridge contours](cavern-ruins-exit-contours.md). The corrected last room-7 stride and the raw climb crops match. The general footstep clock is shared across actors and levels. | Pair the remaining torch phases and compare the room-cut audio with matching actor and mixer histories. |
 | 6 | [Ruins integration](level6-ruins-plan.md), cliff death and save, both sword pickups, the paired room-9 landing and the two complete exits on both platforms with the room-16 opponent present. All eight timed footstep variants match on the left staircase. | Align the approach music and the remaining exit scenery. |
 | 7 | [Playtest and tunnel findings](ruins-overnight-playtest.md), paired serpent and save branches, paired catches from rooms 9 and 10, complete revised Windows passages from both entrances and the complete original lower entrance through its native save and retry, room-8 plate and tree scene into playable level 8. Both retry and File load after the plate clear the exit state on each platform. The fatal blade catch, five cut poses and both debris starts line up. | Reproduce the old scenery carried into the clipped redraws and align the room's preceding mixer history. |
 | 8 | [November corrections](ruins-november-playtest.md), paired serpent and save branches, checkpoint 2, both vision PCM streams, and complete original routes with same-application and fresh-guest reopens of the throne save. A post-plate death verifies the original door reset. The matched throne return covers the head's turn, the immediate bite into room 23, twenty exact viewports, the gate's start, the Prince's turn and retreat, the carried head's death and the cancelled follow-up bite. | Compare the music history before File Open, the head's draw anchor on 1401 and the rest of the fight. |
-| 9 | Bounded death/save trials and complete routes through the horse scene. The Macintosh reaches playable level 10 after both ways of reopening the throne save. The normal and short replays verify the corrected left-edge clip before the leap. The 49 actor samples through the lower room-8 cut and initial head placement agree. All 21 captured viewports before and after the meter-only cut frame match. | Recover the meter's cached actor lifecycle at other room cuts and compare the rest of the lower duel with aligned RNG and music. |
+| 9 | Bounded death/save trials and complete routes through the horse scene. The Macintosh reaches playable level 10 after both ways of reopening the throne save. The normal and short replays verify the corrected left-edge clip before the leap. The archived aligned replay matches the 49 actor samples through the lower room-8 cut and eleven viewports around it. The current Windows replay crosses one update earlier and still draws the correct meter on entry. Post-cut controls verify the cached head's persistence, health update and removal. | Compare the rest of the lower duel, including meter handoff between engaged heads, with aligned RNG and music. |

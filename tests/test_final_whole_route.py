@@ -91,6 +91,25 @@ def settle_after_spell(audit):
 
 @unittest.skipUnless(INSTALLED, 'Imported Macintosh final level required')
 class WholeRouteTests(unittest.TestCase):
+    def test_released_forward_jump_chains_at_the_first_ready_update(self):
+        from tools import audit_temple_routes as audit
+        from tools.replay_early_campaign import read_tape
+        from tools.replay_flame_campaign import replay_roof_keys
+
+        harness = audit.Harness(14, peaceful=False)
+        self.addCleanup(harness.close)
+        scene = harness.scene
+        scene.jump_to_room(RIGHT_PALACE, 0, 271 - 207, 1)
+        path = Path(__file__).resolve().parents[1] / 'docs/research/flame-roof-shared.rle'
+        tape = read_tape(path, 1685)[1640:1660]
+        replay_roof_keys(harness, tape[:-3])
+        self.assertEqual((scene.sequence_state.action, scene.player_x + 207), (32, 439))
+        observed = []
+        for mask in tape[-3:]:
+            replay_roof_keys(harness, [mask])
+            observed.append((scene.sequence_state.action, scene.player_x + 207))
+        self.assertEqual(observed, [(33, 438), (16, 440), (17, 443)])
+
     def test_from_the_roof_to_the_happy_ending(self):
         from tools import audit_temple_routes as audit
 
@@ -218,7 +237,8 @@ class WholeRouteTests(unittest.TestCase):
         self.assertEqual((scene.room_id, player.row), (RECOVERY_ROOM, 2))
         lower, = [copy for copy in combat.active_guards() if copy.row == 2 and copy.alive]
         self.assertEqual(lower.state.actor_type, 2)
-        duel(harness)
+        # Tap on ready poses so refused swings do not hold the copy back.
+        duel(harness, ready_attacks=True)
         self.assertFalse(lower.alive)
         harness.tick(10)
         kind, foreground = flasks[RECOVERY_ROOM, 26]
@@ -235,7 +255,7 @@ class WholeRouteTests(unittest.TestCase):
         self.assertTrue(scene.ledge_hanging)
         self.assertEqual((scene.room_id, player.row), (RECOVERY_ROOM, 1))
         upper, = [copy for copy in combat.active_guards() if copy.row == 1 and copy.alive]
-        duel(harness)
+        duel(harness, ready_attacks=True)
         self.assertFalse(upper.alive)
         self.assertEqual((player.life, player.max_life), (9, 11))
         self.play_moves(harness, RECOVERY_CLIMB)

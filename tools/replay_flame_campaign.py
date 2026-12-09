@@ -131,7 +131,30 @@ def temple_return(harness, capture, *, corridor_join=False, sound=None):
     print(len(trace), 'Windows frames')
 
 
-def roof(h, output, crystal_seed=None, crystal_approach='tapR', *, sound=None):
+def replay_roof_keys(harness, tape):
+    from tools.replay_temple_human import KEY_BITS, SAMPLE_EDGE_ORDER
+
+    scene = harness.scene
+    # A recorded mask owns one gameplay update. NIS redraws run on their own
+    # clock between masks, and a fresh key cannot trigger an extra update.
+    scene.advance_animation_now = lambda: None
+    previous = 0
+    for mask in tape:
+        for edges, pressed in ((previous & ~mask, False), (mask & ~previous, True)):
+            for key in SAMPLE_EDGE_ORDER:
+                if edges & KEY_BITS[key]:
+                    audit.press(harness, key, pressed)
+        harness.tick()
+        for _ in range(400):
+            if scene.intro is None:
+                break
+            harness.tick()
+        else:
+            raise RuntimeError('The roof cutscene did not return to gameplay')
+        previous = mask
+
+
+def roof(h, output, crystal_seed=None, crystal_approach='tapR', *, sound=None, tape=None):
     scene = h.scene
     scenario = WholeRouteTests()
     h.number = 14
@@ -197,10 +220,13 @@ def roof(h, output, crystal_seed=None, crystal_approach='tapR', *, sound=None):
     observe()
     with patch.object(audit, 'press', input_edge):
         try:
-            audit.settle(h, 300)
-            scenario.play_moves(h, ROOF_ROUTE)
-            scenario.play_to_palace(h, crystal_approach)
-            scenario.play_moves(h, RIGHT_PALACE_ROUTE)
+            if tape is None:
+                audit.settle(h, 300)
+                scenario.play_moves(h, ROOF_ROUTE)
+                scenario.play_to_palace(h, crystal_approach)
+                scenario.play_moves(h, RIGHT_PALACE_ROUTE)
+            else:
+                replay_roof_keys(h, tape)
         except AssertionError as mismatch:
             (output / 'route-stop.txt').write_text(str(mismatch), encoding='utf-8')
         finally:
@@ -378,10 +404,18 @@ def main():
                         help='align the Windows state and tape to native update 123 at the room-28 cut')
     parser.add_argument('--crystal-seed', type=int, help='stage a room-5 seed before the cut into room 6')
     parser.add_argument('--crystal-approach', default='tapR', choices=('tapR', 'stepR'))
+    parser.add_argument('--roof-tape', type=Path, help='replay shared roof inputs instead of the route macros')
     parser.add_argument('--audio', action='store_true', help='record real-time SDL audio for return, roof or ending')
     args = parser.parse_args()
     if args.audio and args.stage not in ('return', 'roof', 'ending'):
         parser.error('--audio is supported by return, roof and ending')
+    roof_tape = None
+    if args.roof_tape is not None:
+        if args.stage != 'roof':
+            parser.error('--roof-tape is supported by roof')
+        from tools.replay_early_campaign import read_tape
+
+        roof_tape = read_tape(args.roof_tape, 16000)
     output = args.output
     if args.stage.endswith('-tape'):
         output.parent.mkdir(parents=True, exist_ok=True)
@@ -411,7 +445,7 @@ def main():
                     elif args.stage == 'return':
                         temple_return(harness, output, corridor_join=args.corridor_join, sound=sound)
                     else:
-                        roof(harness, output, args.crystal_seed, args.crystal_approach, sound=sound)
+                        roof(harness, output, args.crystal_seed, args.crystal_approach, sound=sound, tape=roof_tape)
             finally:
                 harness.close()
 
