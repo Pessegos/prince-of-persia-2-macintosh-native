@@ -92,7 +92,7 @@ if {mac!r}:
                  info_plist={{'CFBundleDisplayName': 'Prince of Persia 2',
                               'CFBundleShortVersionString': {version!r},
                               'NSHighResolutionCapable': True,
-                              'LSMinimumSystemVersion': '11.0'}})
+                              'LSMinimumSystemVersion': '13.3'}})
 ''', encoding='utf-8')
     subprocess.run([sys.executable, '-m', 'PyInstaller', '--noconfirm', '--distpath', str(work / 'dist'),
                     '--workpath', str(work / 'cache'), str(spec)], cwd=ROOT, check=True)

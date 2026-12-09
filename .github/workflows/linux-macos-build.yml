@@ -43,6 +43,7 @@ jobs:
         # This runner's GCC 12 predates the C++23 that upstream needs.
         run: |
           docker run --rm -v "$PWD:/src" -w /src -e SMSSYNTH_STATIC_RUNTIME=1 \
+            -e SMSSYNTH_WORK=/tmp/smssynth-build \
             quay.io/pypa/manylinux_2_28_x86_64 sh tools/build_smssynth.sh
           sudo chown "$(id -u):$(id -g)" vendor/smssynth/smssynth
           objdump -T vendor/smssynth/smssynth | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1
@@ -87,7 +88,8 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
     env:
-      MACOSX_DEPLOYMENT_TARGET: '11.0'
+      # The renderer's std::format needs macOS 13.3's floating-point to_chars.
+      MACOSX_DEPLOYMENT_TARGET: '13.3'
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
