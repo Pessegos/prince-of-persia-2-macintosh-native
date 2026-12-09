@@ -142,12 +142,70 @@ INSTALLED = all(blades_exported(number) for number in (10, 11, 12, 13))
 
 @unittest.skipUnless(INSTALLED, 'Temple levels imported with their blades required')
 class TempleRouteTests(unittest.TestCase):
+    def test_room_13_jump_timing_changes_whether_the_guard_can_follow(self):
+        for jump, intact in [('leapcatchL5', True), ('leapcatchL7', False)]:
+            with self.subTest(jump=jump), closing(Harness(13, peaceful=False)) as harness:
+                scene = harness.scene
+                scene.jump_to_room(12, 1, 425, 0)
+                play(harness, MACROS[jump])
+                combat = scene.combat
+                self.assertEqual(combat.terrain.tile(12, 5, 1).kind, 11 if intact else 0)
+                guard, = combat.active_guards()
+                jumped = False
+                for _ in range(120):
+                    harness.tick()
+                    jumped |= guard.selected_sequence == 100
+                    if guard.sword_drawn:
+                        break
+                self.assertEqual(jumped, intact)
+                self.assertEqual((guard.room, guard.row, guard.life), (12, 1, 4))
+                self.assertEqual(combat.terrain.tile(12, 5, 1).kind, 0)
+                if intact:
+                    self.assertIn(combat._supporting_column(guard), (0, 1))
+                    self.assertTrue(guard.sword_drawn)
+                    # End the duel so the generator sends the next runner
+                    # across the same room, now without a takeoff slab.
+                    combat.kill_room_enemies(12)
+                    harness.tick(120)
+                    reinforcement, = [g for g in combat.active_guards() if g.alive]
+                    self.assertEqual(combat.generation_points[0].remaining, 7)
+                    self.assertEqual((combat._supporting_column(reinforcement),
+                                      reinforcement.state.action, reinforcement.sword_drawn),
+                                     (6, 166, False))
+                else:
+                    self.assertEqual(combat._supporting_column(guard), 6)
+                    self.assertEqual((guard.state.action, guard.sword_drawn), (166, False))
+
+    def test_room_13_guard_brakes_if_the_slab_is_triggered_during_his_run(self):
+        with closing(Harness(13, peaceful=False)) as harness:
+            scene = harness.scene
+            scene.jump_to_room(12, 1, 65, 1)
+            combat = scene.combat
+            for _ in range(80):
+                harness.tick()
+                guards = combat.active_guards()
+                if guards and guards[0].state.target_x < 390:
+                    break
+            guard, = guards
+            self.assertGreater(guard.state.target_x, 366)
+            self.assertIn(guard.state.action, range(187, 200))
+            slab = combat.terrain.tile(12, 5, 1)
+            self.assertEqual(slab.kind, 11)
+            scene.game.caverns.loose.trigger(slab)
+            for _ in range(80):
+                harness.tick()
+                self.assertNotEqual(guard.selected_sequence, 100)
+            self.assertEqual(combat.terrain.tile(12, 5, 1).kind, 0)
+            self.assertEqual((guard.state.action, combat._supporting_column(guard), guard.life),
+                             (166, 6, 4))
+
     def test_level_13_birdhead_waits_at_the_room_13_gap(self):
         harness = Harness(13, peaceful=False)
         self.addCleanup(harness.close)
         scene = harness.scene
         scene.jump_to_room(12, 1, 15, 1)
         combat = scene.combat
+        scene.game.caverns.loose.trigger(combat.terrain.tile(12, 5, 1), force=True)
         harness.tick(25)
         guard, = combat.active_guards()
         self.assertEqual(guard.state.actor_type, 2)
@@ -210,6 +268,7 @@ class TempleRouteTests(unittest.TestCase):
         self.assertEqual(scene.room_id, 12)
         self.assertEqual(scene.level_map.tile(12, 5, 1).kind, 0)
         guard, = scene.combat.active_guards()
+        self.assertEqual(scene.combat.generation_points[0].remaining, 8)
         start_x = guard.state.target_x
         play(harness, [(('R',), (), 5), (('shift', 'up'), (), 3), ((), ('up',), 13)])
         self.assertTrue(scene.ledge_hanging)
