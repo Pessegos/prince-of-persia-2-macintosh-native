@@ -168,13 +168,6 @@ class LevelRenderer:
 
             self.temple_plate_entry = room_id, cavern_pressure_signature(self.cavern_program, room_id, caverns)
         room = self.room(room_id, caverns)
-        if self.level.kind == 1 and room_id == 0:
-            # The desert cut leaves row 0 on screen. Both shores have the
-            # same row, established when the ordinary beach entry is drawn.
-            background = room.background.copy()
-            shore = self.room(self.level.start_room).background
-            background.paste(shore.crop((0, 0, shore.width, 1)), (0, 0))
-            return replace(room, background=background)
         if self.level.kind not in (2, 3, 4, 6):
             return room
         if display is not None and display[0] == room_id and display[1] is room:

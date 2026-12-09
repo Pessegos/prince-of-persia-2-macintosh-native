@@ -493,15 +493,18 @@ preceding top scanline in each direction.
 
 The port now accumulates rotations on shore updates, using the
 room being left during a cut. The three-update cadence continues
-while the colors hold in the chamber. The room renderer keeps the
-shore's first scanline and uses the original source index for the
-lagoon. The approved lift still moves its 558 pixels up 20 rows.
-On the previous renderer the corresponding lagoon stayed at
-color 222, the beach jumped to the phase implied by the total time
-spent away, and the chamber replaced the retained scanline.
-The regression supplies the observed first rotation two updates
-after arrival and checks both cuts, the held lagoon, the return
-pulse and the second chamber visit. A second ordinary Macintosh New
+while the colors hold in the chamber, including the 558 lagoon
+pixels moved up 20 rows by the approved lift.
+On the previous renderer the lagoon stayed at color 222 and the
+beach jumped to the phase implied by the total time spent away.
+The first palette fix also copied the shore's first scanline into
+the chamber. The December 9 Windows playtest showed the resulting
+blue strip crossing the rock. Room 1 now draws the approved
+chamber artwork all the way to its top edge. The native palette
+sequence remains active on both sides of the cut.
+The regression checks the top row on both sides of each cut, the
+held lagoon, the return pulse and the second chamber visit.
+A second ordinary Macintosh New
 Game entered the beach at 911 and cut at 959, 1007 and 1065. Its
 first rotation comes three updates after arrival, and its first
 pulse after returning comes three updates after the cut. Unmodified
@@ -4094,7 +4097,7 @@ viewport again.
 | Level | Verified routes and bounded trials | Campaign comparison still needed |
 | --- | --- | --- |
 | 1 | The paired New Game opening, rooftop and harbor, ship exit, and checkpoint and no-checkpoint trials. File verification, the prompt raster, the glass clip, the curtain redraw and the end-song cue have paired regressions. The voyage trace verifies why the second thunder request is silent. Aligned rooftop audio and the MIDI timer trace distinguish score timing from playback latency in the guest. | Establish how much of the MIDI callback delay comes from emulation or the original platform's timer service. |
-| 2 | [Desert controller and rendering](../DESERT_RECOVERY.md), including the 15 stone variants, gate phase 19, sand peel, original challenge and deliberate artwork lift. Both ordinary passages enter the caverns. The quicksand branches compare chamber reentry after retry and File load. The paired tapes cover the held palette, top scanline, Prince's edge clip, six synchronized stones, the floor clip, the four live stone starts, the gate's opening timing and the first wave after returning to the beach. | Align the original cross-level palette clock and the timing of later wave repeats. |
+| 2 | [Desert controller and rendering](../DESERT_RECOVERY.md), including the 15 stone variants, gate phase 19, sand peel, original challenge and deliberate artwork lift. Both ordinary passages enter the caverns. The quicksand branches compare chamber reentry after retry and File load. The paired tapes cover the held palette, Prince's edge clip, six synchronized stones, the floor clip, the four live stone starts, the gate's opening timing and the first wave after returning to the beach. The chamber keeps its approved top row across the cuts. | Align the original cross-level palette clock and the timing of later wave repeats. |
 | 3 | [User's clean Macintosh route](../LEVEL3_ROUTE_AUDIT.md). The paired tapes cover ordinary entry, both hard landings, dart damage, death and save restoration. Both normal campaigns enter level 4. The shared New Game detour reaches 5/5 after both flasks and locates the first room-20 wall response difference in the Windows safety sweep. The room-22 landing, bumps and recoil now match the Macintosh. | Compare the remaining particle and ambient phases and retime the room-20 skeleton evasion on the optional two-flask route to room 13. |
 | 4 | [Cavern recovery](../CAVERN_RECOVERY.md) and both normal campaigns through the tree scene. The gate-bump images distinguish the approved room-2 floor join from the torch phase. A seeded trial and regression verify the stationary heap's room ownership. The post-plate death branch matches the exit, gate and entrance state after retry and File Open. Five matched poses agree at the exit jamb. | Match the trailing skeletons, torch phases and the remaining room scenery. Align the return wake, footstep and gate sounds. |
 | 5 | Both complete New Game chains through checkpoint 2, bridge collapse, open gate and carpet into playable level 6, paired wall-spike and carpet-crash replays, and [exit/bridge contours](cavern-ruins-exit-contours.md). The corrected last room-7 stride and the raw climb crops match. The general footstep clock is shared across actors and levels. | Pair the remaining torch phases and compare the room-cut audio with matching actor and mixer histories. |
