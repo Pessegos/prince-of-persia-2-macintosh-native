@@ -534,10 +534,15 @@ class ScriptAnimation:
                 self.next_tick += self.interval
 
 
-def game_song(cue, directory=ASSET_DIR):
-    """Duration and cue markers of a prepared game song (its MIDI file)."""
+def game_song(cue, directory=ASSET_DIR, audio=None):
+    """Duration and cue markers of a prepared game song (its MIDI file), or
+    of the version `audio` plays instead (the DOS music)."""
     import mido
 
+    metadata = getattr(audio, 'song_metadata', None)
+    found = metadata(cue) if callable(metadata) else None
+    if isinstance(found, dict):
+        return found
     directory = Path(directory) / "audio"
     manifest = json.loads((directory / "manifest.json").read_text(encoding="ascii"))["cues"]
     elapsed, markers = 0.0, {}
@@ -619,7 +624,10 @@ class IntroPlayer:
         self.follow = (0, 0)
         if prince is not None and "prince" in program:
             self.follow = (prince[0] - program["prince"][0], prince[1] - program["prince"][1])
-        self.sounds = program["audio"]
+        # The songs' lengths and cue points as `audio` plays them.
+        scene_metadata = getattr(audio, 'scene_metadata', None)
+        sounds = scene_metadata(program["audio"]) if callable(scene_metadata) else None
+        self.sounds = sounds if isinstance(sounds, dict) else program["audio"]
         self.program_kind = program.get("kind") or ("carpet" if "resource_files" in program else None)
         self.status = status.copy() if status is not None else None
         if self.status is None and self.program_kind in ('throne', 'temple'):

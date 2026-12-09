@@ -15,6 +15,9 @@ on:
     paths:
       - 'tools/build_unix.py'
       - 'tools/build_smssynth.sh'
+      - 'tools/build_opl.py'
+      - 'vendor/nuked-opl3/**'
+      - 'pop2/opl.py'
       - 'tools/smoke_unix.py'
       - 'distribution/**'
       - 'pop2/packaged_app.py'

@@ -217,7 +217,9 @@ def launch_game(peaceful):
     # The Cutscene Viewer's covers and the F3 maps are cached on disk; refresh stale
     # ones beside the game.
     start_map_warmup()
-    audio = AudioEngine()
+    from pop2.preferences import load_preferences
+
+    audio = AudioEngine(music_source=load_preferences().music_source)
     try:
         ScenePrototype(peaceful=peaceful, audio=audio, with_intro=True).run()
     finally:

@@ -48,7 +48,8 @@ of this project's MIT license:
   notices for incorporated libraries.
 - [Unicorn](https://github.com/unicorn-engine/unicorn/blob/2.1.4/COPYING):
   GPLv2 core, BSD Python bindings. Installed separately and used only during
-  intro extraction, not gameplay playback.
+  extraction (the intro, and the DOS Sound Blaster driver for the optional DOS
+  music), not gameplay playback.
 - [Ruff](https://github.com/astral-sh/ruff/blob/main/LICENSE): MIT license;
   development tool only.
 
@@ -63,3 +64,10 @@ license, and the LLVM libc++/libunwind runtime DLLs with their notices. See the
 directory's README for release provenance and executable checksum. This tool
 does not contain the game's sounds or instruments; it renders the user's
 imported files locally during setup.
+
+`vendor/nuked-opl3/` contains [Nuked OPL3](https://github.com/nukeykt/Nuked-OPL3),
+an OPL2/OPL3 FM synthesizer emulator, unmodified, under the GNU Lesser General
+Public License 2.1 or later, with the port's small batch interface under the
+same license, their sources and a Windows DLL built from them (reproducibly; see
+the directory's README). It renders the user's own DOS music files locally
+during setup and contains none of the game's music.

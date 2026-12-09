@@ -84,15 +84,16 @@ class GameMenuModelTests(unittest.TestCase):
         self.assertLess(menu.row_rect(len(menu.items) - 1)[3], menu.PANEL[3])
 
     def test_settings_live_on_the_options_page(self):
-        settings = {"sound", "menu_sounds", "music", "ambience", "fullscreen", "copy_protection"}
+        settings = {"sound", "menu_sounds", "music", "music_source", "ambience", "fullscreen", "copy_protection"}
         menu = GameMenu()
         self.assertFalse(settings & {item.action for item in menu.items})
         menu.focus = next(i for i, item in enumerate(menu.items) if item.action == "options")
         self.assertEqual(menu.key("Return"), "options")
         menu.show_page("options")
         self.assertEqual([item.action for item in menu.items][:-1],
-                         ["sound", "menu_sounds", "music", "ambience", "fullscreen", "copy_protection"])
-        self.assertEqual(menu.OPTION_HEADINGS, {0: "Sound", 3: "Display", 5: "Game"})
+                         ["sound", "menu_sounds", "music", "music_source", "ambience", "fullscreen",
+                          "copy_protection"])
+        self.assertEqual(menu.OPTION_HEADINGS, {0: "Sound", 4: "Display", 6: "Game"})
         self.assertIs(GameMenu(page="options", menu_sounds=False).items[1].checked, False)
         rect = menu.row_rect(1)
         self.assertEqual(menu.click(rect[0] + 8, rect[1] + 8), "menu_sounds")
@@ -109,7 +110,7 @@ class GameMenuModelTests(unittest.TestCase):
         # Headings sit between rows, never on them.
         options = GameMenu(page="options")
         tops = [options.row_rect(i)[1] for i in options.visible_indices()]
-        self.assertEqual(tops[3] - tops[2], menu.ROW_HEIGHT + menu.HEADING_HEIGHT)
+        self.assertEqual(tops[4] - tops[3], menu.ROW_HEIGHT + menu.HEADING_HEIGHT)
         self.assertEqual(tops[1] - tops[0], menu.ROW_HEIGHT)
 
     def test_confirmation_defaults_to_cancel_and_returns_to_its_parent(self):

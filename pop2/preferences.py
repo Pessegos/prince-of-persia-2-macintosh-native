@@ -25,6 +25,8 @@ class Preferences:
     game_image: str = ''
     # The F3 map's room numbers (its toolbar's # button).
     map_room_numbers: bool = False
+    # Where the music comes from: 'mac' or 'dos-sb' (pop2.audio.MUSIC_SOURCES).
+    music_source: str = 'mac'
 
 
 def load_preferences():

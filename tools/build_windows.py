@@ -112,6 +112,9 @@ def copy_worker_code(bundle, info_file):
     shutil.copy2(ROOT / 'distribution/worker_entry.py', code / 'worker_entry.py')
     shutil.copy2(info_file, code / 'build-info.json')
     shutil.copytree(ROOT / 'vendor/smssynth', code / 'vendor/smssynth')
+    # The OPL emulator for the DOS music, with its licence and source (LGPL).
+    shutil.copytree(ROOT / 'vendor/nuked-opl3', code / 'vendor/nuked-opl3',
+                    ignore=shutil.ignore_patterns('libpop2opl.*', '*.tmp'))
     (code / 'portable-worker.json').write_text('{"schema": 1}\n', encoding='ascii')
 
 
