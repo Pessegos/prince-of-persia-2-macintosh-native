@@ -1,5 +1,33 @@
 # Early campaign replay audit
 
+## Windows campaign with the v0.7 movement response
+
+Two seeded Windows replays start from New Game and play through the horse
+scene into level 10, room 22, X223/Y346, pose 15, with 3/3 health. The left
+and right stair routes from level 6 reach that state on global updates
+32580 and 33011 respectively (zero-based). The ordinary key sequence in
+each room is the same as in the earlier runs. Four recordings adjust how
+long the keys are held or released. The archived aligned Windows and
+Macintosh inputs elsewhere in this document retain their original timing.
+
+From the worktree root in PowerShell, this plays the right staircase route:
+
+```powershell
+$tapes = 'docs/research/early-campaign-tapes'
+$names = @('level1-windows', 'level2-windows', 'level3-windows-responsive', 'level4-windows',
+           'level5-windows-responsive', 'level6-windows-scheduled', 'level7-alternate-windows-scheduled',
+           'level8-windows-responsive', 'level9-windows-responsive')
+$paths = foreach ($name in $names) { '--tape'; "$tapes/$name.rle" }
+.venv/Scripts/python.exe -m tools.replay_early_campaign rendered/windows-responsive-right --desert-seed 20 --answer-manual --scheduled-guards --level-seed 2 1085208394 --level-seed 3 1884838136 --level-seed 4 831266149 --level-seed 5 1 --level-seed 6 1 --level-seed 7 1 --level-seed 8 1180522138 --level-seed 9 1 --clock-after-keys 5 --clock-after-keys 6 --clock-after-keys 7 --clock-after-keys 8 --clock-after-keys 9 @paths
+```
+
+For the left staircase, substitute `level6-left-exit-windows` and
+`level7-windows-scheduled` in the same list. Two additional regression
+recordings exercise both health upgrades in level 3 and the level-5 carpet
+crash from their ordinary level initializers.
+
+## Macintosh comparison and historical Windows routes
+
 The [Temple replays](temple-human-comparison.md) supply the key masks,
 actor trace and logical image comparison. The [Temple audio replays](temple-final-audio-comparison.md)
 supply the Sound Manager trace and PCM capture. Here both platforms enter

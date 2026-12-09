@@ -1,5 +1,11 @@
 # Rule Recovery Index
 
+For the December campaign input entries, the aligned Macintosh poses and
+the contemporary Windows replays identify the behavior observed during
+recovery. The current Windows release target for movement response is v0.7.
+The live port results and timing exceptions are recorded in the
+[Windows input comparison](INPUT_RECOVERY.md#windows-v07-movement-baseline).
+
 The original executable/resources are preserved locally. All CODE bytes were
 extracted, but the original high-level source has not been recovered. Static
 disassembly, including known function names, is not proof that every branch,

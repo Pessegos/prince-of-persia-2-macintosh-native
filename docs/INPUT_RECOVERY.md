@@ -66,11 +66,30 @@ vertical jump (tested in level 10) and the Temple hard landing
 first ready update the port can run, turn or start the automatic
 wall step from the landing position.
 
-Other campaign changes that can be inspected for a similar visible pause
-include the cavern and Ruins landing recoveries (`44bdfd8a`, `d9e107d8`,
-`d58d3953`), the Ruins wall stop (`d93fb62b`), the Temple crouch rise
-(`8e2d3c7a`) and the held Shift+Up follow-up in the Temple (`2a3b6ebe`).
-These commits cover different input and terrain conditions.
+### Windows v0.7 movement baseline
+
+The released Windows port (`v0.7`, commit `38752c46`) supplies the
+reference for keyboard response. In the caverns and Ruins the directional
+bank again samples key edges during jump recovery. It accepts a ready
+command as the last recovery pose ends. A released run can start braking
+at its cycle boundary. The original-game samples below and in the recovery
+ledger remain evidence of Macintosh timing.
+
+| Windows input and room | Observed handoff |
+| --- | --- |
+| Hold forward across the first hard landing in level 3 | Pose 119 on update 57, run on 58, matching v0.7. |
+| Hold Shift+Up in level 8 room 1, or release both just before landing | Pose 85 on 22, next jump on 23 in either case. The same trial on `3c587941` waited until 24 when held and lost the released jump. |
+| Hold forward at the wall stop in level 8 room 4 | Pose 52 on 178, wall step on 179. At the unsupported level-4 gate the Prince falls and catches the ledge below. |
+| Request the sword while rising in level 7 room 28 | The draw starts at 1270, including when Ctrl is released on 1271. |
+| Finish a short landing in level 6 room 9 | Forward starts running on the ready update. Neutral input leaves the Prince standing. |
+| Finish a cautious step or standing jump in the Ruins | The level-7 routes chain the held jump or cautious step on the ready update. The level-9 room-8 cut and its four-bottle meter now appear on 602. |
+
+The simultaneous release of Shift and forward after a cavern standing
+turn still leaves the Prince at rest. The faster Temple hard-landing,
+failed-jump and palace queued-jump changes described above remain in
+effect. The v0.7 chord window for Up at rest remains 35 ms. The tests
+exercise key callbacks and simulated updates. Physical keyboard and
+display latency are outside these measurements.
 
 ## Native State
 
