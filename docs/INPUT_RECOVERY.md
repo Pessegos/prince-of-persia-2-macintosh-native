@@ -52,12 +52,17 @@ update. The original comparison remains recorded at `d1bf8c3c`.
 Treat the extra idle pose in that comparison as original timing
 evidence. The faster handoff is an intentional port choice.
 
+The same choice applies to horizontal input after the failed
+vertical jump (tested in level 10) and the Temple hard landing
+(tested in rooms 19 of level 10 and 22 of level 12). On the
+first ready update the port can run, turn or start the automatic
+wall step from the landing position.
+
 Other campaign changes that can be inspected for a similar visible pause
 include the cavern and Ruins landing recoveries (`44bdfd8a`, `d9e107d8`,
-`d58d3953`), the Ruins wall stop (`d93fb62b`), the Temple restart after a
-failed vertical jump (`9583f9ec`), the Temple hard landing and crouch rise
-(`8cb17c41`, `8e2d3c7a`), and the held Shift+Up follow-up in the Temple
-(`2a3b6ebe`). These commits cover different input and terrain conditions.
+`d58d3953`), the Ruins wall stop (`d93fb62b`), the Temple crouch rise
+(`8e2d3c7a`) and the held Shift+Up follow-up in the Temple (`2a3b6ebe`).
+These commits cover different input and terrain conditions.
 
 ## Native State
 

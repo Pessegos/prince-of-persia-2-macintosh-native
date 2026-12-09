@@ -1936,6 +1936,27 @@ X 459. Start the crawl there. The former extra Left input started
 a run into the blade before the crouch. The new route still passes
 the two room-6 blades and the fight before reaching the stairs.
 
+## Immediate ready input in the Windows Temple
+
+The original pose traces above include idle after some landings.
+An earlier Windows build followed those traces. The port now
+uses the sampled horizontal input at the first ready update in
+two of those cases, at the user's request.
+
+- Level 10, room 8. At X153 the failed vertical jump ends with
+  pose 85. Held Right starts the run at X156 in pose 1 on the
+  first ready update. The original draws idle at X153 first.
+- Level 12, room 22. Hard landing pose 119 ends at X82.
+  At the first ready update Left turns in pose 45 at X70 and
+  Right runs in pose 1 at X85. The earlier alignment drew pose
+  15 at X82 on that update.
+- Level 10, room 19. Held Right starts the automatic wall step
+  at X444 in pose 121 as the hard landing ends. Reversing
+  after the step still shows idle at X462 before the turn.
+
+The ordinary Windows input routes for levels 10 through 13
+each take their stairs with opponents present.
+
 ## Level 11 room-23 health difference
 
 The paired audio tape first differs in health on update 1676. Both

@@ -2042,11 +2042,10 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                 or self.shift_held and previous_step == (33, 3)
                 or (self.shift_held or self.down_held) and previous_step == (132, 40)
             )
-            wait_for_recovery_idle = (horizontal_only and self.horizontal_input
-                                      and ((human_temple and previous_step == (119, 20))
-                                           or (human_temple and previous_step == (52, 47)
-                                               and (turning or self.forward_requires_wall_step()))
-                                           or (human_temple and previous_step == (132, 34) and turning)))
+            wait_for_recovery_idle = (human_temple and horizontal_only and self.horizontal_input
+                                      and ((previous_step == (52, 47)
+                                            and (turning or self.forward_requires_wall_step()))
+                                           or (previous_step == (132, 34) and turning)))
             stationary_shift = not (self.horizontal_input or self.down_held or self.ctrl_held)
             vertical_cautious = self.shift_held and stationary_shift and self.up_held
             shift_forward = (self.shift_held and self.horizontal_input == forward
@@ -2067,9 +2066,9 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                                    or (human_temple and
                                        (cautious_forward or vertical_cautious or sword_request
                                         or (shift_forward and self.jump_started_for_press)))))
-            # GenCtrl 6:05fe-0618 reads the displayed pose before AnimChar.
-            # The failed vertical jump displays pose 15 before moving again.
-            move_after_vertical_jump = ((human_temple or human_cavern) and previous_step == (85, 0)
+            # The cavern failed-jump clip shows its last recovery pose
+            # before using horizontal input (GenCtrl 6:05fe-0618).
+            move_after_vertical_jump = (human_cavern and previous_step == (85, 0)
                                         and self.horizontal_input
                                         and not (self.up_held or self.down_held or self.ctrl_held))
             short_landing_finished = self.short_landing_recovery()
