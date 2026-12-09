@@ -900,6 +900,15 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             return started
         return False
 
+    def resume_sword_attack_during_recovery(self):
+        state = self.sequence_state
+        player = self.combat.player
+        # The SEQS 94 hurt path draws its mode-1 ready pose from SEQS 205.
+        # GenCtrl 6:05de and DoStrike 6:279e already admit pose 157 here.
+        return (player.alive and player.recovering and state.source_sequence_id == 94
+                and state.action == 157 and state.animation_state == 1
+                and self.dispatch_armed_request({"sword_attack"}, admit=False))
+
     def resume_sword_parry_recoil(self):
         if (not self.sword_drawn or self.sword_sheathing
                 or self.sequence_state.action != 161
@@ -1928,8 +1937,10 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             self.run_world_phases('falling', old_x, old_bounds, generation_player)
             return
         if self._combat_controls_locked():
-            # SwordCtrl may turn at a ready pose before the hurt sequence ends.
-            self.resume_combat_turn()
+            # SwordCtrl can turn or strike from an armed ready pose before
+            # the hurt sequence has reached its terminal guard resource.
+            if not self.resume_combat_turn() and self.resume_sword_attack_during_recovery():
+                self.combat.player.recovering = False
             self.combat.advance_player_recovery()
             self.run_world_phases('locked', old_x, old_bounds, generation_player)
             return

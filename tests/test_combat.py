@@ -959,6 +959,28 @@ class GuardCombatTests(unittest.TestCase):
             self.assertEqual(scene.sequence_state.sequence_id, 75)
             self.assertEqual(scene.action, 151)
 
+    def test_fresh_strike_interrupts_hurt_at_its_ready_pose(self):
+        for pressed, expected in ((True, (75, 151)), (False, (227, 158))):
+            with self.subTest(pressed=pressed):
+                scene = self.scene()
+                combat = scene.combat
+                scene.sword_drawn = combat.player.sword_drawn = True
+                scene.sample_armed_controls()
+                combat.player.recovering = True
+                select_sequence(combat.player, 94)
+                with (patch.object(combat, "advance_guard"),
+                      patch.object(combat, "choose_player_turn", return_value=False)):
+                    for _ in range(10):
+                        scene.advance_animation()
+                        if scene.sequence_state.action == 157:
+                            break
+                    self.assertEqual(scene.sequence_state.action, 157)
+                    self.assertTrue(combat.player.recovering)
+                    scene.set_key_state("ctrl", pressed)
+                    scene.advance_animation()
+                self.assertEqual((scene.sequence_state.sequence_id, scene.sequence_state.action), expected)
+                self.assertFalse(combat.player.recovering)
+
     def test_native_vulnerable_sequences_are_fatal_only_when_struck(self):
         self.assertEqual(FATAL_STAB_SEQUENCES, {10, 16, 28, 14})
         for sequence in FATAL_STAB_SEQUENCES:

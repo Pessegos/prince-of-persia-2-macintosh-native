@@ -2032,19 +2032,10 @@ on 1684 with the matching roll of 137. The Windows hostile route now
 times taps to its ready poses. It still reaches the room-24 stairs with
 checkpoint 2 and still executes the hard-landing rock test.
 
-The remaining first player-state difference in this controlled replay
-is 1689. The original handles a new Ctrl on pose 157 and shows the
-first pose of SEQS 75 while Windows advances the end of SEQS 94.
-That boundary changes the following decisions too. An exploratory
-Windows run supplying native combat draws where available reaches
-1966 with 3/12, while the original is at 5/12. Beyond the matching
-call sequence, the supplied draws serve only as an exploratory check.
-
-Without supplied Windows rolls, the corrected build now stays at
-5/12 on update 1966 just like the original. The old shared input tape
-then loses the remaining Windows fight at 2040. The independent
-hostile Windows route above continues to the stairs using its own
-observed combat poses and retains checkpoint 2.
+Before the recovery fix below, the first remaining player-state
+difference in this controlled replay was 1689. The original handles a
+new Ctrl on pose 157 and shows the first pose of SEQS 75 while Windows
+advanced the end of SEQS 94.
 
 For the bounded native trace, use the level-11 route observer with
 entry pose 50 and the existing seed supply at 1652. Record calls from
@@ -2055,6 +2046,56 @@ seed described above are supplied. The remaining NPC decisions,
 movement and contacts execute in the original guest. On Windows,
 log `CombatEncounter._chance` and the bank after each update, and
 repeat with the first 27 rolls supplied as the isolated control.
+
+### Strike at the ready pose during recovery
+
+The original reaches the armed branch of GenCtrl at `6:05de`
+with mode 1 and displayed pose 157 on update 1689. SwordCtrl
+calls OnAlert, which reaches DoStrike `6:2780`. The pose gate at
+`6:279e` selects SEQS 75. Windows still had its recovery lock set
+at that pose. It stepped SEQS 94 into guard pose 158 without
+passing the new Ctrl through OnAlert. The current clip at pose 157
+is SEQS 205, linked from SEQS 94, so clearing the lock alone still
+leaves the request outside the ordinary guard admission.
+
+The port now passes the fresh request through armed dispatch at that
+mode-1 hurt pose. A successful strike ends recovery and advances
+SEQS 75 on the same update. In the first-27-roll control, both show
+pose 151 at X614/Y226 with 8/12 on 1689. The game regression uses
+the original SEQS clip and tests the fresh Ctrl and neutral branches.
+
+The independent original CPU probe runs GenCtrl `6:0560`, SwordCtrl
+`6:2166`, OnAlert `6:24bc` and DoStrike `6:2780` with the LEVL2010
+header and a supplied armed Prince in room 23 at X614/Y226, selected
+SEQS 94, 8/12 HP. It supplies the input bank, target index, cell,
+opponent state and distance (75), and records the JumpSeq request.
+The probe excludes the world and contact passes. Among its 32 cases,
+only mode-1 poses 157 and 158 with a fresh Ctrl select SEQS 75.
+Mode 4, 5 and 9 controls refuse it.
+
+| Replay from entry pose 50 | Later fight state | Last update |
+| --- | --- | --- |
+| Macintosh seed-aligned capture | 5/12 at 1966 and 2040 | 4862, room 24 stairs, checkpoint 2, 5/12, exit to level 12 |
+| Windows with its own rolls | 5/12 at 1966, lethal hit at 2040 | 2040, room 23, X598/Y226, pose 179 |
+| Windows with the first 27 combat rolls supplied | Reproduces 1689, takes a wound at 1691 | 1865, room 23, X576/Y226, pose 179 |
+| Windows with draws supplied where available through 1970 | Prince room, X/Y, pose, selected sequence and HP agree through 1746 from 1689. At 1747 the port starts SEQS 56 while native still draws SEQS 75. Windows has 3/12 at 1966. | 1998, room 23, X620/Y226, pose 179 |
+| Windows hostile route with its own inputs and rolls | Clears the fight and completes the hard-landing rock check | 4557, room 24 stairs, checkpoint 2, 5/12 |
+
+For the extended control, instrument `CombatEncounter._chance`.
+Between 1652 and 1970, substitute the same-update ordinal combat
+roll where the guest log has one, retaining the natural game RNG
+advance. The run substitutes 147 rolls. This measures sensitivity
+to the draw stream after the controllers diverge. The calls after
+the first matching segment can belong to different guards or decisions.
+The original and Windows hostile route both finish at native X528/Y304
+in pose 0 and selected SEQS 70. The unresolved shared-tape comparison
+starts with the extra wound at 1691 in the first-27-roll control.
+
+```powershell
+.venv/Scripts/python.exe -m tools.probe_temple_hurt_recovery --source $recovery --output "$root/native-level11-hurt-recovery.json"
+.venv/Scripts/python.exe -m tools.replay_temple_human replay 11 "$root/windows-level11-shared" "$root/mac11-seeded-fight/palace-trace.txt"
+.venv/Scripts/python.exe -m tools.replay_temple_human record 11 "$root/windows-level11-hostile"
+```
 
 ## Reproduction
 
