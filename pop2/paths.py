@@ -10,7 +10,23 @@ CODE_DIR = Path(__file__).resolve().parent.parent
 # Its build marker fixes paths without inheriting PYTHONPATH or a user setting.
 BUNDLED_WORKER = (CODE_DIR / 'portable-worker.json').is_file()
 BUNDLED = bool(getattr(sys, 'frozen', False) or BUNDLED_WORKER)
-PROJECT_DIR = (Path(sys.executable).resolve().parent if getattr(sys, 'frozen', False)
+
+
+def frozen_project_dir(executable):
+    """Where a packaged build keeps imported files, saves and settings.
+
+    Beside the executable (a portable folder), except inside a macOS app
+    bundle: Gatekeeper may run a downloaded app from a read-only, randomized
+    location, and writing into the bundle breaks its signature.
+    """
+    folder = Path(executable).resolve().parent
+    if (sys.platform == 'darwin' and folder.name == 'MacOS' and folder.parent.name == 'Contents'
+            and folder.parent.parent.suffix == '.app'):
+        return Path.home() / 'Library' / 'Application Support' / 'PoP2Mac'
+    return folder
+
+
+PROJECT_DIR = (frozen_project_dir(sys.executable) if getattr(sys, 'frozen', False)
                else CODE_DIR.parent.parent if BUNDLED_WORKER else CODE_DIR)
 ASSET_DIR = PROJECT_DIR / "assets"
 OUTPUT_DIR = PROJECT_DIR / "rendered"

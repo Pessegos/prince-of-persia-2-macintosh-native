@@ -1,0 +1,150 @@
+"""Build a Linux tar.gz or macOS app ZIP, without imported game files or user data.
+
+    python -m tools.build_unix --version dev
+
+Needs the MIDI renderer built first (sh tools/build_smssynth.sh). Unlike the
+Windows ZIP there is no separate signed import interpreter: the one PyInstaller
+executable also runs the import and cache workers (pop2.child_process).
+The macOS app is ad-hoc signed only, not notarized.
+"""
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import platform
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+from tools.build_windows import (DEPENDENCIES, FORBIDDEN_SUFFIXES, ROOT, SUPPORT_FILES, build_info,
+                                 copy_notices, validate_version)
+
+
+RENDERER = ROOT / 'vendor/smssynth/smssynth'
+RENDERER_NOTICES = ('README.md', 'LICENSE-resource_dasm.txt')
+HIDDEN_IMPORTS = ['pygame.mixer', 'mido', 'numpy', 'unicorn', 'tkinter', 'PIL.ImageTk', 'PIL._tkinter_finder', 'run_game',
+                  'pop2.worker_app', 'pop2.preview_cache', 'pop2.development_map',
+                  'tools.extract_assets', 'tools.workers']
+
+
+def target_name(version):
+    machine = {'amd64': 'x86_64', 'aarch64': 'arm64'}.get(platform.machine().lower(),
+                                                          platform.machine().lower())
+    system = 'macos' if sys.platform == 'darwin' else 'linux'
+    return f'PoP2Mac-{version}-{system}-{machine}'
+
+
+def validate_bundle(directory, executable):
+    for path in directory.rglob('*'):
+        if not path.is_file() or path.is_symlink():
+            continue
+        relative = path.relative_to(directory)
+        if (path.suffix.lower() in FORBIDDEN_SUFFIXES
+                or any(part.lower() in ('assets', 'rendered', '.venv', 'saves') for part in relative.parts)):
+            raise ValueError(f'Private/imported data must not be distributed: {relative}')
+        if path.suffix.lower() in ('.exe', '.dll'):
+            raise ValueError(f'Windows binary in a Linux/macOS build: {relative}')
+    renderers = [path for path in directory.rglob('vendor/smssynth/smssynth')
+                 if path.is_file() and not path.is_symlink()]
+    if not renderers:
+        raise ValueError('The MIDI renderer is missing from the build')
+    for path in (executable, *renderers):
+        if not (path.is_file() and path.stat().st_mode & 0o111):
+            raise ValueError(f'Missing or non-executable program: {path.relative_to(directory)}')
+
+
+def build(version, output):
+    if sys.platform not in ('linux', 'darwin'):
+        raise RuntimeError('Build Linux packages on Linux and macOS packages on macOS')
+    if not (RENDERER.is_file() and RENDERER.stat().st_mode & 0o111):
+        raise RuntimeError('Build the MIDI renderer first: sh tools/build_smssynth.sh')
+    version = validate_version(version)
+    output = Path(output).resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix='build-', dir=output))
+    info = build_info(version)
+    info['renderer_sha256'] = hashlib.sha256(RENDERER.read_bytes()).hexdigest()
+    info_file = work / 'build-info.json'
+    info_file.write_text(json.dumps(info, indent=2) + '\n', encoding='utf-8')
+    data = [(str(ROOT / name), str(Path(name).parent)) for name in SUPPORT_FILES]
+    data.append((str(info_file), '.'))
+    mac = sys.platform == 'darwin'
+    spec = work / 'PoP2Mac.spec'
+    spec.write_text(f'''
+from PyInstaller.utils.hooks import collect_dynamic_libs, copy_metadata
+data = {data!r}
+for name in {DEPENDENCIES!r}:
+    data += copy_metadata(name, recursive=True)
+binaries = collect_dynamic_libs('unicorn', search_patterns=['*.so', '*.so.*', '*.dylib']) + [({str(RENDERER)!r}, 'vendor/smssynth')]
+a = Analysis([{str(ROOT / 'distribution/desktop_entry.py')!r}], pathex=[{str(ROOT)!r}],
+             datas=data, binaries=binaries, hiddenimports={HIDDEN_IMPORTS!r},
+             excludes=['pytest', 'IPython'])
+pyz = PYZ(a.pure)
+exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name='PoP2Mac', console=False, upx=False,
+          icon={str(ROOT / 'pop2/icons/prince.png')!r})
+coll = COLLECT(exe, a.binaries, a.datas, upx=False, name='PoP2Mac')
+if {mac!r}:
+    app = BUNDLE(coll, name='PoP2Mac.app', icon={str(ROOT / 'pop2/icons/prince.png')!r},
+                 bundle_identifier='io.github.pessegos.pop2mac',
+                 info_plist={{'CFBundleDisplayName': 'Prince of Persia 2',
+                              'CFBundleShortVersionString': {version!r},
+                              'NSHighResolutionCapable': True,
+                              'LSMinimumSystemVersion': '11.0'}})
+''', encoding='utf-8')
+    subprocess.run([sys.executable, '-m', 'PyInstaller', '--noconfirm', '--distpath', str(work / 'dist'),
+                    '--workpath', str(work / 'cache'), str(spec)], cwd=ROOT, check=True)
+    folder = work / 'dist/PoP2Mac'
+    extras = work / 'package'
+    extras.mkdir()
+    shutil.copy2(ROOT / 'LICENSE', extras / 'LICENSE')
+    shutil.copy2(ROOT / 'distribution/README-unix.txt', extras / 'README.txt')
+    shutil.copy2(info_file, extras / 'BUILD-INFO.json')
+    copy_notices(extras)
+    renderer_notices = extras / 'licenses/smssynth'
+    renderer_notices.mkdir(parents=True)
+    for name in RENDERER_NOTICES:
+        shutil.copy2(ROOT / 'vendor/smssynth' / name, renderer_notices / name)
+    name = target_name(version)
+    if mac:
+        app = work / 'dist/PoP2Mac.app'
+        validate_bundle(app, app / 'Contents/MacOS/PoP2Mac')
+        staging = work / 'zip/PoP2Mac'
+        staging.mkdir(parents=True)
+        # ditto keeps the app's symlinks, permissions and signature intact.
+        subprocess.run(['ditto', str(app), str(staging / 'PoP2Mac.app')], check=True)
+        for item in extras.iterdir():
+            (shutil.copytree if item.is_dir() else shutil.copy2)(item, staging / item.name)
+        archive = output / f'{name}.zip'
+        archive.unlink(missing_ok=True)
+        subprocess.run(['ditto', '-c', '-k', '--sequesterRsrc', '--keepParent', str(staging),
+                        str(archive)], check=True)
+        bundle = app
+    else:
+        for item in extras.iterdir():
+            (shutil.copytree if item.is_dir() else shutil.copy2)(item, folder / item.name)
+        shutil.copy2(ROOT / 'pop2/icons/prince.png', folder / 'PoP2Mac.png')
+        validate_bundle(folder, folder / 'PoP2Mac')
+        archive = output / f'{name}.tar.gz'
+        with tarfile.open(archive, 'w:gz') as target:
+            target.add(folder, arcname='PoP2Mac')
+        bundle = folder
+    checksum = hashlib.sha256(archive.read_bytes()).hexdigest()
+    Path(f'{archive}.sha256').write_text(f'{checksum}  {archive.name}\n', encoding='ascii')
+    print(json.dumps(dict(archive=str(archive), sha256=checksum, bundle=str(bundle))), flush=True)
+    return archive
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--version', default='dev')
+    parser.add_argument('--output', type=Path,
+                        default=ROOT / 'rendered' / ('macos' if sys.platform == 'darwin' else 'linux'))
+    args = parser.parse_args()
+    build(args.version, args.output)
+
+
+if __name__ == '__main__':
+    main()

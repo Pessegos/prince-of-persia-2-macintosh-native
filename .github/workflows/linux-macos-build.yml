@@ -1,0 +1,116 @@
+name: Linux and macOS builds
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Build label (no release is published)
+        required: true
+        default: dev
+        type: string
+  push:
+    tags:
+      - 'v*'
+  pull_request:
+    paths:
+      - 'tools/build_unix.py'
+      - 'tools/build_smssynth.sh'
+      - 'tools/smoke_unix.py'
+      - 'distribution/**'
+      - 'pop2/packaged_app.py'
+      - 'pop2/paths.py'
+      - 'pop2/child_process.py'
+      - 'requirements*.txt'
+      - '.github/workflows/linux-macos-build.yml'
+
+permissions:
+  contents: read
+
+env:
+  BUILD_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || inputs.version || 'pr' }}
+  PYGAME_HIDE_SUPPORT_PROMPT: '1'
+  SDL_AUDIODRIVER: dummy
+
+jobs:
+  linux:
+    # Ubuntu 22.04's glibc 2.35: the oldest base still offered, so the build
+    # runs on more distributions (SteamOS included) than one made on 24.04+.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the MIDI renderer (glibc 2.28, static C++ runtime)
+        # This runner's GCC 12 predates the C++23 that upstream needs.
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src -e SMSSYNTH_STATIC_RUNTIME=1 \
+            quay.io/pypa/manylinux_2_28_x86_64 sh tools/build_smssynth.sh
+          sudo chown "$(id -u):$(id -g)" vendor/smssynth/smssynth
+          objdump -T vendor/smssynth/smssynth | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-build.txt
+      - run: python -m pip install -r requirements-build.txt
+      - name: Virtual display for the Tk checks
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb
+          Xvfb :99 -screen 0 1600x1000x24 &
+          echo "DISPLAY=:99" >> "$GITHUB_ENV"
+      - name: Packaging contracts without original game files
+        run: python -m unittest -q tests.test_windows_distribution tests.test_project_layout tests.test_native_renderer
+      - name: Package Linux tar.gz
+        run: python -m tools.build_unix --version "$BUILD_VERSION"
+      - name: Test the archive outside the checkout
+        run: python -m tools.smoke_unix rendered/linux/*.tar.gz --report rendered/linux/smoke-report.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: PoP2Mac-${{ env.BUILD_VERSION }}-linux-x86_64
+          if-no-files-found: error
+          path: |
+            rendered/linux/*.tar.gz
+            rendered/linux/*.tar.gz.sha256
+            rendered/linux/smoke-report.json
+
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-latest
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '11.0'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-build.txt
+      - name: Build the MIDI renderer from upstream source
+        run: sh tools/build_smssynth.sh
+      - run: python -m pip install -r requirements-build.txt
+      - name: Packaging contracts without original game files
+        run: python -m unittest -q tests.test_windows_distribution tests.test_project_layout tests.test_native_renderer
+      - name: Package macOS app ZIP (ad-hoc signed, not notarized)
+        run: python -m tools.build_unix --version "$BUILD_VERSION"
+      - name: Test the archive outside the checkout
+        run: python -m tools.smoke_unix rendered/macos/*.zip --report rendered/macos/smoke-report.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: PoP2Mac-${{ env.BUILD_VERSION }}-macos-${{ matrix.arch }}
+          if-no-files-found: error
+          path: |
+            rendered/macos/*.zip
+            rendered/macos/*.zip.sha256
+            rendered/macos/smoke-report.json

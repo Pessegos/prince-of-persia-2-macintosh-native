@@ -13,7 +13,7 @@ import numpy as np
 
 from tools.extract_audio import (
     audio_tables, extract_audio, render_midi, DESERT_SONGS, LEVEL_ONE_SONGS,
-    CAVERN_SONGS, LATE_CAVERN_SONGS, TEMPLE_SONGS, FINAL_SONGS,
+    CAVERN_SONGS, LATE_CAVERN_SONGS, TEMPLE_SONGS, FINAL_SONGS, RENDERER_NAME,
 )
 from pop2.audio_formats import Sample
 
@@ -84,7 +84,7 @@ class MidiRenderingTests(unittest.TestCase):
         self.directory = Path(directory.name)
         self.synth = self.directory / "synth"
         self.synth.mkdir()
-        (self.synth / "smssynth.exe").touch()
+        (self.synth / RENDERER_NAME).touch(mode=0o755)
         song = mido.MidiFile(ticks_per_beat=96)
         song.tracks.append(mido.MidiTrack([
             mido.MetaMessage("set_tempo", tempo=666667),

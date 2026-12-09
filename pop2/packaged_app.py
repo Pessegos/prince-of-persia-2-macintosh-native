@@ -22,7 +22,7 @@ def smoke_test():
             image.load()
     for name in ('cavern_retouch.json', 'desert_retouch.json', 'lava_recess.json'):
         json.loads((support / name).read_text())
-    if not (ICON_DIR / 'prince.ico').is_file():
+    if not (ICON_DIR / 'prince.ico').is_file() or not (ICON_DIR / 'prince.png').is_file():
         raise RuntimeError('Bundled application icon is missing')
     root = tk.Tk()
     root.withdraw()
@@ -114,6 +114,9 @@ def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     from pop2.paths import OUTPUT_DIR
 
+    if getattr(sys, 'frozen', False) and sys.platform == 'darwin':
+        # ~/Library/Application Support/PoP2Mac on first launch (pop2.paths).
+        OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     # Windowed builds have no stdio. Keep actual diagnostics beside the game.
     if sys.stdout is None or sys.stderr is None:
         OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -126,7 +129,7 @@ def main(argv=None):
         sys.stdout.reconfigure(encoding='utf-8', line_buffering=True)
 
     if argv[:1] in (['--import-assets'], ['--warm-map-cache'], ['--smoke-pool'], ['--smoke-native']):
-        if getattr(sys, 'frozen', False):
+        if getattr(sys, 'frozen', False) and sys.platform == 'win32':
             import subprocess
             from pop2.child_process import runtime_command, worker_environment
 
@@ -157,7 +160,7 @@ def main(argv=None):
                 return
             import traceback
             traceback.print_exc()
-            if Path(sys.executable).stem == 'PoP2Mac':
+            if Path(sys.executable).stem == 'PoP2Mac' and sys.platform == 'win32':
                 import ctypes
                 ctypes.windll.user32.MessageBoxW(None, f'{error}\n\nDetails: {OUTPUT_DIR / "game.log"}',
                                                 'Prince of Persia 2', 0x10)
