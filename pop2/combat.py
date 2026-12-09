@@ -1481,6 +1481,19 @@ class CombatEncounter:
             # Ordinary living GenCtrl arms the pending-cue word (6:0982-098a).
             guard.death_song_pending = True
             guard.death_song_frames = -1
+        if self._returning_to_temple_ledge(guard):
+            # Make room before the grab. The Prince changes logical rows in
+            # the middle of the pull-up, while he still needs the landing.
+            guard.alert_mode = 0
+            if not guard.sword_drawn and state.action == 166:
+                self._draw_guard_sword(guard)
+            elif (guard.sword_drawn and not state.facing
+                  and state.target_x - player.state.target_x < 2 * TILE_WIDTH
+                  and self._guard_floor_clear(guard, -1, 1)):
+                self.apply_guard_intent(GuardIntent(retreat=True), guard)
+            elif not guard.sword_drawn and state.action in (192, 196):
+                self._brake_guard(guard, 0)
+            return
         if self.rooftop_escape or self._temple_gap_separates(guard):
             # At the docks, stop immediately. In the Temple, let the runner
             # reach the first solid column east of the loose slab before braking.
@@ -1643,6 +1656,7 @@ class CombatEncounter:
         # Other enemies wait (2); a wall blocks sight, a gap limits pursuit (1).
         primary = (self._nearest_guard(-1), self._nearest_guard(1))
         if (self.rooftop_escape or self._temple_gap_separates(guard)
+                or self._returning_to_temple_ledge(guard)
                 or not guard.alive or not self.player.alive or guard.room != self.player.room
                 or guard.row != self.player.row
                 or self.player.state.action == 0 or 217 <= self.player.state.action < 226
@@ -1658,14 +1672,26 @@ class CombatEncounter:
         if guard.alert_mode:
             guard.pursuing = True
 
-    def _temple_gap_separates(self, guard):
+    def _at_temple_east_ledge(self, guard):
         # Native room 13, middle row: columns 2-4 are open, 5 is loose,
         # and 6 is solid. Keep the Birdhead watching only from the east.
         return (guard.room == self.player.room == 12 and guard.row == 1
                 and guard.state.actor_type == 2 and guard.state.level_kind == 2
                 and self.level is not None and struct.unpack_from('>H', self.level, 0x218a)[0] == 13
-                and not self._prince_imbued() and self._supporting_column(self.player) < 5
-                and guard.state.target_x >= 5 * TILE_WIDTH)
+                and not self._prince_imbued() and guard.state.target_x >= 5 * TILE_WIDTH)
+
+    def _temple_gap_separates(self, guard):
+        return self._at_temple_east_ledge(guard) and self._supporting_column(self.player) < 5
+
+    def _returning_to_temple_ledge(self, guard):
+        player = self.player
+        state = player.state
+        if not (self._at_temple_east_ledge(guard) and player.alive and state.facing
+                and player.row in (1, 2) and 4 * TILE_WIDTH <= state.target_x < 7 * TILE_WIDTH):
+            return False
+        if state.source_sequence_id in (3, 4):
+            return player.row == 1 and state.target_x < 6 * TILE_WIDTH
+        return state.source_sequence_id in (7, 10, 12, 15, 21)
 
     def _supporting_column(self, fighter):
         # EnGarde 2:6f76-6f9c scans the stored supporting columns, not anchors.

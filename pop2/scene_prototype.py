@@ -4091,7 +4091,8 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                  if entry[0] is not None and entry[1] is not None]
         return room.gate_clips((column, row, mode, crushed, bounds), slots)
 
-    def composite_actor(self, frame, layer, row=None, bottom=None, state=None, bounds=None, record=None):
+    def composite_actor(self, frame, layer, row=None, bottom=None, state=None, bounds=None, record=None,
+                        earlier_actors=None):
         # ClipChar 4:4152 skips an actor that IsCharNonViewable (4:4724)
         # marks by +0x34, e.g. the Prince after SEQS:27 sinks him (-21 7).
         if getattr(state, 'sequence_mode', 0) in (4, 5, 6, 7, 10, 12):
@@ -4154,11 +4155,20 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             # at Y 240, sinking or not; SetupSand 18:057a's sand peel then
             # covers him down to its bottom at 243 (after_actors).
             layer.paste((0, 0, 0, 0), (0, 240, layer.width, layer.height))
+        underlay = frame
         frame = Image.alpha_composite(frame, layer)
         if level_kind in (2, 3, 4, 6) and room is not None and state is not None and bounds is not None:
             # Only the struck floor's repaint is deferred. The statue mask
             # above and the following frame's detached slab retain their order.
-            frame = room.draw_actor_foreground(frame, state, bounds, floor_exclusion)
+            if earlier_actors is None:
+                frame = room.draw_actor_foreground(frame, state, bounds, floor_exclusion)
+            else:
+                # Where a character already stands in front of the stone,
+                # the climber's floor repaint must reveal that character.
+                repaint = room.draw_actor_foreground(Image.new('RGBA', frame.size),
+                                                     state, bounds, floor_exclusion)
+                front = Image.composite(underlay, repaint, earlier_actors)
+                frame.paste(front, (0, 0), repaint.getchannel('A'))
         return frame
 
     def palace_front_marks(self, actors, attachments, cast_flame):
@@ -4215,7 +4225,12 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             what, value = item.item
             if what == 'actor':
                 state, record, bounds, row, layer = value
-                frame = self.composite_actor(frame, layer, row, bounds[3], state, bounds, record)
+                options = {}
+                if (covered is not None and state.level_kind == 2 and state.actor_type == 0
+                        and state.source_sequence_id in (7, 10, 12, 15, 21, 68)
+                        and covered.crop((bounds[0], bounds[1], bounds[2] + 1, bounds[3] + 1)).getbbox()):
+                    options['earlier_actors'] = covered
+                frame = self.composite_actor(frame, layer, row, bounds[3], state, bounds, record, **options)
                 if cast_flame is not None and value is actors[0]:
                     # SetupKid 3:0868-087a links this kind-3 object to its
                     # owner. DrawObjs 3:3ab0-3abe draws it immediately after him.
@@ -4517,11 +4532,14 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         self.gate_peel_plan = None
 
         if combat is not None:
+            # An empty hit effect must not repaint the actor's floor a second time.
             for guard in (() if hide_guards else (*combat.visible_guards(), *combat.visible_ruins())):
                 layer = Image.new("RGBA", frame.size)
                 ground = floor_y(guard.row) + environment.draw_sag(guard)
                 state = slab_crush_draw_state(guard, crush_poses)
                 self.hit_art.draw(layer, state, ground)
+                if layer.getbbox() is None:
+                    continue
                 bounds = self.guard_art.bounds(state, ground)
                 record = self.guard_art.record(state)
                 frame = self.composite_actor(frame, layer, guard.row, bounds[3],
@@ -4533,9 +4551,10 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             self.hit_art.draw(layer, player_state,
                               self.player_floor_y() + environment.draw_sag(combat.player),
                               serpent_opponent=(hit_opponent is not None and hit_opponent.state.actor_type == 11))
-            frame = self.composite_actor(frame, layer, motion.row if motion is not None else None,
-                                         player_bounds[3] if player_bounds is not None else None,
-                                         self.sequence_state, player_bounds, self.frames[self.action])
+            if layer.getbbox() is not None:
+                frame = self.composite_actor(frame, layer, motion.row if motion is not None else None,
+                                             player_bounds[3] if player_bounds is not None else None,
+                                             self.sequence_state, player_bounds, self.frames[self.action])
         frame = self.level_renderer.animated_layer(frame, self.room_id, self.harbor, front=True,
                                                   desert=getattr(self.game, "desert", None),
                                                   caverns=self.game.caverns)

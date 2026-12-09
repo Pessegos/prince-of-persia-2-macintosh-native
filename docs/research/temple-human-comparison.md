@@ -2145,6 +2145,21 @@ back across the gap lets the guard finish its attack, lower the sword
 and turn back towards him. The hostile level 13 replay through the altar
 and stairs still reaches the exit in room 32 at update 3446.
 
+On the return jump to the east, the earlier guard held at X342 until
+the Prince changed rows in pull-up pose 141. Body contact interrupted
+the climb with SEQS 47. The guard now backs up during the approach jump,
+leaving two tiles of space while the Prince hangs and pulls up. Normal
+combat resumes once the Prince is standing. The regression runs left
+across the loose slab, turns back in room 29, catches the exposed edge
+and draws the sword on the platform with all three life points.
+
+The hanging Prince's floor repaint also covered the feet of a guard
+already drawn on top of that floor. The Temple renderer preserves the
+earlier actor where the floor hides the Prince, including during the
+pull-up. A second check puts the guard back over the Prince's hands for
+the drawing alone and compares the boot pixels with each actor and the
+bare stone rendered separately.
+
 ## Reproduction
 
 Use the [Macintosh II / System 7 setup](final-level-preparation.md#reproduction),
