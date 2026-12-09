@@ -98,6 +98,42 @@ class PadReader:
         return frozenset(held)
 
 
+def is_core_sdl(name):
+    """libSDL2-2.0.so.0, or a wheel's renamed copy; not SDL2_mixer and friends."""
+    return name.startswith(('libSDL2-2', 'libSDL2.')) and '.so' in name or name == 'libSDL2-2.0.0.dylib'
+
+
+def loaded_sdl_path(maps='/proc/self/maps'):
+    """The SDL2 that pygame already mapped into this process (Linux).
+
+    Linux wheels rename it (pygame.libs/libSDL2-2-<hash>.0.so...), so look at
+    what is loaded rather than guess; a second, system SDL would keep its own
+    controller state apart from pygame's.
+    """
+    try:
+        with open(maps, encoding='utf-8', errors='replace') as lines:
+            for line in lines:
+                path = line.rstrip('\n').split(maxsplit=5)[-1]
+                if path.startswith('/') and is_core_sdl(os.path.basename(path)):
+                    return path
+    except OSError:
+        pass
+    return None
+
+
+def bundled_sdl_path(folder):
+    """SDL2 inside a pygame wheel (macOS .dylibs, Linux pygame.libs)."""
+    for directory in (os.path.join(folder, '.dylibs'), folder + '.libs'):
+        try:
+            names = sorted(os.listdir(directory))
+        except OSError:
+            continue
+        for name in names:
+            if is_core_sdl(name):
+                return os.path.join(directory, name)
+    return None
+
+
 def load_sdl():
     """The SDL2 library pygame has loaded (or would load) in this process."""
     os.environ.setdefault('PYGAME_HIDE_SUPPORT_PROMPT', '1')
@@ -115,6 +151,9 @@ def load_sdl():
         path = os.path.join(folder, name)
         if os.path.exists(path):
             return ctypes.CDLL(path)
+    path = loaded_sdl_path() or bundled_sdl_path(folder)
+    if path:
+        return ctypes.CDLL(path)
     from ctypes.util import find_library
     found = find_library('SDL2')
     if found:

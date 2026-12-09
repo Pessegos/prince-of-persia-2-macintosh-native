@@ -398,6 +398,7 @@ class GameMenuSceneTests(unittest.TestCase):
                     self.assertEqual(shown(), drawn)
             self.assertEqual(len(wide), 3)   # the saves pages and the Cutscene Viewer
 
+    @unittest.skipUnless(sys.platform == 'win32', 'the fullscreen bitmap presenter is a Windows GDI path')
     def test_a_menu_over_the_fullscreen_game_writes_into_the_photo_the_last_one_left(self):
         # In fullscreen the game is drawn without a photo, and each F1 made a new one, all of
         # whose pixels Tk prepared for the window: about 34 ms at 3440x1440. The photo the last

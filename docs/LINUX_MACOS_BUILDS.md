@@ -1,0 +1,80 @@
+# Linux, Steam Deck and macOS
+
+The game itself is the same Python code on every system. Windows-only
+behaviour (GDI fullscreen presenter, XInput names, window messages) is
+already behind `sys.platform` checks and falls back to the portable Tk path.
+
+## What differs from Windows
+
+- **MIDI renderer.** Windows uses the vendored `vendor/smssynth/smssynth.exe`
+  (resource_dasm v2026-09-03). Linux and macOS build the same upstream release,
+  with phosg at the revision of that day, using `tools/build_smssynth.sh`, which
+  installs `vendor/smssynth/smssynth` (ignored by git). `POP2_SMSSYNTH` or an
+  `smssynth` on `PATH` are also accepted. The renderer is only used to import
+  the game files. Rendered songs match the Windows renders sample for sample,
+  apart from a rare ±1 rounding step in 16-bit PCM.
+- **Controllers.** pygame's Linux wheel renames its SDL2 copy, so
+  `pop2.gamepad` finds the library pygame already loaded (`/proc/self/maps`)
+  instead of a second system SDL.
+- **Launchers.** `Launch.sh` (and `Launch.command`, a Finder double-click
+  wrapper on macOS) prefer Python 3.13 to 3.10 with Tk. `bootstrap.py` uses
+  `.venv/bin/python` and builds the renderer when the game files still need
+  importing.
+- **Packaged builds.** `tools/build_unix.py` makes one PyInstaller program that
+  also runs the import and cache workers (`--import-assets`,
+  `--warm-map-cache`); there is no separate signed interpreter as on Windows.
+
+## Building locally
+
+```sh
+python3.12 -m venv rendered/build-venv
+rendered/build-venv/bin/python -m pip install -r requirements-build.txt
+sh tools/build_smssynth.sh
+rendered/build-venv/bin/python -m tools.build_unix --version dev
+rendered/build-venv/bin/python -m tools.smoke_unix rendered/linux/PoP2Mac-dev-linux-x86_64.tar.gz
+```
+
+(`rendered/macos/PoP2Mac-dev-macos-<arch>.zip` on macOS. On Linux the smoke
+test needs a display; use `xvfb-run -a` on a headless machine.)
+
+The `Linux and macOS builds` workflow does the same for Linux x86_64 (built on
+Ubuntu 22.04, renderer built in the manylinux_2_28 image, so glibc 2.35 or
+newer is needed), macOS arm64 and macOS Intel, then tests each archive outside
+the checkout. It runs on tags, manually, and on pull requests that touch the
+packaging.
+
+## Steam Deck
+
+Use the Linux build. In Desktop Mode, extract it (for example to
+`~/Games/PoP2Mac`), then in Steam choose *Games > Add a Non-Steam Game to My
+Library > Browse* and pick `PoP2Mac`. Keep the original disk image somewhere
+easy to reach (for example `~/Downloads`) for the first-launch import, which is
+easiest to do in Desktop Mode. In Gaming Mode, Steam Input presents the Deck's
+controls as an Xbox-style controller, which the game already supports; if no
+layout is picked, choose a gamepad template. The game's Tk window opens at the
+Deck's 1280x800; Alt + Enter (or the F1 menu) toggles fullscreen.
+
+## macOS
+
+The app is ad-hoc signed by PyInstaller but not signed with an Apple Developer
+ID or notarized, so Gatekeeper blocks the first launch. Right-click the app >
+Open > Open, or use System Settings > Privacy & Security > Open Anyway. If
+macOS reports the app as damaged, remove the download quarantine:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/PoP2Mac.app
+```
+
+Inside an app bundle, imported files, saves and settings are kept in
+`~/Library/Application Support/PoP2Mac` (`pop2.paths.frozen_project_dir`),
+because a downloaded app may run from a read-only location. A proper signed and
+notarized release would need an Apple Developer account (99 USD/year).
+
+## Verified so far
+
+- Linux (Ubuntu 24.04, X11 under Xvfb): the full test suite with imported game
+  files, a complete import from the Macintosh disk image, the packaged build's
+  import (including cancelling it), all 14 levels drawn, and the intro running.
+- macOS: only what CI checks (tests without game files, the app's dependency,
+  Tk, worker-pool, emulator and renderer checks). Not yet played on a real Mac.
+- Steam Deck: not yet tested on the device.
