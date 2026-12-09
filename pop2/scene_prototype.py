@@ -13,6 +13,7 @@ from pop2.animation_data import (
     character_collision_bounds,
     shape_id_for_action,
 )
+from pop2.audio import VOLUME_KINDS
 from pop2.combat import (
     PLAYER_COMBAT_TURN_SEQUENCE, contact_allowed, strike_pose,
 )
@@ -332,6 +333,9 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         self.copy_protection_enabled = preferences.copy_protection
         self.cave_ambience_enabled = preferences.cave_ambience
         self.menu_sounds_enabled = preferences.menu_sounds
+        if hasattr(self.audio, 'set_volume_level'):
+            for kind in VOLUME_KINDS:
+                self.audio.set_volume_level(kind, getattr(preferences, f'{kind}_volume'))
         self.map_room_numbers = preferences.map_room_numbers
         self.keyboard_bindings = Bindings.from_saved('keyboard', preferences.keyboard_bindings)
         self.controller_bindings = Bindings.from_saved('controller', preferences.controller_bindings)
