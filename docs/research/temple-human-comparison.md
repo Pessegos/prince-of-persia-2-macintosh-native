@@ -2000,6 +2000,58 @@ The focused combat, AI, guard-bank, frame-phase, Temple route and replay
 comparison modules passed all 244 cases with `POP2_SHARED_DESKTOP=1`
 and `POP2_RESEARCH_DIR` set to the preserved resource checkout.
 
+### Advance pause during the remaining room-23 fight
+
+Replaying the published seeded System 7 tape, the unsupplied Windows
+control first changes the front guard's pose at 1653. The one-point difference
+at the later stairs therefore describe different combat histories.
+In the original, bank slot 3 enters at 1774, takes damage at 1823 and
+1837, and dies at 1848. In the baseline Windows run it enters at 1819,
+takes one hit at 1846 and keeps two HP through its attack at 1966.
+The original's last survivor is slot 2, which dies instead at 1951.
+The damage at 1966 is thus downstream of earlier differences in
+reinforcement admission and combat, rather than a difference in the
+damage applied by that strike.
+
+With the first 27 rolls supplied on Windows, the next difference in
+random call *admission* is at 1679, before the next different guard pose
+at 1682. On native updates 1677 and 1679, a Ctrl request on the displayed
+poses 154 and 156 enters OnAlert. CODE 6:2522–2528 writes 15 to the
+shared advance pause before DoStrike 6:2780 refuses the pose. Ctrl and
+the current animation remain unchanged by the refusal. The first
+Birdhead reaches OpponentClose 4:11a8–11ac on 1679 with the pause at 14.
+It bypasses the Rnd(255) call at 4:11e0. The pause at the first guard
+is 14, 11, 8, 5, 2 and 0 at 1679–1684. Windows previously wrote the
+pause when it selected a new attack sequence, so it called Rnd(255)
+on all six updates and advanced at 1682 from X689 to X686 instead of
+finishing its recoil at X689.
+
+The port now refreshes the pause on the refused request and preserves
+the pending modifier. After the change, the control skips the extra
+advance rolls and the front Birdhead starts its next advance from X689
+on 1684 with the matching roll of 137. The Windows hostile route now
+times taps to its ready poses. It still reaches the room-24 stairs with
+checkpoint 2 and still executes the hard-landing rock test.
+
+The remaining first player-state difference in this controlled replay
+is 1689. The original handles a new Ctrl on pose 157 and shows the
+first pose of SEQS 75 while Windows advances the end of SEQS 94.
+That boundary changes the following decisions too. An exploratory
+Windows run supplying native combat draws where available reaches
+1966 with 3/12, while the original is at 5/12. Beyond the matching
+call sequence, the supplied draws serve only as an exploratory check.
+This does not establish equivalence for the whole fight.
+
+For the bounded native trace, use the level-11 route observer with
+entry pose 50 and the existing seed supply at 1652. Record calls from
+CODE 6:2524 and 2780, CODE 4:11a8, 11ac and 11dc, and the Rnd entry
+at 17:6e06 through 1970. Record the input mask, actor slot, X, pose,
+advance pause and Rnd call site. The initial pose, health, level and
+seed described above are supplied. The remaining NPC decisions,
+movement and contacts execute in the original guest. On Windows,
+log `CombatEncounter._chance` and the bank after each update, and
+repeat with the first 27 rolls supplied as the isolated control.
+
 ## Reproduction
 
 Use the [Macintosh II / System 7 setup](final-level-preparation.md#reproduction),
