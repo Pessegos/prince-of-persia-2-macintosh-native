@@ -142,6 +142,23 @@ INSTALLED = all(blades_exported(number) for number in (10, 11, 12, 13))
 
 @unittest.skipUnless(INSTALLED, 'Temple levels imported with their blades required')
 class TempleRouteTests(unittest.TestCase):
+    def test_level_13_birdhead_waits_at_the_room_13_gap(self):
+        from tools.audit_temple_routes import Harness
+
+        harness = Harness(13, peaceful=False)
+        self.addCleanup(harness.close)
+        scene = harness.scene
+        scene.jump_to_room(12, 1, 15, 1)
+        combat = scene.combat
+        for _ in range(240):
+            harness.tick()
+        guards = [actor for actor in combat.active_guards() if actor.state.actor_type == 2]
+        self.assertEqual(len(guards), 1)
+        guard, = guards
+        self.assertEqual((guard.room, guard.row, guard.life), (12, 1, 4))
+        self.assertGreaterEqual(guard.state.target_x, 6 * 51)
+        self.assertEqual(combat.generation_points[0].remaining, 8)
+
     def test_each_level_can_be_finished_from_a_fresh_load(self):
         for number, route in ROUTES.items():
             with self.subTest(level=number):
@@ -289,7 +306,7 @@ class TempleRouteTests(unittest.TestCase):
         harness.tick(12)
         self.assertEqual((state.target_x, state.action), (119, 15))
 
-    def test_level_10_failed_vertical_jump_displays_idle_before_running(self):
+    def test_level_10_failed_vertical_jump_chains_into_held_forward(self):
         harness = Harness(10, peaceful=False)
         self.addCleanup(harness.close)
         scene = harness.scene
@@ -305,11 +322,11 @@ class TempleRouteTests(unittest.TestCase):
         scene.player_x = state.current_x = state.target_x = 153
         press(harness, 'R', True)
 
-        # The two original samples on the room-8 shelf are 259 and 260.
-        harness.tick()
-        self.assertEqual((state.target_x, state.action, state.source_sequence_id), (153, 15, 0))
+        # Windows starts the run at its first ready update on the shelf.
         harness.tick()
         self.assertEqual((state.target_x, state.action, state.source_sequence_id), (156, 1, 1))
+        harness.tick()
+        self.assertEqual((state.target_x, state.action, state.source_sequence_id), (157, 2, 1))
 
     def test_temple_wall_stop_displays_idle_before_the_next_request(self):
         # Native level 11: room 29 at 3554, room 1 at 103.
@@ -417,7 +434,7 @@ class TempleRouteTests(unittest.TestCase):
             (28, [(357, 7, 1), (357, 53, 1)]),
             (68, [(-6, 7, 0), (-6, 53, 0)]),
             (111, [(375, 15, 0), (348, 67, 0)]),
-            (196, [(299, 15, 0), (311, 45, 1)]),
+            (196, [(311, 45, 1), (311, 46, 1)]),
         ):
             with self.subTest(update=update):
                 self.assertEqual(frames[update:update + 2], expected)
@@ -565,11 +582,11 @@ class TempleRouteTests(unittest.TestCase):
         harness.tick()
         self.assertEqual((state.target_x, state.action, state.source_sequence_id), (32, 1, 1))
 
-    def test_level_12_hard_landing_displays_idle_before_horizontal_movement(self):
+    def test_level_12_hard_landing_chains_into_horizontal_movement(self):
         from tools.replay_temple_human import play_tape
 
-        # Native room 22 shows idle before turning at 2761 and running at 2826.
-        for mask, expected in ((1, (70, 45, 0, 5)), (2, (85, 1, 1, 1))):
+        for mask, expected in ((1, ((70, 45, 0, 5), (70, 46, 0, 5))),
+                               (2, ((85, 1, 1, 1), (86, 2, 1, 1)))):
             with self.subTest(mask=mask), closing(Harness(12, draw=False)) as harness:
                 harness.number = 12
                 scene = harness.scene
@@ -587,9 +604,10 @@ class TempleRouteTests(unittest.TestCase):
 
                 play_tape(harness, [mask])
                 self.assertEqual((state.target_x, state.action, state.facing, state.source_sequence_id),
-                                 (82, 15, 1, 20))
+                                 expected[0])
                 harness.tick()
-                self.assertEqual((state.target_x, state.action, state.facing, state.source_sequence_id), expected)
+                self.assertEqual((state.target_x, state.action, state.facing, state.source_sequence_id),
+                                 expected[1])
 
     def test_level_11_crouch_rise_displays_idle_before_a_cautious_step(self):
         from tools.replay_temple_human import play_tape
@@ -764,11 +782,11 @@ class TempleRouteTests(unittest.TestCase):
                 combat.generate_opponents()
                 self.assertEqual((point.countdown, len(combat.active_guards())), (countdown, count))
 
-    def test_temple_cautious_requests_wait_for_the_displayed_idle_pose(self):
+    def test_temple_cautious_requests_at_step_and_vertical_jump_recovery(self):
         # Native level 11, update 115, and level 12, update 1260.
         cases = (
-            (11, 1, 1, 80, 0, 37, 37, 132, 'up', (93, 67, 0)),
-            (12, 5, 2, 461, 1, 11, 0, 85, 'L', (449, 45, 0)),
+            (11, 1, 1, 80, 0, 37, 37, 132, 'up', ((80, 15, 0), (93, 67, 0))),
+            (12, 5, 2, 461, 1, 11, 0, 85, 'L', ((449, 45, 0), (449, 46, 0))),
         )
         for level, room, row, x, facing, clip, selected, pose, key, expected in cases:
             with self.subTest(level=level, room=room), closing(Harness(level, peaceful=False, draw=False)) as harness:
@@ -789,10 +807,9 @@ class TempleRouteTests(unittest.TestCase):
                     scene.begin_waiting_controls(-1)
                 press(harness, key, True)
 
-                harness.tick()
-                self.assertEqual((state.target_x, state.action, state.facing), (x, 15, facing))
-                harness.tick()
-                self.assertEqual((state.target_x, state.action, state.facing), expected)
+                for sample in expected:
+                    harness.tick()
+                    self.assertEqual((state.target_x, state.action, state.facing), sample)
 
     def test_level_10_catch_decrements_the_grip_timer_on_pose_80(self):
         harness = Harness(10, peaceful=False)
@@ -814,7 +831,7 @@ class TempleRouteTests(unittest.TestCase):
         harness.tick()
         self.assertEqual((scene.action, scene.ledge_grip_delay), (135, 0))
 
-    def test_level_10_stair_approach_displays_idle_before_stepping_and_turning(self):
+    def test_level_10_stair_approach_steps_at_the_first_ready_update(self):
         harness = Harness(10, peaceful=False)
         self.addCleanup(harness.close)
         scene = harness.scene
@@ -827,10 +844,8 @@ class TempleRouteTests(unittest.TestCase):
         scene.action = state.action
         scene.player_x = state.current_x = state.target_x = 443
 
-        # System 7 updates 500 and 501, after the hard landing in room 19.
+        # The stair approach starts its wall step on the ready update.
         press(harness, 'R', True)
-        harness.tick()
-        self.assertEqual((state.target_x, state.action, state.source_sequence_id), (443, 15, 20))
         harness.tick()
         self.assertEqual((state.target_x, state.action, state.source_sequence_id), (444, 121, 34))
         harness.tick(5)

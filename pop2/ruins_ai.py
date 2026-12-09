@@ -123,6 +123,7 @@ class RuinsCreatures:
     tension_level: int = 0
     tension: int = 0
     banked: object | None = None
+    cut_meter_head: object | None = None
     # a5-0x481c: the remainder of the last GetCharCol (5:48b0) call.
     remainder: int = 0
     # The Prince as drawn last (his object for AlignHeadOnKidNeck), and
@@ -555,6 +556,8 @@ class RuinsCreatures:
         actor.sword_drawn = True
         if self.banked is None or self.banked.ruins.removed or not self.banked.alive:
             self.banked = actor
+            if self.cut_meter_head is not actor:
+                self.cut_meter_head = None
         actor.state.sound_events.append(131)
 
     def get_peaceful(self, actor, encounter):
@@ -792,6 +795,8 @@ class RuinsCreatures:
         mind.alert = 1
         mind.mode, mind.dest_column, mind.dest_row = 2, scan, actor.row
         mind.timer, mind.song = -1, 0
+        if self.cut_meter_head is actor:
+            self.cut_meter_head = None
         if self.banked is actor:
             self.banked = None
         return True

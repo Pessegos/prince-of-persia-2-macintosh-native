@@ -98,6 +98,63 @@ class RuinsHelperTests(unittest.TestCase):
 
 @unittest.skipUnless((ASSET_DIR / 'Head.rsrc').is_file(), 'Imported game resources required')
 class RuinsControllerTests(unittest.TestCase):
+    def test_room_eight_draws_the_head_meter_on_the_cut(self):
+        from hashlib import sha256
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        from PIL import Image
+
+        from tools.replay_early_campaign import read_tape, record
+
+        tape = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes/level9-room8-windows.rle'
+        with TemporaryDirectory() as output:
+            path = Path(output)
+            replay = record(path, [read_tape(tape, 604) + [0]], capture=((602, 604),),
+                            start_level=9, clock_after_keys=True)
+            meters = []
+            for frame in range(602, 605):
+                with Image.open(path / f'w{frame:04}.png') as image:
+                    meter = image.crop((448, 368, 511, 384)).convert('RGB')
+                    meters.append(sha256(meter.tobytes()).hexdigest())
+
+        self.assertEqual([frame['room'] for frame in replay['frames'][602:605]], [6, 8, 8])
+        # Windows reaches the cut one update earlier. The HUD still shows
+        # the same empty meter before entry and four bottles from the cut.
+        empty = 'd44e6f5df89071a28ad85ee14d6623a9a81d6187fb543a98f2204b133c6cf32b'
+        four_bottles = '84022b7b4a4504b1e4ff0ae47adf9ab82087d4e2b22976e7b19bcbad83c48fe1'
+        self.assertEqual(meters, [empty, four_bottles, four_bottles])
+
+    def test_room_eight_keeps_the_cut_meter_until_the_head_leaves(self):
+        from PIL import Image, ImageChops
+
+        from tools.audit_temple_routes import Harness
+
+        harness = Harness(9, peaceful=False, draw=False)
+        self.addCleanup(harness.close)
+        scene = harness.scene
+        scene.jump_to_room(5, 2, 294, 0)
+        combat = scene.combat
+        combat.enter_room(7, 2, crossing=True)
+        head = combat.ruins.actors(7)[0]
+        self.assertEqual((head.life, head.ruins.alert), (8, 0))
+
+        def meter():
+            canvas = Image.new("RGB", (512, 384))
+            scene.health_art.draw(canvas, combat)
+            return canvas.crop((448, 368, 511, 384))
+
+        first = meter()
+        self.assertIsNotNone(first.getbbox())
+        combat.world_frame += 1
+        self.assertIsNone(ImageChops.difference(first, meter()).getbbox())
+        head.life -= 1
+        combat.world_frame += 1
+        self.assertIsNotNone(ImageChops.difference(first, meter()).getbbox())
+        head.ruins.removed = True
+        combat.world_frame += 1
+        self.assertIsNone(meter().getbbox())
+
     def test_room24_head_turns_before_its_first_swoop_and_bites_at_the_cut(self):
         from pop2.enemy_profiles import QuickDrawRandom
         from pop2.ruins_ai import RuinsMind
@@ -274,6 +331,37 @@ class RuinsControllerTests(unittest.TestCase):
                 break
         self.assertTrue(head.ruins.removed)
         self.assertNotIn(head, combat.visible_ruins())
+
+    def test_room_four_defeated_head_does_not_draw_the_generic_hit_burst(self):
+        from PIL import Image
+
+        from pop2.terrain import floor_y
+        from tools.audit_temple_routes import Harness
+
+        harness = Harness(6, peaceful=False, draw=True)
+        self.addCleanup(harness.close)
+        scene = harness.scene
+        scene.cave_ambience_enabled = False
+        scene.jump_to_room(3, 2, 395, 0)
+        combat = scene.combat
+        head, = combat.ruins.actors(3)
+        head.row, head.life, head.sword_drawn = 2, 2, True
+        head.state.target_x = head.state.current_x = 300
+        combat.ruins.stab(head, combat, sword_type=1)
+        self.assertEqual((head.life, head.state.source_sequence_id, head.state.animation_state), (0, 154, 10))
+        self.assertIsNotNone(scene.guard_art.body(head.state))
+        self.assertTrue(combat.ruins.has_retained_head_wound(3))
+
+        layer = Image.new("RGBA", (510, 365))
+        scene.hit_art.draw(layer, head.state, floor_y(head.row))
+        self.assertIsNone(layer.getbbox())
+        for _ in range(40):
+            harness.tick()
+            if head.ruins.removed:
+                break
+            scene.hit_art.draw(layer, head.state, floor_y(head.row))
+            self.assertIsNone(layer.getbbox())
+        self.assertTrue(head.ruins.removed)
 
     def test_the_low_strike_kills_a_facing_serpent(self):
         from tests.test_terrain import RooftopSceneTests

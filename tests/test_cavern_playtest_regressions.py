@@ -337,13 +337,13 @@ class RuinsBorderJumpTests(unittest.TestCase):
         from tools.replay_early_campaign import read_tape, record
 
         route = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes/level6-windows.rle'
-        approach = read_tape(route, 1599)
+        approach = read_tape(route, 1597)
         for masks, next_frame in (((0, 0), (396, 15)), ((2, 2), (399, 1))):
             with self.subTest(held=bool(masks[0])), TemporaryDirectory() as output:
                 frames = record(Path(output), [approach + list(masks)], start_level=6,
                                 clock_after_keys=True)['frames']
                 for update, expected in (
-                        (1598, (396, 85)), (1599, (396, 15)), (1600, next_frame)):
+                        (1596, (396, 85)), (1597, (396, 15)), (1598, next_frame)):
                     frame = frames[update]
                     self.assertEqual(frame['room'], 9)
                     self.assertEqual((frame['x'], frame['pose']), expected, f'update {update}')
@@ -353,13 +353,13 @@ class RuinsBorderJumpTests(unittest.TestCase):
 
         route = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes/level7-checkpoint2-windows.rle'
         with TemporaryDirectory() as output:
-            frames = record(Path(output), [read_tape(route, 2159)], start_level=7,
+            frames = record(Path(output), [read_tape(route, 2158)], start_level=7,
                             clock_after_keys=True)['frames']
 
         for update, expected in (
-                (2154, (224, 176, 105, 0)), (2155, (234, 226, 80, 0)),
-                (2156, (230, 226, 91, 0)), (2157, (240, 226, 267, 5)),
-                (2158, (239, 226, 268, 5))):
+                (2153, (224, 176, 105, 0)), (2154, (234, 226, 80, 0)),
+                (2155, (230, 226, 91, 0)), (2156, (240, 226, 267, 5)),
+                (2157, (239, 226, 268, 5))):
             with self.subTest(update=update):
                 frame = frames[update]
                 self.assertEqual((frame['room'], frame['checkpoint']), (8, 2))
@@ -393,13 +393,13 @@ class RuinsBorderJumpTests(unittest.TestCase):
         from tools.replay_early_campaign import read_tape, record
 
         route = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes/level7-windows.rle'
-        approach = read_tape(route, 1271)
+        approach = read_tape(route, 1270)
         for last_mask, last_frame in ((0, (414, 15, False)), (32, (420, 207, True))):
             with self.subTest(held=bool(last_mask)), TemporaryDirectory() as output:
                 frames = record(Path(output), [approach + [32, last_mask]], start_level=7,
                                 clock_after_keys=True)['frames']
                 for update, expected in (
-                        (1270, (414, 119, False)), (1271, (414, 15, False)), (1272, last_frame)):
+                        (1269, (414, 119, False)), (1270, (414, 15, False)), (1271, last_frame)):
                     frame = frames[update]
                     self.assertEqual(frame['room'], 28)
                     self.assertEqual(tuple(frame[key] for key in ('x', 'pose', 'sword_drawn')),
@@ -442,9 +442,9 @@ class RuinsBorderJumpTests(unittest.TestCase):
                 }),
                 (9, 1, True, 'level9-room8-windows.rle', {
                     208: (5, 411, 7, 1), 209: (5, 411, 53, 13),
-                    556: (6, 245, 263, 124), 557: (6, 246, 15, 124),
-                    558: (6, 243, 1, 1), 603: (6, 5, 8, 1),
-                    604: (8, 501, 9, 1),
+                    556: (6, 245, 263, 124), 557: (6, 243, 1, 1),
+                    558: (6, 242, 2, 1), 602: (6, 5, 8, 1),
+                    603: (8, 501, 9, 1),
                 }),
         ):
             with self.subTest(level=level), TemporaryDirectory() as output:

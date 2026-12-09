@@ -5,6 +5,14 @@ It records recovered conditions and known differences, not complete game
 parity. Addresses use `CODE:offset` in the original executable. The local
 recursive disassembly has unmapped ranges and indirect calls.
 
+The campaign comparison uses the Macintosh to diagnose gameplay bugs,
+opponent decisions and missing, incorrect or mistimed sounds. Preserve
+the port's responsive movement when a held or queued command is ready.
+An extra idle pose in a Macintosh replay, by itself, is evidence to record.
+Changing the port's timing needs a gameplay reason, such as a collision
+that fails or an action that consumes the wrong command. Verify the effect
+with the same inputs on both port builds.
+
 Since 2026-10-30 the directional bank is the only store of pending requests:
 the host's single pending command (`pending_action`) and its dispatcher are
 removed ([census and retirement](research/remaining-host-slot.md)). Sections
@@ -31,9 +39,38 @@ the original's once-per-frame keyboard sample. This supersedes the
 | Up 35 ms window at rest; Forward/Backward + Up chord in run pose 1 (1-3 reversed); chord before the first pose loads | Keys within one frame are one sample | Kept: the port dispatches at event time, these windows (at most one frame) stand in for the frame sample |
 | Source46 wall-bump recovery | Mode-5 clears in 46/47/49 | Already native since 2026-10-30 (low bank owns 46/47) |
 
-Not changed and still different: the port acts at a ready pose (15, 158)
-in the same tick in which it is loaded, one frame earlier than the
-original, which shows it first; only the climb's completion now shows it.
+At the time of this audit, most ready poses (15, 158) could consume a
+command on the update that first displayed them. Later changes added
+an idle update at several individual recovery boundaries.
+
+The December 9 Windows comparison used the same masks on either
+side of the individual patches. On the level-9 approach to room 8,
+the run after pose 263 moved from update 557 to 558. In the level-14
+palace, a second jump after the keys were released moved from 3658
+to 3659. Both interim paths displayed pose 15 during the extra update.
+The palace replay reported a nominal 83.3 ms interval in all four
+samples around the change, with the same interval on the earlier
+build. These trials measure the command handoff under the supplied
+inputs. They leave the feel of other input sequences and live
+keyboard-to-display latency open.
+
+The port now resumes the run on 557 and starts the palace jump on
+3658 again, using the existing direction bank at the first ready
+update. The original comparison remains recorded at `d1bf8c3c`.
+Treat the extra idle pose in that comparison as original timing
+evidence. The faster handoff is an intentional port choice.
+
+The same choice applies to horizontal input after the failed
+vertical jump (tested in level 10) and the Temple hard landing
+(tested in rooms 19 of level 10 and 22 of level 12). On the
+first ready update the port can run, turn or start the automatic
+wall step from the landing position.
+
+Other campaign changes that can be inspected for a similar visible pause
+include the cavern and Ruins landing recoveries (`44bdfd8a`, `d9e107d8`,
+`d58d3953`), the Ruins wall stop (`d93fb62b`), the Temple crouch rise
+(`8e2d3c7a`) and the held Shift+Up follow-up in the Temple (`2a3b6ebe`).
+These commits cover different input and terrain conditions.
 
 ## Native State
 

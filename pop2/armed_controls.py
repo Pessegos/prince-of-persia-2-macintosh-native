@@ -104,7 +104,15 @@ class ArmedControls:
         kind = 'sword_' + request
         if kinds is not None and kind not in kinds:
             return False
-        if admit and not self.armed_admits(kind) or not self.start_sword_action(kind):
+        if admit and not self.armed_admits(kind):
+            if request == 'attack' and self.sequence_state.actor_type in (0, 1):
+                # OnAlert 6:2522 sets the pause before DoStrike's pose check.
+                # A refused attack leaves Ctrl pending and still delays advances.
+                combat = getattr(self, 'combat', None)
+                if combat is not None:
+                    combat.advance_pause = 15
+            return False
+        if not self.start_sword_action(kind):
             return False
         self.accept_armed_request(kind)
         return True

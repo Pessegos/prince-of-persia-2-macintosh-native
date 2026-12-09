@@ -900,6 +900,15 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             return started
         return False
 
+    def resume_sword_attack_during_recovery(self):
+        state = self.sequence_state
+        player = self.combat.player
+        # The SEQS 94 hurt path draws its mode-1 ready pose from SEQS 205.
+        # GenCtrl 6:05de and DoStrike 6:279e already admit pose 157 here.
+        return (player.alive and player.recovering and state.source_sequence_id == 94
+                and state.action == 157 and state.animation_state == 1
+                and self.dispatch_armed_request({"sword_attack"}, admit=False))
+
     def resume_sword_parry_recoil(self):
         if (not self.sword_drawn or self.sword_sheathing
                 or self.sequence_state.action != 161
@@ -1928,8 +1937,10 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             self.run_world_phases('falling', old_x, old_bounds, generation_player)
             return
         if self._combat_controls_locked():
-            # SwordCtrl may turn at a ready pose before the hurt sequence ends.
-            self.resume_combat_turn()
+            # SwordCtrl can turn or strike from an armed ready pose before
+            # the hurt sequence has reached its terminal guard resource.
+            if not self.resume_combat_turn() and self.resume_sword_attack_during_recovery():
+                self.combat.player.recovering = False
             self.combat.advance_player_recovery()
             self.run_world_phases('locked', old_x, old_bounds, generation_player)
             return
@@ -2031,11 +2042,10 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                 or self.shift_held and previous_step == (33, 3)
                 or (self.shift_held or self.down_held) and previous_step == (132, 40)
             )
-            wait_for_recovery_idle = (horizontal_only and self.horizontal_input
-                                      and ((human_temple and previous_step == (119, 20))
-                                           or (human_temple and previous_step == (52, 47)
-                                               and (turning or self.forward_requires_wall_step()))
-                                           or (human_temple and previous_step == (132, 34) and turning)))
+            wait_for_recovery_idle = (human_temple and horizontal_only and self.horizontal_input
+                                      and ((previous_step == (52, 47)
+                                            and (turning or self.forward_requires_wall_step()))
+                                           or (previous_step == (132, 34) and turning)))
             stationary_shift = not (self.horizontal_input or self.down_held or self.ctrl_held)
             vertical_cautious = self.shift_held and stationary_shift and self.up_held
             shift_forward = (self.shift_held and self.horizontal_input == forward
@@ -2043,10 +2053,10 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             cautious_forward = shift_forward and not self.up_held
             sword_request = (self.ctrl_held and not (self.horizontal_input or self.shift_held
                                                     or self.up_held or self.down_held))
-            # GenCtrl still reads crouch recovery pose 119 or the prone rise's
-            # pose 263 (6:05fe-0618 / 06c4-06e4). Draw idle before standing input.
+            # GenCtrl reads crouch recovery pose 119 (6:05fe-0618).
+            # On the prone rise, let the port chain a sampled move at standing.
             ruins_crouch_finished = (human_ruins and state.sequence_mode != 13
-                                     and previous_step in ((119, 49), (263, 124)))
+                                     and previous_step == (119, 49))
             # Mode 5 clears the controls before the wall-stop clip displays idle.
             # A jump that already struck the wall cannot restart on that update.
             wall_stop_finished = (previous_step == (52, 47) and
@@ -2056,9 +2066,9 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                                    or (human_temple and
                                        (cautious_forward or vertical_cautious or sword_request
                                         or (shift_forward and self.jump_started_for_press)))))
-            # GenCtrl 6:05fe-0618 reads the displayed pose before AnimChar.
-            # The failed vertical jump displays pose 15 before moving again.
-            move_after_vertical_jump = ((human_temple or human_cavern) and previous_step == (85, 0)
+            # The cavern failed-jump clip shows its last recovery pose
+            # before using horizontal input (GenCtrl 6:05fe-0618).
+            move_after_vertical_jump = (human_cavern and previous_step == (85, 0)
                                         and self.horizontal_input
                                         and not (self.up_held or self.down_held or self.ctrl_held))
             short_landing_finished = self.short_landing_recovery()
@@ -2255,7 +2265,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             self.background, self.foreground = scenery.background, scenery.foreground
         if room != self.room_id or self.combat.player.room != old_room:
             return  # a warp or restart in between already placed him
-        self.combat.enter_room(room, self.combat.player.row)
+        self.combat.enter_room(room, self.combat.player.row, crossing=True)
         environment_for(self).entered_room()
 
     def _opening_active(self):

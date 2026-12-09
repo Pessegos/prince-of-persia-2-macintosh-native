@@ -240,6 +240,87 @@ Native 3572 and the last Windows frame are then exact RGB and have
 the same active Jaffar at X622. The independent palace capture starts
 from this geometry with mode 13 and seed 1.
 
+### Shared route from the room 7 flask to Jaffar
+
+The original selects a standing forward jump at 3327. At the end of
+the drink animation, both Princes stand at
+X471/Y346 in pose 15. The native trace at GenCtrl 6:0560 and StandingCtrl
+6:0c32 shows Forward = -1, Up = -1 and modifier = 1. The released
+Left remains in the direction bank during the drink, and Shift has
+already been consumed. The original reaches DoJumpUp 6:0e36 and the
+forward jump at 6:15ea, selecting SEQS 3. Windows sees Forward = 0
+with the same Up and modifier, offers an unsteered jump and chooses
+the ledge jump SEQS 24.
+
+The [shared input tape](flame-roof-shared.rle) supplies Left with
+Up+Shift on 3327 so both start SEQS 3 in pose 16 at X467/Y346. The
+suffix climbs to the middle row, takes one short-held forward jump
+from X474 and rests at X639/Y226. Holding Up+Shift from there moves
+both to X701/Y106, the upper floor of room 7. A Right tap crosses into
+room 8, and a forward jump reaches Jaffar on the upper floor.
+
+Two runs reached the palace from the original roof setup. With the
+last eight neutral samples, all 1,685 masks agree from 2000 through
+3684. From 3326 onward, 276 of 359 Prince samples agree in room, X/Y,
+facing, pose, HP and current sequence at the same ordinal. The runs
+rejoin at 3427 (room 7, X335/Y226), 3499 (X639/Y226), 3590
+(X701/Y106) and 3639 (room 8, X271/Y106). Both settle at upper
+room 8, X601/Y106, pose 15 and 12/12, on update 3677. Jaffar is
+active at X622/Y106 in pose 15 with three HP on both. The full logical
+RGB viewport matches at 3326, 3327, 3639, 3677 and 3684. The approach
+at 3676 is one update apart, while the 3590 capture differs by four
+scenery pixels. All movement between the roof entry and the arrival
+uses the normal controllers and room cuts.
+
+Reproduce with the original level-13 stair setup above, the roof
+observer and `POP2_FLAME_CRYSTAL_SEED=1`. Leave
+`POP2_FLAME_UPPER_JOIN` unset. The room-5 seed alignment is the same
+one used in the existing successful crystal route. From room 7
+onward the observer supplies only the keyboard masks and reads the
+actor and scene records. The Windows replay uses the same room-5
+seed and display phase already supplied by the existing roof probe.
+
+```powershell
+$roofTape = 'docs/research/flame-roof-shared.rle'
+.venv/Scripts/python.exe -m tools.replay_flame_campaign roof "$root/windows-roof-shared" --crystal-seed 1 --roof-tape $roofTape
+# The Windows run exports the expanded masks for the Macintosh guest.
+Copy-Item "$root/windows-roof-shared/tape.txt" "$root/mac-roof-shared/approach.txt"
+.venv/Scripts/python.exe -m tools.replay_flame_campaign roof-entry-tape "$root/mac-roof-shared/tape.txt"
+```
+
+#### Released jumps after the forward landing
+
+The first later timing difference in room 7 is update 3345.
+At 3344 both display pose 33 of SEQS 3 at X304/Y346 after
+releasing the keys. GenCtrl runs before AnimChar
+(`2:6354 → 6372`) and checks the displayed pose at
+`6:05fe–0618`. Pose 33 does not enter StandingCtrl. The
+original draws pose 15 at X306 on 3345 and consumes the pending
+Up on 3346, displaying pose 67 of SEQS 28. Windows previously
+consumed the command as soon as its animation reached idle
+and displayed pose 67 on 3345.
+
+The same boundary starts the last timing difference in room 8.
+Both have pose 33 at X438/Y106 on 3657. The original shows
+pose 15 at X436 on 3658 before the pending Up+Forward starts
+SEQS 3 at X440 on 3659. The old port skipped idle on 3658.
+At the end of the resulting one-update offset, native update
+3676 still shows pose 33 at X603 while Windows already shows
+idle at X601.
+
+The archived build at `d1bf8c3c` copied the displayed idle update
+at both boundaries. That build matched 317 of 359 samples from
+3326 through 3684, including every RGB pixel at 3676.
+
+At the user's request, current Windows takes the queued jump as
+soon as the landing has finished. The original's idle frames
+at 3345 and 3658 account for the difference around the jump,
+including 3676. With the same 1,685 masks, current Windows
+matches 276 of those 359 samples. Both runs still reach room 8
+with the Prince at X601/Y106, pose 15 and 12/12, and active
+Jaffar at X622/Y106, pose 15 and 3 HP. The final RGB capture at
+3684 is identical after the normal room cuts.
+
 ### NIS 11 and the Hall of Fame
 
 The 56 bedroom redraws, including its initial copy, and all 11 redraws

@@ -513,6 +513,9 @@ class CombatEncounter:
         # The FRAM record LoadFrame (4:2a72) last loaded before a room entry's
         # InitOpps; None means the Prince's current frame.
         self.entry_frame = None
+        self.ruins_meter_entry_frame = None
+        if self.ruins is not None:
+            self.ruins.cut_meter_head = None
         if self.spawn is None:
             if self.level is None:
                 raise ValueError("An encounter without an initial guard needs LEVL data")
@@ -624,9 +627,10 @@ class CombatEncounter:
                       if struct.unpack_from(">h", self.level, 0x21a4)[0] in (0, 7) else [])
             self.room_encounters[room] = (guards, points)
 
-    def enter_room(self, room, row):
+    def enter_room(self, room, row, *, crossing=False):
         """Keep the Prince and the visited room's NPC/generator objects intact."""
         previous_room = self.player.room
+        self.ruins_meter_entry_frame = self.world_frame if crossing and room != previous_room else None
         previous_active = self.active_guards()
         self.entry_frame = self._last_loaded_opponent_frame(previous_active) if previous_room != room else None
         room_records = []
@@ -675,6 +679,10 @@ class CombatEncounter:
             art.select_room(self.guards)
         self._restore_opponent_records()
         self._settle_entered_heaps()
+        if self.ruins is not None:
+            # PrepCut 2:53d8–53e2 selects from the rebuilt destination bank.
+            head = self.ruins_opponent() if self.ruins_meter_entry_frame is not None else None
+            self.ruins.cut_meter_head = head if head is not None and head.state.actor_type in (7, 8) else None
         if self.level_kind == 6 and room == FALSE_PRINCE_ROOM and previous_room != room:
             # PrepCut runs KeepTime (2:5374) before InitOpps (2:5394):
             # the crystals draw their waits before the copies draw facings.
@@ -995,10 +1003,15 @@ class CombatEncounter:
             return None
         ruins = getattr(self, 'ruins', None)
         if guard is None and ruins is not None:
-            # DrawOppMeter(-1) uses GetOppIdxClosestToKid (3:4aa0-4aaa).
-            # HeadGetAngry enables a meter; death/flee clears that head's
-            # meter, but another already-angry head remains eligible. The
-            # Prince's cached target is not a permanent HUD owner.
+            # The meter pass 2:546e reads the slot selected by PrepCut
+            # even on later updates when that head has not yet been alerted.
+            entry_head = ruins.cut_meter_head
+            if (entry_head is not None and entry_head.alive and entry_head.room == self.player.room
+                    and not entry_head.ruins.removed and entry_head.ruins.mode != 2):
+                return entry_head
+            if self.ruins_meter_entry_frame == self.world_frame:
+                return None
+            # Away from a cut, HeadGetAngry enables the ordinary meter.
             heads = [actor for actor in self.visible_ruins()
                      if actor.alive and actor.state.actor_type in (7, 8)
                      and actor.ruins.alert == 3 and actor.ruins.mode != 2]
@@ -1796,6 +1809,13 @@ class CombatEncounter:
         if kind(3) not in EMPTY_TILES:
             return
         first = next(n for n in (1, 2, 3) if kind(n) in EMPTY_TILES)
+        if (state.level_kind == 2 and guard.room == 12 and guard.row == 1 and direction < 0
+                and kind(first - 1) == 11
+                and struct.unpack_from('>H', self.level, 0x218a)[0] == 13):
+            # At this ledge the westbound arc ends short. Brake on
+            # the east platform so the Birdhead can still fight there.
+            self._brake_guard(guard, 2)
+            return
         width = 1
         while width <= 4 and kind(first + width) in EMPTY_TILES:
             width += 1

@@ -2127,7 +2127,10 @@ seeds the port's combat RNG once with `Random(16)`. From there the replay
 sends normal movement, climb, sword, and pickup keys in one hidden Tk
 scene. The same scene plays NIS 5 and continues from room 4 into room 3.
 Both room-3 copies fought by the Prince and the kind-2 drop use the
-game's generation rules and the resulting RNG draws.
+game's generation rules and the resulting RNG draws. After the advance
+pause was corrected, the two duels tap Ctrl on ready poses. The
+retimed replay still verifies the cell-26 drop, both life values
+after the pickup, the second duel and the palace finish.
 
 | Route milestone (native rooms) | Current / maximum HP |
 |---|---:|

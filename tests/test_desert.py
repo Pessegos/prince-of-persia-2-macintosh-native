@@ -524,7 +524,7 @@ class OriginalDesertTests(unittest.TestCase):
                 self.assertEqual(tuple(scene.screenshot_viewport.getpixel(point)[:3] for point in points), colors)
             RooftopSceneTests.tick(self, 3)
 
-    def test_native_palette_and_scanline_across_the_shore_return(self):
+    def test_native_palette_preserves_the_approved_chamber_top_across_room_cuts(self):
         from hashlib import sha256
         from pathlib import Path
         from tests.test_terrain import RooftopSceneTests
@@ -548,6 +548,11 @@ class OriginalDesertTests(unittest.TestCase):
             153: (0, (341, 121), (1, 146, 156)),
         }
         horizon = scene.screenshot_viewport.crop((0, 0, 512, 1)).tobytes()
+        chamber = scene.level_renderer.room(0)
+        chamber_top = Image.new("RGBA", (512, 1), (0, 0, 0, 255))
+        chamber_top.paste(Image.alpha_composite(chamber.background, chamber.foreground).crop((0, 0, 510, 1)),
+                          (1, 0))
+        self.assertNotEqual(chamber_top, horizon)
         previous = 0
         for update, mask in enumerate(read_tape(tape, 154)):
             for bit, direction in ((1, -1), (2, 1)):
@@ -566,7 +571,8 @@ class OriginalDesertTests(unittest.TestCase):
                     viewport = scene.screenshot_viewport
                     self.assertEqual(scene.room_id, room)
                     self.assertEqual(viewport.getpixel(point)[:3], color)
-                    self.assertEqual(viewport.crop((0, 0, 512, 1)).tobytes(), horizon)
+                    self.assertEqual(viewport.crop((0, 0, 512, 1)).tobytes(),
+                                     horizon if room else chamber_top.tobytes())
             previous = mask
 
     def test_cave_entry_has_no_ground_symbol_and_keeps_the_foreground_cliff(self):

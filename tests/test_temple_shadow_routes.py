@@ -32,7 +32,7 @@ def rapid_turns(harness, count=8):
     raise AssertionError('The requested standing turns did not finish')
 
 
-def duel(harness):
+def duel(harness, *, ready_attacks=False):
     """Use the ordinary sword against opponents on the current floor."""
     from pop2.combat import opponent_distance, strike_range
 
@@ -58,6 +58,8 @@ def duel(harness):
                 direction = toward
             elif distance < low:
                 direction = backward
+        if ready_attacks and armed and hero.state.action not in (150, 157, 158, 161, 165, 170, 171):
+            attack = False
         for key, pressed in (('up', parry), ('ctrl', attack),
                              ('L', direction == 'L'), ('R', direction == 'R')):
             press(harness, key, pressed)

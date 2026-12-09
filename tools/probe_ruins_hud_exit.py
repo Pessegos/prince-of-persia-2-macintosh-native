@@ -68,6 +68,90 @@ class NativeSelection(NativeRules):
     SUPPLIED = {}
 
 
+class NativeCutMeter(NativeSelection):
+    RANGES = {2: ((0x5398, 0x53ea), (0x542a, 0x54d4)),
+              6: NativeSelection.RANGES[6] + ((0x42c0, 0x42dc),)}
+
+    def dispatch(self, cpu, address, size, user):
+        if address == self.address(3, 0x4a8e):
+            # Record DrawOppMeter's interface. NativeMeter separately
+            # tests its positive-HP shapes and draw coordinates.
+            stack = cpu.reg_read(self.registers['a7'])
+            destination, slot, life = struct.unpack('>Ihh', cpu.mem_read(stack, 8))
+            self.draws.append((slot, life))
+            self.put_word(-0x4aa0, life)
+            self.services['DrawOppMeter arguments'] += 1
+            cpu.reg_write(self.registers['a7'], stack + 4)
+            cpu.reg_write(self.registers['pc'], destination)
+            return
+        super().dispatch(cpu, address, size, user)
+
+
+def cut_meter_cases(program, level):
+    room = 8
+    if tuple(struct.unpack_from('>H', level, address)[0]
+             for address in (0x2186, 0x218a, 0x21a4)) != (4, 9, 5):
+        raise ValueError('The opponent meter fixtures require the level-nine Ruins header')
+    bank = 0x20e6 + room * 192
+    # Native X/Y, actor type, HP, and generator mode for post-InitOpps actors.
+    cases = (
+        ('fresh room-eight head', [(149, 313, 8, 8, 0), (251, 193, 7, 6, 0)], 0, [(0, 8)]),
+        ('closest head fleeing', [(149, 313, 8, 8, 2), (251, 193, 7, 6, 0)], 1, [(1, 6)]),
+        ('carried head at near edge', [(25, 315, 8, 8, 0), (500, 343, 7, 5, 1)], 1, [(1, 5)]),
+        ('only head fleeing', [(500, 343, 7, 5, 2)], -1, []),
+        ('empty destination', [], -1, []),
+    )
+    machine = NativeCutMeter(program)
+    for name, actors, expected_slot, expected_draw in cases:
+        supplied = bytearray(level)
+        struct.pack_into('>h', supplied, bank, len(actors))
+        for slot, (_, _, _, _, mode) in enumerate(actors):
+            struct.pack_into('>h', supplied, bank + 2 + slot * 38 + 0x1c, mode)
+        machine.reset(supplied)
+        machine.draws = []
+        for offset, value in ((-0x4fc2, room), (-0x50bc, room), (-0x5098, -1), (-0x4aa0, -1),
+                              (-0x50b0, 0), (-0x50b4, 3), (-0x50ce, 501), (-0x50cc, 346)):
+            machine.put_word(offset, value)
+        for slot, (x, y, kind, life, mode) in enumerate(actors):
+            base = -0x5208 + slot * 62
+            for offset, value in ((0, slot), (4, x), (6, y), (8, kind), (0x16, room),
+                                  (0x1c, -1), (0x1e, life), (0x22, 0), (0x34, mode)):
+                machine.put_word(base + offset, value)
+        machine.call(2, 0x5398, stop=(2, 0x53e6))
+        expected_clear = [] if actors else [(-1, 0)]
+        if machine.draws != expected_clear:
+            raise AssertionError((name, 'PrepCut', machine.draws, expected_clear))
+        machine.draws.clear()
+        machine.call(2, 0x542a)
+        actual = machine.word(-0x5098), machine.draws
+        if actual != (expected_slot, expected_draw):
+            raise AssertionError((name, actual, expected_slot, expected_draw))
+        if expected_slot < 0:
+            continue
+        # A later control pass may see an unalerted head or another nearer
+        # opponent. The meter pass still reads the slot chosen at the cut.
+        base = -0x5208 + expected_slot * 62
+        machine.put_word(base + 4, 25)
+        machine.draws.clear()
+        machine.call(2, 0x542a)
+        if machine.draws or machine.word(-0x5098) != expected_slot:
+            raise AssertionError((name, 'unchanged HP', machine.draws))
+        life = actors[expected_slot][3] - 1
+        machine.put_word(base + 0x1e, life)
+        machine.call(2, 0x542a)
+        if machine.draws != [(expected_slot, life)]:
+            raise AssertionError((name, 'changed HP', machine.draws))
+        # Execute the clear branch after the removal decision, with the
+        # departing slot supplied. The later meter pass does not replace it.
+        machine.put_word(-0x5056, expected_slot)
+        machine.draws.clear()
+        machine.call(6, 0x42c0, stop=(6, 0x42dc))
+        machine.call(2, 0x542a)
+        if machine.draws != [(expected_slot, 0)] or machine.word(-0x5098) != -1:
+            raise AssertionError((name, 'selected head removed', machine.draws))
+    return len(cases)
+
+
 class NativeCheckpoint(NativeRules):
     RANGES = {2: ((0x6b46, 0x6c1c),)}
     SUPPLIED = {}
@@ -95,7 +179,9 @@ def run_probe(source, cases=5000):
     forks = Path(source) / 'resource_forks'
     executable = (forks / 'Prince of Persia 2.bin').read_bytes()
     program = parse_resource_fork(executable)
-    level = parse_resource_fork((forks / 'Prince.rsrc.bin').read_bytes())['LEVL'][2007]['data']
+    levels = parse_resource_fork((forks / 'Prince.rsrc.bin').read_bytes())['LEVL']
+    level = levels[2007]['data']
+    cut_cases = cut_meter_cases(program, levels[2008]['data'])
     exits = NativeExit(program)
     exit_cases = 0
     for number, entry, room, sword in product((6, 7, 8, 9, 13), (1, 16, 32),
@@ -197,17 +283,19 @@ def run_probe(source, cases=5000):
             if result != int(expected) or selection.services:
                 raise AssertionError(('waiting', case, slot, result, expected))
             side_cases += 1
-    return dict(exit_cases=exit_cases, checkpoint_admission_cases=checkpoint_cases, meter_cases=meter_cases,
+    return dict(exit_cases=exit_cases, checkpoint_admission_cases=checkpoint_cases, meter_cases=meter_cases, cut_meter_cases=cut_cases,
                 selection_cases=selected_cases, waiting_cases=side_cases, mismatches=0,
                 executable_sha256=hashlib.sha256(executable).hexdigest(),
                 supplied=['Controlled LEVL header and actor/record fields',
                           'HUD port save/rectangle and EraseRect supplied without drawing',
-                          'HUD shape draw calls recorded without rasterization'],
+                          'HUD shape draw calls recorded without rasterization',
+                          'For cuts, supplied post-InitOpps actors, cache state, and recorded DrawOppMeter arguments'],
                 scope='Actual TriggerObject admission stops before exit phase/sound; '
                       'checkpoint admission stops before matching/saving a checkpoint record; '
                       'DrawOppMeter positive HP shape/position loop stops before final port/copy; '
                       'GetOppIdxClosestToKid and nearest-on-side execute fully with no services. '
-                      'Excludes full AI/frame order, bank target-cache lifecycle, pixel rasterization '
+                      'Cut HUD probe executes PrepCut selection, later meter passes and the selected-slot clear. '
+                      'Excludes full AI/frame order, actor transfer and removal scheduling, pixel rasterization '
                       'and complete level8 route.')
 
 
