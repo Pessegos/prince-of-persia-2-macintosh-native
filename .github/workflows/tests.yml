@@ -9,17 +9,43 @@ permissions:
 
 jobs:
   test:
-    runs-on: windows-latest
+    # The same no-game-files checks on every supported desktop system.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-24.04, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: '3.10'
+      - name: Virtual display and silent audio (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb
+          Xvfb :99 -screen 0 1600x1000x24 &
+          echo "DISPLAY=:99" >> "$GITHUB_ENV"
+          echo "SDL_AUDIODRIVER=dummy" >> "$GITHUB_ENV"
+      - name: Silent audio and precise timers (macOS)
+        if: runner.os == 'macOS'
+        # The SDL playback tests measure real time against SDL's dummy audio
+        # thread, which sleeps once per buffer; macOS timer coalescing lets
+        # those sleeps overshoot on a shared runner.
+        run: |
+          echo "SDL_AUDIODRIVER=dummy" >> "$GITHUB_ENV"
+          sudo sysctl -w kern.timer.coalescing_enabled=0 || true
+      - name: Build the MIDI renderer from upstream source (Linux and macOS)
+        if: runner.os != 'Windows'
+        run: sh tools/build_smssynth.sh
       - run: python -m pip install -r requirements-dev.txt
       - run: python -m ruff check --select F,E9 .
       - run: python run_game.py --check-dependencies
       - name: Portable Windows paths and worker routing
         run: python -m unittest -q tests.test_windows_distribution
+      - name: Source launcher and the real MIDI renderer on this system
+        run: python -m unittest -q tests.test_bootstrap tests.test_native_renderer tests.test_sdl_library
       - name: Native input sampling, routing and consumption without original game files
         run: python -m unittest -q tests.test_input_bank tests.test_input_routes tests.test_input_actions tests.test_input_traces tests.test_player_input tests.test_low_input
       - name: Runtime directional bank and migrated ground-jump input gates

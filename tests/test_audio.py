@@ -14,6 +14,7 @@ import wave
 from pop2.audio import AudioEngine, GATE_SLAM_DELAY, MixerPlayback
 from pop2.audio_formats import Sample, digitized_sound, mohawk_resources, standard_sound
 from pop2.rebirth import DeathState
+from tests.mix_clock import MixClock
 
 
 class TimedPlayback:
@@ -562,7 +563,10 @@ class PolyphonicCueTests(unittest.TestCase):
         self.audio = AudioEngine(self.directory.name)
         self.addCleanup(self.audio.close)
         self.playback = self.audio.playback
-        time.sleep(.02)
+        # Waits in mixed-audio time (tests.mix_clock), not wall time.
+        self.clock = MixClock()
+        self.addCleanup(self.clock.close)
+        self.clock.wait(.02)
 
     def test_distinct_effects_mix_regardless_of_priority_or_request_order(self):
         for cues in ((61, 294, 7), (7, 294, 61)):
@@ -601,12 +605,12 @@ class PolyphonicCueTests(unittest.TestCase):
             self.audio.add_sound(61)
         self.audio.flush()
         self.assertEqual(len(self.playback.effect_channels), 1)
-        time.sleep(.6)
+        self.clock.wait(.6)
         for _ in range(20):
             self.audio.add_sound(61)
             self.audio.flush()
         self.assertEqual(len(self.playback.effect_channels), 1)
-        time.sleep(.55)
+        self.clock.wait(.55)
         self.assertFalse(self.audio.sound_playing(61))
         self.audio.add_sound(61)
         self.audio.flush()
@@ -1033,22 +1037,24 @@ class SdlPlaybackTests(unittest.TestCase):
             cues = {17: {'file': 'sample.wav'}, 18: {'file': 'sample.wav'}}
             with patch.dict(os.environ, {'SDL_AUDIODRIVER': 'dummy'}):
                 playback = MixerPlayback(directory, cues)
+                clock = MixClock(playback.gate_release.library)
                 try:
                     playback.play('effect', 17)
                     sound = playback.channels['effect'].get_sound()
                     for _ in range(12):
-                        time.sleep(.02)
+                        clock.wait(.02)
                         self.assertTrue(playback.busy('effect'))
                         playback.sustain_gate()
                         self.assertIs(playback.channels['effect'].get_sound(), sound)
                     playback.pause(True)
-                    time.sleep(.12)
+                    clock.wait(.12)
                     playback.pause(False)
                     self.assertTrue(playback.busy('effect'))
                     playback.sustain_gate()
-                    time.sleep(.12)
+                    clock.wait(.12)
                     self.assertFalse(playback.busy('effect'))
                 finally:
+                    clock.close()
                     playback.close()
 
     def test_clean_stop_release_also_crosses_a_loop_boundary(self):

@@ -1,4 +1,3 @@
-import ctypes
 import os
 from pathlib import Path
 import tempfile
@@ -12,6 +11,7 @@ from pop2.audio import AudioEngine, MixerPlayback
 from pop2.audio_duck import DuckEnvelope, GATE_IMPACT_GAIN
 from pop2.audio_formats import Sample
 from pop2.paths import ASSET_DIR
+from tests.mix_clock import MixClock
 
 
 class DuckEnvelopeTests(unittest.TestCase):
@@ -71,21 +71,15 @@ class SdlGateDuckTests(unittest.TestCase):
                                       split_mechanisms=getattr(self, 'split_mechanisms', False))
         self.addCleanup(self.playback.close)
         self.duck = self.playback.gate_duck
-        self.blocks = []
-        callback_type = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int)
-
-        def capture(_user, stream, length):
-            self.blocks.append(np.frombuffer(ctypes.string_at(stream, length), np.int16).copy())
-
-        self.capture = callback_type(capture)
+        # Waits below are in mixed-audio time: the ramps are sample-accurate.
+        self.clock = MixClock(self.duck.library, keep_blocks=True)
+        self.addCleanup(self.clock.close)
+        self.blocks = self.clock.blocks
         self.library = self.duck.library
-        self.library.Mix_SetPostMix.argtypes = [callback_type, ctypes.c_void_p]
-        self.library.Mix_SetPostMix(self.capture, None)
-        self.addCleanup(lambda: self.library.Mix_SetPostMix(callback_type(), None))
 
     def level(self):
         first = len(self.blocks)
-        time.sleep(.05)
+        self.clock.wait(.05)
         blocks = self.blocks[first:]
         self.assertTrue(blocks)
         return float(np.median(np.concatenate(blocks)))
@@ -104,9 +98,9 @@ class SdlGateDuckTests(unittest.TestCase):
                     self.playback.play('mechanism', 17)
                     normal = 8192
                 door = self.playback.channels['mechanism'].get_sound()
-                time.sleep(.04)
+                self.clock.wait(.04)
                 self.assertAlmostEqual(self.level() / normal, GATE_IMPACT_GAIN, delta=.002)
-                time.sleep(.27)
+                self.clock.wait(.27)
                 self.assertAlmostEqual(self.level() / normal, 1, delta=.002)
                 self.assertIs(self.playback.channels['mechanism'].get_sound(), door)
                 self.assertTrue(self.playback.busy('mechanism'))
@@ -115,18 +109,18 @@ class SdlGateDuckTests(unittest.TestCase):
     def test_pause_mute_explicit_stop_and_reset_do_not_leave_a_stuck_duck(self):
         self.playback.play('mechanism', 17)
         self.playback.play_effect(26)
-        time.sleep(.04)
+        self.clock.wait(.04)
         self.playback.pause(True)
         envelope = self.duck.envelopes[self.playback.effect_channel]
         position = envelope.position
-        time.sleep(.25)
+        self.clock.wait(.25)
         self.assertEqual(envelope.position, position)
         self.assertIn('impact', self.duck.roles.values())
         self.playback.set_volume('mechanism', 0)
         self.playback.set_volume('effect', 0)
         self.playback.pause(False)
         self.playback.stop_effect(26)
-        time.sleep(.16)
+        self.clock.wait(.16)
         self.assertEqual(self.level(), 0)
         self.playback.set_volume('mechanism', 1)
         self.assertAlmostEqual(self.level(), 8192, delta=1)
@@ -140,28 +134,28 @@ class SdlGateDuckTests(unittest.TestCase):
             with self.subTest(cue=cue):
                 self.playback.play('mechanism', 17)
                 self.playback.play_effect(26)
-                time.sleep(.04)
+                self.clock.wait(.04)
                 self.playback.play('mechanism', cue)
                 self.assertNotIn(self.playback.effect_channel, self.duck.envelopes)
                 self.playback.stop('mechanism')
                 self.playback.stop('effect')
         self.playback.play('mechanism', 17)
         self.playback.play_effect(61)
-        time.sleep(.03)
+        self.clock.wait(.03)
         self.assertEqual(self.duck.envelopes[self.playback.effect_channel].gain, 1)
         self.assertNotIn('impact', self.duck.roles.values())
 
     def test_reused_effect_channel_and_repeated_gate_sustain_do_not_retrigger_duck(self):
         self.playback.play('mechanism', 17)
         self.playback.play_effect(26)
-        time.sleep(.04)
+        self.clock.wait(.04)
         envelope = self.duck.envelopes[self.playback.effect_channel]
         self.playback.sustain_gate()
         self.assertIs(self.duck.envelopes[self.playback.effect_channel], envelope)
         self.playback.stop_effect(26)
         self.playback.play_effect(61)
         self.assertNotIn('impact', self.duck.roles.values())
-        time.sleep(.16)
+        self.clock.wait(.16)
         self.assertEqual(envelope.gain, 1)
 
 

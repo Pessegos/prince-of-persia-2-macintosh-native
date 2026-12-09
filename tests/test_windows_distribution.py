@@ -140,7 +140,7 @@ class WindowsDistributionTests(unittest.TestCase):
 
     def test_frozen_workers_use_the_official_interpreter_and_named_entry(self):
         executable = str(PROJECT_DIR / 'example portable/PoP2Mac.exe')
-        with patch.object(sys, 'frozen', True, create=True), \
+        with patch.object(sys, 'frozen', True, create=True), patch.object(sys, 'platform', 'win32'), \
                 patch('pop2.child_process.PROJECT_DIR', Path(executable).parent):
             internal = Path(executable).parent / '_internal'
             helper = [str(internal / 'python/python.exe'), '-I', '-B', '-u',
@@ -151,6 +151,31 @@ class WindowsDistributionTests(unittest.TestCase):
                              [*helper, '--warm-map-cache', '--warm'])
             with self.assertRaises(KeyError):
                 worker_command('an.unapproved.module')
+
+    def test_linux_and_macos_builds_run_workers_with_the_game_executable(self):
+        for platform in ('linux', 'darwin'):
+            with self.subTest(platform=platform), patch.object(sys, 'frozen', True, create=True), \
+                    patch.object(sys, 'platform', platform), \
+                    patch.object(sys, 'executable', '/games/PoP2Mac/PoP2Mac'):
+                self.assertEqual(worker_command('tools.extract_assets', Path('/disk.hfs'), '--progress-json'),
+                                 ['/games/PoP2Mac/PoP2Mac', '--import-assets', str(Path('/disk.hfs')),
+                                  '--progress-json'])
+                self.assertEqual(worker_command('pop2.development_map', '--warm'),
+                                 ['/games/PoP2Mac/PoP2Mac', '--warm-map-cache', '--warm'])
+
+    def test_macos_app_bundle_keeps_player_files_in_application_support(self):
+        from pop2.paths import frozen_project_dir
+
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory).resolve()
+            app = folder / 'PoP2Mac.app/Contents/MacOS/PoP2Mac'
+            portable = folder / 'PoP2Mac/PoP2Mac'
+            with patch.object(sys, 'platform', 'darwin'):
+                self.assertEqual(frozen_project_dir(app),
+                                 Path.home() / 'Library/Application Support/PoP2Mac')
+                self.assertEqual(frozen_project_dir(portable), portable.parent)
+            with patch.object(sys, 'platform', 'linux'):
+                self.assertEqual(frozen_project_dir(app), app.parent)
 
     def test_frozen_writable_paths_are_beside_the_executable_not_internal_code(self):
         with tempfile.TemporaryDirectory() as directory:
