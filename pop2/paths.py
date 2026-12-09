@@ -12,16 +12,22 @@ BUNDLED_WORKER = (CODE_DIR / 'portable-worker.json').is_file()
 BUNDLED = bool(getattr(sys, 'frozen', False) or BUNDLED_WORKER)
 
 
-def frozen_project_dir(executable):
+def frozen_project_dir(executable, environ=os.environ):
     """Where a packaged build keeps imported files, saves and settings.
 
     Beside the executable (a portable folder), except inside a macOS app
     bundle: Gatekeeper may run a downloaded app from a read-only, randomized
-    location, and writing into the bundle breaks its signature.
+    location, and writing into the bundle breaks its signature. There the
+    files go to Application Support, or, when RecompLauncher starts the app,
+    to the data folder it gives each installed game (so removing the game
+    in the launcher removes them too).
     """
     folder = Path(executable).resolve().parent
     if (sys.platform == 'darwin' and folder.name == 'MacOS' and folder.parent.name == 'Contents'
             and folder.parent.parent.suffix == '.app'):
+        launcher_data = environ.get('RECOMPLAUNCHER_DATA') if environ.get('RECOMPLAUNCHER') == '1' else None
+        if launcher_data:
+            return Path(launcher_data)
         return Path.home() / 'Library' / 'Application Support' / 'PoP2Mac'
     return folder
 

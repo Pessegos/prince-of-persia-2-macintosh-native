@@ -171,11 +171,17 @@ class WindowsDistributionTests(unittest.TestCase):
             app = folder / 'PoP2Mac.app/Contents/MacOS/PoP2Mac'
             portable = folder / 'PoP2Mac/PoP2Mac'
             with patch.object(sys, 'platform', 'darwin'):
-                self.assertEqual(frozen_project_dir(app),
+                self.assertEqual(frozen_project_dir(app, {}),
                                  Path.home() / 'Library/Application Support/PoP2Mac')
-                self.assertEqual(frozen_project_dir(portable), portable.parent)
+                self.assertEqual(frozen_project_dir(portable, {}), portable.parent)
+                # Started by RecompLauncher: its per-game data folder.
+                launcher = {'RECOMPLAUNCHER': '1', 'RECOMPLAUNCHER_DATA': '/games/pop2/recompdata'}
+                self.assertEqual(frozen_project_dir(app, launcher), Path('/games/pop2/recompdata'))
+                self.assertEqual(frozen_project_dir(portable, launcher), portable.parent)
+                self.assertEqual(frozen_project_dir(app, {'RECOMPLAUNCHER_DATA': '/x'}),
+                                 Path.home() / 'Library/Application Support/PoP2Mac')
             with patch.object(sys, 'platform', 'linux'):
-                self.assertEqual(frozen_project_dir(app), app.parent)
+                self.assertEqual(frozen_project_dir(app, launcher), app.parent)
 
     def test_frozen_writable_paths_are_beside_the_executable_not_internal_code(self):
         with tempfile.TemporaryDirectory() as directory:

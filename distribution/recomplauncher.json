@@ -3,23 +3,27 @@
   "format": 1,
   "name": "Prince of Persia 2 Macintosh Native",
   "repo": "Pessegos/prince-of-persia-2-macintosh-native",
-  "game": {
-    "kind": "iso",
-    "label": "Your disk image of Prince of Persia 2 for Macintosh (.dsk, .img, .hfs, .hfv, .iso or an uncompressed .dmg). An ISO of the hybrid PC/Mac Prince of Persia CD Collection also works."
-  },
+  "inputs": [
+    {
+      "id": "game",
+      "role": "game",
+      "label": "Your disk image of Prince of Persia 2 for Macintosh (.dsk, .img, .hfs, .hfv, .iso or an uncompressed .dmg). An ISO of the hybrid PC/Mac Prince of Persia CD Collection also works.",
+      "formats": [{ "type": "file", "extensions": ["iso", "hfs", "hfv", "dsk", "img", "dmg"] }]
+    }
+  ],
   "start": {
-    "program": ["PoP2Mac.exe"]
+    "program": ["PoP2Mac.exe", "PoP2Mac.app", "PoP2Mac"]
   },
   "prepare": {
-    "program": ["PoP2Mac.exe"],
-    "args": ["--prepare", "--game={game}"],
+    "program": ["PoP2Mac.exe", "PoP2Mac.app", "PoP2Mac"],
+    "args": ["--prepare", "--game={input:game}"],
     "label": "Pictures, music and scenes from your disk image",
     "timeout": 900
   },
   "saves": ["{home}/Saved Games/PoP2 Macintosh Native"],
   "folders": {
     "saves": [{ "path": "{home}/Saved Games/PoP2 Macintosh Native" }],
-    "logs": [{ "path": "{install}/rendered" }]
+    "logs": [{ "path": "{install}/rendered" }, { "path": "{data}/rendered" }]
   },
   "actions": [
     { "id": "saves", "label": "Saves", "help": "Your saved games, the hall of fame and the game's settings.", "open": "saves" }
@@ -27,5 +31,9 @@
   "looks": {
     "allowed": false,
     "reason": "The game draws its own pixel-exact picture in an ordinary window, which the looks cannot filter."
+  },
+  "system": {
+    "linux": { "glibc": "2.35" },
+    "macos": { "version": "13.3" }
   }
 }

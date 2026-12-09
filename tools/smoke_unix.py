@@ -59,11 +59,32 @@ def extract(archive, destination):
         with tarfile.open(archive) as source:
             source.extractall(destination, filter='data')
         root = Path(destination) / 'PoP2Mac'
-        return root / 'PoP2Mac', root / '_internal/vendor/smssynth'
+        return root, root / 'PoP2Mac', root / '_internal/vendor/smssynth'
     # ditto restores the app's symlinks and permissions (zipfile would not).
     subprocess.run(['ditto', '-x', '-k', str(archive), str(destination)], check=True)
-    app = Path(destination) / 'PoP2Mac/PoP2Mac.app'
-    return app / 'Contents/MacOS/PoP2Mac', app / 'Contents/Frameworks/vendor/smssynth'
+    root = Path(destination) / 'PoP2Mac'
+    app = root / 'PoP2Mac.app'
+    return root, app / 'Contents/MacOS/PoP2Mac', app / 'Contents/Frameworks/vendor/smssynth'
+
+
+def launcher_program(root, executable):
+    """The program RecompLauncher would start: the manifest's first that exists."""
+    manifest = json.loads((root / 'recomplauncher.json').read_text(encoding='utf-8'))
+    for key in ('start', 'prepare'):
+        found = next((name for name in manifest[key]['program'] if (root / name).exists()), None)
+        expected = executable.parents[2] if executable.parent.name == 'MacOS' else executable
+        if found is None or root / found != expected:
+            raise RuntimeError(f'RecompLauncher would {key} {found!r}, not {expected.name}')
+    return found
+
+
+def prepare_without_image(executable):
+    """--prepare with no image must refuse cleanly (exit 2), as the launcher expects."""
+    result = subprocess.run([str(executable), '--prepare'], capture_output=True, text=True, timeout=120,
+                            cwd=executable.parent, env={**os.environ, 'RECOMPLAUNCHER': '1'})
+    if result.returncode != 2:
+        raise RuntimeError(f'--prepare without --game exited {result.returncode}:\n{result.stdout}\n{result.stderr}')
+    return result.returncode
 
 
 def run(executable, *arguments):
@@ -80,8 +101,10 @@ def smoke(archive):
     from tools.extract_audio import render_midi
 
     with tempfile.TemporaryDirectory() as name:
-        executable, synth = extract(archive, name)
+        root, executable, synth = extract(archive, name)
         report = {'archive': Path(archive).name}
+        report['recomplauncher'] = {'program': launcher_program(root, executable),
+                                    'prepare_without_image': prepare_without_image(executable)}
         report['smoke_test'] = run(executable, '--smoke-test')
         report['worker_pool'] = run(executable, '--smoke-pool')
         report['native'] = run(executable, '--smoke-native')
