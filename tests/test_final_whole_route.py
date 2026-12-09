@@ -91,6 +91,25 @@ def settle_after_spell(audit):
 
 @unittest.skipUnless(INSTALLED, 'Imported Macintosh final level required')
 class WholeRouteTests(unittest.TestCase):
+    def test_released_forward_jump_displays_idle_before_queued_jump(self):
+        from tools import audit_temple_routes as audit
+        from tools.replay_early_campaign import read_tape
+        from tools.replay_flame_campaign import replay_roof_keys
+
+        harness = audit.Harness(14, peaceful=False)
+        self.addCleanup(harness.close)
+        scene = harness.scene
+        scene.jump_to_room(RIGHT_PALACE, 0, 271 - 207, 1)
+        path = Path(__file__).resolve().parents[1] / 'docs/research/flame-roof-shared.rle'
+        tape = read_tape(path, 1685)[1640:1660]
+        replay_roof_keys(harness, tape[:-3])
+        self.assertEqual((scene.sequence_state.action, scene.player_x + 207), (32, 439))
+        observed = []
+        for mask in tape[-3:]:
+            replay_roof_keys(harness, [mask])
+            observed.append((scene.sequence_state.action, scene.player_x + 207))
+        self.assertEqual(observed, [(33, 438), (15, 436), (16, 440)])
+
     def test_from_the_roof_to_the_happy_ending(self):
         from tools import audit_temple_routes as audit
 

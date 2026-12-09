@@ -288,6 +288,38 @@ Copy-Item "$root/windows-roof-shared/tape.txt" "$root/mac-roof-shared/approach.t
 .venv/Scripts/python.exe -m tools.replay_flame_campaign roof-entry-tape "$root/mac-roof-shared/tape.txt"
 ```
 
+#### Released jumps after the forward landing
+
+The first later timing difference in room 7 is update 3345.
+At 3344 both display pose 33 of SEQS 3 at X304/Y346 after
+releasing the keys. GenCtrl runs before AnimChar
+(`2:6354 → 6372`) and checks the displayed pose at
+`6:05fe–0618`. Pose 33 does not enter StandingCtrl. The
+original draws pose 15 at X306 on 3345 and consumes the pending
+Up on 3346, displaying pose 67 of SEQS 28. Windows previously
+consumed the command as soon as its animation reached idle
+and displayed pose 67 on 3345.
+
+The same boundary starts the last timing difference in room 8.
+Both have pose 33 at X438/Y106 on 3657. The original shows
+pose 15 at X436 on 3658 before the pending Up+Forward starts
+SEQS 3 at X440 on 3659. The old port skipped idle on 3658.
+At the end of the resulting one-update offset, native update
+3676 still shows pose 33 at X603 while Windows already shows
+idle at X601.
+
+With the keys released and a jump pending, Windows now displays
+idle for one update after the palace's SEQS 3 pose 33. The
+existing horizontal-only macro route and the native shared tape
+both reach Jaffar. On the unchanged 1,685 masks, Prince state
+matches in 317 of 359 samples from 3326 through 3684. Corrected
+3676 now matches across the entire RGB viewport. Both replays
+arrive with the Prince at room 8, X601/Y106, pose 15 and 12/12,
+and active Jaffar at X622/Y106, pose 15 and 3 HP. The final RGB
+capture at 3684 is identical after the normal room cuts.
+The four scenery pixels at 3590 and the other 42 Prince-state
+differences remain outside these two timing corrections.
+
 ### NIS 11 and the Hall of Fame
 
 The 56 bedroom redraws, including its initial copy, and all 11 redraws
