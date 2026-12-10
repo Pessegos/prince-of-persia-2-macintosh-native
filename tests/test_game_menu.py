@@ -2322,6 +2322,31 @@ class GameMenuSceneTests(unittest.TestCase):
                     else:
                         self.assertNotEqual(corner, (24, 24, 24, 255))
 
+    def test_options_and_sound_center_the_visible_back_and_close_text(self):
+        viewport = Image.new("RGBA", (512, 384), (80, 80, 80, 255))
+        font = self.scene.ui_font
+        draw_text = font.text
+
+        def without_label(value, color):
+            glyphs = draw_text(value, color)
+            return Image.new("RGBA", glyphs.size) if value == label else glyphs
+
+        for page, return_to_menu in (("options", True), ("options", False), ("sound", False)):
+            menu = GameMenu(page=page, return_to_menu=return_to_menu)
+            index = len(menu.items) - 1
+            label, rect = menu.items[index].label, menu.row_rect(index)
+            for focus in (0, index):
+                with self.subTest(page=page, label=label, selected=focus == index):
+                    menu.focus = focus
+                    rendered = menu.draw(viewport, font)
+                    with patch.object(font, "text", side_effect=without_label):
+                        blank = menu.draw(viewport, font)
+                    region = (rect[0], rect[1], rect[2] + 1, rect[3] + 1)
+                    diff = ImageChops.difference(rendered.crop(region).convert("RGB"),
+                                                 blank.crop(region).convert("RGB"))
+                    _, top, _, bottom = diff.getbbox()
+                    self.assertLessEqual(abs(top - (diff.height - bottom)), 1)
+
     def test_shortcuts_avoid_the_original_fonts_trademark_glyph(self):
         font = self.scene.ui_font
         with patch.object(font, "text", wraps=font.text) as text:

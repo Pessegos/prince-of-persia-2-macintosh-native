@@ -529,7 +529,7 @@ class GameMenu:
         draw = ImageDraw.Draw(image)
         gold, white, muted = c("#f4d873"), c("#eeeeee"), c("#999999")
 
-        def text(value, x, y, color=white, align="left", max_width=None):
+        def text(value, x, y, color=white, align="left", max_width=None, *, center_y=False):
             glyphs = font.text(value, color)
             if max_width is not None and glyphs.width > max_width:
                 glyphs = glyphs.resize((max_width, glyphs.height), Image.Resampling.NEAREST)
@@ -538,17 +538,21 @@ class GameMenu:
                 x -= glyphs.width // 2
             elif align == "right":
                 x -= glyphs.width
-            # y is where capitals start, whatever the first ink (l and ? stand taller).
-            capitals = font.text("H", color).getbbox()
-            top = capitals[1] if capitals else ink[1] if ink else 0
-            image.paste(glyphs, (x, y - top), glyphs)
+            if center_y:
+                # Centre the visible pixels, including any ascenders or descenders.
+                origin_y = y - (ink[1] + ink[3] - 1) // 2 if ink else y
+            else:
+                # Rows align on the capitals even when some glyphs stand taller.
+                capitals = font.text("H", color).getbbox()
+                origin_y = y - (capitals[1] if capitals else ink[1] if ink else 0)
+            image.paste(glyphs, (x, origin_y), glyphs)
             return x + glyphs.width
 
         def button(rect, label, selected):
             draw.rectangle(rect, fill=c("#303030") if selected else c("#222222"),
                            outline=gold if selected else c("#626262"))
-            text(label, (rect[0] + rect[2]) // 2, rect[1] + 10, align="center",
-                 max_width=rect[2] - rect[0] - 12)
+            text(label, (rect[0] + rect[2]) // 2, (rect[1] + rect[3]) // 2, align="center",
+                 max_width=rect[2] - rect[0] - 12, center_y=True)
 
         def arrow(x, y, direction, color):
             """A 6 by 11 triangle pointing left (-1) or right (1) from its tip at `x`,
