@@ -7,8 +7,14 @@ Broderbund's FM driver (SNDDRVRS/MSB_PRO.DRV; MSBLAST.DRV and MADLIB.DRV
 are the same code), which programs the card's OPL2 chip from the 128
 patches of SNDDRVRS/PRESET33.DEF. The import runs that driver itself in an
 x86 emulator and the OPL2 chip in Nuked OPL3 (pop2.opl), and keeps the
-result as WAV files: nothing is synthesized during play. docs/DOS_AUDIO.md
-has the research and the files a player needs.
+result as WAV files: nothing is synthesized during play.
+
+On a Roland MT-32 (or a CM-32L or LAPC-I) the same songs play their MT-32
+parts through Broderbund's MPU-401 driver (SNDDRVRS/MMPU401.DRV), after the
+game has played SNDDRVRS/PRESET40.DEF, a song of SysEx messages that sets the
+module up. The import runs that driver too and gives the bytes it sends to
+the MPU-401 to Munt's MT-32 emulator (pop2.mt32), with the player's own
+Roland ROMs. docs/DOS_AUDIO.md has the research and the files a player needs.
 """
 
 from bisect import bisect_left
@@ -21,6 +27,8 @@ import numpy as np
 # Setup.cfg's music type for an AdLib, Sound Blaster or Pro Audio Spectrum
 # (ds:1fa2): the custom SysEx commands addressed to it apply.
 FM_DEVICE = 33
+# The type for a Roland MT-32, LAPC-I or CM-32L, which plays PRESET40.DEF.
+MT32_DEVICE = 40
 TIMER_RATE = 240          # the sequencer's interrupts per second (ds:1fac)
 DEFAULT_TEMPO = 500000    # microseconds per quarter note until a tempo event (ds:2057)
 SAMPLE_RATE = 48000
@@ -30,6 +38,8 @@ RESET, VOLUME, PRESETS = 4, 5, 6
 FULL_VOLUME = 15          # 1:471e, called with 15 (sound on) or 0 (off)
 FM_DRIVERS = ('MSB_PRO.DRV', 'MSBLAST.DRV', 'MADLIB.DRV')
 FM_PRESETS = 'PRESET33.DEF'
+MIDI_DRIVERS = ('MMPU401.DRV',)
+MT32_PRESETS = 'PRESET40.DEF'
 DRIVER_MAGIC = 0x12349876
 INSTALLER_ARCHIVE = b'1.0'
 
@@ -489,24 +499,64 @@ def check_driver(driver):
         raise ValueError('not a Broderbund sound driver')
 
 
-class FmDriver:
-    """MSB_PRO.DRV with its OPL2 port writes kept as (register, value)."""
+class _Driver:
+    """A Broderbund sound driver loaded in 16-bit Unicorn, called as the game
+    calls it: a far call to its entry at 0100 with the function in AL."""
 
-    def __init__(self, driver, presets, volume=FULL_VOLUME):
+    def __init__(self, driver):
         from unicorn import UC_ARCH_X86, UC_HOOK_INSN, UC_MODE_16, Uc
         from unicorn.x86_const import UC_X86_INS_IN, UC_X86_INS_OUT
 
         check_driver(driver)
-        if not presets or len(presets) < 1 + 16 * presets[0]:
-            raise ValueError('the FM patch bank is incomplete')
         self.engine = engine = Uc(UC_ARCH_X86, UC_MODE_16)
         engine.mem_map(0, 0x100000)
         engine.mem_write(RETURN_ADDRESS, b'\xf4')
         engine.mem_write(DRIVER_SEGMENT * 16, bytes(driver))
-        engine.mem_write(PRESET_SEGMENT * 16, bytes(presets))
-        self.writes, self.address = [], 0
         engine.hook_add(UC_HOOK_INSN, self._port_write, None, 1, 0, UC_X86_INS_OUT)
         engine.hook_add(UC_HOOK_INSN, self._port_read, None, 1, 0, UC_X86_INS_IN)
+
+    def _port_write(self, _engine, port, _size, value, _data):
+        pass
+
+    def _port_read(self, _engine, _port, _size, _data):
+        return 0
+
+    def call(self, al, ah=0, dl=0, dh=0, es=0, bx=0, cx=0):
+        from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_BX, UC_X86_REG_CS, UC_X86_REG_CX,
+                                       UC_X86_REG_DS, UC_X86_REG_DX, UC_X86_REG_ES, UC_X86_REG_IP,
+                                       UC_X86_REG_SP, UC_X86_REG_SS)
+        engine = self.engine
+        stack = 0xfff0 - 4
+        engine.mem_write(STACK_SEGMENT * 16 + stack, struct.pack('<HH', RETURN_ADDRESS, 0))
+        for register, value in ((UC_X86_REG_SS, STACK_SEGMENT), (UC_X86_REG_SP, stack),
+                                (UC_X86_REG_AX, ah << 8 | al), (UC_X86_REG_DX, dh << 8 | dl),
+                                (UC_X86_REG_BX, bx), (UC_X86_REG_CX, cx), (UC_X86_REG_ES, es),
+                                (UC_X86_REG_DS, 0), (UC_X86_REG_CS, DRIVER_SEGMENT)):
+            engine.reg_write(register, value)
+        engine.emu_start(DRIVER_SEGMENT * 16 + 0x100, RETURN_ADDRESS, count=1_000_000)
+        if engine.reg_read(UC_X86_REG_CS) * 16 + engine.reg_read(UC_X86_REG_IP) != RETURN_ADDRESS:
+            raise RuntimeError(f'the sound driver did not return from function {al:#x}')
+
+    def send(self, call):
+        if call[0] == 'channel':
+            _kind, al, ah, dl, dh = call
+            self.call(al, ah=ah, dl=dl, dh=dh)
+        else:
+            _kind, al, ah, message = call
+            self.engine.mem_write(MESSAGE_SEGMENT * 16, bytes(message[:0xfff0]))
+            self.call(al, ah=ah, es=MESSAGE_SEGMENT, bx=0, cx=len(message))
+
+
+class FmDriver(_Driver):
+    """MSB_PRO.DRV with its OPL2 port writes kept as (register, value)."""
+
+    def __init__(self, driver, presets, volume=FULL_VOLUME):
+        if not presets or len(presets) < 1 + 16 * presets[0]:
+            raise ValueError('the FM patch bank is incomplete')
+        super().__init__(driver)
+        engine = self.engine
+        engine.mem_write(PRESET_SEGMENT * 16, bytes(presets))
+        self.writes, self.address = [], 0
         # Function 1 (0339) measures the CPU against the timer to size the
         # delay loops after each port write; here the loops run once. Its
         # remaining work: the chip's first writes, the one built-in patch,
@@ -526,38 +576,57 @@ class FmDriver:
         elif port in (0x389, 0x221, 0x229):
             self.writes.append((self.address, value & 0xff))
 
-    @staticmethod
-    def _port_read(_engine, _port, _size, _data):
-        return 0
-
-    def call(self, al, ah=0, dl=0, dh=0, es=0, bx=0, cx=0):
-        from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_BX, UC_X86_REG_CS, UC_X86_REG_CX,
-                                       UC_X86_REG_DS, UC_X86_REG_DX, UC_X86_REG_ES, UC_X86_REG_IP,
-                                       UC_X86_REG_SP, UC_X86_REG_SS)
-        engine = self.engine
-        stack = 0xfff0 - 4
-        engine.mem_write(STACK_SEGMENT * 16 + stack, struct.pack('<HH', RETURN_ADDRESS, 0))
-        for register, value in ((UC_X86_REG_SS, STACK_SEGMENT), (UC_X86_REG_SP, stack),
-                                (UC_X86_REG_AX, ah << 8 | al), (UC_X86_REG_DX, dh << 8 | dl),
-                                (UC_X86_REG_BX, bx), (UC_X86_REG_CX, cx), (UC_X86_REG_ES, es),
-                                (UC_X86_REG_DS, 0), (UC_X86_REG_CS, DRIVER_SEGMENT)):
-            engine.reg_write(register, value)
-        engine.emu_start(DRIVER_SEGMENT * 16 + 0x100, RETURN_ADDRESS, count=1_000_000)
-        if engine.reg_read(UC_X86_REG_CS) * 16 + engine.reg_read(UC_X86_REG_IP) != RETURN_ADDRESS:
-            raise RuntimeError(f'the FM driver did not return from function {al:#x}')
-
-    def send(self, call):
-        if call[0] == 'channel':
-            _kind, al, ah, dl, dh = call
-            self.call(al, ah=ah, dl=dl, dh=dh)
-        else:
-            _kind, al, ah, message = call
-            self.engine.mem_write(MESSAGE_SEGMENT * 16, bytes(message[:0xfff0]))
-            self.call(al, ah=ah, es=MESSAGE_SEGMENT, bx=0, cx=len(message))
-
     def take(self):
         writes, self.writes = self.writes, []
         return writes
+
+
+# MMPU401.DRV's ports (its defaults at 03b4 and 03b6) and the MPU-401's
+# replies: a command (reset FF, UART mode 3F) is acknowledged with FE.
+MPU_DATA, MPU_COMMAND = 0x330, 0x331
+MPU_ACKNOWLEDGE = 0xfe
+START = 1                 # MMPU401.DRV function 1 (0229): reset, UART mode, interrupt
+
+
+class MpuDriver(_Driver):
+    """MMPU401.DRV with the MIDI bytes it writes to the MPU-401 kept in order.
+
+    Function 1 resets the interface (FF), puts it in UART mode (3F) and takes
+    its interrupt; after that every byte written to the data port goes out on
+    the MIDI cable as it is. Channel messages (AL 80-EF, the status from AL |
+    AH, then DL and DH) are sent with the length MIDI gives them; F0 sends
+    F0 and then CX bytes at ES:BX, F7 those bytes alone. Function 4 sends
+    every channel All Notes Off (Bn 7B 00) and a centred pitch bend (En 00
+    40); function 5 sets every channel's volume (Bn 07) to eight times the
+    game's 0 to 15. The game never calls function 6 (a bank of SysEx
+    messages) for an MT-32: it plays PRESET40.DEF instead (1:4105)."""
+
+    def __init__(self, driver, volume=FULL_VOLUME):
+        super().__init__(driver)
+        self.bytes, self.replies = bytearray(), []
+        self.call(START)
+        if self.replies or self.bytes:
+            raise RuntimeError('the MPU-401 driver did not start as expected')
+        # 1:4627: the volume is set once the driver is ready.
+        self.call(VOLUME, ah=volume)
+
+    def _port_write(self, _engine, port, _size, value, _data):
+        if port == MPU_DATA:
+            self.bytes.append(value & 0xff)
+        elif port == MPU_COMMAND:
+            self.replies.append(MPU_ACKNOWLEDGE)
+
+    def _port_read(self, _engine, port, _size, _data):
+        if port == MPU_COMMAND:
+            # Bit 6 clear: ready for a byte. Bit 7 clear: a reply to read.
+            return 0x00 if self.replies else 0x80
+        if port == MPU_DATA:
+            return self.replies.pop(0) if self.replies else MPU_ACKNOWLEDGE
+        return 0
+
+    def take(self):
+        data, self.bytes = bytes(self.bytes), bytearray()
+        return data
 
 
 # Rendering.
@@ -628,6 +697,12 @@ def render_song(song, driver, presets, rate=SAMPLE_RATE, gain=FM_GAIN, device=FM
     tail, fade = round(TAIL_SECONDS * rate), round(FADE_SECONDS * rate)
     pcm = opl.render(writes, end + tail + fade, rate)
     pcm = np.clip(np.rint(remove_offset(pcm, rate) * gain), -32768, 32767).astype(np.int16)
+    return _finished(pcm, end, tail, fade, performance)
+
+
+def _finished(pcm, end, tail, fade, performance):
+    """The song `pcm` (int16, its end at frame `end`) with what sounds on for
+    up to `tail` frames after the end, faded over `fade` frames."""
     sounding = np.flatnonzero(np.abs(pcm[end:end + tail].astype(np.int32)).max(axis=1) >= SILENCE)
     length = end + (int(sounding[-1]) + 1 if len(sounding) else 0) + fade
     pcm = pcm[:length].copy()
@@ -636,6 +711,86 @@ def render_song(song, driver, presets, rate=SAMPLE_RATE, gain=FM_GAIN, device=FM
     for interrupt, text in performance.markers:
         markers.setdefault(text, interrupt / TIMER_RATE)
     return RenderedSong(pcm, performance.end / TIMER_RATE, markers, performance)
+
+
+# The MT-32 version.
+
+# The MIDI cable's speed: 31250 baud, ten bits a byte.
+MIDI_BYTE_SECONDS = 10 / 31250
+# Between the module's setup and a song: the game plays PRESET40.DEF while it
+# starts and waits for its end (1:4140); the songs come seconds later, after
+# the title screens. A second of quiet lets the module finish the setup.
+SETUP_GAP_SECONDS = 1.0
+# An MT-32 song rings on after the reset that ends it (its notes' release and
+# the module's reverb) for up to this long.
+MT32_TAIL_SECONDS = 2.0
+MT32_GAIN = 1.0
+
+
+def setup_song(presets):
+    """PRESET40.DEF's song: the file is a sound resource, its kind (2, MIDI)
+    and a standard MIDI file."""
+    if presets[:1] != b'\x02' or presets[1:5] != b'MThd':
+        raise ValueError('PRESET40.DEF is not the MT-32 setup song')
+    return presets[1:]
+
+
+def arrival_seconds(events):
+    """When the last of `events`, (interrupt, bytes) in order, has crossed
+    the MIDI cable: a byte waits for those before it."""
+    arrival = 0.0
+    for interrupt, data in events:
+        arrival = max(arrival, interrupt / TIMER_RATE) + len(data) * MIDI_BYTE_SECONDS
+    return arrival
+
+
+def mt32_events(song, driver, setup):
+    """The MIDI bytes the MPU-401 sends for `song`, after the game's start:
+    ([(interrupt, bytes)], interrupt of the song's start, its Performance).
+    Interrupts count from the driver's start, TIMER_RATE a second."""
+    mpu = MpuDriver(driver)
+    events = [(0, mpu.take())]
+    setup_performance = perform(setup, MT32_DEVICE)
+    mpu.call(RESET)                       # 1:41b9: every song starts with a reset
+    events.append((0, mpu.take()))
+    for interrupt, call in setup_performance.calls:
+        mpu.send(call)
+        events.append((interrupt, mpu.take()))
+    mpu.call(RESET)                       # 1:429d: the setup song's end
+    events.append((setup_performance.end, mpu.take()))
+    # The song starts when the setup has played and crossed the cable (on
+    # an interrupt that falls on a sample of the module's 32 kHz).
+    start = -(-round((arrival_seconds(events) + SETUP_GAP_SECONDS) * TIMER_RATE) // 3) * 3
+    performance = perform(song, MT32_DEVICE)
+    mpu.call(RESET)
+    events.append((start, mpu.take()))
+    for interrupt, call in performance.calls:
+        mpu.send(call)
+        events.append((start + interrupt, mpu.take()))
+    mpu.call(RESET)
+    events.append((start + performance.end, mpu.take()))
+    return [(interrupt, data) for interrupt, data in events if data], start, performance
+
+
+def render_mt32_song(song, driver, presets, roms, rate=SAMPLE_RATE, gain=MT32_GAIN):
+    """`song` on an MT-32 with `roms` (a pop2.mt32.RomSet), from its start
+    after the game's setup song; also the message the module's display
+    showed last."""
+    from pop2 import mt32
+
+    if rate != mt32.OUTPUT_RATE:
+        raise ValueError(f'the MT-32 renders at {mt32.OUTPUT_RATE} Hz')
+    events, start, performance = mt32_events(song, driver, setup_song(presets))
+    to_synth = lambda interrupt: interrupt * mt32.SYNTH_RATE // TIMER_RATE
+    to_frame = lambda interrupt: interrupt * rate // TIMER_RATE
+    tail, fade = round(MT32_TAIL_SECONDS * rate), round(FADE_SECONDS * rate)
+    first, end = to_frame(start), to_frame(start + performance.end) - to_frame(start)
+    pcm, display = mt32.render(roms, [(to_synth(interrupt), data) for interrupt, data in events],
+                               first + end + tail + fade)
+    pcm = pcm[first:]
+    if gain != 1.0:
+        pcm = np.clip(np.rint(pcm * gain), -32768, 32767).astype(np.int16)
+    return _finished(pcm, end, tail, fade, performance), display
 
 
 def fm_files(game):
@@ -653,4 +808,24 @@ def fm_files(game):
         raise DosFilesMissing('The DOS files lack the Sound Blaster driver (SNDDRVRS/MSB_PRO.DRV '
                               'and SNDDRVRS/PRESET33.DEF)')
     check_driver(driver)
+    return driver, presets
+
+
+def mt32_files(game):
+    """(MPU-401 driver, MT-32 setup song) from a DosGame."""
+    driver = next((game.read(f'SNDDRVRS/{name}') for name in MIDI_DRIVERS
+                   if game.has(f'SNDDRVRS/{name}')), None)
+    presets = game.read(f'SNDDRVRS/{MT32_PRESETS}')
+    if driver is None or presets is None:
+        # An installation set up for an MT-32 keeps its copies as these.
+        installed, bank = game.read('MIDI.DRV'), game.read('PRESETS.DEF')
+        if (installed is not None and bank is not None
+                and installed[:64].decode('latin-1', 'replace').startswith('Roland MPU-401')
+                and bank[:5] == b'\x02MThd' and track_name(bank[1:]) == 'mt-32'):
+            driver, presets = installed, bank
+    if driver is None or presets is None:
+        raise DosFilesMissing('The DOS files lack the MT-32 driver (SNDDRVRS/MMPU401.DRV '
+                              'and SNDDRVRS/PRESET40.DEF)')
+    check_driver(driver)
+    setup_song(presets)
     return driver, presets

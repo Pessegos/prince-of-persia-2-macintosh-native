@@ -25,7 +25,7 @@ class Preferences:
     game_image: str = ''
     # The F3 map's room numbers (its toolbar's # button).
     map_room_numbers: bool = False
-    # Where the music comes from: 'mac' or 'dos-sb' (pop2.audio.MUSIC_SOURCES).
+    # Where the music comes from: 'mac', 'dos-sb' or 'dos-mt32' (pop2.audio.MUSIC_SOURCES).
     music_source: str = 'mac'
     # The volumes, in percent (100 is as recorded): pop2.audio.VOLUME_KINDS.
     # (master_volume and its kind, 0 to 10, were a test build's.)

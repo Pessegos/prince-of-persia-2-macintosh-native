@@ -256,8 +256,11 @@ def _no_steps(_stage, _done, _total):
 
 def _dos_music(image_path, image, directory, manifest, progress):
     """The DOS release's Sound Blaster music, when the image also holds the
-    DOS game (the Prince of Persia CD Collection). Optional: a problem is
-    reported and the import goes on with the Macintosh music."""
+    DOS game (the Prince of Persia CD Collection), and its MT-32 music when
+    the player's MT-32 ROMs are where DOSBox keeps them (pop2.mt32.rom_folders).
+    Optional: a problem is reported and the import goes on with the
+    Macintosh music."""
+    from pop2 import mt32
     from pop2.dos_audio import DosFilesMissing, open_dos_game
     from pop2.opl import OplUnavailable
 
@@ -265,11 +268,18 @@ def _dos_music(image_path, image, directory, manifest, progress):
         game = open_dos_game(image_path)
     except (DosFilesMissing, OSError, ValueError):
         return None
+    prepared = None
     try:
-        return extract_dos_audio(game, directory, image=image, manifest=manifest, progress=progress)
+        prepared = extract_dos_audio(game, directory, image=image, manifest=manifest, progress=progress)
     except (OSError, ValueError, RuntimeError, OplUnavailable) as error:
         progress(f'The DOS music was not prepared: {error}')
-        return None
+    try:
+        roms = mt32.find_roms(*mt32.rom_folders()) if mt32.available() else None
+        if roms is not None:
+            extract_dos_audio(game, directory, image=image, manifest=manifest, progress=progress, roms=roms)
+    except (OSError, ValueError, RuntimeError, mt32.Mt32Unavailable) as error:
+        progress(f'The MT-32 music was not prepared: {error}')
+    return prepared
 
 
 def _validation_problem(error, image, found, reading):
@@ -342,7 +352,7 @@ def extract_assets(image_path, output_dir=ASSET_DIR, progress=lambda _text: None
         prepared = staging / "audio/manifest.json"
         base = json.loads(prepared.read_text(encoding="ascii")) if prepared.is_file() else {}
         # Beside the scenes: it reads the Macintosh songs from the image and
-        # writes only audio/dos-sb.
+        # writes only audio/dos-sb and audio/dos-mt32.
         dos_music = dos_background.submit(_dos_music, image_path, image, staging / "audio", base, progress)
         # The scenes need the prepared songs and manifest; each works in its
         # own directory and is merged back in the serial order.

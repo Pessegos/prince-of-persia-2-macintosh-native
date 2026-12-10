@@ -27,6 +27,8 @@ RENDERER = ROOT / 'vendor/smssynth/smssynth'
 RENDERER_NOTICES = ('README.md', 'LICENSE-resource_dasm.txt')
 OPL_LIBRARY = ROOT / 'vendor/nuked-opl3' / ('libpop2opl.dylib' if sys.platform == 'darwin' else 'libpop2opl.so')
 OPL_NOTICES = ('README.md', 'LICENSE')
+MT32_LIBRARY = ROOT / 'vendor/munt' / ('libpop2mt32.dylib' if sys.platform == 'darwin' else 'libpop2mt32.so')
+MT32_NOTICES = ('README.md', 'COPYING.LESSER.txt', 'COPYING.txt', 'AUTHORS.txt')
 HIDDEN_IMPORTS = ['pygame.mixer', 'mido', 'numpy', 'unicorn', 'tkinter', 'PIL.ImageTk', 'PIL._tkinter_finder', 'run_game',
                   'pop2.worker_app', 'pop2.preview_cache', 'pop2.development_map',
                   'tools.extract_assets', 'tools.workers']
@@ -55,6 +57,8 @@ def validate_bundle(directory, executable):
         raise ValueError('The MIDI renderer is missing from the build')
     if not any(path.is_file() for path in directory.rglob(f'vendor/nuked-opl3/{OPL_LIBRARY.name}')):
         raise ValueError('The OPL emulator (DOS music) is missing from the build')
+    if not any(path.is_file() for path in directory.rglob(f'vendor/munt/{MT32_LIBRARY.name}')):
+        raise ValueError('The MT-32 emulator (DOS MT-32 music) is missing from the build')
     for path in (executable, *renderers):
         if not (path.is_file() and path.stat().st_mode & 0o111):
             raise ValueError(f'Missing or non-executable program: {path.relative_to(directory)}')
@@ -68,12 +72,15 @@ def build(version, output):
     version = validate_version(version)
     # The OPL emulator builds in a second from vendor/nuked-opl3.
     subprocess.run([sys.executable, '-m', 'tools.build_opl'], cwd=ROOT, check=True)
+    # The MT-32 emulator takes about a minute, from vendor/munt.
+    subprocess.run([sys.executable, '-m', 'tools.build_mt32'], cwd=ROOT, check=True)
     output = Path(output).resolve()
     output.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix='build-', dir=output))
     info = build_info(version)
     info['renderer_sha256'] = hashlib.sha256(RENDERER.read_bytes()).hexdigest()
     info['opl_sha256'] = hashlib.sha256(OPL_LIBRARY.read_bytes()).hexdigest()
+    info['mt32_sha256'] = hashlib.sha256(MT32_LIBRARY.read_bytes()).hexdigest()
     info_file = work / 'build-info.json'
     info_file.write_text(json.dumps(info, indent=2) + '\n', encoding='utf-8')
     data = [(str(ROOT / name), str(Path(name).parent)) for name in SUPPORT_FILES]
@@ -85,7 +92,7 @@ from PyInstaller.utils.hooks import collect_dynamic_libs, copy_metadata
 data = {data!r}
 for name in {DEPENDENCIES!r}:
     data += copy_metadata(name, recursive=True)
-binaries = collect_dynamic_libs('unicorn', search_patterns=['*.so', '*.so.*', '*.dylib']) + [({str(RENDERER)!r}, 'vendor/smssynth'), ({str(OPL_LIBRARY)!r}, 'vendor/nuked-opl3')]
+binaries = collect_dynamic_libs('unicorn', search_patterns=['*.so', '*.so.*', '*.dylib']) + [({str(RENDERER)!r}, 'vendor/smssynth'), ({str(OPL_LIBRARY)!r}, 'vendor/nuked-opl3'), ({str(MT32_LIBRARY)!r}, 'vendor/munt')]
 a = Analysis([{str(ROOT / 'distribution/desktop_entry.py')!r}], pathex=[{str(ROOT)!r}],
              datas=data, binaries=binaries, hiddenimports={HIDDEN_IMPORTS!r},
              excludes=['pytest', 'IPython'])
@@ -121,6 +128,10 @@ if {mac!r}:
     opl_notices.mkdir(parents=True)
     for name in OPL_NOTICES:
         shutil.copy2(ROOT / 'vendor/nuked-opl3' / name, opl_notices / name)
+    mt32_notices = extras / 'licenses/munt'
+    mt32_notices.mkdir(parents=True)
+    for name in MT32_NOTICES:
+        shutil.copy2(ROOT / 'vendor/munt' / name, mt32_notices / name)
     name = target_name(version)
     if mac:
         app = work / 'dist/PoP2Mac.app'

@@ -36,16 +36,18 @@ def scene_sound_key(resource_id, kind):
     return f"scene-{kind}-{resource_id}"
 
 
-# The music: the Macintosh songs, or the DOS release's Sound Blaster
-# arrangements prepared beside them (tools.extract_dos_audio).
-MAC_MUSIC, DOS_SB_MUSIC = 'mac', 'dos-sb'
-MUSIC_SOURCES = (MAC_MUSIC, DOS_SB_MUSIC)
+# The music: the Macintosh songs, or the DOS release's Sound Blaster or
+# Roland MT-32 arrangements prepared beside them (tools.extract_dos_audio),
+# each in the folder of its name.
+MAC_MUSIC, DOS_SB_MUSIC, DOS_MT32_MUSIC = 'mac', 'dos-sb', 'dos-mt32'
+MUSIC_SOURCES = (MAC_MUSIC, DOS_SB_MUSIC, DOS_MT32_MUSIC)
+DOS_MUSIC_SOURCES = (DOS_SB_MUSIC, DOS_MT32_MUSIC)
 
 
-def dos_music(directory):
-    """The manifest of the DOS Sound Blaster music in `directory`, or None."""
+def dos_music(directory, source=DOS_SB_MUSIC):
+    """The manifest of the DOS music from `source` in `directory`, or None."""
     try:
-        manifest = json.loads((Path(directory) / DOS_SB_MUSIC / 'manifest.json').read_text(encoding='ascii'))
+        manifest = json.loads((Path(directory) / source / 'manifest.json').read_text(encoding='ascii'))
     except (OSError, ValueError):
         return None
     if not isinstance(manifest, dict) or manifest.get('schema') != 1 or not isinstance(manifest.get('cues'), dict):
@@ -53,19 +55,20 @@ def dos_music(directory):
     return manifest
 
 
-def dos_music_entry(directory, dos, key, entry):
-    """Song `entry` (key `key` of the audio manifest) as the DOS music plays
-    it: its file, length and cue points. None when it has no DOS version."""
+def dos_music_entry(directory, dos, key, entry, source=DOS_SB_MUSIC):
+    """Song `entry` (key `key` of the audio manifest) as the DOS music from
+    `source` plays it: its file, length and cue points. None when it has no
+    DOS version."""
     if dos is None or not isinstance(entry, dict) or entry.get('kind') != 'midi' or not entry.get('file'):
         return None
     if entry.get('source_archive') == 'NISMIDI.dat':
         found = dos.get('nis', {}).get(str(entry.get('resource_id')))
     else:
         found = dos['cues'].get(str(key))
-    if not isinstance(found, dict) or not (Path(directory) / DOS_SB_MUSIC / str(found.get('file'))).is_file():
+    if not isinstance(found, dict) or not (Path(directory) / source / str(found.get('file'))).is_file():
         return None
-    return {**entry, 'file': f"{DOS_SB_MUSIC}/{found['file']}", 'duration': found['duration'],
-            'markers': dict(found.get('markers', {})), 'music_source': DOS_SB_MUSIC}
+    return {**entry, 'file': f"{source}/{found['file']}", 'duration': found['duration'],
+            'markers': dict(found.get('markers', {})), 'music_source': source}
 
 
 
@@ -430,9 +433,12 @@ class AudioEngine:
         # The Macintosh songs' entries, and their DOS versions when prepared.
         self.mac_music = {key: entry for key, entry in (*self.cues.items(), *self.scene_cues.items())
                           if entry.get('kind') == 'midi' and entry.get('file')}
-        dos = dos_music(directory)
-        self.dos_sb_music = {key: found for key, entry in self.mac_music.items()
-                             if (found := dos_music_entry(directory, dos, key, entry)) is not None}
+        self.dos_versions = {}
+        for source in DOS_MUSIC_SOURCES:
+            dos = dos_music(directory, source)
+            self.dos_versions[source] = {
+                key: found for key, entry in self.mac_music.items()
+                if (found := dos_music_entry(directory, dos, key, entry, source)) is not None}
         self.music_source = MAC_MUSIC
         self._use_music(music_source if self.music_source_available(music_source) else MAC_MUSIC)
         self.mix_mechanisms = mix_mechanisms
@@ -490,7 +496,7 @@ class AudioEngine:
             set_ui_volume(level_gain(getattr(self, 'volume_levels', {}).get('master', VOLUME_LEVELS)))
 
     def music_source_available(self, source):
-        return source == MAC_MUSIC or source == DOS_SB_MUSIC and bool(getattr(self, 'dos_sb_music', None))
+        return source == MAC_MUSIC or bool(getattr(self, 'dos_versions', {}).get(source))
 
     def play_volume_sample(self, kind):
         play = getattr(self.playback, 'play_volume_sample', None)
@@ -506,7 +512,7 @@ class AudioEngine:
 
     def _use_music(self, source):
         """Point the songs' entries at `source`; {key: entry} of those changed."""
-        versions = self.dos_sb_music if source == DOS_SB_MUSIC else {}
+        versions = self.dos_versions.get(source, {})
         changed = {}
         for key, mac in self.mac_music.items():
             entry = versions.get(key, mac)
@@ -539,7 +545,7 @@ class AudioEngine:
         """game_song's metadata of a song when it plays from another source
         than its MIDI file (the DOS music), else None."""
         entry = self.cues.get(cue)
-        if not entry or entry.get('music_source') != DOS_SB_MUSIC:
+        if not entry or entry.get('music_source') not in DOS_MUSIC_SOURCES:
             return None
         return {"duration": entry["duration"], "markers": dict(entry["markers"]), "kind": 0}
 
@@ -552,7 +558,7 @@ class AudioEngine:
                 continue
             entry = (self.scene_cues.get(key) if key in self.scene_cues
                      else self.cues.get(int(key)) if str(key).isdigit() else None)
-            if entry and entry.get('music_source') == DOS_SB_MUSIC:
+            if entry and entry.get('music_source') in DOS_MUSIC_SOURCES:
                 result[key] = {**metadata, 'duration': entry['duration'], 'markers': dict(entry['markers'])}
         return result
 

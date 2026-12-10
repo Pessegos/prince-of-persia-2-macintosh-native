@@ -115,6 +115,9 @@ def copy_worker_code(bundle, info_file):
     # The OPL emulator for the DOS music, with its licence and source (LGPL).
     shutil.copytree(ROOT / 'vendor/nuked-opl3', code / 'vendor/nuked-opl3',
                     ignore=shutil.ignore_patterns('libpop2opl.*', '*.tmp'))
+    # The MT-32 emulator for the DOS MT-32 music, likewise (LGPL). No ROM.
+    shutil.copytree(ROOT / 'vendor/munt', code / 'vendor/munt',
+                    ignore=shutil.ignore_patterns('libpop2mt32.*', '*.tmp'))
     (code / 'portable-worker.json').write_text('{"schema": 1}\n', encoding='ascii')
 
 

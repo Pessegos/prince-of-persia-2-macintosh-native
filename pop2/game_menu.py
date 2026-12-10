@@ -116,7 +116,9 @@ class GameMenu:
     BACK_GAP = 10
     OPTIONS_PANEL = centered_panel(384, 36 + 3 * HEADING_HEIGHT + 6 * ROW_HEIGHT + BACK_GAP + 14)
     SOUND_PANEL = centered_panel(384, 36 + 2 * HEADING_HEIGHT + 8 * ROW_HEIGHT + BACK_GAP + 14)
-    MUSIC_SOURCE_LABELS = {'mac': 'Macintosh', 'dos-sb': 'Sound Blaster'}
+    MUSIC_SOURCE_LABELS = {'mac': 'Macintosh', 'dos-sb': 'Sound Blaster', 'dos-mt32': 'Roland MT-32'}
+    # What a soundtrack that is not prepared needs, shown beside it in the list.
+    MUSIC_SOURCE_NEEDS = {'dos-sb': 'Needs DOS music files', 'dos-mt32': 'Needs MT-32 ROMs'}
     # Slider and soundtrack values stand in one column, 15 pixels after
     # the longest label ("Game sounds" ends at x 201) and up to the rows' right
     # margin: each volume's slider, then its percentage ("100%" is 42 wide),
@@ -723,8 +725,8 @@ class GameMenu:
                                    outline=gold if active else c("#404040"))
                     color = (gold if source == self.music_source else white) if source in self.music_sources else muted
                     text(label, rect[0] + 10, rect[1] + 5, color)
-                    if active and source == 'dos-sb' and source not in self.music_sources:
-                        text("Needs DOS music files", rect[2] - 10, rect[1] + 5, muted, "right")
+                    if active and source not in self.music_sources and source in self.MUSIC_SOURCE_NEEDS:
+                        text(self.MUSIC_SOURCE_NEEDS[source], rect[2] - 10, rect[1] + 5, muted, "right")
         else:
             text("Game Menu", 256, panel_top + 14, gold, "center")
             for i in self.visible_indices():
