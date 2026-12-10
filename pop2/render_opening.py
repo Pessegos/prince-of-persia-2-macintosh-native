@@ -2,6 +2,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 import struct
 
+import numpy
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 from pop2.coordinates import native_x
@@ -513,9 +514,22 @@ def decode_shap(data, palette):
     if len(pixels) != width * height:
         raise ValueError(f"SHAP data size {len(pixels)} does not match {width}x{height}")
 
-    image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-    image.putdata([palette.get(index, (255, 0, 255, 255)) if index else (0, 0, 0, 0) for index in pixels])
-    return image
+    if not width or not height:
+        return Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    # Each ink through a 256-entry table: the same pixels as a colour looked up one by
+    # one (index 0 clear, an ink the palette lacks magenta), in a fraction of the time.
+    # Readying a level decodes dozens of shapes in the frames' spare time.
+    inks = numpy.frombuffer(shap_inks(palette), dtype=numpy.uint8).reshape(256, 4)
+    return Image.frombytes("RGBA", (width, height), inks[numpy.frombuffer(pixels, dtype=numpy.uint8)].tobytes())
+
+
+def shap_inks(palette):
+    """The RGBA of every SHAP ink under palette, 4 bytes each."""
+    table = bytearray(1024)
+    for index in range(1, 256):
+        # An RGB colour is opaque, as Pillow's putdata took it.
+        table[index * 4:index * 4 + 4] = bytes((*palette.get(index, (255, 0, 255, 255)), 255)[:4])
+    return table
 
 
 def load_shapes(resources, ctbl_id_for_shape):
