@@ -185,7 +185,7 @@ class GameMenu:
             MenuItem("music_volume", "Music", "", volume='music', level=self.music_volume),
             MenuItem("sound_volume", "Game sounds", "", volume='sound', level=self.sound_volume),
             MenuItem("sound", "Mute all", "Alt+T", checked=not self.sound),
-            # Music: its source stands where a shortcut would; Left and Right, or choosing the row, change it.
+            # The soundtrack row opens the list of sources.
             MenuItem("music_source", "Soundtrack",
                      self.MUSIC_SOURCE_LABELS.get(self.music_source, self.MUSIC_SOURCE_LABELS['mac']),
                      shortcut_enabled=len(self.music_sources) > 1),
@@ -262,7 +262,12 @@ class GameMenu:
         if item.volume:   # a volume and nothing else: Left and Right set it
             return "changed"
         if item.action == "music_source":
-            return self.step_music_source(1)
+            if self.dropdown:
+                return self.choose_music_source()
+            self.dropdown = True
+            sources = tuple(self.MUSIC_SOURCE_LABELS)
+            self.option_index = sources.index(self.music_source) if self.music_source in sources else 0
+            return "changed"
         return item.action if item.enabled else "changed"
 
     def set_volume(self, kind, level):
@@ -274,14 +279,20 @@ class GameMenu:
         setattr(self, name, level)
         return "volume"
 
-    def step_music_source(self, step):
-        """The prepared source `step` places on; "music_source" when there is another, else "changed"."""
-        sources = self.music_sources
-        if len(sources) < 2:
+    def choose_music_source(self):
+        source = tuple(self.MUSIC_SOURCE_LABELS)[self.option_index]
+        if source not in self.music_sources:
             return "changed"
-        index = sources.index(self.music_source) if self.music_source in sources else 0
-        self.music_source = sources[(index + step) % len(sources)]
+        self.dropdown = False
+        if source == self.music_source:
+            return "changed"
+        self.music_source = source
         return "music_source"
+
+    def soundtrack_option_rect(self, index):
+        left, _, right, bottom = self.row_rect(self.focus)
+        top = bottom + 1 + index * self.ROW_HEIGHT
+        return (left, top, right, top + self.ROW_HEIGHT - 1)
 
     def volume_x(self, level):
         """The middle of a slider's knob at `level`."""
@@ -352,6 +363,16 @@ class GameMenu:
             elif key in ("Return", "KP_Enter", "space"):
                 return self.activate()
             return "changed"
+        if self.page == "sound" and self.dropdown:
+            if key in ("Return", "KP_Enter", "space"):
+                return self.choose_music_source()
+            if key in ("Up", "Down"):
+                step = -1 if key == "Up" else 1
+                self.option_index = (self.option_index + step) % len(self.MUSIC_SOURCE_LABELS)
+            elif key in ("Escape", "Tab"):
+                self.dropdown = False
+            if key != "Tab":
+                return "changed"
         if key == "Escape":
             return "close" if self.page == "menu" else self.back()
         if key in ("Return", "KP_Enter", "space"):
@@ -370,8 +391,6 @@ class GameMenu:
                 if item.volume:
                     # Shift (`backwards`, which Tab reads too) moves a single percent.
                     return self.set_volume(item.volume, self.volume_step(item.level, step, backwards))
-                if item.action == "music_source":
-                    return self.step_music_source(step)
         elif self.page == "confirm":
             if key in ("Left", "Right"):
                 self.focus = 0 if key == "Left" else 1
@@ -432,6 +451,9 @@ class GameMenu:
                 return None
             return next((i for i, rect in enumerate(self.CAPTURE_CONTROLS)
                          if DevelopmentMenu.contains(rect, x, y)), None)
+        if self.page == "sound" and self.dropdown:
+            return next((i for i in range(len(self.MUSIC_SOURCE_LABELS))
+                         if DevelopmentMenu.contains(self.soundtrack_option_rect(i), x, y)), None)
         if self.page in self.LIST_PAGES:
             return next((i for i in self.visible_indices()
                          if DevelopmentMenu.contains(self.row_rect(i), x, y)), None)
@@ -455,7 +477,7 @@ class GameMenu:
         if self.page == 'saves':
             return self.save_browser.hover(x, y)
         index = self.hit(x, y)
-        field = "option_index" if self.page == "screenshots" and self.dropdown else "focus"
+        field = "option_index" if self.dropdown and self.page in ("screenshots", "sound") else "focus"
         if index is None or index == getattr(self, field):
             return False
         setattr(self, field, index)
@@ -492,6 +514,12 @@ class GameMenu:
                 self.screenshot_scale = index + 1
             self.dropdown = False
             return "changed"
+        if self.page == "sound" and self.dropdown:
+            if index is None:
+                self.dropdown = False
+                return "changed"
+            self.option_index = index
+            return self.choose_music_source()
         if index is None:
             return "changed"
         self.focus = index
@@ -503,9 +531,6 @@ class GameMenu:
             # The knob jumps to the nearest stop; held, it follows the pointer (drag_volume).
             self.volume_drag = item.volume
             return self.set_volume(item.volume, level)
-        if item is not None and item.action == "music_source":
-            # The left half of the value goes back, as its left arrow points.
-            return self.step_music_source(-1 if x < (self.VALUE_LEFT + self.VALUE_RIGHT) // 2 else 1)
         return self.activate()
 
     def draw(self, viewport, font, *, in_place=False):
@@ -587,7 +612,7 @@ class GameMenu:
 
         def row(index, item):
             rect = self.row_rect(index)
-            selected = index == self.focus
+            selected = index == self.focus and not self.dropdown
             draw.rectangle(rect, fill=c("#303030") if selected else c("#222222"),
                            outline=gold if selected else c("#404040"))
             color = white if item.enabled else muted
@@ -609,17 +634,9 @@ class GameMenu:
                 text(f"{item.level * 100 // self.VOLUME_LEVELS}%", right, y, white if heard else muted, "right")
                 return
             if item.action == "music_source":
-                if item.shortcut_enabled:
-                    text(item.shortcut, (self.VALUE_LEFT + self.VALUE_RIGHT) // 2, y,
-                         color, "center", self.VALUE_RIGHT - self.VALUE_LEFT - 24)
-                    arrow(self.VALUE_LEFT, y, -1, gold if selected else white)
-                    arrow(self.VALUE_RIGHT, y, 1, gold if selected else white)
-                else:
-                    # Keep the active soundtrack readable and show which alternative needs files.
-                    dos_label = self.MUSIC_SOURCE_LABELS['dos-sb']
-                    dos_left = right - font.text(dos_label, muted).width
-                    text(self.MUSIC_SOURCE_LABELS['mac'], dos_left - 12, y, color, "right")
-                    text(dos_label, right, y, muted, "right")
+                text(item.shortcut, right - 18, y, color, "right")
+                draw.polygon(((right - 9, y + 3), (right + 1, y + 3), (right - 4, y + 9)),
+                             fill=gold if selected else white, outline=c("#0c0c0c"))
                 return
             if item.action == "sound_page":
                 arrow(right, y, 1, gold if selected else white)
@@ -696,10 +713,18 @@ class GameMenu:
                 if i == 0 and selected.volume:
                     hint = "Left/Right 5%   Shift 1%" if self.sound else "Muted   Alt-T for sound"
                     text(hint, self.VALUE_RIGHT, heading_y, muted, "right")
-                elif items[i].action == selected.action == 'music_source' and not selected.shortcut_enabled:
+                elif items[i].action == selected.action == 'music_source' and 'dos-sb' not in self.music_sources:
                     text("Import DOS music files", self.VALUE_RIGHT, heading_y, muted, "right")
             back_rect = self.row_rect(len(items) - 1)
             button(back_rect, items[-1].label, self.focus == len(items) - 1)
+            if self.page == "sound" and self.dropdown:
+                for i, (source, label) in enumerate(self.MUSIC_SOURCE_LABELS.items()):
+                    rect = self.soundtrack_option_rect(i)
+                    active = i == self.option_index
+                    draw.rectangle(rect, fill=c("#303030") if active else c("#222222"),
+                                   outline=gold if active else c("#404040"))
+                    color = (gold if source == self.music_source else white) if source in self.music_sources else muted
+                    text(label, rect[0] + 10, rect[1] + 5, color)
         else:
             text("Game Menu", 256, panel_top + 14, gold, "center")
             for i in self.visible_indices():

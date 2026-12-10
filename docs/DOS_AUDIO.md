@@ -3,9 +3,10 @@
 In **Options**, choose **Sound settings**. The **Soundtrack** row under
 **Playback** selects **Macintosh** (the default) or
 **Sound Blaster**, the DOS release's FM arrangement as an AdLib or Sound
-Blaster card played it. Left and Right, Return or a click on either side of
-the name change it. Until the DOS music files are imported, the row shows
-Macintosh as active and dims Sound Blaster. The choice is saved with the
+Blaster card played it. Click the row or press Return to open the list,
+then select a source with the mouse or with Up, Down and Return. Escape
+closes the list. Until the DOS music files are imported, Sound Blaster
+appears dimmed in the list. The choice is saved with the
 other preferences and applies at once. Ambient music stops and its next
 song plays in the new version. A scene or story song that is already playing
 finishes as it started.
