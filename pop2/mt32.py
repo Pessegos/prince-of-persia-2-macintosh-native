@@ -121,11 +121,13 @@ class RomSet:
 
 
 # Preference among the models: the game's setup names the MT-32 first, and
-# shows its own message on the MT-32's display; the CM-32L family (LAPC-I)
-# plays the same songs with a few different sounds.
-MODEL_ORDER = ('ctrl_mt32_1_07', 'ctrl_mt32_1_06', 'ctrl_mt32_1_05', 'ctrl_mt32_1_04',
-               'ctrl_mt32_bluer', 'ctrl_mt32_2_04', 'ctrl_mt32_2_07', 'ctrl_mt32_2_06',
-               'ctrl_mt32_2_03', 'ctrl_cm32l_1_02', 'ctrl_cm32l_1_00', 'ctrl_cm32ln_1_00')
+# shows its own message on the MT-32's display. Games of its time were made
+# for the later MT-32 firmware (2.0x), which takes SysEx faster than the
+# 1.0x units, so those come first; then the CM-32L family (LAPC-I), which
+# plays the same songs with a few different sounds; the 1.0x units last.
+MODEL_ORDER = ('ctrl_mt32_2_07', 'ctrl_mt32_2_06', 'ctrl_mt32_2_04', 'ctrl_mt32_2_03',
+               'ctrl_cm32l_1_02', 'ctrl_cm32l_1_00', 'ctrl_cm32ln_1_00',
+               'ctrl_mt32_1_07', 'ctrl_mt32_bluer', 'ctrl_mt32_1_06', 'ctrl_mt32_1_05', 'ctrl_mt32_1_04')
 
 
 def _wholes(roms, control):
@@ -208,9 +210,10 @@ def rom_folders():
 # Rendering.
 
 def render(roms, events, frames):
-    """`frames` stereo frames (int16, (frames, 2), at OUTPUT_RATE) of an MT-32
-    receiving `events`, (time in SYNTH_RATE samples, MIDI bytes) in time
-    order, and the last message its display showed."""
+    """`frames` stereo frames (float32, (frames, 2), at OUTPUT_RATE, 1.0 a
+    16-bit sample's full scale, unclipped) of an MT-32 receiving `events`,
+    (time in SYNTH_RATE samples, MIDI bytes) in time order, and the last
+    message its display showed."""
     library = load()
     times = np.ascontiguousarray([time for time, _data in events], dtype=np.uint32)
     if len(times) and np.any(np.diff(times.astype(np.int64)) < 0):
@@ -219,7 +222,7 @@ def render(roms, events, frames):
     offsets = np.ascontiguousarray(np.concatenate(([0], np.cumsum(lengths)[:-1])) if len(lengths) else [],
                                    dtype=np.uint32)
     payload = np.frombuffer(b''.join(bytes(data) for _time, data in events) or b'\0', dtype=np.uint8).copy()
-    output = np.zeros((frames, 2), dtype=np.int16)
+    output = np.zeros((frames, 2), dtype=np.float32)
     lcd = ctypes.create_string_buffer(32)
     control, pcm = roms.control, roms.pcm
     second = lambda images: images[1].data if len(images) > 1 else None

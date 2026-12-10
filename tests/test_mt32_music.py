@@ -108,13 +108,14 @@ class RomChoiceTests(unittest.TestCase):
         self.assertEqual(chosen.model, 'ctrl_mt32_1_07')
         self.assertIsNone(mt32.choose(roms[:3]))
 
-    def test_an_mt32_comes_before_a_cm32l_with_its_own_pcm(self):
+    def test_a_later_mt32_comes_first_and_a_cm32l_needs_its_own_pcm(self):
         roms = [rom('ctrl_cm32l_1_02'), rom('pcm_cm32l', control=False),
-                rom('ctrl_mt32_2_04'), rom('pcm_mt32', control=False)]
+                rom('ctrl_mt32_2_04'), rom('pcm_mt32', control=False), rom('ctrl_mt32_1_07')]
         chosen = mt32.choose(roms)
         self.assertEqual((chosen.model, chosen.pcm[0].name), ('ctrl_mt32_2_04', 'pcm_mt32'))
         self.assertFalse(chosen.cm32l)
-        chosen = mt32.choose([roms[0], roms[1], roms[3]])
+        # Before the 1.0x units, whose SysEx needs more time.
+        chosen = mt32.choose([roms[0], roms[1], roms[3], roms[4]])
         self.assertEqual((chosen.model, chosen.pcm[0].name), ('ctrl_cm32l_1_02', 'pcm_cm32l'))
         self.assertTrue(chosen.cm32l)
         # A CM-32L control ROM does not play with the MT-32's PCM ROM.
@@ -206,6 +207,14 @@ class EmulatorTests(unittest.TestCase):
         self.assertIsNone(mt32.identify(bytes(65536)))
         self.assertIsNone(mt32.identify(bytes(1000)))
 
+    def test_silence_renders_as_floats(self):
+        roms = mt32.find_roms(*mt32.rom_folders())
+        if roms is None:
+            self.skipTest('No MT-32 ROMs where DOSBox keeps them')
+        pcm, display = mt32.render(roms, [], 480)
+        self.assertEqual((pcm.dtype, pcm.shape), (np.float32, (480, 2)))
+        self.assertLess(float(np.abs(pcm).max()), 1e-3)
+
     def test_unknown_roms_are_refused(self):
         roms = mt32.RomSet((rom('ctrl_mt32_1_07'),), (rom('pcm_mt32', control=False),))
         with self.assertRaisesRegex(mt32.Mt32Unavailable, 'control ROM'):
@@ -250,8 +259,12 @@ class RealMusicTests(unittest.TestCase):
         rendered, display = dos_audio.render_mt32_song(songs[10246], driver, presets, self.roms)
         self.assertEqual(rendered.duration, 5049 / 240)
         self.assertGreater(int(np.abs(rendered.pcm).max()), 1000)
+        # Rendered in floats, scaled and centred: clear of full scale, no offset.
+        self.assertLess(int(np.abs(rendered.pcm.astype(np.int32)).max()), 32767)
+        self.assertLess(float(np.abs(rendered.pcm.mean(axis=0)).max()), 50)
         if not self.roms.cm32l:
-            self.assertEqual(display, 'The saga continues..')
+            # The setup's last message ("The saga continues.." comes first).
+            self.assertEqual(display, '<<<<<<Beware!!>>>>>>')
 
 
 if __name__ == '__main__':

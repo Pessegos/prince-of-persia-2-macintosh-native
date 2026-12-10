@@ -724,7 +724,10 @@ SETUP_GAP_SECONDS = 1.0
 # An MT-32 song rings on after the reset that ends it (its notes' release and
 # the module's reverb) for up to this long.
 MT32_TAIL_SECONDS = 2.0
-MT32_GAIN = 1.0
+# The module's output at the Macintosh music's level: at full scale (as
+# DOSBox mixes it) the median song is about 9 dB louder than its Macintosh
+# version (loudness of the sounding parts), and a few would clip.
+MT32_GAIN = 0.35
 
 
 def setup_song(presets):
@@ -787,9 +790,9 @@ def render_mt32_song(song, driver, presets, roms, rate=SAMPLE_RATE, gain=MT32_GA
     first, end = to_frame(start), to_frame(start + performance.end) - to_frame(start)
     pcm, display = mt32.render(roms, [(to_synth(interrupt), data) for interrupt, data in events],
                                first + end + tail + fade)
-    pcm = pcm[first:]
-    if gain != 1.0:
-        pcm = np.clip(np.rint(pcm * gain), -32768, 32767).astype(np.int16)
+    # Its output is AC-coupled like a card's: the same high-pass as the FM.
+    pcm = remove_offset(pcm[first:], rate) * (gain * 32768)
+    pcm = np.clip(np.rint(pcm), -32768, 32767).astype(np.int16)
     return _finished(pcm, end, tail, fade, performance), display
 
 

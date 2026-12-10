@@ -87,8 +87,9 @@ POP2_EXPORT int pop2_mt32_identify(const uint8_t *data, uint32_t size, char *nam
 	return info->type == ROMInfo::PCM ? 0 : 1;
 }
 
-/* Renders `frames` stereo frames of 16-bit samples at the rate of the
- * accurate analogue output (48000 Hz) into `output`.
+/* Renders `frames` stereo frames at the rate of the accurate analogue
+ * output (48000 Hz) into `output`, as floats where 1.0 is a 16-bit sample's
+ * full scale. Unlike 16-bit output, they are not clipped.
  *
  * The control and PCM ROMs are each one complete image, or two halves (the
  * second pointer is NULL for a complete image). Event i is the MIDI bytes
@@ -102,7 +103,7 @@ POP2_EXPORT int pop2_mt32_render(
 		const uint8_t *control, uint32_t controlSize, const uint8_t *control2, uint32_t control2Size,
 		const uint8_t *pcm, uint32_t pcmSize, const uint8_t *pcm2, uint32_t pcm2Size,
 		const uint32_t *times, const uint32_t *offsets, const uint32_t *lengths, uint32_t count,
-		const uint8_t *bytes, int16_t *output, uint32_t frames, char *lcd, uint32_t lcdSize) {
+		const uint8_t *bytes, float *output, uint32_t frames, char *lcd, uint32_t lcdSize) {
 	if (control == NULL || pcm == NULL || output == NULL || (count && (times == NULL || offsets == NULL
 			|| lengths == NULL || bytes == NULL))) {
 		return BAD_ARGUMENTS;
@@ -121,6 +122,8 @@ POP2_EXPORT int pop2_mt32_render(
 		Reporter reporter;
 		Synth synth(&reporter);
 		synth.setMIDIEventQueueSize(32768);
+		// Floats throughout: the 16-bit renderer clips the loudest songs.
+		synth.selectRendererType(RendererType_FLOAT);
 		if (!synth.open(*controlImage, *pcmImage, AnalogOutputMode_ACCURATE)
 				|| synth.getStereoOutputSampleRate() != 48000) {
 			result = SYNTH_DID_NOT_OPEN;
