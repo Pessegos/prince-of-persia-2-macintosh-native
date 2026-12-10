@@ -433,5 +433,63 @@ class HorseSceneTests(unittest.TestCase):
                                                     replay.frame().convert('RGB')).getbbox())
 
 
+@unittest.skipUnless(HORSE_INSTALLED, 'Imported horse scene and scenery required')
+class TempleReadiedAheadTests(unittest.TestCase):
+    """Level nine's ride to the temple (NIS 2) is read in level eight's spare time, a
+    part at a time, not all at once (about 0.4 s) when level nine is loaded."""
+
+    def test_read_in_parts_it_is_the_scene_read_at_once(self):
+        from pop2.intro import IntroAssets, reading_intro_assets
+        from pop2.stepwise import take_step
+
+        whole = IntroAssets(program_name='temple.json')
+        steps, parts = reading_intro_assets('temple.json'), 0
+        while True:
+            finished, assets = take_step(steps)
+            if finished:
+                break
+            parts += 1
+        self.assertGreater(parts, 5)
+        self.assertEqual(whole.shapes.keys(), assets.shapes.keys())
+        for key, shape in whole.shapes.items():
+            self.assertEqual((shape.size, shape.tobytes()), (assets.shapes[key].size, assets.shapes[key].tobytes()), key)
+        for name in ('palettes', 'kid_palettes', 'strings', 'title_palette', 'title_script', 'program',
+                     'horse_stars', 'horse_meteor_frames'):
+            self.assertEqual(getattr(whole, name), getattr(assets, name), name)
+        self.assertEqual(whole.title_shapes.keys(), assets.title_shapes.keys())
+        # The desert's wind blows the same way from the same start.
+        from pop2.horse_desert import DESERT_SHOTS
+
+        for tick in (0, 40):
+            for shot in DESERT_SHOTS:
+                self.assertEqual(whole.horse_desert.sand_at(shot, tick), assets.horse_desert.sand_at(shot, tick))
+
+    def test_level_eight_readies_it_and_level_nine_does_not_read_it_again(self):
+        import time
+        from unittest.mock import patch
+
+        from tests.test_terrain import RooftopSceneTests
+
+        RooftopSceneTests.setUp(self)
+        scene = self.scene
+        scene.load_level(8)
+        for _ in range(200):
+            scene.next_animation_at = time.perf_counter() + 1
+            scene.ready_next_level()
+            if scene.next_level.done:
+                break
+        self.assertTrue(scene.next_level.done)
+        readied = scene.next_level.story
+        self.assertIsNotNone(readied)
+        with patch('pop2.intro.IntroAssets', side_effect=AssertionError('Read again on loading level nine')):
+            scene.load_level(9)
+        self.assertIs(scene.story_scene_assets['temple.json'], readied)
+        # Level nine again (a restart) has it already: the next level eight readies none.
+        scene.load_level(8)
+        scene.next_animation_at = time.perf_counter() + 1
+        scene.ready_next_level()
+        self.assertIsNone(scene.next_level.story_scene)
+
+
 if __name__ == '__main__':
     unittest.main()

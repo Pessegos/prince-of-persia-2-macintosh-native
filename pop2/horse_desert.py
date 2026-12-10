@@ -5,6 +5,7 @@ import random
 
 import numpy
 
+from pop2.stepwise import completed
 from pop2.ruins_ambience import (
     DESERT_COLOURS, HEIGHT, WIDTH, DesertWind, Dunes, chasm_crosswind_pixels, chasm_dunes,
     chasm_fall_pixels, chasm_rising_sand_pixels, chasm_updraft_pixels, gentler_colour,
@@ -91,8 +92,19 @@ class SandPalette:
         return self.wisps[key]
 
 
+def reading_horse_desert(shapes, palettes, sky_palettes, statue_dunes):
+    """HorseDesert, made a part at a time: a generator that yields between the parts
+    and returns it."""
+    desert = HorseDesert.__new__(HorseDesert)
+    yield from desert.making(shapes, palettes, sky_palettes, statue_dunes)
+    return desert
+
+
 class HorseDesert:
     def __init__(self, shapes, palettes, sky_palettes, statue_dunes):
+        completed(self.making(shapes, palettes, sky_palettes, statue_dunes))
+
+    def making(self, shapes, palettes, sky_palettes, statue_dunes):
         gorge_palette = palettes[sky_palettes[HORSE_GORGE_BACKDROP]]
         gorge = numpy.asarray(shapes[HORSE_GORGE_BACKDROP])[:HEIGHT - GORGE_Y, :WIDTH]
         rgb = numpy.array([gorge_palette.get(i, (0, 0, 0)) for i in range(256)], dtype=numpy.uint8)[gorge]
@@ -103,7 +115,9 @@ class HorseDesert:
         self.gallop_crest = GALLOP_DUNE_Y + (dune != 0).argmax(axis=0)
         ground = numpy.broadcast_to(numpy.arange(HEIGHT)[:, None] >= GALLOP_CREST, (HEIGHT, WIDTH))
         gallop = Dunes(numpy.full(WIDTH, GALLOP_CREST), numpy.full(WIDTH, GALLOP_PLAIN), ground, ground, ())
+        yield
         self.gallop = GallopSand(gallop)
+        yield
         self.wind = DesertWind(Dunes.join((self.gorge, gallop, statue_dunes)), random.Random(21))
         self.wind.prime()
         self.first_tick = self.wind.tick

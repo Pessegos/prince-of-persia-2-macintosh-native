@@ -95,7 +95,9 @@ class KeyPoster(threading.Thread):
             until = time.perf_counter() + self.rng.uniform(*self.interval)
             while time.perf_counter() < until:
                 time.sleep(0.002)
-                if (not self.received or self.received[-1][1] < self.sent[-1]) and time.perf_counter() - self.sent[-1] > 0.015:
+                waited = time.perf_counter() - self.sent[-1]
+                # A key Tk dropped (a hidden window without focus may) is not waited for.
+                if (not self.received or self.received[-1][1] < self.sent[-1]) and 0.015 < waited < 0.2:
                     self.sample()
 
 

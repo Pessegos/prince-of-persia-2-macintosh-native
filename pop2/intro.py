@@ -6,6 +6,7 @@ import math
 from pathlib import Path
 import random
 import struct
+import time
 
 import numpy as np
 from PIL import Image, ImageOps
@@ -14,11 +15,12 @@ from pop2.audio import scene_sound_key
 from pop2.game_ui import MacintoshFont
 from pop2.horse_desert import (
     DESERT_SHOTS, GALLOP_DUNE, GALLOP_FRAME_TICKS, GALLOP_GROUND, HORSE_GALLOP_BACKDROP, HORSE_GORGE_BACKDROP,
-    HORSE_STATUE_BACKDROP, HorseDesert, gallop_scroll,
+    HORSE_STATUE_BACKDROP, gallop_scroll, reading_horse_desert,
 )
 from pop2.mac_resources import parse_resource_fork
 from pop2.paths import ASSET_DIR
 from pop2.ruins_ambience import HORSE_AMBIENCE_TICKS_PER_SECOND
+from pop2.stepwise import completed
 
 
 SIZE = (512, 384)
@@ -366,8 +368,24 @@ def story_shape(data):
     return shape
 
 
+# Shapes decoded in one step of reading_intro_assets: about this many milliseconds.
+SHAPES_STEP_S = 0.012
+
+
+def reading_intro_assets(program_name, directory=ASSET_DIR):
+    """IntroAssets, read a part at a time: a generator that yields between the parts
+    and returns them (as IntroAssets builds them at once)."""
+    assets = IntroAssets.__new__(IntroAssets)
+    yield from assets.reading(directory, program_name)
+    return assets
+
+
 class IntroAssets:
     def __init__(self, directory=ASSET_DIR, program_name="intro.json"):
+        completed(self.reading(directory, program_name))
+
+    def reading(self, directory, program_name):
+        """The assets read in parts, as reading_intro_assets has them."""
         directory = Path(directory)
         self.program = read_program(directory / program_name)
         resources = parse_resource_fork((directory / "NIS.rsrc").read_bytes())
@@ -395,10 +413,17 @@ class IntroAssets:
                         if kind == "CTBL" or drawn is None or offset + key in drawn})
         kid = parse_resource_fork((directory / "Kid.rsrc").read_bytes())
         self.kid_palettes = {key: palette_colors(value["data"]) for key, value in kid["CTBL"].items()}
-        # Shapes of the game's own files may carry trailing bytes.
-        self.shapes = {key: story_shape(value["data"]) if shared.get(key) is value and key < 100000
-                       else indexed_shape(value["data"], allow_trailing=key >= 100000)
-                       for key, value in resources["SHAP"].items()}
+        yield
+        # Shapes of the game's own files may carry trailing bytes. The temple's are
+        # about 0.2 s of decoding, so a few at a time.
+        self.shapes = {}
+        began = time.perf_counter()
+        for key, value in resources["SHAP"].items():
+            if time.perf_counter() - began > SHAPES_STEP_S:
+                yield
+                began = time.perf_counter()
+            self.shapes[key] = (story_shape(value["data"]) if shared.get(key) is value and key < 100000
+                                else indexed_shape(value["data"], allow_trailing=key >= 100000))
         kid_offset = self.program.get('resource_files', {}).get('Kid.rsrc')
         if kid_offset is not None:
             # Resident Kid shapes use local inks 1..16. SetKidPalette puts
@@ -419,18 +444,26 @@ class IntroAssets:
         self.horse_meteor_frames = ()
         self.horse_desert = None
         if self.program.get("kind") == "temple":
-            self.prepare_horse_ambience()
+            yield
+            yield from self.reading_horse_ambience()
 
     def prepare_horse_ambience(self):
+        completed(self.reading_horse_ambience())
+
+    def reading_horse_ambience(self):
         from pop2.caverns import cavern_room, scenery_available
         from pop2.ruins_ambience import HORSE_ROOM, ruins_air
 
         if not scenery_available(9):
             return
-        air = ruins_air(9, HORSE_ROOM, cavern_room(HORSE_ROOM, level_number=9, retouched=True))
+        art = cavern_room(HORSE_ROOM, level_number=9, retouched=True)
+        yield
+        air = ruins_air(9, HORSE_ROOM, art)
+        yield
         self.horse_stars = self.prepare_horse_stars(air.stars)
         self.horse_meteor_frames = self.prepare_horse_meteor()
-        self.horse_desert = HorseDesert(self.shapes, self.palettes, HORSE_SKY_PALETTES, air.dunes)
+        yield
+        self.horse_desert = yield from reading_horse_desert(self.shapes, self.palettes, HORSE_SKY_PALETTES, air.dunes)
 
     def prepare_horse_stars(self, stars):
         """Keep the desert's stars behind the silhouettes in each exterior shot."""

@@ -37,11 +37,15 @@ RETOUCHED_LEVELS = (3, 4, 5)
 
 
 class NextLevel:
-    def __init__(self, resources, number, terrain_enabled=True, ruins_entry=1, ambience=lambda: False):
+    def __init__(self, resources, number, terrain_enabled=True, ruins_entry=1, ambience=lambda: False,
+                 story_scene=None):
         self.resources, self.number = resources, number
         self.terrain_enabled, self.ruins_entry = terrain_enabled, ruins_entry
         self.ambience = ambience
         self.renderer = None
+        # The story scene the level readies when it is loaded (level nine's ride to
+        # the temple), read last, once its first room is ready.
+        self.story_scene, self.story = story_scene, None
         self.done = False
         self._steps = self.steps()
 
@@ -67,6 +71,19 @@ class NextLevel:
         return renderer
 
     def steps(self):
+        yield from self.level_steps()
+        if self.story_scene is not None:
+            from pop2.intro import reading_intro_assets
+
+            yield
+            self.story = yield from reading_intro_assets(self.story_scene)
+
+    def take_story(self, program_name):
+        """The readied story scene's assets, when this one was read to the end, or None."""
+        story, self.story = (self.story, None) if self.story_scene == program_name else (None, self.story)
+        return story
+
+    def level_steps(self):
         from pop2.game_session import GameSession
 
         game = GameSession.load(self.resources, self.number, self.terrain_enabled, ruins_entry=self.ruins_entry)
