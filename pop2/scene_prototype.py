@@ -128,6 +128,8 @@ SWORD_SEQUENCES = {
 }
 SWORD_GUARD_TRANSITION_REQUESTS = {"sword_attack", "sword_sheathe"}
 SWORD_STEP_SEQUENCES = {SWORD_ADVANCE_SEQUENCE, SWORD_RETREAT_SEQUENCE}
+SWORD_BLOCK_START_POSES = {158, 165, 167, 168, 170, 171}
+SWORD_COUNTER_POSES = {150, 161}
 # DoStrike 6:27d8 selects SEQS 96 when the Prince's opponent is a serpent.
 SERPENT_ATTACK_SEQUENCE = 96
 SWORD_COMBAT_SEQUENCES = set(SWORD_SEQUENCES.values()) | {
@@ -735,8 +737,17 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         if not self.armed_controls_available() or kind not in SWORD_SEQUENCES:
             return False
         if kind == "sword_attack":
-            # The next combat tick arbitrates Ctrl and Up together.
             self.latch_armed_attack()
+            bank = self.armed_input
+            state = self.sequence_state
+            # Keep a quick Ctrl tap behind an earlier Up, through the block
+            # startup and until the existing counter pose. Ctrl alone still
+            # uses the normal modifier word, which clears on release.
+            if (state.action in SWORD_COUNTER_POSES | {169}
+                    or (state.cursor > 0 and state.animation_state < 2
+                        and state.action in SWORD_BLOCK_START_POSES
+                        and bank.up < 0 and bank.down >= 0)):
+                self.parry_counter_queued = True
             return False
         # A scripted request latches its word, as a key press would.
         self.latch_armed_request(kind)
@@ -794,7 +805,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                 return False
             if state.action == 167:
                 sequence_id = 61
-            elif state.action in (158, 170, 171, 168, 165):
+            elif state.action in SWORD_BLOCK_START_POSES:
                 combat = getattr(self, "combat", None)
                 other = (combat.guard.state.action
                          if combat is not None and combat.guard is not None else None)
@@ -888,8 +899,8 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
     def resume_sword_attack_after_block(self):
         if (
             self.armed_controls_available()
-            and self.sequence_state.action in (150, 161)
-            and self.armed_attack_pending()
+            and self.sequence_state.action in SWORD_COUNTER_POSES
+            and (getattr(self, 'parry_counter_queued', False) or self.armed_attack_pending())
         ):
             # CODE:6 0x27e8 selects SEQS:66 before the block's return to guard.
             started = self.start_sword_action(
@@ -962,6 +973,13 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             return False
         if self.sheathe_unengaged():
             return True
+        if (getattr(self, 'parry_counter_queued', False)
+                and state.action in SWORD_BLOCK_START_POSES):
+            bank = self.armed_input_bank()
+            if bank.up < 0 and bank.down >= 0 and self.start_sword_action('sword_block'):
+                self.accept_armed_request('sword_block')
+                return True
+            self.parry_counter_queued = False
         # OnAlert 6:24bc: the bank's highest pending request; a refused one
         # stays pending (an inadmissible strike or Down also holds back the
         # lower requests). Consumed holds do not repeat.
@@ -1426,6 +1444,8 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         return self.update_waiting_controls()
 
     def start_sequence(self, sequence_id):
+        if sequence_id not in (61, SWORD_BLOCK_SEQUENCE):
+            self.parry_counter_queued = False
         if sequence_id in LOW_INPUT_SEQUENCES:
             self.begin_low_controls(sequence_id)
         if sequence_id in AIRBORNE_TAKEOFF_SEQUENCES:
@@ -1778,6 +1798,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         self.shift_turn_direction = 0
         self.voluntary_turn_requested = False
         self.armed_input = None
+        self.parry_counter_queued = False
         self.step_warning_direction = 0
         self.horizontal_input = 0
         self.up_held = False
@@ -1933,10 +1954,12 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             self.run_world_phases('potion', old_x, old_bounds, generation_player)
             return
         if motion is not None and (motion.falling or motion.sinking or motion.dead):
+            self.parry_counter_queued = False
             self.sequence_runtime.next_frame()
             self.run_world_phases('falling', old_x, old_bounds, generation_player)
             return
         if self._combat_controls_locked():
+            self.parry_counter_queued = False
             # SwordCtrl can turn or strike from an armed ready pose before
             # the hurt sequence has reached its terminal guard resource.
             if not self.resume_combat_turn() and self.resume_sword_attack_during_recovery():
@@ -1954,7 +1977,9 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             self.run_world_phases('opening', old_x, old_bounds, generation_player)
             return
         self.update_airborne_controls()
-        if not self.resume_combat_turn():
+        if self.resume_combat_turn():
+            self.parry_counter_queued = False
+        else:
             # OnAlert runs once a frame: the counter (66 at 150/161) and the
             # forced recoil are its selections. After either, the bank is not
             # sampled again this frame, or a key still held when DoStrike's

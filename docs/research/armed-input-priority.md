@@ -384,3 +384,19 @@ With Up held through the strike, the original and fixed port display
 handoff lists the hardware, timing and drawing endpoints supplied by
 the comparison. The portable regressions use normal scene key
 callbacks, both facings, and the same protected and ready poses.
+
+## Windows block followed by a quick attack tap (2026-12-10)
+
+When Up requests a block from an eligible sword pose and Ctrl follows
+before the next controller tick, the Windows port now attempts the block
+first. A Ctrl press during the block can also be released immediately.
+The port keeps one follow-up through the block and starts SEQS 66 at its
+existing pose 150/161. A block refused by the usual combat checks drops
+the buffered follow-up. Sheathing, a turn, a fall or hurt, and clearing
+the keys also discard it.
+
+This is a port control choice. The original selector and its probe
+expectations still describe Ctrl priority and modifier release. A regular
+strike still uses the modifier word, and the new ordering adds no timer
+or animation pose. The regressions cover both inputs before one tick,
+quick Ctrl release during a block, a real strike contact, and Ctrl first.
