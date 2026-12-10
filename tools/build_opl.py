@@ -44,7 +44,7 @@ def native_command(output):
             *SOURCES]
 
 
-def zig_command(output):
+def require_zig():
     try:
         import ziglang  # noqa: F401
     except ImportError:
@@ -53,20 +53,24 @@ def zig_command(output):
     if version('ziglang') != ZIG_VERSION:
         raise SystemExit(f'The vendored DLL is built with Zig {ZIG_VERSION} '
                          f'(found {version("ziglang")}): pip install ziglang=={ZIG_VERSION}')
+
+
+def zig_command(output):
+    require_zig()
     return [sys.executable, '-m', 'ziglang', 'cc', '-target', 'x86_64-windows-gnu', '-O2',
             '-std=c99', '-shared', '-s', '-o', str(output), *SOURCES]
 
 
-def build(command_for, output):
+def build(command_for, output, source=SOURCE, what='OPL'):
     """Build into a scratch folder, then move only the library into place."""
-    with tempfile.TemporaryDirectory(prefix='pop2-opl-') as scratch:
+    with tempfile.TemporaryDirectory(prefix='pop2-build-') as scratch:
         built = Path(scratch) / output.name
         # Zig keeps its cache beside the build; the sources stay untouched.
         environment = {**os.environ, 'ZIG_LOCAL_CACHE_DIR': str(Path(scratch) / 'cache'),
                        'ZIG_GLOBAL_CACHE_DIR': str(Path(scratch) / 'global-cache')}
-        result = subprocess.run(command_for(built), cwd=SOURCE, env=environment)
+        result = subprocess.run(command_for(built), cwd=source, env=environment)
         if result.returncode or not built.is_file():
-            raise SystemExit('Building the OPL library failed.')
+            raise SystemExit(f'Building the {what} library failed.')
         temporary = output.with_name(output.name + '.tmp')
         shutil.copyfile(built, temporary)
         temporary.replace(output)

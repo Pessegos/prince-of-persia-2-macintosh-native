@@ -71,3 +71,11 @@ Public License 2.1 or later, with the port's small batch interface under the
 same license, their sources and a Windows DLL built from them (reproducibly; see
 the directory's README). It renders the user's own DOS music files locally
 during setup and contains none of the game's music.
+
+`vendor/munt/` contains libmt32emu from [Munt](https://github.com/munt/munt),
+a Roland MT-32 emulator, unmodified, under the GNU Lesser General Public
+License 2.1 or later, with the port's small batch interface under the same
+license, their sources and a Windows DLL built from them (reproducibly; see
+the directory's README). It renders the user's own DOS music files locally
+during setup with the user's own MT-32 ROMs; it contains no ROM and none of
+the game's music.

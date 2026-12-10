@@ -21,3 +21,4 @@ rendered/
 /docs/PARALLEL_WORK.md
 /vendor/smssynth/smssynth
 /vendor/nuked-opl3/libpop2opl.*
+/vendor/munt/libpop2mt32.*
