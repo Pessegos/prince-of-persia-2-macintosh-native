@@ -279,7 +279,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         self.frames = self.resources.frames
         self.ordinary_attachment_frames = self.resources.attachment_frames
         prince = self.resources.prince
-        self.ui_font = MacintoshFont(prince["NFNT"][23331]["data"])
+        self.ui_font = MacintoshFont(prince["NFNT"][23331]["data"], plain_percent=True)
         # DrawRestartMessage uses palette index 6; match its displayed RGB.
         hud_text_color = self.hud_text_color = (253, 255, 168, 255)
         self.pause_text = self.ui_font.text("Game Paused", hud_text_color)

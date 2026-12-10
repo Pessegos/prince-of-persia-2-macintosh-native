@@ -10,6 +10,7 @@ from unittest.mock import Mock, call, patch
 
 from pop2.audio import VOLUME_LEVELS, AudioEngine, MixerPlayback, level_gain
 from pop2.game_menu import GameMenu
+from pop2.game_ui import MacintoshFont
 from pop2 import preferences
 from pop2.paths import ASSET_DIR
 
@@ -234,6 +235,19 @@ class SceneTests(unittest.TestCase):
         self.press('Return')                           # Sound settings
         self.assertEqual(self.scene.game_menu.page, 'sound')
         return self.scene.game_menu
+
+    def test_ui_percent_removes_only_the_bar_and_keeps_its_width(self):
+        source = self.scene.resources.prince['NFNT'][23331]['data']
+        original = MacintoshFont(source)
+        font = self.scene.ui_font
+        old, offset, advance = original.glyphs[ord('%')]
+        mark, new_offset, new_advance = font.glyphs[ord('%')]
+        expected = old.copy()
+        expected.paste(0, (4, 1, 8, 2))
+        self.assertNotEqual(mark.tobytes(), old.tobytes())
+        self.assertEqual(mark.tobytes(), expected.tobytes())
+        self.assertEqual((new_offset, new_advance), (offset, advance))
+        self.assertEqual(font.text('100%').size, original.text('100%').size)
 
     def test_a_volume_set_on_the_page_is_heard_and_kept(self):
         scene = self.scene

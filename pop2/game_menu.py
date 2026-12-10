@@ -692,11 +692,10 @@ class GameMenu:
                 if i == 0 and selected.volume:
                     hint = "Left/Right 5%   Shift 1%" if self.sound else "Muted   Alt-T for sound"
                     text(hint, self.VALUE_RIGHT, heading_y, muted, "right")
+                elif items[i].action == selected.action == 'music_source' and not selected.shortcut_enabled:
+                    text("Import CD Collection ISO", self.VALUE_RIGHT, heading_y, muted, "right")
             back_rect = self.row_rect(len(items) - 1)
             button(back_rect, items[-1].label, self.focus == len(items) - 1)
-            if selected.action == 'music_source' and not selected.shortcut_enabled:
-                help_y = menu_theme.frame_rect(panel)[3] + 5
-                text("Import the CD Collection ISO for DOS music", 256, help_y, muted, "center")
         else:
             text("Game Menu", 256, panel_top + 14, gold, "center")
             for i in self.visible_indices():

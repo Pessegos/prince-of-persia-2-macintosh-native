@@ -898,7 +898,7 @@ class DevelopmentMenu:
 class MacintoshFont:
     """Draw the game's NFNT bitmaps without substituting a Windows font."""
 
-    def __init__(self, data):
+    def __init__(self, data, *, plain_percent=False):
         header = struct.unpack_from(">13h", data)
         self.first, self.last = header[1:3]
         self.height, self.ascent = header[7], header[9]
@@ -922,6 +922,9 @@ class MacintoshFont:
                     if data[26 + y * row_bytes + bit // 8] & (128 >> (bit % 8)):
                         pixels[x, y] = 255
             self.glyphs[self.first + index] = (mask, offset + header[4], advance)
+        if plain_percent:
+            # In NFNT 23331 the percent joins its upper loop to the diagonal with a bar.
+            self.glyphs[ord('%')][0].paste(0, (4, 1, 8, 2))
         self.drawn = {}
 
     # Lines kept drawn: a menu page draws all its labels again for each option the pointer
