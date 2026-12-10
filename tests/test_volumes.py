@@ -1,13 +1,14 @@
-"""The volumes of the Volume and music page: master, music and the game's sounds."""
+"""Quick volume and the detailed sound settings, from input to mixer and preferences."""
 
 import json
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, call, patch
 
-from pop2.audio import VOLUME_LEVELS, AudioEngine, level_gain
+from pop2.audio import VOLUME_LEVELS, AudioEngine, MixerPlayback, level_gain
 from pop2.game_menu import GameMenu
 from pop2 import preferences
 from pop2.paths import ASSET_DIR
@@ -31,6 +32,27 @@ class GainTests(unittest.TestCase):
         self.assertEqual(level_gain(0), 0.0)
         self.assertAlmostEqual(level_gain(37), 0.1369)
         self.assertEqual((level_gain(-3), level_gain(400)), (0.0, 1.0))
+
+    def test_preview_uses_its_own_sdl_channel_while_the_game_is_paused(self):
+        with TemporaryDirectory() as directory, patch.dict(os.environ, {'SDL_AUDIODRIVER': 'dummy'}):
+            mixer = MixerPlayback(directory, {})
+            try:
+                for cue in (10, 24):
+                    mixer.sounds[cue] = mixer.mixer.Sound(buffer=bytes(48000 * 4))
+                mixer.play('music', 24)
+                mixer.pause(True)
+                mixer.play_volume_sample('music', 0.5)
+                channel = mixer.volume_sample_channel
+                self.assertIs(channel.get_sound(), mixer.sounds[24])
+                self.assertEqual(channel.get_volume(), 0.5)
+                mixer.play_volume_sample('sound', 0.25)
+                self.assertIs(channel.get_sound(), mixer.sounds[10])
+                self.assertEqual(channel.get_volume(), 0.25)
+                mixer.play_volume_sample('master', 0.0)
+                self.assertFalse(channel.get_busy())
+                self.assertIs(mixer.channels['music'].get_sound(), mixer.sounds[24])
+            finally:
+                mixer.close()
 
 
 @unittest.skipUnless((ASSET_DIR / 'audio' / 'manifest.json').is_file(), 'The game files are not imported')
@@ -189,19 +211,6 @@ class PreferencesTests(unittest.TestCase):
                          ([1, 2], False, 40))
 
 
-class NoteTests(unittest.TestCase):
-    def test_the_volume_note_sounds_at_most_every_60_ms(self):
-        from pop2.window_controls import WindowControls
-
-        controls = SimpleNamespace(play_menu_sound=Mock())
-        clock = iter((10.0, 10.02, 10.05, 10.07, 10.2))
-        with patch('pop2.window_controls.time.perf_counter', side_effect=lambda: next(clock)):
-            for _ in range(5):
-                WindowControls.play_volume_note(controls)
-        # At 10.0, 10.07 and 10.2; not at 10.02 and 10.05.
-        self.assertEqual(controls.play_menu_sound.call_args_list, [call('hover')] * 3)
-
-
 @unittest.skipUnless((ASSET_DIR / 'Prince.rsrc').is_file(), 'The game files are not imported')
 class SceneTests(unittest.TestCase):
     def setUp(self):
@@ -221,7 +230,8 @@ class SceneTests(unittest.TestCase):
     def open_sound_page(self):
         self.press('p', 0x20000)
         self.assertEqual(self.scene.game_menu.page, 'options')
-        self.press('Return')                           # Volume and music
+        self.press('Down')
+        self.press('Return')                           # Sound settings
         self.assertEqual(self.scene.game_menu.page, 'sound')
         return self.scene.game_menu
 
@@ -230,10 +240,10 @@ class SceneTests(unittest.TestCase):
         scene.audio, playback = engine()
         menu = self.open_sound_page()
         menu.focus = row(menu, 'music')
-        with patch.object(scene, 'play_volume_note') as note:
-            self.press('Left')
-            self.press('Left', 0x1)                    # with Shift
-        self.assertEqual(note.call_count, 2)
+        self.press('Left')
+        self.press('Left', 0x1)                        # with Shift
+        self.assertEqual(playback.play_volume_sample.call_args_list,
+                         [call('music', level_gain(95)), call('music', level_gain(94))])
         self.assertEqual(scene.audio.volume_levels['music'], 94)
         self.assertEqual(preferences.load_preferences().music_percent, 94)
         playback.set_volume.assert_called_with('music', level_gain(94))
@@ -243,21 +253,71 @@ class SceneTests(unittest.TestCase):
         self.assertIsNone(scene.game_menu)
         self.assertEqual(self.open_sound_page().music_volume, 94)
 
+    def test_quick_volume_and_sound_settings_share_one_level(self):
+        scene = self.scene
+        scene.audio, playback = engine()
+        self.press('p', 0x20000)
+        menu = scene.game_menu
+        self.assertEqual(menu.items[menu.focus].volume, 'master')
+        self.press('Left')
+        self.press('Left', 1)
+        self.press('Down')
+        self.press('Return')
+        self.assertEqual(menu.items[menu.focus].level, 94)
+        self.press('Home')
+        self.press('Escape')
+        self.assertEqual(menu.items[menu.focus].action, 'sound_page')
+        self.press('Up')
+        self.assertEqual(menu.items[menu.focus].level, 0)
+        self.press('End')
+        self.assertEqual(preferences.load_preferences().master_percent, 100)
+        playback.play_volume_sample.assert_called_with('master', 1.0)
+
+    def test_effect_previews_once_at_release_at_its_effective_gain(self):
+        scene = self.scene
+        scene.audio, playback = engine()
+        scene.audio.set_volume_level('master', 50)
+        menu = self.open_sound_page()
+        menu.focus = row(menu, 'sound')
+        left = SimpleNamespace(keysym='Left', state=0)
+        scene.dev_key_press(left)
+        scene.dev_key_press(left)
+        playback.play_volume_sample.assert_not_called()
+        scene.dev_key_release(left)
+        playback.play_volume_sample.assert_called_once_with('sound', level_gain(50) * level_gain(90))
+        playback.reset_mock()
+        y = menu.row_rect(menu.focus)[1] + 2
+        with patch.object(scene, 'dev_pointer', side_effect=lambda event: (event.x, event.y)):
+            scene.dev_click(SimpleNamespace(num=1, x=menu.volume_x(80), y=y))
+            scene.dev_hover(SimpleNamespace(state=0x100, x=menu.volume_x(40), y=y))
+            playback.play_volume_sample.assert_not_called()
+            scene.dev_release(SimpleNamespace(num=1, x=menu.volume_x(40), y=y))
+        playback.play_volume_sample.assert_called_once_with('sound', level_gain(50) * level_gain(40))
+
+    def test_quick_volume_reopens_at_the_saved_level_without_audio(self):
+        self.scene.audio = None
+        self.press('p', 0x20000)
+        self.press('End')
+        self.press('Left')
+        self.press('Escape')
+        self.press('p', 0x20000)
+        self.assertEqual(self.scene.game_menu.items[0].level, 95)
+
     def test_a_knob_dragged_with_the_pointer_is_heard_as_it_goes(self):
         scene = self.scene
         scene.audio, playback = engine()
-        menu = self.open_sound_page()
+        self.press('p', 0x20000)
+        menu = scene.game_menu
         index = row(menu, 'master')
         top = menu.volume_track(index)[1]
-        with patch.object(scene, 'dev_pointer', side_effect=lambda event: (event.x, event.y)), \
-                patch.object(scene, 'play_volume_note') as note:
+        with patch.object(scene, 'dev_pointer', side_effect=lambda event: (event.x, event.y)):
             scene.dev_click(SimpleNamespace(x=menu.volume_x(70), y=top, num=1))
             self.assertEqual(scene.audio.volume_levels['master'], 70)
             # Leftwards a pixel at a time, off the row (still held), past the slider's end.
             for x in range(menu.volume_x(70), menu.VALUE_LEFT - 10, -1):
                 scene.dev_hover(SimpleNamespace(x=x, y=top + 30, state=0x100))
             self.assertEqual(scene.audio.volume_levels['master'], 0)
-            self.assertEqual(note.call_count, 70)                   # once for each percent
+            playback.play_volume_sample.assert_called_with('master', 0.0)
             scene.dev_release(SimpleNamespace(x=0, y=top, num=1))
             scene.dev_hover(SimpleNamespace(x=menu.volume_x(90), y=top, state=0))
         self.assertEqual(scene.audio.volume_levels['master'], 0)

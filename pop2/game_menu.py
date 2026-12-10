@@ -88,6 +88,7 @@ class GameMenu:
     music_volume: int = 100
     sound_volume: int = 100
     volume_drag: str | None = None
+    effect_preview_key: str | None = None
     screenshot_scale: int = 3
     screenshot_folder: str = ""
     screenshot_status: str = ""
@@ -106,18 +107,17 @@ class GameMenu:
     VISIBLE_ROWS = 11
     # The command list fits without scrolling; settings live on the Options page.
     PANEL = centered_panel(384, 36 + VISIBLE_ROWS * ROW_HEIGHT + 14)
-    # The pages listing rows: the commands, the options and their Volume and music page ("sound").
+    # Pages with a vertical list of commands or settings.
     LIST_PAGES = ("menu", "options", "sound")
-    # Options and Volume and music: a heading (HEADING_HEIGHT) opens each
-    # group, at the row it names; Back stands apart.
+    # Each heading opens a group. The gap before Back holds contextual help.
     OPTION_HEADINGS = {0: "Sound", 2: "Display", 4: "Game"}
-    SOUND_HEADINGS = {0: "Volume", 4: "Music"}
+    SOUND_HEADINGS = {0: "Volume", 4: "Playback"}
     HEADING_HEIGHT = 24
-    BACK_GAP = 10
+    BACK_GAP = 34
     OPTIONS_PANEL = centered_panel(384, 36 + 3 * HEADING_HEIGHT + 6 * ROW_HEIGHT + BACK_GAP + 14)
-    SOUND_PANEL = centered_panel(384, 36 + 2 * HEADING_HEIGHT + 7 * ROW_HEIGHT + BACK_GAP + 14)
+    SOUND_PANEL = centered_panel(384, 36 + 2 * HEADING_HEIGHT + 8 * ROW_HEIGHT + BACK_GAP + 14)
     MUSIC_SOURCE_LABELS = {'mac': 'Macintosh', 'dos-sb': 'Sound Blaster'}
-    # The Volume and music page's values stand in one column, 15 pixels after
+    # Slider and soundtrack values stand in one column, 15 pixels after
     # the longest label ("Game sounds" ends at x 201) and up to the rows' right
     # margin: each volume's slider, then its percentage ("100%" is 42 wide),
     # and the music's source between its arrows. A slider's knob, a jewel
@@ -168,8 +168,8 @@ class GameMenu:
     @property
     def option_items(self):
         return (
-            MenuItem("sound_page", "Volume and music", ""),
-            MenuItem("menu_sounds", "Menu sounds", "", checked=self.menu_sounds),
+            MenuItem("master_volume", "Volume", "", volume='master', level=self.master_volume),
+            MenuItem("sound_page", "Sound settings", ""),
             MenuItem("ambience", "Ambient effects", "Alt+A", checked=self.cave_ambience),
             MenuItem("fullscreen", "Fullscreen", "Alt+Enter", checked=self.fullscreen),
             MenuItem("copy_protection", "Copy protection", "", checked=self.copy_protection),
@@ -180,22 +180,23 @@ class GameMenu:
     def sound_items(self):
         return (
             # Volume: Left and Right set a volume, as a click or a drag on its slider.
-            # All sounds is Alt+T: off, every slider is grey.
+            # Mute all keeps the levels and greys the sliders.
             MenuItem("master_volume", "Master", "", volume='master', level=self.master_volume),
             MenuItem("music_volume", "Music", "", volume='music', level=self.music_volume),
             MenuItem("sound_volume", "Game sounds", "", volume='sound', level=self.sound_volume),
-            MenuItem("sound", "All sounds", "Alt+T", checked=self.sound),
+            MenuItem("sound", "Mute all", "Alt+T", checked=not self.sound),
             # Music: its source stands where a shortcut would; Left and Right, or choosing the row, change it.
             MenuItem("music_source", "Soundtrack",
                      self.MUSIC_SOURCE_LABELS.get(self.music_source, self.MUSIC_SOURCE_LABELS['mac']),
                      shortcut_enabled=len(self.music_sources) > 1),
             MenuItem("music", "Ambient music", "Alt+M", checked=self.music),
+            MenuItem("menu_sounds", "Menu sounds", "", checked=self.menu_sounds),
             MenuItem("sound_back", "Back", ""),
         )
 
     @property
     def items(self):
-        """The rows of the list page on show: the commands, the options or the Volume and music page's."""
+        """Rows in menu order for the current list page."""
         return {"options": self.option_items, "sound": self.sound_items}.get(self.page, self.menu_items)
 
     @property
@@ -210,14 +211,16 @@ class GameMenu:
         self.menu_scroll = 0
         self.dropdown = False
         self.volume_drag = None
+        self.effect_preview_key = None
         self.error = self.screenshot_status = ""
 
     def back(self):
+        self.volume_drag = None
+        self.effect_preview_key = None
         if self.page == "sound":
             # To the options, as they were opened (their return_to_menu kept), on the row that led here.
             self.page = "options"
-            self.focus = 0
-            self.volume_drag = None
+            self.focus = next(i for i, item in enumerate(self.option_items) if item.action == "sound_page")
             return "changed"
         if not self.return_to_menu:
             return "close"
@@ -358,7 +361,11 @@ class GameMenu:
                 delta = -1 if key == "Up" or key == "Tab" and backwards else 1
                 self.focus = (self.focus + delta) % len(self.items)
                 self.scroll_to_focus()
-            elif key in ("Left", "Right") and self.page == "sound":
+            elif key in ("Home", "End") and self.page in ("options", "sound"):
+                item = self.items[self.focus]
+                if item.volume:
+                    return self.set_volume(item.volume, 0 if key == "Home" else self.VOLUME_LEVELS)
+            elif key in ("Left", "Right") and self.page in ("options", "sound"):
                 item, step = self.items[self.focus], -1 if key == "Left" else 1
                 if item.volume:
                     # Shift (`backwards`, which Tab reads too) moves a single percent.
@@ -488,7 +495,7 @@ class GameMenu:
         if index is None:
             return "changed"
         self.focus = index
-        item = self.items[index] if self.page == "sound" else None
+        item = self.items[index] if self.page in ("options", "sound") else None
         if item is not None and item.volume:
             level = self.volume_level_at(x)
             if level is None:
@@ -577,8 +584,9 @@ class GameMenu:
         def row(index, item):
             rect = self.row_rect(index)
             selected = index == self.focus
-            draw.rectangle(rect, fill=c("#303030") if selected else c("#222222"),
-                           outline=gold if selected else c("#404040"))
+            if selected or self.page == "menu":
+                draw.rectangle(rect, fill=c("#303030") if selected else c("#222222"),
+                               outline=gold if selected else c("#404040"))
             color = white if item.enabled else muted
             x, y = rect[0] + 10, rect[1] + 5
             right = rect[2] - 10
@@ -595,8 +603,7 @@ class GameMenu:
                              max_width=self.VALUE_LEFT - 8 - x if in_column else 204)
             if item.volume:
                 # Grey, with its percentage, while the volume is not heard.
-                heard = (self.sound and (item.volume == 'master' or self.master_volume)
-                         and (item.volume != 'music' or self.music))
+                heard = self.sound and (item.volume == 'master' or self.master_volume)
                 slider(index, item.level, selected, heard)
                 text(f"{item.level * 100 // self.VOLUME_LEVELS}%", right, y, white if heard else muted, "right")
                 return
@@ -671,7 +678,7 @@ class GameMenu:
             # The peach takes the credit's old right edge; the name moves left of it.
             text("by Pessegos", 395, panel_top + 159, muted, "right")
         elif self.page in ("options", "sound"):
-            text("Options" if self.page == "options" else "Volume and music", 256, panel_top + 14, gold, "center")
+            text("Options" if self.page == "options" else "Sound", 256, panel_top + 14, gold, "center")
             items = self.items
             for i, item in enumerate(items[:-1]):
                 row(i, item)
@@ -679,13 +686,15 @@ class GameMenu:
             for i, heading in self.headings.items():
                 # The extra room goes above the heading; its gap to its own rows stays.
                 text(heading, 82, self.row_rect(i)[1] - 18, gold)
-            button(self.row_rect(len(items) - 1), items[-1].label, self.focus == len(items) - 1)
+            back_rect = self.row_rect(len(items) - 1)
+            button(back_rect, items[-1].label, self.focus == len(items) - 1)
+            if items[self.focus].volume:
+                hint = "Left/Right 5%   Shift 1%" if self.sound else "Muted   Alt-T for sound"
+                text(hint, 256, back_rect[1] - 22, muted, "center")
             if items[self.focus].action == 'music_source' and not items[self.focus].shortcut_enabled:
-                # Two lines, each at the font's own width (one would be wider than the
-                # panel), below the theme's frame, which reaches past the panel.
-                below = menu_theme.frame_rect(panel)[3] + 4
+                # The same help area fits both lines at the font's own width.
                 for line, words in enumerate(("Import the CD Collection ISO", "for the DOS music")):
-                    text(words, 256, below + 14 * line, muted, "center")
+                    text(words, 256, back_rect[1] - 30 + 14 * line, muted, "center")
         else:
             text("Game Menu", 256, panel_top + 14, gold, "center")
             for i in self.visible_indices():

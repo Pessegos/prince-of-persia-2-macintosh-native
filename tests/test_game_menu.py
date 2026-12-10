@@ -92,18 +92,19 @@ class GameMenuModelTests(unittest.TestCase):
         self.assertEqual(menu.key("Return"), "options")
         menu.show_page("options")
         self.assertEqual([item.action for item in menu.items][:-1],
-                         ["sound_page", "menu_sounds", "ambience", "fullscreen", "copy_protection"])
+                         ["master_volume", "sound_page", "ambience", "fullscreen", "copy_protection"])
         self.assertEqual(menu.OPTION_HEADINGS, {0: "Sound", 2: "Display", 4: "Game"})
-        # The volumes, the music's source and their switches have a page of their own.
-        self.assertEqual(menu.items[0].label, "Volume and music")
+        self.assertEqual([item.label for item in menu.items[:2]], ["Volume", "Sound settings"])
         sound = GameMenu(page="sound")
         self.assertEqual([item.action for item in sound.items],
                          ["master_volume", "music_volume", "sound_volume", "sound", "music_source", "music",
-                          "sound_back"])
-        self.assertEqual(sound.SOUND_HEADINGS, {0: "Volume", 4: "Music"})
-        self.assertIs(GameMenu(page="options", menu_sounds=False).items[1].checked, False)
-        rect = menu.row_rect(1)
-        self.assertEqual(menu.click(rect[0] + 8, rect[1] + 8), "menu_sounds")
+                          "menu_sounds", "sound_back"])
+        self.assertEqual(sound.SOUND_HEADINGS, {0: "Volume", 4: "Playback"})
+        self.assertIs(GameMenu(page="sound", menu_sounds=False).items[6].checked, False)
+        self.assertFalse(sound.items[3].checked)
+        self.assertTrue(GameMenu(page="sound", sound=False).items[3].checked)
+        rect = sound.row_rect(6)
+        self.assertEqual(sound.click(rect[0] + 8, rect[1] + 8), "menu_sounds")
         menu.focus = 0
         menu.key("Up")
         self.assertEqual(menu.items[menu.focus].label, "Back")
@@ -124,13 +125,14 @@ class GameMenuModelTests(unittest.TestCase):
         for return_to_menu in (True, False):
             with self.subTest(return_to_menu=return_to_menu):
                 menu = GameMenu(page="options", return_to_menu=return_to_menu)
-                self.assertEqual(menu.key("Return"), "changed")       # Volume and music
+                menu.key("Down")
+                self.assertEqual(menu.key("Return"), "changed")
                 self.assertEqual((menu.page, menu.focus), ("sound", 0))
                 self.assertEqual(menu.items[-1].label, "Back")
                 menu.focus = 2
                 self.assertEqual(menu.key("Escape"), "changed")
-                self.assertEqual((menu.page, menu.focus, menu.return_to_menu), ("options", 0, return_to_menu))
-                rect = menu.row_rect(0)
+                self.assertEqual((menu.page, menu.focus, menu.return_to_menu), ("options", 1, return_to_menu))
+                rect = menu.row_rect(1)
                 self.assertEqual(menu.click(rect[0] + 8, rect[1] + 8), "changed")
                 self.assertEqual(menu.page, "sound")
                 back = menu.row_rect(len(menu.items) - 1)
@@ -151,8 +153,8 @@ class GameMenuModelTests(unittest.TestCase):
         self.assertEqual(tops[0] - menu.SOUND_TOP, menu.HEADING_HEIGHT)
         self.assertEqual(tops[3] - tops[2], menu.ROW_HEIGHT)
         self.assertEqual(tops[4] - tops[3], menu.ROW_HEIGHT + menu.HEADING_HEIGHT)
-        self.assertEqual(tops[6] - tops[5], menu.ROW_HEIGHT + menu.BACK_GAP)
-        self.assertLess(menu.row_rect(6)[3], menu.SOUND_PANEL[3] - 10)
+        self.assertEqual(tops[7] - tops[6], menu.ROW_HEIGHT + menu.BACK_GAP)
+        self.assertLess(menu.row_rect(7)[3], menu.SOUND_PANEL[3] - 10)
 
     def test_confirmation_defaults_to_cancel_and_returns_to_its_parent(self):
         menu = GameMenu(focus=1)
@@ -2029,10 +2031,15 @@ class GameMenuSceneTests(unittest.TestCase):
         self.assertTrue(scene.game_menu.return_to_menu)
         scene.game_menu.focus = 1
         self.press("Return")
+        self.assertEqual(scene.game_menu.page, "sound")
+        scene.game_menu.focus = 6
+        self.press("Return")
         self.assertFalse(scene.menu_sounds_enabled)
         self.assertFalse(load_preferences().menu_sounds)
         scene.refresh_game_menu()
-        self.assertIs(scene.game_menu.items[1].checked, False)
+        self.assertIs(scene.game_menu.items[6].checked, False)
+        self.press("Escape")
+        self.assertEqual(scene.game_menu.page, "options")
         self.press("Escape")
         self.assertEqual(scene.game_menu.page, "menu")
         self.press("F1")
@@ -2081,8 +2088,9 @@ class GameMenuSceneTests(unittest.TestCase):
         self.assertEqual((scene.game_menu.page, scene.game_menu.save_browser.mode), ('saves', 'save'))
         self.press('o', 0x20000)
         self.assertEqual((scene.game_menu.page, scene.game_menu.save_browser.mode), ('saves', 'load'))
-        # The Volume and music page is one of the options': their shortcut closes it too.
+        # The Options shortcut closes its Sound page too.
         self.press('p', 0x20000)
+        self.press('Down')
         self.press('Return')
         self.assertEqual(scene.game_menu.page, 'sound')
         self.press('p', 0x20000)
@@ -2306,7 +2314,12 @@ class GameMenuSceneTests(unittest.TestCase):
                 for index, rect in enumerate(rects):
                     self.assertEqual(menu.hit((rect[0] + rect[2]) // 2, (rect[1] + rect[3]) // 2),
                                      menu.controls[index] if isinstance(menu, DevelopmentMenu) else index)
-                    self.assertNotEqual(image.getpixel((rect[0], rect[1])), (24, 24, 24, 255))
+                    corner = image.getpixel((rect[0], rect[1]))
+                    if (isinstance(menu, GameMenu) and menu.page in ('options', 'sound')
+                            and index not in (menu.focus, len(menu.items) - 1)):
+                        self.assertEqual(corner, (24, 24, 24, 255))  # plain, unselected row
+                    else:
+                        self.assertNotEqual(corner, (24, 24, 24, 255))
 
     def test_shortcuts_avoid_the_original_fonts_trademark_glyph(self):
         font = self.scene.ui_font
