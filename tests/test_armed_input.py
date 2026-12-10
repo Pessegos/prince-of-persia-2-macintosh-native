@@ -213,9 +213,10 @@ class ArmedBufferSceneTests(unittest.TestCase):
         scene.set_key_state('ctrl', False)
         self.assertEqual(scene.armed_pending().kind, 'sword_block')
 
-    def test_up_and_ctrl_in_the_same_tick_select_one_strike_in_either_order(self):
-        for facing, order in product((0, 1), (('up', 'ctrl'), ('ctrl', 'up'))):
-            with self.subTest(facing=facing, order=order):
+    def test_ctrl_before_up_in_the_same_tick_still_starts_a_strike(self):
+        order = ('ctrl', 'up')
+        for facing in (0, 1):
+            with self.subTest(facing=facing):
                 scene = self.fixture.guarded_sword_scene(facing)
                 for key in order:
                     scene.set_key_state(key, True)
@@ -233,6 +234,61 @@ class ArmedBufferSceneTests(unittest.TestCase):
                 # cleared it (GenCtrl 6:0576-059c).
                 self.assertNotIn(169, poses)
                 self.assertNotIn(162, poses)
+
+    def test_up_then_a_quick_ctrl_tap_blocks_and_counters_once(self):
+        for facing in (0, 1):
+            with self.subTest(facing=facing):
+                scene = self.fixture.guarded_sword_scene(facing)
+                scene.set_key_state('up', True)
+                scene.set_key_state('up', False)
+                scene.set_key_state('ctrl', True)
+                scene.set_key_state('ctrl', False)
+                poses = []
+                for _ in range(14):
+                    scene.advance_animation()
+                    poses.append(scene.action)
+                self.assertEqual(poses[:10], [169, 150, 162, 152, 153, 154, 155, 156, 157, 158])
+                self.assertEqual(poses.count(162), 1)
+                self.assertEqual(poses.count(169), 1)
+
+    def test_sheathing_discards_a_queued_counter(self):
+        scene = self.fixture.guarded_sword_scene()
+        for key in ('up', 'ctrl', 'down'):
+            scene.set_key_state(key, True)
+            scene.set_key_state(key, False)
+        for _ in range(24):
+            scene.advance_animation()
+        self.assertFalse(scene.sword_drawn)
+        scene.start_sword_action('sword_draw')
+        poses = []
+        for _ in range(20):
+            scene.advance_animation()
+            poses.append(scene.action)
+        self.assertFalse({151, 162, 169}.intersection(poses))
+
+    def test_up_before_ctrl_in_the_same_tick_blocks_even_if_both_stay_held(self):
+        scene = self.fixture.guarded_sword_scene()
+        scene.set_key_state('up', True)
+        scene.set_key_state('ctrl', True)
+        for expected in (169, 150, 162):
+            scene.advance_animation()
+            self.assertEqual(scene.action, expected)
+
+    def test_ctrl_does_not_turn_an_old_block_request_into_a_counter(self):
+        scene = self.fixture.guarded_sword_scene()
+        scene.start_sword_action('sword_retreat')
+        self.assertEqual(scene.action, 160)
+        scene.set_key_state('up', True)
+        scene.set_key_state('up', False)
+        for _ in range(8):
+            scene.advance_animation()
+            if scene.action == 158:
+                break
+        self.assertEqual(scene.action, 158)
+        self.assertLess(scene.armed_input_bank().up, 0)
+        scene.set_key_state('ctrl', True)
+        scene.advance_animation()
+        self.assertEqual(scene.action, 151)
 
     def test_up_released_after_a_counter_starts_blocks_only_once(self):
         # OnAlert runs once a frame (6:24bc): the counter's ClearControls

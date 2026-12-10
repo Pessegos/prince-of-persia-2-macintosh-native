@@ -2575,32 +2575,22 @@ class AnimationDataTests(unittest.TestCase):
                         while len(frames) < (11 if held else 10):
                             scene.advance_animation()
                             frames.append((scene.action, scene.player_x))
-                        if not held:
-                            # Native modifier sampling4:3f38 cancels Ctrl
-                            # before the counter gate; ordinary block SEQS
-                            # finishes unchanged instead of adding a swing.
-                            self.assertEqual([action for action, _ in frames],
-                                             [169, 150, 158, 170, *([171] * 6)])
-                            self.assertEqual([x for _, x in frames],
-                                             [start_x + sign * dx for dx in (1, 2, *([0] * 8))])
-                            self.assertIsNone(scene.armed_pending())
-                            self.assertEqual(scene.sequence_state.sequence_id, SWORD_GUARD_SEQUENCE)
-                            continue
-                        # The strike's ClearControls (4:3e3a) zeroes Up; the
-                        # still-held Up is sampled as a fresh request (4:3e84).
-                        # DoBlock sees the prior pose, so 158 is displayed
-                        # before the new block starts.
+                        # A Ctrl tap during the block is kept for the same
+                        # counter pose and displacement as a held Ctrl.
                         self.assertEqual(
-                            [action for action, _ in frames],
-                            [169, 150, 162, 152, 153, 154, 155, 156, 157, 158, 169],
+                            [action for action, _ in frames[:10]],
+                            [169, 150, 162, 152, 153, 154, 155, 156, 157, 158],
                         )
                         self.assertEqual(
                             [x for _, x in frames[:9]],
                             [start_x + sign * dx for dx in (1, 2, -4, 0, 0, 0, 0, 0, 0)],
                         )
                         self.assertIsNone(scene.armed_pending())
-                        # DoBlock consumes Up (6:28d4): the hold does not repeat.
-                        for expected in (150, 158, 170):
+                        # Only Up held through the strike's ClearControls
+                        # can rearm a block after guard pose 158.
+                        if held:
+                            self.assertEqual(frames[10][0], 169)
+                        for expected in ((150, 158, 170) if held else (170, 171, 171)):
                             scene.advance_animation()
                             self.assertEqual(scene.action, expected)
 

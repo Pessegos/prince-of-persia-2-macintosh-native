@@ -1636,23 +1636,36 @@ class RooftopSceneTests(unittest.TestCase):
         self.assertFalse(scene.terrain_motion.falling)
         self.assertEqual(scene.combat.player.life, 3)
 
-    def test_parry_counter_is_not_replaced_by_recoil_in_the_animation_tick(self):
+    def test_quick_up_ctrl_taps_answer_a_real_parry_with_the_counter(self):
+        from pop2.combat import select_sequence
+
         scene = self.scene
         self.place(3, 1, 300, facing=0)
         scene.peaceful = True
         scene.sword_drawn = scene.combat.player.sword_drawn = True
-        scene.start_sequence(62)
+        scene.start_sequence(227)
         scene.sequence_runtime.next_frame()
-        scene.sequence_runtime.next_frame()
-        scene.sequence_state.action = scene.action = 161
+        guard = scene.combat.guard
+        guard.state.facing, guard.alert_mode, guard.sword_drawn = 1, 3, True
+        select_sequence(guard, 58)
+        guard.runtime.next_frame()
+        guard.state.current_x = guard.state.target_x = 240
+        guard.state.action = 153
+        for key in ("up", "ctrl"):
+            scene.set_key_state(key, True)
+            scene.set_key_state(key, False)
+        self.tick()
+        self.assertEqual(scene.action, 150)
+        events = scene.combat.resolve_contacts()
+        self.assertEqual([(event.kind, event.actor) for event in events], [("parry", "player")])
+        self.assertEqual(scene.sequence_state.action, 161)
         before = scene.sequence_state.target_x
-        scene.player_x = before
-        scene.set_key_state("ctrl", True)
         self.tick()
         self.assertEqual(scene.sequence_state.source_sequence_id, 66)
         self.assertEqual(scene.action, 162)
         self.assertEqual(scene.player_x, before + 6)
         self.assertFalse(scene.terrain_motion.falling)
+        self.assertEqual(scene.combat.player.life, 3)
 
     def test_shift_back_with_sword_turns_instead_of_retreating(self):
         # SwordCtrl 6:22f2-2366: Shift + fresh Backward turns (SEQS:127);
