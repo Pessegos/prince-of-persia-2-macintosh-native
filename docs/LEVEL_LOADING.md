@@ -87,3 +87,35 @@ state ownership and resets, plus optional original-resource tests for all
 fourteen level headers, the level-2 entry sequence, guard environments and
 unchanged rooftop scenery. Existing integrated tests still cover the level-1
 route, checkpoint retry, ship boarding and the attract cycle.
+
+## Spare-time work
+
+What is coming is readied while the game waits for its next frame
+(`ScenePrototype.use_spare_time`): rooms next door, the next level
+(`pop2/level_preparation.py`) and the story scene played in it or on the way into
+it (`STORY_SCENES_AHEAD`: the ride to the temple, the flight to the tower). It runs
+on the thread that draws the frames and hears the keys, one step per call, and a
+step starts only with 40 ms (`SPARE_TIME_S`) left before the next frame. A key
+pressed during a step waits for it to end. Keep every step at or below about
+30 ms on an ordinary machine:
+
+- Write a new room reading, ambience or scene preparation as a generator that
+  yields between its parts (`pop2/stepwise.py`: `completed` runs it whole,
+  `take_step` one part). Examples: `reading_room` and `reading_room_air` for the
+  caves, `reading_beach_air`, `reading_intro_assets`, `reading_desert_wind`,
+  `DesertWind.priming`. Hook it into `NextLevel.level_steps` or a read-ahead with
+  `yield from`, rather than calling the one-shot version there.
+- Test that the reading done in parts gives the same result as the reading done
+  at once (see `tests/test_ambience_speed.py`, `ReadingInPartsTests`).
+- Avoid per-pixel Python loops (`getpixel`, `putpixel`, a list per pixel) in
+  anything run on entry or ahead; numpy over the whole image is usually exact and
+  ten times faster.
+- Measure with `python -m tools.spare_time_probe --level N --enter` (the level
+  before the one changed): it lists each preparation step by the lines it ran,
+  frame lateness, room and level change costs and how long a key posted to the
+  window waited. `--no-ambience` and `--frame-load MS` cover the other settings.
+
+Measured on 2026-12-10 for every transition from level 1 to 14: no step above
+about 30 ms, room changes about 10 ms with rooms drawn ahead in every cave-art
+level, and loading level nine about 15 ms (the temple's ride, about 0.4 s to read,
+is read during level eight).

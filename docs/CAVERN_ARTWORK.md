@@ -216,7 +216,9 @@ same drawings and readings. The game now starts a step with 40 ms left (it was
 margin left no spare time, the next level was never readied and its first frames
 stalled instead. `python -m tools.spare_time_probe --level 2` measures the steps,
 how late the frames are and how long a posted key waits (`--frame-load` adds work
-to every frame, `--enter` walks into a room and the next level).
+to every frame, `--enter` walks into a room and the next level). The rules for new
+spare-time work (an ambience for the temple, say) are in
+[Level Loading](LEVEL_LOADING.md#spare-time-work).
 
 What the user has reviewed and how each part ended up:
 
