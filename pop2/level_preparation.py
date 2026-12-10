@@ -34,6 +34,9 @@ from pop2.level_rendering import CAVE_KINDS, LevelRenderer, room_kinds
 ENTRY_FRAMES_AHEAD = 3
 # The levels whose cave artwork has touched-up pieces (pop2.cavern_retouch).
 RETOUCHED_LEVELS = (3, 4, 5)
+# The levels after the first caves with skeletons, whose swords use level three's
+# exports (pop2.combat_art).
+SKELETON_LEVELS = (4, 5)
 
 
 class NextLevel:
@@ -110,6 +113,11 @@ class NextLevel:
 
         cavern_assets(self.number)
         yield
+        if self.number in SKELETON_LEVELS:
+            # A skeleton's sword poses draw with level three's exports (combat_art):
+            # read on the first one otherwise, about 20 ms of that frame.
+            cavern_assets(3)
+            yield
         if self.number in RETOUCHED_LEVELS:
             from pop2.cavern_retouch import door_retouch_assets, retouch_assets
 

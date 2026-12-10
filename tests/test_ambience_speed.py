@@ -496,6 +496,21 @@ class ReadingInPartsTests(unittest.TestCase):
         self.assertNotIn(renderer.room_key(renderer.level.start_room), built)
         self.assertTrue(all(key in renderer.cavern_frames for key in built), built)
 
+    def test_readying_level_five_reads_the_skeletons_sword_art(self):
+        # A skeleton's first sword pose read level three's exports then (about 20 ms).
+        from pop2.caverns import _cavern_assets
+        from pop2.level_preparation import NextLevel
+
+        _cavern_assets.cache_clear()
+        prepared = NextLevel(GameResources.load(), 5, ambience=lambda: False)
+        while prepared.step():
+            pass
+        with patch('pop2.caverns.json.loads', side_effect=AssertionError('Read when the sword is drawn')):
+            from pop2.caverns import cavern_assets
+
+            cavern_assets(3)
+            cavern_assets(5)
+
     def test_the_desert_wind_is_readied_a_room_and_a_few_ticks_at_a_time(self):
         from pop2.level_rendering import LevelRenderer
         from pop2.ruins_ambience import DESERT_ROOMS, ruins_air
