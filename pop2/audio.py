@@ -137,6 +137,7 @@ class MixerPlayback:
         # Hover notes have a channel of their own; the reveal run shares the click's.
         self.ui_channels = {'hover': mixer.Channel(3), 'click': mixer.Channel(4), 'reveal': mixer.Channel(4)}
         self.ui_volume = 1.0
+        self.volume_sample_channel = None
         self.ui_sounds = {kind: mixer.Sound(buffer=menu_pcm(kind, rate, channels)) for kind in ('click', 'reveal')}
         # One note for each step of the run that hovering plays, in turn.
         self.ui_hover_notes = tuple(mixer.Sound(buffer=menu_pcm('hover', rate, channels, variant))
@@ -323,8 +324,29 @@ class MixerPlayback:
         self.ui_channels[kind].play(sound)
 
     def stop_ui(self):
+        self.stop_volume_sample()
         for channel in self.ui_channels.values():
             channel.stop()
+
+    def play_volume_sample(self, kind, gain):
+        # A short potion melody from the selected soundtrack, or one sword clash.
+        # Keep the paused game channels, cue queues and song position intact.
+        sample = self.ui_hover_notes[0] if kind == 'master' else self.sounds.get(24 if kind == 'music' else 10)
+        if sample is None or not gain:
+            self.stop_volume_sample()
+            return
+        if self.volume_sample_channel is None:
+            index = self.mixer.get_num_channels()
+            self.mixer.set_num_channels(index + 1)
+            self.volume_sample_channel = self.mixer.Channel(index)
+        channel = self.volume_sample_channel
+        channel.set_volume(gain)
+        if kind == 'sound' or channel.get_sound() is not sample:
+            channel.play(sample)
+
+    def stop_volume_sample(self):
+        if self.volume_sample_channel is not None:
+            self.volume_sample_channel.stop()
 
     def set_ui_volume(self, volume):
         """The menu sounds' volume (a channel keeps it from one sound to the next)."""
@@ -469,6 +491,18 @@ class AudioEngine:
 
     def music_source_available(self, source):
         return source == MAC_MUSIC or source == DOS_SB_MUSIC and bool(getattr(self, 'dos_sb_music', None))
+
+    def play_volume_sample(self, kind):
+        play = getattr(self.playback, 'play_volume_sample', None)
+        if play is not None and self.sound_enabled:
+            gain = (level_gain(self.volume_levels['master']) if kind == 'master'
+                    else self.bus_volume('music' if kind == 'music' else 'effect'))
+            play(kind, gain)
+
+    def stop_volume_sample(self):
+        stop = getattr(self.playback, 'stop_volume_sample', None)
+        if stop is not None:
+            stop()
 
     def _use_music(self, source):
         """Point the songs' entries at `source`; {key: entry} of those changed."""

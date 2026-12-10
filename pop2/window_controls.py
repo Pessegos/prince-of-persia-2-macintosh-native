@@ -19,7 +19,7 @@ from pop2.game_menu import GameMenu
 from pop2.input_routing import InputRouting
 from pop2.game_ui import (DevelopmentMenu, VISIBLE_SIZE, VISIBLE_VIEWPORT, fit_viewport,
                           viewport_point, fit_menu_viewport, menu_viewport_point)
-from pop2.preferences import remember
+from pop2.preferences import load_preferences, remember
 from pop2.screenshots import ScreenshotSettings, save_screenshot
 from pop2.tk_photo import put_pixels
 from pop2.tk_pointer import refresh_pointer
@@ -927,24 +927,26 @@ class WindowControls(InputRouting):
         self.audio_notice_after_id = self.root.after(2000, self.clear_audio_notice)
         self.render()
 
-    def apply_menu_volumes(self):
-        """The Volume and music page's volumes: heard at once, kept for the next game."""
-        menu, audio = self.game_menu, getattr(self, 'audio', None)
-        if menu is None:
-            return
-        levels = {kind: getattr(menu, f'{kind}_volume') for kind in VOLUME_KINDS}
-        if audio is not None and hasattr(audio, 'set_volume_level'):
-            for kind, level in levels.items():
-                audio.set_volume_level(kind, level)
-        remember(**{f'{kind}_percent': level for kind, level in levels.items()})
+    def apply_menu_volume(self, kind):
+        level = getattr(self.game_menu, f'{kind}_volume')
+        audio = getattr(self, 'audio', None)
+        if hasattr(audio, 'set_volume_level'):
+            audio.set_volume_level(kind, level)
+        remember(**{f'{kind}_percent': level})
+        if kind == 'sound':
+            self.stop_volume_sample()  # One effect on release.
+        else:
+            self.play_volume_sample(kind)
 
-    def play_volume_note(self):
-        """The menu's hover note, at the volume just set. A held key or a drag
-        moves many steps a second: their notes are at least 60 ms apart."""
-        now = time.perf_counter()
-        if now - getattr(self, 'volume_note_at', float('-inf')) >= 0.06:
-            self.volume_note_at = now
-            self.play_menu_sound('hover')
+    def play_volume_sample(self, kind):
+        audio = getattr(self, 'audio', None)
+        if getattr(self, 'menu_sounds_enabled', True) and hasattr(audio, 'play_volume_sample'):
+            audio.play_volume_sample(kind)
+
+    def stop_volume_sample(self):
+        audio = getattr(self, 'audio', None)
+        if hasattr(audio, 'stop_volume_sample'):
+            audio.stop_volume_sample()
 
     def change_music_source(self, source=None):
         """The Soundtrack row: the source chosen there (by default the next
@@ -1167,6 +1169,11 @@ class WindowControls(InputRouting):
         self.game_menu = GameMenu(page=page, return_to_menu=page == "menu",
                                   screenshot_scale=self.screenshot_settings.scale,
                                   screenshot_folder=str(self.screenshot_settings.folder))
+        if not isinstance(getattr(getattr(self, 'audio', None), 'volume_levels', None), dict):
+            saved = load_preferences()
+            for kind in VOLUME_KINDS:
+                level = getattr(saved, f'{kind}_percent')
+                setattr(self.game_menu, f'{kind}_volume', max(0, min(VOLUME_LEVELS, level)))
         if page == 'screenshots':
             self.install_screenshot_gallery()
         if render:
@@ -1196,7 +1203,7 @@ class WindowControls(InputRouting):
         """Whether the page the Alt shortcut ``command`` opens is on show (Alt+S the
         saves page saving, Alt+O and Alt+L the same page loading)."""
         menu = getattr(self, 'game_menu', None)
-        # The Volume and music page is one of the options' (Alt+P).
+        # Alt+P closes either Options page.
         if menu is None or {'sound': 'options'}.get(menu.page, menu.page) != SHORTCUT_PAGES.get(command):
             return False
         if menu.page == 'saves':
@@ -1218,6 +1225,7 @@ class WindowControls(InputRouting):
     def close_game_menu(self, resume=False):
         if self.game_menu is None:
             return
+        self.stop_volume_sample()
         if getattr(self, 'menu_warmup_after_id', None) is not None:
             from pop2.menu_warmup import cancel_menu_warmup
 
@@ -1278,6 +1286,8 @@ class WindowControls(InputRouting):
             self.open_game_menu("confirm" if action == "confirm_new" else action)
         elif action == "menu_sounds":
             self.menu_sounds_enabled = not getattr(self, 'menu_sounds_enabled', True)
+            if not self.menu_sounds_enabled:
+                self.stop_volume_sample()
             remember(menu_sounds=self.menu_sounds_enabled)
             self.play_menu_sound('click')
             self.render()
@@ -1309,7 +1319,7 @@ class WindowControls(InputRouting):
         elif action == "music_source":
             self.change_music_source(getattr(menu, 'music_source', None))
         elif action == "volume":
-            self.apply_menu_volumes()
+            self.apply_menu_volume(menu.items[menu.focus].volume)
             self.redraw_menu()
         elif action == "ambience":
             self.cave_ambience_enabled = not getattr(self, 'cave_ambience_enabled', False)
@@ -1753,7 +1763,8 @@ class WindowControls(InputRouting):
 
     def play_menu_sound(self, kind):
         audio = getattr(self, 'audio', None)
-        # Menu sounds have their own switch on the Options page, apart from the game's sounds.
+        # Navigation ends a slider audition, even when returning to the paused menu.
+        self.stop_volume_sample()
         if audio is not None and getattr(self, 'menu_sounds_enabled', True):
             audio.play_ui(kind)
 
@@ -1825,9 +1836,10 @@ class WindowControls(InputRouting):
         else:
             action = menu.key(event.keysym, backwards=bool(event.state & 1))
         if action == 'volume':
-            # Before the step's note, so it sounds at the volume just set.
-            self.apply_menu_volumes()
-            self.play_volume_note()
+            kind = menu.items[menu.focus].volume
+            self.apply_menu_volume(kind)
+            if kind == 'sound':
+                menu.effect_preview_key = event.keysym
             return 'changed'
         if (event.keysym in ('Up', 'Down', 'Left', 'Right', 'Tab')
                 and before != state()
@@ -2076,6 +2088,11 @@ class WindowControls(InputRouting):
         if event.keysym in EXTERNAL_CAPTURE_KEYS:
             return "break"
         self.window_keys_down.discard(event.keysym)
+        menu = getattr(self, 'game_menu', None)
+        if event.keysym == getattr(menu, 'effect_preview_key', None):
+            menu.effect_preview_key = None
+            if menu.page == 'sound' and menu.items[menu.focus].volume == 'sound':
+                self.play_volume_sample('sound')
         released = {event.keysym}
         if len(event.keysym) == 1:
             released.add(event.keysym.swapcase())
@@ -2186,9 +2203,11 @@ class WindowControls(InputRouting):
                 self.screenshot_scroll_dragging = (self.game_menu.page == 'screenshots'
                     and self.game_menu.screenshot_gallery is not None
                     and self.game_menu.screenshot_gallery.hit(*point) == 14)
-                if self.menu_sound_target(self.game_menu, point) is not None:
+                click_target = self.menu_sound_target(self.game_menu, point)
+                action = self.game_menu.click(*point)
+                if click_target is not None and self.game_menu.volume_drag is None:
                     self.play_menu_sound('click')
-                self.apply_game_action(self.game_menu.click(*point))
+                self.apply_game_action(action)
                 self.pause_resume_keys.update(self.window_keys_down)
             elif getattr(self, "copy_challenge", None) is not None:
                 if not self.paused and getattr(self.copy_challenge, 'input_ready', True):
@@ -2240,6 +2259,10 @@ class WindowControls(InputRouting):
             self.save_scroll_dragging = False
             return 'break'
         if getattr(getattr(self, 'game_menu', None), 'volume_drag', None) is not None:
+            if getattr(event, 'num', 1) != 1:
+                return 'break'
+            if self.game_menu.volume_drag == 'sound':
+                self.play_volume_sample('sound')
             self.game_menu.volume_drag = None
             return 'break'
         browser = getattr(getattr(self, 'game_menu', None), 'save_browser', None)
@@ -2315,8 +2338,7 @@ class WindowControls(InputRouting):
             # A slider's knob held: it follows the pointer, heard at its new volume.
             point = self.dev_pointer(event)
             if point is not None and menu.drag_volume(point[0]) == 'volume':
-                self.apply_menu_volumes()
-                self.play_volume_note()
+                self.apply_menu_volume(menu.volume_drag)
                 self.redraw_menu()
             return 'break'
         browser = getattr(getattr(self, 'game_menu', None), 'save_browser', None)
