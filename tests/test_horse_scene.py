@@ -479,8 +479,7 @@ class TempleReadiedAheadTests(unittest.TestCase):
             if scene.next_level.done:
                 break
         self.assertTrue(scene.next_level.done)
-        readied = scene.next_level.story
-        self.assertIsNotNone(readied)
+        readied = scene.story_scene_assets['temple.json']
         with patch('pop2.intro.IntroAssets', side_effect=AssertionError('Read again on loading level nine')):
             scene.load_level(9)
         self.assertIs(scene.story_scene_assets['temple.json'], readied)
@@ -489,6 +488,24 @@ class TempleReadiedAheadTests(unittest.TestCase):
         scene.next_animation_at = time.perf_counter() + 1
         scene.ready_next_level()
         self.assertIsNone(scene.next_level.story_scene)
+
+    def test_level_thirteen_readies_the_flight_to_the_tower(self):
+        import time
+
+        from tests.test_terrain import RooftopSceneTests
+
+        if not (ASSET_DIR / 'tower.json').is_file():
+            self.skipTest('Imported tower scene required')
+        RooftopSceneTests.setUp(self)
+        scene = self.scene
+        scene.load_level(13)
+        for _ in range(200):
+            scene.next_animation_at = time.perf_counter() + 1
+            scene.use_spare_time()
+            if getattr(scene, 'next_level', None) is not None and scene.next_level.done:
+                break
+        self.assertIn('tower.json', scene.story_scene_assets)
+        self.assertIs(scene.prepare_story_scene('tower.json'), scene.story_scene_assets['tower.json'])
 
 
 if __name__ == '__main__':

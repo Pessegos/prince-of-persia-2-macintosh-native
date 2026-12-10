@@ -112,9 +112,11 @@ COMBAT_ANIMATION_INTERVAL_MS = 1000 / COMBAT_ANIMATION_FPS
 # more than about 33 ms, as a large window's can, left no spare time at all: the
 # next level was never readied and its first frames stalled instead.
 SPARE_TIME_S = 0.04
-# The story scene a level readies when it is loaded: level nine's ride to the temple
-# (NIS 2, about 0.4 s to read) is played from its running leap.
-LEVEL_STORY_SCENES = {9: 'temple.json'}
+# The story scene played in a level or on the way into it, read in the level before's
+# spare time with the level (pop2.level_preparation): level nine's ride to the temple
+# (NIS 2, about 0.4 s to read, played from its running leap) and the flight to the
+# tower that leads into level fourteen (about 50 ms).
+STORY_SCENES_AHEAD = {9: 'temple.json', 14: 'tower.json'}
 RUN_CYCLE_SEQUENCES = {1, 200, 201, 202}
 REST_SEQUENCES = {IDLE_SEQUENCE}
 CROUCH_SEQUENCES = {
@@ -386,10 +388,10 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         # Native LoadSwordSet caches the loaded art separately from the
         # logical sword word. The throne vision changes only that word.
         self.loaded_sword_type = game.sword_type
-        if game.level.number in LEVEL_STORY_SCENES:
+        if game.level.number == 9:
             # Decode NIS 2 while loading the level, before the running leap (unless the
-            # level before has readied it: pop2.level_preparation).
-            self.prepare_story_scene(LEVEL_STORY_SCENES[game.level.number])
+            # level before has read it already: STORY_SCENES_AHEAD).
+            self.prepare_story_scene('temple.json')
         if self.audio is not None and hasattr(self.audio, 'configure_level'):
             self.audio.configure_level(game.level.data)
         palette = kid_palette_for_level(self.kid, game.level.kind)
@@ -610,10 +612,6 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         prepared = getattr(self, 'next_level', None)
         renderer = (prepared.take(number, self.terrain_enabled, entry, game.level)
                     if prepared is not None and prepared.number == number else None)
-        story = prepared.take_story(LEVEL_STORY_SCENES.get(number)) if prepared is not None and prepared.number == number else None
-        if story is not None:
-            # Read in the level before's spare time, not all at once in bind_level.
-            self.__dict__.setdefault('story_scene_assets', {}).setdefault(LEVEL_STORY_SCENES[number], story)
         if renderer is not None:
             self.next_level = None
         else:
@@ -3954,13 +3952,17 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             entry = self.game.ruins_entry if number == 7 else 1
             from pop2.paths import ASSET_DIR
 
-            story = LEVEL_STORY_SCENES.get(number)
+            story = STORY_SCENES_AHEAD.get(number)
             if story in self.__dict__.get('story_scene_assets', {}) or not (ASSET_DIR / str(story)).is_file():
                 story = None
             prepared = self.next_level = NextLevel(
                 self.resources, number, self.terrain_enabled, entry,
                 ambience=lambda: getattr(self, 'cave_ambience_enabled', False), story_scene=story)
         prepared.step()
+        if prepared.story is not None:
+            # Read to the end: the scene's for when it plays (prepare_story_scene).
+            self.__dict__.setdefault('story_scene_assets', {}).setdefault(prepared.story_scene, prepared.story)
+            prepared.story = None
 
     def cancel_gate_presentation(self):
         pending = getattr(self, 'gate_presentation_after_id', None)

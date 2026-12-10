@@ -43,8 +43,8 @@ class NextLevel:
         self.terrain_enabled, self.ruins_entry = terrain_enabled, ruins_entry
         self.ambience = ambience
         self.renderer = None
-        # The story scene the level readies when it is loaded (level nine's ride to
-        # the temple), read last, once its first room is ready.
+        # The story scene played in the level or on the way into it (level nine's ride
+        # to the temple), read last, once its first room is ready.
         self.story_scene, self.story = story_scene, None
         self.done = False
         self._steps = self.steps()
@@ -77,11 +77,6 @@ class NextLevel:
 
             yield
             self.story = yield from reading_intro_assets(self.story_scene)
-
-    def take_story(self, program_name):
-        """The readied story scene's assets, when this one was read to the end, or None."""
-        story, self.story = (self.story, None) if self.story_scene == program_name else (None, self.story)
-        return story
 
     def level_steps(self):
         from pop2.game_session import GameSession
