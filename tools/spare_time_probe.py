@@ -9,14 +9,19 @@ records:
 - every frame callback: how late it ran after the deadline it was scheduled for;
 - every spare-time call: how long it took and by how much it ran past the next
   frame's deadline;
-- key events: a second thread posts WM_KEYDOWN/WM_KEYUP for an unused key (F13)
-  to the game window at jittered intervals and the time from the post to Tk's
-  binding running is the key's delay. That is the delay a real key press sees
-  before the game hears it (the movement itself still waits for the next frame,
-  as it always did).
+- key events: a second thread posts WM_KEYDOWN/WM_KEYUP for unused keys (F13 to
+  F24 in turn) to the game window at jittered intervals, and the time from the
+  post to Tk's binding running is the key's delay: the delay a real key press sees
+  before the game hears it and acts on it (at once, or on the next frame);
+- a room next door and the next level walked into (--enter), timed with the
+  frames that follow.
+
+The game window is hidden, so presenting a frame costs less than in a large
+window: --frame-load adds that much work to every frame.
 
 Usage:
-    python -m tools.spare_time_probe --level 1 --seconds 8 [--no-ambience] [--json out.json]
+    python -m tools.spare_time_probe --level 1 --seconds 8 [--no-ambience]
+        [--frame-load 30] [--enter] [--json out.json]
 """
 
 import argparse
