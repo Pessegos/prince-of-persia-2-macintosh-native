@@ -1,4 +1,4 @@
-"""The Sound page's volumes: master, music and the game's sounds."""
+"""The volumes of the Volume and music page: master, music and the game's sounds."""
 
 import json
 from pathlib import Path
@@ -24,11 +24,13 @@ def row(menu, kind):
 
 
 class GainTests(unittest.TestCase):
-    def test_levels_to_gain(self):
-        self.assertEqual(level_gain(VOLUME_LEVELS), 1.0)
-        self.assertEqual(level_gain(5), 0.25)
+    def test_percentages_to_gain(self):
+        self.assertEqual(VOLUME_LEVELS, 100)
+        self.assertEqual(level_gain(100), 1.0)
+        self.assertEqual(level_gain(50), 0.25)
         self.assertEqual(level_gain(0), 0.0)
-        self.assertEqual((level_gain(-3), level_gain(40)), (0.0, 1.0))
+        self.assertAlmostEqual(level_gain(37), 0.1369)
+        self.assertEqual((level_gain(-3), level_gain(400)), (0.0, 1.0))
 
 
 @unittest.skipUnless((ASSET_DIR / 'audio' / 'manifest.json').is_file(), 'The game files are not imported')
@@ -36,21 +38,21 @@ class EngineTests(unittest.TestCase):
     def test_each_bus_plays_at_the_master_volume_times_its_own(self):
         audio, playback = engine()
         playback.reset_mock()
-        self.assertEqual(audio.set_volume_level('master', 5), 5)
+        self.assertEqual(audio.set_volume_level('master', 50), 50)
         volumes = {args[0]: args[1] for args, _ in playback.set_volume.call_args_list}
         self.assertEqual(volumes, dict.fromkeys((*audio.effect_buses, 'music'), 0.25))
         playback.set_ui_volume.assert_called_with(0.25)
         audio.set_volume_level('music', 0)
-        audio.set_volume_level('sound', 7)
+        audio.set_volume_level('sound', 70)
         self.assertEqual(audio.bus_volume('music'), 0.0)
         self.assertAlmostEqual(audio.bus_volume('effect'), 0.25 * 0.49)
         self.assertAlmostEqual(audio.bus_volume('mechanism'), 0.25 * 0.49)
-        self.assertEqual(audio.set_volume_level('sound', 99), VOLUME_LEVELS)
+        self.assertEqual(audio.set_volume_level('sound', 990), VOLUME_LEVELS)
 
     def test_sound_turned_back_on_returns_to_the_chosen_volumes(self):
         # It used to come back at full volume whatever the levels.
         audio, playback = engine()
-        audio.set_volume_level('music', 5)
+        audio.set_volume_level('music', 50)
         audio.set_sound_enabled(False)
         self.assertEqual(audio.bus_volume('music'), 0.0)
         playback.reset_mock()
@@ -60,20 +62,29 @@ class EngineTests(unittest.TestCase):
 
 
 class MenuTests(unittest.TestCase):
-    def test_left_and_right_set_a_volume(self):
+    def test_left_and_right_go_by_five_percent_and_shift_by_one(self):
         menu = GameMenu(page='sound')
         for kind in ('master', 'music', 'sound'):
             menu.focus = row(menu, kind)
             self.assertEqual(menu.key('Right'), 'changed')        # already the loudest
             self.assertEqual(menu.key('Left'), 'volume')
-            self.assertEqual(getattr(menu, f'{kind}_volume'), VOLUME_LEVELS - 1)
-        menu.sound_volume = 0
-        menu.focus = row(menu, 'sound')
+            self.assertEqual(getattr(menu, f'{kind}_volume'), 95)
+        menu.focus = row(menu, 'music')
+        self.assertEqual(menu.key('Left', backwards=True), 'volume')     # Shift: one percent
+        self.assertEqual(menu.music_volume, 94)
+        menu.key('Left')
+        self.assertEqual(menu.music_volume, 90)                          # to the next multiple of five
+        menu.key('Right', backwards=True)
+        menu.key('Right')
+        self.assertEqual(menu.music_volume, 95)
+        menu.music_volume = 3
+        menu.key('Left')
+        self.assertEqual(menu.music_volume, 0)
         self.assertEqual(menu.key('Left'), 'changed')
         # Left and Right do nothing on the switches.
         menu.focus = next(i for i, item in enumerate(menu.items) if item.action == 'sound')
         self.assertEqual(menu.key('Left'), 'changed')
-        self.assertEqual(menu.master_volume, VOLUME_LEVELS - 1)
+        self.assertEqual(menu.master_volume, 95)
 
     def test_choosing_a_volume_row_does_nothing_else(self):
         menu = GameMenu(page='sound')
@@ -82,20 +93,25 @@ class MenuTests(unittest.TestCase):
             self.assertEqual(menu.key('Return'), 'changed')
             self.assertEqual(menu.page, 'sound')
 
+    def test_every_percent_has_its_place_on_the_slider(self):
+        menu = GameMenu(page='sound')
+        places = [menu.volume_x(level) for level in range(VOLUME_LEVELS + 1)]
+        self.assertEqual((places[0], places[-1]), (menu.VALUE_LEFT + menu.KNOB_HALF,
+                                                   menu.VALUE_LEFT + menu.KNOB_HALF + menu.TRACK_LENGTH))
+        self.assertTrue(all(0 < b - a <= 2 for a, b in zip(places, places[1:])))
+        self.assertEqual([menu.volume_level_at(x) for x in places], list(range(VOLUME_LEVELS + 1)))
+
     def test_a_click_on_the_slider_moves_its_knob_there(self):
         menu = GameMenu(page='sound')
         index = row(menu, 'music')
-        middle = sum(menu.volume_track(index)[1::2]) // 2
-        self.assertEqual(menu.click(menu.volume_x(4) + 2, middle), 'volume')
-        self.assertEqual(menu.music_volume, 4)
+        left, top, right, bottom = menu.volume_track(index)
+        self.assertEqual(menu.click(menu.volume_x(37), top), 'volume')
+        self.assertEqual(menu.music_volume, 37)
         self.assertEqual(menu.focus, index)
-        # The nearest stop: a little more than halfway to the next goes there.
-        self.assertEqual(menu.click(menu.volume_x(6) - menu.VOLUME_STEP // 2 + 1, middle - 4), 'volume')
-        self.assertEqual(menu.music_volume, 6)
         # Each end, from just beyond it: silence and the loudest.
-        self.assertEqual(menu.click(menu.VALUE_LEFT - 2, middle), 'volume')
+        self.assertEqual(menu.click(menu.VALUE_LEFT, bottom), 'volume')
         self.assertEqual(menu.music_volume, 0)
-        self.assertEqual(menu.click(menu.volume_x(VOLUME_LEVELS) + menu.KNOB_HALF + 2, middle), 'volume')
+        self.assertEqual(menu.click(right + menu.KNOB_HALF + 2, bottom), 'volume')
         self.assertEqual(menu.music_volume, VOLUME_LEVELS)
         # Beside the slider the row is only chosen, and nothing is held.
         menu.volume_drag = None
@@ -108,15 +124,15 @@ class MenuTests(unittest.TestCase):
     def test_a_held_knob_follows_the_pointer(self):
         menu = GameMenu(page='sound')
         index = row(menu, 'sound')
-        middle = sum(menu.volume_track(index)[1::2]) // 2
-        self.assertEqual(menu.click(menu.volume_x(6), middle), 'volume')
-        self.assertEqual((menu.sound_volume, menu.volume_drag), (6, 'sound'))
-        self.assertEqual(menu.drag_volume(menu.volume_x(2) + 3), 'volume')
-        self.assertEqual(menu.sound_volume, 2)
-        self.assertEqual(menu.drag_volume(menu.volume_x(2) - 3), 'changed')   # the same stop
-        self.assertEqual(menu.drag_volume(0), 'volume')                       # far left of it
+        middle = menu.volume_track(index)[1] + 3
+        self.assertEqual(menu.click(menu.volume_x(60), middle), 'volume')
+        self.assertEqual((menu.sound_volume, menu.volume_drag), (60, 'sound'))
+        self.assertEqual(menu.drag_volume(menu.volume_x(21)), 'volume')
+        self.assertEqual(menu.sound_volume, 21)
+        self.assertEqual(menu.drag_volume(menu.volume_x(21)), 'changed')     # the same place
+        self.assertEqual(menu.drag_volume(0), 'volume')                      # far left of it
         self.assertEqual(menu.sound_volume, 0)
-        self.assertEqual(menu.drag_volume(511), 'volume')                     # far past it
+        self.assertEqual(menu.drag_volume(511), 'volume')                    # far past it
         self.assertEqual(menu.sound_volume, VOLUME_LEVELS)
         # Only that slider: the others keep their levels; going back lets it go.
         self.assertEqual((menu.master_volume, menu.music_volume), (VOLUME_LEVELS, VOLUME_LEVELS))
@@ -130,10 +146,10 @@ class MenuTests(unittest.TestCase):
             index = row(menu, kind)
             rect = menu.row_rect(index)
             left, top, right, bottom = menu.volume_track(index)
-            # The knob (13 pixels tall) inside its row, at either end.
-            middle = (top + bottom) // 2
-            self.assertGreater(middle - 6, rect[1])
-            self.assertLess(middle + 6, rect[3])
+            # The jewel (2 * KNOB_HALF + 1 tall) inside its row, at either end.
+            middle = top + 3
+            self.assertGreater(middle - menu.KNOB_HALF, rect[1])
+            self.assertLess(middle + menu.KNOB_HALF, rect[3])
             self.assertEqual((left, right), (menu.volume_x(0), menu.volume_x(VOLUME_LEVELS)))
             # After the longest label ("Game sounds" ends at x 201) and clear of
             # the widest percentage ("100%", 42 pixels in the game's font).
@@ -152,20 +168,38 @@ class PreferencesTests(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def test_volumes_are_kept(self):
-        self.assertEqual((preferences.load_preferences().master_volume,
-                          preferences.load_preferences().music_volume), (10, 10))
-        preferences.remember(master_volume=6, music_volume=3, sound_volume=0)
+    def test_volumes_are_kept_in_percent(self):
         found = preferences.load_preferences()
-        self.assertEqual((found.master_volume, found.music_volume, found.sound_volume), (6, 3, 0))
+        self.assertEqual((found.master_percent, found.music_percent, found.sound_percent), (100, 100, 100))
+        preferences.remember(master_percent=60, music_percent=37, sound_percent=0)
+        found = preferences.load_preferences()
+        self.assertEqual((found.master_percent, found.music_percent, found.sound_percent), (60, 37, 0))
+
+    def test_a_test_build_s_volumes_from_0_to_10_are_not_read_as_percentages(self):
+        self.path.write_text(json.dumps({'master_volume': 10, 'music_volume': 4}))
+        found = preferences.load_preferences()
+        self.assertEqual((found.master_percent, found.music_percent), (100, 100))
 
     def test_a_later_version_s_choices_stay_in_the_file(self):
         # They used to be dropped whenever this version kept a change.
         self.path.write_text(json.dumps({'menu_sounds': False, 'from_a_later_version': [1, 2]}))
-        preferences.remember(music_volume=4)
+        preferences.remember(music_percent=40)
         saved = json.loads(self.path.read_text())
-        self.assertEqual((saved['from_a_later_version'], saved['menu_sounds'], saved['music_volume']),
-                         ([1, 2], False, 4))
+        self.assertEqual((saved['from_a_later_version'], saved['menu_sounds'], saved['music_percent']),
+                         ([1, 2], False, 40))
+
+
+class NoteTests(unittest.TestCase):
+    def test_the_volume_note_sounds_at_most_every_60_ms(self):
+        from pop2.window_controls import WindowControls
+
+        controls = SimpleNamespace(play_menu_sound=Mock())
+        clock = iter((10.0, 10.02, 10.05, 10.07, 10.2))
+        with patch('pop2.window_controls.time.perf_counter', side_effect=lambda: next(clock)):
+            for _ in range(5):
+                WindowControls.play_volume_note(controls)
+        # At 10.0, 10.07 and 10.2; not at 10.02 and 10.05.
+        self.assertEqual(controls.play_menu_sound.call_args_list, [call('hover')] * 3)
 
 
 @unittest.skipUnless((ASSET_DIR / 'Prince.rsrc').is_file(), 'The game files are not imported')
@@ -187,25 +221,27 @@ class SceneTests(unittest.TestCase):
     def open_sound_page(self):
         self.press('p', 0x20000)
         self.assertEqual(self.scene.game_menu.page, 'options')
-        self.press('Return')                           # Sound...
+        self.press('Return')                           # Volume and music
         self.assertEqual(self.scene.game_menu.page, 'sound')
         return self.scene.game_menu
 
-    def test_a_volume_set_on_the_sound_page_is_heard_and_kept(self):
+    def test_a_volume_set_on_the_page_is_heard_and_kept(self):
         scene = self.scene
         scene.audio, playback = engine()
         menu = self.open_sound_page()
         menu.focus = row(menu, 'music')
-        self.press('Left')
-        self.press('Left')
-        self.assertEqual(scene.audio.volume_levels['music'], 8)
-        self.assertEqual(preferences.load_preferences().music_volume, 8)
-        playback.set_volume.assert_called_with('music', level_gain(8))
+        with patch.object(scene, 'play_volume_note') as note:
+            self.press('Left')
+            self.press('Left', 0x1)                    # with Shift
+        self.assertEqual(note.call_count, 2)
+        self.assertEqual(scene.audio.volume_levels['music'], 94)
+        self.assertEqual(preferences.load_preferences().music_percent, 94)
+        playback.set_volume.assert_called_with('music', level_gain(94))
         # The page shows the engine's levels when it opens again.
         self.press('Escape')
         self.press('Escape')
         self.assertIsNone(scene.game_menu)
-        self.assertEqual(self.open_sound_page().music_volume, 8)
+        self.assertEqual(self.open_sound_page().music_volume, 94)
 
     def test_a_knob_dragged_with_the_pointer_is_heard_as_it_goes(self):
         scene = self.scene
@@ -214,19 +250,18 @@ class SceneTests(unittest.TestCase):
         index = row(menu, 'master')
         top = menu.volume_track(index)[1]
         with patch.object(scene, 'dev_pointer', side_effect=lambda event: (event.x, event.y)), \
-                patch.object(scene, 'play_menu_sound') as sound:
-            scene.dev_click(SimpleNamespace(x=menu.volume_x(7), y=top, num=1))
-            self.assertEqual(scene.audio.volume_levels['master'], 7)
-            sound.reset_mock()
-            # From 70% leftwards, one stop at a time, to the left of the slider.
-            for x in range(menu.volume_x(7), menu.VALUE_LEFT - menu.VOLUME_STEP, -menu.VOLUME_STEP):
-                scene.dev_hover(SimpleNamespace(x=x, y=top + 30, state=0x100))   # off the row: still held
+                patch.object(scene, 'play_volume_note') as note:
+            scene.dev_click(SimpleNamespace(x=menu.volume_x(70), y=top, num=1))
+            self.assertEqual(scene.audio.volume_levels['master'], 70)
+            # Leftwards a pixel at a time, off the row (still held), past the slider's end.
+            for x in range(menu.volume_x(70), menu.VALUE_LEFT - 10, -1):
+                scene.dev_hover(SimpleNamespace(x=x, y=top + 30, state=0x100))
             self.assertEqual(scene.audio.volume_levels['master'], 0)
-            self.assertEqual(sound.call_args_list, [call('hover')] * 7)
+            self.assertEqual(note.call_count, 70)                   # once for each percent
             scene.dev_release(SimpleNamespace(x=0, y=top, num=1))
-            scene.dev_hover(SimpleNamespace(x=menu.volume_x(9), y=top, state=0))
+            scene.dev_hover(SimpleNamespace(x=menu.volume_x(90), y=top, state=0))
         self.assertEqual(scene.audio.volume_levels['master'], 0)
-        self.assertEqual(preferences.load_preferences().master_volume, 0)
+        self.assertEqual(preferences.load_preferences().master_percent, 0)
         playback.set_ui_volume.assert_called_with(0.0)
         # A hold whose release never reached the window ends at the next plain move.
         menu.volume_drag = 'music'

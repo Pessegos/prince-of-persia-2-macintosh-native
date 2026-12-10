@@ -94,10 +94,13 @@ class GameMenuModelTests(unittest.TestCase):
         self.assertEqual([item.action for item in menu.items][:-1],
                          ["sound_page", "menu_sounds", "ambience", "fullscreen", "copy_protection"])
         self.assertEqual(menu.OPTION_HEADINGS, {0: "Sound", 2: "Display", 4: "Game"})
-        # The sounds' volumes, the music's source and their switches have a page of their own.
-        self.assertEqual([item.action for item in GameMenu(page="sound").items],
-                         ["master_volume", "music_volume", "sound_volume", "music_source", "sound", "music",
+        # The volumes, the music's source and their switches have a page of their own.
+        self.assertEqual(menu.items[0].label, "Volume and music")
+        sound = GameMenu(page="sound")
+        self.assertEqual([item.action for item in sound.items],
+                         ["master_volume", "music_volume", "sound_volume", "sound", "music_source", "music",
                           "sound_back"])
+        self.assertEqual(sound.SOUND_HEADINGS, {0: "Volume", 4: "Music"})
         self.assertIs(GameMenu(page="options", menu_sounds=False).items[1].checked, False)
         rect = menu.row_rect(1)
         self.assertEqual(menu.click(rect[0] + 8, rect[1] + 8), "menu_sounds")
@@ -121,7 +124,7 @@ class GameMenuModelTests(unittest.TestCase):
         for return_to_menu in (True, False):
             with self.subTest(return_to_menu=return_to_menu):
                 menu = GameMenu(page="options", return_to_menu=return_to_menu)
-                self.assertEqual(menu.key("Return"), "changed")       # Sound...
+                self.assertEqual(menu.key("Return"), "changed")       # Volume and music
                 self.assertEqual((menu.page, menu.focus), ("sound", 0))
                 self.assertEqual(menu.items[-1].label, "Back")
                 menu.focus = 2
@@ -143,10 +146,11 @@ class GameMenuModelTests(unittest.TestCase):
         menu.focus = 0
         self.assertEqual(menu.key("Return"), "changed")
         self.assertEqual(menu.page, "sound")
-        # Its rows stand apart in two groups, Back below them, all inside the panel.
+        # Its rows stand in two groups under their headings, Back below them, all inside the panel.
         tops = [menu.row_rect(i)[1] for i in menu.visible_indices()]
-        self.assertEqual(tops[1] - tops[0], menu.ROW_HEIGHT)
-        self.assertEqual(tops[3] - tops[2], menu.ROW_HEIGHT + menu.SOUND_GAP)
+        self.assertEqual(tops[0] - menu.SOUND_TOP, menu.HEADING_HEIGHT)
+        self.assertEqual(tops[3] - tops[2], menu.ROW_HEIGHT)
+        self.assertEqual(tops[4] - tops[3], menu.ROW_HEIGHT + menu.HEADING_HEIGHT)
         self.assertEqual(tops[6] - tops[5], menu.ROW_HEIGHT + menu.BACK_GAP)
         self.assertLess(menu.row_rect(6)[3], menu.SOUND_PANEL[3] - 10)
 
@@ -2077,7 +2081,7 @@ class GameMenuSceneTests(unittest.TestCase):
         self.assertEqual((scene.game_menu.page, scene.game_menu.save_browser.mode), ('saves', 'save'))
         self.press('o', 0x20000)
         self.assertEqual((scene.game_menu.page, scene.game_menu.save_browser.mode), ('saves', 'load'))
-        # The Sound page is one of the options': their shortcut closes it too.
+        # The Volume and music page is one of the options': their shortcut closes it too.
         self.press('p', 0x20000)
         self.press('Return')
         self.assertEqual(scene.game_menu.page, 'sound')

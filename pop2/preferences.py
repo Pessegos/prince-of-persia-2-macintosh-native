@@ -27,10 +27,11 @@ class Preferences:
     map_room_numbers: bool = False
     # Where the music comes from: 'mac' or 'dos-sb' (pop2.audio.MUSIC_SOURCES).
     music_source: str = 'mac'
-    # The Options page's volumes, 0 (silent) to 10 (as recorded): pop2.audio.VOLUME_KINDS.
-    master_volume: int = 10
-    music_volume: int = 10
-    sound_volume: int = 10
+    # The volumes, in percent (100 is as recorded): pop2.audio.VOLUME_KINDS.
+    # (master_volume and its kind, 0 to 10, were a test build's.)
+    master_percent: int = 100
+    music_percent: int = 100
+    sound_percent: int = 100
 
 
 def _saved():

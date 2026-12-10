@@ -335,7 +335,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         self.menu_sounds_enabled = preferences.menu_sounds
         if hasattr(self.audio, 'set_volume_level'):
             for kind in VOLUME_KINDS:
-                self.audio.set_volume_level(kind, getattr(preferences, f'{kind}_volume'))
+                self.audio.set_volume_level(kind, getattr(preferences, f'{kind}_percent'))
         self.map_room_numbers = preferences.map_room_numbers
         self.keyboard_bindings = Bindings.from_saved('keyboard', preferences.keyboard_bindings)
         self.controller_bindings = Bindings.from_saved('controller', preferences.controller_bindings)

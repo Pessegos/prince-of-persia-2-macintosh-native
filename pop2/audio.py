@@ -82,15 +82,15 @@ AMBIENT_PAN = 0.6
 # 20% louder twice, and once more (2026-11-27). The port's own sound is made at this volume;
 # the user's recording is scaled.
 BURN_VOLUME = 0.88 * 1.2 * 1.2 * 1.2
-# The Options page's volumes: 'master' (everything, menu sounds too), 'music'
-# (every song) and 'sound' (the game's sounds), each a level from 0, silent,
-# to VOLUME_LEVELS, as recorded.
-VOLUME_LEVELS = 10
+# The volumes of the menu's Volume and music page: 'master' (everything, menu
+# sounds too), 'music' (every song) and 'sound' (the game's sounds), each a
+# percentage from 0, silent, to VOLUME_LEVELS, as recorded.
+VOLUME_LEVELS = 100
 VOLUME_KINDS = ('master', 'music', 'sound')
 
 
 def level_gain(level):
-    """A volume level's gain. Square law: even steps to the ear (5 is -12 dB)."""
+    """A volume level's gain. Square law: even steps to the ear (50% is -12 dB)."""
     return (max(0, min(VOLUME_LEVELS, int(level))) / VOLUME_LEVELS) ** 2
 
 
