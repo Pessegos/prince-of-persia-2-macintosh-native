@@ -294,6 +294,28 @@ class NextDoorEntryTests(unittest.TestCase):
         entries.sort()
         self.assertLess(entries[len(entries) // 2], ANIMATION_INTERVAL_MS / 2, entries)
 
+    def test_a_temple_room_next_door_is_drawn_before_he_walks_in(self):
+        """Levels the ambience does not read, and any level with it off, drew a room
+        when he walked in (15 to 40 ms of that frame; 2026-12-10)."""
+        from pop2.level_rendering import LevelRenderer
+
+        scene = self.scene
+        for number, ambience in ((12, True), (5, False)):
+            with self.subTest(level=number):
+                scene.cave_ambience_enabled = ambience
+                scene.load_level(number)
+                terrain, renderer = scene.level_map, scene.level_renderer
+                scene.next_animation_at = time.perf_counter() + 1
+                with patch.object(scene, 'ready_next_level') as ready:
+                    while not ready.called:
+                        scene.use_spare_time()
+                near = [terrain.neighbor(scene.room_id, way) for way in ('left', 'right', 'up', 'down')]
+                near = [room for room in near if room in renderer.supported_rooms_cache()]
+                self.assertTrue(near)
+                self.assertEqual(renderer.drawn_ahead, set(near))
+                with patch.object(LevelRenderer, 'built_room', side_effect=AssertionError('Drawn on entry')):
+                    scene.jump_to_room(near[0], 1, 200, 1)
+
     def test_no_reading_without_spare_time(self):
         scene = self.scene
         scene.cave_ambience_enabled = True
@@ -320,9 +342,12 @@ class NextDoorEntryTests(unittest.TestCase):
         scene.cave_ambience_enabled = False
         with patch.object(scene.level_renderer, 'read_ambience_ahead') as read, \
                 patch.object(scene, 'ready_next_level') as ready:
-            scene.use_spare_time()
+            # Without it the rooms next door are only drawn, then the next level readied.
+            for _ in range(5):
+                scene.use_spare_time()
         read.assert_not_called()
-        ready.assert_called_once()
+        self.assertTrue(scene.level_renderer.drawn_ahead)
+        ready.assert_called()
         with patch.object(scene.root, 'after_idle', return_value='id') as idle:
             scene.schedule_spare_work()
             scene.schedule_spare_work()

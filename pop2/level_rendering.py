@@ -38,6 +38,8 @@ class LevelRenderer:
         self.ambience = None
         self.desert_wind = None
         self.desert_reading = None
+        # Rooms next door drawn ahead (draw_room_ahead), once each.
+        self.drawn_ahead = set()
         self.ruins_wind = None
         # The ruins' bats of the level, kept across his visits to their rooms, and the far
         # ones over its sky.
@@ -466,6 +468,29 @@ class LevelRenderer:
             key = (*self.room_key(near, caverns)[:-1], frozenset())
             return near, (key, room_kinds(terrain, near)), {}
         return None
+
+    def draw_room_ahead(self, room_id, caverns, terrain):
+        """Draw one room next door that is not drawn yet, while the game waits for its
+        next frame: with the ambience off, and in the levels it does not read (the
+        temple, the tower), walking in drew it then, 15 to 40 ms of that frame (more
+        with its lava). Once each: a room whose gates keep moving would be drawn again
+        every frame; one that has changed by the time he comes in is drawn again then,
+        as it always was. Returns whether a room was drawn."""
+        if self.level.kind not in CAVE_KINDS:
+            return False
+        rooms = set(self.supported_rooms_cache())
+        for direction in ('left', 'right', 'up', 'down'):
+            near = terrain.neighbor(room_id, direction)
+            if near is None or near not in rooms or near in self.drawn_ahead:
+                continue
+            self.drawn_ahead.add(near)
+            # Walking in repaints the room whole, so no crevice keeps a redraw then.
+            key = (*self.room_key(near, caverns)[:-1], frozenset())
+            if key in self.cavern_frames:
+                continue
+            self.cached_room(key)
+            return True
+        return False
 
     def supported_rooms_cache(self):
         if self.supported is None:

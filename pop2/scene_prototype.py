@@ -3915,9 +3915,9 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
 
     def schedule_spare_work(self):
         """The time left before the next frame readies what is coming, a step at a
-        time: with the cave ambience on, a room next door (on the beach, its other
-        rooms, drawn even without it); then the next level, so that walking into either
-        does not stall its first frames."""
+        time: with the cave ambience on, a room next door read (on the beach, its other
+        rooms, drawn even without it); a room next door drawn, ambience or not; then the
+        next level, so that walking into either does not stall its first frames."""
         # Test stand-ins for Tk may have no idle queue: then there is no spare time.
         after_idle = getattr(self.root, 'after_idle', None)
         if getattr(self, 'spare_work_after_id', None) is not None or after_idle is None:
@@ -3936,6 +3936,9 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                 and self.level_renderer.read_ambience_ahead(self.room_id, caverns, terrain)):
             return
         if getattr(game, 'desert', None) is not None and self.level_renderer.read_beach_ahead(self.room_id, ambience):
+            return
+        if (caverns is not None and terrain is not None
+                and self.level_renderer.draw_room_ahead(self.room_id, caverns, terrain)):
             return
         self.ready_next_level()
 
