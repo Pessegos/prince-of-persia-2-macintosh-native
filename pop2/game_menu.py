@@ -677,19 +677,21 @@ class GameMenu:
         elif self.page in ("options", "sound"):
             text("Options" if self.page == "options" else "Sound", 256, panel_top + 14, gold, "center")
             items = self.items
+            selected = items[self.focus]
             for i, item in enumerate(items[:-1]):
                 row(i, item)
             # Headings last: descenders (p, y) must not be covered by the row below.
             for i, heading in self.headings.items():
                 # The extra room goes above the heading; its gap to its own rows stays.
-                text(heading, 82, self.row_rect(i)[1] - 18, gold)
+                heading_y = self.row_rect(i)[1] - 18
+                text(heading, 82, heading_y, gold)
+                if i == 0 and selected.volume:
+                    hint = "Left/Right 5%   Shift 1%" if self.sound else "Muted   Alt-T for sound"
+                    text(hint, self.VALUE_RIGHT, heading_y, muted, "right")
             back_rect = self.row_rect(len(items) - 1)
             button(back_rect, items[-1].label, self.focus == len(items) - 1)
-            help_y = menu_theme.frame_rect(panel)[3] + 5
-            if items[self.focus].volume:
-                hint = "Left/Right 5%   Shift 1%" if self.sound else "Muted   Alt-T for sound"
-                text(hint, 256, help_y, muted, "center")
-            elif items[self.focus].action == 'music_source' and not items[self.focus].shortcut_enabled:
+            if selected.action == 'music_source' and not selected.shortcut_enabled:
+                help_y = menu_theme.frame_rect(panel)[3] + 5
                 text("Import the CD Collection ISO for DOS music", 256, help_y, muted, "center")
         else:
             text("Game Menu", 256, panel_top + 14, gold, "center")
