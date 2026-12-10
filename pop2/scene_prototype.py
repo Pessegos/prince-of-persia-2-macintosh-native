@@ -106,7 +106,8 @@ ANIMATION_INTERVAL_MS = 1000 / ANIMATION_FPS
 COMBAT_ANIMATION_FPS = 10
 COMBAT_ANIMATION_INTERVAL_MS = 1000 / COMBAT_ANIMATION_FPS
 # Seconds that must be left before the next frame to ready a room or a level
-# ahead. A step takes 10 to 50 ms; a frame interval is about 83.
+# ahead. A step takes up to about 30 ms (pop2.level_preparation); a frame
+# interval is about 83.
 SPARE_TIME_S = 0.05
 RUN_CYCLE_SEQUENCES = {1, 200, 201, 202}
 REST_SEQUENCES = {IDLE_SEQUENCE}

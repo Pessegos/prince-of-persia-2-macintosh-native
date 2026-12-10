@@ -20,6 +20,7 @@ from pop2.cavern_ambience import (
     analyze_room, majority, stalactite_tips, steady_wall,
 )
 from pop2.firelight import Relief, rock_height
+from pop2.game_session import GameResources, GameSession
 from pop2.paths import ASSET_DIR
 
 CAVERNS_INSTALLED = (ASSET_DIR / 'caverns_level4.json').is_file()
@@ -328,7 +329,10 @@ class NextDoorEntryTests(unittest.TestCase):
         if scene.opening is not None:
             scene.opening.active = False
         self.frame_ms()
-        for _ in range(20):
+        # The beach's two other rooms, then level three, each in steps of no more than
+        # about 30 ms (2026-12-10: 40 to 70 ms steps held up frames and keys): forty
+        # frames are not four seconds of the beach.
+        for _ in range(40):
             scene.next_animation_at = time.perf_counter() + 1
             scene.use_spare_time()
         self.assertTrue(scene.next_level.done)
@@ -369,6 +373,98 @@ class NextDoorEntryTests(unittest.TestCase):
         prepared = self.ready_level_three()
         scene.load_level(5)
         self.assertIsNot(scene.level_renderer, prepared)
+
+def assert_same(test, one, other, where='air'):
+    """one and other hold the same values, field by field, array by array."""
+    from dataclasses import fields, is_dataclass
+
+    if isinstance(one, numpy.ndarray) or isinstance(other, numpy.ndarray):
+        numpy.testing.assert_array_equal(one, other, err_msg=where)
+    elif isinstance(one, Image.Image):
+        test.assertEqual((one.mode, one.size, one.tobytes()), (other.mode, other.size, other.tobytes()), where)
+    elif is_dataclass(one) and not isinstance(one, type):
+        test.assertIs(type(one), type(other), where)
+        for item in fields(one):
+            assert_same(test, getattr(one, item.name), getattr(other, item.name), f'{where}.{item.name}')
+    elif isinstance(one, (tuple, list)):
+        test.assertEqual(len(one), len(other), where)
+        for index, (left, right) in enumerate(zip(one, other)):
+            assert_same(test, left, right, f'{where}[{index}]')
+    elif isinstance(one, dict):
+        test.assertEqual(set(one), set(other), where)
+        for key in one:
+            assert_same(test, one[key], other[key], f'{where}[{key!r}]')
+    elif hasattr(one, '__dict__') and not callable(one):
+        assert_same(test, vars(one), vars(other), where)
+    else:
+        test.assertEqual(one, other, where)
+
+
+@unittest.skipUnless((ASSET_DIR / 'Prince.rsrc').is_file() and CAVERNS_INSTALLED, 'Imported game resources required')
+class ReadingInPartsTests(unittest.TestCase):
+    """A room's reading done a part at a time in the frames' spare time is the reading
+    done at once. The user, 2026-12-10: the game hitched while it readied the next
+    level; a step of 40 to 70 ms held up the frame and the keys."""
+
+    def parts(self, reading):
+        count = 0
+        while True:
+            try:
+                next(reading)
+            except StopIteration as done:
+                return count, done.value
+            count += 1
+
+    def test_a_cave_room_is_read_a_pool_and_a_torch_at_a_time(self):
+        from pop2.cavern_ambience import lava_liquid, reading_room_air, room_air, room_torches
+        from pop2.caverns import room_assets
+        from pop2.level_rendering import LevelRenderer
+
+        # Level four's room four has a torch over lava.
+        game = GameSession.load(GameResources.load(), 4, True)
+        renderer = LevelRenderer(game.level, preload_room=False)
+        program, _resources, palette, _shapes = room_assets(4, 4)
+        self.assertTrue(room_torches(program, 4) and lava_liquid(program, 4, palette))
+        art = renderer.room(4)
+        parts, air = self.parts(reading_room_air(4, 4, art, game.level_map))
+        # The pool's glow, the torch traced, its light past the gates: each a part.
+        self.assertGreaterEqual(parts, 3)
+        assert_same(self, air, room_air(4, 4, art, game.level_map))
+
+    def test_a_beach_room_is_read_in_parts_as_at_once(self):
+        from pop2.beach_ambience import beach_air, reading_beach_air
+        from pop2.level_rendering import LevelRenderer
+
+        game = GameSession.load(GameResources.load(), 2, True)
+        renderer = LevelRenderer(game.level, preload_room=False)
+        for room in (0, 1, 2):
+            art, scene = renderer.room(room), renderer.desert_rooms[room]
+            parts, air = self.parts(reading_beach_air(2, room, art, scene=scene))
+            self.assertGreaterEqual(parts, 3)
+            assert_same(self, air, beach_air(2, room, art, scene=scene), f'room {room}')
+
+    def test_readying_a_cave_level_draws_only_what_it_will_show(self):
+        # The renderer drew the start room as it was made, without the level's state:
+        # not the drawing the level asks for, 15 to 40 ms of a step for nothing.
+        from pop2.level_preparation import NextLevel
+        from pop2.level_rendering import LevelRenderer
+
+        built = []
+        original = LevelRenderer.built_room
+
+        def build(renderer, key):
+            built.append(key)
+            return original(renderer, key)
+
+        prepared = NextLevel(GameResources.load(), 3, ambience=lambda: True)
+        with patch.object(LevelRenderer, 'built_room', build):
+            while prepared.step():
+                pass
+        renderer = prepared.renderer
+        self.assertTrue(built)
+        self.assertNotIn(renderer.room_key(renderer.level.start_room), built)
+        self.assertTrue(all(key in renderer.cavern_frames for key in built), built)
+
 
 DESERT_INSTALLED = (ASSET_DIR / 'Desert.rsrc').is_file()
 
@@ -454,7 +550,8 @@ class BeachSeamTests(unittest.TestCase):
         scene.load_level(2)
         for _ in range(10):
             self.frame_ms()
-        for _ in range(10):
+        # Each room drawn, read in four or five parts and joined to the beach.
+        for _ in range(16):
             scene.next_animation_at = time.perf_counter() + 1
             scene.use_spare_time()
         renderer = scene.level_renderer

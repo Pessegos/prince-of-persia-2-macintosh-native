@@ -54,6 +54,8 @@ import random
 import numpy
 from PIL import Image
 
+from pop2.stepwise import completed
+
 BEACH_LEVELS = frozenset({2})
 WIDTH, HEIGHT = 510, 365
 # The rooms of a beach side by side, left to right (port indices): by the cave, where he
@@ -963,23 +965,38 @@ def open_water(rgb, keep_out=None, water=None):
 def beach_air(level_number, room, art, terrain=None, raised=None, scene=None):
     """Read one room: art is its drawing (background and foreground), scene its
     DesertScene for where the native animations draw."""
+    return completed(reading_beach_air(level_number, room, art, terrain, raised, scene))
+
+
+def reading_beach_air(level_number, room, art, terrain=None, raised=None, scene=None):
+    """beach_air a part at a time: it yields between its parts (none above about 20
+    ms) and returns the room's air, so that a room read in the frames' spare time
+    holds up no frame or key for the 40 to 70 ms of the whole."""
     picture = Image.alpha_composite(art.background, art.foreground).convert('RGB')
     rgb = numpy.asarray(picture)
     keep_out = animation_boxes(scene)
     sky, sand, water = sky_mask(rgb), sand_mask(rgb), water_mask(rgb)
     palette = unpack(numpy.unique(pack(rgb)))
+    yield
     shores = read_shores(rgb, keep_out, palette, sand, water)
     # Gulls come down to rest only by the lagoons (not by the cave).
     lagoon = any(shore.reach.max() >= SWELL_REACH for shore in shores)
+    yield
     # The leaves and what the breeze moves about them are lit as they are each frame.
     plants = find_plants(rgb, level_number, room)
     leaves = grown(foliage_mask(rgb), LEAF_CLEAR)
-    return BeachAir(shores, open_water(rgb, keep_out, water), rgb[..., 1] <= DEEP_GREEN, sky, sky_band(sky),
-                    sand & ~keep_out, rgb, warm_colours(palette),
-                    perches=find_perches(rgb, sand, keep_out) if lagoon else (),
-                    ledges=lizard_ledges(level_number, room), plants=plants,
-                    quicksand=quicksand_mask(rgb) if getattr(scene, 'kind', None) == QUICKSAND_KIND else None,
-                    sun=read_sun(rgb, sky, keep_out, leaves if leaves.any() else None, plants))
+    still, deep, band = open_water(rgb, keep_out, water), rgb[..., 1] <= DEEP_GREEN, sky_band(sky)
+    warm = warm_colours(palette)
+    perches = find_perches(rgb, sand, keep_out) if lagoon else ()
+    ledges = lizard_ledges(level_number, room)
+    yield
+    quicksand = None
+    if getattr(scene, 'kind', None) == QUICKSAND_KIND:
+        quicksand = quicksand_mask(rgb)
+        yield
+    sun = read_sun(rgb, sky, keep_out, leaves if leaves.any() else None, plants)
+    return BeachAir(shores, still, deep, sky, band, sand & ~keep_out, rgb, warm, perches=perches,
+                    ledges=ledges, plants=plants, quicksand=quicksand, sun=sun)
 
 
 def grown(mask, pixels):

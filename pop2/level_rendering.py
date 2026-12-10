@@ -8,6 +8,7 @@ from PIL import Image
 from pop2.render_opening import (
     ROOF_DECORATIONS, build_opening_room, draw_harbor, rooftop_scene_data,
 )
+from pop2.stepwise import take_step
 
 
 # Environments drawn from the cave exports: caverns, ruins, temple and the tower.
@@ -51,6 +52,8 @@ class LevelRenderer:
         # Rooms read before the Prince comes in: {room: ((drawing key, tiles), air)}.
         self.ambience_ahead = {}
         self.ambience_reading = None
+        # A beach room being read ahead, a part at a time: (room, reading_beach_air).
+        self.beach_reading = None
         self.supported = None
         self.cavern_keys = {}
         if preload_room:
@@ -350,8 +353,8 @@ class LevelRenderer:
         that has changed by the time the Prince comes in is read again then, as it was
         before there was any reading ahead.
         It goes a step at a time, each call doing one: drawing the room, drawing it
-        with its gates up when it has torches, then reading it. Returns whether a step
-        was taken."""
+        with its gates up when it has torches, then reading it (in the caves a part at
+        a time). Returns whether a step was taken."""
         from pop2.cavern_ambience import room_torches
 
         kind = self.ambience_kind()
@@ -376,15 +379,26 @@ class LevelRenderer:
         if 'raised' not in steps and room_torches(self.cavern_program, near):
             steps['raised'] = self.gates_up_of(key, steps['drawn'])
             return True
+        from pop2.cavern_ambience import AMBIENCE_LEVELS, reading_room_air
+
+        if self.level.number in AMBIENCE_LEVELS:
+            # The reading itself a part at a time too: a torch or a lava pool is 25 ms.
+            if 'reading' not in steps:
+                steps['reading'] = reading_room_air(self.level.number, near, steps['drawn'], terrain,
+                                                    steps.get('raised'))
+            finished, air = take_step(steps['reading'])
+            if not finished:
+                return True
+        else:
+            air = room_air(self.level.number, near, steps['drawn'], terrain, steps.get('raised'))
         self.ambience_reading = None
-        self.ambience_ahead[near] = seen, room_air(self.level.number, near, steps['drawn'], terrain,
-                                                   steps.get('raised'))
+        self.ambience_ahead[near] = seen, air
         return True
 
     def read_beach_ahead(self, room_id, ambience=True):
         """Ready one room of the beach the Prince is not in, nearest first, a step at a
         time while the game waits for its next frame: its drawing, then (with the
-        ambience on) its reading, then it joins the beach, so that walking in stalls no
+        ambience on) its reading, a part at a time, then it joins the beach, so that walking in stalls no
         frame and its waves are already going when he comes. Returns whether a step was
         taken."""
         strip = self.beach_strip()
@@ -398,12 +412,29 @@ class LevelRenderer:
             if not ambience:
                 continue
             if near not in self.ambience_air:
-                self.ambience_air[near] = self.ambience_kind()[0](self.level.number, near, self.rooms[near])
+                air = self.read_beach_part(near)
+                if air is not None:
+                    self.ambience_air[near] = air
                 return True
             if self.beach_world is None or near not in self.beach_world.rooms:
                 self.beach_room(near, self.ambience_air[near])
                 return True
         return False
+
+    def read_beach_part(self, room):
+        """One part of reading a beach room (pop2.beach_ambience.reading_beach_air), the
+        same reading the ambience makes on walking in: its air once read, else None."""
+        from pop2.beach_ambience import reading_beach_air
+
+        if self.beach_reading is None or self.beach_reading[0] != room:
+            self.beach_reading = room, reading_beach_air(self.level.number, room, self.rooms[room],
+                                                         scene=self.desert_rooms.get(room))
+        try:
+            next(self.beach_reading[1])
+        except StopIteration as done:
+            self.beach_reading = None
+            return done.value
+        return None
 
     def room_to_read(self, room_id, caverns, terrain):
         """(room, (drawing key, tiles), {}) of a room next door to read ahead, or None."""

@@ -41,6 +41,7 @@ from pop2.cavern_stone_dust import BAR_SOCKETS, SLAB_SEAM, SeamGrit, StoneImpact
 from pop2.control_mapping import SHIFT_STEP_SEQUENCE
 from pop2.firelight import DIRECTIONS, Firelight, gaussian, trace_firelight, trace_lavalight
 from pop2.opponent_generation import EMPTY_TILES, WALL_TILES, character_column
+from pop2.stepwise import completed
 from pop2.terrain import TILE_HEIGHT, TILE_WIDTH, floor_y
 
 WIDTH, HEIGHT = 510, 365
@@ -831,6 +832,14 @@ def analyze_room(program, room, art, terrain, palette, resources=None, shapes=No
     are doing when the Prince comes in, and a gate that is down is left out as it is drawn:
     traced on a shut gate, the light stopped at its front, went on over the rest of it and
     left a hole where it had been once it rose."""
+    return completed(reading_room(program, room, art, terrain, palette, resources, shapes, raised))
+
+
+def reading_room(program, room, art, terrain, palette, resources=None, shapes=None, raised=None):
+    """analyze_room a part at a time: it yields between its parts and returns the room's
+    Air. Each torch costs about 25 ms to trace and each lava pool's glow as much: a room
+    read in a frame's spare time holds up no frame or key for the 30 to 60 ms of the
+    whole."""
     scenery = Image.alpha_composite(art.background, art.foreground)
     luminance = scenery.convert('L')
     air = open_air(luminance, terrain, room)
@@ -844,7 +853,11 @@ def analyze_room(program, room, art, terrain, palette, resources=None, shapes=No
     centres = tuple(pool_centre(columns) for columns in pools)
     in_front = numpy.array(art.foreground.getchannel('A')) > 0
     shades = numpy.asarray(luminance, dtype=numpy.float32) / 255
-    pool_glows = tuple(pool_glow(columns, shades, in_front, colours) for columns in liquid)
+    pool_glows = []
+    for columns in liquid:
+        yield
+        pool_glows.append(pool_glow(columns, shades, in_front, colours))
+    pool_glows = tuple(pool_glows)
     hazes = tuple(haze_over({x: high for x, (high, _low) in columns.items()}, in_front, **HAZE_OVER_POOL)
                   for columns in liquid)
     torches = ()
@@ -854,11 +867,18 @@ def analyze_room(program, room, art, terrain, palette, resources=None, shapes=No
         raised = art if raised is None else raised() if callable(raised) else raised
         before_torches = numpy.array(raised.foreground.getchannel('A')) > 0
         pixels = numpy.array(Image.alpha_composite(raised.background, raised.foreground).convert('RGB'))
-        arts = ((record, torch_art(record, resources, palette, shapes, colours.firelight, pixels, before_torches))
-                for record in records)
-        seen = tuple((record, torch) for record, torch in arts if torch is not None and shows(torch, before_torches))
+        seen = []
+        for record in records:
+            yield
+            torch = torch_art(record, resources, palette, shapes, colours.firelight, pixels, before_torches)
+            if torch is not None and shows(torch, before_torches):
+                seen.append((record, torch))
         records = tuple(record for record, _ in seen)
-        torches = tuple(replace(torch, gates=gate_view(torch, pixels, terrain, room)) for _, torch in seen)
+        lit = []
+        for _, torch in seen:
+            yield
+            lit.append(replace(torch, gates=gate_view(torch, pixels, terrain, room)))
+        torches = tuple(lit)
     flames = tuple(flame_of(record) for record in records)
     hazes += tuple(haze_of(torch, before_torches) for torch in torches)
     return Air(air, covered, drips, flames, pools, colours, inks, centres, pool_glows, torches, hazes)
@@ -869,10 +889,15 @@ def pool_centre(columns):
 
 
 def room_air(level_number, room, art, terrain, raised=None):
+    return completed(reading_room_air(level_number, room, art, terrain, raised))
+
+
+def reading_room_air(level_number, room, art, terrain, raised=None):
+    """room_air a part at a time (reading_room)."""
     from pop2.caverns import room_assets
 
     program, resources, palette, shapes = room_assets(level_number, room)
-    return analyze_room(program, room, art, terrain, palette, resources, shapes, raised)
+    return (yield from reading_room(program, room, art, terrain, palette, resources, shapes, raised))
 
 
 @dataclass
