@@ -491,6 +491,79 @@ STEP_FROM = Footing(100, 105, FEET, True, False, action=3)
 STEP_TO = Footing(106, 117, FEET, True, False, action=4)
 
 
+def reference_rocks(sand, top):
+    """find_rocks as it was, a pixel at a time (before 2026-12-10)."""
+    from collections import deque
+
+    from pop2.ruins_ambience import HEIGHT, SMALLEST_ROCK, WIDTH, Rock
+
+    solid = ~sand & (numpy.arange(HEIGHT)[:, None] >= top)
+    seen = numpy.zeros_like(solid)
+    rocks = []
+    for y0, x0 in zip(*numpy.nonzero(solid)):
+        if seen[y0, x0]:
+            continue
+        queue, pixels = deque([(int(y0), int(x0))]), []
+        seen[y0, x0] = True
+        while queue:
+            y, x = queue.popleft()
+            pixels.append((y, x))
+            for ny, nx in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):
+                if 0 <= ny < HEIGHT and 0 <= nx < WIDTH and solid[ny, nx] and not seen[ny, nx]:
+                    seen[ny, nx] = True
+                    queue.append((ny, nx))
+        if len(pixels) >= SMALLEST_ROCK:
+            foot = {}
+            for y, x in pixels:
+                foot[x] = max(foot.get(x, 0), y)
+            mask = numpy.zeros_like(solid)
+            ys, xs = zip(*pixels)
+            mask[list(ys), list(xs)] = True
+            rocks.append(Rock(foot, mask, len(pixels)))
+    return tuple(rocks)
+
+
+class RockFindingTests(unittest.TestCase):
+    """Rocks are found a run of a row at a time now, not a pixel at a time (20 to 30 ms
+    of each desert room's reading, 2026-12-10): the same rocks, in the same order."""
+
+    def assert_same_rocks(self, sand, top):
+        from pop2.ruins_ambience import find_rocks
+
+        found, wanted = find_rocks(sand, top), reference_rocks(sand, top)
+        self.assertEqual(len(found), len(wanted))
+        for rock, expected in zip(found, wanted):
+            self.assertEqual((rock.foot, rock.size, rock.origin), (expected.foot, expected.size, expected.origin))
+            numpy.testing.assert_array_equal(rock.mask, expected.mask)
+
+    def test_random_plains_have_the_rocks_they_had(self):
+        from pop2.ruins_ambience import HEIGHT, WIDTH
+
+        rng = numpy.random.default_rng(5)
+        for density in (0.2, 0.45, 0.6, 0.8):
+            sand = rng.random((HEIGHT, WIDTH)) < density
+            for top in (numpy.full(WIDTH, 0), numpy.full(WIDTH, 200), rng.integers(100, 300, WIDTH)):
+                self.assert_same_rocks(sand, top)
+        # Shapes that join only further down, and a U whose arms meet below.
+        sand = numpy.ones((HEIGHT, WIDTH), dtype=bool)
+        sand[100:140, 10:14] = sand[100:140, 30:34] = sand[136:140, 10:34] = False
+        sand[200:202, :] = sand[300:340, 500:] = False
+        self.assert_same_rocks(sand, numpy.full(WIDTH, 50))
+
+    @unittest.skipUnless((ASSET_DIR / 'ruins_level9.json').is_file(), 'Imported desert scenery required')
+    def test_the_desert_rooms_have_the_rocks_they_had(self):
+        from pop2.caverns import cavern_room
+        from pop2.ruins_ambience import (DESERT_ROOMS, GROUND_FROM, HEIGHT, HORSE_ROOM, crest_line, sand_mask)
+
+        for room in (*DESERT_ROOMS, HORSE_ROOM):
+            art = cavern_room(room, level_number=9, retouched=True)
+            rgb = numpy.asarray(Image.alpha_composite(art.background, art.foreground).convert('RGB'))
+            sand = sand_mask(rgb)
+            crest = crest_line(sand)
+            top = numpy.minimum(numpy.full(sand.shape[1], int(crest.max()) + GROUND_FROM), HEIGHT - 6)
+            self.assert_same_rocks(sand, top)
+
+
 class PrinceOnTheSandTests(unittest.TestCase):
     """The user's ideas, 2026-11-27: sand kicked by his steps, the wind taking sand off
     his legs, and prints that fill in after a second or two."""

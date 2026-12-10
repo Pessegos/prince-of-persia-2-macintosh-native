@@ -86,7 +86,6 @@ prints that stay a second and then fill in from their ends; and a gust going by 
 blows sand off his legs and feet, downwind.
 """
 
-from collections import deque
 from itertools import chain
 from dataclasses import dataclass, field, replace
 import math
@@ -1144,30 +1143,50 @@ def crest_line(sand):
 
 
 def find_rocks(sand, top):
-    """Every patch of the plain below top that is not sand."""
+    """Every patch of the plain below top that is not sand (its four-connected pixels),
+    in the order of each patch's first pixel, row by row. Joined a run of a row at a
+    time: following them a pixel at a time took 20 to 30 ms of a desert room's reading."""
     solid = ~sand & (numpy.arange(HEIGHT)[:, None] >= top)
-    seen = numpy.zeros_like(solid)
+    edges = numpy.diff(numpy.pad(solid, ((0, 0), (1, 1))).astype(numpy.int8), axis=1)
+    rows, starts = numpy.nonzero(edges == 1)
+    ends = numpy.nonzero(edges == -1)[1]
+    rows, starts, ends = rows.tolist(), starts.tolist(), ends.tolist()
+    parent = list(range(len(rows)))
+
+    def root(run):
+        while parent[run] != run:
+            parent[run] = parent[parent[run]]
+            run = parent[run]
+        return run
+
+    # Each row's runs against the row below's: overlapping runs touch.
+    first_of_row = numpy.searchsorted(rows, numpy.arange(HEIGHT + 1)).tolist()
+    for y in range(HEIGHT - 1):
+        above, below = first_of_row[y], first_of_row[y + 1]
+        above_end, below_end = below, first_of_row[y + 2]
+        while above < above_end and below < below_end:
+            if starts[above] < ends[below] and starts[below] < ends[above]:
+                one, other = root(above), root(below)
+                if one != other:
+                    parent[max(one, other)] = min(one, other)
+            if ends[above] <= ends[below]:
+                above += 1
+            else:
+                below += 1
+    patches = {}
+    for run in range(len(rows)):
+        patches.setdefault(root(run), []).append(run)
     rocks = []
-    for y0, x0 in zip(*numpy.nonzero(solid)):
-        if seen[y0, x0]:
+    for runs_of in patches.values():
+        size = sum(ends[run] - starts[run] for run in runs_of)
+        if size < SMALLEST_ROCK:
             continue
-        queue, pixels = deque([(int(y0), int(x0))]), []
-        seen[y0, x0] = True
-        while queue:
-            y, x = queue.popleft()
-            pixels.append((y, x))
-            for ny, nx in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):
-                if 0 <= ny < HEIGHT and 0 <= nx < WIDTH and solid[ny, nx] and not seen[ny, nx]:
-                    seen[ny, nx] = True
-                    queue.append((ny, nx))
-        if len(pixels) >= SMALLEST_ROCK:
-            foot = {}
-            for y, x in pixels:
-                foot[x] = max(foot.get(x, 0), y)
-            mask = numpy.zeros_like(solid)
-            ys, xs = zip(*pixels)
-            mask[list(ys), list(xs)] = True
-            rocks.append(Rock(foot, mask, len(pixels)))
+        mask = numpy.zeros_like(solid)
+        for run in runs_of:
+            mask[rows[run], starts[run]:ends[run]] = True
+        columns = numpy.nonzero(mask.any(axis=0))[0]
+        lowest = HEIGHT - 1 - mask[::-1, columns].argmax(axis=0)
+        rocks.append(Rock(dict(zip(columns.tolist(), lowest.tolist())), mask, size))
     return tuple(rocks)
 
 
