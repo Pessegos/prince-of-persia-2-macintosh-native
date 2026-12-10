@@ -335,13 +335,27 @@ class MenuThemeTest(unittest.TestCase):
         self.assertIs(menu_theme.fitted(GameMenu.PANEL, True, theme=ESCHER), ESCHER)
         self.assertEqual(menu_theme.fitted((21, 7, 491, 357), True, theme=ESCHER).frame, 'escher-narrow')
 
+    def test_settings_checkboxes_keep_their_full_outline_when_off_and_on(self):
+        viewport = Image.new('RGBA', (512, 384))
+        menu = GameMenu(page='options')
+        index = next(i for i, item in enumerate(menu.items) if item.action == 'fullscreen')
+        left, top, _, _ = menu.row_rect(index)
+        x, y = left + 10, top + 5
+        for enabled in (False, True):
+            menu.fullscreen = enabled
+            image = menu.draw(viewport, FakeFont())
+            for dx, dy in ((0, 5), (10, 5), (5, 0), (5, 10)):
+                self.assertEqual(image.getpixel((x + dx, y + dy)), (153, 153, 153, 255))
+            self.assertEqual(image.getpixel((x + 4, y + 8)),
+                             (244, 216, 115, 255) if enabled else (18, 18, 18, 255))
+
     def test_frame_stays_inside_the_playfield(self):
         # The F1 list no longer scrolls, so its panel is shorter than the playfield.
         self.assertEqual(menu_theme.frame_rect(GameMenu.PANEL, CAVERNS), (62, 31, 450, 335))
         self.assertEqual(menu_theme.frame_rect(GameMenu.PANEL, PALACE), (63, 30, 449, 335))
-        # Quick volume and detailed Sound panels include room for the slider and source hints.
-        self.assertEqual(menu_theme.frame_rect(GameMenu.OPTIONS_PANEL, CAVERNS), (62, 33, 450, 333))
-        self.assertEqual(menu_theme.frame_rect(GameMenu.SOUND_PANEL, CAVERNS), (62, 23, 450, 343))
+        # Options and Sound use the compact gap before Back.
+        self.assertEqual(menu_theme.frame_rect(GameMenu.OPTIONS_PANEL, CAVERNS), (62, 45, 450, 321))
+        self.assertEqual(menu_theme.frame_rect(GameMenu.SOUND_PANEL, CAVERNS), (62, 35, 450, 331))
         self.assertEqual(menu_theme.frame_rect((0, 0, 511, 383), CAVERNS), (1, 0, 510, 364))
         # Controls: its labels reach the panel's sides, so the frame stands outside them.
         self.assertEqual(menu_theme.frame_rect((21, 7, 491, 357), CAVERNS, True), (12, 2, 500, 364))

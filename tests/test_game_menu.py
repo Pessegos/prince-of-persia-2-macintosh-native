@@ -2315,9 +2315,10 @@ class GameMenuSceneTests(unittest.TestCase):
                     self.assertEqual(menu.hit((rect[0] + rect[2]) // 2, (rect[1] + rect[3]) // 2),
                                      menu.controls[index] if isinstance(menu, DevelopmentMenu) else index)
                     corner = image.getpixel((rect[0], rect[1]))
-                    if (isinstance(menu, GameMenu) and menu.page in ('options', 'sound')
-                            and index not in (menu.focus, len(menu.items) - 1)):
-                        self.assertEqual(corner, (24, 24, 24, 255))  # plain, unselected row
+                    if (isinstance(menu, GameMenu) and menu.page in menu.LIST_PAGES
+                            and (menu.page == 'menu' or index != len(menu.items) - 1)):
+                        self.assertEqual(corner, (244, 216, 115, 255) if index == menu.focus
+                                         else (64, 64, 64, 255))
                     else:
                         self.assertNotEqual(corner, (24, 24, 24, 255))
 

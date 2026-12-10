@@ -109,11 +109,11 @@ class GameMenu:
     PANEL = centered_panel(384, 36 + VISIBLE_ROWS * ROW_HEIGHT + 14)
     # Pages with a vertical list of commands or settings.
     LIST_PAGES = ("menu", "options", "sound")
-    # Each heading opens a group. The gap before Back holds contextual help.
+    # Each heading opens a group. Back sits a little apart from the list.
     OPTION_HEADINGS = {0: "Sound", 2: "Display", 4: "Game"}
     SOUND_HEADINGS = {0: "Volume", 4: "Playback"}
     HEADING_HEIGHT = 24
-    BACK_GAP = 34
+    BACK_GAP = 10
     OPTIONS_PANEL = centered_panel(384, 36 + 3 * HEADING_HEIGHT + 6 * ROW_HEIGHT + BACK_GAP + 14)
     SOUND_PANEL = centered_panel(384, 36 + 2 * HEADING_HEIGHT + 8 * ROW_HEIGHT + BACK_GAP + 14)
     MUSIC_SOURCE_LABELS = {'mac': 'Macintosh', 'dos-sb': 'Sound Blaster'}
@@ -584,16 +584,13 @@ class GameMenu:
         def row(index, item):
             rect = self.row_rect(index)
             selected = index == self.focus
-            if selected or self.page == "menu":
-                draw.rectangle(rect, fill=c("#303030") if selected else c("#222222"),
-                               outline=gold if selected else c("#404040"))
+            draw.rectangle(rect, fill=c("#303030") if selected else c("#222222"),
+                           outline=gold if selected else c("#404040"))
             color = white if item.enabled else muted
             x, y = rect[0] + 10, rect[1] + 5
             right = rect[2] - 10
             if item.checked is not None:
-                # Cut in the row as the sliders' grooves are: its lower and right lips lit.
-                draw.rectangle((x, y, x + 10, y + 10), fill=c("#0c0c0c"))
-                draw.line(((x, y + 10), (x + 10, y + 10), (x + 10, y)), fill=c("#8a8a8a"))
+                draw.rectangle((x, y, x + 10, y + 10), fill=c("#121212"), outline=muted)
                 if item.checked:
                     draw.line(((x + 2, y + 5), (x + 4, y + 8), (x + 8, y + 2)),
                               fill=gold, width=2)
@@ -688,13 +685,12 @@ class GameMenu:
                 text(heading, 82, self.row_rect(i)[1] - 18, gold)
             back_rect = self.row_rect(len(items) - 1)
             button(back_rect, items[-1].label, self.focus == len(items) - 1)
+            help_y = menu_theme.frame_rect(panel)[3] + 5
             if items[self.focus].volume:
                 hint = "Left/Right 5%   Shift 1%" if self.sound else "Muted   Alt-T for sound"
-                text(hint, 256, back_rect[1] - 22, muted, "center")
-            if items[self.focus].action == 'music_source' and not items[self.focus].shortcut_enabled:
-                # The same help area fits both lines at the font's own width.
-                for line, words in enumerate(("Import the CD Collection ISO", "for the DOS music")):
-                    text(words, 256, back_rect[1] - 30 + 14 * line, muted, "center")
+                text(hint, 256, help_y, muted, "center")
+            elif items[self.focus].action == 'music_source' and not items[self.focus].shortcut_enabled:
+                text("Import the CD Collection ISO for DOS music", 256, help_y, muted, "center")
         else:
             text("Game Menu", 256, panel_top + 14, gold, "center")
             for i in self.visible_indices():

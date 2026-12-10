@@ -495,8 +495,8 @@ class MenuTests(unittest.TestCase):
     def test_the_value_and_the_hint_keep_their_width(self):
         # Every character a 9-pixel block (wider than the old 100-pixel limit
         # for "Sound Blaster"); the texts under test in their own colour.
-        marked = {'Sound Blaster': (1, 2, 3, 255), 'Import the CD Collection ISO': (4, 5, 6, 255),
-                  'for the DOS music': (7, 8, 9, 255)}
+        hint = 'Import the CD Collection ISO for DOS music'
+        marked = {'Sound Blaster': (1, 2, 3, 255), hint: (4, 5, 6, 255)}
         font = SimpleNamespace(text=lambda value, color=None: Image.new(
             'RGBA', (9 * len(value), 10), marked.get(value, color)))
 
@@ -508,8 +508,7 @@ class MenuTests(unittest.TestCase):
         self.assertEqual(width(menu, marked['Sound Blaster']), 117)
         menu = GameMenu(page='sound')
         menu.focus = self.source_row(menu)
-        self.assertEqual(width(menu, marked['Import the CD Collection ISO']), 252)
-        self.assertEqual(width(menu, marked['for the DOS music']), 153)
+        self.assertEqual(width(menu, marked[hint]), 9 * len(hint))
 
     @unittest.skipUnless((ASSET_DIR / 'Prince.rsrc').is_file(), 'The game files are not imported')
     def test_no_options_text_is_squeezed_in_the_game_s_font(self):
