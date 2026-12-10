@@ -990,5 +990,85 @@ class ImportedLavaTests(unittest.TestCase):
                         state.lava.advance()
 
 
+def reference_foreground_mask(surface):
+    """recessed_lava_foreground_mask as it was a pixel at a time (before 2026-12-10)."""
+    from PIL import Image
+
+    mask = Image.new('L', surface.size)
+    for x in range(surface.width):
+        column = [surface.getpixel((x, y)) for y in range(surface.height)]
+        liquid = [y for y, (r, g, b, a) in enumerate(column) if a and r == 255 and b == 0]
+        crust = {y for y, pixel in enumerate(column) if pixel == (127, 0, 0, 255)}
+        molten = set(liquid) | crust
+        if not molten:
+            continue
+        for y in range(min(molten) + 1, surface.height):
+            if y not in molten or y in crust and liquid and liquid[0] < y < liquid[-1]:
+                mask.putpixel((x, y), 255)
+    return mask
+
+
+def reference_liquid_mask(surface):
+    from PIL import Image
+
+    mask = Image.new('L', surface.size)
+    for y in range(surface.height):
+        for x in range(surface.width):
+            red, _, blue, alpha = surface.getpixel((x, y))
+            if alpha and red == 255 and blue == 0:
+                mask.putpixel((x, y), 255)
+    return mask
+
+
+def reference_inset_mask(surface):
+    from PIL import Image
+
+    liquid = reference_liquid_mask(surface)
+    mask = Image.new('L', surface.size)
+    for x in range(surface.width):
+        rows = [y for y in range(surface.height) if liquid.getpixel((x, y))]
+        if rows:
+            for y in range(rows[0] + 1, rows[-1]):
+                if surface.getpixel((x, y))[3] and not liquid.getpixel((x, y)):
+                    mask.putpixel((x, y), 255)
+    return mask
+
+
+@unittest.skipUnless((ASSET_DIR / 'caverns_entry.json').is_file(), 'Imported game resources required')
+class RecessedLavaMaskTests(unittest.TestCase):
+    """The masks are made with whole arrays now, not a pixel at a time: the first room
+    with lava took about 15 ms more to walk into (2026-12-10). They are the same masks."""
+
+    def test_every_lava_surface_gets_the_masks_it_had(self):
+        from PIL import Image, ImageOps
+
+        from pop2.caverns import (recessed_lava_foreground_mask, recessed_lava_inset_mask,
+                                  recessed_lava_liquid_mask, recessed_lava_surface, room_assets)
+        from pop2.render_opening import decode_shap
+
+        checked = 0
+        for level in (3, 4, 5):
+            _program, resources, palette, _shapes = room_assets(level, 0)
+            surfaces = [recessed_lava_surface(palette)]
+            surfaces += [decode_shap(resources['SHAP'][shape]['data'], palette)
+                         for shape in range(3600, 3650) if shape in resources['SHAP']]
+            # A crust pixel and a liquid one on an empty column: the rules' corners.
+            corner = Image.new('RGBA', (3, 5))
+            corner.putpixel((0, 1), (127, 0, 0, 255))
+            corner.putpixel((0, 3), (255, 9, 0, 255))
+            corner.putpixel((1, 2), (255, 0, 0, 255))
+            surfaces.append(corner)
+            for surface in surfaces:
+                for drawn in (surface, ImageOps.mirror(surface)):
+                    for made, reference in ((recessed_lava_foreground_mask, reference_foreground_mask),
+                                            (recessed_lava_liquid_mask, reference_liquid_mask),
+                                            (recessed_lava_inset_mask, reference_inset_mask)):
+                        mask, wanted = made(drawn), reference(drawn)
+                        self.assertEqual((mask.mode, mask.size, mask.tobytes()),
+                                         (wanted.mode, wanted.size, wanted.tobytes()), (level, made.__name__))
+                        checked += 1
+        self.assertGreater(checked, 50)
+
+
 if __name__ == '__main__':
     unittest.main()

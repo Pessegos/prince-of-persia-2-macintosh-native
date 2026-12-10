@@ -7,6 +7,7 @@ from functools import cached_property, lru_cache
 from itertools import product
 from pathlib import Path
 
+import numpy
 from PIL import Image, ImageChops, ImageOps
 
 from pop2.coordinates import column_left
@@ -1180,45 +1181,48 @@ def recessed_lava_surface(palette):
     return sprite
 
 
+def lava_planes(surface):
+    """([y, x] liquid lava, [y, x] crust, [y, x] alpha) of an RGBA recessed lava surface."""
+    pixels = numpy.asarray(surface.convert('RGBA'))
+    red, green, blue, alpha = (pixels[..., channel] for channel in range(4))
+    liquid = (alpha != 0) & (red == 255) & (blue == 0)
+    crust = (red == 127) & (green == 0) & (blue == 0) & (alpha == 255)
+    return liquid, crust, alpha != 0
+
+
+def column_span(present):
+    """([x] first y, [x] last y, [x] any) of each column's present pixels."""
+    height = present.shape[0]
+    return present.argmax(axis=0), height - 1 - present[::-1].argmax(axis=0), present.any(axis=0)
+
+
+def mask_image(mask):
+    return Image.fromarray(numpy.where(mask, 255, 0).astype(numpy.uint8), 'L')
+
+
 def recessed_lava_foreground_mask(surface):
     """Protect inset rock, near-side floor and crust embedded in the liquid."""
-    mask = Image.new('L', surface.size)
-    for x in range(surface.width):
-        column = [surface.getpixel((x, y)) for y in range(surface.height)]
-        liquid = [y for y, (r, g, b, a) in enumerate(column) if a and r == 255 and b == 0]
-        crust = {y for y, pixel in enumerate(column) if pixel == (127, 0, 0, 255)}
-        molten = set(liquid) | crust
-        if not molten:
-            continue
-        for y in range(min(molten) + 1, surface.height):
-            # The rear crust stays behind rising bubbles; only crust with
-            # liquid both above and below belongs to an inset contour.
-            if y not in molten or y in crust and liquid and liquid[0] < y < liquid[-1]:
-                mask.putpixel((x, y), 255)
-    return mask
+    liquid, crust, _ = lava_planes(surface)
+    molten = liquid | crust
+    rows = numpy.arange(surface.height)[:, None]
+    first_molten, _, any_molten = column_span(molten)
+    first_liquid, last_liquid, any_liquid = column_span(liquid)
+    # The rear crust stays behind rising bubbles; only crust with liquid both
+    # above and below belongs to an inset contour.
+    inset_crust = crust & any_liquid & (first_liquid < rows) & (rows < last_liquid)
+    return mask_image(any_molten & (rows > first_molten) & (~molten | inset_crust))
 
 
 def recessed_lava_liquid_mask(surface):
-    mask = Image.new('L', surface.size)
-    for y in range(surface.height):
-        for x in range(surface.width):
-            red, _, blue, alpha = surface.getpixel((x, y))
-            if alpha and red == 255 and blue == 0:
-                mask.putpixel((x, y), 255)
-    return mask
+    return mask_image(lava_planes(surface)[0])
 
 
 def recessed_lava_inset_mask(surface):
     """Keep embedded stone/crust in front of even the raised particles."""
-    liquid = recessed_lava_liquid_mask(surface)
-    mask = Image.new('L', surface.size)
-    for x in range(surface.width):
-        rows = [y for y in range(surface.height) if liquid.getpixel((x, y))]
-        if rows:
-            for y in range(rows[0] + 1, rows[-1]):
-                if surface.getpixel((x, y))[3] and not liquid.getpixel((x, y)):
-                    mask.putpixel((x, y), 255)
-    return mask
+    liquid, _, opaque = lava_planes(surface)
+    rows = numpy.arange(surface.height)[:, None]
+    first, last, any_liquid = column_span(liquid)
+    return mask_image(any_liquid & (rows > first) & (rows < last) & opaque & ~liquid)
 
 
 # Upper seed bands identify raised bodies in the native SHAPs. Follow their
