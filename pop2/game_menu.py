@@ -609,13 +609,17 @@ class GameMenu:
                 text(f"{item.level * 100 // self.VOLUME_LEVELS}%", right, y, white if heard else muted, "right")
                 return
             if item.action == "music_source":
-                # Between its arrows, which stand only where there is another source.
-                text(item.shortcut, (self.VALUE_LEFT + self.VALUE_RIGHT) // 2, y,
-                     color if item.shortcut_enabled else muted, "center",
-                     self.VALUE_RIGHT - self.VALUE_LEFT - 24)
                 if item.shortcut_enabled:
+                    text(item.shortcut, (self.VALUE_LEFT + self.VALUE_RIGHT) // 2, y,
+                         color, "center", self.VALUE_RIGHT - self.VALUE_LEFT - 24)
                     arrow(self.VALUE_LEFT, y, -1, gold if selected else white)
                     arrow(self.VALUE_RIGHT, y, 1, gold if selected else white)
+                else:
+                    # Keep the active soundtrack readable and show which alternative needs files.
+                    dos_label = self.MUSIC_SOURCE_LABELS['dos-sb']
+                    dos_left = right - font.text(dos_label, muted).width
+                    text(self.MUSIC_SOURCE_LABELS['mac'], dos_left - 12, y, color, "right")
+                    text(dos_label, right, y, muted, "right")
                 return
             if item.action == "sound_page":
                 arrow(right, y, 1, gold if selected else white)
@@ -693,7 +697,7 @@ class GameMenu:
                     hint = "Left/Right 5%   Shift 1%" if self.sound else "Muted   Alt-T for sound"
                     text(hint, self.VALUE_RIGHT, heading_y, muted, "right")
                 elif items[i].action == selected.action == 'music_source' and not selected.shortcut_enabled:
-                    text("Import CD Collection ISO", self.VALUE_RIGHT, heading_y, muted, "right")
+                    text("Import DOS music files", self.VALUE_RIGHT, heading_y, muted, "right")
             back_rect = self.row_rect(len(items) - 1)
             button(back_rect, items[-1].label, self.focus == len(items) - 1)
         else:

@@ -4,11 +4,11 @@ In **Options**, choose **Sound settings**. The **Soundtrack** row under
 **Playback** selects **Macintosh** (the default) or
 **Sound Blaster**, the DOS release's FM arrangement as an AdLib or Sound
 Blaster card played it. Left and Right, Return or a click on either side of
-the name change it. Without the DOS music imported the row stays on
-Macintosh and says how to add it. The choice is saved with the other
-preferences and applies at once: ambient music stops and its next song plays
-in the new version, a scene or story song that is playing finishes as it
-started.
+the name change it. Until the DOS music files are imported, the row shows
+Macintosh as active and dims Sound Blaster. The choice is saved with the
+other preferences and applies at once. Ambient music stops and its next
+song plays in the new version. A scene or story song that is already playing
+finishes as it started.
 
 ## Volumes
 

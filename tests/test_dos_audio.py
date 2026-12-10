@@ -8,7 +8,7 @@ import struct
 import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 import wave
 
 import numpy as np
@@ -473,6 +473,7 @@ class MenuTests(unittest.TestCase):
         menu.focus = self.source_row(menu)
         for key in ('Return', 'Left', 'Right'):
             self.assertEqual(menu.key(key), 'changed')      # nothing else to choose
+        self.assertEqual(menu.click(menu.VALUE_RIGHT - 8, menu.row_rect(menu.focus)[1] + 8), 'changed')
         self.assertEqual(menu.music_source, 'mac')
         menu = GameMenu(page='sound', music_source='dos-sb', music_sources=('mac', 'dos-sb'))
         row = menu.items[self.source_row(menu)]
@@ -495,7 +496,7 @@ class MenuTests(unittest.TestCase):
     def test_the_value_and_the_hint_keep_their_width(self):
         # Every character a 9-pixel block (wider than the old 100-pixel limit
         # for "Sound Blaster"); the texts under test in their own colour.
-        hint = 'Import CD Collection ISO'
+        hint = 'Import DOS music files'
         marked = {'Sound Blaster': (1, 2, 3, 255), hint: (4, 5, 6, 255)}
         font = SimpleNamespace(text=lambda value, color=None: Image.new(
             'RGBA', (9 * len(value), 10), marked.get(value, color)))
@@ -513,6 +514,18 @@ class MenuTests(unittest.TestCase):
         self.assertEqual(int(xs.max() - xs.min() + 1), 9 * len(hint))
         self.assertGreaterEqual(int(ys.min()), menu.row_rect(menu.focus)[1] - 18)
         self.assertLess(int(ys.max()), menu.row_rect(menu.focus)[1])
+
+    def test_only_sound_blaster_is_dimmed_without_dos_music(self):
+        from pop2.menu_theme import c
+
+        font = Mock()
+        font.text.side_effect = lambda value, color: Image.new('RGBA', (9 * len(value), 10), color)
+        menu = GameMenu(page='sound')
+        menu.focus = self.source_row(menu)
+        menu.draw(Image.new('RGBA', (512, 384), 'black'), font)
+        font.text.assert_any_call('Macintosh', c('#eeeeee'))
+        font.text.assert_any_call('Sound Blaster', c('#999999'))
+        self.assertNotIn(call('Macintosh', c('#999999')), font.text.call_args_list)
 
     @unittest.skipUnless((ASSET_DIR / 'Prince.rsrc').is_file(), 'The game files are not imported')
     def test_no_options_text_is_squeezed_in_the_game_s_font(self):
