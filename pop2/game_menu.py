@@ -549,8 +549,8 @@ class GameMenu:
         panel = {"screenshots": self.SCREENSHOT_PANEL, "menu": self.PANEL, "options": self.OPTIONS_PANEL,
                  "sound": self.SOUND_PANEL, "about": self.ABOUT_DIALOG,
                  "hall": self.HALL_PANEL}.get(self.page, self.DIALOG)
-        # The menu's scroll arrows sit at the panel's right edge: keep the frame clear of them.
-        image = menu_theme.ground(viewport, panel, clear_sides=self.page == "menu")
+        # All three command lists share the same side margins inside the frame.
+        image = menu_theme.ground(viewport, panel, clear_sides=self.page in self.LIST_PAGES)
         draw = ImageDraw.Draw(image)
         gold, white, muted = c("#f4d873"), c("#eeeeee"), c("#999999")
 
@@ -713,8 +713,6 @@ class GameMenu:
                 if i == 0 and selected.volume:
                     hint = "Left/Right 5%   Shift 1%" if self.sound else "Muted   Alt-T for sound"
                     text(hint, self.VALUE_RIGHT, heading_y, muted, "right")
-                elif items[i].action == selected.action == 'music_source' and 'dos-sb' not in self.music_sources:
-                    text("Import DOS music files", self.VALUE_RIGHT, heading_y, muted, "right")
             back_rect = self.row_rect(len(items) - 1)
             button(back_rect, items[-1].label, self.focus == len(items) - 1)
             if self.page == "sound" and self.dropdown:
@@ -725,6 +723,8 @@ class GameMenu:
                                    outline=gold if active else c("#404040"))
                     color = (gold if source == self.music_source else white) if source in self.music_sources else muted
                     text(label, rect[0] + 10, rect[1] + 5, color)
+                    if active and source == 'dos-sb' and source not in self.music_sources:
+                        text("Needs DOS music files", rect[2] - 10, rect[1] + 5, muted, "right")
         else:
             text("Game Menu", 256, panel_top + 14, gold, "center")
             for i in self.visible_indices():

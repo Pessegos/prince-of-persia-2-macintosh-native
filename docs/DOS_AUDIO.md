@@ -6,7 +6,8 @@ In **Options**, choose **Sound settings**. The **Soundtrack** row under
 Blaster card played it. Click the row or press Return to open the list,
 then select a source with the mouse or with Up, Down and Return. Escape
 closes the list. Until the DOS music files are imported, Sound Blaster
-appears dimmed in the list. The choice is saved with the
+appears dimmed in the list. Point to it or highlight it with the arrow
+keys to see which files it needs. The choice is saved with the
 other preferences and applies at once. Ambient music stops and its next
 song plays in the new version. A scene or story song that is already playing
 finishes as it started.

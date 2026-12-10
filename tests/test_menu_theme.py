@@ -351,16 +351,31 @@ class MenuThemeTest(unittest.TestCase):
 
     def test_frame_stays_inside_the_playfield(self):
         # The F1 list no longer scrolls, so its panel is shorter than the playfield.
-        self.assertEqual(menu_theme.frame_rect(GameMenu.PANEL, CAVERNS), (62, 31, 450, 335))
-        self.assertEqual(menu_theme.frame_rect(GameMenu.PANEL, PALACE), (63, 30, 449, 335))
+        self.assertEqual(menu_theme.frame_rect(GameMenu.PANEL, CAVERNS, True), (55, 31, 457, 335))
+        self.assertEqual(menu_theme.frame_rect(GameMenu.PANEL, PALACE, True), (52, 30, 460, 335))
         # Options and Sound use the compact gap before Back.
-        self.assertEqual(menu_theme.frame_rect(GameMenu.OPTIONS_PANEL, CAVERNS), (62, 45, 450, 321))
-        self.assertEqual(menu_theme.frame_rect(GameMenu.SOUND_PANEL, CAVERNS), (62, 35, 450, 331))
+        self.assertEqual(menu_theme.frame_rect(GameMenu.OPTIONS_PANEL, CAVERNS, True), (55, 45, 457, 321))
+        self.assertEqual(menu_theme.frame_rect(GameMenu.SOUND_PANEL, CAVERNS, True), (55, 35, 457, 331))
         self.assertEqual(menu_theme.frame_rect((0, 0, 511, 383), CAVERNS), (1, 0, 510, 364))
         # Controls: its labels reach the panel's sides, so the frame stands outside them.
         self.assertEqual(menu_theme.frame_rect((21, 7, 491, 357), CAVERNS, True), (12, 2, 500, 364))
         self.assertEqual(menu_theme.frame_rect((21, 7, 491, 357), PALACE, True), (9, 1, 503, 364))
         self.assertEqual(menu_theme.frame_rect((21, 7, 491, 357), NEUTRAL, True), (21, 7, 491, 357))
+
+    def test_settings_share_the_game_menu_side_margins_in_the_palace(self):
+        menu_theme.use(PALACE)
+        self.addCleanup(menu_theme.use, None)
+        viewport = Image.new('RGBA', (512, 384))
+        panel_colour = menu_theme._rgb(PALACE.roles['panel'])
+        for page in ('menu', 'options', 'sound'):
+            menu = GameMenu(page=page)
+            image = menu.draw(viewport, FakeFont())
+            left, top, right, _ = menu.row_rect(0)
+            for edge, step in ((left, -1), (right, 1)):
+                gap = 0
+                while image.getpixel((edge + (gap + 1) * step, top + 10))[:3] == panel_colour:
+                    gap += 1
+                self.assertEqual(gap, 16, page)
 
     def test_rock_frame_has_no_outline_and_no_black_in_the_rock(self):
         size = (389, 363)
@@ -738,7 +753,7 @@ class MenuThemeTest(unittest.TestCase):
         from pop2.game_ui import DevelopmentMenu
         from pop2.screenshot_gallery import ScreenshotGallery
 
-        game = [(GameMenu.PANEL, True), (GameMenu.OPTIONS_PANEL, False), (GameMenu.SOUND_PANEL, False),
+        game = [(GameMenu.PANEL, True), (GameMenu.OPTIONS_PANEL, True), (GameMenu.SOUND_PANEL, True),
                 (GameMenu.DIALOG, False),
                 (GameMenu.ABOUT_DIALOG, False), (GameMenu.HALL_PANEL, False), (GameMenu.SCREENSHOT_PANEL, False),
                 (ControlsPage.PANEL, True), (DevelopmentMenu.PANEL, False)]

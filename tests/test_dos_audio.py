@@ -505,7 +505,7 @@ class MenuTests(unittest.TestCase):
     def test_the_value_and_the_hint_keep_their_width(self):
         # Every character a 9-pixel block (wider than the old 100-pixel limit
         # for "Sound Blaster"); the texts under test in their own colour.
-        hint = 'Import DOS music files'
+        hint = 'Needs DOS music files'
         marked = {'Sound Blaster': (1, 2, 3, 255), hint: (4, 5, 6, 255)}
         font = SimpleNamespace(text=lambda value, color=None: Image.new(
             'RGBA', (9 * len(value), 10), marked.get(value, color)))
@@ -516,13 +516,29 @@ class MenuTests(unittest.TestCase):
 
         menu = GameMenu(page='sound', music_source='dos-sb', music_sources=('mac', 'dos-sb'))
         self.assertEqual(width(menu, marked['Sound Blaster']), 117)
+        menu.focus = self.source_row(menu)
+        menu.key('Return')
+        self.assertEqual(width(menu, marked[hint]), 0)
         menu = GameMenu(page='sound')
         menu.focus = self.source_row(menu)
+        self.assertEqual(width(menu, marked[hint]), 0)
+        menu.key('Return')
+        self.assertEqual(width(menu, marked[hint]), 0)
+        menu.key('Down')
         pixels = np.asarray(menu.draw(Image.new('RGBA', (512, 384), 'black'), font))
         ys, xs = np.nonzero((pixels == marked[hint]).all(axis=2))
         self.assertEqual(int(xs.max() - xs.min() + 1), 9 * len(hint))
-        self.assertGreaterEqual(int(ys.min()), menu.row_rect(menu.focus)[1] - 18)
-        self.assertLess(int(ys.max()), menu.row_rect(menu.focus)[1])
+        left, top, right, bottom = menu.soundtrack_option_rect(1)
+        self.assertGreater(int(xs.min()), left + 10 + 9 * len('Sound Blaster'))
+        self.assertLess(int(xs.max()), right)
+        self.assertTrue(top < ys.min() <= ys.max() < bottom)
+        mac_left, mac_top, _, _ = menu.soundtrack_option_rect(0)
+        menu.hover(mac_left + 10, mac_top + 5)
+        self.assertEqual(width(menu, marked[hint]), 0)
+        menu.hover(left + 10, top + 5)
+        self.assertEqual(width(menu, marked[hint]), 9 * len(hint))
+        menu.key('Escape')
+        self.assertEqual(width(menu, marked[hint]), 0)
 
     def test_only_sound_blaster_is_dimmed_without_dos_music(self):
         from pop2.menu_theme import c
