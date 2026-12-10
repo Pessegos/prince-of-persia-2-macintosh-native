@@ -398,9 +398,9 @@ class LevelRenderer:
     def read_beach_ahead(self, room_id, ambience=True):
         """Ready one room of the beach the Prince is not in, nearest first, a step at a
         time while the game waits for its next frame: its drawing, then (with the
-        ambience on) its reading, a part at a time, then it joins the beach, so that walking in stalls no
-        frame and its waves are already going when he comes. Returns whether a step was
-        taken."""
+        ambience on) its reading, a part at a time, then it joins the beach, so that
+        walking in stalls no frame and its waves are already going when he comes.
+        Returns whether a step was taken."""
         strip = self.beach_strip()
         if room_id not in strip:
             return False
@@ -429,12 +429,10 @@ class LevelRenderer:
         if self.beach_reading is None or self.beach_reading[0] != room:
             self.beach_reading = room, reading_beach_air(self.level.number, room, self.rooms[room],
                                                          scene=self.desert_rooms.get(room))
-        try:
-            next(self.beach_reading[1])
-        except StopIteration as done:
+        finished, air = take_step(self.beach_reading[1])
+        if finished:
             self.beach_reading = None
-            return done.value
-        return None
+        return air
 
     def room_to_read(self, room_id, caverns, terrain):
         """(room, (drawing key, tiles), {}) of a room next door to read ahead, or None."""
