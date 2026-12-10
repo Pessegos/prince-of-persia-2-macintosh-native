@@ -67,8 +67,6 @@ class NextLevel:
         return renderer
 
     def steps(self):
-        from pop2.cavern_ambience import AMBIENCE_LEVELS, colours_of, reading_room_air, room_torches
-        from pop2.ruins_ambience import RUINS_LEVELS
         from pop2.game_session import GameSession
 
         game = GameSession.load(self.resources, self.number, self.terrain_enabled, ruins_entry=self.ruins_entry)
@@ -122,8 +120,16 @@ class NextLevel:
         for drawn_key in keys:
             renderer.cached_room(drawn_key)
             yield
-        if self.number not in AMBIENCE_LEVELS or not self.ambience():
-            if self.number in RUINS_LEVELS and self.ambience():
+        if not self.ambience():
+            return
+        # The ambience's modules only with the ambience on, in a step of their own: the
+        # caves' alone takes about 25 ms to load.
+        from pop2.cavern_ambience import AMBIENCE_LEVELS, colours_of, reading_room_air, room_torches
+        from pop2.ruins_ambience import RUINS_LEVELS
+
+        yield
+        if self.number not in AMBIENCE_LEVELS:
+            if self.number in RUINS_LEVELS:
                 # The tables for the ruins' puffs of dust, one for each of the level's
                 # palettes (levels six and eight have two).
                 palettes = dict.fromkeys(tuple(sorted(room_assets(self.number, near)[2].items()))
