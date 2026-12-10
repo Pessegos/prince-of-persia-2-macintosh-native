@@ -8,7 +8,7 @@ from PIL import Image
 from pop2.render_opening import (
     ROOF_DECORATIONS, build_opening_room, draw_harbor, rooftop_scene_data,
 )
-from pop2.stepwise import take_step
+from pop2.stepwise import completed, take_step
 
 
 # Environments drawn from the cave exports: caverns, ruins, temple and the tower.
@@ -37,6 +37,7 @@ class LevelRenderer:
         self.cavern_map = None
         self.ambience = None
         self.desert_wind = None
+        self.desert_reading = None
         self.ruins_wind = None
         # The ruins' bats of the level, kept across his visits to their rooms, and the far
         # ones over its sky.
@@ -333,17 +334,36 @@ class LevelRenderer:
         self.ambience.wind = self.ruins_wind
 
     def prepare_desert_wind(self, room_air, *, incremental=False):
-        """Read the painted desert scenery, then start wind over the whole strip."""
+        """Read the painted desert scenery, then start wind over the whole strip:
+        at once, or (incremental) one step of it, as reading_desert_wind has them."""
+        if self.desert_reading is None:
+            self.desert_reading = self.reading_desert_wind(room_air)
+        if incremental:
+            finished, _ = take_step(self.desert_reading)
+        else:
+            completed(self.desert_reading)
+            finished = True
+        if finished:
+            self.desert_reading = None
+
+    def reading_desert_wind(self, room_air):
+        """Each desert room drawn, then read, then the wind started over the strip a
+        few ticks at a time: in the spare time before the frames, each step had been a
+        room drawn and read at once or the whole wind started (up to 47 ms)."""
         from pop2.ruins_ambience import DESERT_ROOMS, DesertWind, Dunes
 
         for room in DESERT_ROOMS:
             if room not in self.ambience_air:
-                art = self.rooms.get(room) or self.room(room)
-                self.ambience_air[room] = room_air(9, room, art)
-                if incremental:
-                    return
-        self.desert_wind = DesertWind(Dunes.join([self.ambience_air[room].dunes for room in DESERT_ROOMS]))
-        self.desert_wind.prime()
+                art = self.rooms.get(room)
+                if art is None:
+                    art = self.room(room)
+                    yield
+                if room not in self.ambience_air:  # Unless he walked in meanwhile.
+                    self.ambience_air[room] = room_air(9, room, art)
+                    yield
+        wind = DesertWind(Dunes.join([self.ambience_air[room].dunes for room in DESERT_ROOMS]))
+        yield from wind.priming()
+        self.desert_wind = wind
 
     def read_ambience_ahead(self, room_id, caverns, terrain):
         """Read one room next to this one that the ambience has not read yet, while the

@@ -3811,9 +3811,16 @@ class DesertWind:
 
     def prime(self):
         """Start wind across the strip before anyone sees the first desert frame."""
+        for _ in self.priming():
+            pass
+
+    def priming(self, *, ticks_a_step=8):
+        """prime, a few ticks at a time: a generator that yields between them."""
         for origin in range(0, self.width, WIDTH):
             self.start_gust(self.new_gust(origin))
-        for _ in range(24):
+        for tick in range(24):
+            if tick and not tick % ticks_a_step:
+                yield
             self.advance()
 
     def advance(self):

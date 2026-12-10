@@ -471,6 +471,28 @@ class ReadingInPartsTests(unittest.TestCase):
         self.assertNotIn(renderer.room_key(renderer.level.start_room), built)
         self.assertTrue(all(key in renderer.cavern_frames for key in built), built)
 
+    def test_the_desert_wind_is_readied_a_room_and_a_few_ticks_at_a_time(self):
+        from pop2.level_rendering import LevelRenderer
+        from pop2.ruins_ambience import DESERT_ROOMS, ruins_air
+
+        level = GameSession.load(GameResources.load(), 9, True).level
+        whole = LevelRenderer(level)
+        whole.prepare_desert_wind(ruins_air)
+        renderer = LevelRenderer(level)
+        steps = 0
+        while renderer.desert_wind is None:
+            renderer.prepare_desert_wind(ruins_air, incremental=True)
+            steps += 1
+            self.assertLess(steps, 40)
+        # Each desert room drawn and read apart, then the wind in more than one step
+        # (each step had been a room drawn and read at once, up to 47 ms).
+        self.assertGreaterEqual(steps, 2 * len(DESERT_ROOMS) + 2)
+        for room in DESERT_ROOMS:
+            assert_same(self, whole.ambience_air[room], renderer.ambience_air[room])
+        self.assertEqual((whole.desert_wind.tick, whole.desert_wind.width),
+                         (renderer.desert_wind.tick, renderer.desert_wind.width))
+        self.assertIsNone(renderer.desert_reading)
+
 
 DESERT_INSTALLED = (ASSET_DIR / 'Desert.rsrc').is_file()
 
