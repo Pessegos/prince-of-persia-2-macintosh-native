@@ -201,6 +201,23 @@ built as before. The step into level 3 went from about 220 ms to about 55 ms.
 This works for every level whose next level is drawn from the cave exports,
 with the ambience on or off.
 
+Those steps run on the thread that draws the frames and hears the keys, and the
+game starts one only with 50 ms left before the next frame. On 2026-12-10 a step
+readying level 2 or 3 still took 45 to 67 ms, so a key pressed meanwhile waited
+as long and the step could make the next frame late. The time went on shapes
+decoded a pixel at a time, the palette's colour tables worked out in whole
+numbers, a start room drawn without the level's state (never shown) and room
+readings done in one go. Shapes are now decoded through an ink table, the tables
+are found in 32-bit floats, the prepared renderer draws only the door frames the
+level shows, and a room is read a part at a time (`reading_room`: a part per lava
+pool and per torch, about 25 ms each). No step is above about 30 ms, with the
+same drawings and readings. The game now starts a step with 40 ms left (it was
+50): with frames of more than about 33 ms, as a large window's can be, the old
+margin left no spare time, the next level was never readied and its first frames
+stalled instead. `python -m tools.spare_time_probe --level 2` measures the steps,
+how late the frames are and how long a posted key waits (`--frame-load` adds work
+to every frame, `--enter` walks into a room and the next level).
+
 What the user has reviewed and how each part ended up:
 
 - **Drops** hang from the stalactite tips (`stalactite_tips`, read from the

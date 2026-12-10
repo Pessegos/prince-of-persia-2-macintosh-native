@@ -306,6 +306,12 @@ class NextDoorEntryTests(unittest.TestCase):
         with patch.object(scene.level_renderer, 'read_ambience_ahead') as read:
             scene.use_spare_time()
         read.assert_called_once()
+        # 45 ms left is time for a step of 30 (2026-12-10: at 50, a frame of more than
+        # 33 ms left none, and the next level was never readied).
+        scene.next_animation_at = time.perf_counter() + 0.045
+        with patch.object(scene.level_renderer, 'read_ambience_ahead') as read:
+            scene.use_spare_time()
+        read.assert_called_once()
 
     def test_rooms_next_door_are_read_only_with_the_ambience_on(self):
         scene = self.scene

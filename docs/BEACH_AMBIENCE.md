@@ -339,16 +339,21 @@ while the Prince got up and then came on all at once; none of this may show. Now
   gets up.
 - In the game's spare time (`ScenePrototype.use_spare_time`) the beach's other rooms
   are readied a step at a time, the nearest first: the room's drawing (the game's own,
-  which helps without the ambience too), then its reading, then it joins the beach. A
-  first walk into a room took up to 56 ms in one frame; now about 7.
+  which helps without the ambience too), then its reading, a part at a time
+  (`reading_beach_air`), then it joins the beach. A first walk into a room took up to
+  56 ms in one frame; now about 7.
 - Level one readies level two (`pop2.level_preparation.NextLevel`): its renderer with
   the room he wakes in drawn and read, so that the level's first frame has the waves.
+- Those steps run on the thread that draws the frames and hears the keys. Read in one
+  go, a room held up a key for 40 to 70 ms and could make the next frame late; in its
+  parts (the colours and masks, the shores, the plants and perches, the quicksand, the
+  sun) no step is above about 20 ms (2026-12-10, `python -m tools.spare_time_probe`).
 
 ## Cost
 
 Walking into a room for the first time, the sand is already wet in places, as the
-last waves left it, without playing the beach ahead. Reading a room costs 20 to 35 ms
-once per room, in the spare time. A tick of all three rooms costs about half a
+last waves left it, without playing the beach ahead. Reading a room costs 40 to 70 ms
+once per room (2026-12-10), in parts in the spare time. A tick of all three rooms costs about half a
 millisecond, and drawing one, the sun and the leaves it lights with it, under one. The surf was made
 faster without changing a pixel of it (the same output, checked tick by tick): each
 wave keeps its height by age and its run up the sand, waves not yet on the sand are
