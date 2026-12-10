@@ -928,19 +928,27 @@ class WindowControls(InputRouting):
         self.render()
 
     def apply_menu_volumes(self):
-        """The Sound page's volumes: heard at once, kept for the next game."""
+        """The Volume and music page's volumes: heard at once, kept for the next game."""
         menu, audio = self.game_menu, getattr(self, 'audio', None)
         if menu is None:
             return
-        levels = {f'{kind}_volume': getattr(menu, f'{kind}_volume') for kind in VOLUME_KINDS}
+        levels = {kind: getattr(menu, f'{kind}_volume') for kind in VOLUME_KINDS}
         if audio is not None and hasattr(audio, 'set_volume_level'):
-            for kind in VOLUME_KINDS:
-                audio.set_volume_level(kind, levels[f'{kind}_volume'])
-        remember(**levels)
+            for kind, level in levels.items():
+                audio.set_volume_level(kind, level)
+        remember(**{f'{kind}_percent': level for kind, level in levels.items()})
+
+    def play_volume_note(self):
+        """The menu's hover note, at the volume just set. A held key or a drag
+        moves many steps a second: their notes are at least 60 ms apart."""
+        now = time.perf_counter()
+        if now - getattr(self, 'volume_note_at', float('-inf')) >= 0.06:
+            self.volume_note_at = now
+            self.play_menu_sound('hover')
 
     def change_music_source(self, source=None):
-        """The Sound page's Soundtrack row: the source chosen there (by default
-        the next prepared one), kept."""
+        """The Soundtrack row: the source chosen there (by default the next
+        prepared one), kept."""
         audio = getattr(self, 'audio', None)
         if audio is None:
             return
@@ -1188,7 +1196,7 @@ class WindowControls(InputRouting):
         """Whether the page the Alt shortcut ``command`` opens is on show (Alt+S the
         saves page saving, Alt+O and Alt+L the same page loading)."""
         menu = getattr(self, 'game_menu', None)
-        # The Sound page is one of the options' (Alt+P).
+        # The Volume and music page is one of the options' (Alt+P).
         if menu is None or {'sound': 'options'}.get(menu.page, menu.page) != SHORTCUT_PAGES.get(command):
             return False
         if menu.page == 'saves':
@@ -1819,7 +1827,8 @@ class WindowControls(InputRouting):
         if action == 'volume':
             # Before the step's note, so it sounds at the volume just set.
             self.apply_menu_volumes()
-            action = 'changed'
+            self.play_volume_note()
+            return 'changed'
         if (event.keysym in ('Up', 'Down', 'Left', 'Right', 'Tab')
                 and before != state()
                 and self.menu_sound_target(menu) is not None):
@@ -2303,11 +2312,11 @@ class WindowControls(InputRouting):
         if getattr(menu, 'volume_drag', None) is not None and not getattr(event, 'state', 0x100) & 0x100:
             menu.volume_drag = None   # let go where its release did not reach the window
         if getattr(menu, 'volume_drag', None) is not None:
-            # A volume bar held: it follows the pointer, each step heard at its new volume.
+            # A slider's knob held: it follows the pointer, heard at its new volume.
             point = self.dev_pointer(event)
             if point is not None and menu.drag_volume(point[0]) == 'volume':
                 self.apply_menu_volumes()
-                self.play_menu_sound('hover')
+                self.play_volume_note()
                 self.redraw_menu()
             return 'break'
         browser = getattr(getattr(self, 'game_menu', None), 'save_browser', None)

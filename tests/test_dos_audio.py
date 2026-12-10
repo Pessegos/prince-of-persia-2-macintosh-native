@@ -466,7 +466,7 @@ class MenuTests(unittest.TestCase):
         return [item.action for item in menu.items].index('music_source')
 
     def test_the_soundtrack_row(self):
-        # On the Sound page: the music's source stands where a shortcut would.
+        # On the Volume and music page: the music's source stands where a shortcut would.
         menu = GameMenu(page='sound')
         row = menu.items[self.source_row(menu)]
         self.assertEqual((row.label, row.shortcut, row.shortcut_enabled), ('Soundtrack', 'Macintosh', False))
@@ -528,7 +528,7 @@ class MenuTests(unittest.TestCase):
             for sources in (('mac', 'dos-sb'), ('mac',)):
                 menu = GameMenu(page=page, music_source=sources[-1], music_sources=sources,
                                 master_volume=7, music_volume=0)
-                menu.focus = 3 if page == 'sound' else 0
+                menu.focus = self.source_row(menu) if page == 'sound' else 0
                 menu.draw(Image.new('RGBA', (512, 384), 'black'), font)
 
 

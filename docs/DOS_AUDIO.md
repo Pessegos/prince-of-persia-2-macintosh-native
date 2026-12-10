@@ -1,25 +1,27 @@
 # DOS music (Sound Blaster)
 
-The Sound page (Options, **Sound...**) has a **Soundtrack** row with the
-music's source: **Macintosh** (the default, unchanged) or **Sound Blaster**,
-the DOS release's FM arrangement as an AdLib or Sound Blaster card played
-it. Left and Right, Return or a click on either side of the name change it.
-Without the DOS music imported the row stays on Macintosh and says how to
-add it. The choice is saved with the other preferences and applies at once:
-ambient music stops and its next song plays in the new version, a scene or
-story song that is playing finishes as it started.
+Options, **Volume and music**, has a **Soundtrack** row under its Music
+heading with the music's source: **Macintosh** (the default, unchanged) or
+**Sound Blaster**, the DOS release's FM arrangement as an AdLib or Sound
+Blaster card played it. Left and Right, Return or a click on either side of
+the name change it. Without the DOS music imported the row stays on
+Macintosh and says how to add it. The choice is saved with the other
+preferences and applies at once: ambient music stops and its next song plays
+in the new version, a scene or story song that is playing finishes as it
+started.
 
 ## Volumes
 
-The Sound page opens with three volumes, each a slider with its percentage
-in steps of 10%, set with Left and Right, a click on the slider or by
-dragging its knob: **Master** (everything, menu sounds too), **Music**
-(every song: ambient, scenes and cutscenes) and **Game sounds**. At 100%,
-the default, each plays as recorded; a step down is a square law (50% is a
-quarter, -12 dB). Below them, **All sounds** (Alt+T) silences everything and
-gives back the chosen volumes, and **Ambient music** (Alt+M) turns only the
-ambient music off; a slider that is not heard is drawn in grey. The volumes
-are saved with the other preferences, and the Cutscene Viewer plays at them
+The same page opens with three volumes, each a slider from 0 to 100%:
+**Master** (everything, menu sounds too), **Music** (every song: ambient,
+scenes and cutscenes) and **Game sounds**. Left and Right move a slider by
+5% (to the next multiple of 5), with Shift by 1%; a click puts the knob
+there and dragging it sets any percentage. At 100%, the default, each plays
+as recorded; the gain follows a square law (50% is a quarter, -12 dB). Under
+them, **All sounds** (Alt+T) silences everything and gives back the chosen
+volumes; under Music, **Ambient music** (Alt+M) turns only the ambient music
+off. A slider that is not heard is drawn in grey. The volumes are saved in
+percent with the other preferences, and the Cutscene Viewer plays at them
 too.
 
 Only the music changes. The DOS release's digitised sound effects
