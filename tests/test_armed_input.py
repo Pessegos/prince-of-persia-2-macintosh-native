@@ -274,6 +274,22 @@ class ArmedBufferSceneTests(unittest.TestCase):
             scene.advance_animation()
             self.assertEqual(scene.action, expected)
 
+    def test_ctrl_does_not_turn_an_old_block_request_into_a_counter(self):
+        scene = self.fixture.guarded_sword_scene()
+        scene.start_sword_action('sword_retreat')
+        self.assertEqual(scene.action, 160)
+        scene.set_key_state('up', True)
+        scene.set_key_state('up', False)
+        for _ in range(8):
+            scene.advance_animation()
+            if scene.action == 158:
+                break
+        self.assertEqual(scene.action, 158)
+        self.assertLess(scene.armed_input_bank().up, 0)
+        scene.set_key_state('ctrl', True)
+        scene.advance_animation()
+        self.assertEqual(scene.action, 151)
+
     def test_up_released_after_a_counter_starts_blocks_only_once(self):
         # OnAlert runs once a frame (6:24bc): the counter's ClearControls
         # (DoStrike 6:280c) is followed by the NEXT frame's sample. The port

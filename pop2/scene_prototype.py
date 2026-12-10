@@ -743,8 +743,9 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             # Keep a quick Ctrl tap behind an earlier Up, through the block
             # startup and until the existing counter pose. Ctrl alone still
             # uses the normal modifier word, which clears on release.
-            if (state.action in SWORD_COUNTER_POSES | {169}
-                    or (state.cursor > 0 and state.animation_state < 2
+            if (state.action == 169 or state.action in SWORD_COUNTER_POSES
+                    or (getattr(self, 'parry_pressed_this_tick', False)
+                        and state.cursor > 0 and state.animation_state < 2
                         and state.action in SWORD_BLOCK_START_POSES
                         and bank.up < 0 and bank.down >= 0)):
                 self.parry_counter_queued = True
@@ -1120,7 +1121,8 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             self.jump_started_for_press = True
             self.jump_repeat_armed = False
             if not self.sword_sheathing:
-                self.sample_armed_controls(up_pressed=True)
+                bank = self.sample_armed_controls(up_pressed=True)
+                self.parry_pressed_this_tick = bank.up < 0
             return "break"
         if self.ledge_hanging:
             if self.ledge_climbing:
@@ -1799,6 +1801,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         self.voluntary_turn_requested = False
         self.armed_input = None
         self.parry_counter_queued = False
+        self.parry_pressed_this_tick = False
         self.step_warning_direction = 0
         self.horizontal_input = 0
         self.up_held = False
@@ -1846,6 +1849,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         self.animation_after_id = None
         if self.paused:
             return
+        self.parry_pressed_this_tick = False
         self.in_animation_tick = True
         if getattr(self, "copy_challenge", None) is not None:
             now = time.perf_counter()

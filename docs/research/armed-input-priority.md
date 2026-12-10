@@ -389,7 +389,8 @@ callbacks, both facings, and the same protected and ready poses.
 
 When Up requests a block from an eligible sword pose and Ctrl follows
 before the next controller tick, the Windows port now attempts the block
-first. A Ctrl press during the block can also be released immediately.
+first. An Up request left pending from an earlier tick keeps its usual
+priority. A Ctrl press during the block can also be released immediately.
 The port keeps one follow-up through the block and starts SEQS 66 at its
 existing pose 150/161. A block refused by the usual combat checks drops
 the buffered follow-up. Sheathing, a turn, a fall or hurt, and clearing

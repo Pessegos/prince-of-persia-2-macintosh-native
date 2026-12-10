@@ -563,8 +563,9 @@ class InputRecoveryTests(unittest.TestCase):
                     scene.horizontal_key(None, backward, False)
                     scene.advance_animation()
 
-    def test_released_ctrl_before_legal_block_attack_gate_cancels_attack(self):
-        # 4:3f38 clears released Ctrl; 6:27e8 accepts only 150/161 here.
+    def test_released_ctrl_after_block_start_counters_at_the_legal_gate(self):
+        # The port keeps this follow-up even though 4:3f38 clears the raw
+        # modifier. 6:27e8 still takes it from the displayed pose 150/161.
         for facing in (0, 1):
             with self.subTest(facing=facing):
                 scene = self.sword_guard(facing)
@@ -577,8 +578,7 @@ class InputRecoveryTests(unittest.TestCase):
                 self.assertEqual(scene.action, 150)
                 scene.set_key_state("ctrl", False)
                 scene.advance_animation()
-                self.assertEqual((scene.sequence_state.sequence_id, scene.action),
-                                 (SWORD_GUARD_SEQUENCE, 158))
+                self.assertEqual((scene.sequence_state.sequence_id, scene.action), (66, 162))
 
     def test_shift_suppresses_backward_sword_step(self):
         # OnAlert 6:256e-257c requires cb80 == 0 for ordinary retreat; Shift
