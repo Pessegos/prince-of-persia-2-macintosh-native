@@ -123,6 +123,21 @@ class SameResultTests(unittest.TestCase):
         before = (((values[:, None, :] - colours.rgb[None, :, :]) * (2, 3, 2)) ** 2).sum(axis=2).argmin(axis=1)
         numpy.testing.assert_array_equal(colours.closest(values.astype(numpy.int32)), before)
 
+    def test_the_whole_colour_cube_finds_the_same_colours_in_floats(self):
+        # closest works in 32-bit floats for speed: every 5-bit colour must find what the
+        # whole numbers found, ties included (equal colours, equal distances).
+        rng = numpy.random.default_rng(5)
+        palette = {index: (*rng.integers(0, 256, 3), 255) for index in range(200)}
+        palette.update({200: (255, 255, 255, 255), 201: (0, 0, 0, 255), 202: (4, 4, 4, 255), 203: (12, 4, 4, 255)})
+        colours = Colours(palette)
+        levels = numpy.arange(32, dtype=numpy.int32) * 8 + 4
+        cube = numpy.stack([axis.ravel() for axis in numpy.meshgrid(levels, levels, levels, indexing='ij')], axis=1)
+        values = numpy.concatenate((cube, [[0, 0, 0], [255, 255, 255], [8, 4, 4], [255, 0, 255]]))
+        among = colours.rgb.astype(numpy.int64)
+        weights = numpy.array((4, 9, 4))
+        whole = ((among ** 2 * weights).sum(axis=1) - 2 * (values.astype(numpy.int64) @ (among * weights).T)).argmin(axis=1)
+        numpy.testing.assert_array_equal(colours.closest(values.astype(numpy.int32)), whole)
+
     def test_cells_of_flame_together_cast_the_light_each_casts_alone(self):
         rng = numpy.random.default_rng(3)
         relief = Relief(rock_height(rng.random((90, 110))).astype(numpy.float32))

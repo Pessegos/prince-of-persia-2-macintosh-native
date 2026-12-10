@@ -373,6 +373,14 @@ class Colours:
         only w²a² - 2w²v·a is compared, in whole numbers, which keeps every tie."""
         among = (self.rgb if among is None else among).astype(numpy.int64)
         weights = numpy.array((2, 3, 2), dtype=numpy.int64) ** 2
+        if len(values) and 0 <= values.min() and values.max() <= 255 and 0 <= among.min() and among.max() <= 255:
+            # Every product and sum here stays below 2**24 (at most 2 * 255 * 255 * 17),
+            # so 32-bit floats hold them exactly and the matrix product runs on BLAS, in a
+            # sixth of the time: the level's tables are made in a frame's spare time.
+            distance = (values.astype(numpy.float32) @ (among * weights).T.astype(numpy.float32))
+            distance *= -2
+            distance += (among ** 2 * weights).sum(axis=1).astype(numpy.float32)
+            return distance.argmin(axis=1)
         distance = (among ** 2 * weights).sum(axis=1) - 2 * (values.astype(numpy.int64) @ (among * weights).T)
         return distance.argmin(axis=1)
 
