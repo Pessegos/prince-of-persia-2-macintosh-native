@@ -21,6 +21,9 @@ class ReplayAudio:
     def __init__(self, engine, enabled=True):
         self.playback = self
         self.channels = {}
+        # The songs' lengths and cue points as the engine plays them (its music source).
+        self.song_metadata = getattr(engine, 'song_metadata', lambda _cue: None)
+        self.scene_metadata = getattr(engine, 'scene_metadata', dict)
         self.mixer = None
         self.enabled = enabled
         backend = getattr(engine, 'playback', None)
@@ -34,6 +37,11 @@ class ReplayAudio:
         self.sounds = backend.sounds
         mixer.set_num_channels(count + 2)
         self.channels = {bus: mixer.Channel(count + index) for index, bus in enumerate(('music', 'effect'))}
+        # The Options page's volumes, as the game's own buses play.
+        bus_volume = getattr(engine, 'bus_volume', None)
+        if callable(bus_volume):
+            for bus, channel in self.channels.items():
+                channel.set_volume(bus_volume(bus))
 
     def play_intro(self, resource_id, kind, offset=0):
         if not self.channels or not self.enabled:

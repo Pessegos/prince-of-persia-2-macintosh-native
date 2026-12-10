@@ -14,6 +14,7 @@ from threading import Lock
 
 from tools.extract_enemy_profiles import extract_bytes
 from tools.extract_audio import extract_audio
+from tools.extract_dos_audio import extract_dos_audio
 # The scene recoveries are named in SCENES and looked up when a scene runs.
 from tools.extract_intro import (  # noqa: F401
     TREE_VARIANTS, extract_carpet, extract_intro, extract_ending, extract_discovery, extract_temple,
@@ -253,6 +254,24 @@ def _no_steps(_stage, _done, _total):
     pass
 
 
+def _dos_music(image_path, image, directory, manifest, progress):
+    """The DOS release's Sound Blaster music, when the image also holds the
+    DOS game (the Prince of Persia CD Collection). Optional: a problem is
+    reported and the import goes on with the Macintosh music."""
+    from pop2.dos_audio import DosFilesMissing, open_dos_game
+    from pop2.opl import OplUnavailable
+
+    try:
+        game = open_dos_game(image_path)
+    except (DosFilesMissing, OSError, ValueError):
+        return None
+    try:
+        return extract_dos_audio(game, directory, image=image, manifest=manifest, progress=progress)
+    except (OSError, ValueError, RuntimeError, OplUnavailable) as error:
+        progress(f'The DOS music was not prepared: {error}')
+        return None
+
+
 def _validation_problem(error, image, found, reading):
     """The import_advice kind of a failed check of the game files."""
     head, tail = image[:HEAD], image[-TAIL:]
@@ -297,7 +316,8 @@ def extract_assets(image_path, output_dir=ASSET_DIR, progress=lambda _text: None
     output_dir.mkdir(parents=True, exist_ok=True)
     image_path = Path(image_path).resolve()
     with (tempfile.TemporaryDirectory(prefix=".import-", dir=output_dir) as directory,
-          ThreadPoolExecutor(1) as background, _helper_pool() as helpers):
+          ThreadPoolExecutor(1) as background, ThreadPoolExecutor(1) as dos_background,
+          _helper_pool() as helpers):
         staging = Path(directory)
         for name, resource in resources.items():
             (staging / name).write_bytes(resource)
@@ -319,12 +339,15 @@ def extract_assets(image_path, output_dir=ASSET_DIR, progress=lambda _text: None
         extract_audio(image, program, resources["Prince.rsrc"], staging / "audio",
                       _music_progress(progress, steps))
         steps('music', 1, 1)
+        prepared = staging / "audio/manifest.json"
+        base = json.loads(prepared.read_text(encoding="ascii")) if prepared.is_file() else {}
+        # Beside the scenes: it reads the Macintosh songs from the image and
+        # writes only audio/dos-sb.
+        dos_music = dos_background.submit(_dos_music, image_path, image, staging / "audio", base, progress)
         # The scenes need the prepared songs and manifest; each works in its
         # own directory and is merged back in the serial order.
         scenes = {name: helpers.submit(_recover_scene, name, image_path, _scene_directory(staging, name))
                   for name, *_rest in SCENES}
-        prepared = staging / "audio/manifest.json"
-        base = json.loads(prepared.read_text(encoding="ascii")) if prepared.is_file() else {}
         manifest = json.loads(json.dumps(base))
         steps('scenes', 0, len(SCENES))
         for index, (name, message, _function, _arguments, files) in enumerate(SCENES):
@@ -347,6 +370,7 @@ def extract_assets(image_path, output_dir=ASSET_DIR, progress=lambda _text: None
         demo.result()
         extract_credits_music(image, staging)
         resources["attract.json"] = (staging / "attract.json").read_bytes()
+        dos_music.result()
         steps('demo', 1, 1)
         # Audio is fully prepared before any installed resources are replaced.
         for path in (staging / "audio").rglob("*"):

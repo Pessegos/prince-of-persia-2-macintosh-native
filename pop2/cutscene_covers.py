@@ -54,7 +54,7 @@ def chapter_player(chapter, assets, audio=None, *, ambience=None):
         # pace the film. A standalone replay starts that same song itself.
         from pop2.carpet import OPEN_SONG
 
-        song = game_song(OPEN_SONG)
+        song = game_song(OPEN_SONG, audio=audio)
         # The preceding in-game ride owns the song's lead-in. Begin at its
         # first film marker so a standalone viewer does not show that wait
         # over a black, newly constructed display.

@@ -339,7 +339,9 @@ class MenuThemeTest(unittest.TestCase):
         # The F1 list no longer scrolls, so its panel is shorter than the playfield.
         self.assertEqual(menu_theme.frame_rect(GameMenu.PANEL, CAVERNS), (62, 31, 450, 335))
         self.assertEqual(menu_theme.frame_rect(GameMenu.PANEL, PALACE), (63, 30, 449, 335))
-        self.assertEqual(menu_theme.frame_rect(GameMenu.OPTIONS_PANEL, CAVERNS), (62, 34, 450, 332))
+        # Quick volume and detailed Sound panels include room for the slider and source hints.
+        self.assertEqual(menu_theme.frame_rect(GameMenu.OPTIONS_PANEL, CAVERNS), (62, 33, 450, 333))
+        self.assertEqual(menu_theme.frame_rect(GameMenu.SOUND_PANEL, CAVERNS), (62, 23, 450, 343))
         self.assertEqual(menu_theme.frame_rect((0, 0, 511, 383), CAVERNS), (1, 0, 510, 364))
         # Controls: its labels reach the panel's sides, so the frame stands outside them.
         self.assertEqual(menu_theme.frame_rect((21, 7, 491, 357), CAVERNS, True), (12, 2, 500, 364))
@@ -722,7 +724,8 @@ class MenuThemeTest(unittest.TestCase):
         from pop2.game_ui import DevelopmentMenu
         from pop2.screenshot_gallery import ScreenshotGallery
 
-        game = [(GameMenu.PANEL, True), (GameMenu.OPTIONS_PANEL, False), (GameMenu.DIALOG, False),
+        game = [(GameMenu.PANEL, True), (GameMenu.OPTIONS_PANEL, False), (GameMenu.SOUND_PANEL, False),
+                (GameMenu.DIALOG, False),
                 (GameMenu.ABOUT_DIALOG, False), (GameMenu.HALL_PANEL, False), (GameMenu.SCREENSHOT_PANEL, False),
                 (ControlsPage.PANEL, True), (DevelopmentMenu.PANEL, False)]
         # The classic saves page and its dialog, the screenshots page and its folder dialog.
