@@ -505,7 +505,7 @@ class MenuTests(unittest.TestCase):
     def test_the_value_and_the_hint_keep_their_width(self):
         # Every character a 9-pixel block (wider than the old 100-pixel limit
         # for "Sound Blaster"); the texts under test in their own colour.
-        hint = 'Needs DOS music files'
+        hint = 'Needs the CD Collection'
         marked = {'Sound Blaster': (1, 2, 3, 255), hint: (4, 5, 6, 255)}
         font = SimpleNamespace(text=lambda value, color=None: Image.new(
             'RGBA', (9 * len(value), 10), marked.get(value, color)))

@@ -458,10 +458,7 @@ class AudioEngine:
                           if entry.get('kind') == 'midi' and entry.get('file')}
         self.dos_versions = {}
         for source in DOS_MUSIC_SOURCES:
-            dos = dos_music(directory, source)
-            self.dos_versions[source] = {
-                key: found for key, entry in self.mac_music.items()
-                if (found := dos_music_entry(directory, dos, key, entry, source)) is not None}
+            self.read_dos_music(source)
         self.music_source = MAC_MUSIC
         self._use_music(music_source if self.music_source_available(music_source) else MAC_MUSIC)
         self.mix_mechanisms = mix_mechanisms
@@ -519,6 +516,16 @@ class AudioEngine:
         set_ui_volume = getattr(self.playback, 'set_ui_volume', None)
         if set_ui_volume is not None:
             set_ui_volume(level_gain(getattr(self, 'volume_levels', {}).get('master', VOLUME_LEVELS)))
+
+    def read_dos_music(self, source):
+        """Read the DOS music of `source` (DOS_MUSIC_SOURCES) from the audio
+        folder, as when the game started or after the Sound page prepared it;
+        True when it is available."""
+        dos = dos_music(self.directory, source)
+        self.dos_versions[source] = {
+            key: found for key, entry in self.mac_music.items()
+            if (found := dos_music_entry(self.directory, dos, key, entry, source)) is not None}
+        return self.music_source_available(source)
 
     def music_source_available(self, source):
         return source == MAC_MUSIC or bool(getattr(self, 'dos_versions', {}).get(source))

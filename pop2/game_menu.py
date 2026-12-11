@@ -82,6 +82,13 @@ class GameMenu:
     # The music's source (pop2.audio.MUSIC_SOURCES) and those prepared.
     music_source: str = 'mac'
     music_sources: tuple = ('mac',)
+    # The MT-32 music can be prepared from this page (pop2.mt32_preparation);
+    # how far that has gone, 0 to 1 (None when it is not under way); and a
+    # line beside the Playback heading, (kind, text) with kind 'busy',
+    # 'ready' or 'error'.
+    mt32_preparable: bool = False
+    mt32_progress: float | None = None
+    soundtrack_status: tuple = ()
     # Volume levels, 0 to VOLUME_LEVELS (pop2.audio.VOLUME_KINDS), and the
     # volume whose bar the pointer holds.
     master_volume: int = 100
@@ -117,8 +124,7 @@ class GameMenu:
     OPTIONS_PANEL = centered_panel(384, 36 + 3 * HEADING_HEIGHT + 6 * ROW_HEIGHT + BACK_GAP + 14)
     SOUND_PANEL = centered_panel(384, 36 + 2 * HEADING_HEIGHT + 8 * ROW_HEIGHT + BACK_GAP + 14)
     MUSIC_SOURCE_LABELS = {'mac': 'Macintosh', 'dos-sb': 'Sound Blaster', 'dos-mt32': 'Roland MT-32'}
-    # What a soundtrack that is not prepared needs, shown beside it in the list.
-    MUSIC_SOURCE_NEEDS = {'dos-sb': 'Needs DOS music files', 'dos-mt32': 'Needs MT-32 ROMs'}
+    STATUS_COLORS = {'busy': "#999999", 'ready': "#f4d873", 'error': "#ff9b9b"}
     # Slider and soundtrack values stand in one column, 15 pixels after
     # the longest label ("Game sounds" ends at x 201) and up to the rows' right
     # margin: each volume's slider, then its percentage ("100%" is 42 wide),
@@ -281,9 +287,24 @@ class GameMenu:
         setattr(self, name, level)
         return "volume"
 
+    def music_source_need(self, source):
+        """What a soundtrack that is not prepared needs, shown beside it in the list."""
+        if source == 'dos-mt32':
+            if self.mt32_progress is not None:
+                return 'Preparing...'
+            if self.mt32_preparable:
+                return 'Choose ROM folder...'
+            if 'dos-sb' in self.music_sources:
+                # Imported before the DOS files were kept.
+                return 'Import the game again'
+        return 'Needs the CD Collection'
+
     def choose_music_source(self):
         source = tuple(self.MUSIC_SOURCE_LABELS)[self.option_index]
         if source not in self.music_sources:
+            if source == 'dos-mt32' and self.mt32_preparable and self.mt32_progress is None:
+                self.dropdown = False
+                return "mt32_roms"
             return "changed"
         self.dropdown = False
         if source == self.music_source:
@@ -589,19 +610,23 @@ class GameMenu:
             draw.polygon(((back + direction, y + 2), (back + direction, y + 5), (x - direction, y + 5)),
                          fill=mix(color, white, 0.45))
 
+        def groove(index, reach, inlay):
+            """A slider's groove on row `index`, inlaid up to x `reach`."""
+            left, top, end, bottom = self.volume_track(index)
+            draw.rectangle((left, top, end, bottom), fill=c("#0c0c0c"))
+            draw.line(((left, bottom), (end, bottom)), fill=c("#8a8a8a"))
+            draw.line(((end, top), (end, bottom)), fill=c("#8a8a8a"))
+            if reach > left + 1:
+                draw.rectangle((left + 1, top + 1, reach, bottom - 1), fill=inlay)
+                draw.line(((left + 1, top + 1), (reach, top + 1)), fill=mix(inlay, white, 0.55))
+                draw.line(((left + 1, bottom - 1), (reach, bottom - 1)), fill=mix(inlay, (0, 0, 0), 0.35))
+
         def slider(index, level, selected, heard):
             """A groove cut in the row, lit on its lower lip, inlaid in gold up to a
             faceted jewel: the colours of the page's theme (light from the top left)."""
             left, top, end, bottom = self.volume_track(index)
             knob, middle, deep = self.volume_x(level), top + 3, c("#0c0c0c")
-            draw.rectangle((left, top, end, bottom), fill=deep)
-            draw.line(((left, bottom), (end, bottom)), fill=c("#8a8a8a"))
-            draw.line(((end, top), (end, bottom)), fill=c("#8a8a8a"))
-            inlay = gold if heard else muted
-            if knob > left + 1:
-                draw.rectangle((left + 1, top + 1, knob, bottom - 1), fill=inlay)
-                draw.line(((left + 1, top + 1), (knob, top + 1)), fill=mix(inlay, white, 0.55))
-                draw.line(((left + 1, bottom - 1), (knob, bottom - 1)), fill=mix(inlay, (0, 0, 0), 0.35))
+            groove(index, knob, gold if heard else muted)
             # The jewel: gold on the chosen row, else the theme's light grey.
             face, size = (gold if selected else c("#b9b9b9")) if heard else muted, self.KNOB_HALF
             draw.polygon(((knob, middle - size), (knob + size, middle), (knob, middle + size),
@@ -634,6 +659,14 @@ class GameMenu:
                 heard = self.sound and (item.volume == 'master' or self.master_volume)
                 slider(index, item.level, selected, heard)
                 text(f"{item.level * 100 // self.VOLUME_LEVELS}%", right, y, white if heard else muted, "right")
+                return
+            if item.action == "music_source" and self.mt32_progress is not None:
+                # Being prepared: a volume's groove, inlaid as far as it has gone.
+                fraction = max(0.0, min(1.0, self.mt32_progress))
+                groove(index, self.volume_x(round(fraction * self.VOLUME_LEVELS)), gold)
+                text(f"{int(fraction * 100)}%", right - 18, y, color, "right")
+                draw.polygon(((right - 9, y + 3), (right + 1, y + 3), (right - 4, y + 9)),
+                             fill=gold if selected else white, outline=c("#0c0c0c"))
                 return
             if item.action == "music_source":
                 text(item.shortcut, right - 18, y, color, "right")
@@ -715,6 +748,9 @@ class GameMenu:
                 if i == 0 and selected.volume:
                     hint = "Left/Right 5%   Shift 1%" if self.sound else "Muted   Alt-T for sound"
                     text(hint, self.VALUE_RIGHT, heading_y, muted, "right")
+                if self.page == "sound" and heading == "Playback" and self.soundtrack_status:
+                    kind, status = self.soundtrack_status
+                    text(status, self.VALUE_RIGHT, heading_y, c(self.STATUS_COLORS.get(kind, "#999999")), "right")
             back_rect = self.row_rect(len(items) - 1)
             button(back_rect, items[-1].label, self.focus == len(items) - 1)
             if self.page == "sound" and self.dropdown:
@@ -725,8 +761,8 @@ class GameMenu:
                                    outline=gold if active else c("#404040"))
                     color = (gold if source == self.music_source else white) if source in self.music_sources else muted
                     text(label, rect[0] + 10, rect[1] + 5, color)
-                    if active and source not in self.music_sources and source in self.MUSIC_SOURCE_NEEDS:
-                        text(self.MUSIC_SOURCE_NEEDS[source], rect[2] - 10, rect[1] + 5, muted, "right")
+                    if active and source not in self.music_sources:
+                        text(self.music_source_need(source), rect[2] - 10, rect[1] + 5, muted, "right")
         else:
             text("Game Menu", 256, panel_top + 14, gold, "center")
             for i in self.visible_indices():

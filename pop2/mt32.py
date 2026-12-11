@@ -190,10 +190,15 @@ def find_roms(*folders):
 
 def rom_folders():
     """Where the ROMs are looked for unless a folder is named: POP2_MT32_ROMS,
-    then the folders DOSBox Staging and DOSBox-X search."""
+    the folder last chosen on the Sound page, then the folders DOSBox Staging
+    and DOSBox-X search."""
+    from pop2.preferences import load_preferences
+
     folders = []
     if os.environ.get('POP2_MT32_ROMS'):
         folders.append(Path(os.environ['POP2_MT32_ROMS']))
+    if load_preferences().mt32_roms:
+        folders.append(Path(load_preferences().mt32_roms))
     home = Path.home()
     if sys.platform == 'win32':
         local = Path(os.environ.get('LOCALAPPDATA', home / 'AppData' / 'Local'))

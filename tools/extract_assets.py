@@ -14,7 +14,7 @@ from threading import Lock
 
 from tools.extract_enemy_profiles import extract_bytes
 from tools.extract_audio import extract_audio
-from tools.extract_dos_audio import extract_dos_audio
+from tools.extract_dos_audio import extract_dos_audio, keep_dos_files
 # The scene recoveries are named in SCENES and looked up when a scene runs.
 from tools.extract_intro import (  # noqa: F401
     TREE_VARIANTS, extract_carpet, extract_intro, extract_ending, extract_discovery, extract_temple,
@@ -258,8 +258,9 @@ def _dos_music(image_path, image, directory, manifest, progress):
     """The DOS release's Sound Blaster music, when the image also holds the
     DOS game (the Prince of Persia CD Collection), and its MT-32 music when
     the player's MT-32 ROMs are where DOSBox keeps them (pop2.mt32.rom_folders).
-    Optional: a problem is reported and the import goes on with the
-    Macintosh music."""
+    The DOS files the MT-32 music is made from are kept (audio/dos-files), so
+    the Sound page can prepare it later. Optional: a problem is reported and
+    the import goes on with the Macintosh music."""
     from pop2 import mt32
     from pop2.dos_audio import DosFilesMissing, open_dos_game
     from pop2.opl import OplUnavailable
@@ -273,6 +274,10 @@ def _dos_music(image_path, image, directory, manifest, progress):
         prepared = extract_dos_audio(game, directory, image=image, manifest=manifest, progress=progress)
     except (OSError, ValueError, RuntimeError, OplUnavailable) as error:
         progress(f'The DOS music was not prepared: {error}')
+    try:
+        keep_dos_files(game, directory)
+    except OSError as error:
+        progress(f'The DOS files for the MT-32 music were not kept: {error}')
     try:
         roms = mt32.find_roms(*mt32.rom_folders()) if mt32.available() else None
         if roms is not None:

@@ -11,6 +11,10 @@ def main(argv=None):
 
         sys.argv = [sys.argv[0], *argv[1:]]
         extract()
+    elif argv[:1] == ['--prepare-dos-music']:   # the Sound page's MT-32 music
+        from tools.extract_dos_audio import main as prepare
+
+        sys.exit(prepare(argv[1:]))
     elif argv[:1] == ['--warm-map-cache']:   # the covers too (warm_preview_caches)
         from pop2.preview_cache import warm_preview_caches
 

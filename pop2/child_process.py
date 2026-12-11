@@ -13,7 +13,8 @@ def runtime_command(*arguments):
             str(internal / 'worker/worker_entry.py'), *map(str, arguments)]
 
 
-WORKER_MODES = {'tools.extract_assets': '--import-assets', 'pop2.development_map': '--warm-map-cache'}
+WORKER_MODES = {'tools.extract_assets': '--import-assets', 'pop2.development_map': '--warm-map-cache',
+                'tools.extract_dos_audio': '--prepare-dos-music'}
 
 
 def worker_command(module, *arguments):

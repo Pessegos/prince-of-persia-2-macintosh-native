@@ -7,11 +7,36 @@ release's FM arrangement as an AdLib or Sound Blaster card played it, or
 module. Click the row or press Return to open the list,
 then select a source with the mouse or with Up, Down and Return. Escape
 closes the list. Until a DOS version is prepared, it appears dimmed in the
-list. Point to it or highlight it with the arrow keys to see what it needs:
-the DOS music files, and for the MT-32 also the module's ROMs. The choice is saved with the
-other preferences and applies at once. Ambient music stops and its next
+list. Point to it or highlight it with the arrow keys to see what it needs.
+Both DOS versions need the game imported from the Prince of Persia CD
+Collection (**Needs the CD Collection**). The MT-32 version also needs the
+module's ROMs. When they were not found during the import, the dimmed
+**Roland MT-32** offers **Choose ROM folder...** (below). The choice is saved
+with the other preferences and applies at once. Ambient music stops and its next
 song plays in the new version. A scene or story song that is already playing
 finishes as it started.
+
+### Adding the MT-32 ROMs later
+
+Select **Choose ROM folder...** to open the system's folder dialog and pick
+the folder holding the ROMs. The MT-32 music is then prepared in the
+background, which takes about a minute:
+
+- the **Soundtrack** row shows a bar and a percentage;
+- the line beside **Playback** says **Preparing the MT-32 music...**;
+- the music playing goes on, and the page can be left;
+- when it is done the soundtrack changes to **Roland MT-32** and the line says
+  **MT-32 music ready**.
+
+A folder with no ROMs the emulator can use leaves the soundtrack as it was and
+says **No MT-32 ROMs in that folder**. If the preparation fails, the line says
+**MT-32 music not prepared** and the reason is written to the game's error
+output. The folder is remembered, and a later import looks there too.
+
+This uses the DOS files the import keeps for it, in `assets/audio/dos-files`
+(about 600 KB: `MIDISND.DAT`, `NISMIDI.DAT`, the MPU-401 driver and the setup
+song). A game imported before those files were kept shows **Import the game
+again** instead.
 
 ## Volumes
 
@@ -42,7 +67,8 @@ other seven have no byte match there (four of them have another header type,
 No DOS file or ROM is part of this repository or of a release. The music is
 made from the player's own copy of the DOS game (and for the MT-32 the
 player's own ROMs) while the game files are imported, like the Macintosh
-music.
+music, or later from the Sound page for the MT-32. The DOS files kept for
+that stay in the player's own `assets` folder.
 
 ## What is needed
 
@@ -93,7 +119,8 @@ Without a folder the ROMs are looked for in `POP2_MT32_ROMS`, then in the
 folders DOSBox Staging and DOSBox-X use (`%LOCALAPPDATA%\DOSBox\mt32-roms`
 on Windows, `~/Library/Application Support/DOSBox/mt32-roms` on macOS,
 `~/.config/dosbox/mt32-roms` on Linux, and the same under `DOSBox-X` or
-`dosbox-x`). The game-files window's import looks in the same places.
+`dosbox-x`). The game-files window's import looks in the same places, and in
+the folder last chosen with **Choose ROM folder...**.
 
 The result is `assets/audio/dos-sb/` (or `assets/audio/dos-mt32/`): one WAV
 per song (48 kHz, 16-bit stereo, the same format as the Macintosh music) and
@@ -217,9 +244,11 @@ The MT-32 version matches the same songs the same way.
 the driver calls, the OPL renderer, the matching and the Soundtrack row with
 synthetic data. With `POP2_DOS_GAME` naming a DOS source it also checks the
 real files. `tests/test_mt32_music.py` covers the MPU-401 driver, the setup's
-timing, the choice of ROMs, the third soundtrack and its row; with
-`POP2_DOS_GAME` it checks the real driver's setup, and with `POP2_MT32_ROMS`
-naming a ROM folder it also renders a song.
+timing, the choice of ROMs, the third soundtrack and its row, and the Sound
+page's preparation (the kept files, the worker and its progress, the folder
+dialog); with `POP2_DOS_GAME` it checks the real driver's setup, and with
+`POP2_MT32_ROMS` naming a ROM folder it also renders a song, and prepares one
+from kept files with the worker's command line.
 
 Windows uses the vendored `pop2opl.dll`, a reproducible Zig build
 (`python -m tools.build_opl --check`, run by CI). Linux and macOS build the

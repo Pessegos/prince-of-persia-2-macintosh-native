@@ -2,21 +2,27 @@
 data), and with them when POP2_DOS_GAME names the DOS game and
 POP2_MT32_ROMS a folder with MT-32 ROMs."""
 
+import contextlib
+import io
 import json
 import os
 from pathlib import Path
 import struct
+import sys
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageColor
 
 from pop2 import dos_audio, mt32
 from pop2.audio import DOS_MT32_MUSIC, DOS_SB_MUSIC, MUSIC_SOURCES, AudioEngine
 from pop2.game_menu import GameMenu
+from pop2.mt32_preparation import Mt32Preparation, kept_dos_files
+from pop2.paths import ASSET_DIR
 from tests.test_dos_audio import song
+from tools.extract_dos_audio import keep_dos_files
 
 
 def stub_mpu_driver(read_reply=True):
@@ -120,6 +126,13 @@ class RomChoiceTests(unittest.TestCase):
         self.assertTrue(chosen.cm32l)
         # A CM-32L control ROM does not play with the MT-32's PCM ROM.
         self.assertIsNone(mt32.choose([roms[0], roms[3]]))
+
+    def test_rom_folders_include_the_one_chosen_on_the_sound_page(self):
+        from pop2.preferences import Preferences
+
+        with patch('pop2.preferences.load_preferences', return_value=Preferences(mt32_roms='mine')), \
+                patch.dict(os.environ, {'POP2_MT32_ROMS': 'somewhere'}):
+            self.assertEqual(mt32.rom_folders()[:2], [Path('somewhere'), Path('mine')])
 
     def test_rom_folders_start_with_the_environment(self):
         with patch.dict(os.environ, {'POP2_MT32_ROMS': 'somewhere'}):
@@ -305,20 +318,255 @@ class MenuTests(unittest.TestCase):
         self.assertEqual(menu.key('Return'), 'music_source')
         self.assertEqual(menu.music_source, DOS_SB_MUSIC)
 
-    def test_unprepared_mt32_is_dimmed_and_names_its_roms(self):
+    def drawn_texts(self, menu):
         font = Mock()
         font.text.side_effect = lambda value, color=None: Image.new('RGBA', (9 * len(value), 10), color)
-        menu = GameMenu(page='sound', music_sources=('mac', DOS_SB_MUSIC))
+        menu.draw(Image.new('RGBA', (512, 384), 'black'), font)
+        return [args[0] for args, _kwargs in font.text.call_args_list]
+
+    def open_on_mt32(self, menu):
         menu.focus = self.source_row(menu)
         menu.key('Return')
         menu.key('Down')
         menu.key('Down')
+        return menu
+
+    def test_unprepared_mt32_says_what_it_needs(self):
+        # Imported before the DOS files were kept: the DOS music is there, the MT-32's files not.
+        menu = self.open_on_mt32(GameMenu(page='sound', music_sources=('mac', DOS_SB_MUSIC)))
         self.assertEqual(menu.key('Return'), 'changed')
         self.assertEqual(menu.music_source, 'mac')
-        menu.draw(Image.new('RGBA', (512, 384), 'black'), font)
-        drawn = [args[0] for args, _kwargs in font.text.call_args_list]
-        self.assertIn('Needs MT-32 ROMs', drawn)
-        self.assertNotIn('Needs DOS music files', drawn)
+        self.assertIn('Import the game again', self.drawn_texts(menu))
+        # Imported from the Macintosh disk alone: no DOS music at all.
+        menu = self.open_on_mt32(GameMenu(page='sound'))
+        self.assertIn('Needs the CD Collection', self.drawn_texts(menu))
+        menu.key('Up')
+        self.assertIn('Needs the CD Collection', self.drawn_texts(menu))
+
+    def test_unprepared_mt32_offers_to_choose_the_roms(self):
+        menu = self.open_on_mt32(GameMenu(page='sound', music_sources=('mac', DOS_SB_MUSIC),
+                                          mt32_preparable=True))
+        self.assertIn('Choose ROM folder...', self.drawn_texts(menu))
+        self.assertEqual(menu.key('Return'), 'mt32_roms')
+        self.assertEqual((menu.music_source, menu.dropdown), ('mac', False))
+        # With the mouse too.
+        menu.key('Return')
+        x, y, _right, _bottom = menu.soundtrack_option_rect(2)
+        self.assertEqual(menu.click(x + 5, y + 5), 'mt32_roms')
+
+    def test_the_preparation_shows_on_the_soundtrack_row(self):
+        from pop2.menu_theme import c
+
+        menu = GameMenu(page='sound', music_sources=('mac', DOS_SB_MUSIC), mt32_preparable=True,
+                        mt32_progress=0.37, soundtrack_status=('busy', 'Preparing the MT-32 music...'))
+        texts = self.drawn_texts(menu)
+        self.assertIn('37%', texts)
+        self.assertIn('Preparing the MT-32 music...', texts)
+        self.assertNotIn('Macintosh', texts[:texts.index('37%') + 1])
+        # The groove is inlaid in gold to 37% of a volume's.
+        pixels = np.asarray(menu.draw(Image.new('RGBA', (512, 384), 'black'), Mock(
+            text=lambda value, color=None: Image.new('RGBA', (9 * len(value), 10), (0, 0, 0, 0)))))
+        row = self.source_row(menu)
+        _left, top, _end, bottom = menu.volume_track(row)
+        gold = (pixels[(top + bottom) // 2] == ImageColor.getcolor(c('#f4d873'), 'RGBA')).all(axis=1).nonzero()[0]
+        self.assertEqual((int(gold.min()), int(gold.max())), (menu.volume_x(0) + 1, menu.volume_x(37)))
+        # Not chosen again while it is under way.
+        self.open_on_mt32(menu)
+        self.assertIn('Preparing...', self.drawn_texts(menu))
+        self.assertEqual(menu.key('Return'), 'changed')
+
+    def test_what_came_of_it_beside_the_playback_heading(self):
+        from pop2.menu_theme import c
+
+        for kind, colour in (('ready', '#f4d873'), ('error', '#ff9b9b')):
+            font = Mock()
+            font.text.side_effect = lambda value, color=None: Image.new('RGBA', (9 * len(value), 10), color)
+            menu = GameMenu(page='sound', soundtrack_status=(kind, 'Some news'))
+            menu.draw(Image.new('RGBA', (512, 384), 'black'), font)
+            font.text.assert_any_call('Some news', c(colour))
+        # Not on the Options page.
+        self.assertNotIn('Some news', self.drawn_texts(GameMenu(page='options', soundtrack_status=('ready', 'Some news'))))
+
+
+class PreparationTests(unittest.TestCase):
+    """The Sound page prepares the MT-32 music from the DOS files the import kept."""
+
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.root = Path(self.directory.name)
+
+    def tearDown(self):
+        self.directory.cleanup()
+
+    def test_the_import_keeps_the_files_the_mt32_music_needs(self):
+        driver = stub_mpu_driver()
+        mt32_setup = b'\x02' + song([(0, b'\xff\x03\x09MT-32.mff')])
+        files = {'MIDISND.DAT': b'songs', 'NISMIDI.DAT': b'scenes', 'DIGISND.DAT': b'not needed',
+                 # An installation set up for an MT-32: its copies.
+                 'MIDI.DRV': driver, 'PRESETS.DEF': mt32_setup}
+        game = dos_audio.DosGame({name: (lambda data=data: data) for name, data in files.items()}, 'test')
+        folder = keep_dos_files(game, self.root)
+        self.assertEqual(folder, self.root / 'dos-files')
+        self.assertEqual(kept_dos_files(self.root), folder)
+        self.assertEqual(sorted(str(path.relative_to(folder)).replace('\\', '/') for path in folder.rglob('*')
+                                if path.is_file()),
+                         ['MIDISND.DAT', 'NISMIDI.DAT', 'SNDDRVRS/MMPU401.DRV', 'SNDDRVRS/PRESET40.DEF'])
+        kept = dos_audio.open_dos_game(folder)
+        self.assertEqual(dos_audio.mt32_files(kept), (driver, mt32_setup))
+        self.assertEqual(kept.read('MIDISND.DAT'), b'songs')
+
+    def test_nothing_is_kept_without_the_mt32_driver(self):
+        game = dos_audio.DosGame({'MIDISND.DAT': lambda: b'songs'}, 'test')
+        self.assertIsNone(keep_dos_files(game, self.root))
+        self.assertIsNone(kept_dos_files(self.root))
+        self.assertFalse((self.root / 'dos-files').exists())
+
+    def test_the_worker_prepares_from_the_kept_files(self):
+        from pop2.child_process import worker_command
+
+        (self.root / 'dos-files').mkdir()
+        (self.root / 'dos-files' / 'MIDISND.DAT').write_bytes(b'')
+        preparation = Mt32Preparation(self.root, 'roms')
+        self.assertEqual(preparation.command, worker_command(
+            'tools.extract_dos_audio', self.root / 'dos-files', '--audio', self.root, '--mt32', Path('roms'),
+            '--progress-json'))
+        with patch.object(sys, 'frozen', True, create=True), patch.object(sys, 'platform', 'linux'), \
+                patch.object(sys, 'executable', '/games/PoP2Mac/PoP2Mac'):
+            self.assertEqual(worker_command('tools.extract_dos_audio', 'files')[:2],
+                             ['/games/PoP2Mac/PoP2Mac', '--prepare-dos-music'])
+
+    def test_the_build_s_worker_runs_the_tool(self):
+        from pop2.worker_app import main
+
+        with patch('tools.extract_dos_audio.main', return_value=0) as tool, self.assertRaises(SystemExit) as ended:
+            main(['--prepare-dos-music', 'files', '--progress-json'])
+        tool.assert_called_once_with(['files', '--progress-json'])
+        self.assertEqual(ended.exception.code, 0)
+
+    def run_worker(self, script):
+        preparation = Mt32Preparation(self.root, 'roms', command=[sys.executable, '-c', script]).start()
+        preparation.thread.join(30)
+        self.assertTrue(preparation.finished)
+        return preparation
+
+    def test_the_worker_s_progress_and_end(self):
+        preparation = self.run_worker(
+            'import json\n'
+            'for done in range(4): print(json.dumps(dict(event="step", done=done, total=4)))\n'
+            'print("a line that is not JSON")')
+        self.assertEqual((preparation.done, preparation.total, preparation.fraction), (3, 4, 0.75))
+        self.assertIsNone(preparation.error)
+
+    def test_what_the_worker_reports_when_it_fails(self):
+        preparation = self.run_worker(
+            'import json, sys\nprint(json.dumps(dict(event="error", message="No ROMs")))\nsys.exit(1)')
+        self.assertEqual(preparation.error, 'No ROMs')
+        preparation = self.run_worker('import sys\nprint("Traceback: it broke")\nsys.exit(2)')
+        self.assertEqual(preparation.error, 'Traceback: it broke')
+
+    def test_the_tool_reports_missing_roms_as_json(self):
+        from tools.extract_dos_audio import main
+
+        (self.root / 'manifest.json').write_text('{}', encoding='ascii')
+        (self.root / 'empty').mkdir()
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(io.StringIO()), \
+                self.assertRaises(SystemExit) as stopped:
+            main([str(self.root), '--audio', str(self.root), '--mt32', str(self.root / 'empty'), '--progress-json'])
+        self.assertEqual(stopped.exception.code, 1)
+        event = json.loads(output.getvalue().splitlines()[-1])
+        self.assertEqual(event['event'], 'error')
+        self.assertIn('No MT-32 control and PCM ROMs', event['message'])
+
+
+class WindowPreparationTests(unittest.TestCase):
+    """The window's part: the folder dialog, the worker and the soundtrack it made."""
+
+    def window(self, page='sound'):
+        from pop2.window_controls import WindowControls
+
+        window = object.__new__(WindowControls)
+        window.root = Mock()
+        window.root.after.return_value = 'after-id'
+        window.audio = Mock(directory=Path('audio'))
+        window.audio.set_music_source.return_value = True
+        window.game_menu = Mock(page=page) if page else None
+        window.redraw_menu = Mock()
+        window.show_hud_notice = Mock()
+        window.pause_resume_keys, window.window_keys_down = set(), set()
+        window.mt32_preparation = window.mt32_follow_id = None
+        window.mt32_preparable, window.soundtrack_status = True, ()
+        return window
+
+    def choose(self, window, folder, roms):
+        with patch('tkinter.filedialog.askdirectory', return_value=folder) as dialog, \
+                patch('pop2.mt32.find_roms', return_value=roms), \
+                patch('pop2.mt32_preparation.Mt32Preparation') as preparation, \
+                patch('pop2.window_controls.remember') as remembered:
+            preparation.return_value.start.return_value = preparation.return_value
+            preparation.return_value.finished = False
+            preparation.return_value.fraction = 0.0
+            window.choose_mt32_roms()
+        return dialog, preparation, remembered
+
+    def test_a_folder_without_roms(self):
+        window = self.window()
+        _dialog, preparation, remembered = self.choose(window, 'C:/somewhere', None)
+        self.assertEqual(window.soundtrack_status, ('error', 'No MT-32 ROMs in that folder'))
+        preparation.assert_not_called()
+        remembered.assert_not_called()
+        window.redraw_menu.assert_called()
+
+    def test_the_dialog_cancelled(self):
+        window = self.window()
+        _dialog, preparation, _remembered = self.choose(window, '', None)
+        self.assertEqual(window.soundtrack_status, ())
+        preparation.assert_not_called()
+
+    def test_the_roms_start_the_preparation(self):
+        window = self.window()
+        dialog, preparation, remembered = self.choose(window, 'C:/roms', object())
+        self.assertEqual(dialog.call_args.kwargs['parent'], window.root)
+        remembered.assert_called_once_with(mt32_roms=str(Path('C:/roms')))
+        preparation.assert_called_once_with(Path('audio'), 'C:/roms')
+        self.assertIs(window.mt32_preparation, preparation.return_value)
+        self.assertEqual(window.soundtrack_status, ('busy', 'Preparing the MT-32 music...'))
+        window.root.after.assert_called_once_with(250, window.follow_mt32_preparation)
+        # Not twice at once.
+        self.choose(window, 'C:/roms', object())
+        self.assertIs(window.mt32_preparation, preparation.return_value)
+
+    def test_the_music_made_is_chosen(self):
+        window = self.window(page=None)
+        window.mt32_preparation = Mock(finished=True, error=None)
+        window.audio.read_dos_music.return_value = True
+        with patch('pop2.window_controls.remember') as remembered:
+            window.follow_mt32_preparation()
+        window.audio.read_dos_music.assert_called_once_with(DOS_MT32_MUSIC)
+        window.audio.set_music_source.assert_called_once_with(DOS_MT32_MUSIC)
+        remembered.assert_called_once_with(music_source=DOS_MT32_MUSIC)
+        self.assertEqual(window.soundtrack_status, ('ready', 'MT-32 music ready'))
+        self.assertIsNone(window.mt32_preparation)
+        window.show_hud_notice.assert_called_once_with('Music: Roland MT-32')
+
+    def test_a_failed_preparation(self):
+        window = self.window()
+        window.mt32_preparation = Mock(finished=True, error='it broke')
+        with patch('pop2.window_controls.remember') as remembered, contextlib.redirect_stderr(io.StringIO()):
+            window.follow_mt32_preparation()
+        window.audio.set_music_source.assert_not_called()
+        remembered.assert_not_called()
+        self.assertEqual(window.soundtrack_status, ('error', 'MT-32 music not prepared'))
+        window.redraw_menu.assert_called_once()
+
+    def test_closing_the_game_stops_the_worker(self):
+        window = self.window()
+        preparation = window.mt32_preparation = Mock()
+        window.mt32_follow_id = 'after-id'
+        window.cancel_mt32_preparation(Mock(widget=window.root))
+        preparation.cancel.assert_called_once()
+        window.root.after_cancel.assert_called_once_with('after-id')
+        self.assertIsNone(window.mt32_preparation)
 
 
 class EmulatorTests(unittest.TestCase):
@@ -389,6 +637,29 @@ class RealMusicTests(unittest.TestCase):
         if not self.roms.cm32l:
             # The setup's last message ("The saga continues.." comes first).
             self.assertEqual(display, '<<<<<<Beware!!>>>>>>')
+
+    @unittest.skipUnless((ASSET_DIR / 'audio' / 'cue-40.mid').is_file(), 'The game files are not imported')
+    def test_the_sound_page_s_worker_prepares_from_the_kept_files(self):
+        from tools.extract_dos_audio import main
+
+        with tempfile.TemporaryDirectory() as directory:
+            audio = Path(directory)
+            keep_dos_files(dos_audio.open_dos_game(DOS_GAME), audio)
+            # One Macintosh song to match: the rooftops' first.
+            (audio / 'cue-40.mid').write_bytes((ASSET_DIR / 'audio' / 'cue-40.mid').read_bytes())
+            manifest = {'schema': 1, 'cues': {'40': {'kind': 'midi', 'file': 'cue-40.wav'}}}
+            (audio / 'manifest.json').write_text(json.dumps(manifest), encoding='ascii')
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                self.assertEqual(main([str(kept_dos_files(audio)), '--audio', str(audio),
+                                       '--mt32', os.environ['POP2_MT32_ROMS'], '--progress-json']), 0)
+            events = [json.loads(line) for line in output.getvalue().splitlines()]
+            steps = [(event['done'], event['total']) for event in events if event['event'] == 'step']
+            self.assertEqual(steps, [(0, 1), (1, 1)])
+            self.assertEqual(events[-1], {'event': 'done', 'songs': 1, 'cutscene_songs': 0, 'failed': 0})
+            prepared = json.loads((audio / DOS_MT32_MUSIC / 'manifest.json').read_text(encoding='ascii'))
+            self.assertEqual(prepared['cues']['40']['duration'], 5049 / 240)
+            self.assertEqual(prepared['module'], self.roms.model)
 
 
 if __name__ == '__main__':

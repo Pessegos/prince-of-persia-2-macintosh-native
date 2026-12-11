@@ -22,7 +22,8 @@ already behind `sys.platform` checks and falls back to the portable Tk path.
   importing.
 - **Packaged builds.** `tools/build_unix.py` makes one PyInstaller program that
   also runs the import and cache workers (`--import-assets`,
-  `--warm-map-cache`); there is no separate signed interpreter as on Windows.
+  `--warm-map-cache`, and `--prepare-dos-music` for the Sound page's MT-32
+  music); there is no separate signed interpreter as on Windows.
 
 ## Building locally
 

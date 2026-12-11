@@ -27,6 +27,8 @@ class Preferences:
     map_room_numbers: bool = False
     # Where the music comes from: 'mac', 'dos-sb' or 'dos-mt32' (pop2.audio.MUSIC_SOURCES).
     music_source: str = 'mac'
+    # The folder of the player's MT-32 ROMs chosen on the Sound page (pop2.mt32.rom_folders).
+    mt32_roms: str = ''
     # The volumes, in percent (100 is as recorded): pop2.audio.VOLUME_KINDS.
     # (master_volume and its kind, 0 to 10, were a test build's.)
     master_percent: int = 100
