@@ -172,6 +172,18 @@ type (40 for the MT-32, `SETUP.CFG`'s type for "Roland MT-32/LAPC-1/CM-32L").
    -7.6 dBFS (MT-32 2.07). The song ends with the driver's reset; its notes'
    release and the module's reverb are kept for up to two seconds, trimmed
    below -60 dBFS and faded over 5 ms.
+5. **Playing.** The game counts a song as ended at its manifest `duration`
+   (the sequencer's last interrupt), not at the end of its file. The engine
+   treats the song as finished from that point:
+   - the next song, such as the rooftops' next ambient song, starts at once;
+   - anything waiting for the song's end goes on (death, a level's exit
+     song).
+
+   The rest of the file dies away on a channel of its own under the next
+   song, just as a module's reverb rings on after the driver's reset. A song
+   stopped past its end dies away the same way. Before, the engine waited
+   for the end of the file, which left up to two seconds of fading reverb
+   between songs. The Macintosh songs still play to the end of their files.
 
 The manifest records the control ROM used (`module`) and the setup's last
 display message (`display`).

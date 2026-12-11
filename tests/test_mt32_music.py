@@ -167,6 +167,130 @@ class EngineTests(unittest.TestCase):
         self.assertTrue(audio.music_source_available(DOS_SB_MUSIC))
 
 
+class RingingPlayback:
+    """The music bus of a playback: the song on it, and the one ringing out."""
+
+    def __init__(self):
+        self.music = self.tail = None
+
+    def play(self, bus, cue, **_options):
+        if bus == 'music':
+            self.music = cue
+
+    def busy(self, bus):
+        return bus == 'music' and self.music is not None
+
+    def ring_out_music(self):
+        self.tail, self.music = self.music, None
+
+    def stop(self, bus):
+        if bus == 'music':
+            self.music = self.tail = None
+
+    def playing_effects(self):
+        return ()
+
+    def __getattr__(self, name):
+        return lambda *args, **kwargs: None
+
+
+class SongEndTests(unittest.TestCase):
+    """A DOS song ends where the game counts it ended; what its file has after
+    that (an MT-32's release and reverb) dies away under what comes next."""
+
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        root = Path(self.directory.name)
+        cues = {str(cue): {'kind': 'midi', 'file': f'cue-{cue}.wav'} for cue in (40, 41)}
+        (root / 'manifest.json').write_text(json.dumps({'schema': 1, 'cues': cues}), encoding='ascii')
+        (root / DOS_MT32_MUSIC).mkdir()
+        dos = {'schema': 1, 'cues': {str(cue): {'file': f'song-{cue}.wav', 'duration': 21.0, 'markers': {}}
+                                     for cue in (40, 41)}}
+        (root / DOS_MT32_MUSIC / 'manifest.json').write_text(json.dumps(dos), encoding='ascii')
+        for cue in (40, 41):
+            (root / f'cue-{cue}.wav').write_bytes(b'')
+            (root / DOS_MT32_MUSIC / f'song-{cue}.wav').write_bytes(b'')
+
+    def tearDown(self):
+        self.directory.cleanup()
+
+    def playing(self, source=DOS_MT32_MUSIC, played=21.0):
+        """An engine playing song 40 for `played` seconds."""
+        playback = RingingPlayback()
+        audio = AudioEngine(self.directory.name, playback=playback, music_source=source)
+        audio.add_song(40, ambient=True)
+        audio.flush()
+        audio.music_clock = [None, played]
+        return audio, playback
+
+    def test_a_song_is_over_at_its_length_while_it_still_sounds(self):
+        audio, playback = self.playing(played=20.9)
+        self.assertTrue(audio.song_playing(40))
+        self.assertTrue(audio.music_busy)
+        audio.music_clock = [None, 21.0]
+        self.assertTrue(playback.busy('music'))      # the reverb
+        self.assertFalse(audio.song_playing(40))
+        self.assertFalse(audio.music_busy)
+
+    def test_the_next_song_starts_over_the_last_ones_reverb(self):
+        audio, playback = self.playing()
+        audio.add_song(41, ambient=True)
+        audio.flush()
+        self.assertEqual((playback.music, playback.tail), (41, 40))
+        # The level's ambient music picks the next song at once, not when
+        # the file ends (the pause the user heard on the rooftops).
+        audio, playback = self.playing()
+        audio.manifest['ambient'] = [{'starts': [40], 'counts': [1], 'combat_group': -1}]
+        audio.level_music = {'bank': 0, 'groups': (0,) * 960}
+        audio.ambient(0, 0, 0)
+        audio.flush()
+        self.assertEqual((playback.music, playback.tail), (41, 40))
+
+    def test_a_song_stopped_past_its_end_dies_away(self):
+        audio, playback = self.playing()
+        audio.reset()
+        self.assertEqual((playback.music, playback.tail), (None, 40))
+        audio, playback = self.playing(played=10.0)
+        audio.reset()                                # in the middle: stopped
+        self.assertEqual((playback.music, playback.tail), (None, None))
+
+    def test_macintosh_songs_play_to_the_end_of_their_files(self):
+        audio, playback = self.playing(source='mac', played=1000.0)
+        self.assertTrue(audio.song_playing(40))
+        audio.add_song(41)
+        audio.flush()
+        self.assertEqual((playback.music, playback.tail), (41, None))
+
+    def test_the_mixer_rings_a_song_out_on_a_channel_of_its_own(self):
+        from pop2.audio import MixerPlayback
+        from pop2.audio_formats import Sample
+
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory, 'song.wav').write_bytes(Sample(b'\x90' * 16000, 8000).wav())
+            cues = {40: {'file': 'song.wav'}, 41: {'file': 'song.wav'}}
+            with patch.dict(os.environ, {'SDL_AUDIODRIVER': 'dummy'}):
+                playback = MixerPlayback(directory, cues)
+                try:
+                    playback.set_volume('music', 0.5)
+                    playback.play('music', 40)
+                    first = playback.channels['music']
+                    playback.ring_out_music()
+                    self.assertIs(playback.music_tail, first)
+                    self.assertTrue(first.get_busy())
+                    self.assertFalse(playback.busy('music'))
+                    playback.play('music', 41)
+                    self.assertTrue(playback.busy('music') and first.get_busy())
+                    self.assertAlmostEqual(playback.channels['music'].get_volume(), 0.5, places=2)
+                    playback.set_volume('music', 0.25)
+                    self.assertAlmostEqual(first.get_volume(), 0.25, places=2)
+                    playback.pause(True)
+                    playback.pause(False)
+                    playback.stop('music')
+                    self.assertFalse(first.get_busy() or playback.busy('music'))
+                finally:
+                    playback.close()
+
+
 class MenuTests(unittest.TestCase):
     def source_row(self, menu):
         return next(i for i, item in enumerate(menu.items) if item.action == 'music_source')

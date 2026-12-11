@@ -141,6 +141,8 @@ class MixerPlayback:
         self.ui_channels = {'hover': mixer.Channel(3), 'click': mixer.Channel(4), 'reveal': mixer.Channel(4)}
         self.ui_volume = 1.0
         self.volume_sample_channel = None
+        # A finished song ringing on while the next one plays (ring_out_music).
+        self.music_tail = None
         self.ui_sounds = {kind: mixer.Sound(buffer=menu_pcm(kind, rate, channels)) for kind in ('click', 'reveal')}
         # One note for each step of the run that hovering plays, in turn.
         self.ui_hover_notes = tuple(mixer.Sound(buffer=menu_pcm('hover', rate, channels, variant))
@@ -287,6 +289,18 @@ class MixerPlayback:
     def busy(self, bus):
         return self.channels[bus].get_busy()
 
+    def ring_out_music(self):
+        """Move the song on the music channel to a channel of its own, where
+        it plays to the end of its file, and free the music channel."""
+        if self.music_tail is None:
+            index = self.mixer.get_num_channels()
+            self.mixer.set_num_channels(index + 1)
+            self.music_tail = self.mixer.Channel(index)
+        tail = self.music_tail
+        tail.stop()
+        tail.set_volume(self.channels['music'].get_volume())
+        self.music_tail, self.channels['music'] = self.channels['music'], tail
+
     def playing_effects(self):
         for cue, channel in tuple(self.effects.items()):
             if not channel.get_busy():
@@ -359,6 +373,9 @@ class MixerPlayback:
 
     def stop(self, bus):
         self.channels[bus].stop()
+        if bus == 'music':
+            for channel in self._music_tails():
+                channel.stop()
         if bus == 'effect':
             for cue in tuple(self.effects):
                 self.stop_effect(cue)
@@ -371,6 +388,9 @@ class MixerPlayback:
 
     def set_volume(self, bus, volume):
         self.channels[bus].set_volume(volume)
+        if bus == 'music':
+            for channel in self._music_tails():
+                channel.set_volume(volume)
         if bus == 'effect':
             self.effect_volume = volume
             for channel in self.effect_channels:
@@ -396,15 +416,18 @@ class MixerPlayback:
     def _ambient_channels(self):
         return () if getattr(self, 'ambient_channel', None) is None else (self.ambient_channel,)
 
+    def _music_tails(self):
+        return () if getattr(self, 'music_tail', None) is None else (self.music_tail,)
+
     def pause(self, paused):
         for channel in (*self.channels.values(), *self._gate_tails(), *self.effect_channels,
-                        *self._ambient_channels()):
+                        *self._ambient_channels(), *self._music_tails()):
             (channel.pause if paused else channel.unpause)()
 
     def close(self):
         self.stop_ui()
         for channel in (*self.channels.values(), *self._gate_tails(), *self.effect_channels,
-                        *self._ambient_channels()):
+                        *self._ambient_channels(), *self._music_tails()):
             channel.stop()
         self.effects.clear()
         if self.gate_duck is not None:
@@ -469,6 +492,8 @@ class AudioEngine:
         self.room_song_requested = False
         self.last_ui_hover_at = float('-inf')
         self.music_fade_in_pending = False
+        # Seconds into the current song where the game counts it ended, or None.
+        self.music_end = None
         self.volume_levels = dict.fromkeys(VOLUME_KINDS, VOLUME_LEVELS)
 
     def bus_volume(self, bus):
@@ -600,6 +625,7 @@ class AudioEngine:
         bus = "music" if kind == 0 else "effect"
         if kind == 0:
             self.music_fade_in_pending = False
+            self.music_end = None
             self.current_music = resource_id
             self.current_music_ambient = False
             self.pending_song = None
@@ -618,7 +644,7 @@ class AudioEngine:
 
     def carry_story_music(self, cue):
         """Keep a completed scene's theme and soften the following ambience."""
-        if self.current_music != cue or not self.playback.busy('music'):
+        if self.current_music != cue or not self._song_sounding():
             return False
         self.music_fade_in_pending = True
         return True
@@ -650,7 +676,7 @@ class AudioEngine:
             self.pending_song_ambient = False
             self.pending_music_group = None
         if self.current_music == cue:
-            self.playback.stop('music')
+            self._stop_music()
             self.current_music = None
             self.current_music_ambient = False
             self.current_music_group = None
@@ -702,11 +728,38 @@ class AudioEngine:
 
     def song_playing(self, cue):
         return (self.pending_song == cue or
-                (self.current_music == cue and self.playback.busy("music")))
+                (self.current_music == cue and self._song_sounding()))
 
     @property
     def music_busy(self):
-        return self.pending_song is not None or self.playback.busy("music")
+        return self.pending_song is not None or self._song_sounding()
+
+    def _song_ringing(self):
+        """The song on the music bus is past its end, still sounding.
+
+        A DOS song ends where the game counts it ended: its sequencer's last
+        interrupt, when the driver's reset stops its notes. What the file has
+        after that is the sound dying away (an MT-32's release and reverb,
+        up to two seconds); the game goes on meanwhile, and the next song
+        starts over it, as on the card."""
+        end = getattr(self, 'music_end', None)
+        if end is None:
+            return False
+        elapsed = self.music_elapsed()
+        return elapsed is not None and elapsed >= end
+
+    def _song_sounding(self):
+        """A song plays on the music bus and has not reached its end."""
+        return self.playback.busy('music') and not self._song_ringing()
+
+    def _stop_music(self):
+        """Stop the song; past its end, it dies away on its own instead."""
+        ring_out = getattr(self.playback, 'ring_out_music', None)
+        if ring_out is not None and self._song_ringing():
+            ring_out()
+        else:
+            self.playback.stop('music')
+        self.music_end = None
 
     def death_ready(self):
         if self.mix_effects and any(cue not in (272, 17, 192) for cue in
@@ -775,6 +828,12 @@ class AudioEngine:
                 if sustain is not None:
                     sustain(bus) if bus == 'closing' else sustain()
         if self.pending_song is not None:
+            ring_out = getattr(self.playback, 'ring_out_music', None)
+            if ring_out is not None and self._song_ringing():
+                ring_out()
+            entry = self.cues.get(self.pending_song) or {}
+            self.music_end = (entry['duration'] if entry.get('music_source') in DOS_MUSIC_SOURCES
+                              else None)
             self.current_music = self.pending_song
             self.current_music_ambient = self.pending_song_ambient
             self.current_music_group = self.pending_music_group
@@ -822,7 +881,7 @@ class AudioEngine:
         combat = bank['combat_group']
         # PlayAmbient 5:4fd0-4ff4 disables combat selection for bank 5.
         fighting = bool(fighting and combat >= 0)
-        if self.playback.busy('music'):
+        if self._song_sounding():
             # 5:553c-56be arbitrates before SpecialMusic or the LEVL cell
             # lookup. An active scripted cue has no ordinary ambient group.
             current = self.current_music_group
@@ -895,7 +954,7 @@ class AudioEngine:
         for bus in self.effect_buses:
             self.playback.stop(bus)
         if not keep_music:
-            self.playback.stop("music")
+            self._stop_music()
             self.current_music = None
             self.music_fade_in_pending = False
             self.current_music_ambient = False
