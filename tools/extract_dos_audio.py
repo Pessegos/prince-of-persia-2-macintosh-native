@@ -1,18 +1,22 @@
 """Prepare the DOS release's Sound Blaster and MT-32 music beside the Macintosh audio.
 
-    python -m tools.extract_dos_audio PATH [--audio assets/audio] [--mt32 [ROMS]] [--progress-json]
+    python -m tools.extract_dos_audio PATH [--audio assets/audio] [--mt32 [ROMS] | --all [--roms ROMS]]
+                                      [--progress-json]
 
 PATH is the DOS game: its folder (an installation, or a copy of the CD's
-PRINCE2 folder), a CD image that holds it (the Prince of Persia CD
-Collection's PRINCECD.ISO also holds the Macintosh game) or the CD's
-installer archive (PRINCE2/PRINCE1). The Macintosh game must be imported
-first: each Macintosh song is matched with the DOS arrangement of the same
-name. The Sound Blaster music goes to assets/audio/dos-sb with its own
-manifest; the Macintosh files are not changed. With --mt32 the Roland MT-32
-music goes to assets/audio/dos-mt32 instead: it needs the MT-32's control and
-PCM ROMs, from the folder ROMS or, without one, from POP2_MT32_ROMS or the
-folders DOSBox looks in (mt32-roms). PATH may also be the DOS files an import
-kept (assets/audio/dos-files, see keep_dos_files). See docs/DOS_AUDIO.md.
+PRINCE2 folder), a ZIP of that folder, a CD image that holds it (the Prince
+of Persia CD Collection's PRINCECD.ISO also holds the Macintosh game), the
+CD's installer archive (PRINCE2/PRINCE1) or any file in the game's folder.
+The Macintosh game must be imported first: each Macintosh song is matched
+with the DOS arrangement of the same name. The Sound Blaster music goes to
+assets/audio/dos-sb with its own manifest; the Macintosh files are not
+changed. With --mt32 the Roland MT-32 music goes to assets/audio/dos-mt32
+instead: it needs the MT-32's control and PCM ROMs, from the folder ROMS or,
+without one, from POP2_MT32_ROMS, the folder last chosen on the Sound page or
+the folders DOSBox looks in (mt32-roms). With --all (the Sound page's "Choose
+DOS game..."), the DOS files are kept (assets/audio/dos-files, see
+keep_dos_files) and both versions are prepared, the MT-32's when its ROMs are
+found. PATH may also be those kept files. See docs/DOS_AUDIO.md.
 """
 
 import argparse
@@ -28,9 +32,9 @@ import wave
 from pop2 import dos_audio, mt32, opl
 from pop2.audio_formats import mohawk_resources
 from pop2.mac_resources import get_data_fork
-# The DOS files the MT-32 music is made from, kept by the import so that the
-# Sound page can prepare it later with the player's ROMs (about 600 KB).
-from pop2.mt32_preparation import DOS_FILES_FOLDER
+# The DOS files the music is made from, kept so that the Sound page can
+# prepare the MT-32 music later with the player's ROMs (about 600 KB).
+from pop2.dos_music_preparation import DOS_FILES_FOLDER
 from pop2.paths import ASSET_DIR
 
 DOS_FOLDER = 'dos-sb'
@@ -41,6 +45,10 @@ RENDERING = 2
 MT32_RENDERING = 1
 CREDITS_SONG = 10019      # MIDISnd 10019 (the credits; cue 267's resource)
 FIRST_SONG = 9752         # MIDISnd resource of cue 0
+# How long each version takes to prepare, relatively (on eight cores about
+# 25 s for the Sound Blaster's and a minute for the MT-32's): the shares of
+# --all's progress.
+STAGE_WEIGHTS = {DOS_FOLDER: 1.0, MT32_FOLDER: 2.5}
 
 
 def mac_songs_from_image(image, manifest):
@@ -107,26 +115,81 @@ def marker_ticks(song):
 
 
 def keep_dos_files(game, directory):
-    """Copy the files the MT-32 music needs from `game` (a DosGame) to
+    """Copy the files the music is made from out of `game` (a DosGame) to
     `directory`/dos-files, laid out as a game folder that open_dos_game reads:
-    the song archives and the MPU-401 driver and setup song. Returns the
-    folder, or None when the game lacks them."""
-    try:
-        driver, presets = dos_audio.mt32_files(game)
-    except ValueError:
-        return None
+    the song archives, and the FM driver and bank and the MPU-401 driver and
+    setup song that the game has. Any copy kept before is replaced. Returns
+    the folder, or None when the game has neither driver's files."""
+    drivers = {}
+    for files, (driver_name, presets_name) in ((dos_audio.fm_files, (dos_audio.FM_DRIVERS[0], dos_audio.FM_PRESETS)),
+                                              (dos_audio.mt32_files, (dos_audio.MIDI_DRIVERS[0],
+                                                                      dos_audio.MT32_PRESETS))):
+        try:
+            driver, presets = files(game)
+        except ValueError:
+            continue
+        drivers[f'SNDDRVRS/{driver_name}'], drivers[f'SNDDRVRS/{presets_name}'] = driver, presets
     songs = {name: game.read(name) for name in ('MIDISND.DAT', 'NISMIDI.DAT')}
-    if songs['MIDISND.DAT'] is None:
+    if not drivers or songs['MIDISND.DAT'] is None:
         return None
     folder = Path(directory) / DOS_FILES_FOLDER
-    files = {**{name: data for name, data in songs.items() if data is not None},
-             f'SNDDRVRS/{dos_audio.MIDI_DRIVERS[0]}': driver,
-             f'SNDDRVRS/{dos_audio.MT32_PRESETS}': presets}
-    for name, data in files.items():
-        path = folder / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(data)
+    staging = folder.with_name(f'.{DOS_FILES_FOLDER}-new')
+    shutil.rmtree(staging, ignore_errors=True)
+    try:
+        for name, data in {**{name: data for name, data in songs.items() if data is not None}, **drivers}.items():
+            path = staging / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+        if folder.exists():
+            shutil.rmtree(folder)
+        staging.replace(folder)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
     return folder
+
+
+def prepare_all(source, directory=ASSET_DIR / 'audio', *, rom_folders=None, progress=lambda _text: None,
+                stages=lambda _weights: None, steps=lambda _stage, _done, _total: None, **options):
+    """What the Sound page's "Choose DOS game..." asks of `source` (a DosGame
+    or a path open_dos_game reads): its DOS files kept, the Sound Blaster
+    music, and the MT-32 music when ROMs are found in `rom_folders` (by
+    default pop2.mt32.rom_folders()). `stages({version: weight})` names the
+    versions it will prepare; `steps(version, done, total)` follows each.
+    Other options go to extract_dos_audio. Returns ({version: manifest},
+    {version: why it was not prepared}); ValueError when neither was."""
+    game = source if isinstance(source, dos_audio.DosGame) else dos_audio.open_dos_game(source)
+    keep_dos_files(game, directory)
+    skipped, plan = {}, {}
+    for version, files, library in ((DOS_FOLDER, dos_audio.fm_files, opl), (MT32_FOLDER, dos_audio.mt32_files, mt32)):
+        try:
+            files(game)
+        except ValueError as error:
+            skipped[version] = str(error)
+            continue
+        if not library.available():
+            skipped[version] = 'the emulator is missing'
+            continue
+        plan[version] = None
+    if MT32_FOLDER in plan:
+        roms = mt32.find_roms(*(mt32.rom_folders() if rom_folders is None else rom_folders))
+        if roms is None:
+            skipped[MT32_FOLDER] = 'no MT-32 ROMs were found'
+            del plan[MT32_FOLDER]
+        else:
+            plan[MT32_FOLDER] = roms
+            progress(f'MT-32 ROMs: {roms.model} with {roms.pcm[0].name}')
+    stages({version: STAGE_WEIGHTS[version] for version in plan})
+    prepared = {}
+    for version, roms in plan.items():
+        try:
+            prepared[version] = extract_dos_audio(
+                game, directory, progress=progress, roms=roms,
+                steps=lambda done, total, version=version: steps(version, done, total), **options)
+        except (OSError, ValueError, RuntimeError, opl.OplUnavailable, mt32.Mt32Unavailable) as error:
+            skipped[version] = str(error)
+    if not prepared:
+        raise ValueError('; '.join(f'{version}: {why}' for version, why in skipped.items()) or 'nothing to prepare')
+    return prepared, skipped
 
 
 def write_wav(path, pcm, rate=dos_audio.SAMPLE_RATE):
@@ -264,12 +327,19 @@ def extract_dos_audio(source, directory=ASSET_DIR / 'audio', *, image=None, mani
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('source', type=Path, help='the DOS game folder, CD image or installer archive')
+    parser.add_argument('source', type=Path,
+                        help='the DOS game: its folder, a ZIP of it, a CD image, its installer archive '
+                             'or a file in its folder')
     parser.add_argument('--audio', type=Path, default=ASSET_DIR / 'audio',
                         help='the imported audio folder (default: assets/audio)')
     parser.add_argument('--mt32', nargs='?', const='', metavar='ROMS',
                         help='prepare the Roland MT-32 music instead, with the ROMs in this folder '
-                             '(default: POP2_MT32_ROMS, then DOSBox\'s mt32-roms folders)')
+                             '(default: POP2_MT32_ROMS, the folder chosen on the Sound page, then '
+                             'DOSBox\'s mt32-roms folders)')
+    parser.add_argument('--all', action='store_true',
+                        help='keep the DOS files and prepare both versions (the Sound page\'s "Choose DOS game...")')
+    parser.add_argument('--roms', metavar='ROMS',
+                        help='with --all, the folder of the MT-32 ROMs (default: as for --mt32)')
     parser.add_argument('--progress-json', action='store_true',
                         help='report progress as JSON lines (for the game\'s Sound page)')
     args = parser.parse_args(argv)
@@ -287,6 +357,28 @@ def main(argv=None):
              else lambda _done, _total: None)
     if not (args.audio / 'manifest.json').is_file():
         fail('Import the Macintosh game first (its audio manifest is missing).')
+    if args.all:
+        if args.mt32 is not None:
+            fail('--all prepares the MT-32 music too: name its ROMs with --roms.')
+        try:
+            prepared, skipped = prepare_all(
+                args.source, args.audio, rom_folders=[Path(args.roms)] if args.roms else None, progress=progress,
+                stages=lambda weights: args.progress_json and report(event='stages', stages=weights),
+                steps=lambda version, done, total: args.progress_json and report(
+                    event='step', stage=version, done=done, total=total))
+        except dos_audio.DosFilesMissing as error:
+            fail(str(error))
+        except (OSError, ValueError) as error:
+            fail(f'The DOS music was not prepared: {error}')
+        if args.progress_json:
+            report(event='done', prepared=list(prepared), skipped=skipped)
+        else:
+            for version, dos in prepared.items():
+                print(f"Prepared {len(dos['cues'])} songs and {len(dos['nis'])} cutscene songs in "
+                      f'{args.audio / version}')
+            for version, why in skipped.items():
+                print(f'Not prepared: {version} ({why})', file=sys.stderr)
+        return 0
     roms = None
     try:
         if args.mt32 is not None:
@@ -300,8 +392,8 @@ def main(argv=None):
     except (OSError, ValueError, opl.OplUnavailable, mt32.Mt32Unavailable) as error:
         fail(f'The DOS music was not prepared: {error}')
     if args.progress_json:
-        report(event='done', songs=len(dos['cues']), cutscene_songs=len(dos['nis']),
-               failed=len(dos.get('failed', ())))
+        report(event='done', prepared=[DOS_FOLDER if roms is None else MT32_FOLDER], songs=len(dos['cues']),
+               cutscene_songs=len(dos['nis']), failed=len(dos.get('failed', ())))
         return 0
     print(f"Prepared {len(dos['cues'])} songs and {len(dos['nis'])} cutscene songs "
           f"in {args.audio / (DOS_FOLDER if roms is None else MT32_FOLDER)}")

@@ -82,12 +82,16 @@ class GameMenu:
     # The music's source (pop2.audio.MUSIC_SOURCES) and those prepared.
     music_source: str = 'mac'
     music_sources: tuple = ('mac',)
-    # The MT-32 music can be prepared from this page (pop2.mt32_preparation);
-    # how far that has gone, 0 to 1 (None when it is not under way); and a
-    # line beside the Playback heading, (kind, text) with kind 'busy',
-    # 'ready' or 'error'.
+    # The DOS music this page can prepare (pop2.dos_music_preparation): the
+    # MT-32's from the kept DOS files, and the versions a DOS game the player
+    # chooses would give. How far a preparation has gone, 0 to 1 (None when
+    # none is under way), and the version asked for by "Choose DOS game...".
+    # A line beside the Playback heading: (kind, text), kind 'busy', 'ready'
+    # or 'error'.
     mt32_preparable: bool = False
-    mt32_progress: float | None = None
+    dos_choosable: tuple = ()
+    dos_progress: float | None = None
+    dos_request: str = ''
     soundtrack_status: tuple = ()
     # Volume levels, 0 to VOLUME_LEVELS (pop2.audio.VOLUME_KINDS), and the
     # volume whose bar the pointer holds.
@@ -288,23 +292,28 @@ class GameMenu:
         return "volume"
 
     def music_source_need(self, source):
-        """What a soundtrack that is not prepared needs, shown beside it in the list."""
-        if source == 'dos-mt32':
-            if self.mt32_progress is not None:
-                return 'Preparing...'
-            if self.mt32_preparable:
-                return 'Choose ROM folder...'
-            if 'dos-sb' in self.music_sources:
-                # Imported before the DOS files were kept.
-                return 'Import the game again'
-        return 'Needs the CD Collection'
+        """What a soundtrack that is not prepared needs, shown beside it in the
+        list: what choosing it does, when this page can prepare it."""
+        if self.dos_progress is not None:
+            return 'Preparing...'
+        if source == 'dos-mt32' and self.mt32_preparable:
+            return 'Choose ROM folder...'
+        if source in self.dos_choosable:
+            return 'Choose DOS game...'
+        return 'Needs the MT-32 emulator' if source == 'dos-mt32' else 'Needs the OPL emulator'
 
     def choose_music_source(self):
         source = tuple(self.MUSIC_SOURCE_LABELS)[self.option_index]
         if source not in self.music_sources:
-            if source == 'dos-mt32' and self.mt32_preparable and self.mt32_progress is None:
+            if self.dos_progress is not None:
+                return "changed"
+            if source == 'dos-mt32' and self.mt32_preparable:
                 self.dropdown = False
                 return "mt32_roms"
+            if source in self.dos_choosable:
+                self.dropdown = False
+                self.dos_request = source
+                return "dos_game"
             return "changed"
         self.dropdown = False
         if source == self.music_source:
@@ -660,9 +669,9 @@ class GameMenu:
                 slider(index, item.level, selected, heard)
                 text(f"{item.level * 100 // self.VOLUME_LEVELS}%", right, y, white if heard else muted, "right")
                 return
-            if item.action == "music_source" and self.mt32_progress is not None:
+            if item.action == "music_source" and self.dos_progress is not None:
                 # Being prepared: a volume's groove, inlaid as far as it has gone.
-                fraction = max(0.0, min(1.0, self.mt32_progress))
+                fraction = max(0.0, min(1.0, self.dos_progress))
                 groove(index, self.volume_x(round(fraction * self.VOLUME_LEVELS)), gold)
                 text(f"{int(fraction * 100)}%", right - 18, y, color, "right")
                 draw.polygon(((right - 9, y + 3), (right + 1, y + 3), (right - 4, y + 9)),

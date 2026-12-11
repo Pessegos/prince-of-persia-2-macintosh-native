@@ -178,31 +178,90 @@ def _archive_files(data_at, size):
 
 
 def _game_files(entries, reader):
-    """The music's files among {path: (offset, size)}: those of the folder
-    holding MIDISND.DAT and of its SNDDRVRS folder."""
+    """The music's files among {path: where}: those of the folder holding
+    MIDISND.DAT and of its SNDDRVRS folder, each read by reader(*where)."""
     homes = [path[:-len('MIDISND.DAT')] for path in entries if path.split('/')[-1] == 'MIDISND.DAT']
     if not homes:
         return None
     home = min(homes, key=len)
     files = {}
-    for path, (offset, size) in entries.items():
+    for path, where in entries.items():
         if not path.startswith(home):
             continue
         name = path[len(home):]
         if '/' not in name or name.startswith('SNDDRVRS/') and name.count('/') == 1:
-            files[name] = lambda offset=offset, size=size: reader(offset, size)
+            files[name] = lambda where=where: reader(*where)
     return files
 
 
+# A ZIP member at most this large is looked into for the CD's installer archive.
+ZIP_ARCHIVE_LIMIT = 64 * 1024 * 1024
+
+
+def _zip_files(path):
+    """The music's files in a ZIP of the DOS game (its folder zipped, at any
+    depth, or the CD's installer archive in it), or None. Each file is read
+    from the ZIP when it is needed; the ZIP is not kept open."""
+    import zipfile
+
+    def read(member):
+        with zipfile.ZipFile(path) as archive:
+            return archive.read(member)
+
+    with zipfile.ZipFile(path) as archive:
+        members = [info for info in archive.infolist() if not info.is_dir()]
+        entries = {_upper(info.filename).strip('/'): (info.filename,) for info in members}
+        files = _game_files(entries, read)
+        if files:
+            return files, path.name
+        for info in sorted(members, key=lambda item: item.filename):
+            if info.file_size > ZIP_ARCHIVE_LIMIT:
+                continue
+            with archive.open(info) as member:
+                if not member.read(len(INSTALLER_ARCHIVE)) == INSTALLER_ARCHIVE:
+                    continue
+            data = archive.read(info)
+            found = _archive_files(lambda at, count: data[at:at + count], len(data))
+            files = found and _game_files(found, lambda at, count: data[at:at + count])
+            if files:
+                return files, f'{path.name} ({info.filename})'
+    return None
+
+
 def open_dos_game(path):
-    """The DOS music files of a folder, a CD image (ISO 9660) or the CD's
-    installer archive; DosFilesMissing when `path` holds none."""
+    """The DOS music files of a folder, a ZIP of the game, a CD image (ISO
+    9660), the CD's installer archive or any file in the game's folder (its
+    PRINCE.EXE); DosFilesMissing when `path` holds none."""
+    import zipfile
+
     path = Path(path)
     if path.is_dir():
         folder = _find_folder(path)
         if folder is None:
             raise DosFilesMissing(f'No DOS Prince of Persia 2 files (MIDISND.DAT) in {path}')
         return DosGame(_folder_files(folder), folder.name)
+    # A CD image first: one can end with a ZIP's directory (its last file).
+    game = _image_game(path)
+    if game is not None:
+        return game
+    if zipfile.is_zipfile(path):
+        try:
+            found = _zip_files(path)
+        except (zipfile.BadZipFile, NotImplementedError, RuntimeError) as error:
+            # A damaged ZIP, or one compressed or encrypted in a way Python cannot read.
+            raise DosFilesMissing(f'{path.name} cannot be read: {error}') from error
+        if found is None:
+            raise DosFilesMissing(f'No DOS Prince of Persia 2 files (MIDISND.DAT) in {path}')
+        return DosGame(*found)
+    # A file of the game's folder (or of its SNDDRVRS folder).
+    for folder in (path.parent, path.parent.parent):
+        if _find_folder(folder, depth=0) == folder:
+            return DosGame(_folder_files(folder), folder.name)
+    raise DosFilesMissing(f'No DOS Prince of Persia 2 files (MIDISND.DAT) in {path}')
+
+
+def _image_game(path):
+    """The DOS game in a CD image or the CD's installer archive, or None."""
     image = _Image(path)
     size = path.stat().st_size
     archive = _archive_files(image.read, size)
@@ -224,7 +283,7 @@ def open_dos_game(path):
                 files = _game_files(archive, lambda at, count, base=offset: image.read(base + at, count))
                 if files:
                     return DosGame(files, f'{path.name} ({name})')
-    raise DosFilesMissing(f'No DOS Prince of Persia 2 files (MIDISND.DAT) in {path}')
+    return None
 
 
 # DOS DAT archives (version 2, as the Princed project documents them).

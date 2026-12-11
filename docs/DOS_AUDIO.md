@@ -6,15 +6,61 @@ release's FM arrangement as an AdLib or Sound Blaster card played it, or
 **Roland MT-32**, the DOS release's arrangement for Roland's MT-32 sound
 module. Click the row or press Return to open the list,
 then select a source with the mouse or with Up, Down and Return. Escape
-closes the list. Until a DOS version is prepared, it appears dimmed in the
-list. Point to it or highlight it with the arrow keys to see what it needs.
-Both DOS versions need the game imported from the Prince of Persia CD
-Collection (**Needs the CD Collection**). The MT-32 version also needs the
-module's ROMs. When they were not found during the import, the dimmed
-**Roland MT-32** offers **Choose ROM folder...** (below). The choice is saved
-with the other preferences and applies at once. Ambient music stops and its next
-song plays in the new version. A scene or story song that is already playing
-finishes as it started.
+closes the list. The choice is saved with the other preferences and applies
+at once. Ambient music stops and its next song plays in the new version. A
+scene or story song that is already playing finishes as it started.
+
+Until a DOS version is prepared, it appears dimmed in the list. Point to it
+or highlight it with the arrow keys to see what it needs:
+
+- **Choose DOS game...**: the music is made from the player's own copy of
+  the DOS game (below).
+- **Choose ROM folder...** (Roland MT-32 only): the DOS game's files are
+  already kept, and only the module's ROMs are missing.
+- **Needs the OPL emulator** or **Needs the MT-32 emulator**: this build
+  lacks the emulator's library (see Tests and builds).
+
+Importing the Prince of Persia CD Collection image in the game-files window
+prepares both versions with no extra step, the MT-32 one when its ROMs are
+where the import looks for them (see What is needed).
+
+### Adding the DOS music later
+
+Select **Choose DOS game...** and pick, in the system's file dialog:
+
+- a ZIP of the DOS game, such as a copy of its DOSBox folder;
+- the CD Collection image (`PRINCECD.ISO`) or the CD's DOS installer archive;
+- any file in the DOS game's folder, such as `PRINCE.EXE` or `MIDISND.DAT`.
+
+The dialog opens in the folder of the Macintosh game last imported. A file
+without the DOS game's music leaves the soundtrack as it was, and the line
+beside **Playback** says **No DOS music in that file**.
+
+Otherwise both versions are prepared in the background: the Sound Blaster
+music, then the MT-32 music when its ROMs are found (about 25 seconds and a
+minute on eight cores). When **Roland MT-32** was selected and its ROMs are
+not where they are looked for, the folder dialog asks for their folder
+first. Without them only the Sound Blaster music is made, and the line says
+**No MT-32 ROMs there** (a folder without ROMs) or **No MT-32 ROMs found**
+(the dialog cancelled).
+
+While the music is prepared:
+
+- the **Soundtrack** row shows a bar and a percentage;
+- the line beside **Playback** says **Preparing DOS music...**;
+- the music playing goes on, and the page can be left;
+- when it is done the soundtrack changes to the version selected, and the
+  line says **DOS music ready**, or **Sound Blaster music ready** or
+  **Roland MT-32 music ready** when only that version was made.
+
+If nothing is made, the line says **DOS music not prepared** and the reason
+is written to the game's error output. When only the other version was made,
+the line says why the one selected was not:
+
+- **No Sound Blaster driver** or **No MT-32 driver**: the DOS game lacks its
+  driver (see What is needed);
+- **Sound Blaster not prepared** or **MT-32 music not prepared**: its songs
+  failed, and the reason is written to the game's error output.
 
 ### Adding the MT-32 ROMs later
 
@@ -23,20 +69,20 @@ the folder holding the ROMs. The MT-32 music is then prepared in the
 background, which takes about a minute:
 
 - the **Soundtrack** row shows a bar and a percentage;
-- the line beside **Playback** says **Preparing the MT-32 music...**;
+- the line beside **Playback** says **Preparing MT-32 music...**;
 - the music playing goes on, and the page can be left;
 - when it is done the soundtrack changes to **Roland MT-32** and the line says
-  **MT-32 music ready**.
+  **Roland MT-32 music ready**.
 
 A folder with no ROMs the emulator can use leaves the soundtrack as it was and
-says **No MT-32 ROMs in that folder**. If the preparation fails, the line says
+says **No MT-32 ROMs there**. If the preparation fails, the line says
 **MT-32 music not prepared** and the reason is written to the game's error
 output. The folder is remembered, and a later import looks there too.
 
-This uses the DOS files the import keeps for it, in `assets/audio/dos-files`
-(about 600 KB: `MIDISND.DAT`, `NISMIDI.DAT`, the MPU-401 driver and the setup
-song). A game imported before those files were kept shows **Import the game
-again** instead.
+This uses the DOS files that the import and **Choose DOS game...** keep for
+it, in `assets/audio/dos-files` (about 600 KB: `MIDISND.DAT`, `NISMIDI.DAT`,
+the two drivers, the FM bank and the setup song). A game imported before
+those files were kept offers **Choose DOS game...** instead.
 
 ## Volumes
 
@@ -96,31 +142,37 @@ The 2.0x MT-32 firmware is preferred when several are present (the games of
 1993 were made for the later units, which take SysEx faster); then the
 CM-32L family, then the 1.0x units.
 
-Three sources are recognised:
+These sources are recognised:
 
 - **The Prince of Persia CD Collection image** (`PRINCECD.ISO`). It holds the
   Macintosh game and the DOS installer archive, so importing the ISO in the
   game-files window prepares the Sound Blaster music with no extra step,
   and the MT-32 music too when its ROMs are where the import looks for them
   (below).
-- **A DOS game folder**, e.g. an installed copy or a DOSBox folder.
+- **A DOS game folder**, e.g. an installed copy or a DOSBox folder, or any
+  file in it.
+- **A ZIP of that folder.** A ZIP holding the CD's installer archive works
+  too.
 - **The CD's DOS installer archive** on its own.
 
-For a folder or an archive, after the Macintosh game has been imported:
+The Sound page's **Choose DOS game...** takes any of them. From the command
+line, after the Macintosh game has been imported:
 
 ```powershell
 .venv\Scripts\python.exe -m tools.extract_dos_audio "D:\Games\PRINCE2"
 ```
 
 (`python -m tools.extract_dos_audio PATH` on Linux and macOS; `--audio`
-names another imported audio folder.) The ISO works here as well. Add
-`--mt32` for the MT-32 version, or `--mt32 FOLDER` to name the ROMs' folder.
-Without a folder the ROMs are looked for in `POP2_MT32_ROMS`, then in the
-folders DOSBox Staging and DOSBox-X use (`%LOCALAPPDATA%\DOSBox\mt32-roms`
+names another imported audio folder.) Add `--mt32` for the MT-32 version, or
+`--mt32 FOLDER` to name the ROMs' folder. `--all` does what **Choose DOS
+game...** does: it keeps the DOS files and prepares both versions, the MT-32
+one with the ROMs in `--roms FOLDER` or, without it, where they are looked
+for. Without a folder the ROMs are looked for in `POP2_MT32_ROMS`, in the
+folder last chosen on the Sound page, then in the folders DOSBox Staging and
+DOSBox-X use (`%LOCALAPPDATA%\DOSBox\mt32-roms`
 on Windows, `~/Library/Application Support/DOSBox/mt32-roms` on macOS,
 `~/.config/dosbox/mt32-roms` on Linux, and the same under `DOSBox-X` or
-`dosbox-x`). The game-files window's import looks in the same places, and in
-the folder last chosen with **Choose ROM folder...**.
+`dosbox-x`). The game-files window's import looks in the same places.
 
 The result is `assets/audio/dos-sb/` (or `assets/audio/dos-mt32/`): one WAV
 per song (48 kHz, 16-bit stereo, the same format as the Macintosh music) and
@@ -235,8 +287,8 @@ The MT-32 version matches the same songs the same way.
 ## Not done yet
 
 - **General MIDI** (`TANDYSND.DAT`), which version 1.1 dropped.
-- Choosing a DOS folder from the game-files window; for now a folder needs
-  the command above.
+- Choosing a DOS folder itself in **Choose DOS game...**: the file dialog
+  takes a file in it instead.
 
 ## Tests and builds
 
@@ -244,11 +296,14 @@ The MT-32 version matches the same songs the same way.
 the driver calls, the OPL renderer, the matching and the Soundtrack row with
 synthetic data. With `POP2_DOS_GAME` naming a DOS source it also checks the
 real files. `tests/test_mt32_music.py` covers the MPU-401 driver, the setup's
-timing, the choice of ROMs, the third soundtrack and its row, and the Sound
-page's preparation (the kept files, the worker and its progress, the folder
-dialog); with `POP2_DOS_GAME` it checks the real driver's setup, and with
-`POP2_MT32_ROMS` naming a ROM folder it also renders a song, and prepares one
-from kept files with the worker's command line.
+timing, the choice of ROMs, the third soundtrack and its row; with
+`POP2_DOS_GAME` it checks the real driver's setup, and with `POP2_MT32_ROMS`
+naming a ROM folder it also renders a song, and prepares one from kept files
+with the worker's command line. `tests/test_dos_music_preparation.py` covers
+the Sound page's preparation: the DOS game read from a ZIP or a file in its
+folder, the kept files, both versions made by the worker and its progress,
+the menu's entries and the window's dialogs; with both variables it zips the
+real game and prepares a song in both versions from it.
 
 Windows uses the vendored `pop2opl.dll`, a reproducible Zig build
 (`python -m tools.build_opl --check`, run by CI). Linux and macOS build the

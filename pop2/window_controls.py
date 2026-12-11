@@ -13,7 +13,7 @@ import numpy
 from PIL import Image, ImageChops, ImageTk
 
 from pop2 import menu_theme
-from pop2.audio import DOS_MT32_MUSIC, MUSIC_SOURCES, VOLUME_KINDS, VOLUME_LEVELS
+from pop2.audio import DOS_MT32_MUSIC, DOS_SB_MUSIC, MUSIC_SOURCES, VOLUME_KINDS, VOLUME_LEVELS
 from pop2.app_window import create_root
 from pop2.frame_motion_view import FrameMotionView, native_axes, scaled_axes
 from pop2.game_menu import GameMenu
@@ -316,11 +316,11 @@ class WindowControls(InputRouting):
         self.audio_notice_text = None
         self.audio_notice_after_id = None
         self.screenshot_dialog_active = False
-        # The Sound page's MT-32 music: its preparation under way, and the
-        # line beside the Playback heading (GameMenu.soundtrack_status).
-        self.mt32_preparation = None
-        self.mt32_follow_id = None
-        self.mt32_preparable = None
+        # The Sound page's DOS music: what it can prepare, a preparation under
+        # way, and the line beside the Playback heading (GameMenu.soundtrack_status).
+        self.dos_music_offers = None
+        self.dos_preparation = None
+        self.dos_follow_id = None
         self.soundtrack_status = ()
         audio = getattr(self, "audio", None)
         self.sound_enabled = audio.sound_enabled if audio is not None else True
@@ -377,7 +377,7 @@ class WindowControls(InputRouting):
         if hasattr(self, 'destroy_cutscene_viewer'):
             self.root.bind("<Destroy>", self.destroy_cutscene_viewer, add="+")
         self.root.bind("<Destroy>", self.close_bitmap_presenter, add="+")
-        self.root.bind("<Destroy>", self.cancel_mt32_preparation, add="+")
+        self.root.bind("<Destroy>", self.cancel_dos_preparation, add="+")
         self.root.bind("<KeyPress-Escape>", lambda event: self.run_key_binding("Escape", True, event))
         self.root.bind("<KeyRelease-Escape>", lambda event: self.run_key_binding("Escape", False, event))
         self.root.bind("<Alt-Return>", self.toggle_fullscreen)
@@ -971,81 +971,149 @@ class WindowControls(InputRouting):
             remember(music_source=source)
             self.show_hud_notice(f"Music: {GameMenu.MUSIC_SOURCE_LABELS[source]}")
 
-    def can_prepare_mt32(self):
-        """The import kept the DOS files and the MT-32 emulator is present."""
-        if getattr(self, 'mt32_preparable', None) is None:
-            from pop2.mt32_preparation import preparable
+    def dos_music_options(self):
+        """(the MT-32 music can be made from the kept DOS files, the versions a
+        chosen DOS game would give), worked out once."""
+        if getattr(self, 'dos_music_offers', None) is None:
+            from pop2.dos_music_preparation import dos_game_versions, mt32_preparable
 
             directory = getattr(getattr(self, 'audio', None), 'directory', None)
-            self.mt32_preparable = directory is not None and preparable(directory)
-        return self.mt32_preparable
+            self.dos_music_offers = ((False, ()) if directory is None else
+                                     (mt32_preparable(directory), dos_game_versions()))
+        return self.dos_music_offers
 
     def choose_mt32_roms(self):
         """The Sound page's "Choose ROM folder...": the folder of the player's
-        MT-32 ROMs, then the MT-32 music prepared from the DOS files the
-        import kept, while the game goes on."""
-        from tkinter import filedialog
+        MT-32 ROMs, then the MT-32 music made from the kept DOS files, while
+        the game goes on."""
         from pop2 import mt32
-        from pop2.mt32_preparation import Mt32Preparation
+        from pop2.dos_music_preparation import DosMusicPreparation
 
         audio = getattr(self, 'audio', None)
-        if audio is None or getattr(self, 'mt32_preparation', None) is not None or not self.can_prepare_mt32():
+        if audio is None or getattr(self, 'dos_preparation', None) is not None or not self.dos_music_options()[0]:
             return
+        folder = self.ask_rom_folder()
+        if folder is not None:
+            if mt32.find_roms(folder) is None:
+                self.soundtrack_status = ('error', 'No MT-32 ROMs there')
+            else:
+                remember(mt32_roms=str(folder))
+                self.start_dos_preparation(DosMusicPreparation.mt32_from_kept_files(audio.directory, folder),
+                                           DOS_MT32_MUSIC, 'Preparing MT-32 music...', 'MT-32 music not prepared')
+        if self.game_menu is not None:
+            self.redraw_menu()
+
+    def ask_rom_folder(self):
+        """The folder the player picks for the MT-32 ROMs, or None."""
+        from tkinter import filedialog
+        from pop2 import mt32
+
         initial = next((folder for folder in mt32.rom_folders() if folder.is_dir()), Path.home())
         folder = filedialog.askdirectory(parent=self.root, title='Choose the folder with your MT-32 ROMs',
                                          initialdir=str(initial), mustexist=True)
         self.pause_resume_keys.update(self.window_keys_down)
-        if folder:
+        return Path(folder) if folder else None
+
+    def choose_dos_game(self, wanted):
+        """The Sound page's "Choose DOS game...": the player's DOS game (a ZIP,
+        a CD image or a file in its folder), then its music in the versions it
+        gives, while the game goes on. For the MT-32 the ROMs are asked for
+        when they are not where they are looked for."""
+        from tkinter import filedialog
+        from pop2 import dos_audio, mt32
+        from pop2.dos_music_preparation import DosMusicPreparation
+
+        audio = getattr(self, 'audio', None)
+        if audio is None or getattr(self, 'dos_preparation', None) is not None or not self.dos_music_options()[1]:
+            return
+        # Beside the Macintosh game last imported: often where the DOS one is.
+        last = load_preferences().game_image
+        initial = Path(last).parent if last and Path(last).parent.is_dir() else Path.home()
+        chosen = filedialog.askopenfilename(
+            parent=self.root, title='Choose the DOS Prince of Persia 2: a ZIP, a CD image or a file in its folder',
+            initialdir=str(initial),
+            filetypes=[('DOS game, ZIP or CD image', '*.zip *.iso *.exe *.dat'), ('All files', '*.*')])
+        self.pause_resume_keys.update(self.window_keys_down)
+        if chosen:
             try:
-                roms = mt32.find_roms(Path(folder))
-            except mt32.Mt32Unavailable:
-                roms = None
-            if roms is None:
-                self.soundtrack_status = ('error', 'No MT-32 ROMs in that folder')
+                dos_audio.open_dos_game(chosen)
+            except (OSError, ValueError):
+                self.soundtrack_status = ('error', 'No DOS music in that file')
             else:
-                remember(mt32_roms=str(Path(folder)))
-                self.mt32_preparation = Mt32Preparation(audio.directory, folder).start()
-                self.soundtrack_status = ('busy', 'Preparing the MT-32 music...')
-                self.follow_mt32_preparation()
+                roms, self.dos_rom_note = None, None
+                if (wanted == DOS_MT32_MUSIC and DOS_MT32_MUSIC in self.dos_music_options()[1]
+                        and mt32.find_roms(*mt32.rom_folders()) is None):
+                    roms = self.ask_rom_folder()
+                    if roms is not None and mt32.find_roms(roms) is None:
+                        roms, self.dos_rom_note = None, 'No MT-32 ROMs there'
+                    elif roms is not None:
+                        remember(mt32_roms=str(roms))
+                self.start_dos_preparation(DosMusicPreparation.from_dos_game(audio.directory, chosen, roms),
+                                           wanted, 'Preparing DOS music...', 'DOS music not prepared')
         if self.game_menu is not None:
             self.redraw_menu()
 
-    def follow_mt32_preparation(self):
-        """Four times a second while the MT-32 music is prepared: its progress
-        on the Sound page; at its end, the MT-32 soundtrack, chosen."""
-        self.mt32_follow_id = None
-        preparation = self.mt32_preparation
+    def start_dos_preparation(self, preparation, wanted, message, failure):
+        """Run `preparation` for the soundtrack `wanted`, saying `message`
+        meanwhile and `failure` if nothing comes of it."""
+        self.dos_preparation, self.dos_wanted, self.dos_failure = preparation.start(), wanted, failure
+        self.soundtrack_status = ('busy', message)
+        self.follow_dos_preparation()
+
+    def follow_dos_preparation(self):
+        """Four times a second while DOS music is prepared: its progress on the
+        Sound page; at its end, the soundtrack asked for, chosen."""
+        self.dos_follow_id = None
+        preparation = self.dos_preparation
         if preparation is None:
             return
         if not preparation.finished:
-            self.mt32_follow_id = self.root.after(250, self.follow_mt32_preparation)
+            self.dos_follow_id = self.root.after(250, self.follow_dos_preparation)
         else:
-            self.mt32_preparation = None
-            audio = getattr(self, 'audio', None)
-            if preparation.error is None and audio is not None and audio.read_dos_music(DOS_MT32_MUSIC):
-                if audio.set_music_source(DOS_MT32_MUSIC):
-                    remember(music_source=DOS_MT32_MUSIC)
-                self.soundtrack_status = ('ready', 'MT-32 music ready')
-                if self.game_menu is None:
-                    self.show_hud_notice(f"Music: {GameMenu.MUSIC_SOURCE_LABELS[DOS_MT32_MUSIC]}")
+            self.dos_preparation, self.dos_music_offers = None, None   # the kept files may have come
+            audio, wanted = getattr(self, 'audio', None), getattr(self, 'dos_wanted', DOS_MT32_MUSIC)
+            note, self.dos_rom_note = getattr(self, 'dos_rom_note', None), None
+            made = [source for source in (DOS_SB_MUSIC, DOS_MT32_MUSIC)
+                    if audio is not None and source in preparation.prepared and audio.read_dos_music(source)]
+            if preparation.error is not None or not made:
+                print(f'The DOS music was not prepared: {preparation.error or "no songs"}', file=sys.stderr)
+                self.soundtrack_status = ('error', getattr(self, 'dos_failure', 'DOS music not prepared'))
             else:
-                print(f'The MT-32 music was not prepared: {preparation.error or "no songs"}', file=sys.stderr)
-                self.soundtrack_status = ('error', 'MT-32 music not prepared')
+                if wanted in made and audio.set_music_source(wanted):
+                    remember(music_source=wanted)
+                if wanted not in made:
+                    # The other version came: the MT-32's lacked its ROMs, the
+                    # game the driver of the one asked for, or its songs failed.
+                    why = getattr(preparation, 'skipped', {}).get(wanted, '')
+                    mt32_wanted = wanted == DOS_MT32_MUSIC
+                    if 'ROMs' in why:
+                        status = note or 'No MT-32 ROMs found'
+                    elif 'driver' in why:
+                        status = 'No MT-32 driver' if mt32_wanted else 'No Sound Blaster driver'
+                    else:
+                        print(f'The {wanted} music was not prepared: {why or "no songs"}', file=sys.stderr)
+                        status = 'MT-32 music not prepared' if mt32_wanted else 'Sound Blaster not prepared'
+                    self.soundtrack_status = ('error', status)
+                else:
+                    self.soundtrack_status = ('ready', f"{GameMenu.MUSIC_SOURCE_LABELS[wanted]} music ready"
+                                              if len(made) == 1 else 'DOS music ready')
+                    if self.game_menu is None:
+                        self.show_hud_notice(f"Music: {GameMenu.MUSIC_SOURCE_LABELS[wanted]}")
         if self.game_menu is not None and self.game_menu.page == 'sound':
             self.redraw_menu()
 
-    def cancel_mt32_preparation(self, event=None):
+    def cancel_dos_preparation(self, event=None):
         if event is not None and event.widget is not self.root:
             return
-        preparation, self.mt32_preparation = getattr(self, 'mt32_preparation', None), None
+        preparation, self.dos_preparation = getattr(self, 'dos_preparation', None), None
         if preparation is not None:
             preparation.cancel()
-        if getattr(self, 'mt32_follow_id', None) is not None:
+        if getattr(self, 'dos_follow_id', None) is not None:
             try:
-                self.root.after_cancel(self.mt32_follow_id)
+                self.root.after_cancel(self.dos_follow_id)
             except tk.TclError:
                 pass
-            self.mt32_follow_id = None
+            self.dos_follow_id = None
 
     def show_hud_notice(self, message, seconds=2.5):
         """A short status-strip message, like the sound on/off notice."""
@@ -1216,10 +1284,14 @@ class WindowControls(InputRouting):
             self.game_menu.music_source = getattr(audio, 'music_source', 'mac')
             self.game_menu.music_sources = tuple(source for source in MUSIC_SOURCES
                                                  if audio is not None and audio.music_source_available(source))
-            preparation = getattr(self, 'mt32_preparation', None)
-            self.game_menu.mt32_preparable = (DOS_MT32_MUSIC not in self.game_menu.music_sources
-                                              and self.can_prepare_mt32())
-            self.game_menu.mt32_progress = preparation.fraction if preparation is not None else None
+            preparation = getattr(self, 'dos_preparation', None)
+            # Asked of the disk only while a DOS version is missing.
+            missing = tuple(source for source in (DOS_SB_MUSIC, DOS_MT32_MUSIC)
+                            if source not in self.game_menu.music_sources)
+            preparable, choosable = self.dos_music_options() if missing else (False, ())
+            self.game_menu.mt32_preparable = DOS_MT32_MUSIC in missing and preparable
+            self.game_menu.dos_choosable = tuple(source for source in choosable if source in missing)
+            self.game_menu.dos_progress = preparation.fraction if preparation is not None else None
             self.game_menu.soundtrack_status = getattr(self, 'soundtrack_status', ())
             levels = getattr(audio, 'volume_levels', None)
             if isinstance(levels, dict):
@@ -1328,7 +1400,7 @@ class WindowControls(InputRouting):
             self.release_cutscene_gallery()
         self.dispose_screenshot_gallery()
         self.game_menu = None
-        if getattr(self, 'mt32_preparation', None) is None:
+        if getattr(self, 'dos_preparation', None) is None:
             self.soundtrack_status = ()   # what came of it has been seen
         self.save_scroll_dragging = False
         self.ui_hover_target = None
@@ -1411,6 +1483,8 @@ class WindowControls(InputRouting):
             self.change_music_source(getattr(menu, 'music_source', None))
         elif action == "mt32_roms":
             self.choose_mt32_roms()
+        elif action == "dos_game":
+            self.choose_dos_game(getattr(menu, 'dos_request', '') or DOS_SB_MUSIC)
         elif action == "volume":
             self.apply_menu_volume(menu.items[menu.focus].volume)
             self.redraw_menu()

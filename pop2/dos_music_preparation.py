@@ -1,0 +1,139 @@
+"""Prepare the DOS music from the Sound page, while the game runs.
+
+Two ways in, both run by a worker process (tools.extract_dos_audio) at a
+low priority that reports each song; the game reads its progress without
+waiting for it:
+
+- "Choose DOS game...": the player's DOS game (a ZIP, a CD image or its
+  folder) gives both versions, the MT-32's when its ROMs are found, and its
+  DOS files are kept (about 600 KB);
+- "Choose ROM folder...": the MT-32 version from those kept files, with the
+  ROMs in the folder the player chose. The import keeps the same files.
+"""
+
+import json
+from pathlib import Path
+import subprocess
+import sys
+from threading import Thread
+
+from pop2.child_process import worker_command, worker_environment
+from pop2.paths import PROJECT_DIR
+
+DOS_FILES_FOLDER = 'dos-files'
+MT32_DRIVER = 'SNDDRVRS/MMPU401.DRV'
+
+
+def kept_dos_files(audio_directory):
+    """The DOS files kept beside the audio, or None."""
+    folder = Path(audio_directory) / DOS_FILES_FOLDER
+    return folder if (folder / 'MIDISND.DAT').is_file() else None
+
+
+def mt32_preparable(audio_directory):
+    """The MT-32 music can be made from the kept files: they hold its driver
+    and the emulator is present."""
+    from pop2 import mt32
+
+    kept = kept_dos_files(audio_directory)
+    return kept is not None and (kept / MT32_DRIVER).is_file() and mt32.available()
+
+
+def dos_game_versions():
+    """The DOS versions a DOS game chosen on the Sound page can give here:
+    those whose emulator is present."""
+    from pop2 import mt32, opl
+
+    return tuple(version for version, library in (('dos-sb', opl), ('dos-mt32', mt32)) if library.available())
+
+
+class DosMusicPreparation:
+    """One run of the worker. While it runs, `fraction` is how far it has
+    gone; when `finished`, `error` is None or what went wrong, and
+    `prepared` the versions it made."""
+
+    def __init__(self, command):
+        self.command = command
+        self.weights = {}       # {version: share}, from --all's stages
+        self.progress = {}      # {version or None: (done, total)}
+        self.prepared, self.skipped = (), {}
+        self.finished, self.error = False, None
+        self.process = None
+        self.thread = None
+
+    @classmethod
+    def from_dos_game(cls, audio_directory, source, rom_folder=None):
+        """Both versions from the player's DOS game; the MT-32's with the ROMs in
+        `rom_folder`, or without one where pop2.mt32.rom_folders looks."""
+        roms = ('--roms', Path(rom_folder)) if rom_folder else ()
+        return cls(worker_command('tools.extract_dos_audio', Path(source), '--audio', Path(audio_directory),
+                                  '--all', *roms, '--progress-json'))
+
+    @classmethod
+    def mt32_from_kept_files(cls, audio_directory, rom_folder):
+        """The MT-32 version from the kept DOS files and the ROMs in `rom_folder`."""
+        return cls(worker_command('tools.extract_dos_audio', kept_dos_files(audio_directory),
+                                  '--audio', Path(audio_directory), '--mt32', Path(rom_folder), '--progress-json'))
+
+    @property
+    def fraction(self):
+        def share(done, total):
+            return min(1.0, done / total) if total else 0.0
+
+        if not self.weights:
+            return share(*self.progress.get(None, (0, 0)))
+        whole = sum(self.weights.values())
+        return sum(weight * share(*self.progress.get(version, (0, 0)))
+                   for version, weight in self.weights.items()) / whole if whole else 0.0
+
+    def start(self):
+        options = {}
+        if sys.platform == 'win32':
+            options['creationflags'] = subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS
+        try:
+            self.process = subprocess.Popen(
+                self.command, cwd=PROJECT_DIR, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace',
+                env={'OPENBLAS_NUM_THREADS': '1', **worker_environment()}, **options)
+        except OSError as error:
+            self.error, self.finished = str(error), True
+            return self
+        self.thread = Thread(target=self._follow, name='dos-music-preparation', daemon=True)
+        self.thread.start()
+        return self
+
+    def _follow(self):
+        reported, last = None, ''
+        for line in self.process.stdout:
+            try:
+                event = json.loads(line)
+            except ValueError:
+                last = line.strip() or last
+                continue
+            if not isinstance(event, dict):
+                continue
+            kind = event.get('event')
+            if kind == 'stages' and isinstance(event.get('stages'), dict):
+                self.weights = {str(version): float(weight) for version, weight in event['stages'].items()}
+            elif kind == 'step':
+                self.progress[event.get('stage')] = (int(event.get('done', 0)), int(event.get('total', 0)))
+            elif kind == 'error':
+                reported = str(event.get('message', ''))
+            elif kind == 'done':
+                self.prepared = tuple(event.get('prepared', ()))
+                self.skipped = dict(event.get('skipped', {}))
+        self.process.stdout.close()
+        code = self.process.wait()
+        if code:
+            self.error = reported or last or f'The worker stopped (exit code {code})'
+        self.finished = True
+
+    def cancel(self):
+        process = self.process
+        if process is not None and process.poll() is None:
+            from pop2.process_job import terminate_tree
+
+            try:
+                terminate_tree(process)
+            except OSError:
+                pass
