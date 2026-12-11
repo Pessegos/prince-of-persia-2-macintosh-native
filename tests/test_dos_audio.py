@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, call, patch
 import wave
+import weakref
 
 import numpy as np
 from PIL import Image
@@ -340,6 +341,19 @@ class OffsetTests(unittest.TestCase):
             np.testing.assert_allclose(dos_audio.remove_offset(samples, 48000, block=block), expected,
                                        rtol=0, atol=1e-6)
 
+    def test_the_samples_come_out_as_the_whole_song_in_floats_gives_them(self):
+        # Scaled and rounded a block at a time: the same samples as rounding
+        # the float64 result of the whole song, for the chip's 16-bit output
+        # and the MT-32's floats.
+        rng = np.random.default_rng(11)
+        for samples, gain in ((rng.integers(-32768, 32767, (20000, 2)).astype(np.int16), dos_audio.FM_GAIN),
+                              (rng.normal(0, 0.3, (20000, 2)).astype(np.float32), dos_audio.MT32_GAIN * 32768),
+                              (np.full((9000, 2), 32000, np.int16), 4.0)):     # clipped
+            whole = np.clip(np.rint(dos_audio.remove_offset(samples, 48000) * gain), -32768, 32767).astype(np.int16)
+            blocked = dos_audio.remove_offset(samples, 48000, gain=gain)
+            self.assertEqual(blocked.dtype, np.int16)
+            np.testing.assert_array_equal(blocked, whole)
+
 
 @unittest.skipUnless(opl.available(), 'The OPL emulator is not built (python -m tools.build_opl)')
 class ExtractionTests(unittest.TestCase):
@@ -384,6 +398,50 @@ class ExtractionTests(unittest.TestCase):
             saved = json.loads((audio / DOS_SB_MUSIC / 'manifest.json').read_text(encoding='ascii'))
             self.assertEqual(saved['cues'], result['cues'])
             self.assertFalse(list(audio.glob('.dos-sb-new')))
+
+    def test_the_longest_songs_first_and_no_samples_kept(self):
+        from tools.extract_dos_audio import extract_dos_audio
+
+        def named(name, beats):
+            return song([(0, b'\xff\x03' + number(len(name)) + name.encode()), (0, b'\x90\x3c\x40'),
+                         (480 * beats, b'\x80\x3c\0')])
+
+        lengths = {'Short.mff': 1, 'Long.mff': 6, 'Middle.mff': 3}
+        resources = {('snd', 10240 + index): b'\2' + named(name, beats)
+                     for index, (name, beats) in enumerate(lengths.items())}
+        files = {'MIDISND.DAT': dat(resources), 'SNDDRVRS/MSB_PRO.DRV': stub_driver(),
+                 'SNDDRVRS/PRESET33.DEF': PRESETS}
+        started, rendered, alive = [], [], []
+        render_song = dos_audio.render_song
+
+        def recording(dos_song, *args):
+            started.append(dos_audio.track_name(dos_song))
+            result = render_song(dos_song, *args)
+            # The songs before this one were written: their samples are gone.
+            alive.append(sum(sample() is not None for sample in rendered))
+            rendered.append(weakref.ref(result.pcm))
+            return result
+
+        with tempfile.TemporaryDirectory() as folder:
+            audio = Path(folder, 'audio')
+            audio.mkdir()
+            manifest = {'schema': 1, 'cues': {}}
+            for cue, name in enumerate(lengths, 40):
+                (audio / f'cue-{cue}.mid').write_bytes(named(name.replace('.mff', '.mmf'), 1))
+                manifest['cues'][str(cue)] = {'kind': 'midi', 'file': f'cue-{cue}.wav'}
+            (audio / 'manifest.json').write_text(json.dumps(manifest), encoding='ascii')
+            game = dos_audio.DosGame({name: (lambda data=data: data) for name, data in files.items()}, 'test')
+            order = []
+            with patch.object(dos_audio, 'render_song', recording):
+                result = extract_dos_audio(game, audio, workers=1, steps=lambda *step: order.append(step))
+            self.assertEqual(started, ['long', 'middle', 'short'])
+            self.assertEqual(sorted(result['cues']), ['40', '41', '42'])
+            # Each song counts by its length and tail (half a second), in
+            # interrupts: 6, 3 and 1 beats at 120 a minute.
+            self.assertEqual(order, [(0, 1560), (840, 1560), (1320, 1560), (1560, 1560)])
+            self.assertEqual(alive, [0, 0, 0])
+            for entry in result['cues'].values():
+                self.assertTrue((audio / DOS_SB_MUSIC / entry['file']).is_file())
 
 
 class EngineTests(unittest.TestCase):

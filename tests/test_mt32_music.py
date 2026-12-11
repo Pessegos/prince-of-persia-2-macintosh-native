@@ -48,6 +48,32 @@ def setup(*events):
     return b'\x02' + song(events)
 
 
+def events_from_a_fresh_start(dos_song, driver, setup_song):
+    """dos_audio.mt32_events as it was first written: a new driver through
+    the game's start for every song."""
+    mpu = dos_audio.MpuDriver(driver)
+    events = [(0, mpu.take())]
+    setup_performance = dos_audio.perform(setup_song, dos_audio.MT32_DEVICE)
+    mpu.call(dos_audio.RESET)
+    events.append((0, mpu.take()))
+    for interrupt, call in setup_performance.calls:
+        mpu.send(call)
+        events.append((interrupt, mpu.take()))
+    mpu.call(dos_audio.RESET)
+    events.append((setup_performance.end, mpu.take()))
+    start = -(-round((dos_audio.arrival_seconds(events) + dos_audio.SETUP_GAP_SECONDS)
+                     * dos_audio.TIMER_RATE) // 3) * 3
+    performance = dos_audio.perform(dos_song, dos_audio.MT32_DEVICE)
+    mpu.call(dos_audio.RESET)
+    events.append((start, mpu.take()))
+    for interrupt, call in performance.calls:
+        mpu.send(call)
+        events.append((start + interrupt, mpu.take()))
+    mpu.call(dos_audio.RESET)
+    events.append((start + performance.end, mpu.take()))
+    return [(interrupt, data) for interrupt, data in events if data], start
+
+
 class MpuDriverTests(unittest.TestCase):
     def test_the_driver_starts_and_sets_the_volume(self):
         mpu = dos_audio.MpuDriver(stub_mpu_driver())
@@ -59,6 +85,17 @@ class MpuDriverTests(unittest.TestCase):
     def test_a_reply_left_unread_is_refused(self):
         with self.assertRaises(RuntimeError):
             dos_audio.MpuDriver(stub_mpu_driver(read_reply=False))
+
+    def test_the_driver_is_put_back_as_it_was(self):
+        mpu = dos_audio.MpuDriver(stub_mpu_driver())
+        state = mpu.snapshot()          # the volume's bytes not taken yet
+        mpu.send(('channel', 0x90, 1, 60, 100))
+        mpu.engine.mem_write(dos_audio.DRIVER_SEGMENT * 16 + 0x1f0, b'changed')
+        mpu.restore(state)
+        self.assertEqual(mpu.take(), bytes([dos_audio.VOLUME, dos_audio.FULL_VOLUME]))
+        self.assertEqual(bytes(mpu.engine.mem_read(dos_audio.DRIVER_SEGMENT * 16 + 0x1f0, 7)), bytes(7))
+        mpu.send(('channel', 0x91, 2, 60, 100))
+        self.assertEqual(mpu.take(), bytes([0x91, 2]))
 
 
 class EventTests(unittest.TestCase):
@@ -82,6 +119,20 @@ class EventTests(unittest.TestCase):
         self.assertIn((start, bytes([0x90, 0])), events)
         # The reset that ends it, on the interrupt that reaches its end.
         self.assertEqual(events[-1][0], start + performance.end)
+
+    def test_every_song_starts_from_the_same_start(self):
+        # The start goes through the driver once; each song still gets the
+        # bytes a new driver through the whole start would send.
+        driver = stub_mpu_driver()
+        start_song = dos_audio.setup_song(setup((0, b'\xf0\x0a\x41\x10\x16\x12\x00\x00\x00\x01\x7f\xf7'),
+                                                (480, b'\x90\x3c\x40'), (480, b'\x80\x3c\x40')))
+        first = song([(0, b'\x90\x40\x40'), (480, b'\xb0\x07\x10'), (480, b'\x80\x40\x40')])
+        second = song([(0, b'\x91\x3c\x40'), (960, b'\x81\x3c\x40')])
+        dos_audio._mt32_start.cache_clear()
+        for dos_song in (first, second, first):
+            events, start, _performance = dos_audio.mt32_events(dos_song, driver, start_song)
+            self.assertEqual((events, start), events_from_a_fresh_start(dos_song, driver, start_song))
+        self.assertEqual(dos_audio._mt32_start.cache_info().misses, 1)
 
     def test_the_setup_song_is_checked(self):
         with self.assertRaises(ValueError):
@@ -433,6 +484,16 @@ class RealDriverTests(unittest.TestCase):
         self.assertEqual(message[:8], bytes.fromhex('f041101612200000'))
         self.assertEqual(message[8:28], b'The saga continues..')
 
+    def test_every_song_gets_the_bytes_of_a_fresh_start(self):
+        game = dos_audio.open_dos_game(DOS_GAME)
+        driver, presets = dos_audio.mt32_files(game)
+        start_song = dos_audio.setup_song(presets)
+        for archive in ('MIDISND.DAT', 'NISMIDI.DAT'):
+            for resource_id, dos_song in sorted(dos_audio.songs(dos_audio.dat_resources(game.read(archive))).items()):
+                events, start, _performance = dos_audio.mt32_events(dos_song, driver, start_song)
+                self.assertEqual((events, start), events_from_a_fresh_start(dos_song, driver, start_song),
+                                 f'{archive} {resource_id}')
+
 
 @unittest.skipUnless(DOS_GAME and os.environ.get('POP2_MT32_ROMS'),
                      'Set POP2_DOS_GAME and POP2_MT32_ROMS (a folder with MT-32 ROMs)')
@@ -476,7 +537,11 @@ class RealMusicTests(unittest.TestCase):
                                        '--mt32', os.environ['POP2_MT32_ROMS'], '--progress-json']), 0)
             events = [json.loads(line) for line in output.getvalue().splitlines()]
             steps = [(event['done'], event['total']) for event in events if event['event'] == 'step']
-            self.assertEqual(steps, [(0, 1), (1, 1)])
+            # The song's share: the game's start, the song and its tail.
+            driver, presets = dos_audio.mt32_files(dos_audio.open_dos_game(DOS_GAME))
+            start = dos_audio.mt32_song_start(driver, dos_audio.setup_song(presets))
+            work = start + 5049 + 480
+            self.assertEqual(steps, [(0, work), (work, work)])
             self.assertEqual(events[-1], {'event': 'done', 'prepared': [DOS_MT32_MUSIC], 'songs': 1,
                                           'cutscene_songs': 0, 'failed': 0})
             prepared = json.loads((audio / DOS_MT32_MUSIC / 'manifest.json').read_text(encoding='ascii'))

@@ -20,7 +20,8 @@ found. PATH may also be those kept files. See docs/DOS_AUDIO.md.
 """
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import replace
 import hashlib
 import json
 import os
@@ -46,9 +47,8 @@ MT32_RENDERING = 1
 CREDITS_SONG = 10019      # MIDISnd 10019 (the credits; cue 267's resource)
 FIRST_SONG = 9752         # MIDISnd resource of cue 0
 # How long each version takes to prepare, relatively (on eight cores about
-# 25 s for the Sound Blaster's and a minute for the MT-32's): the shares of
-# --all's progress.
-STAGE_WEIGHTS = {DOS_FOLDER: 1.0, MT32_FOLDER: 2.5}
+# 13 s each): the shares of --all's progress.
+STAGE_WEIGHTS = {DOS_FOLDER: 1.0, MT32_FOLDER: 1.0}
 
 
 def mac_songs_from_image(image, manifest):
@@ -207,7 +207,9 @@ def extract_dos_audio(source, directory=ASSET_DIR / 'audio', *, image=None, mani
     `directory` (its `manifest`; the songs from `image` when given, else from
     its MIDI files): the Sound Blaster version into `directory`/dos-sb, or
     with `roms` (a pop2.mt32.RomSet) the MT-32 version into
-    `directory`/dos-mt32. `steps(done, total)` follows the songs rendered.
+    `directory`/dos-mt32. `steps(done, total)` follows the rendering, each
+    song counted by what is rendered of it (in the sequencer's interrupts):
+    the longest start first, so a count of songs would crawl, then race.
     Returns its manifest."""
     directory = Path(directory)
     if manifest is None:
@@ -253,39 +255,69 @@ def extract_dos_audio(source, directory=ASSET_DIR / 'audio', *, image=None, mani
             continue
         plan[key] = (found, name, markers, division)
     renders = sorted({found for found, *_rest in plan.values()})
+    names = {found: f"{'nis' if found[0] == 'NISMIDI.DAT' else 'song'}-{found[1]}.wav" for found in renders}
     staging = directory / f'.{folder}-new'
     shutil.rmtree(staging, ignore_errors=True)
     staging.mkdir(parents=True)
-    files, results, failed, displays = {}, {}, [], []
+    files, results, failed, displays = {}, {}, {}, []
 
     def render(found):
+        """One song rendered and written; what the manifest needs of it,
+        without its samples (all of them together would be the size of the
+        music, held until the end)."""
         archive, resource_id = found
         if roms is None:
-            return dos_audio.render_song(banks[archive][resource_id], driver, presets)
-        song, display = dos_audio.render_mt32_song(banks[archive][resource_id], driver, presets, roms)
-        displays.append(display)
-        return song
+            song = dos_audio.render_song(banks[archive][resource_id], driver, presets)
+        else:
+            song, display = dos_audio.render_mt32_song(banks[archive][resource_id], driver, presets, roms)
+            displays.append(display)
+        write_wav(staging / names[found], song.pcm)
+        return replace(song, pcm=None)
 
+    device = dos_audio.FM_DEVICE if roms is None else dos_audio.MT32_DEVICE
+
+    def length(found):
+        try:
+            return dos_audio.perform(banks[found[0]][found[1]], device).end
+        except (ValueError, RuntimeError):
+            return 0                  # its render says what is wrong
+
+    # What is rendered of a song beside the song itself: its tail, and for
+    # the MT-32 the game's start before it.
+    lead, tail = 0, dos_audio.TAIL_SECONDS
+    if roms is not None:
+        tail = dos_audio.MT32_TAIL_SECONDS
+        try:
+            lead = dos_audio.mt32_song_start(driver, dos_audio.setup_song(presets))
+        except (ValueError, RuntimeError):
+            pass                      # each song's render says what is wrong
+    work = {found: lead + length(found) + round(tail * dos_audio.TIMER_RATE) for found in renders}
+    total = sum(work.values())
     try:
-        steps(0, len(renders))
+        steps(0, total)
+        done = 0
         with ThreadPoolExecutor(workers or min(8, os.cpu_count() or 1)) as pool:
-            futures = {found: pool.submit(render, found) for found in renders}
-            for index, found in enumerate(renders, 1):
-                archive, resource_id = found
-                try:
-                    song = futures[found].result()
-                except (ValueError, RuntimeError, mt32.Mt32Unavailable) as error:
-                    failed.append(f'{archive} {resource_id}: {error}')
-                    steps(index, len(renders))
-                    continue
-                stem = f"{'nis' if archive == 'NISMIDI.DAT' else 'song'}-{resource_id}"
-                files[found] = f'{stem}.wav'
-                write_wav(staging / files[found], song.pcm)
-                results[found] = song
-                version = 'DOS' if roms is None else 'MT-32'
-                progress(f'Preparing the {version} music: {dos_audio.track_name(banks[archive][resource_id])} '
-                         f'({index}/{len(renders)})')
-                steps(index, len(renders))
+            # The longest songs first: started last, one of them kept the
+            # other threads waiting for it at the end.
+            futures = {pool.submit(render, found): found for found in sorted(renders, key=work.get, reverse=True)}
+            try:
+                for index, future in enumerate(as_completed(futures), 1):
+                    found = archive, resource_id = futures[future]
+                    try:
+                        results[found] = future.result()
+                    except (ValueError, RuntimeError, mt32.Mt32Unavailable) as error:
+                        failed[found] = f'{archive} {resource_id}: {error}'
+                    else:
+                        files[found] = names[found]
+                        version = 'DOS' if roms is None else 'MT-32'
+                        progress(f'Preparing the {version} music: '
+                                 f'{dos_audio.track_name(banks[archive][resource_id])} ({index}/{len(renders)})')
+                    done += work[found]
+                    steps(done, total)
+            except BaseException:
+                for future in futures:
+                    future.cancel()       # the songs not started yet
+                raise
         dos = {'schema': SCHEMA, 'rendering': RENDERING, 'device': 'Sound Blaster (OPL2)',
                'source': {'origin': game.origin,
                           'midisnd_sha256': hashlib.sha256(game.read('MIDISND.DAT')).hexdigest()},
@@ -314,7 +346,7 @@ def extract_dos_audio(source, directory=ASSET_DIR / 'audio', *, image=None, mani
             dos[section][key] = entry
         dos['unmatched'] = [f'{section} {key}' for section, key in unmatched]
         if failed:
-            dos['failed'] = failed
+            dos['failed'] = [failed[found] for found in sorted(failed)]
         (staging / 'manifest.json').write_text(json.dumps(dos, indent=2) + '\n', encoding='ascii')
         target = directory / folder
         if target.exists():

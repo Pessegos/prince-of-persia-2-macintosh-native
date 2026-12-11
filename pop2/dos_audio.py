@@ -19,8 +19,10 @@ Roland ROMs. docs/DOS_AUDIO.md has the research and the files a player needs.
 
 from bisect import bisect_left
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 import struct
+import threading
 
 import numpy as np
 
@@ -551,6 +553,12 @@ def perform(song, device=FM_DEVICE, limit_seconds=3600):
 
 DRIVER_SEGMENT, PRESET_SEGMENT, MESSAGE_SEGMENT, STACK_SEGMENT = 0x1000, 0x2000, 0x3000, 0x4000
 RETURN_ADDRESS = 0x500     # a HLT the driver's far return lands on
+MEMORY_SIZE = 0x100000     # the machine's memory: real mode's megabyte
+# The emulated drivers' work, one thread at a time. Their port hooks call
+# back into Python for every byte the driver writes, and threads taking
+# turns there cost more than the work itself (eight threads rendered the
+# MT-32 music slower than four). The synthesis, in C, runs on in parallel.
+DRIVERS = threading.Lock()
 
 
 def check_driver(driver):
@@ -568,7 +576,7 @@ class _Driver:
 
         check_driver(driver)
         self.engine = engine = Uc(UC_ARCH_X86, UC_MODE_16)
-        engine.mem_map(0, 0x100000)
+        engine.mem_map(0, MEMORY_SIZE)
         engine.mem_write(RETURN_ADDRESS, b'\xf4')
         engine.mem_write(DRIVER_SEGMENT * 16, bytes(driver))
         engine.hook_add(UC_HOOK_INSN, self._port_write, None, 1, 0, UC_X86_INS_OUT)
@@ -579,6 +587,16 @@ class _Driver:
 
     def _port_read(self, _engine, _port, _size, _data):
         return 0
+
+    def snapshot(self):
+        """The machine's state (its memory and registers), for restore()."""
+        return bytes(self.engine.mem_read(0, MEMORY_SIZE)), self.engine.context_save()
+
+    def restore(self, state):
+        """Put the machine back as snapshot() found it."""
+        memory, context = state
+        self.engine.mem_write(0, memory)
+        self.engine.context_restore(context)
 
     def call(self, al, ah=0, dl=0, dh=0, es=0, bx=0, cx=0):
         from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_BX, UC_X86_REG_CS, UC_X86_REG_CX,
@@ -687,6 +705,14 @@ class MpuDriver(_Driver):
         data, self.bytes = bytes(self.bytes), bytearray()
         return data
 
+    def snapshot(self):
+        return super().snapshot(), bytes(self.bytes), tuple(self.replies)
+
+    def restore(self, state):
+        machine, sent, replies = state
+        super().restore(machine)
+        self.bytes, self.replies = bytearray(sent), list(replies)
+
 
 # Rendering.
 
@@ -712,22 +738,26 @@ SILENCE = 32
 OFFSET_CUTOFF = 5.0
 
 
-def remove_offset(pcm, rate, cutoff=OFFSET_CUTOFF, block=4096):
+def remove_offset(pcm, rate, cutoff=OFFSET_CUTOFF, block=4096, gain=None):
     """`pcm` (frames, channels) through a first-order DC blocker,
-    y[n] = x[n] - x[n-1] + a y[n-1], as float64. Each block is solved at once:
-    y[k] = a^k (a y[-1] + sum over j <= k of d[j] / a^j), d the differences."""
+    y[n] = x[n] - x[n-1] + a y[n-1], as float64; with `gain`, scaled by it,
+    rounded and clipped to int16. Each block is solved at once:
+    y[k] = a^k (a y[-1] + sum over j <= k of d[j] / a^j), d the differences.
+    Only a block at a time is held in float64, not the whole song."""
     a = np.exp(-2 * np.pi * cutoff / rate)
-    samples = np.asarray(pcm, dtype=np.float64)
-    output = np.empty_like(samples)
+    pcm = np.asarray(pcm)
+    output = np.empty(pcm.shape, dtype=np.float64 if gain is None else np.int16)
     powers = a ** np.arange(block, dtype=np.float64)[:, None]
-    last_input = np.zeros(samples.shape[1:])
-    last_output = np.zeros(samples.shape[1:])
-    for start in range(0, len(samples), block):
-        chunk = samples[start:start + block]
+    last_input = np.zeros(pcm.shape[1:])
+    last_output = np.zeros(pcm.shape[1:])
+    for start in range(0, len(pcm), block):
+        chunk = pcm[start:start + block].astype(np.float64)
         scale = powers[:len(chunk)]
         differences = np.diff(chunk, axis=0, prepend=last_input[None])
-        output[start:start + len(chunk)] = scale * (a * last_output + np.cumsum(differences / scale, axis=0))
-        last_input, last_output = chunk[-1], output[start + len(chunk) - 1]
+        filtered = scale * (a * last_output + np.cumsum(differences / scale, axis=0))
+        output[start:start + len(chunk)] = (filtered if gain is None
+                                            else np.clip(np.rint(filtered * gain), -32768, 32767))
+        last_input, last_output = chunk[-1], filtered[-1]
     return output
 
 
@@ -742,20 +772,20 @@ class RenderedSong:
 def render_song(song, driver, presets, rate=SAMPLE_RATE, gain=FM_GAIN, device=FM_DEVICE):
     from pop2 import opl
 
-    performance = perform(song, device)
-    fm = FmDriver(driver, presets)
-    fm.call(RESET)                        # 1:41b9: every song starts with a reset
     frame = lambda interrupt: interrupt * rate // TIMER_RATE
-    writes = [(0, register, value) for register, value in fm.take()]
-    for interrupt, call in performance.calls:
-        fm.send(call)
-        writes.extend((frame(interrupt), register, value) for register, value in fm.take())
-    end = frame(performance.end)
-    fm.call(RESET)                        # 1:429d: the song's end
-    writes.extend((end, register, value) for register, value in fm.take())
+    with DRIVERS:
+        performance = perform(song, device)
+        fm = FmDriver(driver, presets)
+        fm.call(RESET)                    # 1:41b9: every song starts with a reset
+        writes = [(0, register, value) for register, value in fm.take()]
+        for interrupt, call in performance.calls:
+            fm.send(call)
+            writes.extend((frame(interrupt), register, value) for register, value in fm.take())
+        end = frame(performance.end)
+        fm.call(RESET)                    # 1:429d: the song's end
+        writes.extend((end, register, value) for register, value in fm.take())
     tail, fade = round(TAIL_SECONDS * rate), round(FADE_SECONDS * rate)
-    pcm = opl.render(writes, end + tail + fade, rate)
-    pcm = np.clip(np.rint(remove_offset(pcm, rate) * gain), -32768, 32767).astype(np.int16)
+    pcm = remove_offset(opl.render(writes, end + tail + fade, rate), rate, gain=gain)
     return _finished(pcm, end, tail, fade, performance)
 
 
@@ -806,31 +836,63 @@ def arrival_seconds(events):
     return arrival
 
 
+class _Mt32Start:
+    """The game's start on an MT-32, the same before every song: the
+    driver's start and the setup song through it, then the gap before the
+    song. `driver` is left at that moment, `state` (its snapshot) puts it
+    back there."""
+
+    def __init__(self, driver, setup):
+        mpu = MpuDriver(driver)
+        events = [(0, mpu.take())]
+        setup_performance = perform(setup, MT32_DEVICE)
+        mpu.call(RESET)                   # 1:41b9: every song starts with a reset
+        events.append((0, mpu.take()))
+        for interrupt, call in setup_performance.calls:
+            mpu.send(call)
+            events.append((interrupt, mpu.take()))
+        mpu.call(RESET)                   # 1:429d: the setup song's end
+        events.append((setup_performance.end, mpu.take()))
+        # The song starts when the setup has played and crossed the cable (on
+        # an interrupt that falls on a sample of the module's 32 kHz).
+        self.start = -(-round((arrival_seconds(events) + SETUP_GAP_SECONDS) * TIMER_RATE) // 3) * 3
+        self.events = tuple(events)
+        self.driver, self.state = mpu, mpu.snapshot()
+
+
+@lru_cache(maxsize=4)
+def _mt32_start(driver, setup):
+    return _Mt32Start(driver, setup)
+
+
+def mt32_song_start(driver, setup):
+    """The interrupt every song starts on, after the game's start (`setup`,
+    PRESET40.DEF's song, through the MPU-401 `driver`)."""
+    with DRIVERS:
+        return _mt32_start(bytes(driver), bytes(setup)).start
+
+
 def mt32_events(song, driver, setup):
     """The MIDI bytes the MPU-401 sends for `song`, after the game's start:
     ([(interrupt, bytes)], interrupt of the song's start, its Performance).
-    Interrupts count from the driver's start, TIMER_RATE a second."""
-    mpu = MpuDriver(driver)
-    events = [(0, mpu.take())]
-    setup_performance = perform(setup, MT32_DEVICE)
-    mpu.call(RESET)                       # 1:41b9: every song starts with a reset
-    events.append((0, mpu.take()))
-    for interrupt, call in setup_performance.calls:
-        mpu.send(call)
-        events.append((interrupt, mpu.take()))
-    mpu.call(RESET)                       # 1:429d: the setup song's end
-    events.append((setup_performance.end, mpu.take()))
-    # The song starts when the setup has played and crossed the cable (on
-    # an interrupt that falls on a sample of the module's 32 kHz).
-    start = -(-round((arrival_seconds(events) + SETUP_GAP_SECONDS) * TIMER_RATE) // 3) * 3
-    performance = perform(song, MT32_DEVICE)
-    mpu.call(RESET)
-    events.append((start, mpu.take()))
-    for interrupt, call in performance.calls:
-        mpu.send(call)
-        events.append((start + interrupt, mpu.take()))
-    mpu.call(RESET)
-    events.append((start + performance.end, mpu.take()))
+    Interrupts count from the driver's start, TIMER_RATE a second.
+
+    The start is the same for every song: it goes through the driver once
+    (the setup's 20 KB of SysEx cost far more than a song's own calls), and
+    the driver is put back as the start left it before each song."""
+    with DRIVERS:
+        begun = _mt32_start(bytes(driver), bytes(setup))
+        mpu, start = begun.driver, begun.start
+        mpu.restore(begun.state)
+        events = list(begun.events)
+        performance = perform(song, MT32_DEVICE)
+        mpu.call(RESET)
+        events.append((start, mpu.take()))
+        for interrupt, call in performance.calls:
+            mpu.send(call)
+            events.append((start + interrupt, mpu.take()))
+        mpu.call(RESET)
+        events.append((start + performance.end, mpu.take()))
     return [(interrupt, data) for interrupt, data in events if data], start, performance
 
 
@@ -850,8 +912,7 @@ def render_mt32_song(song, driver, presets, roms, rate=SAMPLE_RATE, gain=MT32_GA
     pcm, display = mt32.render(roms, [(to_synth(interrupt), data) for interrupt, data in events],
                                first + end + tail + fade)
     # Its output is AC-coupled like a card's: the same high-pass as the FM.
-    pcm = remove_offset(pcm[first:], rate) * (gain * 32768)
-    pcm = np.clip(np.rint(pcm), -32768, 32767).astype(np.int16)
+    pcm = remove_offset(pcm[first:], rate, gain=gain * 32768)
     return _finished(pcm, end, tail, fade, performance), display
 
 

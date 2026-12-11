@@ -178,7 +178,9 @@ class PrepareAllTests(unittest.TestCase):
         self.assertEqual(sorted(prepared[DOS_SB_MUSIC]['cues']), ['40'])
         self.assertIn(DOS_MT32_MUSIC, skipped)
         self.assertEqual(stages, [{DOS_SB_MUSIC: 1.0}])
-        self.assertEqual(steps, [(DOS_SB_MUSIC, 0, 1), (DOS_SB_MUSIC, 1, 1)])
+        # The one song's share: its length and tail, in interrupts.
+        work = prepared[DOS_SB_MUSIC]['cues']['40']['duration'] * 240 + 120
+        self.assertEqual(steps, [(DOS_SB_MUSIC, 0, work), (DOS_SB_MUSIC, work, work)])
         self.assertTrue((self.audio / DOS_SB_MUSIC / 'manifest.json').is_file())
         self.assertTrue((kept_dos_files(self.audio) / 'SNDDRVRS' / 'MMPU401.DRV').is_file())
 
@@ -197,8 +199,8 @@ class PrepareAllTests(unittest.TestCase):
         kinds = [event['event'] for event in events]
         self.assertEqual(kinds[kinds.index('stages')], 'stages')
         self.assertEqual(events[kinds.index('stages')]['stages'], {DOS_SB_MUSIC: 1.0})
-        self.assertEqual([(event['stage'], event['done']) for event in events if event['event'] == 'step'],
-                         [(DOS_SB_MUSIC, 0), (DOS_SB_MUSIC, 1)])
+        steps = [(event['stage'], event['done'], event['total']) for event in events if event['event'] == 'step']
+        self.assertEqual(steps, [(DOS_SB_MUSIC, 0, steps[0][2]), (DOS_SB_MUSIC, steps[0][2], steps[0][2])])
         self.assertEqual(events[-1]['event'], 'done')
         self.assertEqual(events[-1]['prepared'], [DOS_SB_MUSIC])
         self.assertIn(DOS_MT32_MUSIC, events[-1]['skipped'])

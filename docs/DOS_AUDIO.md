@@ -37,8 +37,8 @@ without the DOS game's music leaves the soundtrack as it was, and the line
 beside **Playback** says **No DOS music in that file**.
 
 Otherwise both versions are prepared in the background: the Sound Blaster
-music, then the MT-32 music when its ROMs are found (about 25 seconds and a
-minute on eight cores). When **Roland MT-32** was selected and its ROMs are
+music, then the MT-32 music when its ROMs are found (about 15 seconds each
+on eight cores). When **Roland MT-32** was selected and its ROMs are
 not where they are looked for, the folder dialog asks for their folder
 first. Without them only the Sound Blaster music is made, and the line says
 **No MT-32 ROMs there** (a folder without ROMs) or **No MT-32 ROMs found**
@@ -66,7 +66,7 @@ the line says why the one selected was not:
 
 Select **Choose ROM folder...** to open the system's folder dialog and pick
 the folder holding the ROMs. The MT-32 music is then prepared in the
-background, which takes about a minute:
+background, which takes about 15 seconds on eight cores:
 
 - the **Soundtrack** row shows a bar and a percentage;
 - the line beside **Playback** says **Preparing MT-32 music...**;
@@ -177,8 +177,13 @@ on Windows, `~/Library/Application Support/DOSBox/mt32-roms` on macOS,
 The result is `assets/audio/dos-sb/` (or `assets/audio/dos-mt32/`): one WAV
 per song (48 kHz, 16-bit stereo, the same format as the Macintosh music) and
 a manifest. With the CD Collection each takes about 500 MB, about the same
-as the Macintosh music, and is rendered in under a minute on eight cores.
-Only the chosen music is loaded into memory.
+as the Macintosh music, and is rendered in about 15 seconds on eight cores
+(a Ryzen 7 7800X3D). The renders share the cores, but the emulated drivers'
+work, which calls back into Python for every byte, is done one song at a
+time: threads taking turns there cost more than the work. The longest songs
+start first, and each song is written as soon as it is done, so the
+preparation holds a few songs at a time (under 300 MB at its peak) rather
+than the whole music. Only the chosen music is loaded into memory.
 
 ## How the songs are made
 
@@ -228,7 +233,10 @@ type (40 for the MT-32, `SETUP.CFG`'s type for "Roland MT-32/LAPC-1/CM-32L").
    end (1:4105 to 1:4152); the patch-bank call the FM driver gets is not
    made. The song is 92 SysEx messages (about 20 KB) that set up the
    module's timbres and patches, and shows two messages on its display:
-   "The saga continues.." and then "<<<<<<Beware!!>>>>>>".
+   "The saga continues.." and then "<<<<<<Beware!!>>>>>>". This start is the
+   same before every song: it goes through the driver once, and the driver
+   is put back as it left it before each song (the same bytes as a new
+   driver through the whole start, checked for every song of 1.0).
 2. **Driver.** `MMPU401.DRV`, run in Unicorn like the FM driver. Function 1
    resets the MPU-401 (`FF`), sets its UART mode (`3F`) and takes its
    interrupt; after that every byte written to its data port (330h) goes
@@ -243,7 +251,10 @@ type (40 for the MT-32, `SETUP.CFG`'s type for "Roland MT-32/LAPC-1/CM-32L").
    just played the setup, a second after the setup has crossed the cable,
    as when the game starts; what the module sounded before the song is not
    kept. Munt renders in floats with its accurate analogue output stage, at
-   48 kHz.
+   48 kHz. Like a real unit, whose timer does not always fire on time, it
+   varies its pitch envelopes' timing a little at random (`TVP.cpp`, with
+   the C library's `rand()`), so two preparations of a song differ slightly,
+   as two plays on a real unit do.
 4. **Output.** The same 5 Hz high-pass as the FM version, then a gain of
    0.35 (-9 dB): at full scale the median song is about 9 dB louder than its
    Macintosh version (loudness of the sounding parts) and a few would clip.

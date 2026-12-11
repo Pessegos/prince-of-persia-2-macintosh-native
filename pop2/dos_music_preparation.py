@@ -17,7 +17,7 @@ import subprocess
 import sys
 from threading import Thread
 
-from pop2.child_process import worker_command, worker_environment
+from pop2.child_process import SINGLE_THREAD_BLAS, worker_command, worker_environment
 from pop2.paths import PROJECT_DIR
 
 DOS_FILES_FOLDER = 'dos-files'
@@ -94,7 +94,7 @@ class DosMusicPreparation:
             self.process = subprocess.Popen(
                 self.command, cwd=PROJECT_DIR, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace',
-                env={'OPENBLAS_NUM_THREADS': '1', **worker_environment()}, **options)
+                env={**SINGLE_THREAD_BLAS, **worker_environment()}, **options)
         except OSError as error:
             self.error, self.finished = str(error), True
             return self
