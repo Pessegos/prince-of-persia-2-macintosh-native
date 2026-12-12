@@ -375,12 +375,26 @@ always 3.
 **Rendering.** `pop2/pc_speaker.py` runs the same steps interrupt by
 interrupt, follows the 8254's square wave (mode 3) edge by edge (the gate's
 rise restarts the count; a new count takes over at the end of a
-half-cycle), averages the speaker's level over each sample and passes it
-through a 60 Hz first-order high-pass for the cone's return to rest. The
+half-cycle), samples the speaker's level band-limited and passes it
+through a 60 Hz first-order high-pass for the cone's return to rest. Each
+step of the square wave goes through a 20 kHz low-pass (a Kaiser-windowed
+sinc, 16 samples each side), so the harmonics past what 48 kHz holds do not
+fold back as tones the speaker never made: averaging the level over each
+sample left such tones about 25 to 45 dB down, and the fastest notes (up
+to 66 kHz, in the noisy effects such as the intro's spell) whistled. A
+looping sound starts again in the interrupt that reads its end (1.0
+0x14be2, 1.1 0x14ad8), the speaker left on, so its file is one pass with
+no tail, as it sounds once the sound repeats: a rest at the end starts the
+wave again each pass, but the gates' rumble (10007) holds its last note
+over the restart, and each pass starts at another point of the wave
+(never twice the same in hundreds of passes); its file is the pass, of the
+first 64, whose next pass starts most nearly as it does, so that its
+repeat moves an edge by under a millisecond rather than up to half a
+cycle. The
 PC speaker played songs and effects alike loud; here the songs stand at
 the Sound Blaster songs' loudness and the effects at the Macintosh
 effects', so the **Music** and **Game sounds** volumes keep their balance.
-All 263 resources take under a second.
+The 294 resources of both files take about four seconds.
 
 **Silent songs keep their time.** A silent song plays silence for as long
 as the DOS song lasts in the sequencer, with its cue points, so scenes, the
@@ -414,9 +428,11 @@ other sound device. Otherwise each effect takes the place of the one
 before, under the same priority and mode rules: no mixing and no separate
 mechanism channel. The cutscenes play their sounds without that
 arbitration, so there a sound that beeps stops the song (the intro's
-spell); the port keeps the scene's timing. The gates' looping sound plays one pass a request, so it
-stops when the gate is no longer heard. A silent song leaves the speaker to
-the effects. The Sound page's sword-clash sample takes the next effect that
+spell); the port keeps the scene's timing. The gates' movement sounds
+(cues 17 and 272) are marked as looping in `IBMSND.DAT` and loop on the
+speaker until another sound takes it; as with the Macintosh sounds, a
+gate no longer heard for the length of its Macintosh sound is stopped.
+A silent song leaves the speaker to the effects. The Sound page's sword-clash sample takes the next effect that
 beeps when the clash is silent.
 
 ## Matching the Macintosh songs
