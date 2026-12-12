@@ -1,4 +1,4 @@
-"""The port's DOS arrangements of RoofC, RoofD and KillHead (synthetic songs),
+"""The port's DOS arrangements of RoofC and RoofD (synthetic songs),
 and with POP2_DOS_GAME and the imported Macintosh audio the real ones."""
 
 import contextlib
@@ -15,7 +15,7 @@ import mido
 
 from pop2 import dos_arrangements, dos_audio, opl
 from pop2.audio import DOS_SB_MUSIC
-from pop2.dos_arrangements import killhead, rooftop, track_events
+from pop2.dos_arrangements import rooftop, track_events
 from pop2.paths import ASSET_DIR
 from tests.test_dos_audio import PRESETS, dat, number, song, stub_driver
 
@@ -131,58 +131,11 @@ class RooftopTests(unittest.TestCase):
         with self.assertRaises(ValueError):           # not a format 0 song
             rooftop(song([], tracks=[b'\0\xff\x2f\0'] * 2), self.mac)
 
-
-class KillheadTests(unittest.TestCase):
-    def setUp(self):
-        # snakkill's notes, which the DOS killhead copies; its programs and detune stay.
-        self.dos = dos_song('KillHead.mff', [
-            (0, b'\xff\x51\x03\x0b\x71\xb0'), (0, b'\xc1\x00'), (0, b'\xc2\x00'), (0, b'\xc3\x03'),
-            (0, b'\xc4\x03'), (0, b'\xca\x00'), (0, b'\xcb\x00'), (0, b'\xe4\x13\x42'),
-            (1, b'\x93\x29\x5b'), (1, b'\x93\x35\x5b'), (100, b'\x91\x4f\x40'), (100, b'\x9a\x4f\x40'),
-            (160, b'\x81\x4f\x40'), (160, b'\x8a\x4f\x40'), (1406, b'\x83\x29\x40'), (1406, b'\x83\x35\x40'),
-            (2000, b'\x99\x2b\x50'), (2054, b'\x89\x2b\x40')], 3840)
-        self.mac = mac_song('KillHead.mmf', {
-            (0, 0): [(960, 79, 61, 60), (1040, 80, 99, 60), (2400, 72, 80, 400)],
-            (1, 7): [(1500, 73, 75, 300), (1900, 61, 31, 300)],
-            (3, 9): [(0, 49, 72, 30), (100, 52, 116, 30)]})
-
-    def test_killhead_in_snakkill_s_style(self):
-        arranged = killhead(self.dos, self.mac)
-        lead = [round(velocity * 70.6 / 80) for velocity in (61, 99, 80)]   # to snakkill's mean
-        brass = [round(velocity * 120 / 75) for velocity in (75, 31)]       # the loudest reaches 120 first
-        drums = [round(velocity * 81.4 / 94) for velocity in (72, 116)]     # to throfire's mean
-        expected = set()
-        for channel in (1, 10):        # an octave up, as long and when the Macintosh has them
-            expected |= {(960, 1020, channel, 91, lead[0]), (1040, 1100, channel, 92, lead[1]),
-                         (2400, 2800, channel, 84, lead[2])}
-        for channel in (2, 11):
-            expected |= {(1500, 1800, channel, 85, brass[0]), (1900, 2200, channel, 73, brass[1])}
-        # throfire's drums: the MT-32's rhythm keys and FM program 10, 54 ticks.
-        expected |= {(0, 54, 9, 43, drums[0]), (100, 154, 9, 44, drums[1]),
-                     (0, 54, 12, 48, drums[0]), (100, 154, 12, 49, drums[1])}
-        # snakkill's bass: G to the brass, C# from 34 ticks before it to 44
-        # after the last note, C from it to 290 ticks before the end.
-        for start, stop, channel, low, velocity in ((0, 1500, 3, 43, 91), (1466, 2444, 4, 37, 91),
-                                                    (2400, 3550, 3, 36, 73)):
-            expected |= {(start, stop, channel, low, velocity), (start, stop, channel, low + 12, velocity)}
-        self.assertEqual(notes_of(arranged), expected)
-        events = events_of(arranged)
-        # The FM leaves the MT-32's drums and the lead's first copy alone and
-        # plays its drums with program 10.
-        for setup in (b'\xcc\x0a', bytes.fromhex('f007000034210109f7'), bytes.fromhex('f007000034210101f7')):
-            self.assertIn((0, setup), events)
-        self.assertEqual([event for event in events if not is_note(event[1])][:9],
-                         [event for event in events_of(self.dos) if not is_note(event[1])][:9])
-        self.assertEqual(events[-1], (3840, b'\xff\x2f\x00'))
-        playing = {call[2] for _time, call in dos_audio.perform(arranged).calls
-                   if call[0] == 'channel' and call[1] == 0x90}
-        self.assertEqual(playing, {2, 3, 4, 10, 11, 12})
-
-    def test_another_song_is_refused(self):
-        for parts in ({(0, 0): [(960, 79, 61, 60)], (1, 7): [(1500, 73, 75, 300)]},
-                      {(0, 0): [(960, 79, 61, 60)], (1, 7): [(1500, 73, 75, 300)], (3, 9): [(0, 50, 72, 30)]}):
-            with self.assertRaises(ValueError):
-                killhead(self.dos, mac_song('KillHead.mmf', parts))
+    def test_the_killhead_stays_the_dos_one(self):
+        # The user chose the DOS killhead (snakkill's notes) over an
+        # arrangement of the Macintosh KillHead (cue 137), 2026-12-12.
+        self.assertEqual(set(dos_arrangements.ARRANGEMENTS), {10248, 10249})
+        self.assertIsNone(dos_arrangements.arranged(10147, self.dos, self.mac))
 
 
 @unittest.skipUnless(opl.available(), 'The OPL emulator is not built (python -m tools.build_opl)')
@@ -237,8 +190,7 @@ class RealFilesTests(unittest.TestCase):
     # The arrangements the user chose (2026-12-12), from the DOS release's
     # MIDISND.DAT and the imported Macintosh songs (their resources as they are).
     ARRANGED = {10248: '96c330d0333f09a95c652dca20c23a9c53d20676d1d06f2a4fc3780054fbc3b0',
-                10249: '022e3cdd744e978835deb18998b2783caf8d8c4f2fd2f117627fd075592b3281',
-                10147: 'c551b2bacfcb69d947bf215bf6b54b1b1ae038d93a1b9075b9e34024a25641e5'}
+                10249: '022e3cdd744e978835deb18998b2783caf8d8c4f2fd2f117627fd075592b3281'}
 
     @classmethod
     def setUpClass(cls):
@@ -272,18 +224,6 @@ class RealFilesTests(unittest.TestCase):
             before, after = dos_audio.perform(original), dos_audio.perform(arranged)
             self.assertEqual((after.end, after.markers), (before.end, before.markers))
             self.assertEqual(other_calls(after), other_calls(before))
-
-    def test_killhead_plays_the_macintosh_notes(self):
-        arranged = dos_arrangements.arranged(10147, self.songs[10147], self.mac[10147])
-        self.assertEqual(dos_audio.track_name(arranged), 'killhead')
-        notes = notes_of(arranged)
-        # KillHead's 30 lead notes, 2 brass notes and 33 drums, as the FM plays them.
-        self.assertEqual([sum(note[2] == channel for note in notes) for channel in (10, 11, 12)], [30, 2, 33])
-        fm = {call[2] for _time, call in dos_audio.perform(arranged).calls if call[0] == 'channel' and call[1] == 0x90}
-        mt32 = {call[2] for _time, call in dos_audio.perform(arranged, dos_audio.MT32_DEVICE).calls
-                if call[0] == 'channel' and call[1] == 0x90}
-        self.assertEqual(fm, {2, 3, 4, 10, 11, 12})
-        self.assertLessEqual({1, 2, 3, 4, 9}, mt32)
 
 
 if __name__ == '__main__':

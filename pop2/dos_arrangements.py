@@ -1,16 +1,13 @@
-"""The port's own DOS arrangements of three Macintosh songs the DOS release
+"""The port's own DOS arrangements of two Macintosh songs the DOS release
 lacks (a port exception: docs/DOS_AUDIO.md, "The port's arrangements").
 
 The DOS release has two rooftop songs where the Macintosh has four: its roofc
 and roofd (MIDISND 10248 and 10249) are put together from halves of roofa
 and roofb, the melodies too, where the Macintosh RoofC and RoofD have
-melodies of their own over the same halves. Its killhead (10147) is a note
-for note copy of snakkill (10149), where the Macintosh KillHead is a song of
-its own. Here those DOS songs take the Macintosh notes, written the way the
-DOS songs carry the same Macintosh parts (roofa and roofb for the rooftops;
-snakkill, KillHead's sibling, and throfire for the killhead); every other
-event of the DOS song is kept. The result goes to the same sequencer and
-drivers as the DOS songs.
+melodies of their own over the same halves. Here those DOS songs take the
+Macintosh melodies, written the way roofa and roofb carry the same Macintosh
+parts; every other event of the DOS song is kept. The result goes to the
+same sequencer and drivers as the DOS songs.
 """
 
 from collections import defaultdict
@@ -21,10 +18,6 @@ from pop2.dos_audio import midi_tracks, read_number
 # A note-off before the events of its tick, a note-on after them.
 OFF, KEPT, ON = 0, 1, 2
 END_OF_TRACK = b'\xff\x2f'
-# Broderbund's SysEx to the FM device (33): leave channel 9 (the MT-32's
-# drums) or 1 alone, as throfire does.
-FM_LEAVES_9 = bytes.fromhex('f007000034210109f7')
-FM_LEAVES_1 = bytes.fromhex('f007000034210101f7')
 LOUDEST = 120                 # about the loudest note of the DOS parts copied
 
 # The rooftops. roofa and roofb carry the Macintosh lead (program 0) on
@@ -40,32 +33,6 @@ ROOF_TOP = 92
 ROOF_LONGEST = 216
 SIXTEENTH = 120
 GRID_SLACK = 10               # ticks: a few of the Macintosh RoofD's onsets lie just off the grid
-# The killhead. snakkill carries the Macintosh SnakKill's lead (program 0)
-# on channels 1 and 10 and its program 7 part on 2 and 11, an octave up, as
-# long and when the Macintosh has them; throfire, the one other song with
-# KillHead's two drums (program 9), plays them on the MT-32's rhythm part
-# (channel 9) and on FM program 10 (channel 12), 54 ticks long, with the FM
-# told to leave channel 9 alone. Each part's velocities are scaled to its
-# DOS model's mean (snakkill's channels 1 and 2, throfire's drums), without
-# passing 120. The FM plays the lead once (channel 10, as throfire, which
-# leaves channel 1 to the MT-32): two copies of it start 2.7 ms apart (the
-# driver's writes) and partly cancel, and they fill the chip's nine voices.
-KILL_CHANNELS = {0: (1, 10), 7: (2, 11)}
-KILL_MEAN = {0: 70.6, 7: 102.5, 9: 81.4}
-KILL_DRUMS = {49: (43, 48), 52: (44, 49)}     # Macintosh note: (MT-32 rhythm key, FM note)
-KILL_DRUM_TICKS = 54
-FM_DRUMS = (12, 10)                           # channel, FM program
-# snakkill's bass (program 3, which killhead keeps): sustained octaves on
-# channel 3, and on channel 4 (its detuned voice) for the note under the
-# brass. F under the opening until the brass's C#; C# from 34 ticks before
-# it; C under the final phrase until 290 ticks before the end; velocities
-# 91, 91 and 73. Here G under KillHead's opening and its G/G# trill, C# from
-# 34 ticks before its brass C# to 44 ticks after its last note, C from that
-# last note (a C) to 290 ticks before the end.
-BASS_NOTES = ((3, 43, 91), (4, 37, 91), (3, 36, 73))   # channel, lower note, velocity
-BASS_LEAD = 34
-BASS_HOLD = 44
-BASS_RELEASE = 290
 
 
 def track_events(track):
@@ -195,44 +162,8 @@ def rooftop(dos, mac):
     return _written(dos, body, events[-1])
 
 
-def killhead(dos, mac):
-    """The DOS killhead `dos` (snakkill's notes) with the Macintosh KillHead
-    `mac` in their place, and snakkill's bass under it."""
-    events = _single_track(dos)
-    end = events[-1][0]
-    sounding, parts = defaultdict(list), defaultdict(list)
-    for tick, program, message in _mac_messages(mac):
-        key = message.channel, message.note
-        if message.type == 'note_on' and message.velocity:
-            sounding[key].append((tick, message.velocity))
-        elif sounding[key]:
-            start, velocity = sounding[key].pop(0)
-            parts[program].append((start, message.note, velocity, tick - start))
-    if set(parts) != set(KILL_MEAN) or set(note for _start, note, *_rest in parts[9]) - set(KILL_DRUMS):
-        raise ValueError('the Macintosh song is not KillHead')
-    body = [(tick, KEPT, raw) for tick, raw in events[:-1] if not (raw[0] < 0xf0 and raw[0] & 0xf0 in (0x80, 0x90))]
-    body += [(0, KEPT, bytes([0xc0 | FM_DRUMS[0], FM_DRUMS[1]])), (0, KEPT, FM_LEAVES_9), (0, KEPT, FM_LEAVES_1)]
-    for program, notes in parts.items():
-        scale = _scale([velocity for _start, _note, velocity, _length in notes], KILL_MEAN[program])
-        for start, note, velocity, length in notes:
-            velocity = _velocity(velocity, scale)
-            if program == 9:
-                for channel, pitch in zip((9, FM_DRUMS[0]), KILL_DRUMS[note]):
-                    _note(body, start, min(start + KILL_DRUM_TICKS, end), channel, pitch, velocity)
-            else:
-                for channel in KILL_CHANNELS[program]:
-                    _note(body, start, min(start + length, end), channel, note + 12, velocity)
-    brass = min(start for start, *_rest in parts[7])
-    last = max(start for start, *_rest in parts[0])
-    spans = ((0, brass), (brass - BASS_LEAD, last + BASS_HOLD), (last, end - BASS_RELEASE))
-    for (channel, low, velocity), (start, stop) in zip(BASS_NOTES, spans):
-        for pitch in (low, low + 12):
-            _note(body, start, stop, channel, pitch, velocity)
-    return _written(dos, body, events[-1])
-
-
 # {DOS MIDISND resource: (the Macintosh cue whose song it takes, arrangement)}
-ARRANGEMENTS = {10248: (42, rooftop), 10249: (43, rooftop), 10147: (137, killhead)}
+ARRANGEMENTS = {10248: (42, rooftop), 10249: (43, rooftop)}
 
 
 def arranged(resource_id, dos, mac):

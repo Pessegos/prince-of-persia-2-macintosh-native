@@ -332,7 +332,7 @@ The MT-32 version matches the same songs the same way.
 
 ## The port's arrangements
 
-A port exception: three DOS songs are replaced by the port's own DOS
+A port exception: two DOS songs are replaced by the port's own DOS
 arrangements of the Macintosh songs they stand for (`pop2.dos_arrangements`),
 in both versions. The manifest marks them `port_arrangement`.
 
@@ -348,30 +348,20 @@ in both versions. The manifest marks them `port_arrangement`.
   of the time to the next onset and at most 216 ticks, the velocities scaled
   to their leads' mean (86) without passing 120, and onsets within 10 ticks
   of a sixteenth on it. The other parts stay as they are.
-- **KillHead** (cue 137, 10147), which plays after a head is killed. The DOS
-  killhead is a note for note copy of snakkill, the music when a serpent
-  kills the prince. It takes the Macintosh KillHead's notes, written as
-  snakkill carries the Macintosh SnakKill: the lead (program 0) on channels 1
-  and 10 and the brass (program 7) on 2 and 11, an octave up, with the
-  Macintosh timings and lengths; the two drums (program 9) as throfire plays
-  the same figure, on the MT-32's rhythm part (keys 43 and 44) and on FM
-  program 10 (channel 12), 54 ticks long. Each part's velocities are scaled to
-  its model's mean without passing 120. snakkill's sustained bass (program 3,
-  octaves on channels 3 and 4, velocities 91, 91 and 73) follows the new
-  harmony: G under the opening, C# from 34 ticks before the brass's C# to 44
-  ticks after the last note, C from that last note to 290 ticks before the
-  end. This bass is a reconstruction; no DOS version of KillHead with it is
-  known. The FM version leaves channel 9 (the MT-32's drums) and channel 1
-  alone, as throfire does: the lead plays once, on channel 10. Played twice,
-  its two copies started 2.7 ms apart (the driver's writes) and partly
-  cancelled, and they crowded the chip's nine voices.
 
-The DOS tempo quirk applies to them as to the other songs. Each version's
-manifest records the `rendering` it was made with
-(`pop2.dos_music_preparation.RENDERINGS`): 4 for the Sound Blaster (2, the
-offset removed; 3, the writes in turn; 4, these arrangements) and 2 for the
-MT-32. Music with an older number is prepared again (see Music an older
-version prepared).
+The DOS killhead (10147, after a head is killed) is a note for note copy of
+snakkill, the music when a serpent kills the prince, where the Macintosh
+KillHead is a song of its own. It stays the DOS original, the user's choice
+(2026-12-12): an arrangement of KillHead in snakkill's style, with a bass
+reconstructed for it, was tried and left out.
+
+The DOS tempo quirk applies to the arrangements as to the other songs. Each
+version's manifest records the `rendering` it was made with
+(`pop2.dos_music_preparation.RENDERINGS`): 5 for the Sound Blaster (2, the
+offset removed; 3, the writes in turn; 4, the arrangements with KillHead; 5,
+the DOS killhead again) and 3 for the MT-32 (2, the arrangements with
+KillHead; 3, the DOS killhead again). Music with an older number is prepared
+again (see Music an older version prepared).
 
 ## Not done yet
 
