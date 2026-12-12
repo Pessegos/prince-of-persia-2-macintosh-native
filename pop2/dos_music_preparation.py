@@ -22,6 +22,11 @@ from pop2.paths import PROJECT_DIR
 
 DOS_FILES_FOLDER = 'dos-files'
 MT32_DRIVER = 'SNDDRVRS/MMPU401.DRV'
+# Raised when the prepared music changes: each version's manifest records the
+# number it was prepared with. Sound Blaster: 2, no DC offset; 3, the chip
+# receives the driver's writes in turn; 4, the port's arrangements
+# (pop2.dos_arrangements). MT-32: 2, the port's arrangements.
+RENDERINGS = {'dos-sb': 4, 'dos-mt32': 2}
 
 
 def kept_dos_files(audio_directory):

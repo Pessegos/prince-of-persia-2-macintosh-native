@@ -309,6 +309,48 @@ DOS song's tempo map, and listed under `derived_markers` in the manifest.
 
 The MT-32 version matches the same songs the same way.
 
+## The port's arrangements
+
+A port exception: three DOS songs are replaced by the port's own DOS
+arrangements of the Macintosh songs they stand for (`pop2.dos_arrangements`),
+in both versions. The manifest marks them `port_arrangement`.
+
+- **RoofC and RoofD** (cues 42 and 43, `MIDISND.DAT` 10248 and 10249). The
+  Macintosh has four rooftop songs for level 1, the DOS release two: its
+  roofc is the first half of roofa and the second half of roofb, its roofd
+  the first half of roofb and the second half of roofa, melodies included.
+  The Macintosh RoofC and RoofD have the same accompaniment halves but
+  melodies of their own (programs 0 and 7). Those melodies replace the DOS
+  ones on channels 1 and 2, which both versions play, written as roofa and
+  roofb carry the Macintosh RoofA and RoofB melodies: each note with its
+  octave above (a chord already in octaves stays as it is), as long as 0.9
+  of the time to the next onset and at most 216 ticks, the velocities scaled
+  to their leads' mean (86) without passing 120, and onsets within 10 ticks
+  of a sixteenth on it. The other parts stay as they are.
+- **KillHead** (cue 137, 10147), which plays after a head is killed. The DOS
+  killhead is a note for note copy of snakkill, the music when a serpent
+  kills the prince. It takes the Macintosh KillHead's notes, written as
+  snakkill carries the Macintosh SnakKill: the lead (program 0) on channels 1
+  and 10 and the brass (program 7) on 2 and 11, an octave up, with the
+  Macintosh timings and lengths; the two drums (program 9) as throfire plays
+  the same figure, on the MT-32's rhythm part (keys 43 and 44) and on FM
+  program 10 (channel 12), 54 ticks long. Each part's velocities are scaled to
+  its model's mean without passing 120. snakkill's sustained bass (program 3,
+  octaves on channels 3 and 4, velocities 91, 91 and 73) follows the new
+  harmony: G under the opening, C# from 34 ticks before the brass's C# to 44
+  ticks after the last note, C from that last note to 290 ticks before the
+  end. This bass is a reconstruction; no DOS version of KillHead with it is
+  known. The FM version leaves channel 9 (the MT-32's drums) and channel 1
+  alone, as throfire does: the lead plays once, on channel 10. Played twice,
+  its two copies started 2.7 ms apart (the driver's writes) and partly
+  cancelled, and they crowded the chip's nine voices.
+
+The DOS tempo quirk applies to them as to the other songs. Each version's
+manifest records the `rendering` it was made with
+(`pop2.dos_music_preparation.RENDERINGS`): 4 for the Sound Blaster (2, the
+offset removed; 3, the writes in turn; 4, these arrangements) and 2 for the
+MT-32.
+
 ## Not done yet
 
 - **General MIDI** (`TANDYSND.DAT`), which version 1.1 dropped.
@@ -329,6 +371,9 @@ the Sound page's preparation: the DOS game read from a ZIP or a file in its
 folder, the kept files, both versions made by the worker and its progress,
 the menu's entries and the window's dialogs; with both variables it zips the
 real game and prepares a song in both versions from it.
+`tests/test_dos_arrangements.py` covers the port's arrangements with
+synthetic songs; with `POP2_DOS_GAME` and the imported Macintosh audio it
+checks the real ones.
 
 Windows uses the vendored `pop2opl.dll`, a reproducible Zig build
 (`python -m tools.build_opl --check`, run by CI). Linux and macOS build the

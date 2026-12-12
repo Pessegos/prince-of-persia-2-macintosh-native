@@ -30,21 +30,18 @@ import shutil
 import sys
 import wave
 
-from pop2 import dos_audio, mt32, opl
+from pop2 import dos_arrangements, dos_audio, mt32, opl
 from pop2.audio_formats import mohawk_resources
 from pop2.mac_resources import get_data_fork
 # The DOS files the music is made from, kept so that the Sound page can
 # prepare the MT-32 music later with the player's ROMs (about 600 KB).
-from pop2.dos_music_preparation import DOS_FILES_FOLDER
+from pop2.dos_music_preparation import DOS_FILES_FOLDER, RENDERINGS
 from pop2.paths import ASSET_DIR
 
 DOS_FOLDER = 'dos-sb'
 MT32_FOLDER = 'dos-mt32'
 SCHEMA = 1
-# Raised when renders change; the manifest records it. 2: no DC offset.
-# 3: the chip receives the driver's writes in turn, as its waits space them.
-RENDERING = 3
-MT32_RENDERING = 1
+RENDERING, MT32_RENDERING = RENDERINGS[DOS_FOLDER], RENDERINGS[MT32_FOLDER]
 CREDITS_SONG = 10019      # MIDISnd 10019 (the credits; cue 267's resource)
 FIRST_SONG = 9752         # MIDISnd resource of cue 0
 # How long each version takes to prepare, relatively (on eight cores about
@@ -234,6 +231,19 @@ def extract_dos_audio(source, directory=ASSET_DIR / 'audio', *, image=None, mani
             names.setdefault(dos_audio.track_name(song), (archive, resource_id))
     mac = (mac_songs_from_image(image, manifest) if image is not None
            else mac_songs_from_folder(directory, manifest))
+    # The port's own arrangements (pop2.dos_arrangements) in place of the
+    # DOS songs they replace, where the Macintosh song they take is here.
+    arranged = set()
+    for resource_id, (cue, _arrangement) in dos_arrangements.ARRANGEMENTS.items():
+        dos_song, mac_song = banks['MIDISND.DAT'].get(resource_id), mac.get(('cues', str(cue)))
+        if dos_song is None or mac_song is None:
+            continue
+        try:
+            banks['MIDISND.DAT'][resource_id] = dos_arrangements.arranged(resource_id, dos_song, mac_song)
+        except (ValueError, IndexError, EOFError, OSError) as error:
+            progress(f'Kept the DOS song MIDISND.DAT {resource_id}: {error}')
+        else:
+            arranged.add(('MIDISND.DAT', resource_id))
     # Each Macintosh song: the DOS song of its name (a cutscene's first under
     # its own number), and its cue points by tick.
     plan, unmatched = {}, []
@@ -342,6 +352,8 @@ def extract_dos_audio(source, directory=ASSET_DIR / 'audio', *, image=None, mani
                     derived.append(text)
             entry = {'file': files[found], 'duration': song.duration, 'markers': markers,
                      'name': name, 'dos_resource': f'{found[0]} {found[1]}'}
+            if found in arranged:
+                entry['port_arrangement'] = True
             if derived:
                 entry['derived_markers'] = sorted(derived)
             dos[section][key] = entry
