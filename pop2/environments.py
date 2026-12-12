@@ -2156,7 +2156,8 @@ class Caverns(Environment):
         if height is None and terminal is not None:
             if state.source_sequence_id == 21 and state.action == 102:
                 return terminal, self.scene.player_sprite(terminal.action).height, None
-            if state.source_sequence_id == 47 and 50 <= state.action <= 52:
+            if (state.source_sequence_id == 47 and 50 <= state.action <= 52
+                    or state.source_sequence_id == 7 and state.action == terminal.action == 102):
                 from pop2.jump_descent import wall_slip_sprite
 
                 sprite = wall_slip_sprite(terminal.action, self.scene.player_sprite)

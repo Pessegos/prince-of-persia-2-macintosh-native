@@ -28,13 +28,28 @@ class TerminalJumpPoseTests(unittest.TestCase):
                 self.assertIsNone(wall_slip_drawing(jump, None, motion, stop, floor, frames))
                 self.assertIsNone(wall_slip_drawing(None, None, motion, stop, gap, frames))
                 previous = None
-                for pose, forward, drop in ((50, 6, 0), (51, -10, 3), (52, -16, 11)):
+                for pose, drawing, forward, drop in ((50, 37, 6, 0), (51, 37, 6, 0), (52, 55, -10, 3)):
                     state = replace(stop, action=pose)
                     drawn = wall_slip_drawing(jump, previous, motion, state, gap, frames)
+                    self.assertEqual(drawn.action, drawing)
                     self.assertEqual((drawn.target_x, drawn.current_y), (279 + direction * forward, drop))
                     self.assertEqual(state, replace(stop, action=pose))
                     jump, previous = None, drawn
                 self.assertIsNone(wall_slip_drawing(None, None, motion, replace(stop, action=52), gap, frames))
+
+    def test_only_the_first_fall_after_the_backward_tip_keeps_the_reach(self):
+        motion = TerrainMotion(1, 3, falling=True)
+        tip = SequenceState(47, action=55, actor_type=0, level_kind=3)
+        fall = replace(tip, sequence_id=7, action=102, current_y=-101, target_x=259, current_x=259)
+        before = asdict(fall), asdict(motion)
+        drawn = descent_drawing(None, motion, fall, tip)
+        self.assertEqual(drawn, replace(fall, current_y=-107))
+        self.assertEqual((asdict(fall), asdict(motion)), before)
+        for previous in (None, replace(tip, action=37), replace(tip, sequence_id=1), drawn):
+            self.assertIsNone(descent_drawing(None, motion, fall, previous))
+        self.assertIsNone(descent_drawing(None, motion, replace(fall, action=103), tip))
+        self.assertIsNone(descent_drawing(None, motion, replace(fall, sequence_id=21), tip))
+        self.assertIsNone(descent_drawing(None, replace(motion, dead=True), fall, tip))
 
     def test_pre_alignment_pose_is_rebased_for_drawing_without_moving_the_actor(self):
         state = SequenceState(4, action=44, actor_type=0, level_kind=3,

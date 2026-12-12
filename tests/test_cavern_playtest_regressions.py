@@ -122,31 +122,24 @@ class CavernEntryReplayTests(unittest.TestCase):
         self.assertEqual(tuple(frames[-1][key] for key in ('room', 'x', 'life', 'capacity')), (20, 455, 5, 5))
 
     def test_level_four_gate_bump_finishes_before_the_prince_falls(self):
-        from PIL import Image, ImageChops
+        from PIL import Image
         from tools.replay_early_campaign import read_tape, record
 
         route = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes/level4-gate-bump.rle'
         with TemporaryDirectory() as output:
             path = Path(output)
-            replay = record(path, [read_tape(route, 64)], start_level=4, capture=((51, 55),))
-            # Track the visible blue turban through contact and the first
-            # real fall pose. The head used to rise, then jerk back and forth.
-            tops, centres = [], []
-            for frame in range(51, 56):
-                with Image.open(path / f'w{frame:04}.png') as image:
-                    head = image.crop((225, 268, 280, 316))
-                    blue = ImageChops.subtract(head.getchannel('B'), head.getchannel('R'))
-                    left, top, right, _ = blue.point(lambda v: 255 if v > 80 else 0).getbbox()
-                    tops.append(top + 268)
-                    centres.append((left + right) / 2)
-            self.assertEqual(tops, [274, 275, 281, 288, 296])
-            self.assertTrue(all(0 < x - y <= 12 for x, y in zip(centres, centres[1:])), centres)
-            # The toe touches the stone, slides down the lip, then one
-            # hand reaches forward while the other still trails behind.
+            replay = record(path, [read_tape(route, 64)], start_level=4, capture=((52, 55),))
+            # The gate keeps moving while the Prince holds his foothold.
+            # Compare only the body to the left of the gate.
+            body = (215, 270, 284, 350)
+            with Image.open(path / 'w0052.png') as contact, Image.open(path / 'w0053.png') as hold:
+                self.assertEqual(contact.crop(body).tobytes(), hold.crop(body).tobytes())
+            # The toe then slips down the lip. Both hands should be visible
+            # as the fall begins, with one still trailing behind.
             boot = (220, 92, 17)
             for frame, point, colour in (
-                (52, (284, 339), boot), (53, (276, 347), boot),
-                (54, (224, 305), (253, 170, 98)), (54, (267, 315), (220, 141, 70)),
+                (52, (284, 339), boot), (53, (284, 339), boot), (54, (276, 347), boot),
+                (55, (221, 313), (253, 170, 98)), (55, (263, 310), (220, 141, 70)),
             ):
                 with self.subTest(frame=frame, point=point), Image.open(path / f'w{frame:04}.png') as image:
                     self.assertEqual(image.getpixel(point)[:3], colour)

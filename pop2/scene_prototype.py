@@ -2633,7 +2633,8 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             self.jump_descent_frame = wall_slip_drawing(
                 jump_end, previous_descent, motion, self.sequence_state, self.level_map, self.frames)
         else:
-            self.jump_descent_frame = descent_drawing(jump_end, motion, self.sequence_state)
+            self.jump_descent_frame = descent_drawing(
+                jump_end, motion, self.sequence_state, previous_descent)
 
     def advance_environment(self):
         environment_for(self).frame_hook()
