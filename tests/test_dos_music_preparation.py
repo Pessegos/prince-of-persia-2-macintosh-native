@@ -415,6 +415,7 @@ class MenuTests(unittest.TestCase):
         self.assertNotIn('Update', self.drawn_texts(menu))
         self.assertEqual(menu.key('Return'), 'changed')
 
+    @unittest.skipUnless((ASSET_DIR / 'Prince.rsrc').is_file(), 'The game files are not imported')
     def test_the_new_texts_fit_in_the_game_s_font(self):
         from pop2.game_session import GameResources
         from pop2.game_ui import MacintoshFont

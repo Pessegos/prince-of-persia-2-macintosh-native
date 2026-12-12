@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import patch
 
 import run_game
+from pop2.paths import ASSET_DIR
 from tests.test_attract import fixture
 from tools.extract_audio import CAVERN_SONGS, LATE_CAVERN_SONGS, TEMPLE_SONGS
 
@@ -431,6 +432,8 @@ class InstallationTests(unittest.TestCase):
             run_game.main([])
         launch.assert_not_called()
 
+    @unittest.skipUnless((ASSET_DIR / 'enemy_profiles.json').is_file(),
+                         'The scene reads the imported game files when it is loaded')
     def test_the_game_updates_its_dos_music_before_it_runs(self):
         from unittest.mock import Mock
 
