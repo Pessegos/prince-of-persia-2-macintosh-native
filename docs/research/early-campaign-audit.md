@@ -1294,8 +1294,11 @@ matches on the same update. The existing background music continues
 through the room cut in both captures.
 
 The port now draws a slip over the three standing poses in this replay.
-The leading boot meets the stone, turns down the lip, then one arm reaches
-out as the other trails. This is a presentation choice for a bottom-row
+The knee bends over the planted boot. As the toe slips down the lip, the
+rear leg stays tucked and one hand opens before the full reach. The top
+of the visible blue turban descends through Y274, 275, 281, 288 and 296
+on updates 51–55, accelerating into the fall without a backward snap.
+This is a presentation choice for a bottom-row
 cavern running jump that enters SEQS 47 from pose 44 without support after
 the stop. The image comparison above predates it. The simulation still runs
 poses 50–52 and reaches the room-4 catch on update 59. The gate-bump test
