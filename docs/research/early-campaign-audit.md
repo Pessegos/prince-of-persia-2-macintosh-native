@@ -1294,9 +1294,11 @@ matches on the same update. The existing background music continues
 through the room cut in both captures.
 
 The port draws a slip when a bottom-row cavern running jump enters SEQS 47
-from pose 44 without support after the stop. On updates 52 and 53 the boot
-holds against the stone while the gate keeps moving. The Prince tips back
-on 54 and reaches on the first falling pose on 55. That drawing sits six
+from pose 44 without support after the stop. On updates 52 and 53 the same
+leading leg from 43 holds against the stone. The second drawing lets the
+shoulders recoil (49), the trailing hand open (43) and the back leg drop
+(53) while the gate keeps moving. The Prince tips back on 54 and reaches
+on the first falling pose on 55. That drawing sits six
 pixels above the simulation to let the drop accelerate into pose 103.
 This timing is a presentation choice. The image comparison above predates
 it. The simulation still runs poses 50–52 and reaches the room-4 catch on

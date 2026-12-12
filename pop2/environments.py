@@ -2160,7 +2160,7 @@ class Caverns(Environment):
                     or state.source_sequence_id == 7 and state.action == terminal.action == 102):
                 from pop2.jump_descent import wall_slip_sprite
 
-                sprite = wall_slip_sprite(terminal.action, self.scene.player_sprite)
+                sprite = wall_slip_sprite(state.action, self.scene.player_sprite)
                 return terminal, sprite.height, sprite
         return drawn, height, None
 

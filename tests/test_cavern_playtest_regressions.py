@@ -129,11 +129,15 @@ class CavernEntryReplayTests(unittest.TestCase):
         with TemporaryDirectory() as output:
             path = Path(output)
             replay = record(path, [read_tape(route, 64)], start_level=4, capture=((52, 55),))
-            # The gate keeps moving while the Prince holds his foothold.
-            # Compare only the body to the left of the gate.
-            body = (215, 270, 284, 350)
+            # The leading shin and boot stay planted for two updates,
+            # clear of the moving gate. The rest of the pose keeps moving.
+            leading_leg = (261, 321, 284, 350)
             with Image.open(path / 'w0052.png') as contact, Image.open(path / 'w0053.png') as hold:
-                self.assertEqual(contact.crop(body).tobytes(), hold.crop(body).tobytes())
+                self.assertEqual(contact.crop(leading_leg).tobytes(), hold.crop(leading_leg).tobytes())
+                # The trailing hand opens and the other boot drops.
+                for point, colour in (((229, 303), (220, 141, 70)), ((236, 328), (220, 92, 17))):
+                    self.assertNotEqual(contact.getpixel(point)[:3], colour)
+                    self.assertEqual(hold.getpixel(point)[:3], colour)
             # The toe then slips down the lip. Both hands should be visible
             # as the fall begins, with one still trailing behind.
             boot = (220, 92, 17)

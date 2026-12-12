@@ -68,17 +68,34 @@ def wall_slip_drawing(jump, previous, motion, state, level_map, frames):
     return replace(state, action=action, current_x=x, target_x=x, current_y=state.current_y + drop)
 
 
-def wall_slip_sprite(action, sprite):
-    """Join the original left-facing Kid drawings before mirroring and clipping."""
-    base = sprite(action)
+def wall_slip_sprite(pose, sprite):
+    """Choose the drawing by simulation pose. Both contact poses use anchor 37."""
+    anchor = WALL_SLIP[pose - 50][0] if 50 <= pose <= 52 else pose
+    base = sprite(anchor)
     image = Image.new('RGBA', base.size)
-    if action == 37:
+    if pose == 50:
         # Straighten the torso while the extended leg of 43 is still at
         # the wall. The trailing hand hangs below the waist seam.
         image.paste(base.crop((0, 0, 53, 34)), (7, 0))
         image.paste(base.crop((39, 34, 53, 41)), (46, 34))
         image.alpha_composite(sprite(43).crop((0, 26, 54, 67)), (0, 34))
-    elif action == 55:
+    elif pose == 51:
+        # Keep the front boot of 43 planted. Follow the hip outline above
+        # its tucked boot and let the back leg of 53 swing down in its place.
+        jump, torso = sprite(43), sprite(49)
+        image.paste(jump.crop((0, 26, 45, 38)), (0, 34))
+        image.paste(jump.crop((0, 38, 42, 40)), (0, 46))
+        image.paste(jump.crop((0, 40, 40, 41)), (0, 48))
+        image.paste(jump.crop((0, 41, 25, 67)), (0, 49))
+        image.paste(sprite(53).crop((21, 50, 50, 65)), (25, 49))
+        # The head lags the shoulders by two pixels. Keep the forward hand
+        # of 49 below the waist and open the trailing hand with 43.
+        image.paste(torso.crop((0, 0, 39, 16)), (12, 1))
+        image.paste(torso.crop((0, 16, 39, 27)), (14, 17))
+        image.alpha_composite(torso, (14, 28), (0, 27, 30, 36))
+        image.alpha_composite(torso, (14, 37), (0, 36, 11, 40))
+        image.paste(jump.crop((50, 21, 65, 29)), (44, 28))
+    elif pose == 52:
         # The toe turns down and the trailing knee unfolds. Keep the
         # outstretched arms of 55, including the hand beside the thigh.
         legs = sprite(37)

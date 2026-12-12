@@ -6,9 +6,9 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from PIL import ImageChops
+from PIL import ImageChops, ImageDraw
 
-from pop2.jump_descent import capture_jump_end, descent_drawing, wall_slip_drawing
+from pop2.jump_descent import capture_jump_end, descent_drawing, wall_slip_drawing, wall_slip_sprite
 from pop2.paths import ASSET_DIR
 from pop2.sequence_runtime import SequenceState
 from pop2.terrain import TerrainMotion, floor_y
@@ -89,6 +89,17 @@ class TerminalJumpSceneTests(unittest.TestCase):
         from tests.test_terrain import RooftopSceneTests
 
         RooftopSceneTests.tick(self, count)
+
+    def test_slip_drawings_leave_no_detached_pixels_from_the_source_limbs(self):
+        s = self.scene
+        with patch.object(s, 'render'):
+            s.load_level(4)
+        for pose in (50, 51, 52, 102):
+            with self.subTest(pose=pose):
+                mask = wall_slip_sprite(pose, s.player_sprite).getchannel('A')
+                # Erase the connected silhouette starting at the waist.
+                ImageDraw.floodfill(mask, (mask.width // 2, mask.height // 2), 0)
+                self.assertIsNone(mask.getbbox())
 
     def test_room19_terminal_pose_preserves_the_wall_pixels_and_the_native_motion(self):
         s, traces, images = self.scene, [], []
