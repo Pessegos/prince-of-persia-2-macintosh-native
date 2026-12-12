@@ -150,6 +150,10 @@ class KeepTests(unittest.TestCase):
         self.assertIsNone(kept_dos_files(self.root))
         self.assertFalse((self.root / 'dos-files').exists())
 
+    def test_the_speaker_needs_no_driver(self):
+        keep_dos_files(game_of({'MIDISND.DAT': b'songs', 'IBMSND.DAT': b'beeps'}), self.root)
+        self.assertEqual(self.kept(), ['IBMSND.DAT', 'MIDISND.DAT'])
+
     def test_the_mt32_can_be_made_from_files_with_its_driver(self):
         keep_dos_files(game_of({'MIDISND.DAT': b'x', 'SNDDRVRS/MSB_PRO.DRV': stub_driver(),
                                 'SNDDRVRS/PRESET33.DEF': PRESETS}), self.root)
@@ -365,6 +369,17 @@ class MenuTests(unittest.TestCase):
         x, y, _right, _bottom = menu.soundtrack_option_rect(1)
         self.assertEqual(menu.click(x + 5, y + 5), 'dos_game')
 
+    def test_the_pc_speaker_is_the_fourth_and_asks_for_the_dos_game(self):
+        menu = self.open_on(GameMenu(page='sound', dos_choosable=('dos-speaker',)), 3)
+        texts = self.drawn_texts(menu)
+        self.assertIn('PC Speaker', texts)
+        self.assertIn('Choose DOS game...', texts)
+        self.assertEqual(menu.key('Return'), 'dos_game')
+        self.assertEqual(menu.dos_request, 'dos-speaker')
+        # Inside the panel.
+        _x, _y, _right, bottom = menu.soundtrack_option_rect(3)
+        self.assertLessEqual(bottom, menu.SOUND_PANEL[3])
+
     def test_nothing_is_asked_while_music_is_prepared(self):
         menu = self.open_on(GameMenu(page='sound', dos_choosable=(DOS_SB_MUSIC, DOS_MT32_MUSIC),
                                      dos_progress=0.5), 1)
@@ -418,16 +433,17 @@ class MenuTests(unittest.TestCase):
                     'DOS music ready', 'DOS music not prepared', 'MT-32 music not prepared',
                     'Sound Blaster not prepared', 'No Sound Blaster driver', 'No MT-32 driver',
                     'No MT-32 ROMs found', 'Updating DOS music...', 'DOS music updated',
-                    'DOS music not updated')
+                    'DOS music not updated', 'PC Speaker music ready', 'PC Speaker not prepared',
+                    'No PC speaker sounds')
         for status in statuses:
             menu = GameMenu(page='sound', soundtrack_status=('error', status))
             menu.draw(Image.new('RGBA', (512, 384), 'black'), font)
             # Clear of the Playback heading.
             heading = game_font.text('Playback').width
             self.assertLess(82 + heading + 12, menu.VALUE_RIGHT - game_font.text(status).width, status)
-        for options in (dict(dos_choosable=(DOS_SB_MUSIC, DOS_MT32_MUSIC)), dict(mt32_preparable=True),
+        for options in (dict(dos_choosable=(DOS_SB_MUSIC, DOS_MT32_MUSIC, 'dos-speaker')), dict(mt32_preparable=True),
                         dict(dos_progress=0.5), dict()):
-            for index in (1, 2):
+            for index in (1, 2, 3):
                 self.open_on(GameMenu(page='sound', **options), index).draw(Image.new('RGBA', (512, 384), 'black'),
                                                                             font)
         for action in ('dos_update', 'mt32_roms'):     # 'Update' and 'Update...'
@@ -727,7 +743,7 @@ DOS_GAME = os.environ.get('POP2_DOS_GAME')
                      'Set POP2_DOS_GAME and POP2_MT32_ROMS (a folder with MT-32 ROMs)')
 @unittest.skipUnless((ASSET_DIR / 'audio' / 'cue-40.mid').is_file(), 'The game files are not imported')
 class RealFilesTests(unittest.TestCase):
-    def test_both_versions_from_the_real_game_zipped(self):
+    def test_every_version_from_the_real_game_zipped(self):
         game = dos_audio.open_dos_game(DOS_GAME)
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -743,10 +759,14 @@ class RealFilesTests(unittest.TestCase):
                 self.assertEqual(main([str(path), '--audio', str(audio), '--all',
                                        '--roms', os.environ['POP2_MT32_ROMS'], '--progress-json']), 0)
             events = [json.loads(line) for line in output.getvalue().splitlines()]
-            self.assertEqual(events[-1]['prepared'], [DOS_SB_MUSIC, DOS_MT32_MUSIC])
+            self.assertEqual(events[-1]['prepared'], [DOS_SB_MUSIC, DOS_MT32_MUSIC, 'dos-speaker'])
             for version in (DOS_SB_MUSIC, DOS_MT32_MUSIC):
                 prepared = json.loads((audio / version / 'manifest.json').read_text(encoding='ascii'))
                 self.assertEqual(prepared['cues']['40']['duration'], 5049 / 240)
+            # Silent on the speaker, for as long as the DOS song.
+            speaker = json.loads((audio / 'dos-speaker' / 'manifest.json').read_text(encoding='ascii'))
+            self.assertEqual(speaker['cues']['40']['silent'], True)
+            self.assertAlmostEqual(speaker['cues']['40']['duration'], 5049 / 240, places=6)
             self.assertTrue(mt32_preparable(audio))
 
 

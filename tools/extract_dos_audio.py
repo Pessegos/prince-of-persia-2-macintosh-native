@@ -1,7 +1,8 @@
-"""Prepare the DOS release's Sound Blaster and MT-32 music beside the Macintosh audio.
+"""Prepare the DOS release's Sound Blaster, MT-32 and PC speaker music beside the Macintosh audio.
 
     python -m tools.extract_dos_audio PATH [--audio assets/audio]
-                                      [--mt32 [ROMS] | --all [--roms ROMS] | --update] [--progress-json]
+                                      [--mt32 [ROMS] | --speaker | --all [--roms ROMS] | --update]
+                                      [--progress-json]
 
 PATH is the DOS game: its folder (an installation, or a copy of the CD's
 PRINCE2 folder), a ZIP of that folder, a CD image that holds it (the Prince
@@ -13,12 +14,13 @@ assets/audio/dos-sb with its own manifest; the Macintosh files are not
 changed. With --mt32 the Roland MT-32 music goes to assets/audio/dos-mt32
 instead: it needs the MT-32's control and PCM ROMs, from the folder ROMS or,
 without one, from POP2_MT32_ROMS, the folder last chosen on the Sound page or
-the folders DOSBox looks in (mt32-roms). With --all (the Sound page's "Choose
-DOS game..."), the DOS files are kept (assets/audio/dos-files, see
-keep_dos_files) and both versions are prepared, the MT-32's when its ROMs are
-found. PATH may also be those kept files. With --update (the game's start),
-the versions an older port prepared are prepared again from PATH, the kept
-files. See docs/DOS_AUDIO.md.
+the folders DOSBox looks in (mt32-roms). With --speaker the PC speaker's
+songs and sound effects go to assets/audio/dos-speaker (pop2.pc_speaker).
+With --all (the Sound page's "Choose DOS game..."), the DOS files are kept
+(assets/audio/dos-files, see keep_dos_files) and every version is prepared,
+the MT-32's when its ROMs are found. PATH may also be those kept files. With
+--update (the game's start), the versions an older port prepared are
+prepared again from PATH, the kept files. See docs/DOS_AUDIO.md.
 """
 
 import argparse
@@ -32,23 +34,32 @@ import shutil
 import sys
 import wave
 
-from pop2 import dos_arrangements, dos_audio, mt32, opl
+import numpy as np
+
+from pop2 import dos_arrangements, dos_audio, mt32, opl, pc_speaker
 from pop2.audio_formats import mohawk_resources
 from pop2.mac_resources import get_data_fork
 # The DOS files the music is made from, kept so that the Sound page can
-# prepare the MT-32 music later with the player's ROMs (about 600 KB).
-from pop2.dos_music_preparation import DOS_FILES_FOLDER, RENDERINGS, outdated_versions
+# prepare the MT-32 music later with the player's ROMs (about 650 KB).
+from pop2.dos_music_preparation import DOS_FILES_FOLDER, RENDERINGS, SPEAKER_SOUNDS, outdated_versions
 from pop2.paths import ASSET_DIR
 
 DOS_FOLDER = 'dos-sb'
 MT32_FOLDER = 'dos-mt32'
+SPEAKER_FOLDER = 'dos-speaker'
+VERSIONS = (DOS_FOLDER, MT32_FOLDER, SPEAKER_FOLDER)
 SCHEMA = 1
 RENDERING, MT32_RENDERING = RENDERINGS[DOS_FOLDER], RENDERINGS[MT32_FOLDER]
+SPEAKER_RENDERING = RENDERINGS[SPEAKER_FOLDER]
+# What a silent song or effect of the PC speaker version plays: this
+# silence, again and again for as long as it lasts (pop2.audio).
+SILENCE_FILE = 'silence.wav'
+SILENCE_SECONDS = 0.25
 CREDITS_SONG = 10019      # MIDISnd 10019 (the credits; cue 267's resource)
 FIRST_SONG = 9752         # MIDISnd resource of cue 0
 # How long each version takes to prepare, relatively (on eight cores about
 # 13 s each): the shares of --all's progress.
-STAGE_WEIGHTS = {DOS_FOLDER: 1.0, MT32_FOLDER: 1.0}
+STAGE_WEIGHTS = {DOS_FOLDER: 1.0, MT32_FOLDER: 1.0, SPEAKER_FOLDER: 0.1}
 
 
 def mac_songs_from_image(image, manifest):
@@ -117,9 +128,10 @@ def marker_ticks(song):
 def keep_dos_files(game, directory):
     """Copy the files the music is made from out of `game` (a DosGame) to
     `directory`/dos-files, laid out as a game folder that open_dos_game reads:
-    the song archives, and the FM driver and bank and the MPU-401 driver and
-    setup song that the game has. Any copy kept before is replaced. Returns
-    the folder, or None when the game has neither driver's files."""
+    the song archives and the PC speaker's sounds, and the FM driver and
+    bank and the MPU-401 driver and setup song that the game has. Any copy
+    kept before is replaced. Returns the folder, or None when the game has
+    no song archive, or neither driver's files nor the speaker's sounds."""
     drivers = {}
     for files, (driver_name, presets_name) in ((dos_audio.fm_files, (dos_audio.FM_DRIVERS[0], dos_audio.FM_PRESETS)),
                                               (dos_audio.mt32_files, (dos_audio.MIDI_DRIVERS[0],
@@ -129,8 +141,8 @@ def keep_dos_files(game, directory):
         except ValueError:
             continue
         drivers[f'SNDDRVRS/{driver_name}'], drivers[f'SNDDRVRS/{presets_name}'] = driver, presets
-    songs = {name: game.read(name) for name in ('MIDISND.DAT', 'NISMIDI.DAT')}
-    if not drivers or songs['MIDISND.DAT'] is None:
+    songs = {name: game.read(name) for name in ('MIDISND.DAT', 'NISMIDI.DAT', SPEAKER_SOUNDS)}
+    if songs['MIDISND.DAT'] is None or not drivers and songs[SPEAKER_SOUNDS] is None:
         return None
     folder = Path(directory) / DOS_FILES_FOLDER
     staging = folder.with_name(f'.{DOS_FILES_FOLDER}-new')
@@ -148,13 +160,67 @@ def keep_dos_files(game, directory):
     return folder
 
 
+def song_banks(game):
+    """{archive: {resource: song}} of the DOS game's MIDISND.DAT and, when
+    it has it, NISMIDI.DAT."""
+    banks = {}
+    for archive in ('MIDISND.DAT', 'NISMIDI.DAT'):
+        data = game.read(archive)
+        if data is None:
+            if archive == 'MIDISND.DAT':
+                raise dos_audio.DosFilesMissing('The DOS files lack MIDISND.DAT')
+            continue
+        banks[archive] = dos_audio.songs(dos_audio.dat_resources(data))
+    return banks
+
+
+def match_songs(banks, mac):
+    """Each Macintosh song of `mac` ({key: MIDI}) with the DOS song of its
+    name (a cutscene's first under its own number) and its cue points by
+    tick: ({key: ((archive, resource), name, {text: tick}, division)},
+    [keys without one])."""
+    names = {}
+    for archive, bank in banks.items():
+        for resource_id, song in sorted(bank.items()):
+            names.setdefault(dos_audio.track_name(song), (archive, resource_id))
+    plan, unmatched = {}, []
+    for key, data in sorted(mac.items()):
+        try:
+            name = dos_audio.track_name(data)
+            markers = marker_ticks(data)
+            division = dos_audio.midi_tracks(data)[1]
+        except (ValueError, IndexError):
+            unmatched.append(key)
+            continue
+        found = None
+        if key[0] == 'nis' and int(key[1]) in banks.get('NISMIDI.DAT', {}):
+            candidate = ('NISMIDI.DAT', int(key[1]))
+            if dos_audio.track_name(banks['NISMIDI.DAT'][candidate[1]]) == name:
+                found = candidate
+        found = found or names.get(name)
+        if found is None or not name:
+            unmatched.append(key)
+            continue
+        plan[key] = (found, name, markers, division)
+    return plan, unmatched
+
+
+def speaker_sounds(game):
+    """{resource: sound} of the DOS game's IBMSND.DAT, the PC speaker's songs
+    and effects; ValueError without it."""
+    data = game.read(SPEAKER_SOUNDS)
+    if data is None:
+        raise dos_audio.DosFilesMissing(f'the DOS files lack {SPEAKER_SOUNDS} (the PC speaker sounds)')
+    return {resource_id: body for (tag, resource_id), body in dos_audio.dat_resources(data).items() if tag == 'snd'}
+
+
 def prepare_all(source, directory=ASSET_DIR / 'audio', *, rom_folders=None, progress=lambda _text: None,
                 stages=lambda _weights: None, steps=lambda _stage, _done, _total: None,
-                versions=(DOS_FOLDER, MT32_FOLDER), keep=True, **options):
+                versions=VERSIONS, keep=True, **options):
     """What the Sound page's "Choose DOS game..." asks of `source` (a DosGame
     or a path open_dos_game reads): its DOS files kept, the Sound Blaster
-    music, and the MT-32 music when ROMs are found in `rom_folders` (by
-    default pop2.mt32.rom_folders()). `stages({version: weight})` names the
+    music, the MT-32 music when ROMs are found in `rom_folders` (by default
+    pop2.mt32.rom_folders()) and the PC speaker's. `stages({version: weight})` names the
     versions it will prepare; `steps(version, done, total)` follows each.
     The game's start asks for some `versions` only, from the kept files,
     without keeping them again. Other options go to extract_dos_audio.
@@ -164,7 +230,8 @@ def prepare_all(source, directory=ASSET_DIR / 'audio', *, rom_folders=None, prog
     if keep:
         keep_dos_files(game, directory)
     skipped, plan = {}, {}
-    for version, files, library in ((DOS_FOLDER, dos_audio.fm_files, opl), (MT32_FOLDER, dos_audio.mt32_files, mt32)):
+    for version, files, library in ((DOS_FOLDER, dos_audio.fm_files, opl), (MT32_FOLDER, dos_audio.mt32_files, mt32),
+                                    (SPEAKER_FOLDER, speaker_sounds, None)):
         if version not in versions:
             continue
         try:
@@ -172,7 +239,7 @@ def prepare_all(source, directory=ASSET_DIR / 'audio', *, rom_folders=None, prog
         except ValueError as error:
             skipped[version] = str(error)
             continue
-        if not library.available():
+        if library is not None and not library.available():
             skipped[version] = 'the emulator is missing'
             continue
         plan[version] = None
@@ -187,10 +254,14 @@ def prepare_all(source, directory=ASSET_DIR / 'audio', *, rom_folders=None, prog
     stages({version: STAGE_WEIGHTS[version] for version in plan})
     prepared = {}
     for version, roms in plan.items():
+        follow = (lambda done, total, version=version: steps(version, done, total))
         try:
-            prepared[version] = extract_dos_audio(
-                game, directory, progress=progress, roms=roms,
-                steps=lambda done, total, version=version: steps(version, done, total), **options)
+            if version == SPEAKER_FOLDER:
+                prepared[version] = extract_speaker_audio(game, directory, progress=progress, steps=follow,
+                                                          **options)
+            else:
+                prepared[version] = extract_dos_audio(game, directory, progress=progress, roms=roms, steps=follow,
+                                                      **options)
         except (OSError, ValueError, RuntimeError, opl.OplUnavailable, mt32.Mt32Unavailable) as error:
             skipped[version] = str(error)
     if not prepared:
@@ -199,9 +270,10 @@ def prepare_all(source, directory=ASSET_DIR / 'audio', *, rom_folders=None, prog
 
 
 def write_wav(path, pcm, rate=dos_audio.SAMPLE_RATE):
+    """16-bit PCM of `pcm`, frames by channels."""
     temporary = Path(path).with_suffix('.tmp')
     with wave.open(str(temporary), 'wb') as writer:
-        writer.setparams((2, 2, rate, 0, 'NONE', ''))
+        writer.setparams((pcm.shape[1], 2, rate, 0, 'NONE', ''))
         writer.writeframes(pcm.astype('<i2').tobytes())
     temporary.replace(path)
 
@@ -225,18 +297,7 @@ def extract_dos_audio(source, directory=ASSET_DIR / 'audio', *, image=None, mani
     opl.load() if roms is None else mt32.load()
     game = source if isinstance(source, dos_audio.DosGame) else dos_audio.open_dos_game(source)
     driver, presets = dos_audio.fm_files(game) if roms is None else dos_audio.mt32_files(game)
-    banks = {}
-    for archive in ('MIDISND.DAT', 'NISMIDI.DAT'):
-        data = game.read(archive)
-        if data is None:
-            if archive == 'MIDISND.DAT':
-                raise dos_audio.DosFilesMissing('The DOS files lack MIDISND.DAT')
-            continue
-        banks[archive] = dos_audio.songs(dos_audio.dat_resources(data))
-    names = {}
-    for archive, bank in banks.items():
-        for resource_id, song in sorted(bank.items()):
-            names.setdefault(dos_audio.track_name(song), (archive, resource_id))
+    banks = song_banks(game)
     mac = (mac_songs_from_image(image, manifest) if image is not None
            else mac_songs_from_folder(directory, manifest))
     # The port's own arrangements (pop2.dos_arrangements) in place of the
@@ -252,27 +313,7 @@ def extract_dos_audio(source, directory=ASSET_DIR / 'audio', *, image=None, mani
             progress(f'Kept the DOS song MIDISND.DAT {resource_id}: {error}')
         else:
             arranged.add(('MIDISND.DAT', resource_id))
-    # Each Macintosh song: the DOS song of its name (a cutscene's first under
-    # its own number), and its cue points by tick.
-    plan, unmatched = {}, []
-    for key, data in sorted(mac.items()):
-        try:
-            name = dos_audio.track_name(data)
-            markers = marker_ticks(data)
-            division = dos_audio.midi_tracks(data)[1]
-        except (ValueError, IndexError):
-            unmatched.append(key)
-            continue
-        found = None
-        if key[0] == 'nis' and int(key[1]) in banks.get('NISMIDI.DAT', {}):
-            candidate = ('NISMIDI.DAT', int(key[1]))
-            if dos_audio.track_name(banks['NISMIDI.DAT'][candidate[1]]) == name:
-                found = candidate
-        found = found or names.get(name)
-        if found is None or not name:
-            unmatched.append(key)
-            continue
-        plan[key] = (found, name, markers, division)
+    plan, unmatched = match_songs(banks, mac)
     renders = sorted({found for found, *_rest in plan.values()})
     names = {found: f"{'nis' if found[0] == 'NISMIDI.DAT' else 'song'}-{found[1]}.wav" for found in renders}
     staging = directory / f'.{folder}-new'
@@ -378,6 +419,150 @@ def extract_dos_audio(source, directory=ASSET_DIR / 'audio', *, image=None, mani
     return dos
 
 
+def mac_song_timing(data):
+    """(seconds, {cue point text: seconds}) of a Macintosh song, as the
+    game times it from its MIDI file (pop2.intro.game_song)."""
+    import io
+
+    import mido
+
+    midi = mido.MidiFile(file=io.BytesIO(data))
+    elapsed, markers = 0.0, {}
+    for event in midi:
+        elapsed += event.time
+        if event.type == 'cue_marker':
+            markers.setdefault(event.text.strip(), elapsed)
+    return elapsed, markers
+
+
+def dos_song_timing(song, mac_markers, division):
+    """(seconds, {cue point text: seconds}, [derived texts]) of a DOS song as
+    its sequencer plays it, with the cue points of the Macintosh song it
+    lacks put on the same beats (as for the Sound Blaster version)."""
+    performance = dos_audio.perform(song, dos_audio.FM_DEVICE)
+    markers = {}
+    for interrupt, text in performance.markers:
+        markers.setdefault(text, interrupt / dos_audio.TIMER_RATE)
+    derived = []
+    dos_division = dos_audio.midi_tracks(song)[1]
+    for text, tick in mac_markers.items():
+        if text not in markers:
+            markers[text] = performance.seconds_at(tick * dos_division // division)
+            derived.append(text)
+    return performance.end / dos_audio.TIMER_RATE, markers, derived
+
+
+def extract_speaker_audio(source, directory=ASSET_DIR / 'audio', *, image=None, manifest=None,
+                          progress=lambda _text: None, steps=lambda _done, _total: None, **_options):
+    """The PC speaker version into `directory`/dos-speaker: each song and
+    sound effect of the Macintosh audio in `directory` (its `manifest`; the
+    songs from `image` when given, else from its MIDI files) as the speaker
+    plays the IBMSND.DAT sound of the same DOS song or effect
+    (pop2.pc_speaker). Where that sound is silent or missing the entry is
+    silent: a song or a cutscene's sound for as long as it lasts in the DOS
+    sequencer (or on the Macintosh, without a DOS song), so that scenes keep
+    their pace; an effect for no time at all, as the speaker's empty sound.
+    Returns its manifest."""
+    directory = Path(directory)
+    if manifest is None:
+        manifest = json.loads((directory / 'manifest.json').read_text(encoding='ascii'))
+    game = source if isinstance(source, dos_audio.DosGame) else dos_audio.open_dos_game(source)
+    sounds = speaker_sounds(game)
+    banks = song_banks(game)
+    mac = (mac_songs_from_image(image, manifest) if image is not None
+           else mac_songs_from_folder(directory, manifest))
+    plan, unmatched = match_songs(banks, mac)
+    staging = directory / f'.{SPEAKER_FOLDER}-new'
+    shutil.rmtree(staging, ignore_errors=True)
+    staging.mkdir(parents=True)
+    rendered = {}
+
+    def played(resource_id, kind):
+        """(file, render without samples) of a speaker sound that sounds, or None."""
+        body = sounds.get(resource_id)
+        if body is None:
+            return None
+        try:
+            if not pc_speaker.read(body).sounding:
+                return None
+        except ValueError:
+            return None
+        if (kind, resource_id) not in rendered:
+            level = pc_speaker.SONG_LEVEL if kind == 'song' else pc_speaker.EFFECT_LEVEL
+            sound = pc_speaker.render(body, level=level)
+            name = f'{kind}-{resource_id}.wav'
+            write_wav(staging / name, sound.pcm)
+            rendered[kind, resource_id] = (name, replace(sound, pcm=None))
+        return rendered[kind, resource_id]
+
+    def silent(duration, markers=None):
+        return {'file': SILENCE_FILE, 'silent': True, 'duration': duration, **({'markers': markers}
+                                                                              if markers is not None else {})}
+
+    try:
+        write_wav(staging / SILENCE_FILE, np.zeros((round(SILENCE_SECONDS * dos_audio.SAMPLE_RATE), 1), np.int16))
+        effects = [(key, entry) for key, entry in manifest['cues'].items()
+                   if entry.get('kind') == 'pcm' and entry.get('file') and not entry.get('source_archive')]
+        total, done = len(plan) + len(effects), 0
+        steps(0, total)
+        dos = {'schema': SCHEMA, 'rendering': SPEAKER_RENDERING, 'device': 'PC speaker',
+               'source': {'origin': game.origin,
+                          'ibmsnd_sha256': hashlib.sha256(game.read(SPEAKER_SOUNDS)).hexdigest()},
+               'cues': {}, 'nis': {}, 'effects': {}, 'scene_effects': {}}
+        for (section, key), (found, name, mac_markers, division) in sorted(plan.items()):
+            duration, markers, derived = dos_song_timing(banks[found[0]][found[1]], mac_markers, division)
+            sound = played(found[1], 'song') if found[0] == 'MIDISND.DAT' else None
+            if sound is None:
+                entry = {**silent(duration, markers), 'name': name, 'dos_resource': f'{found[0]} {found[1]}'}
+            else:
+                file, speaker = sound
+                own = dict(speaker.cues)
+                # A cue point the speaker's song lacks: where it falls in the
+                # DOS song, in proportion to their lengths.
+                derived = [text for text in markers if text not in own]
+                for text in derived:
+                    own[text] = min(speaker.duration, markers[text] * speaker.duration / duration) if duration else 0.0
+                entry = {'file': file, 'duration': speaker.duration, 'markers': own, 'name': name,
+                         'dos_resource': f'{SPEAKER_SOUNDS} {found[1]}'}
+            if derived:
+                entry['derived_markers'] = sorted(derived)
+            dos[section][key] = entry
+            done += 1
+            steps(done, total)
+        for section, key in unmatched:
+            try:
+                duration, markers = mac_song_timing(mac[section, key])
+            except (ValueError, OSError, EOFError, KeyError, IndexError):
+                continue
+            dos[section][key] = silent(duration, markers)
+        for key, entry in effects:
+            resource_id = pc_speaker.SPEAKER_EFFECTS.get(int(key)) if key.isdigit() else None
+            sound = played(resource_id, 'effect') if resource_id is not None else None
+            if sound is None:
+                dos['effects'][key] = silent(0.0)
+            else:
+                file, speaker = sound
+                dos['effects'][key] = {'file': file, 'duration': speaker.duration,
+                                       'dos_resource': f'{SPEAKER_SOUNDS} {resource_id}'}
+            done += 1
+            steps(done, total)
+        # The intro's and the cutscenes' digitized sounds have no speaker sound.
+        for section, target in (('cues', 'effects'), ('scene_cues', 'scene_effects')):
+            for key, entry in manifest.get(section, {}).items():
+                if entry.get('kind') == 'pcm' and entry.get('file') and entry.get('source_archive'):
+                    dos[target][key] = silent(float(entry.get('duration', 0.0)))
+        progress(f'Prepared the PC speaker version: {len(rendered)} sounds')
+        dos['unmatched'] = [f'{section} {key}' for section, key in unmatched]
+        (staging / 'manifest.json').write_text(json.dumps(dos, indent=2) + '\n', encoding='ascii')
+        target = directory / SPEAKER_FOLDER
+        if target.exists():
+            shutil.rmtree(target)
+        staging.replace(target)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+    return dos
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('source', type=Path,
@@ -389,8 +574,10 @@ def main(argv=None):
                         help='prepare the Roland MT-32 music instead, with the ROMs in this folder '
                              '(default: POP2_MT32_ROMS, the folder chosen on the Sound page, then '
                              'DOSBox\'s mt32-roms folders)')
+    parser.add_argument('--speaker', action='store_true',
+                        help='prepare the PC speaker version instead (its songs and sound effects)')
     parser.add_argument('--all', action='store_true',
-                        help='keep the DOS files and prepare both versions (the Sound page\'s "Choose DOS game...")')
+                        help='keep the DOS files and prepare every version (the Sound page\'s "Choose DOS game...")')
     parser.add_argument('--roms', metavar='ROMS',
                         help='with --all, the folder of the MT-32 ROMs (default: as for --mt32)')
     parser.add_argument('--update', action='store_true',
@@ -414,9 +601,9 @@ def main(argv=None):
     if not (args.audio / 'manifest.json').is_file():
         fail('Import the Macintosh game first (its audio manifest is missing).')
     if args.all or args.update:
-        if args.mt32 is not None:
-            fail('--all and --update prepare the MT-32 music too: name its ROMs with --roms.')
-        versions = outdated_versions(args.audio) if args.update else (DOS_FOLDER, MT32_FOLDER)
+        if args.mt32 is not None or args.speaker:
+            fail('--all and --update prepare the MT-32 and PC speaker versions too: name the ROMs with --roms.')
+        versions = outdated_versions(args.audio) if args.update else VERSIONS
         if not versions:
             if args.progress_json:
                 report(event='done', prepared=[], skipped={})
@@ -442,6 +629,18 @@ def main(argv=None):
                       f'{args.audio / version}')
             for version, why in skipped.items():
                 print(f'Not prepared: {version} ({why})', file=sys.stderr)
+        return 0
+    if args.speaker:
+        try:
+            dos = extract_speaker_audio(args.source, args.audio, progress=progress, steps=steps)
+        except (OSError, ValueError) as error:
+            fail(f'The PC speaker version was not prepared: {error}')
+        if args.progress_json:
+            report(event='done', prepared=[SPEAKER_FOLDER], songs=len(dos['cues']), cutscene_songs=len(dos['nis']),
+                   failed=0)
+        else:
+            print(f"Prepared {len(dos['cues'])} songs and {len(dos['effects'])} effects in "
+                  f'{args.audio / SPEAKER_FOLDER}')
         return 0
     roms = None
     try:

@@ -1,0 +1,543 @@
+"""The DOS release's PC speaker version: its sounds as PRINCE.EXE plays them
+(synthetic IBMSND.DAT resources), its preparation, and the engine playing
+songs and effects on one speaker. With POP2_DOS_GAME (the DOS game) and the
+imported audio, the table of the effects' DOS sounds is checked against
+their samples."""
+
+import json
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+import wave
+
+import numpy as np
+
+from pop2 import dos_audio, pc_speaker
+from pop2.audio import DOS_SPEAKER_MUSIC, MUSIC_SOURCES, AudioEngine, MixerPlayback
+from pop2.audio_formats import Sample
+from pop2.dos_music_preparation import RENDERINGS, dos_game_versions, updatable_versions
+from pop2.paths import ASSET_DIR
+from tests.test_dos_audio import dat, number, song
+
+
+def speaker_sound(*entries, rate=72, loops=False):
+    """An IBMSND.DAT resource: its kind byte, rate and (word, byte) entries,
+    then the end."""
+    return (bytes([pc_speaker.LOOPS if loops else 0]) + rate.to_bytes(2, 'little')
+            + b''.join(word.to_bytes(2, 'little') + bytes([byte]) for word, byte in entries) + b'\x12\x00')
+
+
+STUB = speaker_sound(rate=0)
+
+
+class ReadTests(unittest.TestCase):
+    def test_entries_up_to_the_end(self):
+        sound = pc_speaker.read(speaker_sound((440, 36), (2, ord('a')), (0, 0), rate=72, loops=True))
+        self.assertEqual((sound.loops, sound.rate, sound.ended), (True, 72, True))
+        self.assertEqual(sound.entries, [(440, 36), (2, ord('a')), (0, 0)])
+        self.assertTrue(sound.sounding)
+
+    def test_most_songs_are_only_their_end(self):
+        sound = pc_speaker.read(STUB)
+        self.assertEqual((sound.entries, sound.ended, sound.sounding), ([], True, False))
+        # A cue point and a rest play no note either.
+        self.assertFalse(pc_speaker.read(speaker_sound((2, ord('a')), (0, 10))).sounding)
+
+    def test_any_word_from_three_to_eighteen_ends_it(self):
+        resource = speaker_sound((440, 1))[:-2] + b'\x03\x00' + (880).to_bytes(2, 'little') + b'\x01'
+        self.assertEqual(pc_speaker.read(resource).entries, [(440, 1)])
+
+    def test_a_cut_resource_and_other_kinds(self):
+        self.assertFalse(pc_speaker.read(speaker_sound((440, 1))[:-2]).ended)
+        with self.assertRaises(ValueError):
+            pc_speaker.read(b'\x02' + speaker_sound((440, 1))[1:])    # a MIDI song's kind
+        with self.assertRaises(ValueError):
+            pc_speaker.read(b'\x00\x48')
+
+
+class TimelineTests(unittest.TestCase):
+    def test_the_timer_rate(self):
+        self.assertEqual(pc_speaker.tick_divisor(72), 0x1234DC // 72)
+        self.assertEqual(pc_speaker.tick_divisor(300), 0x1234DC // 300)
+        # What the clock's own 18.2 a second covers leaves the timer alone.
+        self.assertEqual(pc_speaker.tick_divisor(18), 0x10000)
+        self.assertEqual(pc_speaker.tick_divisor(0), 0x10000)
+
+    def test_each_entry_lasts_its_byte_and_the_first_plays_at_once(self):
+        line = pc_speaker.timeline(pc_speaker.read(speaker_sound((440, 36), (0, 10), (880, 0))))
+        self.assertEqual(line.ticks, 36 + 10 + 256)            # 0 is 256
+        self.assertEqual(line.events, [
+            (0, 'on', 0), (0, 'count', 0x1234DC // 440), (36, 'off', 0),
+            (46, 'on', 0), (46, 'count', 0x1234DC // 880), (302, 'off', 0)])
+        self.assertAlmostEqual(line.duration, 302 * (0x1234DC // 72) / pc_speaker.PIT_HZ)
+
+    def test_cue_points_and_the_vibrato_take_no_time(self):
+        line = pc_speaker.timeline(pc_speaker.read(
+            speaker_sound((440, 36), (2, ord('a')), (1, 0), (2, ord('b')), (523, 18))))
+        self.assertEqual(line.ticks, 54)
+        self.assertEqual(line.cues, [(36, ord('a')), (36, ord('b'))])
+
+    def test_the_vibrato_sweeps_the_note_by_a_64th(self):
+        divisor = 0x1234DC // 440
+        line = pc_speaker.timeline(pc_speaker.read(speaker_sound((1, 3), (440, 120))))
+        counts = [value for _tick, kind, value in line.events if kind == 'count']
+        self.assertEqual(counts[0], divisor)
+        self.assertGreater(len(set(counts)), 4)
+        # 0x14b51: up for 2 interrupts, then down and up for 6 each, by a
+        # 128th of the divisor in 3: a 64th from top to bottom.
+        self.assertEqual((max(counts) - divisor, divisor - min(counts)), (2 * 7, 4 * 7))
+        # A triangle of 4 x 3 interrupts: the same divisor every 12.
+        by_tick = {}
+        for tick, kind, value in line.events:
+            if kind == 'count':
+                by_tick[tick] = value
+        ticks = sorted(by_tick)
+        values = [by_tick[max(t for t in ticks if t <= tick)] for tick in range(1, 100)]
+        self.assertEqual(values[12:84], values[24:96])
+
+    def test_a_vibrato_too_small_for_a_low_note_overflows_as_on_the_pc(self):
+        with self.assertRaises(ValueError):
+            pc_speaker.timeline(pc_speaker.read(speaker_sound((1, 1), (19, 10))))
+
+
+class EdgeTests(unittest.TestCase):
+    def test_the_square_wave_of_a_note(self):
+        line = pc_speaker.timeline(pc_speaker.read(speaker_sound((1000, 100), rate=100)))
+        changes = pc_speaker.edges(line)
+        count = 0x1234DC // 1000
+        self.assertEqual(changes[0], (0, 1))                       # on, high
+        rises = [clock for clock, value in changes if value == 1]
+        self.assertEqual(set(np.diff(rises[:-1])), {count})
+        halves = set(np.diff([clock for clock, _value in changes[:-1]]))
+        self.assertEqual(halves, {(count + 1) // 2, count // 2})
+        self.assertEqual(changes[-1][1], 0)
+        self.assertAlmostEqual(len(rises) / line.duration, pc_speaker.PIT_HZ / count, delta=2)
+
+    def test_a_new_note_takes_over_at_the_end_of_a_half_cycle(self):
+        line = pc_speaker.timeline(pc_speaker.read(speaker_sound((1000, 5), (500, 5), rate=100)))
+        first, second = 0x1234DC // 1000, 0x1234DC // 500
+        allowed = {(first + 1) // 2, first // 2, (second + 1) // 2, second // 2}
+        gaps = set(np.diff([clock for clock, _value in pc_speaker.edges(line)[:-1]]))
+        self.assertLessEqual(gaps, allowed)
+        self.assertIn(second // 2, gaps)
+
+    def test_silence_between_notes(self):
+        line = pc_speaker.timeline(pc_speaker.read(speaker_sound((1000, 5), (0, 5), (1000, 5), rate=100)))
+        changes = pc_speaker.edges(line)
+        tick = line.tick_clocks
+        during_rest = [value for clock, value in changes if 5 * tick < clock < 10 * tick]
+        self.assertEqual(during_rest, [])
+        # Off at the rest; on and high again at the next note.
+        self.assertIn((10 * tick, 1), changes)
+        self.assertEqual([value for clock, value in changes if clock == 5 * tick][-1:], [0])
+
+
+class RenderTests(unittest.TestCase):
+    def test_one_channel_at_the_level_asked_for(self):
+        rendered = pc_speaker.render(speaker_sound((1000, 100), rate=100), level=pc_speaker.EFFECT_LEVEL)
+        self.assertEqual(rendered.pcm.dtype, np.int16)
+        self.assertEqual(rendered.pcm.shape[1], 1)
+        seconds = 100 * (0x1234DC // 100) / pc_speaker.PIT_HZ
+        self.assertAlmostEqual(rendered.duration, seconds)
+        self.assertEqual(len(rendered.pcm), round((seconds + pc_speaker.TAIL_SECONDS) * pc_speaker.SAMPLE_RATE))
+        middle = rendered.pcm[len(rendered.pcm) // 4:len(rendered.pcm) // 2, 0].astype(float)
+        # A square wave swinging the level each way, centred by the cone.
+        rms = np.sqrt(np.mean(middle ** 2))
+        self.assertAlmostEqual(rms / (pc_speaker.EFFECT_LEVEL * 32767), 1.0, delta=0.12)
+        self.assertLess(abs(middle.mean()), 0.02 * pc_speaker.EFFECT_LEVEL * 32767)
+        spectrum = np.abs(np.fft.rfft(middle))
+        peak = np.argmax(spectrum) * pc_speaker.SAMPLE_RATE / len(middle)
+        self.assertAlmostEqual(peak, pc_speaker.PIT_HZ / (0x1234DC // 1000), delta=5)
+        # The speaker comes to rest after the end.
+        self.assertLess(np.abs(rendered.pcm[-50:]).max(), 0.05 * pc_speaker.EFFECT_LEVEL * 32767)
+
+    def test_cue_points_loops_and_silence(self):
+        rendered = pc_speaker.render(speaker_sound((440, 36), (2, ord('a')), (523, 36), loops=True))
+        self.assertEqual(rendered.cues, {'a': 36 * (0x1234DC // 72) / pc_speaker.PIT_HZ})
+        self.assertTrue(rendered.loops and rendered.sounding)
+        stub = pc_speaker.render(STUB)
+        self.assertEqual((stub.duration, stub.sounding), (0.0, False))
+        self.assertFalse(stub.pcm.any())
+
+    def test_songs_softer_than_effects(self):
+        resource = speaker_sound((1000, 100), rate=100)
+        song_peak = np.abs(pc_speaker.render(resource).pcm).max()
+        effect_peak = np.abs(pc_speaker.render(resource, level=pc_speaker.EFFECT_LEVEL).pcm).max()
+        self.assertAlmostEqual(song_peak / effect_peak, pc_speaker.SONG_LEVEL / pc_speaker.EFFECT_LEVEL, delta=0.01)
+
+
+def named(name, events, division=480):
+    return song([(0, b'\xff\x03' + number(len(name)) + name.encode()), *events], division)
+
+
+class PreparationTests(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.audio = Path(self.folder.name, 'audio')
+        self.audio.mkdir()
+        # Two DOS songs of 2 beats at 120 a minute: one the speaker plays
+        # (with its cue point 'a' half way), one it leaves silent.
+        roof = named('RoofA.mff', [(0, b'\x90\x3c\x40'), (480, b'\xff\x07\x01a'), (480, b'\x80\x3c\0')])
+        tower = named('Tower.mff', [(0, b'\x90\x3c\x40'), (960, b'\x80\x3c\0')])
+        self.files = {
+            'MIDISND.DAT': dat({('snd', 10246): b'\2' + roof, ('snd', 10247): b'\2' + tower}),
+            'IBMSND.DAT': dat({('snd', 10246): speaker_sound((440, 36), (2, ord('a')), (523, 36)),
+                               ('snd', 10247): STUB,
+                               ('snd', 10000): speaker_sound((1000, 30), rate=300),
+                               ('snd', 10001): STUB})}
+        # The Macintosh songs mark 'a' and 'b' (a beat and a half in).
+        (self.audio / 'cue-40.mid').write_bytes(named('RoofA.mmf', [
+            (240, b'\xff\x07\x01a'), (120, b'\xff\x07\x01b'), (120, b'\x80\x3c\0')], 240))
+        (self.audio / 'cue-41.mid').write_bytes(named('Tower.mmf', [
+            (360, b'\xff\x07\x01b'), (120, b'\x80\x3c\0')], 240))
+        (self.audio / 'cue-42.mid').write_bytes(named('Unknown.mmf', [
+            (0, b'\x90\x3c\x40'), (240, b'\xff\x07\x01a'), (240, b'\x80\x3c\0')], 240))
+        self.manifest = {'schema': 1, 'cues': {
+            '40': {'kind': 'midi', 'file': 'cue-40.wav'},
+            '41': {'kind': 'midi', 'file': 'cue-41.wav'},
+            '42': {'kind': 'midi', 'file': 'cue-42.wav'},
+            '7': {'kind': 'pcm', 'file': 'cue-7.wav'},
+            '8': {'kind': 'pcm', 'file': 'cue-8.wav'},
+            '19': {'kind': 'pcm', 'file': 'cue-19.wav'},
+            '10019': {'kind': 'pcm', 'file': 'intro.wav', 'duration': 3.5, 'source_archive': 'DigiSnd.dat'}},
+            'scene_cues': {'scene-1-5': {'kind': 'pcm', 'file': 'scene-1-5.wav', 'duration': 1.25,
+                                         'source_archive': 'NISDIGI.dat'}}}
+        (self.audio / 'manifest.json').write_text(json.dumps(self.manifest), encoding='ascii')
+
+    def tearDown(self):
+        self.folder.cleanup()
+
+    def game(self, files=None):
+        files = self.files if files is None else files
+        return dos_audio.DosGame({name: (lambda data=data: data) for name, data in files.items()}, 'test')
+
+    def test_songs_and_effects_as_the_speaker_plays_them(self):
+        from tools.extract_dos_audio import extract_speaker_audio
+
+        steps = []
+        result = extract_speaker_audio(self.game(), self.audio, steps=lambda *step: steps.append(step))
+        folder = self.audio / DOS_SPEAKER_MUSIC
+        self.assertEqual((result['rendering'], result['device']), (RENDERINGS[DOS_SPEAKER_MUSIC], 'PC speaker'))
+        tick = (0x1234DC // 72) / pc_speaker.PIT_HZ
+        roof = result['cues']['40']
+        self.assertEqual((roof['file'], roof['dos_resource']), ('song-10246.wav', 'IBMSND.DAT 10246'))
+        self.assertAlmostEqual(roof['duration'], 72 * tick)
+        # Its own 'a'; 'b' where the DOS song has it (1.5 of 2 beats), in
+        # proportion to the speaker's length.
+        self.assertAlmostEqual(roof['markers']['a'], 36 * tick)
+        self.assertAlmostEqual(roof['markers']['b'], 0.75 * 72 * tick, places=3)
+        self.assertEqual(roof['derived_markers'], ['b'])
+        # Silent: the DOS song's length and its cue points, on the same beats.
+        tower = result['cues']['41']
+        self.assertEqual((tower['file'], tower['silent']), ('silence.wav', True))
+        self.assertAlmostEqual(tower['duration'], 1.0)
+        self.assertAlmostEqual(tower['markers']['b'], 0.75)
+        # Without a DOS song: the Macintosh song's timing.
+        unknown = result['cues']['42']
+        self.assertTrue(unknown['silent'])
+        self.assertAlmostEqual(unknown['duration'], 1.0)
+        self.assertAlmostEqual(unknown['markers']['a'], 0.5)
+        self.assertEqual(result['unmatched'], ['cues 42'])
+        # Effects by the table: 7 sounds, 8 is silent, 19 has no DOS sound.
+        self.assertEqual(result['effects']['7']['file'], 'effect-10000.wav')
+        self.assertAlmostEqual(result['effects']['7']['duration'], 30 * (0x1234DC // 300) / pc_speaker.PIT_HZ)
+        self.assertEqual(result['effects']['8'], {'file': 'silence.wav', 'silent': True, 'duration': 0.0})
+        self.assertEqual(result['effects']['19'], {'file': 'silence.wav', 'silent': True, 'duration': 0.0})
+        # The intro's and cutscenes' digitized sounds: silent, as long as on the Macintosh.
+        self.assertEqual(result['effects']['10019']['duration'], 3.5)
+        self.assertEqual(result['scene_effects']['scene-1-5'],
+                         {'file': 'silence.wav', 'silent': True, 'duration': 1.25})
+        self.assertEqual(sorted(path.name for path in folder.iterdir()),
+                         ['effect-10000.wav', 'manifest.json', 'silence.wav', 'song-10246.wav'])
+        for name in ('song-10246.wav', 'silence.wav'):
+            with wave.open(str(folder / name)) as reader:
+                self.assertEqual((reader.getnchannels(), reader.getsampwidth(), reader.getframerate()),
+                                 (1, 2, 48000))
+        self.assertEqual(json.loads((folder / 'manifest.json').read_text(encoding='ascii')), result)
+        # Two DOS songs and three effects.
+        self.assertEqual(steps[0], (0, 5))
+        self.assertEqual(steps[-1], (5, 5))
+        self.assertFalse(list(self.audio.glob('.dos-speaker-new')))
+
+    def test_without_the_speaker_sounds(self):
+        from tools.extract_dos_audio import extract_speaker_audio, prepare_all
+
+        files = dict(self.files)
+        del files['IBMSND.DAT']
+        with self.assertRaisesRegex(dos_audio.DosFilesMissing, 'IBMSND'):
+            extract_speaker_audio(self.game(files), self.audio)
+        with patch('pop2.opl.available', return_value=False), patch('pop2.mt32.available', return_value=False):
+            with self.assertRaisesRegex(ValueError, 'IBMSND'):
+                prepare_all(self.game(files), self.audio, keep=False)
+            prepared, skipped = prepare_all(self.game(), self.audio)
+        self.assertEqual(list(prepared), [DOS_SPEAKER_MUSIC])
+        self.assertEqual(set(skipped), {'dos-sb', 'dos-mt32'})      # no drivers here
+        # The speaker's sounds are kept with the other DOS files.
+        self.assertTrue((self.audio / 'dos-files' / 'IBMSND.DAT').is_file())
+
+    def test_a_speaker_version_needs_no_emulator(self):
+        with patch('pop2.opl.available', return_value=False), patch('pop2.mt32.available', return_value=False):
+            self.assertEqual(dos_game_versions(), (DOS_SPEAKER_MUSIC,))
+        from tools.extract_dos_audio import extract_speaker_audio, keep_dos_files
+
+        keep_dos_files(self.game(), self.audio)
+        extract_speaker_audio(self.game(), self.audio)
+        self.assertEqual(updatable_versions(self.audio), ())
+        manifest = self.audio / DOS_SPEAKER_MUSIC / 'manifest.json'
+        older = json.loads(manifest.read_text(encoding='ascii'))
+        older['rendering'] = 0
+        manifest.write_text(json.dumps(older), encoding='ascii')
+        self.assertEqual(updatable_versions(self.audio), (DOS_SPEAKER_MUSIC,))
+        (self.audio / 'dos-files' / 'IBMSND.DAT').unlink()
+        self.assertEqual(updatable_versions(self.audio), ())
+
+
+class EngineTests(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        root = Path(self.directory.name)
+        (root / DOS_SPEAKER_MUSIC).mkdir()
+        for name in ('effect-10000.wav', 'silence.wav', 'song-10246.wav'):
+            (root / DOS_SPEAKER_MUSIC / name).write_bytes(b'')
+        self.manifest = {'schema': 1, 'death_cues': [], 'ambient': [], 'cues': {
+            '40': {'kind': 'midi', 'file': 'cue-40.wav', 'duration': 24.5, 'mode': 1, 'priority': 1},
+            '41': {'kind': 'midi', 'file': 'cue-41.wav', 'duration': 12.0, 'mode': 1, 'priority': 1},
+            '7': {'kind': 'pcm', 'file': 'cue-7.wav', 'duration': 1.0, 'mode': 1, 'priority': 3},
+            '8': {'kind': 'pcm', 'file': 'cue-8.wav', 'duration': 1.0, 'mode': 1, 'priority': 5},
+            '17': {'kind': 'pcm', 'file': 'cue-17.wav', 'duration': 1.0, 'mode': 1, 'priority': 2}},
+            'scene_cues': {'scene-1-5': {'kind': 'pcm', 'file': 'scene-1-5.wav', 'duration': 1.25,
+                                         'source_archive': 'NISDIGI.dat'}}}
+        (root / 'manifest.json').write_text(json.dumps(self.manifest), encoding='ascii')
+        silent = {'file': 'silence.wav', 'silent': True}
+        self.dos = {'schema': 1, 'rendering': 1,
+                    'cues': {'40': {'file': 'song-10246.wav', 'duration': 2.0, 'markers': {'a': 1.0}},
+                             '41': {**silent, 'duration': 11.0, 'markers': {'b': 4.0}}},
+                    'nis': {},
+                    'effects': {'7': {'file': 'effect-10000.wav', 'duration': 0.25},
+                                '8': {**silent, 'duration': 0.0}, '17': {**silent, 'duration': 0.0}},
+                    'scene_effects': {'scene-1-5': {**silent, 'duration': 1.25}}}
+        (root / DOS_SPEAKER_MUSIC / 'manifest.json').write_text(json.dumps(self.dos), encoding='ascii')
+
+    def tearDown(self):
+        self.directory.cleanup()
+
+    def engine(self, source):
+        playback = Mock()
+        playback.busy.return_value = False
+        return AudioEngine(self.directory.name, playback, music_source=source), playback
+
+    def test_the_fourth_soundtrack(self):
+        self.assertEqual(MUSIC_SOURCES[-1], DOS_SPEAKER_MUSIC)
+        audio, playback = self.engine(DOS_SPEAKER_MUSIC)
+        self.assertTrue(audio.speaker)
+        self.assertEqual(audio.cues[40]['file'], f'{DOS_SPEAKER_MUSIC}/song-10246.wav')
+        self.assertEqual(audio.song_metadata(40)['markers'], {'a': 1.0})
+        self.assertTrue(audio.cues[41]['silent'])
+        self.assertEqual(audio.song_metadata(41)['duration'], 11.0)
+        playback.set_single_voice.assert_called_once_with(True)
+
+    def test_the_speaker_plays_the_effects_too_with_their_rules(self):
+        audio, playback = self.engine('mac')
+        self.assertEqual(audio.cues[7]['file'], 'cue-7.wav')
+        self.assertTrue(audio.set_music_source(DOS_SPEAKER_MUSIC))
+        effect = audio.cues[7]
+        self.assertEqual((effect['file'], effect['duration'], effect['priority'], effect['mode']),
+                         (f'{DOS_SPEAKER_MUSIC}/effect-10000.wav', 0.25, 3, 1))
+        self.assertTrue(audio.cues[8]['silent'])
+        self.assertEqual(audio.scene_cues['scene-1-5']['duration'], 1.25)
+        self.assertTrue(audio.scene_cues['scene-1-5']['silent'])
+        changed = playback.reload.call_args.args[0]
+        self.assertEqual(set(changed), {40, 41, 7, 8, 17, 'scene-1-5'})
+        playback.set_single_voice.assert_called_with(True)
+        # Back: the Macintosh's own sounds, and every voice again.
+        self.assertTrue(audio.set_music_source('mac'))
+        self.assertIs(audio.cues[7], audio.mac_effects[7])
+        self.assertEqual(audio.scene_cues['scene-1-5']['file'], 'scene-1-5.wav')
+        playback.set_single_voice.assert_called_with(False)
+
+    def test_other_dos_soundtracks_keep_the_macintosh_sounds(self):
+        audio, playback = self.engine('mac')
+        audio.dos_versions['dos-sb'] = {40: {**audio.cues[40], 'file': 'dos-sb/song-10246.wav'}}
+        self.assertTrue(audio.set_music_source('dos-sb'))
+        self.assertEqual(audio.cues[7]['file'], 'cue-7.wav')
+        self.assertEqual(set(playback.reload.call_args.args[0]), {40})
+        playback.set_single_voice.assert_not_called()
+
+    def test_one_effect_at_a_time_by_the_native_rules(self):
+        audio, _playback = self.engine(DOS_SPEAKER_MUSIC)
+        self.assertTrue(audio.mix_effects and audio.mix_mechanisms)
+        audio.add_sound(8)
+        audio.add_sound(7)            # a smaller priority wins
+        audio.add_sound(8)
+        audio.add_sound(17)           # a mechanism, on the same speaker
+        self.assertEqual(audio.pending_effects, {})
+        self.assertEqual(audio.pending_effect, 17)
+        self.assertIsNone(audio.pending_mechanism)
+        audio_mac, _playback = self.engine('mac')
+        audio_mac.add_sound(8)
+        audio_mac.add_sound(7)
+        self.assertEqual(list(audio_mac.pending_effects), [8, 7])
+
+    def test_changing_the_speaker_drops_the_sounds_waiting(self):
+        audio, playback = self.engine('mac')
+        audio.add_sound(7)
+        audio.current_effect = 8
+        self.assertTrue(audio.set_music_source(DOS_SPEAKER_MUSIC))
+        self.assertEqual(audio.pending_effects, {})
+        self.assertIsNone(audio.current_effect)
+        playback.stop.assert_any_call('effect')
+
+
+class SingleVoiceTests(unittest.TestCase):
+    """MixerPlayback on SDL's dummy driver."""
+
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        root = Path(self.directory.name)
+        (root / DOS_SPEAKER_MUSIC).mkdir()
+        tone = Sample(b'\x90\x70' * 8000, 8000).wav()
+        for name in ('cue-7.wav', 'cue-10.wav', 'cue-26.wav', 'cue-40.wav', f'{DOS_SPEAKER_MUSIC}/effect-10000.wav',
+                     f'{DOS_SPEAKER_MUSIC}/song-10246.wav'):
+            (root / name).write_bytes(tone)
+        (root / DOS_SPEAKER_MUSIC / 'silence.wav').write_bytes(Sample(b'\x80' * 2000, 8000).wav())
+        self.cues = {cue: {'kind': 'pcm', 'file': f'cue-{cue}.wav'} for cue in (7, 10, 26)}
+        self.cues[40] = {'kind': 'midi', 'file': 'cue-40.wav'}
+        patcher = patch.dict(os.environ, {'SDL_AUDIODRIVER': 'dummy'})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.playback = MixerPlayback(self.directory.name, self.cues, mix_mechanisms=True)
+        self.addCleanup(self.playback.close)
+
+    def tearDown(self):
+        self.directory.cleanup()
+
+    def speaker(self, song='song-10246.wav', silent_song=None):
+        def entry(cue, file, **more):
+            return {**self.cues[cue], 'file': f'{DOS_SPEAKER_MUSIC}/{file}', 'music_source': DOS_SPEAKER_MUSIC,
+                    **more}
+
+        silence = {'silent': True}
+        self.playback.reload({
+            7: entry(7, 'effect-10000.wav'), 10: entry(10, 'silence.wav', duration=0.0, **silence),
+            26: entry(26, 'effect-10000.wav'),
+            40: entry(40, song) if silent_song is None else entry(40, 'silence.wav', duration=silent_song,
+                                                                  **silence)})
+        self.playback.set_single_voice(True)
+
+    def test_a_song_has_the_speaker_until_it_ends(self):
+        self.speaker()
+        self.playback.play('effect', 7)
+        self.assertTrue(self.playback.busy('effect'))
+        self.playback.play('music', 40)
+        self.assertTrue(self.playback.busy('music'))
+        self.assertFalse(self.playback.busy('effect'))
+        self.playback.play('effect', 7)
+        self.playback.play_effect(26)
+        self.assertFalse(self.playback.busy('effect'))
+        self.assertEqual(self.playback.effects, {})
+        self.playback.stop('music')
+        self.playback.play_effect(26)
+        self.assertTrue(self.playback.busy('effect'))
+        self.assertIs(self.playback.channels['effect'].get_sound(), self.playback.sounds[26])
+
+    def test_an_effect_takes_the_place_of_the_one_before(self):
+        self.speaker()
+        self.playback.play('mechanism', 7)
+        self.playback.play('effect', 26)
+        self.assertFalse(self.playback.busy('mechanism'))
+        self.assertTrue(self.playback.busy('effect'))
+        # The speaker's empty sound stops it too.
+        self.playback.play('effect', 10)
+        self.assertFalse(self.playback.busy('effect'))
+
+    def test_a_silent_song_lasts_its_length_and_lets_the_effects_sound(self):
+        self.speaker(silent_song=1.0)
+        self.assertEqual(self.playback.silent, {10: 0.0, 40: 1.0})
+        self.playback.play('music', 40)
+        self.assertTrue(self.playback.busy('music'))
+        self.playback.play('effect', 7)
+        self.assertTrue(self.playback.busy('effect'))
+        self.assertTrue(self.playback.busy('music'))
+
+    def test_the_silence_plays_again_and_again_for_the_song(self):
+        playback = MixerPlayback.__new__(MixerPlayback)
+        channel, silence = Mock(), Mock()
+        silence.get_length.return_value = 0.25
+        playback.channels = {'music': channel}
+        playback.sounds = {40: silence}
+        playback.silent = {40: 1.1}
+        playback.play('music', 40)
+        channel.play.assert_called_once_with(silence, loops=4)
+        channel.reset_mock()
+        playback.play('music', 40, offset=0.5)
+        channel.play.assert_called_once_with(silence, loops=2)
+        playback.play('music', 40, offset=2)
+        channel.stop.assert_called_once()
+
+    def test_gate_loops_play_once_a_request(self):
+        self.speaker()
+        self.playback.play('effect', 7)
+        self.playback.sustain_gate('effect')
+        self.playback.release_gate('effect')
+        self.assertFalse(self.playback.busy('effect'))
+
+    def test_the_macintosh_sounds_come_back_as_they_were(self):
+        original = self.playback.sounds[7]
+        self.speaker()
+        self.assertIsNot(self.playback.sounds[7], original)
+        self.assertIs(self.playback.sounds[7], self.playback.sounds[26])    # one file, loaded once
+        self.playback.reload({cue: self.cues[cue] for cue in (7, 10, 40)})
+        self.playback.set_single_voice(False)
+        self.assertIs(self.playback.sounds[7], original)
+        self.assertEqual(self.playback.silent, {})
+        self.assertFalse(self.playback.single_voice)
+
+    def test_the_volume_sample_skips_a_silent_clash(self):
+        self.speaker()
+        self.playback.play_volume_sample('sound', 1.0)
+        self.assertIs(self.playback.volume_sample_channel.get_sound(), self.playback.sounds[26])
+
+
+@unittest.skipUnless(os.environ.get('POP2_DOS_GAME'), 'POP2_DOS_GAME does not name the DOS game')
+class RealFilesTests(unittest.TestCase):
+    def test_the_effects_table_matches_the_samples(self):
+        manifest = ASSET_DIR / 'audio' / 'manifest.json'
+        if not manifest.is_file():
+            self.skipTest('no imported audio')
+        game = dos_audio.open_dos_game(os.environ['POP2_DOS_GAME'])
+        digitized = dos_audio.dat_resources(game.read('DIGISND.DAT'))
+        speaker = dos_audio.dat_resources(game.read('IBMSND.DAT'))
+        # Compressed (33, 51, 192) or looped differently (272) there: matched
+        # otherwise (pop2.pc_speaker).
+        for cue, resource_id in pc_speaker.SPEAKER_EFFECTS.items():
+            with self.subTest(cue=cue):
+                body = digitized[('snd', resource_id)]
+                if cue in (33, 51, 192, 272):
+                    self.assertTrue(cue != 272 or body[3] == 8)
+                    continue
+                with wave.open(str(ASSET_DIR / 'audio' / f'cue-{cue}.wav')) as reader:
+                    samples = np.frombuffer(reader.readframes(reader.getnframes()), '<i2')
+                mac = (samples.astype(int) // 64 + 128).astype(np.uint8).tobytes()
+                self.assertEqual(body[3], 8)
+                self.assertEqual(body[10:10 + len(mac)], mac)
+        sounding = {resource_id for resource_id in pc_speaker.SPEAKER_EFFECTS.values()
+                    if ('snd', resource_id) in speaker and pc_speaker.read(speaker[('snd', resource_id)]).sounding}
+        self.assertEqual(len(sounding), 55)
+
+    def test_every_speaker_sound_plays(self):
+        game = dos_audio.open_dos_game(os.environ['POP2_DOS_GAME'])
+        sounds = dos_audio.dat_resources(game.read('IBMSND.DAT'))
+        self.assertEqual(len(sounds), 263)
+        flying = pc_speaker.render(sounds[('snd', 10034)])
+        self.assertAlmostEqual(flying.duration, 46.98, places=2)
+        self.assertAlmostEqual(flying.cues['a'], 7.0, places=2)
+        for key, body in sounds.items():
+            with self.subTest(resource=key[1]):
+                line = pc_speaker.timeline(pc_speaker.read(body))
+                self.assertGreaterEqual(line.ticks, 0)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -38,10 +38,15 @@ def scene_sound_key(resource_id, kind):
 
 # The music: the Macintosh songs, or the DOS release's Sound Blaster or
 # Roland MT-32 arrangements prepared beside them (tools.extract_dos_audio),
-# each in the folder of its name.
-MAC_MUSIC, DOS_SB_MUSIC, DOS_MT32_MUSIC = 'mac', 'dos-sb', 'dos-mt32'
-MUSIC_SOURCES = (MAC_MUSIC, DOS_SB_MUSIC, DOS_MT32_MUSIC)
-DOS_MUSIC_SOURCES = (DOS_SB_MUSIC, DOS_MT32_MUSIC)
+# each in the folder of its name, or its PC speaker version, which plays the
+# sound effects too, on one speaker (DOS_SPEAKER_MUSIC).
+MAC_MUSIC, DOS_SB_MUSIC, DOS_MT32_MUSIC, DOS_SPEAKER_MUSIC = 'mac', 'dos-sb', 'dos-mt32', 'dos-speaker'
+MUSIC_SOURCES = (MAC_MUSIC, DOS_SB_MUSIC, DOS_MT32_MUSIC, DOS_SPEAKER_MUSIC)
+DOS_MUSIC_SOURCES = (DOS_SB_MUSIC, DOS_MT32_MUSIC, DOS_SPEAKER_MUSIC)
+# The volume samples of the Sound page (play_volume_sample): the potion's
+# melody, a sword clash; where the soundtrack has them silent (the PC
+# speaker's clash), the next that sounds.
+VOLUME_SAMPLES = {'music': (24,), 'sound': (10, 26, 7)}
 
 
 def dos_music(directory, source=DOS_SB_MUSIC):
@@ -68,7 +73,34 @@ def dos_music_entry(directory, dos, key, entry, source=DOS_SB_MUSIC):
     if not isinstance(found, dict) or not (Path(directory) / source / str(found.get('file'))).is_file():
         return None
     return {**entry, 'file': f"{source}/{found['file']}", 'duration': found['duration'],
-            'markers': dict(found.get('markers', {})), 'music_source': source}
+            'markers': dict(found.get('markers', {})), 'music_source': source,
+            **({'silent': True} if found.get('silent') else {})}
+
+
+def speaker_effects(directory, dos, cues, scene_cues):
+    """{key: entry} of the effects (and the intro's and cutscenes' sounds) as
+    the PC speaker version in `dos` (its manifest) plays them, each with its
+    Macintosh entry's rules (priority, mode)."""
+    effects = {}
+    if dos is None:
+        return effects
+    for section, table, convert in (('effects', cues, int), ('scene_effects', scene_cues, str)):
+        found = dos.get(section)
+        if not isinstance(found, dict):
+            continue
+        for key, entry in found.items():
+            try:
+                key = convert(key)
+            except ValueError:
+                continue
+            mac = table.get(key)
+            if (not isinstance(mac, dict) or mac.get('kind') != 'pcm' or not isinstance(entry, dict)
+                    or not (Path(directory) / DOS_SPEAKER_MUSIC / str(entry.get('file'))).is_file()):
+                continue
+            effects[key] = {**mac, 'file': f"{DOS_SPEAKER_MUSIC}/{entry['file']}",
+                            'duration': float(entry.get('duration', 0.0)), 'music_source': DOS_SPEAKER_MUSIC,
+                            **({'silent': True} if entry.get('silent') else {})}
+    return effects
 
 
 
@@ -151,6 +183,12 @@ class MixerPlayback:
         self.directory = Path(directory)
         self.sounds = {cue: mixer.Sound(str(Path(directory) / item["file"]))
                        for cue, item in cues.items() if item.get("file")}
+        # The PC speaker version (AudioEngine): {cue: seconds} of the silent
+        # songs and sounds, which play the silence of their file again and
+        # again for that long; one sound at a time, a song first.
+        self.silent = {}
+        self.single_voice = False
+        self.music_sounding = True
         # The screenshots page's burn, on the click's channel.
         burn = None
         burn_file = Path(directory) / BURN_FILE
@@ -191,6 +229,8 @@ class MixerPlayback:
                 else:
                     self.sounds[cue] = mixer.Sound(buffer=seamless_loop(
                         original.get_raw(), channels, rate * 12 // 1000))
+        # The sounds as made here, for when another source's are put back.
+        self.original_sounds = dict(self.sounds)
 
     def _shape_music(self, cues):
         rate, _bits, channels = self.mixer.get_init()
@@ -200,14 +240,49 @@ class MixerPlayback:
                 self.sounds[horse_theme].get_raw(), rate, channels))
 
     def reload(self, cues):
-        """Load other files for these songs ({cue: manifest entry}), the
-        music of another source. A song already playing plays on."""
+        """Load other files for these songs and sounds ({cue: manifest
+        entry}), those of another source. A song already playing plays on.
+        The game's own effects come back as they were made."""
+        files = {}
         for cue, item in cues.items():
-            if item.get('file'):
-                self.sounds[cue] = self.mixer.Sound(str(self.directory / item['file']))
+            self.silent.pop(cue, None)
+            if item.get('kind') == 'pcm' and not item.get('music_source') and cue in self.original_sounds:
+                self.sounds[cue] = self.original_sounds[cue]
+            elif item.get('file'):
+                if item['file'] not in files:
+                    files[item['file']] = self.mixer.Sound(str(self.directory / item['file']))
+                self.sounds[cue] = files[item['file']]
+                if item.get('silent'):
+                    self.silent[cue] = float(item.get('duration', 0.0))
+                elif item.get('kind') == 'pcm' and cue in GATE_SLAM_CUES:
+                    rate, bits, channels = self.mixer.get_init()
+                    delay = bytes(round(rate * GATE_SLAM_DELAY) * (abs(bits) // 8) * channels)
+                    self.sounds[cue] = self.mixer.Sound(buffer=delay + self.sounds[cue].get_raw())
             else:
                 self.sounds.pop(cue, None)
-        self._shape_music(cues)
+        self._shape_music({cue: item for cue, item in cues.items() if item.get('kind') != 'pcm'})
+
+    def set_single_voice(self, single):
+        """One sound at a time, as on the PC speaker: a song that sounds
+        silences the effects and keeps them silent until it ends; an effect
+        takes the place of the one before."""
+        self.single_voice = bool(single)
+        if self.single_voice:
+            for bus in self.channels:
+                if bus != 'music':
+                    self.stop(bus)
+            for cue in tuple(self.effects):
+                self.stop_effect(cue)
+
+    def _speaker_effect_buses(self, keep=None):
+        for bus, channel in self.channels.items():
+            if bus != 'music' and channel is not keep:
+                yield channel
+        yield from self._gate_tails()
+        yield from self.effect_channels
+
+    def _song_sounds(self):
+        return self.music_sounding and self.channels['music'].get_busy()
 
     def _gate_voice(self, bus):
         if bus == getattr(self, 'gate_bus', 'effect'):
@@ -229,6 +304,8 @@ class MixerPlayback:
         return next((cue for cue in GATE_LOOP_CUES if sound is self.sounds.get(cue)), None)
 
     def sustain_gate(self, bus=None):
+        if getattr(self, 'single_voice', False):
+            return   # a speaker sound plays once a request
         bus = bus or getattr(self, 'gate_bus', 'effect')
         voice = self._gate_voice(bus)
         cue = self._gate_loop(self.channels[bus])
@@ -239,12 +316,31 @@ class MixerPlayback:
 
     def release_gate(self, bus):
         voice = self._gate_voice(bus)
-        if self.gate_release is not None:
+        if getattr(self, 'single_voice', False):
+            self.channels[bus].stop()
+        elif self.gate_release is not None:
             self.gate_release.start(voice.effect_channel)
         else:
             self.channels[bus].stop()
 
     def play(self, bus, cue, offset=0, *, fade_in=0):
+        if cue in getattr(self, 'silent', {}):
+            self._play_silence(bus, cue, offset)
+            return
+        if getattr(self, 'single_voice', False):
+            if bus == 'music':
+                for channel in self._speaker_effect_buses():
+                    channel.stop()
+                self.effects.clear()
+                self.music_sounding = True
+            elif self._song_sounds():
+                return    # the song has the speaker
+            else:
+                for channel in self._speaker_effect_buses(keep=self.channels[bus]):
+                    channel.stop()
+                self.effects.clear()
+            self.channels[bus].play(self._from(self.sounds[cue], offset) if offset else self.sounds[cue])
+            return
         sound = self.sounds[cue]
         voice = self._gate_voice(bus)
         if offset:
@@ -286,6 +382,31 @@ class MixerPlayback:
         if voice is not None and cue == 17 and self.gate_duck is not None:
             self.gate_duck.watch(voice.effect_channel, 'gate')
 
+    def _from(self, sound, offset):
+        rate, bits, channels = self.mixer.get_init()
+        start = int(max(0, offset) * rate) * (abs(bits) // 8 * channels)
+        return self.mixer.Sound(buffer=sound.get_raw()[start:] or bytes(abs(bits) // 8 * channels))
+
+    def _play_silence(self, bus, cue, offset):
+        """A silent song or sound: its file's silence again and again for its
+        length, so the game counts it playing as long; an effect of none
+        stops the one playing, as the speaker's empty sounds do."""
+        channel = self.channels[bus]
+        remaining = self.silent[cue] - max(0, offset)
+        if bus == 'music':
+            self.music_sounding = False
+        elif getattr(self, 'single_voice', False):
+            if self._song_sounds():
+                return
+            for other in self._speaker_effect_buses(keep=channel):
+                other.stop()
+            self.effects.clear()
+        if remaining <= 0:
+            channel.stop()
+            return
+        silence = self.sounds[cue]
+        channel.play(silence, loops=max(1, math.ceil(remaining / max(silence.get_length(), 0.01))) - 1)
+
     def busy(self, bus):
         return self.channels[bus].get_busy()
 
@@ -310,6 +431,9 @@ class MixerPlayback:
     def play_effect(self, cue):
         self.playing_effects()
         if cue in self.effects:
+            return
+        if cue in getattr(self, 'silent', {}) or getattr(self, 'single_voice', False):
+            self.play('effect', cue)   # the speaker's one sound
             return
         channel = next((item for item in self.effect_channels if not item.get_busy()), None)
         if channel is None:
@@ -348,7 +472,9 @@ class MixerPlayback:
     def play_volume_sample(self, kind, gain):
         # A short potion melody from the selected soundtrack, or one sword clash.
         # Keep the paused game channels, cue queues and song position intact.
-        sample = self.ui_hover_notes[0] if kind == 'master' else self.sounds.get(24 if kind == 'music' else 10)
+        sample = (self.ui_hover_notes[0] if kind == 'master' else
+                  next((self.sounds[cue] for cue in VOLUME_SAMPLES[kind]
+                        if cue in self.sounds and cue not in getattr(self, 'silent', {})), None))
         if sample is None or not gain:
             self.stop_volume_sample()
             return
@@ -453,14 +579,16 @@ class AudioEngine:
         self.cues = {int(key): value for key, value in self.manifest["cues"].items()}
         self.scene_cues = dict(self.manifest.get("scene_cues", {}))
         self.directory = directory
-        # The Macintosh songs' entries, and their DOS versions when prepared.
+        # The Macintosh songs' entries, and their DOS versions when prepared;
+        # its digitized sounds, and the PC speaker's in their place.
         self.mac_music = {key: entry for key, entry in (*self.cues.items(), *self.scene_cues.items())
                           if entry.get('kind') == 'midi' and entry.get('file')}
-        self.dos_versions = {}
+        self.mac_effects = {key: entry for key, entry in (*self.cues.items(), *self.scene_cues.items())
+                            if entry.get('kind') == 'pcm' and entry.get('file')}
+        self.dos_versions, self.speaker_effects = {}, {}
+        self.music_source = MAC_MUSIC
         for source in DOS_MUSIC_SOURCES:
             self.read_dos_music(source)
-        self.music_source = MAC_MUSIC
-        self._use_music(music_source if self.music_source_available(music_source) else MAC_MUSIC)
         self.mix_mechanisms = mix_mechanisms
         self.mix_effects = mix_mechanisms if mix_effects is None else mix_effects
         self.split_mechanisms = (self.mix_mechanisms and self.mix_effects
@@ -492,6 +620,14 @@ class AudioEngine:
         # Seconds into the current song where the game counts it ended, or None.
         self.music_end = None
         self.volume_levels = dict.fromkeys(VOLUME_KINDS, VOLUME_LEVELS)
+        # The playback made the Macintosh's sounds; then those of the source asked for.
+        if music_source != MAC_MUSIC and self.music_source_available(music_source):
+            self._play_music_from(music_source)
+
+    @property
+    def speaker(self):
+        """The PC speaker version plays: songs and effects on one speaker."""
+        return getattr(self, 'music_source', MAC_MUSIC) == DOS_SPEAKER_MUSIC
 
     def bus_volume(self, bus):
         """The volume a bus plays at: the master volume times its own (the
@@ -526,6 +662,9 @@ class AudioEngine:
         self.dos_versions[source] = {
             key: found for key, entry in self.mac_music.items()
             if (found := dos_music_entry(self.directory, dos, key, entry, source)) is not None}
+        if source == DOS_SPEAKER_MUSIC:
+            self.speaker_effects = speaker_effects(self.directory, dos, getattr(self, 'mac_effects', {}),
+                                                   getattr(self, 'mac_effects', {}))
         available = self.music_source_available(source)
         if source == getattr(self, 'music_source', None):
             self._play_music_from(source if available else MAC_MUSIC)
@@ -547,11 +686,13 @@ class AudioEngine:
             stop()
 
     def _use_music(self, source):
-        """Point the songs' entries at `source`; {key: entry} of those changed."""
+        """Point the songs' entries at `source`, and the sounds' at the PC
+        speaker's when it is that; {key: entry} of those changed."""
         versions = self.dos_versions.get(source, {})
+        effects = getattr(self, 'speaker_effects', {}) if source == DOS_SPEAKER_MUSIC else {}
         changed = {}
-        for key, mac in self.mac_music.items():
-            entry = versions.get(key, mac)
+        for key, mac in (*self.mac_music.items(), *getattr(self, 'mac_effects', {}).items()):
+            entry = versions.get(key, effects.get(key, mac))
             table = self.cues if isinstance(key, int) else self.scene_cues
             if table.get(key) is not entry:
                 table[key] = changed[key] = entry
@@ -567,10 +708,22 @@ class AudioEngine:
         return True
 
     def _play_music_from(self, source):
+        was_speaker = self.speaker
         changed = self._use_music(source)
         reload = getattr(self.playback, 'reload', None)
         if reload is not None:
             reload(changed)
+        if self.speaker != was_speaker:
+            # The sounds change place: none carries over.
+            for bus in getattr(self, 'effect_buses', ('effect',)):
+                self.playback.stop(bus)
+                setattr(self, f'current_{bus}', None)
+                setattr(self, f'pending_{bus}', None)
+            self.pending_effects.clear()
+            self.gate_events = None
+            single = getattr(self.playback, 'set_single_voice', None)
+            if single is not None:
+                single(self.speaker)
         if self.pending_song_ambient:
             self.pending_song = None
             self.pending_song_ambient = False
@@ -666,12 +819,14 @@ class AudioEngine:
     def add_sound(self, cue, actor_type=0):
         # Distinct effects mix; repeated cues coalesce. Mechanisms and the
         # comparison mode retain AddSound 5:4d84: smaller priorities win.
+        # The PC speaker has one sound: every effect takes that rule.
         if not self.available(cue) or (actor_type == 1 and cue in (0, 294, 295, 300)):
             return
-        if self.mix_effects and cue not in MECHANISM_CUES:
+        speaker = self.speaker
+        if self.mix_effects and cue not in MECHANISM_CUES and not speaker:
             self.pending_effects[cue] = None
             return
-        bus = "mechanism" if self.mix_mechanisms and cue in MECHANISM_CUES else "effect"
+        bus = "mechanism" if self.mix_mechanisms and cue in MECHANISM_CUES and not speaker else "effect"
         pending = getattr(self, f"pending_{bus}")
         if pending is None or self.cues[cue]["priority"] <= self.cues[pending]["priority"]:
             setattr(self, f"pending_{bus}", cue)
@@ -709,7 +864,7 @@ class AudioEngine:
             self.add_song(cue, ambient=True)
 
     def drain(self, state, audible=True, *, gate_events=None):
-        attributed = self.split_mechanisms and gate_events is not None
+        attributed = self.split_mechanisms and gate_events is not None and not self.speaker
         if attributed:
             if self.gate_events is None:
                 self.gate_events = []

@@ -211,8 +211,8 @@ class EngineTests(unittest.TestCase):
         playback = Mock()
         return AudioEngine(self.directory.name, playback=playback, music_source=source), playback
 
-    def test_three_soundtracks(self):
-        self.assertEqual(MUSIC_SOURCES, ('mac', 'dos-sb', 'dos-mt32'))
+    def test_four_soundtracks(self):
+        self.assertEqual(MUSIC_SOURCES, ('mac', 'dos-sb', 'dos-mt32', 'dos-speaker'))
         audio, _playback = self.engine(DOS_MT32_MUSIC)
         self.assertEqual(audio.music_source, DOS_MT32_MUSIC)
         self.assertEqual(audio.cues[40]['file'], f'{DOS_MT32_MUSIC}/song-10246.wav')

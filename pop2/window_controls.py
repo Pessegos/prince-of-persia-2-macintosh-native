@@ -13,7 +13,8 @@ import numpy
 from PIL import Image, ImageChops, ImageTk
 
 from pop2 import menu_theme
-from pop2.audio import DOS_MT32_MUSIC, DOS_SB_MUSIC, MUSIC_SOURCES, VOLUME_KINDS, VOLUME_LEVELS
+from pop2.audio import (DOS_MUSIC_SOURCES, DOS_MT32_MUSIC, DOS_SB_MUSIC, DOS_SPEAKER_MUSIC, MUSIC_SOURCES,
+                        VOLUME_KINDS, VOLUME_LEVELS)
 from pop2.app_window import create_root
 from pop2.frame_motion_view import FrameMotionView, native_axes, scaled_axes
 from pop2.game_menu import GameMenu
@@ -1124,7 +1125,7 @@ class WindowControls(InputRouting):
             self.dos_music_update_offers = None
             audio, wanted = getattr(self, 'audio', None), getattr(self, 'dos_wanted', DOS_MT32_MUSIC)
             note, self.dos_rom_note = getattr(self, 'dos_rom_note', None), None
-            made = [source for source in (DOS_SB_MUSIC, DOS_MT32_MUSIC)
+            made = [source for source in DOS_MUSIC_SOURCES
                     if audio is not None and source in preparation.prepared and audio.read_dos_music(source)]
             if preparation.error is not None or not made:
                 print(f'The DOS music was not prepared: {preparation.error or "no songs"}', file=sys.stderr)
@@ -1145,9 +1146,12 @@ class WindowControls(InputRouting):
                         status = note or 'No MT-32 ROMs found'
                     elif 'driver' in why:
                         status = 'No MT-32 driver' if mt32_wanted else 'No Sound Blaster driver'
+                    elif wanted == DOS_SPEAKER_MUSIC and 'IBMSND' in why:
+                        status = 'No PC speaker sounds'
                     else:
                         print(f'The {wanted} music was not prepared: {why or "no songs"}', file=sys.stderr)
-                        status = 'MT-32 music not prepared' if mt32_wanted else 'Sound Blaster not prepared'
+                        status = {DOS_MT32_MUSIC: 'MT-32 music not prepared',
+                                  DOS_SPEAKER_MUSIC: 'PC Speaker not prepared'}.get(wanted, 'Sound Blaster not prepared')
                     self.soundtrack_status = ('error', status)
                 else:
                     self.soundtrack_status = ('ready', f"{GameMenu.MUSIC_SOURCE_LABELS[wanted]} music ready"
@@ -1341,7 +1345,7 @@ class WindowControls(InputRouting):
                                                  if audio is not None and audio.music_source_available(source))
             preparation = getattr(self, 'dos_preparation', None)
             # Asked of the disk only while a DOS version is missing.
-            missing = tuple(source for source in (DOS_SB_MUSIC, DOS_MT32_MUSIC)
+            missing = tuple(source for source in DOS_MUSIC_SOURCES
                             if source not in self.game_menu.music_sources)
             preparable, choosable = self.dos_music_options() if missing else (False, ())
             self.game_menu.mt32_preparable = DOS_MT32_MUSIC in missing and preparable
@@ -1349,7 +1353,7 @@ class WindowControls(InputRouting):
             # Asked of the disk only while a DOS version plays: its update is
             # offered beside it.
             self.game_menu.dos_updates = (dict(self.dos_music_updates()) if self.game_menu.music_source
-                                          in (DOS_SB_MUSIC, DOS_MT32_MUSIC) else {})
+                                          in DOS_MUSIC_SOURCES else {})
             self.game_menu.dos_progress = preparation.fraction if preparation is not None else None
             self.game_menu.soundtrack_status = getattr(self, 'soundtrack_status', ())
             levels = getattr(audio, 'volume_levels', None)

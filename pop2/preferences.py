@@ -25,7 +25,8 @@ class Preferences:
     game_image: str = ''
     # The F3 map's room numbers (its toolbar's # button).
     map_room_numbers: bool = False
-    # Where the music comes from: 'mac', 'dos-sb' or 'dos-mt32' (pop2.audio.MUSIC_SOURCES).
+    # Where the music comes from: 'mac', 'dos-sb', 'dos-mt32' or 'dos-speaker'
+    # (pop2.audio.MUSIC_SOURCES; the PC speaker's plays the sound effects too).
     music_source: str = 'mac'
     # The folder of the player's MT-32 ROMs chosen on the Sound page (pop2.mt32.rom_folders).
     mt32_roms: str = ''

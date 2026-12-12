@@ -14,7 +14,7 @@ from threading import Lock
 
 from tools.extract_enemy_profiles import extract_bytes
 from tools.extract_audio import extract_audio
-from tools.extract_dos_audio import DOS_FOLDER, MT32_FOLDER, prepare_all
+from tools.extract_dos_audio import DOS_FOLDER, MT32_FOLDER, SPEAKER_FOLDER, prepare_all
 # The scene recoveries are named in SCENES and looked up when a scene runs.
 from tools.extract_intro import (  # noqa: F401
     TREE_VARIANTS, extract_carpet, extract_intro, extract_ending, extract_discovery, extract_temple,
@@ -256,11 +256,12 @@ def _no_steps(_stage, _done, _total):
 
 def _dos_music(image_path, image, directory, manifest, progress):
     """The DOS release's music, when the image also holds the DOS game (the
-    Prince of Persia CD Collection): the Sound Blaster version, and the MT-32
-    version when the player's ROMs are where pop2.mt32.rom_folders looks. The
-    DOS files are kept (audio/dos-files), so the Sound page can prepare the
-    MT-32 music later. Optional: a problem is reported and the import goes on
-    with the Macintosh music. Returns the Sound Blaster manifest, or None."""
+    Prince of Persia CD Collection): the Sound Blaster version, the MT-32
+    version when the player's ROMs are where pop2.mt32.rom_folders looks, and
+    the PC speaker version. The DOS files are kept (audio/dos-files), so the
+    Sound page can prepare the MT-32 music later. Optional: a problem is
+    reported and the import goes on with the Macintosh music. Returns the
+    Sound Blaster manifest, or None."""
     from pop2.dos_audio import DosFilesMissing, open_dos_game
 
     try:
@@ -274,7 +275,8 @@ def _dos_music(image_path, image, directory, manifest, progress):
         return None
     for version, why in skipped.items():
         if version != MT32_FOLDER or 'ROMs' not in why:   # ROMs are the player's to add
-            progress(f"The {'MT-32' if version == MT32_FOLDER else 'DOS'} music was not prepared: {why}")
+            name = {MT32_FOLDER: 'MT-32', SPEAKER_FOLDER: 'PC speaker'}.get(version, 'DOS')
+            progress(f"The {name} music was not prepared: {why}")
     return prepared.get(DOS_FOLDER)
 
 
