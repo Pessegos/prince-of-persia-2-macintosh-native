@@ -246,17 +246,17 @@ class SpeakerRender:
     sounding: bool
 
 
-def render(resource, rate=SAMPLE_RATE, *, level=SONG_LEVEL):
+def render(resource, rate=SAMPLE_RATE, *, level=SONG_LEVEL, repeated=False):
     """One pass of an IBMSND.DAT resource as the speaker played it, at
-    `rate` samples per second: a little past its end, or for a looping
-    sound one pass as it sounds once the sound repeats, to be played again
-    and again with no gap."""
+    `rate` samples per second, a little past its end. `repeated`, for a
+    looping sound that plays again and again (the gates' movement): one
+    pass with no tail, as it sounds once the sound repeats."""
     sound = read(resource)
     line = timeline(sound)
     # The cone: a first-order high-pass (y[n] = a (y[n-1] + x[n] - x[n-1])),
     # run as a filter over blocks of the signal's runs, exactly.
     a = 1.0 / (1.0 + 2 * math.pi * REST_HZ / rate)
-    if sound.loops and line.ticks:
+    if repeated and sound.loops and line.ticks:
         # Three passes, each started on a sample (a pass `frames` long,
         # within half a sample of the game's), and the middle one kept: its
         # speaker, cone and steps' ringing carry on from the pass before
@@ -397,6 +397,13 @@ SPEAKER_EFFECTS = {
 # PC speaker plays, by their DOS number (NISDIGI.DAT): 10050, the happy
 # ending's, is 10545 (63586 samples in both).
 CUTSCENE_EFFECTS = {10050: 10545}
+# The DOS game's priorities where they are not the Macintosh's. Its table
+# (DS:0xd5c; 1.0 load module 0x43b8c, 1.1 0x3bb9c) has three bytes a DOS
+# sound, its mode and priority first, which its arbitration (1.0 0xe504,
+# 1.1 0xe462) reads as the Macintosh's AddSound does. Of the 82 sounds of
+# SPEAKER_EFFECTS 79 have the Macintosh's mode and priority; these three
+# have its mode only. Cue 20 is the stone gate's slam.
+DOS_PRIORITIES = {20: 105, 33: 1, 34: 2}
 # Where the Macintosh numbers its in-game digitized sounds (DigiSnd.dat):
 # cue N is sound 9752 + N, as the intro's 9788 (cue 36).
 MAC_EFFECT_BASE = 9752

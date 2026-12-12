@@ -15,7 +15,7 @@ import wave
 import numpy as np
 
 from pop2 import dos_audio, pc_speaker
-from pop2.audio import DOS_SPEAKER_MUSIC, MUSIC_SOURCES, AudioEngine, MixerPlayback
+from pop2.audio import DOS_SPEAKER_MUSIC, MUSIC_SOURCES, AudioEngine, MixerPlayback, speaker_effects
 from pop2.audio_formats import Sample
 from pop2.dos_music_preparation import RENDERINGS, dos_game_versions, updatable_versions
 from pop2.paths import ASSET_DIR
@@ -176,9 +176,12 @@ class RenderTests(unittest.TestCase):
         self.assertFalse(stub.pcm.any())
 
     def test_a_looping_sound_is_one_pass_that_repeats(self):
-        rendered = pc_speaker.render(speaker_sound((1000, 3), (0, 2), rate=100, loops=True),
-                                     level=pc_speaker.EFFECT_LEVEL)
+        resource = speaker_sound((1000, 3), (0, 2), rate=100, loops=True)
+        rendered = pc_speaker.render(resource, level=pc_speaker.EFFECT_LEVEL, repeated=True)
         level = pc_speaker.EFFECT_LEVEL * 32767
+        # Played once (a song, the splash), it starts from silence and rests.
+        once = pc_speaker.render(resource, level=pc_speaker.EFFECT_LEVEL)
+        self.assertEqual(len(once.pcm), round((once.duration + pc_speaker.TAIL_SECONDS) * pc_speaker.SAMPLE_RATE))
         # No tail: played again and again it keeps the game's time.
         self.assertEqual(len(rendered.pcm), round(rendered.duration * pc_speaker.SAMPLE_RATE))
         self.assertGreater(np.abs(rendered.pcm[:20]).max(), 0.5 * level)       # on at once
@@ -197,7 +200,11 @@ class RenderTests(unittest.TestCase):
         starts = [next(value for clock, value in pc_speaker.edges(pc_speaker.timeline(sound, passes=3))
                        if clock >= index * period) for index in (1, 2)]
         self.assertNotEqual(starts[0], starts[1])
-        self.assertEqual(len(pc_speaker.render(GATE_RUMBLE).pcm), round(line.duration * pc_speaker.SAMPLE_RATE))
+        self.assertEqual(len(pc_speaker.render(GATE_RUMBLE, repeated=True).pcm),
+                         round(line.duration * pc_speaker.SAMPLE_RATE))
+        # Played once, its first pass starts from silence.
+        self.assertEqual(pc_speaker.render(GATE_RUMBLE).pcm[0, 0], pc_speaker.render(
+            speaker_sound((39, 1), (38, 2), (37, 4), (36, 7), (35, 11), (34, 16), (33, 22), (32, 29), (31, 37))).pcm[0, 0])
 
     def test_no_harmonic_folds_back_as_a_tone(self):
         # Averaging the level over each sample left tones 25 dB down for a
@@ -247,7 +254,7 @@ class PreparationTests(unittest.TestCase):
             'NISMIDI.DAT': dat({('snd', 25010): b'\2' + opening, ('snd', 26011): b'\2' + tragic}),
             'IBMSND.DAT': dat({('snd', 10246): speaker_sound((440, 36), (2, ord('a')), (523, 36)),
                                ('snd', 10247): STUB,
-                               ('snd', 10000): speaker_sound((1000, 30), rate=300),
+                               ('snd', 10000): speaker_sound((1000, 30), rate=300, loops=True),
                                ('snd', 10001): STUB,
                                ('snd', 10010): speaker_sound((2000, 3), rate=300),
                                ('snd', 10007): speaker_sound((500, 9), (600, 9), rate=300, loops=True),
@@ -342,8 +349,10 @@ class PreparationTests(unittest.TestCase):
         self.assertEqual(result['effects']['7']['file'], 'effect-10000.wav')
         self.assertAlmostEqual(result['effects']['7']['duration'], 30 * (0x1234DC // 300) / pc_speaker.PIT_HZ)
         self.assertEqual(result['effects']['8'], {'file': 'silence.wav', 'silent': True, 'duration': 0.0})
-        # The gate's movement loops on the speaker.
-        self.assertEqual(result['effects']['17']['speaker_loop'], True)
+        # The gate's movement loops on the speaker; another looping sound
+        # plays once, as the port plays it with every version.
+        self.assertEqual((result['effects']['17']['file'], result['effects']['17']['speaker_loop']),
+                         ('effect-10007-loop.wav', True))
         self.assertNotIn('speaker_loop', result['effects']['7'])
         self.assertEqual(result['effects']['19'],
                          {'file': 'silence.wav', 'silent': True, 'duration': 0.0, 'absent': True})
@@ -359,7 +368,7 @@ class PreparationTests(unittest.TestCase):
         self.assertEqual(result['scene_effects']['scene-1-5'],
                          {'file': 'silence.wav', 'silent': True, 'duration': 1.25, 'absent': True})
         self.assertEqual(sorted(path.name for path in folder.iterdir()),
-                         ['effect-10000.wav', 'effect-10007.wav', 'effect-10010.wav', 'manifest.json', 'nis-25010.wav', 'nis-26011.wav',
+                         ['effect-10000.wav', 'effect-10007-loop.wav', 'effect-10010.wav', 'manifest.json', 'nis-25010.wav', 'nis-26011.wav',
                           'nis-effect-10049.wav', 'nis-effect-10545.wav', 'silence.wav', 'song-10246.wav'])
         self.assertEqual(set(result['source']), {'origin', 'ibmsnd_sha256', 'nisibm_sha256'})
         for name in ('song-10246.wav', 'silence.wav'):
@@ -479,6 +488,18 @@ class EngineTests(unittest.TestCase):
         playback = Mock()
         playback.busy.return_value = False
         return AudioEngine(self.directory.name, playback, music_source=source), playback
+
+    def test_the_dos_priorities(self):
+        root = Path(self.directory.name)
+        (root / DOS_SPEAKER_MUSIC / 'effect-10009.wav').write_bytes(b'')
+        mac = {20: {'kind': 'pcm', 'file': 'cue-20.wav', 'duration': 0.4, 'mode': 1, 'priority': 80},
+               7: {'kind': 'pcm', 'file': 'cue-7.wav', 'duration': 1.0, 'mode': 1, 'priority': 3}}
+        dos = {'effects': {'20': {'file': 'effect-10009.wav', 'duration': 0.35},
+                           '7': {'file': 'effect-10000.wav', 'duration': 0.25}}}
+        effects = speaker_effects(root, dos, mac, {})
+        # The stone gate's slam gives way to more sounds in DOS (1.1 table 0x3bb9c).
+        self.assertEqual((effects[20]['mode'], effects[20]['priority']), (1, 105))
+        self.assertEqual(effects[7]['priority'], 3)
 
     def test_every_frame_ends_a_gate_loop_no_longer_heard(self):
         audio, playback = self.engine(DOS_SPEAKER_MUSIC)
@@ -720,6 +741,22 @@ class SingleVoiceTests(unittest.TestCase):
 
 @unittest.skipUnless(os.environ.get('POP2_DOS_GAME'), 'POP2_DOS_GAME does not name the DOS game')
 class RealFilesTests(unittest.TestCase):
+    def test_the_dos_priorities(self):
+        manifest = ASSET_DIR / 'audio' / 'manifest.json'
+        if not manifest.is_file():
+            self.skipTest('no imported audio')
+        mac = json.loads(manifest.read_text(encoding='ascii'))['cues']
+        program = dos_audio.open_dos_game(os.environ['POP2_DOS_GAME']).read('PRINCE.EXE')
+        header = int.from_bytes(program[8:10], 'little') * 16
+        # The table at DS:0xd5c, three bytes a DOS sound: 1.0's, else 1.1's.
+        table = next(header + start for start in (0x43b8c, 0x3bb9c)
+                     if program[header + start:header + start + 2] == bytes((1, 9)))
+        for cue, resource_id in pc_speaker.SPEAKER_EFFECTS.items():
+            with self.subTest(cue=cue):
+                entry = program[table + 3 * (resource_id - 10000):][:2]
+                self.assertEqual(tuple(entry), (mac[str(cue)]['mode'],
+                                                pc_speaker.DOS_PRIORITIES.get(cue, mac[str(cue)]['priority'])))
+
     def test_the_effects_table_matches_the_samples(self):
         manifest = ASSET_DIR / 'audio' / 'manifest.json'
         if not manifest.is_file():

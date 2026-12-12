@@ -37,6 +37,7 @@ import wave
 import numpy as np
 
 from pop2 import dos_arrangements, dos_audio, mt32, opl, pc_speaker
+from pop2.audio import GATE_LOOP_CUES
 from pop2.audio_formats import mohawk_resources
 from pop2.mac_resources import get_data_fork
 # The DOS files the music is made from, kept so that the Sound page can
@@ -489,10 +490,10 @@ def extract_speaker_audio(source, directory=ASSET_DIR / 'audio', *, image=None, 
     names = {(SPEAKER_SOUNDS, 'song'): 'song', (SPEAKER_SOUNDS, 'effect'): 'effect',
              (CUTSCENE_SPEAKER_SOUNDS, 'song'): 'nis', (CUTSCENE_SPEAKER_SOUNDS, 'effect'): 'nis-effect'}
 
-    def played(resource_id, kind, archives):
+    def played(resource_id, kind, archives, repeated=False):
         """(archive, resource, file, render without samples) of the first of
-        `archives` holding the sound; file None when it is silent; None when
-        none holds it."""
+        `archives` holding the sound (`repeated`, played again and again);
+        file None when it is silent; None when none holds it."""
         for archive in archives:
             body = sounds.get(archive, {}).get(resource_id)
             if body is None:
@@ -502,11 +503,11 @@ def extract_speaker_audio(source, directory=ASSET_DIR / 'audio', *, image=None, 
                     return archive, resource_id, None, None
             except ValueError:
                 return archive, resource_id, None, None
-            key = archive, kind, resource_id
+            key = archive, kind, resource_id, repeated
             if key not in rendered:
                 level = pc_speaker.SONG_LEVEL if kind == 'song' else pc_speaker.EFFECT_LEVEL
-                sound = pc_speaker.render(body, level=level)
-                name = f'{names[archive, kind]}-{resource_id}.wav'
+                sound = pc_speaker.render(body, level=level, repeated=repeated)
+                name = f'{names[archive, kind]}-{resource_id}{"-loop" if repeated else ""}.wav'
                 write_wav(staging / name, sound.pcm)
                 rendered[key] = (name, replace(sound, pcm=None))
             return (archive, resource_id, *rendered[key])
@@ -586,22 +587,24 @@ def extract_speaker_audio(source, directory=ASSET_DIR / 'audio', *, image=None, 
                 entry, derived = song(sound, duration, markers)
                 dos[section][key] = {**entry, **({'derived_markers': sorted(derived)} if derived else {})}
 
-        def effect(resource_id, archives, duration):
+        def effect(resource_id, archives, duration, repeated=False):
             """The entry of the speaker's sound `resource_id`, from the first
             of `archives` holding it, in place of an effect of `duration`
-            seconds (a silent one lasts that long, an absent one too)."""
-            sound = played(resource_id, 'effect', archives) if resource_id is not None else None
+            seconds (a silent one lasts that long, an absent one too);
+            `repeated`, one the port plays again and again (the gates'
+            movement), when the DOS sound loops too."""
+            sound = played(resource_id, 'effect', archives, repeated) if resource_id is not None else None
             if sound is None:
                 return silent(duration, absent=True)
             archive, _resource, file, speaker = sound
             if file is None:
                 return silent(duration)
             return {'file': file, 'duration': speaker.duration, 'dos_resource': f'{archive} {resource_id}',
-                    **({'speaker_loop': True} if speaker.loops else {})}
+                    **({'speaker_loop': True} if repeated and speaker.loops else {})}
 
         for key, entry in effects:
             dos['effects'][key] = effect(pc_speaker.SPEAKER_EFFECTS.get(int(key)) if key.isdigit() else None,
-                                         (SPEAKER_SOUNDS,), 0.0)
+                                         (SPEAKER_SOUNDS,), 0.0, key.isdigit() and int(key) in GATE_LOOP_CUES)
             done += 1
             steps(done, total)
         # The intro's and the cutscenes' digitized sounds: their DOS number,

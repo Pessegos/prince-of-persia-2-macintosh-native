@@ -20,6 +20,7 @@ from pop2.bat_sound import bat_pcm
 from pop2.fire_sound import fire_pcm
 from pop2.mechanism_audio import GateVoice
 from pop2.music_transition import fade_pcm, horse_music_ending, TEMPLE_FADE_IN
+from pop2.pc_speaker import DOS_PRIORITIES
 
 
 GATE_SLAM_DELAY = 11 / 60
@@ -101,7 +102,10 @@ def speaker_effects(directory, dos, cues, scene_cues):
                             'duration': float(entry.get('duration', 0.0)), 'music_source': DOS_SPEAKER_MUSIC,
                             **({'silent': True} if entry.get('silent') else {}),
                             **({'absent': True} if entry.get('absent') else {}),
-                            **({'speaker_loop': True} if entry.get('speaker_loop') else {})}
+                            **({'speaker_loop': True} if entry.get('speaker_loop') else {}),
+                            # The DOS game's own arbitration of its sounds.
+                            **({'priority': DOS_PRIORITIES[key]}
+                               if section == 'effects' and key in DOS_PRIORITIES else {})}
     return effects
 
 
