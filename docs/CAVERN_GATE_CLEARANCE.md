@@ -105,9 +105,10 @@ may finish only when this entire 15-pixel rear reach is outside the gate on
 the departure side. Its current head/limbs can therefore lean back into the
 band without interrupting an otherwise completed passage.
 
-## Running and braking regression checks
+## Scope and regression checks
 
-Both checks are symmetric across facings and use the gate geometry.
+The running, braking and vertical jump checks use the same gate geometry
+in both directions.
 There is no grace timer, forced movement or gate animation change. The closed
 phase uses the same rule, avoiding an ejection during the permitted settling.
 
