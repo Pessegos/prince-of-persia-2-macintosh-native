@@ -81,6 +81,32 @@ persistent, while float time and queued impact/music events reset. New
 progress saves retain the baseline; old saves still load and acquire one
 after their fresh world has been initialized.
 
+## Room 23 opening after the short jump (2026-12-12, port experiment)
+
+The supplied DOS recording shows an immediate frontal exchange after
+the jump from the pull-up position. The Macintosh recording shows the
+fighters crossing. The port reproduced the crossing. This experiment
+borrows the DOS outcome without inferring the DOS implementation.
+
+Macintosh AutoCtrl `4:16c0-16dc` calls `4:1b9c-1be0` at pose 182 of
+SEQS 88. Changing facing moves the skeleton 16 pixels in its new
+direction. In the port replay, the left turn takes the original heap
+from X353 (LEVL X560) to X337. It finishes rising at X327 while the
+Prince draws to X303. The facing-adjusted distance is 45, below the
+minimum 61. The skeleton steps through the Prince.
+
+Only at that heap on the bottom floor, when turning left while the
+right-facing Prince rises from his crouch (SEQS 49), the skeleton
+instead pivots at X355. It finishes at X345. Distance 63 gives the
+close parry its two pixels of forward motion before reaching 61.
+The normal strike, parry, recoil, turn and lava rules still apply.
+
+`tests.test_skeleton_lava.SkeletonLavaOpeningTests` replays from the
+level entrance. Seed 2 puts the skeleton in lava after two hits, seed
+7 produces a parry and counter with the same keys. An already standing
+Prince still gets the Macintosh turn. The two recordings provide visual
+evidence only. No DOS code or Macintosh CPU probe was used for this change.
+
 ## Lava Skeletons Stay Removed On Revisit (2026-10-25)
 
 Room 23's skeleton could return after falling into its cell-27/28 lava pool.

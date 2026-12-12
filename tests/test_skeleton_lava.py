@@ -7,6 +7,52 @@ from pop2.paths import ASSET_DIR
 
 
 @unittest.skipUnless((ASSET_DIR / 'caverns_level5.json').is_file(), 'Imported cavern resources required')
+class SkeletonLavaOpeningTests(unittest.TestCase):
+    def opening(self, seed, controls):
+        from tools.replay_early_campaign import read_tape, record
+
+        # Enter room 23 and climb the ledge. Jump straight from the pull-up
+        # instead of taking the campaign tape's extra strides over the heap.
+        tapes = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes'
+        jump = read_tape(tapes / 'level5-windows-responsive.rle', 66) + [6] * 3 + [2] * 9 + [0] * 17
+        with tempfile.TemporaryDirectory() as output:
+            return record(Path(output), [jump + controls], start_level=5, seed=seed,
+                          clock_after_keys=True)['frames']
+
+    def test_immediate_attack_can_drive_the_skeleton_into_lava_without_crossing(self):
+        # Tap Ctrl to draw, then attack. No forward, retreat or turn commands.
+        frames = self.opening(2, [32, 32, 0, 0] * 5 + [0] * 10)
+        self.assertEqual((frames[82]['room'], frames[82]['x'], frames[82]['y']), (23, 253, 346))
+        first = frames[103]
+        self.assertEqual((first['pose'], first['opponents'][0]['life']), (154, 2))
+        self.assertTrue(all(f['facing'] == 1 and f['x'] < f['opponents'][0]['x']
+                            for f in frames[82:116]))
+        # The second recoil takes the last point into lava without a third hit.
+        self.assertEqual([frames[i]['opponents'][0]['life'] for i in (110, 115)], [1, 0])
+        self.assertEqual(frames[118]['opponents'][0]['pose'], 185)
+        self.assertEqual(frames[115]['life'], 3)
+
+    def test_the_same_opening_can_be_parried_and_countered(self):
+        frames = self.opening(7, [32, 32, 0, 0] * 5)
+        clash = frames[102]
+        self.assertEqual((clash['pose'], clash['opponents'][0]['pose']), (167, 161))
+        self.assertEqual((frames[109]['life'], frames[109]['opponents'][0]['life']), (2, 3))
+
+    def test_same_heap_still_steps_towards_an_already_standing_prince(self):
+        from tests.test_terrain import RooftopSceneTests
+
+        RooftopSceneTests.setUp(self)
+        self.scene.render = Mock()
+        self.scene.load_level(5)
+        self.scene.jump_to_room(22, 2, 281, 1)
+        actor = self.scene.combat.guards[0]
+        RooftopSceneTests.tick(self, 6)
+        self.assertEqual((actor.state.action, actor.state.target_x), (182, 353))
+        RooftopSceneTests.tick(self)
+        self.assertEqual((actor.state.action, actor.state.target_x), (181, 337))
+
+
+@unittest.skipUnless((ASSET_DIR / 'caverns_level5.json').is_file(), 'Imported cavern resources required')
 class SkeletonLavaPersistenceTests(unittest.TestCase):
     def setUp(self):
         from tests.test_terrain import RooftopSceneTests

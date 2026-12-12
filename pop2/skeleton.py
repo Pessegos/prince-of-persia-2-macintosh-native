@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 import struct
 
+from pop2.control_mapping import CROUCH_RISE_SEQUENCE
 from pop2.opponent_generation import EMPTY_TILES, WALL_TILES, OBSTACLE_TILES
 from pop2.terrain import floor_y
 from pop2.sequence_runtime import SequenceState
@@ -36,6 +37,23 @@ def exit_guarded(encounter, actor):
     level = getattr(encounter, 'level', None)
     return (level is not None and struct.unpack_from('>H', level, 0x218a)[0] == 4
             and actor.room in EXIT_GUARDED_ROOMS)
+
+
+def rise_turn_step(encounter, actor, facing):
+    """Signed displacement at the midpoint of the skeleton's rise."""
+    if facing:
+        return 16
+    # DOS-inspired port exception for the jump straight off the ledge.
+    # At the original room 23 heap (LEVL X560), plant just behind the
+    # pivot. A turn in place leaves exactly 61 at the first strike, so
+    # the two pixels of a close parry would take it out of range.
+    player = encounter.player
+    if (actor.room == player.room == 22 and actor.row == player.row == 2
+            and actor.state.target_x == 353 and player.state.facing
+            and player.state.sequence_id == CROUCH_RISE_SEQUENCE
+            and encounter.level is not None and struct.unpack_from('>H', encounter.level, 0x218a)[0] == 5):
+        return 2
+    return -16
 
 
 @dataclass
@@ -230,7 +248,7 @@ class Skeleton:
                 facing = int(actor.state.target_x < encounter.player.state.target_x)
                 if actor.state.facing != facing:
                     actor.state.facing = facing
-                    actor.state.target_x += 16 if facing else -16
+                    actor.state.target_x += rise_turn_step(encounter, actor, facing)
                     actor.state.current_x = actor.state.target_x
             return True
         return False
