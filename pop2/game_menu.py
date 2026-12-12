@@ -135,7 +135,7 @@ class GameMenu:
     STATUS_COLORS = {'busy': "#999999", 'ready': "#f4d873", 'error': "#ff9b9b"}
     # Beside Playback while the Soundtrack row is chosen, as the Volume heading names
     # its keys ('-' for '+', which the game's font draws as a trademark sign).
-    SOUNDTRACK_HINT = "Alt-Shift-M for the next"
+    SOUNDTRACK_HINT = "Alt-Shift-M to cycle"
     # Slider and soundtrack values stand in one column, 15 pixels after
     # the longest label ("Game sounds" ends at x 201) and up to the rows' right
     # margin: each volume's slider, then its percentage ("100%" is 42 wide),
