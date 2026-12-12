@@ -371,7 +371,11 @@ again (see Music an older version prepared).
 
 ## Not done yet
 
-- **General MIDI** (`TANDYSND.DAT`), which version 1.1 dropped.
+- **Tandy** (`TANDYSND.DAT`): the CD Collection's copy also has songs for
+  the Tandy sound chip, with drivers for it and for the IBM PS/1; version
+  1.1 has neither. General MIDI is not missing: both copies offer it
+  (device 41, `PRESET41.DEF`) from the same `MIDISND.DAT`, and the
+  Macintosh music came from that arrangement.
 - Choosing a DOS folder itself in **Choose DOS game...**: the file dialog
   takes a file in it instead.
 
