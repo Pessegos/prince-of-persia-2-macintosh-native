@@ -1447,6 +1447,11 @@ class Shooter:
     dy: float
     age: int = 0
 
+    def advance(self):
+        """Age the shooter by one tick and say whether it is still active."""
+        self.age += 1
+        return self.age < self.kind.lasts
+
     def at(self, distance):
         return int(round(self.x + self.dx * distance)), int(round(self.y + self.dy * distance))
 
@@ -3236,8 +3241,7 @@ class RuinsAmbience:
 
     def advance_shooter(self):
         if self.shooter is not None:
-            self.shooter.age += 1
-            if self.shooter.age >= self.shooter.kind.lasts:
+            if not self.shooter.advance():
                 self.shooter = None
             return
         self.shooter_wait -= 1

@@ -232,6 +232,7 @@ class LevelRenderer:
         self.ruins_bats = None
         self.sky_bats = None
         self.horse_star_seen = False
+        self.horse_star = None
         self.desert_wind = None
         self.desert_reading = None
         self.ambience_reading = None
@@ -268,6 +269,8 @@ class LevelRenderer:
             if isinstance(self.ambience, RuinsAmbience):
                 self.ambience.join(self.level_bats(terrain))
                 self.ambience.join_sky(self.level_sky(terrain))
+                if room_id == HORSE_ROOM and self.horse_star is not None:
+                    self.ambience.shooter = self.horse_star
             if isinstance(self.ambience, RuinsAmbience) and self.ambience.air.windy:
                 self.attach_ruins_wind()
         if self.ruins_wind is not None:
@@ -288,11 +291,17 @@ class LevelRenderer:
             self.ambience.advance(terrain, footing, thuds, shakes, water_contact=water_contact)
         else:
             self.ambience.advance(terrain, footing, thuds, shakes)
-        # The first tick in the room draws the entry frame.
-        if (self.level.number == 9 and room_id == HORSE_ROOM and not self.horse_star_seen
-                and self.ambience.tick > HORSE_STAR_DELAY_TICKS):
+        if self.horse_star is not None:
+            if room_id == HORSE_ROOM:
+                self.horse_star = self.ambience.shooter
+            elif not self.horse_star.advance():
+                # The flight and its sparks can finish while the Prince is away.
+                self.horse_star = None
+        elif (self.level.number == 9 and room_id == HORSE_ROOM and not self.horse_star_seen
+              and self.ambience.tick > HORSE_STAR_DELAY_TICKS):
+            # The first tick in the room draws the entry frame.
             self.horse_star_seen = True
-            self.ambience.shooter = horse_shooting_star()
+            self.horse_star = self.ambience.shooter = horse_shooting_star()
 
     def level_bats(self, terrain):
         from pop2.ruins_ambience import RuinsBats
