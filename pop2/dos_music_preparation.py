@@ -28,12 +28,14 @@ DOS_FILES_FOLDER = 'dos-files'
 FM_DRIVER = 'SNDDRVRS/MSB_PRO.DRV'
 MT32_DRIVER = 'SNDDRVRS/MMPU401.DRV'
 SPEAKER_SOUNDS = 'IBMSND.DAT'
+CUTSCENE_SPEAKER_SOUNDS = 'NISIBM.DAT'
 # Raised when the prepared music changes: each version's manifest records the
 # number it was prepared with. Sound Blaster: 2, no DC offset; 3, the chip
 # receives the driver's writes in turn; 4, the port's arrangements
 # (pop2.dos_arrangements); 5, the DOS killhead again. MT-32: 2, the port's
-# arrangements; 3, the DOS killhead again. PC speaker: 1.
-RENDERINGS = {'dos-sb': 5, 'dos-mt32': 3, 'dos-speaker': 1}
+# arrangements; 3, the DOS killhead again. PC speaker: 2, the cutscenes'
+# songs and sounds (NISIBM.DAT).
+RENDERINGS = {'dos-sb': 5, 'dos-mt32': 3, 'dos-speaker': 2}
 
 
 def kept_dos_files(audio_directory):
@@ -71,7 +73,8 @@ def outdated_versions(audio_directory):
 def updatable_versions(audio_directory):
     """The outdated versions the game can prepare again by itself: from the
     kept DOS files with their driver and emulator, the MT-32's with ROMs
-    where pop2.mt32.rom_folders looks."""
+    where pop2.mt32.rom_folders looks, the PC speaker's with both its sound
+    files (a port before its cutscenes kept only IBMSND.DAT)."""
     from pop2 import mt32, opl
 
     kept = kept_dos_files(audio_directory)
@@ -84,7 +87,8 @@ def updatable_versions(audio_directory):
         elif (version == 'dos-mt32' and (kept / MT32_DRIVER).is_file() and mt32.available()
               and mt32.find_roms(*mt32.rom_folders()) is not None):
             versions.append(version)
-        elif version == 'dos-speaker' and (kept / SPEAKER_SOUNDS).is_file():
+        elif (version == 'dos-speaker' and (kept / SPEAKER_SOUNDS).is_file()
+              and (kept / CUTSCENE_SPEAKER_SOUNDS).is_file()):
             versions.append(version)
     return tuple(versions)
 

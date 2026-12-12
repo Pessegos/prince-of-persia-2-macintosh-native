@@ -9,7 +9,7 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 import wave
 
 import numpy as np
@@ -181,12 +181,23 @@ class PreparationTests(unittest.TestCase):
         # (with its cue point 'a' half way), one it leaves silent.
         roof = named('RoofA.mff', [(0, b'\x90\x3c\x40'), (480, b'\xff\x07\x01a'), (480, b'\x80\x3c\0')])
         tower = named('Tower.mff', [(0, b'\x90\x3c\x40'), (960, b'\x80\x3c\0')])
+        # Two cutscene songs: the speaker has its own of each, one under
+        # another name on the Macintosh.
+        opening = named('Opening1.mff', [(0, b'\x90\x3c\x40'), (960, b'\x80\x3c\0')])
+        tragic = named('OldTragic.mff', [(0, b'\x90\x3c\x40'), (960, b'\x80\x3c\0')])
         self.files = {
             'MIDISND.DAT': dat({('snd', 10246): b'\2' + roof, ('snd', 10247): b'\2' + tower}),
+            'NISMIDI.DAT': dat({('snd', 25010): b'\2' + opening, ('snd', 26011): b'\2' + tragic}),
             'IBMSND.DAT': dat({('snd', 10246): speaker_sound((440, 36), (2, ord('a')), (523, 36)),
                                ('snd', 10247): STUB,
                                ('snd', 10000): speaker_sound((1000, 30), rate=300),
-                               ('snd', 10001): STUB})}
+                               ('snd', 10001): STUB,
+                               ('snd', 10010): speaker_sound((2000, 3), rate=300),
+                               ('snd', 10049): STUB}),
+            'NISIBM.DAT': dat({('snd', 25010): speaker_sound((330, 72), (2, ord('b')), (440, 72)),
+                               ('snd', 26011): speaker_sound((262, 144)),
+                               ('snd', 10049): speaker_sound((1500, 60), rate=200),
+                               ('snd', 10545): speaker_sound((800, 120), rate=120)})}
         # The Macintosh songs mark 'a' and 'b' (a beat and a half in).
         (self.audio / 'cue-40.mid').write_bytes(named('RoofA.mmf', [
             (240, b'\xff\x07\x01a'), (120, b'\xff\x07\x01b'), (120, b'\x80\x3c\0')], 240))
@@ -194,6 +205,10 @@ class PreparationTests(unittest.TestCase):
             (360, b'\xff\x07\x01b'), (120, b'\x80\x3c\0')], 240))
         (self.audio / 'cue-42.mid').write_bytes(named('Unknown.mmf', [
             (0, b'\x90\x3c\x40'), (240, b'\xff\x07\x01a'), (240, b'\x80\x3c\0')], 240))
+        (self.audio / 'scene-0-25010.mid').write_bytes(named('Opening1.mmf', [
+            (240, b'\xff\x07\x01a'), (240, b'\xff\x07\x01b'), (480, b'\x80\x3c\0')], 240))
+        (self.audio / 'scene-0-26011.mid').write_bytes(named('TreeCk1.mmf', [
+            (480, b'\xff\x07\x01a'), (480, b'\x80\x3c\0')], 240))
         self.manifest = {'schema': 1, 'cues': {
             '40': {'kind': 'midi', 'file': 'cue-40.wav'},
             '41': {'kind': 'midi', 'file': 'cue-41.wav'},
@@ -201,9 +216,21 @@ class PreparationTests(unittest.TestCase):
             '7': {'kind': 'pcm', 'file': 'cue-7.wav'},
             '8': {'kind': 'pcm', 'file': 'cue-8.wav'},
             '19': {'kind': 'pcm', 'file': 'cue-19.wav'},
-            '10019': {'kind': 'pcm', 'file': 'intro.wav', 'duration': 3.5, 'source_archive': 'DigiSnd.dat'}},
-            'scene_cues': {'scene-1-5': {'kind': 'pcm', 'file': 'scene-1-5.wav', 'duration': 1.25,
-                                         'source_archive': 'NISDIGI.dat'}}}
+            '10013': {'kind': 'pcm', 'file': 'intro-10013.wav', 'duration': 3.5, 'resource_id': 10013,
+                      'source_archive': 'DigiSnd.dat'},
+            '9788': {'kind': 'pcm', 'file': 'intro-9788.wav', 'duration': 3.25, 'resource_id': 9788,
+                     'source_archive': 'DigiSnd.dat'}},
+            'scene_cues': {
+                'scene-0-25010': {'kind': 'midi', 'file': 'scene-0-25010.wav', 'resource_id': 25010,
+                                  'source_archive': 'NISMIDI.dat'},
+                'scene-0-26011': {'kind': 'midi', 'file': 'scene-0-26011.wav', 'resource_id': 26011,
+                                  'source_archive': 'NISMIDI.dat'},
+                'scene-1-5': {'kind': 'pcm', 'file': 'scene-1-5.wav', 'duration': 1.25, 'resource_id': 26001,
+                              'source_archive': 'NISDIGI.dat'},
+                'scene-1-10050': {'kind': 'pcm', 'file': 'scene-1-10050.wav', 'duration': 5.75,
+                                  'resource_id': 10050, 'source_archive': 'NISDIGI.dat'},
+                'scene-1-10052': {'kind': 'pcm', 'file': 'scene-1-10052.wav', 'duration': 0.25,
+                                  'resource_id': 10052, 'source_archive': 'DigiSnd.dat'}}}
         (self.audio / 'manifest.json').write_text(json.dumps(self.manifest), encoding='ascii')
 
     def tearDown(self):
@@ -239,26 +266,48 @@ class PreparationTests(unittest.TestCase):
         self.assertTrue(unknown['silent'])
         self.assertAlmostEqual(unknown['duration'], 1.0)
         self.assertAlmostEqual(unknown['markers']['a'], 0.5)
-        self.assertEqual(result['unmatched'], ['cues 42'])
+        self.assertEqual(result['unmatched'], ['cues 42', 'nis 26011'])
+        # A cutscene's song is NISIBM.DAT's: its own 'b'; 'a' where the DOS
+        # song has it, between the start and 'b' (a third of the way to it).
+        opening = result['nis']['25010']
+        self.assertEqual((opening['file'], opening['dos_resource']), ('nis-25010.wav', 'NISIBM.DAT 25010'))
+        self.assertAlmostEqual(opening['duration'], 144 * tick)
+        self.assertAlmostEqual(opening['markers']['b'], 72 * tick)
+        self.assertAlmostEqual(opening['markers']['a'], 36 * tick, places=3)
+        # The Macintosh's cutscene song has another name; the DOS cutscene
+        # plays its own, timed against the Macintosh song.
+        tragic = result['nis']['26011']
+        self.assertEqual(tragic['file'], 'nis-26011.wav')
+        self.assertAlmostEqual(tragic['markers']['a'], 72 * tick, places=3)
         # Effects by the table: 7 sounds, 8 is silent, 19 has no DOS sound.
         self.assertEqual(result['effects']['7']['file'], 'effect-10000.wav')
         self.assertAlmostEqual(result['effects']['7']['duration'], 30 * (0x1234DC // 300) / pc_speaker.PIT_HZ)
         self.assertEqual(result['effects']['8'], {'file': 'silence.wav', 'silent': True, 'duration': 0.0})
-        self.assertEqual(result['effects']['19'], {'file': 'silence.wav', 'silent': True, 'duration': 0.0})
-        # The intro's and cutscenes' digitized sounds: silent, as long as on the Macintosh.
-        self.assertEqual(result['effects']['10019']['duration'], 3.5)
+        self.assertEqual(result['effects']['19'],
+                         {'file': 'silence.wav', 'silent': True, 'duration': 0.0, 'absent': True})
+        # The intro's and cutscenes' digitized sounds: NISIBM.DAT's sound of
+        # their DOS number before IBMSND.DAT's (the intro's 9788 is cue 36,
+        # 10049, silent in the game), else none, as long as on the Macintosh.
+        self.assertEqual(result['effects']['9788']['file'], 'nis-effect-10049.wav')
+        self.assertEqual(result['effects']['9788']['dos_resource'], 'NISIBM.DAT 10049')
+        self.assertEqual(result['scene_effects']['scene-1-10050']['file'], 'nis-effect-10545.wav')
+        self.assertEqual(result['scene_effects']['scene-1-10052']['file'], 'effect-10010.wav')
+        self.assertEqual(result['effects']['10013'],
+                         {'file': 'silence.wav', 'silent': True, 'duration': 3.5, 'absent': True})
         self.assertEqual(result['scene_effects']['scene-1-5'],
-                         {'file': 'silence.wav', 'silent': True, 'duration': 1.25})
+                         {'file': 'silence.wav', 'silent': True, 'duration': 1.25, 'absent': True})
         self.assertEqual(sorted(path.name for path in folder.iterdir()),
-                         ['effect-10000.wav', 'manifest.json', 'silence.wav', 'song-10246.wav'])
+                         ['effect-10000.wav', 'effect-10010.wav', 'manifest.json', 'nis-25010.wav', 'nis-26011.wav',
+                          'nis-effect-10049.wav', 'nis-effect-10545.wav', 'silence.wav', 'song-10246.wav'])
+        self.assertEqual(set(result['source']), {'origin', 'ibmsnd_sha256', 'nisibm_sha256'})
         for name in ('song-10246.wav', 'silence.wav'):
             with wave.open(str(folder / name)) as reader:
                 self.assertEqual((reader.getnchannels(), reader.getsampwidth(), reader.getframerate()),
                                  (1, 2, 48000))
         self.assertEqual(json.loads((folder / 'manifest.json').read_text(encoding='ascii')), result)
-        # Two DOS songs and three effects.
-        self.assertEqual(steps[0], (0, 5))
-        self.assertEqual(steps[-1], (5, 5))
+        # Three DOS songs and three effects.
+        self.assertEqual(steps[0], (0, 6))
+        self.assertEqual(steps[-1], (6, 6))
         self.assertFalse(list(self.audio.glob('.dos-speaker-new')))
 
     def test_without_the_speaker_sounds(self):
@@ -275,7 +324,44 @@ class PreparationTests(unittest.TestCase):
         self.assertEqual(list(prepared), [DOS_SPEAKER_MUSIC])
         self.assertEqual(set(skipped), {'dos-sb', 'dos-mt32'})      # no drivers here
         # The speaker's sounds are kept with the other DOS files.
-        self.assertTrue((self.audio / 'dos-files' / 'IBMSND.DAT').is_file())
+        for name in ('IBMSND.DAT', 'NISIBM.DAT'):
+            self.assertTrue((self.audio / 'dos-files' / name).is_file())
+
+    def test_without_the_cutscenes_speaker_sounds(self):
+        from tools.extract_dos_audio import extract_speaker_audio
+
+        files = dict(self.files)
+        del files['NISIBM.DAT']
+        result = extract_speaker_audio(self.game(files), self.audio)
+        self.assertTrue(result['nis']['25010']['silent'])
+        self.assertAlmostEqual(result['nis']['25010']['duration'], 1.0)
+        self.assertEqual(result['effects']['7']['file'], 'effect-10000.wav')
+        self.assertEqual(set(result['source']), {'origin', 'ibmsnd_sha256'})
+
+    def test_the_update_needs_the_cutscenes_sounds_kept(self):
+        import contextlib
+        import io
+
+        from tools.extract_dos_audio import extract_speaker_audio, keep_dos_files, main
+
+        def update():
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output), \
+                    patch('pop2.opl.available', return_value=False), patch('pop2.mt32.available', return_value=False):
+                self.assertEqual(main([str(kept), '--audio', str(self.audio), '--update', '--progress-json']), 0)
+            return json.loads(output.getvalue().splitlines()[-1])['prepared']
+
+        kept = keep_dos_files(self.game(), self.audio)
+        extract_speaker_audio(self.game(), self.audio)
+        manifest = self.audio / DOS_SPEAKER_MUSIC / 'manifest.json'
+        older = {**json.loads(manifest.read_text(encoding='ascii')), 'rendering': 1}
+        manifest.write_text(json.dumps(older), encoding='ascii')
+        nisibm = (kept / 'NISIBM.DAT').read_bytes()
+        (kept / 'NISIBM.DAT').unlink()
+        self.assertEqual(update(), [])                    # not with silent cutscenes
+        (kept / 'NISIBM.DAT').write_bytes(nisibm)
+        self.assertEqual(update(), [DOS_SPEAKER_MUSIC])
+        self.assertEqual(json.loads(manifest.read_text(encoding='ascii'))['nis']['25010']['file'], 'nis-25010.wav')
 
     def test_a_speaker_version_needs_no_emulator(self):
         with patch('pop2.opl.available', return_value=False), patch('pop2.mt32.available', return_value=False):
@@ -290,7 +376,8 @@ class PreparationTests(unittest.TestCase):
         older['rendering'] = 0
         manifest.write_text(json.dumps(older), encoding='ascii')
         self.assertEqual(updatable_versions(self.audio), (DOS_SPEAKER_MUSIC,))
-        (self.audio / 'dos-files' / 'IBMSND.DAT').unlink()
+        # Kept by a port before the cutscenes' sounds: the DOS game is asked for.
+        (self.audio / 'dos-files' / 'NISIBM.DAT').unlink()
         self.assertEqual(updatable_versions(self.audio), ())
 
 
@@ -299,7 +386,7 @@ class EngineTests(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory()
         root = Path(self.directory.name)
         (root / DOS_SPEAKER_MUSIC).mkdir()
-        for name in ('effect-10000.wav', 'silence.wav', 'song-10246.wav'):
+        for name in ('effect-10000.wav', 'silence.wav', 'song-10246.wav', 'nis-effect-10545.wav'):
             (root / DOS_SPEAKER_MUSIC / name).write_bytes(b'')
         self.manifest = {'schema': 1, 'death_cues': [], 'ambient': [], 'cues': {
             '40': {'kind': 'midi', 'file': 'cue-40.wav', 'duration': 24.5, 'mode': 1, 'priority': 1},
@@ -308,6 +395,8 @@ class EngineTests(unittest.TestCase):
             '8': {'kind': 'pcm', 'file': 'cue-8.wav', 'duration': 1.0, 'mode': 1, 'priority': 5},
             '17': {'kind': 'pcm', 'file': 'cue-17.wav', 'duration': 1.0, 'mode': 1, 'priority': 2}},
             'scene_cues': {'scene-1-5': {'kind': 'pcm', 'file': 'scene-1-5.wav', 'duration': 1.25,
+                                         'source_archive': 'NISDIGI.dat'},
+                           'scene-1-6': {'kind': 'pcm', 'file': 'scene-1-6.wav', 'duration': 5.75,
                                          'source_archive': 'NISDIGI.dat'}}}
         (root / 'manifest.json').write_text(json.dumps(self.manifest), encoding='ascii')
         silent = {'file': 'silence.wav', 'silent': True}
@@ -317,7 +406,8 @@ class EngineTests(unittest.TestCase):
                     'nis': {},
                     'effects': {'7': {'file': 'effect-10000.wav', 'duration': 0.25},
                                 '8': {**silent, 'duration': 0.0}, '17': {**silent, 'duration': 0.0}},
-                    'scene_effects': {'scene-1-5': {**silent, 'duration': 1.25}}}
+                    'scene_effects': {'scene-1-5': {**silent, 'duration': 1.25, 'absent': True},
+                                      'scene-1-6': {'file': 'nis-effect-10545.wav', 'duration': 3.5}}}
         (root / DOS_SPEAKER_MUSIC / 'manifest.json').write_text(json.dumps(self.dos), encoding='ascii')
 
     def tearDown(self):
@@ -349,7 +439,7 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(audio.scene_cues['scene-1-5']['duration'], 1.25)
         self.assertTrue(audio.scene_cues['scene-1-5']['silent'])
         changed = playback.reload.call_args.args[0]
-        self.assertEqual(set(changed), {40, 41, 7, 8, 17, 'scene-1-5'})
+        self.assertEqual(set(changed), {40, 41, 7, 8, 17, 'scene-1-5', 'scene-1-6'})
         playback.set_single_voice.assert_called_with(True)
         # Back: the Macintosh's own sounds, and every voice again.
         self.assertTrue(audio.set_music_source('mac'))
@@ -379,6 +469,26 @@ class EngineTests(unittest.TestCase):
         audio_mac.add_sound(8)
         audio_mac.add_sound(7)
         self.assertEqual(list(audio_mac.pending_effects), [8, 7])
+
+    def test_a_cutscene_sound_takes_the_speaker_from_its_song(self):
+        audio, playback = self.engine(DOS_SPEAKER_MUSIC)
+        self.assertTrue(audio.scene_cues['scene-1-5']['absent'])
+        audio.play_intro(40, 0)
+        playback.reset_mock()
+        # No speaker sound at all: the song plays on.
+        audio.play_intro(5, 1)
+        playback.play.assert_called_once_with('effect', 'scene-1-5')
+        self.assertNotIn(call('music'), playback.stop.call_args_list)
+        playback.reset_mock()
+        audio.play_intro(6, 1)
+        playback.stop.assert_any_call('music')
+        playback.play.assert_called_once_with('effect', 'scene-1-6')
+        self.assertEqual(audio.current_music, 40)        # its time still runs
+        # The other soundtracks mix them.
+        audio.set_music_source('mac')
+        playback.reset_mock()
+        audio.play_intro(6, 1)
+        self.assertNotIn(call('music'), playback.stop.call_args_list)
 
     def test_changing_the_speaker_drops_the_sounds_waiting(self):
         audio, playback = self.engine('mac')
@@ -441,6 +551,17 @@ class SingleVoiceTests(unittest.TestCase):
         self.playback.play_effect(26)
         self.assertTrue(self.playback.busy('effect'))
         self.assertIs(self.playback.channels['effect'].get_sound(), self.playback.sounds[26])
+
+    def test_an_absent_sound_leaves_the_speaker_alone(self):
+        self.speaker()
+        self.playback.reload({7: {**self.cues[7], 'file': f'{DOS_SPEAKER_MUSIC}/silence.wav', 'silent': True,
+                                  'absent': True, 'duration': 0.0, 'music_source': DOS_SPEAKER_MUSIC}})
+        self.playback.play('effect', 26)
+        self.playback.play('effect', 7)
+        self.playback.play_effect(7)
+        self.assertIs(self.playback.channels['effect'].get_sound(), self.playback.sounds[26])
+        self.playback.reload({7: self.cues[7]})
+        self.assertEqual(self.playback.absent, set())
 
     def test_an_effect_takes_the_place_of_the_one_before(self):
         self.speaker()
@@ -509,19 +630,27 @@ class RealFilesTests(unittest.TestCase):
         game = dos_audio.open_dos_game(os.environ['POP2_DOS_GAME'])
         digitized = dos_audio.dat_resources(game.read('DIGISND.DAT'))
         speaker = dos_audio.dat_resources(game.read('IBMSND.DAT'))
-        # Compressed (33, 51, 192) or looped differently (272) there: matched
-        # otherwise (pop2.pc_speaker).
+        # Compressed (33, 34, 36, 51, 192) or looped differently (272) there:
+        # matched otherwise (pop2.pc_speaker); 34 by its length, which a
+        # compressed sound gives after its header.
         for cue, resource_id in pc_speaker.SPEAKER_EFFECTS.items():
             with self.subTest(cue=cue):
                 body = digitized[('snd', resource_id)]
-                if cue in (33, 51, 192, 272):
-                    self.assertTrue(cue != 272 or body[3] == 8)
-                    continue
                 with wave.open(str(ASSET_DIR / 'audio' / f'cue-{cue}.wav')) as reader:
                     samples = np.frombuffer(reader.readframes(reader.getnframes()), '<i2')
+                if cue == 34:
+                    self.assertEqual(int.from_bytes(body[10:12], 'little'), len(samples))
+                if cue in (33, 34, 36, 51, 192, 272):
+                    self.assertEqual(body[3], 8 if cue == 272 else 0xff)
+                    continue
                 mac = (samples.astype(int) // 64 + 128).astype(np.uint8).tobytes()
                 self.assertEqual(body[3], 8)
                 self.assertEqual(body[10:10 + len(mac)], mac)
+        # The happy ending's sound in the cutscenes, by its length.
+        cutscene = dos_audio.dat_resources(game.read('NISDIGI.DAT'))
+        for mac_id, resource_id in pc_speaker.CUTSCENE_EFFECTS.items():
+            with wave.open(str(ASSET_DIR / 'audio' / f'scene-1-{mac_id}.wav')) as reader:
+                self.assertEqual(int.from_bytes(cutscene[('snd', resource_id)][10:12], 'little'), reader.getnframes())
         sounding = {resource_id for resource_id in pc_speaker.SPEAKER_EFFECTS.values()
                     if ('snd', resource_id) in speaker and pc_speaker.read(speaker[('snd', resource_id)]).sounding}
         self.assertEqual(len(sounding), 55)
@@ -533,10 +662,21 @@ class RealFilesTests(unittest.TestCase):
         flying = pc_speaker.render(sounds[('snd', 10034)])
         self.assertAlmostEqual(flying.duration, 46.98, places=2)
         self.assertAlmostEqual(flying.cues['a'], 7.0, places=2)
-        for key, body in sounds.items():
+        cutscenes = dos_audio.dat_resources(game.read('NISIBM.DAT'))
+        # Every cutscene song but the final battle's 31030, and two sounds.
+        self.assertEqual({resource_id for _tag, resource_id in cutscenes},
+                         {resource_id for _tag, resource_id in dos_audio.dat_resources(game.read('NISMIDI.DAT'))}
+                         - {31030} | {10049, 10545})
+        opening = pc_speaker.render(cutscenes[('snd', 25010)])
+        self.assertAlmostEqual(opening.duration, 61.91, places=2)
+        self.assertEqual(sorted(opening.cues), list('abcdef'))
+        for key, body in (*sounds.items(), *cutscenes.items()):
             with self.subTest(resource=key[1]):
                 line = pc_speaker.timeline(pc_speaker.read(body))
                 self.assertGreaterEqual(line.ticks, 0)
+        # The cutscenes' sound 10049 beeps where the game's is silent.
+        self.assertFalse(pc_speaker.read(sounds[('snd', 10049)]).sounding)
+        self.assertTrue(pc_speaker.read(cutscenes[('snd', 10049)]).sounding)
 
 
 if __name__ == '__main__':

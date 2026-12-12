@@ -41,7 +41,8 @@ from pop2.audio_formats import mohawk_resources
 from pop2.mac_resources import get_data_fork
 # The DOS files the music is made from, kept so that the Sound page can
 # prepare the MT-32 music later with the player's ROMs (about 650 KB).
-from pop2.dos_music_preparation import DOS_FILES_FOLDER, RENDERINGS, SPEAKER_SOUNDS, outdated_versions
+from pop2.dos_music_preparation import (CUTSCENE_SPEAKER_SOUNDS, DOS_FILES_FOLDER, RENDERINGS, SPEAKER_SOUNDS,
+                                        outdated_versions, updatable_versions)
 from pop2.paths import ASSET_DIR
 
 DOS_FOLDER = 'dos-sb'
@@ -141,7 +142,8 @@ def keep_dos_files(game, directory):
         except ValueError:
             continue
         drivers[f'SNDDRVRS/{driver_name}'], drivers[f'SNDDRVRS/{presets_name}'] = driver, presets
-    songs = {name: game.read(name) for name in ('MIDISND.DAT', 'NISMIDI.DAT', SPEAKER_SOUNDS)}
+    songs = {name: game.read(name) for name in ('MIDISND.DAT', 'NISMIDI.DAT', SPEAKER_SOUNDS,
+                                                CUTSCENE_SPEAKER_SOUNDS)}
     if songs['MIDISND.DAT'] is None or not drivers and songs[SPEAKER_SOUNDS] is None:
         return None
     folder = Path(directory) / DOS_FILES_FOLDER
@@ -206,12 +208,19 @@ def match_songs(banks, mac):
 
 
 def speaker_sounds(game):
-    """{resource: sound} of the DOS game's IBMSND.DAT, the PC speaker's songs
-    and effects; ValueError without it."""
-    data = game.read(SPEAKER_SOUNDS)
-    if data is None:
-        raise dos_audio.DosFilesMissing(f'the DOS files lack {SPEAKER_SOUNDS} (the PC speaker sounds)')
-    return {resource_id: body for (tag, resource_id), body in dos_audio.dat_resources(data).items() if tag == 'snd'}
+    """{archive: {resource: sound}} of the PC speaker's sounds: IBMSND.DAT
+    (the game's), and NISIBM.DAT (the cutscenes') when the game has it;
+    DosFilesMissing without the first."""
+    banks = {}
+    for archive in (SPEAKER_SOUNDS, CUTSCENE_SPEAKER_SOUNDS):
+        data = game.read(archive)
+        if data is None:
+            if archive == SPEAKER_SOUNDS:
+                raise dos_audio.DosFilesMissing(f'the DOS files lack {SPEAKER_SOUNDS} (the PC speaker sounds)')
+            continue
+        banks[archive] = {resource_id: body for (tag, resource_id), body in dos_audio.dat_resources(data).items()
+                          if tag == 'snd'}
+    return banks
 
 
 def prepare_all(source, directory=ASSET_DIR / 'audio', *, rom_folders=None, progress=lambda _text: None,
@@ -457,12 +466,13 @@ def extract_speaker_audio(source, directory=ASSET_DIR / 'audio', *, image=None, 
     """The PC speaker version into `directory`/dos-speaker: each song and
     sound effect of the Macintosh audio in `directory` (its `manifest`; the
     songs from `image` when given, else from its MIDI files) as the speaker
-    plays the IBMSND.DAT sound of the same DOS song or effect
-    (pop2.pc_speaker). Where that sound is silent or missing the entry is
-    silent: a song or a cutscene's sound for as long as it lasts in the DOS
-    sequencer (or on the Macintosh, without a DOS song), so that scenes keep
-    their pace; an effect for no time at all, as the speaker's empty sound.
-    Returns its manifest."""
+    plays the sound of the same number: IBMSND.DAT's in the game, NISIBM.DAT's
+    in the cutscenes (pop2.pc_speaker). Where that sound is silent the entry
+    is silent: a song for as long as it lasts in the DOS sequencer (or on
+    the Macintosh, without a DOS song), so that scenes keep their pace; an
+    effect for no time at all, as the speaker's empty sound. Where there is
+    no such sound the entry is also `absent`: the speaker plays nothing, and
+    the sound before plays on. Returns its manifest."""
     directory = Path(directory)
     if manifest is None:
         manifest = json.loads((directory / 'manifest.json').read_text(encoding='ascii'))
@@ -476,28 +486,68 @@ def extract_speaker_audio(source, directory=ASSET_DIR / 'audio', *, image=None, 
     shutil.rmtree(staging, ignore_errors=True)
     staging.mkdir(parents=True)
     rendered = {}
+    names = {(SPEAKER_SOUNDS, 'song'): 'song', (SPEAKER_SOUNDS, 'effect'): 'effect',
+             (CUTSCENE_SPEAKER_SOUNDS, 'song'): 'nis', (CUTSCENE_SPEAKER_SOUNDS, 'effect'): 'nis-effect'}
 
-    def played(resource_id, kind):
-        """(file, render without samples) of a speaker sound that sounds, or None."""
-        body = sounds.get(resource_id)
-        if body is None:
-            return None
-        try:
-            if not pc_speaker.read(body).sounding:
-                return None
-        except ValueError:
-            return None
-        if (kind, resource_id) not in rendered:
-            level = pc_speaker.SONG_LEVEL if kind == 'song' else pc_speaker.EFFECT_LEVEL
-            sound = pc_speaker.render(body, level=level)
-            name = f'{kind}-{resource_id}.wav'
-            write_wav(staging / name, sound.pcm)
-            rendered[kind, resource_id] = (name, replace(sound, pcm=None))
-        return rendered[kind, resource_id]
+    def played(resource_id, kind, archives):
+        """(archive, resource, file, render without samples) of the first of
+        `archives` holding the sound; file None when it is silent; None when
+        none holds it."""
+        for archive in archives:
+            body = sounds.get(archive, {}).get(resource_id)
+            if body is None:
+                continue
+            try:
+                if not pc_speaker.read(body).sounding:
+                    return archive, resource_id, None, None
+            except ValueError:
+                return archive, resource_id, None, None
+            key = archive, kind, resource_id
+            if key not in rendered:
+                level = pc_speaker.SONG_LEVEL if kind == 'song' else pc_speaker.EFFECT_LEVEL
+                sound = pc_speaker.render(body, level=level)
+                name = f'{names[archive, kind]}-{resource_id}.wav'
+                write_wav(staging / name, sound.pcm)
+                rendered[key] = (name, replace(sound, pcm=None))
+            return (archive, resource_id, *rendered[key])
+        return None
 
-    def silent(duration, markers=None):
-        return {'file': SILENCE_FILE, 'silent': True, 'duration': duration, **({'markers': markers}
-                                                                              if markers is not None else {})}
+    def silent(duration, markers=None, absent=False):
+        return {'file': SILENCE_FILE, 'silent': True, 'duration': duration,
+                **({'markers': markers} if markers is not None else {}), **({'absent': True} if absent else {})}
+
+    def song(found, duration, markers):
+        """The entry of a speaker song (`found`, from played) in place of a
+        song of `duration` seconds and `markers`."""
+        archive, resource_id, file, speaker = found
+        own = dict(speaker.cues)
+        # A cue point the speaker's song lacks: where it falls in the other
+        # song, between the cue points both have (and their starts and ends)
+        # in proportion.
+        derived = [text for text in markers if text not in own]
+        if derived:
+            anchors = [(0.0, 0.0)]
+            for other, mine in sorted((markers[text], own[text]) for text in markers if text in own):
+                if other >= anchors[-1][0] and mine >= anchors[-1][1]:
+                    anchors.append((other, mine))
+            if duration > anchors[-1][0] and speaker.duration >= anchors[-1][1]:
+                anchors.append((duration, speaker.duration))
+            others, mine = zip(*anchors)
+            for text in derived:
+                own[text] = min(speaker.duration, float(np.interp(markers[text], others, mine)))
+        entry = {'file': file, 'duration': speaker.duration, 'markers': own,
+                 'dos_resource': f'{archive} {resource_id}'}
+        return entry, derived
+
+    def song_sound(section, key, found):
+        """What the speaker plays for a Macintosh song: a cutscene's song is
+        NISIBM.DAT's of its number, whatever the DOS cutscene's song is
+        named; another, the speaker version of the DOS song matched."""
+        if section == 'nis':
+            return played(int(key), 'song', (CUTSCENE_SPEAKER_SOUNDS,))
+        if found is None:
+            return None
+        return played(found[1], 'song', (SPEAKER_SOUNDS if found[0] == 'MIDISND.DAT' else CUTSCENE_SPEAKER_SOUNDS,))
 
     try:
         write_wav(staging / SILENCE_FILE, np.zeros((round(SILENCE_SECONDS * dos_audio.SAMPLE_RATE), 1), np.int16))
@@ -507,23 +557,17 @@ def extract_speaker_audio(source, directory=ASSET_DIR / 'audio', *, image=None, 
         steps(0, total)
         dos = {'schema': SCHEMA, 'rendering': SPEAKER_RENDERING, 'device': 'PC speaker',
                'source': {'origin': game.origin,
-                          'ibmsnd_sha256': hashlib.sha256(game.read(SPEAKER_SOUNDS)).hexdigest()},
+                          **{f"{archive.split('.')[0].lower()}_sha256": hashlib.sha256(game.read(archive)).hexdigest()
+                             for archive in sounds}},
                'cues': {}, 'nis': {}, 'effects': {}, 'scene_effects': {}}
         for (section, key), (found, name, mac_markers, division) in sorted(plan.items()):
             duration, markers, derived = dos_song_timing(banks[found[0]][found[1]], mac_markers, division)
-            sound = played(found[1], 'song') if found[0] == 'MIDISND.DAT' else None
-            if sound is None:
+            sound = song_sound(section, key, found)
+            if sound is None or sound[2] is None:
                 entry = {**silent(duration, markers), 'name': name, 'dos_resource': f'{found[0]} {found[1]}'}
             else:
-                file, speaker = sound
-                own = dict(speaker.cues)
-                # A cue point the speaker's song lacks: where it falls in the
-                # DOS song, in proportion to their lengths.
-                derived = [text for text in markers if text not in own]
-                for text in derived:
-                    own[text] = min(speaker.duration, markers[text] * speaker.duration / duration) if duration else 0.0
-                entry = {'file': file, 'duration': speaker.duration, 'markers': own, 'name': name,
-                         'dos_resource': f'{SPEAKER_SOUNDS} {found[1]}'}
+                entry, derived = song(sound, duration, markers)
+                entry['name'] = name
             if derived:
                 entry['derived_markers'] = sorted(derived)
             dos[section][key] = entry
@@ -534,23 +578,46 @@ def extract_speaker_audio(source, directory=ASSET_DIR / 'audio', *, image=None, 
                 duration, markers = mac_song_timing(mac[section, key])
             except (ValueError, OSError, EOFError, KeyError, IndexError):
                 continue
-            dos[section][key] = silent(duration, markers)
-        for key, entry in effects:
-            resource_id = pc_speaker.SPEAKER_EFFECTS.get(int(key)) if key.isdigit() else None
-            sound = played(resource_id, 'effect') if resource_id is not None else None
-            if sound is None:
-                dos['effects'][key] = silent(0.0)
+            # Its own cutscene's speaker song, timed against the Macintosh one.
+            sound = song_sound(section, key, None)
+            if sound is None or sound[2] is None:
+                dos[section][key] = silent(duration, markers)
             else:
-                file, speaker = sound
-                dos['effects'][key] = {'file': file, 'duration': speaker.duration,
-                                       'dos_resource': f'{SPEAKER_SOUNDS} {resource_id}'}
+                entry, derived = song(sound, duration, markers)
+                dos[section][key] = {**entry, **({'derived_markers': sorted(derived)} if derived else {})}
+
+        def effect(resource_id, archives, duration):
+            """The entry of the speaker's sound `resource_id`, from the first
+            of `archives` holding it, in place of an effect of `duration`
+            seconds (a silent one lasts that long, an absent one too)."""
+            sound = played(resource_id, 'effect', archives) if resource_id is not None else None
+            if sound is None:
+                return silent(duration, absent=True)
+            archive, _resource, file, speaker = sound
+            if file is None:
+                return silent(duration)
+            return {'file': file, 'duration': speaker.duration, 'dos_resource': f'{archive} {resource_id}'}
+
+        for key, entry in effects:
+            dos['effects'][key] = effect(pc_speaker.SPEAKER_EFFECTS.get(int(key)) if key.isdigit() else None,
+                                         (SPEAKER_SOUNDS,), 0.0)
             done += 1
             steps(done, total)
-        # The intro's and the cutscenes' digitized sounds have no speaker sound.
+        # The intro's and the cutscenes' digitized sounds: their DOS number,
+        # NISIBM.DAT's sound of it before IBMSND.DAT's.
         for section, target in (('cues', 'effects'), ('scene_cues', 'scene_effects')):
             for key, entry in manifest.get(section, {}).items():
-                if entry.get('kind') == 'pcm' and entry.get('file') and entry.get('source_archive'):
-                    dos[target][key] = silent(float(entry.get('duration', 0.0)))
+                if entry.get('kind') != 'pcm' or not entry.get('file') or not entry.get('source_archive'):
+                    continue
+                resource_id = entry.get('resource_id')
+                if not isinstance(resource_id, int):
+                    dos_id = None
+                elif entry['source_archive'].lower() == 'digisnd.dat':
+                    dos_id = pc_speaker.SPEAKER_EFFECTS.get(resource_id - pc_speaker.MAC_EFFECT_BASE)
+                else:
+                    dos_id = pc_speaker.CUTSCENE_EFFECTS.get(resource_id)
+                dos[target][key] = effect(dos_id, (CUTSCENE_SPEAKER_SOUNDS, SPEAKER_SOUNDS),
+                                          float(entry.get('duration', 0.0)))
         progress(f'Prepared the PC speaker version: {len(rendered)} sounds')
         dos['unmatched'] = [f'{section} {key}' for section, key in unmatched]
         (staging / 'manifest.json').write_text(json.dumps(dos, indent=2) + '\n', encoding='ascii')
@@ -603,7 +670,12 @@ def main(argv=None):
     if args.all or args.update:
         if args.mt32 is not None or args.speaker:
             fail('--all and --update prepare the MT-32 and PC speaker versions too: name the ROMs with --roms.')
-        versions = outdated_versions(args.audio) if args.update else VERSIONS
+        versions = VERSIONS
+        if args.update:
+            # The PC speaker's from files kept with its cutscenes' sounds
+            # only: otherwise the DOS game is asked for (the Sound page).
+            versions = tuple(version for version in outdated_versions(args.audio)
+                             if version != SPEAKER_FOLDER or version in updatable_versions(args.audio))
         if not versions:
             if args.progress_json:
                 report(event='done', prepared=[], skipped={})

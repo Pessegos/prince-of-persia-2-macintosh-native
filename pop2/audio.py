@@ -99,7 +99,8 @@ def speaker_effects(directory, dos, cues, scene_cues):
                 continue
             effects[key] = {**mac, 'file': f"{DOS_SPEAKER_MUSIC}/{entry['file']}",
                             'duration': float(entry.get('duration', 0.0)), 'music_source': DOS_SPEAKER_MUSIC,
-                            **({'silent': True} if entry.get('silent') else {})}
+                            **({'silent': True} if entry.get('silent') else {}),
+                            **({'absent': True} if entry.get('absent') else {})}
     return effects
 
 
@@ -185,8 +186,10 @@ class MixerPlayback:
                        for cue, item in cues.items() if item.get("file")}
         # The PC speaker version (AudioEngine): {cue: seconds} of the silent
         # songs and sounds, which play the silence of their file again and
-        # again for that long; one sound at a time, a song first.
+        # again for that long; one sound at a time, a song first. The absent
+        # ones (no speaker sound at all) play nothing and stop nothing.
         self.silent = {}
+        self.absent = set()
         self.single_voice = False
         self.music_sounding = True
         # The screenshots page's burn, on the click's channel.
@@ -246,6 +249,9 @@ class MixerPlayback:
         files = {}
         for cue, item in cues.items():
             self.silent.pop(cue, None)
+            self.absent.discard(cue)
+            if item.get('absent'):
+                self.absent.add(cue)
             if item.get('kind') == 'pcm' and not item.get('music_source') and cue in self.original_sounds:
                 self.sounds[cue] = self.original_sounds[cue]
             elif item.get('file'):
@@ -324,6 +330,8 @@ class MixerPlayback:
             self.channels[bus].stop()
 
     def play(self, bus, cue, offset=0, *, fade_in=0):
+        if cue in getattr(self, 'absent', ()):
+            return
         if cue in getattr(self, 'silent', {}):
             self._play_silence(bus, cue, offset)
             return
@@ -800,6 +808,11 @@ class AudioEngine:
             if self.mix_effects:
                 self.pending_effects.clear()
                 self.playback.stop('effect')
+            if self.speaker and not metadata.get('absent'):
+                # The cutscenes play their sounds past the game's
+                # arbitration: on the one speaker the last asked for plays,
+                # and the song stops (its time still runs).
+                self.playback.stop('music')
             self.current_effect = resource_id
             self.pending_effect = None
         if offset:

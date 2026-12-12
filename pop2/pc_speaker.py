@@ -1,9 +1,10 @@
 """The DOS release's PC speaker sounds, played as PRINCE.EXE plays them.
 
 Without a sound card the DOS game plays IBMSND.DAT on the PC's own speaker,
-songs and sound effects alike, one at a time. Each resource there has the
-number of the song (MIDISND.DAT) or the digitized effect (DIGISND.DAT) it
-stands for. After the DAT's kind byte (0, or 0x80 for a sound that loops)
+songs and sound effects alike, one at a time, and in the cutscenes
+NISIBM.DAT. Each resource has the number of the song (MIDISND.DAT,
+NISMIDI.DAT) or the digitized effect (DIGISND.DAT, NISDIGI.DAT) it stands
+for. After the DAT's kind byte (0, or 0x80 for a sound that loops)
 it holds a word, its timer rate in interrupts per second, then entries of
 a word and a byte:
 
@@ -23,6 +24,12 @@ and switches the speaker through port 0x61 (0x14b97). Between entries it
 sweeps that divisor up and down (0x14b51), a 128th of it each vibrato
 interrupts (0x14bb0): a triangle wave of 4 x vibrato interrupts, a 64th
 from top to bottom.
+
+In the game a song has the speaker: the arbitration of the effects
+(1.0 0xe504, 1.1 0xe462, as the Macintosh's AddSound) first lets none
+through while the song (1.0 [0x864]) plays, when the game has no other
+sound device (flags 3 of 1.0 [0x2077] clear). The cutscenes play their
+sounds without it, so there the last sound asked for takes the speaker.
 
 Here the same steps run again, the 8254 timer's square wave (mode 3) is
 followed edge by edge, and the speaker's on and off levels are averaged
@@ -283,19 +290,27 @@ def _high_pass(signal, a):
 # IBMSND.DAT resource}. Found by their samples: the Macintosh DigiSnd.dat's
 # sound 9752 + cue (the imported cue-N.wav) is byte for byte the start of
 # the DOS one; 33, 51, 192 and 272, compressed or looped there, by their
-# loop starts (3204, 0, 3184) and, for 272, by its samples' likeness (0.98).
-# Cue 18 is 10056 too (the same sound). Cues 34 and 36 are 10032 and 10049
-# in some order, both silent on the speaker; cue 261's 10262 has no speaker
-# sound. Every other effect's speaker sound is silent or missing as well.
+# loop starts (3204, 0, 3184) and, for 272, by its samples' likeness (0.98),
+# 34 by its length (13152 samples in both), and 36 is the other one left.
+# Cue 18 is 10056 too (the same sound). Cue 261's 10262 has no speaker
+# sound. In IBMSND.DAT 34's and 36's are silent, but NISIBM.DAT plays 36's
+# in the intro.
 SPEAKER_EFFECTS = {
     7: 10000, 8: 10001, 9: 10011, 10: 10012, 11: 10013, 12: 10014, 13: 10016, 14: 10019, 15: 10022,
     17: 10007, 18: 10008, 20: 10009, 23: 10018, 26: 10002, 27: 10003, 28: 10020, 29: 10031, 30: 10025,
-    31: 10021, 33: 10047, 35: 10048, 51: 10038, 52: 10042, 53: 10043, 54: 10044, 55: 10045, 56: 10046,
-    59: 10072, 60: 10075, 61: 10076, 65: 10080, 66: 10081, 67: 10082, 68: 10097, 69: 10098, 70: 10099,
-    110: 10026, 117: 10036, 122: 10067, 123: 10068, 126: 10069, 127: 10070, 128: 10071, 130: 10086,
-    131: 10087, 132: 10088, 133: 10089, 134: 10090, 191: 10053, 192: 10054, 193: 10055, 197: 10094,
-    198: 10095, 239: 10193, 240: 10194, 241: 10195, 243: 10197, 249: 10057, 256: 10256, 257: 10257,
-    258: 10258, 259: 10259, 260: 10261, 261: 10262, 272: 10004, 273: 10005, 274: 10006, 275: 10015,
-    276: 10083, 277: 10084, 278: 10085, 281: 10077, 282: 10078, 284: 10079, 288: 10093, 289: 10062,
-    294: 10023, 295: 10024, 296: 10017, 300: 10010,
+    31: 10021, 33: 10047, 34: 10032, 35: 10048, 36: 10049, 51: 10038, 52: 10042, 53: 10043, 54: 10044,
+    55: 10045, 56: 10046, 59: 10072, 60: 10075, 61: 10076, 65: 10080, 66: 10081, 67: 10082, 68: 10097,
+    69: 10098, 70: 10099, 110: 10026, 117: 10036, 122: 10067, 123: 10068, 126: 10069, 127: 10070,
+    128: 10071, 130: 10086, 131: 10087, 132: 10088, 133: 10089, 134: 10090, 191: 10053, 192: 10054,
+    193: 10055, 197: 10094, 198: 10095, 239: 10193, 240: 10194, 241: 10195, 243: 10197, 249: 10057,
+    256: 10256, 257: 10257, 258: 10258, 259: 10259, 260: 10261, 261: 10262, 272: 10004, 273: 10005,
+    274: 10006, 275: 10015, 276: 10083, 277: 10084, 278: 10085, 281: 10077, 282: 10078, 284: 10079,
+    288: 10093, 289: 10062, 294: 10023, 295: 10024, 296: 10017, 300: 10010,
 }
+# The cutscenes' own digitized sounds (the Macintosh NISDIGI.dat) that the
+# PC speaker plays, by their DOS number (NISDIGI.DAT): 10050, the happy
+# ending's, is 10545 (63586 samples in both).
+CUTSCENE_EFFECTS = {10050: 10545}
+# Where the Macintosh numbers its in-game digitized sounds (DigiSnd.dat):
+# cue N is sound 9752 + N, as the intro's 9788 (cue 36).
+MAC_EFFECT_BASE = 9752
