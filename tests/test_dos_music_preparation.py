@@ -18,7 +18,8 @@ from PIL import Image
 
 from pop2 import dos_audio, mt32, opl
 from pop2.audio import DOS_MT32_MUSIC, DOS_SB_MUSIC
-from pop2.dos_music_preparation import DosMusicPreparation, kept_dos_files, mt32_preparable
+from pop2.dos_music_preparation import (RENDERINGS, DosMusicPreparation, kept_dos_files, mt32_preparable,
+                                        outdated_versions, updatable_versions)
 from pop2.game_menu import GameMenu
 from pop2.paths import ASSET_DIR
 from pop2.preferences import Preferences
@@ -205,6 +206,24 @@ class PrepareAllTests(unittest.TestCase):
         self.assertEqual(events[-1]['prepared'], [DOS_SB_MUSIC])
         self.assertIn(DOS_MT32_MUSIC, events[-1]['skipped'])
 
+    def test_the_update_prepares_again_only_what_an_older_port_prepared(self):
+        code, events = self.run_tool(self.zip, '--all', '--roms', self.root / 'no roms here')
+        self.assertEqual(code, 0)
+        kept = kept_dos_files(self.audio)
+        code, events = self.run_tool(kept, '--update')
+        self.assertEqual((code, events), (0, [{'event': 'done', 'prepared': [], 'skipped': {}}]))
+        manifest_path = self.audio / DOS_SB_MUSIC / 'manifest.json'
+        manifest = json.loads(manifest_path.read_text(encoding='ascii'))
+        manifest_path.write_text(json.dumps({**manifest, 'rendering': RENDERINGS[DOS_SB_MUSIC] - 1}), encoding='ascii')
+        with patch('tools.extract_dos_audio.keep_dos_files') as keep:
+            code, events = self.run_tool(kept, '--update')
+        self.assertEqual(code, 0)
+        keep.assert_not_called()      # read from the kept files, not kept again
+        self.assertEqual([event['stages'] for event in events if event['event'] == 'stages'], [{DOS_SB_MUSIC: 1.0}])
+        self.assertEqual(events[-1]['prepared'], [DOS_SB_MUSIC])
+        self.assertEqual(json.loads(manifest_path.read_text(encoding='ascii'))['rendering'],
+                         RENDERINGS[DOS_SB_MUSIC])
+
     def test_what_the_worker_says_about_a_file_that_is_not_the_game(self):
         (self.root / 'pop2.hfs').write_bytes(bytes(4096))
         code, events = self.run_tool(self.root / 'pop2.hfs', '--all')
@@ -213,6 +232,47 @@ class PrepareAllTests(unittest.TestCase):
         self.assertIn('No DOS Prince of Persia 2 files', events[-1]['message'])
         code, events = self.run_tool(self.zip, '--all', '--mt32', 'roms')
         self.assertEqual((code, events[-1]['event']), (1, 'error'))
+
+
+class OutdatedTests(unittest.TestCase):
+    """The music an older port prepared, and what the game can do about it."""
+
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.root = Path(self.directory.name)
+
+    def tearDown(self):
+        self.directory.cleanup()
+
+    def prepared(self, version, manifest):
+        (self.root / version).mkdir(exist_ok=True)
+        text = manifest if isinstance(manifest, str) else json.dumps(manifest)
+        (self.root / version / 'manifest.json').write_text(text, encoding='ascii')
+
+    def test_the_versions_an_older_port_prepared(self):
+        self.assertEqual(outdated_versions(self.root), ())
+        self.prepared(DOS_SB_MUSIC, {'schema': 1, 'rendering': RENDERINGS[DOS_SB_MUSIC] - 1, 'cues': {}})
+        self.prepared(DOS_MT32_MUSIC, {'schema': 1, 'rendering': RENDERINGS[DOS_MT32_MUSIC], 'cues': {}})
+        self.assertEqual(outdated_versions(self.root), (DOS_SB_MUSIC,))
+        # Without a rendering, the first ones; a newer port's is left alone.
+        self.prepared(DOS_SB_MUSIC, {'schema': 1, 'cues': {}})
+        self.prepared(DOS_MT32_MUSIC, {'schema': 1, 'rendering': RENDERINGS[DOS_MT32_MUSIC] + 1, 'cues': {}})
+        self.assertEqual(outdated_versions(self.root), (DOS_SB_MUSIC,))
+        self.prepared(DOS_SB_MUSIC, '{not json')
+        self.assertEqual(outdated_versions(self.root), ())
+
+    def test_what_the_game_updates_by_itself(self):
+        for version in (DOS_SB_MUSIC, DOS_MT32_MUSIC):
+            self.prepared(version, {'schema': 1, 'rendering': 1, 'cues': {}})
+        with patch('pop2.opl.available', return_value=True), patch('pop2.mt32.available', return_value=True), \
+                patch('pop2.mt32.rom_folders', return_value=[Path('usual')]), \
+                patch('pop2.mt32.find_roms', return_value=object()) as find_roms:
+            self.assertEqual(updatable_versions(self.root), ())      # the DOS files were not kept
+            keep_dos_files(game_of(FILES), self.root)
+            self.assertEqual(updatable_versions(self.root), (DOS_SB_MUSIC, DOS_MT32_MUSIC))
+            find_roms.assert_called_with(Path('usual'))
+            find_roms.return_value = None
+            self.assertEqual(updatable_versions(self.root), (DOS_SB_MUSIC,))
 
 
 class WorkerTests(unittest.TestCase):
@@ -234,6 +294,8 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(DosMusicPreparation.mt32_from_kept_files(self.root, 'roms').command, worker_command(
             'tools.extract_dos_audio', self.root / 'dos-files', '--audio', self.root, '--mt32', Path('roms'),
             '--progress-json'))
+        self.assertEqual(DosMusicPreparation.update(self.root).command, worker_command(
+            'tools.extract_dos_audio', self.root / 'dos-files', '--audio', self.root, '--update', '--progress-json'))
         with patch.object(sys, 'frozen', True, create=True), patch.object(sys, 'platform', 'linux'), \
                 patch.object(sys, 'executable', '/games/PoP2Mac/PoP2Mac'):
             self.assertEqual(worker_command('tools.extract_dos_audio', 'files')[:2],
@@ -313,6 +375,31 @@ class MenuTests(unittest.TestCase):
         self.assertEqual(menu.key('Return'), 'changed')
 
     @unittest.skipUnless((ASSET_DIR / 'Prince.rsrc').is_file(), 'The game files are not imported')
+    def test_the_soundtrack_playing_offers_its_update(self):
+        sources = ('mac', DOS_SB_MUSIC, DOS_MT32_MUSIC)
+        updates = {DOS_SB_MUSIC: 'dos_update', DOS_MT32_MUSIC: 'dos_game'}
+        menu = self.open_on(GameMenu(page='sound', music_sources=sources, music_source=DOS_SB_MUSIC,
+                                     dos_updates=updates), 0)
+        self.assertIn('Update', self.drawn_texts(menu))
+        self.assertEqual(menu.key('Return'), 'dos_update')
+        self.assertFalse(menu.dropdown)
+        # Another prepared soundtrack is only chosen: it says nothing.
+        menu = self.open_on(GameMenu(page='sound', music_sources=sources, music_source=DOS_SB_MUSIC,
+                                     dos_updates=updates), 1)
+        self.assertFalse({'Update', 'Update...'} & set(self.drawn_texts(menu)))
+        self.assertEqual(menu.key('Return'), 'music_source')
+        self.assertEqual(menu.music_source, DOS_MT32_MUSIC)
+        # One that needs the DOS game again.
+        menu = self.open_on(GameMenu(page='sound', music_sources=sources, music_source=DOS_MT32_MUSIC,
+                                     dos_updates=updates), 0)
+        self.assertIn('Update...', self.drawn_texts(menu))
+        self.assertEqual((menu.key('Return'), menu.dos_request), ('dos_game', DOS_MT32_MUSIC))
+        # Nothing is offered while music is prepared.
+        menu = self.open_on(GameMenu(page='sound', music_sources=sources, music_source=DOS_SB_MUSIC,
+                                     dos_updates=updates, dos_progress=0.5), 0)
+        self.assertNotIn('Update', self.drawn_texts(menu))
+        self.assertEqual(menu.key('Return'), 'changed')
+
     def test_the_new_texts_fit_in_the_game_s_font(self):
         from pop2.game_session import GameResources
         from pop2.game_ui import MacintoshFont
@@ -330,7 +417,8 @@ class MenuTests(unittest.TestCase):
                     'No MT-32 ROMs there', 'Roland MT-32 music ready', 'Sound Blaster music ready',
                     'DOS music ready', 'DOS music not prepared', 'MT-32 music not prepared',
                     'Sound Blaster not prepared', 'No Sound Blaster driver', 'No MT-32 driver',
-                    'No MT-32 ROMs found')
+                    'No MT-32 ROMs found', 'Updating DOS music...', 'DOS music updated',
+                    'DOS music not updated')
         for status in statuses:
             menu = GameMenu(page='sound', soundtrack_status=('error', status))
             menu.draw(Image.new('RGBA', (512, 384), 'black'), font)
@@ -342,6 +430,10 @@ class MenuTests(unittest.TestCase):
             for index in (1, 2):
                 self.open_on(GameMenu(page='sound', **options), index).draw(Image.new('RGBA', (512, 384), 'black'),
                                                                             font)
+        for action in ('dos_update', 'mt32_roms'):     # 'Update' and 'Update...'
+            self.open_on(GameMenu(page='sound', music_sources=('mac', DOS_SB_MUSIC, DOS_MT32_MUSIC),
+                                  music_source=DOS_MT32_MUSIC, dos_updates={DOS_MT32_MUSIC: action}),
+                         0).draw(Image.new('RGBA', (512, 384), 'black'), font)
 
 
 class WindowTests(unittest.TestCase):
@@ -379,10 +471,9 @@ class WindowTests(unittest.TestCase):
                 patch('pop2.dos_music_preparation.DosMusicPreparation') as preparation, \
                 patch('pop2.window_controls.load_preferences', return_value=Preferences()), \
                 patch('pop2.window_controls.remember') as remembered:
-            preparation.from_dos_game.return_value.start.return_value = preparation.from_dos_game.return_value
-            preparation.mt32_from_kept_files.return_value.start.return_value = \
-                preparation.mt32_from_kept_files.return_value
-            for made in (preparation.from_dos_game.return_value, preparation.mt32_from_kept_files.return_value):
+            for made in (preparation.from_dos_game.return_value, preparation.mt32_from_kept_files.return_value,
+                         preparation.update.return_value):
+                made.start.return_value = made
                 made.finished, made.fraction = False, 0.0
             yield SimpleDialogs(game_dialog, rom_dialog, preparation, remembered)
 
@@ -528,6 +619,60 @@ class WindowTests(unittest.TestCase):
             window.choose_mt32_roms()
         seen.rom_dialog.assert_not_called()
 
+    # The music an older port prepared.
+
+    def test_the_game_s_start_prepares_it_again(self):
+        window = self.window(page=None)
+        with self.dialogs() as seen, \
+                patch('pop2.dos_music_preparation.updatable_versions', return_value=(DOS_SB_MUSIC,)) as updatable:
+            window.update_dos_music()
+        updatable.assert_called_once_with(Path('audio'))
+        seen.preparation.update.assert_called_once_with(Path('audio'))
+        self.assertEqual(window.soundtrack_status, ('busy', 'Updating DOS music...'))
+        self.assertIsNone(window.dos_wanted)
+        window.dos_music_update_offers = {DOS_SB_MUSIC: 'dos_update'}
+        self.finish(window, None, (DOS_SB_MUSIC,), failure='DOS music not updated')
+        # Read again (pop2.audio puts its songs in place of the old); nothing chosen.
+        window.audio.read_dos_music.assert_called_once_with(DOS_SB_MUSIC)
+        window.audio.set_music_source.assert_not_called()
+        self.assertEqual(window.soundtrack_status, ('ready', 'DOS music updated'))
+        self.assertIsNone(window.dos_music_update_offers)
+        window.show_hud_notice.assert_not_called()
+        self.finish(window, None, (), error='it broke', failure='DOS music not updated')
+        self.assertEqual(window.soundtrack_status, ('error', 'DOS music not updated'))
+
+    def test_nothing_to_prepare_again(self):
+        for updatable, busy in (((), None), ((DOS_SB_MUSIC,), Mock())):
+            window = self.window()
+            window.dos_preparation = busy
+            with self.dialogs() as seen, patch('pop2.dos_music_preparation.updatable_versions', return_value=updatable):
+                window.update_dos_music()
+            seen.preparation.update.assert_not_called()
+            self.assertEqual(window.soundtrack_status, ())
+
+    def test_what_the_sound_page_offers_for_it(self):
+        window = self.window(offers=(True, (DOS_SB_MUSIC, DOS_MT32_MUSIC)))
+        with patch('pop2.dos_music_preparation.outdated_versions', return_value=(DOS_SB_MUSIC, DOS_MT32_MUSIC)), \
+                patch('pop2.dos_music_preparation.updatable_versions', return_value=(DOS_SB_MUSIC,)):
+            self.assertEqual(window.dos_music_updates(), {DOS_SB_MUSIC: 'dos_update', DOS_MT32_MUSIC: 'mt32_roms'})
+        # Prepared before the import kept the DOS files: the DOS game again.
+        window = self.window(offers=(False, (DOS_SB_MUSIC, DOS_MT32_MUSIC)))
+        with patch('pop2.dos_music_preparation.outdated_versions', return_value=(DOS_SB_MUSIC, DOS_MT32_MUSIC)), \
+                patch('pop2.dos_music_preparation.updatable_versions', return_value=()):
+            self.assertEqual(window.dos_music_updates(), {DOS_SB_MUSIC: 'dos_game', DOS_MT32_MUSIC: 'dos_game'})
+        # Up to date: nothing else is asked of the disk.
+        window = self.window(offers=None)
+        with patch('pop2.dos_music_preparation.outdated_versions', return_value=()), \
+                patch('pop2.dos_music_preparation.mt32_preparable') as asked:
+            self.assertEqual(window.dos_music_updates(), {})
+        asked.assert_not_called()
+
+    def test_the_sound_page_s_update(self):
+        window = self.window()
+        window.update_dos_music = Mock()
+        window.apply_game_action('dos_update')
+        window.update_dos_music.assert_called_once_with()
+
     def test_closing_the_game_stops_the_worker(self):
         window = self.window()
         preparation = window.dos_preparation = Mock()
@@ -546,10 +691,12 @@ class WindowTests(unittest.TestCase):
         window.sound_enabled = window.music_enabled = window.fullscreen = True
         window.dos_preparation = Mock(fraction=0.25)
         window.soundtrack_status = ('busy', 'Preparing DOS music...')
+        window.dos_music_update_offers = {DOS_SB_MUSIC: 'dos_update'}
         window.refresh_game_menu()
         menu = window.game_menu
         self.assertEqual((menu.mt32_preparable, menu.dos_choosable, menu.dos_progress, menu.soundtrack_status),
                          (True, (DOS_SB_MUSIC, DOS_MT32_MUSIC), 0.25, ('busy', 'Preparing DOS music...')))
+        self.assertEqual(menu.dos_updates, {})       # the Macintosh music plays
         # Only the version still missing is offered.
         window.audio.music_source_available.side_effect = lambda source: source != DOS_SB_MUSIC
         window.refresh_game_menu()
@@ -561,6 +708,10 @@ class WindowTests(unittest.TestCase):
             window.refresh_game_menu()
         asked.assert_not_called()
         self.assertEqual((menu.mt32_preparable, menu.dos_choosable), (False, ()))
+        # A DOS version plays: its update.
+        window.audio.music_source = DOS_SB_MUSIC
+        window.refresh_game_menu()
+        self.assertEqual(menu.dos_updates, {DOS_SB_MUSIC: 'dos_update'})
 
 
 class SimpleDialogs:

@@ -431,6 +431,21 @@ class InstallationTests(unittest.TestCase):
             run_game.main([])
         launch.assert_not_called()
 
+    def test_the_game_updates_its_dos_music_before_it_runs(self):
+        from unittest.mock import Mock
+
+        order = Mock()
+        with (
+            patch("pop2.development_map.start_map_warmup"),
+            patch("pop2.audio.AudioEngine") as audio,
+            patch("pop2.scene_prototype.ScenePrototype") as scene,
+        ):
+            scene.return_value.update_dos_music.side_effect = lambda: order.update()
+            scene.return_value.run.side_effect = lambda: order.run()
+            run_game.launch_game(False)
+        self.assertEqual([name for name, _args, _kwargs in order.mock_calls], ["update", "run"])
+        audio.return_value.close.assert_called_once_with()
+
 
 if __name__ == "__main__":
     unittest.main()

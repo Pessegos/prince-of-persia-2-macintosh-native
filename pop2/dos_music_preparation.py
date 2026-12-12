@@ -9,6 +9,10 @@ waiting for it:
   DOS files are kept (about 600 KB);
 - "Choose ROM folder...": the MT-32 version from those kept files, with the
   ROMs in the folder the player chose. The import keeps the same files.
+
+A version an older port prepared (RENDERINGS) is prepared again from the
+kept files when the game starts, the MT-32's when its ROMs are found; the
+Sound page offers what it needs otherwise.
 """
 
 import json
@@ -21,6 +25,7 @@ from pop2.child_process import SINGLE_THREAD_BLAS, worker_command, worker_enviro
 from pop2.paths import PROJECT_DIR
 
 DOS_FILES_FOLDER = 'dos-files'
+FM_DRIVER = 'SNDDRVRS/MSB_PRO.DRV'
 MT32_DRIVER = 'SNDDRVRS/MMPU401.DRV'
 # Raised when the prepared music changes: each version's manifest records the
 # number it was prepared with. Sound Blaster: 2, no DC offset; 3, the chip
@@ -42,6 +47,42 @@ def mt32_preparable(audio_directory):
 
     kept = kept_dos_files(audio_directory)
     return kept is not None and (kept / MT32_DRIVER).is_file() and mt32.available()
+
+
+def outdated_versions(audio_directory):
+    """The DOS versions in `audio_directory` prepared with an older rendering
+    than RENDERINGS (a newer one is left alone)."""
+    outdated = []
+    for version, rendering in RENDERINGS.items():
+        try:
+            manifest = json.loads((Path(audio_directory) / version / 'manifest.json').read_text(encoding='ascii'))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(manifest, dict) or not isinstance(manifest.get('cues'), dict):
+            continue
+        prepared = manifest.get('rendering')
+        if not isinstance(prepared, int) or prepared < rendering:
+            outdated.append(version)
+    return tuple(outdated)
+
+
+def updatable_versions(audio_directory):
+    """The outdated versions the game can prepare again by itself: from the
+    kept DOS files with their driver and emulator, the MT-32's with ROMs
+    where pop2.mt32.rom_folders looks."""
+    from pop2 import mt32, opl
+
+    kept = kept_dos_files(audio_directory)
+    if kept is None:
+        return ()
+    versions = []
+    for version in outdated_versions(audio_directory):
+        if version == 'dos-sb' and (kept / FM_DRIVER).is_file() and opl.available():
+            versions.append(version)
+        elif (version == 'dos-mt32' and (kept / MT32_DRIVER).is_file() and mt32.available()
+              and mt32.find_roms(*mt32.rom_folders()) is not None):
+            versions.append(version)
+    return tuple(versions)
 
 
 def dos_game_versions():
@@ -73,6 +114,13 @@ class DosMusicPreparation:
         roms = ('--roms', Path(rom_folder)) if rom_folder else ()
         return cls(worker_command('tools.extract_dos_audio', Path(source), '--audio', Path(audio_directory),
                                   '--all', *roms, '--progress-json'))
+
+    @classmethod
+    def update(cls, audio_directory):
+        """The outdated versions (outdated_versions) again from the kept DOS
+        files, the MT-32's with the ROMs found where pop2.mt32.rom_folders looks."""
+        return cls(worker_command('tools.extract_dos_audio', kept_dos_files(audio_directory),
+                                  '--audio', Path(audio_directory), '--update', '--progress-json'))
 
     @classmethod
     def mt32_from_kept_files(cls, audio_directory, rom_folder):

@@ -519,13 +519,17 @@ class AudioEngine:
 
     def read_dos_music(self, source):
         """Read the DOS music of `source` (DOS_MUSIC_SOURCES) from the audio
-        folder, as when the game started or after the Sound page prepared it;
-        True when it is available."""
+        folder, as when the game started or after it was prepared; True when
+        it is available. Prepared again while it plays, its songs come from
+        the new files (the Macintosh's, if none came)."""
         dos = dos_music(self.directory, source)
         self.dos_versions[source] = {
             key: found for key, entry in self.mac_music.items()
             if (found := dos_music_entry(self.directory, dos, key, entry, source)) is not None}
-        return self.music_source_available(source)
+        available = self.music_source_available(source)
+        if source == getattr(self, 'music_source', None):
+            self._play_music_from(source if available else MAC_MUSIC)
+        return available
 
     def music_source_available(self, source):
         return source == MAC_MUSIC or bool(getattr(self, 'dos_versions', {}).get(source))
@@ -559,6 +563,10 @@ class AudioEngine:
         playing goes on, except ambient music: it gives way at once."""
         if source == self.music_source or not self.music_source_available(source):
             return False
+        self._play_music_from(source)
+        return True
+
+    def _play_music_from(self, source):
         changed = self._use_music(source)
         reload = getattr(self.playback, 'reload', None)
         if reload is not None:
@@ -571,7 +579,6 @@ class AudioEngine:
             self.current_music = None
             self.current_music_ambient = False
             self.current_music_group = None
-        return True
 
     def song_metadata(self, cue):
         """game_song's metadata of a song when it plays from another source

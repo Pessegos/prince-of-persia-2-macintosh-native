@@ -1,6 +1,6 @@
 """In-game commands and confirmation pages, drawn at the native resolution."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from PIL import Image, ImageColor, ImageDraw
 
@@ -87,9 +87,12 @@ class GameMenu:
     # chooses would give. How far a preparation has gone, 0 to 1 (None when
     # none is under way), and the version asked for by "Choose DOS game...".
     # A line beside the Playback heading: (kind, text), kind 'busy', 'ready'
-    # or 'error'.
+    # or 'error'. The versions an older port prepared, each with the action
+    # that prepares it again: 'dos_update' (from the kept DOS files),
+    # 'mt32_roms' or 'dos_game'.
     mt32_preparable: bool = False
     dos_choosable: tuple = ()
+    dos_updates: dict = field(default_factory=dict)
     dos_progress: float | None = None
     dos_request: str = ''
     soundtrack_status: tuple = ()
@@ -293,7 +296,13 @@ class GameMenu:
 
     def music_source_need(self, source):
         """What a soundtrack that is not prepared needs, shown beside it in the
-        list: what choosing it does, when this page can prepare it."""
+        list: what choosing it does, when this page can prepare it. Beside the
+        one playing, when an older port prepared it: its update ('' when there
+        is nothing to say)."""
+        if source in self.music_sources:
+            if self.dos_progress is not None or source != self.music_source or source not in self.dos_updates:
+                return ''
+            return 'Update' if self.dos_updates[source] == 'dos_update' else 'Update...'
         if self.dos_progress is not None:
             return 'Preparing...'
         if source == 'dos-mt32' and self.mt32_preparable:
@@ -304,6 +313,10 @@ class GameMenu:
 
     def choose_music_source(self):
         source = tuple(self.MUSIC_SOURCE_LABELS)[self.option_index]
+        if self.music_source_need(source).startswith('Update'):
+            self.dropdown = False
+            self.dos_request = source
+            return self.dos_updates[source]
         if source not in self.music_sources:
             if self.dos_progress is not None:
                 return "changed"
@@ -770,8 +783,9 @@ class GameMenu:
                                    outline=gold if active else c("#404040"))
                     color = (gold if source == self.music_source else white) if source in self.music_sources else muted
                     text(label, rect[0] + 10, rect[1] + 5, color)
-                    if active and source not in self.music_sources:
-                        text(self.music_source_need(source), rect[2] - 10, rect[1] + 5, muted, "right")
+                    need = self.music_source_need(source) if active else ''
+                    if need:
+                        text(need, rect[2] - 10, rect[1] + 5, muted, "right")
         else:
             text("Game Menu", 256, panel_top + 14, gold, "center")
             for i in self.visible_indices():

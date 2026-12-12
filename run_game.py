@@ -221,7 +221,10 @@ def launch_game(peaceful):
 
     audio = AudioEngine(music_source=load_preferences().music_source)
     try:
-        ScenePrototype(peaceful=peaceful, audio=audio, with_intro=True).run()
+        scene = ScenePrototype(peaceful=peaceful, audio=audio, with_intro=True)
+        # DOS music an older version prepared is prepared again beside the game.
+        scene.update_dos_music()
+        scene.run()
     finally:
         audio.close()
 

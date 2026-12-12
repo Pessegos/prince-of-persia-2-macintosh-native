@@ -540,6 +540,23 @@ class EngineTests(unittest.TestCase):
         playback.stop.assert_not_called()
         self.assertEqual(audio.cues[40]['file'], 'cue-40.wav')
 
+    def test_music_prepared_again_while_it_plays(self):
+        root = Path(self.directory.name)
+        audio, playback = self.engine('mac')
+        self.assertTrue(audio.read_dos_music(DOS_SB_MUSIC))
+        playback.reload.assert_not_called()          # not playing: nothing to load
+        audio, playback = self.engine(DOS_SB_MUSIC)
+        self.dos['cues']['40']['duration'] = 20.0
+        (root / DOS_SB_MUSIC / 'manifest.json').write_text(json.dumps(self.dos), encoding='ascii')
+        self.assertTrue(audio.read_dos_music(DOS_SB_MUSIC))
+        self.assertEqual(set(playback.reload.call_args.args[0]), {40, 'scene-0-25010'})
+        self.assertEqual(audio.song_metadata(40)['duration'], 20.0)
+        self.assertEqual(audio.music_source, DOS_SB_MUSIC)
+        # Nothing came of it: the Macintosh songs.
+        (root / DOS_SB_MUSIC / 'manifest.json').unlink()
+        self.assertFalse(audio.read_dos_music(DOS_SB_MUSIC))
+        self.assertEqual((audio.music_source, audio.cues[40]['file']), ('mac', 'cue-40.wav'))
+
     def test_missing_dos_music_keeps_the_macintosh_music(self):
         (Path(self.directory.name) / DOS_SB_MUSIC / 'song-10246.wav').unlink()
         entry = dos_music_entry(self.directory.name, self.dos, '40', self.manifest['cues']['40'])

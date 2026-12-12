@@ -319,6 +319,7 @@ class WindowControls(InputRouting):
         # The Sound page's DOS music: what it can prepare, a preparation under
         # way, and the line beside the Playback heading (GameMenu.soundtrack_status).
         self.dos_music_offers = None
+        self.dos_music_update_offers = None
         self.dos_preparation = None
         self.dos_follow_id = None
         self.soundtrack_status = ()
@@ -982,6 +983,44 @@ class WindowControls(InputRouting):
                                      (mt32_preparable(directory), dos_game_versions()))
         return self.dos_music_offers
 
+    def dos_music_updates(self):
+        """{DOS version an older port prepared: the Sound page's action that
+        prepares it again} (GameMenu.dos_updates), worked out once."""
+        if getattr(self, 'dos_music_update_offers', None) is None:
+            from pop2.dos_music_preparation import outdated_versions, updatable_versions
+
+            directory = getattr(getattr(self, 'audio', None), 'directory', None)
+            outdated = () if directory is None else outdated_versions(directory)
+            updates = {}
+            if outdated:
+                preparable, choosable = self.dos_music_options()
+                updatable = updatable_versions(directory)
+                for version in outdated:
+                    if version in updatable:
+                        updates[version] = 'dos_update'
+                    elif version == DOS_MT32_MUSIC and preparable:
+                        updates[version] = 'mt32_roms'    # the kept files, but no ROMs where they were
+                    elif version in choosable:
+                        updates[version] = 'dos_game'     # prepared before the import kept the files
+            self.dos_music_update_offers = updates
+        return self.dos_music_update_offers
+
+    def update_dos_music(self):
+        """Prepare again, while the game goes on, the DOS music an older port
+        prepared, where that needs nothing of the player: from the kept DOS
+        files, the MT-32's with its ROMs found. The game's start asks for it;
+        so does the Sound page's "Update"."""
+        from pop2.dos_music_preparation import DosMusicPreparation, updatable_versions
+
+        audio = getattr(self, 'audio', None)
+        if audio is None or getattr(self, 'dos_preparation', None) is not None:
+            return
+        if updatable_versions(audio.directory):
+            self.start_dos_preparation(DosMusicPreparation.update(audio.directory), None,
+                                       'Updating DOS music...', 'DOS music not updated')
+        if self.game_menu is not None:
+            self.redraw_menu()
+
     def choose_mt32_roms(self):
         """The Sound page's "Choose ROM folder...": the folder of the player's
         MT-32 ROMs, then the MT-32 music made from the kept DOS files, while
@@ -1071,6 +1110,7 @@ class WindowControls(InputRouting):
             self.dos_follow_id = self.root.after(250, self.follow_dos_preparation)
         else:
             self.dos_preparation, self.dos_music_offers = None, None   # the kept files may have come
+            self.dos_music_update_offers = None
             audio, wanted = getattr(self, 'audio', None), getattr(self, 'dos_wanted', DOS_MT32_MUSIC)
             note, self.dos_rom_note = getattr(self, 'dos_rom_note', None), None
             made = [source for source in (DOS_SB_MUSIC, DOS_MT32_MUSIC)
@@ -1078,6 +1118,10 @@ class WindowControls(InputRouting):
             if preparation.error is not None or not made:
                 print(f'The DOS music was not prepared: {preparation.error or "no songs"}', file=sys.stderr)
                 self.soundtrack_status = ('error', getattr(self, 'dos_failure', 'DOS music not prepared'))
+            elif wanted is None:
+                # Prepared again (update_dos_music): read_dos_music put the
+                # new songs in place of the old.
+                self.soundtrack_status = ('ready', 'DOS music updated')
             else:
                 if wanted in made and audio.set_music_source(wanted):
                     remember(music_source=wanted)
@@ -1291,6 +1335,10 @@ class WindowControls(InputRouting):
             preparable, choosable = self.dos_music_options() if missing else (False, ())
             self.game_menu.mt32_preparable = DOS_MT32_MUSIC in missing and preparable
             self.game_menu.dos_choosable = tuple(source for source in choosable if source in missing)
+            # Asked of the disk only while a DOS version plays: its update is
+            # offered beside it.
+            self.game_menu.dos_updates = (dict(self.dos_music_updates()) if self.game_menu.music_source
+                                          in (DOS_SB_MUSIC, DOS_MT32_MUSIC) else {})
             self.game_menu.dos_progress = preparation.fraction if preparation is not None else None
             self.game_menu.soundtrack_status = getattr(self, 'soundtrack_status', ())
             levels = getattr(audio, 'volume_levels', None)
@@ -1485,6 +1533,8 @@ class WindowControls(InputRouting):
             self.choose_mt32_roms()
         elif action == "dos_game":
             self.choose_dos_game(getattr(menu, 'dos_request', '') or DOS_SB_MUSIC)
+        elif action == "dos_update":
+            self.update_dos_music()
         elif action == "volume":
             self.apply_menu_volume(menu.items[menu.focus].volume)
             self.redraw_menu()

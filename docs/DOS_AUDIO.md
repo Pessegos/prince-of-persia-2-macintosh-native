@@ -84,6 +84,27 @@ it, in `assets/audio/dos-files` (about 600 KB: `MIDISND.DAT`, `NISMIDI.DAT`,
 the two drivers, the FM bank and the setup song). A game imported before
 those files were kept offers **Choose DOS game...** instead.
 
+### Music an older version prepared
+
+When a newer version of the port makes the DOS music differently (see The
+port's arrangements), the music an older one prepared is prepared again
+when the game starts, from the kept DOS files, the MT-32 music when its
+ROMs are found. The old songs play until the new ones are ready:
+
+- the **Soundtrack** row shows a bar and a percentage;
+- the line beside **Playback** says **Updating DOS music...**, then **DOS
+  music updated**; if it fails, **DOS music not updated**, and the reason is
+  written to the game's error output.
+
+Music still left from an older version shows what it needs beside the
+soundtrack playing, when it is highlighted in the list:
+
+- **Update**: prepare it again from the kept files, as at the start;
+- **Update...**: the MT-32 ROMs are no longer where they were found, and the
+  folder dialog asks for them; or the game was imported before the DOS files
+  were kept, and the file dialog asks for the DOS game, as **Choose DOS
+  game...** does.
+
 ## Volumes
 
 **Options** (Alt+P) opens with **Volume** selected. Left and Right move
@@ -349,7 +370,8 @@ The DOS tempo quirk applies to them as to the other songs. Each version's
 manifest records the `rendering` it was made with
 (`pop2.dos_music_preparation.RENDERINGS`): 4 for the Sound Blaster (2, the
 offset removed; 3, the writes in turn; 4, these arrangements) and 2 for the
-MT-32.
+MT-32. Music with an older number is prepared again (see Music an older
+version prepared).
 
 ## Not done yet
 
@@ -369,11 +391,11 @@ naming a ROM folder it also renders a song, and prepares one from kept files
 with the worker's command line. `tests/test_dos_music_preparation.py` covers
 the Sound page's preparation: the DOS game read from a ZIP or a file in its
 folder, the kept files, both versions made by the worker and its progress,
-the menu's entries and the window's dialogs; with both variables it zips the
-real game and prepares a song in both versions from it.
-`tests/test_dos_arrangements.py` covers the port's arrangements with
-synthetic songs; with `POP2_DOS_GAME` and the imported Macintosh audio it
-checks the real ones.
+the menu's entries and the window's dialogs, and the music an older version
+prepared; with both variables it zips the real game and prepares a song in
+both versions from it. `tests/test_dos_arrangements.py` covers the port's
+arrangements with synthetic songs; with `POP2_DOS_GAME` and the imported
+Macintosh audio it checks the real ones.
 
 Windows uses the vendored `pop2opl.dll`, a reproducible Zig build
 (`python -m tools.build_opl --check`, run by CI). Linux and macOS build the
