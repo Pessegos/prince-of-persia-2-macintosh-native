@@ -197,15 +197,29 @@ than the Macintosh music and starts with the same cue.
    the game. The game's variable-length number reader, its handling of the
    first delta, the end of track 0 ending the song, and Broderbund's
    `00 00 34` SysEx commands (mute, unmute, remap and block channels for the
-   FM device, 33) are reproduced. The FM version mutes channels 1 to 9 (the
-   MT-32 parts) and plays its own parts on channels 0 and 10 to 15.
+   FM device, 33) are reproduced. Each song tells the FM version which
+   parts to leave out, usually the MT-32's drums on channel 9; it plays its
+   own parts on channels 0 and 10 to 15 and, in most songs, those on 1 to 8.
 2. **Tempo.** The game reads a tempo change (`FF 51`) with its two low bytes
    swapped, and only from track 0. This is in the original code and is kept,
    because it is how the DOS release sounds: some songs are shorter than
    their Macintosh versions (the rooftop song is 21.04 s against 24.51 s).
 3. **Driver.** The calls reach the original `MSB_PRO.DRV` code, run in
    Unicorn's 16-bit mode with its presets and volume set up as the game does.
-   Its port writes to 0x388/0x389 are recorded with their interrupt times.
+   Its port writes to 0x388/0x389 are recorded, each where the card receives
+   it. The driver waits after every write, in loops its function 1 sizes
+   against the timer (a thirtieth of a timer period after the address, a
+   sixtieth after the data): on a 386 or 486 a register reaches the chip
+   every 211 µs and a note's 13 registers take 2.7 ms. The notes of one
+   interrupt start one after another, and work still going when the next
+   interrupt comes delays that one's. Before, all the writes of an interrupt
+   reached the chip at one instant: a voice released and keyed again by the
+   same interrupt was never seen released, and its new note had no attack
+   (4.3% of the notes, in 69 of the 206 songs; 407 notes of the bridge
+   fight's song). Parts a song doubles on two voices now start a little
+   apart, as on a card, and at some pitches partly cancel. A real PC whose
+   driver work outlasts two timer periods also loses ticks; here the songs
+   keep their clock.
 4. **Synthesis.** Nuked OPL3 (`vendor/nuked-opl3`), cycle-accurate, plays
    the writes in OPL2 mode. The song ends with the driver's own reset, then
    up to half a second of decay, trimmed below -60 dBFS and faded over 5 ms.
@@ -217,8 +231,8 @@ than the Macintosh music and starts with the same cue.
    silence: a click.
 6. **Level.** The FM output is scaled by 0.25. That keeps the balance of
    the FM music against the digitised effects of a Sound Blaster card in
-   DOSBox. The median song is about 4 dB quieter than its Macintosh version
-   (loudness of the sounding parts); the loudest peak is at -14.5 dBFS.
+   DOSBox. The median song is about 4.5 dB quieter than its Macintosh
+   version (loudness of the sounding parts); the loudest peak is at -15 dBFS.
 
 ## The MT-32 version
 

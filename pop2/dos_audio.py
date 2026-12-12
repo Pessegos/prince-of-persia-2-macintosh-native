@@ -723,6 +723,16 @@ class MpuDriver(_Driver):
 # Without the chip's offset (below), the median song sounds about 4 dB
 # quieter than its Macintosh version.
 FM_GAIN = 0.25
+# The driver waits after each port write (MSB_PRO.DRV 08c0, 08cc) in loops
+# that its function 1 (0339) sizes against the timer: [0147] after the
+# address is a thirtieth of the loops of its counting loop in one timer
+# period (divisor 0x13b2), plus 2, and [0149] after the data half that, plus
+# 1. Where its waiting loop costs what its counting loop does (a 386 or 486,
+# within about 10%), a register is written every 1.5/30 of that period:
+# 211 microseconds, and a note (13 registers) takes 2.7 ms. The chip sees
+# every write in turn: a voice released and keyed again by one interrupt's
+# calls gets its new attack, and the notes of one interrupt start in turn.
+WRITE_SECONDS = 1.5 / 30 * 0x13b2 / 1193182
 # After the song the driver's reset stops every voice (frequency 0, key
 # off). What sounds on (the release of a voice it froze) is kept up to this
 # long, then faded; a residue below SILENCE (-60 dBFS) is dropped.
@@ -773,17 +783,31 @@ def render_song(song, driver, presets, rate=SAMPLE_RATE, gain=FM_GAIN, device=FM
     from pop2 import opl
 
     frame = lambda interrupt: interrupt * rate // TIMER_RATE
+    spacing = round(WRITE_SECONDS * rate * 1000)      # thousandths of a frame
     with DRIVERS:
         performance = perform(song, device)
         fm = FmDriver(driver, presets)
-        fm.call(RESET)                    # 1:41b9: every song starts with a reset
+        # The chip as the game set it up, before the song.
         writes = [(0, register, value) for register, value in fm.take()]
+        clock = 0
+
+        def written(interrupt):
+            # Each register a write after the one before; the driver's work
+            # starts at its interrupt or, still busy, where it left off.
+            nonlocal clock
+            clock = max(clock, frame(interrupt) * 1000)
+            for register, value in fm.take():
+                writes.append((clock // 1000, register, value))
+                clock += spacing
+
+        fm.call(RESET)                    # 1:41b9: every song starts with a reset
+        written(0)
         for interrupt, call in performance.calls:
             fm.send(call)
-            writes.extend((frame(interrupt), register, value) for register, value in fm.take())
+            written(interrupt)
         end = frame(performance.end)
         fm.call(RESET)                    # 1:429d: the song's end
-        writes.extend((end, register, value) for register, value in fm.take())
+        written(performance.end)
     tail, fade = round(TAIL_SECONDS * rate), round(FADE_SECONDS * rate)
     pcm = remove_offset(opl.render(writes, end + tail + fade, rate), rate, gain=gain)
     return _finished(pcm, end, tail, fade, performance)

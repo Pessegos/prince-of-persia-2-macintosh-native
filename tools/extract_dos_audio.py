@@ -42,7 +42,8 @@ DOS_FOLDER = 'dos-sb'
 MT32_FOLDER = 'dos-mt32'
 SCHEMA = 1
 # Raised when renders change; the manifest records it. 2: no DC offset.
-RENDERING = 2
+# 3: the chip receives the driver's writes in turn, as its waits space them.
+RENDERING = 3
 MT32_RENDERING = 1
 CREDITS_SONG = 10019      # MIDISnd 10019 (the credits; cue 267's resource)
 FIRST_SONG = 9752         # MIDISnd resource of cue 0

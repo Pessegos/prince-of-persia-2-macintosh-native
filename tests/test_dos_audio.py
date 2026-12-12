@@ -278,6 +278,38 @@ class DriverTests(unittest.TestCase):
         driver.send(('sysex', 0xf0, 7, b'\0\0\x34\0\0\x02'))
         self.assertEqual(driver.take(), [(0x90, 3), (0xf0, 7)])
 
+    def test_the_chip_receives_the_writes_in_turn(self):
+        # The driver's waits put a register every 211 us (a thirtieth and a
+        # sixtieth of its 0x13b2 timer period): the three notes of the first
+        # interrupt reach the chip one after another, not at one instant
+        # (a voice released and keyed again there kept no attack); a later
+        # interrupt starts at its time, or after the work still pending.
+        self.assertAlmostEqual(dos_audio.WRITE_SECONDS, 211.3e-6, delta=0.1e-6)
+        spacing = round(dos_audio.WRITE_SECONDS * 48000 * 1000)
+        received = []
+
+        def render(writes, frames, _rate):
+            received.extend(writes)
+            return np.zeros((frames, 2), np.int16)
+
+        # The stub driver writes one register a call: (0x90, channel).
+        chord = [(0, bytes([0x93, note, 64])) for note in range(30, 60)]
+        with patch.object(opl, 'render', render):
+            dos_audio.render_song(song(chord + [(4, b'\x91\x3e\x40'), (476, b'\x92\x40\x40')]),
+                                  stub_driver(), PRESETS)
+        frames = {}
+        for frame, register, value in received:
+            frames.setdefault((register, value), []).append(frame)
+        # The chip as set up, then the song's reset at its start.
+        self.assertEqual([frame for frame, *_ in received[:7]], [0] * 7)
+        self.assertEqual(frames[0x90, 3][:3], [k * spacing // 1000 for k in (1, 2, 3)])
+        self.assertEqual(len(set(frames[0x90, 3])), 30)
+        # Interrupt 1 (frame 200) comes while the 31 writes of the first are
+        # still going out; interrupt 120 (frame 24000) finds the chip idle.
+        self.assertEqual(frames[0x90, 1], [31 * spacing // 1000])
+        self.assertEqual(frames[0x90, 2], [24000])
+        self.assertEqual(received, sorted(received, key=lambda write: write[0]))
+
     def test_other_files_are_refused(self):
         with self.assertRaises(ValueError):
             dos_audio.FmDriver(bytes(0x200), PRESETS)
@@ -651,6 +683,41 @@ class RealFilesTests(unittest.TestCase):
         # 235 BPM in the file, read as 0x0357e5 microseconds a beat.
         self.assertEqual(rendered.duration, 5049 / 240)
         self.assertGreater(int(np.abs(rendered.pcm).max()), 1000)
+
+    def test_every_note_gets_its_attack(self):
+        # The bridge fight's song (cue 119) releases a voice and keys it again
+        # within one interrupt 407 times. All at one instant, the chip never
+        # saw those voices released and the new notes had no attack.
+        game = dos_audio.open_dos_game(DOS_GAME)
+        songs = dos_audio.songs(dos_audio.dat_resources(game.read('MIDISND.DAT')))
+        self.assertEqual(dos_audio.track_name(songs[10064]), 'brgfight')
+        received = []
+
+        def render(writes, frames, _rate):
+            received.extend(writes)
+            return np.zeros((frames, 2), np.int16)
+
+        with patch.object(opl, 'render', render):
+            dos_audio.render_song(songs[10064], *dos_audio.fm_files(game))
+        # The chip sees each voice's key as the last write before a frame left
+        # it: a voice on, then released and keyed again before the next frame,
+        # was never seen released.
+        seen, unseen, notes = [False] * 9, 0, 0
+        frames = {}
+        for frame, register, value in received:
+            if 0xb0 <= register <= 0xb8:
+                frames.setdefault(frame, []).append((register - 0xb0, bool(value & 0x20)))
+        for frame in sorted(frames):
+            keys = {}
+            for voice, on in frames[frame]:
+                keys.setdefault(voice, []).append(on)
+            for voice, states in keys.items():
+                notes += states.count(True)
+                if seen[voice] and False in states and True in states[states.index(False):]:
+                    unseen += 1
+                seen[voice] = states[-1]
+        self.assertGreater(notes, 1000)
+        self.assertEqual(unseen, 0)
 
 
 if __name__ == '__main__':
