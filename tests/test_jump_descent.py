@@ -28,7 +28,7 @@ class TerminalJumpPoseTests(unittest.TestCase):
                 self.assertIsNone(wall_slip_drawing(jump, None, motion, stop, floor, frames))
                 self.assertIsNone(wall_slip_drawing(None, None, motion, stop, gap, frames))
                 previous = None
-                for pose, drawing, forward, drop in ((50, 37, 6, 0), (51, 37, 6, 0), (52, 55, -10, 3)):
+                for pose, drawing, forward, drop in ((50, 37, 6, 4), (51, 37, 6, 4), (52, 55, -9, 9)):
                     state = replace(stop, action=pose)
                     drawn = wall_slip_drawing(jump, previous, motion, state, gap, frames)
                     self.assertEqual(drawn.action, drawing)

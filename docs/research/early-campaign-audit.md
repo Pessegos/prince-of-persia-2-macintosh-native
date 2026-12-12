@@ -1295,11 +1295,14 @@ through the room cut in both captures.
 
 The port draws a slip when a bottom-row cavern running jump enters SEQS 47
 from pose 44 without support after the stop. On updates 52 and 53 the same
-leading leg from 43 holds against the stone. The second drawing lets the
-shoulders recoil (49), the trailing hand open (43) and the back leg drop
-(53) while the gate keeps moving. The Prince tips back on 54 and reaches
-on the first falling pose on 55. That drawing sits six
-pixels above the simulation to let the drop accelerate into pose 103.
+leading leg from 43 holds against the stone. A four-pixel drawing offset
+puts the sole against the slope. The second drawing lets the shoulders
+recoil (49), the trailing hand open (43) and the back leg drop (53).
+On 54 the torso leans back (56), the arms spread (36 and 56) and the
+front knee bends (57) as the heel lifts. The trailing leg enters 102.
+On 55 the back arm sweeps up (154) behind the reach of 102 and the boot
+turns down (103). That drawing sits six pixels above the simulation to
+let the drop accelerate into pose 103.
 This timing is a presentation choice. The image comparison above predates
 it. The simulation still runs poses 50–52 and reaches the room-4 catch on
 update 59. The gate-bump test checks the hold, boot and hands alongside

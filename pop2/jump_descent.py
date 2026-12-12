@@ -42,10 +42,10 @@ def descent_drawing(jump, motion, state, previous_drawing=None):
                    current_y=jump.state.current_y + (jump.row - motion.row) * TILE_HEIGHT)
 
 
-# Over a gap, hold the boot on the lip for two SEQS 47 updates before
-# tipping back on the third. Only the drawing holds, not the game clock.
+# The visible slope sits four pixels below the sole at the stop anchor.
+# Plant the boot for two SEQS 47 updates, then slide down onto the toe.
 # Each entry gives the drawing's FRAM anchor, forward offset and drop.
-WALL_SLIP = ((37, 6, 0), (37, 6, 0), (55, -10, 3))
+WALL_SLIP = ((37, 6, 4), (37, 6, 4), (55, -9, 9))
 
 
 def wall_slip_drawing(jump, previous, motion, state, level_map, frames):
@@ -72,7 +72,10 @@ def wall_slip_sprite(pose, sprite):
     """Choose the drawing by simulation pose. Both contact poses use anchor 37."""
     anchor = WALL_SLIP[pose - 50][0] if 50 <= pose <= 52 else pose
     base = sprite(anchor)
-    image = Image.new('RGBA', base.size)
+    # Allow room behind the shoulder for the arm swing. The renderer
+    # anchors the leading edge before mirroring, so the feet stay in place.
+    width = {52: 67, 102: 61}.get(pose, base.width)
+    image = Image.new('RGBA', (width, base.height))
     if pose == 50:
         # Straighten the torso while the extended leg of 43 is still at
         # the wall. The trailing hand hangs below the waist seam.
@@ -96,15 +99,21 @@ def wall_slip_sprite(pose, sprite):
         image.alpha_composite(torso, (14, 37), (0, 36, 11, 40))
         image.paste(jump.crop((50, 21, 65, 29)), (44, 28))
     elif pose == 52:
-        # The toe turns down and the trailing knee unfolds. Keep the
-        # outstretched arms of 55, including the hand beside the thigh.
-        legs = sprite(37)
-        image.paste(base.crop((0, 0, 61, 36)))
-        image.paste(base.crop((0, 36, 22, 39)), (0, 36))
-        image.alpha_composite(legs.crop((0, 36, 40, 41)), (0, 36))
-        image.paste(legs.crop((0, 41, 60, 75)), (0, 41))
+        # Spread the arms as the torso leans back. The two hands come
+        # from 56 and 36, with the rear arm extended at shoulder height.
+        torso, legs = sprite(56), sprite(57)
+        image.paste(torso.crop((0, 0, 41, 36)), (7, 0))
+        image.paste(torso.crop((0, 36, 9, 37)), (7, 36))
+        image.paste(sprite(36).crop((27, 12, 53, 24)), (41, 19))
+        # Bend the front knee over the last point of contact. The free
+        # leg starts to unfold into 102 while the heel lifts off the lip.
+        image.alpha_composite(legs, (3, 36), (0, 36, 43, 49))
+        image.paste(legs.crop((0, 49, 24, 70)), (3, 49))
+        image.paste(sprite(102).crop((29, 49, 57, 71)), (29, 49))
     else:
-        # One arm trails for a beat as the other reaches for the edge.
-        image.paste(sprite(55).crop((39, 17, 61, 32)), (34, 17))
+        # Sweep the whole rear arm up behind the reaching shoulder. The
+        # forward boot turns down into 103 as it clears the stone.
+        image.paste(sprite(154).crop((47, 2, 74, 16)), (34, 10))
         image.alpha_composite(base)
+        image.paste(sprite(103).crop((13, 59, 32, 70)), (11, 60))
     return image
