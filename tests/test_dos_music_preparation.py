@@ -380,6 +380,24 @@ class MenuTests(unittest.TestCase):
         _x, _y, _right, bottom = menu.soundtrack_option_rect(3)
         self.assertLessEqual(bottom, menu.SOUND_PANEL[3])
 
+    def test_the_soundtrack_row_names_its_key(self):
+        sources = ('mac', DOS_SB_MUSIC, DOS_MT32_MUSIC)
+        menu = GameMenu(page='sound', music_sources=sources)
+        self.assertNotIn(menu.SOUNDTRACK_HINT, self.drawn_texts(menu))     # on Master
+        menu.focus = self.source_row(menu)
+        self.assertIn(menu.SOUNDTRACK_HINT, self.drawn_texts(menu))
+        self.assertIn(menu.SOUNDTRACK_HINT, self.drawn_texts(self.open_on(GameMenu(page='sound',
+                                                                                   music_sources=sources), 1)))
+        # A soundtrack's news comes first; with one prepared there is no other to take.
+        menu = GameMenu(page='sound', music_sources=sources, soundtrack_status=('ready', 'DOS music ready'))
+        menu.focus = self.source_row(menu)
+        texts = self.drawn_texts(menu)
+        self.assertIn('DOS music ready', texts)
+        self.assertNotIn(menu.SOUNDTRACK_HINT, texts)
+        menu = GameMenu(page='sound')
+        menu.focus = self.source_row(menu)
+        self.assertNotIn(menu.SOUNDTRACK_HINT, self.drawn_texts(menu))
+
     def test_nothing_is_asked_while_music_is_prepared(self):
         menu = self.open_on(GameMenu(page='sound', dos_choosable=(DOS_SB_MUSIC, DOS_MT32_MUSIC),
                                      dos_progress=0.5), 1)
@@ -435,7 +453,7 @@ class MenuTests(unittest.TestCase):
                     'Sound Blaster not prepared', 'No Sound Blaster driver', 'No MT-32 driver',
                     'No MT-32 ROMs found', 'Updating DOS music...', 'DOS music updated',
                     'DOS music not updated', 'PC Speaker music ready', 'PC Speaker not prepared',
-                    'No PC speaker sounds')
+                    'No PC speaker sounds', GameMenu.SOUNDTRACK_HINT)
         for status in statuses:
             menu = GameMenu(page='sound', soundtrack_status=('error', status))
             menu.draw(Image.new('RGBA', (512, 384), 'black'), font)

@@ -17,6 +17,8 @@ each press takes the next prepared one, in the list's order, and names it
 in the status strip (**Music: Sound Blaster**). With only the Macintosh
 music prepared it names that. Alt+M stays the original game's Ambient Music
 command.
+The Sound page names the key beside its Playback heading while the
+Soundtrack row is chosen and another soundtrack is prepared.
 
 Until a DOS version is prepared, it appears dimmed in the list. Point to it
 or highlight it with the arrow keys to see what it needs:

@@ -133,6 +133,9 @@ class GameMenu:
     MUSIC_SOURCE_LABELS = {'mac': 'Macintosh', 'dos-sb': 'Sound Blaster', 'dos-mt32': 'Roland MT-32',
                            'dos-speaker': 'PC Speaker'}
     STATUS_COLORS = {'busy': "#999999", 'ready': "#f4d873", 'error': "#ff9b9b"}
+    # Beside Playback while the Soundtrack row is chosen, as the Volume heading names
+    # its keys ('-' for '+', which the game's font draws as a trademark sign).
+    SOUNDTRACK_HINT = "Alt-Shift-M for the next"
     # Slider and soundtrack values stand in one column, 15 pixels after
     # the longest label ("Game sounds" ends at x 201) and up to the rows' right
     # margin: each volume's slider, then its percentage ("100%" is 42 wide),
@@ -774,6 +777,10 @@ class GameMenu:
                 if self.page == "sound" and heading == "Playback" and self.soundtrack_status:
                     kind, status = self.soundtrack_status
                     text(status, self.VALUE_RIGHT, heading_y, c(self.STATUS_COLORS.get(kind, "#999999")), "right")
+                elif (self.page == "sound" and heading == "Playback" and selected.action == "music_source"
+                        and len(self.music_sources) > 1):
+                    # The port's key for the same choice, heard anywhere (WindowControls.next_music_source).
+                    text(self.SOUNDTRACK_HINT, self.VALUE_RIGHT, heading_y, muted, "right")
             back_rect = self.row_rect(len(items) - 1)
             button(back_rect, items[-1].label, self.focus == len(items) - 1)
             if self.page == "sound" and self.dropdown:
