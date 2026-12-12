@@ -10,6 +10,12 @@ closes the list. The choice is saved with the other preferences and applies
 at once. Ambient music stops and its next song plays in the new version. A
 scene or story song that is already playing finishes as it started.
 
+**Alt+Shift+M** changes the soundtrack anywhere in the game, menus included:
+each press takes the next prepared one, in the list's order, and names it
+in the status strip (**Music: Sound Blaster**). With only the Macintosh
+music prepared it names that. Alt+M stays the original game's Ambient Music
+command.
+
 Until a DOS version is prepared, it appears dimmed in the list. Point to it
 or highlight it with the arrow keys to see what it needs:
 

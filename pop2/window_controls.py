@@ -959,18 +959,29 @@ class WindowControls(InputRouting):
 
     def change_music_source(self, source=None):
         """The Soundtrack row: the source chosen there (by default the next
-        prepared one), kept."""
+        prepared one, as Alt+Shift+M), kept. True when it changed."""
         audio = getattr(self, 'audio', None)
         if audio is None:
-            return
+            return False
         sources = [source for source in MUSIC_SOURCES if audio.music_source_available(source)]
         if len(sources) < 2:
-            return
+            return False
         if source is None:
             source = sources[(sources.index(audio.music_source) + 1) % len(sources)]
         if source in sources and source != audio.music_source and audio.set_music_source(source):
             remember(music_source=source)
             self.show_hud_notice(f"Music: {GameMenu.MUSIC_SOURCE_LABELS[source]}")
+            return True
+        return False
+
+    def next_music_source(self):
+        """Alt+Shift+M: the next prepared soundtrack (Macintosh, Sound
+        Blaster, Roland MT-32), or the one playing named when it is alone."""
+        audio = getattr(self, 'audio', None)
+        if audio is not None and not self.change_music_source():
+            label = GameMenu.MUSIC_SOURCE_LABELS.get(getattr(audio, 'music_source', None))
+            if label:
+                self.show_hud_notice(f"Music: {label}")
 
     def dos_music_options(self):
         """(the MT-32 music can be made from the kept DOS files, the versions a
@@ -2200,6 +2211,11 @@ class WindowControls(InputRouting):
                     and self.game_menu is None and self.dev_menu is None
                     and self.gameplay_controls_available()):
                 self.god_mode_add_health()
+            return 'break'
+        if (event.keysym.lower() == 'm' and alt and event.state & 0x1
+                and not event.state & (0x4 | 0x40)):
+            if not repeated:
+                self.next_music_source()   # the menus drawn again show it too
             return 'break'
         command = {"n": "confirm_new", "r": "restart", "t": "sound", "m": "music",
                    "a": "ambience", "s": "save", "o": "open", "l": "open", "h": "hall", "v": "about",

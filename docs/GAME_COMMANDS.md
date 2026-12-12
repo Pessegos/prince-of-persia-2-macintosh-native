@@ -60,6 +60,10 @@ controller input on or off. Esc and F1 keep their meaning. Chosen keys reach
 the game as the original keys, so no command behaves differently. Choices are
 kept in `preferences.json`. See [CONTROLS.md](CONTROLS.md).
 
+Alt+Shift+M is port-only too: it takes the next prepared soundtrack
+(Macintosh, Sound Blaster, Roland MT-32), as the Sound page's Soundtrack row
+does, and names it in the status strip. See [DOS_AUDIO.md](DOS_AUDIO.md).
+
 With God mode enabled in F3 Developer Tools, `+` and `-` add or remove one
 minute from the campaign clock after it starts. `Alt+Shift+T` adds one health
 point, increasing the maximum capacity when the meter is full (up to 12).
