@@ -37,11 +37,14 @@ class RunningGateClearanceTests(unittest.TestCase):
                                         self.record, True, sword)
         return event, state
 
-    def stop_contact(self, facing, clearance, *, action=56, sequence=13,
+    def pose_contact(self, facing, clearance, *, action=56, sequence=13,
                      phase=104, falling=False, y=0, sword=False):
         left, right = 295, 327
-        width, offset = {53: (50, 6), 54: (34, 5), 55: (61, 8), 56: (49, 6)}[action]
-        x = right + 15 + clearance if facing else left - 15 - clearance
+        width, offset, reach = {
+            7: (42, 8, 23), 11: (41, 7, 24), 14: (33, 7, 19),
+            53: (50, 6, 15), 54: (34, 5, 15), 55: (61, 8, 15), 56: (49, 6, 15),
+        }[action]
+        x = right + reach + clearance if facing else left - reach - clearance
         start = x - (width - offset if facing else offset)
         body = (start, 155, start + width - 1, 226)
         state = SequenceState(sequence, action=action, target_x=x, facing=facing,
@@ -65,30 +68,48 @@ class RunningGateClearanceTests(unittest.TestCase):
                             self.assertEqual(state.target_x,
                                              327 - overlap + 15 if facing else 295 + overlap - 15)
 
+    def test_stride_requires_both_upper_body_and_supporting_foot_to_clear(self):
+        for facing in (0, 1):
+            for action in (7, 11, 14):
+                for sequence in (1, 200, 201, 202):
+                    with self.subTest(facing=facing, action=action, sequence=sequence):
+                        event, _ = self.pose_contact(facing, 0, action=action, sequence=sequence)
+                        self.assertIsNone(event)
+                        event, state = self.pose_contact(facing, -1, action=action, sequence=sequence)
+                        self.assertEqual((event.kind, state.source_sequence_id), ('gate', 50))
+
+    def test_stride_clearance_is_limited_to_grounded_unarmed_running(self):
+        for facing in (0, 1):
+            for options in ({'sword': True}, {'falling': True}, {'y': -1}):
+                event, _ = self.pose_contact(facing, 0, sequence=1, action=7, **options)
+                self.assertIsNotNone(event)
+            event, _ = self.pose_contact(facing, 0, sequence=4, action=7)
+            self.assertIsNotNone(event)
+
     def test_run_stop_can_finish_only_if_the_settled_footprint_fits(self):
         for facing in (0, 1):
             for action in (53, 54, 55, 56):
                 for phase in (0, 64, 104):
                     with self.subTest(facing=facing, action=action, phase=phase):
                         for clearance in (0, 8):
-                            event, state = self.stop_contact(facing, clearance, action=action, phase=phase)
+                            event, state = self.pose_contact(facing, clearance, action=action, phase=phase)
                             self.assertIsNone(event)
                             self.assertEqual(state.source_sequence_id, 13)
-                        event, state = self.stop_contact(facing, -1, action=action, phase=phase)
+                        event, state = self.pose_contact(facing, -1, action=action, phase=phase)
                         self.assertIsNotNone(event)
                         self.assertEqual(state.source_sequence_id, 50)
 
     def test_stop_pose_numbers_do_not_extend_the_margin_for_other_sequences(self):
         for facing in (0, 1):
             for sequence in (1, 200, 201, 202, 5):
-                event, _state = self.stop_contact(facing, 8, sequence=sequence)
+                event, _state = self.pose_contact(facing, 8, sequence=sequence)
                 self.assertIsNotNone(event)
 
     def test_settled_clearance_does_not_exempt_sword_or_airborne_stop_poses(self):
         for facing in (0, 1):
             for options in ({'sword': True}, {'falling': True}, {'y': -1}):
                 with self.subTest(facing=facing, options=options):
-                    event, _state = self.stop_contact(facing, 8, **options)
+                    event, _state = self.pose_contact(facing, 8, **options)
                     self.assertIsNotNone(event)
 
     def test_deeper_rear_contact_and_front_contact_still_interrupt_the_run(self):

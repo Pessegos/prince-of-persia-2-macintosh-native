@@ -26,6 +26,9 @@ KID_STRIKE_POSES = frozenset((153, 154, 244, 245))
 DOWN_CUT_Y = 440
 # Idle width18 - anchor4, plus SEQS:13's final one-pixel backward step.
 RUN_STOP_GATE_REAR_REACH = 15
+# Rear reach of the upper half of each running sprite and its supporting
+# foot, whichever extends farther. The swinging heel can trail both.
+RUN_GATE_REAR_REACH = {7: 23, 8: 23, 9: 23, 10: 19, 11: 24, 12: 27, 13: 24, 14: 19}
 
 
 def floor_y(row):
@@ -1456,17 +1459,16 @@ class RooftopPhysics:
                     for body in contact_bounds)
                 or not stone_gate_blocks(tile.foreground, bounds, state)):
             return None
-        # Port improvement: let a stop finish if the settled body is already
-        # clear behind the gate. Leaning poses must not reintroduce contact;
-        # reserve the last backward pixel, without moving the actor or gate.
-        rear_overlap = right - bounds[0] if state.facing else bounds[2] + 1 - left
-        stop_clear = (state.source_sequence_id == 13 and (
-            state.target_x - RUN_STOP_GATE_REAR_REACH >= right if state.facing else
-            state.target_x + RUN_STOP_GATE_REAR_REACH <= left))
+        # Port improvement: a trailing heel alone must not interrupt a
+        # cleared stride. Braking still uses the settled idle footprint.
         if (state.level_kind == 3 and not sword_drawn and not motion.falling and state.current_y == 0
-                and state.source_sequence_id in (1, 13, 200, 201, 202)
-                and (0 < rear_overlap <= 4 or stop_clear)):
-            return None
+                and state.source_sequence_id in (1, 13, 200, 201, 202)):
+            rear_overlap = right - bounds[0] if state.facing else bounds[2] + 1 - left
+            reach = (RUN_STOP_GATE_REAR_REACH if state.source_sequence_id == 13
+                     else RUN_GATE_REAR_REACH.get(state.action))
+            clearance = state.target_x - right if state.facing else left - state.target_x
+            if 0 < rear_overlap <= 4 or (reach is not None and clearance >= reach):
+                return None
         if state.action != 109 and tile.foreground and not sword_drawn:
             if state.source_sequence_id == 50:
                 return None

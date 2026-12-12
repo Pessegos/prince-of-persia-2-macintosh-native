@@ -379,6 +379,39 @@ class ImportedStoneGateTests(unittest.TestCase):
         from tests.test_terrain import RooftopSceneTests
         RooftopSceneTests.tick(self, count)
 
+    def test_stride_reach_covers_the_imported_upper_body_and_supporting_foot(self):
+        from pop2.terrain import RUN_GATE_REAR_REACH, floor_contact_x
+
+        scene = self.scene_at_gate()
+        for pose in range(7, 15):
+            with self.subTest(pose=pose):
+                sprite = scene.player_sprite(pose)
+                record = scene.frames[pose]
+                upper = sprite.crop((0, 0, sprite.width, (sprite.height + 1) // 2))
+                back = upper.getbbox()[2] - record.offset_x
+                foot = floor_contact_x(0, 0, record)
+                self.assertEqual(RUN_GATE_REAR_REACH[pose], max(back, foot))
+
+    def test_room_14_plate_closes_behind_the_running_prince_without_forcing_a_crouch(self):
+        scene = self.scene_at_gate()
+        scene.jump_to_room(9, row=1, x=420, facing=1)
+        plates = scene.game.caverns.plates
+        plates.foreground[9, 19] = 0x300 | 237
+        plates.active[9, 19] = 0
+        scene.horizontal_key(None, 1, True)
+        self.tick(14)
+        self.assertEqual((scene.room_id, scene.player_x, scene.action), (13, 30, 14))
+        # The real plate starts a fast close. Pose 7's heel still reaches
+        # X16, five pixels inside the gate, with the supporting foot at X27.
+        for x, pose, phase in ((50, 7, 124), (60, 8, 44), (74, 9, 0)):
+            self.tick()
+            self.assertEqual((scene.room_id, scene.player_x, scene.action), (13, x, pose))
+            self.assertEqual(plates.foreground[9, 19] & 255, phase)
+            self.assertEqual(scene.sequence_state.source_sequence_id, 1)
+        # Holding right carries him over the edge into the live spikes.
+        self.tick(5)
+        self.assertEqual((scene.sequence_state.source_sequence_id, scene.combat.player.life), (54, 0))
+
     def test_releasing_run_through_room_10_gate_does_not_pull_prince_back_from_room_14(self):
         scene = self.scene_at_gate()
         for x, needs_crouch in ((477, True), (480, True), (489, False), (495, False)):
