@@ -383,14 +383,16 @@ fold back as tones the speaker never made: averaging the level over each
 sample left such tones about 25 to 45 dB down, and the fastest notes (up
 to 66 kHz, in the noisy effects such as the intro's spell) whistled. A
 looping sound starts again in the interrupt that reads its end (1.0
-0x14be2, 1.1 0x14ad8), the speaker left on, so its file is one pass with
-no tail, as it sounds once the sound repeats: a rest at the end starts the
-wave again each pass, but the gates' rumble (10007) holds its last note
-over the restart, and each pass starts at another point of the wave
-(never twice the same in hundreds of passes); its file is the pass, of the
-first 64, whose next pass starts most nearly as it does, so that its
-repeat moves an edge by under a millisecond rather than up to half a
-cycle. The
+0x14be2, 1.1 0x14ad8), the speaker left on. The gates' movement, which the
+port plays again and again, has for file one pass with no tail, as it
+sounds once the sound repeats: a rest at the end starts the wave again
+each pass, but the gates' rumble (10007) holds its last note over the
+restart, and each pass starts at another point of the wave (never twice
+the same in hundreds of passes); its file is the pass, of the first 64,
+whose next pass starts most nearly as it does, so that its repeat moves
+an edge by under a millisecond rather than up to half a cycle. The other
+looping sounds (the throne room's song, the splash 56, cue 192) play once
+with every version, so theirs is their first pass, as before. The
 PC speaker played songs and effects alike loud; here the songs stand at
 the Sound Blaster songs' loudness and the effects at the Macintosh
 effects', so the **Music** and **Game sounds** volumes keep their balance.
@@ -426,7 +428,12 @@ of the effects (1.0 0xe504, 1.1 0xe462, the Macintosh's AddSound) lets none
 through while the current song (1.0 `[0x864]`) plays, when the game has no
 other sound device. Otherwise each effect takes the place of the one
 before, under the same priority and mode rules: no mixing and no separate
-mechanism channel. The cutscenes play their sounds without that
+mechanism channel. Those rules are the DOS game's own table (DS:0xd5c;
+1.0 load module 0x43b8c, 1.1 0x3bb9c; mode and priority for each DOS
+sound): 79 of the 82 sounds have the Macintosh's, and the speaker version
+takes the other three's (`pc_speaker.DOS_PRIORITIES`): the stone gate's
+slam (20) at 105 rather than 80, and cues 33 and 34 at 1 and 2 rather than
+2 and 1. The cutscenes play their sounds without that
 arbitration, so there a sound that beeps stops the song (the intro's
 spell); the port keeps the scene's timing. The gates' movement sounds
 (cues 17 and 272) are marked as looping in `IBMSND.DAT` and loop on the
