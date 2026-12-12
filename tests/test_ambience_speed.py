@@ -10,6 +10,7 @@ import random
 import time
 import tkinter as tk
 import unittest
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import numpy
@@ -535,6 +536,50 @@ class ReadingInPartsTests(unittest.TestCase):
 
 
 DESERT_INSTALLED = (ASSET_DIR / 'Desert.rsrc').is_file()
+
+
+@unittest.skipUnless(
+    CAVERNS_INSTALLED and all((ASSET_DIR / name).is_file()
+                              for name in ('Prince.rsrc', 'Ruins.rsrc', 'ruins_level7.json')),
+    'Imported cavern and ruins resources required',
+)
+class AmbienceRestartTests(unittest.TestCase):
+    setUp = NextDoorEntryTests.setUp
+    frame_ms = NextDoorEntryTests.frame_ms
+
+    def test_repeated_alt_r_clears_the_entrance_door_effects(self):
+        scene = self.scene
+        scene.cave_ambience_enabled = True
+        restart = SimpleNamespace(keysym='r', char='r', state=0x20000)
+        for level, effect in ((4, 'clouds'), (7, 'trickles')):
+            with self.subTest(level=level):
+                scene.load_level(level)
+                scene.audio = None
+                renderer = scene.level_renderer
+                room = scene.room_id
+                for _ in range(3):
+                    self.frame_ms()
+                    current = renderer.ambience
+                    self.assertEqual(current.tick, 1)
+                    self.assertFalse(getattr(current, effect))
+                    current.rng.seed(77)
+                    self.frame_ms()
+                    self.assertTrue(scene.game.caverns.plates.shut)
+                    self.assertTrue(getattr(current, effect))
+                    if level == 7:
+                        for _ in range(4):
+                            self.frame_ms()
+                        self.assertTrue(any(trickle.grains for trickle in current.trickles))
+
+                    for _ in range(2):
+                        world = scene.game.caverns
+                        self.assertEqual(scene.dev_key_press(restart), 'break')
+                        scene.dev_key_release(restart)
+                        self.assertIsNot(scene.game.caverns, world)
+                        self.assertEqual(scene.room_id, room)
+                        self.assertTrue(renderer.ambience is None, 'The previous effects survived the restart')
+                        self.assertTrue(renderer.drawn_ambience is None, 'The restart rendered old particles')
+                        self.assertIs(renderer.ambience_air[room], current.air)
 
 
 @unittest.skipUnless(DESERT_INSTALLED, 'Imported desert resources required')

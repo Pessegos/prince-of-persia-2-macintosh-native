@@ -339,8 +339,8 @@ class ScreenshotGallery:
     PREVIEW = (202, 84, 474, 272)
     SCALES = tuple((84 + i * 36, 48, 118 + i * 36, 70) for i in range(4))
     INCLUDE_UI = (358, 48, 474, 70)
-    FOOTER = ((36, 300, 106, 322), (114, 300, 234, 322), (362, 300, 474, 322))
-    OPEN_FOLDER = (242, 300, 354, 322)
+    FOOTER = ((36, 301, 100, 320), (108, 301, 216, 320), (366, 301, 474, 320))
+    OPEN_FOLDER = (250, 301, 358, 320)
     PATH = (64, 88, 448, 116)
     FOLDER_LIST = (64, 156, 448, 280)
     FOLDER_TOOLS = ((64, 124, 156, 148), (164, 124, 252, 148), (260, 124, 348, 148), (356, 124, 448, 148))
@@ -388,9 +388,10 @@ class ScreenshotGallery:
         self.DELETE = (right - 42, cls.DELETE[1] + drop, right, cls.DELETE[3] + drop)
         self.INCLUDE_UI = (right - 116, 48, right, 70)
         self.REFRESH = (right - 88, 24, right, 44)
-        top, bottom = cls.FOOTER[0][1] + drop, cls.FOOTER[0][3] + drop
-        self.FOOTER = ((36, top, 106, bottom), (114, top, 234, bottom), (362 + spread, top, right, bottom))
-        self.OPEN_FOLDER = (242 + spread, top, 354 + spread, bottom)
+        self.FOOTER = tuple((left + offset, top + drop, end + offset, bottom + drop)
+                            for (left, top, end, bottom), offset in zip(cls.FOOTER, (0, 0, spread)))
+        left, top, end, bottom = cls.OPEN_FOLDER
+        self.OPEN_FOLDER = (left + spread, top + drop, end + spread, bottom + drop)
         self.dialog_shift = spread // 2
 
     def pixel_rect(self, rect, size):
@@ -1185,7 +1186,7 @@ class ScreenshotGallery:
                 remember(self.text_cache, key, label_text(font, value, color))
             return self.text_cache[key]
 
-        def text(value, x, y, width=200, color=white, scale=0.7, right=False, tail=False, flush=False):
+        def text(value, x, y, width=200, color=white, scale=0.7, right=False, tail=False, flush=False, center=False):
             if not value:
                 return
             value = str(value)
@@ -1207,17 +1208,19 @@ class ScreenshotGallery:
             scale_y = crisp(scale, sy) if scale_x != scale else scale
             ink = raw.getbbox()
             if ink:
-                # flush: the first letter's ink, not its side bearing, starts at x.
-                raw = raw.crop((ink[0] if flush else 0, ink[1], raw.width, ink[3]))
-                # y is where capitals start: a taller letter (l, ?) or only small letters
-                # must not move the line's baseline.
-                y += (ink[1] - cap_top()) * scale_y
-            key = ('fit', id(font), value, color, scale, sx, sy, flush)
+                # Centre the ink itself; flush labels keep only the trailing bearing.
+                raw = raw.crop((ink[0] if flush or center else 0, ink[1], ink[2] if center else raw.width, ink[3]))
+                if not center:
+                    # The taller and shorter glyphs on a line share the capitals' baseline.
+                    y += (ink[1] - cap_top()) * scale_y
+            key = ('fit', id(font), value, color, scale, sx, sy, flush, center)
             if key not in self.text_cache:
                 remember(self.text_cache, key, raw.resize((max(1, round(raw.width * scale_x * sx)),
                     max(1, round(raw.height * scale_y * sy))), Image.Resampling.NEAREST))
             raw = self.text_cache[key]
             x, y = point(x, y)
+            if center:
+                x, y = x - raw.width // 2, y - raw.height // 2
             image.paste(raw, (x - raw.width if right else x, y), raw)
 
         def cap_top():
@@ -1405,6 +1408,13 @@ class ScreenshotGallery:
             if draw_hint():
                 menu_theme.watermark(image, self.PANEL, point, (), drawn_box(self.hint_rect))
 
+        footer_buttons = {
+            10: (self.FOOTER[0], 'Close'),
+            11: (self.FOOTER[1], 'Change folder'),
+            18: (self.OPEN_FOLDER, 'Open folder'),
+            12: (self.FOOTER[2], 'Capture PNG'),
+        }
+
         def lit_button(index):
             """Draw the control that lights up when ``index`` has the focus; its rectangle,
             or None for a focus that lights none of them."""
@@ -1423,19 +1433,22 @@ class ScreenshotGallery:
                               fill=c('#181818'), width=max(1, round(sx)))
                 text('With menus', check + 14, 54, 88)
                 return self.INCLUDE_UI
-            if index in (10, 11, 12):
-                button(self.FOOTER[index - 10], ('Close', 'Change folder', 'Capture PNG')[index - 10], index,
-                       active=index == 12, scale=0.6)
-                return self.FOOTER[index - 10]
-            if index == 18:
-                button(self.OPEN_FOLDER, 'Open folder', 18, scale=0.6)
-                return self.OPEN_FOLDER
+            if index in footer_buttons:
+                rect, label = footer_buttons[index]
+                focused, primary = self.focus == index, index == 12
+                highlight = c('#303030') if primary else c('#454545')
+                box(rect, highlight if focused else c('#222222'),
+                    gold if focused else cyan if primary else c('#626262'))
+                left, top, end, bottom = rect
+                text(label, (left + end) / 2, (top + bottom) / 2, end - left - 8, scale=0.75, center=True)
+                return rect
             return None
 
         def lit_rect(index):
             """The rectangle lit_button draws for ``index``, or None."""
-            return {15: self.REFRESH, **dict(enumerate(self.SCALES)), 4: self.INCLUDE_UI, 10: self.FOOTER[0],
-                    11: self.FOOTER[1], 12: self.FOOTER[2], 18: self.OPEN_FOLDER}.get(index)
+            if index in footer_buttons:
+                return footer_buttons[index][0]
+            return {15: self.REFRESH, **dict(enumerate(self.SCALES)), 4: self.INCLUDE_UI}.get(index)
 
         def keep():
             # What the page shows over its surface: the list, the control lit, the delete
@@ -1632,7 +1645,7 @@ class ScreenshotGallery:
                      (self.PREVIEW[0] + self.PREVIEW[2]) / 2 - 118, (self.PREVIEW[1] + self.PREVIEW[3]) / 2 - 4,
                      240, muted)
             draw_delete()
-            for index in (10, 11, 12, 18):
+            for index in footer_buttons:
                 lit_button(index)
             if message:
                 # In the place of the details line, starting where the picture's name does.

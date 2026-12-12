@@ -546,6 +546,21 @@ class ScreenshotGalleryTests(unittest.TestCase):
         self.assertFalse(reads.pending)
         self.assertNotIn(('thumb', 'obsolete'), reads.cache)
 
+    def test_footer_centers_labels_in_classic_and_wide_layouts(self):
+        self.addCleanup(menu_theme.use, menu_theme.current())
+        menu_theme.use(menu_theme.NEUTRAL)
+        gallery, font = self.gallery(), self.font()
+        for size in ((510, 384), (1280, 720)):
+            with self.subTest(size=size):
+                frame = gallery.draw(Image.new('RGBA', size), font, visible=True)
+                for rect in (*gallery.FOOTER, gallery.OPEN_FOLDER):
+                    left, top, right, bottom = gallery.pixel_rect(rect, size)
+                    interior = frame.crop((left + 1, top + 1, right, bottom))
+                    ink = interior.convert('L').point(lambda value: 255 if value > 220 else 0).getbbox()
+                    self.assertIsNotNone(ink)
+                    self.assertAlmostEqual(ink[0] + ink[2], interior.width, delta=2)
+                    self.assertAlmostEqual(ink[1] + ink[3], interior.height, delta=2)
+
     def test_open_folder_is_explicit_async_and_does_not_change_destination(self):
         gallery = self.gallery()
         caller = get_ident()
