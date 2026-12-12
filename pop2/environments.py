@@ -220,8 +220,8 @@ class Environment:
         return 0
 
     def drawn_player(self, state):
-        """(state, height) the Prince is drawn with; height None is his sprite's."""
-        return state, None
+        """Drawing state, optional height and optional replacement sprite."""
+        return state, None, None
 
     def effect_objects(self, size):
         return ()
@@ -1472,11 +1472,12 @@ class Caverns(Environment):
         motion = scene.terrain_motion
         if motion is None or motion.room != scene.room_id:
             return None
-        state, height = self.drawn_player(scene.sequence_state)
+        state, height, sprite = self.drawn_player(scene.sequence_state)
         if state.sequence_mode in (4, 5, 6, 7, 10, 12):
             return None
         action = scene.action if height is None else state.action
-        sprite = scene.player_sprite(action)
+        if sprite is None:
+            sprite = scene.player_sprite(action)
         if sprite is None:
             return None
         record = scene.frames[action]
@@ -2152,10 +2153,15 @@ class Caverns(Environment):
     def drawn_player(self, state):
         drawn, height = self.scene.game.caverns.crush.actor(state)
         terminal = getattr(self.scene, 'jump_descent_frame', None)
-        if (height is None and terminal is not None
-                and state.source_sequence_id == 21 and state.action == 102):
-            return terminal, self.scene.player_sprite(terminal.action).height
-        return drawn, height
+        if height is None and terminal is not None:
+            if state.source_sequence_id == 21 and state.action == 102:
+                return terminal, self.scene.player_sprite(terminal.action).height, None
+            if state.source_sequence_id == 47 and 50 <= state.action <= 52:
+                from pop2.jump_descent import wall_slip_sprite
+
+                sprite = wall_slip_sprite(terminal.action, self.scene.player_sprite)
+                return terminal, sprite.height, sprite
+        return drawn, height, None
 
     def display_life(self, life):
         scene = self.scene

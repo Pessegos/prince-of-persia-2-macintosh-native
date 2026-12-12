@@ -122,11 +122,22 @@ class CavernEntryReplayTests(unittest.TestCase):
         self.assertEqual(tuple(frames[-1][key] for key in ('room', 'x', 'life', 'capacity')), (20, 455, 5, 5))
 
     def test_level_four_gate_bump_finishes_before_the_prince_falls(self):
+        from PIL import Image
         from tools.replay_early_campaign import read_tape, record
 
         route = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes/level4-gate-bump.rle'
         with TemporaryDirectory() as output:
-            replay = record(Path(output), [read_tape(route, 64)], start_level=4)
+            path = Path(output)
+            replay = record(path, [read_tape(route, 64)], start_level=4, capture=((52, 54),))
+            # The toe touches the stone, slides down the lip, then one
+            # hand reaches forward while the other still trails behind.
+            boot = (220, 92, 17)
+            for frame, point, colour in (
+                (52, (284, 339), boot), (53, (276, 347), boot),
+                (54, (225, 310), (253, 170, 98)), (54, (267, 307), (220, 141, 70)),
+            ):
+                with self.subTest(frame=frame, point=point), Image.open(path / f'w{frame:04}.png') as image:
+                    self.assertEqual(image.getpixel(point)[:3], colour)
         # Native level-4 entry updates 51–59: gate contact, three bump
         # poses, the fall and the catch after entering the room below.
         frames = replay['frames'][51:60]

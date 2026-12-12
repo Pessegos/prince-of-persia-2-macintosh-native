@@ -1,9 +1,12 @@
-"""A presentation-only terminal jump pose, with ordinary wall occlusion intact."""
+"""Cavern jump endings drawn independently of collision and foot placement."""
 
 from dataclasses import dataclass, replace
 
+from PIL import Image
+
+from pop2.opponent_generation import character_column
 from pop2.sequence_runtime import SequenceState
-from pop2.terrain import TILE_HEIGHT
+from pop2.terrain import TILE_HEIGHT, floor_contact_x
 
 
 @dataclass(frozen=True)
@@ -31,3 +34,54 @@ def descent_drawing(previous, motion, state):
     # drawing in that row's coordinates without moving the physical actor.
     return replace(previous.state,
                    current_y=previous.state.current_y + (previous.row - motion.row) * TILE_HEIGHT)
+
+
+# SEQS 47 normally brings the Prince to his feet. Over a gap, use its three
+# updates to catch the lip with a boot, slip and reach into the normal fall.
+# Each entry gives the drawing's FRAM anchor, forward offset and drop.
+WALL_SLIP = ((37, 6, 0), (55, -10, 3), (102, -16, 10))
+
+
+def wall_slip_drawing(jump, previous, motion, state, level_map, frames):
+    """Only carry a running jump through consecutive unsupported bump poses."""
+    if (state.source_sequence_id != 47 or not 50 <= state.action <= 52
+            or motion.dead or motion.falling or state.sequence_mode == 13):
+        return None
+    step = state.action - 50
+    if step == 0:
+        if jump is None or jump.room != motion.room or jump.row != motion.row:
+            return None
+    elif (previous is None or previous.source_sequence_id != 47
+          or previous.action != WALL_SLIP[step - 1][0]):
+        return None
+    foot = floor_contact_x(state.target_x, state.facing, frames[state.action])
+    if level_map.supports(motion.room, character_column(foot), motion.row):
+        return None
+    action, forward, drop = WALL_SLIP[step]
+    x = state.target_x + (forward if state.facing else -forward)
+    return replace(state, action=action, current_x=x, target_x=x, current_y=state.current_y + drop)
+
+
+def wall_slip_sprite(action, sprite):
+    """Join the original left-facing Kid drawings before mirroring and clipping."""
+    base = sprite(action)
+    image = Image.new('RGBA', base.size)
+    if action == 37:
+        # Straighten the torso while the extended leg of 43 is still at
+        # the wall. The trailing hand hangs below the waist seam.
+        image.paste(base.crop((0, 0, 53, 34)), (7, 0))
+        image.paste(base.crop((39, 34, 53, 41)), (46, 34))
+        image.alpha_composite(sprite(43).crop((0, 26, 54, 67)), (0, 34))
+    elif action == 55:
+        # The toe turns down and the trailing knee unfolds. Keep the
+        # outstretched arms of 55, including the hand beside the thigh.
+        legs = sprite(37)
+        image.paste(base.crop((0, 0, 61, 36)))
+        image.paste(base.crop((0, 36, 22, 39)), (0, 36))
+        image.alpha_composite(legs.crop((0, 36, 40, 41)), (0, 36))
+        image.paste(legs.crop((0, 41, 60, 75)), (0, 41))
+    else:
+        # One arm trails for a beat as the other reaches for the edge.
+        image.paste(sprite(55).crop((39, 17, 61, 32)), (34, 17))
+        image.alpha_composite(base)
+    return image

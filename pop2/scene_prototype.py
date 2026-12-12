@@ -2496,6 +2496,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         """The Prince's terrain step. With defer_entry a room cut leaves
         the opponents in the room he is leaving until finish_room_entry,
         which the frame calls after the combat phase (see that method)."""
+        previous_descent = getattr(self, 'jump_descent_frame', None)
         self.jump_descent_frame = None
         self.spike_catch_contact = None
         self.scythe_catch_column = None
@@ -2515,7 +2516,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         self.action = self.sequence_state.action
         old_room = self.room_id
         before_x = self.sequence_state.target_x
-        from pop2.jump_descent import capture_jump_end, descent_drawing
+        from pop2.jump_descent import capture_jump_end, descent_drawing, wall_slip_drawing
 
         jump_end = capture_jump_end(motion, self.sequence_state)
         magic = getattr(getattr(self.game, 'caverns', None), 'final_magic', None)
@@ -2628,7 +2629,11 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         self.action = self.sequence_state.action
         self.player_x = self.sequence_state.target_x
         self.sequence_state.current_x = self.player_x
-        self.jump_descent_frame = descent_drawing(jump_end, motion, self.sequence_state)
+        if self.sequence_state.source_sequence_id == 47:
+            self.jump_descent_frame = wall_slip_drawing(
+                jump_end, previous_descent, motion, self.sequence_state, self.level_map, self.frames)
+        else:
+            self.jump_descent_frame = descent_drawing(jump_end, motion, self.sequence_state)
 
     def advance_environment(self):
         environment_for(self).frame_hook()
@@ -4505,11 +4510,12 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         opponents = list(actors)
         actors.extend(environment.extra_actors(frame.size))
         player_layer = Image.new("RGBA", frame.size)
-        draw_state, draw_height = environment.drawn_player(self.sequence_state)
+        draw_state, draw_height, sprite = environment.drawn_player(self.sequence_state)
         draw_action = self.action if draw_height is None else draw_state.action
-        player_palette = getattr(environment, 'player_palette', None)
-        sprite = self.player_sprite(draw_action,
-                                    ctbl=player_palette() if player_palette is not None else None)
+        if sprite is None:
+            player_palette = getattr(environment, 'player_palette', None)
+            sprite = self.player_sprite(draw_action,
+                                        ctbl=player_palette() if player_palette is not None else None)
         drawn_bounds = None
         flame_layer = None
         if sprite is not None:

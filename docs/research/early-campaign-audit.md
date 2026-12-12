@@ -1293,6 +1293,14 @@ the Windows PCM 1.37 s. The one effect start in that interval
 matches on the same update. The existing background music continues
 through the room cut in both captures.
 
+The port now draws a slip over the three standing poses in this replay.
+The leading boot meets the stone, turns down the lip, then one arm reaches
+out as the other trails. This is a presentation choice for a bottom-row
+cavern running jump that enters SEQS 47 from pose 44 without support after
+the stop. The image comparison above predates it. The simulation still runs
+poses 50–52 and reaches the room-4 catch on update 59. The gate-bump test
+checks the boot and hands in the rendered frames alongside that trace.
+
 The [Windows level-4 tape](early-campaign-tapes/level4-windows.rle)
 crosses the gap and drops to the room-22 landing, then goes east via
 rooms 24, 25, 27 and 28 to the room-26 opener at row 1/column 8.
