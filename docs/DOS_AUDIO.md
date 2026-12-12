@@ -1,10 +1,12 @@
-# DOS music (Sound Blaster and Roland MT-32)
+# DOS music (Sound Blaster, Roland MT-32 and PC Speaker)
 
 In **Options**, choose **Sound settings**. The **Soundtrack** row under
 **Playback** selects **Macintosh** (the default), **Sound Blaster**, the DOS
-release's FM arrangement as an AdLib or Sound Blaster card played it, or
+release's FM arrangement as an AdLib or Sound Blaster card played it,
 **Roland MT-32**, the DOS release's arrangement for Roland's MT-32 sound
-module. Click the row or press Return to open the list,
+module, or **PC Speaker**, the DOS release on a PC without a sound card:
+its songs and its sound effects as beeps of the PC's own speaker (see The
+PC speaker version). Click the row or press Return to open the list,
 then select a source with the mouse or with Up, Down and Return. Escape
 closes the list. The choice is saved with the other preferences and applies
 at once. Ambient music stops and its next song plays in the new version. A
@@ -27,7 +29,7 @@ or highlight it with the arrow keys to see what it needs:
   lacks the emulator's library (see Tests and builds).
 
 Importing the Prince of Persia CD Collection image in the game-files window
-prepares both versions with no extra step, the MT-32 one when its ROMs are
+prepares every version with no extra step, the MT-32 one when its ROMs are
 where the import looks for them (see What is needed).
 
 ### Adding the DOS music later
@@ -42,9 +44,9 @@ The dialog opens in the folder of the Macintosh game last imported. A file
 without the DOS game's music leaves the soundtrack as it was, and the line
 beside **Playback** says **No DOS music in that file**.
 
-Otherwise both versions are prepared in the background: the Sound Blaster
+Otherwise every version is prepared in the background: the Sound Blaster
 music, then the MT-32 music when its ROMs are found (about 15 seconds each
-on eight cores). When **Roland MT-32** was selected and its ROMs are
+on eight cores), then the PC speaker's (about two seconds). When **Roland MT-32** was selected and its ROMs are
 not where they are looked for, the folder dialog asks for their folder
 first. Without them only the Sound Blaster music is made, and the line says
 **No MT-32 ROMs there** (a folder without ROMs) or **No MT-32 ROMs found**
@@ -56,8 +58,9 @@ While the music is prepared:
 - the line beside **Playback** says **Preparing DOS music...**;
 - the music playing goes on, and the page can be left;
 - when it is done the soundtrack changes to the version selected, and the
-  line says **DOS music ready**, or **Sound Blaster music ready** or
-  **Roland MT-32 music ready** when only that version was made.
+  line says **DOS music ready**, or **Sound Blaster music ready**,
+  **Roland MT-32 music ready** or **PC Speaker music ready** when only that
+  version was made.
 
 If nothing is made, the line says **DOS music not prepared** and the reason
 is written to the game's error output. When only the other version was made,
@@ -65,8 +68,14 @@ the line says why the one selected was not:
 
 - **No Sound Blaster driver** or **No MT-32 driver**: the DOS game lacks its
   driver (see What is needed);
-- **Sound Blaster not prepared** or **MT-32 music not prepared**: its songs
-  failed, and the reason is written to the game's error output.
+- **No PC speaker sounds**: the DOS game lacks `IBMSND.DAT`;
+- **Sound Blaster not prepared**, **MT-32 music not prepared** or **PC
+  Speaker not prepared**: its songs failed, and the reason is written to the
+  game's error output.
+
+DOS files kept by a version of the port without the PC speaker lack its
+sounds: **PC Speaker** shows **Choose DOS game...** until the DOS game is
+chosen once more, which also keeps `IBMSND.DAT`.
 
 ### Adding the MT-32 ROMs later
 
@@ -130,7 +139,7 @@ saved as percentages and apply to the Cutscene Viewer too. At the default
 100% each recording plays at its original level. The gain follows a square
 law (50% is a quarter of the amplitude, or about -12 dB).
 
-Only the music changes. The DOS release's digitised sound effects
+Except with **PC Speaker**, only the music changes. The DOS release's digitised sound effects
 (DIGISND.DAT, 8-bit at 11000 Hz against the Macintosh's 11025 Hz) are the
 Macintosh recordings: 77 of its 85 samples have byte-identical sample data in
 DigiSnd.dat and one more is the same recording, trimmed by three samples. The
@@ -155,6 +164,7 @@ The DOS game's music files, from version 1.0 or 1.01:
 | `SNDDRVRS/PRESET33.DEF` | the FM instrument bank for that driver |
 | `SNDDRVRS/MMPU401.DRV` | Broderbund's MPU-401 driver (MT-32 only) |
 | `SNDDRVRS/PRESET40.DEF` | the MT-32 setup song (MT-32 only) |
+| `IBMSND.DAT` | the PC speaker's songs and sound effects (PC Speaker only) |
 
 An installed game that was set up for Sound Blaster or AdLib may hold the
 same driver and bank as `MIDI.DRV` and `PRESETS.DEF`; one set up for an
@@ -191,8 +201,9 @@ line, after the Macintosh game has been imported:
 
 (`python -m tools.extract_dos_audio PATH` on Linux and macOS; `--audio`
 names another imported audio folder.) Add `--mt32` for the MT-32 version, or
-`--mt32 FOLDER` to name the ROMs' folder. `--all` does what **Choose DOS
-game...** does: it keeps the DOS files and prepares both versions, the MT-32
+`--mt32 FOLDER` to name the ROMs' folder, or `--speaker` for the PC speaker
+version. `--all` does what **Choose DOS
+game...** does: it keeps the DOS files and prepares every version, the MT-32
 one with the ROMs in `--roms FOLDER` or, without it, where they are looked
 for. Without a folder the ROMs are looked for in `POP2_MT32_ROMS`, in the
 folder last chosen on the Sound page, then in the folders DOSBox Staging and
@@ -211,6 +222,8 @@ time: threads taking turns there cost more than the work. The longest songs
 start first, and each song is written as soon as it is done, so the
 preparation holds a few songs at a time (under 300 MB at its peak) rather
 than the whole music. Only the chosen music is loaded into memory.
+The PC speaker version, `assets/audio/dos-speaker/`, is 48 kHz 16-bit mono,
+about 30 MB.
 
 ## How the songs are made
 
@@ -319,6 +332,72 @@ type (40 for the MT-32, `SETUP.CFG`'s type for "Roland MT-32/LAPC-1/CM-32L").
 The manifest records the control ROM used (`module`) and the setup's last
 display message (`display`).
 
+## The PC speaker version
+
+Without a sound card the DOS game plays `IBMSND.DAT` on the PC's speaker:
+one square wave, one sound at a time, songs and effects alike. Each of its
+263 resources has the number of the `MIDISND.DAT` song or the `DIGISND.DAT`
+effect it stands for. Only 43 of the 203 Macintosh songs have a speaker
+song (deaths, potions, the carpet flight, the thrones, a few level
+starts); the ambient music and the cutscene songs are silent there, as are
+the intro's and the cutscenes' digitised sounds. 55 of the effects beep.
+
+**Format.** After the DAT's kind byte (0, or 0x80 for a sound that loops)
+a word gives the timer rate (72 interrupts a second for the songs; 120 to
+300 for the effects), then entries of a word and a byte: a frequency from
+19 Hz up, the speaker on at that pitch for the byte's number of interrupts
+(0 is 256); 0, the speaker off for that long; 1, the vibrato of the next
+notes; 2, a cue point (a character, as in the MIDI songs); 3 to 18, the end
+(always `12 00`).
+
+**Recovered player** (PRINCE.EXE 1.0 load-module offsets; 1.1 has the same
+code 0x108 bytes earlier). The play routine (0x14aa4) sets PIT channel 0 to
+`0x1234DC // rate` (0x19110) and the interrupt routine (0x14b15) counts each
+entry down (0x14b20). At zero it reads the next (0x14b7d): a note programs
+channel 2 to `0x1234DC // frequency` and turns the speaker on through port
+0x61 (0x14b97); a rest turns it off; a cue point and the vibrato take no
+time. The first entry plays at once. Between entries the vibrato sweeps the
+divisor (0x14b51) by steps worked out at the note (0x14bb0): a triangle of
+4 x vibrato interrupts, a 64th of the divisor from top to bottom. A new
+speaker sound stops the one before. In the real files the vibrato is
+always 3.
+
+**Rendering.** `pop2/pc_speaker.py` runs the same steps interrupt by
+interrupt, follows the 8254's square wave (mode 3) edge by edge (the gate's
+rise restarts the count; a new count takes over at the end of a
+half-cycle), averages the speaker's level over each sample and passes it
+through a 60 Hz first-order high-pass for the cone's return to rest. The
+PC speaker played songs and effects alike loud; here the songs stand at
+the Sound Blaster songs' loudness and the effects at the Macintosh
+effects', so the **Music** and **Game sounds** volumes keep their balance.
+All 263 resources take under a second.
+
+**Silent songs keep their time.** A silent song plays silence for as long
+as the DOS song lasts in the sequencer, with its cue points, so scenes, the
+carpet flight and a level's exit wait as they do with the other versions;
+without a DOS song (cutscene 26011) the Macintosh song's length. A speaker
+song lacking one of the Macintosh song's cue points has it where it falls
+in the DOS song, in proportion to the two lengths (`derived_markers`). The
+intro's and cutscenes' digitised sounds stay silent for their Macintosh
+length; a silent in-game effect lasts nothing and stops the effect before
+it, as the speaker's empty sounds do.
+
+**Effects.** The table from Macintosh cue to DOS effect
+(`pc_speaker.SPEAKER_EFFECTS`) was found by sample data: the Macintosh
+`DigiSnd.dat` sound 9752 + cue is byte for byte the start of the DOS one.
+Cues 33, 51 and 192, compressed in DOS, were matched by their loop starts,
+and 272 (the stone gate) by the samples' likeness (0.98). Cues 34 and 36 are
+10032 and 10049 in an order not settled, both silent on the speaker.
+
+**One speaker.** A song that beeps has the speaker: effects are silent
+until it ends (the port gives the song priority so that scenes keep their
+cue points). Otherwise each effect takes the place of the one before, under
+the original AddSound priority and mode rules: no mixing and no separate
+mechanism channel. The gates' looping sound plays one pass a request, so it
+stops when the gate is no longer heard. A silent song leaves the speaker to
+the effects. The Sound page's sword-clash sample takes the next effect that
+beeps when the clash is silent.
+
 ## Matching the Macintosh songs
 
 The Macintosh music came from the DOS General MIDI arrangement, and each
@@ -334,7 +413,7 @@ carry their own; where a DOS song lacks one (the carpet song 115 and
 cutscene song 25004), it is placed at the Macintosh point's tick through the
 DOS song's tempo map, and listed under `derived_markers` in the manifest.
 
-The MT-32 version matches the same songs the same way.
+The MT-32 and PC speaker versions match the same songs the same way.
 
 ## The port's arrangements
 
@@ -395,7 +474,11 @@ the menu's entries and the window's dialogs, and the music an older version
 prepared; with both variables it zips the real game and prepares a song in
 both versions from it. `tests/test_dos_arrangements.py` covers the port's
 arrangements with synthetic songs; with `POP2_DOS_GAME` and the imported
-Macintosh audio it checks the real ones.
+Macintosh audio it checks the real ones. `tests/test_pc_speaker.py` covers
+the speaker player, its square wave and rendering, the preparation and the
+one-voice playback with synthetic sounds; with `POP2_DOS_GAME` it renders
+every real resource, and with the imported audio too it checks the effects
+table against the samples.
 
 Windows uses the vendored `pop2opl.dll`, a reproducible Zig build
 (`python -m tools.build_opl --check`, run by CI). Linux and macOS build the
