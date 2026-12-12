@@ -75,7 +75,10 @@ the line says why the one selected was not:
 
 DOS files kept by a version of the port without the PC speaker lack its
 sounds: **PC Speaker** shows **Choose DOS game...** until the DOS game is
-chosen once more, which also keeps `IBMSND.DAT`.
+chosen once more, which also keeps `IBMSND.DAT` and `NISIBM.DAT`. A PC
+speaker version prepared before its cutscenes beeped (with only
+`IBMSND.DAT` kept) offers **Update...** beside it, which asks for the DOS
+game the same way.
 
 ### Adding the MT-32 ROMs later
 
@@ -165,6 +168,7 @@ The DOS game's music files, from version 1.0 or 1.01:
 | `SNDDRVRS/MMPU401.DRV` | Broderbund's MPU-401 driver (MT-32 only) |
 | `SNDDRVRS/PRESET40.DEF` | the MT-32 setup song (MT-32 only) |
 | `IBMSND.DAT` | the PC speaker's songs and sound effects (PC Speaker only) |
+| `NISIBM.DAT` | the PC speaker's cutscene songs and sounds (PC Speaker only) |
 
 An installed game that was set up for Sound Blaster or AdLib may hold the
 same driver and bank as `MIDI.DRV` and `PRESETS.DEF`; one set up for an
@@ -223,7 +227,7 @@ start first, and each song is written as soon as it is done, so the
 preparation holds a few songs at a time (under 300 MB at its peak) rather
 than the whole music. Only the chosen music is loaded into memory.
 The PC speaker version, `assets/audio/dos-speaker/`, is 48 kHz 16-bit mono,
-about 30 MB.
+about 80 MB.
 
 ## How the songs are made
 
@@ -335,12 +339,18 @@ display message (`display`).
 ## The PC speaker version
 
 Without a sound card the DOS game plays `IBMSND.DAT` on the PC's speaker:
-one square wave, one sound at a time, songs and effects alike. Each of its
-263 resources has the number of the `MIDISND.DAT` song or the `DIGISND.DAT`
-effect it stands for. Only 43 of the 203 Macintosh songs have a speaker
-song (deaths, potions, the carpet flight, the thrones, a few level
-starts); the ambient music and the cutscene songs are silent there, as are
-the intro's and the cutscenes' digitised sounds. 55 of the effects beep.
+one square wave, one sound at a time, songs and effects alike, and in the
+cutscenes `NISIBM.DAT`. Each resource has the number of the song
+(`MIDISND.DAT`, `NISMIDI.DAT`) or the digitised effect (`DIGISND.DAT`,
+`NISDIGI.DAT`) it stands for.
+
+- In the game, only 43 of the 175 Macintosh songs have a speaker song
+  (deaths, potions, the carpet flight, the thrones, a few level starts):
+  the ambient music is silent. 55 of the effects beep.
+- In the cutscenes and the intro every song beeps but the final battle's
+  (31030). Of their digitised sounds only two do: the intro's spell (sound
+  10049, silent in the game) and the happy ending's (10545). The narrator's
+  voice is silent.
 
 **Format.** After the DAT's kind byte (0, or 0x80 for a sound that loops)
 a word gives the timer rate (72 interrupts a second for the songs; 120 to
@@ -374,26 +384,37 @@ All 263 resources take under a second.
 
 **Silent songs keep their time.** A silent song plays silence for as long
 as the DOS song lasts in the sequencer, with its cue points, so scenes, the
-carpet flight and a level's exit wait as they do with the other versions;
-without a DOS song (cutscene 26011) the Macintosh song's length. A speaker
-song lacking one of the Macintosh song's cue points has it where it falls
-in the DOS song, in proportion to the two lengths (`derived_markers`). The
-intro's and cutscenes' digitised sounds stay silent for their Macintosh
-length; a silent in-game effect lasts nothing and stops the effect before
-it, as the speaker's empty sounds do.
+carpet flight and a level's exit wait as they do with the other versions.
+A speaker song lacking one of the Macintosh song's cue points has it where
+it falls in the DOS song, in proportion between the cue points both have
+(`derived_markers`). Each cutscene plays the speaker song of its own number,
+even the first tree cutscene (26011), whose DOS song differs from the
+Macintosh one: it is timed against the Macintosh song. A silent in-game
+effect lasts nothing and stops the effect before it, as the speaker's empty
+sounds do; a sound the speaker has none of (`absent`, such as the
+narrator's voice) plays nothing and stops nothing.
 
 **Effects.** The table from Macintosh cue to DOS effect
 (`pc_speaker.SPEAKER_EFFECTS`) was found by sample data: the Macintosh
 `DigiSnd.dat` sound 9752 + cue is byte for byte the start of the DOS one.
 Cues 33, 51 and 192, compressed in DOS, were matched by their loop starts,
-and 272 (the stone gate) by the samples' likeness (0.98). Cues 34 and 36 are
-10032 and 10049 in an order not settled, both silent on the speaker.
+272 (the stone gate) by the samples' likeness (0.98), 34 by its length
+(13152 samples, which a compressed DOS sound gives after its header), and
+36 is the one left, 10049. The intro plays cue 36's sound (Macintosh 9788),
+so its spell beeps from `NISIBM.DAT`. The cutscenes look for a sound in
+`NISIBM.DAT` first, then in `IBMSND.DAT` (the carpet scene's cue 300). The
+happy ending's sound is matched by its length too (63586 samples,
+`pc_speaker.CUTSCENE_EFFECTS`).
 
-**One speaker.** A song that beeps has the speaker: effects are silent
-until it ends (the port gives the song priority so that scenes keep their
-cue points). Otherwise each effect takes the place of the one before, under
-the original AddSound priority and mode rules: no mixing and no separate
-mechanism channel. The gates' looping sound plays one pass a request, so it
+**One speaker.** In the game a song that beeps has the speaker: effects
+are silent until it ends. This is the DOS game's own rule: its arbitration
+of the effects (1.0 0xe504, 1.1 0xe462, the Macintosh's AddSound) lets none
+through while the current song (1.0 `[0x864]`) plays, when the game has no
+other sound device. Otherwise each effect takes the place of the one
+before, under the same priority and mode rules: no mixing and no separate
+mechanism channel. The cutscenes play their sounds without that
+arbitration, so there a sound that beeps stops the song (the intro's
+spell); the port keeps the scene's timing. The gates' looping sound plays one pass a request, so it
 stops when the gate is no longer heard. A silent song leaves the speaker to
 the effects. The Sound page's sword-clash sample takes the next effect that
 beeps when the clash is silent.
