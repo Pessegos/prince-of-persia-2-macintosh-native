@@ -35,28 +35,16 @@ class LevelRenderer:
         self.cavern_scenery = None
         self.temple_plate_entry = None
         self.cavern_map = None
-        self.ambience = None
-        self.desert_wind = None
-        self.desert_reading = None
         # Rooms next door drawn ahead (draw_room_ahead), once each.
         self.drawn_ahead = set()
-        self.ruins_wind = None
-        # The ruins' bats of the level, kept across his visits to their rooms, and the far
-        # ones over its sky.
-        self.ruins_bats = None
-        self.sky_bats = None
-        # The beach's rooms as one place, each kept as he left it (pop2.beach_ambience),
-        # and the seed it began with, for a restart to take it back there.
-        self.beach_world = None
+        # The beach keeps its opening seed across restarts.
         self.beach_seed = None
-        self.drawn_ambience = None   # the ambience the last ambient_layer drew
-        self.horse_star_seen = False
         self.ambience_air = {}
         # Rooms read before the Prince comes in: {room: ((drawing key, tiles), air)}.
         self.ambience_ahead = {}
-        self.ambience_reading = None
         # A beach room being read ahead, a part at a time: (room, reading_beach_air).
         self.beach_reading = None
+        self.restart_ambience()
         self.supported = None
         self.cavern_keys = {}
         if preload_room:
@@ -236,15 +224,17 @@ class LevelRenderer:
         return self.beach_world.enter(room_id, air)
 
     def restart_ambience(self):
-        """A restart goes back in time: the beach as it was when the level began (its
-        seed), its rooms as read, the room he wakes in drawn from the restart's frame on
-        (ambient_layer) and moving while he gets up."""
-        if self.beach_world is None:
-            return
-        self.beach_world = None
-        if self.ambience is not None and self.ambience.room in self.beach_strip():
-            self.ambience = None
+        """Reset the room and level effects while keeping the cached room readings."""
+        self.ambience = None
         self.drawn_ambience = None
+        self.beach_world = None
+        self.ruins_wind = None
+        self.ruins_bats = None
+        self.sky_bats = None
+        self.horse_star_seen = False
+        self.desert_wind = None
+        self.desert_reading = None
+        self.ambience_reading = None
 
     def advance_ambience(self, room_id, terrain, footing=None, thuds=(), shakes=(), *, water_contact=None):
         """One game tick of the optional cave or ruins ambience; pixels only."""
