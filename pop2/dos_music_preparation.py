@@ -34,8 +34,9 @@ CUTSCENE_SPEAKER_SOUNDS = 'NISIBM.DAT'
 # receives the driver's writes in turn; 4, the port's arrangements
 # (pop2.dos_arrangements); 5, the DOS killhead again. MT-32: 2, the port's
 # arrangements; 3, the DOS killhead again. PC speaker: 2, the cutscenes'
-# songs and sounds (NISIBM.DAT).
-RENDERINGS = {'dos-sb': 5, 'dos-mt32': 3, 'dos-speaker': 2}
+# songs and sounds (NISIBM.DAT); 3, sampled band-limited, and the looping
+# sounds marked.
+RENDERINGS = {'dos-sb': 5, 'dos-mt32': 3, 'dos-speaker': 3}
 
 
 def kept_dos_files(audio_directory):

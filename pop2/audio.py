@@ -100,7 +100,8 @@ def speaker_effects(directory, dos, cues, scene_cues):
             effects[key] = {**mac, 'file': f"{DOS_SPEAKER_MUSIC}/{entry['file']}",
                             'duration': float(entry.get('duration', 0.0)), 'music_source': DOS_SPEAKER_MUSIC,
                             **({'silent': True} if entry.get('silent') else {}),
-                            **({'absent': True} if entry.get('absent') else {})}
+                            **({'absent': True} if entry.get('absent') else {}),
+                            **({'speaker_loop': True} if entry.get('speaker_loop') else {})}
     return effects
 
 
@@ -190,6 +191,12 @@ class MixerPlayback:
         # ones (no speaker sound at all) play nothing and stop nothing.
         self.silent = {}
         self.absent = set()
+        # The gates' movement loops on the speaker as in DOS (its sound's
+        # loop flag), until another sound takes the speaker or the gate is
+        # no longer heard for the Macintosh sound's length: (channel, cue,
+        # deadline) of the one looping.
+        self.speaker_loops = set()
+        self.speaker_loop = None
         self.single_voice = False
         self.music_sounding = True
         # The screenshots page's burn, on the click's channel.
@@ -250,8 +257,11 @@ class MixerPlayback:
         for cue, item in cues.items():
             self.silent.pop(cue, None)
             self.absent.discard(cue)
+            self.speaker_loops.discard(cue)
             if item.get('absent'):
                 self.absent.add(cue)
+            if item.get('speaker_loop') and cue in GATE_LOOP_CUES:
+                self.speaker_loops.add(cue)
             if item.get('kind') == 'pcm' and not item.get('music_source') and cue in self.original_sounds:
                 self.sounds[cue] = self.original_sounds[cue]
             elif item.get('file'):
@@ -309,9 +319,29 @@ class MixerPlayback:
         sound = channel.get_sound()
         return next((cue for cue in GATE_LOOP_CUES if sound is self.sounds.get(cue)), None)
 
+    def _speaker_loop_lifetime(self, cue):
+        return getattr(self, 'gate_lifetimes', {}).get(cue, 1000) / 1000
+
+    def expire_speaker_loop(self):
+        """Stop the speaker's gate loop once the gate is no longer heard
+        (AudioEngine.flush asks every frame)."""
+        looping = getattr(self, 'speaker_loop', None)
+        if looping is None:
+            return
+        channel, cue, deadline = looping
+        if not channel.get_busy() or channel.get_sound() is not self.sounds.get(cue):
+            self.speaker_loop = None
+        elif time.monotonic() >= deadline:
+            channel.stop()
+            self.speaker_loop = None
+
     def sustain_gate(self, bus=None):
         if getattr(self, 'single_voice', False):
-            return   # a speaker sound plays once a request
+            self.expire_speaker_loop()
+            if self.speaker_loop is not None:
+                channel, cue, _deadline = self.speaker_loop
+                self.speaker_loop = channel, cue, time.monotonic() + self._speaker_loop_lifetime(cue)
+            return
         bus = bus or getattr(self, 'gate_bus', 'effect')
         voice = self._gate_voice(bus)
         cue = self._gate_loop(self.channels[bus])
@@ -347,7 +377,12 @@ class MixerPlayback:
                 for channel in self._speaker_effect_buses(keep=self.channels[bus]):
                     channel.stop()
                 self.effects.clear()
-            self.channels[bus].play(self._from(self.sounds[cue], offset) if offset else self.sounds[cue])
+            channel = self.channels[bus]
+            if cue in self.speaker_loops and not offset:
+                channel.play(self.sounds[cue], loops=-1)
+                self.speaker_loop = channel, cue, time.monotonic() + self._speaker_loop_lifetime(cue)
+            else:
+                channel.play(self._from(self.sounds[cue], offset) if offset else self.sounds[cue])
             return
         sound = self.sounds[cue]
         voice = self._gate_voice(bus)
@@ -416,6 +451,7 @@ class MixerPlayback:
         channel.play(silence, loops=max(1, math.ceil(remaining / max(silence.get_length(), 0.01))) - 1)
 
     def busy(self, bus):
+        self.expire_speaker_loop()
         return self.channels[bus].get_busy()
 
     def ring_out_music(self):
@@ -431,6 +467,7 @@ class MixerPlayback:
         self.music_tail, self.channels['music'] = self.channels['music'], tail
 
     def playing_effects(self):
+        self.expire_speaker_loop()
         for cue, channel in tuple(self.effects.items()):
             if not channel.get_busy():
                 del self.effects[cue]
@@ -971,6 +1008,9 @@ class AudioEngine:
     def flush(self):
         if self.paused:
             return
+        expire = getattr(self.playback, 'expire_speaker_loop', None)
+        if expire is not None:
+            expire()
         if self.gate_events is not None:
             self._prepare_gate_events()
         if self.mix_effects:

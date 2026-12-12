@@ -32,8 +32,9 @@ sound device (flags 3 of 1.0 [0x2077] clear). The cutscenes play their
 sounds without it, so there the last sound asked for takes the speaker.
 
 Here the same steps run again, the 8254 timer's square wave (mode 3) is
-followed edge by edge, and the speaker's on and off levels are averaged
-over each sample, with the speaker cone's slow return to rest (a first
+followed edge by edge, and the speaker's on and off levels are sampled
+band-limited (each step through a 20 kHz low-pass, so that no harmonic
+folds back as a tone), with the speaker cone's slow return to rest (a first
 order high-pass) after it. Nothing is synthesized during play: the import
 keeps WAV files (tools.extract_dos_audio).
 """
@@ -60,6 +61,18 @@ REST_HZ = 60.0
 SONG_LEVEL = 0.025
 EFFECT_LEVEL = 0.057
 TAIL_SECONDS = 0.05       # after the end, the cone settling
+# The square wave is sampled band-limited: each of its steps as a step
+# through a low-pass at CUTOFF_HZ (a Kaiser-windowed sinc, STEP_TAPS samples
+# each side), so that its harmonics past the samples' reach do not fold back
+# as tones the speaker never made (its fastest notes are ultrasonic).
+CUTOFF_HZ = 20000.0
+STEP_TAPS = 16
+STEP_BETA = 8.0
+STEP_RESOLUTION = 1024     # points of the step's table a sample
+# A looping sound's file is one pass that repeats: the one, of SEAM_PASSES,
+# whose next pass starts most nearly as it does, over SEAM_EDGES edges.
+SEAM_PASSES = 64
+SEAM_EDGES = 8
 
 
 @dataclass
@@ -113,13 +126,15 @@ class Timeline:
         return self.ticks * self.tick_clocks / PIT_HZ
 
 
-def timeline(sound):
-    """The interrupt routine run over one pass of `sound` (a looping sound
-    plays it again and again): its speaker switches and channel 2 counts."""
+def timeline(sound, passes=1):
+    """The interrupt routine run over `passes` passes of `sound`: its
+    speaker switches and channel 2 counts. A looping sound starts again in
+    the interrupt that reads its end (1.0 0x14be2, 1.1 0x14ad8), the speaker,
+    the count and the vibrato left as they were."""
     clocks = tick_divisor(sound.rate)
     result = Timeline(0, clocks)
     countdown, vibrato, counter, step, fraction, divisor = 1, 0, 0, 0, 0, 0
-    entries = iter(sound.entries)
+    entries = (entry for _pass in range(passes) for entry in sound.entries)
     tick = 0
     while True:
         countdown = (countdown - 1) & 0xff
@@ -233,30 +248,27 @@ class SpeakerRender:
 
 def render(resource, rate=SAMPLE_RATE, *, level=SONG_LEVEL):
     """One pass of an IBMSND.DAT resource as the speaker played it, at
-    `rate` samples per second, a little past its end."""
+    `rate` samples per second: a little past its end, or for a looping
+    sound one pass as it sounds once the sound repeats, to be played again
+    and again with no gap."""
     sound = read(resource)
     line = timeline(sound)
-    changes = edges(line)
-    seconds = line.duration + TAIL_SECONDS
-    frames = max(1, math.ceil(seconds * rate))
-    # The speaker's level averaged over each sample: the integral of a step
-    # function at the samples' bounds.
-    clocks = np.array([clock for clock, _value in changes], dtype=np.float64)
-    values = np.array([value for _clock, value in changes], dtype=np.float64)
-    integral = np.concatenate(([0.0], np.cumsum(values[:-1] * np.diff(clocks)))) if len(clocks) else np.zeros(1)
-    bounds = np.arange(frames + 1, dtype=np.float64) * (PIT_HZ / rate)
-    if len(clocks):
-        place = np.clip(np.searchsorted(clocks, bounds, side='right') - 1, 0, len(clocks) - 1)
-        before = bounds < clocks[0]
-        at = integral[place] + values[place] * (bounds - clocks[place])
-        at[before] = 0.0
-    else:
-        at = np.zeros_like(bounds)
-    signal = np.diff(at) / (PIT_HZ / rate)
     # The cone: a first-order high-pass (y[n] = a (y[n-1] + x[n] - x[n-1])),
     # run as a filter over blocks of the signal's runs, exactly.
     a = 1.0 / (1.0 + 2 * math.pi * REST_HZ / rate)
-    out = _high_pass(signal, a)
+    if sound.loops and line.ticks:
+        # Three passes, each started on a sample (a pass `frames` long,
+        # within half a sample of the game's), and the middle one kept: its
+        # speaker, cone and steps' ringing carry on from the pass before
+        # into the one after, so that played again and again it goes on as
+        # the game's did.
+        frames = max(1, round(line.duration * rate))
+        start = frames * PIT_HZ / rate
+        changes = [(index * start + clock, value) for index, clock, value in _loop_passes(sound, line)]
+        out = _high_pass(_band_limited(changes, 2 * frames + STEP_TAPS, rate), a)[frames:2 * frames]
+    else:
+        frames = max(1, math.ceil((line.duration + TAIL_SECONDS) * rate))
+        out = _high_pass(_band_limited(edges(line), frames, rate), a)
     samples = np.clip(np.round(out * (2 * level * 32767)), -32768, 32767).astype(np.int16)
     tick_seconds = line.tick_clocks / PIT_HZ
     cues = {}
@@ -264,6 +276,80 @@ def render(resource, rate=SAMPLE_RATE, *, level=SONG_LEVEL):
         cues.setdefault(chr(byte), tick * tick_seconds)
     # One speaker: one channel.
     return SpeakerRender(samples[:, None], line.duration, cues, sound.loops, sound.sounding)
+
+
+def _loop_passes(sound, line):
+    """[(pass 0 to 2, PIT clock in it, speaker level)]: the edges of three
+    passes of a looping sound in a row, the middle one the pass that best
+    repeats itself. The square wave runs on across the restart, so a note
+    held over it starts each pass at another point of its cycle (the gates'
+    10007 never twice the same in hundreds); the pass kept, of the first
+    SEAM_PASSES, is the one whose next pass starts most nearly as it does.
+    A sound that ends with a rest starts its count again each pass: there,
+    the first pass that follows another."""
+    period = line.ticks * line.tick_clocks
+    for passes in (3, SEAM_PASSES):
+        by_pass = [[] for _ in range(passes + 1)]
+        for clock, value in edges(timeline(sound, passes=passes)):
+            by_pass[clock // period].append((clock % period, value))
+
+        def seam(index):
+            here, after = by_pass[index][:SEAM_EDGES], by_pass[index + 1][:SEAM_EDGES]
+            if [value for _clock, value in here] != [value for _clock, value in after]:
+                return math.inf
+            return sum(abs(a - b) for (a, _), (b, _) in zip(here, after))
+
+        best = min(range(1, passes - 1), key=seam)
+        if seam(best) == 0:
+            break
+    return [(index, clock, value) for index in range(3) for clock, value in by_pass[best - 1 + index]]
+
+
+def _band_limited(changes, frames, rate):
+    """`frames` samples of the speaker's level (0 or 1 from each change of
+    `changes`, [(PIT clock, level)]), band-limited: the level at each sample
+    plus, around each step, the difference between a step through the
+    low-pass and a sharp one."""
+    signal = np.zeros(frames + 2 * STEP_TAPS)
+    if not changes:
+        return signal[STEP_TAPS:STEP_TAPS + frames]
+    clocks = np.array([clock for clock, _value in changes], dtype=np.float64)
+    values = np.array([value for _clock, value in changes], dtype=np.float64)
+    deltas = np.diff(np.concatenate(([0.0], values)))
+    steps = deltas != 0
+    times, deltas = clocks[steps] * (rate / PIT_HZ), deltas[steps]
+    # The sharp steps, at the samples (shifted by STEP_TAPS for the room
+    # before the first).
+    starts = np.ceil(times).astype(np.int64) + STEP_TAPS
+    np.add.at(signal, np.minimum(starts, len(signal) - 1), deltas)
+    signal = np.cumsum(signal)
+    # Their corrections, STEP_TAPS samples each side of each step.
+    grid, step = _band_limited_step(rate)
+    base = np.floor(times).astype(np.int64)
+    offsets = np.arange(-STEP_TAPS + 1, STEP_TAPS + 1)
+    where = base[:, None] + offsets[None, :] + STEP_TAPS
+    # The smooth step from its table; the sharp one exactly (the table
+    # cannot hold its jump).
+    distance = offsets[None, :] - (times - base)[:, None]
+    corrections = (np.interp(distance, grid, step) - (distance >= 0)) * deltas[:, None]
+    inside = (where >= 0) & (where < len(signal))
+    signal += np.bincount(where[inside], weights=corrections[inside], minlength=len(signal))
+    return signal[STEP_TAPS:STEP_TAPS + frames]
+
+
+_STEPS = {}
+
+
+def _band_limited_step(rate):
+    """(x, a step through the low-pass, x samples from it)."""
+    if rate not in _STEPS:
+        grid = np.linspace(-STEP_TAPS, STEP_TAPS, 2 * STEP_TAPS * STEP_RESOLUTION + 1)
+        cutoff = CUTOFF_HZ / rate
+        window = np.i0(STEP_BETA * np.sqrt(np.clip(1 - (grid / STEP_TAPS) ** 2, 0, 1))) / np.i0(STEP_BETA)
+        kernel = 2 * cutoff * np.sinc(2 * cutoff * grid) * window
+        step = np.concatenate(([0.0], np.cumsum((kernel[1:] + kernel[:-1]) / 2) * (grid[1] - grid[0])))
+        _STEPS[rate] = grid, step / step[-1]
+    return _STEPS[rate]
 
 
 def _high_pass(signal, a):

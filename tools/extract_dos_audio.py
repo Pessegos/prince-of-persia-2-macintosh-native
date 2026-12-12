@@ -596,7 +596,8 @@ def extract_speaker_audio(source, directory=ASSET_DIR / 'audio', *, image=None, 
             archive, _resource, file, speaker = sound
             if file is None:
                 return silent(duration)
-            return {'file': file, 'duration': speaker.duration, 'dos_resource': f'{archive} {resource_id}'}
+            return {'file': file, 'duration': speaker.duration, 'dos_resource': f'{archive} {resource_id}',
+                    **({'speaker_loop': True} if speaker.loops else {})}
 
         for key, entry in effects:
             dos['effects'][key] = effect(pc_speaker.SPEAKER_EFFECTS.get(int(key)) if key.isdigit() else None,

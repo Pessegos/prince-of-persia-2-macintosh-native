@@ -102,6 +102,20 @@ class TimelineTests(unittest.TestCase):
             pc_speaker.timeline(pc_speaker.read(speaker_sound((1, 1), (19, 10))))
 
 
+    def test_a_loop_starts_again_in_the_interrupt_that_reads_its_end(self):
+        sound = pc_speaker.read(speaker_sound((1000, 3), (0, 2), rate=100, loops=True))
+        line = pc_speaker.timeline(sound, passes=2)
+        self.assertEqual(line.ticks, 10)
+        self.assertEqual([(tick, kind) for tick, kind, _value in line.events],
+                         [(0, 'on'), (0, 'count'), (3, 'off'), (5, 'on'), (5, 'count'), (8, 'off'), (10, 'off')])
+
+
+# The gates' rumble (IBMSND.DAT 10007): its last note runs on into the next
+# pass, so each pass starts at another point of the square wave.
+GATE_RUMBLE = speaker_sound((39, 1), (38, 2), (37, 4), (36, 7), (35, 11), (34, 16), (33, 22), (32, 29), (31, 37),
+                            loops=True)
+
+
 class EdgeTests(unittest.TestCase):
     def test_the_square_wave_of_a_note(self):
         line = pc_speaker.timeline(pc_speaker.read(speaker_sound((1000, 100), rate=100)))
@@ -161,6 +175,49 @@ class RenderTests(unittest.TestCase):
         self.assertEqual((stub.duration, stub.sounding), (0.0, False))
         self.assertFalse(stub.pcm.any())
 
+    def test_a_looping_sound_is_one_pass_that_repeats(self):
+        rendered = pc_speaker.render(speaker_sound((1000, 3), (0, 2), rate=100, loops=True),
+                                     level=pc_speaker.EFFECT_LEVEL)
+        level = pc_speaker.EFFECT_LEVEL * 32767
+        # No tail: played again and again it keeps the game's time.
+        self.assertEqual(len(rendered.pcm), round(rendered.duration * pc_speaker.SAMPLE_RATE))
+        self.assertGreater(np.abs(rendered.pcm[:20]).max(), 0.5 * level)       # on at once
+        self.assertLess(np.abs(rendered.pcm[-200:-20]).max(), 0.01 * level)   # at rest before
+
+    def test_a_note_held_over_the_restart_loops_from_a_pass_that_repeats(self):
+        sound = pc_speaker.read(GATE_RUMBLE)
+        line = pc_speaker.timeline(sound)
+        passes = pc_speaker._loop_passes(sound, line)
+        kept, after = ([(clock, value) for index, clock, value in passes if index == which][:8] for which in (1, 2))
+        # The pass after it starts as it does, within a millisecond...
+        self.assertEqual([value for _clock, value in kept], [value for _clock, value in after])
+        self.assertLess(max(abs(a - b) for (a, _), (b, _) in zip(kept, after)), pc_speaker.PIT_HZ // 1000)
+        # ...where the first pass's next starts at the other half of the wave.
+        period = line.ticks * line.tick_clocks
+        starts = [next(value for clock, value in pc_speaker.edges(pc_speaker.timeline(sound, passes=3))
+                       if clock >= index * period) for index in (1, 2)]
+        self.assertNotEqual(starts[0], starts[1])
+        self.assertEqual(len(pc_speaker.render(GATE_RUMBLE).pcm), round(line.duration * pc_speaker.SAMPLE_RATE))
+
+    def test_no_harmonic_folds_back_as_a_tone(self):
+        # Averaging the level over each sample left tones 25 dB down for a
+        # high note, and made the ultrasonic ones of the noisy effects whistle.
+        level = pc_speaker.EFFECT_LEVEL * 32767
+        for frequency, loudest in ((4699, -55), (9000, -55)):
+            with self.subTest(frequency=frequency):
+                rendered = pc_speaker.render(speaker_sound((frequency, 200), rate=100), level=pc_speaker.EFFECT_LEVEL)
+                middle = rendered.pcm[24000:72000, 0].astype(float)
+                spectrum = np.abs(np.fft.rfft(middle * np.hanning(len(middle))))
+                frequencies = np.fft.rfftfreq(len(middle), 1 / pc_speaker.SAMPLE_RATE)
+                note = pc_speaker.PIT_HZ / (0x1234DC // frequency)
+                harmonic = np.zeros(len(spectrum), bool)
+                for multiple in np.arange(note, pc_speaker.SAMPLE_RATE / 2, note):
+                    harmonic |= abs(frequencies - multiple) < 8
+                other = spectrum[(frequencies < 16000) & ~harmonic].max() / spectrum.max()
+                self.assertLess(20 * np.log10(other), loudest)
+        ultrasonic = pc_speaker.render(speaker_sound((65526, 200), rate=100), level=pc_speaker.EFFECT_LEVEL)
+        self.assertLess(np.abs(ultrasonic.pcm[4800:-4800]).max(), 0.01 * level)
+
     def test_songs_softer_than_effects(self):
         resource = speaker_sound((1000, 100), rate=100)
         song_peak = np.abs(pc_speaker.render(resource).pcm).max()
@@ -193,6 +250,7 @@ class PreparationTests(unittest.TestCase):
                                ('snd', 10000): speaker_sound((1000, 30), rate=300),
                                ('snd', 10001): STUB,
                                ('snd', 10010): speaker_sound((2000, 3), rate=300),
+                               ('snd', 10007): speaker_sound((500, 9), (600, 9), rate=300, loops=True),
                                ('snd', 10049): STUB}),
             'NISIBM.DAT': dat({('snd', 25010): speaker_sound((330, 72), (2, ord('b')), (440, 72)),
                                ('snd', 26011): speaker_sound((262, 144)),
@@ -216,6 +274,7 @@ class PreparationTests(unittest.TestCase):
             '7': {'kind': 'pcm', 'file': 'cue-7.wav'},
             '8': {'kind': 'pcm', 'file': 'cue-8.wav'},
             '19': {'kind': 'pcm', 'file': 'cue-19.wav'},
+            '17': {'kind': 'pcm', 'file': 'cue-17.wav'},
             '10013': {'kind': 'pcm', 'file': 'intro-10013.wav', 'duration': 3.5, 'resource_id': 10013,
                       'source_archive': 'DigiSnd.dat'},
             '9788': {'kind': 'pcm', 'file': 'intro-9788.wav', 'duration': 3.25, 'resource_id': 9788,
@@ -283,6 +342,9 @@ class PreparationTests(unittest.TestCase):
         self.assertEqual(result['effects']['7']['file'], 'effect-10000.wav')
         self.assertAlmostEqual(result['effects']['7']['duration'], 30 * (0x1234DC // 300) / pc_speaker.PIT_HZ)
         self.assertEqual(result['effects']['8'], {'file': 'silence.wav', 'silent': True, 'duration': 0.0})
+        # The gate's movement loops on the speaker.
+        self.assertEqual(result['effects']['17']['speaker_loop'], True)
+        self.assertNotIn('speaker_loop', result['effects']['7'])
         self.assertEqual(result['effects']['19'],
                          {'file': 'silence.wav', 'silent': True, 'duration': 0.0, 'absent': True})
         # The intro's and cutscenes' digitized sounds: NISIBM.DAT's sound of
@@ -297,7 +359,7 @@ class PreparationTests(unittest.TestCase):
         self.assertEqual(result['scene_effects']['scene-1-5'],
                          {'file': 'silence.wav', 'silent': True, 'duration': 1.25, 'absent': True})
         self.assertEqual(sorted(path.name for path in folder.iterdir()),
-                         ['effect-10000.wav', 'effect-10010.wav', 'manifest.json', 'nis-25010.wav', 'nis-26011.wav',
+                         ['effect-10000.wav', 'effect-10007.wav', 'effect-10010.wav', 'manifest.json', 'nis-25010.wav', 'nis-26011.wav',
                           'nis-effect-10049.wav', 'nis-effect-10545.wav', 'silence.wav', 'song-10246.wav'])
         self.assertEqual(set(result['source']), {'origin', 'ibmsnd_sha256', 'nisibm_sha256'})
         for name in ('song-10246.wav', 'silence.wav'):
@@ -305,9 +367,9 @@ class PreparationTests(unittest.TestCase):
                 self.assertEqual((reader.getnchannels(), reader.getsampwidth(), reader.getframerate()),
                                  (1, 2, 48000))
         self.assertEqual(json.loads((folder / 'manifest.json').read_text(encoding='ascii')), result)
-        # Three DOS songs and three effects.
-        self.assertEqual(steps[0], (0, 6))
-        self.assertEqual(steps[-1], (6, 6))
+        # Three DOS songs and four effects.
+        self.assertEqual(steps[0], (0, 7))
+        self.assertEqual(steps[-1], (7, 7))
         self.assertFalse(list(self.audio.glob('.dos-speaker-new')))
 
     def test_without_the_speaker_sounds(self):
@@ -417,6 +479,13 @@ class EngineTests(unittest.TestCase):
         playback = Mock()
         playback.busy.return_value = False
         return AudioEngine(self.directory.name, playback, music_source=source), playback
+
+    def test_every_frame_ends_a_gate_loop_no_longer_heard(self):
+        audio, playback = self.engine(DOS_SPEAKER_MUSIC)
+        playback.playing_effects.return_value = ()
+        audio.flush()
+        audio.flush()
+        self.assertEqual(playback.expire_speaker_loop.call_count, 2)
 
     def test_the_fourth_soundtrack(self):
         self.assertEqual(MUSIC_SOURCES[-1], DOS_SPEAKER_MUSIC)
@@ -597,7 +666,35 @@ class SingleVoiceTests(unittest.TestCase):
         playback.play('music', 40, offset=2)
         channel.stop.assert_called_once()
 
-    def test_gate_loops_play_once_a_request(self):
+    def test_a_gate_loops_on_the_speaker_while_it_is_heard(self):
+        playback = MixerPlayback.__new__(MixerPlayback)
+        channel, music, sound = Mock(), Mock(), Mock()
+        music.get_busy.return_value = False
+        playback.channels, playback.sounds = {'effect': channel, 'music': music}, {17: sound, 7: Mock()}
+        playback.effects, playback.effect_channels, playback.gate_tail = {}, [], Mock()
+        playback.silent, playback.absent, playback.speaker_loops = {}, set(), {17}
+        playback.single_voice, playback.music_sounding, playback.speaker_loop = True, True, None
+        playback.gate_lifetimes = {17: 1045}
+        clock = Mock(return_value=100.0)
+        with patch('pop2.audio.time.monotonic', clock):
+            playback.play('effect', 17)
+            channel.play.assert_called_once_with(sound, loops=-1)
+            channel.get_busy.return_value, channel.get_sound.return_value = True, sound
+            clock.return_value = 101.0
+            playback.sustain_gate()          # asked again: heard a while more
+            clock.return_value = 102.0
+            self.assertTrue(playback.busy('effect'))
+            channel.stop.assert_not_called()
+            clock.return_value = 102.1       # no longer asked for
+            playback.busy('effect')
+            channel.stop.assert_called_once()
+            self.assertIsNone(playback.speaker_loop)
+            # Other sounds play once.
+            channel.reset_mock()
+            playback.play('effect', 7)
+            channel.play.assert_called_once_with(playback.sounds[7])
+
+    def test_releasing_a_gate_stops_its_sound(self):
         self.speaker()
         self.playback.play('effect', 7)
         self.playback.sustain_gate('effect')
