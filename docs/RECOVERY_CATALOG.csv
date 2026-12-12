@@ -923,8 +923,8 @@ segment,segment_name,name,body_offset,marker_offset,body_method,review_status,pr
 20,Mohawk Libs 1,mmaudioEnable,0x33fe,0x3468,decoded,indexed-only,,No semantic review recorded in this prototype catalog,3,2
 20,Mohawk Libs 1,mmaudioInit,0x347a,0x376a,decoded,indexed-only,,No semantic review recorded in this prototype catalog,1,25
 20,Mohawk Libs 1,mmaudioQuit,0x377a,0x3798,decoded,indexed-only,,No semantic review recorded in this prototype catalog,2,1
-20,Mohawk Libs 1,calcBlocks__7waveObj,0x37a8,0x396e,decoded,partial,pop2/audio_loop.py;tests/test_audio_loop.py;tools/probe_stone_gate_audio.py;pop2/audio.py,Branch ledger rows with tested (T) scope citing CODE in this marker region: Cavern movement17 internal sustain loop and cue admission,1,1
-20,Mohawk Libs 1,create__7waveObj,0x3986,0x3da0,decoded,partial,pop2/audio_loop.py;tests/test_audio_loop.py;tools/probe_stone_gate_audio.py;pop2/audio.py,Branch ledger rows with tested (T) scope citing CODE in this marker region: Cavern movement17 internal sustain loop and cue admission,1,19
+20,Mohawk Libs 1,calcBlocks__7waveObj,0x37a8,0x396e,decoded,partial,pop2/audio_loop.py;tests/test_audio_loop.py;tools/probe_stone_gate_audio.py;pop2/audio.py;tests/test_audio.py;tests/test_desert.py,Branch ledger rows with tested (T) scope citing CODE in this marker region: Cavern movement17 internal sustain loop and cue admission; Shore wave 51 loops its whole sample,1,1
+20,Mohawk Libs 1,create__7waveObj,0x3986,0x3da0,decoded,partial,pop2/audio_loop.py;tests/test_audio_loop.py;tools/probe_stone_gate_audio.py;pop2/audio.py;tests/test_audio.py;tests/test_desert.py,Branch ledger rows with tested (T) scope citing CODE in this marker region: Cavern movement17 internal sustain loop and cue admission; Shore wave 51 loops its whole sample,1,19
 20,Mohawk Libs 1,devicePrepare__7waveObj,0x3db4,0x3e8e,jump_table,indexed-only,,No semantic review recorded in this prototype catalog,0,3
 20,Mohawk Libs 1,deviceStart__7waveObj,0x3eaa,0x40f6,jump_table,indexed-only,,No semantic review recorded in this prototype catalog,0,15
 20,Mohawk Libs 1,deviceStop__7waveObj,0x4110,0x41d8,jump_table,indexed-only,,No semantic review recorded in this prototype catalog,0,5
@@ -935,7 +935,7 @@ segment,segment_name,name,body_offset,marker_offset,body_method,review_status,pr
 20,Mohawk Libs 1,pause__7waveObj,0x445e,0x44c8,jump_table,indexed-only,,No semantic review recorded in this prototype catalog,0,1
 20,Mohawk Libs 1,prepare__7waveObj,0x44dc,0x456e,jump_table,indexed-only,,No semantic review recorded in this prototype catalog,0,2
 20,Mohawk Libs 1,releaseLoop__7waveObj,0x4584,0x4662,jump_table,indexed-only,,No semantic review recorded in this prototype catalog,0,7
-20,Mohawk Libs 1,resetLoop__7waveObj,0x467c,0x46c4,jump_table,partial,pop2/audio_loop.py;tests/test_audio_loop.py;tools/probe_stone_gate_audio.py;pop2/audio.py,Branch ledger rows with tested (T) scope citing CODE in this marker region: Cavern movement17 internal sustain loop and cue admission,0,0
+20,Mohawk Libs 1,resetLoop__7waveObj,0x467c,0x46c4,jump_table,partial,pop2/audio_loop.py;tests/test_audio_loop.py;tools/probe_stone_gate_audio.py;pop2/audio.py;tests/test_audio.py;tests/test_desert.py,Branch ledger rows with tested (T) scope citing CODE in this marker region: Cavern movement17 internal sustain loop and cue admission; Shore wave 51 loops its whole sample,0,0
 20,Mohawk Libs 1,resume__7waveObj,0x46dc,0x4746,jump_table,indexed-only,,No semantic review recorded in this prototype catalog,0,1
 20,Mohawk Libs 1,seek__7waveObj,0x475a,0x480e,jump_table,indexed-only,,No semantic review recorded in this prototype catalog,0,1
 20,Mohawk Libs 1,start__7waveObj,0x4820,0x48cc,jump_table,indexed-only,,No semantic review recorded in this prototype catalog,0,0

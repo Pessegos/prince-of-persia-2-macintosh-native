@@ -132,6 +132,32 @@ request. On the paired level-2 replay all four starts match the
 Macintosh. A rising stone leaves the shore wave playing under
 the port's mixed-effects policy.
 
+The shore wave (cue 51, `DigiSnd.dat` WAVE 9803) loops its whole
+sample: the resource's loop runs from frame 0 to 36396 of 36396 with
+repeat count 65535. As for cue 17, calcBlocks 20:37a8 makes that one
+block with both loop flags and resetLoop 20:467c repeats it for ever,
+so on the Macintosh the waves follow one another with no gap. DesertFunc
+(18:01ee-020a) asks for the wave again only once it has stopped:
+another sound took the single channel from it, as any can (its priority
+200 is the lowest). The port used to play the sample once and wait for
+that request. The next game update, up to 1/12 s later, started the
+next wave, and a capture of the mixer's output showed silences of 5 to
+69 ms between waves. `MixerPlayback` now loops the wave on its channel.
+In a 20-second capture of the actual output it is the sample repeated
+frame for frame. Single-channel comparison mode loops it the same way.
+
+The mix gives the wave a port exception. On the Macintosh the next sound
+cuts it: the quicksand's sinking (SEQS 27) begins with cue 54, so a death
+there never waits for the wave. In the mix the wave goes on under the
+other sounds, so it would hold PlayerCtrl's death wait (4:3c02-3c24,
+which excuses only 272, 17 and 192) and the retry message for ever; in
+the mix it holds neither. Song 50 still stops it in the room by the cave
+(18:0212-0238), and a level change, retry or load stops it with every
+other sound. The PC speaker's version of the sound is silent, as in DOS.
+Tests: `tests.test_audio_loop` (SDL output), `tests.test_audio`
+(death wait, comparison mode) and `tests.test_desert` (a quicksand death
+with the wave sounding).
+
 Falling slabs can restart the debris voice (cue 26, mode 2).
 The room-8 blade trial in level 7 has two impacts six updates
 apart. Both starts are audible while simultaneous debris

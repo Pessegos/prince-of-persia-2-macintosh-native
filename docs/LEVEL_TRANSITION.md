@@ -31,7 +31,9 @@ through the ship's departure, the voyage cutscene and the beach arrival.
   CODE:5 11e2, is a visibility gate, not a separate animation timer.
 - DesertFunc, CODE:18 01ee-020a, checks `PrinceSndOn(51)` and queues wave
   sound 51 again when that specific cue finishes; unrelated effects do not
-  suppress the repeat.
+  suppress the repeat. The wave's resource loops its whole sample, so it
+  finishes only when another sound cuts it; the port loops it with no gap
+  between waves (see AUDIO_RECOVERY.md, Mixed Gameplay Effects).
 - DesertFunc, CODE:18 0180-01d8, calls CycleColors at 17:06da every third
   update for palette ranges 222–228, 229–239 and 240–244. The shore and
   plank renderer retains those indices for the cycle. This animation runs
