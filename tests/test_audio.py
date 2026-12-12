@@ -266,6 +266,20 @@ class CueTests(unittest.TestCase):
         self.busy['effect'] = False
         self.assertTrue(self.audio.death_ready())
 
+    def test_on_one_channel_the_surf_holds_a_death_until_a_sound_takes_it(self):
+        audio = AudioEngine(self.directory.name, self.playback, mix_mechanisms=False)
+        audio.add_sound(51)
+        audio.flush()
+        self.playback.play.assert_called_with('effect', 51)
+        self.busy['effect'] = True
+        self.assertFalse(audio.death_ready())
+        self.assertTrue(audio.effect_busy)
+        audio.add_sound(7)
+        audio.flush()
+        self.playback.play.assert_called_with('effect', 7)
+        self.busy['effect'] = False
+        self.assertTrue(audio.death_ready())
+
     def test_native_single_effect_arbitration_remains_available_for_comparison(self):
         audio = AudioEngine(self.directory.name, self.playback, mix_mechanisms=False)
         audio.cues[17]['priority'] = 110
@@ -841,6 +855,27 @@ class PolyphonicCueTests(unittest.TestCase):
         self.assertTrue(self.audio.effect_busy)
         self.audio.stop_sound(272)
         self.assertFalse(self.audio.effect_busy)
+
+    def test_the_surf_sounds_on_past_its_wave_and_holds_no_death(self):
+        self.audio.add_sound(51)
+        self.audio.flush()
+        surf = self.playback.effects[51]
+        self.clock.wait(.6)   # past the end of its half-second sample
+        self.assertTrue(surf.get_busy())
+        self.assertTrue(self.audio.sound_playing(51))
+        self.assertTrue(self.audio.death_ready())
+        self.assertFalse(self.audio.effect_busy)
+        self.audio.add_sound(7)
+        self.assertFalse(self.audio.death_ready())
+        self.assertTrue(self.audio.effect_busy)
+        self.audio.flush()
+        self.assertFalse(self.audio.death_ready())
+        self.audio.stop_sound(7)
+        self.assertTrue(self.audio.death_ready())
+        self.assertIs(self.playback.effects[51], surf)
+        self.audio.stop_sound(51)
+        self.assertFalse(surf.get_busy())
+        self.assertFalse(self.audio.sound_playing(51))
 
     def test_contact_still_suppresses_the_same_ticks_redundant_empty_swing(self):
         for contact in (10, 12, 31):

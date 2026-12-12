@@ -9,9 +9,10 @@ import wave
 
 import numpy as np
 
-from pop2.audio import MixerPlayback
+from pop2.audio import MixerPlayback, SURF_CUE
 from pop2.audio_loop import PcmSustain, gate_loop_bounds
 from pop2.paths import ASSET_DIR
+from tests.mix_clock import MixClock
 
 
 def write_pcm(path, samples, rate=48000):
@@ -153,6 +154,49 @@ class SustainSdlTests(unittest.TestCase):
         self.wait_blocks(len(self.blocks) + 11)
         self.assertFalse(np.concatenate(self.blocks[-2:]).any())
         self.assertFalse(self.sustain.positions)
+
+
+class SurfSdlTests(unittest.TestCase):
+    """Level two's surf as SDL mixes it: one wave straight after another."""
+
+    def setUp(self):
+        env = patch.dict(os.environ, {'SDL_AUDIODRIVER': 'dummy'})
+        env.start()
+        self.addCleanup(env.stop)
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        path = Path(directory.name)
+        # Never zero and never the same twice in a wave: a gap between waves, a
+        # wave started again part way or a stretch skipped would all show.
+        self.wave = np.repeat((np.arange(1700) + 1000).astype(np.int16)[:, None], 2, axis=1)
+        write_pcm(path / 'surf.wav', self.wave)
+        self.playback = MixerPlayback(path, {SURF_CUE: {'file': 'surf.wav'}})
+        self.addCleanup(self.playback.close)
+        self.clock = MixClock(keep_blocks=True)
+        self.addCleanup(self.clock.close)
+
+    def heard(self, channel):
+        """Four waves heard, and the channel still playing the next."""
+        self.clock.wait(4.5 * len(self.wave) / self.clock.rate)
+        recorded = np.concatenate(self.clock.blocks).reshape(-1, 2)
+        first = np.flatnonzero(recorded[:, 0])[0]
+        np.testing.assert_array_equal(recorded[first:first + 4 * len(self.wave)], np.tile(self.wave, (4, 1)))
+        self.assertTrue(channel.get_busy())
+
+    def test_the_mixed_effect_repeats_its_wave_without_a_gap_until_stopped(self):
+        self.playback.play_effect(SURF_CUE)
+        self.heard(self.playback.effects[SURF_CUE])
+        self.assertEqual(self.playback.playing_effects(), (SURF_CUE,))
+        channel = self.playback.effects[SURF_CUE]
+        self.playback.stop_effect(SURF_CUE)
+        self.assertFalse(channel.get_busy())
+        self.assertEqual(self.playback.playing_effects(), ())
+
+    def test_the_single_channel_repeats_it_too(self):
+        self.playback.play('effect', SURF_CUE)
+        self.heard(self.playback.channels['effect'])
+        self.playback.stop('effect')
+        self.assertFalse(self.playback.busy('effect'))
 
 
 if __name__ == '__main__':

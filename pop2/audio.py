@@ -31,6 +31,17 @@ GATE_LOOP_CUES = frozenset((17, 272))
 GATE_SLAM_CUES = frozenset((20, 275))
 GATE_PRIORITY = (20, 275, 17, 272, 18, 273, 274)
 MECHANISM_CUES = frozenset(GATE_PRIORITY)
+# The surf on level two's shore, asked for again whenever it is not sounding
+# (DesertFunc 18:01ee-020a). Its resource loops the whole sample (frames
+# 0-36396 of 36396, repeat count 65535): calcBlocks 20:37a8 makes that one
+# block with both loop flags and resetLoop 20:467c repeats it for ever, so
+# the waves follow one another with no gap until something stops them.
+SURF_CUE = 51
+# PlayerCtrl 4:3c02-3c24 waits for the sound playing to end before it counts
+# a death on, unless that sound is the gates' movement or 192. In the mix of
+# effects the surf also holds neither that wait nor the death's message: it
+# goes on under the sounds that would cut it on the Macintosh's one channel.
+UNAWAITED_CUES = frozenset((272, 17, 192))
 
 
 def scene_sound_key(resource_id, kind):
@@ -424,6 +435,8 @@ class MixerPlayback:
                 sustain.start(voice.effect_channel)
             self.channels[bus].play(sound, loops=-1)
             self.sustain_gate(bus)
+        elif cue == SURF_CUE and not offset:
+            self.channels[bus].play(sound, loops=-1)
         else:
             self.channels[bus].play(sound)
         if voice is not None and cue == 17 and self.gate_duck is not None:
@@ -492,7 +505,10 @@ class MixerPlayback:
             self.effect_channels.append(channel)
             self.effect_channel_ids[channel] = index
         channel.set_volume(self.effect_volume)
-        channel.play(self.sounds[cue])
+        if cue == SURF_CUE:
+            channel.play(self.sounds[cue], loops=-1)
+        else:
+            channel.play(self.sounds[cue])
         self.effects[cue] = channel
         if cue == 26 and self.gate_duck is not None:
             self.gate_duck.watch(self.effect_channel_ids[channel], 'impact')
@@ -934,9 +950,9 @@ class AudioEngine:
 
     @property
     def effect_busy(self):
-        return (bool(self.pending_effects) or bool(self.gate_events)
-                or any(self._effect_busy(bus) for bus in self.effect_buses)
-                or self.mix_effects and bool(self.playback.playing_effects()))
+        mixed = (*self.pending_effects, *(self.playback.playing_effects() if self.mix_effects else ()))
+        return (any(cue != SURF_CUE for cue in mixed) or bool(self.gate_events)
+                or any(self._effect_busy(bus) for bus in self.effect_buses))
 
     def _effect_busy(self, bus):
         return getattr(self, f"pending_{bus}") is not None or self.playback.busy(bus)
@@ -985,10 +1001,10 @@ class AudioEngine:
         self.music_end = None
 
     def death_ready(self):
-        if self.mix_effects and any(cue not in (272, 17, 192) for cue in
+        if self.mix_effects and any(cue not in UNAWAITED_CUES and cue != SURF_CUE for cue in
                                     (*self.pending_effects, *self.playback.playing_effects())):
             return False
-        return all(getattr(self, f"current_{bus}") in (272, 17, 192)
+        return all(getattr(self, f"current_{bus}") in UNAWAITED_CUES
                    or not self._effect_busy(bus) for bus in self.effect_buses)
 
     def death_song(self, method):

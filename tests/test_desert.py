@@ -905,6 +905,32 @@ class OriginalDesertTests(unittest.TestCase):
         scene.advance_audio()
         self.assertEqual(audio.current_music, 49)
 
+    def test_a_quicksand_death_does_not_wait_for_the_surf_sounding_on(self):
+        from pop2.audio import AudioEngine
+        from tests.test_audio import TimedPlayback
+        from tests.test_terrain import RooftopSceneTests
+
+        scene = self.scene
+        scene.jump_to_room(0, x=278)
+        scene.game.desert.stones = [Stone(0, 0, 0) for _ in range(6)]
+        audio = AudioEngine(playback=Mock())
+        # No cave song to stop the surf, which loops (MixerPlayback).
+        audio.set_music_enabled(False)
+        playback = audio.playback = TimedPlayback(audio.cues)
+        audio.cues[51]['duration'] = float('inf')
+        scene.audio = audio
+        audio.add_sound(51)
+        audio.flush()
+        song = audio.manifest['death_cues'][8]
+        for _ in range(80):
+            playback.advance(0.101)
+            RooftopSceneTests.tick(self)
+            if audio.current_music == song:
+                break
+        self.assertEqual(scene.death.method, 8)
+        self.assertEqual(audio.current_music, song)
+        self.assertTrue(audio.sound_playing(51))
+
     def test_quicksand_inputs_do_not_cancel_the_native_death_animation(self):
         from tests.test_terrain import RooftopSceneTests
 
