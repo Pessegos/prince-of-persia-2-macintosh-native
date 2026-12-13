@@ -26,6 +26,18 @@ class SettingsTests(unittest.TestCase):
         with patch.object(ipc.sys, 'platform', 'win32'):
             self.assertEqual(list(ipc.endpoints()), [rf'\\?\pipe\discord-ipc-{i}' for i in range(10)])
 
+    @unittest.skipIf(sys.platform == 'win32', 'Unix socket paths')
+    def test_unix_discovery_ignores_regular_files_and_finds_sandboxed_socket(self):
+        import socket
+
+        with tempfile.TemporaryDirectory(dir='/tmp') as folder:
+            (Path(folder) / 'discord-ipc-0').touch()
+            nested = Path(folder) / 'app' / 'com.discordapp.Discord' / 'discord-ipc-4'
+            nested.parent.mkdir(parents=True)
+            with socket.socket(socket.AF_UNIX) as server, patch.dict(os.environ, XDG_RUNTIME_DIR=folder):
+                server.bind(str(nested))
+                self.assertEqual(next(ipc.endpoints()), str(nested))
+
 
 class WireTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
@@ -118,6 +130,20 @@ class WireTests(unittest.IsolatedAsyncioTestCase):
         await self.send(1, {'evt': 'ERROR', 'data': {'message': 'Invalid client'}})
         await self.handshake()
         await self.check_update({'type': 0})
+        self.client.stop()
+        await self.check_update(None)
+
+    async def test_start_disconnected_and_publish_only_latest_on_launch(self):
+        with patch.object(ipc, 'endpoints', return_value=[]) as missing:
+            self.client.start({'details': 'Old'})
+            for _ in range(100):
+                if missing.called:
+                    break
+                await asyncio.sleep(.01)
+            self.assertTrue(missing.called)
+            self.client.latest = {'details': 'Now'}
+        await self.handshake()
+        await self.check_update({'details': 'Now'})
         self.client.stop()
         await self.check_update(None)
 
