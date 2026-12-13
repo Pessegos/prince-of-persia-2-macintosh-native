@@ -546,7 +546,7 @@ class LevelRenderer:
                 and getattr(drawn, 'takes_the_sinking', False))
 
     def animated_layer(self, frame, room_id, harbor, front=False, frame_number=0, desert=None, caverns=None,
-                       falling=None):
+                       falling=None, *, potion_colors='mac'):
         """The room's moving scenery behind (or, with ``front``, over) the characters.
 
         ``falling``, when a list, receives each falling slab as (MOB type, X,
@@ -567,7 +567,7 @@ class LevelRenderer:
                 return draw_final_scenery(frame, room_id, caverns, level_number=self.level.number,
                                           terrain=self.cavern_map)
             frame = draw_cavern_flasks(frame, room_id, caverns, self.cavern_map,
-                                       level_number=self.level.number)
+                                       level_number=self.level.number, potion_colors=potion_colors)
             return draw_final_scenery(frame, room_id, caverns, level_number=self.level.number,
                                       front=True, terrain=self.cavern_map)
         if self.level.kind in (2, 3, 4) and caverns is not None:
@@ -582,7 +582,7 @@ class LevelRenderer:
             if front:
                 # Flask bodies and particles belong in front of actors.
                 frame = draw_cavern_flasks(frame, room_id, caverns, self.cavern_map,
-                                           level_number=self.level.number)
+                                           level_number=self.level.number, potion_colors=potion_colors)
                 if self.level.kind == 4:
                     # The sword item is a front-layer command (6:14ce, tile 22).
                     frame = draw_sword_items(frame, room_id, caverns, self.cavern_map,

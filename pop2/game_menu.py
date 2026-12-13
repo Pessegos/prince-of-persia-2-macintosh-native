@@ -7,6 +7,7 @@ from PIL import Image, ImageColor, ImageDraw
 from pop2.game_ui import DevelopmentMenu, VISIBLE_SIZE, centered_panel
 from pop2 import menu_theme
 from pop2.menu_theme import c
+from pop2.preferences import DISCORD_MODES, POTION_COLORS
 
 
 # The author's peach beside the About credit: their own pixel art, in the
@@ -79,6 +80,9 @@ class GameMenu:
     copy_protection: bool = True
     cave_ambience: bool = False
     menu_sounds: bool = True
+    potion_colors: str = 'mac'
+    discord_presence: str = 'off'
+    discord_status: str = ''
     # The music's source (pop2.audio.MUSIC_SOURCES) and those prepared.
     music_source: str = 'mac'
     music_sources: tuple = ('mac',)
@@ -124,14 +128,18 @@ class GameMenu:
     # Pages with a vertical list of commands or settings.
     LIST_PAGES = ("menu", "options", "sound")
     # Each heading opens a group. Back sits a little apart from the list.
-    OPTION_HEADINGS = {0: "Sound", 2: "Display", 4: "Game"}
+    OPTION_HEADINGS = {0: "Sound", 2: "Display", 5: "Misc"}
     SOUND_HEADINGS = {0: "Volume", 4: "Playback"}
     HEADING_HEIGHT = 24
     BACK_GAP = 10
-    OPTIONS_PANEL = centered_panel(384, 36 + 3 * HEADING_HEIGHT + 6 * ROW_HEIGHT + BACK_GAP + 14)
+    OPTIONS_PANEL = centered_panel(384, 36 + 3 * HEADING_HEIGHT + 8 * ROW_HEIGHT + BACK_GAP + 14)
     SOUND_PANEL = centered_panel(384, 36 + 2 * HEADING_HEIGHT + 8 * ROW_HEIGHT + BACK_GAP + 14)
     MUSIC_SOURCE_LABELS = {'mac': 'Macintosh', 'dos-sb': 'Sound Blaster', 'dos-mt32': 'Roland MT-32',
                            'dos-speaker': 'PC Speaker'}
+    CHOICES = {'music_source': MUSIC_SOURCE_LABELS, 'potion_colors': POTION_COLORS,
+               'discord_presence': DISCORD_MODES}
+    DISCORD_HINTS = {'off': 'No sharing', 'basic': 'Game and session time',
+                     'detailed': 'Also level and activity'}
     STATUS_COLORS = {'busy': "#999999", 'ready': "#f4d873", 'error': "#ff9b9b"}
     # Beside Playback while the Soundtrack row is chosen, as the Volume heading names
     # its keys ('-' for '+', which the game's font draws as a trademark sign).
@@ -190,8 +198,10 @@ class GameMenu:
             MenuItem("master_volume", "Volume", "", volume='master', level=self.master_volume),
             MenuItem("sound_page", "Sound settings", ""),
             MenuItem("ambience", "Ambient effects", "Alt+A", checked=self.cave_ambience),
+            MenuItem("potion_colors", "Potion colors", POTION_COLORS[self.potion_colors]),
             MenuItem("fullscreen", "Fullscreen", "Alt+Enter", checked=self.fullscreen),
             MenuItem("copy_protection", "Copy protection", "", checked=self.copy_protection),
+            MenuItem("discord_presence", "Discord Rich Presence", DISCORD_MODES[self.discord_presence]),
             MenuItem("options_back", "Back" if self.return_to_menu else "Close", ""),
         )
 
@@ -280,12 +290,13 @@ class GameMenu:
             return "changed"
         if item.volume:   # a volume and nothing else: Left and Right set it
             return "changed"
-        if item.action == "music_source":
+        if item.action in self.CHOICES:
             if self.dropdown:
-                return self.choose_music_source()
+                return self.choose_option()
             self.dropdown = True
-            sources = tuple(self.MUSIC_SOURCE_LABELS)
-            self.option_index = sources.index(self.music_source) if self.music_source in sources else 0
+            choices = tuple(self.CHOICES[item.action])
+            value = getattr(self, item.action)
+            self.option_index = choices.index(value) if value in choices else 0
             return "changed"
         return item.action if item.enabled else "changed"
 
@@ -338,10 +349,26 @@ class GameMenu:
         self.music_source = source
         return "music_source"
 
-    def soundtrack_option_rect(self, index):
-        left, _, right, bottom = self.row_rect(self.focus)
-        top = bottom + 1 + index * self.ROW_HEIGHT
+    def choose_option(self):
+        action = self.items[self.focus].action
+        if action == 'music_source':
+            return self.choose_music_source()
+        self.dropdown = False
+        value = tuple(self.CHOICES[action])[self.option_index]
+        if value == getattr(self, action):
+            return 'changed'
+        setattr(self, action, value)
+        return action
+
+    def option_rect(self, index):
+        left, top, right, bottom = self.row_rect(self.focus)
+        count = len(self.CHOICES[self.items[self.focus].action])
+        # Discord is the last option. Open its list upwards to stay inside the frame.
+        first = top - count * self.ROW_HEIGHT if self.items[self.focus].action == 'discord_presence' else bottom + 1
+        top = first + index * self.ROW_HEIGHT
         return (left, top, right, top + self.ROW_HEIGHT - 1)
+
+    soundtrack_option_rect = option_rect
 
     def volume_x(self, level):
         """The middle of a slider's knob at `level`."""
@@ -412,12 +439,12 @@ class GameMenu:
             elif key in ("Return", "KP_Enter", "space"):
                 return self.activate()
             return "changed"
-        if self.page == "sound" and self.dropdown:
+        if self.page in ("sound", "options") and self.dropdown:
             if key in ("Return", "KP_Enter", "space"):
-                return self.choose_music_source()
+                return self.choose_option()
             if key in ("Up", "Down"):
                 step = -1 if key == "Up" else 1
-                self.option_index = (self.option_index + step) % len(self.MUSIC_SOURCE_LABELS)
+                self.option_index = (self.option_index + step) % len(self.CHOICES[self.items[self.focus].action])
             elif key in ("Escape", "Tab"):
                 self.dropdown = False
             if key != "Tab":
@@ -500,9 +527,9 @@ class GameMenu:
                 return None
             return next((i for i, rect in enumerate(self.CAPTURE_CONTROLS)
                          if DevelopmentMenu.contains(rect, x, y)), None)
-        if self.page == "sound" and self.dropdown:
-            return next((i for i in range(len(self.MUSIC_SOURCE_LABELS))
-                         if DevelopmentMenu.contains(self.soundtrack_option_rect(i), x, y)), None)
+        if self.page in ("sound", "options") and self.dropdown:
+            return next((i for i in range(len(self.CHOICES[self.items[self.focus].action]))
+                         if DevelopmentMenu.contains(self.option_rect(i), x, y)), None)
         if self.page in self.LIST_PAGES:
             return next((i for i in self.visible_indices()
                          if DevelopmentMenu.contains(self.row_rect(i), x, y)), None)
@@ -526,7 +553,7 @@ class GameMenu:
         if self.page == 'saves':
             return self.save_browser.hover(x, y)
         index = self.hit(x, y)
-        field = "option_index" if self.dropdown and self.page in ("screenshots", "sound") else "focus"
+        field = "option_index" if self.dropdown and self.page in ("screenshots", "sound", "options") else "focus"
         if index is None or index == getattr(self, field):
             return False
         setattr(self, field, index)
@@ -563,12 +590,12 @@ class GameMenu:
                 self.screenshot_scale = index + 1
             self.dropdown = False
             return "changed"
-        if self.page == "sound" and self.dropdown:
+        if self.page in ("sound", "options") and self.dropdown:
             if index is None:
                 self.dropdown = False
                 return "changed"
             self.option_index = index
-            return self.choose_music_source()
+            return self.choose_option()
         if index is None:
             return "changed"
         self.focus = index
@@ -694,7 +721,7 @@ class GameMenu:
                 draw.polygon(((right - 9, y + 3), (right + 1, y + 3), (right - 4, y + 9)),
                              fill=gold if selected else white, outline=c("#0c0c0c"))
                 return
-            if item.action == "music_source":
+            if item.action in self.CHOICES:
                 text(item.shortcut, right - 18, y, color, "right")
                 draw.polygon(((right - 9, y + 3), (right + 1, y + 3), (right - 4, y + 9)),
                              fill=gold if selected else white, outline=c("#0c0c0c"))
@@ -774,6 +801,8 @@ class GameMenu:
                 if i == 0 and selected.volume:
                     hint = "Left/Right 5%   Shift 1%" if self.sound else "Muted   Alt-T for sound"
                     text(hint, self.VALUE_RIGHT, heading_y, muted, "right")
+                if heading == "Misc" and selected.action == "discord_presence" and self.discord_status:
+                    text(self.discord_status, self.VALUE_RIGHT, heading_y, muted, "right")
                 if self.page == "sound" and heading == "Playback" and self.soundtrack_status:
                     kind, status = self.soundtrack_status
                     text(status, self.VALUE_RIGHT, heading_y, c(self.STATUS_COLORS.get(kind, "#999999")), "right")
@@ -783,15 +812,19 @@ class GameMenu:
                     text(self.SOUNDTRACK_HINT, self.VALUE_RIGHT, heading_y, muted, "right")
             back_rect = self.row_rect(len(items) - 1)
             button(back_rect, items[-1].label, self.focus == len(items) - 1)
-            if self.page == "sound" and self.dropdown:
-                for i, (source, label) in enumerate(self.MUSIC_SOURCE_LABELS.items()):
-                    rect = self.soundtrack_option_rect(i)
+            if self.dropdown:
+                action = selected.action
+                for i, (source, label) in enumerate(self.CHOICES[action].items()):
+                    rect = self.option_rect(i)
                     active = i == self.option_index
                     draw.rectangle(rect, fill=c("#303030") if active else c("#222222"),
                                    outline=gold if active else c("#404040"))
-                    color = (gold if source == self.music_source else white) if source in self.music_sources else muted
+                    color = gold if source == getattr(self, action) else white
+                    if action == "music_source" and source not in self.music_sources:
+                        color = muted
                     text(label, rect[0] + 10, rect[1] + 5, color)
-                    need = self.music_source_need(source) if active else ''
+                    need = (self.music_source_need(source) if action == "music_source" and active
+                            else self.DISCORD_HINTS[source] if action == "discord_presence" else '')
                     if need:
                         text(need, rect[2] - 10, rect[1] + 5, muted, "right")
         else:

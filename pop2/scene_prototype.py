@@ -341,6 +341,8 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         self.native_viewport = None
         preferences = load_preferences()
         self.copy_protection_enabled = preferences.copy_protection
+        self.potion_colors = preferences.potion_colors
+        self.discord_presence = preferences.discord_presence
         self.cave_ambience_enabled = preferences.cave_ambience
         self.menu_sounds_enabled = preferences.menu_sounds
         if hasattr(self.audio, 'set_volume_level'):
@@ -4617,6 +4619,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                                              player_bounds[3] if player_bounds is not None else None,
                                              self.sequence_state, player_bounds, self.frames[self.action])
         frame = self.level_renderer.animated_layer(frame, self.room_id, self.harbor, front=True,
+                                                  potion_colors=getattr(self, 'potion_colors', 'mac'),
                                                   desert=getattr(self.game, "desert", None),
                                                   caverns=self.game.caverns)
         if self.world_flipped():

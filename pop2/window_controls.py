@@ -1364,6 +1364,8 @@ class WindowControls(InputRouting):
                     setattr(self.game_menu, f'{kind}_volume', levels.get(kind, VOLUME_LEVELS))
             self.game_menu.fullscreen = self.fullscreen
             self.game_menu.copy_protection = getattr(self, "copy_protection_enabled", True)
+            self.game_menu.potion_colors = getattr(self, 'potion_colors', 'mac')
+            self.game_menu.discord_presence = getattr(self, 'discord_presence', 'off')
 
     def open_game_menu(self, page="menu", render=True):
         # render=False: the caller opens another page at once and draws only that one.
@@ -1562,6 +1564,15 @@ class WindowControls(InputRouting):
         elif action == "fullscreen":
             self.toggle_fullscreen()
             self.render()
+        elif action == "potion_colors":
+            self.potion_colors = menu.potion_colors
+            remember(potion_colors=self.potion_colors)
+            self.save_preview_cache = {}
+            self.render()
+        elif action == "discord_presence":
+            self.discord_presence = menu.discord_presence
+            remember(discord_presence=self.discord_presence)
+            self.redraw_menu()
         elif action == "copy_protection":
             self.copy_protection_enabled = not getattr(self, "copy_protection_enabled", True)
             remember(copy_protection=self.copy_protection_enabled)
@@ -2051,7 +2062,8 @@ class WindowControls(InputRouting):
 
     def menu_key_action(self, menu, event):
         fields = ('page', 'focus', 'dropdown', 'option_index', 'level_index', 'screen_index',
-                  'screenshot_scale', 'music_source', *(f'{kind}_volume' for kind in VOLUME_KINDS))
+                  'screenshot_scale', 'music_source', 'potion_colors', 'discord_presence',
+                  *(f'{kind}_volume' for kind in VOLUME_KINDS))
         def state():
             browser = getattr(menu, 'save_browser', None)
             viewer = getattr(menu, 'cutscene_viewer', None) if menu.page == 'cutscenes' else None
