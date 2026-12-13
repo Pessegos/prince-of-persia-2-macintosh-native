@@ -2518,7 +2518,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         before_x = self.sequence_state.target_x
         from pop2.jump_descent import capture_jump_end, descent_drawing, wall_slip_drawing
 
-        jump_end = capture_jump_end(motion, self.sequence_state)
+        jump_end = capture_jump_end(motion, self.sequence_state, level_number=self.game.level.number)
         magic = getattr(getattr(self.game, 'caverns', None), 'final_magic', None)
         events = self.physics.advance(
             motion, self.sequence_runtime, old_x, self.player_bounds(),

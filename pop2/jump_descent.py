@@ -16,11 +16,12 @@ class JumpEnd:
     row: int
 
 
-def capture_jump_end(motion, state):
-    # CheckFloor consumes pose44 when StartFall immediately advances SEQS21.
-    # Retain its pre-alignment drawing point for this bottom-edge transition.
-    if (motion.row != 2 or motion.dead or state.actor_type != 0 or state.level_kind != 3
-            or state.source_sequence_id != 4 or state.action != 44):
+def capture_jump_end(motion, state, *, level_number=None):
+    if (state.action != 44 or state.source_sequence_id != 4 or motion.dead
+            or state.actor_type != 0 or state.level_kind != 3):
+        return None
+    # Level 5, room 2 also has an unsupported gate stop on the middle floor.
+    if motion.row != 2 and (level_number, motion.room, motion.row) != (5, 1, 1):
         return None
     return JumpEnd(replace(state, sound_events=[], sequence_events=[]), motion.room, motion.row)
 
@@ -33,7 +34,8 @@ def descent_drawing(jump, motion, state, previous_drawing=None):
     if (state.source_sequence_id == 7 and previous_drawing is not None
             and previous_drawing.source_sequence_id == 47 and previous_drawing.action == 55):
         return replace(state, current_y=state.current_y - 6)
-    if (jump is None or motion.room != jump.room or motion.row != jump.row + 1
+    # Only bottom-edge falls retain pose 44 when CheckFloor starts SEQS 21.
+    if (jump is None or jump.row != 2 or motion.room != jump.room or motion.row != jump.row + 1
             or state.source_sequence_id != 21):
         return None
     # The simulation has advanced its supporting row. Express the retained

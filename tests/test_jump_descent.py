@@ -37,6 +37,16 @@ class TerminalJumpPoseTests(unittest.TestCase):
                     jump, previous = None, drawn
                 self.assertIsNone(wall_slip_drawing(None, None, motion, replace(stop, action=52), gap, frames))
 
+    def test_middle_gate_jump_only_draws_the_slip_after_a_bump(self):
+        motion = TerrainMotion(1, 1)
+        state = SequenceState(4, action=44, actor_type=0, level_kind=3)
+        self.assertIsNone(capture_jump_end(motion, state, level_number=4))
+        self.assertIsNone(capture_jump_end(replace(motion, room=6), state, level_number=5))
+        jump = capture_jump_end(motion, state, level_number=5)
+        self.assertIsNotNone(jump)
+        fall = replace(state, sequence_id=21, action=102)
+        self.assertIsNone(descent_drawing(jump, replace(motion, row=2, falling=True), fall))
+
     def test_only_the_first_fall_after_the_backward_tip_keeps_the_reach(self):
         motion = TerrainMotion(1, 3, falling=True)
         tip = SequenceState(47, action=55, actor_type=0, level_kind=3)

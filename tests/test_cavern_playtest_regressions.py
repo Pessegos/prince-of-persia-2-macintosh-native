@@ -189,6 +189,33 @@ class CavernEntryReplayTests(unittest.TestCase):
                         crop = viewport.crop((216, 245, 285, 340)).convert('RGB')
                     self.assertEqual(sha256(crop.tobytes()).hexdigest(), digest)
 
+    @unittest.skipUnless((ASSET_DIR / 'caverns_level5.json').is_file(), 'Imported level-five resources required')
+    def test_level_five_middle_gate_slip_keeps_the_spike_timing(self):
+        from PIL import Image
+        from tools.replay_early_campaign import read_tape, record
+
+        route = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes/level5-wall-spike.rle'
+        # A vertical jump before the run moves the takeoff far enough right
+        # for the last stride to reach the second gate above the spikes.
+        masks = read_tape(route, 178) + [4] * 4 + [0] * 18 + [2] * 10 + [22] * 3 + [18] * 18
+        with TemporaryDirectory() as output:
+            path = Path(output)
+            replay = record(path, [masks], start_level=5, capture=((220, 223),))
+            # The heel holds, then the toe slips and the trailing arm rises.
+            for frame, point, colour in (
+                (220, (379, 230), (19, 19, 20)), (221, (379, 230), (19, 19, 20)),
+                (222, (374, 229), (220, 92, 17)), (223, (331, 186), (220, 141, 70)),
+            ):
+                with self.subTest(frame=frame), Image.open(path / f'w{frame:04}.png') as image:
+                    self.assertEqual(image.getpixel(point)[:3], colour)
+
+        frames = replay['frames'][219:227]
+        self.assertEqual([(f['pose'], f['x'], f['y']) for f in frames], [
+            (43, 385, 219), (50, 381, 226), (51, 381, 226), (52, 381, 226),
+            (102, 361, 245), (103, 362, 256), (104, 359, 273), (188, 337, 346),
+        ])
+        self.assertEqual((frames[-1]['room'], frames[-1]['death_method']), (2, 4))
+
     def test_level_five_wall_bump_then_spike_death_on_the_catch(self):
         from tools.replay_early_campaign import read_tape, record
 

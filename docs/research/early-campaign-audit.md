@@ -1293,8 +1293,9 @@ the Windows PCM 1.37 s. The one effect start in that interval
 matches on the same update. The existing background music continues
 through the room cut in both captures.
 
-The port draws a slip when a bottom-row cavern running jump enters SEQS 47
-from pose 44 without support after the stop. On updates 52 and 53 the same
+The port draws a slip when a cavern running jump enters SEQS 47
+from pose 44 without support after the stop. This applies on the bottom
+row and at the middle gate in level 5, room 2. On updates 52 and 53 the same
 leading leg from 43 holds against the stone. A four-pixel drawing offset
 puts the sole against the slope. The second drawing lets the shoulders
 recoil (49), the trailing hand open (43) and the back leg drop (53).
@@ -1542,6 +1543,13 @@ original and corrected Windows then impale the Prince at X337/Y346,
 pose 188, SEQS 54, death method 4. Previous Windows used the caught
 pose's rectangle and the column from the final X387 and survived.
 The regression replays the bump, the catch and the death in order.
+
+Another run in the port reaches the closed gate before falling. Use the
+first 178 masks of the wall-spike tape with the default replay clock, then
+`4*4 0*18 2*10 22*3 18*18`. The middle-floor gate stops the Prince at
+X381/Y226 for updates 220–222. The level-4 slip drawings cover those
+three updates and the first fall pose at 223. He hits the spikes at 226.
+The shorter jump above goes directly into SEQS 21 and keeps its usual drawing.
 
 The paired images at 200 and 201 differ by 778 pixels. The
 194–209 PCM interval shares one effect start. With the existing
