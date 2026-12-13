@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SUPPORT_FILES = ('pop2/cavern_retouch.json', 'pop2/cavern_retouch.png', 'pop2/desert_retouch.json',
                  'pop2/desert_retouch.png', 'pop2/lava_recess.json',
                  'pop2/save_quill.png', 'pop2/screenshot_lava.png',
-                 'pop2/icons/prince.ico', 'pop2/icons/prince.png')
+                 'pop2/icons/prince.ico', 'pop2/icons/prince.png', 'pop2/launcher/harbour.npz')
 DEPENDENCIES = ('Pillow', 'pygame', 'mido', 'numpy', 'unicorn')
 FORBIDDEN_SUFFIXES = {'.rsrc', '.hfs', '.hfv', '.dsk', '.img', '.rom', '.pop2save'}
 
@@ -40,7 +40,8 @@ def validate_bundle(directory):
         if (path.suffix.lower() in FORBIDDEN_SUFFIXES
                 or any(part.lower() in ('assets', 'rendered', '.venv', 'saves') for part in relative.parts)):
             raise ValueError(f'Private/imported data must not be distributed: {relative}')
-    for name in ('PoP2Mac.exe', '_internal/python/python.exe', '_internal/python/pythonw.exe',
+    for name in ('PoP2Mac.exe', 'PoP2 Launcher.exe', '_internal/pop2/launcher/harbour.npz',
+                 '_internal/python/python.exe', '_internal/python/pythonw.exe',
                  '_internal/worker/worker_entry.py', '_internal/worker/portable-worker.json',
                  'LICENSE', 'BUILD-INFO.json', 'README.txt', 'recomplauncher.json'):
         if not (directory / name).is_file():
@@ -105,6 +106,8 @@ def copy_worker_code(bundle, info_file):
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, destination)
     for name in SUPPORT_FILES:
+        if name.startswith('pop2/launcher/'):
+            continue  # The worker does not display the desktop.
         destination = code / name
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / name, destination)
@@ -166,6 +169,8 @@ COLLECT(gui, a.binaries, a.datas, upx=False, name='PoP2Mac')
     subprocess.run([sys.executable, '-m', 'PyInstaller', '--noconfirm', '--distpath', str(work / 'dist'),
                     '--workpath', str(work / 'cache'), str(spec)], cwd=ROOT, check=True)
     bundle = work / 'dist/PoP2Mac'
+    # The second entry point shares the bootloader, application and worker.
+    shutil.copy2(bundle / 'PoP2Mac.exe', bundle / 'PoP2 Launcher.exe')
     shutil.copy2(ROOT / 'LICENSE', bundle / 'LICENSE')
     shutil.copy2(ROOT / 'distribution/README.txt', bundle / 'README.txt')
     # RecompLauncher reads it beside the program (the ZIP's one top folder is unwrapped).

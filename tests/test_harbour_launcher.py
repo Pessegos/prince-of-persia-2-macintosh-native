@@ -1,0 +1,246 @@
+"""The harbour and the Windows entry points, including hidden Tk input."""
+
+from pathlib import Path
+from queue import Queue
+from types import SimpleNamespace
+import tempfile
+import tkinter as tk
+import unittest
+from unittest.mock import Mock, patch
+
+import numpy as np
+
+from pop2 import packaged_app, preferences
+from pop2.launcher import app, panels, transfer
+from pop2.launcher.desktop import Desktop
+from pop2.launcher.harbour import Orbit, HALF_TURN, TICK
+from pop2.import_advice import PROBLEMS
+import run_game
+
+
+class HarbourTests(unittest.TestCase):
+    def test_orbit_continues_forward_and_only_reverses_before_halfway(self):
+        for night in (False, True):
+            with self.subTest(night=night):
+                orbit = Orbit(night)
+                start = HALF_TURN * night
+                self.assertTrue(orbit.switch(0))
+                self.assertEqual(orbit.slot(1), start + 50)
+                self.assertTrue(orbit.switch(1))
+                self.assertEqual(orbit.slot(1.2), start + 40)
+                self.assertEqual(orbit.slot(2.1), start)
+                self.assertTrue(orbit.switch(3))
+                self.assertFalse(orbit.switch(3 + 81 * TICK))
+                self.assertFalse(orbit.switch(6))
+                self.assertEqual(orbit.slot(6.3), HALF_TURN - start)
+                self.assertTrue(orbit.switch(7))
+                self.assertEqual(orbit.slot(8), HALF_TURN - start + 50)
+                self.assertEqual(orbit.slot(10.3), start)
+
+    def test_exact_halfway_is_committed(self):
+        orbit = Orbit(True)
+        orbit.switch(0)
+        self.assertFalse(orbit.switch(1.6))
+        self.assertFalse(orbit.night)
+
+    def test_real_parallel_stages_do_not_complete_one_another(self):
+        states = transfer.states(
+            {"image": (1, 1), "scenery": (42, 1000), "music": (1, 1), "scenes": (1, 3)}
+        )
+        self.assertEqual(
+            states, ("done", "active", "done", "active", "pending", "pending")
+        )
+        self.assertEqual(transfer.details(states).shape, (80, 199))
+
+    def test_both_arcs_and_paper_are_independent_of_tide_phase(self):
+        desk = Desktop(False, "Preview")
+        self.addCleanup(desk.close)
+        for t in (0.0, 0.26, 0.81, 1.6, 2.1, 3.18, 3.2, 3.89, 4.8, 5.8, 6.38, 6.4):
+            if t in (0.0, 3.2):
+                desk.orbit.switch(t)
+            frame = desk.render(t, "home", installed=True)
+            self.assertEqual(frame.size, (960, 600))
+            self.assertEqual(desk.hit(350, 80), "play")
+            self.assertEqual(desk.hit(465, 8), "theme")
+            self.assertEqual(desk.art.frame, int(t / 0.08) % 120)
+        self.assertEqual(desk.slot, 0)
+        self.assertEqual(desk.hit(222, 95), "theme")
+        for t in (9.59, 9.61, 19.22, 170.0):
+            desk.render(t, "home", installed=True)
+        self.assertEqual(desk.art.frame, int(170 / 0.08) % 120)
+
+    def test_all_messages_and_long_image_names_fit_the_desktop(self):
+        portrait = np.full((32, 32), 255, np.uint8)
+        for error in PROBLEMS.values():
+            art, (_, _, r, b), _, _ = panels.sheet(
+                "error", portrait, "", error=error, log=True
+            )
+            self.assertLess(b + 2, 300)
+            self.assertTrue((art[:, r + 3 :] == 255).all())
+        image = Path("a" * 230) / ("b" * 160 + ".hfs")
+        art, box, hits, default = panels.sheet("setup", portrait, "", image=image)
+        self.assertEqual(default, "use")
+        self.assertTrue((art[:, box[2] + 3 :] == 255).all())
+        self.assertTrue(panels.fit(image.name, 46, True).endswith(".hfs"))
+
+    def test_two_executables_and_headless_commands(self):
+        for name, expected in [
+            ("PoP2Mac.exe", []),
+            ("PoP2 Launcher.exe", ["--launcher"]),
+        ]:
+            with (
+                patch.object(packaged_app.sys, "executable", name),
+                patch.object(packaged_app.sys, "platform", "win32"),
+                patch("run_game.main") as main,
+                patch("pop2.prepare_game.prepare", return_value=0) as prepare,
+            ):
+                packaged_app.main([])
+                main.assert_called_once_with(expected)
+                packaged_app.main(["--prepare", "--game=x.dsk"])
+                prepare.assert_called_once_with(["--game=x.dsk"])
+
+    def test_installed_game_bypasses_launcher_unless_requested(self):
+        with (
+            patch.object(run_game, "dependency_errors", return_value=[]),
+            patch.object(run_game, "missing_assets", return_value=[]),
+            patch.object(run_game, "setup_game") as setup,
+            patch.object(run_game, "launch_game") as play,
+        ):
+            run_game.main([])
+            setup.assert_not_called()
+            play.assert_called_once_with(False)
+            run_game.main(["--launcher"])
+            setup.assert_called_once_with(run_game.PROJECT, [])
+            play.assert_called_with(False, root=setup.return_value)
+
+
+class HiddenLauncherTests(unittest.TestCase):
+    def setUp(self):
+        try:
+            self.root = tk.Tk()
+        except tk.TclError as error:
+            self.skipTest(str(error))
+        self.root.withdraw()
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.project = Path(temp.name)
+        for p in (
+            patch.object(preferences, "PREFERENCES_PATH", self.project / "prefs.json"),
+            patch.object(app, "system_theme", return_value="night"),
+            patch.object(app.Sounds, "play"),
+        ):
+            p.start()
+            self.addCleanup(p.stop)
+        self.window = app.Launcher(self.project, root=self.root)
+        self.desk = self.window.desk
+        self.addCleanup(self.close)
+
+    def close(self):
+        self.window.task = None
+        self.window.quit()
+        self.window.run()
+
+    def point(self, x, y):
+        w, h = self.window.size
+        return SimpleNamespace(
+            x=round((x + 0.5) * w / 480), y=round((y + 0.5) * h / 300)
+        )
+
+    def click(self, x, y, double=False):
+        event = self.point(x, y)
+        (self.window.double if double else self.window.down)(event)
+        self.window.up(event)
+
+    def finish(self):
+        self.desk.started -= 1.1
+        self.window.repaint()
+
+    def test_theme_saved_on_accept_not_on_late_click(self):
+        self.assertEqual(preferences.load_preferences().launcher_theme, "night")
+        self.click(222, 44)
+        self.assertEqual(preferences.load_preferences().launcher_theme, "day")
+        self.desk.orbit.started -= 2
+        self.click(465, 8)
+        self.assertEqual(preferences.load_preferences().launcher_theme, "day")
+        self.window.sound.play.assert_called_once_with("day")
+        self.window.action("sounds")
+        self.assertFalse(preferences.load_preferences().launcher_sounds)
+
+    def test_drag_outline_shade_and_finder_restore(self):
+        self.window.down(self.point(350, 49))
+        self.window.move(self.point(200, 100))
+        self.window.up(self.point(200, 100))
+        self.assertEqual(self.desk.box[:2], (97, 94))
+        self.assertEqual(self.desk.hit(200, 130), "play")
+        self.click(200, 100, double=True)
+        self.finish()
+        self.assertTrue(self.desk.folded)
+        self.assertIsNone(self.desk.hit(200, 130))
+        self.click(110, 100)
+        self.finish()
+        self.assertFalse(self.desk.folded)
+        self.click(110, 100)
+        self.finish()
+        self.assertTrue(self.desk.minimized)
+        self.click(446, 50)
+        self.assertTrue(self.desk.minimized)
+        self.click(446, 50, double=True)
+        self.finish()
+        self.assertFalse(self.desk.minimized)
+        self.assertEqual(self.desk.box[:2], (97, 94))
+
+    def test_picker_error_and_back_preserve_existing_installation(self):
+        self.click(282, 125)
+        self.assertEqual(self.window.page, "files")
+        with patch.object(
+            app.filedialog,
+            "askopenfilename",
+            return_value=str(self.project / "gone.hfs"),
+        ):
+            self.click(411, 150)
+        self.assertEqual(self.window.page, "error")
+        self.assertEqual(self.window.error, PROBLEMS["unreadable"])
+        self.window.action("close")
+        self.assertEqual(self.window.page, "files")
+        self.window.action("close")
+        self.assertEqual(self.window.page, "home")
+
+    def test_active_import_can_be_cancelled_without_forgetting_settings(self):
+        with (
+            patch.object(app, "Thread"),
+            patch.object(app, "preflight", return_value=None),
+        ):
+            self.window.start(self.project / "game.hfs")
+        self.window.task = Mock()
+        self.window.messages = Queue()
+        self.window.messages.put(("step", ("image", 1, 1)))
+        self.window.messages.put(("step", ("scenery", 40, 100)))
+        self.window.messages.put(("step", ("music", 1, 1)))
+        self.window.repaint()
+        self.assertTrue(self.window.expanded)
+        self.assertEqual(self.window.stage, 1)
+        self.assertEqual(self.window.percent, 39)
+        self.click(280, 139)
+        self.assertFalse(self.window.expanded)
+        self.click(420, 139)
+        self.window.task.cancel.assert_called_once()
+        self.window.messages.put(("cancelled", ""))
+        self.window.repaint()
+        self.assertEqual(self.window.page, "home")
+        self.assertEqual(preferences.load_preferences().game_image, "")
+
+    def test_menu_and_folder_shortcuts(self):
+        self.click(42, 8)
+        self.assertEqual(self.desk.menu, "File")
+        l, t, r, b = self.desk.hits["settings"]
+        self.click((l + r) // 2, (t + b) // 2)
+        self.assertEqual(self.window.page, "settings")
+        self.click(427, 175)
+        self.assertEqual(self.window.page, "home")
+        with (
+            patch.object(app, "open_file") as opened,
+            patch("pop2.save_game.SAVE_DIRECTORY", self.project / "saves"),
+        ):
+            self.click(378, 125)
+            opened.assert_called_once_with(self.project / "saves")
+            self.assertTrue((self.project / "saves").is_dir())

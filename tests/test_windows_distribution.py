@@ -207,7 +207,8 @@ class WindowsDistributionTests(unittest.TestCase):
     def test_bundle_audit_rejects_imported_resources_saves_and_user_directories(self):
         with tempfile.TemporaryDirectory() as directory:
             bundle = Path(directory)
-            for name in ('PoP2Mac.exe', '_internal/python/python.exe', '_internal/python/pythonw.exe',
+            for name in ('PoP2Mac.exe', 'PoP2 Launcher.exe', '_internal/pop2/launcher/harbour.npz',
+                         '_internal/python/python.exe', '_internal/python/pythonw.exe',
                          '_internal/worker/worker_entry.py', '_internal/worker/portable-worker.json',
                          'LICENSE', 'BUILD-INFO.json', 'README.txt', 'recomplauncher.json'):
                 path = bundle / name
