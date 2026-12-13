@@ -1,4 +1,4 @@
-"""Intentional port tolerance for a running pose's trailing gate contact."""
+"""Intentional port tolerances for rear contact with a cavern gate."""
 
 import struct
 from types import SimpleNamespace
@@ -8,7 +8,7 @@ from pop2.sequence_runtime import SequenceRuntime, SequenceState
 from pop2.terrain import LevelMap, RooftopPhysics, TerrainMotion
 
 
-class RunningGateClearanceTests(unittest.TestCase):
+class GateClearanceTests(unittest.TestCase):
     def setUp(self):
         level = bytearray(0x49ca)
         struct.pack_into('>H', level, 0x2186, 3)
@@ -38,13 +38,16 @@ class RunningGateClearanceTests(unittest.TestCase):
         return event, state
 
     def pose_contact(self, facing, clearance, *, action=56, sequence=13,
-                     phase=104, falling=False, y=0, sword=False):
+                     phase=104, falling=False, y=0, sword=False, front=False):
         left, right = 295, 327
         width, offset, reach = {
             7: (42, 8, 23), 11: (41, 7, 24), 14: (33, 7, 19),
             53: (50, 6, 15), 54: (34, 5, 15), 55: (61, 8, 15), 56: (49, 6, 15),
+            71: (30, 6, 16), 72: (36, 7, 16), 73: (39, 8, 16), 74: (37, 10, 16),
         }[action]
         x = right + reach + clearance if facing else left - reach - clearance
+        if front:
+            x = left - 1 if facing else right + 1
         start = x - (width - offset if facing else offset)
         body = (start, 155, start + width - 1, 226)
         state = SequenceState(sequence, action=action, target_x=x, facing=facing,
@@ -54,6 +57,28 @@ class RunningGateClearanceTests(unittest.TestCase):
         event = self.physics.check_gate(motion, SequenceRuntime({}, state), body, body,
                                         self.record, True, sword)
         return event, state
+
+    def test_vertical_jump_arm_swing_requires_clear_takeoff_in_both_directions(self):
+        for facing in (0, 1):
+            for sequence in (14, 28):
+                for action in range(71, 75):
+                    for phase in (0, 104):
+                        with self.subTest(facing=facing, sequence=sequence, action=action, phase=phase):
+                            args = dict(sequence=sequence, action=action, phase=phase)
+                            event, state = self.pose_contact(facing, 0, **args)
+                            self.assertIsNone(event)
+                            self.assertEqual(state.target_x, 343 if facing else 279)
+                            event, state = self.pose_contact(facing, -1, **args)
+                            self.assertEqual((event.kind, state.source_sequence_id), ('gate', 50))
+
+    def test_vertical_jump_exemption_stops_at_front_contact_and_other_actions(self):
+        for facing in (0, 1):
+            for options in ({'front': True}, {'falling': True}, {'sword': True}, {'y': -1},
+                            {'sequence': 3}, {'sequence': 4}, {'sequence': 16}, {'sequence': 5}):
+                with self.subTest(facing=facing, options=options):
+                    args = dict(action=72, sequence=14) | options
+                    event, _ = self.pose_contact(facing, 0, **args)
+                    self.assertIsNotNone(event)
 
     def test_ordinary_running_and_settling_poses_keep_the_four_pixel_margin(self):
         for facing in (0, 1):

@@ -83,6 +83,84 @@ class OpposedBarrierTests(unittest.TestCase):
                                                            physical_row=0, state=state), x)
 
 
+@unittest.skipUnless((ASSET_DIR / 'caverns_entry.json').is_file(), 'Imported cavern scenery required')
+class CavernVerticalJumpTests(unittest.TestCase):
+    def test_gate_margin_matches_first_pose_and_covers_the_supporting_foot(self):
+        from pop2.terrain import VERTICAL_JUMP_GATE_REAR_REACH
+
+        h = Harness(3)
+        self.addCleanup(h.close)
+        scene = h.scene
+        reach = scene.player_sprite(67).width - scene.frames[67].offset_x
+        self.assertEqual(VERTICAL_JUMP_GATE_REAR_REACH, reach)
+        for pose in range(71, 75):
+            record = scene.frames[pose]
+            self.assertLessEqual(floor_contact_x(0, 0, record), reach)
+            self.assertGreater(scene.player_sprite(pose).width - record.offset_x, reach)
+
+    def test_step_to_closed_gate_turn_away_and_jump_on_either_side(self):
+        from pop2.pressure_plates import PressurePlates
+
+        h = Harness(3)
+        self.addCleanup(h.close)
+        scene = h.scene
+        scene.audio = None
+        # The same gate at room 10's right edge and behind room 14's plate.
+        for room, start, facing, toward, away, takeoff in (
+                (13, 65, 1, 'L', 'R', 41), (9, 455, 0, 'R', 'L', 482)):
+            with self.subTest(room=room + 1):
+                plates = scene.game.caverns.plates = PressurePlates()
+                if room == 13:
+                    # The gate has already slammed while we stand on its plate.
+                    plates.foreground[13, 10] = 0x2325
+                    plates.timers[37] = 5
+                    plates.active[13, 10] = 1
+                scene.jump_to_room(room, 1, start, facing)
+                for key, step in ((toward, False), (toward, True), (away, False)):
+                    if step:
+                        press(h, 'shift', True)
+                    press(h, key, True)
+                    press(h, key, False)
+                    h.tick(17 if step else 13)
+                    if step:
+                        press(h, 'shift', False)
+                self.assertEqual((scene.action, scene.player_x), (15, takeoff))
+                press(h, 'up', True)
+                poses = []
+                for tick in range(21):
+                    if tick == 2:
+                        press(h, 'up', False)
+                    h.tick()
+                    poses.append(scene.action)
+                    if tick < 12:
+                        self.assertEqual(scene.level_map.tile(9, 9, 1).foreground, 0x300)
+                    self.assertEqual((scene.room_id, scene.terrain_motion.row), (room, 1))
+                # The deferred Up callback and the first tick play 67 and 68.
+                self.assertEqual(poses[:12], list(range(68, 80)))
+                self.assertNotIn(107, poses)
+                self.assertEqual((scene.action, scene.player_x), (15, takeoff + (16 if facing else -16)))
+                # Only room 14 has the reversible plate. Jumping releases it,
+                # so landing presses it again and starts reopening the gate.
+                self.assertEqual(plates.active.get((9, 19)), 2 if room == 13 else None)
+
+    @unittest.skipUnless((ASSET_DIR / 'caverns_level4.json').is_file(), 'Level four scenery required')
+    def test_high_jump_clears_the_opening_gate_behind_it(self):
+        h = Harness(4)
+        self.addCleanup(h.close)
+        scene = h.scene
+        scene.audio = None
+        scene.jump_to_room(3, 2, 326, 0)
+        press(h, 'up', True)
+        h.tick(5)
+        press(h, 'up', False)
+        self.assertEqual((scene.action, scene.sequence_state.source_sequence_id), (72, 28))
+        self.assertGreater(scene.level_map.tile(3, 6, 2).foreground & 255, 0)
+        h.tick(9)
+        self.assertEqual((scene.action, scene.sequence_state.current_y), (79, -11))
+        h.tick(12)
+        self.assertEqual((scene.action, scene.player_x, scene.terrain_motion.row), (15, 313, 2))
+
+
 @unittest.skipUnless(INSTALLED, 'Imported temple resources required')
 class VerticalJumpWallTests(unittest.TestCase):
     def assert_outside_wall(self, scene):

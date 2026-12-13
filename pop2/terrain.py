@@ -29,6 +29,8 @@ RUN_STOP_GATE_REAR_REACH = 15
 # Rear reach of the upper half of each running sprite and its supporting
 # foot, whichever extends farther. The swinging heel can trail both.
 RUN_GATE_REAR_REACH = {7: 23, 8: 23, 9: 23, 10: 19, 11: 24, 12: 27, 13: 24, 14: 19}
+# First vertical jump pose (67), before the arms swing back: width 20 - anchor 4.
+VERTICAL_JUMP_GATE_REAR_REACH = 16
 
 
 def floor_y(row):
@@ -1459,6 +1461,13 @@ class RooftopPhysics:
                     for body in contact_bounds)
                 or not stone_gate_blocks(tile.foreground, bounds, state)):
             return None
+        # A vertical jump's arm swing can touch a gate behind the Prince
+        # for several poses. Require the entire takeoff pose to clear it.
+        if (state.level_kind == 3 and not sword_drawn and not motion.falling and state.current_y == 0
+                and state.source_sequence_id in (14, 28) and 71 <= state.action <= 74):
+            clearance = state.target_x - right if state.facing else left - state.target_x
+            if clearance >= VERTICAL_JUMP_GATE_REAR_REACH:
+                return None
         # Port improvement: a trailing heel alone must not interrupt a
         # cleared stride. Braking still uses the settled idle footprint.
         if (state.level_kind == 3 and not sword_drawn and not motion.falling and state.current_y == 0
