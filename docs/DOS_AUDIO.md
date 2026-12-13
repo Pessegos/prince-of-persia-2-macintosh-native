@@ -227,7 +227,9 @@ work, which calls back into Python for every byte, is done one song at a
 time: threads taking turns there cost more than the work. The longest songs
 start first, and each song is written as soon as it is done, so the
 preparation holds a few songs at a time (under 300 MB at its peak) rather
-than the whole music. Only the chosen music is loaded into memory.
+than the whole music. Only the chosen music is loaded into memory: the
+Macintosh songs a DOS version replaces are let go (the game's own effects
+are kept for coming back) and read again from their files on the way back.
 The PC speaker version, `assets/audio/dos-speaker/`, is 48 kHz 16-bit mono,
 about 80 MB.
 
