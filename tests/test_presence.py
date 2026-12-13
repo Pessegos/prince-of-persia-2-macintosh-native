@@ -1,0 +1,161 @@
+import json
+from types import SimpleNamespace as Record
+import unittest
+from unittest.mock import Mock, patch
+
+from pop2 import presence
+from pop2.paths import ASSET_DIR
+from pop2.rebirth import DeathState
+from pop2.story_progress import StoryProgress
+
+
+def live_scene():
+    game = Record(level=Record(number=1), story=StoryProgress(), room_id=0,
+                  combat=None, death=DeathState(), complete=False)
+    return Record(game=game, root=Mock(), discord_presence='off',
+                  game_menu=None, dev_menu=None, copy_challenge=None, demo=None,
+                  paused=False, cutscene_replay=None, intro=None, attract_stage=None)
+
+
+class CardTests(unittest.TestCase):
+    def setUp(self):
+        self.scene = live_scene()
+        self.game = self.scene.game
+
+    def test_all_levels_and_changes_within_levels(self):
+        for level, cover in enumerate(('palace', 'beach', *['caverns'] * 3, *['ruins'] * 4,
+                                       *['temple'] * 4, 'tower'), 1):
+            self.game.level.number = level
+            self.game.room_id = 1 if level == 2 else 0
+            card = presence.scene_card(self.scene)
+            self.assertTrue(card.details.startswith(f'Level {level} - '))
+            self.assertEqual(card.picture, cover)
+        for level, room, picture in [(1, 14, 'harbor'), (2, 0, 'caverns'), (9, 15, 'desert'),
+                                     (14, 8, 'web'), (14, 4, 'chess'), (14, 5, 'crystals'), (14, 7, 'stairs')]:
+            self.assertEqual(presence.area(level, room)[2], picture)
+
+    def test_no_story_time_before_first_tree_and_no_running_seconds(self):
+        self.assertEqual(presence.scene_card(self.scene).badge, 'turban')
+        self.game.story.select_scene(4, 5)
+        for phase in range(8):
+            self.game.story.tree_stage = phase
+            self.game.story.minutes = 75 - phase * 9
+            card = presence.scene_card(self.scene)
+            self.assertEqual(card.badge, f'tree{phase}')
+            self.assertEqual(card.hint, self.game.story.message_text())
+        self.game.story.minutes = 1
+        self.assertEqual(presence.scene_card(self.scene).hint, 'Last minute')
+
+    def test_only_live_combat_and_registered_death(self):
+        target = Record(room=0, row=1, alive=True, death_registered=False, state=Record(actor_type=4))
+        self.game.combat = Record(player=Record(sword_drawn=True, row=1), guard=target)
+        self.assertEqual(presence.scene_card(self.scene).state, 'Fighting a skeleton')
+        target.death_registered = True
+        self.assertNotEqual(presence.scene_card(self.scene).badge, 'duel')
+        self.game.death.begin(4)
+        self.assertEqual(presence.scene_card(self.scene).badge, 'skull')
+        self.game.death.counter = 7
+        self.assertEqual(presence.scene_card(self.scene).state, 'Waiting to try again')
+        self.scene.paused = True
+        self.assertEqual(presence.scene_card(self.scene).badge, 'pause')
+
+    def test_the_presence_does_not_initialize_ruins_rooms(self):
+        ruins = Mock()
+        ruins.living.return_value = []
+        self.game.combat = Record(player=Record(sword_drawn=True), guard=None, ruins=ruins)
+        presence.scene_card(self.scene)
+        ruins.living.assert_called_once_with(0)
+        ruins.load_room.assert_not_called()
+
+    def test_replay_precedes_its_paused_menu_and_uses_only_known_chapters(self):
+        self.scene.paused = True
+        self.scene.game_menu = Record(page='cutscenes')
+        self.assertEqual(presence.scene_card(self.scene).details, 'Cutscene Viewer')
+        replay = self.scene.cutscene_replay = Record(chapter=Record(key='opening_story'), paused=False)
+        self.assertEqual(presence.scene_card(self.scene).state, 'Watching The Palace Escape')
+        replay.paused = True
+        self.assertEqual(presence.scene_card(self.scene).badge, 'pause')
+        replay.paused = False
+        replay.chapter.key = 'PRIVATE'
+        self.assertNotIn('PRIVATE', repr(presence.scene_card(self.scene)))
+
+    def test_demo_title_story_ending_and_victory_are_distinct(self):
+        self.scene.demo = object()
+        self.assertEqual(presence.scene_card(self.scene).details, 'Demo')
+        self.scene.demo = None
+        self.scene.intro = Record(program_kind=None, operations=[
+            {'op': 'title'}, {'op': 'fill'}, {'op': 'sound', 'args': [0, 0]}, {'op': 'text', 'args': [0, 1]}],
+            position=1)
+        self.scene.attract_stage = 'intro'
+        self.assertEqual(presence.scene_card(self.scene).details, 'Title screen')
+        self.scene.attract_stage = 'ending'
+        self.assertEqual(presence.scene_card(self.scene).state, 'Watching The Voyage')
+        self.scene.intro.program_kind = 'happy'
+        self.assertEqual(presence.scene_card(self.scene).badge, 'crown')
+        self.scene.game_menu = Record(page='hall', hall_page=Record(position=0, name='PRIVATE'))
+        self.assertEqual(presence.scene_card(self.scene).badge, 'crown')
+
+    def test_public_payload_has_no_personal_data(self):
+        for page in [*presence.MENU_STATES, 'PRIVATE']:
+            self.scene.game_menu = Record(page=page, hall_page=None, name='PRIVATE', screenshot_folder='PRIVATE')
+            payload = presence.activity('detailed', presence.scene_card(self.scene), 123)
+            self.assertNotIn('PRIVATE', json.dumps(payload))
+            self.assertEqual(payload['timestamps'], {'start': 123})
+            self.assertEqual([link['label'] for link in payload['buttons']], ['Download & Play', 'View on GitHub'])
+        basic = presence.activity('basic', presence.scene_card(self.scene), 123)
+        self.assertEqual(set(basic), {'assets', 'buttons', 'type', 'timestamps'})
+        self.assertEqual(set(basic['assets']), {'large_image', 'large_text'})
+        self.assertIsNone(presence.activity('off', None, 123))
+        self.assertIsNone(presence.activity('unknown', None, 123))
+
+
+class LifecycleTests(unittest.TestCase):
+    @patch('pop2.discord_ipc.DiscordIPC')
+    @patch('pop2.discord_ipc.application_id', return_value='123456789012345678')
+    def test_opt_in_coalescing_privacy_and_teardown(self, get_id, driver):
+        scene = live_scene()
+        instance = presence.Presence(scene)
+        scene.root.after.assert_not_called()
+        get_id.assert_not_called()
+        scene.discord_presence = 'basic'
+        with patch.object(presence, 'scene_card', side_effect=AssertionError('Basic read game data')):
+            instance.configure()
+            instance.sample()
+        client = driver.return_value
+        basic = client.start.call_args.args[0]
+        self.assertNotIn('details', basic)
+        scene.discord_presence = 'detailed'
+        instance.configure()
+        self.assertIn('Level 1', client.latest['details'])
+        scene.game_menu = Record(page='screenshots')
+        instance.sample()
+        self.assertIn('Level 1', client.latest['details'])
+        instance.sample()
+        self.assertEqual(client.latest['details'], 'Browsing screenshots')
+        scene.discord_presence = 'basic'
+        instance.configure()
+        self.assertEqual(client.latest, basic)
+        scene.discord_presence = 'off'
+        instance.configure()
+        client.stop.assert_called_once()
+        scene.root.after_cancel.assert_called_once()
+        self.assertIsNone(instance.client)
+        scene.discord_presence = 'detailed'
+        instance.configure()
+        instance.on_destroy(Record(widget=object()))
+        self.assertIsNotNone(instance.client)
+        instance.on_destroy(Record(widget=scene.root))
+        self.assertIsNone(instance.client)
+
+    @unittest.skipUnless((ASSET_DIR / 'Prince.rsrc').is_file(), 'Imported game resources required')
+    def test_real_levels_and_opening(self):
+        from tests.test_terrain import RooftopSceneTests
+        RooftopSceneTests.setUp(self)
+        scene = self.scene
+        for number in range(1, 15):
+            if number > 1:
+                scene.load_level(number)
+            card = presence.scene_card(scene)
+            self.assertIn(f'Level {number} - ', card.details)
+        scene.start_intro()
+        self.assertIn(presence.scene_card(scene).details, ('Story', 'Title screen'))

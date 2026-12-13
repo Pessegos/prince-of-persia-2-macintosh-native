@@ -1,0 +1,228 @@
+"""What the port can share with Discord. Only the Tk thread reads the scene.
+
+The transport gets a fresh JSON-ready description. Never use a window title,
+status line, selected filename, save name or player-entered text here.
+"""
+
+from dataclasses import dataclass
+
+from pop2.cutscenes import CHAPTERS, chapter_range
+from pop2.harbor import HARBOR_ROOMS
+
+PROJECT = 'https://github.com/Pessegos/prince-of-persia-2-macintosh-native'
+ART = 'https://raw.githubusercontent.com/Pessegos/prince-of-persia-2-macintosh-native/main/docs/discord'
+CHAPTER_TITLES = {chapter.key: chapter.title for chapter in CHAPTERS}
+MENU_STATES = {
+    'menu': 'Game Menu', 'options': 'Adjusting options', 'sound': 'Sound settings',
+    'controls': 'Configuring controls', 'saves': 'Save & Load', 'confirm': 'Game Menu',
+    'about': 'About the port', 'hall': 'Viewing the Hall of Fame',
+    'screenshots': 'Browsing screenshots', 'cutscenes': 'Cutscene Viewer',
+}
+# The tower changes its architecture several times. Leave the plot and
+# the identities of the last opponents to the player.
+TOWER_ART = {2: 'web', 8: 'web', 3: 'chess', 4: 'chess', 5: 'crystals',
+             6: 'stairs', 7: 'stairs', 9: 'stairs'}
+FIGHTS = {4: 'Fighting a skeleton', 7: 'Fighting a flying head', 8: 'Fighting a flying head',
+          10: 'Facing a flaming sword', 11: 'Fighting a serpent'}
+
+
+@dataclass(frozen=True)
+class Card:
+    details: str
+    state: str
+    picture: str
+    badge: str = ''
+    hint: str = ''
+
+
+def area(level, room):
+    """Location, short activity and cover. Room indices are zero-based."""
+    if level == 1:
+        if room in HARBOR_ROOMS:
+            return 'The Harbor', 'Escaping by ship', 'harbor'
+        return 'The Palace', 'Fleeing the palace guards', 'palace'
+    if level == 2:
+        if room == 0:
+            return 'The Beach', 'Exploring the cave', 'caverns'
+        return 'The Beach', 'Exploring the shore', 'beach'
+    if level <= 5:
+        return 'The Caverns', 'Exploring the underground passages', 'caverns'
+    if level <= 9:
+        if level == 9:
+            from pop2.ruins_ambience import DESERT_ROOMS
+            if room in DESERT_ROOMS:
+                return 'The Desert', 'Crossing the dunes', 'desert'
+        return 'The Ruins', 'Exploring the ancient ruins', 'ruins'
+    if level <= 13:
+        return 'The Temple', 'Exploring the temple', 'temple'
+    return 'The Tower', 'Exploring the tower', TOWER_ART.get(room, 'tower')
+
+
+def adventure(game, paused):
+    level = game.level.number
+    name, activity, picture = area(level, game.room_id)
+    title = f'Level {level} - {name}'
+    if paused:
+        return Card(title, 'Game paused', picture, 'pause')
+    if game.death.counter >= 0:
+        state = 'Waiting to try again' if game.death.can_restart else 'The Prince has fallen'
+        return Card(title, state, picture, 'skull')
+    if game.complete:
+        return Card(title, 'Level complete', picture, 'crown')
+    combat = game.combat
+    if combat is not None and combat.player.sword_drawn:
+        foe = combat.guard
+        if foe is None and combat.ruins is not None:
+            # visible_ruins() can initialize a room after a load. Observe only
+            # actors already placed by the simulation.
+            foe = next((actor for actor in combat.ruins.living(game.room_id)
+                        if actor.alive and actor.row == combat.player.row), None)
+        if (foe is not None and foe.room == game.room_id and foe.alive
+                and foe.row == combat.player.row and not foe.death_registered):
+            fight = FIGHTS.get(foe.state.actor_type, 'Fighting a guard')
+            return Card(title, 'In combat' if level == 14 else fight, picture, 'duel')
+    if game.story.clock_started:
+        stage = min(7, game.story.tree_stage)
+        # A seconds countdown would run stale between Discord updates.
+        hint = 'Last minute' if game.story.minutes == 1 else game.story.message_text()
+        return Card(title, activity, picture, f'tree{stage}', hint)
+    return Card(title, activity, picture, 'turban', 'The Prince')
+
+
+def cutscene(scene):
+    stage, intro = scene.attract_stage, scene.intro
+    if intro.program_kind == 'happy':
+        return Card('The Princess is saved!', 'Paused' if scene.paused else 'Watching the epilogue',
+                    'palace', 'crown')
+    if stage == 'intro':
+        first, end = chapter_range(CHAPTERS[1], {'operations': intro.operations})
+        if first < intro.position <= end:
+            return Card('Title screen', 'Game paused' if scene.paused else '', 'cover',
+                        'pause' if scene.paused else '')
+        title = 'The Palace Escape' if intro.position > end else 'the introduction'
+    elif stage == 'tree' and getattr(scene, 'tree_variant', None) == 9:
+        return Card('Time has expired', '', 'tower', 'skull')
+    else:
+        title = {'ending': 'The Voyage', 'discovery': 'The Sleeping Princess'}.get(stage)
+        if not title:
+            title = {'carpet': 'The Magic Carpet', 'throne': "The Mother's Vision",
+                     'temple': 'The Statue Awakens', 'tower': 'The Flight Home'}.get(
+                         intro.program_kind, 'a story scene')
+    return Card('Story', 'Paused' if scene.paused else f'Watching {title}', 'cover',
+                'pause' if scene.paused else 'film')
+
+
+def scene_card(scene):
+    replay = scene.cutscene_replay
+    if replay is not None:
+        chapter = replay.chapter.key
+        title = CHAPTER_TITLES.get(chapter, 'a chapter') if chapter not in ('spell', 'happy') else 'a chapter'
+        return Card('Cutscene Viewer', 'Paused' if replay.paused else f'Watching {title}',
+                    'cover', 'pause' if replay.paused else 'film')
+    menu = scene.game_menu
+    if menu is not None:
+        if menu.page == 'hall' and getattr(menu.hall_page, 'position', None) is not None:
+            return Card('The Princess is saved!', 'Hall of Fame', 'palace', 'crown')
+        badge = {'screenshots': 'gallery', 'cutscenes': 'film', 'hall': 'crown'}.get(menu.page, 'pause')
+        return Card(MENU_STATES.get(menu.page, 'Game Menu'), '', 'cover', badge)
+    if scene.dev_menu is not None or scene.copy_challenge is not None:
+        return Card('Game paused', '', 'cover', 'pause')
+    if scene.demo is not None or scene.attract_stage == 'credits':
+        return Card('Demo' if scene.demo is not None else 'Credits',
+                    'Paused' if scene.paused else '', 'cover', 'pause' if scene.paused else 'film')
+    if scene.intro is not None:
+        return cutscene(scene)
+    return adventure(scene.game, scene.paused)
+
+
+def activity(mode, card, started):
+    """Basic deliberately needs no scene. Off and malformed settings fail closed."""
+    if mode not in ('basic', 'detailed'):
+        return None
+    if mode == 'basic':
+        card = Card('', '', 'cover')
+    assets = {'large_image': f'{ART}/{card.picture}.png', 'large_text': 'Macintosh Native'}
+    payload = {'type': 0, 'timestamps': {'start': started}, 'assets': assets,
+               'buttons': [{'label': 'Download & Play', 'url': PROJECT + '/releases/latest'},
+                           {'label': 'View on GitHub', 'url': PROJECT}]}
+    if card.details:
+        payload['details'] = card.details
+    if card.state:
+        payload['state'] = card.state
+    if card.badge:
+        assets.update(small_image=f'{ART}/{card.badge}.png',
+                      small_text=card.hint or card.state or card.details)
+    return payload
+
+
+class Presence:
+    """Sample live play independently of painting, including while paused.
+
+    Two matching samples drop brief menu visits and transient encounters.
+    Explicit privacy changes take effect immediately. Time is per game
+    session, across retries, restores, menu visits and Discord restarts.
+    """
+
+    def __init__(self, scene):
+        import time
+
+        self.started = int(time.time())
+        self.scene = scene
+        self.client = None
+        self.after_id = None
+        self.previous = None
+        self.status = ''
+        scene.root.bind('<Destroy>', self.on_destroy, add='+')
+        self.configure()
+
+    def on_destroy(self, event):
+        if event.widget is self.scene.root:
+            self.stop()
+
+    def stop(self):
+        if self.after_id is not None:
+            self.scene.root.after_cancel(self.after_id)
+            self.after_id = None
+        if self.client is not None:
+            self.client.stop()
+            self.client = None
+        self.previous = None
+        self.status = ''
+
+    def card(self):
+        return scene_card(self.scene) if self.scene.discord_presence == 'detailed' else None
+
+    def configure(self):
+        mode = self.scene.discord_presence
+        if mode not in ('basic', 'detailed'):
+            self.stop()
+            return
+        if self.client is None:
+            from pop2.discord_ipc import DiscordIPC, application_id
+
+            client_id = application_id()
+            if not client_id:
+                self.status = 'Discord setup needed'
+                return
+            self.client = DiscordIPC(client_id)
+            self.previous = self.card()
+            self.client.start(activity(mode, self.previous, self.started))
+            self.status = self.client.status
+            self.after_id = self.scene.root.after(750, self.sample)
+        else:
+            self.previous = self.card()
+            self.client.latest = activity(mode, self.previous, self.started)
+
+    def sample(self):
+        self.after_id = None
+        card = self.card()
+        if card is not None and card == self.previous:
+            self.client.latest = activity(self.scene.discord_presence, card, self.started)
+        self.previous = card
+        self.after_id = self.scene.root.after(750, self.sample)
+        if self.status != self.client.status:
+            self.status = self.client.status
+            menu = self.scene.game_menu
+            if (menu is not None and menu.page == 'options' and not menu.dropdown
+                    and menu.items[menu.focus].action == 'discord_presence'):
+                self.scene.redraw_menu()

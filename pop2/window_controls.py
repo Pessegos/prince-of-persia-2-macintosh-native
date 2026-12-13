@@ -1366,6 +1366,7 @@ class WindowControls(InputRouting):
             self.game_menu.copy_protection = getattr(self, "copy_protection_enabled", True)
             self.game_menu.potion_colors = getattr(self, 'potion_colors', 'mac')
             self.game_menu.discord_presence = getattr(self, 'discord_presence', 'off')
+            self.game_menu.discord_status = getattr(getattr(self, 'presence', None), 'status', '')
 
     def open_game_menu(self, page="menu", render=True):
         # render=False: the caller opens another page at once and draws only that one.
@@ -1571,6 +1572,7 @@ class WindowControls(InputRouting):
             self.render()
         elif action == "discord_presence":
             self.discord_presence = menu.discord_presence
+            self.presence.configure()
             remember(discord_presence=self.discord_presence)
             self.redraw_menu()
         elif action == "copy_protection":

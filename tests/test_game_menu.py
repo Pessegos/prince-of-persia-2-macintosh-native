@@ -2022,7 +2022,8 @@ class GameMenuSceneTests(unittest.TestCase):
         self.assertFalse(scene.cave_ambience_enabled)
         self.assertFalse(load_preferences().cave_ambience)
 
-    def test_potion_colors_and_discord_are_remembered(self):
+    @patch('pop2.discord_ipc.application_id', return_value='')
+    def test_potion_colors_and_discord_are_remembered(self, _application_id):
         self.keep_preferences_here()
         self.press("p", 0x20000)
         menu = self.scene.game_menu
@@ -2033,6 +2034,7 @@ class GameMenuSceneTests(unittest.TestCase):
         settings = load_preferences()
         self.assertEqual((settings.potion_colors, settings.discord_presence), ('dos', 'basic'))
         self.assertEqual((menu.potion_colors, menu.discord_presence), ('dos', 'basic'))
+        self.assertEqual(menu.discord_status, 'Discord setup needed')
 
     def test_copy_protection_and_fullscreen_are_remembered(self):
         self.keep_preferences_here()
