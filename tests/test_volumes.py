@@ -287,6 +287,26 @@ class SceneTests(unittest.TestCase):
         self.assertEqual(preferences.load_preferences().master_percent, 100)
         playback.play_volume_sample.assert_called_with('master', 1.0)
 
+    def test_music_knob_replays_on_click_and_keeps_playing_through_drag(self):
+        scene = self.scene
+        scene.audio, playback = engine()
+        menu = self.open_sound_page()
+        y = menu.row_rect(row(menu, 'music'))[1] + 2
+        knob = SimpleNamespace(num=1, x=menu.volume_x(menu.music_volume), y=y)
+        drag = SimpleNamespace(num=1, state=0x100, x=menu.volume_x(40), y=y)
+        playback.reset_mock()
+        with patch.object(scene, 'dev_pointer', side_effect=lambda event: (event.x, event.y)):
+            scene.dev_click(knob)
+            scene.dev_release(knob)
+            playback.play_volume_sample.assert_called_once_with('music', 1.0)
+            playback.set_volume.assert_not_called()
+            scene.dev_click(knob)
+            scene.dev_hover(drag)
+            scene.dev_release(drag)
+        self.assertEqual(playback.stop_volume_sample.call_count, 2)
+        self.assertEqual(playback.play_volume_sample.call_args_list,
+                         [call('music', 1.0), call('music', 1.0), call('music', level_gain(40))])
+
     def test_effect_previews_once_at_release_at_its_effective_gain(self):
         scene = self.scene
         scene.audio, playback = engine()
