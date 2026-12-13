@@ -6,15 +6,51 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from PIL import ImageChops
+from PIL import ImageChops, ImageDraw
 
-from pop2.jump_descent import capture_jump_end, descent_drawing
+from pop2.jump_descent import capture_jump_end, descent_drawing, wall_slip_drawing, wall_slip_sprite
 from pop2.paths import ASSET_DIR
 from pop2.sequence_runtime import SequenceState
 from pop2.terrain import TerrainMotion, floor_y
 
 
 class TerminalJumpPoseTests(unittest.TestCase):
+    def test_slip_requires_a_jump_into_an_unsupported_stop_and_mirrors_without_moving_the_foot(self):
+        motion = TerrainMotion(1, 2)
+        frames = {pose: SimpleNamespace(offset_x=0, aux=2) for pose in (50, 51, 52)}
+        for facing, direction in ((0, -1), (1, 1)):
+            with self.subTest(facing=facing):
+                incoming = SequenceState(4, action=44, actor_type=0, level_kind=3, facing=facing)
+                jump = capture_jump_end(motion, incoming)
+                stop = replace(incoming, sequence_id=47, action=50, target_x=279, current_x=279)
+                floor = SimpleNamespace(supports=lambda *_: True)
+                gap = SimpleNamespace(supports=lambda *_: False)
+                self.assertIsNone(wall_slip_drawing(jump, None, motion, stop, floor, frames))
+                self.assertIsNone(wall_slip_drawing(None, None, motion, stop, gap, frames))
+                previous = None
+                for pose, drawing, forward, drop in ((50, 37, 6, 4), (51, 37, 6, 4), (52, 55, -9, 9)):
+                    state = replace(stop, action=pose)
+                    drawn = wall_slip_drawing(jump, previous, motion, state, gap, frames)
+                    self.assertEqual(drawn.action, drawing)
+                    self.assertEqual((drawn.target_x, drawn.current_y), (279 + direction * forward, drop))
+                    self.assertEqual(state, replace(stop, action=pose))
+                    jump, previous = None, drawn
+                self.assertIsNone(wall_slip_drawing(None, None, motion, replace(stop, action=52), gap, frames))
+
+    def test_only_the_first_fall_after_the_backward_tip_keeps_the_reach(self):
+        motion = TerrainMotion(1, 3, falling=True)
+        tip = SequenceState(47, action=55, actor_type=0, level_kind=3)
+        fall = replace(tip, sequence_id=7, action=102, current_y=-101, target_x=259, current_x=259)
+        before = asdict(fall), asdict(motion)
+        drawn = descent_drawing(None, motion, fall, tip)
+        self.assertEqual(drawn, replace(fall, current_y=-107))
+        self.assertEqual((asdict(fall), asdict(motion)), before)
+        for previous in (None, replace(tip, action=37), replace(tip, sequence_id=1), drawn):
+            self.assertIsNone(descent_drawing(None, motion, fall, previous))
+        self.assertIsNone(descent_drawing(None, motion, replace(fall, action=103), tip))
+        self.assertIsNone(descent_drawing(None, motion, replace(fall, sequence_id=21), tip))
+        self.assertIsNone(descent_drawing(None, replace(motion, dead=True), fall, tip))
+
     def test_pre_alignment_pose_is_rebased_for_drawing_without_moving_the_actor(self):
         state = SequenceState(4, action=44, actor_type=0, level_kind=3,
                               target_x=202, current_x=202, animation_state=1)
@@ -53,6 +89,17 @@ class TerminalJumpSceneTests(unittest.TestCase):
         from tests.test_terrain import RooftopSceneTests
 
         RooftopSceneTests.tick(self, count)
+
+    def test_slip_drawings_leave_no_detached_pixels_from_the_source_limbs(self):
+        s = self.scene
+        with patch.object(s, 'render'):
+            s.load_level(4)
+        for pose in (50, 51, 52, 102):
+            with self.subTest(pose=pose):
+                mask = wall_slip_sprite(pose, s.player_sprite).getchannel('A')
+                # Erase the connected silhouette starting at the waist.
+                ImageDraw.floodfill(mask, (mask.width // 2, mask.height // 2), 0)
+                self.assertIsNone(mask.getbbox())
 
     def test_room19_terminal_pose_preserves_the_wall_pixels_and_the_native_motion(self):
         s, traces, images = self.scene, [], []

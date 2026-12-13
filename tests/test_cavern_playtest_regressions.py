@@ -122,11 +122,38 @@ class CavernEntryReplayTests(unittest.TestCase):
         self.assertEqual(tuple(frames[-1][key] for key in ('room', 'x', 'life', 'capacity')), (20, 455, 5, 5))
 
     def test_level_four_gate_bump_finishes_before_the_prince_falls(self):
+        from PIL import Image
         from tools.replay_early_campaign import read_tape, record
 
         route = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes/level4-gate-bump.rle'
         with TemporaryDirectory() as output:
-            replay = record(Path(output), [read_tape(route, 64)], start_level=4)
+            path = Path(output)
+            replay = record(path, [read_tape(route, 64)], start_level=4, capture=((52, 55),))
+            # The leading shin and boot stay planted for two updates,
+            # clear of the moving gate. The rest of the pose keeps moving.
+            leading_leg = (261, 325, 284, 354)
+            with Image.open(path / 'w0052.png') as contact, Image.open(path / 'w0053.png') as hold:
+                self.assertEqual(contact.crop(leading_leg).tobytes(), hold.crop(leading_leg).tobytes())
+                # The trailing hand opens and the other boot drops.
+                for point, colour in (((229, 307), (220, 141, 70)), ((236, 332), (220, 92, 17))):
+                    self.assertNotEqual(contact.getpixel(point)[:3], colour)
+                    self.assertEqual(hold.getpixel(point)[:3], colour)
+            # The sole meets the slope at the heel and then just the toe.
+            # The rear hand rises behind the shoulder as the Prince reaches.
+            # Both arm silhouettes retain their fuller upper edge.
+            boot = (220, 92, 17)
+            sole = (19, 19, 20)
+            for frame, point, colour in (
+                (52, (284, 343), boot), (53, (284, 343), boot),
+                (52, (277, 350), sole), (52, (277, 351), (74, 41, 41)),
+                (54, (272, 349), boot), (54, (272, 350), sole), (54, (272, 351), (123, 90, 82)),
+                (54, (213, 306), (220, 141, 70)), (55, (212, 303), (253, 170, 98)),
+                (55, (263, 310), (220, 141, 70)),
+                (54, (234, 300), (220, 141, 70)), (54, (260, 312), (220, 141, 70)),
+                (55, (229, 306), (220, 141, 70)), (55, (259, 312), (220, 141, 70)),
+            ):
+                with self.subTest(frame=frame, point=point), Image.open(path / f'w{frame:04}.png') as image:
+                    self.assertEqual(image.getpixel(point)[:3], colour)
         # Native level-4 entry updates 51–59: gate contact, three bump
         # poses, the fall and the catch after entering the room below.
         frames = replay['frames'][51:60]

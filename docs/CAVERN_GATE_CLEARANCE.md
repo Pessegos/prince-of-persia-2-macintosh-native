@@ -40,6 +40,61 @@ a crouch to the open-gate movement. Fourteen retained a crouch with the
 upper body or foot still in the band, and the other 46 were unchanged.
 This comparison ends at the first forced crouch or fall (up to 23 updates).
 
+## Vertical jumps beside a gate
+
+On level 3, stand on the depressed plate in room 14 facing right, turn
+left, take a careful step towards the closed gate, turn back and press Up.
+The step ends at X29 and the turn leaves the Prince at X41. The gate in
+room 10, cell 19, ends at X21 in room 14. The supporting foot stays at
+X40 during poses 71 and 72, but the arm swings back across that boundary.
+The port's sprite reaches X17 and X12. The Macintosh collision edges are
+X16 and X11, relative to the same origin.
+
+The Macintosh cancels this jump. DoJumpUp (6:1600 → 1774) selects SEQS 14.
+FrameAdv (2:6396–639e) calls CheckBarr, CheckCollide1 and CheckGateForKid.
+At 4:613c–616e the two overlap masks change from 0f/ff on pose 71 to
+ff/ff on pose 72. The gate word is 0x0300. Its low byte means fully shut
+and the full word passes the nonzero test at 4:6178. At 4:6192 JumpSeq
+selects SEQS 50. The next displayed pose is 107 at X44. From room 10,
+facing left at X482, the original selects 50 on pose 71, one pose before
+the previous port did. With the gate held open (0x03ff), both native
+starts keep SEQS 14 through pose 77.
+
+These four checks executed the original routines with LEVL 2002, Kid
+FRAM/AFRM 25001 and original SEQS data. Each supplied a standing unarmed
+actor on the middle row, a depressed plate, fixed gate word, empty moving
+object bank and zero float timer. Pose 15 primed the collision tables.
+The probe called DoJumpUp, then animation, gravity, movement, frame load,
+sword setup, edge calculation and the three collision routines separately.
+It supplied resource handles, Memory Manager trap results, shape dimensions
+from the SHAP headers and rectangle intersection. The recorded Collide
+stub received no calls. Keyboard sampling, earlier steps and turns, plate
+updates, drawing and the complete FrameAdv loop were outside this check.
+
+The port deliberately lets the unarmed Prince finish the arm swing on
+poses 71–74 of either ordinary vertical jump (14 or 28) while grounded.
+The first takeoff pose must fit completely on the side facing away from
+the gate. Its rear reach is 16 pixels (pose 67, width 20, anchor 4).
+This applies in both directions. A gate in front or one pixel of overlap
+with that takeoff pose still triggers the usual contact rules.
+
+`tests/test_vertical_jump_walls.py` replays the approach on both sides.
+Room 14's plate releases during the jump and starts opening the gate on
+landing. A level 4 high jump also clears the gate as it opens. The
+boundary checks in `tests/test_gate_clearance.py` cover closed and partial
+gates. At room 14 X41 the first 32 samples of position, pose, sequence,
+room, row and life match Windows v0.7 (`38752c46`) with an open gate for
+a tap, held Up and Right queued during landing. Against the closed gate in
+v0.7 the first difference is the sequence selected at pose 72.
+
+An offscreen comparison used 40 starts on either side of cavern gates in
+levels 3–5, 20 pixels clear of the gate edge within the same room. Each
+start used a shut gate and a permanently open control. Over 25 samples,
+31 low jumps and three high jumps changed at pose 72 and matched the open
+control through landing. The six starts that did not enter a vertical
+jump and all 40 open controls were unchanged. The starts and gate states
+were supplied, with ordinary terrain and pressure updates from then on.
+
 ## Braking
 
 For SEQS:13, the check uses the settled idle footprint so a temporary
@@ -52,7 +107,8 @@ band without interrupting an otherwise completed passage.
 
 ## Scope and regression checks
 
-Both checks are symmetric across facings and use the gate geometry.
+The running, braking and vertical jump checks use the same gate geometry
+in both directions.
 There is no grace timer, forced movement or gate animation change. The closed
 phase uses the same rule, avoiding an ejection during the permitted settling.
 
