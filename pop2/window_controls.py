@@ -2452,10 +2452,11 @@ class WindowControls(InputRouting):
                     and self.game_menu.screenshot_gallery.hit(*point) == 14)
                 click_target = self.menu_sound_target(self.game_menu, point)
                 action = self.game_menu.click(*point)
-                if self.game_menu.volume_drag == 'music' and action == 'changed':
-                    # A click at the current level restarts the phrase without saving a change.
+                if self.game_menu.volume_drag == 'music':
+                    # Restart on each press, but let drag updates keep the phrase playing.
                     self.stop_volume_sample()
-                    self.play_volume_sample('music')
+                    if action == 'changed':  # A new level gets its preview in apply_menu_volume.
+                        self.play_volume_sample('music')
                 if click_target is not None and self.game_menu.volume_drag is None:
                     self.play_menu_sound('click')
                 self.apply_game_action(action)

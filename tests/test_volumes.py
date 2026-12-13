@@ -307,6 +307,21 @@ class SceneTests(unittest.TestCase):
         self.assertEqual(playback.play_volume_sample.call_args_list,
                          [call('music', 1.0), call('music', 1.0), call('music', level_gain(40))])
 
+    def test_successive_music_clicks_restart_the_phrase_at_each_new_level(self):
+        scene = self.scene
+        scene.audio, playback = engine()
+        menu = self.open_sound_page()
+        y = menu.row_rect(row(menu, 'music'))[1] + 2
+        playback.reset_mock()
+        expected = []
+        with patch.object(scene, 'dev_pointer', side_effect=lambda event: (event.x, event.y)):
+            for level in (80, 60, 40):
+                event = SimpleNamespace(num=1, x=menu.volume_x(level), y=y)
+                scene.dev_click(event)
+                scene.dev_release(event)
+                expected.extend([call.stop_volume_sample(), call.play_volume_sample('music', level_gain(level))])
+        self.assertEqual([c for c in playback.method_calls if c[0].endswith('volume_sample')], expected)
+
     def test_effect_previews_once_at_release_at_its_effective_gain(self):
         scene = self.scene
         scene.audio, playback = engine()
