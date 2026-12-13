@@ -10,7 +10,14 @@ from . import panels, transfer, widgets
 from .harbour import Harbour, Paper, Orbit, TICK, NEAREST, ease
 
 HOME = panels.LEFT, panels.TOP, panels.RIGHT, panels.BOTTOM
-DURATIONS = {"minimize": 12, "restore": 12, "shade": 12, "ready": 27, "play": 49}
+DURATIONS = {
+    "minimize": 12,
+    "restore": 12,
+    "shade": 12,
+    "ready": 27,
+    "play": 49,
+    "return": 42,
+}
 
 
 def contains(box, x, y):
@@ -197,11 +204,13 @@ class Desktop:
                 self.default = "shade"
 
     def _paper(self, page, tick, options):
+        options = options.copy()
+        busy = options.pop("busy", False)
         base, hits, drop = self._desk(
             self.menu,
             self.lit if self.menu else None,
             options["installed"],
-            page == "progress",
+            busy or page == "progress",
         )
         c = base.copy()
         self.hits = hits.copy()
@@ -213,12 +222,13 @@ class Desktop:
             self.icon = (left, top, left + 32, top + 23)
             region = c[top : top + 24, left : left + 33]
             np.copyto(region, folder, where=folder != panels.I["face"])
-        elif (
-            self.minimized or self.motion in ("minimize", "restore")
-        ) and self.motion != "play":
+        elif self.motion in ("play", "return"):
+            # Keep the desktop visible behind the moving outline.
+            pass
+        elif self.minimized or self.motion in ("minimize", "restore"):
             self._icon(c, page in ("setup", "progress", "error"))
             self.default = "restore"
-        elif self.motion != "play":
+        else:
             self._panel(
                 c,
                 self._sheet(page, lit=None if self.menu else self.lit, **options),
@@ -235,6 +245,8 @@ class Desktop:
     def render(self, seconds, page, **options):
         tick = self.step(seconds)
         self.slot = self.orbit.slot(seconds)
+        if page == "settings":
+            options["night"] = self.orbit.night
         key = (
             page,
             self.menu,
@@ -256,6 +268,20 @@ class Desktop:
                 trail(image, (0, 0, 479, 299), self.source, tick, False)
             else:
                 gate(image, tick)
+        elif self.motion == "return":
+            # Open from the same palace door, then bring the panel back
+            # to its last position. Keep the sea and sky running forward.
+            opening = DURATIONS["return"] - 12
+            if tick < opening:
+                gate(image, 48 - round(36 * tick / opening))
+            else:
+                trail(
+                    image,
+                    (0, 0, 479, 299),
+                    position(HOME, self.preferred),
+                    tick - opening,
+                    True,
+                )
         elif self.motion == "ready":
             if tick < 12:
                 trail(image, self.source, self.icon, tick, True)

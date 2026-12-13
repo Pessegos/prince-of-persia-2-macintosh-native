@@ -1,5 +1,6 @@
 """Native launcher controller. Only the Tk thread owns windows and images."""
 
+import gc
 import json
 from pathlib import Path
 from queue import Empty, Queue
@@ -19,7 +20,7 @@ from pop2.setup_game import IMAGE_TYPES, import_files, open_file
 
 from . import panels, transfer
 from .desktop import Desktop
-from .harbour import HALF_TURN, NEAREST, TIDE
+from .harbour import NEAREST, TIDE
 from .sounds import Sounds
 
 
@@ -50,8 +51,35 @@ def build_label(project):
     return "Launcher preview" if version == "launcher-preview" else f"Version {version}"
 
 
+def run_sessions(project, missing, play):
+    """The persistent entry point alone returns to the harbour on a normal exit."""
+    returning = False
+    preferred = None
+    while True:
+        launcher = Launcher(project, missing, returning=returning, preferred=preferred)
+        root = launcher.run()
+        if root is None:
+            return
+        preferred = launcher.desk.preferred
+        del launcher
+        # Hand off to the real game, with its normal Destroy handlers.
+        # The window manager's X must also run Tk's Python-side cleanup.
+        root.protocol("WM_DELETE_WINDOW", root.destroy)
+        play(root)
+        # Tcl timers survive their window and can fire inside the next
+        # mainloop. Retire only timers belonging to the closed interpreter.
+        for timer in root.tk.splitlist(root.tk.call("after", "info")):
+            root.tk.call("after", "cancel", timer)
+        del root
+        gc.collect()  # Release the old Tk objects on the UI thread.
+        missing = ()
+        returning = True
+
+
 class Launcher:
-    def __init__(self, project, missing=(), *, root=None):
+    def __init__(
+        self, project, missing=(), *, root=None, returning=False, preferred=None
+    ):
         self.project = Path(project)
         self.installed = not missing
         self.update = bool(missing and (self.project / "assets/Prince.rsrc").is_file())
@@ -110,6 +138,9 @@ class Launcher:
         self.root.protocol("WM_DELETE_WINDOW", self.quit)
         self.close_command = self.root.protocol("WM_DELETE_WINDOW")
         self.origin = monotonic()
+        if returning:
+            self.desk.preferred = preferred
+            self.desk.animate("return", 0)
         self.repaint()
 
     def now(self):
@@ -137,6 +168,8 @@ class Launcher:
         if self.history:
             self.page = self.history.pop()
             self.desk.reset()
+            if self.page == "progress" and self.completed:
+                self.ready_at = self.now() + 1.3
         elif self.page == "progress" and self.completed:
             self.ready()
         else:
@@ -268,7 +301,9 @@ class Launcher:
             self.sound.play("tap")
             return
         d.menu = None
-        if action in ("dismiss", "title", "progress"):
+        if action in ("dismiss", "title"):
+            return
+        if self.task and action in ("play", "choose", "files", "use", "retry"):
             return
         if action in ("theme", "day", "night", "system"):
             self.switch(
@@ -341,9 +376,9 @@ class Launcher:
 
     def double(self, event):
         hit = self.desk.hit(*self.coords(event))
-        if hit in ("title", "restore"):
+        if hit == "title":
             self.press = self.drag = None
-            self.action("shade" if hit == "title" else "restore")
+            self.action("shade")
             self.repaint()
         else:
             self.down(event)
@@ -380,6 +415,7 @@ class Launcher:
         hit = d.hit(*self.coords(event))
         press, self.press = self.press, None
         d.lit = None
+        d.selected = False
         if self.drag:
             if d.target:
                 d.preferred = d.target
@@ -387,7 +423,7 @@ class Launcher:
         elif press in panels.MENUS:
             if d.menu and hit not in panels.MENUS:
                 self.action(hit)
-        elif press and press == hit and hit != "restore":
+        elif press and press == hit:
             self.action(hit)
         self.repaint()
 
@@ -412,10 +448,6 @@ class Launcher:
                 self.action("close")
         elif key.lower() == "t":
             self.action("theme")
-        elif key.lower() == "m":
-            d.art.still = not d.art.still
-        elif key.lower() == "e" and d.slot == HALF_TURN:
-            d.art.shoot(self.now())
         elif key in ("Tab", "Down", "Up"):
             items = [name for name in d.hits if name != "title"]
             step = -1 if key == "Up" or event.state & 1 else 1
@@ -426,7 +458,11 @@ class Launcher:
         self.repaint()
 
     def frame(self, now):
-        options = dict(installed=self.installed, sounds=self.sound.enabled)
+        options = dict(
+            installed=self.installed,
+            sounds=self.sound.enabled,
+            busy=self.task is not None or "progress" in self.history,
+        )
         if self.page == "setup":
             options.update(image=self.offered, update=self.update)
         elif self.page == "error":

@@ -13,7 +13,9 @@ or use Stop to cancel. Once the files are ready, choose Play Game.
 
 On later launches PoP2Mac.exe goes straight to the game. Open PoP2 Launcher.exe
 to visit the harbour again, replace the game files, change the launcher theme
-or open the saves and screenshots folders. Both use the same installation.
+or open the saves and screenshots folders. If you start from PoP2 Launcher.exe,
+quitting the game brings you back to the harbour. Quit there to exit.
+Both executables use the same installation.
 
 This is an unfinished development build. Levels 1-9 have playable campaign
 routes. Levels 10-13 are an early temple preview and are not fully playable.

@@ -231,7 +231,7 @@ def launch_game(peaceful, root=None):
 
 def setup_game(project, missing=()):
     """Return a live launcher root on Play, True for legacy setup, or false on quit."""
-    if sys.platform == 'win32' or not missing:
+    if sys.platform == 'win32':
         from pop2.launcher.app import Launcher
 
         return Launcher(project, missing).run()
@@ -266,15 +266,22 @@ def main(argv=None):
         return
     # Validating the assets parses every cavern export; do it once when complete.
     missing = missing_assets()
+    if args.launcher:
+        from pop2.launcher.app import run_sessions
+
+        try:
+            run_sessions(PROJECT, missing, lambda root: launch_game(args.peaceful, root=root))
+        except RuntimeError as error:
+            parser.exit(1, f"Could not start the game: {error}\n")
+        return
     root = None
-    if missing or args.launcher:
+    if missing:
         result = setup_game(PROJECT, missing)
         if not result:
             return
         if result is not True:
             root = result
-        if missing:
-            missing = None
+        missing = None
     errors = installation_errors(missing=missing)
     if errors:
         parser.exit(1, "\n".join(errors) + "\n")

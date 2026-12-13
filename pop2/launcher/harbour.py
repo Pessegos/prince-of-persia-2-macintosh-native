@@ -126,7 +126,6 @@ class Harbour:
         ]
         self.meteor = None
         self.next_star = random.uniform(6, 12)
-        self.still = False
 
     def close(self):
         self.data.close()
@@ -216,8 +215,6 @@ class Harbour:
         level = (fold + 1) // 2
         palette = self.palette[level]
         pixels = np.take(palette, self.ids, mode="clip")
-        if self.still:
-            pixels[456:462, 134:172] = palette[self.first[456:462, 134:172]]
         canvas = pixels.view("u1").reshape(600, 960, 4)
         dx, strength, *_ = self.travel[slot]
         if dx:

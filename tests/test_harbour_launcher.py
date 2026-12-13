@@ -105,13 +105,42 @@ class HarbourTests(unittest.TestCase):
             patch.object(run_game, "missing_assets", return_value=[]),
             patch.object(run_game, "setup_game") as setup,
             patch.object(run_game, "launch_game") as play,
+            patch.object(app, "Launcher") as windows,
         ):
             run_game.main([])
             setup.assert_not_called()
+            windows.assert_not_called()
             play.assert_called_once_with(False)
+            first, second = Mock(), Mock()
+            first.desk.preferred = (120, 45)
+            root = first.run.return_value
+            root.tk.splitlist.return_value = ("after#1",)
+            second.run.return_value = None
+            windows.side_effect = [first, second]
             run_game.main(["--launcher"])
-            setup.assert_called_once_with(run_game.PROJECT, [])
-            play.assert_called_with(False, root=setup.return_value)
+            self.assertEqual(play.call_count, 2)
+            play.assert_called_with(False, root=root)
+            root.tk.call.assert_called_with("after", "cancel", "after#1")
+            windows.assert_called_with(
+                run_game.PROJECT, (), returning=True, preferred=(120, 45)
+            )
+
+    def test_return_opens_from_black_and_restores_the_panel(self):
+        desk = Desktop(True, "Preview")
+        self.addCleanup(desk.close)
+        desk.preferred = (130, 60)
+        desk.animate("return", 0)
+
+        def frame(t):
+            return desk.render(t, "home", installed=True).convert("RGB")
+
+        self.assertIsNone(frame(0).getbbox())
+        self.assertIsNotNone(frame(0.35).getbbox())
+        self.assertIsNone(desk.hit(230, 96))
+        frame(0.75)
+        self.assertEqual(desk.finish(0.9), "return")
+        frame(0.9)
+        self.assertEqual(desk.hit(230, 96), "play")
 
 
 class HiddenLauncherTests(unittest.TestCase):
@@ -183,11 +212,61 @@ class HiddenLauncherTests(unittest.TestCase):
         self.finish()
         self.assertTrue(self.desk.minimized)
         self.click(446, 50)
-        self.assertTrue(self.desk.minimized)
-        self.click(446, 50, double=True)
+        self.assertEqual(self.desk.motion, "restore")
         self.finish()
         self.assertFalse(self.desk.minimized)
         self.assertEqual(self.desk.box[:2], (97, 94))
+
+    def test_shortcuts_leave_the_market_and_meteors_on_their_own_clocks(self):
+        with patch.object(self.desk.art, "shoot") as shoot:
+            for key in ("e", "m", "M", "E"):
+                self.window.key(SimpleNamespace(keysym=key, state=0))
+            shoot.assert_not_called()
+            self.assertFalse(hasattr(self.desk.art, "still"))
+            self.desk.art.next_star = 0
+            self.window.repaint()
+            shoot.assert_called_once()
+
+    def test_marker_tracks_the_accepted_theme_even_when_reversing(self):
+        self.click(335, 125)
+
+        def marker(x):
+            frame = self.window.frame(self.window.now())
+            return frame.getpixel((2 * x + 22, 180)) != frame.getpixel(
+                (2 * x + 36, 180)
+            )
+
+        self.assertEqual((marker(260), marker(362)), (False, True))
+        self.click(300, 90)
+        self.assertEqual((marker(260), marker(362)), (True, False))
+        self.click(405, 90)
+        self.assertEqual((marker(260), marker(362)), (False, True))
+
+    def test_help_and_settings_remain_accessible_during_import(self):
+        with (
+            patch.object(app, "Thread"),
+            patch.object(app, "preflight", return_value=None),
+        ):
+            self.window.start(self.project / "game.hfs")
+        self.window.repaint()
+        for x, page in ((14, "about"), (79, "keys"), (42, "settings")):
+            self.click(x, 8)
+            self.assertNotIn("play", self.desk.hits)
+            self.assertNotIn("files", self.desk.hits)
+            l, t, r, b = self.desk.hits[page]
+            self.click((l + r) // 2, (t + b) // 2)
+            self.assertEqual(self.window.page, page)
+            self.window.messages.put(("step", ("image", 1, 1)))
+            self.window.repaint()
+            self.assertEqual(self.window.percent, 3)
+            self.window.action("close")
+            self.window.repaint()
+            self.assertEqual(self.window.page, "progress")
+            self.assertIn("stop", self.desk.hits)
+        self.window.installed = False
+        self.click(42, 8)
+        self.assertNotIn("choose", self.desk.hits)
+        self.assertIn("settings", self.desk.hits)
 
     def test_picker_error_and_back_preserve_existing_installation(self):
         self.click(282, 125)

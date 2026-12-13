@@ -241,6 +241,7 @@ def sheet(
     *,
     lit=None,
     sounds=True,
+    night=False,
     installed=False,
     image=None,
     update=False,
@@ -355,6 +356,10 @@ def sheet(
         ui.text(c, 260, 66, "Appearance", "text", bold=True)
         for action, label, x in [("day", "Day", 260), ("night", "Night", 362)]:
             button(action, label, (x, 81, x + 93, 99))
+            if (action == "night") == night:
+                # The inset gold square from the original Settings panel.
+                c[87:93, x + 9 : x + 15] = PEN["k"]
+                c[88:92, x + 10 : x + 14] = I["prim"]
         button("system", "Use System Theme", (260, 106, 455, 124))
         c[134, 260:456] = I["rule"]
         ui.well(c, (260, 144, 270, 154))
@@ -366,19 +371,18 @@ def sheet(
         ui.text(c, 260, 171, "Settings are saved.", "muted")
         button("close", "Done", (391, 167, 451, 183), "default")
     elif page == "keys":
-        panel = window("Keyboard Shortcuts", 175)
+        panel = window("Keyboard Shortcuts", 160)
         for i, (key, what) in enumerate(
             [
                 ("Enter", "Default button"),
                 ("T", "Switch theme"),
                 ("Esc", "Back or roll up window"),
-                ("E", "Shooting star at night"),
-                ("M", "Toggle market awning"),
+                ("Tab", "Select next control"),
             ]
         ):
             ui.text(c, 263, 68 + 15 * i, key, "accent", bold=True)
             ui.text(c, 310, 68 + 15 * i, what, "text")
-        button("close", "OK", (399, 148, 451, 164), "default")
+        button("close", "OK", (399, 133, 451, 149), "default")
     elif page == "about":
         panel = window("About", 188)
         about(c, portrait, fit(version, 123))
@@ -407,22 +411,21 @@ def desktop(menu, lit, installed, busy):
                 None,
                 ("Quit", "quit", ""),
             ]
-        if busy:
-            rows = (
-                [("Quit", "quit", "")]
-                if menu == "File"
-                else [("Preparing files…", "progress", "")]
-            )
-        elif menu == "Help":
+        if menu == "Help":
             rows = [("Where to find the game image", "help", ""), *rows]
+        disabled = {"play", "choose", "files"} if busy else set()
         title = next((row[0] for row in rows if row and row[1] == lit), None)
         x = places[menu]
         right = ui.dropdown(
-            c, x, [None if not r else (r[0], r[2]) for r in rows], title
+            c,
+            x,
+            [None if not r else (r[0], r[2]) for r in rows],
+            title,
+            disabled={row[0] for row in rows if row and row[1] in disabled},
         )
         y = ui.BAR + 2
         for row in rows:
-            if row:
+            if row and row[1] not in disabled:
                 hits[row[1]] = (x + 1, y, right - 1, y + ui.ITEM - 1)
             y += ui.ITEM if row else ui.RULE
         drop = (x, ui.BAR, right + 1, y + 3)

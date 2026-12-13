@@ -347,7 +347,7 @@ def menu_bar(c, open_menu=None):
     return places
 
 
-def dropdown(c, left, items, lit=None):
+def dropdown(c, left, items, lit=None, disabled=()):
     """A menu pulled down from the bar. Each item is a label or (label,
     shortcut); None is a dotted rule. Every item is the same height with its
     capitals centred, and every rule sits midway between its neighbours'
@@ -374,12 +374,14 @@ def dropdown(c, left, items, lit=None):
             y += RULE
             continue
         label, key = item
-        on = label == lit
+        on = label == lit and label not in disabled
         if on:
             c[y : y + ITEM, x0 + 1 : x1] = I["gold"]
         top = y + (ITEM - 7) // 2
-        text(c, x0 + 15, top, label, "ink" if on else "text")
+        ink = "dim" if label in disabled else "ink" if on else "text"
+        text(c, x0 + 15, top, label, ink)
         if key:
-            text(c, x1 - 10, top, key, "prim_lo" if on else "muted", anchor="r")
+            shortcut_ink = "dim" if label in disabled else "prim_lo" if on else "muted"
+            text(c, x1 - 10, top, key, shortcut_ink, anchor="r")
         y += ITEM
     return x1
