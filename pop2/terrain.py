@@ -1,6 +1,7 @@
 """LEVL rooftop geometry and the recovered ordinary-character fall rules."""
 
 from dataclasses import dataclass
+from math import ceil
 import struct
 
 from pop2.bridge import BRIDGE_LEVEL, BRIDGE_ROOM, bridge_tension
@@ -1010,6 +1011,18 @@ class LevelMap:
                 retained.add(key)
         return tuple(sorted(retained))
 
+    def at_floor_wall(self, room, row, edge, facing):
+        """Match a corrected front edge to a type-20 wall beside a floor."""
+        left_offset, right_offset = BARRIER_OFFSETS[4]
+        origin = edge - (22 + left_offset if facing else 72 - right_offset)
+        column, remainder = divmod(origin, TILE_WIDTH)
+        if remainder or self.tile(room, column, row).kind != 20:
+            return False
+        floor = self.tile(room, column - 1 if facing else column + 1, row)
+        # Plain floor, pillars, plates and rubble. A loose slab can give
+        # way before the rise finishes and needs the original fall pose.
+        return floor.room is not None and floor.kind in (1, 3, 5, 6, 14)
+
     def wall_correction(self, room, old_x, new_x, bounds, old_bounds=None, facing=None,
                         physical_row=None, state=None, *, gate_passages=()):
         left, top, right, bottom = bounds
@@ -1147,6 +1160,9 @@ class TerrainMotion:
     # Used by a soft landing after the room has already cut down.
     fall_crossed_down: bool = False
     temple_hanging_cut_delay: int = 0
+    # None outside a manual Temple crouch. Zero arms its rise, then
+    # positive values count pixels of the standing bump still to travel.
+    rise_backoff: int | None = None
 
 
 @dataclass(frozen=True)
@@ -1168,6 +1184,20 @@ class RooftopPhysics:
     def select(runtime, sequence):
         runtime.state.select(sequence)
         runtime.next_frame()
+
+    @staticmethod
+    def back_off_during_rise(motion, state, x):
+        # Spend SEQS 47's 16-pixel retreat over the remaining SEQS 49
+        # poses. Reserve the usual eight-pixel step back on pose 116.
+        remaining = motion.rise_backoff
+        if state.action < 116:
+            step = ceil((remaining - 8) / (116 - state.action))
+        elif state.action == 116:
+            step = remaining
+        else:
+            step = ceil(remaining / (120 - state.action))
+        motion.rise_backoff -= step
+        return x - step if state.facing else x + step
 
     def cut_horizontal(self, motion, state, bounds):
         if motion.void_fall:
@@ -1516,6 +1546,22 @@ class RooftopPhysics:
                 invulnerable=False, native_alive=None, barriers=True, crouch_held=False,
                 tumble_below_floor=False):
         state = runtime.state
+        # A landing (SEQS 17) also passes through pose 109 and SEQS 49.
+        # Only a completed SEQS 50 crouch can start the wall recovery.
+        if not (state.level_kind == 2 and state.actor_type == 0 and state.sequence_mode != 13
+                and not sword_drawn and not motion.falling and state.current_y == 0
+                and alive and barriers and not protected and not motion.void_fall):
+            motion.rise_backoff = None
+        elif state.source_sequence_id == 50 and state.action == 109:
+            motion.rise_backoff = 0
+        elif state.source_sequence_id != 49 or not 110 <= state.action <= 119:
+            motion.rise_backoff = None
+        elif motion.rise_backoff:
+            # Replace the forward lean before sampling barriers and gates.
+            x = self.back_off_during_rise(motion, state, old_x)
+            dx = x - state.target_x
+            state.current_x = state.target_x = x
+            bounds = (bounds[0] + dx, bounds[1], bounds[2] + dx, bounds[3])
         # The transformed Kid still uses CutChar, including its vertical cuts.
         shadow = state.actor_type == 1 and state.level_kind in (2, 6) and cut_enabled
         player_room_cuts = state.actor_type in (0, None) or shadow
@@ -1742,6 +1788,17 @@ class RooftopPhysics:
                             motion.room, corrected, corrected + backoff, backoff_bounds, corrected_bounds,
                             1 - state.facing, physical_row=motion.row, state=state,
                             gate_passages=motion.gate_passages)
+            # Port polish: the standing bump skips the rise at a solid
+            # wall. Keep its destination and show the rest of the rise.
+            edge = (collision_bounds[2] + 1 if state.facing else collision_bounds[0])
+            wall_rise = (motion.rise_backoff is not None and state.source_sequence_id == 49
+                         and self.map.at_floor_wall(motion.room, motion.row,
+                                                    edge + corrected - state.target_x, state.facing))
+            if wall_rise:
+                motion.rise_backoff = 16
+                corrected = self.back_off_during_rise(motion, state, corrected)
+            else:
+                motion.rise_backoff = None
             delta = corrected - state.target_x
             state.current_x = state.target_x = corrected
             bounds = (bounds[0] + delta, bounds[1], bounds[2] + delta, bounds[3])
@@ -1757,7 +1814,8 @@ class RooftopPhysics:
             incoming_speed = state.horizontal_velocity
             if not falling_jump_bump:
                 state.horizontal_velocity = 0
-            if (not motion.falling or falling_jump_bump) and not (motion.smooth_landing and landing_recovery):
+            if ((not motion.falling or falling_jump_bump) and not wall_rise
+                    and not (motion.smooth_landing and landing_recovery)):
                 record = self.frames[state.action] if self.frames is not None else frame_record
                 contact = (floor_contact_x(corrected, state.facing, record)
                            if record is not None else corrected)

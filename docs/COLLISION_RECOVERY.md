@@ -352,6 +352,56 @@ steps. Integration tests retain the actual bump when lowering from a fully
 blocked position or when the rise itself reaches the wall. No new wall
 geometry, collision exemption, frame rate or foreground mask was introduced.
 
+#### Temple wall during a crouch rise
+
+The level 11 room 3 wall is kind 20 in LEVL 2010, middle row, column 2.
+Facing right at scene X 110, SEQS 50 reaches pose 109 at X 126. On
+release, SEQS 49 moves to X 129 for pose 110. Its exclusive right edge
+is 130. The wall starts at 127. Both the Macintosh response below and
+Windows v0.7 (`38752c46`) replace that rise with SEQS 47, pose 50 at
+X 110. From X 98 the first contact is pose 113, with correction -2 and
+pose 50 at X 108. From X 80 the entire rise clears the wall.
+
+The bounded Macintosh check used `NativeGatePassage` with the original
+level header (environment 2, level 11), room links, unarmed live Kid,
+native facing 0, Y 226, supplied per-pose coordinates (scene X + 207)
+and continuous collision banks. LoadFrame 4:2a72, SetupSword 3:0ac8,
+GetCharEdges 4:5cbc, CheckBarr 4:4e34 and CheckCollide1 4:54da ran
+with supplied SHAP header sizes, SectRect, zero float and no moving
+rocks. The recorded Collide call (-3, -1) was replayed separately in
+`NativeThroneResponse` at 4:5738 with the sampled actor, SEQS 49 cursor
+5 and ReadCell 4:27ee for (3, 1, 1). The 4:589e path selected SEQS 47
+and ran AnimChar 4:2c0c and LoadFrame with supplied resource handles,
+memory-manager services and Kid FRAM/AFRM 25001. This checks contact
+and response only. Native keyboard scheduling, full FrameAdv and
+rendering were outside the probe.
+
+The Windows trial deliberately keeps poses 110–119 when the grounded
+unarmed Temple Prince rises from a completed SEQS 50 crouch. It spreads the
+same 16-pixel retreat across the remaining poses, reserving the normal
+eight-pixel step at 116 for early contacts. A held turn can start on
+the next update after 119, as in free space. At X 110 that is six
+updates later than after the original bump. A collision on the way
+down still interrupts the crouch. Gates retain their own responses.
+The floor beside the wall must be kind 1, 3, 5, 6 or 14. A broader
+trial changed the fall anchor by one pixel at four loose slabs, including
+level 11 room 13 where the slab breaks before pose 119.
+The room 3 tests in `tests/test_temple_playtest.py` exercise repeated
+crouches on both sides, early and late contact, and a held turn. The
+room 13 test checks the original fall at X 463. A landing also enters
+SEQS 49 through pose 109. Applying this change to SEQS 17 landings
+caused both level 11 routes to die in room 29. The room 29 regression
+keeps the standing bump at X 161 and both routes reach the exit again.
+
+Hidden scene checks used 35 starting positions per side in room 3 with
+short and held Down, held turn and a brief Up during recovery. All 144
+no-contact traces matched v0.7. In 136 contact traces the rise replaced
+the bump. A separate 20-update placement check at 143 in-room wall faces
+in levels 10–13 compared with `1629f62f`. After the floor restriction,
+73 traces matched throughout and 70 changed the rise. All finished at the
+same pose, X, row, room, falling and death flags as the base. These fixed
+placements with peaceful opponents do not establish campaign timing.
+
 `tests/test_game_ui.py` covers descending, grip expiry, release, upper-floor climb,
 an actual gap jump/catch/climb, absence of a catch on flat floor, input
 protection, the building junction and the upper generated guard's landing.

@@ -101,6 +101,88 @@ class TemplePlaytestTests(unittest.TestCase):
         self.addCleanup(harness.close)
         return harness
 
+    @unittest.skipUnless((ASSET_DIR / 'temple_level11.json').is_file(), 'Imported level 11 required')
+    def test_room3_crouch_and_rise_against_both_faces_of_the_wall(self):
+        harness = self.harness(11, draw=False)
+        scene = harness.scene
+        for facing, start in ((1, 110), (0, 191)):
+            scene.jump_to_room(2, row=1, x=start, facing=facing, redraw=False)
+            for cycle in range(3):
+                with self.subTest(facing=facing, cycle=cycle):
+                    scene.in_animation_tick = True
+                    press(harness, 'down', True)
+                    for pose in (107, 108, 109, 109, *range(110, 120), 15):
+                        if pose == 110:
+                            press(harness, 'down', False)
+                        harness.tick()
+                        self.assertEqual(scene.action, pose)
+                        left, _, right, _ = scene.player_collision_bounds()
+                        if facing:
+                            self.assertLess(right, 127)
+                        else:
+                            self.assertGreaterEqual(left, 174)
+                        self.assertFalse(scene.terrain_motion.falling)
+                    self.assertEqual(scene.player_x, start)
+                    self.assertIsNone(scene.terrain_motion.rise_backoff)
+
+    @unittest.skipUnless((ASSET_DIR / 'temple_level11.json').is_file(), 'Imported level 11 required')
+    def test_room3_rise_preserves_wall_stops_and_takes_the_held_turn(self):
+        harness = self.harness(11, draw=False)
+        scene = harness.scene
+        # Free rise, then contacts on poses 118, 117, 115, 113, 112, 111 and 110.
+        for start, stop in ((80, 103), (94, 100), (95, 101), (96, 110), (98, 108),
+                            (105, 110), (106, 110), (110, 110)):
+            with self.subTest(start=start):
+                scene.jump_to_room(2, row=1, x=start, facing=1, redraw=False)
+                scene.in_animation_tick = True
+                press(harness, 'down', True)
+                harness.tick(3)
+                press(harness, 'down', False)
+                for pose in range(110, 120):
+                    if pose == 112:
+                        press(harness, 'L', True)
+                    harness.tick()
+                    self.assertEqual(scene.action, pose)
+                    self.assertLess(scene.player_collision_bounds()[2], 127)
+                self.assertEqual(scene.player_x, stop)
+                harness.tick()
+                self.assertEqual(scene.action, 45)
+                press(harness, 'L', False)
+
+        # A wall hit while lowering still cancels the crouch.
+        scene.jump_to_room(2, row=1, x=111, facing=1, redraw=False)
+        scene.in_animation_tick = True
+        press(harness, 'down', True)
+        harness.tick(3)
+        self.assertEqual((scene.action, scene.player_x), (50, 110))
+
+    @unittest.skipUnless((ASSET_DIR / 'temple_level11.json').is_file(), 'Imported level 11 required')
+    def test_room13_loose_slab_keeps_the_bump_and_fall_after_crouching(self):
+        harness = self.harness(11, draw=False)
+        scene = harness.scene
+        scene.jump_to_room(12, row=0, x=467, facing=1, redraw=False)
+        scene.in_animation_tick = True
+        press(harness, 'down', True)
+        harness.tick(4)
+        press(harness, 'down', False)
+        harness.tick()
+        self.assertEqual((scene.action, scene.player_x), (50, 467))
+        harness.tick(8)
+        self.assertTrue(scene.terrain_motion.falling)
+        self.assertEqual((scene.action, scene.player_x), (102, 463))
+
+    @unittest.skipUnless((ASSET_DIR / 'temple_level11.json').is_file(), 'Imported level 11 required')
+    def test_room29_landing_rise_keeps_the_standing_bump(self):
+        harness = self.harness(11, draw=False)
+        scene = harness.scene
+        scene.jump_to_room(28, row=0, x=157, facing=1, redraw=False)
+        scene.in_animation_tick = True
+        scene.start_sequence(17)
+        harness.tick(3)
+        self.assertEqual((scene.action, scene.player_x), (109, 172))
+        harness.tick(3)
+        self.assertEqual((scene.action, scene.player_x), (50, 161))
+
     @unittest.skipUnless((ASSET_DIR / 'temple_level13.json').is_file(), 'Imported level 13 required')
     def test_god_mode_k_keeps_room2_birdhead_deaths_on_the_floor(self):
         harness = self.harness(13, peaceful=False, god=True, draw=False)
