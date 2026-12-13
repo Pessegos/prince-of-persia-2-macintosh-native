@@ -937,14 +937,14 @@ class WindowControls(InputRouting):
         self.audio_notice_after_id = self.root.after(2000, self.clear_audio_notice)
         self.render()
 
-    def apply_menu_volume(self, kind):
+    def apply_menu_volume(self, kind, *, keyboard=False):
         level = getattr(self.game_menu, f'{kind}_volume')
         audio = getattr(self, 'audio', None)
         if hasattr(audio, 'set_volume_level'):
             audio.set_volume_level(kind, level)
         remember(**{f'{kind}_percent': level})
-        if kind == 'sound':
-            self.stop_volume_sample()  # One effect on release.
+        if keyboard and kind == 'sound':
+            self.stop_volume_sample()  # One effect on key release.
         else:
             self.play_volume_sample(kind)
 
@@ -2078,7 +2078,7 @@ class WindowControls(InputRouting):
             action = menu.key(event.keysym, backwards=bool(event.state & 1))
         if action == 'volume':
             kind = menu.items[menu.focus].volume
-            self.apply_menu_volume(kind)
+            self.apply_menu_volume(kind, keyboard=True)
             if kind == 'sound':
                 menu.effect_preview_key = event.keysym
             return 'changed'
@@ -2452,11 +2452,12 @@ class WindowControls(InputRouting):
                     and self.game_menu.screenshot_gallery.hit(*point) == 14)
                 click_target = self.menu_sound_target(self.game_menu, point)
                 action = self.game_menu.click(*point)
-                if self.game_menu.volume_drag == 'music':
-                    # Restart on each press, but let drag updates keep the phrase playing.
+                slider = self.game_menu.volume_drag
+                if slider in ('music', 'sound'):
+                    # Restart on each press, but let drag updates keep the sample playing.
                     self.stop_volume_sample()
                     if action == 'changed':  # A new level gets its preview in apply_menu_volume.
-                        self.play_volume_sample('music')
+                        self.play_volume_sample(slider)
                 if click_target is not None and self.game_menu.volume_drag is None:
                     self.play_menu_sound('click')
                 self.apply_game_action(action)
@@ -2513,8 +2514,6 @@ class WindowControls(InputRouting):
         if getattr(getattr(self, 'game_menu', None), 'volume_drag', None) is not None:
             if getattr(event, 'num', 1) != 1:
                 return 'break'
-            if self.game_menu.volume_drag == 'sound':
-                self.play_volume_sample('sound')
             self.game_menu.volume_drag = None
             return 'break'
         browser = getattr(getattr(self, 'game_menu', None), 'save_browser', None)

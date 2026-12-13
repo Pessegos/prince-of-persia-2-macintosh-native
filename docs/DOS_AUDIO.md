@@ -134,10 +134,12 @@ set 0% and 100%. Click the track or drag the jewel for any percentage.
 **Sound settings** opens the **Sound** page. Its **Master** slider and the
 first **Volume** row in Options share the same setting. **Music** covers
 ambient, story and cutscene music. **Game sounds** controls the effects.
-With **Menu sounds** enabled, each click on the Music slider restarts a
-short phrase from the selected soundtrack at the chosen volume. Dragging
-adjusts the volume as the phrase plays. Releasing a Game sounds adjustment
-plays one sword clash at the new level. The game stays paused during these samples.
+With **Menu sounds** enabled, pressing the mouse button on either slider
+starts its preview at the chosen volume. Music plays a short phrase from
+the selected soundtrack and Game sounds plays a sword clash. Each new click
+restarts the preview. Dragging adjusts its volume as it plays. With the
+keyboard, the sword clash plays on key release. The game stays paused
+during these samples.
 
 **Mute all** (Alt+T) silences everything and preserves the chosen levels.
 **Ambient music** (Alt+M) controls the ambient tracks alone. Settings are

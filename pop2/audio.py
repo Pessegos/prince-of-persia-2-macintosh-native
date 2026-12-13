@@ -605,7 +605,7 @@ class MixerPlayback:
             self.volume_sample_channel = self.mixer.Channel(index)
         channel = self.volume_sample_channel
         channel.set_volume(gain)
-        if kind == 'sound' or channel.get_sound() is not sample:
+        if channel.get_sound() is not sample:
             channel.play(sample)
 
     def stop_volume_sample(self):

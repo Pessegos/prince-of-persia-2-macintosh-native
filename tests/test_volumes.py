@@ -49,6 +49,10 @@ class GainTests(unittest.TestCase):
                 mixer.play_volume_sample('sound', 0.25)
                 self.assertIs(channel.get_sound(), mixer.sounds[10])
                 self.assertEqual(channel.get_volume(), 0.25)
+                with patch.object(mixer, 'volume_sample_channel', wraps=channel) as preview:
+                    mixer.play_volume_sample('sound', 0.125)
+                    preview.play.assert_not_called()
+                    self.assertEqual(channel.get_volume(), 0.125)
                 mixer.play_volume_sample('master', 0.0)
                 self.assertFalse(channel.get_busy())
                 self.assertIs(mixer.channels['music'].get_sound(), mixer.sounds[24])
@@ -322,7 +326,7 @@ class SceneTests(unittest.TestCase):
                 expected.extend([call.stop_volume_sample(), call.play_volume_sample('music', level_gain(level))])
         self.assertEqual([c for c in playback.method_calls if c[0].endswith('volume_sample')], expected)
 
-    def test_effect_previews_once_at_release_at_its_effective_gain(self):
+    def test_effect_previews_once_on_key_release_at_its_effective_gain(self):
         scene = self.scene
         scene.audio, playback = engine()
         scene.audio.set_volume_level('master', 50)
@@ -334,14 +338,28 @@ class SceneTests(unittest.TestCase):
         playback.play_volume_sample.assert_not_called()
         scene.dev_key_release(left)
         playback.play_volume_sample.assert_called_once_with('sound', level_gain(50) * level_gain(90))
+
+    def test_effect_previews_on_each_mouse_press_and_follows_drag_without_release_echo(self):
+        scene = self.scene
+        scene.audio, playback = engine()
+        scene.audio.set_volume_level('master', 50)
+        menu = self.open_sound_page()
         playback.reset_mock()
-        y = menu.row_rect(menu.focus)[1] + 2
+        y = menu.row_rect(row(menu, 'sound'))[1] + 2
+        knob = SimpleNamespace(num=1, x=menu.volume_x(80), y=y)
+        drag = SimpleNamespace(num=1, state=0x100, x=menu.volume_x(40), y=y)
+        initial = call('sound', level_gain(50) * level_gain(80))
         with patch.object(scene, 'dev_pointer', side_effect=lambda event: (event.x, event.y)):
-            scene.dev_click(SimpleNamespace(num=1, x=menu.volume_x(80), y=y))
-            scene.dev_hover(SimpleNamespace(state=0x100, x=menu.volume_x(40), y=y))
-            playback.play_volume_sample.assert_not_called()
-            scene.dev_release(SimpleNamespace(num=1, x=menu.volume_x(40), y=y))
-        playback.play_volume_sample.assert_called_once_with('sound', level_gain(50) * level_gain(40))
+            scene.dev_click(knob)
+            self.assertEqual(playback.play_volume_sample.call_args_list, [initial])
+            scene.dev_release(knob)
+            scene.dev_click(knob)
+            self.assertEqual(playback.play_volume_sample.call_args_list, [initial, initial])
+            scene.dev_hover(drag)
+            scene.dev_release(drag)
+        self.assertEqual(playback.stop_volume_sample.call_count, 2)
+        self.assertEqual(playback.play_volume_sample.call_args_list,
+                         [initial, initial, call('sound', level_gain(50) * level_gain(40))])
 
     def test_quick_volume_reopens_at_the_saved_level_without_audio(self):
         self.scene.audio = None
