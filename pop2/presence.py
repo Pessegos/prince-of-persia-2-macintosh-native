@@ -170,7 +170,6 @@ class Presence:
         self.scene = scene
         self.client = None
         self.after_id = None
-        self.previous = None
         self.status = ''
         scene.root.bind('<Destroy>', self.on_destroy, add='+')
         self.configure()
@@ -178,6 +177,7 @@ class Presence:
     def on_destroy(self, event):
         if event.widget is self.scene.root:
             self.stop()
+            self.scene = None
 
     def stop(self):
         if self.after_id is not None:
@@ -186,7 +186,7 @@ class Presence:
         if self.client is not None:
             self.client.stop()
             self.client = None
-        self.previous = None
+        self.previous = self.sent = None
         self.status = ''
 
     def card(self):
@@ -205,19 +205,20 @@ class Presence:
                 self.status = 'Discord setup needed'
                 return
             self.client = DiscordIPC(client_id)
-            self.previous = self.card()
+            self.previous = self.sent = self.card()
             self.client.start(activity(mode, self.previous, self.started))
             self.status = self.client.status
             self.after_id = self.scene.root.after(750, self.sample)
         else:
-            self.previous = self.card()
+            self.previous = self.sent = self.card()
             self.client.latest = activity(mode, self.previous, self.started)
 
     def sample(self):
         self.after_id = None
         card = self.card()
-        if card is not None and card == self.previous:
+        if card is not None and card == self.previous and card != self.sent:
             self.client.latest = activity(self.scene.discord_presence, card, self.started)
+            self.sent = card
         self.previous = card
         self.after_id = self.scene.root.after(750, self.sample)
         if self.status != self.client.status:

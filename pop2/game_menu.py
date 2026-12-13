@@ -823,10 +823,13 @@ class GameMenu:
                     if action == "music_source" and source not in self.music_sources:
                         color = muted
                     text(label, rect[0] + 10, rect[1] + 5, color)
-                    need = (self.music_source_need(source) if action == "music_source" and active
-                            else self.DISCORD_HINTS[source] if action == "discord_presence" else '')
-                    if need:
-                        text(need, rect[2] - 10, rect[1] + 5, muted, "right")
+                    if action == "discord_presence":
+                        text(self.DISCORD_HINTS[source], rect[2] - 10, rect[1] + 5,
+                             white if active else muted, "right")
+                    elif action == "music_source" and active:
+                        need = self.music_source_need(source)
+                        if need:
+                            text(need, rect[2] - 10, rect[1] + 5, muted, "right")
         else:
             text("Game Menu", 256, panel_top + 14, gold, "center")
             for i in self.visible_indices():

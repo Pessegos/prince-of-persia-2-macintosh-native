@@ -2372,6 +2372,21 @@ class GameMenuSceneTests(unittest.TestCase):
                     else:
                         self.assertNotEqual(corner, (24, 24, 24, 255))
 
+    def test_the_discord_choices_and_hints_fit_the_bitmap_font(self):
+        font = self.scene.ui_font
+        menu = GameMenu(page='options', discord_presence='detailed')
+        for index, item in enumerate(menu.items):
+            if item.action not in menu.CHOICES:
+                continue
+            left, _top, right, _bottom = menu.row_rect(index)
+            self.assertLessEqual(font.text(item.label).width, 204)
+            self.assertGreater(right - 28 - font.text(item.shortcut).width,
+                               left + 10 + font.text(item.label).width + 12)
+            if item.action == 'discord_presence':
+                for key, label in menu.CHOICES[item.action].items():
+                    self.assertLess(font.text(label).width + font.text(menu.DISCORD_HINTS[key]).width,
+                                    right - left - 32)
+
     def test_options_and_sound_center_the_visible_back_and_close_text(self):
         viewport = Image.new("RGBA", (512, 384), (80, 80, 80, 255))
         font = self.scene.ui_font

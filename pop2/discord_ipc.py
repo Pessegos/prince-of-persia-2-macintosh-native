@@ -123,7 +123,8 @@ class DiscordIPC:
             try:
                 reader, writer = await connect()
                 try:
-                    await self.session(reader, writer)
+                    if not self.closed.is_set():
+                        await self.session(reader, writer)
                 finally:
                     writer.close()
                     await asyncio.wait_for(writer.wait_closed(), 1)
@@ -148,11 +149,11 @@ class DiscordIPC:
                 now = time.monotonic()
                 # Downgrading to Basic must promptly remove the previous detail.
                 current = self.latest
-                private = sent is not None and current is not None and 'details' in sent and 'details' not in current
-                if (pending and now - last > TIMEOUT):
+                basic = sent is not None and current is not None and 'details' in sent and 'details' not in current
+                if pending and now - last > TIMEOUT:
                     raise ConnectionError('Discord did not acknowledge the update')
                 if current is not None and current != sent and (
-                        sent is None or private or (not pending and now - last >= UPDATE_INTERVAL)):
+                        sent is None or basic or (not pending and now - last >= UPDATE_INTERVAL)):
                     pending = await publish(writer, current)
                     sent, last = current, now
                 done, _ = await asyncio.wait([message], timeout=0.2)

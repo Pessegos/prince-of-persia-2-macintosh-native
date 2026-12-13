@@ -146,6 +146,11 @@ class LifecycleTests(unittest.TestCase):
         self.assertIn('Level 1', client.latest['details'])
         instance.sample()
         self.assertEqual(client.latest['details'], 'Browsing screenshots')
+        # Idle samples leave the same object in place. A reconnect still
+        # needs it even when the player has been in this gallery for minutes.
+        published = client.latest
+        instance.sample()
+        self.assertIs(client.latest, published)
         scene.discord_presence = 'basic'
         instance.configure()
         self.assertEqual(client.latest, basic)
