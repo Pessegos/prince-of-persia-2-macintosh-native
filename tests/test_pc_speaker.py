@@ -4,6 +4,7 @@ songs and effects on one speaker. With POP2_DOS_GAME (the DOS game) and the
 imported audio, the table of the effects' DOS sounds is checked against
 their samples."""
 
+import gc
 import json
 import os
 from pathlib import Path
@@ -11,6 +12,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock, call, patch
 import wave
+import weakref
 
 import numpy as np
 
@@ -732,6 +734,23 @@ class SingleVoiceTests(unittest.TestCase):
         self.assertIs(self.playback.sounds[7], original)
         self.assertEqual(self.playback.silent, {})
         self.assertFalse(self.playback.single_voice)
+
+    def test_another_soundtrack_lets_the_macintosh_songs_go(self):
+        # Kept beside the other source's songs, the Macintosh's held about
+        # 500 MB more while a DOS soundtrack played, and as much again after
+        # coming back (read again beside the kept ones).
+        song, effect = weakref.ref(self.playback.sounds[40]), self.playback.sounds[7]
+        self.speaker()
+        gc.collect()
+        self.assertIsNone(song())
+        self.playback.reload({cue: self.cues[cue] for cue in (7, 10, 26, 40)})
+        self.assertIs(self.playback.sounds[7], effect)
+        back = weakref.ref(self.playback.sounds[40])
+        # Read again from its file (the fixture's one tone, as cue 7's).
+        self.assertEqual(self.playback.sounds[40].get_raw(), self.playback.sounds[7].get_raw())
+        self.speaker()
+        gc.collect()
+        self.assertIsNone(back())
 
     def test_the_volume_sample_skips_a_silent_clash(self):
         self.speaker()

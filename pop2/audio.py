@@ -146,6 +146,13 @@ def level_gain(level):
     return (max(0, min(VOLUME_LEVELS, int(level))) / VOLUME_LEVELS) ** 2
 
 
+def _made_here(item):
+    """A manifest entry that MixerPlayback.reload puts back as the playback
+    made it when the game started: one of the game's own (Macintosh) effects,
+    not a song nor another source's sound."""
+    return item.get('kind') == 'pcm' and not item.get('music_source')
+
+
 def at_volume(mixer, sound, volume):
     """``sound`` at ``volume``. A mixer sound's own volume stops at 1, so above
     that its 16-bit samples are scaled instead, never past full scale: a recording
@@ -254,8 +261,10 @@ class MixerPlayback:
                 else:
                     self.sounds[cue] = mixer.Sound(buffer=seamless_loop(
                         original.get_raw(), channels, rate * 12 // 1000))
-        # The sounds as made here, for when another source's are put back.
-        self.original_sounds = dict(self.sounds)
+        # The effects as made here, for when another source's are put back.
+        # Not the songs (about 500 MB): another source's take their place in
+        # memory, and coming back reads them from their files again.
+        self.original_sounds = {cue: sound for cue, sound in self.sounds.items() if _made_here(cues[cue])}
 
     def _shape_music(self, cues):
         rate, _bits, channels = self.mixer.get_init()
@@ -277,7 +286,7 @@ class MixerPlayback:
                 self.absent.add(cue)
             if item.get('speaker_loop') and cue in GATE_LOOP_CUES:
                 self.speaker_loops.add(cue)
-            if item.get('kind') == 'pcm' and not item.get('music_source') and cue in self.original_sounds:
+            if _made_here(item) and cue in self.original_sounds:
                 self.sounds[cue] = self.original_sounds[cue]
             elif item.get('file'):
                 if item['file'] not in files:
