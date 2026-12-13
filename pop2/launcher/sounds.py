@@ -1,0 +1,122 @@
+"""Small, original mono UI sounds."""
+
+import numpy as np
+
+
+RATE = 22050
+
+
+def note(hz, seconds, gain, colour="key"):
+    t = np.arange(round(seconds * RATE)) / RATE
+    phase = 2 * np.pi * hz * t
+    if colour == "key":
+        # A short wooden tap, with a higher, softer contact transient.
+        attack = 0.00055
+        tone = (
+            np.sin(phase + 0.75 * (1 - np.exp(-420 * t)))
+            + 0.40 * np.sin(phase * 1.72) * np.exp(-110 * t)
+            + 0.19 * np.sin(phase * 3.13) * np.exp(-245 * t)
+        )
+    else:
+        attack = 0.0028
+        tone = (
+            np.sin(phase)
+            + 0.21 * np.sin(2.005 * phase) * np.exp(-12 * t)
+            + 0.11 * np.sin(3.017 * phase) * np.exp(-25 * t)
+            + 0.065 * np.sin(5.09 * phase) * np.exp(-70 * t)
+        )
+    envelope = (
+        (1 - np.exp(-t / attack))
+        * np.exp(-5 * t / seconds)
+        * np.minimum(1, (seconds - t) / 0.004)
+    )
+    return gain * envelope * tone
+
+
+def chord(*sounds):
+    pieces = [(round(RATE * start), note(*args)) for start, *args in sounds]
+    mix = np.zeros(max(t + len(s) for t, s in pieces))
+    for t, s in pieces:
+        mix[t : t + len(s)] += s
+    assert np.abs(mix).max() < 0.35
+    return np.rint(mix * 32767).astype("<i2")
+
+
+def cues():
+    # Keep ordinary controls dry. Reserve sustained notes for changes of state.
+    return {
+        "tap": chord((0, 870, 0.042, 0.105), (0.012, 540, 0.037, 0.060)),
+        "open": chord((0, 605, 0.048, 0.108), (0.054, 918, 0.094, 0.095)),
+        "close": chord((0, 885, 0.042, 0.097), (0.052, 540, 0.079, 0.102)),
+        "ready": chord(
+            (0, 659.26, 0.18, 0.083, "glass"), (0.11, 987.77, 0.35, 0.078, "glass")
+        ),
+    }
+
+
+class Sounds:
+    """The two musical accents are available only after a local import."""
+
+    def __init__(self, project, preferences):
+        self.folder = project / "assets" / "audio"
+        self.enabled = preferences.launcher_sounds
+        self.volume = max(0, min(1, preferences.master_percent / 100))
+        self.mixer = None
+        self.clips = {}
+        self.voice = None
+
+    def _start(self):
+        import pygame.mixer as mixer
+
+        mixer.init(frequency=48000, size=-16, channels=2, buffer=512)
+        self.mixer = mixer
+        for key, samples in cues().items():
+            at = np.arange(0, len(samples), RATE / 48000)
+            mono = np.interp(at, np.arange(len(samples)), samples).astype("<i2")
+            self.clips[key] = mixer.Sound(buffer=mono.repeat(2).tobytes())
+
+    def _music(self, key):
+        cue = 46 if key == "enter" else 24
+        clip = self.mixer.Sound(str(self.folder / f"cue-{cue}.wav"))
+        if key == "night":
+            # A lower, longer version of the same magic cue.
+            stereo = np.frombuffer(clip.get_raw(), "<i2").reshape(-1, 2)
+            at = np.arange(0, len(stereo), 0.75)
+            slowed = np.column_stack(
+                [
+                    np.interp(at, np.arange(len(channel)), channel)
+                    for channel in stereo.T
+                ]
+            )
+            clip = self.mixer.Sound(buffer=slowed.astype("<i2").tobytes())
+        clip.set_volume((0.43 if key == "enter" else 0.10) * self.volume)
+        return clip
+
+    def play(self, key):
+        if not self.enabled or not self.volume:
+            return
+        import pygame
+
+        try:
+            if self.mixer is None:
+                self._start()
+            if key not in self.clips:
+                self.clips[key] = self._music(key)
+            clip = self.clips[key]
+            if key in ("day", "night", "enter"):
+                if self.voice:
+                    self.voice.stop()
+                self.voice = clip.play()
+            else:
+                clip.set_volume(self.volume)
+                clip.play()
+        except (OSError, ValueError, pygame.error):
+            # Missing import, or no audio output on this machine.
+            return
+
+    def close(self):
+        if self.mixer:
+            self.mixer.quit()
+            self.clips.clear()
+            self.voice = None
+            self.mixer = None

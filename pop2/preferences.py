@@ -25,6 +25,8 @@ class Preferences:
     # The disk image of the last completed import, offered again by the
     # game-files window (also in a new installation folder).
     game_image: str = ''
+    launcher_theme: str = ''
+    launcher_sounds: bool = True
     # The F3 map's room numbers (its toolbar's # button).
     map_room_numbers: bool = False
     # Where the music comes from: 'mac', 'dos-sb', 'dos-mt32' or 'dos-speaker'
