@@ -752,6 +752,14 @@ class SingleVoiceTests(unittest.TestCase):
         gc.collect()
         self.assertIsNone(back())
 
+    def test_songs_another_source_replaces_are_not_read_at_the_start(self):
+        playback = MixerPlayback(self.directory.name, self.cues, mix_mechanisms=True, unread={40})   # on the mixer setUp's playback closes
+        self.assertNotIn(40, playback.sounds)
+        self.assertIn(7, playback.original_sounds)
+        playback.reload({40: {**self.cues[40], 'file': f'{DOS_SPEAKER_MUSIC}/song-10246.wav',
+                              'music_source': DOS_SPEAKER_MUSIC}})
+        self.assertIn(40, playback.sounds)
+
     def test_the_volume_sample_skips_a_silent_clash(self):
         self.speaker()
         self.playback.play_volume_sample('sound', 1.0)

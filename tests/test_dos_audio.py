@@ -503,6 +503,19 @@ class EngineTests(unittest.TestCase):
         playback.busy.return_value = False
         return AudioEngine(self.directory.name, playback, music_source=source), playback
 
+    def test_the_songs_a_chosen_source_replaces_are_not_read_first(self):
+        for source, unread in (('mac', set()), ('dos-sb', {40, 'scene-0-25010'})):
+            with self.subTest(source=source), patch('pop2.audio.MixerPlayback') as made:
+                audio = AudioEngine(self.directory.name, music_source=source)
+                self.assertEqual(set(made.call_args.kwargs['unread']), unread)
+                self.assertEqual(audio.music_source, source)
+                if unread:
+                    self.assertEqual(set(made.return_value.reload.call_args.args[0]), unread)
+        (Path(self.directory.name) / DOS_SB_MUSIC / 'manifest.json').unlink()
+        with patch('pop2.audio.MixerPlayback') as made:
+            AudioEngine(self.directory.name, music_source='dos-sb')     # not prepared: all read
+            self.assertEqual(set(made.call_args.kwargs['unread']), set())
+
     def test_the_macintosh_music_by_default(self):
         audio, _playback = self.engine('mac')
         self.assertEqual(audio.music_source, 'mac')

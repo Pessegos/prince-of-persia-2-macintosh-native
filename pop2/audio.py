@@ -168,7 +168,9 @@ def at_volume(mixer, sound, volume):
 
 
 class MixerPlayback:
-    def __init__(self, directory, cues, mix_mechanisms=False, split_mechanisms=False):
+    def __init__(self, directory, cues, mix_mechanisms=False, split_mechanisms=False, unread=()):
+        """`unread`: cues whose files are not read now, as another source's
+        sounds take their place at once (reload)."""
         os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
         from pygame import mixer
 
@@ -206,7 +208,7 @@ class MixerPlayback:
         self.ui_hover_step = 0
         self.directory = Path(directory)
         self.sounds = {cue: mixer.Sound(str(Path(directory) / item["file"]))
-                       for cue, item in cues.items() if item.get("file")}
+                       for cue, item in cues.items() if item.get("file") and cue not in unread}
         # The PC speaker version (AudioEngine): {cue: seconds} of the silent
         # songs and sounds, which play the silence of their file again and
         # again for that long; one sound at a time, a song first. The absent
@@ -674,9 +676,13 @@ class AudioEngine:
         self.effect_buses = ("effect", "mechanism") if mix_mechanisms else ("effect",)
         if self.split_mechanisms:
             self.effect_buses += ('closing',)
+        # With another source chosen, the Macintosh songs it has versions of
+        # are not read first (about half a second), only to be let go.
+        start = music_source if self.music_source_available(music_source) else MAC_MUSIC
+        replaced = frozenset(self.dos_versions.get(start, ())) if start != MAC_MUSIC else frozenset()
         self.playback = playback or MixerPlayback(
             directory, {**self.cues, **self.scene_cues}, mix_mechanisms=mix_mechanisms,
-            split_mechanisms=self.split_mechanisms)
+            split_mechanisms=self.split_mechanisms, unread=replaced)
         self.rng = rng or random.Random()
         self.current_effect = self.current_music = None
         self.pending_effect = self.pending_song = None
