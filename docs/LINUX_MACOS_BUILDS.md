@@ -17,8 +17,11 @@ already behind `sys.platform` checks and falls back to the portable Tk path.
   `pop2.gamepad` finds the library pygame already loaded (`/proc/self/maps`)
   instead of a second system SDL.
 - **Launchers.** `Launch.sh` (and `Launch.command`, a Finder double-click
-  wrapper on macOS) prefer Python 3.13 to 3.10 with Tk. `bootstrap.py` uses
-  `.venv/bin/python` and builds the renderer when the game files still need
+  wrapper on macOS) prefer Python 3.13 to 3.10 with Tk, as `Launch.cmd` does
+  on Windows through `py`; both keep `.venv` only when one of those made it.
+  `bootstrap.py` uses `.venv/bin/python`, makes `.venv` again with a
+  supported Python when a newer one made it and its libraries never
+  installed, and builds the renderer when the game files still need
   importing.
 - **Packaged builds.** `tools/build_unix.py` makes one PyInstaller program that
   also runs the import and cache workers (`--import-assets`,

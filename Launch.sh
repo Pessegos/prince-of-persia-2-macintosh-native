@@ -1,11 +1,14 @@
 #!/bin/sh
 # Linux, Steam Deck (Desktop Mode) and macOS equivalent of Launch.cmd.
 cd "$(dirname "$0")" || exit 1
-if [ -x .venv/bin/python ]; then
+# The game's libraries publish ready-made packages for Python 3.10 to 3.13
+# (NEWEST_PYTHON in bootstrap.py). Keep the local environment when it was
+# made with one of them; otherwise prefer one of them with Tk (bootstrap.py
+# explains how to add Tk, and makes the environment again if it cannot work).
+if [ -x .venv/bin/python ] &&
+    .venv/bin/python -c 'import sys; sys.exit(not (3, 10) <= sys.version_info[:2] <= (3, 13))' 2>/dev/null; then
     exec .venv/bin/python bootstrap.py "$@"
 fi
-# The game's libraries publish ready-made packages for Python 3.10 to 3.13.
-# Prefer one with Tk; otherwise bootstrap.py explains how to add it.
 CANDIDATES="python3.13 python3.12 python3.11 python3.10 python3"
 for check in 'import tkinter' 'pass'; do
     for candidate in $CANDIDATES; do

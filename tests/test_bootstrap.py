@@ -20,6 +20,74 @@ class BootstrapTests(unittest.TestCase):
         self.python.parent.mkdir(parents=True)
         self.python.touch()
 
+    def environment_made_with(self, version):
+        self.existing_environment()
+        (self.project / ".venv" / "pyvenv.cfg").write_text(
+            f"home = elsewhere\ninclude-system-site-packages = false\nversion = {version}\n")
+
+    def prepare_with(self, python_version, *returncodes, prefix=None):
+        """prepare_environment run by `python_version`, its commands answering
+        `returncodes` in turn (then 0); the commands it ran."""
+        answers = [SimpleNamespace(returncode=code) for code in returncodes]
+        with (
+            patch.object(bootstrap.sys, "version_info", python_version),
+            patch.object(bootstrap.sys, "prefix", prefix or bootstrap.sys.prefix),
+            patch.object(bootstrap.subprocess, "run",
+                         side_effect=lambda *a, **k: answers.pop(0) if answers
+                         else SimpleNamespace(returncode=0)) as run,
+            patch("builtins.print"),
+        ):
+            self.assertEqual(bootstrap.prepare_environment(self.project), self.python)
+        return run.call_args_list
+
+    def remade(self, calls):
+        return [c for c in calls if "--clear" in c.args[0]]
+
+    def install(self):
+        return call([str(self.python), "-m", "pip", "install", "-r",
+                     str(self.project / "requirements.txt")], check=True)
+
+    def test_broken_environment_of_a_too_new_python_is_made_again_with_this_one(self):
+        # Launch.cmd once made .venv with the newest Python (3.14), where
+        # pygame had no ready-made package; a supported one makes it again.
+        self.environment_made_with("3.14.0")
+        calls = self.prepare_with((3, 13, 1), 1)
+        self.assertEqual(calls[1:], [
+            call([bootstrap.sys.executable, "-m", "venv", "--clear", str(self.project / ".venv")],
+                 check=True),
+            self.install(),
+        ])
+
+    def test_working_environment_of_a_newer_python_is_kept(self):
+        self.environment_made_with("3.14.0")
+        self.assertEqual(len(self.prepare_with((3, 13, 1), 0)), 1)
+
+    def test_broken_environment_of_a_supported_python_is_repaired_in_place(self):
+        self.environment_made_with("3.12.4")
+        calls = self.prepare_with((3, 13, 1), 1)
+        self.assertEqual(self.remade(calls), [])
+        self.assertEqual(calls[-1], self.install())
+
+    def test_too_new_python_cannot_make_its_environment_again(self):
+        self.environment_made_with("3.14.0")
+        calls = self.prepare_with((3, 14, 0), 1)
+        self.assertEqual(self.remade(calls), [])
+        self.assertEqual(calls[-1], self.install())
+
+    def test_environment_running_the_script_is_never_cleared(self):
+        self.environment_made_with("3.14.0")
+        calls = self.prepare_with((3, 13, 1), 1, prefix=str(self.project / ".venv"))
+        self.assertEqual(self.remade(calls), [])
+
+    def test_environment_version_comes_from_its_configuration(self):
+        self.assertIsNone(bootstrap.environment_version(self.project))
+        self.environment_made_with("3.14.0")
+        self.assertEqual(bootstrap.environment_version(self.project), (3, 14))
+        (self.project / ".venv" / "pyvenv.cfg").write_text("version_info = 3.12.4\n")
+        self.assertEqual(bootstrap.environment_version(self.project), (3, 12))
+        (self.project / ".venv" / "pyvenv.cfg").write_text("version = unknown\n")
+        self.assertIsNone(bootstrap.environment_version(self.project))
+
     def test_existing_ready_environment_does_not_create_or_install_anything(self):
         self.existing_environment()
         with patch.object(bootstrap.subprocess, "run", return_value=SimpleNamespace(returncode=0)) as run:
@@ -74,6 +142,32 @@ class BootstrapTests(unittest.TestCase):
         ):
             self.assertEqual(bootstrap.main([]), 1)
         launch.assert_not_called()
+
+    def test_failed_installation_on_a_too_new_python_names_one_to_install(self):
+        with (
+            patch.object(bootstrap, "prepare_environment",
+                         side_effect=subprocess.CalledProcessError(1, ["pip"])),
+            patch.object(bootstrap, "environment_version", return_value=(3, 14)),
+            patch.object(bootstrap.subprocess, "call") as launch,
+            patch("builtins.print") as printed,
+        ):
+            self.assertEqual(bootstrap.main([]), 1)
+        launch.assert_not_called()
+        said = " ".join(str(c.args[0]) for c in printed.call_args_list if c.args)
+        self.assertIn("no ready-made packages for Python 3.14", said)
+        self.assertIn("Install Python 3.13", said)
+        self.assertNotIn("internet", said)
+
+    def test_launchers_look_first_for_the_pythons_bootstrap_supports(self):
+        oldest, newest = bootstrap.OLDEST_PYTHON, bootstrap.NEWEST_PYTHON
+        versions = [f"{newest[0]}.{minor}" for minor in range(newest[1], oldest[1] - 1, -1)]
+        check = f"sys.exit(not {oldest} <= sys.version_info[:2] <= {newest})"
+        windows = (bootstrap.PROJECT / "Launch.cmd").read_text()
+        unix = (bootstrap.PROJECT / "Launch.sh").read_text()
+        self.assertIn(f"for %%v in ({' '.join(versions)}) do", windows)
+        self.assertIn(f'CANDIDATES="{" ".join("python" + v for v in versions)} python3"', unix)
+        for launcher in (windows, unix):
+            self.assertIn(check, launcher)
 
     def test_old_python_is_rejected_before_creating_an_environment(self):
         with (

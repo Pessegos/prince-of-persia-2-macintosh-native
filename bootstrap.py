@@ -15,7 +15,9 @@ DEPENDENCY_CHECK = (
     "assert (10, 4) <= v < (13, 0); assert hasattr(Image, 'Resampling')"
 )
 # pygame 2.6.1 publishes wheels for CPython 3.10-3.13 only; elsewhere pip
-# would try (and usually fail) to compile it.
+# would try (and usually fail) to compile it. Launch.cmd and Launch.sh look
+# for these versions first.
+OLDEST_PYTHON = (3, 10)
 NEWEST_PYTHON = (3, 13)
 
 
@@ -24,6 +26,33 @@ def venv_python(project):
     if sys.platform == "win32":
         return Path(project) / ".venv" / "Scripts" / "python.exe"
     return Path(project) / ".venv" / "bin" / "python"
+
+
+def supported(version):
+    """A Python the game's libraries publish ready-made packages for."""
+    return OLDEST_PYTHON <= tuple(version[:2]) <= NEWEST_PYTHON
+
+
+def environment_version(project):
+    """(major, minor) of the Python that made `project`/.venv, read from its
+    pyvenv.cfg; None when that is unknown."""
+    try:
+        config = (Path(project) / ".venv" / "pyvenv.cfg").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    for line in config.splitlines():
+        key, _, value = line.partition("=")
+        if key.strip() in ("version", "version_info"):
+            try:
+                major, minor = value.strip().split(".")[:2]
+                return int(major), int(minor)
+            except ValueError:
+                return None
+    return None
+
+
+def version_text(version):
+    return ".".join(str(part) for part in version[:2])
 
 
 def tk_help():
@@ -76,14 +105,23 @@ def prepare_opl(project):
 def prepare_environment(project):
     project = Path(project)
     python = venv_python(project)
+    ready = python.is_file() and subprocess.run(
+        [str(python), "-c", DEPENDENCY_CHECK],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    ).returncode == 0
+    made_with = environment_version(project)
+    if (python.is_file() and not ready and made_with and not supported(made_with)
+            and supported(sys.version_info)
+            and Path(sys.prefix).resolve() != (project / ".venv").resolve()):
+        # Made by a Python too new for the libraries (Launch.cmd once took
+        # the newest), so they never installed: made again with this one.
+        print(f"Preparing the local Python environment again with Python "
+              f"{version_text(sys.version_info)}...", flush=True)
+        subprocess.run([sys.executable, "-m", "venv", "--clear", str(project / ".venv")], check=True)
     if not python.is_file():
         print("Preparing a local Python environment...", flush=True)
         subprocess.run([sys.executable, "-m", "venv", str(project / ".venv")], check=True)
-    result = subprocess.run(
-        [str(python), "-c", DEPENDENCY_CHECK],
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-    )
-    if result.returncode:
+    if not ready:
         print("Installing dependencies (internet access required)...", flush=True)
         subprocess.run(
             [str(python), "-m", "pip", "install", "-r", str(project / "requirements.txt")],
@@ -93,11 +131,11 @@ def prepare_environment(project):
 
 
 def main(argv=None):
-    if sys.version_info < (3, 10):
+    if sys.version_info < OLDEST_PYTHON:
         print("Python 3.10 or newer is required. Download it from https://www.python.org/.")
         return 1
     if sys.version_info[:2] > NEWEST_PYTHON and not venv_python(PROJECT).is_file():
-        print(f"Python {sys.version_info[0]}.{sys.version_info[1]} is newer than the game's "
+        print(f"Python {version_text(sys.version_info)} is newer than the game's "
               "libraries support; use Python 3.10 to 3.13 if the installation fails.", flush=True)
     try:
         import tkinter  # noqa: F401
@@ -115,7 +153,13 @@ def main(argv=None):
         )
     except (OSError, subprocess.CalledProcessError) as error:
         print(f"Setup failed: {error}")
-        print("Check internet access and that this folder is writable, then try again.")
+        made_with = environment_version(PROJECT) or sys.version_info
+        if not supported(made_with):
+            print(f"The game's libraries have no ready-made packages for Python "
+                  f"{version_text(made_with)}. Install Python {version_text(NEWEST_PYTHON)} "
+                  "from https://www.python.org/, then launch again.")
+        else:
+            print("Check internet access and that this folder is writable, then try again.")
         if sys.platform.startswith("linux"):
             print("On Debian/Ubuntu, creating the environment also needs: sudo apt install python3-venv")
         return 1
