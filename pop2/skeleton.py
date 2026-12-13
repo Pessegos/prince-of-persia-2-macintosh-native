@@ -39,6 +39,22 @@ def exit_guarded(encounter, actor):
             and actor.room in EXIT_GUARDED_ROOMS)
 
 
+def at_lava_heap(encounter, actor):
+    """Level five's original room 23 heap, LEVL X560."""
+    player = encounter.player
+    return (actor.room == player.room == 22 and actor.row == player.row == 2
+            and actor.state.target_x == 353 and player.state.facing
+            and encounter.level is not None and struct.unpack_from('>H', encounter.level, 0x218a)[0] == 5)
+
+
+def short_lava_landing(encounter, actor):
+    # React to the first grounded pose of the short jump. The longer
+    # jump lands over the bones in column 6 and keeps normal timing.
+    player = encounter.player
+    return (player.state.sequence_id == 17 and player.state.action in (107, 108)
+            and at_lava_heap(encounter, actor) and encounter._supporting_column(player) == 4)
+
+
 def rise_turn_step(encounter, actor, facing):
     """Signed displacement at the midpoint of the skeleton's rise."""
     if facing:
@@ -47,11 +63,7 @@ def rise_turn_step(encounter, actor, facing):
     # At the original room 23 heap (LEVL X560), plant just behind the
     # pivot. A turn in place leaves exactly 61 at the first strike, so
     # the two pixels of a close parry would take it out of range.
-    player = encounter.player
-    if (actor.room == player.room == 22 and actor.row == player.row == 2
-            and actor.state.target_x == 353 and player.state.facing
-            and player.state.sequence_id == CROUCH_RISE_SEQUENCE
-            and encounter.level is not None and struct.unpack_from('>H', encounter.level, 0x218a)[0] == 5):
+    if encounter.player.state.sequence_id == CROUCH_RISE_SEQUENCE and at_lava_heap(encounter, actor):
         return 2
     return -16
 
@@ -210,8 +222,10 @@ class Skeleton:
         timer_blocks = self.timer and not exit_guarded(encounter, actor)
         if (self.marker == -1 or timer_blocks or actor.alive or self.native_alive or not player.alive
                 or player.state.actor_type != 0 or actor.state.sequence_mode == 5
-                or player.state.animation_state in (3, 4, 5)
+                or player.state.animation_state in (3, 4)
                 or actor.room != player.room or actor.row != player.row):
+            return False
+        if player.state.animation_state == 5 and not short_lava_landing(encounter, actor):
             return False
         own = encounter._supporting_column(actor)
         other = encounter._supporting_column(player)

@@ -38,6 +38,31 @@ class SkeletonLavaOpeningTests(unittest.TestCase):
         self.assertEqual((clash['pose'], clash['opponents'][0]['pose']), (167, 161))
         self.assertEqual((frames[109]['life'], frames[109]['opponents'][0]['life']), (2, 3))
 
+    def test_skeleton_can_strike_first_but_the_prince_can_parry_on_the_same_draw(self):
+        attack = self.opening(15, [32, 32, 0, 0] * 6)
+        defend = self.opening(15, [32, 32, 0, 0, 0, 4, 4, 4] + [32, 32, 0, 0] * 4)
+        for frames in (attack, defend):
+            # First grounded crouch, no wake in the air or skipped rise poses.
+            self.assertEqual([(f['pose'], f['opponents'][0]['life']) for f in frames[82:84]],
+                             [(106, 0), (107, 3)])
+            self.assertEqual([f['opponents'][0]['pose'] for f in frames[83:97]],
+                             [207, 208, 209, 184, 183, 182, 181, 180, 179, 178, 177, 176, 173, 158])
+            self.assertEqual(frames[98]['opponents'][0]['pose'], 168)
+            self.assertTrue(all(f['facing'] == 1 for f in frames[82:]))
+        self.assertEqual((attack[102]['life'], attack[102]['opponents'][0]['life']), (2, 3))
+        self.assertEqual((defend[102]['pose'], defend[102]['opponents'][0]['pose']), (161, 167))
+        self.assertEqual((defend[106]['life'], defend[106]['opponents'][0]['life']), (3, 2))
+
+    def test_longer_jump_over_the_heap_still_waits_for_the_crouch(self):
+        from tools.replay_early_campaign import read_tape, record
+
+        tapes = Path(__file__).resolve().parents[1] / 'docs/research/early-campaign-tapes'
+        jump = read_tape(tapes / 'level5-windows-responsive.rle', 102)
+        with tempfile.TemporaryDirectory() as output:
+            frames = record(Path(output), [jump], start_level=5, clock_after_keys=True)['frames']
+        self.assertEqual([(f['pose'], f['opponents'][0]['life']) for f in frames[99:102]],
+                         [(107, 0), (108, 0), (109, 3)])
+
     def test_same_heap_still_steps_towards_an_already_standing_prince(self):
         from tests.test_terrain import RooftopSceneTests
 

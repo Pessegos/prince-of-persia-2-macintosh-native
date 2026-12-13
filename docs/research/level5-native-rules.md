@@ -81,7 +81,7 @@ persistent, while float time and queued impact/music events reset. New
 progress saves retain the baseline; old saves still load and acquire one
 after their fresh world has been initialized.
 
-## Room 23 opening after the short jump (2026-12-12, port experiment)
+## Room 23 opening after the short jump (2026-12-12 to 2026-12-13, port experiment)
 
 The supplied DOS recording shows an immediate frontal exchange after
 the jump from the pull-up position. The Macintosh recording shows the
@@ -101,11 +101,22 @@ instead pivots at X355. It finishes at X345. Distance 63 gives the
 close parry its two pixels of forward motion before reaching 61.
 The normal strike, parry, recoil, turn and lava rules still apply.
 
+The second trial lets this heap detect the right-facing Prince as his
+supporting foot lands in column 4 (SEQS 17, poses 107 and 108). These
+two grounded poses still carry animation state 5, which normally
+prevents a wake until pose 109. The skeleton starts rising two updates
+earlier, with all 14 poses intact. Its rise sound now coincides with
+the landing and replaces the separate rattle before the rise. The
+longer campaign jump lands in column 6 and keeps the original timing.
+
 `tests.test_skeleton_lava.SkeletonLavaOpeningTests` replays from the
 level entrance. Seed 2 puts the skeleton in lava after two hits, seed
-7 produces a parry and counter with the same keys. An already standing
-Prince still gets the Macintosh turn. The two recordings provide visual
-evidence only. No DOS code or Macintosh CPU probe was used for this change.
+7 produces a parry and counter with the same keys. With seed 15 the
+skeleton now strikes first. Repeated attacks cost the Prince one point
+at frame 102. Blocking on the same draw lets him counter at frame 106
+unhurt. An already standing Prince still gets the Macintosh turn.
+The recordings provide visual evidence only. No DOS code or Macintosh
+CPU probe was used for this change.
 
 ## Lava Skeletons Stay Removed On Revisit (2026-10-25)
 
