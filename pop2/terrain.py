@@ -1548,13 +1548,15 @@ class RooftopPhysics:
         state = runtime.state
         # A landing (SEQS 17) also passes through pose 109 and SEQS 49.
         # Only a completed SEQS 50 crouch can start the wall recovery.
-        if not (state.level_kind == 2 and state.actor_type == 0 and state.sequence_mode != 13
-                and not sword_drawn and not motion.falling and state.current_y == 0
-                and alive and barriers and not protected and not motion.void_fall):
-            motion.rise_backoff = None
-        elif state.source_sequence_id == 50 and state.action == 109:
+        temple_prince = (state.level_kind == 2 and state.actor_type == 0 and state.sequence_mode != 13
+                         and not sword_drawn and not motion.falling and state.current_y == 0
+                         and alive and barriers and not protected and not motion.void_fall)
+        lowering = temple_prince and state.source_sequence_id == 50 and 107 <= state.action <= 109
+        rising = (temple_prince and motion.rise_backoff is not None
+                  and state.source_sequence_id == 49 and 110 <= state.action <= 119)
+        if lowering and state.action == 109:
             motion.rise_backoff = 0
-        elif state.source_sequence_id != 49 or not 110 <= state.action <= 119:
+        elif not rising:
             motion.rise_backoff = None
         elif motion.rise_backoff:
             # Replace the forward lean before sampling barriers and gates.
@@ -1788,17 +1790,16 @@ class RooftopPhysics:
                             motion.room, corrected, corrected + backoff, backoff_bounds, corrected_bounds,
                             1 - state.facing, physical_row=motion.row, state=state,
                             gate_passages=motion.gate_passages)
-            # Port polish: the standing bump skips the rise at a solid
-            # wall. Keep its destination and show the rest of the rise.
+            # At a solid wall, clamp the forward lean but let SEQS 50
+            # reach the low hold. Only the rise needs the bump's retreat.
             edge = (collision_bounds[2] + 1 if state.facing else collision_bounds[0])
-            wall_rise = (motion.rise_backoff is not None and state.source_sequence_id == 49
-                         and self.map.at_floor_wall(motion.room, motion.row,
-                                                    edge + corrected - state.target_x, state.facing))
-            if wall_rise:
+            wall_crouch = (lowering or rising) and self.map.at_floor_wall(
+                motion.room, motion.row, edge + corrected - state.target_x, state.facing)
+            if not wall_crouch:
+                motion.rise_backoff = None
+            elif rising:
                 motion.rise_backoff = 16
                 corrected = self.back_off_during_rise(motion, state, corrected)
-            else:
-                motion.rise_backoff = None
             delta = corrected - state.target_x
             state.current_x = state.target_x = corrected
             bounds = (bounds[0] + delta, bounds[1], bounds[2] + delta, bounds[3])
@@ -1814,7 +1815,7 @@ class RooftopPhysics:
             incoming_speed = state.horizontal_velocity
             if not falling_jump_bump:
                 state.horizontal_velocity = 0
-            if ((not motion.falling or falling_jump_bump) and not wall_rise
+            if ((not motion.falling or falling_jump_bump) and not wall_crouch
                     and not (motion.smooth_landing and landing_recovery)):
                 record = self.frames[state.action] if self.frames is not None else frame_record
                 contact = (floor_contact_x(corrected, state.facing, record)

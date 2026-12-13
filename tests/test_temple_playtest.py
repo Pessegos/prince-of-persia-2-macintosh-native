@@ -105,10 +105,12 @@ class TemplePlaytestTests(unittest.TestCase):
     def test_room3_crouch_and_rise_against_both_faces_of_the_wall(self):
         harness = self.harness(11, draw=False)
         scene = harness.scene
-        for facing, start in ((1, 110), (0, 191)):
+        # Contact on rise, then on each of the three lowering poses.
+        for facing, start in ((1, 110), (0, 191), (1, 111), (0, 190),
+                              (1, 116), (0, 185), (1, 123), (0, 178)):
             scene.jump_to_room(2, row=1, x=start, facing=facing, redraw=False)
             for cycle in range(3):
-                with self.subTest(facing=facing, cycle=cycle):
+                with self.subTest(facing=facing, start=start, cycle=cycle):
                     scene.in_animation_tick = True
                     press(harness, 'down', True)
                     for pose in (107, 108, 109, 109, *range(110, 120), 15):
@@ -122,7 +124,7 @@ class TemplePlaytestTests(unittest.TestCase):
                         else:
                             self.assertGreaterEqual(left, 174)
                         self.assertFalse(scene.terrain_motion.falling)
-                    self.assertEqual(scene.player_x, start)
+                    self.assertEqual(scene.player_x, 110 if facing else 191)
                     self.assertIsNone(scene.terrain_motion.rise_backoff)
 
     @unittest.skipUnless((ASSET_DIR / 'temple_level11.json').is_file(), 'Imported level 11 required')
@@ -149,12 +151,41 @@ class TemplePlaytestTests(unittest.TestCase):
                 self.assertEqual(scene.action, 45)
                 press(harness, 'L', False)
 
-        # A wall hit while lowering still cancels the crouch.
-        scene.jump_to_room(2, row=1, x=111, facing=1, redraw=False)
-        scene.in_animation_tick = True
-        press(harness, 'down', True)
-        harness.tick(3)
-        self.assertEqual((scene.action, scene.player_x), (50, 110))
+    @unittest.skipUnless((ASSET_DIR / 'temple_level11.json').is_file(), 'Imported level 11 required')
+    def test_room3_crouch_under_falling_slab_still_requires_timing(self):
+        harness = self.harness(11, draw=False)
+        scene = harness.scene
+        initial = harness.save()
+        # The same vertical jump releases the slab and lands at X 114.
+        # At tick 23 the old bump ended just as the slab reached the Kid.
+        # After tick 24 there is no longer time to reach pose 109.
+        for down_tick, damage in ((23, 0), (24, 0), (25, 1), (None, 1)):
+            with self.subTest(down_tick=down_tick):
+                harness.restore(initial)
+                scene.jump_to_room(2, row=1, x=98, facing=1, redraw=False)
+                life = scene.combat.player.life
+                scene.in_animation_tick = True
+                scene.up_key(None)
+                harness.tick(2)
+                press(harness, 'up', False)
+                harness.tick(21)
+                self.assertEqual((scene.action, scene.player_x), (15, 114))
+                for tick in range(23, 34):
+                    if tick == down_tick:
+                        scene.in_animation_tick = True
+                        press(harness, 'down', True)
+                    harness.tick()
+                    if tick == 24:
+                        slab, = scene.game.caverns.loose.falling
+                        self.assertEqual((slab.column, slab.y), (1, 125))
+                    if damage == 0 and tick >= down_tick:
+                        self.assertEqual(scene.action, min(107 + tick - down_tick, 109))
+                        self.assertLess(scene.player_collision_bounds()[2], 127)
+                self.assertEqual(scene.combat.player.life, life - damage)
+                if damage == 0:
+                    press(harness, 'down', False)
+                    harness.tick(11)
+                    self.assertEqual((scene.action, scene.player_x), (15, 110))
 
     @unittest.skipUnless((ASSET_DIR / 'temple_level11.json').is_file(), 'Imported level 11 required')
     def test_room13_loose_slab_keeps_the_bump_and_fall_after_crouching(self):

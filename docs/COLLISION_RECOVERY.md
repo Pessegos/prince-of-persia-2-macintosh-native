@@ -376,13 +376,18 @@ memory-manager services and Kid FRAM/AFRM 25001. This checks contact
 and response only. Native keyboard scheduling, full FrameAdv and
 rendering were outside the probe.
 
-The Windows trial deliberately keeps poses 110–119 when the grounded
-unarmed Temple Prince rises from a completed SEQS 50 crouch. It spreads the
+Windows deliberately lets the grounded unarmed Temple Prince complete
+SEQS 50 (poses 107–109) against a solid wall. The wall stops the forward
+lean on each pose. In the bounded Macintosh check, starting at X 111
+produced a standing bump on pose 109 and starting at X 118 produced one
+on 108. In Windows both now reach pose 109 at X 126. Landing, running
+crouches and moving barriers keep their existing responses.
+
+On release, the Prince completes SEQS 49 (poses 110–119). The port spreads the
 same 16-pixel retreat across the remaining poses, reserving the normal
 eight-pixel step at 116 for early contacts. A held turn can start on
 the next update after 119, as in free space. At X 110 that is six
-updates later than after the original bump. A collision on the way
-down still interrupts the crouch. Gates retain their own responses.
+updates later than after the original bump.
 The floor beside the wall must be kind 1, 3, 5, 6 or 14. A broader
 trial changed the fall anchor by one pixel at four loose slabs, including
 level 11 room 13 where the slab breaks before pose 119.
@@ -401,6 +406,18 @@ in levels 10–13 compared with `1629f62f`. After the floor restriction,
 73 traces matched throughout and 70 changed the rise. All finished at the
 same pose, X, row, room, falling and death flags as the base. These fixed
 placements with peaceful opponents do not establish campaign timing.
+
+The lowering check added 104 v0.7 comparisons at X 111–123 and mirrored
+positions. Every case now reaches pose 109 without crossing the wall.
+Repeating the 143 placements five pixels closer gave the same 73 unchanged
+traces and 70 matching endpoints. In room 3 a vertical jump from X 98
+lands at X 114. With the jump request at tick 0, pressing Down at tick
+23 used to replace pose 109 with pose 50 on tick 25, exposing the Prince
+to the slab. Down on tick 23 or 24 now reaches the low hold in time.
+Starting on tick 25 still costs one life. The damage check itself is
+unchanged. In the 99 jump trials from X 91–101, two late inputs at X 100
+and 101 previously escaped damage during the bump's mode 5. They now
+get hit like the other late inputs.
 
 `tests/test_game_ui.py` covers descending, grip expiry, release, upper-floor climb,
 an actual gap jump/catch/climb, absence of a catch on flat floor, input
