@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 from types import SimpleNamespace as Record
 import unittest
 from unittest.mock import Mock, patch
@@ -21,6 +22,19 @@ class CardTests(unittest.TestCase):
     def setUp(self):
         self.scene = live_scene()
         self.game = self.scene.game
+
+    def test_all_rich_presence_pictures_are_available_without_importing_the_game(self):
+        from PIL import Image
+
+        covers = {presence.area(level, room)[2] for level in range(1, 15) for room in range(32)}
+        badges = {'turban', 'duel', 'pause', 'gallery', 'skull', 'film', 'crown'}
+        pictures = covers | badges | {f'tree{stage}' for stage in range(8)} | {'cover'}
+        directory = Path(__file__).resolve().parents[1] / 'docs' / 'discord'
+        self.assertEqual(pictures, {path.stem for path in directory.glob('*.png')})
+        for key in pictures:
+            with self.subTest(picture=key), Image.open(directory / f'{key}.png') as picture:
+                self.assertEqual(picture.size, (1024, 1024))
+                picture.verify()
 
     def test_all_levels_and_changes_within_levels(self):
         for level, cover in enumerate(('palace', 'beach', *['caverns'] * 3, *['ruins'] * 4,
