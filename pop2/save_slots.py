@@ -171,6 +171,7 @@ class SaveBrowser:
     caret: int = 0
     anchor: int = 0
     hovered: int | None = None
+    row_chosen: bool = False
     glyph_cache: dict = field(default_factory=dict, repr=False, compare=False)
     text_cache: dict = field(default_factory=dict, repr=False, compare=False)
     preview_cache: dict = field(default_factory=dict, repr=False, compare=False)
@@ -577,6 +578,7 @@ class SaveBrowser:
             self.caret = self.anchor = start + len(char)
 
     def activate(self):
+        self.row_chosen = False
         if self.editing:
             if self.focus == 31:
                 if self.draft.strip():
@@ -614,10 +616,12 @@ class SaveBrowser:
         if index is None:
             return 'changed'
         self.focus = index
+        self.row_chosen = False
         if index == 24:
             self.scroll_target = self.max_scroll * (y - self.LIST[1]) / (self.LIST[3] - self.LIST[1])
             return 'changed'
         if not self.confirmation and not self.editing and index >= 100:
+            self.row_chosen = True
             self.selected = index - 100
             self.error = self.status = ''
             if not self.entry.exists and self.save_available:
@@ -647,6 +651,9 @@ class SaveBrowser:
                 return 'changed'
             return 'save_back'
         if key in ('Return', 'KP_Enter', 'space'):
+            # Pointer motion changes the highlight, but Enter acts on the chosen row.
+            if self.row_chosen and not self.confirmation and key != 'space':
+                self.focus = 100 + self.selected
             return self.activate()
         if self.confirmation:
             if key in ('Left', 'Right', 'Up', 'Down', 'Tab'):
@@ -666,12 +673,14 @@ class SaveBrowser:
             self.focus = 100 + self.selected
             self.ensure_visible()
         elif key == 'Tab':
+            self.row_chosen = False
             controls = (0, 1, 100 + self.selected) + (
                 (25,) if self.entry.exists and not self.entry.error else ()) + (
                 28, 26, 27) + ((29,) if self.mode == 'save' else ())
             position = controls.index(self.focus) if self.focus in controls else 2
             self.focus = controls[(position + (-1 if backwards else 1)) % len(controls)]
         elif key == 'Delete' and self.entry.exists:
+            self.row_chosen = False
             self.confirmation, self.focus = 'delete', 30
         return 'changed'
 

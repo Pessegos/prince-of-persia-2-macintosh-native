@@ -207,6 +207,26 @@ class SaveBrowserTests(unittest.TestCase):
             self.assertEqual(menu.key('Return'), 'slot_' + action)
             menu.key('Escape')
 
+    def test_enter_confirms_clicked_save_after_pointer_leaves_row(self):
+        slots = tuple(SaveSlot(self.folder / str(i), str(i), True) for i in range(20))
+        for mode in ('load', 'save'):
+            for key, target in (('Return', 24), ('KP_Enter', 100), ('Return', 26)):
+                with self.subTest(mode=mode, key=key, target=target):
+                    menu = SaveBrowser(slots, mode)
+                    x, y, _, _ = menu.row_rect(1)
+                    menu.click(x + 5, y + 5)
+                    left, top, _, _ = menu.footer_rects[1]
+                    point = {24: (menu.LIST[2] - 1, y + 5),
+                             100: (x + 5, y + 5 - menu.ROW_HEIGHT),
+                             26: (left + 5, top + 5)}[target]
+                    menu.hover(*point)
+                    self.assertEqual(menu.hovered, target)
+                    menu.hover(-1, -1)
+                    self.assertEqual(menu.key(key), 'changed')
+                    self.assertEqual(menu.confirmation, mode)
+                    self.assertIs(menu.entry, slots[1])
+                    self.assertEqual(menu.focus, 30)
+
     def test_double_click_loads_only_a_valid_save_clicked_twice_without_dragging(self):
         slots = (
             SaveSlot(self.folder / 'first.pop2save', 'First', True),
