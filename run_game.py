@@ -208,7 +208,7 @@ def installation_errors(project=PROJECT, missing=None):
     return errors
 
 
-def launch_game(peaceful):
+def launch_game(peaceful, root=None):
     from pop2.audio import AudioEngine
     from pop2.scene_prototype import ScenePrototype
 
@@ -221,7 +221,7 @@ def launch_game(peaceful):
 
     audio = AudioEngine(music_source=load_preferences().music_source)
     try:
-        scene = ScenePrototype(peaceful=peaceful, audio=audio, with_intro=True)
+        scene = ScenePrototype(peaceful=peaceful, audio=audio, with_intro=True, root=root)
         # DOS music an older version prepared is prepared again beside the game.
         scene.update_dos_music()
         scene.run()
@@ -230,7 +230,11 @@ def launch_game(peaceful):
 
 
 def setup_game(project, missing=()):
-    """The game-files window; `missing` (missing_assets) says why it opened."""
+    """Return a live launcher root on Play, True for legacy setup, or false on quit."""
+    if sys.platform == 'win32' or not missing:
+        from pop2.launcher.app import Launcher
+
+        return Launcher(project, missing).run()
     from pop2.setup_game import setup_game as import_game_files
 
     return import_game_files(project, missing)
@@ -238,6 +242,8 @@ def setup_game(project, missing=()):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--launcher", action="store_true",
+                        help="Show the harbour launcher even when the game is installed")
     parser.add_argument(
         "--peaceful", action="store_true", help="Disable guards for terrain testing"
     )
@@ -260,15 +266,23 @@ def main(argv=None):
         return
     # Validating the assets parses every cavern export; do it once when complete.
     missing = missing_assets()
-    if missing:
-        if not setup_game(PROJECT, missing):
+    root = None
+    if missing or args.launcher:
+        result = setup_game(PROJECT, missing)
+        if not result:
             return
-        missing = None
+        if result is not True:
+            root = result
+        if missing:
+            missing = None
     errors = installation_errors(missing=missing)
     if errors:
         parser.exit(1, "\n".join(errors) + "\n")
     try:
-        launch_game(args.peaceful)
+        if root is None:
+            launch_game(args.peaceful)
+        else:
+            launch_game(args.peaceful, root=root)
     except RuntimeError as error:
         parser.exit(1, f"Could not start the game: {error}\n")
 

@@ -1,0 +1,525 @@
+"""Native launcher controller. Only the Tk thread owns windows and images."""
+
+import json
+from pathlib import Path
+from queue import Empty, Queue
+import sys
+from threading import Thread
+from time import monotonic
+import tkinter as tk
+from tkinter import filedialog, messagebox
+
+from PIL import ImageTk
+
+from pop2.app_window import create_root
+from pop2.asset_import import AssetImport, overall
+from pop2.import_advice import preflight, problem
+from pop2.preferences import load_preferences, remember
+from pop2.setup_game import IMAGE_TYPES, import_files, open_file
+
+from . import panels, transfer
+from .desktop import Desktop
+from .harbour import HALF_TURN, NEAREST, TIDE
+from .sounds import Sounds
+
+
+def system_theme():
+    if sys.platform == "win32":
+        import winreg
+
+        try:
+            path = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path) as key:
+                return (
+                    "day"
+                    if winreg.QueryValueEx(key, "AppsUseLightTheme")[0]
+                    else "night"
+                )
+        except OSError:
+            pass
+    return "night"
+
+
+def build_label(project):
+    try:
+        version = json.loads((project / "BUILD-INFO.json").read_text(encoding="utf-8"))[
+            "version"
+        ]
+    except (OSError, ValueError, TypeError, KeyError):
+        return "Development build"
+    return "Launcher preview" if version == "launcher-preview" else f"Version {version}"
+
+
+class Launcher:
+    def __init__(self, project, missing=(), *, root=None):
+        self.project = Path(project)
+        self.installed = not missing
+        self.update = bool(missing and (self.project / "assets/Prince.rsrc").is_file())
+        preferences = load_preferences()
+        theme = preferences.launcher_theme
+        if theme not in ("day", "night"):
+            theme = system_theme()
+            remember(launcher_theme=theme)
+        offered = Path(preferences.game_image)
+        self.offered = offered if offered.is_file() else None
+        self.sound = Sounds(self.project, preferences)
+        self.desk = Desktop(theme == "night", build_label(self.project))
+        self.page = "home" if self.installed else "setup"
+        self.history = []
+        self.task = None
+        self.closing = False
+        self.completed = False
+        self.play = False
+        self.timer = None
+        self.stopped = False
+        self.press = self.drag = None
+        self.keys = set()
+        self.status = ""
+        self.root = root if root is not None else create_root()
+        self.root.title("Prince of Persia 2")
+        self.root.configure(bg="black")
+        self.root.resizable(False, False)
+        scale = min(
+            1.0,
+            (self.root.winfo_screenwidth() - 20) / 960,
+            (self.root.winfo_screenheight() - 90) / 600,
+        )
+        width, height = 8 * int(120 * scale), 5 * int(120 * scale)
+        x = (self.root.winfo_screenwidth() - width) // 2
+        y = (self.root.winfo_screenheight() - height) // 2
+        self.size = width, height
+        self.root.geometry(f"{width}x{height}+{x}+{y}")
+        self.canvas = tk.Canvas(
+            self.root, width=width, height=height, bg="black", highlightthickness=0
+        )
+        self.canvas.pack()
+        self.photo = ImageTk.PhotoImage("RGBA", self.size, master=self.root)
+        self.item = self.canvas.create_image(0, 0, image=self.photo, anchor="nw")
+        self.canvas.bind("<Button-1>", self.down)
+        self.canvas.bind("<Double-Button-1>", self.double)
+        self.canvas.bind("<ButtonRelease-1>", self.up)
+        self.canvas.bind("<Motion>", self.move)
+        self.canvas.bind("<B1-Motion>", self.move)
+        self.bindings = {
+            "<KeyPress>": self.root.bind("<KeyPress>", self.key),
+            "<KeyRelease>": self.root.bind(
+                "<KeyRelease>", lambda e: self.keys.discard(e.keysym)
+            ),
+            "<FocusOut>": self.root.bind("<FocusOut>", lambda _: self.keys.clear()),
+        }
+        self.root.protocol("WM_DELETE_WINDOW", self.quit)
+        self.close_command = self.root.protocol("WM_DELETE_WINDOW")
+        self.origin = monotonic()
+        self.repaint()
+
+    def now(self):
+        return monotonic() - self.origin
+
+    def switch(self, theme=None):
+        orbit = self.desk.orbit
+        if theme and (theme == "night") == orbit.night:
+            return
+        if orbit.switch(self.now()):
+            target = "night" if orbit.night else "day"
+            remember(launcher_theme=target)
+            self.sound.play(target)
+
+    def show(self, page, *, back=False):
+        if back:
+            self.history.clear()
+        elif self.page != page:
+            self.history.append(self.page)
+        self.page = page
+        self.desk.reset()
+        self.press = self.drag = None
+
+    def back(self):
+        if self.history:
+            self.page = self.history.pop()
+            self.desk.reset()
+        elif self.page == "progress" and self.completed:
+            self.ready()
+        else:
+            self.action("shade")
+
+    def choose(self):
+        options = {"initialdir": str(self.offered.parent)} if self.offered else {}
+        image = filedialog.askopenfilename(
+            parent=self.root,
+            title="Select your Macintosh Prince of Persia 2 game image",
+            filetypes=(IMAGE_TYPES, ("All files", "*.*")),
+            **options,
+        )
+        if image:
+            self.start(Path(image))
+
+    def fail(self, kind, ran=False):
+        self.error = problem(kind)
+        self.log = ran and (self.project / "rendered/setup.log").is_file()
+        self.show("error", back=True)
+        self.history.append("files" if self.installed else "setup")
+        if self.installed:
+            self.history.insert(0, "home")
+
+    def start(self, path):
+        if self.task or not path:
+            return
+        self.image = Path(path)
+        kind = preflight(self.image, self.project)
+        if kind:
+            self.fail(kind)
+            return
+        self.show("progress", back=True)
+        self.stages = {"image": (0, 1)}
+        self.stage = self.percent = 0
+        self.expanded = True
+        self.stopping = self.completed = False
+        self.started = self.now()
+        self.status = ""
+        self.messages = Queue()
+        self.task = AssetImport(self.project)
+        # Do not let the worker hold Tk images or the root.
+        Thread(
+            target=import_files,
+            args=(str(self.image), self.project, self.task, self.messages),
+            daemon=True,
+        ).start()
+
+    def stop(self):
+        # Installation replaces the staged files as one final operation.
+        # Once it starts, wait for the real outcome before closing the root.
+        if self.task and not self.stopping and self.stage < transfer.DONE - 1:
+            self.stopping = True
+            self.task.cancel()
+
+    def poll(self):
+        while self.task:
+            try:
+                kind, value = self.messages.get_nowait()
+            except Empty:
+                break
+            if kind == "progress":
+                self.status = value
+            elif kind == "step":
+                key, done, total = value
+                self.stages[key] = (done, total)
+                rows = transfer.states(self.stages)
+                if "active" in rows:
+                    self.stage = rows.index("active")
+                self.percent = max(self.percent, min(99, int(overall(self.stages))))
+            else:
+                self.task = None
+                self.stopping = False
+                if kind == "cancelled":
+                    self.show("home" if self.installed else "setup", back=True)
+                elif kind == "error":
+                    self.status = value[1]
+                    self.fail(value[0], ran=True)
+                elif kind == "complete":
+                    from run_game import missing_assets
+
+                    if missing_assets(self.project):
+                        self.installed = False
+                        self.fail("failed", ran=True)
+                    else:
+                        self.completed = self.installed = True
+                        self.update = False
+                        self.stage, self.percent = transfer.DONE, 100
+                        self.offered = self.image.resolve()
+                        remember(game_image=str(self.offered))
+                        self.sound.close()  # Discard cues from a replaced installation.
+                        self.sound.play("ready")
+                        self.ready_at = self.now() + 1.3
+                        self.desk.reset()
+                        self.drag = self.press = None
+                if self.closing:
+                    self.quit()
+
+    def ready(self):
+        self.desk.animate("ready", self.now())
+
+    def open_path(self, action):
+        if action == "log":
+            path = self.project / "rendered/setup.log"
+        elif action == "shots":
+            from pop2.screenshots import ScreenshotSettings
+
+            path = ScreenshotSettings.load().folder
+        else:
+            from pop2.save_game import SAVE_DIRECTORY
+
+            path = SAVE_DIRECTORY
+        try:
+            if action != "log":
+                path.mkdir(exist_ok=True, parents=True)
+            open_file(path)
+        except OSError as error:
+            messagebox.showerror(
+                "Could not open the location", str(error), parent=self.root
+            )
+
+    def action(self, action):
+        d = self.desk
+        if not action or d.motion or self.stopped:
+            return
+        d.focus = d.lit = None
+        if action in panels.MENUS:
+            d.menu = None if action == d.menu else action
+            self.sound.play("tap")
+            return
+        d.menu = None
+        if action in ("dismiss", "title", "progress"):
+            return
+        if action in ("theme", "day", "night", "system"):
+            self.switch(
+                system_theme()
+                if action == "system"
+                else None
+                if action == "theme"
+                else action
+            )
+            return
+        if action == "sounds":
+            self.sound.enabled = not self.sound.enabled
+            remember(launcher_sounds=self.sound.enabled)
+            if self.sound.enabled:
+                self.sound.play("open")
+            else:
+                self.sound.close()
+            return
+        if action == "minimize" and d.folded:
+            action = "shade"
+        if action in ("shade", "minimize", "restore"):
+            self.sound.play("open" if action == "restore" or d.folded else "close")
+            d.animate(action, self.now())
+            return
+        if action == "play" and self.installed and not self.task:
+            if self.sound.voice:
+                self.sound.voice.stop()
+            self.sound.play("tap")
+            self.entry_started = False
+            d.animate("play", self.now())
+            return
+        self.sound.play("close" if action == "close" else "tap")
+        if action == "close":
+            self.back()
+        elif action == "quit":
+            self.quit()
+        elif action in ("settings", "files", "about", "keys", "help"):
+            self.show(action)
+        elif action in ("shots", "saves", "log"):
+            self.open_path(action)
+        elif action == "choose":
+            self.choose()
+        elif action == "retry":
+            self.start(self.image)
+        elif action == "use":
+            self.start(self.offered)
+        elif action == "disclose":
+            self.expanded = not self.expanded
+        elif action == "stop":
+            self.stop()
+        elif action == "ready":
+            self.ready()
+
+    def coords(self, event):
+        return event.x * 480 // self.size[0], event.y * 300 // self.size[1]
+
+    def down(self, event):
+        d = self.desk
+        x, y = self.coords(event)
+        self.press = d.hit(x, y)
+        d.selected = self.press == "restore"
+        d.focus = None
+        if self.press == "title":
+            self.drag = (x, y, d.box[0], d.box[1])
+        elif self.press in panels.MENUS:
+            self.action(self.press)
+        elif self.press not in ("restore", "dismiss"):
+            d.lit = self.press
+        self.repaint()
+
+    def double(self, event):
+        hit = self.desk.hit(*self.coords(event))
+        if hit in ("title", "restore"):
+            self.press = self.drag = None
+            self.action("shade" if hit == "title" else "restore")
+            self.repaint()
+        else:
+            self.down(event)
+
+    def move(self, event):
+        d = self.desk
+        x, y = self.coords(event)
+        hit = d.hit(x, y)
+        before = (d.menu, d.lit, d.target)
+        if self.drag:
+            a, b, l, t = self.drag
+            if d.target or max(abs(x - a), abs(y - b)) >= 2:
+                d.target = (l + x - a, t + y - b)
+        elif d.menu:
+            if hit in panels.MENUS:
+                d.menu = hit
+            d.lit = hit
+        elif self.press:
+            d.lit = hit if hit == self.press else None
+        cursor = (
+            "fleur"
+            if hit == "title" or self.drag
+            else "hand2"
+            if hit and hit != "dismiss"
+            else ""
+        )
+        if cursor != self.canvas["cursor"]:
+            self.canvas.configure(cursor=cursor)
+        if before != (d.menu, d.lit, d.target):
+            self.repaint()
+
+    def up(self, event):
+        d = self.desk
+        hit = d.hit(*self.coords(event))
+        press, self.press = self.press, None
+        d.lit = None
+        if self.drag:
+            if d.target:
+                d.preferred = d.target
+            d.target = self.drag = None
+        elif press in panels.MENUS:
+            if d.menu and hit not in panels.MENUS:
+                self.action(hit)
+        elif press and press == hit and hit != "restore":
+            self.action(hit)
+        self.repaint()
+
+    def key(self, event):
+        key = event.keysym
+        if key in self.keys or event.state & (0x4 | 0x8 | 0x20000) or self.desk.motion:
+            return
+        self.keys.add(key)
+        d = self.desk
+        if key in ("Return", "KP_Enter", "space"):
+            self.action(d.focus or d.default)
+        elif key == "Escape":
+            if d.menu:
+                d.menu = d.lit = None
+            elif d.minimized:
+                self.action("restore")
+            elif d.folded:
+                self.action("shade")
+            elif self.page == "progress" and self.task:
+                self.stop()
+            else:
+                self.action("close")
+        elif key.lower() == "t":
+            self.action("theme")
+        elif key.lower() == "m":
+            d.art.still = not d.art.still
+        elif key.lower() == "e" and d.slot == HALF_TURN:
+            d.art.shoot(self.now())
+        elif key in ("Tab", "Down", "Up"):
+            items = [name for name in d.hits if name != "title"]
+            step = -1 if key == "Up" or event.state & 1 else 1
+            index = (
+                items.index(d.focus) if d.focus in items else (-1 if step > 0 else 0)
+            )
+            d.focus = items[(index + step) % len(items)]
+        self.repaint()
+
+    def frame(self, now):
+        options = dict(installed=self.installed, sounds=self.sound.enabled)
+        if self.page == "setup":
+            options.update(image=self.offered, update=self.update)
+        elif self.page == "error":
+            options.update(error=self.error, log=self.log)
+        elif self.page == "progress":
+            options.update(
+                expanded=self.expanded,
+                stage=self.stage,
+                rows=transfer.states(self.stages),
+                pct=self.percent,
+                stopping=self.stopping,
+                tick=int((now - self.started) / TIDE) % transfer.CYCLE,
+            )
+        return self.desk.render(now, self.page, **options)
+
+    def repaint(self):
+        if self.stopped:
+            return
+        if self.timer:
+            self.root.after_cancel(self.timer)
+            self.timer = None
+        if self.task:
+            self.poll()
+            if self.stopped:
+                return
+        now = self.now()
+        d = self.desk
+        if d.motion == "play":
+            elapsed = now - d.started
+            if elapsed >= 0.23 and not self.entry_started:
+                self.sound.play("enter")
+                self.entry_started = True
+        finished = d.finish(now)
+        if finished == "play":
+            self.canvas.delete(self.item)
+            self.root.update_idletasks()
+            self.play = True
+            self.quit()
+            return
+        if finished == "ready":
+            self.show("home", back=True)
+        if (
+            self.page == "progress"
+            and self.completed
+            and now >= self.ready_at
+            and not d.motion
+            and not self.drag
+            and not d.minimized
+            and not d.folded
+            and not d.menu
+        ):
+            d.reset()
+            self.ready()
+        if self.root.state() != "iconic":
+            frame = self.frame(now)
+            if frame.size != self.size:
+                frame = frame.resize(self.size, NEAREST)
+            self.photo.paste(frame)
+        animating = d.motion or d.orbit.position(now) != d.orbit.target
+        interval = 0.020 if animating else 0.040 if d.art.meteor else TIDE
+        delay = max(1, round((interval - (self.now() - now)) * 1000))
+        self.timer = self.root.after(delay, self.repaint)
+
+    def quit(self):
+        if self.stopped:
+            return
+        if self.task:
+            self.closing = True
+            self.stop()
+            return
+        self.stopped = True
+        if self.timer:
+            self.root.after_cancel(self.timer)
+            self.timer = None
+        self.root.quit()
+
+    def run(self):
+        try:
+            if not self.stopped:
+                self.root.mainloop()
+        finally:
+            # AudioEngine uses this same mixer format. Keep the final notes
+            # of the desert cue alive while the intro constructs its first frame.
+            if not self.play:
+                self.sound.close()
+            self.desk.close()
+            self.root.protocol("WM_DELETE_WINDOW", "")
+            self.root.deletecommand(self.close_command)
+            for event, command in self.bindings.items():
+                self.root.unbind(event, command)
+            self.canvas.destroy()
+            self.photo = None
+            if not self.play:
+                self.root.destroy()
+        # Hand the same black window to the intro, without a desktop flash.
+        return self.root if self.play else None

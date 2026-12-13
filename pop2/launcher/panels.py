@@ -219,7 +219,7 @@ def choose(c, image, update):
     return (ui.D0, ui.T0, ui.D1, 234)
 
 
-def progress(c, expanded, stage, pct, tick, stopping):
+def progress(c, expanded, stage, pct, tick, stopping, rows):
     box = transfer.window(c, expanded)
     done = stage == transfer.DONE
     c[52:94, 276:444] = transfer.transfer(transfer.CYCLE if done else tick, PEN)
@@ -230,7 +230,7 @@ def progress(c, expanded, stage, pct, tick, stopping):
     c[96:107, 430:457] = transfer.number(pct)
     c[112:123, ui.X0 + 1 : ui.X0 + 192] = transfer.meter(pct)
     if expanded:
-        c[159:239, ui.X0 - 3 : ui.X0 + 196] = transfer.details(stage)
+        c[159:239, ui.X0 - 3 : ui.X0 + 196] = transfer.details(rows)
     return box
 
 
@@ -246,6 +246,7 @@ def sheet(
     update=False,
     expanded=True,
     stage=0,
+    rows=(),
     pct=0,
     tick=0,
     stopping=False,
@@ -290,7 +291,7 @@ def sheet(
         else:
             button("choose", "Choose Image…", (348, 209, 452, 225), "default")
     elif page == "progress":
-        panel = progress(c, expanded, stage, pct, tick, stopping)
+        panel = progress(c, expanded, stage, pct, tick, stopping, rows)
         default = None
         if stage == transfer.DONE:
             button("ready", "OK", (397, 131, 455, 147))

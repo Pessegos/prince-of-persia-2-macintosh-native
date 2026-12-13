@@ -186,16 +186,27 @@ def number(pct):
     return c
 
 
-def details(i):
+def states(stages):
+    """Workers overlap. An earlier row can still be active after a later one finishes."""
+    result = []
+    for key, _, _ in STAGES:
+        done, total = stages.get(key, (0, 0))
+        result.append("pending" if not total else "done" if done >= total else "active")
+    return tuple(result)
+
+
+def details(rows):
     c = np.full((80, 199), I["face"], np.uint8)
     for j, (key, _, _) in enumerate(STAGES):
         y = 2 + j * 13
-        if j == i:
+        active = rows[j] == "active"
+        done = rows[j] == "done"
+        if active:
             c[y - 1 : y + 11] = I["sel"]
-        ink = "accent" if j < i else "text" if j == i else "dim"
+        ink = "accent" if done else "text" if active else "dim"
         ui.sprite(c, 3, y, ui.ICONS[key], {"#": ink})
-        ui.text(c, 19, y + 1, LABELS[key], "text" if j <= i else "dim")
-        if j < i:
+        ui.text(c, 19, y + 1, LABELS[key], "text" if done or active else "dim")
+        if done:
             ui.sprite(
                 c,
                 182,
@@ -211,6 +222,6 @@ def details(i):
                 ),
                 {"#": "accent"},
             )
-        elif j == i:
+        elif active:
             ui.text(c, 186, y, "…", "text", anchor="c", bold=True)
     return c

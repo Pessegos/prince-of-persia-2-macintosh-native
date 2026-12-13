@@ -242,7 +242,8 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
     def level_complete(self, value):
         self.game.complete = value
 
-    def __init__(self, with_guard=True, peaceful=False, audio=None, with_intro=False, level_number=1):
+    def __init__(self, with_guard=True, peaceful=False, audio=None, with_intro=False, level_number=1,
+                 root=None):
         self.with_intro = with_intro
         self.intro = None
         self.intro_assets = None
@@ -361,7 +362,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         self.development_levels()
         self.create_window("Prince of Persia 2 Macintosh Native (WIP)" if with_guard
                            else "Prince of Persia 2 Macintosh Native - Animation Preview (WIP)",
-                           scale=SCALE)
+                           scale=SCALE, root=root)
         windowed_geometry = centered_window_geometry(
             self.root, VISIBLE_SIZE[0] * SCALE, VISIBLE_SIZE[1] * SCALE)
         if preferences.fullscreen:

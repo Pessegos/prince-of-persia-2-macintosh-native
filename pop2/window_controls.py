@@ -309,7 +309,7 @@ def is_resume_key(event, held_keys=()):
 class WindowControls(InputRouting):
     """Window callbacks shared by the rooftop scene and animation preview."""
 
-    def create_window(self, title, scale=2):
+    def create_window(self, title, scale=2, root=None):
         self.screenshot_settings = ScreenshotSettings.load()
         self.screenshot_viewport = None
         self.screenshot_toast = None
@@ -327,7 +327,7 @@ class WindowControls(InputRouting):
         audio = getattr(self, "audio", None)
         self.sound_enabled = audio.sound_enabled if audio is not None else True
         self.music_enabled = audio.music_enabled if audio is not None else True
-        self.root = create_root()
+        self.root = create_root() if root is None else root
         self.root.title(title)
         self.root.resizable(True, True)
         self.root.minsize(*VISIBLE_SIZE)

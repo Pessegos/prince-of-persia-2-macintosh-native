@@ -64,6 +64,7 @@ class Paper:
     """A fixed drawing that can be recoloured without redrawing its typography."""
 
     def __init__(self, drawing, types):
+        self._palette = None
         pixels = drawing.repeat(2, 0).repeat(2, 1)
         text = types[pixels]
         # At twilight the stroke edges lead the face by a few ticks.
@@ -75,9 +76,14 @@ class Paper:
         self.mask = Image.fromarray((pixels != 255).astype("u1") * 255)
 
     def draw(self, image, palette, switch):
-        layer = np.take(palette, self.inks, mode="clip").view("u1").reshape(600, 960, 4)
-        layer[6:32, 918:944, :3] = switch
-        image.paste(Image.fromarray(layer), (0, 0), self.mask)
+        if self._palette is not palette:
+            layer = (
+                np.take(palette, self.inks, mode="clip").view("u1").reshape(600, 960, 4)
+            )
+            layer[6:32, 918:944, :3] = switch
+            self._palette = palette
+            self.layer = Image.fromarray(layer)
+        image.paste(self.layer, (0, 0), self.mask)
 
 
 class Harbour:
@@ -102,7 +108,7 @@ class Harbour:
         self.shore = data["shore"]
         self.hulls = data["hulls"]
         self.travel = data["travel"]
-        self.paper = packed(data["paper"]).reshape(len(self.travel) // 2 + 1, -1)
+        self.paper = tuple(packed(data["paper"]).reshape(len(self.travel) // 2 + 1, -1))
         self.types = data["type"]
         self.switch = data["switch"]
         self.portrait = data["portrait"]
