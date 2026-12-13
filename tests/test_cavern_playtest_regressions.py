@@ -140,6 +140,7 @@ class CavernEntryReplayTests(unittest.TestCase):
                     self.assertEqual(hold.getpixel(point)[:3], colour)
             # The sole meets the slope at the heel and then just the toe.
             # The rear hand rises behind the shoulder as the Prince reaches.
+            # Both arm silhouettes retain their fuller upper edge.
             boot = (220, 92, 17)
             sole = (19, 19, 20)
             for frame, point, colour in (
@@ -148,6 +149,8 @@ class CavernEntryReplayTests(unittest.TestCase):
                 (54, (272, 349), boot), (54, (272, 350), sole), (54, (272, 351), (123, 90, 82)),
                 (54, (213, 306), (220, 141, 70)), (55, (212, 303), (253, 170, 98)),
                 (55, (263, 310), (220, 141, 70)),
+                (54, (234, 300), (220, 141, 70)), (54, (260, 312), (220, 141, 70)),
+                (55, (229, 306), (220, 141, 70)), (55, (259, 312), (220, 141, 70)),
             ):
                 with self.subTest(frame=frame, point=point), Image.open(path / f'w{frame:04}.png') as image:
                     self.assertEqual(image.getpixel(point)[:3], colour)

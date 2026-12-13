@@ -1302,7 +1302,8 @@ On 54 the torso leans back (56), the arms spread (36 and 56) and the
 front knee bends (57) as the heel lifts. The trailing leg enters 102.
 On 55 the back arm sweeps up (154) behind the reach of 102 and the boot
 turns down (103). That drawing sits six pixels above the simulation to
-let the drop accelerate into pose 103.
+let the drop accelerate into pose 103. Both arm poses have slightly
+fuller forearms, with the original hand positions and boot contact.
 This timing is a presentation choice. The image comparison above predates
 it. The simulation still runs poses 50–52 and reaches the room-4 catch on
 update 59. The gate-bump test checks the hold, boot and hands alongside

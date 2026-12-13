@@ -68,6 +68,61 @@ def wall_slip_drawing(jump, previous, motion, state, level_map, frames):
     return replace(state, action=action, current_x=x, target_x=x, current_y=state.current_y + drop)
 
 
+# Sample the arm's outline, midtone, highlight and shadow from the loaded
+# sprite. Each stroke starts at (x, y) and follows that palette (#, m, L, s).
+_BALANCE_ARM, _FALL_ARM = (
+    # Balance pose
+    (((45, 19), (45, 20), (45, 21), (47, 23)), (
+        # Keep the trailing hand at its original angle and taper toward the wrist.
+        (41, 18, '######'),
+        (41, 19, 'smmmms####'),
+        (41, 20, 'mmmmmmmmms##'),
+        (41, 21, 'LLLLLLLLmmms##'),
+        (41, 22, 'mmmmmmmmLLLLms##'),
+        (41, 23, 'mssssssmmmLLLmsm##'),
+        (41, 24, '#######sssssmmmmms'),
+        (48, 25, '#####ssmmm'),
+        (53, 26, '###ssm'),
+        (56, 27, '###'),
+        # Far arm above the belt, preserving the shirt edge.
+        (22, 25, 'mms'),
+        (21, 26, 'mms'),
+        (21, 27, 'Lms'),
+        (20, 28, 'Lms'),
+        (19, 29, 'Lms'),
+        (17, 30, 'Lmms'),
+        (15, 31, 'LLmms#'),
+        (15, 32, 'mms##'),
+        (14, 33, 'ms##'),
+        (15, 34, '#'),
+    )),
+    # First fall pose
+    (((20, 20), (20, 21), (20, 22), (20, 24)), (
+        (48, 14, '##'),
+        (45, 15, '###mLLmm'),
+        (41, 16, '####mmLLmms#'),
+        (37, 17, '####mmLLLmmmss#'),
+        (37, 18, 'mmmLLLmmmmsss##'),
+        (37, 19, 'mLLLmmmmss###'),
+        (39, 20, 'mmssss##'),
+        (39, 21, 'sss###'),
+        (39, 22, '###'),
+        # Keep the front hand unchanged, roll the lower edge around the elbow.
+        (10, 23, 'smm'),
+        (10, 24, '###sss'),
+        (13, 25, '###'),
+    )),
+)
+
+
+def _paint_arm(image, retouch):
+    samples, strokes = retouch
+    palette = dict(zip('#mLs', (image.getpixel(point) for point in samples)))
+    for x, y, stroke in strokes:
+        for column, shade in enumerate(stroke, start=x):
+            image.putpixel((column, y), palette[shade])
+
+
 def wall_slip_sprite(pose, sprite):
     """Choose the drawing by simulation pose. Both contact poses use anchor 37."""
     anchor = WALL_SLIP[pose - 50][0] if 50 <= pose <= 52 else pose
@@ -110,10 +165,12 @@ def wall_slip_sprite(pose, sprite):
         image.alpha_composite(legs, (3, 36), (0, 36, 43, 49))
         image.paste(legs.crop((0, 49, 24, 70)), (3, 49))
         image.paste(sprite(102).crop((29, 49, 57, 71)), (29, 49))
+        _paint_arm(image, _BALANCE_ARM)
     else:
         # Sweep the whole rear arm up behind the reaching shoulder. The
         # forward boot turns down into 103 as it clears the stone.
         image.paste(sprite(154).crop((47, 2, 74, 16)), (34, 10))
         image.alpha_composite(base)
         image.paste(sprite(103).crop((13, 59, 32, 70)), (11, 60))
+        _paint_arm(image, _FALL_ARM)
     return image
