@@ -958,9 +958,10 @@ class WindowControls(InputRouting):
         if hasattr(audio, 'stop_volume_sample'):
             audio.stop_volume_sample()
 
-    def change_music_source(self, source=None):
+    def change_music_source(self, source=None, step=1):
         """The Soundtrack row: the source chosen there (by default the next
-        prepared one, as Alt+Shift+M), kept. True when it changed."""
+        prepared one, as Alt+Shift+M, or with `step` -1 the one before, as
+        Alt+Ctrl+Shift+M), kept. True when it changed."""
         audio = getattr(self, 'audio', None)
         if audio is None:
             return False
@@ -968,18 +969,19 @@ class WindowControls(InputRouting):
         if len(sources) < 2:
             return False
         if source is None:
-            source = sources[(sources.index(audio.music_source) + 1) % len(sources)]
+            source = sources[(sources.index(audio.music_source) + step) % len(sources)]
         if source in sources and source != audio.music_source and audio.set_music_source(source):
             remember(music_source=source)
             self.show_hud_notice(f"Music: {GameMenu.MUSIC_SOURCE_LABELS[source]}")
             return True
         return False
 
-    def next_music_source(self):
+    def next_music_source(self, step=1):
         """Alt+Shift+M: the next prepared soundtrack (Macintosh, Sound
-        Blaster, Roland MT-32), or the one playing named when it is alone."""
+        Blaster, Roland MT-32, PC Speaker), with Ctrl too (step -1) the one
+        before, or the one playing named when it is alone."""
         audio = getattr(self, 'audio', None)
-        if audio is not None and not self.change_music_source():
+        if audio is not None and not self.change_music_source(step=step):
             label = GameMenu.MUSIC_SOURCE_LABELS.get(getattr(audio, 'music_source', None))
             if label:
                 self.show_hud_notice(f"Music: {label}")
@@ -2217,9 +2219,10 @@ class WindowControls(InputRouting):
                 self.god_mode_add_health()
             return 'break'
         if (event.keysym.lower() == 'm' and alt and event.state & 0x1
-                and not event.state & (0x4 | 0x40)):
+                and not event.state & 0x40):
             if not repeated:
-                self.next_music_source()   # the menus drawn again show it too
+                # With Ctrl too, the one before. The menus drawn again show it too.
+                self.next_music_source(-1 if event.state & 0x4 else 1)
             return 'break'
         command = {"n": "confirm_new", "r": "restart", "t": "sound", "m": "music",
                    "a": "ambience", "s": "save", "o": "open", "l": "open", "h": "hall", "v": "about",
