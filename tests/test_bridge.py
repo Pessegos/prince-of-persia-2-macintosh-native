@@ -454,6 +454,38 @@ class BridgeFallTests(unittest.TestCase):
 
 @unittest.skipUnless((ASSET_DIR / 'caverns_level5.json').is_file(), 'Imported level-five resources required')
 class BridgeTensionPersistenceTests(unittest.TestCase):
+    def test_only_a_skeleton_kill_on_the_bridge_raises_combat_tension(self):
+        # CheckStab 6:540a-54b2. Only the death call at 5474 reaches
+        # 5752. A hit that starts a fall (81) leaves fall tension intact.
+        from pop2.game_session import GameResources, GameSession
+
+        resources = GameResources.load()
+        for life, broken, before, reaction, after in (
+                (2, False, (2, 15), 74, (2, 15)),
+                (1, False, (2, 15), 85, (2, 20)),
+                (1, True, (3, 20), 81, (3, 20))):
+            with self.subTest(life=life, broken=broken):
+                game = GameSession.load(resources, 5)
+                game.place(9, 1, 230, 1)
+                bridge = game.caverns.bridge
+                bridge.tension_level, bridge.tension = before
+                if broken:
+                    bridge.pieces.update({column: 2 for column in range(3, 8)})
+                player = game.combat.player
+                skeleton = game.combat.active_guards()[0]
+                player.life = life
+                player.sword_drawn = skeleton.sword_drawn = True
+                select_sequence(player, 227)
+                player.runtime.next_frame()
+                skeleton.state.facing = 0
+                skeleton.state.current_x = skeleton.state.target_x = 290
+                select_sequence(skeleton, 58)
+                for _ in range(5):  # pose 154, the contact frame
+                    skeleton.runtime.next_frame()
+                game.combat.resolve_contacts()
+                self.assertEqual((player.life, player.state.sequence_id), (life - 1, reaction))
+                self.assertEqual((bridge.tension_level, bridge.tension), after)
+
     def test_tension_survives_a_restart_but_not_a_new_level(self):
         # RestartGame 2:5b66 reloads the level and clears the bridge (2:6e38)
         # but never SetTensionLevel's globals; the next-level opcode -16

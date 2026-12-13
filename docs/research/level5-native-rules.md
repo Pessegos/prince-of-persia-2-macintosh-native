@@ -255,9 +255,9 @@ check of the redraw at each collapse stage.
   Prince hides behind the open gate; a right-facing runner brakes (SEQS 101,
   armed, alert 2) at column 9 or a shut gate; with the Prince behind the
   gate it runs (SEQS 102); past column 9 it turns (SEQS 60).
-- Tension (SetTensionLevel `6:5022`): a skeleton's hit on the Prince in
-  room 10 adds 5 at level 2 (CheckStab `6:5752-5772`); entering room 10
-  after the break started clears it (`8:050e`).
+- A direct skeleton kill in room 10 adds 5 at tension level 2.
+  Entering room 10 after the break started clears the amount (`8:050e`).
+  See [Bridge combat tension](#bridge-combat-tension) below.
 - DecLifePts `4:34f2-352e`: a skeleton in the bridge rooms (row not 0) takes
   no damage; only the collapse defeats it (implemented).
 - CutAllOpponents `6:4510-4540`: bridge-room opponents always follow the
@@ -309,6 +309,41 @@ check of the redraw at each collapse stage.
   test.
 - (Implemented) GenFight `4:102c-1054` and similar EnGarde sites: level 5,
   rooms 10/7/12, skip the run-after-the-Prince start.
+
+### Bridge combat tension
+
+Corrected 2026-12-13. The port used to count every skeleton hit in
+room 10. In CheckStab, DecLifePts (`6:540c`) sends a surviving Prince
+to the wound reaction at `6:541e`. A fatal hit over a gap starts the
+fall at `6:5484` (SEQS 81). Both paths bypass the death routine
+(`6:5562`). A direct kill calls it at `6:5474` or, for the special
+fatal sequences, `6:5264`. Its type-4 entry at `6:5752-5772` checks
+level 5 and the displayed room 10 before calling SetTensionLevel(2, 5)
+at `6:5022`. Fall assistance still uses the separate death method 3.
+
+Compared original `6:51f2` with `CombatEncounter.resolve_contacts`
+using the `NativeRuinsPrinceStab` harness on LEVL 2004 (kind 3, level 5,
+opponent set 2). Supplied room 10, row 1, Prince facing right at port
+X 150/190/230/270/310/350, skeleton 60 pixels ahead facing left, poses
+158/154 with checked SEQS cursors, 1–4 life points, tension pairs
+(0, 0), (2, 15), (3, 20), (3, 40), and intact or missing planks 3–7.
+All 192 cases agreed on life after queued damage, reaction sequence
+and both tension words. Only the 32 direct kills changed tension.
+The 144 wounds and 16 falls preserved it.
+
+Another 40 cases agreed at X 230 with intact or missing planks and
+the middle two tension pairs. Eight used a left-facing Prince with
+1 or 2 life points and the skeleton 80 pixels behind him, including
+four wounds (SEQS 94). The other 32 supplied the first poses of SEQS
+10/14/16/28 facing right with 1 or 3 life points. All 32 went directly
+to SEQS 85 and updated tension, even over missing planks.
+
+The native run supplied the actor records, Kid frame handles and SEQS
+availability. The harness recorded AddSound and skipped AnimChar,
+supplying the first pose for SEQS 85. No random draws occurred.
+The comparison starts after native contact selection and ends before
+further fall physics. Full fight timing remains unmeasured.
+The regression in `tests/test_bridge.py` exercises SEQS 74, 85 and 81.
 
 ## The finale: carpet and ceiling bars (room 3) [D, partly read]
 
@@ -412,6 +447,7 @@ ATMGate). Disassembled with capstone:
   column 3.
 - CutChar `6:4cd2-4d0c` (implemented): falling out of room 10's bottom does
   not cut to room 11; the Prince dies (DecLifePts(100)).
-- `6:5752-5772`: in level 5 room 10, SetTensionLevel(2, 5).
+- `6:5752-5772` (implemented): a direct skeleton kill in level 5 room 10
+  calls SetTensionLevel(2, 5).
 - ATMExit `5:15a4-168d`: as the exit finishes opening (position 79) it calls
   ResetSoundItem(0) before sound 18, except in level 13 room 4.

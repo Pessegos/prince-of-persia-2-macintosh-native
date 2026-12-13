@@ -10,8 +10,8 @@ from pop2.enemy_profiles import (
     STRIKE_CHANCE, HIT_PAUSE, QuickDrawRandom,
 )
 from pop2.coordinates import NATIVE_X_ORIGIN, TILE_WIDTH, native_room, scene_x
-from pop2.bridge import (bridge_checked, bridge_column, bridge_engage, bridge_gate_open,
-                         bridge_tension)
+from pop2.bridge import (BRIDGE_LEVEL, BRIDGE_ROOM, bridge_checked, bridge_column,
+                         bridge_engage, bridge_gate_open, bridge_tension)
 from pop2.enemy_alerts import alert_path_mode
 from pop2.opponent_records import GuardRoomRecord, corpse_sequence, is_dead_pose, removed_on_room_save
 from pop2.skeleton import exit_guarded
@@ -2734,14 +2734,6 @@ class CombatEncounter:
             target.state.callback_flag = 1
         target.contact_consumed = True
         target.recovering = target.alive
-        level = getattr(self, 'level', None)
-        caverns = getattr(getattr(self, 'terrain', None), 'caverns', None)
-        if (name == 'player' and attacker.state.actor_type == 4 and caverns is not None
-                and level is not None and struct.unpack_from('>H', level, 0x218a)[0] == 5
-                and target.room == 9):
-            # CheckStab 6:5752-5772: a skeleton's hit on the Prince in room 10
-            # raises the bridge tension (SetTensionLevel(2, 5)).
-            caverns.bridge.set_tension(2, 5)
         if name == "guard":
             # CODE:6 0x513e-0x5152 uses the struck generator's skill.
             self.attack_pause = HIT_PAUSE[target.skill]
@@ -2840,6 +2832,14 @@ class CombatEncounter:
         target.state.current_x = target.state.target_x
         death_method = None
         if name == "player" and not target.alive:
+            # CheckStab 6:540a-54b2: only a direct kill reaches 6:5752.
+            # A wound (74/94) or a fall over the edge (81) skips it.
+            caverns = getattr(terrain, 'caverns', None)
+            if (fall_offset is None and attacker.state.actor_type == 4
+                    and target.room == BRIDGE_ROOM and caverns is not None
+                    and self.level is not None
+                    and struct.unpack_from('>H', self.level, 0x218a)[0] == BRIDGE_LEVEL):
+                caverns.bridge.set_tension(2, 5)
             # CheckStab 6:5704-5748: a type-2 guard selects GardKill (14)
             # where LEVL 21a4 is 0 and BirdKill (10) elsewhere, the temple's
             # bird-headed guards (6:5738-5746); not skeleton method 2.
