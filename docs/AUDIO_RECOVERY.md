@@ -44,9 +44,10 @@ timing are preserved, but listening comparisons remain necessary. The
 manifest records MIDI event duration and actual prepared playback duration
 separately; they are not assumed to be identical.
 
-SDL/pygame uses independent music/effect channels. Samples are loaded once
-at startup; gameplay does not spawn a synthesizer, read new sound files
-every step or generate diagnostic recordings. Pause/F3 pauses both channels.
+SDL/pygame uses independent music/effect channels. The mixer prepares the
+Macintosh effects at startup. It reads songs and PC speaker sounds on first
+use and keeps them until replaced (see [DOS music](DOS_AUDIO.md)).
+Playback uses the imported WAVs throughout. Pause/F3 pauses both channels.
 Restart/developer warps stop current and pending playback. Import is staged
 before replacing installed resources; progress reaches Tk through a queue.
 

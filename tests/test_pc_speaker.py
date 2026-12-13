@@ -735,6 +735,27 @@ class SingleVoiceTests(unittest.TestCase):
         self.assertEqual(self.playback.silent, {})
         self.assertFalse(self.playback.single_voice)
 
+    def test_switching_to_the_speaker_reads_no_files_until_playback(self):
+        mixer = self.playback.mixer
+        with patch.object(mixer, 'Sound', wraps=mixer.Sound) as load:
+            self.speaker()
+            load.assert_not_called()
+            self.playback.play('effect', 7)
+            self.playback.play('effect', 26)
+            load.assert_called_once_with(str(Path(self.directory.name, DOS_SPEAKER_MUSIC, 'effect-10000.wav')))
+
+    def test_a_silent_song_stays_silent_while_the_folder_is_replaced(self):
+        effect = self.playback.sounds[7]
+        self.speaker(silent_song=1.0)
+        Path(self.directory.name, DOS_SPEAKER_MUSIC, 'silence.wav').unlink()
+        Path(self.directory.name, DOS_SPEAKER_MUSIC, 'effect-10000.wav').unlink()
+        self.playback.play('effect', 7)
+        self.assertIs(self.playback.channels['effect'].get_sound(), effect)
+        self.playback.play('music', 40)
+        silence = self.playback.channels['music'].get_sound()
+        self.assertAlmostEqual(silence.get_length(), .25)
+        self.assertFalse(any(silence.get_raw()))
+
     def test_another_soundtrack_lets_the_macintosh_songs_go(self):
         # Kept beside the other source's songs, the Macintosh's held about
         # 500 MB more while a DOS soundtrack played, and as much again after

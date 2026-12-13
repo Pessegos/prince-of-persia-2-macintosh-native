@@ -17,6 +17,7 @@ from PIL import Image
 
 from pop2 import dos_audio, opl
 from pop2.audio import DOS_SB_MUSIC, AudioEngine, dos_music_entry
+from pop2.audio_formats import Sample
 from pop2.game_menu import GameMenu
 from pop2.paths import ASSET_DIR
 
@@ -552,6 +553,67 @@ class EngineTests(unittest.TestCase):
         self.assertTrue(audio.set_music_source('mac'))
         playback.stop.assert_not_called()
         self.assertEqual(audio.cues[40]['file'], 'cue-40.wav')
+
+    def mixer_engine(self):
+        root = Path(self.directory.name)
+        tone = Sample(b'\x90\x70' * 8000, 8000).wav()
+        for path in (*root.rglob('*.wav'), root / 'cue-7.wav'):
+            path.write_bytes(tone)
+        with patch.dict(os.environ, {'SDL_AUDIODRIVER': 'dummy'}):
+            audio = AudioEngine(root)
+        self.addCleanup(audio.close)
+        return audio
+
+    def test_switching_reads_only_the_song_that_plays_next(self):
+        from pygame import mixer
+
+        with patch.object(mixer, 'Sound', wraps=mixer.Sound) as load:
+            audio = self.mixer_engine()
+
+            def reads():
+                return [Path(args[0]).name for args, _ in load.call_args_list if args]
+
+            self.assertEqual(reads(), ['cue-7.wav'])
+            audio.set_music_source(DOS_SB_MUSIC)
+            audio.set_music_source('mac')
+            audio.set_music_source(DOS_SB_MUSIC)
+            self.assertEqual(reads(), ['cue-7.wav'])
+            for _ in range(2):
+                audio.add_song(40, ambient=True)
+                audio.flush()
+            self.assertEqual(reads(), ['cue-7.wav', 'song-10246.wav'])
+
+            audio.play_intro(25010, 0)
+            channel = audio.playback.channels['music']
+            playing = channel.get_sound()
+            self.assertIsNotNone(playing)
+            audio.set_music_source('mac')
+            self.assertIs(channel.get_sound(), playing)
+            audio.play_intro(25010, 0)
+            self.assertEqual(reads(), ['cue-7.wav', 'song-10246.wav', 'nis-25010.wav', 'scene-0-25010.wav'])
+
+    def test_a_song_requested_as_the_dos_folder_is_replaced(self):
+        audio = self.mixer_engine()
+        audio.set_music_source(DOS_SB_MUSIC)
+        root = Path(self.directory.name)
+        path = root / DOS_SB_MUSIC / 'song-10246.wav'
+        path.unlink()
+        audio.add_song(40)
+        audio.flush()
+        channel = audio.playback.channels['music']
+        self.assertAlmostEqual(channel.get_sound().get_length(), 2.0)
+        path.write_bytes(Sample(b'\x80' * 8000, 8000).wav())
+        audio.add_song(40)
+        audio.flush()
+        self.assertAlmostEqual(channel.get_sound().get_length(), 1.0)
+        current = channel.get_sound()
+        # A fresh preparation can also replace a file under the same name.
+        path.write_bytes((root / 'cue-40.wav').read_bytes())
+        audio.read_dos_music(DOS_SB_MUSIC)
+        self.assertIs(channel.get_sound(), current)
+        audio.add_song(40)
+        audio.flush()
+        self.assertAlmostEqual(channel.get_sound().get_length(), 2.0)
 
     def test_music_prepared_again_while_it_plays(self):
         root = Path(self.directory.name)

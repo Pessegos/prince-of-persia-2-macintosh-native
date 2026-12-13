@@ -227,11 +227,18 @@ work, which calls back into Python for every byte, is done one song at a
 time: threads taking turns there cost more than the work. The longest songs
 start first, and each song is written as soon as it is done, so the
 preparation holds a few songs at a time (under 300 MB at its peak) rather
-than the whole music. Only the chosen music is loaded into memory: the
-Macintosh songs a DOS version replaces are let go (the game's own effects
-are kept for coming back) and read again from their files on the way back.
+than the whole music.
 The PC speaker version, `assets/audio/dos-speaker/`, is 48 kHz 16-bit mono,
 about 80 MB.
+
+Changing the soundtrack updates the list of files without reading the WAVs.
+The mixer loads each song and each PC speaker sound on first use and
+reuses it until replaced. Cues sharing a file, such as the speaker's silent
+songs, share that read. The game's own effects stay ready for the switch
+back. A scene song already playing keeps its samples until it finishes.
+If the game asks for a file just as an update replaces the DOS folder,
+it uses the Macintosh version for that play and tries DOS again next time.
+Silent speaker cues stay silent.
 
 ## How the songs are made
 
