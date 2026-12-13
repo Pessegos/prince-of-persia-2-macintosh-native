@@ -9,6 +9,8 @@ from pop2.paths import USER_DATA_DIR
 PREFERENCES_PATH = (USER_DATA_DIR if USER_DATA_DIR is not None else
                     Path.home() / 'Saved Games' / 'PoP2 Macintosh Native') / 'preferences.json'
 
+POTION_COLORS = {'mac': 'Macintosh', 'dos': 'DOS'}
+
 
 @dataclass(frozen=True)
 class Preferences:
@@ -35,6 +37,7 @@ class Preferences:
     master_percent: int = 100
     music_percent: int = 100
     sound_percent: int = 100
+    potion_colors: str = 'mac'
 
 
 def _saved():
@@ -55,6 +58,8 @@ def load_preferences():
 
     kept = {item.name: data[item.name] for item in fields(Preferences)
             if isinstance(data.get(item.name), type(default(item)))}
+    if kept.get('potion_colors') not in POTION_COLORS:
+        kept.pop('potion_colors', None)
     return Preferences(**kept)
 
 

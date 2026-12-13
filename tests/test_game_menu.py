@@ -85,15 +85,16 @@ class GameMenuModelTests(unittest.TestCase):
 
     def test_settings_live_on_the_options_page(self):
         settings = {"sound", "menu_sounds", "music", "music_source", "sound_volume", "ambience", "fullscreen",
-                    "copy_protection"}
+                    "copy_protection", "potion_colors"}
         menu = GameMenu()
         self.assertFalse(settings & {item.action for item in menu.items})
         menu.focus = next(i for i, item in enumerate(menu.items) if item.action == "options")
         self.assertEqual(menu.key("Return"), "options")
         menu.show_page("options")
         self.assertEqual([item.action for item in menu.items][:-1],
-                         ["master_volume", "sound_page", "ambience", "fullscreen", "copy_protection"])
-        self.assertEqual(menu.OPTION_HEADINGS, {0: "Sound", 2: "Display", 4: "Game"})
+                         ["master_volume", "sound_page", "ambience", "potion_colors", "fullscreen",
+                          "copy_protection"])
+        self.assertEqual(menu.OPTION_HEADINGS, {0: "Sound", 2: "Display", 5: "Game"})
         self.assertEqual([item.label for item in menu.items[:2]], ["Volume", "Sound settings"])
         sound = GameMenu(page="sound")
         self.assertEqual([item.action for item in sound.items],
@@ -120,6 +121,41 @@ class GameMenuModelTests(unittest.TestCase):
         tops = [options.row_rect(i)[1] for i in options.visible_indices()]
         self.assertEqual(tops[2] - tops[1], menu.ROW_HEIGHT + menu.HEADING_HEIGHT)
         self.assertEqual(tops[1] - tops[0], menu.ROW_HEIGHT)
+
+    def test_potion_selector_fits_and_only_applies_on_confirmation(self):
+        menu = GameMenu(page='options')
+        action, index, value = 'potion_colors', 1, 'dos'
+        row = next(i for i, item in enumerate(menu.items) if item.action == action)
+        menu.focus = row
+        previous = getattr(menu, action)
+        menu.key('Return')
+        menu.key('Up')
+        self.assertEqual(menu.option_index, index)
+        menu.key('Escape')
+        self.assertFalse(menu.dropdown)
+        self.assertEqual(getattr(menu, action), previous)
+        menu.activate()
+        x, y, _, bottom = menu.option_rect(index)
+        self.assertLess(bottom, menu.row_rect(len(menu.items) - 1)[1])
+        self.assertGreater(menu.option_rect(0)[1], menu.OPTIONS_TOP)
+        self.assertTrue(menu.hover(x + 2, y + 3))
+        self.assertEqual((menu.focus, menu.option_index), (row, index))
+        self.assertEqual(menu.click(x + 2, y + 3), action)
+        self.assertEqual(getattr(menu, action), value)
+        menu.activate()
+        self.assertEqual(menu.option_index, index)
+        menu.click(0, 0)
+        self.assertFalse(menu.dropdown)
+        self.assertEqual(getattr(menu, action), value)
+
+    def test_invalid_potion_colors_default_to_mac(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / 'preferences.json'
+            path.write_text('{"potion_colors":"other","fullscreen":true}')
+            with patch('pop2.preferences.PREFERENCES_PATH', path):
+                settings = load_preferences()
+            self.assertEqual(settings.potion_colors, 'mac')
+            self.assertTrue(settings.fullscreen)
 
     def test_the_sound_page_leads_back_to_the_options_as_they_were_opened(self):
         for return_to_menu in (True, False):
@@ -1985,6 +2021,18 @@ class GameMenuSceneTests(unittest.TestCase):
         self.press("a", 0x20000)
         self.assertFalse(scene.cave_ambience_enabled)
         self.assertFalse(load_preferences().cave_ambience)
+
+    def test_potion_colors_are_remembered(self):
+        self.keep_preferences_here()
+        self.press("p", 0x20000)
+        menu = self.scene.game_menu
+        action = 'potion_colors'
+        menu.focus = next(i for i, item in enumerate(menu.items) if item.action == action)
+        for key in ('Return', 'Down', 'Return'):
+            self.press(key)
+        settings = load_preferences()
+        self.assertEqual(settings.potion_colors, 'dos')
+        self.assertEqual(menu.potion_colors, 'dos')
 
     def test_copy_protection_and_fullscreen_are_remembered(self):
         self.keep_preferences_here()

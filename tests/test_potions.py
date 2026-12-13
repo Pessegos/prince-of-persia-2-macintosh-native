@@ -50,7 +50,8 @@ class PotionTests(unittest.TestCase):
                   patch('pop2.caverns.draw_cavern_spikes', return_value=flasks) as spikes):
                 self.assertIs(renderer.animated_layer(actors, 0, None, front=True,
                                                      caverns=self.caverns), flasks)
-            draw.assert_called_once_with(actors, 0, self.caverns, self.terrain, level_number=number)
+            draw.assert_called_once_with(actors, 0, self.caverns, self.terrain,
+                                         level_number=number, potion_colors='mac')
             spikes.assert_called_once_with(flasks, 0, self.caverns, self.terrain, front=True,
                                            level_number=number)
 
@@ -270,6 +271,26 @@ class ImportedPotionTests(unittest.TestCase):
         for shape in (3001, 3002):
             sprite = flask_shape(resources['SHAP'][shape]['data'], colors, 16)
             self.assertNotIn((255, 0, 255, 255), [color for _count, color in sprite.getcolors()])
+
+    def test_dos_bubbles_leave_mac_inks_and_the_world_intact(self):
+        from pop2.caverns import draw_cavern_flasks, flask_assets, flask_ink
+
+        s = self.make_scene()
+        room, cell = 6, 3
+        potions = s.game.caverns.potions
+        colors = flask_assets()[1].copy()
+        self.assertEqual([flask_ink(k, 'dos') for k in range(1, 7)], [239, 239, 235, 235, 233, 235])
+        for kind in (1, 2, 3, 4, 5, 6):
+            for phase in (4, 11, 18):
+                potions.phases[room, cell] = (kind << 5) | phase
+                before = potions.phases.copy()
+                frames = [draw_cavern_flasks(Image.new('RGBA', s.background.size), room, s.game.caverns,
+                                              s.level_map, potion_colors=mode) for mode in ('mac', 'dos', 'mac')]
+                self.assertEqual(frames[0], frames[2])
+                self.assertEqual(frames[0].getchannel('A'), frames[1].getchannel('A'))
+                self.assertEqual(frames[0] != frames[1], kind in (1, 2, 5) and phase != 11)
+                self.assertEqual(potions.phases, before)
+        self.assertEqual(flask_assets()[1], colors)
 
     def test_all_flasks_and_particles_stay_in_front_of_overlapping_prince(self):
         from pop2.caverns import draw_cavern_flasks

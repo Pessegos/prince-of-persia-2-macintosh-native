@@ -1018,7 +1018,20 @@ def covered_item(sprite, position, cover):
     return sprite
 
 
-def draw_cavern_flasks(frame, room_id, state, terrain, *, level_number=3):
+# Port preference. Two extra inks for healing bubbles, past the Mac table's
+# last entry. Poison reuses the Mac blues. Neither changes the bottle itself.
+_DOS_REDS = {239: (222, 29, 34, 255), 240: (255, 108, 93, 255)}
+
+
+def flask_ink(kind, potion_colors):
+    if kind in (1, 2):
+        return 239 if potion_colors == 'dos' else 233
+    if kind == 5:
+        return 233 if potion_colors == 'dos' else 237
+    return 235
+
+
+def draw_cavern_flasks(frame, room_id, state, terrain, *, level_number=3, potion_colors='mac'):
     program, resources, palette, shapes = cavern_assets(level_number)
     terrain.caverns = state
     commands = program['rooms'][str(room_id)]
@@ -1041,7 +1054,7 @@ def draw_cavern_flasks(frame, room_id, state, terrain, *, level_number=3):
         # second half of the cycle, with a quiet interval at phases 10-13/24-27.
         if not kind or phase in range(10, 14) or phase >= 24:
             continue
-        ink = 233 if kind in (1, 2) else 237 if kind == 5 else 235
+        ink = flask_ink(kind, potion_colors)
         mirrored = phase >= 14
         phase -= 14 if mirrored else 0
         x = body[2] - 4
@@ -1564,6 +1577,8 @@ def cavern_command_sprite(command, resources, palette, shapes):
     if key not in shapes:
         if library == 1:
             source, colors = flask_assets()
+            if flags in _DOS_REDS:
+                colors = _DOS_REDS
             shapes[key] = flask_shape(source['SHAP'][index]['data'], colors, flags)
         elif library == 4:
             shapes[key] = decode_shap(resources['SHAP'][index]['data'], palette)

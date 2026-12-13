@@ -6,6 +6,13 @@ Command, with the requested exception of Alt+Enter for fullscreen. It does
 not bind Alt+Q, Alt+F or the redundant Alt+E. F1 opens the in-game command menu,
 F2 opens the integrated screenshot gallery, and F3 opens Developer Tools.
 
+In Options (Alt+P), choose **Display → Potion colors**. Macintosh is the
+default. DOS gives both healing potions red bubbles and poison blue ones.
+The other special potions keep their green bubbles. The
+[DOS guide](https://gamefaqs.gamespot.com/pc/564689-prince-of-persia-2-the-shadow-and-the-flame/faqs/23644)
+describes the color cues. The red shades are chosen for the port. The
+choice leaves the bottles, animation timing, effects and saved games alone. The game remembers your choice.
+
 Screenshots are a port-only feature, not a recovered Macintosh command.
 F8 saves the current clean game framebuffer as PNG without altering playback or
 pause, then briefly displays `Saved screenshot as <filename>` in the game's bitmap
