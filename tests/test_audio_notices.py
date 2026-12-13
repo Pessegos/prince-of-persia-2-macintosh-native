@@ -122,8 +122,8 @@ class AudioNoticeSceneTests(unittest.TestCase):
         audio.set_music_source.side_effect = lambda source: setattr(audio, 'music_source', source) or True
         return audio
 
-    def press_soundtrack_key(self, repeat=False):
-        event = SimpleNamespace(keysym='M', state=0x20001)   # Alt+Shift+M
+    def press_soundtrack_key(self, repeat=False, state=0x20001):   # Alt+Shift+M
+        event = SimpleNamespace(keysym='M', state=state)
         with patch('pop2.window_controls.remember') as remembered:
             result = self.scene.dev_key_press(event)
             if repeat:
@@ -149,6 +149,24 @@ class AudioNoticeSceneTests(unittest.TestCase):
         # Not Alt+M: the ambient music stays on.
         self.assertTrue(scene.music_enabled)
         audio.set_music_enabled.assert_not_called()
+
+    def test_alt_ctrl_shift_m_takes_the_one_before(self):
+        scene = self.scene
+        audio = self.soundtracks('mac', 'dos-sb', 'dos-mt32', 'dos-speaker')
+        for source, label in (('dos-speaker', 'PC Speaker'), ('dos-mt32', 'Roland MT-32'),
+                              ('dos-sb', 'Sound Blaster'), ('mac', 'Macintosh')):
+            with self.subTest(source=source):
+                remembered = self.press_soundtrack_key(repeat=True, state=0x20005)   # held: once
+                self.assertEqual(audio.music_source, source)
+                audio.set_music_source.assert_called_once_with(source)
+                remembered.assert_called_once_with(music_source=source)
+                self.assertEqual(scene.audio_notice_text.tobytes(), self.notice(f'Music: {label}'))
+                audio.set_music_source.reset_mock()
+        # Back and forth.
+        self.press_soundtrack_key()
+        self.assertEqual(audio.music_source, 'dos-sb')
+        self.press_soundtrack_key(state=0x20005)
+        self.assertEqual(audio.music_source, 'mac')
 
     def test_alt_shift_m_skips_what_is_not_prepared_and_names_a_lone_one(self):
         audio = self.soundtracks('mac', 'dos-mt32')

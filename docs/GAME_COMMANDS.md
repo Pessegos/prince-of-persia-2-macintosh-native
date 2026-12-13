@@ -62,7 +62,8 @@ kept in `preferences.json`. See [CONTROLS.md](CONTROLS.md).
 
 Alt+Shift+M is port-only too: it takes the next prepared soundtrack
 (Macintosh, Sound Blaster, Roland MT-32, PC Speaker), as the Sound page's Soundtrack row
-does, and names it in the status strip. See [DOS_AUDIO.md](DOS_AUDIO.md).
+does, and names it in the status strip. Alt+Ctrl+Shift+M takes the one
+before. See [DOS_AUDIO.md](DOS_AUDIO.md).
 
 With God mode enabled in F3 Developer Tools, `+` and `-` add or remove one
 minute from the campaign clock after it starts. `Alt+Shift+T` adds one health
