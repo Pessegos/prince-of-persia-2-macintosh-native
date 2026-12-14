@@ -9,6 +9,7 @@ from PIL import Image
 HALF_TURN = 160
 TICK = 0.020
 TIDE = 0.080
+STAR_TICK = 0.040
 NEAREST = Image.Resampling.NEAREST
 
 
@@ -256,7 +257,7 @@ class Harbour:
             self.shoot(seconds)
         if self.meteor:
             start, (x, y, frames) = self.meteor
-            index = int((seconds - start) / 0.040)
+            index = int((seconds - start) / STAR_TICK)
             if index >= len(frames):
                 self.meteor = None
             else:

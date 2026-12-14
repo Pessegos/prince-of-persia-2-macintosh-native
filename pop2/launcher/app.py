@@ -2,11 +2,12 @@
 
 import gc
 import json
+from math import ceil
 from pathlib import Path
 from queue import Empty, Queue
 import sys
 from threading import Thread
-from time import monotonic
+from time import perf_counter
 import tkinter as tk
 from tkinter import filedialog, messagebox
 import webbrowser
@@ -158,7 +159,9 @@ class Launcher:
         self.close_command = self.root.protocol("WM_DELETE_WINDOW")
         if returning:
             self.sound.play("return")
-        self.origin = monotonic()
+        # On Windows with Python 3.12 monotonic() can advance in 15.6 ms
+        # steps. Measure the actual drawing time against our 20 ms clock.
+        self.origin = perf_counter()
         if returning:
             self.desk.preferred = preferred
             self.desk.animate("return", 0)
@@ -221,7 +224,7 @@ class Launcher:
             self.photo.paste(frame)
 
     def now(self):
-        return monotonic() - self.origin
+        return perf_counter() - self.origin
 
     def switch(self, theme=None):
         orbit = self.desk.orbit
@@ -653,9 +656,8 @@ class Launcher:
                 self.next_display_check = now + 0.5
                 self.fit_display()
             self.present(self.frame(now))
-        animating = d.motion or d.orbit.position(now) != d.orbit.target
-        interval = 0.020 if animating else 0.040 if d.art.meteor else TIDE
-        delay = max(1, round((interval - (self.now() - now)) * 1000))
+        deadline = d.next_frame(now)
+        delay = max(1, ceil((deadline - self.now()) * 1000))
         self.timer = self.root.after(delay, self.repaint)
 
     def quit(self):

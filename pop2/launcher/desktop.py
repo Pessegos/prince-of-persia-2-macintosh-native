@@ -7,7 +7,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from . import panels, transfer, widgets
-from .harbour import Harbour, Paper, Orbit, TICK, NEAREST, ease
+from .harbour import Harbour, Paper, Orbit, TICK, TIDE, STAR_TICK, NEAREST, ease
 
 HOME = panels.LEFT, panels.TOP, panels.RIGHT, panels.BOTTOM
 MENU_BAR = ("dome", "File", "Help")
@@ -163,6 +163,21 @@ class Desktop:
 
     def step(self, now):
         return int((now - self.started) / TICK) if self.motion else 0
+
+    def next_frame(self, now):
+        """Aim at the original animation clock even after a late callback."""
+        if self.motion:
+            return self.started + (self.step(now) + 1) * TICK
+        position = self.orbit.position(now)
+        if position != self.orbit.target:
+            # Orbit.slot rounds to the nearest pose. Aim at the centre of
+            # the next one, including when a second click reverses the arc.
+            direction = 1 if position < self.orbit.target else -1
+            return now + abs(round(position) + direction - position) * TICK
+        if self.art.meteor:
+            start = self.art.meteor[0]
+            return start + (int((now - start) / STAR_TICK) + 1) * STAR_TICK
+        return (int(now / TIDE) + 1) * TIDE
 
     def finish(self, now):
         """Return the completed animation to the controller once."""

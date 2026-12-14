@@ -24,6 +24,20 @@ import run_game
 
 
 class HarbourTests(unittest.TestCase):
+    def test_deadlines_stay_on_the_animation_clock_after_a_late_callback(self):
+        desk = Desktop(False, "Preview")
+        self.addCleanup(desk.close)
+        self.assertAlmostEqual(desk.next_frame(0.081), 0.160)
+        desk.orbit.switch(1)
+        self.assertAlmostEqual(desk.next_frame(1.026), 1.040)
+        self.assertAlmostEqual(desk.next_frame(1.043), 1.060)
+        desk.orbit.switch(1.046)  # reverse at 2.3, the next centre is 1
+        self.assertAlmostEqual(desk.next_frame(1.047), 1.072)
+        desk.art.shoot(2.015)
+        self.assertAlmostEqual(desk.next_frame(2.060), 2.095)
+        desk.animate("shade", 2.061)
+        self.assertAlmostEqual(desk.next_frame(2.088), 2.101)
+
     def test_closed_desktop_releases_the_art_without_waiting_for_cyclic_gc(self):
         desk = Desktop(True, "Preview")
         desk.render(0, "home", installed=True)
