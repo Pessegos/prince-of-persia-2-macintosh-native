@@ -347,8 +347,8 @@ class MixerPlayback:
         self.ambient_sounds = {'bat': mixer.Sound(buffer=bat_pcm(rate, channels))}
         self.ambient_channel = None
         self.gate_release = PcmRelease(mixer) if 17 in self.sounds and 18 in self.sounds else None
-        self.gate_duck = (PcmGateDuck(mixer) if mix_mechanisms
-                          and 17 in self.sounds and 26 in self.sounds else None)
+        self.gate_duck = (PcmGateDuck(mixer) if mix_mechanisms and 17 in self.sounds
+                          and (split_mechanisms or 26 in self.sounds) else None)
         self.gate_sustains, self.gate_lifetimes = {}, {}
         if self.gate_release is not None:
             rate, _bits, channels = mixer.get_init()
@@ -488,9 +488,14 @@ class MixerPlayback:
         if getattr(self, 'single_voice', False):
             self.channels[bus].stop()
         elif self.gate_release is not None:
-            self.gate_release.start(voice.effect_channel)
+            self._release_movement(voice)
         else:
             self.channels[bus].stop()
+
+    def _release_movement(self, voice):
+        if self.gate_duck is not None:
+            self.gate_duck.release(voice.effect_channel)
+        self.gate_release.start(voice.effect_channel)
 
     def play(self, bus, cue, offset=0, *, fade_in=0):
         if cue in getattr(self, 'absent', ()):
@@ -540,29 +545,32 @@ class MixerPlayback:
             self._end_effect_fade(voice.gate_tail)
             voice.gate_tail.stop()
             voice.gate_tail.set_volume(self.channels[bus].get_volume())
-            self.gate_release.start(voice.effect_channel)
+            self._release_movement(voice)
             self.channels[bus], voice.gate_tail = voice.gate_tail, self.channels[bus]
             voice.effect_channel, voice.tail_channel = voice.tail_channel, voice.effect_channel
         elif voice is not None:
             voice.gate_tail.stop()
         if voice is not None and self.gate_release is not None:
             self.gate_release.cancel(voice.effect_channel)
-        if (voice is not None and cue in GATE_LOOP_CUES and not offset
-                and self.gate_release is not None):
-            sustain = getattr(self, 'gate_sustains', {}).get(cue)
+        loop = (voice is not None and cue in GATE_LOOP_CUES and not offset
+                and self.gate_release is not None)
+        sustain = getattr(self, 'gate_sustains', {}).get(cue) if loop else None
+        balance = voice is not None and cue == 17 and self.gate_duck is not None
+        if sustain is not None or balance:
+            # Register in processing order on the idle channel, before SDL
+            # can mix even one block of unattenuated movement.
+            self.channels[bus].stop()
             if sustain is not None:
-                # Inactive channels retain registered SDL effects when started.
-                # The sustain callback runs before subsequent duck/release effects.
-                self.channels[bus].stop()
                 sustain.start(voice.effect_channel)
+            if balance:
+                self.gate_duck.watch(voice.effect_channel, 'gate')
+        if loop:
             self.channels[bus].play(sound, loops=-1)
             self.sustain_gate(bus)
         elif cue == SURF_CUE and not offset:
             self.channels[bus].play(sound, loops=-1)
         else:
             self.channels[bus].play(sound)
-        if voice is not None and cue == 17 and self.gate_duck is not None:
-            self.gate_duck.watch(voice.effect_channel, 'gate')
 
     def _from(self, sound, offset):
         rate, bits, channels = self.mixer.get_init()
@@ -638,13 +646,13 @@ class MixerPlayback:
             self.effect_channel_ids[channel] = index
         self._end_effect_fade(channel)
         channel.set_volume(self.effect_volume)
+        if cue == 26 and self.gate_duck is not None:
+            self.gate_duck.watch(self.effect_channel_ids[channel], 'impact')
         if cue == SURF_CUE:
             channel.play(self.sounds[cue], loops=-1)
         else:
             channel.play(self.sounds[cue])
         self.effects[cue] = channel
-        if cue == 26 and self.gate_duck is not None:
-            self.gate_duck.watch(self.effect_channel_ids[channel], 'impact')
 
     def stop_effect(self, cue):
         channel = self.effects.pop(cue, None)

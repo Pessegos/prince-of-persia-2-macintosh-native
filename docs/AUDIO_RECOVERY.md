@@ -188,23 +188,32 @@ single-channel comparison mode are unchanged. Tests cover arbitration in
 `tests/test_debris_audio.py` and the actual contact in
 `tests/test_level5_traps.py`; subjective loudness still needs listening.
 
-In mixed mode, gate movement 17 is ducked by 9 dB while debris impact
-26 is actually playing. The gate's PCM gain ramps down over 12 ms and back
-up over 120 ms after the impact ends or is stopped, without restarting the
-gate. SDL's channel callbacks track the overlap in either start order and
-freeze with pause; no frame timer, room number or polyphony limit is used.
-This is a listening trial/intentional mix improvement, not a native rule.
-Isolated gates/impacts, gate stop/slam 18/20, music and unrelated effects
-retain their gains. `tests/test_audio_duck.py` covers the sample envelope,
-captured SDL output and level five room 9's original plate links.
+Mixed playback balances the two stone movement voices (17) independently
+of the music. If opening and closing start together, the same PCM would
+add coherently (+6.02 dB). Each gets a 3 dB trim during overlap, leaving
+the pair 3.02 dB above one gate in that case. An existing voice eases into
+the trim over 12 ms and returns over 120 ms when the other movement ends.
+The short stop tail no longer counts as a moving gate. Level five room 20
+can exercise this with plates 6 and 7 pressed 99 updates apart.
 
-The initial 3 dB trial was insufficient: source matching in a user recording
-confirmed impact 26 at essentially equal gain on the left/right, plus the
-already-ducked gate 17 on the right. The first 250 ms remained about 2.5 dB
-stronger. Mixing the imported samples with the revised 9 dB gate envelope
-keeps the 100/250/500/950 ms impact windows within 1 dB of impact 26 alone;
-the imported-audio regression rejects the old balance. This bounds that
-aligned two-source mix, not every possible room mix or perceived loudness.
+Debris (26) has a separate envelope. An already moving gate ducks by 9 dB
+over 12 ms. A movement starting under the impact joins its fading sound
+with an initial trim of 18 dB so the two attacks do not stack. Recovery
+starts 250 ms into the hit and follows a raised cosine for 700 ms. A late
+gate joins at the current sample position. A repeated hit starts from the
+current gain. Stopping a hit during the hold releases it over 120 ms.
+Pause freezes both envelopes. Solo sounds, gate stops and slams (18/20),
+iron gates, music and PC Speaker playback retain their gains. These are
+port mixing choices. No native timing, movement or gate rules changed.
+
+In level five room 9 the original 3 dB debris trial left the right-hand
+impact about 2.5 dB stronger over 250 ms. Holding a 9 dB trim until the
+954 ms sample ended fixed that burst but left a dip and a rapid rebound
+as the debris died away. In SDL captures the 800–900 ms window rose from
+−32.8 to −24.7 dBFS RMS with the earlier recovery. The 100/250/500/950 ms
+windows of the aligned hit plus one gate remain within 1 dB of the hit
+alone. See `tests/test_audio_duck.py` and `tests/test_gate_audio.py` for the
+sample ramps, original plate links, pause, independent stops and SDL output.
 
 ## Recovered Rules
 

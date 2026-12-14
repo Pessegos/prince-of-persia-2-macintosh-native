@@ -1,14 +1,15 @@
 import os
 from pathlib import Path
 import tempfile
-import time
 import unittest
 from unittest.mock import patch
 
 import numpy as np
 
 from pop2.audio import AudioEngine, MixerPlayback
-from pop2.audio_duck import DuckEnvelope, GATE_IMPACT_GAIN
+from pop2.audio_duck import (
+    DuckEnvelope, GATE_IMPACT_GAIN, GATE_ONSET_GAIN, GATE_PAIR_GAIN, Impact,
+)
 from pop2.audio_formats import Sample
 from pop2.paths import ASSET_DIR
 from tests.mix_clock import MixClock
@@ -20,37 +21,91 @@ class DuckEnvelopeTests(unittest.TestCase):
             for block in (64, 512, 1024, 4096):
                 with self.subTest(channels=channels, block=block):
                     envelope = DuckEnvelope(48000)
+                    envelope.apply(np.ones((512, channels), np.int16), None)
+                    impact = Impact()
                     output = np.full((12000, channels), 10000, dtype=np.int16)
                     for start in range(0, 6000, block):
-                        envelope.apply(output[start:min(start + block, 6000)], True)
+                        envelope.apply(output[start:min(start + block, 6000)], impact)
                     for start in range(6000, len(output), block):
-                        envelope.apply(output[start:start + block], False)
+                        envelope.apply(output[start:start + block], None)
                     self.assertEqual(output[0, 0], 10000)
                     self.assertEqual(output[575, 0], round(10000 * GATE_IMPACT_GAIN))
                     self.assertEqual(output[5999, 0], output[575, 0])
                     self.assertEqual(output[6000, 0], output[5999, 0])
                     self.assertTrue((output[11759:] == 10000).all())
                     max_step = np.ceil(10000 * (1 - GATE_IMPACT_GAIN) * np.pi
-                                       / (2 * (envelope.attack - 1))) + 1
+                                       / (2 * (len(envelope.attack) - 1))) + 1
                     self.assertLess(abs(np.diff(output[:, 0].astype(int))).max(), max_step)
 
     def test_isolated_gate_is_bit_identical_including_full_scale(self):
         source = np.tile(np.array([-32768, 32767], np.int16), (4096, 1))
         samples = source.copy()
-        DuckEnvelope(48000).apply(samples, False)
+        DuckEnvelope(48000).apply(samples, None)
         np.testing.assert_array_equal(samples, source)
 
     def test_retrigger_during_release_starts_at_current_gain_without_a_jump(self):
+        for early_stop in (True, False):
+            with self.subTest(early_stop=early_stop):
+                envelope = DuckEnvelope(48000)
+                samples = np.full((32000, 2), 10000, np.int16)
+                if early_stop:
+                    envelope.apply(samples[:1024], None)
+                    envelope.apply(samples[1024:2048], Impact())
+                    envelope.apply(samples[2048:3072], None)
+                    last = samples[3071, 0]
+                else:
+                    envelope.apply(samples, Impact())
+                    last = samples[-1, 0]
+                self.assertGreater(last, round(10000 * GATE_IMPACT_GAIN))
+                samples = np.full((1024, 2), 10000, np.int16)
+                envelope.apply(samples, Impact())
+                self.assertEqual(samples[0, 0], last)
+                self.assertEqual(samples[-1, 0], round(10000 * GATE_IMPACT_GAIN))
+
+    def test_gate_returns_under_the_debris_tail_independent_of_buffer_splits(self):
+        length = 48000
+        start = round(10000 * 10 ** (-18 / 20))
+        expected = np.full(length, 10000, np.int16)
+        expected[:12000] = start
+        blend = (1 - np.cos(np.linspace(0, np.pi, 33600))) / 2
+        expected[12000:45600] = np.rint(10000 * (GATE_ONSET_GAIN + (1 - GATE_ONSET_GAIN) * blend))
+        for block in (64, 512, 4096, length):
+            envelope = DuckEnvelope(48000)
+            impact = Impact()
+            samples = np.full((length, 2), 10000, dtype=np.int16)
+            for offset in range(0, length, block):
+                envelope.apply(samples[offset:offset + block], impact)
+            np.testing.assert_array_equal(samples[:, 0], expected)
+            np.testing.assert_array_equal(samples[:, 1], expected)
+        # A gate joining a hit that is already fading skips the quiet hold.
+        for offset in (6000, 30000, 45601):
+            tail = np.full((length - offset, 1), 10000, np.int16)
+            DuckEnvelope(48000).apply(tail, Impact(offset))
+            np.testing.assert_array_equal(tail[:, 0], expected[offset:])
+
+    def test_pair_ramp_changes_direction_continuously_and_leaves_debris_on_its_own_clock(self):
+        envelope = DuckEnvelope(48000)
+        impact = Impact()
+        samples = np.full((48000, 1), 10000, dtype=np.int16)
+        envelope.apply(samples[:12000], impact)
+        envelope.apply(samples[12000:24000], impact, paired=True)
+        envelope.apply(samples[24000:25000], impact)
+        envelope.apply(samples[25000:30000], impact, paired=True)
+        envelope.apply(samples[30000:], impact)
+        for i in (12000, 24000, 25000, 30000):
+            self.assertLessEqual(abs(int(samples[i, 0]) - int(samples[i - 1, 0])), 1)
+        self.assertEqual(samples[-1, 0], 10000)
+        self.assertEqual(envelope.age, len(samples))
+
+    def test_a_second_impact_during_the_quiet_hold_cannot_raise_the_gate(self):
         envelope = DuckEnvelope(48000)
         samples = np.full((1024, 2), 10000, np.int16)
-        envelope.apply(samples, True)
-        samples.fill(10000)
-        envelope.apply(samples, False)
+        envelope.apply(samples, Impact(), paired=True)
+        self.assertAlmostEqual(samples[-1, 0], 10000 * GATE_ONSET_GAIN * GATE_PAIR_GAIN, delta=1)
         last = samples[-1, 0]
         samples.fill(10000)
-        envelope.apply(samples, True)
-        self.assertEqual(samples[0, 0], last)
-        self.assertEqual(samples[-1, 0], round(10000 * GATE_IMPACT_GAIN))
+        envelope.apply(samples, Impact(), paired=True)
+        self.assertTrue((samples == last).all())
 
 
 class SdlGateDuckTests(unittest.TestCase):
@@ -99,7 +154,8 @@ class SdlGateDuckTests(unittest.TestCase):
                     normal = 8192
                 door = self.playback.channels['mechanism'].get_sound()
                 self.clock.wait(.04)
-                self.assertAlmostEqual(self.level() / normal, GATE_IMPACT_GAIN, delta=.002)
+                expected = GATE_IMPACT_GAIN if gate_first else GATE_ONSET_GAIN
+                self.assertAlmostEqual(self.level() / normal, expected, delta=.002)
                 self.clock.wait(.27)
                 self.assertAlmostEqual(self.level() / normal, 1, delta=.002)
                 self.assertIs(self.playback.channels['mechanism'].get_sound(), door)
@@ -112,9 +168,9 @@ class SdlGateDuckTests(unittest.TestCase):
         self.clock.wait(.04)
         self.playback.pause(True)
         envelope = self.duck.envelopes[self.playback.effect_channel]
-        position = envelope.position
+        position = envelope.age
         self.clock.wait(.25)
-        self.assertEqual(envelope.position, position)
+        self.assertEqual(envelope.age, position)
         self.assertIn('impact', self.duck.roles.values())
         self.playback.set_volume('mechanism', 0)
         self.playback.set_volume('effect', 0)
@@ -142,7 +198,7 @@ class SdlGateDuckTests(unittest.TestCase):
         self.playback.play('mechanism', 17)
         self.playback.play_effect(61)
         self.clock.wait(.03)
-        self.assertEqual(self.duck.envelopes[self.playback.effect_channel].gain, 1)
+        self.assertEqual(self.duck.envelopes[self.playback.effect_channel].debris.gain, 1)
         self.assertNotIn('impact', self.duck.roles.values())
 
     def test_reused_effect_channel_and_repeated_gate_sustain_do_not_retrigger_duck(self):
@@ -156,7 +212,7 @@ class SdlGateDuckTests(unittest.TestCase):
         self.playback.play_effect(61)
         self.assertNotIn('impact', self.duck.roles.values())
         self.clock.wait(.16)
-        self.assertEqual(envelope.gain, 1)
+        self.assertEqual(envelope.debris.gain, 1)
 
 
 @unittest.skipUnless((ASSET_DIR / 'Prince.rsrc').is_file()
@@ -172,7 +228,7 @@ class ImportedGateImpactTests(unittest.TestCase):
                 samples[cue] = np.frombuffer(audio.playback.sounds[cue].get_raw(),
                                              np.int16).reshape(-1, 2).copy()
             gate = samples[17]
-            DuckEnvelope(48000).apply(gate, True)
+            DuckEnvelope(48000).apply(gate, Impact())
             for milliseconds in (100, 250, 500, 950):
                 with self.subTest(milliseconds=milliseconds):
                     count = milliseconds * 48
@@ -193,6 +249,8 @@ class ImportedGateImpactTests(unittest.TestCase):
         with patch.dict(os.environ, {'SDL_AUDIODRIVER': 'dummy'}):
             audio = AudioEngine()
             self.addCleanup(audio.close)
+            clock = MixClock()
+            self.addCleanup(clock.close)
             for cell, expected in ((22, [26, 65, 65]), (26, [26, 65, 17])):
                 with self.subTest(cell=cell):
                     audio.reset()
@@ -205,13 +263,23 @@ class ImportedGateImpactTests(unittest.TestCase):
                         audio.add_sound(cue)
                     audio.flush()
                     self.assertEqual(audio.playback.playing_effects(), (26,))
-                    time.sleep(.04)
+                    clock.wait(.04)
                     duck = audio.playback.gate_duck
                     if cell == 26:
                         envelope = duck.envelopes[audio.playback.effect_channel]
-                        self.assertAlmostEqual(envelope.gain, GATE_IMPACT_GAIN)
+                        self.assertAlmostEqual(envelope.debris.gain, GATE_ONSET_GAIN)
                         self.assertTrue(audio.playback.busy('mechanism'))
                         self.assertEqual(plates.active[(21, 29)], 3)
+                        # The former 9 dB jump started just after the WAV
+                        # ended. Check the actual mixer through that point.
+                        for _ in range(2):
+                            audio.playback.sustain_gate()
+                            clock.wait(.4)
+                        self.assertGreater(envelope.debris.gain, .92)
+                        self.assertLess(envelope.debris.gain, 1)
+                        clock.wait(.14)
+                        self.assertEqual(envelope.debris.gain, 1)
+                        self.assertFalse(duck.impacts)
                     else:
                         self.assertFalse(duck.envelopes)
                         self.assertFalse(audio.playback.busy('mechanism'))

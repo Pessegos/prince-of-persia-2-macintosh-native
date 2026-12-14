@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import Mock
 
 from pop2.audio import AudioEngine
-from pop2.audio_duck import GATE_IMPACT_GAIN
+from pop2.audio_duck import GATE_IMPACT_GAIN, GATE_PAIR_GAIN
 from pop2.mechanism_audio import GateSound
 from pop2.paths import ASSET_DIR
 from pop2.sequence_runtime import SequenceState
@@ -186,19 +186,20 @@ class OppositeGateSdlTests(test_audio_duck.SdlGateDuckTests):
         self.playback.play('mechanism', 17)
         normal = self.level()
         self.playback.play('closing', 17)
-        self.assertAlmostEqual(self.level() / normal, 2, delta=.002)
+        self.assertAlmostEqual(self.level() / normal, 2 * 10 ** (-3 / 20), delta=.002)
         opening = self.playback.channels['mechanism'].get_sound()
         self.playback.play('closing', 18)
         self.assertIs(self.playback.channels['mechanism'].get_sound(), opening)
         self.assertTrue(self.playback.busy('mechanism'))
         self.playback.stop('closing')
-        self.clock.wait(.03)
+        self.clock.wait(.13)
         self.assertAlmostEqual(self.level(), normal, delta=1)
 
     def test_approved_impact_duck_applies_to_both_motions(self):
         self.playback.play('mechanism', 17)
         self.playback.play('closing', 17)
         normal = self.level()
+        self.assertAlmostEqual(normal, 2 * 8192 * GATE_PAIR_GAIN, delta=2)
         self.playback.play_effect(26)
         self.clock.wait(.03)
         self.assertAlmostEqual(self.level() / normal, GATE_IMPACT_GAIN, delta=.002)
@@ -211,7 +212,9 @@ class OppositeGateSdlTests(test_audio_duck.SdlGateDuckTests):
         self.playback.play('closing', 20)
         self.assertTrue(self.playback.busy('mechanism'))
         self.assertIs(self.playback.channels['mechanism'].get_sound(), self.playback.sounds[17])
-        self.clock.wait(.03)
+        # If both started in one audio buffer, the opening voice is
+        # recovering from its pair trim while the slam is still silent.
+        self.clock.wait(.125)
         self.assertAlmostEqual(self.level(), 8192, delta=1)
         voice = self.playback.closing_voice
         self.assertEqual((voice.effect_channel, voice.tail_channel), (7, 6))
