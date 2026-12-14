@@ -19,7 +19,7 @@ from tkinter import filedialog, ttk
 import webbrowser
 
 from pop2.app_window import create_root
-from pop2.asset_import import STAGES, AssetImport, ImportCancelled, ImportFailed, overall
+from pop2.asset_import import STAGES, AssetImport, ImportCancelled, ImportFailed, overall, stage_progress
 from pop2.import_advice import ISSUES_URL, describe_missing, os_problem, preflight, problem
 from pop2.preferences import load_preferences, remember
 
@@ -328,9 +328,9 @@ class GameSetup:
         return overall(self.stages)
 
     def stage_state(self, key):
-        if key not in self.stages:
+        done, total = stage_progress(self.stages, key)
+        if not total:
             return 'pending'
-        done, total = self.stages[key]
         return 'done' if total and done >= total else 'running'
 
     def update_progress(self):
@@ -338,7 +338,7 @@ class GameSetup:
         # with every recovery worker.
         for key, (mark, name, detail) in self.rows.items():
             state = self.stage_state(key)
-            done, total = self.stages.get(key, (0, 0))
+            done, total = stage_progress(self.stages, key)
             percent = 100 * done // total if total > 1 else 0
             shown = (state, f'{percent}%' if state == 'running' and percent else '')
             if self.drawn.get(key) != shown:

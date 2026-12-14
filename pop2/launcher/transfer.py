@@ -3,7 +3,7 @@
 from math import sin, pi
 import numpy as np
 from . import widgets as ui
-from pop2.asset_import import STAGES
+from pop2.asset_import import STAGES, stage_progress
 
 
 I = ui.I
@@ -190,7 +190,7 @@ def states(stages):
     """Workers overlap. An earlier row can still be active after a later one finishes."""
     result = []
     for key, _, _ in STAGES:
-        done, total = stages.get(key, (0, 0))
+        done, total = stage_progress(stages, key)
         result.append("pending" if not total else "done" if done >= total else "active")
     return tuple(result)
 

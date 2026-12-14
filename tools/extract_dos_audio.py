@@ -24,7 +24,8 @@ prepared again from PATH, the kept files. See docs/DOS_AUDIO.md.
 """
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
+from contextlib import ExitStack
 from dataclasses import replace
 import hashlib
 import json
@@ -45,6 +46,7 @@ from pop2.mac_resources import get_data_fork
 from pop2.dos_music_preparation import (CUTSCENE_SPEAKER_SOUNDS, DOS_FILES_FOLDER, RENDERINGS, SPEAKER_SOUNDS,
                                         outdated_versions, updatable_versions)
 from pop2.paths import ASSET_DIR
+from tools.workers import watch_parent
 
 DOS_FOLDER = 'dos-sb'
 MT32_FOLDER = 'dos-mt32'
@@ -226,14 +228,15 @@ def speaker_sounds(game):
 
 def prepare_all(source, directory=ASSET_DIR / 'audio', *, rom_folders=None, progress=lambda _text: None,
                 stages=lambda _weights: None, steps=lambda _stage, _done, _total: None,
-                versions=VERSIONS, keep=True, **options):
+                versions=VERSIONS, keep=True, parallel=False, **options):
     """What the Sound page's "Choose DOS game..." asks of `source` (a DosGame
     or a path open_dos_game reads): its DOS files kept, the Sound Blaster
     music, the MT-32 music when ROMs are found in `rom_folders` (by default
     pop2.mt32.rom_folders()) and the PC speaker's. `stages({version: weight})` names the
     versions it will prepare; `steps(version, done, total)` follows each.
     The game's start asks for some `versions` only, from the kept files,
-    without keeping them again. Other options go to extract_dos_audio.
+    without keeping them again. The hybrid CD import sets `parallel` to
+    share a CPU budget across versions. Other options go to extract_dos_audio.
     Returns ({version: manifest}, {version: why it was not prepared});
     ValueError when none was."""
     game = source if isinstance(source, dos_audio.DosGame) else dos_audio.open_dos_game(source)
@@ -262,18 +265,32 @@ def prepare_all(source, directory=ASSET_DIR / 'audio', *, rom_folders=None, prog
             plan[MT32_FOLDER] = roms
             progress(f'MT-32 ROMs: {roms.model} with {roms.pcm[0].name}')
     stages({version: STAGE_WEIGHTS[version] for version in plan})
+    budget = min(10, options.get('workers') or os.cpu_count() or 1)
+    parallel = parallel and budget > 1
+
+    def prepare(version):
+        follow = lambda done, total: steps(version, done, total)
+        if version == SPEAKER_FOLDER:
+            return extract_speaker_audio(game, directory, progress=progress, steps=follow, **options)
+        settings = options.copy()
+        if parallel:
+            count = min(8, budget)
+            if DOS_FOLDER in plan and MT32_FOLDER in plan:
+                count = (budget + 1) // 2 if version == DOS_FOLDER else budget // 2
+            settings.update(processes=True, workers=count)
+        return extract_dos_audio(game, directory, progress=progress, roms=plan[version], steps=follow, **settings)
+
     prepared = {}
-    for version, roms in plan.items():
-        follow = (lambda done, total, version=version: steps(version, done, total))
-        try:
-            if version == SPEAKER_FOLDER:
-                prepared[version] = extract_speaker_audio(game, directory, progress=progress, steps=follow,
-                                                          **options)
-            else:
-                prepared[version] = extract_dos_audio(game, directory, progress=progress, roms=roms, steps=follow,
-                                                      **options)
-        except (OSError, ValueError, RuntimeError, opl.OplUnavailable, mt32.Mt32Unavailable) as error:
-            skipped[version] = str(error)
+    with ExitStack() as stack:
+        jobs = {}
+        if parallel and len(plan) > 1:
+            pool = stack.enter_context(ThreadPoolExecutor(len(plan)))
+            jobs = {version: pool.submit(prepare, version) for version in plan}
+        for version in plan:
+            try:
+                prepared[version] = jobs[version].result() if jobs else prepare(version)
+            except (OSError, ValueError, RuntimeError) as error:
+                skipped[version] = str(error)
     if not prepared:
         raise ValueError('; '.join(f'{version}: {why}' for version, why in skipped.items()) or 'nothing to prepare')
     return prepared, skipped
@@ -288,8 +305,19 @@ def write_wav(path, pcm, rate=dos_audio.SAMPLE_RATE):
     temporary.replace(path)
 
 
+def _render_song(data, path, instruments):
+    """Write one song in its worker. Only timing and display data travel back."""
+    driver, presets, roms = instruments
+    if roms is None:
+        song, display = dos_audio.render_song(data, driver, presets), None
+    else:
+        song, display = dos_audio.render_mt32_song(data, driver, presets, roms)
+    write_wav(path, song.pcm)
+    return replace(song, pcm=None, performance=replace(song.performance, calls=[])), display
+
+
 def extract_dos_audio(source, directory=ASSET_DIR / 'audio', *, image=None, manifest=None,
-                      progress=lambda _text: None, workers=None, roms=None,
+                      progress=lambda _text: None, workers=None, roms=None, processes=False,
                       steps=lambda _done, _total: None):
     """Render the DOS music for the songs of the Macintosh audio in
     `directory` (its `manifest`; the songs from `image` when given, else from
@@ -331,19 +359,6 @@ def extract_dos_audio(source, directory=ASSET_DIR / 'audio', *, image=None, mani
     staging.mkdir(parents=True)
     files, results, failed, displays = {}, {}, {}, []
 
-    def render(found):
-        """One song rendered and written; what the manifest needs of it,
-        without its samples (all of them together would be the size of the
-        music, held until the end)."""
-        archive, resource_id = found
-        if roms is None:
-            song = dos_audio.render_song(banks[archive][resource_id], driver, presets)
-        else:
-            song, display = dos_audio.render_mt32_song(banks[archive][resource_id], driver, presets, roms)
-            displays.append(display)
-        write_wav(staging / names[found], song.pcm)
-        return replace(song, pcm=None)
-
     device = dos_audio.FM_DEVICE if roms is None else dos_audio.MT32_DEVICE
 
     def length(found):
@@ -366,15 +381,24 @@ def extract_dos_audio(source, directory=ASSET_DIR / 'audio', *, image=None, mani
     try:
         steps(0, total)
         done = 0
-        with ThreadPoolExecutor(workers or min(8, os.cpu_count() or 1)) as pool:
+        instruments = driver, presets, roms
+        count = workers or min(8, os.cpu_count() or 1)
+        # Driver callbacks serialize in one interpreter. Independent processes
+        # each have a driver lock, and write directly into the staging area.
+        with (ProcessPoolExecutor(count, initializer=watch_parent) if processes
+              else ThreadPoolExecutor(count)) as pool:
             # The longest songs first: started last, one of them kept the
             # other threads waiting for it at the end.
-            futures = {pool.submit(render, found): found for found in sorted(renders, key=work.get, reverse=True)}
+            futures = {pool.submit(_render_song, banks[found[0]][found[1]], staging / names[found],
+                                   instruments): found
+                       for found in sorted(renders, key=work.get, reverse=True)}
             try:
                 for index, future in enumerate(as_completed(futures), 1):
                     found = archive, resource_id = futures[future]
                     try:
-                        results[found] = future.result()
+                        results[found], display = future.result()
+                        if display is not None:
+                            displays.append(display)
                     except (ValueError, RuntimeError, mt32.Mt32Unavailable) as error:
                         failed[found] = f'{archive} {resource_id}: {error}'
                     else:

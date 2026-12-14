@@ -244,6 +244,54 @@ class AssetImportTests(unittest.TestCase):
         # The cavern export reports through the scenery's progress.
         self.assertIsInstance(self.caverns.call_args.args[4], extract_assets.SceneryProgress)
 
+    def test_hybrid_cd_progress_follows_all_versions_and_finishes_after_the_demo(self):
+        from threading import Event
+        from pop2.asset_import import overall
+        from pop2.launcher.transfer import states
+
+        demo_done = Event()
+        stages, events = {}, []
+
+        def step(key, done, total):
+            stages[key] = (done, total)
+            events.append((key, overall(stages), states(stages)))
+            if key == 'demo' and done == total:
+                demo_done.set()
+
+        def prepare(_game, _directory, *, steps, stages, parallel, **_kwargs):
+            self.assertTrue(parallel)
+            stages({'dos-sb': 1, 'dos-mt32': 1})
+            self.assertTrue(demo_done.wait(5))
+            steps('dos-sb', 1, 2)
+            steps('dos-mt32', 1, 3)
+            steps('dos-sb', 2, 2)
+            steps('dos-mt32', 3, 3)
+            return {}, {}
+
+        with (
+            patch.object(extract_assets, "get_resource_fork", side_effect=self.fork),
+            patch.object(extract_assets, "parse_resource_fork", side_effect=self.resource_types),
+            patch.object(extract_assets, "extract_bytes", return_value=self.profiles),
+            patch.object(extract_assets, "_dos_game", return_value=object()),
+            patch.object(extract_assets, "prepare_all", side_effect=prepare),
+        ):
+            extract_assets.extract_assets(self.image, self.output, steps=step)
+        rows = [rows for key, _, rows in events if key == 'demo'][-1]
+        self.assertEqual(rows[2:5], ('active', 'done', 'done'))
+        self.assertEqual(events[-1][2][2], 'done')
+        self.assertEqual(events[-1][0], 'dos_music')
+        shares = [share for _, share, _ in events]
+        self.assertEqual(shares, sorted(shares))
+        self.assertGreater(len({share for key, share, _ in events if key == 'dos_music'}), 3)
+
+    def test_missing_optional_music_finishes_its_progress_without_blocking_import(self):
+        messages, steps = [], []
+        with patch.object(extract_assets, 'prepare_all', side_effect=ValueError('bad bank')):
+            extract_assets._dos_music(object(), b'', self.output, {}, messages.append,
+                                      lambda *step: steps.append(step), workers=2)
+        self.assertIn('bad bank', messages[-1])
+        self.assertEqual(steps[-1], ('dos_music', 1000, 1000))
+
     def test_staging_failure_preserves_the_existing_installation(self):
         self.output.mkdir()
         original = self.output / "Prince.rsrc"
