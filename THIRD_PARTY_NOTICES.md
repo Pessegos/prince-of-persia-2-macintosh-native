@@ -66,9 +66,9 @@ does not contain the game's sounds or instruments; it renders the user's
 imported files locally during setup.
 
 `vendor/nuked-opl3/` contains [Nuked OPL3](https://github.com/nukeykt/Nuked-OPL3),
-an OPL2/OPL3 FM synthesizer emulator, unmodified, under the GNU Lesser General
-Public License 2.1 or later, with the port's small batch interface under the
-same license, their sources and a Windows DLL built from them (reproducibly; see
+an OPL2/OPL3 FM synthesizer emulator under the GNU Lesser General Public
+License 2.1 or later, with the port's OPL2 batch optimization and interface
+under the same license, their sources and a Windows DLL built from them (see
 the directory's README). It renders the user's own DOS music files locally
 during setup and contains none of the game's music.
 

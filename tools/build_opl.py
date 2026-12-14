@@ -4,8 +4,8 @@
     python -m tools.build_opl --windows  the vendored Windows DLL, with Zig (pip install ziglang==0.15.1)
     python -m tools.build_opl --check    rebuild the Windows DLL and compare it with the vendored one
 
-The library is vendor/nuked-opl3: upstream Nuked OPL3 (unmodified) and the
-port's small batch interface, pop2_opl.c. Windows uses the vendored
+The library is vendor/nuked-opl3: Nuked OPL3 with a local OPL2-only fast
+path and the batch interface, pop2_opl.c. Windows uses the vendored
 pop2opl.dll, which Zig cross-builds byte for byte the same on any host. Linux
 and macOS build it here in a second; it is only needed to import the DOS
 music.

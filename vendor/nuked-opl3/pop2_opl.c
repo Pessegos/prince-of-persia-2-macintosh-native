@@ -34,6 +34,15 @@ POP2_EXPORT int pop2_opl_render(uint32_t rate, const uint32_t *times, const uint
     if (chip == NULL)
         return -1;
     OPL3_Reset(chip, rate);
+    /* Inspect the entire song before the first sample. Even one late
+       OPL3 write needs all operators running from reset. */
+    chip->pop2_opl2_only = 1;
+    for (uint32_t i = 0; i < count; ++i) {
+        if (regs[i] >= 0x100) {
+            chip->pop2_opl2_only = 0;
+            break;
+        }
+    }
     for (;;) {
         while (next < count && times[next] <= done) {
             OPL3_WriteReg(chip, regs[next], values[next]);
