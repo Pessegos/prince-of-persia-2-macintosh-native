@@ -244,7 +244,7 @@ class AmbientTransitionTests(unittest.TestCase):
     def test_combat_and_return_keep_the_attack_and_release_on_the_audio_clock(self):
         self.ambient()
         for fight, cue, out_side, release, attack in (
-                (True, 105, 0, .200, .025), (False, 73, 1, .350, .170)):
+                (True, 105, 0, .300, .025), (False, 73, 1, .350, .170)):
             self.clock.blocks.clear()
             self.clock.wait(.04)
             self.ambient(fight)

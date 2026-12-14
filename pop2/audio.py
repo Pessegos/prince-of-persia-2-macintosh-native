@@ -46,7 +46,7 @@ SURF_CUE = 51
 SURF_RELEASE = .550
 # Outgoing release and incoming attack, in seconds. Let the first combat
 # beat through immediately, then ease back into exploration more gradually.
-ENTER_COMBAT = (.200, .025)
+ENTER_COMBAT = (.300, .025)
 LEAVE_COMBAT = (.350, .170)
 # PlayerCtrl 4:3c02-3c24 waits for the sound playing to end before it counts
 # a death on, unless that sound is the gates' movement or 192. In the mix of

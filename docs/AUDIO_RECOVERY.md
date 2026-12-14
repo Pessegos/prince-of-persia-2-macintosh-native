@@ -317,7 +317,7 @@ foreground events. The temple route and native fixtures are recorded in
 [level 13 music](research/level13-music-continuity.md).
 
 For an admitted combat transition during a playing ambient song, the
-port starts the new track immediately. Exploration fades out over 200 ms
+port starts the new track immediately. Exploration fades out over 300 ms
 and combat fades in over 25 ms to preserve the first beat. The return
 uses 350 ms out and 170 ms in. The bridge fight receives the same attack
 and keeps its scripted priority. These half-cosine curves follow the
