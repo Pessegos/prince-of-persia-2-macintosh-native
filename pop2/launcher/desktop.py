@@ -10,6 +10,7 @@ from . import panels, transfer, widgets
 from .harbour import Harbour, Paper, Orbit, TICK, NEAREST, ease
 
 HOME = panels.LEFT, panels.TOP, panels.RIGHT, panels.BOTTOM
+MENU_BAR = ("dome", "File", "Help")
 DURATIONS = {
     "minimize": 12,
     "restore": 12,
@@ -40,10 +41,12 @@ def position(box, preferred):
     return box
 
 
-def outline(image, box, dotted=False):
+def outline(image, box, dotted=False, *, contrast=False):
     draw = ImageDraw.Draw(image)
     x, y, r, b = box
     if dotted:
+        if contrast:
+            draw.rectangle((2 * x, 2 * y, 2 * r + 1, 2 * b + 1), outline="#10142a", width=2)
         points = [(a, h) for a in range(x, r + 1, 2) for h in (y, b)]
         points.extend((a, h) for a in (x, r) for h in range(y + 2, b, 2))
         for a, h in points:
@@ -142,6 +145,17 @@ class Desktop:
         self.motion = self.menu = self.focus = self.lit = self.target = None
         self.minimized = self.folded = self.selected = False
 
+    def controls(self):
+        """Only visible targets, in panel order followed by the menu bar."""
+        bar = (*MENU_BAR, "theme")
+        rows = [k for k in self.hits if k not in bar and k not in ("title", "minimize")]
+        if self.menu:
+            return rows
+        rows.sort(key=lambda k: (self.hits[k][1], self.hits[k][0]))
+        if "minimize" in self.hits:
+            rows.append("minimize")
+        return rows + [k for k in bar if k in self.hits]
+
     def animate(self, name, now):
         self.menu = self.focus = self.lit = self.target = None
         self.motion = name
@@ -176,7 +190,8 @@ class Desktop:
             c[30:62, cx - 16 : cx + 16] = self.art.portrait
         c[y : y + 11, cx - half : cx + half] = panels.PEN["y" if self.selected else "w"]
         widgets.text(c, cx, y + 2, name, "ink", anchor="c")
-        self.hits["restore"] = (cx - max(20, half), 28, cx + max(20, half), y + 11)
+        if not self.menu:
+            self.hits["restore"] = (cx - max(20, half), 28, cx + max(20, half), y + 11)
 
     def _panel(self, c, sheet, tick):
         art, box, hits, default = sheet
@@ -208,7 +223,7 @@ class Desktop:
         busy = options.pop("busy", False)
         base, hits, drop = self._desk(
             self.menu,
-            self.lit if self.menu else None,
+            (self.lit or self.focus) if self.menu else None,
             options["installed"],
             busy or page == "progress",
         )
@@ -250,6 +265,7 @@ class Desktop:
         key = (
             page,
             self.menu,
+            self.focus if self.menu else None,
             self.lit,
             self.preferred,
             self.minimized,
@@ -293,6 +309,6 @@ class Desktop:
             trail(image, self.box, self.icon, tick, self.motion == "minimize")
         elif self.target:
             outline(image, position(self.box, self.target), True)
-        elif self.focus in self.hits:
-            outline(image, self.hits[self.focus], True)
+        elif not self.menu and self.focus in self.hits:
+            outline(image, self.hits[self.focus], True, contrast=True)
         return image

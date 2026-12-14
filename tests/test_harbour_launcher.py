@@ -223,6 +223,94 @@ class HiddenLauncherTests(unittest.TestCase):
         self.desk.started -= 1.1
         self.window.repaint()
 
+    def key(self, name, state=0):
+        try:
+            return self.window.key(SimpleNamespace(keysym=name, state=state))
+        finally:
+            self.window.keys.discard(name)
+
+    def test_tab_arrows_and_space_work_with_windows_num_lock(self):
+        with patch.object(app.sys, "platform", "win32"):
+            self.assertEqual(self.key("Tab", 8), "break")
+            self.assertEqual(self.desk.focus, "play")
+            self.key("Right", 8)
+            self.assertEqual(self.desk.focus, "files")
+            self.key("Right", 8)
+            self.key("Return", 8)
+            self.assertEqual(self.window.page, "settings")
+            self.key("Tab", 8)
+            self.assertEqual(self.desk.focus, "day")
+            self.key("Right", 8)
+            self.assertEqual(self.desk.focus, "night")
+            self.key("Tab", 9)
+            self.assertEqual(self.desk.focus, "day")
+            self.key("Up", 8)
+            self.assertEqual(self.desk.focus, "theme")
+            self.key("Escape", 8)
+            self.assertEqual(self.window.page, "home")
+            self.assertEqual(self.desk.focus, "settings")
+            self.key("Tab", 0x10)
+            self.key("Left", 4)
+            self.assertEqual(self.desk.focus, "settings")
+
+    def test_cancelled_menu_cannot_trigger_its_old_command(self):
+        self.window.action("File")
+        self.window.repaint()
+        self.desk.focus = "quit"
+        self.key("Escape")
+        self.assertIsNone(self.desk.menu)
+        self.key("Return")
+        self.assertFalse(self.window.stopped)
+        self.assertEqual(self.desk.menu, "File")
+        self.assertEqual(self.desk.focus, "play")
+        self.key("Right")
+        self.assertEqual(self.desk.menu, "Help")
+        self.assertEqual(self.desk.focus, "help")
+        self.key("Down")
+        self.key("space")
+        self.assertEqual(self.window.page, "keys")
+        self.key("Escape")
+        self.assertEqual(self.window.page, "home")
+
+    def test_keyboard_menu_skips_disabled_import_actions_and_separators(self):
+        with patch.object(app, "Thread"):
+            self.window.start(self.project / "game.hfs")
+        self.window.repaint()
+        for _ in range(12):
+            self.key("Tab")
+            if self.desk.focus == "File":
+                break
+        self.key("Down")
+        self.assertEqual(self.desk.menu, "File")
+        self.assertEqual(self.desk.focus, "settings")
+        self.key("Up")
+        self.assertEqual(self.desk.focus, "quit")
+        self.key("Tab")
+        self.assertEqual(self.desk.focus, "settings")
+        self.key("Left")
+        self.assertEqual(self.desk.menu, "dome")
+        self.assertEqual(self.desk.focus, "about")
+        self.key("Return")
+        self.key("Escape")
+        self.assertEqual(self.window.page, "progress")
+        self.assertFalse(self.window.stopping)
+
+    def test_keyboard_toggle_keeps_selection_and_held_enter_only_acts_once(self):
+        self.window.action("settings")
+        self.window.repaint()
+        for _ in range(4):
+            self.key("Tab")
+        self.assertEqual(self.desk.focus, "sounds")
+        self.key("space")
+        self.assertFalse(self.window.sound.enabled)
+        self.assertEqual(self.desk.focus, "sounds")
+        self.key("Tab")
+        event = SimpleNamespace(keysym="Return", state=0)
+        self.window.key(event)
+        self.window.key(event)
+        self.assertEqual(self.window.page, "home")
+        self.assertIsNone(self.desk.motion)
+
     def finish_import(self):
         deadline = monotonic() + 5
         while self.window.task and monotonic() < deadline:

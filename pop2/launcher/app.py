@@ -20,7 +20,7 @@ from pop2.preferences import load_preferences, remember
 from pop2.setup_game import IMAGE_TYPES, import_files, open_file
 
 from . import panels, transfer
-from .desktop import Desktop
+from .desktop import MENU_BAR, Desktop
 from .harbour import NEAREST, TIDE
 from .sounds import Sounds
 
@@ -433,12 +433,13 @@ class Launcher:
         d = self.desk
         x, y = self.coords(event)
         hit = d.hit(x, y)
-        before = (d.menu, d.lit, d.target)
+        before = (d.menu, d.lit, d.target, d.focus)
         if self.drag:
             a, b, l, t = self.drag
             if d.target or max(abs(x - a), abs(y - b)) >= 2:
                 d.target = (l + x - a, t + y - b)
         elif d.menu:
+            d.focus = None
             if hit in panels.MENUS:
                 d.menu = hit
             d.lit = hit
@@ -453,7 +454,7 @@ class Launcher:
         )
         if cursor != self.canvas["cursor"]:
             self.canvas.configure(cursor=cursor)
-        if before != (d.menu, d.lit, d.target):
+        if before != (d.menu, d.lit, d.target, d.focus):
             self.repaint()
 
     def up(self, event):
@@ -473,16 +474,57 @@ class Launcher:
             self.action(hit)
         self.repaint()
 
+    def keyboard_menu(self, name, last=False):
+        self.action(name)
+        self.repaint()  # The enabled rows depend on installation and import state.
+        rows = self.desk.controls()
+        if self.desk.menu and rows:
+            self.desk.focus = rows[-1 if last else 0]
+
+    def navigate(self, key, shift):
+        d = self.desk
+        d.lit = None
+        if d.menu and key in ("Left", "Right"):
+            index = MENU_BAR.index(d.menu) + (1 if key == "Right" else -1)
+            self.keyboard_menu(MENU_BAR[index % len(MENU_BAR)])
+        elif d.focus in MENU_BAR and key in ("Down", "Up"):
+            self.keyboard_menu(d.focus, last=key == "Up")
+        else:
+            items = d.controls()
+            if not items:
+                return
+            backwards = key in ("Up", "Left", "ISO_Left_Tab") or (key == "Tab" and shift)
+            index = items.index(d.focus) if d.focus in items else (0 if backwards else -1)
+            d.focus = items[(index + (-1 if backwards else 1)) % len(items)]
+
     def key(self, event):
+        from pop2.window_controls import alt_pressed
+
         key = event.keysym
-        if key in self.keys or event.state & (0x4 | 0x8 | 0x20000) or self.desk.motion:
+        if event.state & 0x4 or alt_pressed(event):
             return
+        navigation = key in ("Tab", "ISO_Left_Tab", "Down", "Up", "Left", "Right")
+        if not navigation and key not in ("Return", "KP_Enter", "space", "Escape", "t", "T"):
+            return
+        held = key in self.keys
         self.keys.add(key)
         d = self.desk
-        if key in ("Return", "KP_Enter", "space"):
-            self.action(d.focus or d.default)
+        if d.motion or (held and not navigation):
+            return "break"
+        previous = self.page
+        if navigation:
+            self.navigate(key, event.state & 1)
+        elif key in ("Return", "KP_Enter", "space"):
+            target = d.focus if d.focus in d.controls() else d.default
+            if target in MENU_BAR:
+                self.keyboard_menu(target)
+            else:
+                self.action(target)
+                if target in ("day", "night", "system", "sounds", "disclose", "theme", "github"):
+                    d.focus = target
         elif key == "Escape":
             if d.menu:
+                d.focus = d.menu
                 d.menu = d.lit = None
             elif d.minimized:
                 self.action("restore")
@@ -492,16 +534,12 @@ class Launcher:
                 self.stop()
             else:
                 self.action("close")
-        elif key.lower() == "t":
-            self.action("theme")
-        elif key in ("Tab", "Down", "Up"):
-            items = [name for name in d.hits if name != "title"]
-            step = -1 if key == "Up" or event.state & 1 else 1
-            index = (
-                items.index(d.focus) if d.focus in items else (-1 if step > 0 else 0)
-            )
-            d.focus = items[(index + step) % len(items)]
+        else:
+            self.switch()
+        if self.page == "home" and previous in ("files", "settings"):
+            d.focus = previous
         self.repaint()
+        return "break"  # Keep Tk's own Tab traversal out of the canvas.
 
     def frame(self, now):
         options = dict(
