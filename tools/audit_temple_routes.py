@@ -119,6 +119,9 @@ class Harness:
         'sequence_runtime', 'sequence_state', 'game', 'guard_art', 'health_art', 'hit_art',
         'kid', 'sword_shapes', 'audio', 'attachment_frames', 'ordinary_attachment_frames',
         'development_level_options', 'attract_data', 'curtain_sprites', 'glass_sprites', 'screenshot_settings', 'level_renderer',
+        # The window shared with the launcher owns these Tk callbacks and
+        # handles across snapshots. Bound teardown methods reach the root.
+        '_root_bindings', '_input_bindings', '_original_bindtags', '_existing_timers',
     })
 
     def controls(self):
