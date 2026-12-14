@@ -447,6 +447,47 @@ class PreparationTests(unittest.TestCase):
         self.assertEqual(update(), [DOS_SPEAKER_MUSIC])
         self.assertEqual(json.loads(manifest.read_text(encoding='ascii'))['nis']['25010']['file'], 'nis-25010.wav')
 
+    def test_revision_four_update_adds_scene_effects_without_replacing_cd_only_songs(self):
+        from tools.extract_dos_audio import extract_speaker_audio, keep_dos_files, main
+
+        kept = keep_dos_files(self.game(), self.audio)
+        folder = self.audio / DOS_SPEAKER_MUSIC
+        # A first CD import prepared the songs before the scene effects.
+        base = {section: {k: v for k, v in self.manifest[section].items()
+                          if v['kind'] == 'midi' or not v.get('source_archive')}
+                for section in ('cues', 'scene_cues')}
+        old = extract_speaker_audio(self.game(), self.audio, manifest=base)
+        old['rendering'] = 4
+        old['nis']['25016'] = dict(file='nis-25016.wav', duration=3.0, markers={'a': 1.0})
+        old['unmatched'].append('nis 25016')
+        (folder / 'nis-25016.wav').write_bytes(b'CD song without an installed MIDI')
+        path = folder / 'manifest.json'
+        path.write_text(json.dumps(old), encoding='ascii')
+        original = {p: p.read_bytes() for p in folder.glob('*.wav')}
+        self.assertEqual(updatable_versions(self.audio), (DOS_SPEAKER_MUSIC,))
+        replace = Path.replace
+
+        def interrupted(src, dst):
+            if dst == path:
+                raise OSError('interrupted before the manifest')
+            return replace(src, dst)
+
+        with patch.object(Path, 'replace', interrupted), self.assertRaisesRegex(OSError, 'interrupted'):
+            extract_speaker_audio(self.game(), self.audio, update=True)
+        self.assertEqual(json.loads(path.read_text(encoding='ascii')), old)
+        self.assertFalse((self.audio / '.dos-speaker-new').exists())
+        with patch('builtins.print'):
+            self.assertEqual(main([str(kept), '--audio', str(self.audio), '--update']), 0)
+        repaired = json.loads(path.read_text(encoding='ascii'))
+        for key in ('nis', 'cues', 'unmatched'):
+            self.assertEqual(repaired[key], old[key])
+        for file, data in original.items():
+            self.assertEqual(file.read_bytes(), data)
+        self.assertEqual(repaired['effects']['9788']['file'], 'nis-effect-10049.wav')
+        self.assertEqual(repaired['scene_effects']['scene-1-10050']['file'], 'nis-effect-10545.wav')
+        self.assertTrue(repaired['scene_effects']['scene-1-5']['absent'])
+        self.assertEqual(updatable_versions(self.audio), ())
+
     def test_a_speaker_version_needs_no_emulator(self):
         with patch('pop2.opl.available', return_value=False), patch('pop2.mt32.available', return_value=False):
             self.assertEqual(dos_game_versions(), (DOS_SPEAKER_MUSIC,))
