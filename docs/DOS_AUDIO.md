@@ -180,9 +180,41 @@ the sword clash plays on key release. The game stays paused during these samples
 
 **Mute all** (Alt+T) silences everything and preserves the chosen levels.
 **Ambient music** (Alt+M) controls the ambient tracks alone. Settings are
-saved as percentages and apply to the Cutscene Viewer too. At the default
-100% each recording plays at its original level. The gain follows a square
-law (50% is a quarter of the amplitude, or about -12 dB).
+saved as percentages and apply to the Cutscene Viewer too. At 100% the
+Macintosh songs play at their original levels. Each alternate version
+uses the corresponding Macintosh song as its loudness reference. The
+sliders then apply the same square law to every version (50% is a quarter
+of the amplitude, or about -12 dB).
+
+### Matching song levels
+
+The mixer applies a single gain to each arrangement when it first loads
+the song. The gain stays constant from the first note to the last. A quiet
+passage stays quiet and the difference between a soft theme and a loud
+one follows the Macintosh score. Individual phrases can still sound
+different as the instruments, timing and dynamics of each performance vary.
+
+The level follows the song through the Music preview, seeks, live changes,
+cutscenes, the viewer and credits. The balance leaves speech, effects and
+silent PC Speaker songs alone. It works with existing prepared files.
+The levels quoted in the rendering notes below describe the files before
+this playback adjustment.
+
+The table in `pop2/music_levels.py` covers 203 Macintosh songs. It has
+202 Sound Blaster gains, 202 MT-32 gains and 70 PC Speaker gains. It applies
+to the listed rendering versions. Older preparations keep their original
+levels until updated. The MT-32 calibration uses the 2.07 module. Other
+ROMs and the module's timing variations can give slightly different levels.
+If a boost would take a sample above −1 dBFS, the mixer reduces the boost
+for the entire song, leaving the shape of the peaks intact.
+
+To recalibrate after a rendering change, prepare all four versions and
+run `python -m tools.music_balance` to compare the gains. Add `--write`
+to regenerate the table. Only this developer command needs FFmpeg.
+It measures integrated loudness with the EBU R128 meter at 48 kHz,
+duplicating the speaker's mono channel as SDL does and using the shortened
+horse ending. It pads clips shorter than 400 ms in the meter only, then
+checks the gain against the adjusted samples. No WAV files change.
 
 Except with **PC Speaker**, only the music changes. The DOS release's digitised sound effects
 (DIGISND.DAT, 8-bit at 11000 Hz against the Macintosh's 11025 Hz) are the
@@ -556,6 +588,10 @@ again (see Music an older version prepared).
   takes a file in it instead.
 
 ## Tests and builds
+
+`tests/test_music_balance.py` checks the gain table, peak protection,
+aliasing between songs that share a WAV, version changes, the Music
+preview, live changes and viewer seeks with synthetic recordings.
 
 `tests/test_dos_audio.py` covers the archive readers, the sequencer quirks,
 the driver calls, the OPL renderer, the matching and the Soundtrack row with
