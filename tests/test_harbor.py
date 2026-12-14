@@ -641,12 +641,12 @@ class HarborSceneTests(unittest.TestCase):
                         self.fail('A guard left standby after reaching the dock')
             else:
                 self.assertFalse(escaped, 'Ship standby latch was lost during the climb')
-            # The last guard starts braking as the Prince disappears.
-            # SEQS 101 needs two more ticks to reach the idle pose.
+            # At boarding the last runner is in pose 197 or 198. He
+            # finishes the stride through 199, then brakes at 200/201.
             if scene.level_complete and boarding_frame is None:
                 boarding_frame = scene.harbor.ship_frame
             if (scene.terrain_motion.dead
-                    or boarding_frame is not None and scene.harbor.ship_frame >= boarding_frame + 2):
+                    or boarding_frame is not None and scene.harbor.ship_frame >= boarding_frame + 5):
                 break
         self.assertTrue(escaped and scene.level_complete)
         self.assertTrue(scene.combat.player.alive)
@@ -659,7 +659,8 @@ class HarborSceneTests(unittest.TestCase):
         positions = [g.state.target_x for g in guards]
         # A close pair and a late arrival. Depth is visual only, including
         # when the first two bank slots exchange places on the two routes.
-        self.assertEqual(positions, [299, 326, 378])
+        self.assertEqual(positions, [299, 326, 362])
+        self.assertEqual(arrivals[id(guards[-1])] - boarding_frame, 5 if screen == 'Room 9' else 4)
         self.assertEqual([roof.draw_sag(g) for g in guards], [0, -7, -2])
         self.assertEqual([g.state.current_y for g in guards], [0, 0, 0])
         self.assertEqual(roof.draw_sag(scene.combat.player), 0)
