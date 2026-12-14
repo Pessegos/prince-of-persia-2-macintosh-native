@@ -1060,23 +1060,23 @@ class WindowControls(InputRouting):
             self.redraw_menu()
 
     def choose_mt32_roms(self):
-        """The Sound page's "Choose ROM folder...": the folder of the player's
-        MT-32 ROMs, then the MT-32 music made from the kept DOS files, while
-        the game goes on."""
+        """Recheck the usual ROM folders in case the player added the ROMs
+        after importing the DOS files. Ask for a folder only if still needed."""
         from pop2 import mt32
         from pop2.dos_music_preparation import DosMusicPreparation
 
         audio = getattr(self, 'audio', None)
         if audio is None or getattr(self, 'dos_preparation', None) is not None or not self.dos_music_options()[0]:
             return
-        folder = self.ask_rom_folder()
-        if folder is not None:
-            if mt32.find_roms(folder) is None:
-                self.soundtrack_status = ('error', 'No MT-32 ROMs there')
-            else:
+        found = mt32.find_roms(*mt32.rom_folders()) is not None
+        folder = None if found else self.ask_rom_folder()
+        if folder is not None and mt32.find_roms(folder) is None:
+            self.soundtrack_status = ('error', 'No MT-32 ROMs there')
+        elif found or folder is not None:
+            if folder is not None:
                 remember(mt32_roms=str(folder))
-                self.start_dos_preparation(DosMusicPreparation.mt32_from_kept_files(audio.directory, folder),
-                                           DOS_MT32_MUSIC, 'Preparing MT-32 music...', 'MT-32 music not prepared')
+            self.start_dos_preparation(DosMusicPreparation.mt32_from_kept_files(audio.directory, folder),
+                                       DOS_MT32_MUSIC, 'Preparing MT-32 music...', 'MT-32 music not prepared')
         if self.game_menu is not None:
             self.redraw_menu()
 

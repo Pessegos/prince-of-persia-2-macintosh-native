@@ -295,6 +295,8 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(DosMusicPreparation.from_dos_game(self.root, 'PoP2.zip', 'roms').command[-4:],
                          ['--all', '--roms', 'roms', '--progress-json'])
         keep_dos_files(game_of(FILES), self.root)
+        self.assertEqual(DosMusicPreparation.mt32_from_kept_files(self.root, None).command, worker_command(
+            'tools.extract_dos_audio', self.root / 'dos-files', '--audio', self.root, '--mt32', '--progress-json'))
         self.assertEqual(DosMusicPreparation.mt32_from_kept_files(self.root, 'roms').command, worker_command(
             'tools.extract_dos_audio', self.root / 'dos-files', '--audio', self.root, '--mt32', Path('roms'),
             '--progress-json'))
@@ -570,7 +572,7 @@ class WindowTests(unittest.TestCase):
         remembered.assert_not_called()
         window.audio.read_dos_music.assert_called_once_with(DOS_SB_MUSIC)
         self.assertEqual(window.soundtrack_status, ('error', 'No MT-32 ROMs there'))
-        self.assertIsNone(window.dos_music_offers)   # the kept files now offer "Choose ROM folder..."
+        self.assertIsNone(window.dos_music_offers)   # the kept files now offer "Find ROMs..."
 
     def finish(self, window, wanted, prepared, skipped=None, error=None, failure='DOS music not prepared'):
         window.dos_preparation = Mock(finished=True, error=error, prepared=prepared, skipped=skipped or {})
@@ -616,7 +618,18 @@ class WindowTests(unittest.TestCase):
         remembered.assert_not_called()
         self.assertEqual(window.soundtrack_status, ('error', 'DOS music not prepared'))
 
-    # "Choose ROM folder..."
+    # "Find ROMs..."
+
+    def test_roms_added_after_import_need_no_folder_dialog(self):
+        window = self.window()
+        with self.dialogs(known_roms=object()) as seen:
+            window.choose_mt32_roms()
+        seen.rom_dialog.assert_not_called()
+        seen.remembered.assert_not_called()
+        seen.preparation.mt32_from_kept_files.assert_called_once_with(Path('audio'), None)
+        self.assertEqual(window.soundtrack_status, ('busy', 'Preparing MT-32 music...'))
+        self.finish(window, DOS_MT32_MUSIC, (DOS_MT32_MUSIC,))
+        window.audio.set_music_source.assert_called_once_with(DOS_MT32_MUSIC)
 
     def test_a_rom_folder_without_roms(self):
         window = self.window()

@@ -7,8 +7,8 @@ waiting for it:
 - "Choose DOS game...": the player's DOS game (a ZIP, a CD image or its
   folder) gives every version (Sound Blaster, MT-32 when its ROMs are found,
   PC speaker), and its DOS files are kept (about 650 KB);
-- "Choose ROM folder...": the MT-32 version from those kept files, with the
-  ROMs in the folder the player chose. The import keeps the same files.
+- "Find ROMs...": the MT-32 version from those kept files, with the ROMs
+  found automatically or in the folder the player chose.
 
 A version an older port prepared (RENDERINGS) is prepared again from the
 kept files when the game starts, the MT-32's when its ROMs are found; the
@@ -133,10 +133,11 @@ class DosMusicPreparation:
                                   '--audio', Path(audio_directory), '--update', '--progress-json'))
 
     @classmethod
-    def mt32_from_kept_files(cls, audio_directory, rom_folder):
-        """The MT-32 version from the kept DOS files and the ROMs in `rom_folder`."""
+    def mt32_from_kept_files(cls, audio_directory, rom_folder=None):
+        """Use the kept DOS files and either a chosen folder or the usual ROM locations."""
+        roms = (Path(rom_folder),) if rom_folder is not None else ()
         return cls(worker_command('tools.extract_dos_audio', kept_dos_files(audio_directory),
-                                  '--audio', Path(audio_directory), '--mt32', Path(rom_folder), '--progress-json'))
+                                  '--audio', Path(audio_directory), '--mt32', *roms, '--progress-json'))
 
     @property
     def fraction(self):

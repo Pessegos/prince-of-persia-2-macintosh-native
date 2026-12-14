@@ -184,6 +184,16 @@ class RomChoiceTests(unittest.TestCase):
                 patch.dict(os.environ, {'POP2_MT32_ROMS': 'somewhere'}):
             self.assertEqual(mt32.rom_folders()[:2], [Path('somewhere'), Path('mine')])
 
+    def test_game_data_folder_is_checked_before_dosbox(self):
+        from pop2.preferences import Preferences
+
+        with patch('pop2.paths.PROJECT_DIR', Path('portable')), \
+                patch('pop2.preferences.load_preferences', return_value=Preferences(mt32_roms='mine')), \
+                patch.dict(os.environ, {'POP2_MT32_ROMS': 'somewhere'}):
+            folders = mt32.rom_folders()
+        self.assertEqual(folders[:3], [Path('somewhere'), Path('mine'), Path('portable/mt32-roms')])
+        self.assertTrue(any(folder.parent.name.lower() == 'dosbox' for folder in folders[3:]))
+
     def test_rom_folders_start_with_the_environment(self):
         with patch.dict(os.environ, {'POP2_MT32_ROMS': 'somewhere'}):
             self.assertEqual(mt32.rom_folders()[0], Path('somewhere'))
@@ -396,10 +406,10 @@ class MenuTests(unittest.TestCase):
         menu.key('Up')
         self.assertIn('Choose DOS game...', self.drawn_texts(menu))
 
-    def test_unprepared_mt32_offers_to_choose_the_roms(self):
+    def test_unprepared_mt32_offers_to_find_the_roms(self):
         menu = self.open_on_mt32(GameMenu(page='sound', music_sources=('mac', DOS_SB_MUSIC),
                                           mt32_preparable=True))
-        self.assertIn('Choose ROM folder...', self.drawn_texts(menu))
+        self.assertIn('Find ROMs...', self.drawn_texts(menu))
         self.assertEqual(menu.key('Return'), 'mt32_roms')
         self.assertEqual((menu.music_source, menu.dropdown), ('mac', False))
         # With the mouse too.

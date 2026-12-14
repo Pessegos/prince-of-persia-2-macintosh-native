@@ -73,8 +73,8 @@ or highlight it with the arrow keys to see what it needs:
 
 - **Choose DOS game...**: the music is made from the player's own copy of
   the DOS game (below).
-- **Choose ROM folder...** (Roland MT-32 only): the DOS game's files are
-  already kept, and only the module's ROMs are missing.
+- **Find ROMs...** (Roland MT-32 only) checks for the module's ROMs when
+  the port already has the DOS files.
 - **Needs the OPL emulator** or **Needs the MT-32 emulator**: this build
   lacks the emulator's library (see Tests and builds).
 
@@ -98,8 +98,8 @@ Otherwise every version is prepared in the background: the Sound Blaster
 music, then the MT-32 music when its ROMs are found (about 15 seconds each
 on eight cores), then the PC speaker's (about two seconds). When **Roland MT-32** was selected and its ROMs are
 not where they are looked for, the folder dialog asks for their folder
-first. Without them only the Sound Blaster music is made, and the line says
-**No MT-32 ROMs there** (a folder without ROMs) or **No MT-32 ROMs found**
+first. Without them the port can still prepare Sound Blaster and PC Speaker.
+The line says **No MT-32 ROMs there** (a folder without usable ROMs) or **No MT-32 ROMs found**
 (the dialog cancelled).
 
 While the music is prepared:
@@ -132,9 +132,13 @@ game the same way.
 
 ### Adding the MT-32 ROMs later
 
-Select **Choose ROM folder...** to open the system's folder dialog and pick
-the folder holding the ROMs. The MT-32 music is then prepared in the
-background, which takes about 15 seconds on eight cores:
+In the portable Windows build you can put your control and PCM ROMs in
+`mt32-roms` beside `PoP2Mac.exe`. Select **Roland MT-32** in the soundtrack
+list. **Find ROMs...** checks the same folders as the initial import, even
+if you added the files while the game was running. If it cannot find a
+matching pair, choose the folder containing both files when prompted.
+The port prepares the music in the background. This takes about 15 seconds
+on eight cores.
 
 - the **Soundtrack** row shows a bar and a percentage;
 - the line beside **Playback** says **Preparing MT-32 music...**;
@@ -145,7 +149,7 @@ background, which takes about 15 seconds on eight cores:
 A folder with no ROMs the emulator can use leaves the soundtrack as it was and
 says **No MT-32 ROMs there**. If the preparation fails, the line says
 **MT-32 music not prepared** and the reason is written to the game's error
-output. The folder is remembered, and a later import looks there too.
+output. The game remembers a folder you choose manually for later imports.
 
 This uses the DOS files that the import and **Choose DOS game...** keep for
 it, in `assets/audio/dos-files` (about 600 KB: `MIDISND.DAT`, `NISMIDI.DAT`,
@@ -295,8 +299,9 @@ version. `--all` does what **Choose DOS
 game...** does: it keeps the DOS files and prepares every version, the MT-32
 one with the ROMs in `--roms FOLDER` or, without it, where they are looked
 for. Without a folder the ROMs are looked for in `POP2_MT32_ROMS`, in the
-folder last chosen on the Sound page, then in the folders DOSBox Staging and
-DOSBox-X use (`%LOCALAPPDATA%\DOSBox\mt32-roms`
+folder last chosen on the Sound page, in `mt32-roms` next to the game's
+`assets` folder, then in the folders DOSBox Staging and DOSBox-X use
+(`%LOCALAPPDATA%\DOSBox\mt32-roms`
 on Windows, `~/Library/Application Support/DOSBox/mt32-roms` on macOS,
 `~/.config/dosbox/mt32-roms` on Linux, and the same under `DOSBox-X` or
 `dosbox-x`). The game-files window's import looks in the same places.

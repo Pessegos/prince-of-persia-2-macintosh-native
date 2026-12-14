@@ -315,7 +315,7 @@ class GameMenu:
         if self.dos_progress is not None:
             return 'Preparing...'
         if source == 'dos-mt32' and self.mt32_preparable:
-            return 'Choose ROM folder...'
+            return 'Find ROMs...'
         if source in self.dos_choosable:
             return 'Choose DOS game...'
         return 'Needs the MT-32 emulator' if source == 'dos-mt32' else 'Needs the OPL emulator'

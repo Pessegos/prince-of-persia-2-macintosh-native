@@ -9,6 +9,7 @@ rendered/
 *.dsk
 *.img
 *.ROM
+/mt32-roms/
 .ruff_cache/
 /notas.txt
 *.pop2save

@@ -643,8 +643,8 @@ def main(argv=None):
                         help='the imported audio folder (default: assets/audio)')
     parser.add_argument('--mt32', nargs='?', const='', metavar='ROMS',
                         help='prepare the Roland MT-32 music instead, with the ROMs in this folder '
-                             '(default: POP2_MT32_ROMS, the folder chosen on the Sound page, then '
-                             'DOSBox\'s mt32-roms folders)')
+                             '(default: POP2_MT32_ROMS, the folder chosen on the Sound page, '
+                             'mt32-roms beside the game assets, then DOSBox\'s mt32-roms folders)')
     parser.add_argument('--speaker', action='store_true',
                         help='prepare the PC speaker version instead (its songs and sound effects)')
     parser.add_argument('--all', action='store_true',
