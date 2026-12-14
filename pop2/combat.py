@@ -13,7 +13,7 @@ from pop2.coordinates import NATIVE_X_ORIGIN, TILE_WIDTH, native_room, scene_x
 from pop2.bridge import (BRIDGE_LEVEL, BRIDGE_ROOM, bridge_checked, bridge_column,
                          bridge_engage, bridge_gate_open, bridge_tension)
 from pop2.enemy_alerts import alert_path_mode
-from pop2.harbor import DOCK_GUARD_POSITIONS, DOCK_ROW, SHIP_ROOM
+from pop2.harbor import DOCK_GUARD_POSITIONS, DOCK_ROW, DOCK_RUN_INS, SHIP_ROOM
 from pop2.opponent_records import GuardRoomRecord, corpse_sequence, is_dead_pose, removed_on_room_save
 from pop2.skeleton import exit_guarded
 from pop2.sword_controls import ruins_turn_ready
@@ -1771,19 +1771,35 @@ class CombatEncounter:
                        and 0 < state.target_x - g.state.target_x < 2 * TILE_WIDTH
                        for g in self.guards)
 
-    def dock_guard_position(self, guard):
+    def _dock_guard_rank(self, guard):
         # A carried pursuer can be behind a newly generated runner. Use
         # their actual order on the dock, breaking ties by bank slot.
         state = guard.state
-        ahead = sum(other.alive and other.row == DOCK_ROW
-                    and (other.state.target_x, other.bank_slot) < (state.target_x, guard.bank_slot)
-                    for other in self.guards)
+        return sum(other.alive and other.row == DOCK_ROW
+                   and (other.state.target_x, other.bank_slot) < (state.target_x, guard.bank_slot)
+                   for other in self.guards)
+
+    def dock_guard_position(self, guard):
+        ahead = self._dock_guard_rank(guard)
         if ahead >= len(DOCK_GUARD_POSITIONS):
             return 510, 0  # Keep any surplus pursuers at the room entrance.
         return DOCK_GUARD_POSITIONS[ahead]
 
     def _watch_ship_departure(self, guard):
         state = guard.state
+        # A runner carried from the previous roof can still be hundreds of
+        # pixels offscreen and block the next entry until gameplay freezes.
+        # Pose 189 reaches 19 pixels left of the anchor. Leave even a
+        # partially visible runner in stride at the 510-pixel boundary.
+        if (guard.entry_x is not None and state.target_x >= 530
+                and not state.facing and 186 <= state.action <= 199):
+            rank = self._dock_guard_rank(guard)
+            if rank < len(DOCK_RUN_INS):
+                entry, sequence = DOCK_RUN_INS[rank]
+                if state.target_x > entry:
+                    guard.entry_x = state.target_x = entry
+                    select_sequence(guard, sequence)
+                    return
         stop, _ = self.dock_guard_position(guard)
         if state.action == 166:
             if state.facing:

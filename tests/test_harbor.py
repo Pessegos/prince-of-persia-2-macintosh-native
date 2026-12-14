@@ -641,12 +641,12 @@ class HarborSceneTests(unittest.TestCase):
                         self.fail('A guard left standby after reaching the dock')
             else:
                 self.assertFalse(escaped, 'Ship standby latch was lost during the climb')
-            # The last guard starts braking as the Prince disappears.
-            # SEQS 101 needs two more ticks to reach the idle pose.
+            # At boarding the last runner is in pose 197 or 198. He
+            # finishes the stride through 199, then brakes at 200/201.
             if scene.level_complete and boarding_frame is None:
                 boarding_frame = scene.harbor.ship_frame
             if (scene.terrain_motion.dead
-                    or boarding_frame is not None and scene.harbor.ship_frame >= boarding_frame + 2):
+                    or boarding_frame is not None and scene.harbor.ship_frame >= boarding_frame + 5):
                 break
         self.assertTrue(escaped and scene.level_complete)
         self.assertTrue(scene.combat.player.alive)
@@ -659,7 +659,8 @@ class HarborSceneTests(unittest.TestCase):
         positions = [g.state.target_x for g in guards]
         # A close pair and a late arrival. Depth is visual only, including
         # when the first two bank slots exchange places on the two routes.
-        self.assertEqual(positions, [299, 326, 378])
+        self.assertEqual(positions, [299, 326, 362])
+        self.assertEqual(arrivals[id(guards[-1])] - boarding_frame, 5 if screen == 'Room 9' else 4)
         self.assertEqual([roof.draw_sag(g) for g in guards], [0, -7, -2])
         self.assertEqual([g.state.current_y for g in guards], [0, 0, 0])
         self.assertEqual(roof.draw_sag(scene.combat.player), 0)
@@ -671,6 +672,50 @@ class HarborSceneTests(unittest.TestCase):
         scene.game.place(18, 1, 300, 0, reset_guards=False)
         self.assertFalse(scene.combat.rooftop_escape)
         self.assertEqual([roof.draw_sag(g) for g in guards], [0, 0, 0])
+
+    def test_distant_pursuer_does_not_hold_the_third_guard_outside_the_dock(self):
+        scene = self.scene
+        scene.peaceful = False
+        scene.jump_to_screen('Room 9')
+        with patch('pop2.scene_prototype.time.perf_counter', return_value=self.now):
+            scene.horizontal_key(None, -1, True)
+        # Two running jumps leave the original pursuer nearly a room behind.
+        jumps = [(15, 380), (15, 165), (18, 350)]
+        carried = None
+        catch = None
+        entries = {}
+        for _ in range(150):
+            if (jumps and scene.room_id == jumps[0][0] and scene.player_x < jumps[0][1]
+                    and 7 <= scene.action <= 14):
+                with patch('pop2.scene_prototype.time.perf_counter', return_value=self.now):
+                    scene.up_key(None)
+                jumps.pop(0)
+                if jumps:
+                    scene.set_key_state('up', False)
+                else:
+                    scene.set_key_state('shift', True)
+            if scene.room_id == 18:
+                if carried is None:
+                    carried = scene.combat.guards[0]
+                # Early callbacks during the approach advance only the Prince.
+                # Once he catches the hull, the dock should keep up with him.
+                if scene.harbor.ship_frame and scene.harbor.ship_frame % 3 == 0:
+                    scene.combat.last_guard_at = self.now + .01
+            self.tick()
+            if scene.combat.rooftop_escape:
+                if catch is None:
+                    catch = scene.harbor.ship_frame
+                for guard in scene.combat.guards:
+                    if guard.state.target_x < 510:
+                        entries.setdefault(id(guard), scene.harbor.ship_frame - catch)
+            if scene.level_complete:
+                break
+        self.assertTrue(scene.level_complete)
+        self.assertEqual(list(entries.values()), [1, 7, 18])
+        self.assertEqual(entries[id(carried)], 7)
+        self.tick(5)
+        self.assertEqual(sorted((g.state.target_x, g.state.action) for g in scene.combat.guards),
+                         [(299, 166), (326, 166), (362, 166)])
 
     def test_late_dock_runner_finishes_braking_during_exit_music(self):
         self.prepare('Room 9')

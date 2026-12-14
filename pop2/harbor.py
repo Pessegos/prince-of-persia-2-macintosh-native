@@ -9,8 +9,11 @@ SHIP_CLIMB_SEQUENCE = 59
 # Port staging in arrival order: stopping X and draw-only depth on the
 # planks. The leader's idle foot (pose 166) is at 299 - 12, on solid wood.
 DOCK_ROW = 1
-DOCK_GUARD_POSITIONS = ((299, 0), (326, -7), (378, -2))
+DOCK_GUARD_POSITIONS = ((299, 0), (326, -7), (362, -2))
 DOCK_GUARD_COUNT = len(DOCK_GUARD_POSITIONS)
+# Furthest offscreen X and starting sequence at the catch. The lead
+# enters mid-stride, the second starts running from a little further back.
+DOCK_RUN_INS = ((516, 208), (564, 84))
 
 
 @dataclass
