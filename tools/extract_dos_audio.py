@@ -38,7 +38,7 @@ import wave
 import numpy as np
 
 from pop2 import dos_arrangements, dos_audio, mt32, opl, pc_speaker
-from pop2.audio import GATE_LOOP_CUES
+from pop2.audio import GATE_LOOP_CUES, dos_music
 from pop2.audio_formats import mohawk_resources
 from pop2.mac_resources import get_data_fork
 # The DOS files the music is made from, kept so that the Sound page can
@@ -228,14 +228,14 @@ def speaker_sounds(game):
 
 def prepare_all(source, directory=ASSET_DIR / 'audio', *, rom_folders=None, progress=lambda _text: None,
                 stages=lambda _weights: None, steps=lambda _stage, _done, _total: None,
-                versions=VERSIONS, keep=True, parallel=False, scene_manifest=None, **options):
+                versions=VERSIONS, keep=True, parallel=False, scene_manifest=None, update=False, **options):
     """What the Sound page's "Choose DOS game..." asks of `source` (a DosGame
     or a path open_dos_game reads): its DOS files kept, the Sound Blaster
     music, the MT-32 music when ROMs are found in `rom_folders` (by default
     pop2.mt32.rom_folders()) and the PC speaker's. `stages({version: weight})` names the
     versions it will prepare; `steps(version, done, total)` follows each.
-    The game's start asks for some `versions` only, from the kept files,
-    without keeping them again. The hybrid CD import sets `parallel` to
+    At startup `update` prepares only the requested `versions` from the
+    kept files, reusing compatible speaker songs. The hybrid CD import sets `parallel` to
     share a CPU budget across versions and supplies `scene_manifest()` for
     the speaker's effects. Other options go to extract_dos_audio.
     Returns ({version: manifest}, {version: why it was not prepared});
@@ -273,7 +273,7 @@ def prepare_all(source, directory=ASSET_DIR / 'audio', *, rom_folders=None, prog
         follow = lambda done, total: steps(version, done, total)
         if version == SPEAKER_FOLDER:
             return extract_speaker_audio(game, directory, progress=progress, steps=follow,
-                                         scene_manifest=scene_manifest, **options)
+                                         scene_manifest=scene_manifest, update=update, **options)
         settings = options.copy()
         if parallel:
             count = min(8, budget)
@@ -491,7 +491,26 @@ def dos_song_timing(song, mac_markers, division):
     return performance.end / dos_audio.TIMER_RATE, markers, derived
 
 
-def extract_speaker_audio(source, directory=ASSET_DIR / 'audio', *, image=None, manifest=None, scene_manifest=None,
+def _speaker_scene_effects(manifest, dos, effect):
+    """Map both forms of digitized scene audio, including timed silence.
+    Look in NISIBM.DAT before falling back to IBMSND.DAT."""
+    for section, target in (('cues', 'effects'), ('scene_cues', 'scene_effects')):
+        for key, entry in manifest.get(section, {}).items():
+            if entry.get('kind') != 'pcm' or not entry.get('file') or not entry.get('source_archive'):
+                continue
+            resource_id = entry.get('resource_id')
+            if not isinstance(resource_id, int):
+                dos_id = None
+            elif entry['source_archive'].lower() == 'digisnd.dat':
+                dos_id = pc_speaker.SPEAKER_EFFECTS.get(resource_id - pc_speaker.MAC_EFFECT_BASE)
+            else:
+                dos_id = pc_speaker.CUTSCENE_EFFECTS.get(resource_id)
+            dos[target][key] = effect(dos_id, (CUTSCENE_SPEAKER_SOUNDS, SPEAKER_SOUNDS),
+                                      float(entry.get('duration', 0.0)))
+
+
+def extract_speaker_audio(source, directory=ASSET_DIR / 'audio', *, image=None, manifest=None,
+                          scene_manifest=None, update=False,
                           progress=lambda _text: None, steps=lambda _done, _total: None, **_options):
     """The PC speaker version into `directory`/dos-speaker: each song and
     sound effect of the Macintosh audio in `directory` (its `manifest`; the
@@ -502,16 +521,16 @@ def extract_speaker_audio(source, directory=ASSET_DIR / 'audio', *, image=None, 
     the Macintosh, without a DOS song), so that scenes keep their pace; an
     effect for no time at all, as the speaker's empty sound. Where there is
     no such sound the entry is also `absent`: the speaker plays nothing, and
-    the sound before plays on. Returns its manifest."""
+    the sound before plays on. Silent scene entries keep the original
+    duration. Returns its manifest."""
     directory = Path(directory)
     if manifest is None:
         manifest = json.loads((directory / 'manifest.json').read_text(encoding='ascii'))
     game = source if isinstance(source, dos_audio.DosGame) else dos_audio.open_dos_game(source)
     sounds = speaker_sounds(game)
-    banks = song_banks(game)
-    mac = (mac_songs_from_image(image, manifest) if image is not None
-           else mac_songs_from_folder(directory, manifest))
-    plan, unmatched = match_songs(banks, mac)
+    hashes = {f"{archive.split('.')[0].lower()}_sha256": hashlib.sha256(game.read(archive)).hexdigest()
+              for archive in sounds}
+    target = directory / SPEAKER_FOLDER
     staging = directory / f'.{SPEAKER_FOLDER}-new'
     shutil.rmtree(staging, ignore_errors=True)
     staging.mkdir(parents=True)
@@ -579,16 +598,55 @@ def extract_speaker_audio(source, directory=ASSET_DIR / 'audio', *, image=None, 
             return None
         return played(found[1], 'song', (SPEAKER_SOUNDS if found[0] == 'MIDISND.DAT' else CUTSCENE_SPEAKER_SOUNDS,))
 
+    def effect(resource_id, archives, duration, repeated=False):
+        """The entry of the speaker's sound `resource_id`, from the first
+        of `archives` holding it, in place of an effect of `duration`
+        seconds (a silent one lasts that long, an absent one too);
+        `repeated`, one the port plays again and again (the gates'
+        movement), when the DOS sound loops too."""
+        sound = played(resource_id, 'effect', archives, repeated) if resource_id is not None else None
+        if sound is None:
+            return silent(duration, absent=True)
+        archive, _resource, file, speaker = sound
+        if file is None:
+            return silent(duration)
+        return {'file': file, 'duration': speaker.duration, 'dos_resource': f'{archive} {resource_id}',
+                **({'speaker_loop': True} if repeated and speaker.loops else {})}
+
     try:
+        # Revision 4 already has the right waveforms. A CD can include
+        # songs with no installed MIDI (25016), so a full rebuild from the
+        # folder would lose them. Publish the new manifest last so an
+        # interrupted repair can simply retry on the next launch.
+        old = dos_music(directory, SPEAKER_FOLDER) if update and SPEAKER_RENDERING == 5 else None
+        if (old and old.get('rendering') == 4 and isinstance(old.get('source'), dict)
+                and all(old['source'].get(k) == v for k, v in hashes.items())
+                and isinstance(old.get('effects'), dict) and isinstance(old.get('scene_effects'), dict)
+                and (target / SILENCE_FILE).is_file()):
+            steps(0, 1)
+            _speaker_scene_effects(manifest, old, effect)
+            old['rendering'] = SPEAKER_RENDERING
+            for path in staging.glob('*.wav'):
+                installed = target / path.name
+                if not installed.is_file() or installed.read_bytes() != path.read_bytes():
+                    path.replace(installed)
+            draft = staging / 'manifest.json'
+            draft.write_text(json.dumps(old, indent=2) + '\n', encoding='ascii')
+            draft.replace(target / draft.name)
+            steps(1, 1)
+            return old
+
+        banks = song_banks(game)
+        mac = (mac_songs_from_image(image, manifest) if image is not None
+               else mac_songs_from_folder(directory, manifest))
+        plan, unmatched = match_songs(banks, mac)
         write_wav(staging / SILENCE_FILE, np.zeros((round(SILENCE_SECONDS * dos_audio.SAMPLE_RATE), 1), np.int16))
         effects = [(key, entry) for key, entry in manifest['cues'].items()
                    if entry.get('kind') == 'pcm' and entry.get('file') and not entry.get('source_archive')]
         total, done = len(plan) + len(effects), 0
         steps(0, total)
         dos = {'schema': SCHEMA, 'rendering': SPEAKER_RENDERING, 'device': 'PC speaker',
-               'source': {'origin': game.origin,
-                          **{f"{archive.split('.')[0].lower()}_sha256": hashlib.sha256(game.read(archive)).hexdigest()
-                             for archive in sounds}},
+               'source': {'origin': game.origin, **hashes},
                'cues': {}, 'nis': {}, 'effects': {}, 'scene_effects': {}}
         for (section, key), (found, name, mac_markers, division) in sorted(plan.items()):
             duration, markers, derived = dos_song_timing(banks[found[0]][found[1]], mac_markers, division)
@@ -616,47 +674,15 @@ def extract_speaker_audio(source, directory=ASSET_DIR / 'audio', *, image=None, 
                 entry, derived = song(sound, duration, markers)
                 dos[section][key] = {**entry, **({'derived_markers': sorted(derived)} if derived else {})}
 
-        def effect(resource_id, archives, duration, repeated=False):
-            """The entry of the speaker's sound `resource_id`, from the first
-            of `archives` holding it, in place of an effect of `duration`
-            seconds (a silent one lasts that long, an absent one too);
-            `repeated`, one the port plays again and again (the gates'
-            movement), when the DOS sound loops too."""
-            sound = played(resource_id, 'effect', archives, repeated) if resource_id is not None else None
-            if sound is None:
-                return silent(duration, absent=True)
-            archive, _resource, file, speaker = sound
-            if file is None:
-                return silent(duration)
-            return {'file': file, 'duration': speaker.duration, 'dos_resource': f'{archive} {resource_id}',
-                    **({'speaker_loop': True} if repeated and speaker.loops else {})}
-
         for key, entry in effects:
             dos['effects'][key] = effect(pc_speaker.SPEAKER_EFFECTS.get(int(key)) if key.isdigit() else None,
                                          (SPEAKER_SOUNDS,), 0.0, key.isdigit() and int(key) in GATE_LOOP_CUES)
             done += 1
             steps(done, total)
-        # The intro's and the cutscenes' digitized sounds: their DOS number,
-        # NISIBM.DAT's sound of it before IBMSND.DAT's.
-        if scene_manifest is not None:
-            manifest = scene_manifest()
-        for section, target in (('cues', 'effects'), ('scene_cues', 'scene_effects')):
-            for key, entry in manifest.get(section, {}).items():
-                if entry.get('kind') != 'pcm' or not entry.get('file') or not entry.get('source_archive'):
-                    continue
-                resource_id = entry.get('resource_id')
-                if not isinstance(resource_id, int):
-                    dos_id = None
-                elif entry['source_archive'].lower() == 'digisnd.dat':
-                    dos_id = pc_speaker.SPEAKER_EFFECTS.get(resource_id - pc_speaker.MAC_EFFECT_BASE)
-                else:
-                    dos_id = pc_speaker.CUTSCENE_EFFECTS.get(resource_id)
-                dos[target][key] = effect(dos_id, (CUTSCENE_SPEAKER_SOUNDS, SPEAKER_SOUNDS),
-                                          float(entry.get('duration', 0.0)))
+        _speaker_scene_effects(scene_manifest() if scene_manifest is not None else manifest, dos, effect)
         progress(f'Prepared the PC speaker version: {len(rendered)} sounds')
         dos['unmatched'] = [f'{section} {key}' for section, key in unmatched]
         (staging / 'manifest.json').write_text(json.dumps(dos, indent=2) + '\n', encoding='ascii')
-        target = directory / SPEAKER_FOLDER
         if target.exists():
             shutil.rmtree(target)
         staging.replace(target)
@@ -723,7 +749,7 @@ def main(argv=None):
                 stages=lambda weights: args.progress_json and report(event='stages', stages=weights),
                 steps=lambda version, done, total: args.progress_json and report(
                     event='step', stage=version, done=done, total=total),
-                versions=versions, keep=not args.update)
+                versions=versions, keep=not args.update, update=args.update)
         except dos_audio.DosFilesMissing as error:
             fail(str(error))
         except (OSError, ValueError) as error:

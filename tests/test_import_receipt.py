@@ -97,6 +97,20 @@ class ImportReceiptTests(unittest.TestCase):
             roms.return_value = SimpleNamespace(control=(SimpleNamespace(data=b'control'),), pcm=())
             self.assertFalse(self.matches(game=game))
 
+    def test_cd_receipt_from_before_the_scene_effects_fix_is_not_reused(self):
+        game = DosGame({'IBMSND.DAT': lambda: b'speaker', 'NISIBM.DAT': lambda: b'scenes'}, 'test')
+        name = 'audio/dos-speaker/manifest.json'
+        self.names.append(name)
+        path = self.assets / name
+        path.parent.mkdir()
+        path.write_text(json.dumps({'rendering': 4, 'scene_effects': {}}))
+        with (patch.object(import_receipt.opl, 'available', return_value=False),
+              patch.object(import_receipt.mt32, 'available', return_value=False)):
+            with patch.dict(import_receipt.RENDERINGS, {'dos-speaker': 4}):
+                self.store(game)
+                self.assertTrue(self.matches(game=game))
+            self.assertFalse(self.matches(game=game))
+
     def test_incomplete_optional_soundtrack_is_retried(self):
         receipt = ImportReceipt(self.root, b'image', None)
         receipt.inputs['versions'] = {'dos-sb': 5}

@@ -35,8 +35,9 @@ CUTSCENE_SPEAKER_SOUNDS = 'NISIBM.DAT'
 # (pop2.dos_arrangements); 5, the DOS killhead again. MT-32: 2, the port's
 # arrangements; 3, the DOS killhead again. PC speaker: 2, the cutscenes'
 # songs and sounds (NISIBM.DAT); 3, sampled band-limited, and the looping
-# sounds marked; 4, only the gates' movement as a repeating pass.
-RENDERINGS = {'dos-sb': 5, 'dos-mt32': 3, 'dos-speaker': 4}
+# sounds marked; 4, only the gates' movement as a repeating pass;
+# 5, include the intro and cutscene effects on a hybrid CD's first import.
+RENDERINGS = {'dos-sb': 5, 'dos-mt32': 3, 'dos-speaker': 5}
 
 
 def kept_dos_files(audio_directory):
