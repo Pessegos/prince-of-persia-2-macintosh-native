@@ -1,6 +1,6 @@
 """One movable System 7 panel over the harbour. Coordinates are logical pixels."""
 
-from functools import lru_cache
+from functools import lru_cache, partial
 from math import ceil, cos, floor, pi, sqrt
 
 import numpy as np
@@ -99,7 +99,6 @@ def gate(image, tick):
 class Desktop:
     def __init__(self, night, version):
         self.art = Harbour()
-        self.version = version
         self.orbit = Orbit(night)
         self.preferred = None
         self.menu = None
@@ -116,15 +115,15 @@ class Desktop:
         self.slot = self.orbit.slot(0)
         self._key = None
         self._desk = lru_cache(maxsize=3)(panels.desktop)
-        self._sheet = lru_cache(maxsize=2)(self._make_sheet)
+        # A cached bound method would keep this whole desktop (including
+        # the harbour arrays) alive after Play until cyclic GC runs.
+        sheet = partial(panels.sheet, portrait=self.art.portrait, version=version)
+        self._sheet = lru_cache(maxsize=2)(sheet)
 
     def close(self):
         self.art.close()
         self._sheet.cache_clear()
         self._desk.cache_clear()
-
-    def _make_sheet(self, page, **options):
-        return panels.sheet(page, self.art.portrait, self.version, **options)
 
     def hit(self, x, y):
         if self.motion:
@@ -244,11 +243,19 @@ class Desktop:
             self._icon(c, page in ("setup", "progress", "error"))
             self.default = "restore"
         else:
-            self._panel(
-                c,
-                self._sheet(page, lit=None if self.menu else self.lit, **options),
-                tick,
-            )
+            lit = None if self.menu else self.lit
+            if page == "progress":
+                # The disk moves every tide tick. Keep the title, details
+                # and buttons until a stage, disclosure or hover changes.
+                frame = options.pop("tick", 0)
+                pct = options.pop("pct", 0)
+                template, *controls = self._sheet(page, lit=lit, tick=None, **options)
+                panel = template.copy()
+                panels.progress_activity(panel, options.get("stage", 0), pct, frame)
+                sheet = (panel, *controls)
+            else:
+                sheet = self._sheet(page, lit=lit, **options)
+            self._panel(c, sheet, tick)
         if drop:
             x, y, r, b = drop
             c[y : b + 1, x : r + 1] = base[y : b + 1, x : r + 1]
@@ -262,6 +269,13 @@ class Desktop:
         self.slot = self.orbit.slot(seconds)
         if page == "settings":
             options["night"] = self.orbit.night
+        elif page == "progress":
+            if self.minimized or (self.folded and not self.motion) or self.motion == "ready":
+                # No animated status is visible in the icon or title bar.
+                options.pop("pct", None)
+                options.pop("tick", None)
+            elif options.get("stage") == transfer.DONE:
+                options["tick"] = transfer.CYCLE
         key = (
             page,
             self.menu,

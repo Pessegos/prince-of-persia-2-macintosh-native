@@ -9,6 +9,7 @@ import tempfile
 import tkinter as tk
 import unittest
 from unittest.mock import Mock, patch
+import weakref
 
 import numpy as np
 
@@ -23,6 +24,41 @@ import run_game
 
 
 class HarbourTests(unittest.TestCase):
+    def test_closed_desktop_releases_the_art_without_waiting_for_cyclic_gc(self):
+        desk = Desktop(True, "Preview")
+        desk.render(0, "home", installed=True)
+        art = weakref.ref(desk.art)
+        desk.close()
+        del desk
+        self.assertIsNone(art())
+
+    def test_progress_reuses_only_the_static_controls(self):
+        desk = Desktop(False, "Preview")
+        self.addCleanup(desk.close)
+        options = dict(installed=False, stage=1, expanded=True,
+                       rows=transfer.states({"image": (1, 1), "scenery": (3, 10)}))
+        for i in range(transfer.CYCLE):
+            options.update(tick=i, pct=i * 4)
+            desk.render(i * 0.08, "progress", **options)
+            expected = panels.sheet("progress", desk.art.portrait, "Preview", **options)[0]
+            solid = expected != panels.BLANK
+            np.testing.assert_array_equal(desk.paper.drawing[solid], expected[solid])
+        self.assertEqual(desk._sheet.cache_info().misses, 1)
+        desk.folded = True
+        desk.render(2, "progress", **options)
+        title = desk.paper
+        options.update(tick=0, pct=95)
+        desk.render(2.1, "progress", **options)
+        self.assertIs(desk.paper, title)
+        desk.folded = False
+        options.update(stage=transfer.DONE, pct=100)
+        desk.render(2.2, "progress", **options)
+        complete = desk.paper
+        self.assertEqual(desk.default, "ready")
+        options["tick"] = 1
+        desk.render(2.3, "progress", **options)
+        self.assertIs(desk.paper, complete)
+
     def test_sparse_tide_including_wrap_skips_and_recolour(self):
         art = Harbour()
         self.addCleanup(art.close)
@@ -515,6 +551,12 @@ class HiddenLauncherTests(unittest.TestCase):
             self.window.repaint()
             bitmap = presenter.return_value
             self.assertEqual(bitmap.present.call_args.args[0].size, (1440, 900))
+            frame = self.window.frame(0)
+            self.window.present(frame)
+            from PIL import Image
+
+            expected = frame.resize((1440, 900), Image.Resampling.NEAREST).convert("RGB")
+            self.assertEqual(bitmap.present.call_args.args[0].tobytes(), expected.tobytes())
             self.window.expose(None)
             bitmap.redraw.assert_called_once()
             current.return_value = WorkArea(0, 0, 1920, 1032)

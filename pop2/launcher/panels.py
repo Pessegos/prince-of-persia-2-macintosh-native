@@ -224,16 +224,21 @@ def choose(c, image, update, selected):
     return (ui.D0, ui.T0, ui.D1, 234)
 
 
+def progress_activity(c, stage, pct, tick):
+    frame = transfer.CYCLE if stage == transfer.DONE else tick
+    c[52:94, 276:444] = transfer.transfer(frame, PEN)
+    c[96:107, 430:457] = transfer.number(pct)
+    c[112:123, ui.X0 + 1 : ui.X0 + 192] = transfer.meter(pct)
+
+
 def progress(c, expanded, stage, pct, tick, stopping, rows):
     box = transfer.window(c, expanded)
-    done = stage == transfer.DONE
-    c[52:94, 276:444] = transfer.transfer(transfer.CYCLE if done else tick, PEN)
+    if tick is not None:
+        progress_activity(c, stage, pct, tick)
     if stopping:
         ui.text(c, ui.X0, 98, "Stopping import…", "text", bold=True)
     else:
         c[96:107, ui.X0 : ui.X0 + 165] = transfer.label(stage)
-    c[96:107, 430:457] = transfer.number(pct)
-    c[112:123, ui.X0 + 1 : ui.X0 + 192] = transfer.meter(pct)
     if expanded:
         c[159:239, ui.X0 - 3 : ui.X0 + 196] = transfer.details(rows)
     return box

@@ -200,8 +200,6 @@ class Launcher:
             self.bitmap = None
 
     def present(self, frame):
-        if frame.size != self.size:
-            frame = frame.resize(self.size, NEAREST)
         # Above 100% a full Tk photo upload can outlast the 20 ms animation
         # tick. Share the game's opaque Windows presenter once mapped.
         if (self.bitmap is None and sys.platform == "win32" and self.size[0] > 960
@@ -211,6 +209,12 @@ class Launcher:
             self.bitmap = CanvasBitmap(self.canvas)
             self.canvas.itemconfigure(self.item, image="")
             self.photo = None
+        if frame.size != self.size:
+            if self.bitmap is not None:
+                # The opaque RGB bitmap drops alpha. Do that once at
+                # native resolution before nearest-neighbour scaling.
+                frame = frame.convert("RGB")
+            frame = frame.resize(self.size, NEAREST)
         if self.bitmap is not None:
             self.bitmap.present(frame, (0, 0))
         else:
