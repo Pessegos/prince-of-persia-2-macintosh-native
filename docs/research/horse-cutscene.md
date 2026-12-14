@@ -362,3 +362,34 @@ desktop skip (149.295s). Fresh-import GUI cancellation/completion pass
 Ruff F/E9, recovery catalogue and whitespace pass. Full gameplay discovery
 was not repeated: this is a NIS2-only presentation change, with existing
 movie deadlines, gameplay scheduling and audio arbitration unchanged.
+
+### Overlapping the first temple song (2026-12-14)
+
+The previous handoff waited for ToTempl2 to reach silence before starting
+the next fade. On natural completion the first eligible level 10 room
+request now plays alongside the retained voice. The ride still starts
+at 16.922598 s, the movie ends at 34.465319 s and the same 19 s PCM
+version of the ride finishes about 1.46 s later. Its final 1.25 s fade,
+scene markers, room selection and picture deadlines are unchanged.
+
+The Macintosh ride decays after its accent near 17.5 s. Sound Blaster and
+MT-32 have a further attack around 18 s. The incoming raised cosine lasts
+1 s on Macintosh and 1.25 s on those cards. A late start shortens the rise
+to the remaining tail, with a 350 ms minimum to avoid a sudden entrance.
+PC Speaker's room cues are silent and wait for the full ride to finish.
+This is a presentation choice in the port. No imported files change.
+
+The mixer keeps the existing ride channel and uses another for the temple.
+On a live soundtrack change each gets its own 150 ms crossfade. The temple
+song maps relative progress while the ride keeps its absolute position.
+The new room recording resumes its entrance curve. Pause, mute, reset and
+foreground interruption cover both voices. Skip and direct level loads
+still bypass the overlap. Standalone replay ends with the movie.
+
+Checked the 16 first-room choices (200–215) on the three audible banks
+with the imported samples. With a 50 ms load the median RMS across 500 ms
+centred on the ride's end was −34.5, −33.4 and −34.4 dBFS (Macintosh,
+Sound Blaster, MT-32). The previous sequential envelopes gave −66.6,
+−59.8 and −62.9 dBFS even without a scheduling gap. These measure a
+specific mix at full volume. The rests within each recording remain.
+See `tests/test_music_transition.py` for the campaign, SDL and switch tests.

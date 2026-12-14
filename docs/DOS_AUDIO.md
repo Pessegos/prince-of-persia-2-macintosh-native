@@ -30,8 +30,15 @@ The three level-exit themes use matching notes to line up the melody
 across different introductions and endings. The level waits for the new
 version to finish, excluding the DOS card's release and reverb. The carpet
 and the flight to the tower keep their musical markers across level
-changes. The horse ride keeps its shortened ending. Other unmarked game
-songs use relative progress.
+changes. Other unmarked game songs use relative progress.
+
+On a natural arrival in level 10, the shortened horse theme finishes
+alongside the first room song. The Macintosh room song fades in over one
+second. The Sound Blaster and MT-32 versions take 1.25 seconds to leave
+room for the later accent in the ride. Changing soundtrack during this
+overlap switches both recordings at their own positions. PC Speaker has
+no audible room theme here, so the ride finishes on its own. Skipping
+the scene still starts the level immediately.
 
 On PC Speaker, a silent game song keeps time and leaves the speaker free
 for effects. Switch back to hear the rest of the same song. Only PC Speaker
