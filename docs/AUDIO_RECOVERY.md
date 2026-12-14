@@ -234,6 +234,12 @@ globals to export these tables, rather than installing a hand-written copy:
   Its four songs are RoofA-D (cues 40-43). The -1 gate clears combat selection
   before `SpecialMusic`; BrgFight is not enabled here.
 
+On the ship climb, pose 149 (23:0a86-0a96) starts exit song 32.
+The mixed playback fades a playing RoofA-D track over 300 ms during
+the song's original lead-in. The victory theme and the level exit clock
+start on the same frame as before. Cavern stairs share cue 32 and keep
+their existing transition. PC Speaker has no audible rooftop theme.
+
 `AddSound` (5:4d84) retains one pending effect per simulation update; smaller
 priority wins and a tie replaces the pending request. `SetCueSnd` (5:530a)
 gates interruption: mode 0 waits, mode 1 rejects itself while playing, and

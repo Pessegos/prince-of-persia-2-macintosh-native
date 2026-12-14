@@ -213,7 +213,8 @@ class AmbientTransitionTests(unittest.TestCase):
         write_pcm(path / 'left.wav', np.tile([10000, 0], (96000, 1)))
         write_pcm(path / 'right.wav', np.tile([0, 10000], (96000, 1)))
         write_pcm(path / 'surf.wav', np.tile([10000, 0], (1700, 1)))
-        files = {51: 'surf', 50: 'right', 73: 'left', 105: 'right', 119: 'right', 38: 'left'}
+        files = {32: 'right', 38: 'left', 40: 'left', 50: 'right', 51: 'surf',
+                 73: 'left', 105: 'right', 119: 'right'}
         (path / 'manifest.json').write_text(json.dumps({
             'schema': 1, 'cues': {k: {'file': v + '.wav'} for k, v in files.items()},
             'level_one': {'bank': 0, 'groups': [0] * 960},
@@ -257,6 +258,36 @@ class AmbientTransitionTests(unittest.TestCase):
             arriving = self.ramp_start(1 - out_side, attack, entering=True)
             self.assertLessEqual(abs(arriving - leaving), len(self.clock.blocks[0]) // 2)
             self.assertEqual(memoryview(self.playback.sounds[cue]).cast('B').cast('h')[1 - out_side], 10000)
+
+    def test_ship_exit_releases_rooftops_without_delaying_or_fading_the_victory_song(self):
+        from pop2.level_transition import LevelExit
+
+        self.audio.add_song(40, ambient=True)
+        self.audio.flush()
+        rooftop = self.playback.channels['music']
+        self.clock.wait(.04)
+        self.audio.add_song(32)
+        self.audio.flush()
+        self.assertTrue(self.audio.song_playing(32))
+        self.assertFalse(self.audio.current_music_ambient)
+        self.assertIs(self.playback.channels['music'].get_sound(), self.playback.sounds[32])
+        self.clock.wait(.35)
+        # Completed levels only poll LevelExit, without regular audio flushes.
+        self.assertFalse(LevelExit(32, 2).advance(.35, self.audio))
+        self.assertFalse(rooftop.get_busy())
+        leaving = self.ramp_start(0, .300)
+        victory = np.concatenate(self.clock.blocks)[1::2]
+        arriving = np.flatnonzero(victory)[0]
+        self.assertLessEqual(abs(arriving - leaving), len(self.clock.blocks[0]) // 2)
+        self.assertTrue(np.all(victory[arriving:] == 10000))
+
+    def test_same_exit_theme_keeps_the_cavern_handoff_unchanged(self):
+        self.ambient()
+        original = self.playback.channels['music']
+        self.audio.add_song(32)
+        self.audio.flush()
+        self.assertIs(self.playback.channels['music'], original)
+        self.assertIs(original.get_sound(), self.playback.sounds[32])
 
     def test_reinforcements_hold_combat_and_foreground_music_cancels_the_overlap(self):
         self.ambient()

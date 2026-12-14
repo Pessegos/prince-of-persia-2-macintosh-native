@@ -48,6 +48,7 @@ SURF_RELEASE = .550
 # beat through immediately, then ease back into exploration more gradually.
 ENTER_COMBAT = (.300, .025)
 LEAVE_COMBAT = (.350, .170)
+SHIP_EXIT = (.300, 0)
 # PlayerCtrl 4:3c02-3c24 waits for the sound playing to end before it counts
 # a death on, unless that sound is the gates' movement or 192. In the mix of
 # effects the surf also holds neither that wait nor the death's message: it
@@ -634,6 +635,9 @@ class MixerPlayback:
 
     def busy(self, bus):
         self.expire_speaker_loop()
+        # LevelExit polls the music channel after regular game flushes stop.
+        if bus == 'music' and getattr(self, 'ambient_tails', None):
+            self.retire_ambient_tails()
         channel = self.channels[bus]
         return channel.get_busy() and channel not in getattr(self, 'fading_effects', ())
 
@@ -1244,6 +1248,11 @@ class AudioEngine:
     def add_song(self, cue, ambient=False, *, transition=None):
         # AddSong 5:4d58 retains the first request in the current game frame.
         if self.pending_song is None and self.available(cue):
+            # Pose 149 on the ship starts cue 32, also used on cavern stairs.
+            # Let only RoofA-D fade under its existing silent introduction.
+            if (transition is None and cue == 32 and self.current_music_ambient
+                    and self.current_music in range(40, 44)):
+                transition = SHIP_EXIT
             self.pending_song = cue
             self.pending_song_ambient = ambient
             self.pending_music_group = None
