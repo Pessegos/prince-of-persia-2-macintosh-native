@@ -595,7 +595,7 @@ segment,segment_name,name,body_offset,marker_offset,body_method,review_status,pr
 15,NISs,DissolveNIS,0x0bce,0x0be4,prologue,indexed-only,,No semantic review recorded in this prototype catalog,20,1
 15,NISs,NISDialog,0x0bf4,0x0c28,decoded,indexed-only,,No semantic review recorded in this prototype catalog,36,3
 15,NISs,DrawSHAPfromID,0x0c36,0x0ce0,jump_table,indexed-only,,No semantic review recorded in this prototype catalog,5,3
-15,NISs,AboardShip,0x0cf2,0x1622,prologue,partial,pop2/intro.py;tools/extract_intro.py;tests/test_level_ending.py,Branch ledger rows with tested (T) scope citing CODE in this marker region: Voyage thunder,0,137
+15,NISs,AboardShip,0x0cf2,0x1622,prologue,partial,pop2/intro.py;tools/extract_intro.py;tests/test_level_ending.py,Branch ledger rows with tested (T) scope citing CODE in this marker region: Voyage voice,0,137
 15,NISs,NISCarpet,0x1630,0x19b4,prologue,indexed-only,,No semantic review recorded in this prototype catalog,0,48
 15,NISs,TransFunc1,0x19c2,0x1a36,jump_table,indexed-only,,No semantic review recorded in this prototype catalog,0,3
 15,NISs,TransFunc3,0x1a44,0x1a68,jump_table,indexed-only,,No semantic review recorded in this prototype catalog,0,1
@@ -687,7 +687,7 @@ segment,segment_name,name,body_offset,marker_offset,body_method,review_status,pr
 16,Anim & Audio,DestroyAudioRef,0x1c86,0x1cf2,decoded,indexed-only,,No semantic review recorded in this prototype catalog,1,3
 16,Anim & Audio,DestroySoundId,0x1d06,0x1d32,prologue,indexed-only,,No semantic review recorded in this prototype catalog,0,2
 16,Anim & Audio,DestroySoundItem,0x1d44,0x1e32,decoded,indexed-only,,No semantic review recorded in this prototype catalog,4,8
-16,Anim & Audio,GetSndItemForId,0x1ea0,0x1f02,jump_table,partial,pop2/intro.py;tools/extract_intro.py;tests/test_level_ending.py,Branch ledger rows with tested (T) scope citing CODE in this marker region: Voyage thunder,7,0
+16,Anim & Audio,GetSndItemForId,0x1ea0,0x1f02,jump_table,partial,pop2/intro.py;tools/extract_intro.py;tests/test_level_ending.py,Branch ledger rows with tested (T) scope citing CODE in this marker region: Voyage voice,7,0
 16,Anim & Audio,GetSndItemType,0x1f16,0x1f5a,prologue,indexed-only,,No semantic review recorded in this prototype catalog,0,0
 16,Anim & Audio,PauseAudioSystem,0x1f6c,0x1fd8,jump_table,indexed-only,,No semantic review recorded in this prototype catalog,5,6
 16,Anim & Audio,PlaySound,0x201e,0x2046,jump_table,reference-only,pop2/audio.py,native Mac driver playback replaced by SDL; full handle pipeline not translated,18,2
@@ -698,8 +698,8 @@ segment,segment_name,name,body_offset,marker_offset,body_method,review_status,pr
 16,Anim & Audio,ResetSoundItem,0x2200,0x229e,jump_table,indexed-only,,No semantic review recorded in this prototype catalog,32,2
 16,Anim & Audio,ResumeAudioSystem,0x22b0,0x22fc,jump_table,indexed-only,,No semantic review recorded in this prototype catalog,5,3
 16,Anim & Audio,SetVolumeLevel,0x2344,0x2384,jump_table,indexed-only,,No semantic review recorded in this prototype catalog,3,4
-16,Anim & Audio,SetSoundId,0x2396,0x23be,jump_table,partial,pop2/intro.py;tools/extract_intro.py;tests/test_level_ending.py,Branch ledger rows with tested (T) scope citing CODE in this marker region: Voyage thunder,39,2
-16,Anim & Audio,SetSoundItem,0x23cc,0x2538,jump_table,partial,pop2/intro.py;tools/extract_intro.py;tests/test_level_ending.py,Branch ledger rows with tested (T) scope citing CODE in this marker region: Voyage thunder,4,8
+16,Anim & Audio,SetSoundId,0x2396,0x23be,jump_table,partial,pop2/intro.py;tools/extract_intro.py;tests/test_level_ending.py,Branch ledger rows with tested (T) scope citing CODE in this marker region: Voyage voice,39,2
+16,Anim & Audio,SetSoundItem,0x23cc,0x2538,jump_table,partial,pop2/intro.py;tools/extract_intro.py;tests/test_level_ending.py,Branch ledger rows with tested (T) scope citing CODE in this marker region: Voyage voice,4,8
 16,Anim & Audio,SetSoundItemKeepVal,0x2548,0x2598,jump_table,indexed-only,,No semantic review recorded in this prototype catalog,3,0
 16,Anim & Audio,SoundIdOn,0x25b0,0x25f0,jump_table,indexed-only,,No semantic review recorded in this prototype catalog,4,2
 16,Anim & Audio,SoundItemOn,0x25fe,0x264c,jump_table,partial,pop2/audio_loop.py;tests/test_audio_loop.py;tools/probe_stone_gate_audio.py;pop2/audio.py,Branch ledger rows with tested (T) scope citing CODE in this marker region: Cavern movement17 internal sustain loop and cue admission,12,0

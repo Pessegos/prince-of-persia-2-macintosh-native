@@ -17,7 +17,7 @@ through the ship's departure, the voyage cutscene and the beach arrival.
   the 28000-range artwork and dialogue from NIS.rsrc, MIDI 28100/28101 and
   the original voice/effect resources. Playback uses 128 drawing, palette,
   timer, audio and wait operations from ending.json. Two original requests at
-  15:1096 and 15:10f0 specify thunder resource 26005, but the live Macintosh
+  15:1096 and 15:10f0 specify voice resource 26005, but the live Macintosh
   Sound Manager starts it only once. The Windows importer and legacy-program
   loader retain the first start.
 - The scene uses separate frame and story palettes. Its initial fade restores

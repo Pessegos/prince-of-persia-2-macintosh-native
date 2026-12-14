@@ -262,7 +262,7 @@ reach the ordinary beach entry.
 
 The native voyage records songs 28100 and 28101 and audible starts of
 28001, 28002, 28003, 28005, 26005, 30500 and 10013. The original
-reaches both guarded calls for thunder 26005 at `15:1096` and
+reaches both guarded calls for voice 26005 at `15:1096` and
 `15:10f0`. Two independent full guest runs each logged one accepted
 Sound Manager start at `16:24ec`, after the first call. The previous
 Windows mixer started both, at updates 3175 and 3339. Run the full
@@ -278,6 +278,11 @@ The branch at `16:23ac` returns without calling `SetSoundItem`.
 The observed gap is 168 native ticks between requests, with the
 effect slot clear at the second request. The comparison uses the
 original sound resources, controller and device clock.
+
+Listening to the imported recordings identifies 26005 as the voice calling
+the Prince and 30500 as thunder. The voyage and tree copies of 26005 are
+byte-identical and accompany matching captions (TEXT 28000 line 4 and
+26000 line 3). This corrects the sound label in the trace above.
 
 ### Hard landing, retry and saves
 
@@ -4006,7 +4011,7 @@ before the final run. The later room-11 recovery change passed the
 focused 197-test run with two skips and a new 5,076-test shared-desktop
 run with 14 skips and no failures. Both updated Windows campaign tapes
 were replayed through the unskipped horse scene into playable level 10.
-The opening, checkpoint activation and restore, thunder, palette
+The opening, checkpoint activation and restore, voyage voice, palette
 and cavern landing regressions all reject their prior results.
 The level-9 wall recoil passed 203 focused tests with two skips.
 Both Windows campaign tapes still reach playable level 10. The
@@ -4153,7 +4158,7 @@ viewport again.
 
 | Level | Verified routes and bounded trials | Campaign comparison still needed |
 | --- | --- | --- |
-| 1 | The paired New Game opening, rooftop and harbor, ship exit, and checkpoint and no-checkpoint trials. File verification, the prompt raster, the glass clip, the curtain redraw and the end-song cue have paired regressions. The voyage trace verifies why the second thunder request is silent. Aligned rooftop audio and the MIDI timer trace distinguish score timing from playback latency in the guest. | Establish how much of the MIDI callback delay comes from emulation or the original platform's timer service. |
+| 1 | The paired New Game opening, rooftop and harbor, ship exit, and checkpoint and no-checkpoint trials. File verification, the prompt raster, the glass clip, the curtain redraw and the end-song cue have paired regressions. The voyage trace verifies why the second request for voice 26005 is silent. Aligned rooftop audio and the MIDI timer trace distinguish score timing from playback latency in the guest. | Establish how much of the MIDI callback delay comes from emulation or the original platform's timer service. |
 | 2 | [Desert controller and rendering](../DESERT_RECOVERY.md), including the 15 stone variants, gate phase 19, sand peel, original challenge and deliberate artwork lift. Both ordinary passages enter the caverns. The quicksand branches compare chamber reentry after retry and File load. The paired tapes cover the held palette, Prince's edge clip, six synchronized stones, the floor clip, the four live stone starts, the gate's opening timing and the first wave after returning to the beach. The chamber keeps its approved top row across the cuts. | Align the original cross-level palette clock and the timing of later wave repeats. |
 | 3 | [User's clean Macintosh route](../LEVEL3_ROUTE_AUDIT.md). The paired tapes cover ordinary entry, both hard landings, dart damage, death and save restoration. Both normal campaigns enter level 4. The shared New Game detour reaches 5/5 after both flasks and locates the first room-20 wall response difference in the Windows safety sweep. The room-22 landing, bumps and recoil now match the Macintosh. | Compare the remaining particle and ambient phases and retime the room-20 skeleton evasion on the optional two-flask route to room 13. |
 | 4 | [Cavern recovery](../CAVERN_RECOVERY.md) and both normal campaigns through the tree scene. The gate-bump images distinguish the approved room-2 floor join from the torch phase. A seeded trial and regression verify the stationary heap's room ownership. The post-plate death branch matches the exit, gate and entrance state after retry and File Open. Five matched poses agree at the exit jamb. | Match the trailing skeletons, torch phases and the remaining room scenery. Align the return wake, footstep and gate sounds. |
