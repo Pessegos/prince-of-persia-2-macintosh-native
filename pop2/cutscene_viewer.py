@@ -80,7 +80,8 @@ class ReplayAudio:
             original = self.engine.soundtrack_entry(cue, self.engine.music_source)
             if entry is None or entry is original:
                 return self.sounds[cue]
-            self.alternates[cue] = self.sounds.alternate(cue, self.engine.directory / entry['file'])
+            self.alternates[cue] = self.sounds.alternate(
+                cue, self.engine.directory / entry['file'], entry.get('music_db', 0))
         return self.alternates[cue]
 
     def switch_scene_song(self, resource_id, offset):

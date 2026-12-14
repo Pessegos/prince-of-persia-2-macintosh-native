@@ -1,7 +1,6 @@
 """SDL effect mixing with coalesced stone-mechanism voices."""
 
 from collections import UserDict
-from functools import cached_property
 import io
 import json
 import logging
@@ -22,6 +21,7 @@ from pop2.ui_audio import HOVER_NOTES, menu_pcm
 from pop2.bat_sound import bat_pcm
 from pop2.fire_sound import fire_pcm
 from pop2.mechanism_audio import GateVoice
+from pop2.music_levels import RENDERINGS as BALANCED_RENDERINGS, SONG_DB
 from pop2.music_transition import fade_pcm, horse_music_ending, TEMPLE_FADE_IN
 from pop2.scene_music import CROSSFADE_MS, crossfade_music, game_position
 from pop2.pc_speaker import DOS_PRIORITIES
@@ -89,8 +89,13 @@ def dos_music_entry(directory, dos, key, entry, source=DOS_SB_MUSIC):
         found = dos['cues'].get(str(key))
     if not isinstance(found, dict) or not (Path(directory) / source / str(found.get('file'))).is_file():
         return None
+    trim = None
+    if (not found.get('silent') and key in SONG_DB
+            and dos.get('rendering') == BALANCED_RENDERINGS[source]):
+        trim = SONG_DB[key][DOS_MUSIC_SOURCES.index(source)]
     return {**entry, 'file': f"{source}/{found['file']}", 'duration': found['duration'],
             'markers': dict(found.get('markers', {})), 'music_source': source,
+            **({'music_db': trim} if trim else {}),
             **({'silent': True} if found.get('silent') else {})}
 
 
@@ -172,15 +177,34 @@ def at_volume(mixer, sound, volume):
     return mixer.Sound(buffer=np.clip(np.round(samples * gain), -32768, 32767).astype('<i2').tobytes())
 
 
+def trim_song(samples, db):
+    """Apply one constant trim to freshly decoded stereo PCM before sharing it.
+
+    The menu, credits and both players take slices of PCM. A Sound's volume
+    would be lost on each slice and cannot amplify a quiet arrangement.
+    """
+    gain = 10 ** (db / 20)
+    if gain > 1:
+        # A different ROM may render a stronger peak. Lower the entire trim
+        # if necessary, leaving 1 dB of headroom without limiting individual notes.
+        peak = max(int(samples.max(initial=0)), -int(samples.min(initial=0)))
+        if peak:
+            gain = max(1.0, min(gain, (32767 * 10 ** (-1 / 20)) / peak))
+    # Limit temporary storage even for a long film on a live switch.
+    for start in range(0, len(samples), 65536):
+        block = samples[start:start + 65536]
+        scaled = np.multiply(block, gain, dtype=np.float32)
+        np.rint(scaled, out=scaled)
+        block[:] = scaled
+
+
 class _SoundFile:
     """Cues sharing a WAV in one soundtrack can share its first read too."""
 
-    def __init__(self, mixer, path):
-        self.mixer, self.path = mixer, path
-
-    @cached_property
-    def sound(self):
-        return self.mixer.Sound(str(self.path))
+    def __init__(self, path, music_db=0):
+        self.path = path
+        self.music_db = music_db
+        self.sound = None
 
 
 class _Sounds(UserDict):
@@ -198,14 +222,16 @@ class _Sounds(UserDict):
             if item.get('kind') == 'midi':
                 self.mac_songs[cue] = path
                 if cue not in unread:
-                    self.data[cue] = _SoundFile(mixer, path)
+                    self.data[cue] = _SoundFile(path)
             elif cue not in unread:
                 self.data[cue] = self._prepare(cue, mixer.Sound(str(path)))
 
-    def _prepare(self, cue, sound):
+    def _prepare(self, cue, sound, music_db=0):
         if cue == scene_sound_key(25006, 0):
             rate, _bits, channels = self.mixer.get_init()
-            return self.mixer.Sound(buffer=horse_music_ending(sound.get_raw(), rate, channels))
+            sound = self.mixer.Sound(buffer=horse_music_ending(sound.get_raw(), rate, channels))
+        if music_db:
+            trim_song(np.frombuffer(sound, dtype='<i2'), music_db)
         if cue in GATE_SLAM_CUES and cue not in self.silent:
             # Sample-clock delay, paused/cancelled with the effect channel.
             rate, bits, channels = self.mixer.get_init()
@@ -213,9 +239,9 @@ class _Sounds(UserDict):
             return self.mixer.Sound(buffer=silence + sound.get_raw())
         return sound
 
-    def alternate(self, cue, path):
+    def alternate(self, cue, path, music_db=0):
         """Decode one viewer sound without replacing the campaign's cached copy."""
-        return self._prepare(cue, self.mixer.Sound(str(path)))
+        return self._prepare(cue, self.mixer.Sound(str(path)), music_db)
 
     def __getitem__(self, cue):
         return self.load(cue, fallback=True)
@@ -225,7 +251,8 @@ class _Sounds(UserDict):
         if not isinstance(value, _SoundFile):
             return value
         try:
-            sound = value.sound
+            if value.sound is None:
+                value.sound = self._prepare(cue, self.mixer.Sound(str(value.path)), value.music_db)
         except FileNotFoundError:
             # A background preparation briefly removes the old DOS folder.
             # Use this cue's Macintosh version once and retry DOS next time.
@@ -242,8 +269,8 @@ class _Sounds(UserDict):
             if path is None or path == value.path:
                 raise
             return self._prepare(cue, self.mixer.Sound(str(path)))
-        self.data[cue] = self._prepare(cue, sound)
-        return self.data[cue]
+        self.data[cue] = value.sound
+        return value.sound
 
 
 class MixerPlayback:
@@ -355,9 +382,14 @@ class MixerPlayback:
             if _made_here(item) and cue in self.original_sounds:
                 self.sounds[cue] = self.original_sounds[cue]
             elif item.get('file'):
-                if item['file'] not in files:
-                    files[item['file']] = _SoundFile(self.mixer, self.directory / item['file'])
-                self.sounds[cue] = files[item['file']]
+                # Only share identical preparations. Two cues may point to
+                # the same file with different trims or playback envelopes.
+                db = item.get('music_db', 0)
+                special = not item.get('silent') and (cue in GATE_SLAM_CUES or cue == scene_sound_key(25006, 0))
+                key = item['file'], db, cue if special else None
+                if key not in files:
+                    files[key] = _SoundFile(self.directory / item['file'], db)
+                self.sounds[cue] = files[key]
                 if item.get('silent'):
                     self.silent[cue] = float(item.get('duration', 0.0))
             elif cue in self.sounds:
