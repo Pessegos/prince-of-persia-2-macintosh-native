@@ -937,13 +937,17 @@ class WindowControls(InputRouting):
         self.audio_notice_after_id = self.root.after(2000, self.clear_audio_notice)
         self.render()
 
-    def apply_menu_volume(self, kind, *, keyboard=False):
+    def apply_menu_volume(self, kind, *, keyboard=False, dragging=False):
         level = getattr(self.game_menu, f'{kind}_volume')
         audio = getattr(self, 'audio', None)
         if hasattr(audio, 'set_volume_level'):
             audio.set_volume_level(kind, level)
         remember(**{f'{kind}_percent': level})
-        if keyboard and kind == 'sound':
+        if dragging and kind in ('music', 'sound'):
+            # Only a new press can start another sample once this one ends.
+            if hasattr(audio, 'adjust_volume_sample'):
+                audio.adjust_volume_sample(kind)
+        elif keyboard and kind == 'sound':
             self.stop_volume_sample()  # One effect on key release.
         else:
             self.play_volume_sample(kind)
@@ -2589,7 +2593,7 @@ class WindowControls(InputRouting):
             # A slider's knob held: it follows the pointer, heard at its new volume.
             point = self.dev_pointer(event)
             if point is not None and menu.drag_volume(point[0]) == 'volume':
-                self.apply_menu_volume(menu.volume_drag)
+                self.apply_menu_volume(menu.volume_drag, dragging=True)
                 self.redraw_menu()
             return 'break'
         browser = getattr(getattr(self, 'game_menu', None), 'save_browser', None)

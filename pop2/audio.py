@@ -608,6 +608,10 @@ class MixerPlayback:
         if channel.get_sound() is not sample:
             channel.play(sample)
 
+    def set_volume_sample_gain(self, gain):
+        if self.volume_sample_channel is not None:
+            self.volume_sample_channel.set_volume(gain)
+
     def stop_volume_sample(self):
         if self.volume_sample_channel is not None:
             self.volume_sample_channel.stop()
@@ -797,12 +801,20 @@ class AudioEngine:
     def music_source_available(self, source):
         return source == MAC_MUSIC or bool(getattr(self, 'dos_versions', {}).get(source))
 
+    def volume_sample_gain(self, kind):
+        if kind == 'master':
+            return level_gain(self.volume_levels['master'])
+        return self.bus_volume('music' if kind == 'music' else 'effect')
+
+    def adjust_volume_sample(self, kind):
+        adjust = getattr(self.playback, 'set_volume_sample_gain', None)
+        if adjust is not None:
+            adjust(self.volume_sample_gain(kind))
+
     def play_volume_sample(self, kind):
         play = getattr(self.playback, 'play_volume_sample', None)
         if play is not None and self.sound_enabled:
-            gain = (level_gain(self.volume_levels['master']) if kind == 'master'
-                    else self.bus_volume('music' if kind == 'music' else 'effect'))
-            play(kind, gain)
+            play(kind, self.volume_sample_gain(kind))
 
     def stop_volume_sample(self):
         stop = getattr(self.playback, 'stop_volume_sample', None)

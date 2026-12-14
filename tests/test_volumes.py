@@ -308,8 +308,38 @@ class SceneTests(unittest.TestCase):
             scene.dev_hover(drag)
             scene.dev_release(drag)
         self.assertEqual(playback.stop_volume_sample.call_count, 2)
-        self.assertEqual(playback.play_volume_sample.call_args_list,
-                         [call('music', 1.0), call('music', 1.0), call('music', level_gain(40))])
+        self.assertEqual(playback.play_volume_sample.call_args_list, [call('music', 1.0)] * 2)
+        playback.set_volume_sample_gain.assert_called_once_with(level_gain(40))
+
+    def test_drag_after_preview_ends_stays_silent_until_next_press(self):
+        scene = self.scene
+        with TemporaryDirectory() as directory, patch.dict(os.environ, {'SDL_AUDIODRIVER': 'dummy'}):
+            mixer = MixerPlayback(directory, {})
+            try:
+                scene.audio = AudioEngine(playback=mixer, mix_mechanisms=False)
+                menu = self.open_sound_page()
+                for kind, cue in (('music', 24), ('sound', 10)):
+                    with self.subTest(kind=kind), patch.object(scene, 'dev_pointer', side_effect=lambda e: (e.x, e.y)):
+                        mixer.sounds[cue] = mixer.mixer.Sound(buffer=bytes(48000 * 4))
+                        y = menu.row_rect(row(menu, kind))[1] + 2
+                        press = SimpleNamespace(num=1, x=menu.volume_x(80), y=y)
+                        scene.dev_click(press)
+                        channel = mixer.volume_sample_channel
+                        self.assertTrue(channel.get_busy())
+                        scene.dev_hover(SimpleNamespace(state=0x100, x=menu.volume_x(50), y=y))
+                        self.assertEqual(channel.get_volume(), 0.25)
+                        channel.stop()  # Simulate the end of the sample while still held.
+                        for level in (40, 0, 80):
+                            scene.dev_hover(SimpleNamespace(state=0x100, x=menu.volume_x(level), y=y))
+                            self.assertEqual(scene.audio.volume_levels[kind], level)
+                            self.assertFalse(channel.get_busy())
+                        scene.dev_release(press)
+                        self.assertFalse(channel.get_busy())
+                        scene.dev_click(press)
+                        self.assertTrue(channel.get_busy())
+                        scene.dev_release(press)
+            finally:
+                mixer.close()
 
     def test_successive_music_clicks_restart_the_phrase_at_each_new_level(self):
         scene = self.scene
@@ -358,8 +388,8 @@ class SceneTests(unittest.TestCase):
             scene.dev_hover(drag)
             scene.dev_release(drag)
         self.assertEqual(playback.stop_volume_sample.call_count, 2)
-        self.assertEqual(playback.play_volume_sample.call_args_list,
-                         [initial, initial, call('sound', level_gain(50) * level_gain(40))])
+        self.assertEqual(playback.play_volume_sample.call_args_list, [initial, initial])
+        playback.set_volume_sample_gain.assert_called_once_with(level_gain(50) * level_gain(40))
 
     def test_quick_volume_reopens_at_the_saved_level_without_audio(self):
         self.scene.audio = None

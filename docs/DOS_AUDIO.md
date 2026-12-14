@@ -137,9 +137,9 @@ ambient, story and cutscene music. **Game sounds** controls the effects.
 With **Menu sounds** enabled, pressing the mouse button on either slider
 starts its preview at the chosen volume. Music plays a short phrase from
 the selected soundtrack and Game sounds plays a sword clash. Each new click
-restarts the preview. Dragging adjusts its volume as it plays. With the
-keyboard, the sword clash plays on key release. The game stays paused
-during these samples.
+restarts the preview. Dragging adjusts its volume as it plays. Once the
+preview ends, the slider stays silent until the next click. With the keyboard,
+the sword clash plays on key release. The game stays paused during these samples.
 
 **Mute all** (Alt+T) silences everything and preserves the chosen levels.
 **Ambient music** (Alt+M) controls the ambient tracks alone. Settings are
