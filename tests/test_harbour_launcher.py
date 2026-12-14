@@ -236,6 +236,7 @@ class HiddenLauncherTests(unittest.TestCase):
         repository = "https://github.com/Pessegos/prince-of-persia-2-macintosh-native"
         self.window.action("about")
         self.window.repaint()
+        self.assertNotEqual(self.desk.hit(400, 142), "github")
         with patch.object(app.webbrowser, "open", return_value=True) as visit:
             self.click(426, 142)
             visit.assert_called_once_with(repository, new=2)
