@@ -37,6 +37,27 @@ class SlotDrawingTests(unittest.TestCase):
             self.assertEqual(compose_list(lists['commands'], states), render(states)['commands']['commands'],
                              states)
 
+    def test_room_tables_reuse_single_draws_including_disappearing_fragments(self):
+        from pop2.slot_drawing import compose_list
+        from tools.extract_slots import room_slot_lists
+
+        calls = []
+        slot = (0, 3, 0)
+
+        def render(states, only=None):
+            calls.append((states, only))
+            a, b = states
+            result = scene([(slot, 'back', 40 + b, 5)] if not a or b else [])
+            result['reads'] = {slot: {(0, 1), (0, 2)}}
+            return {'commands': result}
+
+        table = room_slot_lists(render, [2, 2], [{(0, 1)}, {(0, 2)}])['commands']
+        self.assertEqual(calls, [((0, 0), None), ((1, 0), None), ((0, 1), None),
+                                 ((1, 1), frozenset({slot}))])
+        self.assertEqual(list(table['tables'][0][2]), ['0,0', '0,1', '1,0', '1,1'])
+        self.assertEqual(compose_list(table, (1, 0)), [])
+        self.assertEqual(compose_list(table, (1, 1))[0][1], 41)
+
     def test_scythe_animation_keeps_the_rubble_on_each_struck_half(self):
         import struct
 
