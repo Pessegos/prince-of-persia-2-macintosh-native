@@ -10,6 +10,15 @@ HORSE_END_SECONDS = 19.0
 TEMPLE_FADE_IN = 1.0
 
 
+def temple_rise(elapsed, source):
+    """Meet the end of the ride even after a slow level load or a late seek."""
+    # The two card arrangements have one more strong attack around 18 s.
+    # Give it room before bringing the temple up to full level. On Mac the
+    # final chord is already decaying by then.
+    duration = HORSE_FADE_OUT if source in ('dos-sb', 'dos-mt32') else TEMPLE_FADE_IN
+    return min(duration, max(.35, HORSE_END_SECONDS - elapsed))
+
+
 def fade_pcm(raw, rate, channels, *, into=0, out=0):
     samples = np.frombuffer(raw, dtype='<i2').reshape(-1, channels).copy()
     for seconds, entering in ((into, True), (out, False)):

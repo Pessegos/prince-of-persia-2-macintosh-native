@@ -22,8 +22,10 @@ from pop2.bat_sound import bat_pcm
 from pop2.fire_sound import fire_pcm
 from pop2.mechanism_audio import GateVoice
 from pop2.music_levels import RENDERINGS as BALANCED_RENDERINGS, SONG_DB
-from pop2.music_transition import fade_pcm, horse_music_ending, TEMPLE_FADE_IN
-from pop2.scene_music import CROSSFADE_MS, crossfade_music, game_position
+from pop2.music_transition import (
+    HORSE_END_SECONDS, TEMPLE_FADE_IN, fade_pcm, horse_music_ending, temple_rise,
+)
+from pop2.scene_music import CROSSFADE_MS, HorseEnding, crossfade_music, game_position
 from pop2.pc_speaker import DOS_PRIORITIES
 
 
@@ -308,6 +310,8 @@ class MixerPlayback:
         self.volume_sample_channel = None
         # A finished song ringing on while the next one plays (ring_out_music).
         self.music_tail = None
+        self.horse_ending = None
+        self.music_fade_in = 0
         self.ui_sounds = {kind: mixer.Sound(buffer=menu_pcm(kind, rate, channels)) for kind in ('click', 'reveal')}
         # One note for each step of the run that hovering plays, in turn.
         self.ui_hover_notes = tuple(mixer.Sound(buffer=menu_pcm('hover', rate, channels, variant))
@@ -431,7 +435,9 @@ class MixerPlayback:
                 yield channel
 
     def _song_sounds(self):
-        return self.music_sounding and self.channels['music'].get_busy()
+        ending = getattr(self, 'horse_ending', None)
+        return ((self.music_sounding and self.channels['music'].get_busy())
+                or (ending is not None and ending.busy()))
 
     def _gate_voice(self, bus):
         if bus == getattr(self, 'gate_bus', 'effect'):
@@ -500,7 +506,11 @@ class MixerPlayback:
     def play(self, bus, cue, offset=0, *, fade_in=0):
         if cue in getattr(self, 'absent', ()):
             return
-        if bus != 'music':
+        if bus == 'music':
+            self.music_fade_in = fade_in
+            if not fade_in and getattr(self, 'horse_ending', None) is not None:
+                self.horse_ending.stop()
+        else:
             self._end_effect_fade(self.channels[bus])
         if cue in getattr(self, 'silent', {}):
             self._play_silence(bus, cue, offset)
@@ -614,12 +624,30 @@ class MixerPlayback:
         tail.set_volume(self.channels['music'].get_volume())
         self.music_tail, self.channels['music'] = self.channels['music'], tail
 
-    def switch_song(self, cue, offset, gain):
+    def retain_horse(self):
+        if self.horse_ending is None:
+            self.horse_ending = HorseEnding(self.mixer)
+        self.horse_ending.take(self)
+
+    def switch_song(self, cue, offset, gain, *, horse_position=None):
         if not self.channels['music'].get_busy():
             return False
         sound = self.sounds.load(cue, fallback=False)
-        if sound is None or not crossfade_music(self, sound, offset, gain, silent_duration=self.silent.get(cue)):
+        if sound is None:
             return False
+        if offset < self.music_fade_in and cue not in self.silent:
+            # Resume the first ambience's envelope at the new playhead.
+            # The hotkey's shorter crossfade is applied on top of it.
+            rate, _bits, channels = self.mixer.get_init()
+            sound = self.mixer.Sound(buffer=fade_pcm(sound.get_raw(), rate, channels, into=self.music_fade_in))
+        ending = self.horse_ending
+        ride = None
+        if horse_position is not None and ending is not None and ending.busy():
+            ride = self.sounds.load(scene_sound_key(25006, 0), fallback=False)
+        if not crossfade_music(self, sound, offset, gain, silent_duration=self.silent.get(cue)):
+            return False
+        if ride is not None:
+            crossfade_music(ending, ride, horse_position, gain)
         self.music_sounding = cue not in self.silent
         return True
 
@@ -710,6 +738,7 @@ class MixerPlayback:
     def stop(self, bus):
         self.channels[bus].stop()
         if bus == 'music':
+            self.music_fade_in = 0
             for channel in self._music_tails():
                 channel.stop()
         if bus == 'effect':
@@ -727,8 +756,10 @@ class MixerPlayback:
     def set_volume(self, bus, volume):
         self.channels[bus].set_volume(volume)
         if bus == 'music':
+            ending = getattr(self, 'horse_ending', None)
+            ride_channel = ending.channels['music'] if ending is not None else None
             for channel in self._music_tails():
-                if not volume:
+                if not volume and channel is not ride_channel:
                     # A pending SDL fade-out would restore its starting gain.
                     channel.stop()
                 channel.set_volume(volume)
@@ -761,7 +792,13 @@ class MixerPlayback:
         return () if getattr(self, 'ambient_channel', None) is None else (self.ambient_channel,)
 
     def _music_tails(self):
-        return () if getattr(self, 'music_tail', None) is None else (self.music_tail,)
+        if getattr(self, 'music_tail', None) is not None:
+            yield self.music_tail
+        ending = getattr(self, 'horse_ending', None)
+        if ending is not None:
+            yield ending.channels['music']
+            if ending.music_tail is not None:
+                yield ending.music_tail
 
     def pause(self, paused):
         for channel in (*self.channels.values(), *self._gate_tails(), *self.effect_channels,
@@ -847,6 +884,9 @@ class AudioEngine:
         self.speaker_effects_active = False
         # Seconds into the current song where the game counts it ended, or None.
         self.music_end = None
+        # Position in the ride corresponding to time zero of the first
+        # temple song, while the two play together.
+        self.horse_start = None
         self.volume_levels = dict.fromkeys(VOLUME_KINDS, VOLUME_LEVELS)
         # The playback made the Macintosh's sounds; then those of the source asked for.
         if music_source != MAC_MUSIC and self.music_source_available(music_source):
@@ -977,8 +1017,9 @@ class AudioEngine:
         self.pending_effects.clear()
         self.gate_events = None
 
-    def _track_song(self, key, entry, offset, *, scene=False):
+    def _track_song(self, key, entry, offset, *, scene=False, horse_start=None):
         self.playing_song = key, entry
+        self.horse_start = horse_start
         self.scene_managed = scene
         self.pending_music_switch = False
         self.music_clock = [None if self.paused else time.monotonic(), offset]
@@ -1000,8 +1041,17 @@ class AudioEngine:
         if offset is None:
             return
         try:
-            if switch(key, offset, self.bus_volume('music')):
-                self._track_song(key, new, offset)
+            # The temple song maps between different tempos, but the
+            # retained ride always follows the movie's absolute seconds.
+            options = {}
+            horse_start = None
+            if self.horse_start is not None:
+                position = self.horse_start + elapsed
+                if position <= HORSE_END_SECONDS - CROSSFADE_MS / 1000:
+                    options['horse_position'] = position
+                    horse_start = position - offset
+            if switch(key, offset, self.bus_volume('music'), **options):
+                self._track_song(key, new, offset, horse_start=horse_start)
         except (OSError, RuntimeError, ValueError):
             logging.getLogger(__name__).exception("Could not switch game music %s to %s", key, self.music_source)
 
@@ -1117,6 +1167,12 @@ class AudioEngine:
         self.music_fade_in_pending = True
         return True
 
+    def _overlap_horse(self):
+        # PC Speaker has no audible temple theme. Leave the ride on
+        # its single voice until it reaches the end of its own fade.
+        return (self.music_fade_in_pending and self.current_music == 25006
+                and not self.speaker and hasattr(self.playback, 'retain_horse'))
+
     def add_sound(self, cue, actor_type=0):
         # Distinct effects mix; repeated cues coalesce. Mechanisms and the
         # comparison mode retain AddSound 5:4d84: smaller priorities win.
@@ -1230,6 +1286,7 @@ class AudioEngine:
         else:
             self.playback.stop('music')
         self.music_end = None
+        self.horse_start = None
         self.playing_song = None
         self.pending_music_switch = False
 
@@ -1304,6 +1361,15 @@ class AudioEngine:
                     sustain(bus) if bus == 'closing' else sustain()
         if self.pending_song is not None:
             ring_out = getattr(self.playback, 'ring_out_music', None)
+            fade_in = 0
+            horse_start = None
+            if self.music_fade_in_pending and self.pending_song_ambient:
+                fade_in = TEMPLE_FADE_IN
+                elapsed = self.music_elapsed()
+                if self._overlap_horse() and elapsed is not None:
+                    self.playback.retain_horse()
+                    horse_start = elapsed
+                    fade_in = temple_rise(elapsed, self.music_source)
             if ring_out is not None and self._song_ringing():
                 ring_out()
             entry = self.cues.get(self.pending_song) or {}
@@ -1312,13 +1378,13 @@ class AudioEngine:
             self.current_music_group = self.pending_music_group
             self.pending_song = None
             self.pending_song_ambient = False
-            if self.music_fade_in_pending and self.current_music_ambient:
-                self.playback.play('music', self.current_music, fade_in=TEMPLE_FADE_IN)
+            if fade_in:
+                self.playback.play('music', self.current_music, fade_in=fade_in)
             else:
                 self.playback.play("music", self.current_music)
             self.music_fade_in_pending = False
             self.scene_timing = {}
-            self._track_song(self.current_music, entry, 0.0)
+            self._track_song(self.current_music, entry, 0.0, horse_start=horse_start)
         self.stopped_effects.clear()
 
     def _prepare_gate_events(self):
@@ -1355,7 +1421,9 @@ class AudioEngine:
         combat = bank['combat_group']
         # PlayAmbient 5:4fd0-4ff4 disables combat selection for bank 5.
         fighting = bool(fighting and combat >= 0)
-        if self._song_sounding():
+        # A natural dismount starts the first room theme under the ride.
+        overlap = self._overlap_horse() and not fighting and not self.paused
+        if self._song_sounding() and not overlap:
             # 5:553c-56be arbitrates before SpecialMusic or the LEVL cell
             # lookup. An active scripted cue has no ordinary ambient group.
             current = self.current_music_group
@@ -1399,6 +1467,7 @@ class AudioEngine:
                 self.pending_song_ambient = False
             if self.current_music_ambient:
                 self.playback.stop("music")
+                self.horse_start = None
                 self.playing_song = None
                 self.pending_music_switch = False
                 self.current_music = None

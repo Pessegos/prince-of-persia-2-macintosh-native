@@ -87,6 +87,37 @@ def _position(old_end, new_end, before, after, elapsed):
     return position
 
 
+class HorseEnding:
+    """Keep the original ride voice live beside the first temple song.
+
+    The hotkey can crossfade both arrangements during the overlap. Give
+    the ride its own pair of channels so switching the temple song cannot
+    recycle the still-audible ending. Reuse them on subsequent visits.
+    """
+
+    def __init__(self, mixer):
+        self.mixer = mixer
+        index = mixer.get_num_channels()
+        mixer.set_num_channels(index + 1)
+        self.channels = {'music': mixer.Channel(index)}
+        self.music_tail = None
+
+    def take(self, playback):
+        old = playback.channels['music']
+        spare = self.channels['music']
+        self.stop()
+        spare.set_volume(old.get_volume())
+        playback.channels['music'], self.channels['music'] = spare, old
+
+    def busy(self):
+        return self.channels['music'].get_busy()
+
+    def stop(self):
+        self.channels['music'].stop()
+        if self.music_tail is not None:
+            self.music_tail.stop()
+
+
 def crossfade_music(playback, sound, offset, gain, *, silent_duration=None):
     """Leave the outgoing SDL channel at its actual playhead while the new one fades in."""
     mixer = playback.mixer
