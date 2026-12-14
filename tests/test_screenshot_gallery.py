@@ -559,9 +559,9 @@ class ScreenshotGalleryTests(unittest.TestCase):
                     ink = interior.convert('L').point(lambda value: 255 if value > 220 else 0).getbbox()
                     self.assertIsNotNone(ink)
                     self.assertAlmostEqual(ink[0] + ink[2], interior.width, delta=2)
-                    # The optical centre sits one page unit below the geometric centre.
-                    expected_y = interior.height / 2 + size[1] / 384
-                    self.assertAlmostEqual((ink[1] + ink[3]) / 2, expected_y, delta=1)
+                    offset = 0.5 if rect == gallery.FOOTER[0] else 1
+                    center_y = round(((rect[1] + rect[3]) / 2 + offset) * size[1] / 384)
+                    self.assertEqual(top + 1 + (ink[1] + ink[3]) // 2, center_y)
 
     def test_open_folder_is_explicit_async_and_does_not_change_destination(self):
         gallery = self.gallery()
