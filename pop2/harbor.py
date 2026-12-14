@@ -6,6 +6,13 @@ WATER_ROOMS = {15, 18}
 SHIP_ROOM = 18
 SHIP_CLIMB_SEQUENCE = 59
 
+# Port staging for the departure. The first plank supports feet from X 278.
+# A left-facing guard's idle foot (pose 166) is 12 pixels ahead of his anchor.
+DOCK_ROW = 1
+DOCK_FRONT_X = 278 + 12
+DOCK_GUARD_SPACING = 66
+DOCK_GUARD_COUNT = 3
+
 
 @dataclass
 class WaterEntry:

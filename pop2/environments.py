@@ -1053,6 +1053,8 @@ class Rooftops(Environment):
 
     def exit_scenery(self):
         self.scene.harbor.advance()
+        if not self.scene.peaceful and self.scene.combat.rooftop_escape:
+            self.scene.combat.finish_dock_arrivals()
 
     def frame_start(self):
         harbor = getattr(self.scene, 'harbor', None)

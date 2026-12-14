@@ -596,39 +596,91 @@ class HarborSceneTests(unittest.TestCase):
         # then waits for the same song to finish.
         self.assertEqual(song_poses, [149])
 
-    def test_guards_stay_lowered_from_ship_grip_through_climb_and_exit_music(self):
-        self.prepare('Room 9')
+    def test_dock_guards_run_to_the_tip_and_watch_the_departure_in_order(self):
+        for screen in ('Room 9', 'Room 10'):
+            with self.subTest(screen=screen):
+                self.check_dock_departure(screen)
+
+    def check_dock_departure(self, screen):
+        self.prepare(screen)
         scene = self.scene
         scene.peaceful = False
         scene.combat.last_guard_at = None
         scene.horizontal_key(None, -1, True)
         self.now = time.perf_counter()
         escaped = False
+        arrivals = {}
+        runners = []
+        lead = None
         for _ in range(240):
             if scene.room_id == 18 and scene.player_x < 350 and not scene.up_held:
                 scene.up_key(None)
                 scene.set_key_state('shift', True)
             self.tick()
+            if scene.room_id == 18:
+                runners = [g for g in scene.combat.active_guards()
+                           if g.room == 18 and g.alive and 0 <= g.state.target_x < 510]
+                if runners and lead is None:
+                    lead = min(runners, key=lambda g: g.state.target_x)
+                if lead is not None and lead.state.target_x > 320:
+                    self.assertIn(lead.state.action, range(186, 200))
             if scene.combat.rooftop_escape:
                 escaped = True
                 self.assertFalse(scene.combat.opponent_to_fight())
                 self.assertTrue(all(g.alert_mode == 0 for g in scene.combat.active_guards()))
+                for guard in runners:
+                    self.assertFalse(guard.sword_drawn)
+                    self.assertEqual((guard.row, guard.state.facing), (1, 0))
+                    if guard.state.action == 166:
+                        arrivals.setdefault(id(guard), scene.harbor.ship_frame)
+                    elif id(guard) in arrivals:
+                        self.fail('A guard left standby after reaching the dock')
             else:
                 self.assertFalse(escaped, 'Ship standby latch was lost during the climb')
             if scene.level_complete or scene.terrain_motion.dead:
                 break
         self.assertTrue(escaped and scene.level_complete)
         self.assertTrue(scene.combat.player.alive)
-        guards = [g for g in scene.combat.active_guards()
-                  if g.alive and g.room == 18 and 0 <= g.state.target_x < 510]
-        self.assertTrue(guards, 'The cinematic must be exercised with real dock guards')
-        for guard in guards:
-            self.assertFalse(guard.sword_drawn)
-            self.assertEqual(guard.state.action, 166)
+        guards = sorted(runners, key=lambda g: g.state.target_x)
+        self.assertEqual(len(guards), 3)
+        self.assertEqual(len(arrivals), 3)
+        self.assertIs(guards[0], lead)
+        self.assertEqual(scene.combat._supporting_column(lead), 5)
+        self.assertFalse(scene.harbor.water)
+        positions = [g.state.target_x for g in guards]
+        for front, back in zip(guards, guards[1:]):
+            self.assertLess(arrivals[id(front)], arrivals[id(back)])
+            self.assertGreaterEqual(back.state.target_x - front.state.target_x, 51)
         self.tick(15)
+        self.assertEqual([g.state.target_x for g in guards], positions)
         self.assertTrue(all(g.state.action == 166 and not g.sword_drawn for g in guards))
         scene.game.place(18, 1, 300, 0, reset_guards=False)
         self.assertFalse(scene.combat.rooftop_escape)
+
+    def test_late_dock_runner_finishes_braking_during_exit_music(self):
+        self.prepare('Room 9')
+        scene = self.scene
+        scene.peaceful = False
+        scene.horizontal_key(None, -1, True)
+        self.now = time.perf_counter()
+        for _ in range(160):
+            if scene.room_id == 18 and scene.player_x < 350 and not scene.up_held:
+                scene.up_key(None)
+                scene.set_key_state('shift', True)
+            # A few early callbacks can move the Prince without an NPC tick.
+            if scene.harbor.ship_frame in (33, 38, 43, 50):
+                scene.combat.last_guard_at = self.now + .01
+            self.tick()
+            if scene.level_complete:
+                break
+        self.assertTrue(scene.level_complete)
+        guards = scene.combat.active_guards()
+        self.assertTrue(any(186 <= g.state.action <= 201 for g in guards))
+        snapshot = scene.player_x, scene.action, scene.combat.world_frame
+        self.tick(10)
+        self.assertEqual((scene.player_x, scene.action, scene.combat.world_frame), snapshot)
+        self.assertEqual(len(guards), 3)
+        self.assertTrue(all(g.state.action == 166 and not g.sword_drawn for g in guards))
 
     def test_dock_ledge_without_ship_grip_does_not_trigger_cinematic_standby(self):
         self.prepare('Room 10')

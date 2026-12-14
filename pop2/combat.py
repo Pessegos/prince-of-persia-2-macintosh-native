@@ -13,6 +13,7 @@ from pop2.coordinates import NATIVE_X_ORIGIN, TILE_WIDTH, native_room, scene_x
 from pop2.bridge import (BRIDGE_LEVEL, BRIDGE_ROOM, bridge_checked, bridge_column,
                          bridge_engage, bridge_gate_open, bridge_tension)
 from pop2.enemy_alerts import alert_path_mode
+from pop2.harbor import DOCK_FRONT_X, DOCK_GUARD_SPACING, DOCK_ROW, SHIP_ROOM
 from pop2.opponent_records import GuardRoomRecord, corpse_sequence, is_dead_pose, removed_on_room_save
 from pop2.skeleton import exit_guarded
 from pop2.sword_controls import ruins_turn_ready
@@ -1500,10 +1501,14 @@ class CombatEncounter:
                 self._brake_guard(guard, 0)
             return
         if self.rooftop_escape or self._temple_gap_separates(guard):
-            # At the docks, stop immediately. In the Temple, the loose slab
-            # can still support a westbound jump until its collapse starts.
             guard.alert_mode = 0
             guard.pursuing = False
+            if (self.rooftop_escape and guard.room == SHIP_ROOM and guard.row == DOCK_ROW
+                    and not guard.sword_drawn):
+                self._watch_ship_departure(guard)
+                return
+            # In the Temple, the loose slab can still support a westbound
+            # jump until its collapse starts.
             if not self.rooftop_escape and self._cross_intact_temple_slab(guard):
                 return
             if guard.sword_drawn and state.action in GUARD_POSES and state.animation_state < 2:
@@ -1752,6 +1757,51 @@ class CombatEncounter:
                    if record is not None else state.target_x)
         return character_column(contact)
 
+    def _running_to_ship(self, guard):
+        # The Prince drops a row just before catching the hull. Let the
+        # distant runners continue until the catch, leaving a gap for
+        # the leader instead of stopping him at the screen boundary.
+        state, prince = guard.state, self.player.state
+        if (self.level_kind != 5 or guard.room != SHIP_ROOM or guard.row != DOCK_ROW
+                or state.facing or state.target_x <= 8 * TILE_WIDTH
+                or self.player.row != 2 or not 102 <= prince.action <= 106
+                or prince.target_x >= 2 * TILE_WIDTH):
+            return False
+        return not any(g.alive and g.row == DOCK_ROW
+                       and 0 < state.target_x - g.state.target_x < 2 * TILE_WIDTH
+                       for g in self.guards)
+
+    def _watch_ship_departure(self, guard):
+        # A carried pursuer can be behind a newly generated runner. Use
+        # their actual order on the dock, breaking ties by bank slot.
+        state = guard.state
+        ahead = sum(other.alive and other.row == DOCK_ROW
+                    and (other.state.target_x, other.bank_slot) < (state.target_x, guard.bank_slot)
+                    for other in self.guards)
+        stop = DOCK_FRONT_X + ahead * DOCK_GUARD_SPACING
+        if state.action == 166:
+            if state.facing:
+                select_sequence(guard, 80)
+            elif state.target_x >= stop + 28:  # First stride of SEQS 84.
+                self._resume_guard_run(guard)
+        elif 186 <= state.action <= 199 or state.action == 212:
+            # SEQS 101 brakes in place. Finish the last full stride that
+            # leaves room for the idle foot, without sliding to a mark.
+            if state.facing or guard.runtime.peek_frame().target_x < stop:
+                self._brake_guard(guard, 0)
+
+    def finish_dock_arrivals(self):
+        # The exit holds gameplay. Only finish runs and brakes already
+        # underway on the flat dock, without new opponents or contacts.
+        for guard in self.guards:
+            state = guard.state
+            if (guard.alive and guard.room == SHIP_ROOM and guard.row == DOCK_ROW
+                    and not guard.sword_drawn and 186 <= state.action <= 201):
+                self._watch_ship_departure(guard)
+                guard.runtime.next_frame()
+                state.current_x = state.target_x
+                state.sound_events.clear()
+
     def _choose_unarmed_guard_action(self, guard):
         state, other = guard.state, self.player.state
         if guard.generation_flags >= 1 and state.action in (192, 196):
@@ -1795,6 +1845,8 @@ class CombatEncounter:
         target_row = (guard.room == self.player.room
                       and self.player.row in (guard.row, guard.alternate_row))
         if not target_row or not advancable_tile(front, state.actor_type):
+            if not target_row and self._running_to_ship(guard) and advancable_tile(front, state.actor_type):
+                return
             # AutoCtrl 4:0696-06d4 lets jump-capable runners reach their
             # takeoff poses, but never run into a low gate to do so.
             if (target_row and guard.generation_flags >= 1
@@ -2051,12 +2103,15 @@ class CombatEncounter:
                                   and self._uses_previous_generation_foot(point, climb_changed_row))
             player = generation_player if sample_before_move else self.player
             column = self._supporting_column(player)
-            if not point.active(player.row, column):
-                continue
             # CheckOppGenPts 6:3a2a selects the first active point through
             # GetOppGenPtOnRow 6:3d28 before checking its corridor and timer.
-            if not point.advance(player, blockers, self.world_frame, self.level,
-                                 player_column=column, guard_column=guard_column):
+            if self.rooftop_escape and point.room == SHIP_ROOM:
+                if len(self.active_guards()) >= 5 or not point.advance_dock(player, blockers):
+                    break
+            elif not point.active(player.row, column):
+                continue
+            elif not point.advance(player, blockers, self.world_frame, self.level,
+                                   player_column=column, guard_column=guard_column):
                 break
             armed = abs(point.column - column) <= 3 and point.life >= 6
             state = SequenceState(90 if armed else 84, current_x=point.x,

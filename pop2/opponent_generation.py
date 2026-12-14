@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import struct
 
 from pop2.coordinates import character_column_parts, native_room, scene_x
-from pop2.harbor import SHIP_ROOM
+from pop2.harbor import DOCK_GUARD_COUNT, DOCK_ROW, SHIP_ROOM
 
 # CODE:3 IsWall / IsObstacle / IsEmpty; ordinary rooftop actors only.
 WALL_TILES = frozenset((20, 2, 7, 25, 43))
@@ -192,6 +192,23 @@ class OpponentGenerationPoint:
         if not self.eligible(player, guards, frame, level, player_column=player_column,
                              guard_column=guard_column):
             return False
+        return self._count_down()
+
+    def advance_dock(self, player, guards):
+        # After the catch the Prince hangs below the generator's row.
+        # Keep its quota and cadence, but let the remaining pursuers enter
+        # behind the last runner, a full running cycle (SEQS 208) apart.
+        if (not player.alive or player.state.actor_type == 1 or player.room != SHIP_ROOM
+                or self.row != DOCK_ROW or not self.remaining):
+            return False
+        runners = [g for g in guards if g.alive and g.row == DOCK_ROW]
+        if len(runners) >= DOCK_GUARD_COUNT:
+            return False
+        if not self.countdown and any(self.x - g.state.target_x < 87 for g in runners):
+            return False
+        return self._count_down()
+
+    def _count_down(self):
         # CheckOppGenPts 0x3a48-0x3a68 only counts eligible world frames.
         if self.countdown:
             self.countdown -= 1
