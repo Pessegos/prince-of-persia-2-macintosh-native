@@ -87,15 +87,32 @@ class AmbientTail(PcmRelease):
     """Release one interrupted loop or song from its exact playback position."""
 
     channel = None
+    hold = 0
 
-    def fade(self, channel, index, seconds):
+    def fade(self, channel, index, seconds, *, ruins_in=None):
         self.stop()
         if not channel.get_busy() or not channel.get_volume():
             channel.stop()
             return
         self.gain = self.curve(seconds)
+        self.hold = 0
+        if ruins_in is not None:
+            # Clear the competing note quickly, then let the remaining
+            # eighth of the signal follow the full release to silence.
+            head = self.curve(.024)
+            self.gain[:len(head)] *= .125 + .875 * head
+            self.gain[len(head):] *= .125
+            self.hold = max(0, round(self.rate * (ruins_in - .016)))
+            if self.hold:
+                self.gain = np.vstack((np.ones((self.hold, 1)), self.gain))
         self.channel, self.index = channel, index
         self._begin(index, "ambient")
+
+    def finish_hold(self):
+        # A fast stair update may reach the song before the scheduled
+        # release. Skip only unity samples, never restart an audible fade.
+        if self.positions[self.index] < self.hold:
+            self.positions[self.index] = self.hold
 
     def retire(self):
         # SDL expiry uses wall time. A pause or a slow device must not cut

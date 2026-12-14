@@ -50,8 +50,8 @@ ENTER_COMBAT = (.300, .025)
 LEAVE_COMBAT = (.350, .170)
 # Exit and potion themes keep their own attacks, including any lead-in.
 AMBIENT_RELEASE = (.300, 0)
-RUINS_EXIT_RELEASE = (.100, 0)
-STAIR_SONGS = frozenset((32, 124, 187))  # The ship also uses 32.
+RUINS_EXIT_SONG = 124
+STAIR_SONGS = frozenset((32, RUINS_EXIT_SONG, 187))  # The ship also uses 32.
 EXIT_SONGS = STAIR_SONGS | {46, 47, 115, 297}  # Desert puzzle solved, carpet flight, exit door opening.
 POTION_SONGS = frozenset((24, 111, 176, 177, 244))  # Drink, float, invert, restore, genie.
 # PlayerCtrl 4:3c02-3c24 waits for the sound playing to end before it counts
@@ -522,7 +522,13 @@ class MixerPlayback:
             return
         if bus == 'music':
             self.music_fade_in = fade_in
-            self._stop_ambient_tail('music')
+            tail = getattr(self, 'ambient_tails', {}).get('music')
+            prepared = (cue == RUINS_EXIT_SONG and fade_out and tail is not None
+                        and tail.channel is self.channels[bus])
+            if prepared:
+                tail.finish_hold()
+            else:
+                self._stop_ambient_tail('music')
             if not fade_in and getattr(self, 'horse_ending', None) is not None:
                 self.horse_ending.stop()
         else:
@@ -570,7 +576,9 @@ class MixerPlayback:
                 self.combat_spare = new_music_channel(self)
             old = self.channels[bus]
             self.combat_spare.set_volume(old.get_volume())
-            self._release_ambient(bus, old, self.music_channel_ids[old], fade_out)
+            if not prepared:
+                self._release_ambient(bus, old, self.music_channel_ids[old], fade_out,
+                                      ruins_in=0 if cue == RUINS_EXIT_SONG else None)
             self.channels[bus], self.combat_spare = self.combat_spare, old
         if (voice is not None and cue in MECHANISM_CUES - GATE_LOOP_CUES
                 and self._gate_loop(self.channels[bus]) is not None):
@@ -727,10 +735,19 @@ class MixerPlayback:
         if channel is not None:
             self._release_ambient('effect', channel, self.effect_channel_ids[channel], SURF_RELEASE)
 
-    def _release_ambient(self, bus, channel, index, seconds):
+    def prepare_ruins_exit(self, interval):
+        channel = self.channels['music']
+        tail = self.ambient_tails.get('music')
+        if not channel.get_volume() or (tail is not None and tail.channel is not None):
+            return
+        self._release_ambient('music', channel, self.music_channel_ids[channel],
+                              AMBIENT_RELEASE[0], ruins_in=interval)
+        self.sounds.load(RUINS_EXIT_SONG, fallback=True)
+
+    def _release_ambient(self, bus, channel, index, seconds, *, ruins_in=None):
         if bus not in self.ambient_tails:
             self.ambient_tails[bus] = AmbientTail(self.mixer)
-        self.ambient_tails[bus].fade(channel, index, seconds)
+        self.ambient_tails[bus].fade(channel, index, seconds, ruins_in=ruins_in)
 
     def _stop_ambient_tail(self, bus):
         tail = getattr(self, 'ambient_tails', {}).get(bus)
@@ -1266,6 +1283,18 @@ class AudioEngine:
         if pending is None or self.cues[cue]["priority"] <= self.cues[pending]["priority"]:
             setattr(self, f"pending_{bus}", cue)
 
+    def prepare_ruins_exit(self, interval):
+        """Start the outgoing envelope only. The next update still owns song 124."""
+        prepare = getattr(self.playback, 'prepare_ruins_exit', None)
+        if (prepare is None or self.paused or self.speaker or not self.mix_effects
+                or self.pending_song is not None or not self.available(RUINS_EXIT_SONG)
+                or not (self.current_music_ambient or self.current_music == 297)):
+            return
+        elapsed = self.music_elapsed()
+        if elapsed is None or (self.music_end is not None and elapsed + interval >= self.music_end):
+            return  # A finished DOS song will keep its natural decay.
+        prepare(interval)
+
     def add_song(self, cue, ambient=False, *, transition=None):
         # AddSong 5:4d58 retains the first request in the current game frame.
         if self.pending_song is None and self.available(cue):
@@ -1275,7 +1304,7 @@ class AudioEngine:
                 if ((self.current_music_ambient and (cue in EXIT_SONGS or cue in POTION_SONGS))
                         or (self.current_music == 46 and cue == 47)
                         or (self.current_music == 297 and cue in STAIR_SONGS)):
-                    transition = RUINS_EXIT_RELEASE if cue == 124 else AMBIENT_RELEASE
+                    transition = AMBIENT_RELEASE
             self.pending_song = cue
             self.pending_song_ambient = ambient
             self.pending_music_group = None

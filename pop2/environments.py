@@ -2239,6 +2239,10 @@ class Ruins(Caverns):
                   and scene.game.sword_type != 1)
         self.room_ambient(audio, motion, fighting, contact,
                           special=180 if throne else None, special_when_idle=throne)
+        # Pose 224 is on screen for one update before GenCtrl asks for
+        # the victory theme. Give the mixer that interval to lower the old song.
+        if scene.sequence_state.source_sequence_id == 70 and scene.sequence_state.action == 224:
+            audio.prepare_ruins_exit(scene.current_animation_interval_ms() / 1000)
 
     def after_actors(self, frame, player_bounds):
         """The optional ambience's grit bouncing off the Prince, over him (pixels only)."""

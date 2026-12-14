@@ -244,7 +244,14 @@ The same playback rule applies to these transitions in the mixed soundtrack.
 - Opening the exit door starts melody 297 over a 300 ms fade of the
   ambient track. Level 13 still opens the door without that melody.
 - The stairs fade whichever is still playing (ambience or 297) over
-  100 ms in the ruins (124) and 300 ms in the caverns (32) and temple (187).
+  300 ms in the caverns (32), ruins (124) and temple (187).
+  In the ruins, a C sharp in Ruins2C can clash with the opening C of
+  LvRuins. Pose 224 gives the mixer one update of advance notice. The
+  release targets a 16 ms lead and multiplies the usual 300 ms curve by
+  a second half-cosine that falls to one eighth gain in the first 24 ms
+  and stays there. The exact lead varies with frame and buffer timing.
+  GenCtrl still requests 124 on the next update. Without advance notice
+  the same curve starts at the handoff, with no delay to the new song.
 - The solved desert puzzle starts the last stone (46) and then success
   (47). The latter can catch the end of 46. Failure (49) is unchanged.
 - The open carpet route starts FlyinRug (115) on sitting down. It still

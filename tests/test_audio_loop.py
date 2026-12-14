@@ -231,9 +231,14 @@ class AmbientTransitionTests(unittest.TestCase):
         self.audio.ambient(0, 0, 0, fighting=fighting, **options)
         self.audio.flush()
 
-    def ramp_start(self, side, seconds, entering=False):
+    def ramp_start(self, side, seconds, entering=False, *, ruins=False):
         signal = np.concatenate(self.clock.blocks).reshape(-1, 2)[:, side]
-        curve = np.rint(5000 * (1 + np.cos(np.linspace(0, np.pi, round(self.clock.rate * seconds)))))
+        curve = 5000 * (1 + np.cos(np.linspace(0, np.pi, round(self.clock.rate * seconds))))
+        if ruins:
+            head = round(.024 * self.clock.rate)
+            curve[:head] *= .5625 + .4375 * np.cos(np.linspace(0, np.pi, head))
+            curve[head:] *= .125
+        curve = np.rint(curve)
         if entering:
             curve = curve[::-1]
         moving = np.flatnonzero((signal > 0) & (signal < 10000))
@@ -278,11 +283,12 @@ class AmbientTransitionTests(unittest.TestCase):
         self.assertFalse(rooftop.get_busy())
         self.assert_song_mix(.300, outgoing_side=0)
 
-    def assert_song_mix(self, release, outgoing_side):
-        leaving = self.ramp_start(outgoing_side, release)
+    def assert_song_mix(self, release, outgoing_side, *, ruins=False, lead=0):
+        leaving = self.ramp_start(outgoing_side, release, ruins=ruins)
         incoming = np.concatenate(self.clock.blocks)[1 - outgoing_side::2]
         arriving = np.flatnonzero(incoming)[0]
-        self.assertLessEqual(abs(arriving - leaving), len(self.clock.blocks[0]) // 2)
+        expected = leaving + round(self.clock.rate * lead)
+        self.assertLessEqual(abs(arriving - expected), len(self.clock.blocks[0]) // 2)
         self.assertTrue(np.all(incoming[arriving:] == 10000))
 
     def test_live_ambience_fades_under_exit_and_flask_music_without_softening_the_new_song(self):
@@ -326,7 +332,7 @@ class AmbientTransitionTests(unittest.TestCase):
         self.assertFalse(self.audio.current_music_ambient)
         self.assert_song_mix(.300, outgoing_side=1)
 
-    def test_ruins_stairs_release_ambience_or_door_in_100_ms(self):
+    def test_ruins_stairs_start_the_two_stage_release_before_the_victory_note(self):
         for previous in (139, 297):
             with self.subTest(previous=previous):
                 self.audio.reset()
@@ -335,14 +341,44 @@ class AmbientTransitionTests(unittest.TestCase):
                 self.audio.flush()
                 outgoing = self.playback.channels['music']
                 self.clock.wait(.04)
+                self.audio.prepare_ruins_exit(1 / 12)
+                self.assertTrue(self.audio.song_playing(previous))
+                self.assertFalse(self.audio.song_playing(124))
+                self.clock.wait(1 / 12)
                 self.audio.add_song(124)
                 self.audio.flush()
                 self.assertTrue(self.audio.song_playing(124))
                 self.assertFalse(self.audio.current_music_ambient)
                 self.assertIs(self.playback.ambient_tails['music'].channel, outgoing)
                 self.assertIs(self.playback.channels['music'].get_sound(), self.playback.sounds[124])
-                self.clock.wait(.15)
-                self.assert_song_mix(.100, outgoing_side=0)
+                self.clock.wait(.35)
+                self.assert_song_mix(.300, outgoing_side=0, ruins=True, lead=.016)
+                self.assertTrue(self.audio.music_busy)
+                self.assertFalse(outgoing.get_busy())
+
+    def test_ruins_exit_without_warning_still_releases_without_delaying_the_song(self):
+        self.ambient()
+        self.clock.wait(.04)
+        self.audio.add_song(124)
+        self.audio.flush()
+        self.clock.wait(.35)
+        self.assert_song_mix(.300, outgoing_side=0, ruins=True)
+
+    def test_ruins_release_pauses_and_reset_cancels_the_preparation(self):
+        self.ambient()
+        self.audio.prepare_ruins_exit(1 / 12)
+        self.clock.wait(.03)
+        self.audio.pause(True)
+        tail = self.playback.ambient_tails['music']
+        position = tail.positions[tail.index]
+        self.clock.wait(.12)
+        self.assertEqual(tail.positions[tail.index], position)
+        self.audio.pause(False)
+        self.audio.reset()
+        self.assertFalse(tail.positions)
+        self.ambient()
+        self.clock.wait(.13)
+        self.assertTrue(np.all(self.clock.blocks[-1][::2] == 10000))
 
     def test_exit_music_can_release_its_own_opening_cue(self):
         for opening, ending in ((46, 47), (297, 32), (297, 187)):

@@ -62,6 +62,24 @@ class RuinsMusicTests(unittest.TestCase):
         self.assertTrue(self.audio.current_music_ambient)
         self.assertTrue(self.audio.music_busy)
 
+    def test_stair_pose_224_prepares_the_fade_and_the_next_update_starts_victory(self):
+        scene = self.scene
+        scene.jump_to_room(15, 2, 2 * 51 + 24, 1)
+        scene.start_sequence(70)
+        with patch.object(self.audio, 'prepare_ruins_exit', wraps=self.audio.prepare_ruins_exit) as prepare:
+            for _ in range(16):
+                scene.advance_animation()
+                if scene.sequence_state.action == 224:
+                    break
+                prepare.assert_not_called()
+            self.assertEqual(scene.sequence_state.action, 224)
+            prepare.assert_called_once_with(1 / 12)
+            self.assertFalse(self.audio.song_playing(124))
+            scene.advance_animation()
+            self.assertEqual(scene.sequence_state.action, 225)
+            self.assertTrue(self.audio.song_playing(124))
+            prepare.assert_called_once()
+
     def test_foreground_song_survives_entry_and_still_blocks_ambient(self):
         self.audio.add_song(185)
         self.audio.flush()
