@@ -3460,7 +3460,12 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         self.tree_variant = None
         self.after_vision = finish
         if self.audio is not None:
-            self.audio.reset()
+            # The level-nine leap goes straight to the first shot. Leave
+            # its ambient track on the mixer until the time-zero song starts.
+            if program_name == 'temple.json' and part_index is None and self.audio.current_music_ambient:
+                self.audio.reset(keep_music=True)
+            else:
+                self.audio.reset()
         self.intro = IntroPlayer(assets, self.audio if part_index is None else None,
                                  ambience=lambda: getattr(self, 'cave_ambience_enabled', False),
                                  horse_meteor=horse_meteor)

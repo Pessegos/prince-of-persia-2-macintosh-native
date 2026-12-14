@@ -213,8 +213,9 @@ class AmbientTransitionTests(unittest.TestCase):
         write_pcm(path / 'left.wav', np.tile([10000, 0], (96000, 1)))
         write_pcm(path / 'right.wav', np.tile([0, 10000], (96000, 1)))
         write_pcm(path / 'surf.wav', np.tile([10000, 0], (1700, 1)))
-        files = {32: 'right', 38: 'left', 40: 'left', 50: 'right', 51: 'surf',
-                 73: 'left', 105: 'right', 119: 'right'}
+        files = {cue: 'right' for cue in (32, 46, 47, 50, 105, 111, 115, 119, 124, 176, 177, 187, 244)}
+        files.update({cue: 'left' for cue in (24, 38, 40, 73, 114, 139, 200, 297)})
+        files[51] = 'surf'
         (path / 'manifest.json').write_text(json.dumps({
             'schema': 1, 'cues': {k: {'file': v + '.wav'} for k, v in files.items()},
             'level_one': {'bank': 0, 'groups': [0] * 960},
@@ -281,13 +282,60 @@ class AmbientTransitionTests(unittest.TestCase):
         self.assertLessEqual(abs(arriving - leaving), len(self.clock.blocks[0]) // 2)
         self.assertTrue(np.all(victory[arriving:] == 10000))
 
-    def test_same_exit_theme_keeps_the_cavern_handoff_unchanged(self):
-        self.ambient()
+    def test_live_ambience_fades_under_exit_and_flask_music_without_softening_the_new_song(self):
+        for background, cue in ((73, 32), (139, 124), (200, 187), (114, 115),
+                                (50, 46), (50, 47), (73, 24), (73, 111),
+                                (139, 176), (139, 177), (200, 244)):
+            with self.subTest(background=background, cue=cue):
+                self.audio.reset()
+                self.audio.add_song(background, ambient=True)
+                self.audio.flush()
+                outgoing = self.playback.channels['music']
+                self.audio.add_song(cue)
+                self.audio.flush()
+                self.assertTrue(self.audio.song_playing(cue))
+                self.assertFalse(self.audio.current_music_ambient)
+                self.assertIs(self.playback.channels['music'].get_sound(), self.playback.sounds[cue])
+                tail = self.playback.ambient_tails.get('music')
+                self.assertIsNotNone(tail)
+                self.assertIs(tail.channel, outgoing)
+                self.assertEqual(len(tail.gain), round(self.clock.rate * .300))
+
+    def test_potion_keeps_its_first_note_over_combat_music(self):
+        self.ambient(True)
+        self.clock.wait(.04)
+        self.audio.add_song(24)
+        self.audio.flush()
+        self.clock.wait(.35)
+        self.audio.flush()
+        self.assertTrue(self.audio.song_playing(24))
+        self.assertFalse(self.audio.current_music_ambient)
+        leaving = self.ramp_start(1, .300)
+        potion = np.concatenate(self.clock.blocks)[::2]
+        arriving = np.flatnonzero(potion)[0]
+        self.assertLessEqual(abs(arriving - leaving), len(self.clock.blocks[0]) // 2)
+        self.assertTrue(np.all(potion[arriving:] == 10000))
+
+    def test_exit_music_can_release_its_own_opening_cue(self):
+        for opening, ending in ((46, 47), (297, 32), (297, 124), (297, 187)):
+            with self.subTest(opening=opening, ending=ending):
+                self.audio.reset()
+                self.audio.add_song(opening)
+                self.audio.flush()
+                outgoing = self.playback.channels['music']
+                self.audio.add_song(ending)
+                self.audio.flush()
+                self.assertIs(self.playback.ambient_tails['music'].channel, outgoing)
+                self.assertTrue(self.audio.song_playing(ending))
+
+    def test_unrelated_foreground_song_is_not_mixed_into_a_potion(self):
+        self.audio.add_song(38)
+        self.audio.flush()
         original = self.playback.channels['music']
-        self.audio.add_song(32)
+        self.audio.add_song(24)
         self.audio.flush()
         self.assertIs(self.playback.channels['music'], original)
-        self.assertIs(original.get_sound(), self.playback.sounds[32])
+        self.assertIs(original.get_sound(), self.playback.sounds[24])
 
     def test_reinforcements_hold_combat_and_foreground_music_cancels_the_overlap(self):
         self.ambient()

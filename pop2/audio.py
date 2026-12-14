@@ -48,7 +48,11 @@ SURF_RELEASE = .550
 # beat through immediately, then ease back into exploration more gradually.
 ENTER_COMBAT = (.300, .025)
 LEAVE_COMBAT = (.350, .170)
-SHIP_EXIT = (.300, 0)
+# Exit and potion themes keep their own attacks, including any lead-in.
+AMBIENT_RELEASE = (.300, 0)
+STAIR_SONGS = frozenset((32, 124, 187))  # The ship also uses 32.
+EXIT_SONGS = STAIR_SONGS | {46, 47, 115}  # Desert puzzle solved, carpet flight.
+POTION_SONGS = frozenset((24, 111, 176, 177, 244))  # Drink, float, invert, restore, genie.
 # PlayerCtrl 4:3c02-3c24 waits for the sound playing to end before it counts
 # a death on, unless that sound is the gates' movement or 192. In the mix of
 # effects the surf also holds neither that wait nor the death's message: it
@@ -1182,6 +1186,16 @@ class AudioEngine:
     def available(self, cue):
         return cue in self.cues and bool(self.cues[cue].get("file"))
 
+    def _music_handoff(self, transition):
+        """Only interrupt a live song. Let an ended DOS song ring out naturally."""
+        ring_out = getattr(self.playback, 'ring_out_music', None)
+        if ring_out is not None and self._song_ringing():
+            ring_out()
+        elif (transition and self.mix_effects and not self.speaker
+              and hasattr(self.playback, 'retire_ambient_tails') and self.playback.busy('music')):
+            return transition
+        return 0, 0
+
     def play_intro(self, resource_id, kind, offset=0):
         self._switch_effects()
         banked = scene_sound_key(resource_id, kind)
@@ -1190,10 +1204,14 @@ class AudioEngine:
         if not metadata or not metadata.get('file'):
             raise ValueError(f"Intro audio {resource_id} is missing; import the game again")
         bus = "music" if kind == 0 else "effect"
+        fade_out = 0
         if kind == 0:
+            if resource_id == 25004 and not offset and self.current_music_ambient:
+                fade_out, _ = self._music_handoff(AMBIENT_RELEASE)
             self.music_fade_in_pending = False
             self.current_music = resource_id
             self.current_music_ambient = False
+            self.current_music_group = None
             self._clear_pending_song()
         else:
             if self.mix_effects:
@@ -1208,6 +1226,8 @@ class AudioEngine:
             self.pending_effect = None
         if offset:
             self.playback.play(bus, cue, offset=offset)
+        elif fade_out:
+            self.playback.play(bus, cue, fade_out=fade_out)
         else:
             self.playback.play(bus, cue)
         if kind == 0:
@@ -1248,11 +1268,13 @@ class AudioEngine:
     def add_song(self, cue, ambient=False, *, transition=None):
         # AddSong 5:4d58 retains the first request in the current game frame.
         if self.pending_song is None and self.available(cue):
-            # Pose 149 on the ship starts cue 32, also used on cavern stairs.
-            # Let only RoofA-D fade under its existing silent introduction.
-            if (transition is None and cue == 32 and self.current_music_ambient
-                    and self.current_music in range(40, 44)):
-                transition = SHIP_EXIT
+            # The desert success cue can interrupt the last stone's song.
+            # Likewise stairs can be reached while OpenDoor is still playing.
+            if transition is None and not ambient:
+                if ((self.current_music_ambient and (cue in EXIT_SONGS or cue in POTION_SONGS))
+                        or (self.current_music == 46 and cue == 47)
+                        or (self.current_music == 297 and cue in STAIR_SONGS)):
+                    transition = AMBIENT_RELEASE
             self.pending_song = cue
             self.pending_song_ambient = ambient
             self.pending_music_group = None
@@ -1434,8 +1456,7 @@ class AudioEngine:
                 if sustain is not None:
                     sustain(bus) if bus == 'closing' else sustain()
         if self.pending_song is not None:
-            ring_out = getattr(self.playback, 'ring_out_music', None)
-            fade_in = fade_out = 0
+            fade_in = 0
             horse_start = None
             if self.music_fade_in_pending and self.pending_song_ambient:
                 fade_in = TEMPLE_FADE_IN
@@ -1444,11 +1465,8 @@ class AudioEngine:
                     self.playback.retain_horse()
                     horse_start = elapsed
                     fade_in = temple_rise(elapsed, self.music_source)
-            if ring_out is not None and self._song_ringing():
-                ring_out()
-            elif (self.pending_transition and not fade_in and self.mix_effects and not self.speaker
-                  and retire is not None and self.playback.busy('music')):
-                fade_out, fade_in = self.pending_transition
+            fade_out, attack = self._music_handoff(None if fade_in else self.pending_transition)
+            fade_in = fade_in or attack
             entry = self.cues.get(self.pending_song) or {}
             self.current_music = self.pending_song
             self.current_music_ambient = self.pending_song_ambient

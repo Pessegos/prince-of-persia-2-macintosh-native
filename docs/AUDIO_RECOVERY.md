@@ -235,10 +235,28 @@ globals to export these tables, rather than installing a hand-written copy:
   before `SpecialMusic`; BrgFight is not enabled here.
 
 On the ship climb, pose 149 (23:0a86-0a96) starts exit song 32.
-The mixed playback fades a playing RoofA-D track over 300 ms during
-the song's original lead-in. The victory theme and the level exit clock
-start on the same frame as before. Cavern stairs share cue 32 and keep
-their existing transition. PC Speaker has no audible rooftop theme.
+The port fades the previous ambient track over 300 ms from its current
+position. The new song starts on the same frame, with its original
+attack and lead-in. The outgoing track never holds the level exit open.
+
+The same playback rule applies to these transitions in the mixed soundtrack.
+
+- Cavern, ruins and temple stairs start 32, 124 and 187 respectively.
+  If the stairs interrupt the exit door melody (297), it also fades.
+- The solved desert puzzle starts the last stone (46) and then success
+  (47). The latter can catch the end of 46. Failure (49) is unchanged.
+- The open carpet route starts FlyinRug (115) on sitting down. It still
+  follows its markers into the scene and continues onto the cliff.
+- Level nine hands the ambient song to the opening shot of the ride
+  (25004 at time zero). The later takeoff and temple arrival keep their
+  own timing. Seeking to a scene part still resets playback.
+- Healing and extra life share 24. Slow fall uses 111, inversion and
+  restoration use 176 and 177, and the genie appears to 244. Poison's
+  impact and the initial flask prompt remain effects.
+
+Only a live ambient song or one of the two linked introductions above
+receives this release. PC Speaker keeps one voice, and a finished DOS
+song retains its natural decay. The 150 ms soundtrack switch is independent.
 
 `AddSound` (5:4d84) retains one pending effect per simulation update; smaller
 priority wins and a tie replaces the pending request. `SetCueSnd` (5:530a)

@@ -200,6 +200,36 @@ class MixerMusicEnvelopeTests(unittest.TestCase):
         audio.flush()
         return ride
 
+    def test_level_nine_leap_releases_ambience_under_the_first_shot(self):
+        from pop2.environments import Ruins
+        from tests.test_terrain import RooftopSceneTests
+
+        RooftopSceneTests.setUp(self)
+        scene = self.scene
+        scene.load_level(9)
+        scene.prepare_story_scene('temple.json')
+        audio = scene.audio = self.engine()
+        audio.configure_level(scene.level_map.level)
+        audio.ambient(7, 0, 0)
+        audio.flush()
+        self.assertIn(audio.current_music_group, (0, 1))
+        playback = audio.playback
+        previous = playback.channels['music']
+        clock = MixClock()
+        self.addCleanup(clock.close)
+        Ruins(scene).finish_exit()
+        self.assertEqual(scene.intro.playing[0][:2], (25004, 0))
+        self.assertEqual(audio.current_music, 25004)
+        self.assertIsNot(previous, playback.channels['music'])
+        self.assertIs(playback.channels['music'].get_sound(), playback.sounds[scene_sound_key(25004, 0)])
+        self.assertTrue(previous.get_busy())
+        self.assertEqual(len(playback.ambient_tails['music'].gain), round(clock.rate * .300))
+        self.assertFalse(audio.current_music_ambient)
+        self.assertIsNone(audio.current_music_group)
+        clock.wait(.35)
+        self.assertTrue(audio.song_playing(25004))
+        self.assertFalse(previous.get_busy())
+
     def test_sdl_overlaps_both_voices_and_reuses_the_channel_after_a_reset(self):
         audio = self.engine()
         p = audio.playback
