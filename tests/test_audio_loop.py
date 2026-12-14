@@ -276,14 +276,17 @@ class AmbientTransitionTests(unittest.TestCase):
         # Completed levels only poll LevelExit, without regular audio flushes.
         self.assertFalse(LevelExit(32, 2).advance(.35, self.audio))
         self.assertFalse(rooftop.get_busy())
-        leaving = self.ramp_start(0, .300)
+        self.assert_victory_mix(.300)
+
+    def assert_victory_mix(self, release):
+        leaving = self.ramp_start(0, release)
         victory = np.concatenate(self.clock.blocks)[1::2]
         arriving = np.flatnonzero(victory)[0]
         self.assertLessEqual(abs(arriving - leaving), len(self.clock.blocks[0]) // 2)
         self.assertTrue(np.all(victory[arriving:] == 10000))
 
     def test_live_ambience_fades_under_exit_and_flask_music_without_softening_the_new_song(self):
-        for background, cue in ((73, 32), (139, 124), (200, 187), (114, 115),
+        for background, cue in ((73, 32), (200, 187), (114, 115),
                                 (50, 46), (50, 47), (73, 24), (73, 111),
                                 (139, 176), (139, 177), (200, 244)):
             with self.subTest(background=background, cue=cue):
@@ -316,8 +319,26 @@ class AmbientTransitionTests(unittest.TestCase):
         self.assertLessEqual(abs(arriving - leaving), len(self.clock.blocks[0]) // 2)
         self.assertTrue(np.all(potion[arriving:] == 10000))
 
+    def test_ruins_stairs_release_ambience_or_door_in_200_ms(self):
+        for previous in (139, 297):
+            with self.subTest(previous=previous):
+                self.audio.reset()
+                self.clock.blocks.clear()
+                self.audio.add_song(previous, ambient=previous == 139)
+                self.audio.flush()
+                outgoing = self.playback.channels['music']
+                self.clock.wait(.04)
+                self.audio.add_song(124)
+                self.audio.flush()
+                self.assertTrue(self.audio.song_playing(124))
+                self.assertFalse(self.audio.current_music_ambient)
+                self.assertIs(self.playback.ambient_tails['music'].channel, outgoing)
+                self.assertIs(self.playback.channels['music'].get_sound(), self.playback.sounds[124])
+                self.clock.wait(.25)
+                self.assert_victory_mix(.200)
+
     def test_exit_music_can_release_its_own_opening_cue(self):
-        for opening, ending in ((46, 47), (297, 32), (297, 124), (297, 187)):
+        for opening, ending in ((46, 47), (297, 32), (297, 187)):
             with self.subTest(opening=opening, ending=ending):
                 self.audio.reset()
                 self.audio.add_song(opening)

@@ -50,6 +50,7 @@ ENTER_COMBAT = (.300, .025)
 LEAVE_COMBAT = (.350, .170)
 # Exit and potion themes keep their own attacks, including any lead-in.
 AMBIENT_RELEASE = (.300, 0)
+RUINS_EXIT_RELEASE = (.200, 0)
 STAIR_SONGS = frozenset((32, 124, 187))  # The ship also uses 32.
 EXIT_SONGS = STAIR_SONGS | {46, 47, 115}  # Desert puzzle solved, carpet flight.
 POTION_SONGS = frozenset((24, 111, 176, 177, 244))  # Drink, float, invert, restore, genie.
@@ -1274,7 +1275,7 @@ class AudioEngine:
                 if ((self.current_music_ambient and (cue in EXIT_SONGS or cue in POTION_SONGS))
                         or (self.current_music == 46 and cue == 47)
                         or (self.current_music == 297 and cue in STAIR_SONGS)):
-                    transition = AMBIENT_RELEASE
+                    transition = RUINS_EXIT_RELEASE if cue == 124 else AMBIENT_RELEASE
             self.pending_song = cue
             self.pending_song_ambient = ambient
             self.pending_music_group = None

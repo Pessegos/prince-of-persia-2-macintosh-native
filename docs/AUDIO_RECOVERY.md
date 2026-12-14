@@ -243,6 +243,8 @@ The same playback rule applies to these transitions in the mixed soundtrack.
 
 - Cavern, ruins and temple stairs start 32, 124 and 187 respectively.
   If the stairs interrupt the exit door melody (297), it also fades.
+  The ruins theme (124) has a shorter 200 ms release for either
+  outgoing song. The cavern and temple releases stay at 300 ms.
 - The solved desert puzzle starts the last stone (46) and then success
   (47). The latter can catch the end of 46. Failure (49) is unchanged.
 - The open carpet route starts FlyinRug (115) on sitting down. It still
