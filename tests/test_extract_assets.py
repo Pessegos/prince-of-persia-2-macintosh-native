@@ -228,6 +228,22 @@ class AssetImportTests(unittest.TestCase):
             self.assertEqual(kind(), 'damaged')
         self.assertFalse(self.output.exists())
 
+    def test_only_a_verified_installation_can_skip_staging_space_and_extraction(self):
+        with (
+            patch.object(extract_assets, "get_resource_fork", side_effect=self.fork),
+            patch.object(extract_assets, "parse_resource_fork", side_effect=self.resource_types),
+            patch.object(extract_assets, "extract_bytes", return_value=self.profiles),
+            patch.object(extract_assets, 'insufficient_space', return_value=True),
+            patch('tools.import_receipt.ImportReceipt.matches', return_value=True) as matches,
+        ):
+            self.assertIsNone(extract_assets.extract_assets(self.image, self.output, reuse_from=self.directory))
+            matches.return_value = False
+            with self.assertRaises(ImageProblem) as failure:
+                extract_assets.extract_assets(self.image, self.output, reuse_from=self.directory)
+            self.assertEqual(failure.exception.kind, 'no_space')
+        self.caverns.assert_not_called()
+        self.audio.assert_not_called()
+
     def test_stages_are_reported_in_the_order_the_window_lists_them(self):
         steps = []
         with (

@@ -7,7 +7,7 @@ import subprocess
 import sys
 from threading import Event
 
-from pop2.asset_install import installation, publish
+from pop2.asset_install import RECEIPT, installation, publish
 from pop2.paths import PROJECT_DIR
 from pop2.process_job import terminate_tree
 from pop2.child_process import SINGLE_THREAD_BLAS, worker_command, worker_environment
@@ -97,8 +97,10 @@ class AssetImport:
         log = self.project / 'rendered' / 'setup.log'
         with installation(self.project) as work:
             staging = work / 'assets'
+            verified = False
             command = worker_command('tools.extract_assets', Path(image_path).resolve(),
-                                     '--output', staging.resolve(), '--progress-json')
+                                     '--output', staging.resolve(), '--progress-json',
+                                     '--reuse-from', self.project.resolve())
             options = {'creationflags': subprocess.CREATE_NO_WINDOW} if sys.platform == 'win32' else {}
             with log.open('w', encoding='utf-8') as output:
                 output.write(f'Python: {sys.version}\n')
@@ -127,6 +129,8 @@ class AssetImport:
                                     progress(event['message'])
                                 elif event.get('event') == 'step':
                                     steps(event['stage'], event['done'], event['total'])
+                                elif event.get('event') == 'verified':
+                                    verified = True
                                 elif event.get('event') == 'error':
                                     kind, reported = event.get('kind', kind), event.get('message')
                         code = process.wait()
@@ -140,6 +144,12 @@ class AssetImport:
                     detail = reported or next((line for line in reversed(errors) if line.strip()),
                                               'Recovery failed.')
                     raise ImportFailed(kind, f'{detail}\nDetails: {log}', log)
+            if verified:
+                progress('Verified installed game files.')
+                self.check_cancelled()
+                for stage, *_ in STAGES:
+                    steps(stage, 1, 1)
+                return
             self.check_cancelled()
             progress('Installing prepared game files...')
             self.check_cancelled()
@@ -165,3 +175,9 @@ class AssetImport:
                 except OSError:
                     pass
                 raise
+            # A cancellation or failed validation leaves the old receipt
+            # with the old installation. Losing this hint only costs time.
+            try:
+                (work / RECEIPT).replace(log.parent / RECEIPT)
+            except OSError:
+                pass

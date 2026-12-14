@@ -15,6 +15,8 @@ LABELS = dict(
     (key, label.replace("the music", "music").replace("the demo", "demo"))
     for key, label, _ in STAGES
 )
+# This row covers both the source image and a repeat import's file checks.
+LABELS["image"] = "Checking game files"
 
 
 def transfer(frame, p):
