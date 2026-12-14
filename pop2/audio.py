@@ -24,7 +24,7 @@ from pop2.mechanism_audio import GateVoice
 from pop2.music_levels import RENDERINGS as BALANCED_RENDERINGS, SONG_DB
 from pop2.music_transition import (
     HORSE_END_SECONDS, TEMPLE_FADE_IN, fade_pcm, horse_music_ending, temple_rise,
-    VICTORY_REST, VICTORY_SONGS, victory_phrase_end,
+    VICTORY_RELEASE, VICTORY_REST, victory_phrase_end,
 )
 from pop2.scene_music import CROSSFADE_MS, HorseEnding, crossfade_music, game_position, new_music_channel
 from pop2.pc_speaker import DOS_PRIORITIES
@@ -1144,7 +1144,7 @@ class AudioEngine:
     def _victory_entry(self, cue, entry):
         # Speaker victories have no excess rest. Its silent placeholders
         # keep sequencer time for hotkeys and never occupy the effects voice.
-        if (cue not in VICTORY_SONGS or entry.get('silent') or not entry.get('duration')
+        if (cue not in VICTORY_RELEASE or entry.get('silent') or not entry.get('duration')
                 or entry.get('music_source') == DOS_SPEAKER_MUSIC):
             return entry
         measure = getattr(self.playback, 'victory_end', None)
@@ -1585,7 +1585,12 @@ class AudioEngine:
                 self.playback.ring_out_music()
                 fade_out = attack = 0
             else:
-                fade_out, attack = self._music_handoff(None if fade_in else self.pending_transition)
+                transition = self.pending_transition
+                if (self.current_music_ambient and not self.pending_song_ambient
+                        and self.pending_song in VICTORY_RELEASE):
+                    source = entry.get('music_source', MAC_MUSIC)
+                    transition = (VICTORY_RELEASE[self.pending_song].get(source, 0), 0)
+                fade_out, attack = self._music_handoff(None if fade_in else transition)
             fade_in = fade_in or attack
             self.current_music = self.pending_song
             self.current_music_ambient = self.pending_song_ambient

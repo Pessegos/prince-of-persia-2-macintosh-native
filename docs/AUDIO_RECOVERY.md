@@ -267,7 +267,24 @@ Only a live ambient song or one of the two linked introductions above
 receives this release. PC Speaker keeps one voice, and a finished DOS
 song retains its natural decay. The 150 ms soundtrack switch is independent.
 
-### Returning to exploration after an enemy victory
+### Enemy victories
+
+When an enemy victory interrupts combat or exploration, only the previous
+ambient song fades. The game still starts the entire victory recording
+on its usual update. These are port mix choices based on the time to the
+first note. For example, KillBird begins with 388 ms of silence on Mac
+but only about 40 ms on either card.
+
+| Outgoing fade | Macintosh | Sound Blaster | MT-32 |
+|---|---:|---:|---:|
+| Skeleton (63) | 300 ms | 180 ms | 200 ms |
+| Flying head (137) | 60 ms | 50 ms | 80 ms |
+| Temple guard (189) | 300 ms | 100 ms | 120 ms |
+
+PC Speaker and single-channel playback still replace the previous song.
+An unrelated foreground song never gets this overlap.
+
+#### Returning to exploration after an enemy victory
 
 The port caps the final musical rest of KillSkel (63), KillHead (137)
 and KillBird (189) at 650 ms. This is a playback choice. The victory

@@ -8,7 +8,14 @@ HORSE_FADE_OUT = 1.25
 # in-memory cue at 19s, leaving about 1.46s after arrival, rather than 8.74s.
 HORSE_END_SECONDS = 19.0
 TEMPLE_FADE_IN = 1.0
-VICTORY_SONGS = frozenset((63, 137, 189))  # KillSkel, KillHead, KillBird
+# Fade only the outgoing music. The Mac skeleton and guard start with
+# 504 and 388 ms of silence. Both cards enter much earlier. The head
+# starts almost immediately in all three arrangements.
+VICTORY_RELEASE = {
+    63:  {'mac': .300, 'dos-sb': .180, 'dos-mt32': .200},
+    137: {'mac': .060, 'dos-sb': .050, 'dos-mt32': .080},
+    189: {'mac': .300, 'dos-sb': .100, 'dos-mt32': .120},
+}
 VICTORY_REST = .650
 
 

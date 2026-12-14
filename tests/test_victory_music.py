@@ -56,6 +56,40 @@ class VictoryMusicTests(unittest.TestCase):
     def playhead(self, at):
         return patch.object(self.audio.victory_clock, 'elapsed', return_value=at)
 
+    def test_only_the_background_fades_out_at_the_selected_victory_tempo(self):
+        a = self.audio
+        for source, releases in (('mac', (300, 60, 300)), ('dos-sb', (180, 50, 100)),
+                                 ('dos-mt32', (200, 80, 120)), ('dos-speaker', (0, 0, 0))):
+            for cue, ms in zip((63, 137, 189), releases):
+                with self.subTest(source=source, cue=cue):
+                    a.reset()
+                    a.set_music_source(source)
+                    a.add_song(73, ambient=True)
+                    a.flush()
+                    previous = a.playback.channels['music']
+                    self.play(cue)
+                    channel = a.playback.channels['music']
+                    self.assertTrue(a.song_playing(cue))
+                    self.assertEqual(a.music_clock[1], 0)
+                    self.assertFalse(a.current_music_ambient)
+                    if ms:
+                        self.assertIsNot(channel, previous)
+                        self.assertIs(channel.get_sound(), a.playback.sounds[cue])
+                        tail = a.playback.ambient_tails['music']
+                        self.assertIs(tail.channel, previous)
+                        self.assertEqual(len(tail.gain), ms * 48)
+                        self.assertAlmostEqual(a.music_end, a.playing_song[1]['victory_end'] + .650)
+                    else:
+                        self.assertIs(channel, previous)
+                        self.assertEqual(a.playback.music_sounding, cue != 137)
+
+    def test_victory_does_not_mix_with_an_unrelated_foreground_song(self):
+        self.play(24)
+        previous = self.audio.playback.channels['music']
+        self.play(63)
+        self.assertIs(self.audio.playback.channels['music'], previous)
+        self.assertIs(previous.get_sound(), self.audio.playback.sounds[63])
+
     def test_return_follows_the_last_note_of_each_recording_and_keeps_its_tail(self):
         a = self.audio
         for source, end in (('mac', 2), ('dos-sb', 2.5), ('dos-mt32', 3)):

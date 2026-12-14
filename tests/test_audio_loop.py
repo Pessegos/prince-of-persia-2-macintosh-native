@@ -214,7 +214,7 @@ class AmbientTransitionTests(unittest.TestCase):
         write_pcm(path / 'right.wav', np.tile([0, 10000], (96000, 1)))
         write_pcm(path / 'surf.wav', np.tile([10000, 0], (1700, 1)))
         files = {cue: 'right' for cue in (32, 46, 47, 50, 105, 111, 115, 119, 124, 157, 176, 177, 187, 244)}
-        files.update({cue: 'left' for cue in (24, 38, 40, 73, 114, 139, 200, 297)})
+        files.update({cue: 'left' for cue in (24, 38, 40, 63, 73, 114, 137, 139, 189, 200, 297)})
         files[51] = 'surf'
         (path / 'manifest.json').write_text(json.dumps({
             'schema': 1, 'cues': {k: {'file': v + '.wav'} for k, v in files.items()},
@@ -309,6 +309,19 @@ class AmbientTransitionTests(unittest.TestCase):
                 self.assertIsNotNone(tail)
                 self.assertIs(tail.channel, outgoing)
                 self.assertEqual(len(tail.gain), round(self.clock.rate * .300))
+
+    def test_combat_fades_without_delaying_the_first_victory_note(self):
+        for cue, seconds in ((63, .300), (137, .060), (189, .300)):
+            with self.subTest(cue=cue):
+                self.audio.reset()
+                self.clock.blocks.clear()
+                self.ambient(True)
+                self.clock.wait(.04)
+                self.audio.add_song(cue)
+                self.audio.flush()
+                self.clock.wait(seconds + .04)
+                self.audio.flush()
+                self.assert_song_mix(seconds, outgoing_side=1)
 
     def test_potion_keeps_its_first_note_over_combat_music(self):
         self.ambient(True)
