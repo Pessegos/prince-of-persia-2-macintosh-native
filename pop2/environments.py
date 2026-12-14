@@ -28,7 +28,7 @@ from pop2.carpet import (
 from pop2.control_mapping import IDLE_SEQUENCE, STANDING_TURN_SEQUENCE
 from pop2.coordinates import native_x, scene_x
 from pop2.crevices import CREVICE_TILE
-from pop2.harbor import SHIP_CLIMB_SEQUENCE
+from pop2.harbor import DOCK_ROW, SHIP_CLIMB_SEQUENCE, SHIP_ROOM
 from pop2.loose_floors import crush_sequence, floor_hits_actor, floor_hits_body
 from pop2.music_cues import INSCRIPTION_SONG
 from pop2.opponent_generation import character_column
@@ -1050,6 +1050,13 @@ class Final(PlayerShadow):
 
 class Rooftops(Environment):
     """Level one (environment kind 5): the rooftops and the harbor."""
+
+    def draw_sag(self, actor):
+        if (actor.state.actor_type == 2 and actor.room == SHIP_ROOM and actor.row == DOCK_ROW
+                and actor.alive and self.scene.combat.rooftop_escape):
+            _, depth = self.scene.combat.dock_guard_position(actor)
+            return depth
+        return 0
 
     def exit_scenery(self):
         self.scene.harbor.advance()

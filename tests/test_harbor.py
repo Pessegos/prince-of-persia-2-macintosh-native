@@ -602,13 +602,17 @@ class HarborSceneTests(unittest.TestCase):
                 self.check_dock_departure(screen)
 
     def check_dock_departure(self, screen):
+        from pop2.environments import Rooftops
+
         self.prepare(screen)
         scene = self.scene
+        roof = Rooftops(scene)
         scene.peaceful = False
         scene.combat.last_guard_at = None
         scene.horizontal_key(None, -1, True)
         self.now = time.perf_counter()
         escaped = False
+        boarding_frame = None
         arrivals = {}
         runners = []
         lead = None
@@ -637,7 +641,12 @@ class HarborSceneTests(unittest.TestCase):
                         self.fail('A guard left standby after reaching the dock')
             else:
                 self.assertFalse(escaped, 'Ship standby latch was lost during the climb')
-            if scene.level_complete or scene.terrain_motion.dead:
+            # The last guard starts braking as the Prince disappears.
+            # SEQS 101 needs two more ticks to reach the idle pose.
+            if scene.level_complete and boarding_frame is None:
+                boarding_frame = scene.harbor.ship_frame
+            if (scene.terrain_motion.dead
+                    or boarding_frame is not None and scene.harbor.ship_frame >= boarding_frame + 2):
                 break
         self.assertTrue(escaped and scene.level_complete)
         self.assertTrue(scene.combat.player.alive)
@@ -648,14 +657,20 @@ class HarborSceneTests(unittest.TestCase):
         self.assertEqual(scene.combat._supporting_column(lead), 5)
         self.assertFalse(scene.harbor.water)
         positions = [g.state.target_x for g in guards]
+        # A close pair and a late arrival. Depth is visual only, including
+        # when the first two bank slots exchange places on the two routes.
+        self.assertEqual(positions, [299, 326, 378])
+        self.assertEqual([roof.draw_sag(g) for g in guards], [0, -7, -2])
+        self.assertEqual([g.state.current_y for g in guards], [0, 0, 0])
+        self.assertEqual(roof.draw_sag(scene.combat.player), 0)
         for front, back in zip(guards, guards[1:]):
             self.assertLess(arrivals[id(front)], arrivals[id(back)])
-            self.assertGreaterEqual(back.state.target_x - front.state.target_x, 51)
         self.tick(15)
         self.assertEqual([g.state.target_x for g in guards], positions)
         self.assertTrue(all(g.state.action == 166 and not g.sword_drawn for g in guards))
         scene.game.place(18, 1, 300, 0, reset_guards=False)
         self.assertFalse(scene.combat.rooftop_escape)
+        self.assertEqual([roof.draw_sag(g) for g in guards], [0, 0, 0])
 
     def test_late_dock_runner_finishes_braking_during_exit_music(self):
         self.prepare('Room 9')

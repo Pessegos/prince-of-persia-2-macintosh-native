@@ -13,7 +13,7 @@ from pop2.coordinates import NATIVE_X_ORIGIN, TILE_WIDTH, native_room, scene_x
 from pop2.bridge import (BRIDGE_LEVEL, BRIDGE_ROOM, bridge_checked, bridge_column,
                          bridge_engage, bridge_gate_open, bridge_tension)
 from pop2.enemy_alerts import alert_path_mode
-from pop2.harbor import DOCK_FRONT_X, DOCK_GUARD_SPACING, DOCK_ROW, SHIP_ROOM
+from pop2.harbor import DOCK_GUARD_POSITIONS, DOCK_ROW, SHIP_ROOM
 from pop2.opponent_records import GuardRoomRecord, corpse_sequence, is_dead_pose, removed_on_room_save
 from pop2.skeleton import exit_guarded
 from pop2.sword_controls import ruins_turn_ready
@@ -1771,23 +1771,31 @@ class CombatEncounter:
                        and 0 < state.target_x - g.state.target_x < 2 * TILE_WIDTH
                        for g in self.guards)
 
-    def _watch_ship_departure(self, guard):
+    def dock_guard_position(self, guard):
         # A carried pursuer can be behind a newly generated runner. Use
         # their actual order on the dock, breaking ties by bank slot.
         state = guard.state
         ahead = sum(other.alive and other.row == DOCK_ROW
                     and (other.state.target_x, other.bank_slot) < (state.target_x, guard.bank_slot)
                     for other in self.guards)
-        stop = DOCK_FRONT_X + ahead * DOCK_GUARD_SPACING
+        if ahead >= len(DOCK_GUARD_POSITIONS):
+            return 510, 0  # Keep any surplus pursuers at the room entrance.
+        return DOCK_GUARD_POSITIONS[ahead]
+
+    def _watch_ship_departure(self, guard):
+        state = guard.state
+        stop, _ = self.dock_guard_position(guard)
         if state.action == 166:
             if state.facing:
                 select_sequence(guard, 80)
             elif state.target_x >= stop + 28:  # First stride of SEQS 84.
                 self._resume_guard_run(guard)
         elif 186 <= state.action <= 199 or state.action == 212:
-            # SEQS 101 brakes in place. Finish the last full stride that
-            # leaves room for the idle foot, without sliding to a mark.
+            # Shorten the last stride on entry to SEQS 101. The braking
+            # poses then stay planted, even if a runner arrived too close.
             if state.facing or guard.runtime.peek_frame().target_x < stop:
+                if not state.facing:
+                    state.target_x = min(state.target_x, stop)
                 self._brake_guard(guard, 0)
 
     def finish_dock_arrivals(self):
