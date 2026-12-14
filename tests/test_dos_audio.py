@@ -332,6 +332,27 @@ class OplTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             opl.render([(10, 0xb0, 0), (5, 0xb0, 0)], 100, 48000)
 
+    def test_opl2_matches_full_bank_for_delayed_channels_and_rhythm_noise(self):
+        # 0x100 is unused. It selects full processing from reset, even
+        # if the first upper-bank write comes after all audible samples.
+        writes = []
+        for channel, offset in ((0, 0), (6, 16), (7, 17), (8, 18)):
+            for reg, value in self.NOTE:
+                writes.append((0, reg + (channel if reg >= 0xa0 else offset), value))
+        rhythm = [(700, 0xbd, 0x3f), (2200, 0xbd, 0x20), (2701, 0xbd, 0x3f)]
+        for rate in (32000, 44100, 48000):
+            with self.subTest(rate=rate):
+                samples = opl.render(writes + rhythm, 5000, rate)
+                self.assertFalse(np.array_equal(samples, opl.render(writes, 5000, rate)))
+                reference = opl.render(writes + rhythm + [(5000, 0x100, 0)], 5000, rate)
+                np.testing.assert_array_equal(samples, reference)
+
+    def test_late_upper_bank_writes_remain_audible(self):
+        writes = [(600, reg + 0x100, value) for reg, value in self.NOTE]
+        samples = opl.render(writes, 3600, 48000)
+        self.assertFalse(samples[:600].any())
+        self.assertGreater(int(np.abs(samples).max()), 1000)
+
     def test_a_song_ends_with_a_short_fade(self):
         rendered = dos_audio.render_song(song([(0, b'\x90\x3c\x40'), (480, b'\x80\x3c\x00')]),
                                          stub_driver(), PRESETS)

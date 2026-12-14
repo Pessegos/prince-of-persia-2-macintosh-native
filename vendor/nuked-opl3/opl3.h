@@ -117,6 +117,9 @@ struct _opl3_chip {
     opl3_channel channel[18];
     opl3_slot slot[36];
     uint16_t timer;
+    /* PoP2 change, 2026-12-14: set only on reset chips for batches
+       known in advance to contain no upper-bank register writes. */
+    uint8_t pop2_opl2_only;
     uint64_t eg_timer;
     uint8_t eg_timerrem;
     uint8_t eg_state;

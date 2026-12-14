@@ -1095,6 +1095,15 @@ static void OPL3_ProcessSlot(opl3_slot *slot)
     OPL3_SlotGenerate(slot);
 }
 
+/* PoP2 change, 2026-12-14. On a reset chip with only OPL2 writes,
+   channels 9..17 stay silent. Their 18 operators still advance the
+   rhythm noise generator. In nine shifts its feedback taps (0 and 14)
+   read only the original 23 bits, so advance nine steps twice. */
+static uint32_t OPL3_ClockNine(uint32_t noise)
+{
+    return (noise >> 9) | (((noise ^ (noise >> 14)) & 0x1ffu) << 14);
+}
+
 inline void OPL3_Generate4Ch(opl3_chip *chip, int16_t *buf4)
 {
     opl3_channel *channel;
@@ -1104,6 +1113,7 @@ inline void OPL3_Generate4Ch(opl3_chip *chip, int16_t *buf4)
     uint8_t ii;
     int16_t accm;
     uint8_t shift = 0;
+    const uint8_t channels = chip->pop2_opl2_only ? 9 : 18;
 
     buf4[1] = OPL3_ClipSample(chip->mixbuff[1]);
     buf4[3] = OPL3_ClipSample(chip->mixbuff[3]);
@@ -1111,14 +1121,14 @@ inline void OPL3_Generate4Ch(opl3_chip *chip, int16_t *buf4)
 #if OPL_QUIRK_CHANNELSAMPLEDELAY
     for (ii = 0; ii < 15; ii++)
 #else
-    for (ii = 0; ii < 36; ii++)
+    for (ii = 0; ii < channels * 2; ii++)
 #endif
     {
         OPL3_ProcessSlot(&chip->slot[ii]);
     }
 
     mix[0] = mix[1] = 0;
-    for (ii = 0; ii < 18; ii++)
+    for (ii = 0; ii < channels; ii++)
     {
         channel = &chip->channel[ii];
         out = channel->out;
@@ -1144,14 +1154,14 @@ inline void OPL3_Generate4Ch(opl3_chip *chip, int16_t *buf4)
     buf4[2] = OPL3_ClipSample(chip->mixbuff[2]);
 
 #if OPL_QUIRK_CHANNELSAMPLEDELAY
-    for (ii = 18; ii < 33; ii++)
+    for (ii = 18; ii < channels * 2 - 3; ii++)
     {
         OPL3_ProcessSlot(&chip->slot[ii]);
     }
 #endif
 
     mix[0] = mix[1] = 0;
-    for (ii = 0; ii < 18; ii++)
+    for (ii = 0; ii < channels; ii++)
     {
         channel = &chip->channel[ii];
         out = channel->out;
@@ -1167,11 +1177,16 @@ inline void OPL3_Generate4Ch(opl3_chip *chip, int16_t *buf4)
     chip->mixbuff[3] = mix[1];
 
 #if OPL_QUIRK_CHANNELSAMPLEDELAY
-    for (ii = 33; ii < 36; ii++)
+    for (ii = 33; ii < channels * 2; ii++)
     {
         OPL3_ProcessSlot(&chip->slot[ii]);
     }
 #endif
+
+    if (chip->pop2_opl2_only)
+    {
+        chip->noise = OPL3_ClockNine(OPL3_ClockNine(chip->noise));
+    }
 
     if ((chip->timer & 0x3f) == 0x3f)
     {
