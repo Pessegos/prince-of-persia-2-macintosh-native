@@ -14,6 +14,7 @@ import webbrowser
 
 from PIL import ImageTk
 
+from pop2 import tk_pointer
 from pop2.app_window import create_root
 from pop2.asset_import import AssetImport, overall
 from pop2.import_advice import REPOSITORY_URL, preflight, problem
@@ -501,10 +502,16 @@ class Launcher:
             if hit and hit != "dismiss"
             else ""
         )
-        if cursor != self.canvas["cursor"]:
-            self.canvas.configure(cursor=cursor)
+        self.set_cursor(cursor)
         if before != (d.menu, d.lit, d.target, d.focus):
             self.repaint()
+
+    def set_cursor(self, cursor):
+        # Inherit the window's cursor as in the game. Configuring the canvas
+        # clears the Windows bitmap to black until the next animation tick.
+        if str(self.root["cursor"]) != cursor:
+            self.root.configure(cursor=cursor)
+            tk_pointer.refresh_pointer(self.root)
 
     def up(self, event):
         d = self.desk
@@ -694,6 +701,7 @@ class Launcher:
             if not self.play:
                 self.root.destroy()
             else:
+                self.set_cursor("")
                 self.root.maxsize(0, 0)
                 self.root.minsize(1, 1)
                 if sys.platform == "win32" and self.root.winfo_ismapped():

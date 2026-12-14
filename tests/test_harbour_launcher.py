@@ -505,6 +505,27 @@ class HiddenLauncherTests(unittest.TestCase):
         self.window.action("sounds")
         self.assertFalse(preferences.load_preferences().launcher_sounds)
 
+    def test_hover_changes_the_pointer_without_clearing_the_bitmap(self):
+        canvas = self.window.canvas
+        # A canvas configuration makes Tk paint its black background over
+        # the Windows bitmap, even when the next animation tick is far away.
+        with (patch.object(canvas, "configure", wraps=canvas.configure) as configure,
+              patch("pop2.tk_pointer.refresh_pointer") as refresh):
+            for x, y, cursor in (
+                (45, 8, "hand2"), (81, 8, "hand2"), (100, 100, ""),
+                (350, 49, "fleur"), (350, 80, "hand2"), (465, 8, "hand2"),
+            ):
+                self.window.move(self.point(x, y))
+                configure.assert_not_called()
+                self.assertEqual(str(canvas["cursor"]), "")
+                self.assertEqual(str(self.root["cursor"]), cursor)
+            self.assertEqual(refresh.call_count, 4)
+            self.window.play = True
+            self.window.quit()
+            self.assertIs(self.window.run(), self.root)
+            self.window = None
+            self.assertEqual(str(self.root["cursor"]), "")
+
     def test_drag_outline_shade_and_finder_restore(self):
         self.window.down(self.point(350, 49))
         self.window.move(self.point(200, 100))
