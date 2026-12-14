@@ -278,6 +278,15 @@ def main(argv=None):
         return
     # Validating the assets parses every cavern export; do it once when complete.
     missing = missing_assets()
+    if sys.platform == 'win32' and (args.launcher or missing):
+        from pop2.launcher.display import native_pixels
+
+        with native_pixels():
+            return _start(args, parser, missing)
+    return _start(args, parser, missing)
+
+
+def _start(args, parser, missing):
     if args.launcher:
         from pop2.launcher.app import run_sessions
 

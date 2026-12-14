@@ -363,8 +363,16 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         self.create_window("Prince of Persia 2 Macintosh Native (WIP)" if with_guard
                            else "Prince of Persia 2 Macintosh Native - Animation Preview (WIP)",
                            scale=SCALE, root=root)
-        windowed_geometry = centered_window_geometry(
-            self.root, VISIBLE_SIZE[0] * SCALE, VISIBLE_SIZE[1] * SCALE)
+        size = VISIBLE_SIZE[0] * SCALE, VISIBLE_SIZE[1] * SCALE
+        if root is not None:
+            from pop2.launcher.display import work_area
+
+            fitted, windowed_geometry = work_area(root).fit(*size)
+            # A large taskbar and title bar can leave less than one native frame.
+            if fitted[1] < VISIBLE_SIZE[1]:
+                self.root.minsize(*fitted)
+        else:
+            windowed_geometry = centered_window_geometry(self.root, *size)
         if preferences.fullscreen:
             self.toggle_fullscreen(windowed_geometry=windowed_geometry, windowed_state="normal")
         else:

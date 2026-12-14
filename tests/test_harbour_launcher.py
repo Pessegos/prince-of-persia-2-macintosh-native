@@ -15,6 +15,7 @@ import numpy as np
 from pop2 import packaged_app, preferences
 from pop2.launcher import app, panels, transfer
 from pop2.launcher.desktop import Desktop
+from pop2.launcher.display import WorkArea
 from pop2.launcher.harbour import Orbit, HALF_TURN, TICK
 from pop2.import_advice import PROBLEMS
 from pop2.window_controls import WindowControls
@@ -415,6 +416,53 @@ class HiddenLauncherTests(unittest.TestCase):
         self.finish()
         self.assertFalse(self.desk.minimized)
         self.assertEqual(self.desk.box[:2], (97, 94))
+
+    def test_display_changes_keep_the_panel_and_sample_the_drawn_pixels(self):
+        from PIL import Image
+
+        self.desk.preferred = (92, 82)
+        self.window.action("settings")
+        for area in (WorkArea(0, 0, 800, 552), WorkArea(0, 0, 1366, 696, 144, 24, 58),
+                     WorkArea(-2560, 0, 0, 1380, 120), WorkArea(0, 0, 3840, 2064, 192)):
+            with self.subTest(area=area), patch.object(app, "work_area", return_value=area):
+                self.window.next_display_check = 0
+                self.window.repaint()
+                w, h = area.fit()[0]
+                self.assertEqual((self.window.photo.width(), self.window.photo.height()), (w, h))
+                self.assertEqual(self.desk.box[:2], (92, 82))
+                self.assertEqual(self.window.page, "settings")
+                # Resize actual per-pixel labels as the final frame is resized.
+                labels = np.arange(480 * 300, dtype=np.int32).reshape(300, 480)
+                pixels = Image.fromarray(labels.repeat(2, 0).repeat(2, 1))
+                resized = np.asarray(pixels.resize((w, h), Image.Resampling.NEAREST))
+                for x in range(w):
+                    self.assertEqual(self.window.coords(SimpleNamespace(x=x, y=0))[0], resized[0, x])
+                for y in range(h):
+                    self.assertEqual(self.window.coords(SimpleNamespace(x=0, y=y))[1], resized[y, 0] // 480)
+                self.assertEqual(self.window.coords(SimpleNamespace(x=-1, y=h))[1], 300)
+                l, t, r, b = self.desk.hits["sounds"]
+                enabled = self.window.sound.enabled
+                self.click((l + r) // 2, (t + b) // 2)
+                self.assertNotEqual(self.window.sound.enabled, enabled)
+
+    def test_large_bitmap_redraw_and_return_to_the_standard_photo(self):
+        area = WorkArea(0, 0, 2560, 1368, 144, 24, 58)
+        with (patch.object(app.sys, "platform", "win32"),
+              patch.object(app, "work_area", return_value=area) as current,
+              patch.object(self.window.canvas, "winfo_ismapped", return_value=True),
+              patch("pop2.bitmap_presenter.CanvasBitmap") as presenter):
+            self.window.next_display_check = 0
+            self.window.repaint()
+            bitmap = presenter.return_value
+            self.assertEqual(bitmap.present.call_args.args[0].size, (1440, 900))
+            self.window.expose(None)
+            bitmap.redraw.assert_called_once()
+            current.return_value = WorkArea(0, 0, 1920, 1032)
+            self.window.next_display_check = 0
+            self.window.repaint()
+            bitmap.close.assert_called_once()
+            self.assertIsNone(self.window.bitmap)
+            self.assertEqual(self.window.photo.width(), 960)
 
     def test_shortcuts_leave_the_market_and_meteors_on_their_own_clocks(self):
         with patch.object(self.desk.art, "shoot") as shoot:

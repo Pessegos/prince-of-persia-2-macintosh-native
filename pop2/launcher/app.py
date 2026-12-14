@@ -21,6 +21,7 @@ from pop2.setup_game import IMAGE_TYPES, import_files, open_file
 
 from . import panels, transfer
 from .desktop import MENU_BAR, Desktop
+from .display import work_area
 from .harbour import NEAREST, TIDE
 from .sounds import Sounds
 
@@ -128,26 +129,14 @@ class Launcher:
         self.root = root if root is not None else create_root()
         self.root.title("Prince of Persia 2")
         self.root.configure(bg="black")
-        scale = min(
-            1.0,
-            (self.root.winfo_screenwidth() - 20) / 960,
-            (self.root.winfo_screenheight() - 90) / 600,
-        )
-        width, height = 8 * int(120 * scale), 5 * int(120 * scale)
-        x = (self.root.winfo_screenwidth() - width) // 2
-        y = (self.root.winfo_screenheight() - height) // 2
-        self.size = width, height
-        # wm resizable recreates the outer HWND, even when passed the
-        # current values. Constrain just the size while this view owns it.
-        self.root.minsize(width, height)
-        self.root.maxsize(width, height)
-        self.root.geometry(f"{width}x{height}+{x}+{y}")
-        self.canvas = tk.Canvas(
-            self.root, width=width, height=height, bg="black", highlightthickness=0
-        )
+        self.canvas = tk.Canvas(self.root, bg="black", highlightthickness=0)
         self.canvas.pack()
-        self.photo = ImageTk.PhotoImage("RGBA", self.size, master=self.root)
-        self.item = self.canvas.create_image(0, 0, image=self.photo, anchor="nw")
+        self.item = self.canvas.create_image(0, 0, anchor="nw")
+        self.bitmap = None
+        self.canvas.bind("<Expose>", self.expose)
+        self.area = None
+        self.next_display_check = 0.5
+        self.fit_display()
         self.canvas.bind("<Button-1>", self.down)
         self.canvas.bind("<Double-Button-1>", self.double)
         self.canvas.bind("<ButtonRelease-1>", self.up)
@@ -178,6 +167,54 @@ class Launcher:
     def mapped(self, event):
         if event.widget is self.root:
             allow_maximize(self.root, False)
+
+    def fit_display(self):
+        area = work_area(self.root)
+        if area == self.area:
+            return
+        origin = None if self.area is None else (self.root.winfo_x(), self.root.winfo_y())
+        size, geometry = area.fit(origin=origin)
+        if self.area is None or size != self.size:
+            from pop2.window_controls import nearest_axes
+
+            self.close_bitmap()
+            # Changing wm resizable recreates the Windows frame. Keep the
+            # same HWND and constrain just its size while the launcher owns it.
+            self.size = size
+            self.root.minsize(*size)
+            self.root.maxsize(*size)
+            self.canvas.configure(width=size[0], height=size[1])
+            self.photo = ImageTk.PhotoImage("RGBA", size, master=self.root)
+            self.canvas.itemconfigure(self.item, image=self.photo)
+            self.columns, self.rows = nearest_axes((960, 600), size)
+        self.root.geometry(geometry)
+        self.area = area
+
+    def expose(self, _event):
+        if self.bitmap is not None:
+            self.bitmap.redraw()
+
+    def close_bitmap(self):
+        if self.bitmap is not None:
+            self.bitmap.close()
+            self.bitmap = None
+
+    def present(self, frame):
+        if frame.size != self.size:
+            frame = frame.resize(self.size, NEAREST)
+        # Above 100% a full Tk photo upload can outlast the 20 ms animation
+        # tick. Share the game's opaque Windows presenter once mapped.
+        if (self.bitmap is None and sys.platform == "win32" and self.size[0] > 960
+                and self.canvas.winfo_ismapped()):
+            from pop2.bitmap_presenter import CanvasBitmap
+
+            self.bitmap = CanvasBitmap(self.canvas)
+            self.canvas.itemconfigure(self.item, image="")
+            self.photo = None
+        if self.bitmap is not None:
+            self.bitmap.present(frame, (0, 0))
+        else:
+            self.photo.paste(frame)
 
     def now(self):
         return monotonic() - self.origin
@@ -404,6 +441,10 @@ class Launcher:
             self.ready()
 
     def coords(self, event):
+        # Match the exact columns and rows sampled by Pillow at fractional
+        # scales. A captured drag can also continue outside the canvas.
+        if 0 <= event.x < self.size[0] and 0 <= event.y < self.size[1]:
+            return int(self.columns[event.x]) // 2, int(self.rows[event.y]) // 2
         return event.x * 480 // self.size[0], event.y * 300 // self.size[1]
 
     def down(self, event):
@@ -583,6 +624,7 @@ class Launcher:
                 self.entry_started = True
         finished = d.finish(now)
         if finished == "play":
+            self.close_bitmap()
             self.canvas.delete(self.item)
             self.root.update_idletasks()
             self.play = True
@@ -603,10 +645,10 @@ class Launcher:
             d.reset()
             self.ready()
         if self.root.state() != "iconic":
-            frame = self.frame(now)
-            if frame.size != self.size:
-                frame = frame.resize(self.size, NEAREST)
-            self.photo.paste(frame)
+            if now >= self.next_display_check:
+                self.next_display_check = now + 0.5
+                self.fit_display()
+            self.present(self.frame(now))
         animating = d.motion or d.orbit.position(now) != d.orbit.target
         interval = 0.020 if animating else 0.040 if d.art.meteor else TIDE
         delay = max(1, round((interval - (self.now() - now)) * 1000))
@@ -639,6 +681,7 @@ class Launcher:
             self.root.deletecommand(self.close_command)
             for event, command in self.bindings.items():
                 self.root.unbind(event, command)
+            self.close_bitmap()
             self.canvas.destroy()
             self.photo = None
             if not self.play:
