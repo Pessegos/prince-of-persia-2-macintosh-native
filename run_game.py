@@ -67,12 +67,23 @@ def dependency_errors(project=PROJECT):
         errors.append(
             "Python needs Tk support. On Windows, include Tcl/Tk in the Python installer."
         )
-    for name in ("pygame.mixer", "mido", "numpy", "unicorn"):
-        try:
-            import_module(name)
-        except ImportError:
-            errors.append(f"Install game dependencies: {install_command}")
-            break
+    # Pygame can load NumPy before the explicit dependency check. On
+    # Windows the launcher and game share that first OpenBLAS instance.
+    # Neither needs a pool of large per-thread work buffers. Honour an
+    # explicit setting and don't pass our default on to other programs.
+    set_threads = sys.platform == "win32" and "OPENBLAS_NUM_THREADS" not in os.environ
+    if set_threads:
+        os.environ["OPENBLAS_NUM_THREADS"] = "1"
+    try:
+        for name in ("pygame.mixer", "mido", "numpy", "unicorn"):
+            try:
+                import_module(name)
+            except ImportError:
+                errors.append(f"Install game dependencies: {install_command}")
+                break
+    finally:
+        if set_threads:
+            del os.environ["OPENBLAS_NUM_THREADS"]
     return errors
 
 

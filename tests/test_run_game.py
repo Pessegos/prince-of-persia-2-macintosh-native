@@ -1,5 +1,6 @@
 from pathlib import Path
 import json
+import os
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -14,6 +15,29 @@ PREPARED_CUES = tuple(map(str, (10019, 24, 32, 46, 47, 48, 49, 50, 297, *CAVERN_
 
 
 class InstallationTests(unittest.TestCase):
+    def test_windows_blas_default_precedes_pygame_and_preserves_the_environment(self):
+        key = "OPENBLAS_NUM_THREADS"
+        for original, fail in ((None, False), ("3", False), (None, True)):
+            seen = {}
+
+            def observe(name):
+                seen[name] = os.environ.get(key)
+                if fail and name == "pygame.mixer":
+                    raise ImportError
+
+            with self.subTest(original=original, fail=fail), patch.dict(os.environ), \
+                    patch.object(run_game.sys, "platform", "win32"), \
+                    patch.object(run_game, "import_module", side_effect=observe):
+                if original is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = original
+                self.assertEqual(bool(run_game.dependency_errors()), fail)
+                self.assertEqual(seen["pygame.mixer"], original or "1")
+                if not fail:
+                    self.assertEqual(seen["numpy"], original or "1")
+                self.assertEqual(os.environ.get(key), original)
+
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
