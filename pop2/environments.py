@@ -891,6 +891,26 @@ class Final(PlayerShadow):
         scene.status.set("Jaffar is defeated")
         return True
 
+    def release_magic_sounds(self, audio, caverns):
+        """Finish mixed effects on the same update as the visible change."""
+        from pop2.final_magic import CAST_POSES, DISARM_END_SOUND, DISARM_SOUND, FIREBALL_SOUND
+        from pop2.final_path import DISSOLVE_PRINCE_SEQUENCE
+
+        state = self.scene.sequence_state
+        if audio.sound_playing(DISARM_SOUND) and (
+                state.selected_sequence_id != DISSOLVE_PRINCE_SEQUENCE or audio.sound_playing(DISARM_END_SOUND)):
+            audio.stop_sound(DISARM_SOUND)
+        if audio.sound_playing(FIREBALL_SOUND):
+            magic = caverns.final_magic
+            ball = magic.fireball if magic is not None else None
+            # A wall and the opponent can both end a flight. A shot can
+            # also leave a side with no neighbouring room and no impact.
+            if ball is None:
+                if state.action not in CAST_POSES:
+                    audio.stop_sound(FIREBALL_SOUND)
+            elif ball.burst or not ball.active:
+                audio.stop_sound(FIREBALL_SOUND)
+
     def ambient_audio(self, audio, motion):
         """The mental rooms' themes (pop2.final_music): a room's enter hook
         asks for its song, and FinlWatchOpps 9:0654-0716 asks again for the
@@ -902,6 +922,8 @@ class Final(PlayerShadow):
         caverns, combat, room = scene.game.caverns, scene.combat, scene.room_id
         if caverns is None or combat is None:
             return
+        if audio.mix_effects and not audio.speaker:
+            self.release_magic_sounds(audio, caverns)
 
         def bank_count(bank_room):
             bank = combat.room_encounters.get(bank_room)

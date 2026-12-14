@@ -14,6 +14,8 @@ from pop2.audio_release import AmbientTail
 LEGACY_GATE_PCM = '235bf026660e45b488948d9dfcca6eaa493b1d15cf43ee2a75e3f1f6b39e6178'
 LEGACY_ROCK_PCM = '5ed378109533e3a4573ae29349fc26046dff35ff1e226ba58b4c5057570d7109'
 LEGACY_TRAPDOOR_PCM = '488cf5310e70e8aa5097ea0391231dbca9400bfcf87bb080a13f0856ec88d5b0'
+LEGACY_DISARM_PCM = '6f0dfac6a8ba990d9b2914feb835cc6029d82216651563b9aa3c404b8a1641e4'
+LEGACY_FIREBALL_PCM = '1652b4b137a2cd1846a3b87a6f41a2d15beef9b8ec9a5d1d9b77c813c12692b6'
 
 
 def gate_loop_bounds(path, metadata, output_rate):
@@ -26,6 +28,14 @@ def rock_loop_bounds(path, metadata, output_rate):
 
 def trapdoor_loop_bounds(path, metadata, output_rate):
     return _loop_bounds(path, metadata, output_rate, LEGACY_TRAPDOOR_PCM, 6428, 0, 6428)
+
+
+def disarm_loop_bounds(path, metadata, output_rate):
+    return _loop_bounds(path, metadata, output_rate, LEGACY_DISARM_PCM, 4255, 0, 4255)
+
+
+def fireball_loop_bounds(path, metadata, output_rate):
+    return _loop_bounds(path, metadata, output_rate, LEGACY_FIREBALL_PCM, 17778, 10266, 17776)
 
 
 def _loop_bounds(path, metadata, output_rate, digest, length, start, end):

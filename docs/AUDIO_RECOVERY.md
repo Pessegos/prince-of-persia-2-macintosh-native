@@ -146,6 +146,30 @@ door can play its clack without doubling the swing. The
 These are mix choices. Single-channel and PC Speaker playback still
 follow individual requests. See `tests.test_trapdoor_audio`.
 
+The final palace also uses two sustained effects in mixed playback.
+
+- During SEQS 241 the first swirl (256 at pose 326) repeats its 4255
+  source frames until the final sound (257 at pose 338). It fades out
+  over 40 ms on that update or if the sequence is interrupted.
+- Casting and flight request 258 on successive updates. Play the launch
+  once and repeat only frames 10266 to 17776 (end exclusive). A wall
+  burst, contact with Jaffar, an interrupted cast or departure from the
+  level releases the flight sound over 60 ms. In a long flight between
+  the two palace rooms the old mix played the attack three times and
+  continued after contact. The new mix plays it once, with the original
+  impact at the same time. Neither the song nor the flight changes.
+
+These release times are port choices independent of the music toggle.
+See `tests.test_palace_audio` for the isolated mixer checks. Earlier
+imports without loop metadata use exact PCM hashes for these two
+effects and 198, as for the moving stones.
+
+Loop markers alone do not enable sustained playback. The far-shore
+splash (56) remains a separate random event in DesertFunc (18:0334).
+For 33, the current gameplay callers, 237 imported sequences and 18
+scene scripts showed no request with a corresponding stop. Its playback
+is unchanged. This check covers the port, not every original code path.
+
 The port's mixed-effects policy allows distinct effects to overlap, with one
 gate voice for opening and one for closing. This is an intentional exception
 to the native single-effect arbitration below, not a recovered Sound Manager rule.

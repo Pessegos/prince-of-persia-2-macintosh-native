@@ -16,7 +16,10 @@ import numpy as np
 from pop2.paths import ASSET_DIR
 from pop2.audio_duck import PcmGateDuck
 from pop2.audio_release import AmbientTail, PcmRelease, VictoryClock, seamless_loop
-from pop2.audio_loop import EffectLoop, PcmSustain, gate_loop_bounds, rock_loop_bounds, trapdoor_loop_bounds
+from pop2.audio_loop import (
+    EffectLoop, PcmSustain, disarm_loop_bounds, fireball_loop_bounds,
+    gate_loop_bounds, rock_loop_bounds, trapdoor_loop_bounds,
+)
 from pop2.ui_audio import HOVER_NOTES, menu_pcm
 from pop2.bat_sound import bat_pcm
 from pop2.fire_sound import fire_pcm
@@ -30,6 +33,7 @@ from pop2.scene_music import CROSSFADE_MS, HorseEnding, crossfade_music, game_po
 from pop2.pc_speaker import DOS_PRIORITIES
 from pop2.slide_rocks import MOVING_CUE as SLIDE_ROCK_CUE
 from pop2.trapdoors import LOOP_CUE as TRAP_MOTION, OPEN_CUE as TRAP_OPEN
+from pop2.final_magic import DISARM_SOUND, FIREBALL_SOUND
 
 
 GATE_SLAM_DELAY = 11 / 60
@@ -49,6 +53,12 @@ SURF_CUE = 51
 SURF_RELEASE = .550
 ROCK_RELEASE = .060
 TRAP_RELEASE = .040
+EFFECT_LOOPS = {
+    SLIDE_ROCK_CUE: (rock_loop_bounds, ROCK_RELEASE),
+    TRAP_MOTION: (trapdoor_loop_bounds, TRAP_RELEASE),
+    DISARM_SOUND: (disarm_loop_bounds, .040),
+    FIREBALL_SOUND: (fireball_loop_bounds, .060),
+}
 # Outgoing release and incoming attack, in seconds. Let the first combat
 # beat through immediately, then ease back into exploration more gradually.
 ENTER_COMBAT = (.300, .025)
@@ -388,8 +398,7 @@ class MixerPlayback:
                     self.sounds[cue] = mixer.Sound(buffer=seamless_loop(
                         original.get_raw(), channels, rate * 12 // 1000))
         self.effect_loops = {}
-        for cue, loop_bounds, release in ((SLIDE_ROCK_CUE, rock_loop_bounds, ROCK_RELEASE),
-                                          (TRAP_MOTION, trapdoor_loop_bounds, TRAP_RELEASE)):
+        for cue, (loop_bounds, release) in EFFECT_LOOPS.items():
             if cue not in self.sounds:
                 continue
             info = cues[cue]
@@ -401,6 +410,9 @@ class MixerPlayback:
                 elif cue == TRAP_MOTION:
                     # The longest opening lasts 16 game updates (up to 1.6 s).
                     options.update(opening=self.sounds.get(TRAP_OPEN), timeout_ms=2200)
+                elif cue == DISARM_SOUND:
+                    # SEQS 241 asks only once, 12 poses before the final sound.
+                    options['timeout_ms'] = 1800
                 loop = EffectLoop(mixer, self.sounds[cue], bounds, release, **options)
                 self.effect_loops[cue] = loop
                 self.ambient_tails[cue] = loop.tail
@@ -1576,7 +1588,7 @@ class AudioEngine:
             if (cue == SURF_CUE and not self.speaker and self.song_playing(50)
                     and hasattr(self.playback, 'release_surf')):
                 self.playback.release_surf()
-            elif (cue in (SLIDE_ROCK_CUE, TRAP_MOTION) and not self.speaker
+            elif (cue in EFFECT_LOOPS and not self.speaker
                   and hasattr(self.playback, 'release_effect')):
                 self.playback.release_effect(cue)
             else:
@@ -1612,7 +1624,7 @@ class AudioEngine:
             playing = set(self.playback.playing_effects())
             for cue in self.pending_effects:
                 if cue in playing:
-                    if cue == SLIDE_ROCK_CUE and hasattr(self.playback, 'sustain_effect'):
+                    if cue in EFFECT_LOOPS and hasattr(self.playback, 'sustain_effect'):
                         self.playback.sustain_effect(cue)
                         continue
                     # The original restarts sword clashes, debris impacts and
