@@ -15,7 +15,7 @@ from PIL import ImageTk
 
 from pop2.app_window import create_root
 from pop2.asset_import import AssetImport, overall
-from pop2.import_advice import preflight, problem
+from pop2.import_advice import REPOSITORY_URL, preflight, problem
 from pop2.preferences import load_preferences, remember
 from pop2.setup_game import IMAGE_TYPES, import_files, open_file
 
@@ -370,12 +370,12 @@ class Launcher:
             self.open_path(action)
         elif action == "github":
             try:
-                opened = webbrowser.open("https://github.com/Pessegos", new=2)
+                opened = webbrowser.open(REPOSITORY_URL, new=2)
             except (OSError, webbrowser.Error):
                 opened = False
             if not opened:
                 messagebox.showinfo(
-                    "GitHub", "Visit https://github.com/Pessegos", parent=self.root
+                    "GitHub", f"Visit {REPOSITORY_URL}", parent=self.root
                 )
         elif action == "choose":
             self.choose()

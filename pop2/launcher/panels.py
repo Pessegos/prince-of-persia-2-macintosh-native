@@ -159,8 +159,9 @@ def about(c, portrait, version, lit):
     ui.text(c, 260, 126, "Original game", "muted")
     ui.text(c, 455, 126, "Jordan Mechner", "text", anchor="r")
     ui.text(c, 260, 140, "Windows port", "muted")
-    link = "Pessegos on GitHub"
+    link = "GitHub repo"
     x = 456 - ui.pf.width(ui.pf.SMALL, link)
+    ui.text(c, x - 6, 140, "Pessegos ·", "text", anchor="r")
     if lit:
         c[138:150, x - 2 : 458] = I["gold"]
     ui.text(c, x, 140, link, "ink" if lit else "accent")

@@ -221,12 +221,19 @@ class HiddenLauncherTests(unittest.TestCase):
         self.desk.started -= 1.1
         self.window.repaint()
 
-    def test_about_links_the_port_credit_to_the_authors_profile(self):
+    def test_about_opens_the_port_repository_or_shows_its_url(self):
+        repository = "https://github.com/Pessegos/prince-of-persia-2-macintosh-native"
         self.window.action("about")
         self.window.repaint()
         with patch.object(app.webbrowser, "open", return_value=True) as visit:
             self.click(426, 142)
-            visit.assert_called_once_with("https://github.com/Pessegos", new=2)
+            visit.assert_called_once_with(repository, new=2)
+        with (
+            patch.object(app.webbrowser, "open", return_value=False),
+            patch.object(app.messagebox, "showinfo") as info,
+        ):
+            self.click(426, 142)
+            info.assert_called_once_with("GitHub", f"Visit {repository}", parent=self.root)
         self.assertEqual(self.window.page, "about")
 
     def test_same_window_survives_close_quit_and_alt_f4_without_live_game_hooks(self):
