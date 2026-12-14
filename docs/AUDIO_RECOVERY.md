@@ -267,6 +267,39 @@ Only a live ambient song or one of the two linked introductions above
 receives this release. PC Speaker keeps one voice, and a finished DOS
 song retains its natural decay. The 150 ms soundtrack switch is independent.
 
+### Returning to exploration after an enemy victory
+
+The port caps the final musical rest of KillSkel (63), KillHead (137)
+and KillBird (189) at 650 ms. This is a playback choice. The victory
+triggers, internal rests, original files, scene waits and level-exit
+themes are unchanged. The ambient phrase still comes from the current
+room and combat state. Only ordinary exploration can be prepared up to
+one update (100 ms) early, with its remaining wait in the mixer. This
+avoids adding another frame of silence to the rest. Leading zero samples
+in the next exploration track count toward the rest. Even the quietest
+nonzero sample is retained. A new fight, a scripted song or a level
+change retains its existing priority.
+
+Measure each loaded recording after its soundtrack gain and before
+the volume controls. Macintosh uses the last nonzero sample. For
+Sound Blaster and MT-32, use the last 10 ms block above -60 dBFS RMS
+to avoid waiting on inaudible decay. The original recording can finish
+on its own channel under the next song. A shorter wait stays short.
+The table gives the earliest regular return in seconds from the start
+of each victory, measured with the current imports and MT-32 2.07.
+
+| Victory | Macintosh | Sound Blaster | MT-32 | PC Speaker |
+|---|---:|---:|---:|---:|
+| Skeleton (63) | 3.360 | 2.890 | 3.550 | 1.792 |
+| Flying head (137) | 5.540 | 6.129 | 6.129 | 6.129 (silent) |
+| Temple guard (189) | 5.894 | 8.146 | 6.830 | 4.250 |
+
+PC Speaker has no exploration melody here. Its two audible victories
+already play up to the sequencer stop. The silent head cue continues to
+keep time for switching back and leaves the voice free for effects.
+Tests in `tests.test_victory_music` cover the sample clock, rest, pause,
+hotkey, full tail and next attack.
+
 `AddSound` (5:4d84) retains one pending effect per simulation update; smaller
 priority wins and a tie replaces the pending request. `SetCueSnd` (5:530a)
 gates interruption: mode 0 waits, mode 1 rejects itself while playing, and

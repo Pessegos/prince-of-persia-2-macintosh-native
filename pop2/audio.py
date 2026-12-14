@@ -15,7 +15,7 @@ import numpy as np
 
 from pop2.paths import ASSET_DIR
 from pop2.audio_duck import PcmGateDuck
-from pop2.audio_release import AmbientTail, PcmRelease, seamless_loop
+from pop2.audio_release import AmbientTail, PcmRelease, VictoryClock, seamless_loop
 from pop2.audio_loop import PcmSustain, gate_loop_bounds
 from pop2.ui_audio import HOVER_NOTES, menu_pcm
 from pop2.bat_sound import bat_pcm
@@ -24,6 +24,7 @@ from pop2.mechanism_audio import GateVoice
 from pop2.music_levels import RENDERINGS as BALANCED_RENDERINGS, SONG_DB
 from pop2.music_transition import (
     HORSE_END_SECONDS, TEMPLE_FADE_IN, fade_pcm, horse_music_ending, temple_rise,
+    VICTORY_REST, VICTORY_SONGS, victory_phrase_end,
 )
 from pop2.scene_music import CROSSFADE_MS, HorseEnding, crossfade_music, game_position, new_music_channel
 from pop2.pc_speaker import DOS_PRIORITIES
@@ -333,6 +334,8 @@ class MixerPlayback:
         self.ui_hover_step = 0
         self.directory = Path(directory)
         self.sounds = _Sounds(mixer, self.directory, cues, unread)
+        self.victory_ends = {}
+        self.victory_clock = None
         # The PC speaker version (AudioEngine): {cue: seconds} of the silent
         # songs and sounds, which play the silence of their file again and
         # again for that long; one sound at a time, a song first. The absent
@@ -390,6 +393,7 @@ class MixerPlayback:
         come back as they were made."""
         files = {}
         for cue, item in cues.items():
+            self.victory_ends.pop(cue, None)
             self.silent.pop(cue, None)
             self.absent.discard(cue)
             self.speaker_loops.discard(cue)
@@ -558,7 +562,13 @@ class MixerPlayback:
             return
         sound = self.sounds[cue]
         voice = self._gate_voice(bus)
-        if offset:
+        if bus == 'music' and offset < 0:
+            # The next ambient phrase was selected during the last game
+            # frame of a victory rest. Align it to the audio clock.
+            rate, bits, channels = self.mixer.get_init()
+            padding = round(-offset * rate) * channels * (abs(bits) // 8)
+            sound = self.mixer.Sound(buffer=bytes(padding) + sound.get_raw())
+        elif offset:
             rate, bits, channels = self.mixer.get_init()
             frame_size = abs(bits) // 8 * channels
             start = int(max(0, offset) * rate) * frame_size
@@ -653,6 +663,31 @@ class MixerPlayback:
             self.retire_ambient_tails()
         channel = self.channels[bus]
         return channel.get_busy() and channel not in getattr(self, 'fading_effects', ())
+
+    def victory_end(self, cue, *, card):
+        """Measure once per loaded arrangement, including its playback trim."""
+        if cue not in self.victory_ends:
+            sound = self.sounds.load(cue, fallback=False)
+            if sound is None:
+                return None
+            rate, _, channels = self.mixer.get_init()
+            self.victory_ends[cue] = victory_phrase_end(sound, rate, channels, card=card)
+        return self.victory_ends[cue]
+
+    def track_victory(self, offset):
+        if self.victory_clock is None:
+            self.victory_clock = VictoryClock(self.mixer)
+        self.victory_clock.start(self.music_channel_ids[self.channels['music']], offset)
+        return self.victory_clock
+
+    def exploration_start(self, cue):
+        """Time of the first nonzero frame of the exploration recording."""
+        sound = self.sounds[cue]
+        rate, _, channels = self.mixer.get_init()
+        samples = np.frombuffer(sound, dtype='<i2')
+        # Skip only digital silence. Keep a quiet attack, even at one LSB.
+        first = int(np.argmax(samples != 0)) // channels if samples.size else 0
+        return first / rate
 
     def ring_out_music(self):
         """Move the song on the music channel to a channel of its own, where
@@ -883,6 +918,8 @@ class MixerPlayback:
 
     def close(self):
         self.stop_ui()
+        if self.victory_clock is not None:
+            self.victory_clock.cancel(self.victory_clock.channel)
         for tail in self.ambient_tails.values():
             tail.stop()
         for channel in (*self.channels.values(), *self._gate_tails(), *self.effect_channels,
@@ -963,6 +1000,7 @@ class AudioEngine:
         self.speaker_effects_active = False
         # Seconds into the current song where the game counts it ended, or None.
         self.music_end = None
+        self.victory_clock = None
         # Position in the ride corresponding to time zero of the first
         # temple song, while the two play together.
         self.horse_start = None
@@ -1096,6 +1134,26 @@ class AudioEngine:
         self.pending_effects.clear()
         self.gate_events = None
 
+    def _victory_return_ready(self):
+        """The next regular update could miss the end of a shortened rest."""
+        if (self.victory_clock is None or self.speaker or self.paused
+                or self.music_end >= self.playing_song[1]['duration']):
+            return False
+        return self.music_end - self.victory_clock.elapsed() <= .100
+
+    def _victory_entry(self, cue, entry):
+        # Speaker victories have no excess rest. Its silent placeholders
+        # keep sequencer time for hotkeys and never occupy the effects voice.
+        if (cue not in VICTORY_SONGS or entry.get('silent') or not entry.get('duration')
+                or entry.get('music_source') == DOS_SPEAKER_MUSIC):
+            return entry
+        measure = getattr(self.playback, 'victory_end', None)
+        if measure is not None:
+            end = measure(cue, card=entry.get('music_source') in (DOS_SB_MUSIC, DOS_MT32_MUSIC))
+            if isinstance(end, (int, float)):
+                return {**entry, 'victory_end': min(end, entry['duration'])}
+        return entry
+
     def _track_song(self, key, entry, offset, *, scene=False, horse_start=None):
         self.playing_song = key, entry
         self.horse_start = horse_start
@@ -1104,6 +1162,10 @@ class AudioEngine:
         self.music_clock = [None if self.paused else time.monotonic(), offset]
         self.music_end = (entry['duration'] if not scene and entry.get('music_source') in DOS_MUSIC_SOURCES
                           else None)
+        self.victory_clock = None
+        if not scene and 'victory_end' in entry:
+            self.music_end = min(entry['duration'], entry['victory_end'] + VICTORY_REST)
+            self.victory_clock = self.playback.track_victory(offset)
 
     def _switch_game_song(self):
         """Change only the recording and clock. Keep the game cue and all requests."""
@@ -1116,10 +1178,26 @@ class AudioEngine:
         elapsed = self.music_elapsed()
         if elapsed is None or not old.get('duration') or not new.get('duration'):
             return
-        offset = game_position(self.current_music, old, new, elapsed, scene=self.scene_timing.get(str(key)))
-        if offset is None:
-            return
+        if 'victory_end' in old and elapsed >= old['victory_end']:
+            if self.speaker:
+                # The old recording is already quiet. Keep its clock, but
+                # let the speaker play effects during the remaining rest.
+                self.playback.music_sounding = False
+            return  # The selection applies to the next song.
         try:
+            if 'exploration_start' in old and elapsed < old['exploration_start']:
+                # The two recordings may have different silent lead-ins.
+                # Preserve the remaining rest, not the position in silence.
+                wait = old['exploration_start'] - elapsed
+                first = self.playback.exploration_start(key)
+                offset = first - wait
+                self.playback.play('music', key, offset=offset)
+                self._track_song(key, {**new, 'exploration_start': first}, offset)
+                return
+            new = self._victory_entry(key, new)
+            offset = game_position(self.current_music, old, new, elapsed, scene=self.scene_timing.get(str(key)))
+            if offset is None:
+                return
             # The temple song maps between different tempos, but the
             # retained ride always follows the movie's absolute seconds.
             options = {}
@@ -1314,6 +1392,7 @@ class AudioEngine:
         self.pending_song = None
         self.pending_song_ambient = False
         self.pending_music_group = None
+        self.pending_victory_return = False
         self.pending_transition = None
 
     def stop_song(self, cue):
@@ -1382,7 +1461,8 @@ class AudioEngine:
     def _song_ringing(self):
         """The song on the music bus is past its end, still sounding.
 
-        A DOS song ends where the game counts it ended: its sequencer's last
+        Victories with long final rests can give way to exploration while
+        the file finishes. A DOS song otherwise ends at its sequencer's last
         interrupt, when the driver's reset stops its notes. What the file has
         after that is the sound dying away (an MT-32's release and reverb,
         up to two seconds); the game goes on meanwhile, and the next song
@@ -1405,6 +1485,7 @@ class AudioEngine:
         else:
             self.playback.stop('music')
         self.music_end = None
+        self.victory_clock = None
         self.horse_start = None
         self.playing_song = None
         self.pending_music_switch = False
@@ -1495,14 +1576,24 @@ class AudioEngine:
                     self.playback.retain_horse()
                     horse_start = elapsed
                     fade_in = temple_rise(elapsed, self.music_source)
-            fade_out, attack = self._music_handoff(None if fade_in else self.pending_transition)
+            offset = 0.0
+            entry = self._victory_entry(self.pending_song, self.cues.get(self.pending_song) or {})
+            if self.pending_victory_return and self._victory_return_ready():
+                first = self.playback.exploration_start(self.pending_song)
+                entry = {**entry, 'exploration_start': first}
+                offset = first - max(0, self.music_end - self.victory_clock.elapsed())
+                self.playback.ring_out_music()
+                fade_out = attack = 0
+            else:
+                fade_out, attack = self._music_handoff(None if fade_in else self.pending_transition)
             fade_in = fade_in or attack
-            entry = self.cues.get(self.pending_song) or {}
             self.current_music = self.pending_song
             self.current_music_ambient = self.pending_song_ambient
             self.current_music_group = self.pending_music_group
             self._clear_pending_song()
-            if fade_out:
+            if offset:
+                self.playback.play('music', self.current_music, offset=offset)
+            elif fade_out:
                 self.playback.play('music', self.current_music, fade_in=fade_in, fade_out=fade_out)
             elif fade_in:
                 self.playback.play('music', self.current_music, fade_in=fade_in)
@@ -1510,7 +1601,7 @@ class AudioEngine:
                 self.playback.play("music", self.current_music)
             self.music_fade_in_pending = False
             self.scene_timing = {}
-            self._track_song(self.current_music, entry, 0.0, horse_start=horse_start)
+            self._track_song(self.current_music, entry, offset, horse_start=horse_start)
         self.stopped_effects.clear()
 
     def _prepare_gate_events(self):
@@ -1550,7 +1641,11 @@ class AudioEngine:
         # A natural dismount starts the first room theme under the ride.
         overlap = self._overlap_horse() and not fighting and not self.paused
         transition = None
-        if self._song_sounding() and not overlap:
+        # Gameplay updates can be 100 ms apart. Queue only ordinary
+        # exploration in that last interval, with the remaining silence on
+        # its own channel. Combat and scripted cues keep their priority.
+        returning = not (fighting or combat_pending or special_when_idle) and self._victory_return_ready()
+        if self._song_sounding() and not overlap and not returning:
             # 5:553c-56be arbitrates before SpecialMusic or the LEVL cell
             # lookup. An active scripted cue has no ordinary ambient group.
             current = self.current_music_group
@@ -1580,6 +1675,7 @@ class AudioEngine:
         self.add_song(cue, ambient=True, transition=transition)
         if self.pending_song == cue:
             self.pending_music_group = group
+            self.pending_victory_return = returning
 
     def set_sound_enabled(self, enabled):
         self.sound_enabled = bool(enabled)
@@ -1623,6 +1719,8 @@ class AudioEngine:
         clock = getattr(self, 'music_clock', None)
         if clock is None or not self.playback.busy("music"):
             return None
+        if self.victory_clock is not None:
+            return self.victory_clock.elapsed()
         return clock[1] + (time.monotonic() - clock[0] if clock[0] is not None else 0)
 
     def reset(self, keep_music=False):

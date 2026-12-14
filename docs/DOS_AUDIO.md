@@ -30,7 +30,11 @@ The three level-exit themes use matching notes to line up the melody
 across different introductions and endings. The level waits for the new
 version to finish, excluding the DOS card's release and reverb. The carpet
 and the flight to the tower keep their musical markers across level
-changes. Other unmarked game songs use relative progress.
+changes. The three [enemy victory songs](AUDIO_RECOVERY.md#returning-to-exploration-after-an-enemy-victory)
+follow their played phrases, excluding long final rests. Switching
+between cards keeps the sequencer position. During the final rest the
+selection applies to the next song. Other unmarked game songs use
+relative progress.
 
 On a natural arrival in level 10, the shortened horse theme finishes
 alongside the first room song. The Macintosh room song fades in over one
@@ -424,6 +428,8 @@ type (40 for the MT-32, `SETUP.CFG`'s type for "Roland MT-32/LAPC-1/CM-32L").
    stopped past its end dies away the same way. Before, the engine waited
    for the end of the file, which left up to two seconds of fading reverb
    between songs. The Macintosh songs still play to the end of their files.
+   For enemy victories the next ambient song may start during a long
+   final rest, with the old file finishing on the other channel.
 
 The manifest records the control ROM used (`module`) and the setup's last
 display message (`display`).

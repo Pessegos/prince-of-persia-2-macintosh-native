@@ -31,6 +31,17 @@ def game_position(cue, old, new, elapsed, *, scene=None):
             new = scene
         return matching_position(old, new, elapsed, cue=cue)
 
+    if 'victory_end' in old or 'victory_end' in new:
+        # A long final rest is not part of the phrase. Switching during
+        # it must not resurrect the last notes in a different arrangement.
+        before = old.get('victory_end', old['duration'])
+        after = new.get('victory_end', new['duration'])
+        cards = ('dos-sb', 'dos-mt32')
+        if old.get('music_source') in cards and new.get('music_source') in cards:
+            # The two cards share the same sequence but decay differently.
+            before = after = min(before, after)
+        return _position(before, after, {}, {}, elapsed)
+
     def markers(entry):
         if cue in EXIT_PHRASES:
             source = entry.get('music_source')

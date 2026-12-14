@@ -1,4 +1,4 @@
-"""PCM envelopes for the approved horse-to-temple music transition."""
+"""PCM timing and envelopes for gameplay music transitions."""
 
 import numpy as np
 
@@ -8,6 +8,33 @@ HORSE_FADE_OUT = 1.25
 # in-memory cue at 19s, leaving about 1.46s after arrival, rather than 8.74s.
 HORSE_END_SECONDS = 19.0
 TEMPLE_FADE_IN = 1.0
+VICTORY_SONGS = frozenset((63, 137, 189))  # KillSkel, KillHead, KillBird
+VICTORY_REST = .650
+
+
+def victory_phrase_end(raw, rate, channels, *, card):
+    """Last sound before the final rest, independent of the volume sliders."""
+    pcm = np.frombuffer(raw, dtype='<i2')
+    if not pcm.size:
+        return None
+    if not card:
+        # Mac arrangements end in digital silence. Keep even the quietest
+        # final sample on either side, including notes after internal rests.
+        last = len(pcm) - 1 - int(np.argmax(pcm[::-1] != 0))
+        return (last // channels + 1) / rate if pcm[last] else None
+
+    # Card recordings can decay past the sequencer stop. Count the last
+    # 10 ms block above -60 dBFS RMS. The entire decay still plays.
+    block = max(1, round(.010 * rate)) * channels
+    samples = pcm.astype(np.float32)
+    if len(samples) % block:
+        samples = np.pad(samples, (0, -len(samples) % block))
+    frames = samples.reshape(-1, block)
+    power = np.einsum('ij,ij->i', frames, frames)
+    active = np.flatnonzero(power > block * (32768 * .001) ** 2)
+    if not len(active):
+        return None
+    return min(len(pcm), (int(active[-1]) + 1) * block) / (channels * rate)
 
 
 def temple_rise(elapsed, source):

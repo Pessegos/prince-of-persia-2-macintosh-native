@@ -19,13 +19,13 @@ def seamless_loop(raw, channels, overlap):
     return np.roll(loop, -start, axis=0).tobytes()
 
 
-class PcmRelease:
+class _ChannelEffect:
     def __init__(self, mixer):
         import pygame
 
         self.rate, bits, self.channels = mixer.get_init()
         if bits != -16:
-            raise RuntimeError("PCM release requires signed 16-bit mixer output")
+            raise RuntimeError("PCM effects require signed 16-bit mixer output")
         # Windows wheels bundle the DLL; POSIX resolves the dependency through
         # the mixer extension, ensuring this is pygame's already-loaded SDL.
         library = Path(pygame.__file__).parent / "SDL2_mixer.dll"
@@ -40,31 +40,53 @@ class PcmRelease:
         self.library.Mix_UnregisterEffect.restype = ctypes.c_int
         self.library.Mix_ExpireChannel.argtypes = [ctypes.c_int, ctypes.c_int]
         self.library.Mix_ExpireChannel.restype = ctypes.c_int
-        self.gain = self.curve(.012)
         self.positions = {}
-
-    def curve(self, seconds):
-        return ((1 + np.cos(np.linspace(0, np.pi, round(self.rate * seconds)))) / 2)[:, None]
 
     def _begin(self, channel, name):
         self.cancel(channel)
         self.positions[channel] = 0
         if not self.library.Mix_RegisterEffect(channel, self.callback, None, None):
             del self.positions[channel]
-            raise RuntimeError(f"Cannot apply the {name} audio release")
-
-    def start(self, channel):
-        self._begin(channel, "gate")
-        # The channel is silent after 12 ms; retire it after several buffers.
-        self.expire(channel, 80)
-
-    def expire(self, channel, milliseconds):
-        self.library.Mix_ExpireChannel(channel, milliseconds)
+            raise RuntimeError(f"Cannot apply the {name}")
 
     def cancel(self, channel):
         if channel in self.positions:
             self.library.Mix_UnregisterEffect(channel, self.callback)
             del self.positions[channel]
+
+
+class VictoryClock(_ChannelEffect):
+    """Follow the samples actually mixed, including after a soundtrack switch."""
+
+    def start(self, channel, offset):
+        for old in tuple(self.positions):
+            self.cancel(old)
+        self.channel = channel
+        self.offset = offset
+        self._begin(channel, "victory audio clock")
+
+    def process(self, channel, stream, length, _user):
+        self.positions[channel] += length // (2 * self.channels)
+
+    def elapsed(self):
+        return self.offset + self.positions[self.channel] / self.rate
+
+
+class PcmRelease(_ChannelEffect):
+    def __init__(self, mixer):
+        super().__init__(mixer)
+        self.gain = self.curve(.012)
+
+    def curve(self, seconds):
+        return ((1 + np.cos(np.linspace(0, np.pi, round(self.rate * seconds)))) / 2)[:, None]
+
+    def start(self, channel):
+        self._begin(channel, "gate audio release")
+        # The channel is silent after 12 ms; retire it after several buffers.
+        self.expire(channel, 80)
+
+    def expire(self, channel, milliseconds):
+        self.library.Mix_ExpireChannel(channel, milliseconds)
 
     def process(self, channel, stream, length, _user):
         position = self.positions[channel]
@@ -106,7 +128,7 @@ class AmbientTail(PcmRelease):
             if self.hold:
                 self.gain = np.vstack((np.ones((self.hold, 1)), self.gain))
         self.channel, self.index = channel, index
-        self._begin(index, "ambient")
+        self._begin(index, "ambient audio release")
 
     def finish_hold(self):
         # A fast stair update may reach the song before the scheduled
