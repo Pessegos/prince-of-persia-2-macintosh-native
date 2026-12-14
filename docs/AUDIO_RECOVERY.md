@@ -117,6 +117,23 @@ the old port, not original Macintosh device timing. Two Macintosh recordings
 contain one larger initial pause and much smaller later loop joins; these
 emulator delays are not inserted into the resource-based playback.
 
+The temple's [sliding stones](research/temple-slide-rock-motion.md)
+request cue 192 on every moving update. Mixed playback used to restart
+the whole 1.59 s recording on the first update after it ended. At 12
+updates per second this left measured gaps of 74 to 85 ms. The mixer
+now plays the attack once and loops source frames 3184 to 17471 (end
+exclusive at 11025 Hz). An exact PCM hash identifies older imports with
+no loop metadata. A 2 ms blend into the samples just before the loop
+start smooths the join without changing the loop period or source file.
+
+Moving stones share one voice. Another stone's stop in the same update
+leaves it running. The last stop removes it from sound queries immediately
+and lets the movement fade for 60 ms while the impact plays independently.
+Each request renews a timeout of one recording length in case a stone
+disappears without a stop. The blend and release are port mix choices.
+The controller, PC Speaker and single-channel playback retain their
+existing rules. See `tests.test_slide_rock_audio` for the mixer checks.
+
 The port's mixed-effects policy allows distinct effects to overlap, with one
 gate voice for opening and one for closing. This is an intentional exception
 to the native single-effect arbitration below, not a recovered Sound Manager rule.

@@ -2507,7 +2507,7 @@ class Temple(PlayerShadow, Caverns):
             self.shadow_died()
 
     def advance_rocks(self, rocks, audio):
-        from pop2.slide_rocks import CRUSH_CUE, WALL_CUE
+        from pop2.slide_rocks import CRUSH_CUE, MOVING_CUE, WALL_CUE
 
         scene = self.scene
         state, motion = scene.sequence_state, scene.terrain_motion
@@ -2549,6 +2549,11 @@ class Temple(PlayerShadow, Caverns):
                 if cue != WALL_CUE or not crush_playing:
                     state.sound_events.append(cue)
             elif audio is not None:
+                # All moving stones share one loop. Only the last stone
+                # to stop can release it in the mixed soundtrack.
+                if (cue == MOVING_CUE and ('play', cue) in rocks.sounds
+                        and audio.mix_effects and not audio.speaker):
+                    continue
                 audio.stop_sound(cue)
 
     def advance_body(self):

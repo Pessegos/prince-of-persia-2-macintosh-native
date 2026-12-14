@@ -16,7 +16,7 @@ import numpy as np
 from pop2.paths import ASSET_DIR
 from pop2.audio_duck import PcmGateDuck
 from pop2.audio_release import AmbientTail, PcmRelease, VictoryClock, seamless_loop
-from pop2.audio_loop import PcmSustain, gate_loop_bounds
+from pop2.audio_loop import PcmSustain, gate_loop_bounds, rock_loop_bounds
 from pop2.ui_audio import HOVER_NOTES, menu_pcm
 from pop2.bat_sound import bat_pcm
 from pop2.fire_sound import fire_pcm
@@ -28,6 +28,7 @@ from pop2.music_transition import (
 )
 from pop2.scene_music import CROSSFADE_MS, HorseEnding, crossfade_music, game_position, new_music_channel
 from pop2.pc_speaker import DOS_PRIORITIES
+from pop2.slide_rocks import MOVING_CUE as SLIDE_ROCK_CUE
 
 
 GATE_SLAM_DELAY = 11 / 60
@@ -45,6 +46,7 @@ MECHANISM_CUES = frozenset(GATE_PRIORITY)
 # the waves follow one another with no gap until something stops them.
 SURF_CUE = 51
 SURF_RELEASE = .550
+ROCK_RELEASE = .060
 # Outgoing release and incoming attack, in seconds. Let the first combat
 # beat through immediately, then ease back into exploration more gradually.
 ENTER_COMBAT = (.300, .025)
@@ -59,7 +61,7 @@ POTION_SONGS = frozenset((24, 111, 176, 177, 244))  # Drink, float, invert, rest
 # a death on, unless that sound is the gates' movement or 192. In the mix of
 # effects the surf also holds neither that wait nor the death's message: it
 # goes on under the sounds that would cut it on the Macintosh's one channel.
-UNAWAITED_CUES = frozenset((272, 17, 192))
+UNAWAITED_CUES = frozenset((272, 17, SLIDE_ROCK_CUE))
 
 
 def scene_sound_key(resource_id, kind):
@@ -383,6 +385,16 @@ class MixerPlayback:
                 else:
                     self.sounds[cue] = mixer.Sound(buffer=seamless_loop(
                         original.get_raw(), channels, rate * 12 // 1000))
+        self.rock_sustain = None
+        if SLIDE_ROCK_CUE in self.sounds:
+            info = cues[SLIDE_ROCK_CUE]
+            bounds = rock_loop_bounds(self.directory / info['file'], info, rate)
+            if bounds is not None:
+                tail = self.ambient_tails['rock'] = AmbientTail(mixer)
+                sound = self.sounds[SLIDE_ROCK_CUE]
+                self.rock_sustain = PcmSustain(tail.library, sound.get_raw(), channels, *bounds,
+                                               blend=round(rate * .002))
+                self.rock_lifetime = max(250, round(sound.get_length() * 1000))
         # The effects as made here, for when another source's are put back.
         self.original_sounds = self.sounds.mac_effects
         self.original_sounds.update((cue, self.sounds[cue]) for cue in self.sounds if _made_here(cues[cue]))
@@ -741,6 +753,9 @@ class MixerPlayback:
             return
         if cue == SURF_CUE:
             self._stop_ambient_tail('effect')
+        rock = cue == SLIDE_ROCK_CUE and self.rock_sustain is not None
+        if rock:
+            self._stop_ambient_tail('rock')
         channel = next((item for item in self.effect_channels if not item.get_busy()), None)
         if channel is None:
             index = self.mixer.get_num_channels()
@@ -752,11 +767,30 @@ class MixerPlayback:
         channel.set_volume(self.effect_volume)
         if cue == 26 and self.gate_duck is not None:
             self.gate_duck.watch(self.effect_channel_ids[channel], 'impact')
-        if cue == SURF_CUE:
+        if rock:
+            self.rock_sustain.start(self.effect_channel_ids[channel])
+        if cue == SURF_CUE or rock:
             channel.play(self.sounds[cue], loops=-1)
         else:
             channel.play(self.sounds[cue])
         self.effects[cue] = channel
+        if rock:
+            self.sustain_rock()
+
+    def sustain_rock(self):
+        # Like a gate, the stone requests movement on every active update.
+        # Bound playback if the object disappears without a final stop.
+        channel = self.effects.get(SLIDE_ROCK_CUE)
+        if self.rock_sustain is not None and channel is not None:
+            self.ambient_tails['rock'].expire(self.effect_channel_ids[channel], self.rock_lifetime)
+
+    def release_rock(self):
+        channel = self.effects.pop(SLIDE_ROCK_CUE, None)
+        if channel is not None:
+            if self.rock_sustain is None:
+                channel.stop()
+            else:
+                self._release_ambient('rock', channel, self.effect_channel_ids[channel], ROCK_RELEASE)
 
     def stop_effect(self, cue):
         channel = self.effects.pop(cue, None)
@@ -849,6 +883,7 @@ class MixerPlayback:
             for channel in self._music_tails():
                 channel.stop()
         if bus == 'effect':
+            self._stop_ambient_tail('rock')
             for channel in tuple(getattr(self, 'fading_effects', ())):
                 self._end_effect_fade(channel)
             for cue in tuple(self.effects):
@@ -875,6 +910,7 @@ class MixerPlayback:
         if bus == 'effect':
             self.effect_volume = volume
             if not volume:
+                self._stop_ambient_tail('rock')
                 for channel in tuple(getattr(self, 'fading_effects', ())):
                     self._end_effect_fade(channel)
             for channel in self.effect_channels:
@@ -930,6 +966,8 @@ class MixerPlayback:
             self.gate_duck.close()
         for sustain in getattr(self, 'gate_sustains', {}).values():
             sustain.close()
+        if self.rock_sustain is not None:
+            self.rock_sustain.close()
         if self.gate_release is not None:
             for bus in self.channels:
                 voice = self._gate_voice(bus)
@@ -1510,6 +1548,8 @@ class AudioEngine:
             if (cue == SURF_CUE and not self.speaker and self.song_playing(50)
                     and hasattr(self.playback, 'release_surf')):
                 self.playback.release_surf()
+            elif cue == SLIDE_ROCK_CUE and not self.speaker and hasattr(self.playback, 'release_rock'):
+                self.playback.release_rock()
             else:
                 self.playback.stop_effect(cue)
         for bus in self.effect_buses:
@@ -1541,6 +1581,9 @@ class AudioEngine:
             playing = set(self.playback.playing_effects())
             for cue in self.pending_effects:
                 if cue in playing:
+                    if cue == SLIDE_ROCK_CUE and hasattr(self.playback, 'sustain_rock'):
+                        self.playback.sustain_rock()
+                        continue
                     # The original restarts sword clashes, debris impacts and
                     # desert stone rises before the preceding tail ends.
                     if cue not in (10, 26, 52) or self.cues[cue]["mode"] != 2:
