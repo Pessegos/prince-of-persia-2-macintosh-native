@@ -183,7 +183,7 @@ def fit(value, width, tail=False):
     return ""
 
 
-def choose(c, image, update):
+def choose(c, image, update, selected):
     ui.window(c, 234, "Game Files")
     x, r = ui.X0, ui.X1
     title = "Update your game files" if update else "Choose your game image"
@@ -203,7 +203,7 @@ def choose(c, image, update):
         c[142:152, left - 2 : left + width + 2] = I["gold"]
         ui.text(c, left, 143, name, "ink")
         long_name = name != image.name
-        ui.text(c, x + 56, 121, "Last used", "dim")
+        ui.text(c, x + 56, 121, "Selected image" if selected else "Last used", "dim")
         ui.text(
             c,
             x + 56,
@@ -249,6 +249,7 @@ def sheet(
     night=False,
     installed=False,
     image=None,
+    selected=False,
     update=False,
     expanded=True,
     stage=0,
@@ -283,7 +284,7 @@ def sheet(
             a, b = (254, 311, 360, 397, 462)[i : i + 2]
             hits[name] = (a, 110, b - 1, 152)
     elif page == "setup":
-        panel = choose(c, image, update)
+        panel = choose(c, image, update, selected)
         hits["help"] = (ui.X0, 178, 415, 193)
         button(
             "close" if installed else "quit",

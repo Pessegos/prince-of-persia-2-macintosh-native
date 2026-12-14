@@ -2,6 +2,8 @@
 
 from pathlib import Path
 from queue import Queue
+from threading import Event
+from time import monotonic, sleep
 from types import SimpleNamespace
 import tempfile
 import tkinter as tk
@@ -221,6 +223,15 @@ class HiddenLauncherTests(unittest.TestCase):
         self.desk.started -= 1.1
         self.window.repaint()
 
+    def finish_import(self):
+        deadline = monotonic() + 5
+        while self.window.task and monotonic() < deadline:
+            self.window.poll()
+            if self.window.task:
+                sleep(0.005)
+        self.assertIsNone(self.window.task)
+        self.window.repaint()
+
     def test_about_opens_the_port_repository_or_shows_its_url(self):
         repository = "https://github.com/Pessegos/prince-of-persia-2-macintosh-native"
         self.window.action("about")
@@ -376,12 +387,57 @@ class HiddenLauncherTests(unittest.TestCase):
             return_value=str(self.project / "gone.hfs"),
         ):
             self.click(411, 150)
+        self.finish_import()
         self.assertEqual(self.window.page, "error")
         self.assertEqual(self.window.error, PROBLEMS["unreadable"])
         self.window.action("close")
         self.assertEqual(self.window.page, "files")
         self.window.action("close")
         self.assertEqual(self.window.page, "home")
+
+    def test_stop_during_image_check_then_use_image_rechecks_the_file(self):
+        self.window.installed = False
+        image = self.project / "game.hfs"
+        image.touch()
+        checking, release = Event(), Event()
+
+        def slow_check(path, project):
+            checking.set()
+            release.wait(3)
+
+        with (
+            patch.object(app, "preflight", side_effect=slow_check),
+            patch.object(app, "import_files") as extract,
+        ):
+            try:
+                self.window.start(image)
+                self.assertTrue(checking.wait(2))
+                self.window.repaint()
+                self.assertIn("stop", self.desk.hits)
+                self.click(420, 139)
+            finally:
+                release.set()
+            self.finish_import()
+            extract.assert_not_called()
+        self.assertEqual(self.window.page, "setup")
+        self.assertEqual(self.window.offered, image)
+        self.assertEqual(self.desk.default, "use")
+        self.assertEqual(preferences.load_preferences().game_image, "")
+
+        # If the file changed on disk, don't offer a broken image or an old log.
+        image.write_bytes(b"PK\x03\x04")
+        (self.project / "rendered").mkdir(exist_ok=True)
+        (self.project / "rendered/setup.log").write_text("previous attempt")
+        with patch.object(app, "import_files") as extract:
+            self.click(415, 217)
+            self.finish_import()
+            extract.assert_not_called()
+        self.assertEqual(self.window.error, PROBLEMS["archive"])
+        self.assertNotIn("log", self.desk.hits)
+        self.window.action("close")
+        self.window.repaint()
+        self.assertEqual(self.desk.default, "choose")
+        self.assertNotIn("use", self.desk.hits)
 
     def test_active_import_can_be_cancelled_without_forgetting_settings(self):
         with (

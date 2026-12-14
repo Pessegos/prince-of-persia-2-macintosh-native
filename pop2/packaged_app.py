@@ -87,42 +87,55 @@ def smoke_test():
 
 
 def smoke_launcher_import(image):
-    """Cancel during scenery recovery, then finish a fresh hidden import."""
+    """Cancel during scenery recovery, then use the same window and image."""
     import tkinter as tk
     from time import monotonic
     from pop2.launcher.app import Launcher
     from pop2.paths import PROJECT_DIR
+    from pop2.preferences import load_preferences
 
+    root = tk.Tk()
+    root.withdraw()
+    launcher = Launcher(PROJECT_DIR, ['Prince.rsrc'], root=root)
+    previous = load_preferences().game_image
+    started = monotonic()
+    launcher.start(Path(image))
+    task = launcher.task
+    cancelled = False
     times = {}
-    for cancel in (True, False):
-        root = tk.Tk()
-        root.withdraw()
-        launcher = Launcher(PROJECT_DIR, ['Prince.rsrc'], root=root)
-        started = monotonic()
-        launcher.start(Path(image))
-        task = launcher.task
-        cancelled = False
 
-        def watch():
-            nonlocal cancelled
-            if launcher.page == 'error' or monotonic() - started > 420:
+    def watch():
+        nonlocal cancelled, started, task
+        if launcher.page == 'error' or monotonic() - started > 420:
+            launcher.quit()
+            return
+        if not cancelled and launcher.stages.get('scenery', (0,))[0]:
+            launcher.action('stop')
+            cancelled = True
+        if not launcher.task and launcher.page == 'setup':
+            if (not cancelled or times or task.process is not None
+                    or any((PROJECT_DIR / 'assets').iterdir())
+                    or load_preferences().game_image != previous
+                    or launcher.offered != Path(image) or launcher.desk.default != 'use'):
                 launcher.quit()
                 return
-            if cancel and not cancelled and launcher.stages.get('scenery', (0,))[0]:
-                launcher.action('stop')
-                cancelled = True
-            if not launcher.task and launcher.page in ('setup', 'home'):
-                launcher.quit()
-            else:
-                root.after(50, watch)
+            times['cancel'] = round(monotonic() - started, 2)
+            started = monotonic()
+            launcher.action('use')
+            task = launcher.task
+        if not launcher.task and launcher.page == 'home':
+            launcher.quit()
+        else:
+            root.after(50, watch)
 
-        root.after(50, watch)
-        launcher.run()
-        if not task or launcher.completed == cancel or task.process is not None or launcher.page == 'error':
-            raise RuntimeError(f'Frozen launcher import failed: {launcher.status}')
-        if cancel and (not cancelled or list((PROJECT_DIR / 'assets').iterdir())):
-            raise RuntimeError('Launcher cancellation left files installed')
-        times['cancel' if cancel else 'complete'] = round(monotonic() - started, 2)
+    root.after(50, watch)
+    launcher.run()
+    if 'cancel' not in times:
+        raise RuntimeError(f'Frozen launcher did not cancel cleanly: {launcher.status}')
+    if (not task or task.process is not None or not launcher.completed or launcher.page != 'home'
+            or load_preferences().game_image != str(Path(image).resolve())):
+        raise RuntimeError(f'Frozen launcher import failed: {launcher.status}')
+    times['complete'] = round(monotonic() - started, 2)
     print(json.dumps(dict(import_seconds=times)), flush=True)
 
 

@@ -66,6 +66,17 @@ def build_label(project):
     return "Launcher preview" if version == "launcher-preview" else f"Version {version}"
 
 
+def check_and_import(image, project, task, messages):
+    """Keep disk reads off the Tk thread, including the image and space checks."""
+    issue = preflight(image, project)
+    if issue:
+        messages.put(("rejected", issue))
+    elif task.cancelled.is_set():
+        messages.put(("cancelled", ""))
+    else:
+        import_files(str(image), project, task, messages)
+
+
 def run_sessions(project, missing, play):
     """The persistent entry point alone returns to the harbour on a normal exit."""
     root = None
@@ -99,7 +110,8 @@ class Launcher:
             theme = system_theme()
             remember(launcher_theme=theme)
         offered = Path(preferences.game_image)
-        self.offered = offered if offered.is_file() else None
+        self.last_used = offered if offered.is_file() else None
+        self.offered = self.last_used
         self.sound = Sounds(self.project, preferences)
         self.desk = Desktop(theme == "night", build_label(self.project))
         self.page = "home" if self.installed else "setup"
@@ -212,6 +224,8 @@ class Launcher:
 
     def fail(self, kind, ran=False):
         self.error = problem(kind)
+        if self.image == self.offered and (kind == "unreadable" or not self.error.retry):
+            self.offered = self.last_used if self.last_used != self.image else None
         self.log = ran and (self.project / "rendered/setup.log").is_file()
         self.show("error", back=True)
         self.history.append("files" if self.installed else "setup")
@@ -222,10 +236,6 @@ class Launcher:
         if self.task or not path:
             return
         self.image = Path(path)
-        kind = preflight(self.image, self.project)
-        if kind:
-            self.fail(kind)
-            return
         self.show("progress", back=True)
         self.stages = {"image": (0, 1)}
         self.stage = self.percent = 0
@@ -237,8 +247,8 @@ class Launcher:
         self.task = AssetImport(self.project)
         # Do not let the worker hold Tk images or the root.
         Thread(
-            target=import_files,
-            args=(str(self.image), self.project, self.task, self.messages),
+            target=check_and_import,
+            args=(self.image, self.project, self.task, self.messages),
             daemon=True,
         ).start()
 
@@ -266,9 +276,14 @@ class Launcher:
                 self.percent = max(self.percent, min(99, int(overall(self.stages))))
             else:
                 self.task = None
-                self.stopping = False
-                if kind == "cancelled":
+                if kind == "cancelled" or (kind == "rejected" and self.stopping):
+                    # A checked image can be reused this session. Only a
+                    # completed import may change the saved preference.
+                    if kind == "cancelled" and not self.installed:
+                        self.offered = self.image
                     self.show("home" if self.installed else "setup", back=True)
+                elif kind == "rejected":
+                    self.fail(value)
                 elif kind == "error":
                     self.status = value[1]
                     self.fail(value[0], ran=True)
@@ -282,13 +297,14 @@ class Launcher:
                         self.completed = self.installed = True
                         self.update = False
                         self.stage, self.percent = transfer.DONE, 100
-                        self.offered = self.image.resolve()
+                        self.last_used = self.offered = self.image.resolve()
                         remember(game_image=str(self.offered))
                         self.sound.close()  # Discard cues from a replaced installation.
                         self.sound.play("ready")
                         self.ready_at = self.now() + 1.3
                         self.desk.reset()
                         self.drag = self.press = None
+                self.stopping = False
                 if self.closing:
                     self.quit()
 
@@ -497,7 +513,9 @@ class Launcher:
             busy=self.task is not None or "progress" in self.history,
         )
         if self.page == "setup":
-            options.update(image=self.offered, update=self.update)
+            options.update(
+                image=self.offered, update=self.update, selected=self.offered != self.last_used
+            )
         elif self.page == "error":
             options.update(error=self.error, log=self.log)
         elif self.page == "progress":
