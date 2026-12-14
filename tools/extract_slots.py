@@ -11,7 +11,9 @@ replaces the product over every cell of the room. Whole-room renders of the
 original renderer remain the oracle (`check_room_slots`).
 """
 
+import hashlib
 from itertools import product
+import json
 import struct
 
 from pop2.bridge import BRIDGE_LEVEL, BRIDGE_ROOM, BRIDGE_ROW, BRIDGE_TILE
@@ -50,7 +52,22 @@ def single_states(counts):
     return [(unit, state) for unit, count in enumerate(counts) for state in range(1, count)]
 
 
-def slot_dependencies(render, counts, unit_cells=None, singles=None, *, changes=None):
+def _probe_slots(resting, owned):
+    """The passes which read these cells in the rest drawing."""
+    targets = {}
+    for name, scene in resting.items():
+        reads = scene['reads']
+        slots = {slot for slot, cells in reads.items() if cells & owned}
+        if slots:
+            # Border setup can attribute the next column's input reads
+            # to the preceding pass. Keep the border together.
+            if any(slot[0] == -1 for slot in slots):
+                slots.update(slot for slot in reads if slot[0] == -1)
+            targets[name] = frozenset(slots)
+    return targets
+
+
+def slot_dependencies(render, counts, unit_cells=None, singles=None, *, changes=None, sparse=False):
     """Rest fragments and, per list, the units each slot depends on.
 
     A slot depends on a unit when its drawers read one of the unit's cells
@@ -73,14 +90,22 @@ def slot_dependencies(render, counts, unit_cells=None, singles=None, *, changes=
                         dependencies[name].setdefault(tuple(slot), set()).add(unit)
 
     add_reads(resting)
+    probes = {}
     for unit, state in single_states(counts) if singles is None else singles:
         states = list(rest)
         states[unit] = state
-        scenes = render(tuple(states))
+        if sparse:
+            if unit not in probes:
+                probes[unit] = _probe_slots(resting, unit_cells[unit])
+            scenes = {name: render(tuple(states), slots, track=True)[name]
+                      for name, slots in probes[unit].items()}
+        else:
+            scenes = render(tuple(states))
         add_reads(scenes)
         for name, scene in scenes.items():
             fragments = slot_fragments(scene)
-            for slot in set(base[name]) | set(fragments):
+            drawn = probes[unit][name] if sparse else set(base[name]) | set(fragments)
+            for slot in drawn:
                 if fragments.get(slot) != base[name].get(slot):
                     dependencies[name].setdefault(slot, set()).add(unit)
                     if changes is not None:
@@ -307,15 +332,17 @@ def room_renderer(context, room, recover, progress=lambda _text: None):
         foreground = struct.unpack_from('>H', level, offset)[0] & 0xff00
         struct.pack_into('>H', mutable, offset, foreground | entry['frames'][states[-1]]['phase'])
 
-    def render(states, only=None):
-        """{list name: scene}; with `only` (a set of slots), just those slots, untracked."""
+    def render(states, only=None, *, track=False):
+        """Only the requested slots for probes (tracked) and combinations (untracked)."""
         if only is not None or states not in cache:
             progress(f'Cavern floor slots: room {room + 1}/32, renders {len(cache) + 1}')
             mutable = unit_level(states)
 
             def draw(*args, mutable=bytes(mutable), **options):
-                if only is not None:
+                if only is not None and not track:
                     return recover(program, caverns, mutable, room, prince, *args, only=only, **options)
+                if only is not None:
+                    options['only'] = only
                 reads = {}
                 scene = recover(program, caverns, mutable, room, prince, *args, reads=reads, **options)
                 scene['reads'] = reads
@@ -477,10 +504,10 @@ def _worker_renderer(level, room):
 
 def _worker_dependencies(source, task):
     _use_contexts(source)
-    level, room, singles = task
+    level, room, singles, sparse = task
     _record, render, counts, unit_cells = _worker_renderer(level, room)
     changes = {}
-    base, found = slot_dependencies(render, counts, unit_cells, singles, changes=changes)
+    base, found = slot_dependencies(render, counts, unit_cells, singles, changes=changes, sparse=sparse)
     return base, found, changes
 
 
@@ -502,7 +529,52 @@ def _worker_redraw(source, task):
     return crevice_redraw(_worker['contexts'][level], room, record, unit, recover)
 
 
+# Verified against the complete export at ba75dbbc for the Macintosh CD
+# and HFS. The first digest covers the input resources, the second every
+# output slot, including ordering inside the lists. See CD_IMAGE_IMPORT.md.
+DRAWING_INPUTS = '4c36a1478a3b0cf91272a5a27ef4c0efb6d81f11ca33ef0029c5e804e974d613'
+SLOT_OUTPUT = '290ce77340402bbb2edc0a18109b8ea18e4a1da4f6894312c366ba4035f2cc09'
+
+
+def _drawing_inputs(contexts):
+    """Fingerprint decoded resources, independent of HFS fork layout."""
+    from pop2.mac_resources import parse_resource_fork
+
+    forks = {}
+    for number in sorted(contexts):
+        context = contexts[number]
+        art = context['caverns']
+        artwork = art if isinstance(art, tuple) else (art,)
+        for data in (context['program'], context['prince'], *artwork):
+            forks[data] = None
+    digest = hashlib.sha256()
+    for data in forks:
+        fork = hashlib.sha256()
+        for kind, group in sorted(parse_resource_fork(data).items()):
+            for number, item in sorted(group.items()):
+                fork.update(kind.encode('mac_roman'))
+                fork.update(struct.pack('>h', number))
+                fork.update(hashlib.sha256(item['data']).digest())
+        digest.update(fork.digest())
+    return digest.hexdigest()
+
+
 def parallel_slot_rooms(contexts, workers, progress=lambda _text: None, *, pool=None):
+    """Use sparse probes only for known drawings and verify the entire result.
+
+    A drawer may admit a new command only when two units change together.
+    Neither its rest reads nor the individual changes prove independence
+    in general. Keep the complete method for every unverified case.
+    """
+    if set(contexts) == set(range(3, 15)) and _drawing_inputs(contexts) == DRAWING_INPUTS:
+        rooms = _parallel_slot_rooms(contexts, workers, progress, pool, sparse=True)
+        if hashlib.sha256(json.dumps(rooms, sort_keys=True).encode('ascii')).hexdigest() == SLOT_OUTPUT:
+            return rooms
+        progress('Rechecking the complete set of scenery drawings...')
+    return _parallel_slot_rooms(contexts, workers, progress, pool, sparse=False)
+
+
+def _parallel_slot_rooms(contexts, workers, progress, pool, *, sparse):
     """{level: {room: record}} for several levels' contexts, by `workers` processes.
 
     The single-unit renders of every room are shared out first (dependencies),
@@ -526,7 +598,7 @@ def parallel_slot_rooms(contexts, workers, progress=lambda _text: None, *, pool=
             if prepared is not None:
                 records[level, room] = prepared[0]
                 singles = single_states(prepared[2])
-                tasks.extend((level, room, singles[start:start + CHUNK // 4])
+                tasks.extend((level, room, singles[start:start + CHUNK // 4], sparse)
                              for start in range(0, max(len(singles), 1), CHUNK // 4))
     with ExitStack() as stack:
         # The contexts (several megabytes) reach each worker through a file:
@@ -580,6 +652,14 @@ def parallel_slot_rooms(contexts, workers, progress=lambda _text: None, *, pool=
                         part for _index, part in sorted(parts.pop(room_key).items()))
                     # The room's combination jobs, in the order of a serial export.
                     level, room = room_key
+                    if sparse:
+                        # Only after all parts have arrived do we know
+                        # which slots a single-unit draw ever changed.
+                        active = {(name, slot) for _, _, name, slot in changes[room_key]}
+                        for name, slots in dependencies[room_key].items():
+                            for slot in list(slots):
+                                if (name, slot) not in active:
+                                    del slots[slot]
                     rendered[room_key], jobs = combination_jobs(
                         records[room_key]['counts'], dependencies[room_key], base, changes.pop(room_key))
                     for name, depends, members, combinations in jobs:

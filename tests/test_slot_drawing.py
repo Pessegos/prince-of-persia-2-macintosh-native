@@ -9,6 +9,47 @@ def scene(commands):
 
 
 class SlotDrawingTests(unittest.TestCase):
+    def test_sparse_probes_keep_border_reads_and_only_record_changed_slots(self):
+        from tools.extract_slots import slot_dependencies
+
+        edge, adjacent, fixed = (-1, 1, 1), (-1, 2, 1), (2, 7, 0)
+        probes = []
+
+        def render(states, only=None, *, track=False):
+            entries = [(adjacent, 'front', 9, 3), (fixed, 'back', 3, 5)]
+            if not states[0]:
+                entries.append((edge, 'front', 1, 3))
+            if only is not None:
+                self.assertTrue(track)
+                probes.append(only)
+                entries = [item for item in entries if item[0] in only]
+            result = scene(entries)
+            result['reads'] = {edge: {(0, 7)}, adjacent: {(0, 8)}}
+            if states[0]:
+                result['reads'][edge].add((0, 9))
+            return {'commands': result}
+
+        cells = [{(0, 7)}, {(0, 9)}]
+        changes = {}
+        ref = slot_dependencies(render, [2, 2], cells, changes=changes)
+        sparse = {}
+        self.assertEqual(slot_dependencies(render, [2, 2], cells, changes=sparse, sparse=True), ref)
+        self.assertEqual(probes, [{edge, adjacent}])
+        self.assertEqual(sparse, changes)
+        self.assertEqual(sparse, {(0, 1, 'commands', edge): []})
+
+    def test_unknown_resource_or_output_uses_complete_drawings(self):
+        from unittest.mock import patch
+        from tools import extract_slots as slots
+
+        contexts = dict.fromkeys(range(3, 15))
+        for fingerprint, calls in (('other resources', [False]), (slots.DRAWING_INPUTS, [True, False])):
+            with (patch.object(slots, '_drawing_inputs', return_value=fingerprint),
+                  patch.object(slots, '_parallel_slot_rooms',
+                               side_effect=lambda *a, sparse: 'partial' if sparse else 'complete') as draw):
+                self.assertEqual(slots.parallel_slot_rooms(contexts, 2), 'complete')
+                self.assertEqual([call.kwargs['sparse'] for call in draw.call_args_list], calls)
+
     def test_compose_keeps_drawer_order_then_dumptable_layers(self):
         from pop2.slot_drawing import compose
 
