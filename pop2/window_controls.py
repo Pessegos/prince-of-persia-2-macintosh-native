@@ -496,6 +496,8 @@ class WindowControls(InputRouting):
         audio = getattr(self, "audio", None)
         if audio is not None:
             audio.pause(paused)
+        if not paused and getattr(getattr(self, 'intro', None), 'pending_soundtrack', False):
+            self.intro.change_soundtrack()
         if paused:
             self.pause_started_at = now
             if self.animation_after_id is not None:
@@ -925,6 +927,7 @@ class WindowControls(InputRouting):
         self.render()
 
     def show_audio_notice(self, action, enabled):
+        self.cutscene_notice = None
         label = {"sound": "Sounds", "music": "Ambient Music", "ambience": "Ambient Effects"}[action]
         message = f"{label} {'On' if enabled else 'Off'}"
         text = self.ui_font.text(message, self.hud_text_color)
@@ -962,11 +965,24 @@ class WindowControls(InputRouting):
         if hasattr(audio, 'stop_volume_sample'):
             audio.stop_volume_sample()
 
+    def soundtrack_audio(self):
+        replay = getattr(self, 'cutscene_replay', None)
+        return replay.audio if replay is not None else getattr(self, 'audio', None)
+
+    def show_soundtrack(self, source):
+        label = GameMenu.MUSIC_SOURCE_LABELS.get(source)
+        if label:
+            replay = getattr(self, 'cutscene_replay', None)
+            player = replay.player if replay else getattr(self, 'intro', None)
+            waiting = getattr(player, 'next_sounds', None) is not None
+            prefix = 'Next music' if waiting else 'Music'
+            self.show_hud_notice(f"{prefix}: {label}", seconds=2 if player else 2.5, cutscene=player is not None)
+
     def change_music_source(self, source=None, step=1):
         """The Soundtrack row: the source chosen there (by default the next
         prepared one, as Alt+Shift+M, or with `step` -1 the one before, as
         Alt+Ctrl+Shift+M), kept. True when it changed."""
-        audio = getattr(self, 'audio', None)
+        audio = self.soundtrack_audio()
         if audio is None:
             return False
         sources = [source for source in MUSIC_SOURCES if audio.music_source_available(source)]
@@ -975,8 +991,14 @@ class WindowControls(InputRouting):
         if source is None:
             source = sources[(sources.index(audio.music_source) + step) % len(sources)]
         if source in sources and source != audio.music_source and audio.set_music_source(source):
+            replay = getattr(self, 'cutscene_replay', None)
+            player = replay.player if replay else getattr(self, 'intro', None)
+            if hasattr(player, 'change_soundtrack'):
+                paused = replay.paused if replay else self.paused
+                last = replay.last_at if replay else self.last_intro_at
+                player.change_soundtrack(paused, max(0, time.perf_counter() - last))
             remember(music_source=source)
-            self.show_hud_notice(f"Music: {GameMenu.MUSIC_SOURCE_LABELS[source]}")
+            self.show_soundtrack(source)
             return True
         return False
 
@@ -984,11 +1006,9 @@ class WindowControls(InputRouting):
         """Alt+Shift+M: the next prepared soundtrack (Macintosh, Sound
         Blaster, Roland MT-32, PC Speaker), with Ctrl too (step -1) the one
         before, or the one playing named when it is alone."""
-        audio = getattr(self, 'audio', None)
+        audio = self.soundtrack_audio()
         if audio is not None and not self.change_music_source(step=step):
-            label = GameMenu.MUSIC_SOURCE_LABELS.get(getattr(audio, 'music_source', None))
-            if label:
-                self.show_hud_notice(f"Music: {label}")
+            self.show_soundtrack(getattr(audio, 'music_source', None))
 
     def dos_music_options(self):
         """(the MT-32 music can be made from the kept DOS files, the versions a
@@ -1180,12 +1200,14 @@ class WindowControls(InputRouting):
                 pass
             self.dos_follow_id = None
 
-    def show_hud_notice(self, message, seconds=2.5):
+    def show_hud_notice(self, message, seconds=2.5, *, cutscene=False):
         """A short status-strip message, like the sound on/off notice."""
         font = self.ui_font
         message = ''.join(char if (code := char.encode('mac_roman', 'replace')[0]) in font.glyphs
                           and code != 0x2B else ' ' for char in message)
-        self.audio_notice_text = font.text(' '.join(message.split()), self.hud_text_color)
+        text = font.text(' '.join(message.split()), self.hud_text_color)
+        self.audio_notice_text = None if cutscene else text
+        self.cutscene_notice = text if cutscene else None
         after_id = self.audio_notice_after_id
         if after_id is not None:
             self.root.after_cancel(after_id)
@@ -1307,6 +1329,7 @@ class WindowControls(InputRouting):
 
     def clear_audio_notice(self):
         self.audio_notice_text = None
+        self.cutscene_notice = None
         self.audio_notice_after_id = None
         self.render()
 
@@ -2117,7 +2140,8 @@ class WindowControls(InputRouting):
                 else:
                     self.capture_screenshot()
             return "break"
-        if (getattr(self, 'cutscene_replay', None) is not None
+        soundtrack_key = event.keysym.lower() == 'm' and alt and event.state & 0x1 and not event.state & 0x40
+        if (getattr(self, 'cutscene_replay', None) is not None and not soundtrack_key
                 and self.cutscene_replay_key(event, repeated, alt)):
             return 'break'
         gallery = getattr(getattr(self, 'game_menu', None), 'screenshot_gallery', None)
@@ -2229,8 +2253,7 @@ class WindowControls(InputRouting):
                     and self.gameplay_controls_available()):
                 self.god_mode_add_health()
             return 'break'
-        if (event.keysym.lower() == 'm' and alt and event.state & 0x1
-                and not event.state & 0x40):
+        if soundtrack_key:
             if not repeated:
                 # With Ctrl too, the one before. The menus drawn again show it too.
                 self.next_music_source(-1 if event.state & 0x4 else 1)

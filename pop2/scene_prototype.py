@@ -4336,6 +4336,14 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         viewport.paste(text, (x, y), text)
         return viewport
 
+    def draw_cutscene_notice(self, viewport):
+        text = getattr(self, 'cutscene_notice', None)
+        if text is not None:
+            x = (viewport.width - text.width) // 2
+            y = ROOM_HEIGHT + (VIEWPORT_HEIGHT - ROOM_HEIGHT - text.height) // 2
+            viewport.paste((0, 0, 0, 255), (x + 1, y + 1, x + 1 + text.width, y + 1 + text.height), text)
+            viewport.paste(text, (x, y), text)
+
     def draw_screenshot_notice(self, viewport, *, visible=False, uniform=False, inset=0.0):
         """Draw a capture's toast, or the screenshots page's hint, over a finished picture.
 
@@ -4419,6 +4427,8 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             self.screenshot_viewport = viewport.copy()
             if self.dev_menu is None and self.game_menu is None and self.paused:
                 viewport = self.draw_cutscene_pause(viewport)
+            if self.dev_menu is None and self.game_menu is None:
+                self.draw_cutscene_notice(viewport)
             # A story scene plays after the level that leads to it: the menu takes that level's look.
             self.native_viewport = self.draw_menus(viewport)
             self.present_viewport()

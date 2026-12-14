@@ -8,8 +8,10 @@ from tkinter import TclError
 
 from PIL import Image
 
+from pop2.audio import scene_sound_key
 from pop2.cutscene_covers import chapter_player, cover_provider
 from pop2.cutscenes import CHAPTERS, CutsceneCollection, chapter_available, chapter_range
+from pop2.scene_music import crossfade_music
 
 
 LOG = logging.getLogger(__name__)
@@ -21,9 +23,10 @@ class ReplayAudio:
     def __init__(self, engine, enabled=True):
         self.playback = self
         self.channels = {}
-        # The songs' lengths and cue points as the engine plays them (its music source).
-        self.song_metadata = getattr(engine, 'song_metadata', lambda _cue: None)
-        self.scene_metadata = getattr(engine, 'scene_metadata', dict)
+        self.engine = engine
+        self.music_source = getattr(engine, 'music_source', None)
+        self.music_tail = None
+        self.alternates = {}
         self.mixer = None
         self.enabled = enabled
         backend = getattr(engine, 'playback', None)
@@ -43,13 +46,54 @@ class ReplayAudio:
             for bus, channel in self.channels.items():
                 channel.set_volume(bus_volume(bus))
 
+    def music_source_available(self, source):
+        return self.engine is not None and self.engine.music_source_available(source)
+
+    def set_music_source(self, source):
+        if source == self.music_source or not self.music_source_available(source):
+            return False
+        self.music_source = source
+        self.alternates.clear()
+        return True
+
+    def song_metadata(self, cue):
+        if hasattr(self.engine, 'song_metadata'):
+            return self.engine.song_metadata(cue, source=self.music_source)
+
+    def scene_metadata(self, sounds):
+        if hasattr(self.engine, 'scene_metadata'):
+            return self.engine.scene_metadata(sounds, source=self.music_source)
+        return dict(sounds)
+
+    def sample_key(self, resource_id, kind):
+        key = scene_sound_key(resource_id, kind)
+        return key if key in self.sounds else resource_id
+
+    def sample(self, cue):
+        if self.music_source == getattr(self.engine, 'music_source', None):
+            return self.sounds[cue]
+        # A private choice must not replace the bank or stop voices under a paused game.
+        if cue not in self.alternates:
+            entry = self.engine.soundtrack_entry(cue, self.music_source)
+            original = self.engine.soundtrack_entry(cue, self.engine.music_source)
+            if entry is None or entry is original:
+                return self.sounds[cue]
+            self.alternates[cue] = self.sounds.alternate(cue, self.engine.directory / entry['file'])
+        return self.alternates[cue]
+
+    def switch_scene_song(self, resource_id, offset):
+        if not self.channels or not self.enabled or not self.channels['music'].get_busy():
+            return False
+        cue = self.sample_key(resource_id, 0)
+        entry = self.engine.soundtrack_entry(cue, self.music_source)
+        if not entry or entry.get('silent'):
+            return False
+        return crossfade_music(self, self.sample(cue), offset, self.engine.bus_volume('music'))
+
     def play_intro(self, resource_id, kind, offset=0):
         if not self.channels or not self.enabled:
             return
-        from pop2.audio import scene_sound_key
-
-        key = scene_sound_key(resource_id, kind)
-        sound = self.sounds[key if key in self.sounds else resource_id]
+        sound = self.sample(self.sample_key(resource_id, kind))
         if offset:
             rate, bits, channels = self.mixer.get_init()
             start = int(max(0, offset) * rate) * (abs(bits) // 8) * channels
@@ -63,17 +107,28 @@ class ReplayAudio:
     def stop(self, bus):
         if bus in self.channels:
             self.channels[bus].stop()
+        if bus == 'music' and self.music_tail is not None:
+            self.music_tail.stop()
 
     def pause(self, paused):
         for channel in self.channels.values():
             (channel.pause if paused else channel.unpause)()
+        if self.music_tail is not None:
+            (self.music_tail.pause if paused else self.music_tail.unpause)()
 
     def close(self):
-        channels, self.channels = self.channels, {}
+        if not self.channels:
+            return
+        channels = list(self.channels.values())
+        if self.music_tail is not None:
+            channels.append(self.music_tail)
+        self.channels.clear()
+        self.alternates.clear()
+        self.music_tail = None
         if self.mixer is not None and self.mixer.get_init():
-            for channel in channels.values():
+            for channel in channels:
                 channel.stop()
-            if self.mixer.get_num_channels() == self.first_channel + 2:
+            if self.mixer.get_num_channels() == self.first_channel + len(channels):
                 self.mixer.set_num_channels(self.first_channel)
 
 
@@ -556,6 +611,8 @@ class CutsceneControls:
         replay.audio.pause(paused)
         self.cancel_cutscene_tick()
         if not paused:
+            if replay.player.pending_soundtrack:
+                replay.player.change_soundtrack()
             replay.last_at = time.perf_counter()
             self.schedule_cutscene_replay()
         self.render()
@@ -566,6 +623,11 @@ class CutsceneControls:
         self.cutscene_replay = None
         if replay is not None:
             replay.audio.close()
+            source = replay.audio.music_source
+            if (source is not None and source != self.audio.music_source
+                    and self.audio.set_music_source(source)
+                    and hasattr(self.intro, 'change_soundtrack')):
+                self.intro.change_soundtrack(paused=True)
         self.pause_resume_keys.update(self.window_keys_down)
         if render:
             self.render()
@@ -597,6 +659,7 @@ class CutsceneControls:
         self.screenshot_viewport = viewport.copy()
         if replay.paused:
             viewport = self.draw_cutscene_pause(viewport)
+        self.draw_cutscene_notice(viewport)
         self.native_viewport = self.draw_screenshot_notice(viewport)
         self.present_viewport()
         return True

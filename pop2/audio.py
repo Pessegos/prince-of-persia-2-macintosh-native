@@ -22,6 +22,7 @@ from pop2.bat_sound import bat_pcm
 from pop2.fire_sound import fire_pcm
 from pop2.mechanism_audio import GateVoice
 from pop2.music_transition import fade_pcm, horse_music_ending, TEMPLE_FADE_IN
+from pop2.scene_music import crossfade_music
 from pop2.pc_speaker import DOS_PRIORITIES
 
 
@@ -209,6 +210,10 @@ class _Sounds(UserDict):
             silence = bytes(round(rate * GATE_SLAM_DELAY) * (abs(bits) // 8) * channels)
             return self.mixer.Sound(buffer=silence + sound.get_raw())
         return sound
+
+    def alternate(self, cue, path):
+        """Decode one viewer sound without replacing the campaign's cached copy."""
+        return self._prepare(cue, self.mixer.Sound(str(path)))
 
     def __getitem__(self, cue):
         value = self.data[cue]
@@ -539,6 +544,14 @@ class MixerPlayback:
         tail.set_volume(self.channels['music'].get_volume())
         self.music_tail, self.channels['music'] = self.channels['music'], tail
 
+    def switch_scene_song(self, cue, offset, gain):
+        if cue in self.silent or not self.channels['music'].get_busy():
+            return False
+        if not crossfade_music(self, self.sounds[cue], offset, gain):
+            return False
+        self.music_sounding = True
+        return True
+
     def playing_effects(self):
         self.expire_speaker_loop()
         for cue, channel in tuple(self.effects.items()):
@@ -821,6 +834,12 @@ class AudioEngine:
         if stop is not None:
             stop()
 
+    def soundtrack_entry(self, key, source):
+        """Look up a specific arrangement without changing the paused game's sound bank."""
+        if source == DOS_SPEAKER_MUSIC and key in self.speaker_effects:
+            return self.speaker_effects[key]
+        return self.dos_versions.get(source, {}).get(key) or self.mac_music.get(key) or self.mac_effects.get(key)
+
     def _use_music(self, source):
         """Point the songs' entries at `source`, and the sounds' at the PC
         speaker's when it is that; {key: entry} of those changed."""
@@ -869,26 +888,39 @@ class AudioEngine:
             self.current_music_ambient = False
             self.current_music_group = None
 
-    def song_metadata(self, cue):
+    def song_metadata(self, cue, *, source=None):
         """game_song's metadata of a song when it plays from another source
         than its MIDI file (the DOS music), else None."""
-        entry = self.cues.get(cue)
+        entry = self.cues.get(cue) if source is None else self.soundtrack_entry(cue, source)
         if not entry or entry.get('music_source') not in DOS_MUSIC_SOURCES:
             return None
         return {"duration": entry["duration"], "markers": dict(entry["markers"]), "kind": 0}
 
-    def scene_metadata(self, sounds):
+    def scene_metadata(self, sounds, *, source=None):
         """A scene's {key: sound metadata}, with the length and cue points of
         the songs that play from another source (the DOS music)."""
         result = dict(sounds)
         for key, metadata in sounds.items():
             if not isinstance(metadata, dict) or metadata.get('kind') != 0:
                 continue
-            entry = (self.scene_cues.get(key) if key in self.scene_cues
-                     else self.cues.get(int(key)) if str(key).isdigit() else None)
+            cue = int(key) if str(key).isdigit() else key
+            entry = (self.soundtrack_entry(cue, source) if source is not None
+                     else self.scene_cues.get(key) or self.cues.get(cue))
             if entry and entry.get('music_source') in DOS_MUSIC_SOURCES:
                 result[key] = {**metadata, 'duration': entry['duration'], 'markers': dict(entry['markers'])}
         return result
+
+    def switch_scene_song(self, resource_id, offset):
+        key = scene_sound_key(resource_id, 0)
+        cue = key if key in self.scene_cues else resource_id
+        switch = getattr(self.playback, 'switch_scene_song', None)
+        if self.paused or self.current_music != resource_id or switch is None:
+            return False
+        if not switch(cue, offset, self.bus_volume('music')):
+            return False
+        self.music_clock = [time.monotonic(), offset]
+        self.music_end = None
+        return True
 
     def play_ambient(self, kind, pan=0.0):
         """A sound of the optional ambience, such as the ruins' bat waking."""

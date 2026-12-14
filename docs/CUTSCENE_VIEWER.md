@@ -257,11 +257,18 @@ losing focus pauses it without automatically resuming on focus return.
 Playing and paused films have no overlaid keyboard legends or hidden Back
 hit area; the normal pause indicator and story captions remain.
 
+**Alt+Shift+M** cycles through prepared soundtracks during playback.
+**Alt+Ctrl+Shift+M** goes backwards. A paused film stays paused and uses the
+last choice on resume. The label lasts two seconds and **Next music** signals
+a deferred change. See [Volumes and soundtrack switching](DOS_AUDIO.md).
+
 The replay borrows already-decoded audio samples and allocates two private SDL
-channels. The game's own channels remain paused and its audio-engine state is
-not reset. Closing the viewer stops only its channels and restores the channel
-count when no other channels were allocated meanwhile. Root destruction also
-cancels the replay callback and releases its channels.
+channels, adding one reusable channel on the first crossfade. It reads alternate
+recordings on demand, leaving the campaign's paused channels alone. Ending
+the replay releases the private channels and restores the channel count when
+no other channels were allocated meanwhile. The saved soundtrack choice then
+applies to the game. An interrupted campaign film picks it up on resume.
+Root destruction also cancels the replay callback and releases its channels.
 
 The carpet chapter starts FlyinRug at its first film marker: the earlier music
 lead-in belongs to the in-game carpet ride and must not create a long blank

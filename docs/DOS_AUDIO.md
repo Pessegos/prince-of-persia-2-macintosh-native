@@ -10,7 +10,8 @@ PC speaker version). Click the row or press Return to open the list,
 then select a source with the mouse or with Up, Down and Return. Escape
 closes the list. The choice is saved with the other preferences and applies
 at once. Ambient music stops and its next song plays in the new version. A
-scene or story song that is already playing finishes as it started.
+story song in gameplay finishes as it started. Cutscenes can switch
+arrangements during a song.
 
 **Alt+Shift+M** changes the soundtrack anywhere in the game, menus included:
 each press takes the next prepared one, in the list's order, and names it
@@ -19,6 +20,20 @@ goes the other way. With only the Macintosh music prepared it names that.
 Alt+M stays the original game's Ambient Music command.
 The Sound page names the key beside its Playback heading while the
 Soundtrack row is chosen and another soundtrack is prepared.
+
+In campaign cutscenes and the Cutscene Viewer, each press changes the
+arrangement with a 150 ms crossfade. The label appears for two seconds
+without a menu sound. While paused, choose a version and resume to hear it.
+**Next music** means the current song will finish in its original version
+and the next one will use the selection.
+
+The player matches progress between the same two musical markers, including
+the lead-in and ending. It updates any wait for a marker or the end of the
+song while leaving the picture, dialogue and independent timers in place.
+For unmarked songs the player matches relative progress only if the longer
+version is at most a third longer. The horse ride uses the same shortened
+19-second ending in every version. A different composition, missing markers,
+a silent replacement or too little time left for a fade defers the switch.
 
 Until a DOS version is prepared, it appears dimmed in the list. Point to it
 or highlight it with the arrow keys to see what it needs:

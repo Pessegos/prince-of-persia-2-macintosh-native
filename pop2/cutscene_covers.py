@@ -67,7 +67,7 @@ def chapter_player(chapter, assets, audio=None, *, ambience=None):
     if start:
         # Reconstruct palette/animation and cue clocks silently; resume only
         # sounds still active at this chapter boundary, on private channels.
-        player.seek_operation(start)
+        player.seek_operation(start, timing_audio=audio)
         player.audio = audio
         if audio is not None:
             for kind, (cue, began, duration) in player.playing.items():

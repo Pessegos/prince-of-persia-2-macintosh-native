@@ -2,6 +2,7 @@
 
 from itertools import groupby
 import json
+import logging
 import math
 from pathlib import Path
 import random
@@ -19,6 +20,7 @@ from pop2.horse_desert import (
 )
 from pop2.mac_resources import parse_resource_fork
 from pop2.paths import ASSET_DIR
+from pop2.scene_music import matching_position
 from pop2.ruins_ambience import HORSE_AMBIENCE_TICKS_PER_SECOND
 from pop2.stepwise import completed
 
@@ -635,7 +637,7 @@ def area_words(rect):
 
 class IntroPlayer:
     def __init__(self, assets, audio=None, music=None, variant=None, prince=None, status=None, *,
-                 ambience=None, horse_meteor=False):
+                 ambience=None, horse_meteor=False, timing_audio=None):
         """`music`: (cue, seconds played, game_song metadata) of a game song
         still playing when the scene starts; its cue markers pace the scene.
         `variant` picks one of the program's variants (the throne scene: the
@@ -658,9 +660,14 @@ class IntroPlayer:
         if prince is not None and "prince" in program:
             self.follow = (prince[0] - program["prince"][0], prince[1] - program["prince"][1])
         # The songs' lengths and cue points as `audio` plays them.
-        scene_metadata = getattr(audio, 'scene_metadata', None)
+        timing_audio = timing_audio or audio
+        scene_metadata = getattr(timing_audio, 'scene_metadata', None)
         sounds = scene_metadata(program["audio"]) if callable(scene_metadata) else None
         self.sounds = sounds if isinstance(sounds, dict) else program["audio"]
+        self.music_source = getattr(timing_audio, 'music_source', None)
+        self.next_sounds = None
+        self.music_wait = None
+        self.pending_soundtrack = False
         self.program_kind = program.get("kind") or ("carpet" if "resource_files" in program else None)
         self.status = status.copy() if status is not None else None
         if self.status is None and self.program_kind in ('throne', 'temple'):
@@ -721,6 +728,11 @@ class IntroPlayer:
         self.frame_cache = None
 
     def sound(self, resource_id, kind):
+        if kind == 0:
+            if self.next_sounds is not None:
+                self.sounds, self.next_sounds = self.next_sounds, None
+            if self.audio is not None:
+                self.music_source = getattr(self.audio, 'music_source', None)
         metadata = self.sound_metadata(resource_id, kind)
         self.playing[kind] = (resource_id, self.time, metadata["duration"])
         if self.audio:
@@ -735,6 +747,53 @@ class IntroPlayer:
         if playing is None or (resource_id is not None and playing[0] != resource_id):
             return self.time
         return playing[1] + playing[2]
+
+    def change_soundtrack(self, paused=False, lag=0.0):
+        """Change only the music clock. Animation frames, timers and dialogue keep their place."""
+        self.pending_soundtrack = paused
+        self.next_sounds = None
+        if paused:
+            return
+        target = self.audio.music_source
+        if target == self.music_source:
+            return
+        sounds = self.audio.scene_metadata(self.assets.program['audio'])
+        playing = self.playing.get(0)
+        now = self.time + lag
+        # Until the mixer accepts the change, even an outstanding cue wait must
+        # still follow the old arrangement. The next song always uses the new one.
+        self.next_sounds = sounds
+        if playing is None or now >= self.sound_end(0):
+            return
+        cue, start, _ = playing
+        key = scene_sound_key(cue, 0)
+        if key not in sounds:
+            key = str(cue)
+        if key not in sounds and 0 in self.carried_music:
+            sounds[key] = game_song(cue, audio=self.audio)
+        if key not in sounds:
+            return
+        new = sounds[key]
+        offset = matching_position(self.sound_metadata(cue, 0), new, now - start, cue=cue)
+        if offset is None:
+            return
+        try:
+            if not self.audio.switch_scene_song(cue, offset):
+                return
+        except (OSError, RuntimeError):
+            logging.getLogger(__name__).exception("Could not switch scene music %s to %s", cue, target)
+            return
+        self.music_source = target
+        self.sounds, self.next_sounds = sounds, None
+        start = now - offset
+        self.playing[0] = (cue, start, new['duration'])
+        if self.music_wait == 'end':
+            self.wait_until = max(self.time, self.sound_end(0))
+        elif self.music_wait is not None:
+            self.wait_until = max(self.time, start + new['markers'][self.music_wait])
+            if self.transition is not None and self.transition[0] == 'title':
+                self.wait_until = min(self.wait_until, self.title_limit)
+                self.transition = ('title', self.transition[1], self.wait_until - self.transition[1], None, None)
 
     def draw_shape(self, resource_id, x, y, flags):
         shape = self.assets.shapes[resource_id]
@@ -917,8 +976,10 @@ class IntroPlayer:
         # delay, independently of the continuously moving cloud clock.
         end = ScriptAnimation(self.assets.title_script)
         end.advance(float("inf"))
-        duration = min((end.next_tick + self.title_clock_delay) / MAC_TICKS_PER_SECOND,
-                       max(0, music[1] + markers["i"] - self.time))
+        limit = (end.next_tick + self.title_clock_delay) / MAC_TICKS_PER_SECOND
+        self.title_limit = self.time + limit
+        self.music_wait = 'i'
+        duration = min(limit, max(0, music[1] + markers["i"] - self.time))
         self.transition = ("title", self.time, duration, None, None)
         self.wait_until = self.time + duration
 
@@ -947,6 +1008,7 @@ class IntroPlayer:
         return colors
 
     def execute(self, op, args):
+        self.music_wait = None
         if op == "rgb":
             # ShowNthvRGB 17:130e shows one entry at once.
             self.palette[args[0]] = tuple(args[1:])
@@ -1020,8 +1082,12 @@ class IntroPlayer:
                 self.audio.playback.stop("music" if args[0] == 0 else "effect")
         elif op == "wait_sound":
             self.wait_until = max(self.time, self.sound_end(args[1], args[0]))
+            if args[1] == 0:
+                self.music_wait = 'end'
         elif op == "wait_current":
             self.wait_until = max(self.time, self.sound_end(args[0]))
+            if args[0] == 0:
+                self.music_wait = 'end'
         elif op == "timer":
             self.timers[args[0]] = self.time + args[1] / MAC_TICKS_PER_SECOND
         elif op == "wait_timer":
@@ -1045,6 +1111,7 @@ class IntroPlayer:
             if marker is None:
                 raise ValueError(f"Missing cue {args[0]} in intro music {playing[0]}")
             self.wait_until = max(self.time, playing[1] + marker)
+            self.music_wait = chr(args[0])
         elif op == "game_room":
             # DrawRoomFromNIS 2:03d4(level, one-based room) draws the room
             # offscreen; for level ten 2:047c-048a sets CTBL 3500 at 64.
@@ -1200,11 +1267,12 @@ class IntroPlayer:
         if frame > 0xb6 and self.sound_end(0, self.HAPPY_SONG) <= self.time + 1e-9:
             state["ending"] = True
 
-    def seek_operation(self, index):
+    def seek_operation(self, index, *, timing_audio=None):
         if not 0 <= index < len(self.operations):
             raise ValueError("Intro part is outside the scene program")
         audio = self.audio
-        self.__init__(self.assets, ambience=self.ambience, horse_meteor=bool(self.horse_meteor_frames))
+        self.__init__(self.assets, ambience=self.ambience, horse_meteor=bool(self.horse_meteor_frames),
+                      timing_audio=timing_audio or audio)
         while not self.done and self.position <= index:
             self.advance(max(0, self.wait_until - self.time), stop_position=index + 1)
         self.advance(0)
