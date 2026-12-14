@@ -27,6 +27,11 @@ without a menu sound. While paused, choose a version and resume to hear it.
 **Next music** means the current song will finish in its original version
 and the next one will use the selection.
 
+Switching to PC Speaker silences speech. Switch back to Macintosh, Sound
+Blaster or Roland MT-32 during a line to hear the rest of it in sync with
+the scene, even if the music change has to wait. If the film is paused,
+speech resumes with the picture.
+
 The player matches progress between the same two musical markers, including
 the lead-in and ending. It updates any wait for a marker or the end of the
 song while leaving the picture, dialogue and independent timers in place.

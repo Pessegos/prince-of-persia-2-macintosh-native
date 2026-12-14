@@ -8,7 +8,7 @@ from tkinter import TclError
 
 from PIL import Image
 
-from pop2.audio import scene_sound_key
+from pop2.audio import DOS_SPEAKER_MUSIC, scene_sound_key
 from pop2.cutscene_covers import chapter_player, cover_provider
 from pop2.cutscenes import CHAPTERS, CutsceneCollection, chapter_available, chapter_range
 from pop2.scene_music import crossfade_music
@@ -52,6 +52,8 @@ class ReplayAudio:
     def set_music_source(self, source):
         if source == self.music_source or not self.music_source_available(source):
             return False
+        if source == DOS_SPEAKER_MUSIC:
+            self.stop('effect')
         self.music_source = source
         self.alternates.clear()
         return True

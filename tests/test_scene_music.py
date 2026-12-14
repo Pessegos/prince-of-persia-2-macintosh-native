@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from pop2.audio import AudioEngine
+from pop2.audio import AudioEngine, DOS_SPEAKER_MUSIC
 from pop2.intro import IntroPlayer
 from pop2.paths import ASSET_DIR
 from pop2.scene_music import matching_position
@@ -92,6 +92,45 @@ class SceneClockTests(unittest.TestCase):
         self.assertEqual(player.wait_until, 14)
         self.assertFalse(player.pending_soundtrack)
 
+    def test_a_line_started_on_speaker_resumes_once_even_without_music(self):
+        assets = SimpleNamespace(program={
+            'audio': {'scene-1-29001': {'kind': 1, 'duration': 4}},
+            'operations': [{'op': 'sound', 'args': [29001, 1]}, {'op': 'wait', 'args': [600]}]})
+        audio = Mock(music_source=DOS_SPEAKER_MUSIC)
+        audio.scene_metadata.side_effect = dict
+        player = IntroPlayer(assets, audio)
+        audio.play_intro.reset_mock()
+        player.advance(1.5)
+        audio.music_source = 'dos-mt32'
+        player.change_soundtrack(lag=0.125)
+        audio.play_intro.assert_called_once_with(29001, 1, offset=1.625)
+        audio.music_source = 'mac'
+        player.change_soundtrack()
+        audio.music_source = DOS_SPEAKER_MUSIC
+        player.change_soundtrack()
+        player.advance(2.5)
+        audio.music_source = 'dos-sb'
+        player.change_soundtrack()
+        audio.play_intro.assert_called_once_with(29001, 1, offset=1.625)
+
+    def test_speaker_round_trip_in_pause_restores_only_dialogue_on_resume(self):
+        for cue in (27001, 26005, 28005, 30500, 9788):
+            with self.subTest(cue=cue):
+                player = self.player('cue', [ord('b')])
+                player.playing[1] = (cue, 8, 3)
+                audio = player.audio
+                audio.play_intro.reset_mock()
+                audio.music_source = DOS_SPEAKER_MUSIC
+                player.change_soundtrack(paused=True)
+                audio.music_source = 'mac'
+                player.change_soundtrack(paused=True)
+                audio.play_intro.assert_not_called()
+                player.change_soundtrack()
+                if cue in (27001, 26005, 28005):
+                    audio.play_intro.assert_called_once_with(cue, 1, offset=1)
+                else:
+                    audio.play_intro.assert_not_called()
+
 
 @unittest.skipUnless((ASSET_DIR / 'intro.json').is_file() and
                      (ASSET_DIR / 'audio/dos-sb/manifest.json').is_file(), 'Prepared DOS music required')
@@ -115,6 +154,51 @@ class LiveSoundtrackTests(unittest.TestCase):
             self.scene.dev_key_release(event)
             remembered.assert_called_once()
             ui.assert_not_called()
+
+    def check_narration(self, player, playback, pause=None):
+        if not self.scene.audio.music_source_available(DOS_SPEAKER_MUSIC):
+            self.skipTest('Prepared PC Speaker sounds required')
+        while 1 not in player.playing and not player.done:
+            player.advance(player.wait_until - player.time)
+        player.advance(0.5)
+        channel = playback.channels['effect']
+        original = channel.get_sound().get_raw()
+        voice = player.playing[1]
+        self.assertEqual(voice[0], 27001)
+        self.cycle(backwards=True)
+        self.assertFalse(channel.get_busy())
+        player.advance(0.5)
+        if pause:
+            pause(True)
+        deadline = player.wait_until
+        clock = self.scene.cutscene_replay.last_at if pause else self.scene.last_intro_at
+        with patch('pop2.window_controls.time.perf_counter', return_value=clock + 0.125):
+            self.cycle()
+        if pause:
+            self.assertFalse(channel.get_busy())
+            pause(False)
+        self.assertEqual(player.playing[1], voice)
+        self.assertEqual(player.wait_until, deadline)
+        self.assertTrue(channel.get_busy())
+        rate, bits, channels = playback.mixer.get_init()
+        frame = int(rate * (1 if pause else 1.125))
+        self.assertTrue(channel.get_sound().get_raw() == original[frame * channels * (abs(bits) // 8):])
+
+    def test_campaign_resumes_the_exact_remaining_speech_after_speaker(self):
+        self.check_narration(self.scene.intro, self.scene.audio.playback)
+
+    def test_paused_viewer_restores_the_sentence_on_its_private_effect_channel(self):
+        from pop2.cutscenes import OPENING_KEYS
+        scene = self.scene
+        scene.cutscene_collection.unlock(*OPENING_KEYS)
+        scene.open_game_menu()
+        scene.apply_game_action('cutscenes')
+        scene.game_menu.cutscene_viewer.index = 0
+        scene.start_cutscene_replay()
+        self.addCleanup(scene.stop_cutscene_replay, False)
+        replay = scene.cutscene_replay
+        self.check_narration(replay.player, replay.audio, scene.pause_cutscene_replay)
+        self.assertFalse(scene.audio.playback.channels['effect'].get_busy())
 
     def test_campaign_fades_at_the_same_frame_and_defers_while_paused(self):
         scene = self.scene

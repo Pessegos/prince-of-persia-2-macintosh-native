@@ -12,7 +12,7 @@ import time
 import numpy as np
 from PIL import Image, ImageOps
 
-from pop2.audio import scene_sound_key
+from pop2.audio import DOS_SPEAKER_MUSIC, scene_sound_key
 from pop2.game_ui import MacintoshFont
 from pop2.horse_desert import (
     DESERT_SHOTS, GALLOP_DUNE, GALLOP_FRAME_TICKS, GALLOP_GROUND, HORSE_GALLOP_BACKDROP, HORSE_GORGE_BACKDROP,
@@ -635,6 +635,17 @@ def area_words(rect):
     return np.column_stack((starts, np.minimum(starts + 1, starts // SIZE[0] * SIZE[0] + right - 1)))
 
 
+# Dialogue shares the digitised channel with one-shot effects such as the spell.
+SCENE_VOICES = frozenset((
+    26001, 26002, 26004, 26005,               # Tree and the same call in the voyage
+    *range(27001, 27027),                     # Opening
+    28001, 28002, 28003, 28005,               # Voyage
+    *range(29001, 29007), 29008, 29009, 29010, 29011,  # Discovery
+    30001, 30002, *range(30004, 30009),       # Epilogue
+    32001, 32002, 32003, 32004, 32006, 32008,  # Vision
+))
+
+
 class IntroPlayer:
     def __init__(self, assets, audio=None, music=None, variant=None, prince=None, status=None, *,
                  ambience=None, horse_meteor=False, timing_audio=None):
@@ -665,6 +676,7 @@ class IntroPlayer:
         sounds = scene_metadata(program["audio"]) if callable(scene_metadata) else None
         self.sounds = sounds if isinstance(sounds, dict) else program["audio"]
         self.music_source = getattr(timing_audio, 'music_source', None)
+        self.voice_silent = self.music_source == DOS_SPEAKER_MUSIC
         self.next_sounds = None
         self.music_wait = None
         self.pending_soundtrack = False
@@ -748,18 +760,34 @@ class IntroPlayer:
             return self.time
         return playing[1] + playing[2]
 
+    def resume_scene_voice(self, now):
+        voice = self.playing.get(1)
+        if voice is None:
+            return
+        resource_id, began, duration = voice
+        elapsed = now - began
+        if resource_id in SCENE_VOICES and 0 <= elapsed < duration:
+            self.audio.play_intro(resource_id, 1, offset=elapsed)
+
     def change_soundtrack(self, paused=False, lag=0.0):
-        """Change only the music clock. Animation frames, timers and dialogue keep their place."""
+        """Switch arrangements without moving the picture, timers or dialogue clock."""
         self.pending_soundtrack = paused
         self.next_sounds = None
+        target = self.audio.music_source
+        now = self.time + lag
+        # Speech follows the scene even if the song switch is deferred. Visiting
+        # PC Speaker while paused also cuts the voice until the film resumes.
+        if target == DOS_SPEAKER_MUSIC:
+            self.voice_silent = True
+        elif self.voice_silent and not paused:
+            self.voice_silent = False
+            self.resume_scene_voice(now)
         if paused:
             return
-        target = self.audio.music_source
         if target == self.music_source:
             return
         sounds = self.audio.scene_metadata(self.assets.program['audio'])
         playing = self.playing.get(0)
-        now = self.time + lag
         # Until the mixer accepts the change, even an outstanding cue wait must
         # still follow the old arrangement. The next song always uses the new one.
         self.next_sounds = sounds
