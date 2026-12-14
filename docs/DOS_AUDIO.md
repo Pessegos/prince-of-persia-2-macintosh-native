@@ -452,9 +452,9 @@ cutscenes `NISIBM.DAT`. Each resource has the number of the song
   (deaths, potions, the carpet flight, the thrones, a few level starts):
   the ambient music is silent. 55 of the effects beep.
 - In the cutscenes and the intro every song beeps but the final battle's
-  (31030). Of their digitised sounds only two do: the intro's spell (sound
-  10049, silent in the game) and the happy ending's (10545). The narrator's
-  voice is silent.
+  (31030). Two effects come from `NISIBM.DAT`, the intro's spell (10049,
+  silent in the game) and the happy ending's (10545). The carpet scene
+  also reuses effect 10010 from `IBMSND.DAT`. The narrator's voice is silent.
 
 **Format.** After the DAT's kind byte (0, or 0x80 for a sound that loops)
 a word gives the timer rate (72 interrupts a second for the songs; 120 to

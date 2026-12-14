@@ -260,6 +260,76 @@ class AssetImportTests(unittest.TestCase):
         # The cavern export reports through the scenery's progress.
         self.assertIsInstance(self.caverns.call_args.args[4], extract_assets.SceneryProgress)
 
+    def hybrid_import(self):
+        from threading import Event
+        from pop2.dos_audio import DosGame
+        from tests.test_dos_audio import dat
+        from tests.test_pc_speaker import STUB, speaker_sound
+
+        banks = {
+            'MIDISND.DAT': dat({}),
+            'IBMSND.DAT': dat({('snd', 10049): STUB, ('snd', 10010): speaker_sound((440, 3))}),
+            'NISIBM.DAT': dat({('snd', 10049): speaker_sound((550, 4)),
+                               ('snd', 10545): speaker_sound((660, 5))}),
+        }
+        game = DosGame({k: (lambda b=v: b) for k, v in banks.items()}, 'test')
+        started = Event()
+
+        def audio(_image, _program, _prince, directory, _progress):
+            directory.mkdir()
+            (directory / 'manifest.json').write_text(json.dumps({
+                'cues': {'300': {'kind': 'pcm', 'file': 'cue-300.wav'}}}))
+
+        def songs(_image, manifest):
+            self.assertEqual(list(manifest['cues']), ['300'])
+            started.set()
+            return {}
+
+        def intro(_image, _program, _nis, directory, _progress, *, shared_audio):
+            self.assertTrue(started.wait(5), 'music should start alongside the scenes')
+            (directory / 'intro.json').write_bytes(b'intro')
+            (directory / 'audio/manifest.json').write_text(json.dumps({'cues': {
+                '9788': dict(kind='pcm', file='intro.wav', resource_id=9788, source_archive='DigiSnd.dat'),
+                '27001': dict(kind='pcm', file='voice.wav', resource_id=27001, source_archive='NISDIGI.dat',
+                              duration=2.75)}}))
+
+        self.audio.side_effect = audio
+        self.intro.side_effect = intro
+        with (patch.object(extract_assets, 'get_resource_fork', side_effect=self.fork),
+              patch.object(extract_assets, 'parse_resource_fork', side_effect=self.resource_types),
+              patch.object(extract_assets, 'extract_bytes', return_value=self.profiles),
+              patch.object(extract_assets, '_dos_game', return_value=game),
+              patch('tools.extract_dos_audio.mac_songs_from_image', side_effect=songs)):
+            return extract_assets.extract_assets(self.image, self.output)
+
+    def test_first_cd_import_maps_speaker_effects_from_the_first_and_last_scenes(self):
+        def happy(_image, _program, _nis, _happy, directory, _progress, *, shared_audio):
+            (directory / 'happy.json').write_bytes(b'ending')
+            (directory / 'audio/manifest.json').write_text(json.dumps({'scene_cues': {
+                'scene-1-10050': dict(kind='pcm', file='final.wav', resource_id=10050, source_archive='NISDIGI.dat'),
+                'scene-1-10052': dict(kind='pcm', file='effect.wav', resource_id=10052, source_archive='DigiSnd.dat'),
+                'scene-1-26005': dict(kind='pcm', file='voice.wav', resource_id=26005, source_archive='NISDIGI.dat',
+                                      duration=1.25)}}))
+
+        self.happy.side_effect = happy
+        files = self.hybrid_import()
+        speaker = json.loads(files['audio/dos-speaker/manifest.json'])
+        self.assertEqual(speaker['effects']['9788']['file'], 'nis-effect-10049.wav')
+        self.assertEqual(speaker['scene_effects']['scene-1-10050']['file'], 'nis-effect-10545.wav')
+        self.assertEqual(speaker['scene_effects']['scene-1-10052'], speaker['effects']['300'])
+        for entry, duration in ((speaker['effects']['27001'], 2.75),
+                                (speaker['scene_effects']['scene-1-26005'], 1.25)):
+            self.assertEqual(entry, dict(file='silence.wav', silent=True, absent=True, duration=duration))
+        for section in ('effects', 'scene_effects'):
+            for entry in speaker[section].values():
+                self.assertTrue(files['audio/dos-speaker/' + entry['file']].startswith(b'RIFF'))
+
+    def test_failed_cd_scene_releases_the_speaker_worker_without_installing(self):
+        self.happy.side_effect = ValueError('incomplete ending')
+        with self.assertRaisesRegex(ValueError, 'incomplete ending'):
+            self.hybrid_import()
+        self.assertEqual(list(self.output.iterdir()), [])
+
     def test_hybrid_cd_progress_follows_all_versions_and_finishes_after_the_demo(self):
         from threading import Event
         from pop2.asset_import import overall

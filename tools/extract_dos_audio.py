@@ -228,7 +228,7 @@ def speaker_sounds(game):
 
 def prepare_all(source, directory=ASSET_DIR / 'audio', *, rom_folders=None, progress=lambda _text: None,
                 stages=lambda _weights: None, steps=lambda _stage, _done, _total: None,
-                versions=VERSIONS, keep=True, parallel=False, **options):
+                versions=VERSIONS, keep=True, parallel=False, scene_manifest=None, **options):
     """What the Sound page's "Choose DOS game..." asks of `source` (a DosGame
     or a path open_dos_game reads): its DOS files kept, the Sound Blaster
     music, the MT-32 music when ROMs are found in `rom_folders` (by default
@@ -236,7 +236,8 @@ def prepare_all(source, directory=ASSET_DIR / 'audio', *, rom_folders=None, prog
     versions it will prepare; `steps(version, done, total)` follows each.
     The game's start asks for some `versions` only, from the kept files,
     without keeping them again. The hybrid CD import sets `parallel` to
-    share a CPU budget across versions. Other options go to extract_dos_audio.
+    share a CPU budget across versions and supplies `scene_manifest()` for
+    the speaker's effects. Other options go to extract_dos_audio.
     Returns ({version: manifest}, {version: why it was not prepared});
     ValueError when none was."""
     game = source if isinstance(source, dos_audio.DosGame) else dos_audio.open_dos_game(source)
@@ -271,7 +272,8 @@ def prepare_all(source, directory=ASSET_DIR / 'audio', *, rom_folders=None, prog
     def prepare(version):
         follow = lambda done, total: steps(version, done, total)
         if version == SPEAKER_FOLDER:
-            return extract_speaker_audio(game, directory, progress=progress, steps=follow, **options)
+            return extract_speaker_audio(game, directory, progress=progress, steps=follow,
+                                         scene_manifest=scene_manifest, **options)
         settings = options.copy()
         if parallel:
             count = min(8, budget)
@@ -489,7 +491,7 @@ def dos_song_timing(song, mac_markers, division):
     return performance.end / dos_audio.TIMER_RATE, markers, derived
 
 
-def extract_speaker_audio(source, directory=ASSET_DIR / 'audio', *, image=None, manifest=None,
+def extract_speaker_audio(source, directory=ASSET_DIR / 'audio', *, image=None, manifest=None, scene_manifest=None,
                           progress=lambda _text: None, steps=lambda _done, _total: None, **_options):
     """The PC speaker version into `directory`/dos-speaker: each song and
     sound effect of the Macintosh audio in `directory` (its `manifest`; the
@@ -636,6 +638,8 @@ def extract_speaker_audio(source, directory=ASSET_DIR / 'audio', *, image=None, 
             steps(done, total)
         # The intro's and the cutscenes' digitized sounds: their DOS number,
         # NISIBM.DAT's sound of it before IBMSND.DAT's.
+        if scene_manifest is not None:
+            manifest = scene_manifest()
         for section, target in (('cues', 'effects'), ('scene_cues', 'scene_effects')):
             for key, entry in manifest.get(section, {}).items():
                 if entry.get('kind') != 'pcm' or not entry.get('file') or not entry.get('source_archive'):

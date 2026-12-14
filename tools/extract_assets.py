@@ -1,7 +1,8 @@
 """Extract the resource files required by the rooftop prototype."""
 
 import argparse
-from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from concurrent.futures import Future, ProcessPoolExecutor, ThreadPoolExecutor
+from contextlib import ExitStack
 import json
 import os
 from pathlib import Path
@@ -253,7 +254,7 @@ def _dos_game(image_path):
         return None
 
 
-def _dos_music(game, image, directory, manifest, progress, steps, workers):
+def _dos_music(game, image, directory, manifest, progress, steps, workers, scene_manifest=None):
     """The DOS release's music, when the image also holds the DOS game (the
     Prince of Persia CD Collection): the Sound Blaster version, the MT-32
     version when the player's ROMs are where pop2.mt32.rom_folders looks, and
@@ -279,7 +280,7 @@ def _dos_music(game, image, directory, manifest, progress, steps, workers):
     try:
         prepared, skipped = prepare_all(game, directory, image=image, manifest=manifest,
                                         progress=progress, parallel=True, workers=workers,
-                                        stages=weights.update, steps=follow)
+                                        stages=weights.update, steps=follow, scene_manifest=scene_manifest)
     except (OSError, ValueError) as error:
         progress(f'The DOS music was not prepared: {error}')
         return None
@@ -349,7 +350,7 @@ def extract_assets(image_path, output_dir=ASSET_DIR, progress=lambda _text: None
     output_dir.mkdir(parents=True, exist_ok=True)
     with (tempfile.TemporaryDirectory(prefix=".import-", dir=output_dir) as directory,
           ThreadPoolExecutor(1) as background, ThreadPoolExecutor(1) as dos_background,
-          _helper_pool() as helpers):
+          _helper_pool() as helpers, ExitStack() as cleanup):
         staging = Path(directory)
         for name, resource in resources.items():
             (staging / name).write_bytes(resource)
@@ -382,8 +383,13 @@ def extract_assets(image_path, output_dir=ASSET_DIR, progress=lambda _text: None
         base = json.loads(prepared.read_text(encoding="ascii")) if prepared.is_file() else {}
         dos_music = None
         if game is not None:
+            # Songs can start from the disk immediately. Only the speaker's
+            # cutscene effects need the merged manifest. On a failed scene,
+            # release the waiting renderer before joining the DOS worker.
+            scene_audio = Future()
+            cleanup.callback(scene_audio.cancel)
             dos_music = dos_background.submit(_dos_music, game, image, staging / 'audio', base,
-                                              progress, steps, workers)
+                                              progress, steps, workers, scene_audio.result)
         # The scenes need the prepared songs and manifest; each works in its
         # own directory and is merged back in the serial order.
         scenes = {name: helpers.submit(_recover_scene, name, image_path, _scene_directory(staging, name))
@@ -399,6 +405,8 @@ def extract_assets(image_path, output_dir=ASSET_DIR, progress=lambda _text: None
                 resources[file] = (staging / file).read_bytes()
         if manifest:
             prepared.write_text(json.dumps(manifest, indent=2) + "\n", encoding="ascii")
+        if dos_music is not None:
+            scene_audio.set_result(manifest)
         shutil.rmtree(staging / ".scenes")
         for variant in TREE_VARIANTS:
             resources[f"tree-{variant}.json"] = (staging / f"tree-{variant}.json").read_bytes()
