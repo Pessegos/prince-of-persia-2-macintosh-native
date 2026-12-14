@@ -124,15 +124,40 @@ class HarbourTests(unittest.TestCase):
                 run_game.PROJECT, (), root=root, returning=True, preferred=(120, 45)
             )
 
-    def test_return_answers_the_desert_stone_with_the_exit_cue(self):
+    def test_entry_still_plays_the_whole_desert_stone_cue(self):
         sound = app.Sounds(
             Path("."), SimpleNamespace(launcher_sounds=True, master_percent=50)
         )
         sound.mixer = Mock()
-        for key, cue, gain in (("enter", 46, 0.43), ("return", 47, 0.32)):
-            clip = sound._music(key)
-            sound.mixer.Sound.assert_called_with(str(sound.folder / f"cue-{cue}.wav"))
-            clip.set_volume.assert_called_with(gain / 2)
+        clip = sound._music("enter")
+        sound.mixer.Sound.assert_called_once_with(str(sound.folder / "cue-46.wav"))
+        clip.set_volume.assert_called_once_with(0.43 / 2)
+
+    def test_return_keeps_both_channels_and_fades_before_the_eighth_note(self):
+        sound = app.Sounds(
+            Path("."), SimpleNamespace(launcher_sounds=True, master_percent=50)
+        )
+        sound.mixer = Mock()
+        sound.mixer.get_init.return_value = (48000, -16, 2)
+        source, shortened = Mock(), Mock()
+        source.get_raw.return_value = np.tile(
+            np.array([3200, -1600], dtype="<i2"), (48000, 1)
+        ).tobytes()
+        sound.mixer.Sound.side_effect = [source, shortened]
+        clip = sound._music("return")
+        self.assertEqual(
+            sound.mixer.Sound.call_args_list[0].args,
+            (str(sound.folder / "cue-47.wav"),),
+        )
+        self.assertIs(clip, shortened)
+        pcm = np.frombuffer(
+            sound.mixer.Sound.call_args.kwargs["buffer"], "<i2"
+        ).reshape(-1, 2)
+        self.assertEqual(pcm.shape, (44640, 2))  # 930 ms
+        self.assertTrue((pcm[:39840] == (1000, -500)).all())  # 830 ms at audition gain
+        np.testing.assert_array_equal(pcm[-2400], (500, -250))
+        np.testing.assert_array_equal(pcm[-1], (0, 0))
+        clip.set_volume.assert_called_once_with(0.5)
 
     def test_return_opens_from_black_and_restores_the_panel(self):
         desk = Desktop(True, "Preview")

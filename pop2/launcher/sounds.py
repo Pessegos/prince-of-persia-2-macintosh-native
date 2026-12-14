@@ -1,6 +1,8 @@
-"""Small, original mono UI sounds."""
+"""Launcher clicks and short musical phrases from the local import."""
 
 import numpy as np
+
+from pop2.music_transition import fade_pcm
 
 
 RATE = 22050
@@ -57,11 +59,10 @@ def cues():
 class Sounds:
     """The musical accents are available only after a local import."""
 
-    # The desert's marked stone sinks, then the exit opens. Keep the
-    # longer answer a little softer as the launcher settles back to idle.
+    # The desert's marked stone sinks, then the exit opens.
     MUSIC = {
         "enter": (46, 0.43),
-        "return": (47, 0.32),
+        "return": (47, 40 / 128),  # Mixer gain used by the HTML audition.
         "day": (24, 0.10),
         "night": (24, 0.10),
     }
@@ -87,7 +88,16 @@ class Sounds:
     def _music(self, key):
         cue, gain = self.MUSIC[key]
         clip = self.mixer.Sound(str(self.folder / f"cue-{cue}.wav"))
-        if key == "night":
+        if key == "return":
+            # Keep both instruments through the seventh note of Succeed.
+            # Match the audition's gain before the fade, then apply Master once.
+            rate, _, channels = self.mixer.get_init()
+            end = round(0.930 * rate) * channels
+            samples = np.frombuffer(clip.get_raw(), "<i2")[:end]
+            phrase = (samples * gain).astype("<i2").tobytes()
+            clip = self.mixer.Sound(buffer=fade_pcm(phrase, rate, channels, out=0.100))
+            gain = 1.0
+        elif key == "night":
             # A lower, longer version of the same magic cue.
             stereo = np.frombuffer(clip.get_raw(), "<i2").reshape(-1, 2)
             at = np.arange(0, len(stereo), 0.75)
