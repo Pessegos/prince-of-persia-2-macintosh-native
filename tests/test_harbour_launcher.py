@@ -339,6 +339,8 @@ class HiddenLauncherTests(unittest.TestCase):
 
     def test_same_window_survives_close_quit_and_alt_f4_without_live_game_hooks(self):
         root = self.root
+        errors = []
+        root.report_callback_exception = lambda _kind, error, _trace: errors.append(error)
         root.update_idletasks()  # Let Tk create the initial native frame while withdrawn.
         initial = root.winfo_id(), root.wm_frame(), root.bindtags()
         outside = root.after(60000, self.fail)
@@ -350,10 +352,16 @@ class HiddenLauncherTests(unittest.TestCase):
                     self.assertIs(self.window.run(), root)
                     self.window = None
                     game = WindowControls()
+                    # The window can lose focus during handoff. This fixture
+                    # has no live ScenePrototype to clear its gameplay keys.
+                    game.clear_keys = Mock()
+                    game.paused = True
                     game.fullscreen = False
                     game.game_menu = game.native_viewport = None
                     game.window_keys_down = set()
                     game.create_window("Game", root=root)
+                    game.focus_out(SimpleNamespace(widget=root))
+                    game.clear_keys.assert_called()
                     game.bitmap_presenter = presenter = Mock()
                     game_timer = root.after(60000, self.fail)
                     if how == "close":
@@ -368,6 +376,7 @@ class HiddenLauncherTests(unittest.TestCase):
                     timeout = Mock(side_effect=root.quit)
                     root.after(2000, timeout)
                     game.run_from_launcher()
+                    self.assertEqual(errors, [])
                     timeout.assert_not_called()
                     presenter.close.assert_called_once_with()
                     self.assertEqual(root.winfo_children(), [])
