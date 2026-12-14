@@ -147,6 +147,12 @@ next wave, and a capture of the mixer's output showed silences of 5 to
 In a 20-second capture of the actual output it is the sample repeated
 frame for frame. Single-channel comparison mode loops it the same way.
 
+On entering the cave, DesertFunc (18:0212-0238) waits for song 50 before
+stopping the waves. The mixed playback keeps this timing and fades cue 51
+from its current position over 550 ms. The first stop removes the loop
+from sound queries immediately. Further stop requests leave the fade
+alone. Returning to shore early replaces that tail with a single loop.
+
 The mix gives the wave a port exception. On the Macintosh the next sound
 cuts it: the quicksand's sinking (SEQS 27) begins with cue 54, so a death
 there never waits for the wave. In the mix the wave goes on under the
@@ -309,6 +315,15 @@ started by `AddSong` and `UpdateAmbient` (5:5122/571c). The port retains
 these cues while playing and keeps its ambient toggle independent of
 foreground events. The temple route and native fixtures are recorded in
 [level 13 music](research/level13-music-continuity.md).
+
+For an admitted combat transition during a playing ambient song, the
+port starts the new track immediately. Exploration fades out over 200 ms
+and combat fades in over 25 ms to preserve the first beat. The return
+uses 350 ms out and 170 ms in. The bridge fight receives the same attack
+and keeps its scripted priority. These half-cosine curves follow the
+mixed audio samples and pause with playback. Foreground interruptions,
+natural endings, single-channel comparison and PC Speaker retain their
+existing timing. The 150 ms soundtrack hotkey fade is independent.
 
 Level five's carpet chamber requests RugRoom114 once on entry (8:0d50),
 not continuously. After that track ends, ordinary ambient admission5:550c

@@ -87,6 +87,18 @@ def _position(old_end, new_end, before, after, elapsed):
     return position
 
 
+def new_music_channel(playback):
+    """Keep the SDL index with the channel through music and ride swaps."""
+    mixer = playback.mixer
+    index = mixer.get_num_channels()
+    mixer.set_num_channels(index + 1)
+    channel = mixer.Channel(index)
+    indices = getattr(playback, 'music_channel_ids', None)
+    if indices is not None:
+        indices[channel] = index
+    return channel
+
+
 class HorseEnding:
     """Keep the original ride voice live beside the first temple song.
 
@@ -95,11 +107,10 @@ class HorseEnding:
     recycle the still-audible ending. Reuse them on subsequent visits.
     """
 
-    def __init__(self, mixer):
+    def __init__(self, mixer, music_channel_ids=None):
         self.mixer = mixer
-        index = mixer.get_num_channels()
-        mixer.set_num_channels(index + 1)
-        self.channels = {'music': mixer.Channel(index)}
+        self.music_channel_ids = music_channel_ids
+        self.channels = {'music': new_music_channel(self)}
         self.music_tail = None
 
     def take(self, playback):
@@ -143,9 +154,7 @@ def crossfade_music(playback, sound, offset, gain, *, silent_duration=None):
     if not outgoing.get_busy():
         return False
     if playback.music_tail is None:
-        index = mixer.get_num_channels()
-        mixer.set_num_channels(index + 1)
-        playback.music_tail = mixer.Channel(index)
+        playback.music_tail = new_music_channel(playback)
     channel = playback.music_tail
     channel.stop()
     channel.set_volume(gain)

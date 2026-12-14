@@ -1,4 +1,5 @@
 import ctypes
+import json
 import os
 from pathlib import Path
 import tempfile
@@ -9,7 +10,7 @@ import wave
 
 import numpy as np
 
-from pop2.audio import MixerPlayback, SURF_CUE
+from pop2.audio import AudioEngine, MixerPlayback, SURF_CUE
 from pop2.audio_loop import PcmSustain, gate_loop_bounds
 from pop2.paths import ASSET_DIR
 from tests.mix_clock import MixClock
@@ -197,6 +198,128 @@ class SurfSdlTests(unittest.TestCase):
         self.heard(self.playback.channels['effect'])
         self.playback.stop('effect')
         self.assertFalse(self.playback.busy('effect'))
+
+
+class AmbientTransitionTests(unittest.TestCase):
+    """Isolate the two voices on opposite sides of the actual SDL mix."""
+
+    def setUp(self):
+        env = patch.dict(os.environ, {'SDL_AUDIODRIVER': 'dummy'})
+        env.start()
+        self.addCleanup(env.stop)
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        path = Path(directory.name)
+        write_pcm(path / 'left.wav', np.tile([10000, 0], (96000, 1)))
+        write_pcm(path / 'right.wav', np.tile([0, 10000], (96000, 1)))
+        write_pcm(path / 'surf.wav', np.tile([10000, 0], (1700, 1)))
+        files = {51: 'surf', 50: 'right', 73: 'left', 105: 'right', 119: 'right', 38: 'left'}
+        (path / 'manifest.json').write_text(json.dumps({
+            'schema': 1, 'cues': {k: {'file': v + '.wav'} for k, v in files.items()},
+            'level_one': {'bank': 0, 'groups': [0] * 960},
+            'ambient': [{'starts': [73, 105], 'counts': [0, 0], 'combat_group': 1}],
+        }))
+        self.audio = AudioEngine(path)
+        self.addCleanup(self.audio.close)
+        self.playback = self.audio.playback
+        self.clock = MixClock(keep_blocks=True)
+        self.addCleanup(self.clock.close)
+
+    def ambient(self, fighting=False, **options):
+        self.audio.ambient(0, 0, 0, fighting=fighting, **options)
+        self.audio.flush()
+
+    def ramp_start(self, side, seconds, entering=False):
+        signal = np.concatenate(self.clock.blocks).reshape(-1, 2)[:, side]
+        curve = np.rint(5000 * (1 + np.cos(np.linspace(0, np.pi, round(self.clock.rate * seconds)))))
+        if entering:
+            curve = curve[::-1]
+        moving = np.flatnonzero((signal > 0) & (signal < 10000))
+        self.assertTrue(len(moving))
+        start = moving[0] - np.flatnonzero((curve > 0) & (curve < 10000))[0]
+        np.testing.assert_array_equal(signal[start:start + len(curve)], curve)
+        self.assertTrue(np.all(signal[start + len(curve):] == curve[-1]))
+        return start
+
+    def test_combat_and_return_keep_the_attack_and_release_on_the_audio_clock(self):
+        self.ambient()
+        for fight, cue, out_side, release, attack in (
+                (True, 105, 0, .200, .025), (False, 73, 1, .350, .170)):
+            self.clock.blocks.clear()
+            self.clock.wait(.04)
+            self.ambient(fight)
+            self.assertTrue(self.audio.song_playing(cue))
+            self.assertTrue(self.playback.combat_spare.get_busy())
+            self.clock.wait(release + .04)
+            self.audio.flush()
+            self.assertFalse(self.playback.combat_spare.get_busy())
+            leaving = self.ramp_start(out_side, release)
+            arriving = self.ramp_start(1 - out_side, attack, entering=True)
+            self.assertLessEqual(abs(arriving - leaving), len(self.clock.blocks[0]) // 2)
+            self.assertEqual(memoryview(self.playback.sounds[cue]).cast('B').cast('h')[1 - out_side], 10000)
+
+    def test_reinforcements_hold_combat_and_foreground_music_cancels_the_overlap(self):
+        self.ambient()
+        self.ambient(True)
+        self.ambient(combat_pending=True)
+        self.assertTrue(self.audio.song_playing(105))
+        self.audio.add_song(38)
+        self.audio.flush()
+        self.assertTrue(self.audio.song_playing(38))
+        self.assertFalse(self.playback.combat_spare.get_busy())
+        self.assertIs(self.playback.channels['music'].get_sound(), self.playback.sounds[38])
+
+    def test_bridge_fight_after_a_live_switch_keeps_its_special_priority(self):
+        self.ambient()
+        self.assertTrue(self.playback.switch_song(73, .1, 1))
+        switched = self.playback.channels['music']
+        self.ambient(True, special=119)
+        self.assertIs(self.playback.combat_spare, switched)
+        self.assertTrue(switched.get_busy())
+        self.ambient()
+        self.assertTrue(self.audio.song_playing(119))
+        self.assertIsNone(self.audio.current_music_group)
+        self.audio.set_music_enabled(False)
+        self.assertFalse(any(c.get_busy() for c in self.playback._music_tails()))
+
+    def test_cave_releases_the_loop_once_even_across_repeated_stop_requests(self):
+        self.audio.add_sound(51)
+        self.audio.add_song(50, ambient=True)
+        self.audio.flush()
+        surf = self.playback.effects[51]
+        self.clock.wait(.04)
+        for _ in range(7):
+            self.audio.stop_sound(51)
+            self.audio.flush()
+            self.assertFalse(self.audio.sound_playing(51))
+            self.assertTrue(self.audio.death_ready())
+            self.clock.wait(.085)
+        self.audio.flush()
+        self.ramp_start(0, .550)
+        self.assertFalse(surf.get_busy())
+        self.assertTrue(self.audio.song_playing(50))
+
+    def test_pause_then_early_return_to_shore_reuses_one_unattenuated_loop(self):
+        self.audio.add_sound(51)
+        self.audio.add_song(50, ambient=True)
+        self.audio.flush()
+        self.audio.stop_sound(51)
+        self.clock.wait(.07)
+        self.audio.pause(True)
+        tail = self.playback.ambient_tails['effect']
+        position = tail.positions[tail.index]
+        self.clock.wait(.04)
+        self.assertEqual(tail.positions[tail.index], position)
+        self.audio.pause(False)
+        self.audio.add_sound(51)
+        self.audio.flush()
+        self.clock.wait(.04)
+        self.assertTrue(np.all(self.clock.blocks[-1][::2] == 10000))
+        self.assertEqual(len(self.playback.effect_channels), 1)
+        self.audio.stop_sound(51)
+        self.audio.reset()
+        self.assertFalse(self.playback.effect_channels[0].get_busy())
+        self.assertFalse(tail.positions)
 
 
 if __name__ == '__main__':

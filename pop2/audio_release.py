@@ -1,4 +1,4 @@
-"""PCM loop joins and sample-accurate release for stone movement."""
+"""PCM loop joins and sample-accurate releases on live mixer channels."""
 
 import ctypes
 from pathlib import Path
@@ -23,9 +23,9 @@ class PcmRelease:
     def __init__(self, mixer):
         import pygame
 
-        rate, bits, self.channels = mixer.get_init()
+        self.rate, bits, self.channels = mixer.get_init()
         if bits != -16:
-            raise RuntimeError("Gate audio release requires signed 16-bit mixer output")
+            raise RuntimeError("PCM release requires signed 16-bit mixer output")
         # Windows wheels bundle the DLL; POSIX resolves the dependency through
         # the mixer extension, ensuring this is pygame's already-loaded SDL.
         library = Path(pygame.__file__).parent / "SDL2_mixer.dll"
@@ -40,14 +40,21 @@ class PcmRelease:
         self.library.Mix_UnregisterEffect.restype = ctypes.c_int
         self.library.Mix_ExpireChannel.argtypes = [ctypes.c_int, ctypes.c_int]
         self.library.Mix_ExpireChannel.restype = ctypes.c_int
-        self.gain = ((1 + np.cos(np.linspace(0, np.pi, rate * 12 // 1000))) / 2)[:, None]
+        self.gain = self.curve(.012)
         self.positions = {}
 
-    def start(self, channel):
+    def curve(self, seconds):
+        return ((1 + np.cos(np.linspace(0, np.pi, round(self.rate * seconds)))) / 2)[:, None]
+
+    def _begin(self, channel, name):
         self.cancel(channel)
         self.positions[channel] = 0
         if not self.library.Mix_RegisterEffect(channel, self.callback, None, None):
-            raise RuntimeError("Cannot apply the gate audio release")
+            del self.positions[channel]
+            raise RuntimeError(f"Cannot apply the {name} audio release")
+
+    def start(self, channel):
+        self._begin(channel, "gate")
         # The channel is silent after 12 ms; retire it after several buffers.
         self.expire(channel, 80)
 
@@ -74,3 +81,31 @@ class PcmRelease:
         samples[:count] = np.rint(samples[:count] * gain[position:position + count])
         samples[count:] = 0
         return position + count
+
+
+class AmbientTail(PcmRelease):
+    """Release one interrupted loop or song from its exact playback position."""
+
+    channel = None
+
+    def fade(self, channel, index, seconds):
+        self.stop()
+        if not channel.get_busy() or not channel.get_volume():
+            channel.stop()
+            return
+        self.gain = self.curve(seconds)
+        self.channel, self.index = channel, index
+        self._begin(index, "ambient")
+
+    def retire(self):
+        # SDL expiry uses wall time. A pause or a slow device must not cut
+        # the fade short. Stop on the game thread after mixing the last frame.
+        if self.channel is not None and (not self.channel.get_busy()
+                                         or self.positions[self.index] >= len(self.gain)):
+            self.stop()
+
+    def stop(self):
+        if self.channel is not None:
+            self.channel.stop()
+            self.cancel(self.index)
+            self.channel = None

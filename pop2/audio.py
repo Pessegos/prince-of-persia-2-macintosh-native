@@ -15,7 +15,7 @@ import numpy as np
 
 from pop2.paths import ASSET_DIR
 from pop2.audio_duck import PcmGateDuck
-from pop2.audio_release import PcmRelease, seamless_loop
+from pop2.audio_release import AmbientTail, PcmRelease, seamless_loop
 from pop2.audio_loop import PcmSustain, gate_loop_bounds
 from pop2.ui_audio import HOVER_NOTES, menu_pcm
 from pop2.bat_sound import bat_pcm
@@ -25,7 +25,7 @@ from pop2.music_levels import RENDERINGS as BALANCED_RENDERINGS, SONG_DB
 from pop2.music_transition import (
     HORSE_END_SECONDS, TEMPLE_FADE_IN, fade_pcm, horse_music_ending, temple_rise,
 )
-from pop2.scene_music import CROSSFADE_MS, HorseEnding, crossfade_music, game_position
+from pop2.scene_music import CROSSFADE_MS, HorseEnding, crossfade_music, game_position, new_music_channel
 from pop2.pc_speaker import DOS_PRIORITIES
 
 
@@ -43,6 +43,11 @@ MECHANISM_CUES = frozenset(GATE_PRIORITY)
 # block with both loop flags and resetLoop 20:467c repeats it for ever, so
 # the waves follow one another with no gap until something stops them.
 SURF_CUE = 51
+SURF_RELEASE = .550
+# Outgoing release and incoming attack, in seconds. Let the first combat
+# beat through immediately, then ease back into exploration more gradually.
+ENTER_COMBAT = (.200, .025)
+LEAVE_COMBAT = (.350, .170)
 # PlayerCtrl 4:3c02-3c24 waits for the sound playing to end before it counts
 # a death on, unless that sound is the gates' movement or 192. In the mix of
 # effects the surf also holds neither that wait nor the death's message: it
@@ -289,6 +294,9 @@ class MixerPlayback:
             raise RuntimeError(f"Cannot open the sound device. Check Windows audio settings: {error}") from error
         mixer.set_num_channels(8 if split_mechanisms else 6)
         self.channels = {"effect": mixer.Channel(0), "music": mixer.Channel(1)}
+        self.music_channel_ids = {self.channels['music']: 1}
+        self.combat_spare = None
+        self.ambient_tails = {}
         self.effect_channels = []
         self.effect_channel_ids = {}
         self.effects = {}
@@ -503,11 +511,12 @@ class MixerPlayback:
             self.gate_duck.release(voice.effect_channel)
         self.gate_release.start(voice.effect_channel)
 
-    def play(self, bus, cue, offset=0, *, fade_in=0):
+    def play(self, bus, cue, offset=0, *, fade_in=0, fade_out=0):
         if cue in getattr(self, 'absent', ()):
             return
         if bus == 'music':
             self.music_fade_in = fade_in
+            self._stop_ambient_tail('music')
             if not fade_in and getattr(self, 'horse_ending', None) is not None:
                 self.horse_ending.stop()
         else:
@@ -547,8 +556,16 @@ class MixerPlayback:
                 return
             sound = self.mixer.Sound(buffer=remaining)
         if bus == 'music' and fade_in:
-            rate, _bits, channels = self.mixer.get_init()
-            sound = self.mixer.Sound(buffer=fade_pcm(sound.get_raw(), rate, channels, into=fade_in))
+            sound = self._music_attack(sound, fade_in)
+        if bus == 'music' and fade_out and self.channels[bus].get_busy():
+            # Prepare the new track before releasing the old one. Keep the
+            # hotkey's spare separate so a live switch can finish both fades.
+            if self.combat_spare is None:
+                self.combat_spare = new_music_channel(self)
+            old = self.channels[bus]
+            self.combat_spare.set_volume(old.get_volume())
+            self._release_ambient(bus, old, self.music_channel_ids[old], fade_out)
+            self.channels[bus], self.combat_spare = self.combat_spare, old
         if (voice is not None and cue in MECHANISM_CUES - GATE_LOOP_CUES
                 and self._gate_loop(self.channels[bus]) is not None):
             # Fade PCM samples, not SDL's stepped per-buffer channel volume.
@@ -581,6 +598,14 @@ class MixerPlayback:
             self.channels[bus].play(sound, loops=-1)
         else:
             self.channels[bus].play(sound)
+
+    def _music_attack(self, sound, seconds):
+        rate, bits, channels = self.mixer.get_init()
+        incoming = self.mixer.Sound(buffer=memoryview(sound).cast('B'))
+        size = round(rate * seconds) * channels * (abs(bits) // 8)
+        head = memoryview(incoming).cast('B')[:size]
+        head[:] = fade_pcm(head, rate, channels, into=seconds)
+        return incoming
 
     def _from(self, sound, offset):
         rate, bits, channels = self.mixer.get_init()
@@ -616,9 +641,7 @@ class MixerPlayback:
         """Move the song on the music channel to a channel of its own, where
         it plays to the end of its file, and free the music channel."""
         if self.music_tail is None:
-            index = self.mixer.get_num_channels()
-            self.mixer.set_num_channels(index + 1)
-            self.music_tail = self.mixer.Channel(index)
+            self.music_tail = new_music_channel(self)
         tail = self.music_tail
         tail.stop()
         tail.set_volume(self.channels['music'].get_volume())
@@ -626,7 +649,7 @@ class MixerPlayback:
 
     def retain_horse(self):
         if self.horse_ending is None:
-            self.horse_ending = HorseEnding(self.mixer)
+            self.horse_ending = HorseEnding(self.mixer, self.music_channel_ids)
         self.horse_ending.take(self)
 
     def switch_song(self, cue, offset, gain, *, horse_position=None):
@@ -636,10 +659,9 @@ class MixerPlayback:
         if sound is None:
             return False
         if offset < self.music_fade_in and cue not in self.silent:
-            # Resume the first ambience's envelope at the new playhead.
+            # Resume the incoming track's envelope at the new playhead.
             # The hotkey's shorter crossfade is applied on top of it.
-            rate, _bits, channels = self.mixer.get_init()
-            sound = self.mixer.Sound(buffer=fade_pcm(sound.get_raw(), rate, channels, into=self.music_fade_in))
+            sound = self._music_attack(sound, self.music_fade_in)
         ending = self.horse_ending
         ride = None
         if horse_position is not None and ending is not None and ending.busy():
@@ -665,6 +687,8 @@ class MixerPlayback:
         if cue in getattr(self, 'silent', {}) or getattr(self, 'single_voice', False):
             self.play('effect', cue)   # the speaker's one sound
             return
+        if cue == SURF_CUE:
+            self._stop_ambient_tail('effect')
         channel = next((item for item in self.effect_channels if not item.get_busy()), None)
         if channel is None:
             index = self.mixer.get_num_channels()
@@ -686,6 +710,27 @@ class MixerPlayback:
         channel = self.effects.pop(cue, None)
         if channel is not None:
             channel.stop()
+
+    def release_surf(self):
+        # DesertFunc requests the stop on every cave tick. Remove the loop
+        # from arbitration on the first one and let the release run once.
+        channel = self.effects.pop(SURF_CUE, None)
+        if channel is not None:
+            self._release_ambient('effect', channel, self.effect_channel_ids[channel], SURF_RELEASE)
+
+    def _release_ambient(self, bus, channel, index, seconds):
+        if bus not in self.ambient_tails:
+            self.ambient_tails[bus] = AmbientTail(self.mixer)
+        self.ambient_tails[bus].fade(channel, index, seconds)
+
+    def _stop_ambient_tail(self, bus):
+        tail = getattr(self, 'ambient_tails', {}).get(bus)
+        if tail is not None:
+            tail.stop()
+
+    def retire_ambient_tails(self):
+        for tail in self.ambient_tails.values():
+            tail.retire()
 
     def play_ui(self, kind):
         # A new note replaces the one still ringing on its channel, as a string plucked again does.
@@ -736,6 +781,7 @@ class MixerPlayback:
             channel.set_volume(volume)
 
     def stop(self, bus):
+        self._stop_ambient_tail(bus)
         self.channels[bus].stop()
         if bus == 'music':
             self.music_fade_in = 0
@@ -755,6 +801,8 @@ class MixerPlayback:
 
     def set_volume(self, bus, volume):
         self.channels[bus].set_volume(volume)
+        if not volume:
+            self._stop_ambient_tail(bus)
         if bus == 'music':
             ending = getattr(self, 'horse_ending', None)
             ride_channel = ending.channels['music'] if ending is not None else None
@@ -792,6 +840,8 @@ class MixerPlayback:
         return () if getattr(self, 'ambient_channel', None) is None else (self.ambient_channel,)
 
     def _music_tails(self):
+        if getattr(self, 'combat_spare', None) is not None:
+            yield self.combat_spare
         if getattr(self, 'music_tail', None) is not None:
             yield self.music_tail
         ending = getattr(self, 'horse_ending', None)
@@ -807,6 +857,8 @@ class MixerPlayback:
 
     def close(self):
         self.stop_ui()
+        for tail in self.ambient_tails.values():
+            tail.stop()
         for channel in (*self.channels.values(), *self._gate_tails(), *self.effect_channels,
                         *self._ambient_channels(), *self._music_tails()):
             channel.stop()
@@ -863,13 +915,14 @@ class AudioEngine:
             split_mechanisms=self.split_mechanisms, unread=replaced)
         self.rng = rng or random.Random()
         self.current_effect = self.current_music = None
-        self.pending_effect = self.pending_song = None
+        self.pending_effect = None
+        self._clear_pending_song()
         self.current_mechanism = self.pending_mechanism = None
         self.current_closing = self.pending_closing = None
         self.paused = False
         self.sound_enabled = self.music_enabled = True
-        self.current_music_ambient = self.pending_song_ambient = False
-        self.current_music_group = self.pending_music_group = None
+        self.current_music_ambient = False
+        self.current_music_group = None
         self.level_music = None
         self.room_song_scope = None
         self.room_song_requested = False
@@ -1137,7 +1190,7 @@ class AudioEngine:
             self.music_fade_in_pending = False
             self.current_music = resource_id
             self.current_music_ambient = False
-            self.pending_song = None
+            self._clear_pending_song()
         else:
             if self.mix_effects:
                 self.pending_effects.clear()
@@ -1188,19 +1241,24 @@ class AudioEngine:
         if pending is None or self.cues[cue]["priority"] <= self.cues[pending]["priority"]:
             setattr(self, f"pending_{bus}", cue)
 
-    def add_song(self, cue, ambient=False):
+    def add_song(self, cue, ambient=False, *, transition=None):
         # AddSong 5:4d58 retains the first request in the current game frame.
         if self.pending_song is None and self.available(cue):
             self.pending_song = cue
             self.pending_song_ambient = ambient
             self.pending_music_group = None
+            self.pending_transition = transition
+
+    def _clear_pending_song(self):
+        self.pending_song = None
+        self.pending_song_ambient = False
+        self.pending_music_group = None
+        self.pending_transition = None
 
     def stop_song(self, cue):
         """PrinceResetSnd 5:5252 for a song: stop it if it is pending or playing."""
         if self.pending_song == cue:
-            self.pending_song = None
-            self.pending_song_ambient = False
-            self.pending_music_group = None
+            self._clear_pending_song()
         if self.current_music == cue:
             self._stop_music()
             self.current_music = None
@@ -1307,7 +1365,11 @@ class AudioEngine:
         self.stopped_effects.add(cue)
         self.pending_effects.pop(cue, None)
         if self.mix_effects:
-            self.playback.stop_effect(cue)
+            if (cue == SURF_CUE and not self.speaker and self.song_playing(50)
+                    and hasattr(self.playback, 'release_surf')):
+                self.playback.release_surf()
+            else:
+                self.playback.stop_effect(cue)
         for bus in self.effect_buses:
             if getattr(self, f"pending_{bus}") == cue:
                 setattr(self, f"pending_{bus}", None)
@@ -1318,6 +1380,9 @@ class AudioEngine:
     def flush(self):
         if self.paused:
             return
+        retire = getattr(self.playback, 'retire_ambient_tails', None)
+        if retire is not None:
+            retire()
         expire = getattr(self.playback, 'expire_speaker_loop', None)
         if expire is not None:
             expire()
@@ -1361,7 +1426,7 @@ class AudioEngine:
                     sustain(bus) if bus == 'closing' else sustain()
         if self.pending_song is not None:
             ring_out = getattr(self.playback, 'ring_out_music', None)
-            fade_in = 0
+            fade_in = fade_out = 0
             horse_start = None
             if self.music_fade_in_pending and self.pending_song_ambient:
                 fade_in = TEMPLE_FADE_IN
@@ -1372,13 +1437,17 @@ class AudioEngine:
                     fade_in = temple_rise(elapsed, self.music_source)
             if ring_out is not None and self._song_ringing():
                 ring_out()
+            elif (self.pending_transition and not fade_in and self.mix_effects and not self.speaker
+                  and retire is not None and self.playback.busy('music')):
+                fade_out, fade_in = self.pending_transition
             entry = self.cues.get(self.pending_song) or {}
             self.current_music = self.pending_song
             self.current_music_ambient = self.pending_song_ambient
             self.current_music_group = self.pending_music_group
-            self.pending_song = None
-            self.pending_song_ambient = False
-            if fade_in:
+            self._clear_pending_song()
+            if fade_out:
+                self.playback.play('music', self.current_music, fade_in=fade_in, fade_out=fade_out)
+            elif fade_in:
                 self.playback.play('music', self.current_music, fade_in=fade_in)
             else:
                 self.playback.play("music", self.current_music)
@@ -1423,6 +1492,7 @@ class AudioEngine:
         fighting = bool(fighting and combat >= 0)
         # A natural dismount starts the first room theme under the ride.
         overlap = self._overlap_horse() and not fighting and not self.paused
+        transition = None
         if self._song_sounding() and not overlap:
             # 5:553c-56be arbitrates before SpecialMusic or the LEVL cell
             # lookup. An active scripted cue has no ordinary ambient group.
@@ -1431,10 +1501,13 @@ class AudioEngine:
                     or fighting == (current >= combat)
                     or (not fighting and combat_pending)):
                 return
+            # Only a change of combat state can interrupt a live ambient
+            # group here. This includes the bridge's special fight theme.
+            transition = ENTER_COMBAT if fighting else LEAVE_COMBAT
         if special is not None and (fighting or special_when_idle):
             # 5:50f4 marks a SpecialMusic result with the same group sentinel
             # as AddSong's UpdateAmbient (5:571c).
-            self.add_song(special, ambient=True)
+            self.add_song(special, ambient=True, transition=transition)
             return
         group = (combat if fighting else
                  level["groups"][room * 30 + row * 10 + column]
@@ -1447,7 +1520,7 @@ class AudioEngine:
         cue = first + self.rng.randrange(count + 1)
         if cue == self.current_music:
             cue = first if cue == first + count else cue + 1
-        self.add_song(cue, ambient=True)
+        self.add_song(cue, ambient=True, transition=transition)
         if self.pending_song == cue:
             self.pending_music_group = group
 
@@ -1463,8 +1536,7 @@ class AudioEngine:
         self.music_enabled = bool(enabled)
         if not self.music_enabled:
             if self.pending_song_ambient:
-                self.pending_song = None
-                self.pending_song_ambient = False
+                self._clear_pending_song()
             if self.current_music_ambient:
                 self.playback.stop("music")
                 self.horse_start = None
@@ -1511,14 +1583,13 @@ class AudioEngine:
             self.current_music_ambient = False
             self.current_music_group = None
         self.current_effect = None
-        self.pending_effect = self.pending_song = None
+        self.pending_effect = None
         self.current_mechanism = self.pending_mechanism = None
         self.current_closing = self.pending_closing = None
         self.gate_events = None
         self.pending_effects.clear()
         self.stopped_effects.clear()
-        self.pending_song_ambient = False
-        self.pending_music_group = None
+        self._clear_pending_song()
 
     def close(self):
         self.reset()
