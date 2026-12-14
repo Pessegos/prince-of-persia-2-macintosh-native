@@ -548,8 +548,12 @@ def expand_animations(operations, nis, callbacks=None, *, callbacks_on_redraw=Fa
     return result
 
 
-def extract_scene_audio(image, operations, directory, progress=lambda _text: None, *, banked=False):
+def extract_scene_audio(image, operations, directory, progress=lambda _text: None, *, banked=False, shared_audio=None):
     directory = Path(directory).resolve()
+    # Read the bank and game MIDI files in place. Each concurrent
+    # scene keeps its outputs private and names its own synth scratch files.
+    source = directory / "audio" if shared_audio is None else Path(shared_audio)
+    prefix = "" if shared_audio is None else f"{directory.name}."
     banks = {
         0: mohawk_resources(get_data_fork(image, "NISMIDI.dat"))["MIDI"],
         1: mohawk_resources(get_data_fork(image, "NISDIGI.dat"))["snd "],
@@ -577,8 +581,8 @@ def extract_scene_audio(image, operations, directory, progress=lambda _text: Non
                 _key, stem, filename = names(resource_id, kind)
                 (directory / "audio" / f"{stem}.mid").write_bytes(banks[kind][resource_id])
                 renders[resource_id, kind] = renderers.submit(
-                    render_midi, directory / "audio", f"{stem}.mid", directory / "audio" / filename,
-                    work=f"{stem}.")
+                    render_midi, source, directory / "audio" / f"{stem}.mid", directory / "audio" / filename,
+                    work=f"{prefix}{stem}.")
     for resource_id, kind in sorted(sounds):
         progress(f"Preparing intro audio {resource_id}...")
         key, stem, filename = names(resource_id, kind)
@@ -609,7 +613,7 @@ def extract_scene_audio(image, operations, directory, progress=lambda _text: Non
     for cue in sorted({item["args"][0] for item in operations if item.get("song")}):
         # A game song (MIDISnd 9752 + cue), prepared by the audio import.
         elapsed, markers = 0.0, {}
-        for event in mido.MidiFile(directory / "audio" / f"cue-{cue}.mid"):
+        for event in mido.MidiFile(source / f"cue-{cue}.mid"):
             elapsed += event.time
             if event.type == "cue_marker":
                 markers[event.text.strip()] = elapsed
@@ -619,10 +623,10 @@ def extract_scene_audio(image, operations, directory, progress=lambda _text: Non
     return audio
 
 
-def extract_intro(image, program, nis, directory, progress=lambda _text: None):
+def extract_intro(image, program, nis, directory, progress=lambda _text: None, *, shared_audio=None):
     directory = Path(directory)
     operations = recover_scenes(program, nis)
-    audio = extract_scene_audio(image, operations, directory, progress)
+    audio = extract_scene_audio(image, operations, directory, progress, shared_audio=shared_audio)
     a5 = expand_a5_data(parse_resource_fork(program))
     title_rects = [list(struct.unpack_from(">4h", a5, len(a5) - offset)) for offset in (0x22f4, 0x22ec)]
     result = {"schema": 1, "operations": operations, "audio": audio, "title_rects": title_rects}
@@ -632,20 +636,20 @@ def extract_intro(image, program, nis, directory, progress=lambda _text: None):
     (directory / "intro.json").write_text(json.dumps(result, indent=2) + "\n", encoding="ascii")
 
 
-def extract_ending(image, program, nis, directory, progress=lambda _text: None):
+def extract_ending(image, program, nis, directory, progress=lambda _text: None, *, shared_audio=None):
     """CheckPlayNIS selects NIS 9 for the level 1 -> 2 transition."""
     directory = Path(directory)
     operations = voyage_operations(recover_scenes(program, nis, entries=(0x0cf2,)))
-    audio = extract_scene_audio(image, operations, directory, progress)
+    audio = extract_scene_audio(image, operations, directory, progress, shared_audio=shared_audio)
     result = {"schema": 1, "operations": operations, "audio": audio}
     (directory / "ending.json").write_text(json.dumps(result, indent=2) + "\n", encoding="ascii")
 
 
-def extract_discovery(image, program, nis, directory, progress=lambda _text: None):
+def extract_discovery(image, program, nis, directory, progress=lambda _text: None, *, shared_audio=None):
     """CheckPlayNIS selects Discovery (NIS 10) when leaving level 3."""
     directory = Path(directory)
     operations = expand_animations(recover_scenes(program, nis, entries=(0x1a76,)), nis)
-    audio = extract_scene_audio(image, operations, directory, progress, banked=True)
+    audio = extract_scene_audio(image, operations, directory, progress, banked=True, shared_audio=shared_audio)
     result = {'schema': 1, 'operations': operations, 'audio': audio}
     (directory / 'discovery.json').write_text(json.dumps(result, indent=2) + '\n', encoding='ascii')
 
@@ -700,11 +704,11 @@ def recover_carpet(program, nis, files):
     return expand_animations(operations, carpet_resources(nis, files), callbacks)
 
 
-def extract_carpet(image, program, nis, files, directory, progress=lambda _text: None):
+def extract_carpet(image, program, nis, files, directory, progress=lambda _text: None, *, shared_audio=None):
     """Write the carpet scene shown between levels five and six."""
     directory = Path(directory)
     operations = recover_carpet(program, nis, files)
-    audio = extract_scene_audio(image, operations, directory, progress, banked=True)
+    audio = extract_scene_audio(image, operations, directory, progress, banked=True, shared_audio=shared_audio)
     result = {'schema': 1, 'resource_files': {name: offset for name, offset in CARPET_FILES.values()},
               'operations': operations, 'audio': audio}
     (directory / 'carpet.json').write_text(json.dumps(result, indent=2) + '\n', encoding='ascii')
@@ -774,12 +778,12 @@ def recover_throne(program, nis, files, facing):
     return prelude + operations
 
 
-def extract_throne(image, program, nis, files, directory, progress=lambda _text: None):
+def extract_throne(image, program, nis, files, directory, progress=lambda _text: None, *, shared_audio=None):
     """Write the vision at the throne in level eight (both facings)."""
     directory = Path(directory)
     variants = {str(facing): recover_throne(program, nis, files, facing) for facing in (0, -1)}
     audio = extract_scene_audio(image, [item for operations in variants.values() for item in operations],
-                                directory, progress, banked=True)
+                                directory, progress, banked=True, shared_audio=shared_audio)
     result = {'schema': 1, 'kind': 'throne',
               'resource_files': {name: offset for name, offset in (*THRONE_FILES.values(), *THRONE_RESIDENT)},
               'prince': list(THRONE_PRINCE), 'variants': variants, 'operations': variants['-1'],
@@ -858,11 +862,11 @@ def recover_temple(program, nis, files):
     return expand_animations(operations, resources, callbacks)
 
 
-def extract_temple(image, program, nis, files, directory, progress=lambda _text: None):
+def extract_temple(image, program, nis, files, directory, progress=lambda _text: None, *, shared_audio=None):
     """Write the ride to the temple shown after level nine."""
     directory = Path(directory)
     operations = recover_temple(program, nis, files)
-    audio = extract_scene_audio(image, operations, directory, progress, banked=True)
+    audio = extract_scene_audio(image, operations, directory, progress, banked=True, shared_audio=shared_audio)
     result = {'schema': 1, 'kind': 'temple',
               'resource_files': {name: offset for name, offset in (*TEMPLE_FILES.values(), *TEMPLE_RESIDENTS)},
               'operations': operations, 'audio': audio}
@@ -938,11 +942,11 @@ def recover_tower(program, nis, files):
     return expand_animations(operations, resources, callbacks)
 
 
-def extract_tower(image, program, nis, files, directory, progress=lambda _text: None):
+def extract_tower(image, program, nis, files, directory, progress=lambda _text: None, *, shared_audio=None):
     """Write the tower scene shown after level thirteen."""
     directory = Path(directory)
     operations = recover_tower(program, nis, files)
-    audio = extract_scene_audio(image, operations, directory, progress, banked=True)
+    audio = extract_scene_audio(image, operations, directory, progress, banked=True, shared_audio=shared_audio)
     result = {'schema': 1, 'kind': 'tower',
               'resource_files': {name: offset for name, offset in (*TOWER_FILES.values(), *TOWER_RESIDENTS)},
               'operations': operations, 'audio': audio}
@@ -991,11 +995,11 @@ def recover_final_spell(program, nis, happy):
     return operations
 
 
-def extract_final_spell(image, program, nis, happy, directory, progress=lambda _text: None):
+def extract_final_spell(image, program, nis, happy, directory, progress=lambda _text: None, *, shared_audio=None):
     """Write the Jaffar spell scene without changing the gameplay trigger."""
     directory = Path(directory)
     operations = recover_final_spell(program, nis, happy)
-    audio = extract_scene_audio(image, operations, directory, progress, banked=True)
+    audio = extract_scene_audio(image, operations, directory, progress, banked=True, shared_audio=shared_audio)
     result = {'schema': 1, 'kind': 'final_spell', 'timing': FINAL_SPELL_TIMING,
               'resource_files': {'Happy.rsrc': 1000000},
               'operations': operations, 'audio': audio}
@@ -1081,14 +1085,14 @@ def recover_happy(program, nis, happy):
     return operations, table
 
 
-def extract_happy(image, program, nis, happy, directory, progress=lambda _text: None):
+def extract_happy(image, program, nis, happy, directory, progress=lambda _text: None, *, shared_audio=None):
     """Write NIS 11, the epilogue after the final victory."""
     directory = Path(directory)
     operations, table = recover_happy(program, nis, happy)
     sounds = [*operations, *(item for items in table.values() for item in items),
               # HappyDialog's voices (15:4434-443e): 30004 + line, digitized.
               *({'op': 'sound', 'args': [30004 + line, 1]} for line in range(5))]
-    audio = extract_scene_audio(image, sounds, directory, progress, banked=True)
+    audio = extract_scene_audio(image, sounds, directory, progress, banked=True, shared_audio=shared_audio)
     result = {'schema': 1, 'kind': 'happy',
               'resource_files': {'Happy.rsrc': HAPPY_OFFSET},
               'operations': operations, 'happy_frames': {str(frame): items for frame, items in table.items()},
@@ -1123,14 +1127,14 @@ def recover_tree(program, resources, variant):
     return expand_animations(operations, resources, {'tree': {2: callback}})
 
 
-def extract_trees(image, program, nis, nistree, directory, progress=lambda _text: None):
+def extract_trees(image, program, nis, nistree, directory, progress=lambda _text: None, *, shared_audio=None):
     """Write the nine native tree scenes as portable scene programs."""
     directory = Path(directory)
     resources = tree_resources(nis, nistree)
     for variant in TREE_VARIANTS:
         progress(f'Preparing tree scene {variant}...')
         operations = recover_tree(program, resources, variant)
-        audio = extract_scene_audio(image, operations, directory, progress, banked=True)
+        audio = extract_scene_audio(image, operations, directory, progress, banked=True, shared_audio=shared_audio)
         result = {'schema': 1, 'operations': operations, 'audio': audio}
         (directory / f'tree-{variant}.json').write_text(json.dumps(result, indent=2) + '\n',
                                                          encoding='ascii')

@@ -33,55 +33,55 @@ class AssetImportTests(unittest.TestCase):
         self.addCleanup(audio.stop)
         intro = patch.object(extract_assets, "extract_intro")
         self.intro = intro.start()
-        self.intro.side_effect = lambda _image, _program, _nis, directory, _progress: (
+        self.intro.side_effect = lambda _image, _program, _nis, directory, _progress, *, shared_audio: (
             directory / "intro.json").write_bytes(b"prepared intro")
         self.addCleanup(intro.stop)
         ending = patch.object(extract_assets, "extract_ending")
         self.ending = ending.start()
-        self.ending.side_effect = lambda _image, _program, _nis, directory, _progress: (
+        self.ending.side_effect = lambda _image, _program, _nis, directory, _progress, *, shared_audio: (
             directory / "ending.json").write_bytes(b"prepared voyage")
         self.addCleanup(ending.stop)
         discovery = patch.object(extract_assets, 'extract_discovery')
         self.discovery = discovery.start()
-        self.discovery.side_effect = lambda _image, _program, _nis, directory, _progress: (
+        self.discovery.side_effect = lambda _image, _program, _nis, directory, _progress, *, shared_audio: (
             directory / 'discovery.json').write_bytes(b'prepared discovery')
         self.addCleanup(discovery.stop)
         trees = patch.object(extract_assets, 'extract_trees')
         self.trees = trees.start()
 
-        def write_trees(_image, _program, _nis, _tree, directory, _progress):
+        def write_trees(_image, _program, _nis, _tree, directory, _progress, *, shared_audio):
             for variant in extract_assets.TREE_VARIANTS:
                 (directory / f'tree-{variant}.json').write_bytes(b'prepared tree')
         self.trees.side_effect = write_trees
         self.addCleanup(trees.stop)
         carpet = patch.object(extract_assets, 'extract_carpet')
         self.carpet = carpet.start()
-        self.carpet.side_effect = lambda _image, _program, _nis, _files, directory, _progress: (
+        self.carpet.side_effect = lambda _image, _program, _nis, _files, directory, _progress, *, shared_audio: (
             directory / 'carpet.json').write_bytes(b'prepared carpet')
         self.addCleanup(carpet.stop)
         throne = patch.object(extract_assets, 'extract_throne')
         self.throne = throne.start()
-        self.throne.side_effect = lambda _image, _program, _nis, _files, directory, _progress: (
+        self.throne.side_effect = lambda _image, _program, _nis, _files, directory, _progress, *, shared_audio: (
             directory / 'throne.json').write_bytes(b'prepared throne')
         self.addCleanup(throne.stop)
         temple = patch.object(extract_assets, 'extract_temple')
         self.temple = temple.start()
-        self.temple.side_effect = lambda _image, _program, _nis, _files, directory, _progress: (
+        self.temple.side_effect = lambda _image, _program, _nis, _files, directory, _progress, *, shared_audio: (
             directory / 'temple.json').write_bytes(b'prepared temple')
         self.addCleanup(temple.stop)
         tower = patch.object(extract_assets, 'extract_tower')
         self.tower = tower.start()
-        self.tower.side_effect = lambda _image, _program, _nis, _files, directory, _progress: (
+        self.tower.side_effect = lambda _image, _program, _nis, _files, directory, _progress, *, shared_audio: (
             directory / 'tower.json').write_bytes(b'prepared tower')
         self.addCleanup(tower.stop)
         spell = patch.object(extract_assets, 'extract_final_spell')
         self.spell = spell.start()
-        self.spell.side_effect = lambda _image, _program, _nis, _happy, directory, _progress: (
+        self.spell.side_effect = lambda _image, _program, _nis, _happy, directory, _progress, *, shared_audio: (
             directory / 'final_spell.json').write_bytes(b'prepared spell')
         self.addCleanup(spell.stop)
         happy = patch.object(extract_assets, 'extract_happy')
         self.happy = happy.start()
-        self.happy.side_effect = lambda _image, _program, _nis, _happy, directory, _progress: (
+        self.happy.side_effect = lambda _image, _program, _nis, _happy, directory, _progress, *, shared_audio: (
             directory / 'happy.json').write_bytes(b'prepared happy ending')
         self.addCleanup(happy.stop)
         caverns = patch.object(extract_assets, "extract_cavern_levels")
@@ -370,6 +370,25 @@ class AssetImportTests(unittest.TestCase):
         self.assertEqual((self.output / "audio" / "cue-40.wav").read_bytes(), b"prepared song")
         self.assertFalse(list(self.output.glob(".import-*")))
 
+    def test_existing_audio_directory_preserves_unrelated_tracks(self):
+        def audio(_image, _program, _prince, directory, _progress):
+            directory.mkdir()
+            (directory / "cue-40.wav").write_bytes(b"prepared song")
+
+        self.audio.side_effect = audio
+        folder = self.output / 'audio'
+        folder.mkdir(parents=True)
+        (folder / 'extra.wav').write_bytes(b'local')
+        (folder / 'cue-40.wav').write_bytes(b'old')
+        with (
+            patch.object(extract_assets, "get_resource_fork", side_effect=self.fork),
+            patch.object(extract_assets, "parse_resource_fork", side_effect=self.resource_types),
+            patch.object(extract_assets, "extract_bytes", return_value=self.profiles),
+        ):
+            extract_assets.extract_assets(self.image, self.output)
+        self.assertEqual((folder / 'cue-40.wav').read_bytes(), b'prepared song')
+        self.assertEqual((folder / 'extra.wav').read_bytes(), b'local')
+
     def test_intro_failure_preserves_existing_installation(self):
         self.output.mkdir()
         old = self.output / "Prince.rsrc"
@@ -428,7 +447,7 @@ class SceneMergeTests(unittest.TestCase):
             (staging / "audio/cue-1.mid").write_bytes(b"song")
             first = extract_assets._scene_directory(staging, "first")
             second = extract_assets._scene_directory(staging, "second")
-            self.assertEqual((first / "audio/cue-1.mid").read_bytes(), b"song")
+            self.assertFalse((first / "audio/cue-1.mid").exists())
             (first / "audio/manifest.json").write_text(json.dumps(
                 {"songs": {"1": {"file": "cue-1.mid"}, "7": {"file": "a.wav"}}, "volume": 3,
                  "intro": {"x": 1}}), encoding="ascii")
@@ -452,6 +471,18 @@ class SceneMergeTests(unittest.TestCase):
 
 
 class StageProgressTests(unittest.TestCase):
+    def test_complete_recheck_keeps_scenery_progress_monotonic(self):
+        values = []
+        track = extract_assets.SceneryProgress(lambda msg: None, lambda key, n, total: values.append(n), 1)
+        track(LEVEL_MESSAGE.format(number=3))
+        for _attempt in range(2):
+            track(ROOMS_MESSAGE.format(done=1, total=100))
+            track(ROOMS_MESSAGE.format(done=100, total=100))
+            track(COMBINATIONS_MESSAGE.format(done=10, total=10))
+        track(SAVING_MESSAGE)
+        self.assertEqual(values, sorted(set(values)))
+        self.assertEqual(values[-1], 1000)
+
     def test_parallel_scenery_progress_follows_the_cavern_messages_to_the_end(self):
         messages, steps = [], []
         scenery = extract_assets.SceneryProgress(messages.append, lambda *step: steps.append(step), 12)

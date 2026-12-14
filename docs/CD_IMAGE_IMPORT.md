@@ -47,6 +47,33 @@ Compressed DMG, ISO-only DOS media and raw 2,352-byte CD sector dumps are not
 supported formats. A different failing disc should first be checked for its
 HFS partition offset, catalog extents and complete Macintosh resource set.
 
+## First import
+
+The parallel scenery export checks the decoded Macintosh resource payloads
+before using a shorter drawing pass. The CD and the standalone HFS can have
+different resource maps with the same payloads. For the verified set, each
+single change first redraws the passes that read the affected cells at rest.
+The exporter tries combinations for slots that changed individually.
+
+Some combinations could be invisible in all single changes. To guard
+against this, the entire resulting slot export must match the SHA-256 of
+the complete export, including the order of drawing commands. Unknown inputs
+take the complete path directly. A result mismatch repeats the complete
+pass before installation. The serial export remains independent.
+
+To recheck the reference after an exporter change, run
+`tools.extract_slots._parallel_slot_rooms` with `sparse=False` on all
+level contexts (3 through 14). Compare the result directly with the
+`sparse=True` result and check all generated scenery files. The reference
+digest uses `json.dumps(rooms, sort_keys=True).encode('ascii')`. Never
+derive a reference from the short pass alone.
+
+Scene workers read the game songs and instruments in place. Each keeps a
+private manifest, MIDI files and WAV outputs, with a distinct prefix for
+temporary synthesizer files. The worker moves a new audio directory as a
+unit into staging. Installation still validates, journals and publishes
+the files individually so cancellation and rollback preserve existing data.
+
 ## Repeat imports
 
 The game-files window and `--prepare` keep a local `rendered/import-receipt.json`
