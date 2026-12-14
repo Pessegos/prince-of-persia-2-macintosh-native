@@ -70,8 +70,10 @@ kept in `preferences.json`. See [CONTROLS.md](CONTROLS.md).
 Alt+Shift+M is port-only too: it takes the next prepared soundtrack
 (Macintosh, Sound Blaster, Roland MT-32, PC Speaker), as the Sound page's Soundtrack row
 does, and names it in the status strip. Alt+Ctrl+Shift+M takes the one
-before. Both work during campaign cutscenes and in the Cutscene Viewer,
-including while paused. See [DOS_AUDIO.md](DOS_AUDIO.md).
+before. The current theme changes with a 150 ms crossfade, including at
+level exits, during campaign cutscenes and in the Cutscene Viewer. When
+paused, the last selection takes effect on resume. See
+[DOS_AUDIO.md](DOS_AUDIO.md).
 
 With God mode enabled in F3 Developer Tools, `+` and `-` add or remove one
 minute from the campaign clock after it starts. `Alt+Shift+T` adds one health

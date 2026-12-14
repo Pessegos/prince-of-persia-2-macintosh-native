@@ -8,10 +8,9 @@ module, or **PC Speaker**, the DOS release on a PC without a sound card:
 its songs and its sound effects as beeps of the PC's own speaker (see The
 PC speaker version). Click the row or press Return to open the list,
 then select a source with the mouse or with Up, Down and Return. Escape
-closes the list. The choice is saved with the other preferences and applies
-at once. Ambient music stops and its next song plays in the new version. A
-story song in gameplay finishes as it started. Cutscenes can switch
-arrangements during a song.
+closes the list. The choice is saved with the other preferences. During
+play the current song changes arrangement with a 150 ms crossfade. While
+paused, choose a version and resume to hear the last selection.
 
 **Alt+Shift+M** changes the soundtrack anywhere in the game, menus included:
 each press takes the next prepared one, in the list's order, and names it
@@ -21,9 +20,27 @@ Alt+M stays the original game's Ambient Music command.
 The Sound page names the key beside its Playback heading while the
 Soundtrack row is chosen and another soundtrack is prepared.
 
-In campaign cutscenes and the Cutscene Viewer, each press changes the
-arrangement with a 150 ms crossfade. The label appears for two seconds
-without a menu sound. While paused, choose a version and resume to hear it.
+During gameplay the switch keeps the same ambient, room, combat, story
+or end-of-level theme. It also works during the credits. A song queued
+for the next game frame keeps its place. If either recording has less
+than 150 ms left, the current one finishes and the selection applies to
+the next song. A finished song's reverb cannot restart it.
+
+The three level-exit themes use matching notes to line up the melody
+across different introductions and endings. The level waits for the new
+version to finish, excluding the DOS card's release and reverb. The carpet
+and the flight to the tower keep their musical markers across level
+changes. The horse ride keeps its shortened ending. Other unmarked game
+songs use relative progress.
+
+On PC Speaker, a silent game song keeps time and leaves the speaker free
+for effects. Switch back to hear the rest of the same song. Only PC Speaker
+changes the game's effects. When entering or leaving it, the old effects
+fade away over 150 ms and new events use the selected sounds immediately.
+An impact already heard does not play a second time.
+
+In campaign cutscenes and the Cutscene Viewer, each press uses the same
+150 ms crossfade. The label appears for two seconds without a menu sound.
 **Next music** means the current song will finish in its original version
 and the next one will use the selection.
 
@@ -254,11 +271,13 @@ than the whole music.
 The PC speaker version, `assets/audio/dos-speaker/`, is 48 kHz 16-bit mono,
 about 80 MB.
 
-Changing the soundtrack updates the list of files without reading the WAVs.
-The mixer loads each song and each PC speaker sound on first use and
-reuses it until replaced. Cues sharing a file, such as the speaker's silent
-songs, share that read. The game's own effects stay ready for the switch
-back. A scene song already playing keeps its samples until it finishes.
+Changing the soundtrack updates the list of files. A live switch reads
+only the new version of the active song. The mixer loads each song and each
+PC speaker sound on first use and reuses it until replaced. Cues that
+use the same file, including the silent speaker songs, share that read.
+The original effects stay ready for the switch back. The outgoing
+song keeps its own samples while it fades. If the
+replacement file disappears during a live switch, the old song plays on.
 If the game asks for a file just as an update replaces the DOS folder,
 it uses the Macintosh version for that play and tries DOS again next time.
 Silent speaker cues stay silent.
