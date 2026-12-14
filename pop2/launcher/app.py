@@ -203,9 +203,10 @@ class Launcher:
             self.bitmap = None
 
     def present(self, frame):
-        # Above 100% a full Tk photo upload can outlast the 20 ms animation
-        # tick. Share the game's opaque Windows presenter once mapped.
-        if (self.bitmap is None and sys.platform == "win32" and self.size[0] > 960
+        # Even at native size, updating a displayed Tk photo costs more
+        # than drawing the idle scene. Use the same opaque Windows bitmap
+        # as at high DPI. Keep Tk for the initial unmapped frame.
+        if (self.bitmap is None and sys.platform == "win32" and self.size[0] >= 960
                 and self.canvas.winfo_ismapped()):
             from pop2.bitmap_presenter import CanvasBitmap
 

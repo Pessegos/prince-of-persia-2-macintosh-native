@@ -555,11 +555,13 @@ class HiddenLauncherTests(unittest.TestCase):
                 self.click((l + r) // 2, (t + b) // 2)
                 self.assertNotEqual(self.window.sound.enabled, enabled)
 
-    def test_large_bitmap_redraw_and_return_to_the_standard_photo(self):
+    def test_bitmap_redraw_and_remapping_at_native_size(self):
+        from PIL import Image
+
         area = WorkArea(0, 0, 2560, 1368, 144, 24, 58)
         with (patch.object(app.sys, "platform", "win32"),
               patch.object(app, "work_area", return_value=area) as current,
-              patch.object(self.window.canvas, "winfo_ismapped", return_value=True),
+              patch.object(self.window.canvas, "winfo_ismapped", return_value=True) as mapped,
               patch("pop2.bitmap_presenter.CanvasBitmap") as presenter):
             self.window.next_display_check = 0
             self.window.repaint()
@@ -567,18 +569,30 @@ class HiddenLauncherTests(unittest.TestCase):
             self.assertEqual(bitmap.present.call_args.args[0].size, (1440, 900))
             frame = self.window.frame(0)
             self.window.present(frame)
-            from PIL import Image
-
             expected = frame.resize((1440, 900), Image.Resampling.NEAREST).convert("RGB")
             self.assertEqual(bitmap.present.call_args.args[0].tobytes(), expected.tobytes())
             self.window.expose(None)
             bitmap.redraw.assert_called_once()
             current.return_value = WorkArea(0, 0, 1920, 1032)
+            mapped.return_value = False
             self.window.next_display_check = 0
             self.window.repaint()
             bitmap.close.assert_called_once()
             self.assertIsNone(self.window.bitmap)
             self.assertEqual(self.window.photo.width(), 960)
+            mapped.return_value = True
+            presenter.return_value = native = Mock()
+            self.window.present(frame)
+            native.present.assert_called_once_with(frame, (0, 0))
+            self.assertIsNone(self.window.photo)
+            self.window.expose(None)
+            native.redraw.assert_called_once()
+            current.return_value = area
+            presenter.return_value = large = Mock()
+            self.window.next_display_check = 0
+            self.window.repaint()
+            native.close.assert_called_once()
+            self.assertEqual(large.present.call_args.args[0].size, (1440, 900))
 
     def test_shortcuts_leave_the_market_and_meteors_on_their_own_clocks(self):
         with patch.object(self.desk.art, "shoot") as shoot:
