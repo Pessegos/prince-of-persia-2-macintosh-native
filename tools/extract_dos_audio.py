@@ -61,8 +61,8 @@ SILENCE_FILE = 'silence.wav'
 SILENCE_SECONDS = 0.25
 CREDITS_SONG = 10019      # MIDISnd 10019 (the credits; cue 267's resource)
 FIRST_SONG = 9752         # MIDISnd resource of cue 0
-# How long each version takes to prepare, relatively (on eight cores about
-# 13 s each): the shares of --all's progress.
+# The shares of --all's progress. The CD importer aims to have both
+# synthesizers finish together by assigning extra workers to the MT-32.
 STAGE_WEIGHTS = {DOS_FOLDER: 1.0, MT32_FOLDER: 1.0, SPEAKER_FOLDER: 0.1}
 
 
@@ -276,7 +276,10 @@ def prepare_all(source, directory=ASSET_DIR / 'audio', *, rom_folders=None, prog
         if parallel:
             count = min(8, budget)
             if DOS_FOLDER in plan and MT32_FOLDER in plan:
-                count = (budget + 1) // 2 if version == DOS_FOLDER else budget // 2
+                # With the game's nine-channel FM path the MT-32 takes
+                # about 1.5 times as much CPU per soundtrack.
+                fm = round(2 * budget / 5)
+                count = fm if version == DOS_FOLDER else budget - fm
             settings.update(processes=True, workers=count)
         return extract_dos_audio(game, directory, progress=progress, roms=plan[version], steps=follow, **settings)
 
@@ -301,7 +304,7 @@ def write_wav(path, pcm, rate=dos_audio.SAMPLE_RATE):
     temporary = Path(path).with_suffix('.tmp')
     with wave.open(str(temporary), 'wb') as writer:
         writer.setparams((pcm.shape[1], 2, rate, 0, 'NONE', ''))
-        writer.writeframes(pcm.astype('<i2').tobytes())
+        writer.writeframes(np.asarray(pcm, dtype='<i2').ravel())
     temporary.replace(path)
 
 

@@ -199,6 +199,21 @@ class PrepareAllTests(unittest.TestCase):
         self.assertEqual(parallel, serial)
         self.assertEqual(path.read_bytes(), expected)
 
+    def test_cd_workers_share_the_budget_between_both_synthesizers(self):
+        roms = Mock(model='test', pcm=[Mock()])
+        for budget in range(2, 11):
+            with self.subTest(budget=budget), patch.object(mt32, 'find_roms', return_value=roms), \
+                    patch.object(mt32, 'available', return_value=True), \
+                    patch('tools.extract_dos_audio.extract_dos_audio') as extract:
+                prepare_all(self.zip, self.audio, parallel=True, workers=budget, keep=False)
+                counts = {call.kwargs['roms'] is roms: call.kwargs['workers'] for call in extract.call_args_list}
+                fm, roland = counts[False], counts[True]
+                self.assertEqual(fm + roland, budget)
+                self.assertGreaterEqual(fm, 1)
+                self.assertGreaterEqual(roland, fm)
+                if budget == 10:
+                    self.assertEqual((fm, roland), (4, 6))
+
     def run_tool(self, *arguments):
         output = io.StringIO()
         with contextlib.redirect_stdout(output), contextlib.redirect_stderr(io.StringIO()):
