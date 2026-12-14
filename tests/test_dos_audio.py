@@ -384,6 +384,11 @@ class OplTests(unittest.TestCase):
 
 
 class OffsetTests(unittest.TestCase):
+    def test_integer_differences_do_not_wrap_even_inside_a_block(self):
+        samples = np.array([[-32768, 32767], [32767, -32768], [0, 0]] * 5, dtype=np.int16)
+        expected = dos_audio.remove_offset(samples.astype(np.float64), 48000, block=4)
+        np.testing.assert_array_equal(dos_audio.remove_offset(samples, 48000, block=4), expected)
+
     def test_blocks_solve_the_recurrence(self):
         samples = np.random.default_rng(7).integers(-32768, 32767, (1000, 2)).astype(np.float64) + 3000
         a = np.exp(-2 * np.pi * dos_audio.OFFSET_CUTOFF / 48000)

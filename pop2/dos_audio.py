@@ -757,17 +757,29 @@ def remove_offset(pcm, rate, cutoff=OFFSET_CUTOFF, block=4096, gain=None):
     a = np.exp(-2 * np.pi * cutoff / rate)
     pcm = np.asarray(pcm)
     output = np.empty(pcm.shape, dtype=np.float64 if gain is None else np.int16)
-    powers = a ** np.arange(block, dtype=np.float64)[:, None]
-    last_input = np.zeros(pcm.shape[1:])
-    last_output = np.zeros(pcm.shape[1:])
+    powers = a ** np.arange(block, dtype=np.float64)
+    last_input = np.zeros(pcm.shape[1])
+    last_output = np.zeros(pcm.shape[1])
+    # Reuse a contiguous row for each channel's running sum. Subtract
+    # in float64 even for int16 input, before applying gain or clipping.
+    work = np.empty((pcm.shape[1], block), dtype=np.float64)
     for start in range(0, len(pcm), block):
-        chunk = pcm[start:start + block].astype(np.float64)
+        chunk = pcm[start:start + block]
         scale = powers[:len(chunk)]
-        differences = np.diff(chunk, axis=0, prepend=last_input[None])
-        filtered = scale * (a * last_output + np.cumsum(differences / scale, axis=0))
-        output[start:start + len(chunk)] = (filtered if gain is None
-                                            else np.clip(np.rint(filtered * gain), -32768, 32767))
-        last_input, last_output = chunk[-1], filtered[-1]
+        filtered = work[:, :len(chunk)]
+        filtered[:, 0] = chunk[0] - last_input
+        np.subtract(chunk[1:].T, chunk[:-1].T, dtype=np.float64, out=filtered[:, 1:])
+        filtered /= scale
+        np.cumsum(filtered, axis=1, out=filtered)
+        filtered += (a * last_output)[:, None]
+        filtered *= scale
+        last_input[:] = chunk[-1]
+        last_output[:] = filtered[:, -1]
+        if gain is not None:
+            filtered *= gain
+            np.rint(filtered, out=filtered)
+            np.clip(filtered, -32768, 32767, out=filtered)
+        output[start:start + len(chunk)] = filtered.T
     return output
 
 
