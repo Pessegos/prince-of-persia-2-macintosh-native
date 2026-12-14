@@ -1440,7 +1440,8 @@ class ScreenshotGallery:
                 box(rect, highlight if focused else c('#222222'),
                     gold if focused else cyan if primary else c('#626262'))
                 left, top, end, bottom = rect
-                text(label, (left + end) / 2, (top + bottom) / 2, end - left - 8, scale=0.75, center=True)
+                # Lower the bitmap labels one page unit for optical alignment.
+                text(label, (left + end) / 2, (top + bottom) / 2 + 1, end - left - 8, scale=0.75, center=True)
                 return rect
             return None
 
