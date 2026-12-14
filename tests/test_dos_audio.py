@@ -539,20 +539,77 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(scene['40']['duration'], 21.0)
         self.assertIs(scene['7'], sounds['7'])
 
-    def test_switching_reloads_the_songs_and_restarts_ambient_music(self):
+    def test_switching_keeps_the_ambient_song_and_its_combat_group(self):
         audio, playback = self.engine('mac')
-        audio.current_music, audio.current_music_ambient = 40, True
+        playback.playing_effects.return_value = ()
+        audio.add_song(40, ambient=True)
+        audio.pending_music_group = 3
+        audio.flush()
+        playback.busy.return_value = True
+        audio.music_clock = [None, 12.25]
         self.assertTrue(audio.set_music_source('dos-sb'))
         changed = playback.reload.call_args.args[0]
         self.assertEqual(set(changed), {40, 'scene-0-25010'})
-        playback.stop.assert_called_with('music')
-        self.assertIsNone(audio.current_music)
+        playback.switch_song.assert_called_once_with(40, 10.5, audio.bus_volume('music'))
+        self.assertEqual((audio.current_music, audio.current_music_group), (40, 3))
+        self.assertTrue(audio.current_music_ambient)
+        self.assertEqual(audio.music_end, 21.0)
         self.assertFalse(audio.set_music_source('dos-sb'))
-        audio.current_music, audio.current_music_ambient = 40, False
-        playback.stop.reset_mock()
         self.assertTrue(audio.set_music_source('mac'))
         playback.stop.assert_not_called()
+        self.assertIsNone(audio.music_end)
         self.assertEqual(audio.cues[40]['file'], 'cue-40.wav')
+
+    def test_a_queued_song_still_plays_once_from_the_new_source(self):
+        audio, playback = self.engine('mac')
+        playback.playing_effects.return_value = ()
+        audio.add_song(40, ambient=True)
+        audio.set_music_source(DOS_SB_MUSIC)
+        audio.flush()
+        playback.play.assert_called_once_with('music', 40)
+        self.assertTrue(audio.current_music_ambient)
+        self.assertEqual(audio.music_end, 21.0)
+
+    def test_exit_waits_for_the_new_arrangement_but_not_its_reverb(self):
+        from pop2.level_transition import LevelExit
+
+        audio, playback = self.engine('mac')
+        playback.playing_effects.return_value = ()
+        playback.busy.side_effect = lambda bus: bus == 'music'
+        audio.add_song(40)
+        audio.flush()
+        exit = LevelExit(40, 24.5)
+        audio.music_clock = [None, 12.25]
+        audio.set_music_source(DOS_SB_MUSIC)
+        playback.switch_song.assert_called_once_with(40, 10.5, audio.bus_volume('music'))
+        self.assertFalse(exit.advance(25, audio))
+        audio.music_clock = [None, 21]
+        self.assertTrue(exit.advance(0, audio))
+        audio.set_music_source('mac')
+        self.assertTrue(exit.advance(0, audio))
+        self.assertEqual(playback.switch_song.call_count, 1)
+
+    @patch('pop2.audio.time.monotonic')
+    def test_while_paused_only_the_final_choice_is_heard_at_resume(self, clock):
+        audio, playback = self.engine('mac')
+        playback.playing_effects.return_value = ()
+        playback.busy.return_value = True
+        clock.return_value = 10
+        audio.add_song(40)
+        audio.flush()
+        clock.return_value += 6.125
+        audio.pause(True)
+        audio.set_music_source(DOS_SB_MUSIC)
+        audio.set_music_source('mac')
+        audio.pause(False)
+        playback.switch_song.assert_not_called()
+        audio.pause(True)
+        audio.set_music_source(DOS_SB_MUSIC)
+        clock.return_value += 60
+        playback.switch_song.assert_not_called()
+        audio.pause(False)
+        playback.switch_song.assert_called_once_with(40, 5.25, audio.bus_volume('music'))
+        self.assertEqual(audio.music_elapsed(), 5.25)
 
     def mixer_engine(self):
         root = Path(self.directory.name)
@@ -563,6 +620,56 @@ class EngineTests(unittest.TestCase):
             audio = AudioEngine(root)
         self.addCleanup(audio.close)
         return audio
+
+    def test_only_the_first_150_ms_of_the_new_recording_fade_in_and_mute_sticks(self):
+        audio = self.mixer_engine()
+        playback = audio.playback
+        audio.add_song(40)
+        audio.flush()
+        audio.music_clock = [None, 0.875]  # 0.75 seconds into the replacement
+        audio.set_music_source(DOS_SB_MUSIC)
+        rate, bits, channels = playback.mixer.get_init()
+        frame = abs(bits) // 8 * channels
+        incoming = playback.channels['music'].get_sound().get_raw()
+        original = playback.sounds[40].get_raw()[round(0.75 * rate) * frame:]
+        end = round(0.150 * rate) * frame
+        self.assertEqual(len(incoming), len(original))
+        self.assertEqual(incoming[:frame], bytes(frame))
+        self.assertNotEqual(incoming[:end], original[:end])
+        self.assertEqual(incoming[end:], original[end:])
+        self.assertEqual(playback.channels['music'].get_volume(), 1)
+        audio.set_sound_enabled(False)
+        self.assertFalse(playback.music_tail.get_busy())
+        self.assertEqual(playback.channels['music'].get_volume(), 0)
+        self.assertTrue(audio.music_busy)
+
+    def test_a_scene_owns_its_song_until_it_hands_it_back_to_gameplay(self):
+        audio = self.mixer_engine()
+        audio.begin_scene_music({'scene-0-25010': {'kind': 0, 'duration': 67, 'markers': {'a': 1.2}}})
+        audio.play_intro(25010, 0)
+        original = audio.playback.channels['music']
+        audio.set_music_source(DOS_SB_MUSIC)
+        self.assertIs(audio.playback.channels['music'], original)
+        self.assertTrue(audio.switch_scene_song(25010, 0.5))
+        audio.reset(keep_music=True)
+        audio.music_clock = [None, 0.5]
+        audio.set_music_source('mac')
+        self.assertIs(audio.playback.channels['music'], original)
+        self.assertAlmostEqual(audio.music_clock[1], 0.25)  # first marker at 1.2 s, vs 2.4 s on SB
+
+    def test_failed_switch_keeps_actual_clock_through_a_second_choice(self):
+        audio, playback = self.engine('mac')
+        playback.playing_effects.return_value = ()
+        playback.busy.return_value = True
+        audio.add_song(40)
+        audio.flush()
+        playback.switch_song.return_value = False
+        audio.music_clock = [None, 6]
+        audio.set_music_source(DOS_SB_MUSIC)
+        audio.set_music_source('mac')
+        self.assertEqual(playback.switch_song.call_count, 1)
+        self.assertIsNone(audio.music_end)
+        self.assertEqual(audio.music_elapsed(), 6)
 
     def test_switching_reads_only_the_song_that_plays_next(self):
         from pygame import mixer
@@ -614,6 +721,18 @@ class EngineTests(unittest.TestCase):
         audio.add_song(40)
         audio.flush()
         self.assertAlmostEqual(channel.get_sound().get_length(), 2.0)
+
+    def test_a_live_switch_keeps_the_playhead_if_the_new_folder_is_being_replaced(self):
+        audio = self.mixer_engine()
+        audio.add_song(40)
+        audio.flush()
+        channel = audio.playback.channels['music']
+        clock = audio.music_clock
+        (Path(self.directory.name) / DOS_SB_MUSIC / 'song-10246.wav').unlink()
+        audio.set_music_source(DOS_SB_MUSIC)
+        self.assertIs(audio.playback.channels['music'], channel)
+        self.assertIs(audio.music_clock, clock)
+        self.assertIsNone(audio.music_end)
 
     def test_music_prepared_again_while_it_plays(self):
         root = Path(self.directory.name)

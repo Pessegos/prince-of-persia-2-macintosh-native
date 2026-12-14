@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 from pop2.audio import AudioEngine, DOS_SPEAKER_MUSIC
 from pop2.intro import IntroPlayer
 from pop2.paths import ASSET_DIR
-from pop2.scene_music import matching_position
+from pop2.scene_music import game_position, matching_position
 
 
 def song(duration, **markers):
@@ -16,6 +16,34 @@ def song(duration, **markers):
 
 
 class SceneClockTests(unittest.TestCase):
+    def test_exit_melodies_stay_aligned_across_the_shorter_speaker_versions(self):
+        for cue, length, at, speaker_length, speaker_at in (
+                (32, 6.944, 2.289, 3.347, 1.708),
+                (124, 18.429, 9.925, 13.583, 9.847),
+                (187, 13.655, 9.884, 9.333, 7.833)):
+            with self.subTest(cue=cue):
+                mac = song(length)
+                speaker = dict(song(speaker_length), music_source=DOS_SPEAKER_MUSIC)
+                self.assertAlmostEqual(game_position(cue, mac, speaker, at), speaker_at)
+                self.assertAlmostEqual(game_position(cue, speaker, mac, speaker_at), at)
+                self.assertIsNone(game_position(cue, mac, speaker, length - 0.1))
+
+    def test_the_carpet_uses_its_scene_markers_even_before_the_flight(self):
+        mac = song(52.571376)
+        speaker = dict(song(46.983, a=7, b=31, c=33), music_source=DOS_SPEAKER_MUSIC)
+        self.assertAlmostEqual(game_position(115, mac, speaker, 6.857136), 7)
+        self.assertAlmostEqual(game_position(115, speaker, mac, 33), 36.571392)
+
+    def test_tower_music_keeps_its_scene_marker_after_entering_the_roof(self):
+        scene = song(30.05, a=2.88)
+        mac = {'duration': 29.865}
+        sb = dict(song(35.442, a=2.754), music_source='dos-sb')
+        speaker = dict(song(30.012, a=1.653), music_source=DOS_SPEAKER_MUSIC)
+        at = 8
+        for old, new in ((mac, sb), (sb, speaker), (speaker, mac)):
+            at = game_position(25009, old, new, at, scene=scene)
+        self.assertAlmostEqual(at, 8)
+
     def test_marker_intervals_including_lead_in_and_tail(self):
         old = song(20, a=4, b=14)
         new = song(24, a=2, b=18)
@@ -186,6 +214,48 @@ class LiveSoundtrackTests(unittest.TestCase):
 
     def test_campaign_resumes_the_exact_remaining_speech_after_speaker(self):
         self.check_narration(self.scene.intro, self.scene.audio.playback)
+
+    def test_exit_music_changes_on_the_key_press_without_another_game_tick(self):
+        from pop2.level_transition import LevelExit
+
+        scene = self.scene
+        scene.intro = scene.attract_stage = None
+        audio = scene.audio
+        audio.reset()
+        audio.add_song(32)
+        audio.flush()
+        scene.game.exit = LevelExit(32, audio.cues[32]['duration'])
+        audio.music_clock = [None, 2.289]
+        old = audio.playback.channels['music']
+        self.cycle()
+        self.assertIs(audio.playback.music_tail, old)
+        self.assertAlmostEqual(audio.music_clock[1], 2.438)
+        self.assertEqual(audio.music_end, audio.cues[32]['duration'])
+        self.assertFalse(scene.game.exit.advance(0, audio))
+        self.cycle(backwards=True)
+        self.assertIs(audio.playback.channels['music'], old)
+        self.assertIsNone(audio.music_end)
+        self.assertEqual(audio.current_music, 32)
+        self.assertFalse(scene.game.exit.advance(0, audio))
+
+    def test_only_the_player_switches_a_game_song_carried_into_a_scene(self):
+        from pop2.intro import game_song
+
+        audio = self.scene.audio
+        audio.reset()
+        audio.add_song(115)
+        audio.flush()
+        assets = SimpleNamespace(program={'audio': {}, 'operations': []})
+        player = IntroPlayer(assets, audio, (115, 3.0, game_song(115, audio=audio)))
+        original = audio.playback.channels['music']
+        audio.set_music_source('dos-sb')
+        self.assertIs(audio.playback.channels['music'], original)
+        player.change_soundtrack()
+        self.assertIs(audio.playback.music_tail, original)
+        audio.reset(keep_music=True)
+        audio.set_music_source('mac')
+        self.assertIs(audio.playback.channels['music'], original)
+        self.assertAlmostEqual(audio.music_clock[1], 3.0, delta=0.25)
 
     def test_paused_viewer_restores_the_sentence_on_its_private_effect_channel(self):
         from pop2.cutscenes import OPENING_KEYS

@@ -4,6 +4,7 @@ from collections import UserDict
 from functools import cached_property
 import io
 import json
+import logging
 import math
 import os
 from pathlib import Path
@@ -22,7 +23,7 @@ from pop2.bat_sound import bat_pcm
 from pop2.fire_sound import fire_pcm
 from pop2.mechanism_audio import GateVoice
 from pop2.music_transition import fade_pcm, horse_music_ending, TEMPLE_FADE_IN
-from pop2.scene_music import crossfade_music
+from pop2.scene_music import CROSSFADE_MS, crossfade_music, game_position
 from pop2.pc_speaker import DOS_PRIORITIES
 
 
@@ -58,6 +59,7 @@ def scene_sound_key(resource_id, kind):
 MAC_MUSIC, DOS_SB_MUSIC, DOS_MT32_MUSIC, DOS_SPEAKER_MUSIC = 'mac', 'dos-sb', 'dos-mt32', 'dos-speaker'
 MUSIC_SOURCES = (MAC_MUSIC, DOS_SB_MUSIC, DOS_MT32_MUSIC, DOS_SPEAKER_MUSIC)
 DOS_MUSIC_SOURCES = (DOS_SB_MUSIC, DOS_MT32_MUSIC, DOS_SPEAKER_MUSIC)
+CREDITS_SONG = 10019
 # The volume samples of the Sound page (play_volume_sample): the potion's
 # melody, a sword clash; where the soundtrack has them silent (the PC
 # speaker's clash), the next that sounds.
@@ -216,6 +218,9 @@ class _Sounds(UserDict):
         return self._prepare(cue, self.mixer.Sound(str(path)))
 
     def __getitem__(self, cue):
+        return self.load(cue, fallback=True)
+
+    def load(self, cue, *, fallback):
         value = self.data[cue]
         if not isinstance(value, _SoundFile):
             return value
@@ -228,6 +233,9 @@ class _Sounds(UserDict):
                 # The speaker loops a quarter second of silence for these.
                 rate, bits, channels = self.mixer.get_init()
                 return self.mixer.Sound(buffer=bytes(round(rate / 4) * (abs(bits) // 8) * channels))
+            if not fallback:
+                # The Macintosh samples would be at the wrong playhead.
+                return None
             if cue in self.mac_effects:
                 return self.mac_effects[cue]
             path = self.mac_songs.get(cue)
@@ -255,6 +263,7 @@ class MixerPlayback:
         self.effect_channels = []
         self.effect_channel_ids = {}
         self.effects = {}
+        self.fading_effects = set()
         self.effect_volume = 1.0
         self.gate_bus = "mechanism" if mix_mechanisms else "effect"
         if mix_mechanisms:
@@ -354,24 +363,40 @@ class MixerPlayback:
             elif cue in self.sounds:
                 del self.sounds[cue]
 
-    def set_single_voice(self, single):
+    def set_single_voice(self, single, *, fade=False):
         """One sound at a time, as on the PC speaker: a song that sounds
         silences the effects and keeps them silent until it ends; an effect
         takes the place of the one before."""
         self.single_voice = bool(single)
-        if self.single_voice:
+        self.speaker_loop = None
+        if not fade:
             for bus in self.channels:
                 if bus != 'music':
                     self.stop(bus)
-            for cue in tuple(self.effects):
-                self.stop_effect(cue)
+            return
+        # Retire the old voices immediately for arbitration, including death
+        # and level-exit waits. Never trigger a second impact or gate event.
+        self.effects.clear()
+        for channel in self._speaker_effect_buses():
+            if channel.get_busy() and channel.get_volume():
+                channel.fadeout(CROSSFADE_MS)
+                self.fading_effects.add(channel)
+            else:
+                channel.stop()
+
+    def _end_effect_fade(self, channel):
+        if channel in getattr(self, 'fading_effects', ()):
+            self.fading_effects.remove(channel)
+            channel.stop()
+            channel.set_volume(self.effect_volume)
 
     def _speaker_effect_buses(self, keep=None):
-        for bus, channel in self.channels.items():
-            if bus != 'music' and channel is not keep:
+        # A new beep wins the speaker immediately. The old bank's outgoing
+        # channels have already left arbitration and can finish fading.
+        fading = getattr(self, 'fading_effects', ())
+        for channel in (*self.channels.values(), *self._gate_tails(), *self.effect_channels):
+            if channel is not self.channels['music'] and channel is not keep and channel not in fading:
                 yield channel
-        yield from self._gate_tails()
-        yield from self.effect_channels
 
     def _song_sounds(self):
         return self.music_sounding and self.channels['music'].get_busy()
@@ -438,15 +463,18 @@ class MixerPlayback:
     def play(self, bus, cue, offset=0, *, fade_in=0):
         if cue in getattr(self, 'absent', ()):
             return
+        if bus != 'music':
+            self._end_effect_fade(self.channels[bus])
         if cue in getattr(self, 'silent', {}):
             self._play_silence(bus, cue, offset)
             return
+        if bus == 'music':
+            self.music_sounding = True
         if getattr(self, 'single_voice', False):
             if bus == 'music':
                 for channel in self._speaker_effect_buses():
                     channel.stop()
                 self.effects.clear()
-                self.music_sounding = True
             elif self._song_sounds():
                 return    # the song has the speaker
             else:
@@ -477,6 +505,7 @@ class MixerPlayback:
         if (voice is not None and cue in MECHANISM_CUES - GATE_LOOP_CUES
                 and self._gate_loop(self.channels[bus]) is not None):
             # Fade PCM samples, not SDL's stepped per-buffer channel volume.
+            self._end_effect_fade(voice.gate_tail)
             voice.gate_tail.stop()
             voice.gate_tail.set_volume(self.channels[bus].get_volume())
             self.gate_release.start(voice.effect_channel)
@@ -530,7 +559,8 @@ class MixerPlayback:
 
     def busy(self, bus):
         self.expire_speaker_loop()
-        return self.channels[bus].get_busy()
+        channel = self.channels[bus]
+        return channel.get_busy() and channel not in getattr(self, 'fading_effects', ())
 
     def ring_out_music(self):
         """Move the song on the music channel to a channel of its own, where
@@ -544,12 +574,13 @@ class MixerPlayback:
         tail.set_volume(self.channels['music'].get_volume())
         self.music_tail, self.channels['music'] = self.channels['music'], tail
 
-    def switch_scene_song(self, cue, offset, gain):
-        if cue in self.silent or not self.channels['music'].get_busy():
+    def switch_song(self, cue, offset, gain):
+        if not self.channels['music'].get_busy():
             return False
-        if not crossfade_music(self, self.sounds[cue], offset, gain):
+        sound = self.sounds.load(cue, fallback=False)
+        if sound is None or not crossfade_music(self, sound, offset, gain, silent_duration=self.silent.get(cue)):
             return False
-        self.music_sounding = True
+        self.music_sounding = cue not in self.silent
         return True
 
     def playing_effects(self):
@@ -573,6 +604,7 @@ class MixerPlayback:
             channel = self.mixer.Channel(index)
             self.effect_channels.append(channel)
             self.effect_channel_ids[channel] = index
+        self._end_effect_fade(channel)
         channel.set_volume(self.effect_volume)
         if cue == SURF_CUE:
             channel.play(self.sounds[cue], loops=-1)
@@ -641,6 +673,8 @@ class MixerPlayback:
             for channel in self._music_tails():
                 channel.stop()
         if bus == 'effect':
+            for channel in tuple(getattr(self, 'fading_effects', ())):
+                self._end_effect_fade(channel)
             for cue in tuple(self.effects):
                 self.stop_effect(cue)
         voice = self._gate_voice(bus)
@@ -654,9 +688,15 @@ class MixerPlayback:
         self.channels[bus].set_volume(volume)
         if bus == 'music':
             for channel in self._music_tails():
+                if not volume:
+                    # A pending SDL fade-out would restore its starting gain.
+                    channel.stop()
                 channel.set_volume(volume)
         if bus == 'effect':
             self.effect_volume = volume
+            if not volume:
+                for channel in tuple(getattr(self, 'fading_effects', ())):
+                    self._end_effect_fade(channel)
             for channel in self.effect_channels:
                 channel.set_volume(volume)
         voice = self._gate_voice(bus)
@@ -758,6 +798,13 @@ class AudioEngine:
         self.room_song_requested = False
         self.last_ui_hover_at = float('-inf')
         self.music_fade_in_pending = False
+        # A selection can change while paused, or the current piece may be
+        # too near its end to switch. Keep the actual arrangement separately.
+        self.playing_song = None
+        self.scene_managed = False
+        self.scene_timing = {}
+        self.pending_music_switch = False
+        self.speaker_effects_active = False
         # Seconds into the current song where the game counts it ended, or None.
         self.music_end = None
         self.volume_levels = dict.fromkeys(VOLUME_KINDS, VOLUME_LEVELS)
@@ -855,38 +902,68 @@ class AudioEngine:
         return changed
 
     def set_music_source(self, source):
-        """Play the songs from `source` (MUSIC_SOURCES) from now on. The song
-        playing goes on, except ambient music: it gives way at once."""
+        """Select a soundtrack, including the current song where possible."""
         if source == self.music_source or not self.music_source_available(source):
             return False
         self._play_music_from(source)
         return True
 
     def _play_music_from(self, source):
-        was_speaker = self.speaker
+        switching = self.music_source != source
         changed = self._use_music(source)
         reload = getattr(self.playback, 'reload', None)
         if reload is not None:
             reload(changed)
-        if self.speaker != was_speaker:
-            # The sounds change place: none carries over.
-            for bus in getattr(self, 'effect_buses', ('effect',)):
+        if self.scene_managed or not self.paused:
+            self._switch_effects()
+        if switching and self.playing_song and not self.scene_managed:
+            self.pending_music_switch = self.paused
+            if not self.paused:
+                self._switch_game_song()
+
+    def _switch_effects(self):
+        """Only the speaker replaces the game's digitized effects."""
+        if self.speaker == self.speaker_effects_active:
+            return
+        single = getattr(self.playback, 'set_single_voice', None)
+        if single is not None:
+            single(self.speaker, fade=not self.paused and not self.scene_managed)
+        self.speaker_effects_active = self.speaker
+        for bus in self.effect_buses:
+            if single is None:
                 self.playback.stop(bus)
-                setattr(self, f'current_{bus}', None)
-                setattr(self, f'pending_{bus}', None)
-            self.pending_effects.clear()
-            self.gate_events = None
-            single = getattr(self.playback, 'set_single_voice', None)
-            if single is not None:
-                single(self.speaker)
-        if self.pending_song_ambient:
-            self.pending_song = None
-            self.pending_song_ambient = False
-        if self.current_music_ambient and self.current_music in changed:
-            self.playback.stop('music')
-            self.current_music = None
-            self.current_music_ambient = False
-            self.current_music_group = None
+            setattr(self, f'current_{bus}', None)
+            setattr(self, f'pending_{bus}', None)
+        self.pending_effects.clear()
+        self.gate_events = None
+
+    def _track_song(self, key, entry, offset, *, scene=False):
+        self.playing_song = key, entry
+        self.scene_managed = scene
+        self.pending_music_switch = False
+        self.music_clock = [None if self.paused else time.monotonic(), offset]
+        self.music_end = (entry['duration'] if not scene and entry.get('music_source') in DOS_MUSIC_SOURCES
+                          else None)
+
+    def _switch_game_song(self):
+        """Change only the recording and clock. Keep the game cue and all requests."""
+        self.pending_music_switch = False
+        key, old = self.playing_song
+        new = self.cues.get(key) if isinstance(key, int) else self.scene_cues.get(key)
+        switch = getattr(self.playback, 'switch_song', None)
+        if not new or new.get('file') == old.get('file') or switch is None:
+            return
+        elapsed = self.music_elapsed()
+        if elapsed is None or not old.get('duration') or not new.get('duration'):
+            return
+        offset = game_position(self.current_music, old, new, elapsed, scene=self.scene_timing.get(str(key)))
+        if offset is None:
+            return
+        try:
+            if switch(key, offset, self.bus_volume('music')):
+                self._track_song(key, new, offset)
+        except (OSError, RuntimeError, ValueError):
+            logging.getLogger(__name__).exception("Could not switch game music %s to %s", key, self.music_source)
 
     def song_metadata(self, cue, *, source=None):
         """game_song's metadata of a song when it plays from another source
@@ -895,6 +972,13 @@ class AudioEngine:
         if not entry or entry.get('music_source') not in DOS_MUSIC_SOURCES:
             return None
         return {"duration": entry["duration"], "markers": dict(entry["markers"]), "kind": 0}
+
+    def begin_scene_music(self, sounds):
+        """Hand the playhead to IntroPlayer, including carpet and throne songs.
+        Keep the original marker map if a song carries back into gameplay."""
+        self.scene_managed = True
+        self.pending_music_switch = False
+        self.scene_timing = sounds
 
     def scene_metadata(self, sounds, *, source=None):
         """A scene's {key: sound metadata}, with the length and cue points of
@@ -913,13 +997,13 @@ class AudioEngine:
     def switch_scene_song(self, resource_id, offset):
         key = scene_sound_key(resource_id, 0)
         cue = key if key in self.scene_cues else resource_id
-        switch = getattr(self.playback, 'switch_scene_song', None)
-        if self.paused or self.current_music != resource_id or switch is None:
+        entry = self.scene_cues.get(key) or self.cues.get(cue)
+        switch = getattr(self.playback, 'switch_song', None)
+        if self.paused or self.current_music != resource_id or switch is None or not entry or entry.get('silent'):
             return False
         if not switch(cue, offset, self.bus_volume('music')):
             return False
-        self.music_clock = [time.monotonic(), offset]
-        self.music_end = None
+        self._track_song(cue, entry, offset, scene=True)
         return True
 
     def play_ambient(self, kind, pan=0.0):
@@ -952,6 +1036,7 @@ class AudioEngine:
         return cue in self.cues and bool(self.cues[cue].get("file"))
 
     def play_intro(self, resource_id, kind, offset=0):
+        self._switch_effects()
         banked = scene_sound_key(resource_id, kind)
         cue = banked if banked in self.scene_cues else resource_id
         metadata = self.scene_cues.get(banked) if cue == banked else self.cues.get(cue)
@@ -960,7 +1045,6 @@ class AudioEngine:
         bus = "music" if kind == 0 else "effect"
         if kind == 0:
             self.music_fade_in_pending = False
-            self.music_end = None
             self.current_music = resource_id
             self.current_music_ambient = False
             self.pending_song = None
@@ -979,6 +1063,10 @@ class AudioEngine:
             self.playback.play(bus, cue, offset=offset)
         else:
             self.playback.play(bus, cue)
+        if kind == 0:
+            # The credits scroll on their own timer. IntroPlayer owns all
+            # other scene changes, including any outstanding marker waits.
+            self._track_song(cue, metadata, offset, scene=cue != CREDITS_SONG)
         if self.paused:
             self.playback.pause(True)
 
@@ -1102,6 +1190,8 @@ class AudioEngine:
         else:
             self.playback.stop('music')
         self.music_end = None
+        self.playing_song = None
+        self.pending_music_switch = False
 
     def death_ready(self):
         if self.mix_effects and any(cue not in UNAWAITED_CUES and cue != SURF_CUE for cue in
@@ -1177,8 +1267,6 @@ class AudioEngine:
             if ring_out is not None and self._song_ringing():
                 ring_out()
             entry = self.cues.get(self.pending_song) or {}
-            self.music_end = (entry['duration'] if entry.get('music_source') in DOS_MUSIC_SOURCES
-                              else None)
             self.current_music = self.pending_song
             self.current_music_ambient = self.pending_song_ambient
             self.current_music_group = self.pending_music_group
@@ -1189,7 +1277,8 @@ class AudioEngine:
             else:
                 self.playback.play("music", self.current_music)
             self.music_fade_in_pending = False
-            self.music_clock = [time.monotonic(), 0.0]
+            self.scene_timing = {}
+            self._track_song(self.current_music, entry, 0.0)
         self.stopped_effects.clear()
 
     def _prepare_gate_events(self):
@@ -1270,6 +1359,8 @@ class AudioEngine:
                 self.pending_song_ambient = False
             if self.current_music_ambient:
                 self.playback.stop("music")
+                self.playing_song = None
+                self.pending_music_switch = False
                 self.current_music = None
                 self.current_music_ambient = False
 
@@ -1284,6 +1375,10 @@ class AudioEngine:
                 clock[0] = time.monotonic()
         self.paused = paused
         self.playback.pause(paused)
+        if not paused:
+            self._switch_effects()
+            if self.pending_music_switch and not self.scene_managed:
+                self._switch_game_song()
 
     def music_elapsed(self):
         """Seconds the current game song has played, or None."""
@@ -1294,12 +1389,14 @@ class AudioEngine:
 
     def reset(self, keep_music=False):
         """Stop every sound; with `keep_music`, the playing song continues."""
+        self.scene_managed = False
         self.room_song_scope = None
         self.room_song_requested = False
         for bus in self.effect_buses:
             self.playback.stop(bus)
         if not keep_music:
             self._stop_music()
+            self.scene_timing = {}
             self.current_music = None
             self.music_fade_in_pending = False
             self.current_music_ambient = False

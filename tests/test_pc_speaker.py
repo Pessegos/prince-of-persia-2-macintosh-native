@@ -518,7 +518,7 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(audio.song_metadata(40)['markers'], {'a': 1.0})
         self.assertTrue(audio.cues[41]['silent'])
         self.assertEqual(audio.song_metadata(41)['duration'], 11.0)
-        playback.set_single_voice.assert_called_once_with(True)
+        playback.set_single_voice.assert_called_once_with(True, fade=True)
 
     def test_the_speaker_plays_the_effects_too_with_their_rules(self):
         audio, playback = self.engine('mac')
@@ -532,12 +532,12 @@ class EngineTests(unittest.TestCase):
         self.assertTrue(audio.scene_cues['scene-1-5']['silent'])
         changed = playback.reload.call_args.args[0]
         self.assertEqual(set(changed), {40, 41, 7, 8, 17, 'scene-1-5', 'scene-1-6'})
-        playback.set_single_voice.assert_called_with(True)
+        playback.set_single_voice.assert_called_with(True, fade=True)
         # Back: the Macintosh's own sounds, and every voice again.
         self.assertTrue(audio.set_music_source('mac'))
         self.assertIs(audio.cues[7], audio.mac_effects[7])
         self.assertEqual(audio.scene_cues['scene-1-5']['file'], 'scene-1-5.wav')
-        playback.set_single_voice.assert_called_with(False)
+        playback.set_single_voice.assert_called_with(False, fade=True)
 
     def test_other_dos_soundtracks_keep_the_macintosh_sounds(self):
         audio, playback = self.engine('mac')
@@ -589,7 +589,23 @@ class EngineTests(unittest.TestCase):
         self.assertTrue(audio.set_music_source(DOS_SPEAKER_MUSIC))
         self.assertEqual(audio.pending_effects, {})
         self.assertIsNone(audio.current_effect)
-        playback.stop.assert_any_call('effect')
+        playback.set_single_voice.assert_called_once_with(True, fade=True)
+
+    def test_a_round_trip_in_pause_leaves_game_effects_untouched(self):
+        audio, playback = self.engine('mac')
+        audio.add_sound(7)
+        audio.pause(True)
+        audio.set_music_source(DOS_SPEAKER_MUSIC)
+        audio.set_music_source('mac')
+        audio.pause(False)
+        playback.set_single_voice.assert_not_called()
+        self.assertIn(7, audio.pending_effects)
+        audio.pause(True)
+        audio.set_music_source(DOS_SPEAKER_MUSIC)
+        playback.set_single_voice.assert_not_called()
+        audio.pause(False)
+        playback.set_single_voice.assert_called_once_with(True, fade=True)
+        self.assertFalse(audio.pending_effects)
 
 
 class SingleVoiceTests(unittest.TestCase):
@@ -643,6 +659,48 @@ class SingleVoiceTests(unittest.TestCase):
         self.playback.play_effect(26)
         self.assertTrue(self.playback.busy('effect'))
         self.assertIs(self.playback.channels['effect'].get_sound(), self.playback.sounds[26])
+
+    def test_live_silent_arrangement_keeps_time_and_leaves_the_speaker_to_effects(self):
+        playback = self.playback
+        playback.play('music', 40)
+        first = playback.channels['music']
+        self.speaker(silent_song=11)
+        self.assertTrue(playback.switch_song(40, 4, 1))
+        self.assertIs(playback.music_tail, first)
+        self.assertTrue(playback.busy('music'))
+        self.assertFalse(playback.music_sounding)
+        playback.play('effect', 7)
+        self.assertTrue(playback.busy('effect'))
+        playback.set_single_voice(False)
+        playback.reload({40: self.cues[40]})
+        self.assertTrue(playback.switch_song(40, 0.75, 1))
+        self.assertTrue(playback.music_sounding)
+        self.assertIs(playback.channels['music'], first)
+        self.assertAlmostEqual(first.get_sound().get_length(), 1.25, places=3)
+
+    def test_outgoing_effects_fade_without_delaying_or_repeating_a_game_event(self):
+        playback = self.playback
+        playback.play_effect(7)
+        mixed = playback.effects[7]
+        playback.play('mechanism', 10)
+        gate = playback.channels['mechanism']
+        playback.set_single_voice(True, fade=True)
+        self.assertEqual(playback.playing_effects(), ())
+        self.assertFalse(playback.busy('mechanism'))
+        self.assertIn(gate, playback.fading_effects)
+        self.assertIn(mixed, playback.fading_effects)
+        self.assertNotIn(mixed, playback._speaker_effect_buses())
+        self.assertNotIn(gate, playback._speaker_effect_buses())
+        playback.play('effect', 26)
+        self.assertTrue(playback.busy('effect'))
+        playback.set_single_voice(False, fade=True)
+        self.assertFalse(playback.busy('effect'))
+        playback.play('mechanism', 7)
+        self.assertTrue(playback.busy('mechanism'))
+        self.assertIs(gate.get_sound(), playback.sounds[7])
+        playback.set_volume('effect', 0)
+        self.assertFalse(playback.channels['effect'].get_busy())
+        self.assertFalse(playback.fading_effects)
 
     def test_an_absent_sound_leaves_the_speaker_alone(self):
         self.speaker()

@@ -671,6 +671,8 @@ class IntroPlayer:
         if prince is not None and "prince" in program:
             self.follow = (prince[0] - program["prince"][0], prince[1] - program["prince"][1])
         # The songs' lengths and cue points as `audio` plays them.
+        if hasattr(audio, 'begin_scene_music'):
+            audio.begin_scene_music(program['audio'])
         timing_audio = timing_audio or audio
         scene_metadata = getattr(timing_audio, 'scene_metadata', None)
         sounds = scene_metadata(program["audio"]) if callable(scene_metadata) else None

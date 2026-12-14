@@ -1,11 +1,56 @@
-"""Changing an arrangement while the same scene keeps playing."""
+"""Changing the arrangement of a song in progress."""
 
 import math
 
-from pop2.music_transition import HORSE_END_SECONDS
+from pop2.music_transition import HORSE_END_SECONDS, fade_pcm
 
 
 CROSSFADE_MS = 150
+
+
+# Seconds into the three level-exit songs, from matching MIDI note attacks,
+# the DOS sequencer clock and the speaker note timeline, respectively. The
+# speaker omits the introductions of LvCav and LvTemple and has shorter
+# endings. Stretching the whole file would skip part of the melody.
+#                     Macintosh      SB / MT-32       PC speaker
+EXIT_PHRASES = {
+    32:  ((0.945, 2.289), (1.008, 2.438), (0.347, 1.708)),  # second note, trill
+    124: ((9.925,),       (10.029,),      (9.847,)),        # closing phrase
+    187: ((2.460, 9.884), (2.488, 9.988), (0.403, 7.833)),  # second and last melody notes
+}
+
+
+def game_position(cue, old, new, elapsed, *, scene=None):
+    """Follow a gameplay cue even when its other version is much shorter or silent."""
+    if scene or cue == 25006:
+        # A film's song can continue into the next level. Its original Mac
+        # markers are in the scene program, absent from the audio manifest.
+        if scene and not old.get('music_source'):
+            old = scene
+        if scene and not new.get('music_source'):
+            new = scene
+        return matching_position(old, new, elapsed, cue=cue)
+
+    def markers(entry):
+        if cue in EXIT_PHRASES:
+            source = entry.get('music_source')
+            index = 2 if source == 'dos-speaker' else 1 if source else 0
+            times = EXIT_PHRASES[cue][index]
+            return dict(enumerate(times)) if times[-1] < entry['duration'] else {}
+        if cue == 115:
+            if entry.get('music_source'):
+                return entry.get('markers', {})
+            # FlyinRug crosses into and out of the carpet scene. The Mac
+            # file has 92 beats at a constant tempo, with these three cues.
+            beat = entry['duration'] / 92
+            return {'a': 12 * beat, 'b': 60 * beat, 'c': 64 * beat}
+        # DOS-only markers would shift the playhead on a round trip via Mac.
+        return {}
+
+    before, after = markers(old), markers(new)
+    if before.keys() != after.keys():
+        before, after = {}, {}
+    return _position(old['duration'], new['duration'], before, after, elapsed)
 
 
 def matching_position(old, new, elapsed, *, cue=None):
@@ -21,9 +66,13 @@ def matching_position(old, new, elapsed, *, cue=None):
     if not before and not 0.75 <= new['duration'] / old['duration'] <= 4 / 3:
         # Without a common cue, substantially different arrangements are unsafe.
         return None
+    return _position(old['duration'], new['duration'], before, after, elapsed)
+
+
+def _position(old_end, new_end, before, after, elapsed):
     points = [(0.0, 0.0)]
     points.extend(sorted((at, after[name]) for name, at in before.items()))
-    points.append((old['duration'], new['duration']))
+    points.append((old_end, new_end))
     if any(not math.isfinite(at) for pair in points for at in pair):
         return None
     position = None
@@ -32,22 +81,33 @@ def matching_position(old, new, elapsed, *, cue=None):
             return None
         if a <= elapsed < c and d > b:
             position = b + (elapsed - a) * (d - b) / (c - a)
-    if (position is None or min(old['duration'] - elapsed, new['duration'] - position)
+    if (position is None or min(old_end - elapsed, new_end - position)
             < CROSSFADE_MS / 1000):
         return None
     return position
 
 
-def crossfade_music(playback, sound, offset, gain):
+def crossfade_music(playback, sound, offset, gain, *, silent_duration=None):
     """Leave the outgoing SDL channel at its actual playhead while the new one fades in."""
     mixer = playback.mixer
-    rate, bits, channels = mixer.get_init()
-    frame_bytes = (abs(bits) // 8) * channels
-    start = int(offset * rate) * frame_bytes
-    remaining = memoryview(sound).cast('B')[start:]
-    if len(remaining) < round(rate * CROSSFADE_MS / 1000) * frame_bytes:
-        return False
-    incoming = mixer.Sound(buffer=remaining)
+    loops = 0
+    if silent_duration is not None:
+        # A silent speaker song is a short shared buffer, timed by the game clock.
+        incoming = sound
+        loops = max(0, math.ceil((silent_duration - offset) / max(sound.get_length(), 0.01)) - 1)
+    else:
+        rate, bits, channels = mixer.get_init()
+        frame_bytes = (abs(bits) // 8) * channels
+        start = int(offset * rate) * frame_bytes
+        remaining = memoryview(sound).cast('B')[start:]
+        fade_bytes = round(rate * CROSSFADE_MS / 1000) * frame_bytes
+        if len(remaining) < fade_bytes:
+            return False
+        incoming = mixer.Sound(buffer=remaining)
+        # SDL's fade-in writes its original gain back on every audio callback,
+        # even after a mute. Shape only the private copy's first 150 ms.
+        head = memoryview(incoming).cast('B')[:fade_bytes]
+        head[:] = fade_pcm(head, rate, channels, into=CROSSFADE_MS / 1000)
     outgoing = playback.channels['music']
     if not outgoing.get_busy():
         return False
@@ -58,7 +118,10 @@ def crossfade_music(playback, sound, offset, gain):
     channel = playback.music_tail
     channel.stop()
     channel.set_volume(gain)
-    channel.play(incoming, fade_ms=CROSSFADE_MS)
-    outgoing.fadeout(CROSSFADE_MS)
+    channel.play(incoming, loops=loops)
+    if outgoing.get_volume():
+        outgoing.fadeout(CROSSFADE_MS)
+    else:
+        outgoing.stop()
     playback.music_tail, playback.channels['music'] = outgoing, channel
     return True
