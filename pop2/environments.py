@@ -2598,10 +2598,15 @@ class Temple(PlayerShadow, Caverns):
         # triggers (2:63e6/6402, 6642). Taking this snapshot at frame_start
         # erases a newly opened tile without showing its first moving pose.
         scene = self.scene
-        cues, scene.game.caverns.trapdoors.drawn = scene.game.caverns.trapdoors.present(scene.level_map)
+        doors = scene.game.caverns.trapdoors
+        cues, doors.drawn = doors.present(scene.level_map)
         if cues:
-            if getattr(scene, 'audio', None) is not None:
-                scene.audio.stop_sound(LOOP_CUE)
+            audio = getattr(scene, 'audio', None)
+            if audio is not None:
+                # A panel closing still makes its impact, while any other
+                # moving panels keep their shared motion sound.
+                if not (audio.mix_effects and not audio.speaker and any(m[3] != -1 for m in doors.bank)):
+                    audio.stop_sound(LOOP_CUE)
             scene.sequence_state.sound_events.extend(cues)
             # Presentation restores finished cells. Rebuild their scenery
             # in this frame too, including panels in linked rooms.

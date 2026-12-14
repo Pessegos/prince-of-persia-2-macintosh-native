@@ -134,6 +134,18 @@ disappears without a stop. The blend and release are port mix choices.
 The controller, PC Speaker and single-channel playback retain their
 existing rules. See `tests.test_slide_rock_audio` for the mixer checks.
 
+For the [temple trapdoors](research/temple-trapdoor-advance.md), mixed
+playback puts the clack (197) and the first swing (198) on one sample
+clock. This removes gaps between updates (28 ms after the opening and
+78 ms between swings in one 12 Hz capture). Only the 6428-frame swing
+repeats. A restored open door can start directly with 198. An additional
+door can play its clack without doubling the swing. The
+[closing update](research/temple-trapdoor-presentation.md) still plays
+27 immediately. The last moving panel releases 198 over 40 ms. A
+2.2 s timeout guards against lost stops beyond a full 16-update cycle.
+These are mix choices. Single-channel and PC Speaker playback still
+follow individual requests. See `tests.test_trapdoor_audio`.
+
 The port's mixed-effects policy allows distinct effects to overlap, with one
 gate voice for opening and one for closing. This is an intentional exception
 to the native single-effect arbitration below, not a recovered Sound Manager rule.

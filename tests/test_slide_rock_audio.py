@@ -127,7 +127,7 @@ class RockAudioTests(unittest.TestCase):
         self.audio.drain(state)
         self.audio.flush()
         self.assertIs(self.p.effects.get(192), channel)
-        self.assertIsNone(self.p.ambient_tails['rock'].channel)
+        self.assertIsNone(self.p.effect_loops[192].tail.channel)
 
     def test_missing_stop_cannot_leave_an_infinite_loop(self):
         import time
@@ -137,7 +137,7 @@ class RockAudioTests(unittest.TestCase):
             self.clock.wait(.035)
         self.assertFalse(channel.get_busy())
         self.assertFalse(self.audio.sound_playing(192))
-        self.assertFalse(self.p.rock_sustain.positions)
+        self.assertFalse(self.p.effect_loops[192].positions)
 
     def test_mute_and_reset_retire_a_fading_rock(self):
         for stop in (lambda: self.audio.set_sound_enabled(False), self.audio.reset):

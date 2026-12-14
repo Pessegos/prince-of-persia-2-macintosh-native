@@ -16,7 +16,7 @@ import numpy as np
 from pop2.paths import ASSET_DIR
 from pop2.audio_duck import PcmGateDuck
 from pop2.audio_release import AmbientTail, PcmRelease, VictoryClock, seamless_loop
-from pop2.audio_loop import PcmSustain, gate_loop_bounds, rock_loop_bounds
+from pop2.audio_loop import EffectLoop, PcmSustain, gate_loop_bounds, rock_loop_bounds, trapdoor_loop_bounds
 from pop2.ui_audio import HOVER_NOTES, menu_pcm
 from pop2.bat_sound import bat_pcm
 from pop2.fire_sound import fire_pcm
@@ -29,6 +29,7 @@ from pop2.music_transition import (
 from pop2.scene_music import CROSSFADE_MS, HorseEnding, crossfade_music, game_position, new_music_channel
 from pop2.pc_speaker import DOS_PRIORITIES
 from pop2.slide_rocks import MOVING_CUE as SLIDE_ROCK_CUE
+from pop2.trapdoors import LOOP_CUE as TRAP_MOTION, OPEN_CUE as TRAP_OPEN
 
 
 GATE_SLAM_DELAY = 11 / 60
@@ -47,6 +48,7 @@ MECHANISM_CUES = frozenset(GATE_PRIORITY)
 SURF_CUE = 51
 SURF_RELEASE = .550
 ROCK_RELEASE = .060
+TRAP_RELEASE = .040
 # Outgoing release and incoming attack, in seconds. Let the first combat
 # beat through immediately, then ease back into exploration more gradually.
 ENTER_COMBAT = (.300, .025)
@@ -385,16 +387,23 @@ class MixerPlayback:
                 else:
                     self.sounds[cue] = mixer.Sound(buffer=seamless_loop(
                         original.get_raw(), channels, rate * 12 // 1000))
-        self.rock_sustain = None
-        if SLIDE_ROCK_CUE in self.sounds:
-            info = cues[SLIDE_ROCK_CUE]
-            bounds = rock_loop_bounds(self.directory / info['file'], info, rate)
+        self.effect_loops = {}
+        for cue, loop_bounds, release in ((SLIDE_ROCK_CUE, rock_loop_bounds, ROCK_RELEASE),
+                                          (TRAP_MOTION, trapdoor_loop_bounds, TRAP_RELEASE)):
+            if cue not in self.sounds:
+                continue
+            info = cues[cue]
+            bounds = loop_bounds(self.directory / info['file'], info, rate)
             if bounds is not None:
-                tail = self.ambient_tails['rock'] = AmbientTail(mixer)
-                sound = self.sounds[SLIDE_ROCK_CUE]
-                self.rock_sustain = PcmSustain(tail.library, sound.get_raw(), channels, *bounds,
-                                               blend=round(rate * .002))
-                self.rock_lifetime = max(250, round(sound.get_length() * 1000))
+                options = {}
+                if cue == SLIDE_ROCK_CUE:
+                    options['blend'] = round(rate * .002)
+                elif cue == TRAP_MOTION:
+                    # The longest opening lasts 16 game updates (up to 1.6 s).
+                    options.update(opening=self.sounds.get(TRAP_OPEN), timeout_ms=2200)
+                loop = EffectLoop(mixer, self.sounds[cue], bounds, release, **options)
+                self.effect_loops[cue] = loop
+                self.ambient_tails[cue] = loop.tail
         # The effects as made here, for when another source's are put back.
         self.original_sounds = self.sounds.mac_effects
         self.original_sounds.update((cue, self.sounds[cue]) for cue in self.sounds if _made_here(cues[cue]))
@@ -742,6 +751,12 @@ class MixerPlayback:
         for cue, channel in tuple(self.effects.items()):
             if not channel.get_busy():
                 del self.effects[cue]
+            elif cue == TRAP_OPEN and TRAP_MOTION in self.effect_loops:
+                # SDL already crossed the boundary, even between game updates.
+                loop = self.effect_loops[TRAP_MOTION]
+                index = self.effect_channel_ids[channel]
+                if loop.positions.get(index, -1) >= loop.prefix_frames:
+                    self.effects[TRAP_MOTION] = self.effects.pop(TRAP_OPEN)
         return tuple(self.effects)
 
     def play_effect(self, cue):
@@ -753,9 +768,16 @@ class MixerPlayback:
             return
         if cue == SURF_CUE:
             self._stop_ambient_tail('effect')
-        rock = cue == SLIDE_ROCK_CUE and self.rock_sustain is not None
-        if rock:
-            self._stop_ambient_tail('rock')
+        loop = self.effect_loops.get(TRAP_MOTION if cue == TRAP_OPEN else cue)
+        if loop is not None:
+            if cue == TRAP_OPEN and (not loop.prefix_frames or TRAP_MOTION in self.effects):
+                # Another panel opens over the shared motion. Play its clack alone.
+                self.sustain_effect(TRAP_MOTION)
+                loop = None
+            elif cue == TRAP_MOTION and TRAP_OPEN in self.effects:
+                return
+            else:
+                loop.tail.stop()
         channel = next((item for item in self.effect_channels if not item.get_busy()), None)
         if channel is None:
             index = self.mixer.get_num_channels()
@@ -767,30 +789,34 @@ class MixerPlayback:
         channel.set_volume(self.effect_volume)
         if cue == 26 and self.gate_duck is not None:
             self.gate_duck.watch(self.effect_channel_ids[channel], 'impact')
-        if rock:
-            self.rock_sustain.start(self.effect_channel_ids[channel])
-        if cue == SURF_CUE or rock:
+        if loop is not None:
+            index = self.effect_channel_ids[channel]
+            loop.start(index, 0 if cue == TRAP_OPEN else loop.prefix_frames)
+        if cue == SURF_CUE or loop is not None:
             channel.play(self.sounds[cue], loops=-1)
         else:
             channel.play(self.sounds[cue])
         self.effects[cue] = channel
-        if rock:
-            self.sustain_rock()
+        if loop is not None:
+            loop.renew(index)
 
-    def sustain_rock(self):
-        # Like a gate, the stone requests movement on every active update.
-        # Bound playback if the object disappears without a final stop.
-        channel = self.effects.get(SLIDE_ROCK_CUE)
-        if self.rock_sustain is not None and channel is not None:
-            self.ambient_tails['rock'].expire(self.effect_channel_ids[channel], self.rock_lifetime)
+    def sustain_effect(self, cue):
+        channel = self.effects.get(cue)
+        if channel is not None and cue in self.effect_loops:
+            self.effect_loops[cue].renew(self.effect_channel_ids[channel])
 
-    def release_rock(self):
-        channel = self.effects.pop(SLIDE_ROCK_CUE, None)
+    def release_effect(self, cue):
+        loop = self.effect_loops.get(cue)
+        if loop is None:
+            self.stop_effect(cue)
+            return
+        channel = self.effects.pop(cue, None)
+        if cue == TRAP_MOTION and channel is None and TRAP_OPEN in self.effects:
+            # A very early close also cancels the upcoming motion.
+            if self.effect_channel_ids[self.effects[TRAP_OPEN]] in loop.positions:
+                channel = self.effects.pop(TRAP_OPEN)
         if channel is not None:
-            if self.rock_sustain is None:
-                channel.stop()
-            else:
-                self._release_ambient('rock', channel, self.effect_channel_ids[channel], ROCK_RELEASE)
+            loop.tail.fade(channel, self.effect_channel_ids[channel], loop.release)
 
     def stop_effect(self, cue):
         channel = self.effects.pop(cue, None)
@@ -883,7 +909,8 @@ class MixerPlayback:
             for channel in self._music_tails():
                 channel.stop()
         if bus == 'effect':
-            self._stop_ambient_tail('rock')
+            for loop in getattr(self, 'effect_loops', {}).values():
+                loop.tail.stop()
             for channel in tuple(getattr(self, 'fading_effects', ())):
                 self._end_effect_fade(channel)
             for cue in tuple(self.effects):
@@ -910,7 +937,8 @@ class MixerPlayback:
         if bus == 'effect':
             self.effect_volume = volume
             if not volume:
-                self._stop_ambient_tail('rock')
+                for loop in getattr(self, 'effect_loops', {}).values():
+                    loop.tail.stop()
                 for channel in tuple(getattr(self, 'fading_effects', ())):
                     self._end_effect_fade(channel)
             for channel in self.effect_channels:
@@ -966,8 +994,8 @@ class MixerPlayback:
             self.gate_duck.close()
         for sustain in getattr(self, 'gate_sustains', {}).values():
             sustain.close()
-        if self.rock_sustain is not None:
-            self.rock_sustain.close()
+        for loop in getattr(self, 'effect_loops', {}).values():
+            loop.close()
         if self.gate_release is not None:
             for bus in self.channels:
                 voice = self._gate_voice(bus)
@@ -1548,8 +1576,9 @@ class AudioEngine:
             if (cue == SURF_CUE and not self.speaker and self.song_playing(50)
                     and hasattr(self.playback, 'release_surf')):
                 self.playback.release_surf()
-            elif cue == SLIDE_ROCK_CUE and not self.speaker and hasattr(self.playback, 'release_rock'):
-                self.playback.release_rock()
+            elif (cue in (SLIDE_ROCK_CUE, TRAP_MOTION) and not self.speaker
+                  and hasattr(self.playback, 'release_effect')):
+                self.playback.release_effect(cue)
             else:
                 self.playback.stop_effect(cue)
         for bus in self.effect_buses:
@@ -1578,11 +1607,13 @@ class AudioEngine:
             # sound instead of stacking the trap's launch transient over it.
             if 26 in self.pending_effects:
                 self.pending_effects.pop(65, None)
+            if TRAP_OPEN in self.pending_effects:
+                self.pending_effects.pop(TRAP_MOTION, None)
             playing = set(self.playback.playing_effects())
             for cue in self.pending_effects:
                 if cue in playing:
-                    if cue == SLIDE_ROCK_CUE and hasattr(self.playback, 'sustain_rock'):
-                        self.playback.sustain_rock()
+                    if cue == SLIDE_ROCK_CUE and hasattr(self.playback, 'sustain_effect'):
+                        self.playback.sustain_effect(cue)
                         continue
                     # The original restarts sword clashes, debris impacts and
                     # desert stone rises before the preceding tail ends.
