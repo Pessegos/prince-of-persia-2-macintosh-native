@@ -88,7 +88,8 @@ For a local original-image integration check, add `--image PATH_TO_IMAGE.hfs`.
 That runs the actual hidden first-run UI through cancellation and full import,
 validates the resulting installation, renders the intro and levels 1-13, and
 prepares map caches through the signed helper. It also runs the launcher's
-`--prepare --game=IMAGE` import and checks its progress lines. All generated files and user
+`--prepare --game=IMAGE` import, checks its progress lines and verifies that
+the second import reused the installed files. All generated files and user
 data stay inside the disposable test directory. Never upload the disk image
 or the imported installation as build artifacts.
 
