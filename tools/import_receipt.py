@@ -5,6 +5,7 @@ the receipt after committing the files. A missed or interrupted update is
 harmless because the next check hashes every listed file again.
 """
 
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 from pathlib import Path
@@ -117,7 +118,11 @@ class ImportReceipt:
                 audio = json.loads(manifest.read_text(encoding='ascii'))
                 if audio['rendering'] != revision or audio.get('failed'):
                     return
-            files = {name: _hash_file(directory / name) for name in sorted(names)}
+            # The newly written audio is still in the filesystem cache.
+            # Hash in bounded parallel streams before publishing anything.
+            ordered = sorted(names)
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                files = dict(zip(ordered, pool.map(_hash_file, (directory / name for name in ordered))))
             data = dict(files=files, digest=_digest(self.inputs, files))
             draft = directory.parent / (RECEIPT + '.tmp')
             draft.write_text(json.dumps(data), encoding='ascii')

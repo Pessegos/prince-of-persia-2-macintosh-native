@@ -94,6 +94,35 @@ class IntroExtractionTests(unittest.TestCase):
         ):
             extractor.recover_scenes(b"program", b"nis")
 
+    def test_scene_reads_game_cues_in_place_with_private_output_and_distinct_synth_work(self):
+        song = mido.MidiFile()
+        song.tracks.append(mido.MidiTrack([mido.MetaMessage('cue_marker', text='start', time=480)]))
+        data = io.BytesIO()
+        song.save(file=data)
+        bank = {'MIDI': {25010: data.getvalue()}, 'snd ': {}}
+        operations = [{'op': 'sound', 'args': [25010, 0]},
+                      {'op': 'sound', 'args': [40], 'song': True}]
+        with (tempfile.TemporaryDirectory() as folder,
+              patch.object(extractor, 'get_data_fork', return_value=b''),
+              patch.object(extractor, 'mohawk_resources', return_value=bank),
+              patch.object(extractor, 'render_midi', return_value=1) as synth):
+            root = Path(folder).resolve()
+            shared = root / 'audio'
+            shared.mkdir()
+            (shared / 'cue-40.mid').write_bytes(data.getvalue())
+            for name in ('intro', 'ending'):
+                scene = root / '.scenes' / name
+                audio = scene / 'audio'
+                audio.mkdir(parents=True)
+                (audio / 'manifest.json').write_text('{"cues":{"40":{"duration":1}}}')
+                result = extractor.extract_scene_audio(b'', operations, scene, shared_audio=shared)
+                self.assertEqual(result['40']['markers'], {'start': 0.5})
+                self.assertEqual(synth.call_args.args,
+                                 (shared, audio / 'intro-25010.mid', audio / 'intro-25010.wav'))
+                self.assertEqual((audio / 'intro-25010.mid').read_bytes(), data.getvalue())
+            self.assertEqual(len({call.kwargs['work'] for call in synth.call_args_list}), 2)
+            self.assertEqual(list(shared.iterdir()), [shared / 'cue-40.mid'])
+
     def test_audio_import_preserves_markers_and_pcm_headroom(self):
         midi = mido.MidiFile()
         midi.tracks.append(mido.MidiTrack([

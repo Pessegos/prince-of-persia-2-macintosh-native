@@ -99,9 +99,6 @@ SCENES = (
      ("final_spell.json",)),
     ("happy", "Recovering the happy ending...", "extract_happy", ("NIS.rsrc", "Happy.rsrc"), ("happy.json",)),
 )
-# Audio files every scene reads (never writes): the song MIDIs and the
-# renderer's instrument bank.
-SHARED_AUDIO = ("instruments.json", "instrument-*.wav", "cue-*.mid")
 
 
 def _image_files(image_path):
@@ -123,12 +120,13 @@ def _recover_scene(name, image_path, output):
     image, program, files = _image_files(image_path)
     _name, _message, function, arguments, _files = next(scene for scene in SCENES if scene[0] == name)
     globals()[function](image, program, *(files if argument is ALL_FILES else files[argument]
-                                           for argument in arguments), Path(output), lambda _text: None)
+                                           for argument in arguments), Path(output), lambda _text: None,
+                         shared_audio=Path(output).parents[1] / "audio")
 
 
 def _helper_pool():
     """The processes for the recorded demo and the story scenes, below
-    normal priority beside the cavern workers (whose work takes longest)."""
+    normal priority beside the scenery and music workers."""
     return ProcessPoolExecutor(SCENE_WORKERS, initializer=background_worker)
 
 
@@ -139,12 +137,6 @@ def _scene_directory(staging, name):
     audio.mkdir(parents=True)
     if (staging / "audio/manifest.json").is_file():
         shutil.copyfile(staging / "audio/manifest.json", audio / "manifest.json")
-    for pattern in SHARED_AUDIO:
-        for path in (staging / "audio").glob(pattern):
-            try:
-                os.link(path, audio / path.name)
-            except OSError:
-                shutil.copyfile(path, audio / path.name)
     return directory
 
 
@@ -165,11 +157,9 @@ def _merge_scene(staging, directory, manifest, base):
                                  if name not in base[key] or base[key][name] != entry)
         elif value != base[key]:
             manifest[key] = value
-    shared = {path.name for pattern in SHARED_AUDIO for path in (staging / "audio").glob(pattern)}
     for path in sorted(directory.rglob("*")):
         relative = path.relative_to(directory)
-        if not path.is_file() or relative.as_posix() == "audio/manifest.json" or (
-                relative.parent.as_posix() == "audio" and relative.name in shared):
+        if not path.is_file() or relative.as_posix() == "audio/manifest.json":
             continue
         (staging / relative).parent.mkdir(parents=True, exist_ok=True)
         path.replace(staging / relative)
@@ -188,9 +178,8 @@ class SceneryProgress:
     """The level scenery's progress (0-TOTAL) from the cavern export's own
     messages, which it passes on.
 
-    Shares of a parallel export on a 16-core reference import (19.8 s): the
-    levels' rooms by 3.4 s, the floor-slot dependency renders by 13.5 s,
-    their combinations by 18.6 s, then the saved files. A serial export
+    The parallel weights follow a complete drawing pass. A verified sparse
+    pass spends less time on combinations. A serial export
     (one worker) prepares every level, then draws and saves each in turn.
     """
 
@@ -231,7 +220,7 @@ class SceneryProgress:
                     if match and int(match.group(2)):
                         setattr(self, name, int(match.group(1)) / int(match.group(2)))
             value = round(self.TOTAL * self.fraction())
-            if value != self.shown:
+            if value > self.shown:
                 self.shown = value
                 self.steps('scenery', value, self.TOTAL)
 
@@ -429,7 +418,15 @@ def extract_assets(image_path, output_dir=ASSET_DIR, progress=lambda _text: None
             if path.is_file():
                 name = path.relative_to(staging).as_posix()
                 resources[name] = path.read_bytes() if contents else None
+        # A new installation has no audio directory in the worker's
+        # staging area. Move the complete tree once, including CD tracks.
+        audio = output_dir / 'audio'
+        moved = (staging / 'audio').is_dir() and not audio.exists()
+        if moved:
+            (staging / 'audio').rename(audio)
         for name in resources:
+            if moved and name.startswith('audio/'):
+                continue
             (output_dir / name).parent.mkdir(parents=True, exist_ok=True)
             (staging / name).replace(output_dir / name)
     if receipt is not None and receipt.unchanged(image_path, _dos_game(image_path)):
