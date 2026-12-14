@@ -65,24 +65,40 @@ class Paper:
 
     def __init__(self, drawing, types):
         self._palette = None
-        pixels = drawing.repeat(2, 0).repeat(2, 1)
-        text = types[pixels]
-        # At twilight the stroke edges lead the face by a few ticks.
+        self.drawing = drawing
+        self.types = types
+        self.inks = None
+        # Paper is either solid or clear. A one-bit mask copies pixels
+        # without blending the whole screen on every tide tick.
+        mask = Image.fromarray(drawing).point([255] * 255 + [0], "1")
+        self.mask = mask.resize((960, 600), NEAREST)
+
+    def _twilight_inks(self):
+        # At twilight the stroke edges lead the face by a few ticks. Only
+        # then do the four output pixels of a logical pixel differ.
+        pixels = np.asarray(Image.fromarray(self.drawing).resize(self.mask.size, NEAREST))
+        text = self.types[pixels]
         shadow = np.roll(text, (1, 1), (0, 1))
         highlight = np.roll(text, (-1, -1), (0, 1))
-        self.inks = pixels.astype("u2") + 256 * np.where(
-            shadow, 1, np.where(highlight, 2, 0)
-        ).astype("u2")
-        self.mask = Image.fromarray((pixels != 255).astype("u1") * 255)
+        inks = pixels.astype(np.intp)
+        inks[highlight] += 512
+        inks[shadow] = pixels[shadow].astype(np.intp) + 256
+        return inks
 
     def draw(self, image, palette, switch):
         if self._palette is not palette:
-            layer = (
-                np.take(palette, self.inks, mode="clip").view("u1").reshape(600, 960, 4)
-            )
-            layer[6:32, 918:944, :3] = switch
+            if np.array_equal(palette[:512], palette[256:]):
+                pixels = palette[self.drawing].view("u1").reshape(300, 480, 4)
+                self.layer = Image.fromarray(pixels).resize(self.mask.size, NEAREST)
+                self.layer.paste(Image.fromarray(switch), (918, 6))
+                self.inks = None
+            else:
+                if self.inks is None:
+                    self.inks = self._twilight_inks()
+                pixels = palette[self.inks].view("u1").reshape(600, 960, 4)
+                pixels[6:32, 918:944, :3] = switch
+                self.layer = Image.fromarray(pixels)
             self._palette = palette
-            self.layer = Image.fromarray(layer)
         image.paste(self.layer, (0, 0), self.mask)
 
 
@@ -101,6 +117,7 @@ class Harbour:
         self.first = data["harbour"].reshape(600, 960)
         self.ids = self.first.copy()
         self.frame = 0
+        self._level = None
         self.offsets = data["offsets"]
         self.edits = data["changes"]
         self.glint = np.zeros(self.palette.shape[1], bool)
@@ -116,6 +133,10 @@ class Harbour:
             (int(y), int(width), speed, data[f"strip{i}"], data[f"air{i}"])
             for i, (y, width, speed) in enumerate(data["bands"])
         ]
+        # The strips store a presence flag. Give visible pixels full alpha
+        # once so the daytime pass can copy all four bytes together.
+        for _, _, _, strip, _ in self.bands:
+            strip[:, :, 3] = (strip[:, :, 3] != 0) * 255
         self.vx, self.vy, self.vk = (data[key] for key in ("vx", "vy", "vk"))
         self.level, self.veil, self.opacity = (
             data[key] for key in ("level", "veil", "opacity")
@@ -134,15 +155,27 @@ class Harbour:
         self.meteor = (seconds, random.choice(self.trails))
         self.next_star = seconds + random.uniform(6, 12)
 
-    def _tide(self, frame):
+    def _tide(self, frame, level):
+        # Keep one clean, coloured tide pose. Only the sparse edits change
+        # between idle frames. Recolour from the IDs after a palette change
+        # or a rewind, including a wrap from the last pose to the first.
+        palette = self.palette[level]
         if frame < self.frame:
             self.ids[:] = self.first
             self.frame = 0
+            self._level = None
         while self.frame < frame:
             left, right = self.offsets[self.frame : self.frame + 2]
             indices, values = self.edits[left:right].T
-            self.ids.flat[indices] = values
+            self.ids.ravel()[indices] = values
+            if self._level == level:
+                self._pixels.ravel()[indices] = palette[values]
             self.frame += 1
+        if self._level != level:
+            self._pixels = palette[self.ids]
+            self._level = level
+        # Reflections, sky, clouds and UI must never enter the cached pose.
+        return self._pixels.copy().view("u1").reshape(600, 960, 4)
 
     def _reflect(self, canvas, dx, strength):
         # Remove the old glints before projecting them. Clip against the
@@ -158,16 +191,38 @@ class Harbour:
         p = y[wet], x[wet]
         canvas[p] = np.rint(canvas[p] * (1 - strength) + light[wet] * strength)
 
+    def _sky(self, canvas, slot):
+        sky = self.data[f"sky{slot}"]
+        alpha = sky[:, :, 3]
+        if np.any((alpha != 0) & (alpha != 255)):
+            # The first and last few poses fade in/out. Preserve Pillow's
+            # rounding and the opaque destination alpha of the harbour.
+            overlay = Image.fromarray(sky).resize((960, 350), NEAREST)
+            layer = Image.fromarray(canvas[:350])
+            layer.paste(overlay, (0, 0), overlay)
+            canvas[:350] = np.asarray(layer)
+            canvas[:350, :, 3] = 255
+        else:
+            # Most poses are opaque cutouts. Copy a packed pixel into all
+            # four positions of its 2x2 block without a full-size overlay.
+            mask = alpha != 0
+            source = sky.view("u4")[:, :, 0]
+            target = canvas[:350].view("u4")[:, :, 0]
+            for y in (0, 1):
+                for x in (0, 1):
+                    np.copyto(target[y::2, x::2], source, where=mask)
+
     def _clouds(self, canvas, seconds, u):
         if u < 0.51:
             for top, width, speed, strip, air in self.bands:
                 start = int(seconds * speed + 0.5) % width
                 view = strip[:, start : start + 960]
                 mask = air & (view[:, :, 3] != 0)
-                region = canvas[top : top + len(air), :, :3]
+                band = canvas[top : top + len(air)]
                 if not u:
-                    np.copyto(region, view[:, :, :3], where=mask[:, :, None])
+                    np.copyto(band.view("u4"), view.view("u4"), where=mask[:, :, None])
                     continue
+                region = band[:, :, :3]
                 dye = view[mask, :3]
                 amber = np.minimum(
                     dye
@@ -210,20 +265,14 @@ class Harbour:
                 image.paste(sprite, (2 * x, 2 * y), sprite)
 
     def render(self, seconds, slot, drawing=None):
-        self._tide(int(seconds / TIDE) % len(self.offsets))
         fold = min(slot, len(self.travel) - slot)
         level = (fold + 1) // 2
-        palette = self.palette[level]
-        pixels = np.take(palette, self.ids, mode="clip")
-        canvas = pixels.view("u1").reshape(600, 960, 4)
+        canvas = self._tide(int(seconds / TIDE) % len(self.offsets), level)
         dx, strength, *_ = self.travel[slot]
         if dx:
             self._reflect(canvas, int(dx), strength)
         if 0 < fold < HALF_TURN:
-            sky = Image.fromarray(self.data[f"sky{slot}"]).resize((960, 350), NEAREST)
-            layer = Image.fromarray(canvas[:350])
-            layer.paste(sky, (0, 0), sky)
-            canvas[:350, :, :3] = np.asarray(layer)[:, :, :3]
+            self._sky(canvas, slot)
         self._clouds(canvas, seconds, level / 80)
         image = Image.fromarray(canvas)
         self._star(image, seconds, slot == HALF_TURN)

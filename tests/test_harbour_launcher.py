@@ -16,13 +16,64 @@ from pop2 import packaged_app, preferences
 from pop2.launcher import app, panels, transfer
 from pop2.launcher.desktop import Desktop
 from pop2.launcher.display import WorkArea
-from pop2.launcher.harbour import Orbit, HALF_TURN, TICK
+from pop2.launcher.harbour import Harbour, Orbit, Paper, HALF_TURN, TICK
 from pop2.import_advice import PROBLEMS
 from pop2.window_controls import WindowControls
 import run_game
 
 
 class HarbourTests(unittest.TestCase):
+    def test_sparse_tide_including_wrap_skips_and_recolour(self):
+        art = Harbour()
+        self.addCleanup(art.close)
+        for frame, level in ((0, 0), (1, 0), (61, 0), (61, 2), (63, 2),
+                             (119, 80), (0, 80), (73, 80), (42, 0), (42, 0)):
+            ids = art.first.copy()
+            for left, right in zip(art.offsets[:frame], art.offsets[1:frame + 1]):
+                indices, values = art.edits[left:right].T
+                ids.flat[indices] = values
+            expected = art.palette[level][ids]
+            canvas = art._tide(frame, level)
+            np.testing.assert_array_equal(canvas.view("u4")[:, :, 0], expected)
+            canvas.fill(0)  # overlays on the returned frame cannot leak into the next
+
+    def test_both_sky_paths_match_the_original_rgba_blend(self):
+        from PIL import Image
+
+        art = Harbour()
+        self.addCleanup(art.close)
+        for slot in (1, 32, 80, 159, 161, 240, 319):
+            canvas = art._tide(35, 40)
+            old = Image.fromarray(canvas).copy()
+            sky = Image.fromarray(art.data[f"sky{slot}"]).resize((960, 350), Image.Resampling.NEAREST)
+            old.paste(sky, (0, 0), sky)
+            old.putalpha(255)
+            art._sky(canvas, slot)
+            np.testing.assert_array_equal(canvas, np.asarray(old))
+
+    def test_cached_paper_matches_full_resolution_ink_and_transparent_edges(self):
+        from PIL import Image
+
+        art = Harbour()
+        self.addCleanup(art.close)
+        drawing = panels.desktop("File", "settings", True, False)[0]
+        paper = Paper(drawing, art.types)
+        pixels = drawing.repeat(2, 0).repeat(2, 1)
+        text = art.types[pixels]
+        shadow = np.roll(text, (1, 1), (0, 1))
+        highlight = np.roll(text, (-1, -1), (0, 1))
+        inks = pixels + np.where(shadow, 256, np.where(highlight, 512, 0))
+        for fold in (0, 44, 45, 80, 131, 132, 160, 80, 0):
+            palette, switch = art.paper[fold], art.switch[fold]
+            layer = palette[inks].view("u1").reshape(600, 960, 4)
+            layer[6:32, 918:944, :3] = switch
+            layer[pixels == 255] = (1, 2, 3, 255)
+            frame = Image.new("RGBA", (960, 600), (1, 2, 3, 255))
+            paper.draw(frame, palette, switch)
+            np.testing.assert_array_equal(np.asarray(frame), layer)
+            if fold in (0, 160):
+                self.assertIsNone(paper.inks)
+
     def test_orbit_continues_forward_and_only_reverses_before_halfway(self):
         for night in (False, True):
             with self.subTest(night=night):
