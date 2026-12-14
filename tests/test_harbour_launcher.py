@@ -184,6 +184,14 @@ class HiddenLauncherTests(unittest.TestCase):
         self.desk.started -= 1.1
         self.window.repaint()
 
+    def test_about_links_the_port_credit_to_the_authors_profile(self):
+        self.window.action("about")
+        self.window.repaint()
+        with patch.object(app.webbrowser, "open", return_value=True) as visit:
+            self.click(426, 142)
+            visit.assert_called_once_with("https://github.com/Pessegos", new=2)
+        self.assertEqual(self.window.page, "about")
+
     def test_theme_saved_on_accept_not_on_late_click(self):
         self.assertEqual(preferences.load_preferences().launcher_theme, "night")
         self.click(222, 44)

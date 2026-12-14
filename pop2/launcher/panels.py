@@ -145,7 +145,7 @@ def home(c, lit=None):
         ui.text(c, cx, 141, label, "prim_text" if lit == name else "text", anchor="c")
 
 
-def about(c, portrait, version):
+def about(c, portrait, version, lit):
     silhouette = portrait != BLANK
     ui.well(c, (260, 66, 300, 106))
     c[70:102, 265:297][silhouette] = portrait[silhouette]
@@ -156,13 +156,17 @@ def about(c, portrait, version):
     c[116, MID - 5 : MID + 6] = I["face"]
     for j in range(-2, 3):
         c[116 + j, MID - 2 + abs(j) : MID + 3 - abs(j)] = I["accent"]
-    for y, role, credit in (
-        (126, "Original game", "Jordan Mechner"),
-        (140, "Windows port", "Pessegos"),
-    ):
-        ui.text(c, 260, y, role, "muted")
-        ui.text(c, 455, y, credit, "text", anchor="r")
+    ui.text(c, 260, 126, "Original game", "muted")
+    ui.text(c, 455, 126, "Jordan Mechner", "text", anchor="r")
+    ui.text(c, 260, 140, "Windows port", "muted")
+    link = "Pessegos on GitHub"
+    x = 456 - ui.pf.width(ui.pf.SMALL, link)
+    if lit:
+        c[138:150, x - 2 : 458] = I["gold"]
+    ui.text(c, x, 140, link, "ink" if lit else "accent")
+    c[148, x:456] = I["ink" if lit else "accent_lo"]
     ui.text(c, 260, 165, version, "muted")
+    return x - 2, 137, 458, 151
 
 
 def fit(value, width, tail=False):
@@ -385,7 +389,7 @@ def sheet(
         button("close", "OK", (399, 133, 451, 149), "default")
     elif page == "about":
         panel = window("About", 188)
-        about(c, portrait, fit(version, 123))
+        hits["github"] = about(c, portrait, fit(version, 123), lit == "github")
         button("close", "OK", (399, 160, 451, 176), "default")
     else:
         raise ValueError(page)

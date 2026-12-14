@@ -9,6 +9,7 @@ from threading import Thread
 from time import monotonic
 import tkinter as tk
 from tkinter import filedialog, messagebox
+import webbrowser
 
 from PIL import ImageTk
 
@@ -344,6 +345,15 @@ class Launcher:
             self.show(action)
         elif action in ("shots", "saves", "log"):
             self.open_path(action)
+        elif action == "github":
+            try:
+                opened = webbrowser.open("https://github.com/Pessegos", new=2)
+            except (OSError, webbrowser.Error):
+                opened = False
+            if not opened:
+                messagebox.showinfo(
+                    "GitHub", "Visit https://github.com/Pessegos", parent=self.root
+                )
         elif action == "choose":
             self.choose()
         elif action == "retry":
