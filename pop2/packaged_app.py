@@ -40,6 +40,7 @@ def smoke_test():
                 if launcher.page != 'setup':
                     raise RuntimeError('Fresh launcher did not offer import')
             else:
+                window_id = root.winfo_id()
                 root.after_idle(launcher.action, 'play')
                 timeout = root.after(10000, launcher.quit)
                 if launcher.run() is not root:
@@ -63,10 +64,24 @@ def smoke_test():
                 if scene.native_viewport.getbbox() is None:
                     raise RuntimeError(f'Level {number} is blank')
                 levels.append(number)
+            if sys.platform == 'win32':
+                root.after(0, scene.exit_game)
+                scene.run_from_launcher()
+                audio.close()
+                audio = None
+                if root.winfo_id() != window_id or root.winfo_children():
+                    raise RuntimeError('Game did not release its launcher window')
+                harbour = Launcher(PROJECT_DIR, root=root, returning=True)
+                root.after(1100, harbour.quit)
+                harbour.run()
+                root = None  # Quitting the launcher owns final destruction.
+                if harbour.page != 'home' or harbour.desk.motion:
+                    raise RuntimeError('Game did not return to the launcher')
     finally:
         if audio is not None:
             audio.close()
-        root.destroy()
+        if root is not None:
+            root.destroy()
     print(json.dumps(dict(dependencies=True, support_art=True, tk=True, levels=levels,
                           project=str(PROJECT_DIR))), flush=True)
 

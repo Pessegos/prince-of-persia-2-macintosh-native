@@ -55,7 +55,16 @@ def cues():
 
 
 class Sounds:
-    """The two musical accents are available only after a local import."""
+    """The musical accents are available only after a local import."""
+
+    # The desert's marked stone sinks, then the exit opens. Keep the
+    # longer answer a little softer as the launcher settles back to idle.
+    MUSIC = {
+        "enter": (46, 0.43),
+        "return": (47, 0.32),
+        "day": (24, 0.10),
+        "night": (24, 0.10),
+    }
 
     def __init__(self, project, preferences):
         self.folder = project / "assets" / "audio"
@@ -76,7 +85,7 @@ class Sounds:
             self.clips[key] = mixer.Sound(buffer=mono.repeat(2).tobytes())
 
     def _music(self, key):
-        cue = 46 if key == "enter" else 24
+        cue, gain = self.MUSIC[key]
         clip = self.mixer.Sound(str(self.folder / f"cue-{cue}.wav"))
         if key == "night":
             # A lower, longer version of the same magic cue.
@@ -89,7 +98,7 @@ class Sounds:
                 ]
             )
             clip = self.mixer.Sound(buffer=slowed.astype("<i2").tobytes())
-        clip.set_volume((0.43 if key == "enter" else 0.10) * self.volume)
+        clip.set_volume(gain * self.volume)
         return clip
 
     def play(self, key):
@@ -103,7 +112,7 @@ class Sounds:
             if key not in self.clips:
                 self.clips[key] = self._music(key)
             clip = self.clips[key]
-            if key in ("day", "night", "enter"):
+            if key in self.MUSIC:
                 if self.voice:
                     self.voice.stop()
                 self.voice = clip.play()

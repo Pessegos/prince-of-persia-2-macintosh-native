@@ -2715,7 +2715,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
 
         messagebox.showerror('Copy protection', 'Three incorrect answers. Select OK to exit.',
                              parent=self.root)
-        self.root.destroy()
+        self.exit_game()
 
     def resume_combat_turn(self):
         combat = getattr(self, "combat", None)

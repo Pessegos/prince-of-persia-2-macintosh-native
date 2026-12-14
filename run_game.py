@@ -208,7 +208,7 @@ def installation_errors(project=PROJECT, missing=None):
     return errors
 
 
-def launch_game(peaceful, root=None):
+def launch_game(peaceful, root=None, *, return_to_launcher=False):
     from pop2.audio import AudioEngine
     from pop2.scene_prototype import ScenePrototype
 
@@ -224,7 +224,10 @@ def launch_game(peaceful, root=None):
         scene = ScenePrototype(peaceful=peaceful, audio=audio, with_intro=True, root=root)
         # DOS music an older version prepared is prepared again beside the game.
         scene.update_dos_music()
-        scene.run()
+        if return_to_launcher:
+            scene.run_from_launcher()
+        else:
+            scene.run()
     finally:
         audio.close()
 
@@ -270,7 +273,8 @@ def main(argv=None):
         from pop2.launcher.app import run_sessions
 
         try:
-            run_sessions(PROJECT, missing, lambda root: launch_game(args.peaceful, root=root))
+            run_sessions(PROJECT, missing, lambda root: launch_game(
+                args.peaceful, root=root, return_to_launcher=True))
         except RuntimeError as error:
             parser.exit(1, f"Could not start the game: {error}\n")
         return

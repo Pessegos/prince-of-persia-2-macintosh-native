@@ -15,6 +15,7 @@ from pop2.launcher import app, panels, transfer
 from pop2.launcher.desktop import Desktop
 from pop2.launcher.harbour import Orbit, HALF_TURN, TICK
 from pop2.import_advice import PROBLEMS
+from pop2.window_controls import WindowControls
 import run_game
 
 
@@ -114,16 +115,24 @@ class HarbourTests(unittest.TestCase):
             first, second = Mock(), Mock()
             first.desk.preferred = (120, 45)
             root = first.run.return_value
-            root.tk.splitlist.return_value = ("after#1",)
             second.run.return_value = None
             windows.side_effect = [first, second]
             run_game.main(["--launcher"])
             self.assertEqual(play.call_count, 2)
-            play.assert_called_with(False, root=root)
-            root.tk.call.assert_called_with("after", "cancel", "after#1")
+            play.assert_called_with(False, root=root, return_to_launcher=True)
             windows.assert_called_with(
-                run_game.PROJECT, (), returning=True, preferred=(120, 45)
+                run_game.PROJECT, (), root=root, returning=True, preferred=(120, 45)
             )
+
+    def test_return_answers_the_desert_stone_with_the_exit_cue(self):
+        sound = app.Sounds(
+            Path("."), SimpleNamespace(launcher_sounds=True, master_percent=50)
+        )
+        sound.mixer = Mock()
+        for key, cue, gain in (("enter", 46, 0.43), ("return", 47, 0.32)):
+            clip = sound._music(key)
+            sound.mixer.Sound.assert_called_with(str(sound.folder / f"cue-{cue}.wav"))
+            clip.set_volume.assert_called_with(gain / 2)
 
     def test_return_opens_from_black_and_restores_the_panel(self):
         desk = Desktop(True, "Preview")
@@ -165,6 +174,9 @@ class HiddenLauncherTests(unittest.TestCase):
         self.addCleanup(self.close)
 
     def close(self):
+        if self.window is None:
+            self.root.destroy()
+            return
         self.window.task = None
         self.window.quit()
         self.window.run()
@@ -191,6 +203,53 @@ class HiddenLauncherTests(unittest.TestCase):
             self.click(426, 142)
             visit.assert_called_once_with("https://github.com/Pessegos", new=2)
         self.assertEqual(self.window.page, "about")
+
+    def test_same_window_survives_close_quit_and_alt_f4_without_live_game_hooks(self):
+        root = self.root
+        root.update_idletasks()  # Let Tk create the initial native frame while withdrawn.
+        initial = root.winfo_id(), root.wm_frame(), root.bindtags()
+        outside = root.after(60000, self.fail)
+        try:
+            for how in ("close", "quit", "alt-f4"):
+                with self.subTest(how=how):
+                    self.window.play = True
+                    self.window.quit()
+                    self.assertIs(self.window.run(), root)
+                    self.window = None
+                    game = WindowControls()
+                    game.fullscreen = False
+                    game.game_menu = game.native_viewport = None
+                    game.window_keys_down = set()
+                    game.create_window("Game", root=root)
+                    game.bitmap_presenter = presenter = Mock()
+                    game_timer = root.after(60000, self.fail)
+                    if how == "close":
+                        root.after_idle(
+                            lambda: root.tk.call(root.protocol("WM_DELETE_WINDOW"))
+                        )
+                    elif how == "quit":
+                        root.after_idle(game.apply_game_action, "quit")
+                    else:
+                        event = SimpleNamespace(keysym="F4", state=0x20000, char="")
+                        root.after_idle(game.key_press_unrouted, event)
+                    timeout = Mock(side_effect=root.quit)
+                    root.after(2000, timeout)
+                    game.run_from_launcher()
+                    timeout.assert_not_called()
+                    presenter.close.assert_called_once_with()
+                    self.assertEqual(root.winfo_children(), [])
+                    self.assertNotIn(game_timer, game._pending_timers())
+                    self.assertIn(outside, game._pending_timers())
+                    self.assertFalse(root.bind("<Alt-Return>"))
+                    self.assertFalse(root.bind_class("DevelopmentInput", "<KeyPress>"))
+                    self.window = app.Launcher(self.project, root=root, returning=True)
+                    self.assertEqual(
+                        (root.winfo_id(), root.wm_frame(), root.bindtags()), initial
+                    )
+                    self.assertEqual(self.window.desk.motion, "return")
+                    self.window.sound.play.assert_called_with("return")
+        finally:
+            root.after_cancel(outside)
 
     def test_theme_saved_on_accept_not_on_late_click(self):
         self.assertEqual(preferences.load_preferences().launcher_theme, "night")

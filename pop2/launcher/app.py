@@ -25,6 +25,20 @@ from .harbour import NEAREST, TIDE
 from .sounds import Sounds
 
 
+def allow_maximize(root, enabled):
+    """Change just the maximize button, without replacing the Windows frame."""
+    import ctypes
+    from ctypes import wintypes
+
+    user = ctypes.WinDLL("user32")
+    user.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
+    user.SetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int, wintypes.LONG]
+    hwnd = int(root.wm_frame(), 16)
+    style = user.GetWindowLongW(hwnd, -16)  # GWL_STYLE
+    maximize = 0x10000  # WS_MAXIMIZEBOX
+    user.SetWindowLongW(hwnd, -16, style | maximize if enabled else style & ~maximize)
+
+
 def system_theme():
     if sys.platform == "win32":
         import winreg
@@ -54,27 +68,22 @@ def build_label(project):
 
 def run_sessions(project, missing, play):
     """The persistent entry point alone returns to the harbour on a normal exit."""
-    returning = False
+    root = None
     preferred = None
     while True:
-        launcher = Launcher(project, missing, returning=returning, preferred=preferred)
+        launcher = Launcher(
+            project, missing, root=root, returning=root is not None, preferred=preferred
+        )
         root = launcher.run()
         if root is None:
             return
         preferred = launcher.desk.preferred
         del launcher
-        # Hand off to the real game, with its normal Destroy handlers.
-        # The window manager's X must also run Tk's Python-side cleanup.
-        root.protocol("WM_DELETE_WINDOW", root.destroy)
+        # Both views own the same root in turn. Only quitting from the
+        # harbour closes the native window.
         play(root)
-        # Tcl timers survive their window and can fire inside the next
-        # mainloop. Retire only timers belonging to the closed interpreter.
-        for timer in root.tk.splitlist(root.tk.call("after", "info")):
-            root.tk.call("after", "cancel", timer)
-        del root
-        gc.collect()  # Release the old Tk objects on the UI thread.
+        gc.collect()  # Release the old scene's Tk images on the UI thread.
         missing = ()
-        returning = True
 
 
 class Launcher:
@@ -107,7 +116,6 @@ class Launcher:
         self.root = root if root is not None else create_root()
         self.root.title("Prince of Persia 2")
         self.root.configure(bg="black")
-        self.root.resizable(False, False)
         scale = min(
             1.0,
             (self.root.winfo_screenwidth() - 20) / 960,
@@ -117,6 +125,10 @@ class Launcher:
         x = (self.root.winfo_screenwidth() - width) // 2
         y = (self.root.winfo_screenheight() - height) // 2
         self.size = width, height
+        # wm resizable recreates the outer HWND, even when passed the
+        # current values. Constrain just the size while this view owns it.
+        self.root.minsize(width, height)
+        self.root.maxsize(width, height)
         self.root.geometry(f"{width}x{height}+{x}+{y}")
         self.canvas = tk.Canvas(
             self.root, width=width, height=height, bg="black", highlightthickness=0
@@ -136,13 +148,24 @@ class Launcher:
             ),
             "<FocusOut>": self.root.bind("<FocusOut>", lambda _: self.keys.clear()),
         }
+        if sys.platform == "win32":
+            if self.root.winfo_ismapped():
+                allow_maximize(self.root, False)
+            else:
+                self.bindings["<Map>"] = self.root.bind("<Map>", self.mapped, add="+")
         self.root.protocol("WM_DELETE_WINDOW", self.quit)
         self.close_command = self.root.protocol("WM_DELETE_WINDOW")
+        if returning:
+            self.sound.play("return")
         self.origin = monotonic()
         if returning:
             self.desk.preferred = preferred
             self.desk.animate("return", 0)
         self.repaint()
+
+    def mapped(self, event):
+        if event.widget is self.root:
+            allow_maximize(self.root, False)
 
     def now(self):
         return monotonic() - self.origin
@@ -567,5 +590,10 @@ class Launcher:
             self.photo = None
             if not self.play:
                 self.root.destroy()
+            else:
+                self.root.maxsize(0, 0)
+                self.root.minsize(1, 1)
+                if sys.platform == "win32" and self.root.winfo_ismapped():
+                    allow_maximize(self.root, True)
         # Hand the same black window to the intro, without a desktop flash.
         return self.root if self.play else None
