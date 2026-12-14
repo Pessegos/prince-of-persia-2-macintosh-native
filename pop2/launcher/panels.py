@@ -1,6 +1,7 @@
 """Launcher pages and their logical hit rectangles."""
 
 import numpy as np
+from pop2.import_advice import PROBLEMS
 from . import widgets as ui
 from . import transfer
 
@@ -318,10 +319,15 @@ def sheet(
         button("close", "Back", (260, by, 300, by + 16))
         if log:
             button("log", "Log…", (308, by, 351, by + 16))
-        default = "retry" if error.retry else "choose"
+        if error == PROBLEMS["restore"]:
+            default, label = "quit", "Quit"
+        elif error.retry:
+            default, label = "retry", "Try Again"
+        else:
+            default, label = "choose", "Choose…"
         button(
             default,
-            "Try Again" if error.retry else "Choose…",
+            label,
             (363, by, 451, by + 16),
             "default",
         )

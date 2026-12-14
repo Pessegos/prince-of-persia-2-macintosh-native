@@ -1,10 +1,14 @@
 import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
 from pop2.asset_import import AssetImport, ImportCancelled, ImportFailed
+from pop2.asset_install import InstallBusy, RecoveryPending, installation, recover_installation
+from pop2.import_advice import os_problem
 from pop2.paths import PROJECT_DIR
 
 
@@ -14,6 +18,10 @@ class AssetImportProcessTests(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.project = Path(directory.name)
         self.task = AssetImport(self.project)
+        # Two files stand in for the full validated export in the mock worker.
+        validation = patch('run_game.missing_assets', return_value=[])
+        self.validate = validation.start()
+        self.addCleanup(validation.stop)
         self.process = Mock()
         self.process.__enter__ = Mock(return_value=self.process)
         self.process.__exit__ = Mock(return_value=False)
@@ -117,6 +125,131 @@ class AssetImportProcessTests(unittest.TestCase):
               self.assertRaises(ImportCancelled)):
             self.task.run('game.hfs', progress)
         self.assertEqual(list((self.project / 'assets').iterdir()), [])
+
+    def installed(self):
+        assets = self.project / 'assets'
+        (assets / 'audio').mkdir(parents=True)
+        (assets / 'Prince.rsrc').write_bytes(b'old resource')
+        (assets / 'audio/manifest.json').write_bytes(b'old manifest')
+        (assets / 'audio/custom.wav').write_bytes(b'local audio')
+        return assets
+
+    def snapshot(self):
+        assets = self.project / 'assets'
+        return {p.relative_to(assets): p.read_bytes() if p.is_file() else None
+                for p in assets.rglob('*')}
+
+    @unittest.skipUnless(sys.platform == 'win32', 'Windows file sharing semantics')
+    def test_locked_second_file_restores_the_first_and_allows_retry(self):
+        assets = self.installed()
+        before = self.snapshot()
+        steps = Mock()
+        with patch('pop2.asset_import.subprocess.Popen', side_effect=self.start):
+            with (assets / 'audio/manifest.json').open('rb'), self.assertRaises(OSError) as exc:
+                self.task.run('game.hfs', steps=steps)
+            self.assertEqual(os_problem(exc.exception), 'locked')
+            steps.assert_any_call('install', 1, 2)
+            self.assertEqual(self.snapshot(), before)
+            self.assertIn('Installation failed:', (self.project / 'rendered/setup.log').read_text())
+            AssetImport(self.project).run('game.hfs')
+        self.assertEqual((assets / 'Prince.rsrc').read_bytes(), b'prepared resource')
+        self.assertEqual((assets / 'audio/manifest.json').read_bytes(), b'{}')
+        self.assertEqual((assets / 'audio/custom.wav').read_bytes(), b'local audio')
+
+    def test_stop_after_a_replacement_and_a_new_file_restores_exact_tree(self):
+        assets = self.installed()
+        (assets / 'audio/manifest.json').unlink()
+        before = self.snapshot()
+
+        def stop(stage, done, total):
+            if stage == 'install' and done == total:
+                self.task.cancel()
+
+        with (patch('pop2.asset_import.subprocess.Popen', side_effect=self.start),
+              self.assertRaises(ImportCancelled)):
+            self.task.run('game.hfs', steps=stop)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_incomplete_worker_or_failed_final_check_keeps_the_old_files(self):
+        self.installed()
+        before = self.snapshot()
+        for results in ([['Kid.rsrc']], [[], ['audio/manifest.json']]):
+            self.validate.side_effect = results
+            with (self.subTest(results=results),
+                  patch('pop2.asset_import.subprocess.Popen', side_effect=self.start),
+                  self.assertRaisesRegex(ImportFailed, 'Incomplete import')):
+                AssetImport(self.project).run('game.hfs')
+            self.assertEqual(self.snapshot(), before)
+
+    def test_simultaneous_start_or_retry_cannot_touch_active_import(self):
+        with installation(self.project) as work:
+            (work / 'assets/Prince.rsrc').write_bytes(b'working')
+            with self.assertRaises(InstallBusy):
+                recover_installation(self.project)
+            with self.assertRaises(InstallBusy):
+                self.task.run('game.hfs')
+            self.assertEqual((work / 'assets/Prince.rsrc').read_bytes(), b'working')
+
+    def test_process_exit_mid_install_recovers_on_next_start(self):
+        self.installed()
+        before = self.snapshot()
+        # os._exit skips all cleanup, including the installation context.
+        code = """
+import os, sys
+from pathlib import Path
+from pop2.asset_install import installation, publish
+
+def crash(stage, done, total):
+    if done == 2:
+        os._exit(79)
+
+with installation(Path(sys.argv[1])) as work:
+    (work / 'assets/Prince.rsrc').write_bytes(b'new resource')
+    (work / 'assets/additions').mkdir()
+    (work / 'assets/additions/test.dat').write_bytes(b'new data')
+    (work / 'assets/last.dat').write_bytes(b'never installed')
+    publish(work, crash, lambda: None, lambda: None)
+"""
+        child = subprocess.run([sys.executable, '-c', code, str(self.project)], cwd=PROJECT_DIR,
+                               timeout=15, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        self.assertEqual(child.returncode, 79)
+        self.assertEqual((self.project / 'assets/Prince.rsrc').read_bytes(), b'new resource')
+        self.assertTrue((self.project / 'assets/additions/test.dat').is_file())
+        recover_installation(self.project)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_bad_journal_cannot_move_files_outside_assets_or_discard_backups(self):
+        assets = self.installed()
+        work = assets / '.setup-interrupted'
+        (work / 'previous').mkdir(parents=True)
+        (work / 'pop2-install-v1').touch()
+        (work / 'previous/Prince.rsrc').write_bytes(b'old resource')
+        (work / 'pending.json').write_text(json.dumps(dict(files=[['../notes', False]], folders=[])))
+        (self.project / 'notes').write_bytes(b'keep me')
+        before = self.snapshot()
+        with self.assertRaises(RecoveryPending):
+            recover_installation(self.project)
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual((self.project / 'notes').read_bytes(), b'keep me')
+
+    def test_blocked_rollback_preserves_backup_until_next_attempt(self):
+        assets = self.installed()
+        before = self.snapshot()
+        replace = Path.replace
+
+        def block_restore(source, target):
+            if 'previous' in source.parts and target == assets / 'Prince.rsrc':
+                raise PermissionError('file still open')
+            return replace(source, target)
+
+        self.validate.side_effect = [[], ['incomplete']]
+        with (patch('pop2.asset_import.subprocess.Popen', side_effect=self.start),
+              patch.object(Path, 'replace', block_restore), self.assertRaises(RecoveryPending)):
+            self.task.run('game.hfs')
+        self.assertEqual(next(assets.glob('.setup-*/previous/Prince.rsrc')).read_bytes(), b'old resource')
+        self.assertEqual((assets / 'audio/manifest.json').read_bytes(), b'old manifest')
+        recover_installation(self.project)
+        self.assertEqual(self.snapshot(), before)
 
     def test_bad_progress_callback_also_reaps_a_running_child(self):
         self.process.poll.return_value = None

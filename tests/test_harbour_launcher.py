@@ -464,6 +464,20 @@ class HiddenLauncherTests(unittest.TestCase):
         self.assertEqual(self.window.page, "home")
         self.assertEqual(preferences.load_preferences().game_image, "")
 
+    def test_locked_install_can_retry_but_pending_restore_cannot_play(self):
+        for issue, playable in (("locked", True), ("restore", False)):
+            with patch.object(app, "Thread"):
+                self.window.start(self.project / "replacement.hfs")
+            self.window.messages.put(("error", (issue, "file still open")))
+            self.window.repaint()
+            self.assertEqual(self.window.error, PROBLEMS[issue])
+            self.assertEqual(self.window.installed, playable)
+            self.assertEqual(self.desk.default, "retry" if playable else "quit")
+            self.window.action("close")
+            self.window.repaint()
+            self.assertEqual(self.window.page, "files" if playable else "setup")
+            self.assertEqual(preferences.load_preferences().game_image, "")
+
     def test_menu_and_folder_shortcuts(self):
         self.click(42, 8)
         self.assertEqual(self.desk.menu, "File")

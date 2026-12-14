@@ -5,9 +5,9 @@ import json
 from pathlib import Path
 import subprocess
 import sys
-import tempfile
 from threading import Event
 
+from pop2.asset_install import installation, publish
 from pop2.paths import PROJECT_DIR
 from pop2.process_job import terminate_tree
 from pop2.child_process import SINGLE_THREAD_BLAS, worker_command, worker_environment
@@ -75,14 +75,9 @@ class AssetImport:
         messages and `steps(stage, done, total)` its stages (see
         tools.extract_assets), ending with 'install' as files are installed."""
         self.check_cancelled()
-        assets = self.project / 'assets'
-        assets.mkdir(parents=True, exist_ok=True)
         log = self.project / 'rendered' / 'setup.log'
-        log.parent.mkdir(parents=True, exist_ok=True)
-        # The parent owns this directory so even a terminated/crashed native
-        # recovery process cannot leave its staging files installed or orphaned.
-        with tempfile.TemporaryDirectory(prefix='.setup-', dir=assets) as directory:
-            staging = Path(directory)
+        with installation(self.project) as work:
+            staging = work / 'assets'
             command = worker_command('tools.extract_assets', Path(image_path).resolve(),
                                      '--output', staging.resolve(), '--progress-json')
             options = {'creationflags': subprocess.CREATE_NO_WINDOW} if sys.platform == 'win32' else {}
@@ -129,10 +124,25 @@ class AssetImport:
             self.check_cancelled()
             progress('Installing prepared game files...')
             self.check_cancelled()
-            files = [path for path in staging.rglob('*') if path.is_file()]
-            steps('install', 0, len(files))
-            for index, source in enumerate(files, 1):
-                destination = assets / source.relative_to(staging)
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                source.replace(destination)
-                steps('install', index, len(files))
+            from run_game import missing_assets
+
+            def validate(project):
+                missing = missing_assets(project)
+                if missing:
+                    detail = 'Incomplete import: ' + ', '.join(missing)
+                    with log.open('a', encoding='utf-8') as output:
+                        print(detail, file=output)
+                    raise ImportFailed('failed', detail, log)
+
+            try:
+                validate(work)
+                publish(work, steps, self.check_cancelled, lambda: validate(self.project))
+            except OSError as error:
+                # The worker log would otherwise end with a successful export
+                # even if Windows refused to replace a file afterwards.
+                try:
+                    with log.open('a', encoding='utf-8') as output:
+                        print(f'Installation failed: {error}', file=output)
+                except OSError:
+                    pass
+                raise

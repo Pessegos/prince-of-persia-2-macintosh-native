@@ -286,24 +286,21 @@ class Launcher:
                     self.fail(value)
                 elif kind == "error":
                     self.status = value[1]
-                    self.fail(value[0], ran=True)
-                elif kind == "complete":
-                    from run_game import missing_assets
-
-                    if missing_assets(self.project):
+                    if value[0] == "restore":
                         self.installed = False
-                        self.fail("failed", ran=True)
-                    else:
-                        self.completed = self.installed = True
-                        self.update = False
-                        self.stage, self.percent = transfer.DONE, 100
-                        self.last_used = self.offered = self.image.resolve()
-                        remember(game_image=str(self.offered))
-                        self.sound.close()  # Discard cues from a replaced installation.
-                        self.sound.play("ready")
-                        self.ready_at = self.now() + 1.3
-                        self.desk.reset()
-                        self.drag = self.press = None
+                    self.fail(value[0], ran=value[0] != "busy")
+                elif kind == "complete":
+                    # The worker validates the files before releasing the backup.
+                    self.completed = self.installed = True
+                    self.update = False
+                    self.stage, self.percent = transfer.DONE, 100
+                    self.last_used = self.offered = self.image.resolve()
+                    remember(game_image=str(self.offered))
+                    self.sound.close()  # Discard cues from a replaced installation.
+                    self.sound.play("ready")
+                    self.ready_at = self.now() + 1.3
+                    self.desk.reset()
+                    self.drag = self.press = None
                 self.stopping = False
                 if self.closing:
                     self.quit()
