@@ -11,6 +11,9 @@ SHIP_CLIMB_SEQUENCE = 59
 DOCK_ROW = 1
 DOCK_GUARD_POSITIONS = ((299, 0), (326, -7), (362, -2))
 DOCK_GUARD_COUNT = len(DOCK_GUARD_POSITIONS)
+# Furthest offscreen X and starting sequence at the catch. The lead
+# enters mid-stride, the second starts running from a little further back.
+DOCK_RUN_INS = ((516, 208), (564, 84))
 
 
 @dataclass

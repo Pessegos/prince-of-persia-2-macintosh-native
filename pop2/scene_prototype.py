@@ -2770,6 +2770,9 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                 and (harbor.hanging_from_ship(self.room_id, self.sequence_state)
                      or self.sequence_state.sequence_id == SHIP_CLIMB_SEQUENCE)):
             combat.rooftop_escape = True
+            # The dock run is now part of the boarding animation. Keep one
+            # stride update per ship frame even on early input callbacks.
+            combat.last_guard_at = None
         if getattr(self, "peaceful", False):
             combat.world_frame += 1
             combat.last_guard_at = time.perf_counter()
