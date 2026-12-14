@@ -50,9 +50,9 @@ ENTER_COMBAT = (.300, .025)
 LEAVE_COMBAT = (.350, .170)
 # Exit and potion themes keep their own attacks, including any lead-in.
 AMBIENT_RELEASE = (.300, 0)
-RUINS_EXIT_RELEASE = (.200, 0)
+RUINS_EXIT_RELEASE = (.100, 0)
 STAIR_SONGS = frozenset((32, 124, 187))  # The ship also uses 32.
-EXIT_SONGS = STAIR_SONGS | {46, 47, 115}  # Desert puzzle solved, carpet flight.
+EXIT_SONGS = STAIR_SONGS | {46, 47, 115, 297}  # Desert puzzle solved, carpet flight, exit door opening.
 POTION_SONGS = frozenset((24, 111, 176, 177, 244))  # Drink, float, invert, restore, genie.
 # PlayerCtrl 4:3c02-3c24 waits for the sound playing to end before it counts
 # a death on, unless that sound is the gates' movement or 192. In the mix of

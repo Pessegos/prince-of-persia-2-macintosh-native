@@ -241,10 +241,10 @@ attack and lead-in. The outgoing track never holds the level exit open.
 
 The same playback rule applies to these transitions in the mixed soundtrack.
 
-- Cavern, ruins and temple stairs start 32, 124 and 187 respectively.
-  If the stairs interrupt the exit door melody (297), it also fades.
-  The ruins theme (124) has a shorter 200 ms release for either
-  outgoing song. The cavern and temple releases stay at 300 ms.
+- Opening the exit door starts melody 297 over a 300 ms fade of the
+  ambient track. Level 13 still opens the door without that melody.
+- The stairs fade whichever is still playing (ambience or 297) over
+  100 ms in the ruins (124) and 300 ms in the caverns (32) and temple (187).
 - The solved desert puzzle starts the last stone (46) and then success
   (47). The latter can catch the end of 46. Failure (49) is unchanged.
 - The open carpet route starts FlyinRug (115) on sitting down. It still

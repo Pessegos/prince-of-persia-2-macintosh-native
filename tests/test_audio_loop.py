@@ -213,7 +213,7 @@ class AmbientTransitionTests(unittest.TestCase):
         write_pcm(path / 'left.wav', np.tile([10000, 0], (96000, 1)))
         write_pcm(path / 'right.wav', np.tile([0, 10000], (96000, 1)))
         write_pcm(path / 'surf.wav', np.tile([10000, 0], (1700, 1)))
-        files = {cue: 'right' for cue in (32, 46, 47, 50, 105, 111, 115, 119, 124, 176, 177, 187, 244)}
+        files = {cue: 'right' for cue in (32, 46, 47, 50, 105, 111, 115, 119, 124, 157, 176, 177, 187, 244)}
         files.update({cue: 'left' for cue in (24, 38, 40, 73, 114, 139, 200, 297)})
         files[51] = 'surf'
         (path / 'manifest.json').write_text(json.dumps({
@@ -276,14 +276,14 @@ class AmbientTransitionTests(unittest.TestCase):
         # Completed levels only poll LevelExit, without regular audio flushes.
         self.assertFalse(LevelExit(32, 2).advance(.35, self.audio))
         self.assertFalse(rooftop.get_busy())
-        self.assert_victory_mix(.300)
+        self.assert_song_mix(.300, outgoing_side=0)
 
-    def assert_victory_mix(self, release):
-        leaving = self.ramp_start(0, release)
-        victory = np.concatenate(self.clock.blocks)[1::2]
-        arriving = np.flatnonzero(victory)[0]
+    def assert_song_mix(self, release, outgoing_side):
+        leaving = self.ramp_start(outgoing_side, release)
+        incoming = np.concatenate(self.clock.blocks)[1 - outgoing_side::2]
+        arriving = np.flatnonzero(incoming)[0]
         self.assertLessEqual(abs(arriving - leaving), len(self.clock.blocks[0]) // 2)
-        self.assertTrue(np.all(victory[arriving:] == 10000))
+        self.assertTrue(np.all(incoming[arriving:] == 10000))
 
     def test_live_ambience_fades_under_exit_and_flask_music_without_softening_the_new_song(self):
         for background, cue in ((73, 32), (200, 187), (114, 115),
@@ -313,13 +313,20 @@ class AmbientTransitionTests(unittest.TestCase):
         self.audio.flush()
         self.assertTrue(self.audio.song_playing(24))
         self.assertFalse(self.audio.current_music_ambient)
-        leaving = self.ramp_start(1, .300)
-        potion = np.concatenate(self.clock.blocks)[::2]
-        arriving = np.flatnonzero(potion)[0]
-        self.assertLessEqual(abs(arriving - leaving), len(self.clock.blocks[0]) // 2)
-        self.assertTrue(np.all(potion[arriving:] == 10000))
+        self.assert_song_mix(.300, outgoing_side=1)
 
-    def test_ruins_stairs_release_ambience_or_door_in_200_ms(self):
+    def test_opening_the_exit_door_releases_ambience_in_300_ms(self):
+        self.audio.add_song(157, ambient=True)
+        self.audio.flush()
+        self.clock.wait(.04)
+        self.audio.add_song(297)
+        self.audio.flush()
+        self.clock.wait(.35)
+        self.assertTrue(self.audio.song_playing(297))
+        self.assertFalse(self.audio.current_music_ambient)
+        self.assert_song_mix(.300, outgoing_side=1)
+
+    def test_ruins_stairs_release_ambience_or_door_in_100_ms(self):
         for previous in (139, 297):
             with self.subTest(previous=previous):
                 self.audio.reset()
@@ -334,8 +341,8 @@ class AmbientTransitionTests(unittest.TestCase):
                 self.assertFalse(self.audio.current_music_ambient)
                 self.assertIs(self.playback.ambient_tails['music'].channel, outgoing)
                 self.assertIs(self.playback.channels['music'].get_sound(), self.playback.sounds[124])
-                self.clock.wait(.25)
-                self.assert_victory_mix(.200)
+                self.clock.wait(.15)
+                self.assert_song_mix(.100, outgoing_side=0)
 
     def test_exit_music_can_release_its_own_opening_cue(self):
         for opening, ending in ((46, 47), (297, 32), (297, 187)):
