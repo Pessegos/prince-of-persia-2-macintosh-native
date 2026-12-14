@@ -324,20 +324,36 @@ def _band_limited(changes, frames, rate):
     np.add.at(signal, np.minimum(starts, len(signal) - 1), deltas)
     signal = np.cumsum(signal)
     # Their corrections, STEP_TAPS samples each side of each step.
-    grid, step = _band_limited_step(rate)
     base = np.floor(times).astype(np.int64)
     offsets = np.arange(-STEP_TAPS + 1, STEP_TAPS + 1)
     where = base[:, None] + offsets[None, :] + STEP_TAPS
     # The smooth step from its table; the sharp one exactly (the table
     # cannot hold its jump).
     distance = offsets[None, :] - (times - base)[:, None]
-    corrections = (np.interp(distance, grid, step) - (distance >= 0)) * deltas[:, None]
+    corrections = (_smooth_step(distance, rate) - (distance >= 0)) * deltas[:, None]
     inside = (where >= 0) & (where < len(signal))
     signal += np.bincount(where[inside], weights=corrections[inside], minlength=len(signal))
     return signal[STEP_TAPS:STEP_TAPS + frames]
 
 
 _STEPS = {}
+
+
+def _smooth_step(distance, rate):
+    """Linear interpolation on the uniform step table for distances in
+    [-STEP_TAPS, STEP_TAPS]. The spacing is a power of two, so scaling
+    before splitting off the fraction preserves the exact sample position.
+    """
+    _, step = _band_limited_step(rate)
+    fraction = distance * STEP_RESOLUTION
+    index = np.floor(fraction).astype(np.int32)
+    fraction -= index
+    index += STEP_TAPS * STEP_RESOLUTION
+    # The final grid point is included when an edge falls on a sample.
+    delta = np.diff(step, append=step[-1])
+    fraction *= delta[index]
+    fraction += step[index]
+    return fraction
 
 
 def _band_limited_step(rate):

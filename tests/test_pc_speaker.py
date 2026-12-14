@@ -151,6 +151,17 @@ class EdgeTests(unittest.TestCase):
 
 
 class RenderTests(unittest.TestCase):
+    def test_direct_step_lookup_is_identical_to_linear_interpolation(self):
+        rng = np.random.default_rng(42)
+        taps = pc_speaker.STEP_TAPS
+        distances = np.linspace(-taps, taps, 10001)
+        between = rng.uniform(-taps, taps, (3000, 2 * taps))
+        for rate in (44100, 48000):
+            grid, step = pc_speaker._band_limited_step(rate)
+            for samples in (grid, distances, between):
+                np.testing.assert_array_equal(pc_speaker._smooth_step(samples, rate),
+                                              np.interp(samples, grid, step))
+
     def test_one_channel_at_the_level_asked_for(self):
         rendered = pc_speaker.render(speaker_sound((1000, 100), rate=100), level=pc_speaker.EFFECT_LEVEL)
         self.assertEqual(rendered.pcm.dtype, np.int16)
