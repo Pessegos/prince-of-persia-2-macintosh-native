@@ -13,7 +13,8 @@ from PIL import Image, ImageChops, ImageOps
 from pop2.coordinates import column_left
 from pop2.paths import ASSET_DIR
 from pop2.cavern_retouch import (
-    fill_pillar_corner, retouched_door_sprite, retouched_room_commands, retouched_sprite, ruins_wall_tops,
+    draw_ruins_plate, fill_pillar_corner, retouched_door_sprite, retouched_room_commands,
+    retouched_sprite, ruins_wall_tops,
 )
 from pop2.opponent_generation import EMPTY_TILES, character_column
 from pop2.render_opening import (OpeningRoom, add_ceiling_cover, decode_ctbl, decode_shap,
@@ -2030,7 +2031,8 @@ def cavern_room(room_id=0, entry_frame=0, animated=False, loose_key='', pressure
         commands = with_scythe(commands, patch['commands'])
     if retouched:
         commands = retouched_room_commands(level_number, room_id, commands)
-    wall_tops = ruins_wall_tops(commands) if retouched and level_number in RUINS_LEVELS else set()
+    retouch_ruins = retouched and level_number in RUINS_LEVELS
+    wall_tops = ruins_wall_tops(commands) if retouch_ruins else set()
     gate_cells = {tuple(key[3:5]) for record in records if record['kind'] == 4
                   for key in record['commands']}
     background = Image.new('RGBA', (510, 365))
@@ -2091,7 +2093,8 @@ def cavern_room(room_id=0, entry_frame=0, animated=False, loose_key='', pressure
                 # cracking lip with its dirty cell rather than the room.
                 top, left, bottom, right = command[6]
                 command = [*command[:6], [top, left, bottom, min(right, column_left(column + 1))], *command[7:]]
-        clipped = clipped_sprite(scenery_sprite(command), command)
+        source = scenery_sprite(command)
+        clipped = clipped_sprite(source, command)
         if clipped is None:
             continue
         sprite, position = clipped
@@ -2101,20 +2104,13 @@ def cavern_room(room_id=0, entry_frame=0, animated=False, loose_key='', pressure
             elif level_number in SCENERY_LEVELS[3] and layer == 'back' and index in CAVERN_CEILINGS:
                 stone_floor_pieces.append((row, sprite, position))
         destination = background if layer == 'back' else foreground
-        if wall_tops and layer == 'back' and library == 4 and index == 3531 and command[4] == 16:
+        ruin_stone = retouch_ruins and layer == 'back' and library == 4 and command[4] == 16
+        if ruin_stone and index == 3531:
             fill_pillar_corner(background, wall_tops, command, sprite, position)
-        if (retouched and level_number in RUINS_LEVELS and layer == 'back' and library == 4
-                and index in (3552, 3553) and command[4] == 16):
-            # Ruins plates start two pixels left of ordinary slabs. Paint
-            # the stone underneath at the slab offset so the distant wall
-            # cannot show through the right bevel (8:3 after the shelf falls).
-            # Stop at the row boundary even when the plate drops one pixel.
-            x, y = position
-            height = min(sprite.height, (row + 1) * 120 + 5 - y)
-            if height > 0:
-                stone = sprite.crop((0, 0, sprite.width, height))
-                background.paste(stone, (x + 2, y), stone)
-        destination.paste(sprite, position, sprite)
+        if ruin_stone and index in (3552, 3553):
+            draw_ruins_plate(background, wall_tops, command, source, clipped, palette)
+        else:
+            destination.paste(sprite, position, sprite)
         if layer == 'back' and library == 4 and index == exit_shape:
             if index == 3545:
                 # The promoted ruins record comes from the moving-door

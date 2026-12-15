@@ -5,7 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageChops
 
 
 def ruins_wall_tops(commands):
@@ -25,6 +25,34 @@ def fill_pillar_corner(background, wall_tops, command, sprite, position):
     u, v = x - position[0], y - position[1]
     if 0 < u < sprite.width and 0 <= v < sprite.height:
         background.putpixel((x, y), sprite.getpixel((u - 1, v)))
+
+
+def draw_ruins_plate(background, wall_tops, command, source, clipped, palette):
+    """Keep the original moving plate and a recessed joint against solid stone."""
+    sprite, (x, y) = clipped
+    bottom = (command[5] + 1) * 120 + 5
+    # Plates start two pixels left of ordinary slabs. Back the exposed
+    # tip with stone at the slab offset, stopping at the row boundary.
+    height = min(sprite.height, bottom - y)
+    if height > 0:
+        stone = sprite.crop((0, 0, sprite.width, height))
+        background.paste(stone, (x + 2, y), stone)
+    background.paste(sprite, (x, y), sprite)
+
+    left = command[2] + 51
+    if (left, bottom) not in wall_tops:
+        return
+    # The wall's top 40 x 25 pixels meet the plate along its right edge.
+    # Use the unclipped contour at rest, even for the upper room's last
+    # five rows. A press lightens this joint instead of breaking it into
+    # dots. Any intact neighbouring slab still draws over it.
+    alpha = source.getchannel('A')
+    shades = (75, 67) if command[3] > bottom else (101, 73)
+    for offset, shade in enumerate(shades):
+        start = 51 - offset
+        edge = ImageChops.subtract(alpha.crop((start - 1, 5, start + 39, 30)),
+                                   alpha.crop((start, 5, start + 40, 30)))
+        background.paste(palette[shade], (left, bottom - 25), edge)
 
 
 def retouched_room_commands(level, room, commands):

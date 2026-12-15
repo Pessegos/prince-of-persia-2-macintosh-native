@@ -137,6 +137,7 @@ class CavernRetouchTests(PreviousArtworkMixin, unittest.TestCase):
         _, resources, palette, shapes = cavern_assets(8)
         wall = cavern_command_sprite(['back', 3509, 0, 0, 0], resources, palette, shapes)
         marker = (255, 0, 255, 255)
+        diagonals = {}
         with patch.dict(shapes, {(4, 3509, 0): Image.new('RGBA', wall.size, marker)}):
             for pressed in (False, True):
                 if pressed:
@@ -150,7 +151,18 @@ class CavernRetouchTests(PreviousArtworkMixin, unittest.TestCase):
                         seam = [(x, y) for y in range(top, bottom) for x in range(153, 193)]
                         gaps = {p for p in seam if before.getpixel(p) == marker}
                         self.assertEqual(len(gaps), holes)
-                        for point in gaps:
+                        # The opening at rest defines the joint. A press
+                        # leaves only scattered holes, but the lighter
+                        # shadow should still follow the whole diagonal.
+                        if not pressed:
+                            diagonals[room] = {p for p in gaps if p[1] >= bottom - 25}
+                        shades = (75, 67) if pressed else (101, 73)
+                        for y in range(max(top, bottom - 25), bottom):
+                            xs = sorted(x for x, line in diagonals[room] if line == y)
+                            self.assertEqual(len(xs), 2)
+                            for x, shade in zip(xs, shades):
+                                before.putpixel((x, y), palette[shade])
+                        for point in gaps - diagonals[room]:
                             self.assertNotEqual(after.getpixel(point), marker)
                             before.putpixel(point, after.getpixel(point))
                         strip = (100, 0, 200, 365)
