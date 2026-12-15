@@ -523,8 +523,9 @@ happy ending's sound is matched by its length too (63586 samples,
 **The ruins' bat.** This optional sound belongs to the port. On PC Speaker
 the two chirps follow the same timing and volume envelope, one octave lower,
 in 4 ms notes through the same timer and speaker model as the DOS effects.
-They keep their position in the room and only use a free speaker. A song
-that sounds or a game effect takes priority. No new import is needed.
+They keep their position in the room and only use a free speaker. Audible
+songs and game effects take priority. Silent footsteps leave the chirps
+alone. No new import is needed.
 
 **One speaker.** In the game a song that beeps has the speaker: effects
 are silent until it ends. This is the DOS game's own rule: its arbitration

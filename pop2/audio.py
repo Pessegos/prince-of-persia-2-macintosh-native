@@ -678,7 +678,10 @@ class MixerPlayback:
             if self._song_sounds():
                 return
             for other in self._speaker_effect_buses(keep=channel):
-                other.stop()
+                # Empty effects still stop the previous game cue. A silent
+                # footstep needs no speaker and must not cut a bat in half.
+                if other is not self.ambient_channel:
+                    other.stop()
             self.effects.clear()
         if remaining <= 0:
             channel.stop()

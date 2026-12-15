@@ -672,6 +672,8 @@ class SingleVoiceTests(unittest.TestCase):
         self.assertEqual(bat.get_sound().get_raw(), bat_pcm(rate, channels, speaker=True))
         self.assertTrue(playback.busy('music'))
         self.assertFalse(playback.busy('effect'))
+        playback.play('effect', 10)  # Empty like the running footsteps (294, 295).
+        self.assertTrue(bat.get_busy())
         playback.play('effect', 7)
         self.assertFalse(bat.get_busy())
         playback.play_ambient('bat')
