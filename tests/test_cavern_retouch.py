@@ -141,19 +141,23 @@ class CavernRetouchTests(PreviousArtworkMixin, unittest.TestCase):
             for pressed in (False, True):
                 if pressed:
                     state.plates.push(terrain, terrain.tile(2, 2, 2))
-                for room, top, bottom, holes in ((2, 335 + pressed, 365, 20 if pressed else 60),
+                for room, top, bottom, holes in ((2, 340, 365, 12 if pressed else 50),
                                                  (17, 0, 5, 2 if pressed else 10)):
                     with self.subTest(room=room, pressed=pressed):
                         native = reference.room(room, state)
                         edited = renderer.room(room, state)
                         before, after = native.flattened(), edited.flattened()
+                        if room == 2:
+                            # The tip projects above the side wall into open air.
+                            corner = (191, 335, 193, 340)
+                            self.assertEqual(before.crop(corner).tobytes(), after.crop(corner).tobytes())
                         seam = [(x, y) for y in range(top, bottom) for x in range(153, 193)]
                         gaps = {p for p in seam if before.getpixel(p) == marker}
                         self.assertEqual(len(gaps), holes)
                         # The shadow closes with the plate. On both frames
                         # only the pixels that exposed the wall can change.
                         for x, y in gaps:
-                            shade = 65 if pressed else 92 if (x - 1, y) in gaps else 101
+                            shade = 65 if pressed else 67 if (x - 1, y) in gaps else 75
                             before.putpixel((x, y), palette[shade])
                         strip = (100, 0, 200, 365)
                         self.assertEqual(before.crop(strip).tobytes(), after.crop(strip).tobytes())

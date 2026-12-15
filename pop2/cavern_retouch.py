@@ -38,26 +38,31 @@ def back_ruins_plate(background, wall_tops, command, source, clipped, palette):
     sprite, (x, y) = clipped
     bottom = (command[5] + 1) * 120 + 5
     # Keep the upper room's projecting edge within the five-row strip.
-    height = min(sprite.height, bottom - y)
-    if height <= 0:
+    end = min(y + sprite.height, bottom)
+    if end <= y:
         return
     if (command[2] + 51, bottom) not in wall_tops:
         # Plates start two pixels left of ordinary slabs. Continue the
         # stone across the small notch where two horizontal slabs meet.
-        stone = sprite.crop((0, 0, sprite.width, height))
+        stone = sprite.crop((0, 0, sprite.width, end - y))
         background.paste(stone, (x + 2, y), stone)
         return
 
-    # Follow the fixed bevel even when the plate drops. The room below
-    # draws the wall first, so a moving mask would repaint its solid edge.
-    bevel = source.crop((0, source.height - height, source.width, source.height))
+    # Only the bottom 25 rows meet the wall. Leave the air above it
+    # visible beside the tip, even when the plate drops.
+    y = max(y, bottom - 25)
+    if end <= y:
+        return
+    # Anchor the bevel to the wall across both room clips.
+    origin = bottom - source.height
+    bevel = source.crop((0, y - origin, source.width, end - origin))
     if command[3] > bottom:
         # Pressed flush. Only pinholes between the two bevels remain.
         background.paste(palette[65], (x + 2, y), bevel)
     else:
-        # The two shadow tones of the front lip, darker next to the plate.
-        background.paste(palette[92], (x + 2, y), bevel)
-        background.paste(palette[101], (x + 1, y), bevel)
+        # A soft stone shadow, darker next to the plate.
+        background.paste(palette[67], (x + 2, y), bevel)
+        background.paste(palette[75], (x + 1, y), bevel)
 
 
 def retouched_room_commands(level, room, commands):
