@@ -8,6 +8,25 @@ from pathlib import Path
 from PIL import Image
 
 
+def ruins_wall_tops(commands):
+    """Where the diagonal side of a solid wall meets the floor above."""
+    return {(c[2], c[3] - 120) for c in commands
+            if c[0] == 'back' and c[1] in (3525, 3526, 3576) and c[4] == 16
+            and (len(c) < 8 or c[7] == 4)}
+
+
+def fill_pillar_corner(background, wall_tops, command, sprite, position):
+    # SHAP 3531 lacks one pixel at (86, 96) that all four plain slabs
+    # have. Continue the bevel only where it meets a side, never over air.
+    left, bottom = command[2:4]
+    if (left + 49, bottom) not in wall_tops:
+        return
+    x, y = left + 86, bottom - 24
+    u, v = x - position[0], y - position[1]
+    if 0 < u < sprite.width and 0 <= v < sprite.height:
+        background.putpixel((x, y), sprite.getpixel((u - 1, v)))
+
+
 def retouched_room_commands(level, room, commands):
     """Room-local continuations made from the existing native drawing pieces."""
     if (level, room) == (8, 4):

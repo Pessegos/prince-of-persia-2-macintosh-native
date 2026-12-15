@@ -89,6 +89,27 @@ class BundledCavernRetouchTests(unittest.TestCase):
 
 @unittest.skipUnless((ASSET_DIR / 'caverns_entry.json').is_file(), 'Imported game resources required')
 class CavernRetouchTests(PreviousArtworkMixin, unittest.TestCase):
+    def test_ruins_pillar_corner_meets_only_a_solid_side(self):
+        # Five exposed corners and three more after a neighbouring floor
+        # falls. Level 9 otherwise retains a pixel from the previous room.
+        corners = ((6, 6, '', 88, 341), (6, 18, '', 394, 221), (6, 22, '', 139, 221),
+                   (7, 32, '01', 139, 341), (8, 2, '', 343, 221), (8, 14, '', 139, 221),
+                   (9, 8, '0002', 241, 341), (9, 9, '200', 139, 221))
+        for level, room, key, x, y in corners:
+            with self.subTest(level=level, room=room):
+                options = dict(level_number=level, animated=True, loose_key=key)
+                native = cavern_room(room - 1, **options)
+                edited = cavern_room(room - 1, retouched=True, **options)
+                before, after = native.flattened(), edited.flattened()
+                self.assertNotEqual(before.getpixel((x, y)), after.getpixel((x, y)))
+                self.assertEqual(after.getpixel((x, y)), before.getpixel((x - 1, y)))
+                self.assertEqual(edited.retained_mask.getpixel((x, y)), 0)
+                self.assertEqual(native.foreground.tobytes(), edited.foreground.tobytes())
+
+        # The same pillar in level 7 room 26 ends in open air.
+        self.assertEqual(cavern_room(25, level_number=7).flattened().tobytes(),
+                         cavern_room(25, level_number=7, retouched=True).flattened().tobytes())
+
     def test_ruins_plate_tip_from_the_left_room_follows_the_plate_down(self):
         # Level 8 room 3's last column projects into room 14. The intact
         # next slab covers all but a small notch at the tip of SHAP 3552.

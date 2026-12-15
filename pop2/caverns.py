@@ -12,7 +12,9 @@ from PIL import Image, ImageChops, ImageOps
 
 from pop2.coordinates import column_left
 from pop2.paths import ASSET_DIR
-from pop2.cavern_retouch import retouched_door_sprite, retouched_room_commands, retouched_sprite
+from pop2.cavern_retouch import (
+    fill_pillar_corner, retouched_door_sprite, retouched_room_commands, retouched_sprite, ruins_wall_tops,
+)
 from pop2.opponent_generation import EMPTY_TILES, character_column
 from pop2.render_opening import (OpeningRoom, add_ceiling_cover, decode_ctbl, decode_shap,
                                  load_resource_file, ledge_surface_clip, native_buffer_cells)
@@ -2028,6 +2030,7 @@ def cavern_room(room_id=0, entry_frame=0, animated=False, loose_key='', pressure
         commands = with_scythe(commands, patch['commands'])
     if retouched:
         commands = retouched_room_commands(level_number, room_id, commands)
+    wall_tops = ruins_wall_tops(commands) if retouched and level_number in RUINS_LEVELS else set()
     gate_cells = {tuple(key[3:5]) for record in records if record['kind'] == 4
                   for key in record['commands']}
     background = Image.new('RGBA', (510, 365))
@@ -2098,6 +2101,8 @@ def cavern_room(room_id=0, entry_frame=0, animated=False, loose_key='', pressure
             elif level_number in SCENERY_LEVELS[3] and layer == 'back' and index in CAVERN_CEILINGS:
                 stone_floor_pieces.append((row, sprite, position))
         destination = background if layer == 'back' else foreground
+        if wall_tops and layer == 'back' and library == 4 and index == 3531 and command[4] == 16:
+            fill_pillar_corner(background, wall_tops, command, sprite, position)
         if (retouched and level_number in RUINS_LEVELS and layer == 'back' and library == 4
                 and index in (3552, 3553) and command[4] == 16):
             # Ruins plates start two pixels left of ordinary slabs. Paint
