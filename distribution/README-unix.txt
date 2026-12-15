@@ -12,15 +12,50 @@ Linux and Steam Deck
   Desktop Mode (for example ~/Downloads) for the first-launch import.
 
 macOS
-  Needs macOS 13.3 or newer; pick the arm64 (Apple silicon) or x86_64 (Intel) ZIP.
+  Requires macOS 13.3 or later. Choose the arm64 ZIP for Apple silicon or
+  the x86_64 ZIP for Intel.
   Unzip and move PoP2Mac.app to Applications. This build is not signed or
   notarized by Apple, so macOS blocks the first launch. Either right-click
   (Control-click) PoP2Mac.app > Open > Open, or allow it in System Settings >
   Privacy & Security > Open Anyway. If macOS says the app is damaged, run in
   Terminal:  xattr -dr com.apple.quarantine /Applications/PoP2Mac.app
   Imported files and diagnostics are kept in
-  ~/Library/Application Support/PoP2Mac, not inside the app. Saves and
-  settings are in ~/Saved Games/PoP2 Macintosh Native on every system.
+  ~/Library/Application Support/PoP2Mac.
+
+First launch
+  Select your Macintosh Prince of Persia 2 disk image (such as pop2.hfs)
+  or PRINCECD.ISO from the Prince of Persia CD Collection. You can open
+  either image directly without mounting it. A DOS-only copy won't work
+  on its own. Game files and Roland ROMs are not included.
+
+  You can safely cancel the import. If it gets interrupted, reopen the
+  game so it can restore your previous files.
+
+Soundtracks
+  Open F1 > Options > Sound settings > Soundtrack. Macintosh is the default.
+  The CD Collection automatically adds Sound Blaster and PC Speaker.
+
+  To add DOS music later, select a soundtrack marked "Choose DOS game...".
+  Use "Choose folder..." for your DOS game folder or "Choose file..." for
+  a ZIP of the game, PRINCECD.ISO or a file in that folder, like PRINCE.EXE.
+
+  Roland MT-32 also needs the control and PCM ROMs. The game checks the
+  usual DOSBox folders. You can also put both files in a folder called
+  mt32-roms before importing the CD.
+
+  On Linux and Steam Deck, create mt32-roms next to the PoP2Mac executable.
+  On macOS, use ~/Library/Application Support/PoP2Mac/mt32-roms.
+  If you use RecompLauncher on macOS, create mt32-roms in the game's
+  RecompLauncher data folder.
+
+  If you add the ROMs later, select Roland MT-32 when it shows "Find ROMs...".
+  Choose the folder if prompted. You don't need to import the CD again.
+
+Saves and screenshots
+  Saves and game settings are in ~/Saved Games/PoP2 Macintosh Native.
+  Screenshots go to rendered/screenshots by default. You can change the
+  folder with F2. The rendered folder is next to the executable on Linux
+  and in the game's data folder on macOS.
 
 RecompLauncher
   The game can also be installed from RecompLauncher (recomplauncher.com) on
@@ -30,12 +65,8 @@ RecompLauncher
   the macOS app keeps its imported files in the launcher's game folder
   (recompdata) instead of Application Support.
 
-On first launch, select your original Macintosh Prince of Persia 2 disk image.
-Original game resources, music and disk images are not included.
-Import may take a minute or longer. Later launches use the prepared files.
-
-This is an unfinished development build; see the project's README for the
-current playable scope and known limitations:
+All levels are playable from start to finish. This is a development build.
+For current limitations and more detailed setup instructions, see
 https://github.com/Pessegos/prince-of-persia-2-macintosh-native
 
 Diagnostics: rendered/setup.log (import) and rendered/game.log (launch, when
