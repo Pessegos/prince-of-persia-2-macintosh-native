@@ -332,15 +332,19 @@ class AssetImportTests(unittest.TestCase):
 
     def test_hybrid_cd_progress_follows_all_versions_and_finishes_after_the_demo(self):
         from threading import Event
-        from pop2.asset_import import overall
-        from pop2.launcher.transfer import states
+        from pop2.setup_game import GameSetup
 
+        # Use the same progress calculation as the game-files window
+        # without touching Tk on a worker thread.
+        setup = GameSetup.__new__(GameSetup)
+        setup.stages = {}
         demo_done = Event()
-        stages, events = {}, []
+        events = []
 
         def step(key, done, total):
-            stages[key] = (done, total)
-            events.append((key, overall(stages), states(stages)))
+            setup.stages[key] = (done, total)
+            rows = tuple(setup.stage_state(name) for name in ('music', 'scenes', 'demo'))
+            events.append((key, setup.overall(), rows))
             if key == 'demo' and done == total:
                 demo_done.set()
 
@@ -363,8 +367,8 @@ class AssetImportTests(unittest.TestCase):
         ):
             extract_assets.extract_assets(self.image, self.output, steps=step)
         rows = [rows for key, _, rows in events if key == 'demo'][-1]
-        self.assertEqual(rows[2:5], ('active', 'done', 'done'))
-        self.assertEqual(events[-1][2][2], 'done')
+        self.assertEqual(rows, ('running', 'done', 'done'))
+        self.assertEqual(events[-1][2], ('done', 'done', 'done'))
         self.assertEqual(events[-1][0], 'dos_music')
         shares = [share for _, share, _ in events]
         self.assertEqual(shares, sorted(shares))
