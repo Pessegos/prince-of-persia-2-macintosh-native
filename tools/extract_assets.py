@@ -25,7 +25,8 @@ from tools.extract_caverns import (
     LEVEL_MESSAGE, PREPARING_MESSAGE, SAVING_MESSAGE, extract_cavern_levels, scenery_name)
 from tools.extract_slots import COMBINATIONS_MESSAGE, ROOMS_MESSAGE
 from pop2.caverns import FINAL_LEVELS, TEMPLE_LEVELS, scenery_resource
-from pop2.import_advice import HEAD, TAIL, ImageProblem, image_format, os_problem, problem, unreadable_volume
+from pop2.import_advice import (HEAD, TAIL, ImageProblem, image_format, insufficient_space, os_problem,
+                               problem, unreadable_volume)
 from pop2.mac_resources import NoHfsVolume, get_resource_fork, parse_resource_fork
 from pop2.child_process import SINGLE_THREAD_BLAS
 from pop2.paths import ASSET_DIR
@@ -315,12 +316,14 @@ def _validation_problem(error, image, found, reading):
 
 
 def extract_assets(image_path, output_dir=ASSET_DIR, progress=lambda _text: None, *, contents=True,
-                   steps=_no_steps):
+                   steps=_no_steps, reuse_from=None):
     """Import the game files; {name: contents} of the installed files.
 
     With `contents` false the audio files' contents are not read back (None).
     `steps(stage, done, total)` follows the stages the game-files window
     lists. The optional dos_music step contributes to the music row.
+    Only the locked installation worker supplies `reuse_from`. Return
+    None if its existing files were verified and need no replacement.
     """
     image = Path(image_path).read_bytes()
     # Validate the complete set before replacing any installed game files.
@@ -341,10 +344,20 @@ def extract_assets(image_path, output_dir=ASSET_DIR, progress=lambda _text: None
     except (FileNotFoundError, ValueError, KeyError, IndexError, struct.error) as error:
         raise ImageProblem(_validation_problem(error, image, bool(resources), reading),
                            f"This is not a supported Macintosh PoP2 disk image: {error}") from error
+    image_path = Path(image_path).resolve()
+    game = _dos_game(image_path)
+    receipt = None
+    if reuse_from is not None:
+        from tools.import_receipt import ImportReceipt
+
+        receipt = ImportReceipt(reuse_from, image, game)
+        if receipt.matches(progress, steps):
+            return None
+        if insufficient_space(reuse_from):
+            raise ImageProblem('no_space', 'Not enough space to prepare replacement game files')
     steps('image', 1, 1)
     output_dir = Path(output_dir).resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
-    image_path = Path(image_path).resolve()
     with (tempfile.TemporaryDirectory(prefix=".import-", dir=output_dir) as directory,
           ThreadPoolExecutor(1) as background, ThreadPoolExecutor(1) as dos_background,
           _helper_pool() as helpers):
@@ -360,7 +373,6 @@ def extract_assets(image_path, output_dir=ASSET_DIR, progress=lambda _text: None
         sceneries = {number: (resources[scenery_resource(number)], resources["Kid.rsrc"])
                      if number in TEMPLE_LEVELS else resources[scenery_resource(number)]
                      for number in numbers}
-        game = _dos_game(image_path)
         workers = os.cpu_count() or 1
         if game is not None:
             steps('dos_music', 0, 1000)
@@ -420,6 +432,8 @@ def extract_assets(image_path, output_dir=ASSET_DIR, progress=lambda _text: None
         for name in resources:
             (output_dir / name).parent.mkdir(parents=True, exist_ok=True)
             (staging / name).replace(output_dir / name)
+    if receipt is not None and receipt.unchanged(image_path, _dos_game(image_path)):
+        receipt.stage(output_dir, resources)
     return resources
 
 
@@ -428,7 +442,15 @@ def main():
     parser.add_argument("image", type=Path, help="Path to the Macintosh PoP2 HFS image")
     parser.add_argument("--output", type=Path, default=ASSET_DIR)
     parser.add_argument('--progress-json', action='store_true', help=argparse.SUPPRESS)
+    parser.add_argument('--reuse-from', type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.reuse_from is not None:
+        from pop2.asset_install import MARKER, PREFIX
+
+        work = args.output.resolve().parent
+        if (not args.progress_json or args.output.name != 'assets' or not work.name.startswith(PREFIX)
+                or not (work / MARKER).is_file() or work.parent != (args.reuse_from / 'assets').resolve()):
+            parser.error('Verification requires an installation staging directory')
     # For the worker processes started below (see pop2.child_process).
     for name, value in SINGLE_THREAD_BLAS.items():
         os.environ.setdefault(name, value)
@@ -449,7 +471,7 @@ def main():
 
     try:
         resources = extract_assets(args.image, args.output, progress, contents=not args.progress_json,
-                                   steps=steps)
+                                   steps=steps, reuse_from=args.reuse_from)
     except (OSError, ValueError) as error:
         kind = (error.kind if isinstance(error, ImageProblem)
                 else os_problem(error, args.image) if isinstance(error, OSError) else 'failed')
@@ -458,6 +480,8 @@ def main():
         advice = problem(kind)
         parser.exit(1, f"Asset extraction failed: {error}\n{advice.title} {advice.advice}\n")
     if args.progress_json:
+        if resources is None:
+            emit(json.dumps({'event': 'verified'}))
         return
     for name, resource in resources.items():
         if not name.startswith("audio/"):

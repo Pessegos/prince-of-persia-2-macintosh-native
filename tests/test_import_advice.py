@@ -102,6 +102,11 @@ class PreflightTests(unittest.TestCase):
         usage = type('Usage', (), {'free': REQUIRED_SPACE - 1})()
         with patch.object(advice.shutil, 'disk_usage', return_value=usage):
             self.assertEqual(preflight(self.image, self.directory), 'no_space')
+            receipt = self.directory / 'rendered' / advice.RECEIPT
+            receipt.parent.mkdir()
+            receipt.touch()
+            self.assertIsNone(preflight(self.image, self.directory))
+            self.assertTrue(advice.insufficient_space(self.directory))
 
 
 class OsProblemTests(unittest.TestCase):

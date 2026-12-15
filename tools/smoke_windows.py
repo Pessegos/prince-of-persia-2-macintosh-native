@@ -71,6 +71,16 @@ def smoke(archive, image=None, defender=False, reference=None):
         if image:
             run('PoP2Mac.exe', '--smoke-import', Path(image).resolve(), timeout=900)
             run('PoP2Mac.exe', '--check')
+
+            def installed_files():
+                files = {}
+                for path in (bundle / 'assets').rglob('*'):
+                    if path.is_file():
+                        stat = path.stat()
+                        files[path] = stat.st_ino, stat.st_mtime_ns, stat.st_size
+                return files
+
+            before = installed_files()
             # RecompLauncher's windowless import (recomplauncher.json "prepare"),
             # read from the program's own stdout as the launcher reads it.
             lines = run('PoP2Mac.exe', '--prepare', f'--game={Path(image).resolve()}',
@@ -78,6 +88,9 @@ def smoke(archive, image=None, defender=False, reference=None):
             if (not lines or any(not line.startswith('progress ') for line in lines)
                     or lines[-1] != 'progress 1.000 Game files ready'):
                 raise RuntimeError(f'Launcher import printed unexpected lines: {lines[-5:]}')
+            if (not any(line.endswith('Verified installed game files.') for line in lines)
+                    or before != installed_files()):
+                raise RuntimeError('The repeat import did not reuse the verified installation')
             run('PoP2Mac.exe', '--check')
             prepared =json.loads(run('PoP2Mac.exe', '--smoke-test').strip().splitlines()[-1])
             if prepared['levels'] != list(range(1, 15)):

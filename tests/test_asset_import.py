@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from pop2.asset_import import AssetImport, ImportCancelled, ImportFailed
-from pop2.asset_install import InstallBusy, RecoveryPending, installation, recover_installation
+from pop2.asset_install import RECEIPT, InstallBusy, RecoveryPending, installation, recover_installation
 from pop2.import_advice import os_problem
 from pop2.paths import PROJECT_DIR
 
@@ -180,6 +180,37 @@ class AssetImportProcessTests(unittest.TestCase):
                   self.assertRaisesRegex(ImportFailed, 'Incomplete import')):
                 AssetImport(self.project).run('game.hfs')
             self.assertEqual(self.snapshot(), before)
+
+    def test_receipt_is_published_only_after_the_files_and_final_validation(self):
+        self.installed()
+        record = self.project / 'rendered' / RECEIPT
+        record.parent.mkdir()
+        record.write_bytes(b'old')
+
+        def worker(command, **options):
+            staging = Path(command[command.index('--output') + 1])
+            (staging.parent / RECEIPT).write_bytes(b'new')
+            return self.start(command, **options)
+
+        with patch('pop2.asset_import.subprocess.Popen', side_effect=worker):
+            self.validate.side_effect = [[], ['missing'], [], []]
+            with self.assertRaises(ImportFailed):
+                self.task.run('game.hfs')
+            self.assertEqual(record.read_bytes(), b'old')
+            self.task.run('game.hfs')
+            self.assertEqual(record.read_bytes(), b'new')
+
+    def test_verified_reimport_finishes_without_replacing_files(self):
+        self.installed()
+        before = self.snapshot()
+        self.process.stdout = ['{"event": "verified"}\n']
+        steps = Mock()
+        with (patch('pop2.asset_import.subprocess.Popen', return_value=self.process),
+              patch('pop2.asset_import.publish') as publish):
+            self.task.run('game.hfs', steps=steps)
+        publish.assert_not_called()
+        self.assertEqual(steps.call_args.args, ('install', 1, 1))
+        self.assertEqual(self.snapshot(), before)
 
     def test_simultaneous_start_or_retry_cannot_touch_active_import(self):
         with installation(self.project) as work:

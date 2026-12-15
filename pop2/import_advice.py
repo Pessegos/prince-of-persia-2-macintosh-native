@@ -13,7 +13,7 @@ from pathlib import Path
 import re
 import shutil
 
-from pop2.asset_install import InstallBusy, RecoveryPending
+from pop2.asset_install import RECEIPT, InstallBusy, RecoveryPending
 from pop2.mac_resources import VOLUME_SEARCH, has_hfs_volume
 
 ISSUES_URL = 'https://github.com/Pessegos/prince-of-persia-2-macintosh-native/issues'
@@ -214,11 +214,18 @@ def preflight(image, project):
         return 'unreadable'
     if kind != 'hfs':
         return kind
+    # Checking an existing installation needs no second copy. The worker
+    # repeats the space check under the lock before any actual extraction.
+    if not (Path(project) / 'rendered' / RECEIPT).is_file() and insufficient_space(project):
+        return 'no_space'
+    return None
+
+
+def insufficient_space(project):
     try:
-        free = shutil.disk_usage(Path(project)).free
+        return shutil.disk_usage(Path(project)).free < REQUIRED_SPACE
     except OSError:
-        return None
-    return 'no_space' if free < REQUIRED_SPACE else None
+        return False
 
 
 # What a run_game.missing_assets entry is part of, for the player.

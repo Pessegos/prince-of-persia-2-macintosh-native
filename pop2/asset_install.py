@@ -17,6 +17,7 @@ import tempfile
 
 PREFIX = '.setup-'
 MARKER = 'pop2-install-v1'
+RECEIPT = 'import-receipt.json'
 
 
 class InstallBusy(OSError):
@@ -49,7 +50,8 @@ def _exclusive(project):
         yield
 
 
-def _relative(name, assets):
+def asset_path(name, assets):
+    """Validate a relative name from a recovery journal or import receipt."""
     path = Path(name)
     if (path.anchor or not path.parts or '..' in path.parts or ':' in name
             or path.parts[0].casefold().startswith(PREFIX)
@@ -65,8 +67,8 @@ def _restore(work):
         return
     try:
         plan = json.loads(pending.read_text(encoding='utf-8'))
-        files = [(_relative(name, assets), existed) for name, existed in plan['files']]
-        folders = [_relative(name, assets) for name in plan['folders']]
+        files = [(asset_path(name, assets), existed) for name, existed in plan['files']]
+        folders = [asset_path(name, assets) for name in plan['folders']]
         if any(type(existed) is not bool for _, existed in files):
             raise ValueError('Invalid file state')
         for path, existed in reversed(files):
@@ -138,7 +140,7 @@ def publish(work, steps, check_cancelled, validate):
     folders = set()
     for source in sorted(staging.rglob('*'), key=Path.as_posix):
         if source.is_file():
-            path = _relative(source.relative_to(staging).as_posix(), assets)
+            path = asset_path(source.relative_to(staging).as_posix(), assets)
             target = assets / path
             if target.exists() and not target.is_file():
                 raise IsADirectoryError(str(target))

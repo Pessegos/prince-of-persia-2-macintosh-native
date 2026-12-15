@@ -46,3 +46,20 @@ the CD image and generated assets are ignored local files and are not shipped.
 Compressed DMG, ISO-only DOS media and raw 2,352-byte CD sector dumps are not
 supported formats. A different failing disc should first be checked for its
 HFS partition offset, catalog extents and complete Macintosh resource set.
+
+## Repeat imports
+
+The game-files window and `--prepare` keep a local `rendered/import-receipt.json`
+after a successful installation. It contains relative file names and SHA-256
+checksums. Verification covers the disk contents, the packaged build, the
+renderer and any DOS audio sources and selected MT-32 ROMs. The worker also
+checks every file it prepared and runs the normal game-file validation.
+It leaves unrelated files alone.
+
+The first import with this feature prepares the files in full. An absent
+or invalid receipt, changed inputs or damaged files trigger a fresh staged
+import. Removing just the receipt requests a full rebuild on the next import.
+Normal game startup does not scan the installation for checksums.
+When changing export compatibility in source checkouts, bump `FORMAT` in
+`tools/import_receipt.py`. The standalone `tools.extract_assets` command
+above always runs the full extraction.
