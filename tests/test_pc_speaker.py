@@ -158,9 +158,31 @@ class RenderTests(unittest.TestCase):
         between = rng.uniform(-taps, taps, (3000, 2 * taps))
         for rate in (44100, 48000):
             grid, step = pc_speaker._band_limited_step(rate)
-            for samples in (grid, distances, between):
-                np.testing.assert_array_equal(pc_speaker._smooth_step(samples, rate),
-                                              np.interp(samples, grid, step))
+            np.testing.assert_array_equal(pc_speaker._smooth_step(grid, rate), step)
+            for samples in (distances, between):
+                # Search the actual grid independently of the direct index.
+                # np.interp can fuse the multiply and add on Apple silicon,
+                # rounding once. The direct lookup rounds each operation.
+                left = np.searchsorted(grid, samples, side='right') - 1
+                right = np.minimum(left + 1, len(grid) - 1)
+                width = grid[1] - grid[0]
+                weight = (samples - grid[left]) / width
+                expected = step[left] + weight * (step[right] - step[left])
+                np.testing.assert_array_equal(pc_speaker._smooth_step(samples, rate), expected)
+
+    def test_speaker_pcm_matches_the_original_interpolator(self):
+        def interpolate(distance, rate):
+            grid, step = pc_speaker._band_limited_step(rate)
+            return np.interp(distance, grid, step)
+
+        melody = speaker_sound((440, 16), (0, 4), (523, 12), (1047, 6))
+        for rate in (44100, 48000):
+            for sound, repeat in ((melody, False), (GATE_RUMBLE, True)):
+                with self.subTest(rate=rate, repeated=repeat):
+                    with patch.object(pc_speaker, '_smooth_step', interpolate):
+                        original = pc_speaker.render(sound, rate, repeated=repeat)
+                    direct = pc_speaker.render(sound, rate, repeated=repeat)
+                    np.testing.assert_array_equal(direct.pcm, original.pcm)
 
     def test_one_channel_at_the_level_asked_for(self):
         rendered = pc_speaker.render(speaker_sound((1000, 100), rate=100), level=pc_speaker.EFFECT_LEVEL)
