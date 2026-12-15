@@ -46,6 +46,21 @@ class HarbourTests(unittest.TestCase):
         del desk
         self.assertIsNone(art())
 
+    def test_music_button_changes_only_on_toggle_without_a_pressed_fill(self):
+        desk = Desktop(True, "Preview")
+        self.addCleanup(desk.close)
+
+        def button(level):
+            desk.render(0, "home", installed=True, music=level)
+            x, y, r, b = desk.hits["mute"]
+            return desk.paper.drawing[y:b + 1, x:r + 1].copy()
+
+        on, off = button(50), button(0)
+        self.assertFalse(np.array_equal(on, off))
+        desk.lit = "mute"
+        np.testing.assert_array_equal(button(50), on)
+        np.testing.assert_array_equal(button(0), off)
+
     def test_progress_reuses_only_the_static_controls(self):
         desk = Desktop(False, "Preview")
         self.addCleanup(desk.close)

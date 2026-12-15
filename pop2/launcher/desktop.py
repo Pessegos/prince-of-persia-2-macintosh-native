@@ -247,7 +247,7 @@ class Desktop:
         self.hits = hits.copy()
         music = options.get("music")
         if music is not None:
-            self.hits["mute"] = panels.music_button(c, music == 0, self.lit == "mute")
+            self.hits["mute"] = panels.music_button(c, music == 0)
         self.default = None
         if self.motion == "ready":
             x, y, *_ = self.source

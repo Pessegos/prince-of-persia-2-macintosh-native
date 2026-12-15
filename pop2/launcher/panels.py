@@ -248,11 +248,9 @@ MUSIC_RECT = (260, 176, 455, 199)
 KNOB = 6
 
 
-def music_button(c, muted, pressed):
-    """Draw beside the orbit icon, using the same inks as the dome menu."""
-    if pressed:
-        c[:ui.BAR, 428:450] = I["gold"]
-    ink = {"#": "ink" if pressed else "accent"}
+def music_button(c, muted):
+    """Keep the bar plain and show the music state beside the orbit icon."""
+    ink = {"#": "accent"}
     speaker = ("     #", "    ##", "   ###", "######", "######",
                "######", "   ###", "    ##", "     #")
     waves = ("  #  ", "   # ", "#   #", " #  #", " #  #",
