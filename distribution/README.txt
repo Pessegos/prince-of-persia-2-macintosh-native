@@ -4,30 +4,49 @@ Extract the ENTIRE ZIP to a folder where you can write files, then open
 PoP2Mac.exe. Keep the entire _internal folder beside it.
 You do not need to install Python or the dependencies separately.
 
-On first launch, select your original Macintosh Prince of Persia 2 disk image.
-An ISO made from the hybrid PC/Mac Prince of Persia CD Collection also works;
-select it directly, without converting it in HFSExplorer.
-Original game resources, music and disk images are not included in this ZIP.
-Import may take a minute or longer depending on the PC. Wait for it to finish,
-or use Cancel to stop it safely. Later launches use the prepared local files.
+First launch
+  Select your Macintosh Prince of Persia 2 disk image (such as pop2.hfs)
+  or PRINCECD.ISO from the Prince of Persia CD Collection. You can open
+  either image directly without mounting it. A DOS-only copy won't work
+  on its own. Game files and Roland ROMs are not included.
 
-This is an unfinished development build. Levels 1-9 have playable campaign
-routes. Levels 10-13 are an early temple preview and are not fully playable.
-Enemy AI and game rules are still being recovered and tested.
-See the project's README for the current playable scope and known limitations:
+  You can safely cancel the import. If it gets interrupted, reopen the
+  game so it can restore your previous files.
+
+Soundtracks
+  Open F1 > Options > Sound settings > Soundtrack. Macintosh is the default.
+  The CD Collection automatically adds Sound Blaster and PC Speaker.
+
+  To add DOS music later, select a soundtrack marked "Choose DOS game...".
+  Use "Choose folder..." for your DOS game folder or "Choose file..." for
+  a ZIP of the game, PRINCECD.ISO or a file in that folder, like PRINCE.EXE.
+
+  Roland MT-32 also needs the control and PCM ROMs. The game checks the
+  usual DOSBox folders. You can also create a folder called mt32-roms
+  next to PoP2Mac.exe and put both files there before importing the CD.
+
+  If you add the ROMs later, select Roland MT-32 when it shows "Find ROMs...".
+  Choose the folder if prompted. You don't need to import the CD again.
+
+Saves and updates
+  To find your saves and game settings, paste this path into File Explorer.
+  %USERPROFILE%\Saved Games\PoP2 Macintosh Native
+  Screenshots go to rendered\screenshots in the game folder by default.
+  You can change that folder with F2.
+
+  To update, close the game and extract the new ZIP to a separate folder.
+  Keep your old folder as a backup, including any screenshots and ROMs.
+  If the new build asks for a disk image, select it again.
+
+All levels are playable from start to finish. This is a development build.
+For current limitations and more detailed setup instructions, see
 https://github.com/Pessegos/prince-of-persia-2-macintosh-native
-
-To update, close the game and extract the new ZIP to a separate folder.
-Keep the previous folder as a backup. Its assets and rendered folders contain
-imported files, saves, settings and screenshots; do not delete them blindly.
-Asset compatibility is checked at launch and may require a fresh import.
-The setup window then offers the disk image you used last time.
 
 Diagnostics: rendered/setup.log (import), rendered/game.log (launch),
 rendered/error.log (window callbacks). BUILD-INFO.json identifies this build.
 The import/cache helpers use the official Python Software Foundation-signed
 interpreter inside _internal/python. Do not move or remove its files.
-No Python installation, antivirus exclusion or security-setting change is needed.
+You can leave your antivirus and security settings unchanged.
 
 This port's license is in LICENSE. Third-party library notices are in licenses,
 _internal/*.dist-info, _internal/python and _internal/vendor/smssynth.
