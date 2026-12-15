@@ -1160,7 +1160,7 @@ class TerrainMotion:
     # Used by a soft landing after the room has already cut down.
     fall_crossed_down: bool = False
     temple_hanging_cut_delay: int = 0
-    # None outside a manual Temple crouch. Zero arms its rise, then
+    # None outside a stationary crouch. Zero arms its rise, then
     # positive values count pixels of the standing bump still to travel.
     rise_backoff: int | None = None
 
@@ -1548,11 +1548,11 @@ class RooftopPhysics:
         state = runtime.state
         # A landing (SEQS 17) also passes through pose 109 and SEQS 49.
         # Only a completed SEQS 50 crouch can start the wall recovery.
-        temple_prince = (state.level_kind == 2 and state.actor_type == 0 and state.sequence_mode != 13
-                         and not sword_drawn and not motion.falling and state.current_y == 0
-                         and alive and barriers and not protected and not motion.void_fall)
-        lowering = temple_prince and state.source_sequence_id == 50 and 107 <= state.action <= 109
-        rising = (temple_prince and motion.rise_backoff is not None
+        grounded_prince = (state.actor_type == 0 and state.sequence_mode != 13 and not sword_drawn
+                           and not motion.falling and state.current_y == 0 and alive
+                           and barriers and not protected and not motion.void_fall)
+        lowering = grounded_prince and state.source_sequence_id == 50 and 107 <= state.action <= 109
+        rising = (grounded_prince and motion.rise_backoff is not None
                   and state.source_sequence_id == 49 and 110 <= state.action <= 119)
         if lowering and state.action == 109:
             motion.rise_backoff = 0

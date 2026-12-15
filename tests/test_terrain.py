@@ -1302,6 +1302,31 @@ class RooftopSceneTests(unittest.TestCase):
                     traces.append(trace)
             self.assertEqual(traces[0], traces[1])
 
+    def test_wall_crouch_and_held_turn_in_caverns_ruins_and_palace(self):
+        scene = self.scene
+        # Right-facing, eleven pixels from the wall. Rooms are zero-based.
+        for level, room, row, column in ((3, 0, 0, 9), (7, 6, 2, 8), (14, 7, 1, 3)):
+            with self.subTest(level=level):
+                scene.load_level(level)
+                scene.peaceful = True
+                edge = column * TILE_WIDTH + 25
+                scene.jump_to_room(room, row=row, x=edge - 11, facing=1, redraw=False)
+                scene.in_animation_tick = True
+                scene.set_key_state("down", True)
+                for pose in (107, 108, 109, 109, *range(110, 120)):
+                    if pose == 110:
+                        scene.set_key_state("down", False)
+                    if pose == 112:
+                        scene.horizontal_key(None, -1, True)
+                    self.tick()
+                    self.assertEqual(scene.action, pose)
+                    self.assertLess(scene.player_collision_bounds()[2], edge)
+                    self.assertFalse(scene.terrain_motion.falling)
+                self.assertEqual(scene.player_x, edge - 17)
+                self.tick()
+                self.assertEqual(scene.action, 45)
+                scene.horizontal_key(None, -1, False)
+
     def test_cavern_landing_down_release_rises_once_without_replaying_crouch(self):
         scene = self.scene
         scene.load_level(3)

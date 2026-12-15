@@ -348,9 +348,9 @@ pixels respectively. At the same screen-5 anchor, 50 reaches pose 109 before
 a released crouch rises; 26 hit the wall before that low pose and flashed a
 standing bump instead. GenCtrl 6:06b4/099a permits a follow-up on the first
 109, so an extra hold frame must not delay release or repeated crouched
-steps. Integration tests retain the actual bump when lowering from a fully
-blocked position or when the rise itself reaches the wall. No new wall
-geometry, collision exemption, frame rate or foreground mask was introduced.
+steps. The original controller fix retained the bump when lowering or
+rising against a wall. The port now lets both movements finish as
+described below.
 
 #### Temple wall during a crouch rise
 
@@ -376,11 +376,11 @@ memory-manager services and Kid FRAM/AFRM 25001. This checks contact
 and response only. Native keyboard scheduling, full FrameAdv and
 rendering were outside the probe.
 
-Windows deliberately lets the grounded unarmed Temple Prince complete
+The port deliberately lets the grounded unarmed Prince complete
 SEQS 50 (poses 107–109) against a solid wall. The wall stops the forward
 lean on each pose. In the bounded Macintosh check, starting at X 111
 produced a standing bump on pose 109 and starting at X 118 produced one
-on 108. In Windows both now reach pose 109 at X 126. Landing, running
+on 108. In the port both now reach pose 109 at X 126. Landing, running
 crouches and moving barriers keep their existing responses.
 
 On release, the Prince completes SEQS 49 (poses 110–119). The port spreads the
@@ -418,6 +418,34 @@ Starting on tick 25 still costs one life. The damage check itself is
 unchanged. In the 99 jump trials from X 91–101, two late inputs at X 100
 and 101 previously escaped damage during the bump's mode 5. They now
 get hit like the other late inputs.
+
+#### Stationary crouches at solid walls across levels
+
+The same rule now applies in every environment. Only the environment
+check changed. SEQS 50 still has to reach pose 109 to arm SEQS 49, and
+the corrected front edge must meet a type-20 wall beside stable floor.
+A running crouch, landing, loose slab, gate or crevice still uses its
+previous collision response.
+
+On rooftop screen 5 at X 248, video 22.27.53.32 and Windows v0.7
+(`38752c46`) show the bump after pose 111. The port now finishes
+110-119 and stops at the same X 242. At the short-step stop X 233,
+v0.7 bumped on the first lowering pose and ended at X 247. The full
+crouch now reaches X 226 and rises to X 242. The left edge stays at
+or beyond X 225 throughout. A held turn can start immediately after
+119, as it does away from the wall.
+
+Fixed-position checks compared tapped and held Down and turn inputs
+against `70b7db5a` and v0.7. All 108 unobstructed crouches at a distance
+of 40 pixels matched both builds. In 635 of 1,592 trials the new rule
+replaced a bump on stable floor with the complete motion. The other
+traces matched `70b7db5a`. This scan includes unused room data.
+
+Separate hidden scenes exercised both directions at four distances in
+each level with peaceful opponents. The three playable beach rooms have
+no such wall beside plain floor, so the level 2 check supplied a wall
+in memory. All 112 trials completed the crouch and rise without crossing
+the wall.
 
 `tests/test_game_ui.py` covers descending, grip expiry, release, upper-floor climb,
 an actual gap jump/catch/climb, absence of a catch on flat floor, input

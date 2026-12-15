@@ -1406,7 +1406,7 @@ class GameWindowTests(unittest.TestCase):
                 self.assertFalse(scene.terrain_motion.falling)
             self.assertEqual((scene.action, scene.player_x), (15, expected_x))
 
-    def test_screen_five_crouch_tap_reaches_low_pose_before_native_rise_bump(self):
+    def test_screen_five_crouch_tap_finishes_the_rise_at_the_wall(self):
         scene = self.scene
         scene.jump_to_room(9, row=1, x=248, facing=0)
         scene.set_peaceful(True)
@@ -1414,15 +1414,18 @@ class GameWindowTests(unittest.TestCase):
         scene.set_key_state("down", True)
         scene.set_key_state("down", False)
         frames = []
-        for _ in range(9):
+        for _ in range(14):
             self.tick()
             frames.append((scene.sequence_state.sequence_id, scene.action, scene.player_x))
             self.assertGreaterEqual(scene.player_bounds()[0], 225)
             self.assertFalse(scene.terrain_motion.falling)
-        # Video 22.27.53.32: 107 -> 108 -> 109 -> 110 -> 111, then wall bump.
+        # Macintosh video 22.27.53.32 bumps after 111. Keep the approach
+        # and final stop, but spread the retreat over the rest of the rise.
         self.assertEqual(frames, [(50, 107, 245), (50, 108, 239), (117, 109, 232),
-                                  (49, 110, 229), (49, 111, 227), (47, 50, 242),
-                                  (47, 51, 242), (47, 52, 242), (2, 15, 242)])
+                                  (49, 110, 229), (49, 111, 227), (49, 112, 228),
+                                  (49, 113, 230), (49, 114, 232), (49, 115, 234),
+                                  (49, 116, 242), (49, 117, 242), (49, 118, 242),
+                                  (49, 119, 242), (2, 15, 242)])
 
     def test_screen_five_held_crouch_keeps_low_pose_and_release_remains_controllable(self):
         scene = self.scene
@@ -1439,25 +1442,32 @@ class GameWindowTests(unittest.TestCase):
         scene.set_key_state("down", False)
         self.tick()
         self.assertEqual((scene.sequence_state.sequence_id, scene.action), (49, 110))
-        self.tick(8)
+        for pose in range(111, 120):
+            self.tick()
+            self.assertEqual(scene.action, pose)
+            self.assertGreaterEqual(scene.player_collision_bounds()[0], 225)
+        self.tick()
         self.assertEqual((scene.action, scene.player_x), (15, 242))
         scene.horizontal_key(None, 1, True)
         self.tick(10)
         self.assertGreater(scene.player_x, 242)
         self.assertFalse(scene.terrain_motion.falling)
 
-    def test_screen_five_crouch_tap_against_wall_does_not_flash_lower_pose(self):
+    def test_screen_five_crouch_tap_at_the_short_step_stop_completes_both_motions(self):
         scene = self.scene
         scene.jump_to_room(9, row=1, x=233, facing=0)
         scene.set_peaceful(True)
         scene.in_animation_tick = True
         scene.set_key_state("down", True)
         scene.set_key_state("down", False)
-        frames = []
-        for _ in range(4):
+        # At X 233 even the first lowering pose would hit the wall.
+        for pose, x in zip((*range(107, 120), 15),
+                           (231, 228, 226, 228, 230, 231, 232, 233, 234, 242, 242, 242, 242, 242),
+                           strict=True):
             self.tick()
-            frames.append((scene.sequence_state.sequence_id, scene.action, scene.player_x))
-        self.assertEqual(frames, [(47, 50, 247), (47, 51, 247), (47, 52, 247), (2, 15, 247)])
+            self.assertEqual((scene.action, scene.player_x), (pose, x))
+            self.assertGreaterEqual(scene.player_collision_bounds()[0], 225)
+            self.assertFalse(scene.terrain_motion.falling)
 
     def test_development_menu_teleports_without_a_live_input_or_pause_backlog(self):
         scene = self.scene
