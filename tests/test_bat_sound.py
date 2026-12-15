@@ -40,22 +40,28 @@ class BatSoundTests(unittest.TestCase):
         numpy.testing.assert_array_equal(pairs[:, 0], pairs[:, 1])
         self.assertLessEqual(abs(pairs.astype(int)).max(), round(32767 * PEAK))
 
-    def test_speaker_follows_both_chirps_an_octave_down_with_a_quiet_square_wave(self):
+    def test_speaker_plays_two_three_note_chirps_at_72_ticks_per_second(self):
+        # The chosen take B. The last note lasts twice as long in the second chirp.
+        pitches = (2400, 3200, 2600, 2600) + (0,) * 7 + (2200, 3000, 2400, 2400, 2400, 2400)
         for rate in (44100, 48000):
             with self.subTest(rate=rate):
                 samples = bat_samples(rate, speaker=True)
                 whistle = bat_samples(rate)
-                self.assertEqual(len(samples), len(whistle))
-                self.assertLess(abs(samples).max(), PEAK)
+                self.assertLess(len(samples) / rate, .3)
+                self.assertLess(abs(samples).max(), .031)  # Includes the switch-on transient.
                 self.assertTrue(0.7 < numpy.linalg.norm(samples) / numpy.linalg.norm(whistle) < 1)
-                self.assertFalse(samples[round(.113 * rate):round(.156 * rate)].any())
-                for (start, _, _), hz in zip(CHIRPS, (3170, 2860)):
-                    part = samples[round((start + .04) * rate):round((start + .075) * rate)]
-                    spectrum = abs(numpy.fft.rfft(part * numpy.hanning(len(part))))
-                    frequencies = numpy.fft.rfftfreq(len(part), 1 / rate)
-                    self.assertAlmostEqual(frequencies[spectrum.argmax()], hz, delta=90)
-                    third = spectrum[abs(frequencies - hz * 3) < 200].max()
-                    self.assertGreater(third, 0.1 * spectrum.max())
+                for tick, hz in enumerate(pitches + (0,)):
+                    # Measure inside each tick, away from the speaker's switching transient.
+                    part = samples[round((tick + .1) * rate / 72):round((tick + .9) * rate / 72)]
+                    level = numpy.sqrt(numpy.mean(part ** 2))
+                    if not hz:
+                        self.assertLess(level, .003)
+                        continue
+                    self.assertAlmostEqual(level, .014, delta=.001)
+                    spectrum = abs(numpy.fft.rfft(part * numpy.hanning(len(part)), n=rate))
+                    fundamental = spectrum.argmax()  # 1 Hz bins
+                    self.assertAlmostEqual(fundamental, hz, delta=12)
+                    self.assertAlmostEqual(spectrum[3 * fundamental] / spectrum.max(), 1 / 3, delta=.03)
 
 
 if __name__ == '__main__':

@@ -47,33 +47,28 @@ OCTAVE = 0.48
 PEAK = 0.027
 
 
-def _speaker_chirp(rate, pitch, count):
-    # One octave down leaves room for the square wave's harmonics. Sample
-    # the glide at the middle of each 4 ms note, with one continuous timer.
-    times = numpy.arange(2, pitch[-1][0], 4)
-    notes = [(round(hz / 2), 1) for hz in numpy.interp(times, *zip(*pitch))]
-    sound = pc_speaker.SpeakerSound(loops=False, rate=250, entries=notes, ended=True)
-    # Slightly quieter than the whistle, as the square wave carries further.
-    return pc_speaker.render_sound(sound, rate, level=0.014).pcm[:count, 0] / 32767
-
-
 def bat_samples(rate, *, speaker=False):
-    """The two chirps, with the same timing and envelope on either device."""
+    """Two whistled chirps, or their three-note PC speaker arrangement."""
+    if speaker:
+        # (Hz, ticks) at the timer rate of many short DOS effects. Let the
+        # speaker itself settle between chirps and after the longer last note.
+        notes = [(2400, 1), (3200, 1), (2600, 2), (0, 7),
+                 (2200, 1), (3000, 1), (2400, 4)]
+        sound = pc_speaker.SpeakerSound(loops=False, rate=72, entries=notes, ended=True)
+        return pc_speaker.render_sound(sound, rate, level=0.014).pcm[:, 0] / 32767
+
     length = max(start + pitch[-1][0] / 1000 for start, pitch, _ in CHIRPS) + 0.005
     out = numpy.zeros(int(round(length * rate)))
     for start, pitch, loudness in CHIRPS:
         count = int(round(pitch[-1][0] / 1000 * rate))
         ms = numpy.arange(count) / rate * 1000
-        if speaker:
-            voice = _speaker_chirp(rate, pitch, count)
-        else:
-            frequency = numpy.interp(ms, *zip(*pitch))
-            frequency += numpy.where(ms < WAVER_FOR, WAVER * numpy.sin(2 * math.pi * WAVER_RATE * ms / 1000), 0)
-            phase = 2 * math.pi * numpy.cumsum(frequency) / rate
-            voice = numpy.sin(phase) + OCTAVE * numpy.sin(2 * phase)
+        frequency = numpy.interp(ms, *zip(*pitch))
+        frequency += numpy.where(ms < WAVER_FOR, WAVER * numpy.sin(2 * math.pi * WAVER_RATE * ms / 1000), 0)
+        phase = 2 * math.pi * numpy.cumsum(frequency) / rate
+        voice = numpy.sin(phase) + OCTAVE * numpy.sin(2 * phase)
         begin = int(round(start * rate))
         out[begin:begin + count] += voice * numpy.interp(ms, *zip(*loudness))
-    return out if speaker else out * (PEAK / numpy.abs(out).max())
+    return out * (PEAK / numpy.abs(out).max())
 
 
 def bat_pcm(rate, channels, *, speaker=False):
