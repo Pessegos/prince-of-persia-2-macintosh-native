@@ -34,22 +34,15 @@ def fill_pillar_corner(background, wall_tops, command, sprite, position):
 
 
 def back_ruins_plate(background, wall_tops, command, source, clipped, palette):
-    """Paint behind the moving plate so its own contour closes the joint."""
-    sprite, (x, y) = clipped
+    """Shade the exposed diagonal only after the adjoining shelf falls."""
     bottom = (command[5] + 1) * 120 + 5
-    # Keep the upper room's projecting edge within the five-row strip.
-    end = min(y + sprite.height, bottom)
-    if end <= y:
-        return
     if (command[2] + 51, bottom) not in wall_tops:
-        # Plates start two pixels left of ordinary slabs. Continue the
-        # stone across the small notch where two horizontal slabs meet.
-        stone = sprite.crop((0, 0, sprite.width, end - y))
-        background.paste(stone, (x + 2, y), stone)
         return
 
     # Only the bottom 25 rows meet the wall. Leave the air above it
     # visible beside the tip, even when the plate drops.
+    sprite, (x, y) = clipped
+    end = min(y + sprite.height, bottom)
     y = max(y, bottom - 25)
     if end <= y:
         return

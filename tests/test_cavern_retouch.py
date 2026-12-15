@@ -8,7 +8,7 @@ from PIL import Image
 
 from pop2.cavern_retouch import retouch_assets, retouched_sprite
 from pop2.cavern_state import CavernState
-from pop2.caverns import cavern_assets, cavern_command_sprite, cavern_room
+from pop2.caverns import cavern_assets, cavern_command_sprite, cavern_room, pressure_draw_phase
 from pop2.level_data import LevelDefinition
 from pop2.level_rendering import LevelRenderer
 from pop2.paths import ASSET_DIR
@@ -110,19 +110,24 @@ class CavernRetouchTests(PreviousArtworkMixin, unittest.TestCase):
         self.assertEqual(cavern_room(25, level_number=7).flattened().tobytes(),
                          cavern_room(25, level_number=7, retouched=True).flattened().tobytes())
 
-    def test_ruins_plate_tip_from_the_left_room_follows_the_plate_down(self):
-        # Level 8 room 3's last column projects into room 14. The intact
-        # next slab covers all but a small notch at the tip of SHAP 3552.
-        for phase, gaps in ((0, {(38, 215), (39, 215), (38, 216)}), (1, {(38, 216)})):
-            with self.subTest(phase=phase):
-                options = dict(level_number=8, animated=True, pressure_key=(phase,))
-                before = cavern_room(13, **options).flattened()
-                after = cavern_room(13, retouched=True, **options).flattened()
-                for x, y in gaps:
-                    self.assertNotEqual(before.getpixel((x, y)), after.getpixel((x, y)))
-                    before.putpixel((x, y), before.getpixel((x - 2, y)))
-                tip = (0, 210, 50, 246)
-                self.assertEqual(before.crop(tip).tobytes(), after.crop(tip).tobytes())
+    def test_ruins_plate_tips_keep_the_original_notches_beside_intact_floors(self):
+        # Nine other tips plus the level 8 room 3 plate before the shelf
+        # falls. The tip seen in room 14 belongs to room 3's last column.
+        tips = ((6, 3, 89, 335), (6, 16, 89, 335), (6, 16, 446, 335),
+                (7, 1, 140, 215), (8, 2, 446, 335), (8, 3, 191, 335),
+                (8, 14, 38, 215), (8, 17, 191, 335), (8, 18, 446, 335),
+                (9, 7, 140, 95))
+        for level, room, x, y in tips:
+            records = cavern_assets(level)[0]['pressure_plates']['rooms'][str(room - 1)]
+            for phase in (0, 1):
+                with self.subTest(level=level, room=room, x=x, phase=phase):
+                    phases = tuple(phase if r['kind'] in (5, 6) else pressure_draw_phase(r['kind'], r['foreground'])
+                                   for r in records)
+                    options = dict(level_number=level, animated=True, pressure_key=phases)
+                    native = cavern_room(room - 1, **options).flattened()
+                    edited = cavern_room(room - 1, retouched=True, **options).flattened()
+                    tip = (x - 38, y - 5, x + 12, y + 31)
+                    self.assertEqual(native.crop(tip).tobytes(), edited.crop(tip).tobytes())
 
     def test_ruins_plate_meets_the_wall_after_the_next_shelf_breaks(self):
         level = LevelDefinition.read(load_resource_file('Prince.rsrc'), 8)
