@@ -381,6 +381,7 @@ class MixerPlayback:
         # The ambience's own sounds (the ruins' bat waking), at the effects' volume, on a
         # channel of their own.
         self.ambient_sounds = {'bat': mixer.Sound(buffer=bat_pcm(rate, channels))}
+        self.speaker_ambient_sounds = {'bat': mixer.Sound(buffer=bat_pcm(rate, channels, speaker=True))}
         self.ambient_channel = None
         self.ambient_pan = (1.0, 1.0)
         self.gate_release = PcmRelease(mixer) if 17 in self.sounds and 18 in self.sounds else None
@@ -483,7 +484,8 @@ class MixerPlayback:
         # A new beep wins the speaker immediately. The old bank's outgoing
         # channels have already left arbitration and can finish fading.
         fading = getattr(self, 'fading_effects', ())
-        for channel in (*self.channels.values(), *self._gate_tails(), *self.effect_channels):
+        for channel in (*self.channels.values(), *self._gate_tails(), *self.effect_channels,
+                        *self._ambient_channels()):
             if channel is not self.channels['music'] and channel is not keep and channel not in fading:
                 yield channel
 
@@ -676,7 +678,10 @@ class MixerPlayback:
             if self._song_sounds():
                 return
             for other in self._speaker_effect_buses(keep=channel):
-                other.stop()
+                # Empty effects still stop the previous game cue. A silent
+                # footstep needs no speaker and must not cut a bat in half.
+                if other is not self.ambient_channel:
+                    other.stop()
             self.effects.clear()
         if remaining <= 0:
             channel.stop()
@@ -971,6 +976,13 @@ class MixerPlayback:
 
     def play_ambient(self, kind, pan=0.0):
         """One of the ambience's sounds, from pan -1 (left) to 1 (right), gently."""
+        sounds = self.ambient_sounds
+        if self.single_voice:
+            # A bat can replace another bat, never a song, gate or game cue.
+            if self._song_sounds() or any(channel.get_busy() for channel in
+                                          self._speaker_effect_buses(keep=self.ambient_channel)):
+                return
+            sounds = self.speaker_ambient_sounds
         if self.ambient_channel is None:
             index = self.mixer.get_num_channels()
             self.mixer.set_num_channels(index + 1)
@@ -978,13 +990,14 @@ class MixerPlayback:
         else:
             # SDL removes panning when replacing a playing sound. End it
             # before setting the new sound's side and volume.
+            self._end_effect_fade(self.ambient_channel)
             self.ambient_channel.stop()
         # Constant power, as loud in the middle as unpanned.
         angle = (max(-1.0, min(1.0, pan)) * AMBIENT_PAN + 1) * math.pi / 4
         self.ambient_pan = (min(1.0, math.cos(angle) * math.sqrt(2)),
                             min(1.0, math.sin(angle) * math.sqrt(2)))
         self._apply_ambient_volume()
-        self.ambient_channel.play(self.ambient_sounds[kind])
+        self.ambient_channel.play(sounds[kind])
 
     def _apply_ambient_volume(self):
         # A paused squeak can outlive a change of master or effects volume.

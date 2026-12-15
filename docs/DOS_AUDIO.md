@@ -84,15 +84,20 @@ where the import looks for them (see What is needed).
 
 ### Adding the DOS music later
 
-Select **Choose DOS game...** and pick, in the system's file dialog:
+Select **Choose DOS game...** to choose how to locate your copy.
 
-- a ZIP of the DOS game, such as a copy of its DOSBox folder;
-- the CD Collection image (`PRINCECD.ISO`) or the CD's DOS installer archive;
-- any file in the DOS game's folder, such as `PRINCE.EXE` or `MIDISND.DAT`.
+- **Choose folder...** opens the system's folder picker. Select the installed
+  game folder or a DOSBox folder containing it. The game looks for
+  `MIDISND.DAT` there and up to three folders below it.
+- **Choose file...** accepts a ZIP of the game, the CD Collection image
+  (`PRINCECD.ISO`), the CD's DOS installer archive or any file in the game's
+  folder, such as `PRINCE.EXE` or `MIDISND.DAT`.
+- **Back** or Escape returns to the highlighted soundtrack.
 
-The dialog opens in the folder of the Macintosh game last imported. A file
-without the DOS game's music leaves the soundtrack as it was, and the line
-beside **Playback** says **No DOS music in that file**.
+Both dialogs open beside the Macintosh game last imported. Cancelling or
+choosing a location without DOS music leaves the soundtrack as it was.
+For an invalid selection, the line beside **Playback** says **No DOS music
+in that folder** or **No DOS music in that file**.
 
 Otherwise every version is prepared in the background: the Sound Blaster
 music, then the MT-32 music when its ROMs are found (about 15 seconds each
@@ -185,7 +190,7 @@ soundtrack playing, when it is highlighted in the list:
 - **Update**: prepare it again from the kept files, as at the start;
 - **Update...**: the MT-32 ROMs are no longer where they were found, and the
   folder dialog asks for them; or the game was imported before the DOS files
-  were kept, and the file dialog asks for the DOS game, as **Choose DOS
+  were kept, and the menu asks for the DOS game, as **Choose DOS
   game...** does.
 
 ## Volumes
@@ -537,6 +542,13 @@ so its spell beeps from `NISIBM.DAT`. The cutscenes look for a sound in
 happy ending's sound is matched by its length too (63586 samples,
 `pc_speaker.CUTSCENE_EFFECTS`).
 
+**The ruins' bat.** This optional sound belongs to the port. On PC Speaker
+the two chirps follow the same timing and volume envelope, one octave lower,
+in 4 ms notes through the same timer and speaker model as the DOS effects.
+They keep their position in the room and only use a free speaker. Audible
+songs and game effects take priority. Silent footsteps leave the chirps
+alone. No new import is needed.
+
 **One speaker.** In the game a song that beeps has the speaker: effects
 are silent until it ends. This is the DOS game's own rule: its arbitration
 of the effects (1.0 0xe504, 1.1 0xe462, the Macintosh's AddSound) lets none
@@ -614,8 +626,6 @@ again (see Music an older version prepared).
   1.1 has neither. General MIDI is not missing: both copies offer it
   (device 41, `PRESET41.DEF`) from the same `MIDISND.DAT`, and the
   Macintosh music came from that arrangement.
-- Choosing a DOS folder itself in **Choose DOS game...**: the file dialog
-  takes a file in it instead.
 
 ## Tests and builds
 
@@ -631,8 +641,8 @@ timing, the choice of ROMs, the third soundtrack and its row; with
 `POP2_DOS_GAME` it checks the real driver's setup, and with `POP2_MT32_ROMS`
 naming a ROM folder it also renders a song, and prepares one from kept files
 with the worker's command line. `tests/test_dos_music_preparation.py` covers
-the Sound page's preparation: the DOS game read from a ZIP or a file in its
-folder, the kept files, both versions made by the worker and its progress,
+the Sound page's preparation, including the DOS game read from a folder,
+a ZIP or a file in the folder, the kept files, the worker and its progress,
 the menu's entries and the window's dialogs, and the music an older version
 prepared; with both variables it zips the real game and prepares a song in
 both versions from it. `tests/test_dos_arrangements.py` covers the port's

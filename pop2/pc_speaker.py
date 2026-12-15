@@ -251,7 +251,11 @@ def render(resource, rate=SAMPLE_RATE, *, level=SONG_LEVEL, repeated=False):
     `rate` samples per second, a little past its end. `repeated`, for a
     looping sound that plays again and again (the gates' movement): one
     pass with no tail, as it sounds once the sound repeats."""
-    sound = read(resource)
+    return render_sound(read(resource), rate, level=level, repeated=repeated)
+
+
+def render_sound(sound, rate, *, level, repeated=False):
+    """Render a decoded SpeakerSound, including notes written for the port."""
     line = timeline(sound)
     # The cone: a first-order high-pass (y[n] = a (y[n-1] + x[n] - x[n-1])),
     # run as a filter over blocks of the signal's runs, exactly.
