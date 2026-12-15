@@ -520,6 +520,12 @@ so its spell beeps from `NISIBM.DAT`. The cutscenes look for a sound in
 happy ending's sound is matched by its length too (63586 samples,
 `pc_speaker.CUTSCENE_EFFECTS`).
 
+**The ruins' bat.** This optional sound belongs to the port. On PC Speaker
+the two chirps follow the same timing and volume envelope, one octave lower,
+in 4 ms notes through the same timer and speaker model as the DOS effects.
+They keep their position in the room and only use a free speaker. A song
+that sounds or a game effect takes priority. No new import is needed.
+
 **One speaker.** In the game a song that beeps has the speaker: effects
 are silent until it ends. This is the DOS game's own rule: its arbitration
 of the effects (1.0 0xe504, 1.1 0xe462, the Macintosh's AddSound) lets none

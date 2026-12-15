@@ -660,6 +660,45 @@ class SingleVoiceTests(unittest.TestCase):
         self.assertTrue(self.playback.busy('effect'))
         self.assertIs(self.playback.channels['effect'].get_sound(), self.playback.sounds[26])
 
+    def test_bat_uses_only_a_free_speaker_and_yields_to_songs_and_effects(self):
+        from pop2.bat_sound import bat_pcm
+
+        playback = self.playback
+        self.speaker(silent_song=11)
+        playback.play('music', 40)
+        playback.play_ambient('bat', 1)
+        bat = playback.ambient_channel
+        rate, _, channels = playback.mixer.get_init()
+        self.assertEqual(bat.get_sound().get_raw(), bat_pcm(rate, channels, speaker=True))
+        self.assertTrue(playback.busy('music'))
+        self.assertFalse(playback.busy('effect'))
+        playback.play('effect', 7)
+        self.assertFalse(bat.get_busy())
+        playback.play_ambient('bat')
+        self.assertFalse(bat.get_busy())
+        self.assertTrue(playback.busy('effect'))
+        playback.stop('effect')
+        self.speaker()
+        playback.play_ambient('bat')
+        self.assertTrue(bat.get_busy())
+        playback.play('music', 40)
+        playback.play_ambient('bat')
+        self.assertFalse(bat.get_busy())
+        self.assertTrue(playback.busy('music'))
+
+    def test_bat_switch_fades_the_old_voice_and_can_reuse_its_channel(self):
+        playback = self.playback
+        playback.play_ambient('bat')
+        channel = playback.ambient_channel
+        playback.set_single_voice(True, fade=True)
+        self.assertIn(channel, playback.fading_effects)
+        playback.play_ambient('bat')
+        self.assertNotIn(channel, playback.fading_effects)
+        self.assertIsNot(channel.get_sound(), playback.ambient_sounds['bat'])
+        playback.set_single_voice(False, fade=True)
+        playback.play_ambient('bat')
+        self.assertIs(channel.get_sound(), playback.ambient_sounds['bat'])
+
     def test_live_silent_arrangement_keeps_time_and_leaves_the_speaker_to_effects(self):
         playback = self.playback
         playback.play('music', 40)
