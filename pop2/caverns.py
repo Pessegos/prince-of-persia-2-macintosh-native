@@ -13,7 +13,7 @@ from PIL import Image, ImageChops, ImageOps
 from pop2.coordinates import column_left
 from pop2.paths import ASSET_DIR
 from pop2.cavern_retouch import (
-    draw_ruins_plate, fill_pillar_corner, retouched_door_sprite, retouched_room_commands,
+    back_ruins_plate, fill_pillar_corner, retouched_door_sprite, retouched_room_commands,
     retouched_sprite, ruins_wall_tops,
 )
 from pop2.opponent_generation import EMPTY_TILES, character_column
@@ -2107,10 +2107,9 @@ def cavern_room(room_id=0, entry_frame=0, animated=False, loose_key='', pressure
         ruin_stone = retouch_ruins and layer == 'back' and library == 4 and command[4] == 16
         if ruin_stone and index == 3531:
             fill_pillar_corner(background, wall_tops, command, sprite, position)
-        if ruin_stone and index in (3552, 3553):
-            draw_ruins_plate(background, wall_tops, command, source, clipped, palette)
-        else:
-            destination.paste(sprite, position, sprite)
+        elif ruin_stone and index in (3552, 3553):
+            back_ruins_plate(background, wall_tops, command, source, clipped, palette)
+        destination.paste(sprite, position, sprite)
         if layer == 'back' and library == 4 and index == exit_shape:
             if index == 3545:
                 # The promoted ruins record comes from the moving-door
