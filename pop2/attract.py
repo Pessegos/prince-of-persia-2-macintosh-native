@@ -150,12 +150,15 @@ class DemoPlayer:
             frame = self.frame
             self.deadline += frame["ticks"] / MAC_TICKS_PER_SECOND
             if self.audio is not None:
+                player = frame["actors"][5]
                 for kind, cue, actor in frame["sounds"]:
                     if kind == "sound":
                         self.audio.add_sound(cue, actor)
+                    elif cue == 38 and player[15] <= 0:
+                        # The recorded rooftop death bypasses the live death counter.
+                        self.audio.add_song(cue, death=True)
                     else:
                         self.audio.add_song(cue)
-                player = frame["actors"][5]
                 self.audio.ambient(frame["room"] - 1, player[7], max(0, min(9, player[6])),
                                    player[13] == 1, player[15] > 0)
                 self.audio.flush()

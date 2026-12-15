@@ -463,6 +463,17 @@ headroom, real SDL pause/stop, scene cues, failed imports and playback-gated
 retry. The SDL unit test uses a dummy device and synthetic audio; original
 sample comparisons require locally imported game files.
 
+When a death theme interrupts exploration or combat, the mixed player
+starts that theme in full on the same update and fades the previous song
+over 300 ms. Shorter releases in `pop2.music_transition.DEATH_RELEASE`
+account for early attacks in the selected recording. For example, the
+temple guard theme starts around 203 ms on Macintosh, 40 ms on MT-32 and
+9 ms on Sound Blaster. Its outgoing fades last 180, 70 and 40 ms respectively.
+The rooftop demo requests song 38 directly and uses the same transition.
+These are port mixing choices. The fading voice holds neither retry nor the
+prompt. Restart clears both voices. PC Speaker and single-channel playback
+retain direct replacement. See `tests.test_death_music`.
+
 ## Level-Three Audio Audit
 
 The importer now prepares all three bank-3 pools: cues 73-88 and 89-104

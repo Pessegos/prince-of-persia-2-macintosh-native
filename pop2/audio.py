@@ -27,7 +27,7 @@ from pop2.mechanism_audio import GateVoice
 from pop2.music_levels import RENDERINGS as BALANCED_RENDERINGS, SONG_DB
 from pop2.music_transition import (
     HORSE_END_SECONDS, TEMPLE_FADE_IN, fade_pcm, horse_music_ending, temple_rise,
-    VICTORY_RELEASE, VICTORY_REST, victory_phrase_end,
+    DEATH_RELEASE, VICTORY_RELEASE, VICTORY_REST, victory_phrase_end,
 )
 from pop2.scene_music import CROSSFADE_MS, HorseEnding, crossfade_music, game_position, new_music_channel
 from pop2.pc_speaker import DOS_PRIORITIES
@@ -1455,7 +1455,7 @@ class AudioEngine:
             return  # A finished DOS song will keep its natural decay.
         prepare(interval)
 
-    def add_song(self, cue, ambient=False, *, transition=None):
+    def add_song(self, cue, ambient=False, *, transition=None, death=False):
         # AddSong 5:4d58 retains the first request in the current game frame.
         if self.pending_song is None and self.available(cue):
             if transition is None and not ambient:
@@ -1468,12 +1468,14 @@ class AudioEngine:
                     transition = AMBIENT_RELEASE
             self.pending_song = cue
             self.pending_song_ambient = ambient
+            self.pending_death_song = death
             self.pending_music_group = None
             self.pending_transition = transition
 
     def _clear_pending_song(self):
         self.pending_song = None
         self.pending_song_ambient = False
+        self.pending_death_song = False
         self.pending_music_group = None
         self.pending_victory_return = False
         self.pending_transition = None
@@ -1588,7 +1590,7 @@ class AudioEngine:
         cues = self.manifest["death_cues"]
         # AddKidDeathSong 5:4afc indexes a5-0x4396. Older manifests stop at
         # method 15 or 16, so resolve the missing entries from the same table.
-        self.add_song(cues[method] if method < len(cues) else LATE_DEATH_CUES[method])
+        self.add_song(cues[method] if method < len(cues) else LATE_DEATH_CUES[method], death=True)
 
     def stop_sound(self, cue):
         self.stopped_effects.add(cue)
@@ -1682,7 +1684,10 @@ class AudioEngine:
             else:
                 transition = self.pending_transition
                 source = entry.get('music_source', MAC_MUSIC)
-                if (self.current_music_ambient and not self.pending_song_ambient
+                if self.current_music_ambient and self.pending_death_song:
+                    release = DEATH_RELEASE.get(self.pending_song, {}).get(source, AMBIENT_RELEASE[0])
+                    transition = (release, 0)
+                elif (self.current_music_ambient and not self.pending_song_ambient
                         and self.pending_song in VICTORY_RELEASE):
                     transition = (VICTORY_RELEASE[self.pending_song].get(source, 0), 0)
                 elif transition is None:

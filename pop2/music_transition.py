@@ -19,6 +19,20 @@ VICTORY_RELEASE = {
 VICTORY_REST = .650
 
 
+# Death songs usually leave at least 330 ms before the first note. Shorten
+# only the outgoing ambience where the incoming arrangement starts sooner.
+# Durations in seconds, using the recording actually loaded for each cue.
+DEATH_RELEASE = {
+    48:  {'mac': .030},                                      # SuckedIn
+    129: {'dos-sb': .040, 'dos-mt32': .060},                 # SnakKill
+    188: {'mac': .180, 'dos-sb': .040, 'dos-mt32': .070},    # BirdKill
+    194: {'dos-sb': .040, 'dos-mt32': .070},                 # WallKill
+    237: {'dos-sb': .040, 'dos-mt32': .060},                 # FSKill
+    263: {'mac': .030, 'dos-sb': .040, 'dos-mt32': .060},    # JaffKill
+    285: {'dos-sb': .040, 'dos-mt32': .080},                 # StabKill
+}
+
+
 def victory_phrase_end(raw, rate, channels, *, card):
     """Last sound before the final rest, independent of the volume sliders."""
     pcm = np.frombuffer(raw, dtype='<i2')
