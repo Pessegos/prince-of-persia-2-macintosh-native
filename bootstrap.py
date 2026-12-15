@@ -102,6 +102,31 @@ def prepare_opl(project):
     return result.returncode == 0 and library.is_file()
 
 
+def prepare_mt32(project):
+    """Build Munt once for DOS music imports, even on an existing installation."""
+    if sys.platform == "win32":
+        return True
+    from tools.build_mt32 import library_name
+
+    project = Path(project)
+    library = project / "vendor" / "munt" / library_name(sys.platform)
+    if library.is_file():
+        return True
+    if not os.environ.get("CXX") and not shutil.which("c++"):
+        return False
+    print("Building the Roland MT-32 emulator (one time, about a minute)...", flush=True)
+    try:
+        result = subprocess.run([sys.executable, "-m", "tools.build_mt32"], cwd=project,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if result.returncode == 0 and library.is_file():
+            return True
+    except OSError:
+        pass
+    print("Continuing without Roland MT-32 support. To see the build error, "
+          "run .venv/bin/python -m tools.build_mt32.", flush=True)
+    return False
+
+
 def prepare_environment(project):
     project = Path(project)
     python = venv_python(project)
@@ -146,6 +171,7 @@ def main(argv=None):
         python = prepare_environment(PROJECT)
         prepare_renderer(PROJECT)
         prepare_opl(PROJECT)
+        prepare_mt32(PROJECT)
         return subprocess.call(
             [str(python), str(PROJECT / "run_game.py"),
              *(sys.argv[1:] if argv is None else argv)],

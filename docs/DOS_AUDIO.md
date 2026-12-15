@@ -632,8 +632,10 @@ library with the system C compiler (`python -m tools.build_opl`); the
 launcher and the release builds do it by themselves. Without the library the
 import goes on with the Macintosh music only.
 
-The MT-32 emulator works the same way: the vendored `pop2mt32.dll`
-(`python -m tools.build_mt32 --check`, run by CI) on Windows, and on Linux
-and macOS `python -m tools.build_mt32` with the system C++ compiler (about a
-minute; the release builds include it). Without the library or the ROMs the
-import goes on without the MT-32 music.
+Windows ships `pop2mt32.dll` (`python -m tools.build_mt32 --check` verifies
+it in CI). Linux and macOS release builds also include the MT-32 emulator.
+When running from source on either system, `./Launch.sh` builds it once
+with the C++ compiler (`CXX` or `c++`). This takes about a minute. If the
+build fails, run `.venv/bin/python -m tools.build_mt32` to see the compiler
+output. Without the library or the ROMs the import continues without
+MT-32 music.

@@ -125,9 +125,12 @@ class BootstrapTests(unittest.TestCase):
         with (
             patch.object(bootstrap, "prepare_environment", return_value=self.python),
             patch.object(bootstrap, "prepare_renderer", return_value=True),
+            patch.object(bootstrap, "prepare_opl", return_value=True),
+            patch.object(bootstrap, "prepare_mt32", return_value=False) as mt32,
             patch.object(bootstrap.subprocess, "call", return_value=7) as launch,
         ):
             self.assertEqual(bootstrap.main(["--peaceful"]), 7)
+        mt32.assert_called_once_with(bootstrap.PROJECT)
         launch.assert_called_once_with(
             [str(self.python), str(bootstrap.PROJECT / "run_game.py"), "--peaceful"],
             cwd=bootstrap.PROJECT,
@@ -230,6 +233,74 @@ class RendererTests(unittest.TestCase):
         ready, run = self.prepare(tools=False)
         self.assertFalse(ready)
         run.assert_not_called()
+
+
+class Mt32Tests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.project = Path(directory.name) / "Game folder & files"
+        self.munt = self.project / "vendor" / "munt"
+        self.munt.mkdir(parents=True)
+
+    def test_builds_once_on_linux_and_macos_even_after_a_macintosh_import(self):
+        audio = self.project / "assets" / "audio"
+        audio.mkdir(parents=True)
+        (audio / "manifest.json").touch()
+        for platform, extension in (("linux", "so"), ("darwin", "dylib")):
+            library = self.munt / f"libpop2mt32.{extension}"
+
+            def build(command, **kwargs):
+                self.assertEqual(command, [bootstrap.sys.executable, "-m", "tools.build_mt32"])
+                self.assertEqual(kwargs["cwd"], self.project)
+                library.touch()
+                return SimpleNamespace(returncode=0)
+
+            with (
+                self.subTest(platform=platform),
+                patch.object(bootstrap.sys, "platform", platform),
+                patch.object(bootstrap.shutil, "which", return_value="/usr/bin/c++"),
+                patch.object(bootstrap.subprocess, "run", side_effect=build) as run,
+                patch("builtins.print"),
+            ):
+                self.assertTrue(bootstrap.prepare_mt32(self.project))
+                self.assertTrue(bootstrap.prepare_mt32(self.project))
+                run.assert_called_once()
+
+    def test_windows_uses_the_bundled_dll(self):
+        with (
+            patch.object(bootstrap.sys, "platform", "win32"),
+            patch.object(bootstrap.subprocess, "run") as run,
+        ):
+            self.assertTrue(bootstrap.prepare_mt32(self.project))
+        run.assert_not_called()
+
+    def test_no_default_compiler_skips_the_build_unless_cxx_is_set(self):
+        with (
+            patch.object(bootstrap.sys, "platform", "linux"),
+            patch.dict(bootstrap.os.environ, {"CXX": ""}),
+            patch.object(bootstrap.shutil, "which", return_value=None),
+            patch.object(bootstrap.subprocess, "run", return_value=SimpleNamespace(returncode=0)) as run,
+            patch("builtins.print"),
+        ):
+            self.assertFalse(bootstrap.prepare_mt32(self.project))
+            run.assert_not_called()
+            bootstrap.os.environ["CXX"] = "ccache clang++"
+            # A zero exit status alone is not enough without the library.
+            self.assertFalse(bootstrap.prepare_mt32(self.project))
+            run.assert_called_once()
+
+    def test_failed_build_is_optional_and_can_be_retried(self):
+        with (
+            patch.object(bootstrap.sys, "platform", "darwin"),
+            patch.object(bootstrap.shutil, "which", return_value="/usr/bin/c++"),
+            patch.object(bootstrap.subprocess, "run",
+                         side_effect=[OSError(), SimpleNamespace(returncode=1)]) as run,
+            patch("builtins.print"),
+        ):
+            self.assertFalse(bootstrap.prepare_mt32(self.project))
+            self.assertFalse(bootstrap.prepare_mt32(self.project))
+            self.assertEqual(run.call_count, 2)
 
 
 if __name__ == "__main__":

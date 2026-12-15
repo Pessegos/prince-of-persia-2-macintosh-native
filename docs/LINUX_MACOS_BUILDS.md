@@ -22,7 +22,10 @@ already behind `sys.platform` checks and falls back to the portable Tk path.
   `bootstrap.py` uses `.venv/bin/python`, makes `.venv` again with a
   supported Python when a newer one made it and its libraries never
   installed, and builds the renderer when the game files still need
-  importing.
+  importing. It also builds the Sound Blaster and Roland MT-32 emulators
+  if missing, using the C and C++ compilers respectively. Run the launcher
+  again after updating an existing checkout. See [DOS music](DOS_AUDIO.md)
+  for the game files and Roland ROMs.
 - **Packaged builds.** `tools/build_unix.py` makes one PyInstaller program that
   also runs the import and cache workers (`--import-assets`,
   `--warm-map-cache`, and `--prepare-dos-music` for the Sound page's MT-32
