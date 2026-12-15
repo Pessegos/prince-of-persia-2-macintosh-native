@@ -25,15 +25,34 @@ STAGES = (
     ('install', 'Installing the files', 4),
 )
 
+# A hybrid CD adds a second music job alongside the scenery. Keep the
+# same six rows in every UI, but move some of the scenery share to audio.
+WEIGHTS = {key: weight for key, _label, weight in STAGES}
+CD_MUSIC = 34
+CD_WEIGHTS = {**WEIGHTS, 'scenery': WEIGHTS['scenery'] - CD_MUSIC, 'music': WEIGHTS['music'] + CD_MUSIC}
+
+
+def stage_progress(stages, key):
+    """(done, total) for one visible row, including optional CD tracks."""
+    done, total = stages.get(key, (0, 0))
+    if key == 'music' and 'dos_music' in stages:
+        extra, count = stages['dos_music']
+        # Use a common denominator so rounding cannot tick the row early.
+        count, total = count or 1, total or 1
+        return (WEIGHTS['music'] * done * count + CD_MUSIC * extra * total,
+                CD_WEIGHTS['music'] * total * count)
+    return done, total
+
 
 def overall(stages):
     """The import's progress, 0-100, from `stages` ({stage: (done, total)})
     weighted by their STAGES shares."""
     share = 0.0
-    for key, _label, weight in STAGES:
-        done, total = stages.get(key, (0, 0))
+    weights = CD_WEIGHTS if 'dos_music' in stages else WEIGHTS
+    for key, weight in weights.items():
+        done, total = stage_progress(stages, key)
         share += weight * (min(done, total) / total if total else 0.0)
-    return 100 * share / sum(weight for *_rest, weight in STAGES)
+    return 100 * share / sum(weights.values())
 
 
 class ImportCancelled(Exception):

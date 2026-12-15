@@ -254,7 +254,16 @@ def _no_steps(_stage, _done, _total):
     pass
 
 
-def _dos_music(image_path, image, directory, manifest, progress):
+def _dos_game(image_path):
+    from pop2.dos_audio import DosFilesMissing, open_dos_game
+
+    try:
+        return open_dos_game(image_path)
+    except (DosFilesMissing, OSError, ValueError):
+        return None
+
+
+def _dos_music(game, image, directory, manifest, progress, steps, workers):
     """The DOS release's music, when the image also holds the DOS game (the
     Prince of Persia CD Collection): the Sound Blaster version, the MT-32
     version when the player's ROMs are where pop2.mt32.rom_folders looks, and
@@ -262,17 +271,30 @@ def _dos_music(image_path, image, directory, manifest, progress):
     Sound page can prepare the MT-32 music later. Optional: a problem is
     reported and the import goes on with the Macintosh music. Returns the
     Sound Blaster manifest, or None."""
-    from pop2.dos_audio import DosFilesMissing, open_dos_game
+    weights, fractions, lock = {}, {}, Lock()
+    shown = 0
+
+    def follow(version, done, total):
+        nonlocal shown
+        if total:
+            with lock:
+                fractions[version] = done / total
+                share = sum(weights[key] * value for key, value in fractions.items()) / sum(weights.values())
+                # The last step waits for the manifests and the workers.
+                value = min(999, int(share * 1000))
+                if value > shown:
+                    shown = value
+                    steps('dos_music', value, 1000)
 
     try:
-        game = open_dos_game(image_path)
-    except (DosFilesMissing, OSError, ValueError):
-        return None
-    try:
-        prepared, skipped = prepare_all(game, directory, image=image, manifest=manifest, progress=progress)
+        prepared, skipped = prepare_all(game, directory, image=image, manifest=manifest,
+                                        progress=progress, parallel=True, workers=workers,
+                                        stages=weights.update, steps=follow)
     except (OSError, ValueError) as error:
         progress(f'The DOS music was not prepared: {error}')
         return None
+    finally:
+        steps('dos_music', 1000, 1000)
     for version, why in skipped.items():
         if version != MT32_FOLDER or 'ROMs' not in why:   # ROMs are the player's to add
             name = {MT32_FOLDER: 'MT-32', SPEAKER_FOLDER: 'PC speaker'}.get(version, 'DOS')
@@ -298,7 +320,7 @@ def extract_assets(image_path, output_dir=ASSET_DIR, progress=lambda _text: None
 
     With `contents` false the audio files' contents are not read back (None).
     `steps(stage, done, total)` follows the stages the game-files window
-    lists: image, scenery, music, scenes and demo.
+    lists. The optional dos_music step contributes to the music row.
     """
     image = Path(image_path).read_bytes()
     # Validate the complete set before replacing any installed game files.
@@ -338,7 +360,15 @@ def extract_assets(image_path, output_dir=ASSET_DIR, progress=lambda _text: None
         sceneries = {number: (resources[scenery_resource(number)], resources["Kid.rsrc"])
                      if number in TEMPLE_LEVELS else resources[scenery_resource(number)]
                      for number in numbers}
+        game = _dos_game(image_path)
         workers = os.cpu_count() or 1
+        if game is not None:
+            steps('dos_music', 0, 1000)
+            # Share the machine with the audio workers. Keep the parallel
+            # scenery path on dual cores and release at most six slots on
+            # larger systems, as audio itself is capped at ten processes.
+            if workers > 2:
+                workers -= min(6, round(workers * 3 / 8))
         steps('scenery', 0, SceneryProgress.TOTAL)
         caverns = background.submit(
             extract_cavern_levels, program, sceneries, resources["Prince.rsrc"], staging,
@@ -349,9 +379,10 @@ def extract_assets(image_path, output_dir=ASSET_DIR, progress=lambda _text: None
         steps('music', 1, 1)
         prepared = staging / "audio/manifest.json"
         base = json.loads(prepared.read_text(encoding="ascii")) if prepared.is_file() else {}
-        # Beside the scenes: it reads the Macintosh songs from the image and
-        # writes only audio/dos-sb and audio/dos-mt32.
-        dos_music = dos_background.submit(_dos_music, image_path, image, staging / "audio", base, progress)
+        dos_music = None
+        if game is not None:
+            dos_music = dos_background.submit(_dos_music, game, image, staging / 'audio', base,
+                                              progress, steps, workers)
         # The scenes need the prepared songs and manifest; each works in its
         # own directory and is merged back in the serial order.
         scenes = {name: helpers.submit(_recover_scene, name, image_path, _scene_directory(staging, name))
@@ -378,8 +409,9 @@ def extract_assets(image_path, output_dir=ASSET_DIR, progress=lambda _text: None
         demo.result()
         extract_credits_music(image, staging)
         resources["attract.json"] = (staging / "attract.json").read_bytes()
-        dos_music.result()
         steps('demo', 1, 1)
+        if dos_music is not None:
+            dos_music.result()
         # Audio is fully prepared before any installed resources are replaced.
         for path in (staging / "audio").rglob("*"):
             if path.is_file():

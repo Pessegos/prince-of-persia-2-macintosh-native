@@ -309,13 +309,14 @@ on Windows, `~/Library/Application Support/DOSBox/mt32-roms` on macOS,
 The result is `assets/audio/dos-sb/` (or `assets/audio/dos-mt32/`): one WAV
 per song (48 kHz, 16-bit stereo, the same format as the Macintosh music) and
 a manifest. With the CD Collection each takes about 500 MB, about the same
-as the Macintosh music, and is rendered in about 15 seconds on eight cores
-(a Ryzen 7 7800X3D). The renders share the cores, but the emulated drivers'
-work, which calls back into Python for every byte, is done one song at a
-time: threads taking turns there cost more than the work. The longest songs
-start first, and each song is written as soon as it is done, so the
-preparation holds a few songs at a time (under 300 MB at its peak) rather
-than the whole music.
+as the Macintosh music. The Sound page prepares one version at a time.
+The hybrid CD importer can prepare the available versions concurrently
+alongside the level scenery. Sound Blaster and MT-32 share a limited
+number of worker processes. Each process runs one emulated driver at a
+time because callbacks into Python for every byte contend across threads.
+The longest songs start first. Workers write each WAV directly to the
+staging folder and return only timing and display data. The music row
+includes all selected versions until preparation ends.
 The PC speaker version, `assets/audio/dos-speaker/`, is 48 kHz 16-bit mono,
 about 80 MB.
 

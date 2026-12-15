@@ -50,17 +50,19 @@ def single_states(counts):
     return [(unit, state) for unit, count in enumerate(counts) for state in range(1, count)]
 
 
-def slot_dependencies(render, counts, unit_cells=None, singles=None):
+def slot_dependencies(render, counts, unit_cells=None, singles=None, *, changes=None):
     """Rest fragments and, per list, the units each slot depends on.
 
     A slot depends on a unit when its drawers read one of the unit's cells
     (`unit_cells`, the result's 'reads') in the rest or a single-unit render,
     or when changing that unit alone changes its fragment. `singles` limits
     the single-unit renders (default `single_states(counts)`); the union over
-    a partition of them equals the whole (`merge_dependencies`).
+    a partition of them equals the whole (`merge_dependencies`). When given,
+    `changes` keeps just the fragments that differ from rest for reuse.
     """
     rest = (0,) * len(counts)
-    base = {name: slot_fragments(scene) for name, scene in render(rest).items()}
+    resting = render(rest)
+    base = {name: slot_fragments(scene) for name, scene in resting.items()}
     dependencies = {name: {} for name in base}
 
     def add_reads(scenes):
@@ -70,16 +72,19 @@ def slot_dependencies(render, counts, unit_cells=None, singles=None):
                     if cells & owned:
                         dependencies[name].setdefault(tuple(slot), set()).add(unit)
 
-    add_reads(render(rest))
+    add_reads(resting)
     for unit, state in single_states(counts) if singles is None else singles:
         states = list(rest)
         states[unit] = state
-        add_reads(render(tuple(states)))
-        for name, scene in render(tuple(states)).items():
+        scenes = render(tuple(states))
+        add_reads(scenes)
+        for name, scene in scenes.items():
             fragments = slot_fragments(scene)
             for slot in set(base[name]) | set(fragments):
                 if fragments.get(slot) != base[name].get(slot):
                     dependencies[name].setdefault(slot, set()).add(unit)
+                    if changes is not None:
+                        changes[unit, state, name, slot] = fragments.get(slot, [])
     return base, {name: {slot: tuple(sorted(units)) for slot, units in slots.items()}
                   for name, slots in dependencies.items()}
 
@@ -96,17 +101,38 @@ def merge_dependencies(parts):
             for name, slots in merged.items()}
 
 
-def combination_jobs(counts, dependencies):
-    """(list name, units, member slots, combinations) for every dependency set."""
+def combination_jobs(counts, dependencies, base, changes):
+    """Seed each table in product order. Only interactions need a new draw.
+
+    The dependency pass rendered the full room at rest and with each unit
+    changed alone. A missing change means the rest fragment, whereas an
+    explicit empty list means the unit removed the fragment.
+    """
+    rendered = {}
     jobs = []
     for name, slots in dependencies.items():
         by_set = {}
         for slot, depends in slots.items():
             by_set.setdefault(depends, []).append(slot)
         for depends, members in sorted(by_set.items()):
-            jobs.append((name, depends, sorted(members),
-                         list(product(*(range(counts[unit]) for unit in depends)))))
-    return jobs
+            members.sort()
+            table = rendered[name, depends] = {}
+            pending = []
+            for combination in product(*(range(counts[unit]) for unit in depends)):
+                key = ','.join(map(str, combination))
+                active = [(unit, state) for unit, state in zip(depends, combination) if state]
+                if len(active) > 1:
+                    table[key] = None
+                    pending.append(combination)
+                elif active:
+                    unit, state = active[0]
+                    table[key] = {slot: changes.get((unit, state, name, slot), base[name].get(slot, []))
+                                  for slot in members}
+                else:
+                    table[key] = {slot: base[name].get(slot, []) for slot in members}
+            if pending:
+                jobs.append((name, depends, members, pending))
+    return rendered, jobs
 
 
 def render_combinations(render, counts, name, depends, members, combinations):
@@ -158,9 +184,11 @@ def room_slot_lists(render, counts, unit_cells=None):
     index per unit (0 is the rest state). Each list becomes {'base': [[slot,
     fragment]...], 'tables': [[slot, units, {states: fragment}]...]}.
     """
-    base, dependencies = slot_dependencies(render, counts, unit_cells)
-    rendered = {(name, depends): render_combinations(render, counts, name, depends, members, combinations)
-                for name, depends, members, combinations in combination_jobs(counts, dependencies)}
+    changes = {}
+    base, dependencies = slot_dependencies(render, counts, unit_cells, changes=changes)
+    rendered, jobs = combination_jobs(counts, dependencies, base, changes)
+    for name, depends, members, combinations in jobs:
+        rendered[name, depends].update(render_combinations(render, counts, name, depends, members, combinations))
     return assemble_lists(base, dependencies, rendered)
 
 
@@ -451,7 +479,9 @@ def _worker_dependencies(source, task):
     _use_contexts(source)
     level, room, singles = task
     _record, render, counts, unit_cells = _worker_renderer(level, room)
-    return slot_dependencies(render, counts, unit_cells, singles)
+    changes = {}
+    base, found = slot_dependencies(render, counts, unit_cells, singles, changes=changes)
+    return base, found, changes
 
 
 def _worker_combinations(source, task):
@@ -476,7 +506,7 @@ def parallel_slot_rooms(contexts, workers, progress=lambda _text: None, *, pool=
     """{level: {room: record}} for several levels' contexts, by `workers` processes.
 
     The single-unit renders of every room are shared out first (dependencies),
-    then the combinations of each dependency set, both in CHUNK-sized jobs.
+    then the remaining multi-unit combinations of each dependency set.
     A room's combinations start as soon as its own dependencies are known.
     `pool`, an existing process pool, runs the jobs instead of a new one.
     """
@@ -531,17 +561,18 @@ def parallel_slot_rooms(contexts, workers, progress=lambda _text: None, *, pool=
             for (level, room), record in records.items():
                 for unit in record.get('crevices', ()):
                     submit('redraw', ((level, room), unit), _worker_redraw, (level, room, record, unit))
-            bases, parts, dependencies, rendered, redraws, jobs = {}, {}, {}, {}, {}, {}
-            rooms_done = combinations_done = 0
+            bases, parts, dependencies, rendered, redraws, changes = {}, {}, {}, {}, {}, {}
+            rooms_done = combinations_done = total = 0
             while submitted:
                 kind, key, future = finished.get()
                 submitted.discard(future)
                 if kind == 'dependencies':
-                    (room_key, index), (base, found) = key, future.result()
+                    (room_key, index), (base, found, changed) = key, future.result()
                     rooms_done += 1
                     report(ROOMS_MESSAGE.format(done=rooms_done, total=len(tasks)), rooms_done == len(tasks))
                     bases[room_key] = base
                     parts.setdefault(room_key, {})[index] = found
+                    changes.setdefault(room_key, {}).update(changed)
                     waiting[room_key] -= 1
                     if waiting[room_key]:
                         continue
@@ -549,20 +580,18 @@ def parallel_slot_rooms(contexts, workers, progress=lambda _text: None, *, pool=
                         part for _index, part in sorted(parts.pop(room_key).items()))
                     # The room's combination jobs, in the order of a serial export.
                     level, room = room_key
-                    room_jobs = jobs[room_key] = [
-                        (level, room, name, depends, members, combinations[start:start + CHUNK])
-                        for name, depends, members, combinations in combination_jobs(
-                            records[room_key]['counts'], dependencies[room_key])
-                        for start in range(0, len(combinations), CHUNK)]
-                    rendered[room_key] = [None] * len(room_jobs)
-                    for index, job in enumerate(room_jobs):
-                        submit('combinations', (room_key, index), _worker_combinations, job)
+                    rendered[room_key], jobs = combination_jobs(
+                        records[room_key]['counts'], dependencies[room_key], base, changes.pop(room_key))
+                    for name, depends, members, combinations in jobs:
+                        for start in range(0, len(combinations), CHUNK):
+                            job = level, room, name, depends, members, combinations[start:start + CHUNK]
+                            submit('combinations', (room_key, name, depends), _worker_combinations, job)
+                            total += 1
                 elif kind == 'combinations':
-                    room_key, index = key
-                    rendered[room_key][index] = future.result()
+                    room_key, name, depends = key
+                    rendered[room_key][name, depends].update(future.result())
                     combinations_done += 1
                     if rooms_done == len(tasks):
-                        total = sum(map(len, jobs.values()))
                         report(COMBINATIONS_MESSAGE.format(done=combinations_done, total=total),
                                combinations_done == total)
                 else:
@@ -572,11 +601,6 @@ def parallel_slot_rooms(contexts, workers, progress=lambda _text: None, *, pool=
             # futures here could stop a breaking pool's manager thread.
             pool.shutdown(wait=False, cancel_futures=True)
             raise
-    for room_key, results in rendered.items():
-        lists = {}
-        for job, result in zip(jobs[room_key], results):
-            lists.setdefault(tuple(job[2:4]), {}).update(result)
-        rendered[room_key] = lists
     redraws = {room_key: {str(unit): redraws[room_key, unit] for unit in record['crevices']}
                for room_key, record in records.items() if record.get('crevices')}
     rooms = {level: {} for level in contexts}

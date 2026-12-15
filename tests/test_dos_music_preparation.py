@@ -189,6 +189,16 @@ class PrepareAllTests(unittest.TestCase):
         self.assertTrue((self.audio / DOS_SB_MUSIC / 'manifest.json').is_file())
         self.assertTrue((kept_dos_files(self.audio) / 'SNDDRVRS' / 'MMPU401.DRV').is_file())
 
+    def test_cd_workers_match_the_serial_driver_and_keep_the_same_timing(self):
+        serial, skipped = prepare_all(self.zip, self.audio, rom_folders=[], workers=1)
+        path = self.audio / DOS_SB_MUSIC / serial[DOS_SB_MUSIC]['cues']['40']['file']
+        expected = path.read_bytes()
+        path.unlink()
+        parallel, omitted = prepare_all(self.zip, self.audio, rom_folders=[], parallel=True, workers=2)
+        self.assertEqual(omitted, skipped)
+        self.assertEqual(parallel, serial)
+        self.assertEqual(path.read_bytes(), expected)
+
     def run_tool(self, *arguments):
         output = io.StringIO()
         with contextlib.redirect_stdout(output), contextlib.redirect_stderr(io.StringIO()):

@@ -47,6 +47,12 @@ Loose-floor combinations, gate states, ordering and original clip values are
 unchanged. Fresh-import tests compare the complete scenery, recorded demo,
 intro, ending and enemy-profile exports against the installed reference.
 
+The slot dependency pass already draws each room at rest and with one
+unit changed at a time. The exporter keeps the changed fragments from
+those draws, including explicit empty fragments for removals. Only states
+with multiple active units need another draw. Tables are seeded in product
+order before the parallel results arrive so the export order stays stable.
+
 These optimizations do not change the export format or require existing
 installations to reimport. On the local Python 3.10 test machine, complete GUI
 import fell from about 365 seconds to 124 seconds, then to about 28 seconds
