@@ -132,9 +132,14 @@ game the same way.
 
 ### Adding the MT-32 ROMs later
 
-In the portable Windows build you can put your control and PCM ROMs in
-`mt32-roms` beside `PoP2Mac.exe`. Select **Roland MT-32** in the soundtrack
-list. **Find ROMs...** checks the same folders as the initial import, even
+Put both your control and PCM ROMs in a folder named `mt32-roms` next
+to the game's `assets` folder. On Windows this is beside `PoP2Mac.exe`.
+On Linux it is beside the game executable. The macOS app normally uses
+`~/Library/Application Support/PoP2Mac/mt32-roms`. If RecompLauncher
+supplies a separate game data folder on macOS, use that folder instead.
+
+Select **Roland MT-32** in the soundtrack list.
+**Find ROMs...** checks the same folders as the initial import, even
 if you added the files while the game was running. If it cannot find a
 matching pair, choose the folder containing both files when prompted.
 The port prepares the music in the background. This takes about 15 seconds

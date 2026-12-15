@@ -74,6 +74,19 @@ temporary synthesizer files. The worker moves a new audio directory as a
 unit into staging. Installation still validates, journals and publishes
 the files individually so cancellation and rollback preserve existing data.
 
+## Cancelling and recovering an import
+
+The game-files window and `--prepare` share one import lock. They check
+the new files in a temporary directory before replacing anything. If you
+cancel or a file is locked during replacement, the installer restores
+the previous files. A second import must wait for the first to finish.
+
+If the process stops during replacement, reopen the game. It checks for
+an unfinished installation before checking the game files. If recovery
+is blocked, close other copies of the game, leave the `assets` folder
+intact and try again. The installer keeps the backups until recovery
+succeeds.
+
 ## Repeat imports
 
 The game-files window and `--prepare` keep a local `rendered/import-receipt.json`
