@@ -264,7 +264,9 @@ with installation(Path(sys.argv[1])) as work:
         self.assertEqual((self.project / 'notes').read_bytes(), b'keep me')
 
     def test_blocked_rollback_preserves_backup_until_next_attempt(self):
-        assets = self.installed()
+        # The installer resolves the assets directory. Match its path even
+        # when TEMP uses a Windows short name or a macOS directory alias.
+        assets = self.installed().resolve()
         before = self.snapshot()
         replace = Path.replace
 
