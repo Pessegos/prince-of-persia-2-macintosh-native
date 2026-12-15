@@ -248,6 +248,21 @@ MUSIC_RECT = (260, 176, 455, 199)
 KNOB = 6
 
 
+def music_button(c, muted, pressed):
+    """Draw beside the orbit icon, using the same inks as the dome menu."""
+    if pressed:
+        c[:ui.BAR, 428:450] = I["gold"]
+    ink = {"#": "ink" if pressed else "accent"}
+    speaker = ("     #", "    ##", "   ###", "######", "######",
+               "######", "   ###", "    ##", "     #")
+    waves = ("  #  ", "   # ", "#   #", " #  #", " #  #",
+             " #  #", "#   #", "   # ", "  #  ")
+    cross = ("#   #", " # # ", "  #  ", " # # ", "#   #")
+    ui.sprite(c, 433, 5, speaker, ink)
+    ui.sprite(c, 440, 7 if muted else 5, cross if muted else waves, ink)
+    return 428, 0, 449, ui.BAR - 1
+
+
 def music_x(box, percent):
     return box[0] + KNOB + round((box[2] - box[0] - 2 * KNOB) * percent / 100)
 

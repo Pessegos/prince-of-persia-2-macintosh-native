@@ -28,6 +28,7 @@ class Preferences:
     launcher_theme: str = ''
     launcher_sounds: bool = True
     launcher_music_percent: int = 50
+    launcher_music_resume_percent: int = 50
     # The F3 map's room numbers (its toolbar's # button).
     map_room_numbers: bool = False
     # Where the music comes from: 'mac', 'dos-sb', 'dos-mt32' or 'dos-speaker'
@@ -63,6 +64,9 @@ def load_preferences():
             if isinstance(data.get(item.name), type(default(item)))}
     if kept.get('potion_colors') not in POTION_COLORS:
         kept.pop('potion_colors', None)
+    resume = kept.get('launcher_music_resume_percent')
+    if type(resume) is not int or not 1 <= resume <= 100:
+        kept.pop('launcher_music_resume_percent', None)
     # Early launcher previews saved a preset, with -1 for an untouched slider.
     level = data.get('launcher_music_percent', -1)
     if type(level) is not int or not 0 <= level <= 100:

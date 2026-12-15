@@ -11,6 +11,7 @@ from .harbour import Harbour, Paper, Orbit, TICK, TIDE, STAR_TICK, NEAREST, ease
 
 HOME = panels.LEFT, panels.TOP, panels.RIGHT, panels.BOTTOM
 MENU_BAR = ("dome", "File", "Help")
+BAR_CONTROLS = (*MENU_BAR, "mute", "theme")
 DURATIONS = {
     "minimize": 12,
     "restore": 12,
@@ -146,14 +147,15 @@ class Desktop:
 
     def controls(self):
         """Only visible targets, in panel order followed by the menu bar."""
-        bar = (*MENU_BAR, "theme")
-        rows = [k for k in self.hits if k not in bar and k not in ("title", "minimize")]
+        rows = [
+            k for k in self.hits if k not in BAR_CONTROLS and k not in ("title", "minimize")
+        ]
         if self.menu:
             return rows
         rows.sort(key=lambda k: (self.hits[k][1], self.hits[k][0]))
         if "minimize" in self.hits:
             rows.append("minimize")
-        return rows + [k for k in bar if k in self.hits]
+        return rows + [k for k in BAR_CONTROLS if k in self.hits]
 
     def animate(self, name, now):
         self.menu = self.focus = self.lit = self.target = None
@@ -243,6 +245,9 @@ class Desktop:
         )
         c = base.copy()
         self.hits = hits.copy()
+        music = options.get("music")
+        if music is not None:
+            self.hits["mute"] = panels.music_button(c, music == 0, self.lit == "mute")
         self.default = None
         if self.motion == "ready":
             x, y, *_ = self.source
@@ -275,7 +280,7 @@ class Desktop:
             x, y, r, b = drop
             c[y : b + 1, x : r + 1] = base[y : b + 1, x : r + 1]
             self.default = next(
-                (k for k in hits if k not in panels.MENUS and k != "theme"), None
+                (k for k in hits if k not in BAR_CONTROLS), None
             )
         return Paper(c, self.art.types)
 

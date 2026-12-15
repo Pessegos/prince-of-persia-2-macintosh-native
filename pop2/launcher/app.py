@@ -119,7 +119,7 @@ class Launcher:
         self.sound = Sounds(self.project, preferences)
         self.bed = Bed(self.sound, preferences, returning)
         self.volume_offset = 0
-        self.saved_volume = self.bed.level
+        self.resume_volume = self.bed.level or preferences.launcher_music_resume_percent
         self.volume_timer = None
         self.desk = Desktop(theme == "night", build_label(self.project))
         self.page = "home" if self.installed else "setup"
@@ -405,6 +405,15 @@ class Launcher:
             return
         if action == "volume":
             return
+        if action == "mute":
+            if not self.bed.available:
+                return
+            # Include any keyboard changes still waiting for the save timer.
+            if self.bed.level:
+                self.resume_volume = self.bed.level
+            self.change_volume(0 if self.bed.level else self.resume_volume)
+            self.save_volume()
+            return
         if action == "sounds":
             self.sound.enabled = not self.sound.enabled
             remember(launcher_sounds=self.sound.enabled)
@@ -466,12 +475,17 @@ class Launcher:
         return event.x * 480 // self.size[0], event.y * 300 // self.size[1]
 
     def save_volume(self):
-        if self.volume_timer is not None:
-            self.root.after_cancel(self.volume_timer)
-            self.volume_timer = None
-        if self.saved_volume != self.bed.level:
-            remember(launcher_music_percent=self.bed.level)
-            self.saved_volume = self.bed.level
+        if self.volume_timer is None:
+            return
+        self.root.after_cancel(self.volume_timer)
+        self.volume_timer = None
+        # A drag to zero should remember the last settled slider position.
+        if self.bed.level:
+            self.resume_volume = self.bed.level
+        remember(
+            launcher_music_percent=self.bed.level,
+            launcher_music_resume_percent=self.resume_volume,
+        )
 
     def change_volume(self, value):
         value = max(0, min(100, value))
@@ -653,7 +667,10 @@ class Launcher:
                 self.keyboard_menu(target)
             else:
                 self.action(target)
-                if target in ("day", "night", "system", "sounds", "disclose", "theme", "github", "volume"):
+                if target in (
+                    "day", "night", "system", "sounds", "disclose",
+                    "theme", "github", "volume", "mute",
+                ):
                     d.focus = target
         elif key == "Escape":
             if d.menu:

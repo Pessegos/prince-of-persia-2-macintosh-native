@@ -454,6 +454,7 @@ class HiddenLauncherTests(unittest.TestCase):
         self.window.action("settings")
         self.window.repaint()
         self.assertNotIn("volume", self.desk.hits)
+        self.assertNotIn("mute", self.desk.hits)
         # Exercise the controls without opening the real mixer.
         self.window.bed.start += 60
         self.window.bed.available = True
@@ -467,6 +468,64 @@ class HiddenLauncherTests(unittest.TestCase):
         self.key("Home")
         self.window.quit()
         self.assertEqual(preferences.load_preferences().launcher_music_percent, 0)
+
+    def test_bar_mute_restores_the_slider_without_ringing_or_changing_theme(self):
+        self.window.bed.start += 60
+        self.window.bed.available = True
+        self.window.action("settings")
+        self.window.repaint()
+        box = self.desk.hits["volume"]
+        self.click(panels.music_x(box, 37), (box[1] + box[3]) // 2)
+        self.key("Right")
+        self.window.sound.play.reset_mock()
+        self.assertEqual(self.desk.hit(449, 8), "mute")
+        self.assertEqual(self.desk.hit(450, 8), "theme")
+        self.click(439, 9)
+        self.assertTrue(self.desk.orbit.night)
+        self.assertTrue(self.window.sound.enabled)
+        self.window.sound.play.assert_not_called()
+        saved = preferences.load_preferences()
+        self.assertEqual(saved.launcher_music_percent, 0)
+        self.assertEqual(saved.launcher_music_resume_percent, 38)
+
+        # A new window (also used after Play) starts muted and remembers 38%.
+        self.close()
+        self.root = tk.Tk()
+        self.root.withdraw()
+        self.window = app.Launcher(self.project, root=self.root)
+        self.desk = self.window.desk
+        self.window.bed.start += 60
+        self.window.bed.available = True
+        self.window.repaint()
+        self.assertEqual(self.window.bed.level, 0)
+        self.key("Tab", 1)
+        self.assertEqual(self.desk.focus, "theme")
+        self.key("Left")
+        self.assertEqual(self.desk.focus, "mute")
+        self.key("space")
+        self.assertEqual(self.desk.focus, "mute")
+        self.assertEqual(self.window.bed.level, 38)
+        self.assertEqual(preferences.load_preferences().launcher_music_percent, 38)
+
+    def test_bar_mute_on_collapsed_launcher_and_during_theme_transition(self):
+        self.window.bed.start += 60
+        self.window.bed.available = True
+        self.window.repaint()
+        self.click(465, 9)
+        self.assertFalse(self.desk.orbit.night)
+        self.click(439, 9)
+        self.assertEqual(self.window.bed.level, 0)
+        self.assertFalse(self.desk.orbit.night)
+        self.window.action("minimize")
+        self.finish()
+        self.assertTrue(self.desk.minimized)
+        self.window.keyboard_menu("File")
+        self.assertNotIn("mute", self.desk.controls())
+        self.assertNotEqual(self.desk.default, "mute")
+        self.click(439, 9)
+        self.assertIsNone(self.desk.menu)
+        self.assertTrue(self.desk.minimized)
+        self.assertEqual(self.window.bed.level, 50)
 
     def test_keyboard_toggle_keeps_selection_and_held_enter_only_acts_once(self):
         self.window.action("settings")

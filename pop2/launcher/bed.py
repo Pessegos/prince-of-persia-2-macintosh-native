@@ -86,7 +86,9 @@ class Bed:
             if self.clip is None:
                 self._open()
             target *= self.gain
-            tau = 0.105 if minimized else (0.53 if now < self.start + 1.6 else 0.046)
+            # A mute click should respond even during the opening fade.
+            opening = target and now < self.start + 1.6
+            tau = 0.105 if minimized else (0.53 if opening else 0.046)
             self.shown = target + (self.shown - target) * exp(-dt / tau)
             if self.shown < 0.1 and not target:
                 self.shown = 0.0

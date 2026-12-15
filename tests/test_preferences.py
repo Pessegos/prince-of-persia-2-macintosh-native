@@ -65,6 +65,13 @@ class PreferencesTests(unittest.TestCase):
         remember(launcher_music_percent=0)
         self.assertEqual(load_preferences().launcher_music_percent, 0)
 
+    def test_music_mute_always_has_a_valid_level_to_restore(self):
+        for value in ('0', '-1', '101', 'false', '"20"', 'null'):
+            self.write('{"launcher_music_percent":0, "launcher_music_resume_percent":%s}' % value)
+            settings = load_preferences()
+            self.assertEqual(settings.launcher_music_percent, 0)
+            self.assertEqual(settings.launcher_music_resume_percent, 50)
+
     def test_a_choice_is_there_in_the_next_session(self):
         remember(cave_ambience=True, copy_protection=False, fullscreen=True)
         self.assertEqual(load_preferences(), Preferences(cave_ambience=True,
