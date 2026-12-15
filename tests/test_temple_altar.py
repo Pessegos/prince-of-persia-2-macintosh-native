@@ -79,11 +79,13 @@ class AltarRuleTests(unittest.TestCase):
 
         engine = AudioEngine.__new__(AudioEngine)
         engine.manifest = {'death_cues': [38] * 16}
-        added = []
-        engine.add_song = added.append
+        engine.add_song = unittest.mock.Mock()
         engine.death_song(16)
         engine.death_song(3)
-        self.assertEqual(added, [250, 38])
+        self.assertEqual(engine.add_song.call_args_list, [
+            unittest.mock.call(250, death=True),
+            unittest.mock.call(38, death=True),
+        ])
 
 
 class ShadowRuleTests(unittest.TestCase):
