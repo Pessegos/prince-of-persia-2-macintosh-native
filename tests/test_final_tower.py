@@ -217,7 +217,9 @@ class CopyRoomSceneTests(unittest.TestCase):
         stab('c..........c..........')
         self.assertEqual(self.combat.guards, [])
         self.assertEqual(audio.current_music, 270)
-        self.assertEqual(audio.playback.play.call_args_list.count(call('music', 270)), 1)
+        # The last copy interrupts the still-playing Crystal theme.
+        self.assertEqual([request for request in audio.playback.play.call_args_list
+                          if request.args == ('music', 270)], [call('music', 270, fade_in=0, fade_out=.180)])
         self.assertEqual(audio.playback.play_effect.call_args_list.count(call(260)), 4)
         self.assertNotIn(call(270), audio.playback.play_effect.call_args_list)
         self.assertEqual([(actor.row, actor.state.target_x, actor.final_path)
@@ -226,7 +228,8 @@ class CopyRoomSceneTests(unittest.TestCase):
         audio.playback.busy.return_value = False
         audio.playback.busy.side_effect = None
         harness.tick()
-        self.assertEqual(audio.playback.play.call_args_list.count(call('music', CRYSTAL)), 1)
+        self.assertEqual([request for request in audio.playback.play.call_args_list
+                          if request.args == ('music', CRYSTAL)], [call('music', CRYSTAL, fade_in=0, fade_out=.300)])
         sheathe()
         move('tapL', 'climb', 'climb', 'climb')
         self.assertEqual((scene.room_id, self.combat.player.life), (6, 3))

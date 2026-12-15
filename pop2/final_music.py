@@ -4,11 +4,37 @@ Rooms here are the port's zero-based ones; the comments give the native
 rooms (one higher).
 """
 
+from pop2.final_magic import CAST_SONG, TRANSFORM_SONG
+from pop2.final_path import DISSOLVE_SONG
+from pop2.final_tower import SHIMMER_SONG
+
 SPIDER, CHESS, CRYSTAL, ESCHER = 268, 267, 269, 262
+ROOM_THEMES = (SPIDER, CHESS, CRYSTAL, ESCHER)
+MAGIC_SONGS = (DISSOLVE_SONG, TRANSFORM_SONG, CAST_SONG, SHIMMER_SONG)
 SPIDER_ROOM, CHESS_ROOMS, CRYSTAL_ROOM = 2, (3, 4), 5
 # Native room 8 sets a5-0x4ff2 (reset when the level starts, 2:6e74);
 # native room 7 plays Escher only once it is set.
 LOWER_ESCHER_ROOM, UPPER_ESCHER_ROOM = 6, 7
+
+
+def music_release(previous, incoming, source):
+    """Port mix only. Leave room entry, spell waits and every first note in place."""
+    if previous == incoming:
+        return 0
+    # A hit across the palace seam can bring Escher back while the
+    # cast still sounds. The spell scene has its own wait before Chess.
+    if incoming in ROOM_THEMES and (previous in ROOM_THEMES or previous in MAGIC_SONGS):
+        return .300
+    if previous in ROOM_THEMES or (previous == TRANSFORM_SONG and incoming == CAST_SONG):
+        # Both card casts compete with Escher's percussion sooner. The
+        # Sound Blaster shimmer builds more slowly than the other two.
+        if incoming == CAST_SONG:
+            return .220 if source in ('dos-sb', 'dos-mt32') else .300
+        if incoming == SHIMMER_SONG:
+            return {'dos-sb': .300, 'dos-mt32': .200}.get(source, .180)
+        if incoming == DISSOLVE_SONG:
+            return .300
+    return 0
 
 
 def entry_song(room, escher_seen, playing, bank_count):

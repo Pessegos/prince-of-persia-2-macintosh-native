@@ -33,7 +33,8 @@ from pop2.scene_music import CROSSFADE_MS, HorseEnding, crossfade_music, game_po
 from pop2.pc_speaker import DOS_PRIORITIES
 from pop2.slide_rocks import MOVING_CUE as SLIDE_ROCK_CUE
 from pop2.trapdoors import LOOP_CUE as TRAP_MOTION, OPEN_CUE as TRAP_OPEN
-from pop2.final_magic import DISARM_SOUND, FIREBALL_SOUND
+from pop2.final_magic import CAST_SONG, DISARM_SOUND, FIREBALL_SOUND, TRANSFORM_SONG
+from pop2.final_music import ESCHER, music_release as final_music_release
 
 
 GATE_SLAM_DELAY = 11 / 60
@@ -562,9 +563,11 @@ class MixerPlayback:
             tail = getattr(self, 'ambient_tails', {}).get('music')
             prepared = (cue == RUINS_EXIT_SONG and fade_out and tail is not None
                         and tail.channel is self.channels[bus])
+            # A wall can release the cast and free the main channel
+            # just before Escher returns on this very update.
             if prepared:
                 tail.finish_hold()
-            else:
+            elif cue != ESCHER or self.channels[bus].get_busy():
                 self._stop_ambient_tail('music')
             if not fade_in and getattr(self, 'horse_ending', None) is not None:
                 self.horse_ending.stop()
@@ -613,16 +616,7 @@ class MixerPlayback:
         if bus == 'music' and fade_in:
             sound = self._music_attack(sound, fade_in)
         if bus == 'music' and fade_out and self.channels[bus].get_busy():
-            # Prepare the new track before releasing the old one. Keep the
-            # hotkey's spare separate so a live switch can finish both fades.
-            if self.combat_spare is None:
-                self.combat_spare = new_music_channel(self)
-            old = self.channels[bus]
-            self.combat_spare.set_volume(old.get_volume())
-            if not prepared:
-                self._release_ambient(bus, old, self.music_channel_ids[old], fade_out,
-                                      ruins_in=0 if cue == RUINS_EXIT_SONG else None)
-            self.channels[bus], self.combat_spare = self.combat_spare, old
+            self.release_music(fade_out, prepared=prepared, ruins_in=0 if cue == RUINS_EXIT_SONG else None)
         if (voice is not None and cue in MECHANISM_CUES - GATE_LOOP_CUES
                 and self._gate_loop(self.channels[bus]) is not None):
             # Fade PCM samples, not SDL's stepped per-buffer channel volume.
@@ -721,6 +715,16 @@ class MixerPlayback:
         # Skip only digital silence. Keep a quiet attack, even at one LSB.
         first = int(np.argmax(samples != 0)) // channels if samples.size else 0
         return first / rate
+
+    def release_music(self, seconds, *, prepared=False, ruins_in=None):
+        """Free the current voice now, keeping its fade separate from hotkey switches."""
+        if self.combat_spare is None:
+            self.combat_spare = new_music_channel(self)
+        old = self.channels['music']
+        self.combat_spare.set_volume(old.get_volume())
+        if not prepared:
+            self._release_ambient('music', old, self.music_channel_ids[old], seconds, ruins_in=ruins_in)
+        self.channels['music'], self.combat_spare = self.combat_spare, old
 
     def ring_out_music(self):
         """Move the song on the music channel to a channel of its own, where
@@ -1454,10 +1458,11 @@ class AudioEngine:
     def add_song(self, cue, ambient=False, *, transition=None):
         # AddSong 5:4d58 retains the first request in the current game frame.
         if self.pending_song is None and self.available(cue):
-            # The desert success cue can interrupt the last stone's song.
-            # Likewise stairs can be reached while OpenDoor is still playing.
             if transition is None and not ambient:
-                if ((self.current_music_ambient and (cue in EXIT_SONGS or cue in POTION_SONGS))
+                # The desert success cue can interrupt the last stone's song.
+                # Likewise stairs can be reached while OpenDoor is still playing.
+                interrupts_ambient = cue in EXIT_SONGS or cue in POTION_SONGS or cue == TRANSFORM_SONG
+                if ((self.current_music_ambient and interrupts_ambient)
                         or (self.current_music == 46 and cue == 47)
                         or (self.current_music == 297 and cue in STAIR_SONGS)):
                     transition = AMBIENT_RELEASE
@@ -1478,7 +1483,8 @@ class AudioEngine:
         if self.pending_song == cue:
             self._clear_pending_song()
         if self.current_music == cue:
-            self._stop_music()
+            # Hitting a wall resets the cast even if no room song follows.
+            self._stop_music(release=AMBIENT_RELEASE[0] if cue == CAST_SONG else 0)
             self.current_music = None
             self.current_music_ambient = False
             self.current_music_group = None
@@ -1555,11 +1561,14 @@ class AudioEngine:
         """A song plays on the music bus and has not reached its end."""
         return self.playback.busy('music') and not self._song_ringing()
 
-    def _stop_music(self):
+    def _stop_music(self, *, release=0):
         """Stop the song; past its end, it dies away on its own instead."""
         ring_out = getattr(self.playback, 'ring_out_music', None)
         if ring_out is not None and self._song_ringing():
             ring_out()
+        elif (release and self.mix_effects and not self.speaker
+              and hasattr(self.playback, 'release_music') and self.playback.busy('music')):
+            self.playback.release_music(release)
         else:
             self.playback.stop('music')
         self.music_end = None
@@ -1672,10 +1681,14 @@ class AudioEngine:
                 fade_out = attack = 0
             else:
                 transition = self.pending_transition
+                source = entry.get('music_source', MAC_MUSIC)
                 if (self.current_music_ambient and not self.pending_song_ambient
                         and self.pending_song in VICTORY_RELEASE):
-                    source = entry.get('music_source', MAC_MUSIC)
                     transition = (VICTORY_RELEASE[self.pending_song].get(source, 0), 0)
+                elif transition is None:
+                    release = final_music_release(self.current_music, self.pending_song, source)
+                    if release:
+                        transition = (release, 0)
                 fade_out, attack = self._music_handoff(None if fade_in else transition)
             fade_in = fade_in or attack
             self.current_music = self.pending_song

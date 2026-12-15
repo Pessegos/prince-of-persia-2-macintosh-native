@@ -274,6 +274,33 @@ windows of the aligned hit plus one gate remain within 1 dB of the hit
 alone. See `tests/test_audio_duck.py` and `tests/test_gate_audio.py` for the
 sample ramps, original plate links, pause, independent stops and SDL output.
 
+## Palace music transitions
+
+The mixed player releases the outgoing song from its current sample.
+The next song starts on the same update as before, with its complete
+attack. Distinct level 14 room themes (Spider, ChessRm, Crystal and
+Escher) use 300 ms, as does a return from palace magic to a room theme.
+The spell scene still waits for 31031 and starts ChessRm during the
+wait for effect 30500. Room entry keeps that performance.
+
+The Shadow transformation leaves 303–319 ms before its first audible
+note on the three mixed arrangements. Release the previous background
+over 300 ms in both the Temple and the palace. The sword disappearance
+uses the same interval. Two interruptions use shorter releases where
+the first notes compete with the previous theme.
+
+| Incoming song | Macintosh | Sound Blaster | MT-32 |
+| --- | ---: | ---: | ---: |
+| Last crystal copy disappears (270) | 180 ms | 300 ms | 200 ms |
+| Cast (265) | 300 ms | 220 ms | 220 ms |
+
+At a wall the cast clears immediately from song queries. Its recording
+fades over 300 ms, including when Escher returns on that same update.
+The movement effect still has its own 60 ms release. Completed songs
+retain their natural decay. These are playback choices. PC Speaker and
+single-channel comparison playback keep their original arbitration.
+See `tests.test_palace_music` and the room route in `tests.test_final_tower`.
+
 ## Recovered Rules
 
 Addresses are CODE segment:offset. `tools/extract_audio.py` expands DATA/ZERO
