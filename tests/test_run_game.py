@@ -337,6 +337,23 @@ class InstallationTests(unittest.TestCase):
             run_game.main(["--check"])
         launch.assert_not_called()
 
+    def test_unfinished_restore_blocks_startup_and_check_before_asset_checks(self):
+        from pop2.asset_install import RecoveryPending
+
+        with (
+            patch("pop2.asset_install.recover_installation", side_effect=RecoveryPending) as restore,
+            patch.object(run_game, "missing_assets") as check,
+            patch.object(run_game, "launch_game") as launch,
+            patch.object(run_game.sys, "stderr"),
+        ):
+            for args in ([], ["--check"]):
+                with self.subTest(args=args), self.assertRaises(SystemExit) as error:
+                    run_game.main(args)
+                self.assertEqual(error.exception.code, 1)
+            self.assertEqual(restore.call_count, 2)
+            check.assert_not_called()
+            launch.assert_not_called()
+
     def test_installation_error_returns_a_nonzero_exit_code(self):
         with (
             patch.object(

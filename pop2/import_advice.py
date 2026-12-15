@@ -13,6 +13,7 @@ from pathlib import Path
 import re
 import shutil
 
+from pop2.asset_install import InstallBusy, RecoveryPending
 from pop2.mac_resources import VOLUME_SEARCH, has_hfs_volume
 
 ISSUES_URL = 'https://github.com/Pessegos/prince-of-persia-2-macintosh-native/issues'
@@ -77,6 +78,17 @@ PROBLEMS = {
         'The game folder cannot be written to.',
         'Move the game folder to a place where you can save files, such as Documents, then open the '
         'game again.'),
+    'busy': Problem(
+        'Another import is running.',
+        'Wait for it to finish, then try again.', retry=True),
+    'locked': Problem(
+        'Could not replace the game files.',
+        'Close any other copy of the game and check that the folder is writable. Then try again.',
+        retry=True),
+    'restore': Problem(
+        'The previous files need to be restored.',
+        'Close other copies of the game, then reopen the game to restore the files. '
+        'Keep the assets folder in place.'),
     'failed': Problem(
         'The import stopped unexpectedly.',
         "Please report it on the project's GitHub page and attach the import log.", retry=True),
@@ -177,10 +189,17 @@ def _same_file(first, second):
 
 def os_problem(error, image=None):
     """The PROBLEMS kind of an operating-system error during an import."""
+    if isinstance(error, InstallBusy):
+        return 'busy'
+    if isinstance(error, RecoveryPending):
+        return 'restore'
     if error.errno == errno.ENOSPC or getattr(error, 'winerror', None) in _DISK_FULL:
         return 'no_space'
     if image is not None and error.filename and _same_file(error.filename, image):
         return 'unreadable'
+    if getattr(error, 'winerror', None) in (32, 33) or (
+            isinstance(error, PermissionError) and getattr(error, 'filename2', None)):
+        return 'locked'
     if isinstance(error, PermissionError) or getattr(error, 'winerror', None) in _DENIED:
         return 'not_writable'
     return 'failed'

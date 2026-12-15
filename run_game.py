@@ -251,6 +251,15 @@ def main(argv=None):
         help="Check Python dependencies without requiring original game files",
     )
     args = parser.parse_args(argv)
+    if not args.check_dependencies:
+        from pop2.asset_install import recover_installation
+        from pop2.import_advice import os_problem, problem
+
+        try:
+            recover_installation(PROJECT)
+        except OSError as error:
+            issue = problem(os_problem(error))
+            parser.exit(1, f"{issue.title} {issue.advice}\n")
     errors = installation_errors() if args.check else dependency_errors()
     if errors:
         parser.exit(1, "\n".join(errors) + "\n")
