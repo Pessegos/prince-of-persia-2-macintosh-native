@@ -15,7 +15,7 @@ import numpy as np
 
 from pop2 import packaged_app, preferences
 from pop2.launcher import app, panels, transfer
-from pop2.launcher.desktop import Desktop
+from pop2.launcher.desktop import Desktop, MUTE_STEP
 from pop2.launcher.display import WorkArea
 from pop2.launcher.harbour import Harbour, Orbit, Paper, HALF_TURN, TICK
 from pop2.import_advice import PROBLEMS
@@ -483,6 +483,42 @@ class HiddenLauncherTests(unittest.TestCase):
         self.key("Home")
         self.window.quit()
         self.assertEqual(preferences.load_preferences().launcher_music_percent, 0)
+
+    def test_music_waves_retrace_on_a_second_click_and_leave_the_bar_alone(self):
+        self.window.bed.start += 60
+        self.window.bed.available = True
+
+        on = np.asarray(self.window.frame(0).crop((856, 0, 900, 36)))
+        # Only the 5x9 logical pixels to the right of the speaker may change.
+        symbol = np.zeros(on.shape[:2], dtype=bool)
+        symbol[10:28, 24:34] = True
+
+        def mark(t):
+            image = np.asarray(self.window.frame(t).crop((856, 0, 900, 36)))
+            np.testing.assert_array_equal(image[~symbol], on[~symbol])
+            return image[symbol].tobytes()
+
+        with patch.object(self.window, "now", return_value=0):
+            self.click(439, 9)
+        self.assertEqual(self.window.bed.level, 0)
+        self.assertAlmostEqual(self.desk.next_frame(0), MUTE_STEP)
+        frames = [mark(i * MUTE_STEP) for i in range(len(panels.MUSIC_MARKS))]
+        self.assertEqual(len(set(frames)), len(frames))
+        self.assertEqual(frames[0], on[symbol].tobytes())
+        self.assertEqual(frames[-1], mark(0.5))
+        self.assertAlmostEqual(self.desk.next_frame(0.5), 0.56)
+
+        with patch.object(self.window, "now", return_value=1):
+            self.click(439, 9)
+        self.assertEqual(self.window.bed.level, 50)
+        self.assertEqual(mark(1 + MUTE_STEP), frames[-2])
+        reverse_at = 1 + 2 * MUTE_STEP
+        self.assertEqual(mark(reverse_at), frames[-3])
+        with patch.object(self.window, "now", return_value=reverse_at):
+            self.click(439, 9)
+        self.assertEqual(mark(reverse_at), frames[-3])
+        self.assertEqual(mark(reverse_at + MUTE_STEP), frames[-2])
+        self.assertEqual(mark(reverse_at + 2 * MUTE_STEP), frames[-1])
 
     def test_bar_mute_restores_the_slider_without_ringing_or_changing_theme(self):
         self.window.bed.start += 60

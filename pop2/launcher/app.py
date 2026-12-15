@@ -491,6 +491,8 @@ class Launcher:
         value = max(0, min(100, value))
         if self.bed.level == value:
             return False
+        if not value or not self.bed.level:
+            self.desk.animate_mute(self.now())
         self.bed.level = value
         if self.volume_timer is not None:
             self.root.after_cancel(self.volume_timer)

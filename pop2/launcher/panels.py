@@ -247,17 +247,26 @@ def progress(c, expanded, stage, pct, tick, stopping, rows):
 MUSIC_RECT = (260, 176, 455, 199)
 KNOB = 6
 
+# The two wave fronts close into a small cross, which opens to full size.
+# Every mark is centred on the same row beside the stationary speaker.
+MUSIC_MARKS = (
+    ("  #", "   #", "#   #", " #  #", " #  #", " #  #", "#   #", "   #", "  #"),
+    ("  #", "#  #", " #  #", " #  #", " #  #", "#  #", "  #"),
+    ("  #", "#  #", " # #", "#  #", "  #"),
+    ("#   #", " # #", "#   #"),
+    (" # #", "  #", " # #"),
+    ("#   #", " # #", "  #", " # #", "#   #"),
+)
 
-def music_button(c, muted):
+
+def music_button(c, muted, steps_left):
     """Keep the bar plain and show the music state beside the orbit icon."""
     ink = {"#": "accent"}
     speaker = ("     #", "    ##", "   ###", "######", "######",
                "######", "   ###", "    ##", "     #")
-    waves = ("  #  ", "   # ", "#   #", " #  #", " #  #",
-             " #  #", "#   #", "   # ", "  #  ")
-    cross = ("#   #", " # # ", "  #  ", " # # ", "#   #")
+    mark = MUSIC_MARKS[-1 - steps_left if muted else steps_left]
     ui.sprite(c, 433, 5, speaker, ink)
-    ui.sprite(c, 440, 7 if muted else 5, cross if muted else waves, ink)
+    ui.sprite(c, 440, 9 - len(mark) // 2, mark, ink)
     return 428, 0, 449, ui.BAR - 1
 
 

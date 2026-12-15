@@ -12,6 +12,8 @@ from .harbour import Harbour, Paper, Orbit, TICK, TIDE, STAR_TICK, NEAREST, ease
 HOME = panels.LEFT, panels.TOP, panels.RIGHT, panels.BOTTOM
 MENU_BAR = ("dome", "File", "Help")
 BAR_CONTROLS = (*MENU_BAR, "mute", "theme")
+MUTE_STEP = 2 * TICK
+MUTE_DURATION = (len(panels.MUSIC_MARKS) - 1) * MUTE_STEP
 DURATIONS = {
     "minimize": 12,
     "restore": 12,
@@ -109,6 +111,7 @@ class Desktop:
         self.minimized = False
         self.folded = False
         self.motion = None
+        self._mute_end = 0.0
         self.target = None
         self.box = HOME
         self.hits = {}
@@ -166,6 +169,16 @@ class Desktop:
     def step(self, now):
         return int((now - self.started) / TICK) if self.motion else 0
 
+    def animate_mute(self, now):
+        # A second click retraces just the part already played. Keep this
+        # independent of panel motion so the controls stay responsive.
+        remaining = max(0.0, self._mute_end - now)
+        self._mute_end = now + MUTE_DURATION - remaining
+
+    def _mute_steps_left(self, now):
+        remaining = min(MUTE_DURATION, max(0.0, self._mute_end - now))
+        return round(remaining / MUTE_STEP)
+
     def next_frame(self, now):
         """Aim at the original animation clock even after a late callback."""
         if self.motion:
@@ -179,7 +192,11 @@ class Desktop:
         if self.art.meteor:
             start = self.art.meteor[0]
             return start + (int((now - start) / STAR_TICK) + 1) * STAR_TICK
-        return (int(now / TIDE) + 1) * TIDE
+        tide = (int(now / TIDE) + 1) * TIDE
+        steps = self._mute_steps_left(now)
+        if steps:
+            return min(tide, self._mute_end - (steps - 1) * MUTE_STEP)
+        return tide
 
     def finish(self, now):
         """Return the completed animation to the controller once."""
@@ -234,7 +251,7 @@ class Desktop:
             else:
                 self.default = "shade"
 
-    def _paper(self, page, tick, options):
+    def _paper(self, page, tick, options, mute_steps):
         options = options.copy()
         busy = options.pop("busy", False)
         base, hits, drop = self._desk(
@@ -247,7 +264,7 @@ class Desktop:
         self.hits = hits.copy()
         music = options.get("music")
         if music is not None:
-            self.hits["mute"] = panels.music_button(c, music == 0)
+            self.hits["mute"] = panels.music_button(c, music == 0, mute_steps)
         self.default = None
         if self.motion == "ready":
             x, y, *_ = self.source
@@ -286,6 +303,7 @@ class Desktop:
 
     def render(self, seconds, page, **options):
         tick = self.step(seconds)
+        mute_steps = self._mute_steps_left(seconds)
         self.slot = self.orbit.slot(seconds)
         if page == "settings":
             options["night"] = self.orbit.night
@@ -307,10 +325,11 @@ class Desktop:
             self.folded,
             self.motion,
             tick if self.motion == "shade" else 0,
+            mute_steps,
             options,
         )
         if key != self._key:
-            self.paper = self._paper(page, tick, options)
+            self.paper = self._paper(page, tick, options, mute_steps)
             self._key = key
         image = self.art.render(seconds, self.slot, self.paper)
         if self.motion == "play":
