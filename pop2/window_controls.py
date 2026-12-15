@@ -13,7 +13,7 @@ import numpy
 from PIL import Image, ImageChops, ImageTk
 
 from pop2 import menu_theme
-from pop2.audio import (DOS_MUSIC_SOURCES, DOS_MT32_MUSIC, DOS_SB_MUSIC, DOS_SPEAKER_MUSIC, MUSIC_SOURCES,
+from pop2.audio import (DOS_MUSIC_SOURCES, DOS_MT32_MUSIC, DOS_SPEAKER_MUSIC, MUSIC_SOURCES,
                         VOLUME_KINDS, VOLUME_LEVELS)
 from pop2.app_window import create_root
 from pop2.frame_motion_view import FrameMotionView, native_axes, scaled_axes
@@ -1091,9 +1091,9 @@ class WindowControls(InputRouting):
         self.pause_resume_keys.update(self.window_keys_down)
         return Path(folder) if folder else None
 
-    def choose_dos_game(self, wanted):
-        """The Sound page's "Choose DOS game...": the player's DOS game (a ZIP,
-        a CD image or a file in its folder), then its music in the versions it
+    def choose_dos_game(self, wanted, *, folder=False):
+        """The Sound page's "Choose DOS game...": the player's DOS game (a folder,
+        a ZIP, a CD image or a file in its folder), then its music in the versions it
         gives, while the game goes on. For the MT-32 the ROMs are asked for
         when they are not where they are looked for."""
         from tkinter import filedialog
@@ -1106,16 +1106,21 @@ class WindowControls(InputRouting):
         # Beside the Macintosh game last imported: often where the DOS one is.
         last = load_preferences().game_image
         initial = Path(last).parent if last and Path(last).parent.is_dir() else Path.home()
-        chosen = filedialog.askopenfilename(
-            parent=self.root, title='Choose the DOS Prince of Persia 2: a ZIP, a CD image or a file in its folder',
-            initialdir=str(initial),
-            filetypes=[('DOS game, ZIP or CD image', '*.zip *.iso *.exe *.dat'), ('All files', '*.*')])
+        if folder:
+            chosen = filedialog.askdirectory(parent=self.root, title='Choose the DOS Prince of Persia 2 folder',
+                                             initialdir=str(initial), mustexist=True)
+        else:
+            chosen = filedialog.askopenfilename(
+                parent=self.root, title='Choose the DOS Prince of Persia 2: a ZIP, a CD image or a file in its folder',
+                initialdir=str(initial),
+                filetypes=[('DOS game, ZIP or CD image', '*.zip *.iso *.exe *.dat'), ('All files', '*.*')])
         self.pause_resume_keys.update(self.window_keys_down)
         if chosen:
             try:
                 dos_audio.open_dos_game(chosen)
             except (OSError, ValueError):
-                self.soundtrack_status = ('error', 'No DOS music in that file')
+                message = 'No DOS music in that folder' if folder else 'No DOS music in that file'
+                self.soundtrack_status = ('error', message)
             else:
                 roms, self.dos_rom_note = None, None
                 if (wanted == DOS_MT32_MUSIC and DOS_MT32_MUSIC in self.dos_music_options()[1]
@@ -1577,7 +1582,10 @@ class WindowControls(InputRouting):
         elif action == "mt32_roms":
             self.choose_mt32_roms()
         elif action == "dos_game":
-            self.choose_dos_game(getattr(menu, 'dos_request', '') or DOS_SB_MUSIC)
+            menu.open_dos_picker()
+            self.redraw_menu()
+        elif action in ("dos_folder", "dos_file"):
+            self.choose_dos_game(menu.dos_request, folder=action == "dos_folder")
         elif action == "dos_update":
             self.update_dos_music()
         elif action == "volume":

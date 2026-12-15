@@ -1,5 +1,5 @@
-"""The DOS music prepared from the Sound page: the DOS game read from a ZIP or
-a file in its folder, its files kept, both versions made by the worker, the
+"""The DOS music prepared from the Sound page: the DOS game read from a folder,
+a ZIP or a file in its folder, its files kept, both versions made by the worker, the
 menu's entries and the window's dialogs. Synthetic data; with POP2_DOS_GAME
 and POP2_MT32_ROMS also the real files, zipped."""
 
@@ -380,6 +380,23 @@ class MenuTests(unittest.TestCase):
         _x, _y, _right, bottom = menu.soundtrack_option_rect(3)
         self.assertLessEqual(bottom, menu.SOUND_PANEL[3])
 
+    def test_dos_picker_back_returns_to_the_requested_soundtrack(self):
+        menu = self.open_on(GameMenu(page='sound', dos_choosable=('dos-speaker',)), 3)
+        for key in ('Escape', 'Return'):
+            self.assertEqual(menu.key('Return'), 'dos_game')
+            menu.open_dos_picker()
+            self.assertEqual(menu.option_index, 0)
+            self.assertTrue({'Choose DOS game', 'PC Speaker', 'Choose folder...', 'Choose file...', 'Back'}
+                            <= set(self.drawn_texts(menu)))
+            self.assertEqual(menu.key('Up'), 'changed')
+            self.assertEqual(menu.option_index, 2)
+            self.assertEqual(menu.key(key), 'changed')
+            self.assertTrue(menu.dropdown)
+            self.assertEqual(menu.option_index, 3)
+            self.assertEqual(menu.music_source, 'mac')
+        menu.key('Escape')
+        self.assertFalse(menu.dropdown)
+
     def test_the_soundtrack_row_names_its_key(self):
         sources = ('mac', DOS_SB_MUSIC, DOS_MT32_MUSIC)
         menu = GameMenu(page='sound', music_sources=sources)
@@ -453,7 +470,7 @@ class MenuTests(unittest.TestCase):
                     'Sound Blaster not prepared', 'No Sound Blaster driver', 'No MT-32 driver',
                     'No MT-32 ROMs found', 'Updating DOS music...', 'DOS music updated',
                     'DOS music not updated', 'PC Speaker music ready', 'PC Speaker not prepared',
-                    'No PC speaker sounds', GameMenu.SOUNDTRACK_HINT)
+                    'No PC speaker sounds', 'No DOS music in that folder', GameMenu.SOUNDTRACK_HINT)
         for status in statuses:
             menu = GameMenu(page='sound', soundtrack_status=('error', status))
             menu.draw(Image.new('RGBA', (512, 384), 'black'), font)
@@ -469,6 +486,15 @@ class MenuTests(unittest.TestCase):
             self.open_on(GameMenu(page='sound', music_sources=('mac', DOS_SB_MUSIC, DOS_MT32_MUSIC),
                                   music_source=DOS_MT32_MUSIC, dos_updates={DOS_MT32_MUSIC: action}),
                          0).draw(Image.new('RGBA', (512, 384), 'black'), font)
+        menu = self.open_on(GameMenu(page='sound', dos_choosable=(DOS_SB_MUSIC,)), 1)
+        menu.key('Return')
+        menu.open_dos_picker()
+        menu.draw(Image.new('RGBA', (512, 384), 'black'), font)
+        left, _, right, bottom = menu.option_rect(2)
+        self.assertLessEqual(bottom, menu.SOUND_PANEL[3])
+        for label, hint in [('Choose DOS game', 'Sound Blaster'), ('Choose folder...', 'Installed game'),
+                            ('Choose file...', 'ZIP, ISO or game file')]:
+            self.assertLess(game_font.text(label).width + game_font.text(hint).width + 32, right - left)
 
 
 class WindowTests(unittest.TestCase):
@@ -513,6 +539,64 @@ class WindowTests(unittest.TestCase):
             yield SimpleDialogs(game_dialog, rom_dialog, preparation, remembered)
 
     # "Choose DOS game..."
+
+    def test_enter_selects_a_dos_folder_and_passes_it_to_the_worker(self):
+        window = self.window()
+        window.game_menu = menu = GameMenu(page='sound', dos_choosable=(DOS_SB_MUSIC,))
+        menu.focus = next(i for i, item in enumerate(menu.items) if item.action == 'music_source')
+        menu.key('Return')
+        menu.key('Down')
+        window.apply_game_action(menu.key('Return'))
+        window.window_keys_down.add('Return')
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root, 'DOS games', 'Prince 2')
+            folder.mkdir(parents=True)
+            (folder / 'midisnd.dat').write_bytes(b'songs')
+            with patch('tkinter.filedialog.askdirectory', return_value=root) as picker, \
+                    patch('tkinter.filedialog.askopenfilename') as file_picker, \
+                    patch('pop2.window_controls.load_preferences', return_value=Preferences()), \
+                    patch.object(window, 'start_dos_preparation') as start:
+                window.apply_game_action(menu.key('Return'))
+            file_picker.assert_not_called()
+            self.assertTrue(picker.call_args.kwargs['mustexist'])
+            self.assertIs(picker.call_args.kwargs['parent'], window.root)
+            preparation, wanted, *_ = start.call_args.args
+            self.assertIn(root, preparation.command)
+            self.assertEqual(wanted, DOS_SB_MUSIC)
+        self.assertIn('Return', window.pause_resume_keys)
+        self.assertFalse(menu.dropdown)
+
+    def test_dos_picker_mouse_keeps_the_file_option_and_the_requested_version(self):
+        window = self.window()
+        window.game_menu = menu = GameMenu(page='sound', dos_choosable=(DOS_MT32_MUSIC,))
+        menu.focus = next(i for i, item in enumerate(menu.items) if item.action == 'music_source')
+        menu.key('Return')
+        x, y, *_ = menu.option_rect(2)
+        window.apply_game_action(menu.click(x + 5, y + 5))
+        x, y, *_ = menu.option_rect(1)
+        with self.dialogs(game='game.iso', known_roms=object()) as seen:
+            window.apply_game_action(menu.click(x + 5, y + 5))
+        seen.rom_dialog.assert_not_called()
+        seen.preparation.from_dos_game.assert_called_once_with(Path('audio'), 'game.iso', None)
+        self.assertEqual(window.dos_wanted, DOS_MT32_MUSIC)
+
+    def test_cancelling_or_choosing_an_empty_folder_keeps_the_soundtrack(self):
+        for folder in ('', 'empty'):
+            window = self.window()
+            with self.dialogs(rom_folder=folder, opens=False) as seen:
+                window.choose_dos_game(DOS_SB_MUSIC, folder=True)
+            seen.game_dialog.assert_not_called()
+            seen.preparation.from_dos_game.assert_not_called()
+            window.audio.set_music_source.assert_not_called()
+            self.assertEqual(window.soundtrack_status, ('error', 'No DOS music in that folder') if folder else ())
+
+    def test_dos_folder_and_mt32_rom_folder_are_separate_choices(self):
+        window = self.window()
+        with self.dialogs(rom_folder='roms', roms=object()) as seen:
+            seen.rom_dialog.side_effect = ['dos', 'roms']
+            window.choose_dos_game(DOS_MT32_MUSIC, folder=True)
+        seen.preparation.from_dos_game.assert_called_once_with(Path('audio'), 'dos', Path('roms'))
+        seen.remembered.assert_called_once_with(mt32_roms=str(Path('roms')))
 
     def test_the_dos_game_dialog_cancelled(self):
         window = self.window()

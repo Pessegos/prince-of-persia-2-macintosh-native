@@ -135,6 +135,7 @@ class GameMenu:
     MUSIC_SOURCE_LABELS = {'mac': 'Macintosh', 'dos-sb': 'Sound Blaster', 'dos-mt32': 'Roland MT-32',
                            'dos-speaker': 'PC Speaker'}
     CHOICES = {'music_source': MUSIC_SOURCE_LABELS, 'potion_colors': POTION_COLORS}
+    DOS_CHOICES = {'dos_folder': 'Choose folder...', 'dos_file': 'Choose file...', 'dos_back': 'Back'}
     STATUS_COLORS = {'busy': "#999999", 'ready': "#f4d873", 'error': "#ff9b9b"}
     # Beside Playback while the Soundtrack row is chosen, as the Volume heading names
     # its keys ('-' for '+', which the game's font draws as a trademark sign).
@@ -287,6 +288,7 @@ class GameMenu:
         if item.action in self.CHOICES:
             if self.dropdown:
                 return self.choose_option()
+            self.dos_request = ''
             self.dropdown = True
             choices = tuple(self.CHOICES[item.action])
             value = getattr(self, item.action)
@@ -343,7 +345,29 @@ class GameMenu:
         self.music_source = source
         return "music_source"
 
+    def open_dos_picker(self):
+        """Replace the soundtrack list with the two system picker choices."""
+        self.dropdown = True
+        self.option_index = 0
+
+    def back_to_soundtracks(self):
+        self.option_index = tuple(self.MUSIC_SOURCE_LABELS).index(self.dos_request)
+        self.dos_request = ''
+        return "changed"
+
+    @property
+    def dropdown_choices(self):
+        if self.dos_request:
+            return self.DOS_CHOICES
+        return self.CHOICES[self.items[self.focus].action]
+
     def choose_option(self):
+        if self.dos_request:
+            choice = tuple(self.DOS_CHOICES)[self.option_index]
+            if choice == 'dos_back':
+                return self.back_to_soundtracks()
+            self.dropdown = False
+            return choice
         action = self.items[self.focus].action
         if action == 'music_source':
             return self.choose_music_source()
@@ -354,12 +378,16 @@ class GameMenu:
         setattr(self, action, value)
         return action
 
-    def option_rect(self, index):
+    def dropdown_row(self, index):
         left, _, right, bottom = self.row_rect(self.focus)
         top = bottom + 1 + index * self.ROW_HEIGHT
         return (left, top, right, top + self.ROW_HEIGHT - 1)
 
-    soundtrack_option_rect = option_rect
+    def option_rect(self, index):
+        # The DOS picker uses the first row for its title and requested soundtrack.
+        return self.dropdown_row(index + 1 if self.dos_request else index)
+
+    soundtrack_option_rect = dropdown_row
 
     def volume_x(self, level):
         """The middle of a slider's knob at `level`."""
@@ -435,7 +463,9 @@ class GameMenu:
                 return self.choose_option()
             if key in ("Up", "Down"):
                 step = -1 if key == "Up" else 1
-                self.option_index = (self.option_index + step) % len(self.CHOICES[self.items[self.focus].action])
+                self.option_index = (self.option_index + step) % len(self.dropdown_choices)
+            elif key == "Escape" and self.dos_request:
+                return self.back_to_soundtracks()
             elif key in ("Escape", "Tab"):
                 self.dropdown = False
             if key != "Tab":
@@ -519,7 +549,7 @@ class GameMenu:
             return next((i for i, rect in enumerate(self.CAPTURE_CONTROLS)
                          if DevelopmentMenu.contains(rect, x, y)), None)
         if self.page in ("sound", "options") and self.dropdown:
-            return next((i for i in range(len(self.CHOICES[self.items[self.focus].action]))
+            return next((i for i in range(len(self.dropdown_choices))
                          if DevelopmentMenu.contains(self.option_rect(i), x, y)), None)
         if self.page in self.LIST_PAGES:
             return next((i for i in self.visible_indices()
@@ -803,11 +833,23 @@ class GameMenu:
             button(back_rect, items[-1].label, self.focus == len(items) - 1)
             if self.dropdown:
                 action = selected.action
-                for i, (source, label) in enumerate(self.CHOICES[action].items()):
+                if self.dos_request:
+                    rect = self.dropdown_row(0)
+                    draw.rectangle(rect, fill=c("#181818"), outline=c("#404040"))
+                    text("Choose DOS game", rect[0] + 10, rect[1] + 5, gold)
+                    text(self.MUSIC_SOURCE_LABELS[self.dos_request], rect[2] - 10, rect[1] + 5, white, "right")
+                for i, (source, label) in enumerate(self.dropdown_choices.items()):
                     rect = self.option_rect(i)
                     active = i == self.option_index
                     draw.rectangle(rect, fill=c("#303030") if active else c("#222222"),
                                    outline=gold if active else c("#404040"))
+                    if self.dos_request:
+                        text(label, rect[0] + 10, rect[1] + 5, white)
+                        if source == 'dos_folder':
+                            text("Installed game", rect[2] - 10, rect[1] + 5, muted, "right")
+                        elif source == 'dos_file':
+                            text("ZIP, ISO or game file", rect[2] - 10, rect[1] + 5, muted, "right")
+                        continue
                     color = gold if source == getattr(self, action) else white
                     if action == "music_source" and source not in self.music_sources:
                         color = muted
