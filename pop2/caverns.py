@@ -2098,6 +2098,17 @@ def cavern_room(room_id=0, entry_frame=0, animated=False, loose_key='', pressure
             elif level_number in SCENERY_LEVELS[3] and layer == 'back' and index in CAVERN_CEILINGS:
                 stone_floor_pieces.append((row, sprite, position))
         destination = background if layer == 'back' else foreground
+        if (retouched and level_number in RUINS_LEVELS and layer == 'back' and library == 4
+                and index in (3552, 3553) and command[4] == 16):
+            # Ruins plates start two pixels left of ordinary slabs. Paint
+            # the stone underneath at the slab offset so the distant wall
+            # cannot show through the right bevel (8:3 after the shelf falls).
+            # Stop at the row boundary even when the plate drops one pixel.
+            x, y = position
+            height = min(sprite.height, (row + 1) * 120 + 5 - y)
+            if height > 0:
+                stone = sprite.crop((0, 0, sprite.width, height))
+                background.paste(stone, (x + 2, y), stone)
         destination.paste(sprite, position, sprite)
         if layer == 'back' and library == 4 and index == exit_shape:
             if index == 3545:

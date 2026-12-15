@@ -7,6 +7,7 @@ from unittest.mock import patch
 from PIL import Image
 
 from pop2.cavern_retouch import retouch_assets, retouched_sprite
+from pop2.cavern_state import CavernState
 from pop2.caverns import cavern_assets, cavern_command_sprite, cavern_room
 from pop2.level_data import LevelDefinition
 from pop2.level_rendering import LevelRenderer
@@ -88,6 +89,54 @@ class BundledCavernRetouchTests(unittest.TestCase):
 
 @unittest.skipUnless((ASSET_DIR / 'caverns_entry.json').is_file(), 'Imported game resources required')
 class CavernRetouchTests(PreviousArtworkMixin, unittest.TestCase):
+    def test_ruins_plate_tip_from_the_left_room_follows_the_plate_down(self):
+        # Level 8 room 3's last column projects into room 14. The intact
+        # next slab covers all but a small notch at the tip of SHAP 3552.
+        for phase, gaps in ((0, {(38, 215), (39, 215), (38, 216)}), (1, {(38, 216)})):
+            with self.subTest(phase=phase):
+                options = dict(level_number=8, animated=True, pressure_key=(phase,))
+                before = cavern_room(13, **options).flattened()
+                after = cavern_room(13, retouched=True, **options).flattened()
+                for x, y in gaps:
+                    self.assertNotEqual(before.getpixel((x, y)), after.getpixel((x, y)))
+                    before.putpixel((x, y), before.getpixel((x - 2, y)))
+                tip = (0, 210, 50, 246)
+                self.assertEqual(before.crop(tip).tobytes(), after.crop(tip).tobytes())
+
+    def test_ruins_plate_meets_the_wall_after_the_next_shelf_breaks(self):
+        level = LevelDefinition.read(load_resource_file('Prince.rsrc'), 8)
+        terrain = LevelMap(level.data)
+        state = terrain.caverns = CavernState()
+        state.loose.break_shelf(terrain, terrain.tile(2, 3, 2))
+        reference = LevelRenderer(level, preload_room=False, retouch_caverns=False)
+        renderer = LevelRenderer(level, preload_room=False)
+
+        # Mark just the distant wall. Room 18 shows the bottom five rows of
+        # room 3 again at its top, including the end of the same diagonal.
+        _, resources, palette, shapes = cavern_assets(8)
+        wall = cavern_command_sprite(['back', 3509, 0, 0, 0], resources, palette, shapes)
+        marker = (255, 0, 255, 255)
+        with patch.dict(shapes, {(4, 3509, 0): Image.new('RGBA', wall.size, marker)}):
+            for pressed in (False, True):
+                if pressed:
+                    state.plates.push(terrain, terrain.tile(2, 2, 2))
+                for room, top, bottom, holes in ((2, 335 + pressed, 365, 20 if pressed else 60),
+                                                 (17, 0, 5, 2 if pressed else 10)):
+                    with self.subTest(room=room, pressed=pressed):
+                        native = reference.room(room, state)
+                        edited = renderer.room(room, state)
+                        before, after = native.flattened(), edited.flattened()
+                        seam = [(x, y) for y in range(top, bottom) for x in range(153, 193)]
+                        gaps = {p for p in seam if before.getpixel(p) == marker}
+                        self.assertEqual(len(gaps), holes)
+                        for point in gaps:
+                            self.assertNotEqual(after.getpixel(point), marker)
+                            before.putpixel(point, after.getpixel(point))
+                        strip = (100, 0, 200, 365)
+                        self.assertEqual(before.crop(strip).tobytes(), after.crop(strip).tobytes())
+                        self.assertEqual(native.foreground.tobytes(), edited.foreground.tobytes())
+                        self.assert_masks_equal(native, edited)
+
     def test_level_eight_room_five_removes_only_the_approved_corner_fragment(self):
         native = cavern_room(4, level_number=8)
         edited = cavern_room(4, level_number=8, retouched=True)
