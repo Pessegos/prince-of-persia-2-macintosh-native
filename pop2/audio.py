@@ -382,6 +382,7 @@ class MixerPlayback:
         # channel of their own.
         self.ambient_sounds = {'bat': mixer.Sound(buffer=bat_pcm(rate, channels))}
         self.ambient_channel = None
+        self.ambient_pan = (1.0, 1.0)
         self.gate_release = PcmRelease(mixer) if 17 in self.sounds and 18 in self.sounds else None
         self.gate_duck = (PcmGateDuck(mixer) if mix_mechanisms and 17 in self.sounds
                           and (split_mechanisms or 26 in self.sounds) else None)
@@ -925,6 +926,8 @@ class MixerPlayback:
             for channel in self._music_tails():
                 channel.stop()
         if bus == 'effect':
+            for channel in self._ambient_channels():
+                channel.stop()
             for loop in getattr(self, 'effect_loops', {}).values():
                 loop.tail.stop()
             for channel in tuple(getattr(self, 'fading_effects', ())):
@@ -952,6 +955,7 @@ class MixerPlayback:
                 channel.set_volume(volume)
         if bus == 'effect':
             self.effect_volume = volume
+            self._apply_ambient_volume()
             if not volume:
                 for loop in getattr(self, 'effect_loops', {}).values():
                     loop.tail.stop()
@@ -971,11 +975,22 @@ class MixerPlayback:
             index = self.mixer.get_num_channels()
             self.mixer.set_num_channels(index + 1)
             self.ambient_channel = self.mixer.Channel(index)
+        else:
+            # SDL removes panning when replacing a playing sound. End it
+            # before setting the new sound's side and volume.
+            self.ambient_channel.stop()
         # Constant power, as loud in the middle as unpanned.
         angle = (max(-1.0, min(1.0, pan)) * AMBIENT_PAN + 1) * math.pi / 4
-        left, right = (min(1.0, side * math.sqrt(2)) for side in (math.cos(angle), math.sin(angle)))
-        self.ambient_channel.set_volume(self.effect_volume * left, self.effect_volume * right)
+        self.ambient_pan = (min(1.0, math.cos(angle) * math.sqrt(2)),
+                            min(1.0, math.sin(angle) * math.sqrt(2)))
+        self._apply_ambient_volume()
         self.ambient_channel.play(self.ambient_sounds[kind])
+
+    def _apply_ambient_volume(self):
+        # A paused squeak can outlive a change of master or effects volume.
+        for channel in self._ambient_channels():
+            left, right = self.ambient_pan
+            channel.set_volume(self.effect_volume * left, self.effect_volume * right)
 
     def _ambient_channels(self):
         return () if getattr(self, 'ambient_channel', None) is None else (self.ambient_channel,)

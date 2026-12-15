@@ -828,6 +828,57 @@ class PolyphonicCueTests(unittest.TestCase):
         self.audio.play_ambient('bat')
         self.assertFalse(channel.get_busy())
 
+    def test_paused_bat_resumes_with_current_volume_and_original_pan(self):
+        import numpy as np
+
+        # A steady tone keeps this independent of where the pause falls in a chirp.
+        tone = np.tile([12000, 12000], (48000, 1)).astype('<i2')
+        self.playback.ambient_sounds['bat'] = self.playback.mixer.Sound(buffer=tone.tobytes())
+        self.clock.blocks = []
+
+        def levels():
+            self.clock.wait(.04)
+            return tuple(self.clock.blocks[-1][-2:])
+
+        self.audio.play_ambient('bat', 1)
+        left, right = levels()
+        self.assertTrue(0 < left < right)
+        self.audio.pause(True)
+        self.audio.set_volume_level('sound', 50)
+        self.audio.pause(False)
+        quieter = levels()
+        # SDL stores each side's gain in one byte.
+        np.testing.assert_allclose(quieter, [left / 4, right / 4], atol=12000 / 255 + 1)
+        self.audio.set_sound_enabled(False)
+        self.assertEqual(levels(), (0, 0))
+        self.audio.set_sound_enabled(True)
+        self.assertEqual(levels(), quieter)
+        self.audio.set_volume_level('master', 0)
+        self.assertEqual(levels(), (0, 0))
+
+    def test_replacing_a_squeak_keeps_the_new_side_and_effects_volume(self):
+        self.clock.blocks = []
+        self.audio.play_ambient('bat', 1)
+        self.clock.wait(.04)
+        self.audio.play_ambient('bat', -1)
+        self.clock.wait(.04)
+        block = abs(self.clock.blocks[-1])
+        self.assertGreater(max(block[::2]), max(block[1::2]))
+        self.audio.set_volume_level('sound', 0)
+        self.audio.play_ambient('bat', 1)
+        self.clock.wait(.04)
+        self.assertFalse(self.clock.blocks[-1].any())
+
+    def test_reset_discards_a_paused_bat_even_when_the_music_carries_over(self):
+        for keep in (False, True):
+            with self.subTest(keep=keep):
+                self.audio.play_ambient('bat', -1)
+                self.audio.pause(True)
+                self.assertTrue(self.playback.ambient_channel.get_busy())
+                self.audio.reset(keep_music=keep)
+                self.audio.pause(False)
+                self.assertFalse(self.playback.ambient_channel.get_busy())
+
     def test_effect_pool_never_steals_music_menu_or_mechanism_channels(self):
         self.audio.add_song(40)
         self.audio.add_sound(17)
