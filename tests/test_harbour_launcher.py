@@ -228,6 +228,59 @@ class HarbourTests(unittest.TestCase):
                 run_game.PROJECT, (), root=root, returning=True, preferred=(120, 45)
             )
 
+    def test_both_magic_cues_get_four_db_before_master_volume(self):
+        sound = app.Sounds(Path("."), preferences.Preferences(master_percent=50))
+        # Measure the actual PCM of the same sweep before and after the lift.
+        samples = np.sin(np.arange(24000) * 0.19) * 18000
+        source = Mock()
+        source.get_raw.return_value = samples.astype("<i2").repeat(2).tobytes()
+        sound.mixer = Mock()
+        sound.mixer.get_init.return_value = (48000, -16, 2)
+
+        def render(key):
+            out = Mock()
+            sound.mixer.Sound.side_effect = [source, out]
+            self.assertIs(sound._music(key), out)
+            out.set_volume.assert_called_once_with(0.5)
+            return np.frombuffer(sound.mixer.Sound.call_args.kwargs["buffer"], "<i2")
+
+        for key in ("night", "day"):
+            with patch.dict(sound.MUSIC, {key: (24, 0.08)}):
+                original = render(key)
+            boosted = render(key)
+            np.testing.assert_allclose(boosted, original * 10 ** (4 / 20), atol=1.3, rtol=0)
+            self.assertGreater(np.max(np.abs(boosted)), 1000)
+
+    def test_background_tracks_start_once_and_follow_the_orbit(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)
+            settings = preferences.Preferences()
+            sound = app.Sounds(path, settings)
+            sound.mixer = Mock()
+            (path / "Harbour.wav").touch()
+            self.assertFalse(app.Bed(sound, settings, False).available)
+            (path / "Daylight.wav").touch()
+            night, day = Mock(), Mock()
+            sound.mixer.Sound.return_value.get_length.return_value = 108.0
+            sound.mixer.Channel.side_effect = [night, day]
+            bed = app.Bed(sound, settings, False)
+            bed.start -= 4
+            orbit = Orbit(True)
+            self.assertTrue(orbit.switch(0))
+            for t, balance in ((0, (50, 0)), (3.3, (0, 50))):
+                bed.follow(orbit, t)
+                for _ in range(5):
+                    bed.last -= 0.15
+                    bed.paint(False)
+                self.assertEqual(bed.balance, balance)
+            night.play.assert_called_once_with(bed.clip, -1)
+            day.play.assert_called_once_with(bed.day_clip, -1)
+            night.get_volume.return_value = 0
+            day.get_volume.return_value = 50 / 128
+            bed.fade()
+            night.stop.assert_called_once()
+            day.fadeout.assert_called_once_with(215)
+
     def test_entry_still_plays_the_whole_desert_stone_cue(self):
         sound = app.Sounds(
             Path("."), SimpleNamespace(launcher_sounds=True, master_percent=50)
@@ -396,6 +449,24 @@ class HiddenLauncherTests(unittest.TestCase):
         self.key("Escape")
         self.assertEqual(self.window.page, "progress")
         self.assertFalse(self.window.stopping)
+
+    def test_music_slider_saves_drag_and_pending_keyboard_choice_on_close(self):
+        self.window.action("settings")
+        self.window.repaint()
+        self.assertNotIn("volume", self.desk.hits)
+        # Exercise the controls without opening the real mixer.
+        self.window.bed.start += 60
+        self.window.bed.available = True
+        self.window.repaint()
+        box = self.desk.hits["volume"]
+        self.assertEqual(self.window.bed.level, 50)
+        self.click(panels.music_x(box, 23), (box[1] + box[3]) // 2)
+        self.assertEqual(preferences.load_preferences().launcher_music_percent, 23)
+        self.key("Right", 1)
+        self.assertEqual(self.window.bed.level, 28)
+        self.key("Home")
+        self.window.quit()
+        self.assertEqual(preferences.load_preferences().launcher_music_percent, 0)
 
     def test_keyboard_toggle_keeps_selection_and_held_enter_only_acts_once(self):
         self.window.action("settings")

@@ -22,6 +22,7 @@ from pop2.preferences import load_preferences, remember
 from pop2.setup_game import IMAGE_TYPES, import_files, open_file
 
 from . import panels, transfer
+from .bed import Bed
 from .desktop import MENU_BAR, Desktop
 from .display import work_area
 from .harbour import NEAREST, TIDE
@@ -116,6 +117,10 @@ class Launcher:
         self.last_used = offered if offered.is_file() else None
         self.offered = self.last_used
         self.sound = Sounds(self.project, preferences)
+        self.bed = Bed(self.sound, preferences, returning)
+        self.volume_offset = 0
+        self.saved_volume = self.bed.level
+        self.volume_timer = None
         self.desk = Desktop(theme == "night", build_label(self.project))
         self.page = "home" if self.installed else "setup"
         self.history = []
@@ -342,7 +347,8 @@ class Launcher:
                     self.stage, self.percent = transfer.DONE, 100
                     self.last_used = self.offered = self.image.resolve()
                     remember(game_image=str(self.offered))
-                    self.sound.close()  # Discard cues from a replaced installation.
+                    for key in self.sound.MUSIC:
+                        self.sound.clips.pop(key, None)
                     self.sound.play("ready")
                     self.ready_at = self.now() + 1.3
                     self.desk.reset()
@@ -397,13 +403,15 @@ class Launcher:
                 else action
             )
             return
+        if action == "volume":
+            return
         if action == "sounds":
             self.sound.enabled = not self.sound.enabled
             remember(launcher_sounds=self.sound.enabled)
             if self.sound.enabled:
                 self.sound.play("open")
-            else:
-                self.sound.close()
+            elif self.sound.voice:
+                self.sound.voice.stop()
             return
         if action == "minimize" and d.folded:
             action = "shade"
@@ -415,6 +423,7 @@ class Launcher:
             if self.sound.voice:
                 self.sound.voice.stop()
             self.sound.play("tap")
+            self.bed.fade()
             self.entry_started = False
             d.animate("play", self.now())
             return
@@ -456,13 +465,41 @@ class Launcher:
             return int(self.columns[event.x]) // 2, int(self.rows[event.y]) // 2
         return event.x * 480 // self.size[0], event.y * 300 // self.size[1]
 
+    def save_volume(self):
+        if self.volume_timer is not None:
+            self.root.after_cancel(self.volume_timer)
+            self.volume_timer = None
+        if self.saved_volume != self.bed.level:
+            remember(launcher_music_percent=self.bed.level)
+            self.saved_volume = self.bed.level
+
+    def change_volume(self, value):
+        value = max(0, min(100, value))
+        if self.bed.level == value:
+            return False
+        self.bed.level = value
+        if self.volume_timer is not None:
+            self.root.after_cancel(self.volume_timer)
+        self.volume_timer = self.root.after(330, self.save_volume)
+        return True
+
+    def slide(self, x):
+        box = self.desk.hits.get("volume")
+        return box and self.change_volume(panels.music_level(box, x - self.volume_offset))
+
     def down(self, event):
         d = self.desk
         x, y = self.coords(event)
         self.press = d.hit(x, y)
         d.selected = self.press == "restore"
         d.focus = None
-        if self.press == "title":
+        if self.press == "volume":
+            center = panels.music_x(d.hits["volume"], self.bed.level)
+            delta = x - center
+            self.volume_offset = delta if abs(delta) <= panels.KNOB else 0
+            d.lit = "volume"
+            self.slide(x)
+        elif self.press == "title":
             self.drag = (x, y, d.box[0], d.box[1])
         elif self.press in panels.MENUS:
             self.action(self.press)
@@ -482,6 +519,11 @@ class Launcher:
     def move(self, event):
         d = self.desk
         x, y = self.coords(event)
+        if self.press == "volume":
+            self.set_cursor("hand2")
+            if self.slide(x):
+                self.repaint()
+            return
         hit = d.hit(x, y)
         before = (d.menu, d.lit, d.target, d.focus)
         if self.drag:
@@ -519,7 +561,11 @@ class Launcher:
         press, self.press = self.press, None
         d.lit = None
         d.selected = False
-        if self.drag:
+        if press == "volume":
+            self.slide(self.coords(event)[0])
+            self.save_volume()
+            d.focus = "volume"
+        elif self.drag:
             if d.target:
                 d.preferred = d.target
             d.target = self.drag = None
@@ -559,8 +605,39 @@ class Launcher:
         key = event.keysym
         if event.state & 0x4 or alt_pressed(event):
             return
+        if self.press == "volume":
+            return "break"
+        if (
+            self.desk.focus == "volume"
+            and "volume" in self.desk.hits
+            and not self.desk.menu
+            and not self.desk.motion
+        ):
+            step = 5 if event.state & 1 else 1
+            level = self.bed.level
+            targets = {
+                "Home": 0,
+                "End": 100,
+                "Prior": level + 10,
+                "Next": level - 10,
+                "Left": level - step,
+                "Right": level + step,
+                "Down": level - step,
+                "Up": level + step,
+            }
+            if key in targets:
+                if self.change_volume(targets[key]):
+                    self.repaint()
+                return "break"
         navigation = key in ("Tab", "ISO_Left_Tab", "Down", "Up", "Left", "Right")
-        if not navigation and key not in ("Return", "KP_Enter", "space", "Escape", "t", "T"):
+        if not navigation and key not in (
+            "Return",
+            "KP_Enter",
+            "space",
+            "Escape",
+            "t",
+            "T",
+        ):
             return
         held = key in self.keys
         self.keys.add(key)
@@ -576,7 +653,7 @@ class Launcher:
                 self.keyboard_menu(target)
             else:
                 self.action(target)
-                if target in ("day", "night", "system", "sounds", "disclose", "theme", "github"):
+                if target in ("day", "night", "system", "sounds", "disclose", "theme", "github", "volume"):
                     d.focus = target
         elif key == "Escape":
             if d.menu:
@@ -601,6 +678,7 @@ class Launcher:
         options = dict(
             installed=self.installed,
             sounds=self.sound.enabled,
+            music=self.bed.level if self.bed.available else None,
             busy=self.task is not None or "progress" in self.history,
         )
         if self.page == "setup":
@@ -659,13 +737,18 @@ class Launcher:
         ):
             d.reset()
             self.ready()
-        if self.root.state() != "iconic":
+        minimized = self.root.state() == "iconic"
+        self.bed.follow(d.orbit, now)
+        self.bed.paint(minimized)
+        if not minimized:
             if now >= self.next_display_check:
                 self.next_display_check = now + 0.5
                 self.fit_display()
             self.present(self.frame(now))
         deadline = d.next_frame(now)
         delay = max(1, ceil((deadline - self.now()) * 1000))
+        if self.bed.fading(minimized):
+            delay = min(delay, 16)
         self.timer = self.root.after(delay, self.repaint)
 
     def quit(self):
@@ -675,6 +758,7 @@ class Launcher:
             self.closing = True
             self.stop()
             return
+        self.save_volume()
         self.stopped = True
         if self.timer:
             self.root.after_cancel(self.timer)
@@ -688,6 +772,7 @@ class Launcher:
         finally:
             # AudioEngine uses this same mixer format. Keep the final notes
             # of the desert cue alive while the intro constructs its first frame.
+            self.bed.stop()
             if not self.play:
                 self.sound.close()
             self.desk.close()

@@ -45,6 +45,26 @@ class PreferencesTests(unittest.TestCase):
         self.assertEqual(load_preferences(), Preferences())
         self.assertFalse(load_preferences().cave_ambience)
 
+    def test_launcher_music_starts_at_half_and_respects_the_slider(self):
+        self.assertEqual(load_preferences().launcher_music_percent, 50)
+        for text in ('{"launcher_theme":"day"}', '{"launcher_music_percent":true}',
+                     '{"launcher_music_percent":101}', '{"launcher_music_percent":-1}'):
+            self.write(text)
+            self.assertEqual(load_preferences().launcher_music_percent, 50, text)
+        for volume in (0, 15, 50, 100):
+            remember(launcher_music_percent=volume)
+            remember(launcher_theme='night')
+            self.assertEqual(load_preferences().launcher_music_percent, volume)
+
+    def test_legacy_launcher_preset_only_applies_before_a_slider_choice(self):
+        for preset, level in enumerate((0, 36, 60, 100)):
+            self.write('{"launcher_music":%d}' % preset)
+            self.assertEqual(load_preferences().launcher_music_percent, level)
+        self.write('{"launcher_music":1, "launcher_music_percent":-1}')
+        self.assertEqual(load_preferences().launcher_music_percent, 36)
+        remember(launcher_music_percent=0)
+        self.assertEqual(load_preferences().launcher_music_percent, 0)
+
     def test_a_choice_is_there_in_the_next_session(self):
         remember(cave_ambience=True, copy_protection=False, fullscreen=True)
         self.assertEqual(load_preferences(), Preferences(cave_ambience=True,

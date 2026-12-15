@@ -1,11 +1,15 @@
 """Launcher clicks and short musical phrases from the local import."""
 
+from time import perf_counter
+
 import numpy as np
 
 from pop2.music_transition import fade_pcm
 
 
 RATE = 22050
+# The filtered magic cue sits over the music in either direction.
+MAGIC_GAIN = 0.08 * 10 ** (4 / 20)  # +4 dB relative to the original mix
 
 
 def note(hz, seconds, gain, colour="key"):
@@ -63,17 +67,19 @@ class Sounds:
     MUSIC = {
         "enter": (46, 0.43),
         "return": (47, 40 / 128),  # Mixer gain used by the HTML audition.
-        "day": (24, 0.10),
-        "night": (24, 0.10),
+        "day": (24, MAGIC_GAIN),
+        "night": (24, MAGIC_GAIN),
     }
 
     def __init__(self, project, preferences):
+        self.project = project
         self.folder = project / "assets" / "audio"
         self.enabled = preferences.launcher_sounds
         self.volume = max(0, min(1, preferences.master_percent / 100))
         self.mixer = None
         self.clips = {}
         self.voice = None
+        self.last_magic = float("-inf")
 
     def _start(self):
         import pygame.mixer as mixer
@@ -97,17 +103,43 @@ class Sounds:
             phrase = (samples * gain).astype("<i2").tobytes()
             clip = self.mixer.Sound(buffer=fade_pcm(phrase, rate, channels, out=0.100))
             gain = 1.0
-        elif key == "night":
-            # A lower, longer version of the same magic cue.
-            stereo = np.frombuffer(clip.get_raw(), "<i2").reshape(-1, 2)
-            at = np.arange(0, len(stereo), 0.75)
-            slowed = np.column_stack(
-                [
-                    np.interp(at, np.arange(len(channel)), channel)
-                    for channel in stereo.T
-                ]
+        elif key in ("night", "day"):
+            # Keep the original sweep, but leave the bass and lower midrange
+            # to the sustained music. A centred moving average has no delay.
+            raw = np.frombuffer(clip.get_raw(), "<i2").reshape(-1, 2)
+            step = 0.75 if key == "night" else 1.0
+            at = np.arange(0, len(raw), step)
+            signal = np.column_stack(
+                [np.interp(at, np.arange(len(ch)), ch) for ch in raw.T]
             )
-            clip = self.mixer.Sound(buffer=slowed.astype("<i2").tobytes())
+            rate = self.mixer.get_init()[0]
+            radius = round(rate * 0.00114)
+            acc = np.cumsum(np.pad(signal, ((radius + 1, radius), (0, 0))), axis=0)
+            n = radius * 2 + 1
+            signal -= 0.81 * (acc[n:] - acc[:-n]) / n
+            t = np.arange(len(at)) / rate
+            env = np.sin(np.minimum(1, t / 0.116) * np.pi / 2) ** 2
+            env *= np.minimum(1, (len(at) / rate - t) / 0.16)
+            signal *= env[:, None]
+            # A little space around the magic, with a soft tail to either side.
+            wet = np.zeros((len(signal) + round(0.56 * rate), 2))
+            wet[: len(signal)] = signal
+            taps = (
+                (0.068, 0.19),
+                (0.103, 0.14),
+                (0.171, 0.115),
+                (0.235, 0.09),
+                (0.296, 0.061),
+                (0.389, 0.041),
+                (0.51, 0.024),
+            )
+            for i, (delay, weight) in enumerate(taps):
+                for ch in range(2):
+                    j = round((delay + 0.008 * ((i + ch) % 2)) * rate)
+                    wet[j : j + len(signal), ch] += signal[:, ch] * weight
+            pcm = np.rint(wet * gain).clip(-32768, 32767).astype("<i2")
+            clip = self.mixer.Sound(buffer=pcm.tobytes())
+            gain = 1.0
         clip.set_volume(gain * self.volume)
         return clip
 
@@ -123,8 +155,17 @@ class Sounds:
                 self.clips[key] = self._music(key)
             clip = self.clips[key]
             if key in self.MUSIC:
-                if self.voice:
-                    self.voice.stop()
+                magic = key in ("day", "night")
+                if magic:
+                    now = perf_counter()
+                    if now - self.last_magic < 0.32:
+                        return
+                    self.last_magic = now
+                if self.voice and self.voice.get_busy():
+                    if magic:
+                        self.voice.fadeout(125)
+                    else:
+                        self.voice.stop()
                 self.voice = clip.play()
             else:
                 clip.set_volume(self.volume)

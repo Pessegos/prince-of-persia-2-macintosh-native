@@ -244,6 +244,40 @@ def progress(c, expanded, stage, pct, tick, stopping, rows):
     return box
 
 
+MUSIC_RECT = (260, 176, 455, 199)
+KNOB = 6
+
+
+def music_x(box, percent):
+    return box[0] + KNOB + round((box[2] - box[0] - 2 * KNOB) * percent / 100)
+
+
+def music_level(box, x):
+    width = box[2] - box[0] - 2 * KNOB
+    return max(0, min(100, round((x - box[0] - KNOB) * 100 / width)))
+
+
+def music_slider(c, music, pressed):
+    x = music_x(MUSIC_RECT, music)
+    label = f"{music}%" if music else "Off"
+    ui.text(c, 455, 165, label, "accent" if music else "muted", bold=True, anchor="r")
+    ui.well(c, (264, 182, 451, 188))
+    c[184:187, 265:x] = I["prim"]
+    c[184, 265:x] = I["prim_hi"]
+    for pct in range(0, 101, 10):
+        mark = music_x(MUSIC_RECT, pct)
+        c[194 : 196 + (pct % 50 == 0), mark] = I["dim"]
+    ui.rounded(c, (x - 6, 178, x + 6, 192), 2, "edge")
+    ui.rounded(c, (x - 5, 179, x + 5, 191), 1, "prim_hi" if pressed else "prim")
+    c[179, x - 4 : x + 5] = I["prim_hi"]
+    c[180:191, x - 5] = I["prim_hi"]
+    c[191, x - 4 : x + 5] = I["prim_lo"]
+    c[180:191, x + 5] = I["prim_lo"]
+    for offset in (-2, 0, 2):
+        c[182:189, x + offset] = I["prim_lo"]
+        c[182:189, x + offset + 1] = I["prim_hi"]
+
+
 def sheet(
     page,
     portrait,
@@ -251,6 +285,7 @@ def sheet(
     *,
     lit=None,
     sounds=True,
+    music=None,
     night=False,
     installed=False,
     image=None,
@@ -368,7 +403,7 @@ def sheet(
         button("choose", "Choose Image…", (349, 142, 451, 158), "default")
         default = "choose"
     elif page == "settings":
-        panel = window("Launcher Settings", 194)
+        panel = window("Launcher Settings", 235 if music is not None else 194)
         ui.text(c, 260, 66, "Appearance", "text", bold=True)
         for action, label, x in [("day", "Day", 260), ("night", "Night", 362)]:
             button(action, label, (x, 81, x + 93, 99))
@@ -384,8 +419,14 @@ def sheet(
                 c[144 + dy : 146 + dy, 262 + dx] = I["text"]
         ui.text(c, 277, 146, "Interface sounds", "text")
         hits["sounds"] = (258, 140, 369, 158)
-        ui.text(c, 260, 171, "Settings are saved.", "muted")
-        button("close", "Done", (391, 167, 451, 183), "default")
+        bottom = 167
+        if music is not None:
+            ui.text(c, 260, 165, "Background music", "text", bold=True)
+            music_slider(c, music, lit == "volume")
+            hits["volume"] = MUSIC_RECT
+            bottom += 41
+        ui.text(c, 260, bottom + 4, "Settings are saved.", "muted")
+        button("close", "Done", (391, bottom, 451, bottom + 16), "default")
     elif page == "keys":
         panel = window("Keyboard Shortcuts", 191)
         for i, (key, what) in enumerate(
