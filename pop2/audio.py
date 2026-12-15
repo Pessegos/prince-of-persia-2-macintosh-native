@@ -119,8 +119,12 @@ def dos_music_entry(directory, dos, key, entry, source=DOS_SB_MUSIC):
     if not isinstance(found, dict) or not (Path(directory) / source / str(found.get('file'))).is_file():
         return None
     trim = None
-    if (not found.get('silent') and key in SONG_DB
-            and dos.get('rendering') == BALANCED_RENDERINGS[source]):
+    rendering = dos.get('rendering')
+    # Speaker revision 5 only repaired cutscene effects. Keep the same
+    # song levels while a revision 4 installation is being updated.
+    if source == DOS_SPEAKER_MUSIC and rendering == 4:
+        rendering = 5
+    if not found.get('silent') and key in SONG_DB and rendering == BALANCED_RENDERINGS[source]:
         trim = SONG_DB[key][DOS_MUSIC_SOURCES.index(source)]
     return {**entry, 'file': f"{source}/{found['file']}", 'duration': found['duration'],
             'markers': dict(found.get('markers', {})), 'music_source': source,

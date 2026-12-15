@@ -172,7 +172,9 @@ PC speaker revision 5 includes the opening and cutscene effects on the
 first import of a hybrid CD. When the game finds revision 4 and its two
 original speaker banks, it updates those effects in the background. This
 preserves songs imported directly from the CD, including 25016, which
-has no separate Macintosh MIDI file in the installed game.
+has no separate Macintosh MIDI file in the installed game. The two
+revisions use identical song recordings and share the same playback
+levels before and after the repair.
 
 When a newer version of the port makes the DOS music differently (see The
 port's arrangements), the music an older one prepared is prepared again

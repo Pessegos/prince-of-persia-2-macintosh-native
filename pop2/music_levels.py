@@ -5,7 +5,7 @@ DOS_MUSIC_SOURCES. None marks a silent or missing arrangement.
 """
 
 
-RENDERINGS = {'dos-sb': 5, 'dos-mt32': 3, 'dos-speaker': 4}
+RENDERINGS = {'dos-sb': 5, 'dos-mt32': 3, 'dos-speaker': 5}
 SONG_DB = {
     6: (7.40, -0.22, 2.36),
     24: (6.30, 1.73, 4.28),

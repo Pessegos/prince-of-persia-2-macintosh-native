@@ -122,6 +122,21 @@ class PlaybackTests(unittest.TestCase):
         self.assertEqual(self.mixer.sounds[40].get_raw(), self.pcm.tobytes())
         self.assertEqual(self.mixer.sounds[24].get_raw(), self.pcm.tobytes())
 
+    def test_speaker_scene_repair_preserves_song_levels(self):
+        source = 'dos-speaker'
+        path = self.root / source / 'manifest.json'
+        bank = json.loads(path.read_text(encoding='ascii'))
+        self.audio.set_music_source(source)
+        expected = self.expected(24, source)
+        self.assertNotEqual(expected, self.pcm.tobytes())
+        for revision in (3, 4, 5):
+            with self.subTest(revision=revision):
+                bank['rendering'] = revision
+                path.write_text(json.dumps(bank), encoding='ascii')
+                self.audio.read_dos_music(source)
+                self.assertEqual(self.mixer.sounds[24].get_raw(),
+                                 self.pcm.tobytes() if revision == 3 else expected)
+
     def test_repreparing_a_bank_applies_only_the_matching_trim_once(self):
         source = 'dos-sb'
         path = self.root / source / 'manifest.json'
