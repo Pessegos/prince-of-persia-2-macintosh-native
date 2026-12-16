@@ -319,6 +319,8 @@ Here's RoofC on the first screen of Level 1, switching from Macintosh to Sound B
 
 <p align="center"><video controls width="850" src="https://github.com/user-attachments/assets/f48bb6ad-439b-47c7-a2bb-6bb37f05c7ed"></video></p>
 
+<p align="center"><a href="https://github.com/Pessegos/prince-of-persia-2-macintosh-native/raw/refs/heads/main/docs/github%20readme/RoofC-Level-1-balanced.mp4">Download the RoofC comparison (MP4, 1.3 MB)</a></p>
+
 I left PC Speaker out of this comparison because it has no music on the rooftops. It's the only option that changes the sound effects too. Even the gates beep as they open and close, and the speaker can only play one sound at a time.
 
 <details>
