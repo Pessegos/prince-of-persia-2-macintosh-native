@@ -7,7 +7,7 @@
 <br/>
 
 
-I'm working on a native Windows reimplementation of the Macintosh version of *Prince of Persia 2: The Shadow & the Flame*. It uses the original game's graphics, animations, levels and sounds.
+I'm working on a native reimplementation of the Macintosh version of *Prince of Persia 2: The Shadow & the Flame*. It runs on Windows, Linux and macOS and uses the original game's graphics, animations, levels and sounds.
 
 The gameplay is being rebuilt in Python for now, with the help of Codex. To understand how the original game works, Codex is reverse-engineering the Macintosh executable and I'm doing a ton of side-by-side playtesting, comparing both versions and fixing differences as I find them.
 
@@ -15,27 +15,69 @@ I'm trying to stay as close to the original as possible, while still making some
 
 <br/>
 
+## Download & Play
+
+Download the build for your system under **Assets** on the [latest release page](https://github.com/Pessegos/prince-of-persia-2-macintosh-native/releases/latest). No Python installation is required.
+
+- **Windows** — Extract the `windows-x64` ZIP and run `PoP2Mac.exe`.
+- **Linux** and **[Steam Deck](docs/LINUX_MACOS_BUILDS.md#steam-deck)** — Extract the `linux-x86_64.tar.gz` archive and run `PoP2Mac`.
+- **macOS 13.3 or later** — Choose the `macos-arm64` ZIP for Apple silicon or `macos-x86_64` for Intel. Unzip it, move `PoP2Mac.app` to Applications and open it. [First launch on macOS](docs/LINUX_MACOS_BUILDS.md#macos)
+
+On first launch, select **one** disk image. You don't need to mount it.
+
+- **Macintosh + DOS (recommended)** — [`PRINCECD.ISO` (29.3 MB)](https://drive.google.com/file/d/1U5DZwSU4iS0_TsDeK4L2lkkdLI8YZNru/view) from the **Prince of Persia CD Collection**. On [PopUW](https://popuw.com/download2.html), look for **DOS and Macintosh 1 & 2**.
+- **Macintosh only** — [`pop2.hfs` (17 MB)](https://www.popot.org/get_the_games/software/pop2.hfs) from [PoPOT](https://www.popot.org/get_the_games.php?game=2_Mac).
+
+The port normally prepares the game files just once. If an import is interrupted, reopen the game so it can restore your previous files.
+
+<details>
+<summary>DOS soundtracks and Roland MT-32 ROMs</summary>
+
+The Macintosh soundtrack is the default. The CD Collection automatically adds **Sound Blaster** and **PC Speaker**. If you started with `pop2.hfs`, you can [add the DOS music later](#soundtracks).
+
+For **Roland MT-32**, you'll also need the [control ROM][mt32-control] and [PCM ROM][mt32-pcm]. Click **Download raw file** on each page. For automatic setup, save both files in the folder for your system before importing the CD.
+
+- **Windows, Linux and Steam Deck** — Create a folder called `mt32-roms` next to `PoP2Mac.exe` or `PoP2Mac`.
+- **macOS** — Create the folder `~/Library/Application Support/PoP2Mac/mt32-roms`.
+
+To switch soundtracks, go to **F1 → Options → Sound settings → Soundtrack**. If you've already imported the CD, just select **Roland MT-32** and choose your ROM folder if prompted.
+
+</details>
+
+The port accepts `.hfs`, `.hfv`, `.dsk`, `.img`, `.iso` and uncompressed `.dmg` files containing the original Macintosh HFS volume. A DOS-only CD won't work for the first launch.
+
+The port doesn't include or automatically download the game files or Roland ROMs. Links to independent archives don't grant permission to redistribute their files.
+
+[mt32-control]: https://github.com/Abdess/retrobios/blob/main/bios/Roland/mt32-roms/ctrl_mt32_2_07.rom
+[mt32-pcm]: https://github.com/Abdess/retrobios/blob/main/bios/Roland/mt32-roms/pcm_mt32.rom
+
+<br/>
+
 ## Contents
 
+- [Download & Play](#download--play)
 - [Gameplay Status](#gameplay-status)
 - [Features & Improvements](#features--improvements)
   - [Game Menu (F1)](#game-menu-f1)
   - [Port & Themes](#port--themes)
   - [Save & Load](#save--load)
   - [Controls](#controls)
+  - [Cutscene Viewer](#cutscene-viewer)
   - [Screenshot Gallery (F2)](#screenshot-gallery-f2)
-  - [Cutscene Viewer)](#cutscene-viewer)
   - [Developer Tools (F3)](#developer-tools-f3)
-  - [Overlapping Sound Effects](#overlapping-sound-effects)
-  - [Ledge Masking](#ledge-masking)
-  - [Lava Overhaul](#lava-overhaul)
   - [Ambient Effects](#ambient-effects)
+  - [Lava Overhaul](#lava-overhaul)
+  - [Wall Impact Animation](#wall-impact-animation)
+  - [Ledge Masking](#ledge-masking)
+  - [Soundtracks](#soundtracks)
+  - [Improved Sound Effects](#improved-sound-effects)
+  - [Potion Colors](#potion-colors)
   - [Game Artwork](#game-artwork)
   - [Stone Gates](#stone-gates)
   - [Gate Sounds](#gate-sounds)
 - [Other Quality of Life Improvements](#other-quality-of-life-improvements)
-- [Download & Play](#download--play)
-- [Controls](#controls)
+- [Running from Source](#running-from-source)
+- [Default Controls](#default-controls)
 - [Development](#development)
 - [License](#license)
 
@@ -51,7 +93,7 @@ All levels are playable from start to finish.
 
 ## Game Menu (F1)
 
-The original Macintosh version uses the system menu bar for its File and Game options. Since that isn't available in the Windows port, I added an in-game F1 menu to provide similar functionality.
+The original Macintosh version uses the system menu bar for its File and Game options. In this port, I put those commands in an in-game menu you can open with **F1**.
 
 It brings together the game commands, saves, controls, Cutscene Viewer and Hall of Fame. Settings have their own Options page, so everything in the main menu fits without scrolling.
 
@@ -79,12 +121,6 @@ The menu theme changes with the room.
 
 </details>
 
-### Options
-
-Here you can adjust the sound and display settings, enable extras like Ambient Effects, or disable the original copy protection. I also added sounds for navigating the menus, which can be turned off separately from the game's audio.
-
-<img src="docs/github readme/menus/options.png" alt="Options page with Sound, Display and Game settings" width="700">
-
 <br/>
 
 ## Save & Load
@@ -95,7 +131,7 @@ Saving follows the original game's checkpoint system. Loading a save takes you b
 
 In widescreen windows, the page makes room for a larger preview, with the save's name and details beside it.
 
-<img src="docs/github readme/menus/save-load-preview.gif" alt="Creating and renaming a save, loading the level start and a saved checkpoint, with cavern, ruins and palace menu themes" width="850">
+<img src="docs/github readme/menus/save-load-preview.gif" alt="Creating and renaming a save, dragging it down the list, double-clicking to load it and returning to a palace checkpoint" width="850">
 
 <br/>
 
@@ -167,37 +203,52 @@ The developer version of the Cutscene Viewer makes every chapter already availab
 
 <br/>
 
-## Overlapping Sound Effects
+## Ambient Effects
 
-Different sound effects can now play at the same time. <br/> In this example, the pressure plates finish their sound while gates move, and the skeletons can rattle over the gate sound.
+Ambient Effects are off by default. Turn them on with Alt+A or from Options in the F1 menu. The setting is saved between sessions.
 
-<br/>
+### Beach (Level 2)
 
-<table>
-  <tr>
-    <th width="50%">Macintosh</th>
-    <th width="50%">Port</th>
-  </tr>
-  <tr>
-    <td valign="top"><video controls width="100%" src="https://github.com/user-attachments/assets/9d0cd65e-20e7-4138-a1e0-38e2f7418d8d"></video></td>
-    <td valign="top"><video controls width="100%" src="https://github.com/user-attachments/assets/4b82128e-c92a-434c-bc1c-4cacdf9c8a3e"></video></td>
-  </tr>
-</table>
+Waves wet the sand, sunlight glints on the water, crabs move along the shore, and gulls land on the driftwood. The Prince leaves footprints that gradually fill in.
 
-<br/>
+<p align="center">
+  <img src="docs/github readme/beach-ambience-shore.gif" alt="The Prince walks along the same stretch of beach twice. With Ambient Effects on, he leaves footprints in the sand." width="700">
+</p><br/>
 
-## Ledge Masking
+### Caverns (Levels 3-5)
 
-In the Macintosh version, parts of the Prince's body can show through the stone while climbing up or lowering himself from a ledge. I improved the masking in both animations to make the movement around the ledge look more natural.
-
+Torches and lava give off a flickering glow with a little heat haze, and ash and dust float through the air. Watch the drops falling from the stalactites. They splash on the ground, turn to steam in the lava and even bounce off the Prince's turban.
 <br/>
 <p align="center">
-<img src="docs/github readme/ledge-masking-before-after.gif" alt="Before and after comparison of the Prince descending and climbing a ledge, with improved masking around the stone">
+  <img src="docs/github readme/cave-ambience-preview.gif" alt="Ambient Effects off and on in Level 4. Water splashes on the Prince's turban and the floor, and steams as it hits the lava." width="700">
+</p><br/>
 
-<img src="docs/github readme/ledge-left-fall-ruins-before-after.gif" alt="Before and after comparison of the Prince falling off a ledge to the left, with the rear leg masked by the diagonal floor edge">
+The Prince kicks up dust when he runs or lands. You can also see it rise along the bottom of doors and gates as they slam shut.
+<br/>
+<p align="center">
+  <img src="docs/github readme/cave-ambience-action.gif" alt="The Level 4 entrance closes and the Prince runs to the left, first with Ambient Effects off and then with dust rising from the doorway and his footsteps." width="700">
 </p>
+<br/>
 
-*Slowed down for comparison.*
+### Ruins (Levels 6-9)
+
+The ruins have effects of their own. Under the open sky the stars twinkle, the odd shooting star streaks past, wind blows through and bats fly by in the distance.
+
+<p align="center">
+  <img src="docs/github readme/ruins-ambience-sky.gif" alt="Ambient effects off for two seconds, then on, as wind blows past the Level 7 columns, a shooting star crosses the sky and a distant bat flies by" width="700">
+</p><br/>
+
+Inside, sand trickles from cracks in the ceiling and bounces off the Prince. In some of the darker rooms, running or jumping under a sleeping bat wakes it up.
+<br/>
+<p align="center">
+  <img src="docs/github readme/ruins-ambience-inside.gif" alt="Ambient Effects off and on. A jump in Level 7 wakes a bat and dislodges sand." width="700">
+</p><br/>
+
+In the level 9 desert, the wind blows sand across the dunes, dust devils wander about and the Prince leaves footprints behind.
+<br/>
+<p align="center">
+  <img src="docs/github readme/ruins-ambience-desert.gif" alt="Ambient effects off and on in the Level 9 desert as the Prince runs across the sand, with a dust devil on the dunes" width="700">
+</p><br/>
 
 <br/>
 
@@ -217,51 +268,106 @@ The animation also required some careful masking to prevent overlapping, and I f
 
 <br/>
 
-## Ambient Effects
+## Wall Impact Animation
 
-Ambient Effects are off by default. Turn them on with Alt+A or from Options in the F1 menu. The setting is saved between sessions.
+Something that always looked a bit odd to me in the Macintosh version is how the Prince reacts when he hits a wall at the end of a running jump. In this example from Level 4, he seems to stand in mid-air for a split second before falling.
 
-### Beach (Level 2)
+So I put together a few new animation frames using parts of the original sprites. His foot now catches on the edge of the rock and he tries to regain his balance before slipping and falling backwards.
 
-Waves wet the sand, sunlight glints on the water, crabs move along the shore, and gulls land on the driftwood. The Prince leaves footprints that gradually fill in.
+The timing is exactly the same as in the original. He even grabs the ledge in the room below on the very same frame.
 
 <p align="center">
-  <img src="docs/github readme/beach-ambience-shore.gif" alt="The Prince walks along the same stretch of beach twice. With Ambient Effects on, he leaves footprints in the sand." width="700">
-</p><br/>
-
-### Caverns (Levels 3-5)
-
-In the caverns, torches and lava cast a subtle, shifting glow with a little heat haze, while water drips from stalactites and ash and dust float through the air.
-<br/>
-<p align="center">
-  <img src="docs/github readme/cave-ambience-preview.gif" alt="Ambient effects off for two seconds, then on for four seconds, as droplets land on the cavern floor and in lava" width="700">
-</p><br/>
-The Prince also kicks up dust when running or landing, along with gates, doors and falling floors. I tried to keep everything subtle and close to the game's original palette.
-<br/>
-<p align="center">
-  <img src="docs/github readme/cave-ambience-action.gif" alt="Ambient effects off and on as the Level 4 entrance closes and the Prince runs a short distance to the left" width="700">
+  <a href="docs/github%20readme/wall-impact-macintosh-port.gif">
+    <img src="docs/github readme/wall-impact-macintosh-port.gif" alt="Level 4 at normal speed, Macintosh on the left and port on the right. The Prince loses his footing after a running jump and catches the ledge below." width="850">
+  </a>
 </p>
+
 <br/>
 
-### Ruins (Levels 6-9)
+## Ledge Masking
 
-The ruins have effects of their own. Under the open sky the stars twinkle, the odd shooting star streaks past, wind blows through and bats fly by in the distance.
+In the Macintosh version, parts of the Prince's body can show through the stone while climbing up or lowering himself from a ledge. I improved the masking in both animations to make the movement around the ledge look more natural.
 
-<p align="center">
-  <img src="docs/github readme/ruins-ambience-sky.gif" alt="Ambient effects off for two seconds, then on, as wind blows past the Level 7 columns, a shooting star crosses the sky and a distant bat flies by" width="700">
-</p><br/>
-
-Inside, sand trickles from cracks in the ceiling and shakes loose when the Prince bumps his hands, lands hard or a gate slams, bouncing off him as it falls. Some of the darker rooms also have a bat that wakes if he runs underneath or jumps up at it.
 <br/>
 <p align="center">
-  <img src="docs/github readme/ruins-ambience-inside.gif" alt="Ambient effects off and on in Level 7 as the Prince jumps up, shaking sand down from the ceiling onto him and waking a bat" width="700">
-</p><br/>
+<img src="docs/github readme/ledge-masking-before-after.gif" alt="Before and after comparison of the Prince descending and climbing a ledge, with improved masking around the stone">
 
-In the level 9 desert, the wind blows sand across the dunes, dust devils wander about and the Prince leaves footprints behind.
+<img src="docs/github readme/ledge-left-fall-ruins-before-after.gif" alt="Before and after comparison of the Prince falling off a ledge to the left, with the rear leg masked by the diagonal floor edge">
+</p>
+
+*Slowed down for comparison.*
+
 <br/>
-<p align="center">
-  <img src="docs/github readme/ruins-ambience-desert.gif" alt="Ambient effects off and on in the Level 9 desert as the Prince runs across the sand, with a dust devil on the dunes" width="700">
-</p><br/>
+
+## Soundtracks
+
+The Macintosh soundtrack is still the default, but you can also hear the game as it sounded on a DOS PC with a Sound Blaster, a Roland MT-32 or just the PC speaker.
+
+Go to **F1 → Options → Sound settings → Soundtrack** and select the one you want, even if it's greyed out. You can also adjust the music and game sounds separately or turn off menu sounds.
+
+<p><img src="docs/github readme/menus/soundtracks.gif" alt="Opening Sound settings from the F1 menu, lowering the music volume and switching from Macintosh to Roland MT-32" width="700"></p>
+
+You can switch soundtracks in the middle of a song, even during cutscenes. I added a 150 ms crossfade so one version blends smoothly into the next. Press **Alt+Shift+M** to cycle through them or **Alt+Ctrl+Shift+M** to go back.
+
+I also worked on the music transitions throughout the game. The background music now fades smoothly into combat, victory themes, potion melodies and level transitions. I also shortened some of the awkward silences after winning a fight.
+
+Interestingly, the Macintosh version has two additional rooftop melodies (RoofC and RoofD) that aren't in the DOS version.
+
+FluffyQuack had already adapted both of these tracks for his own port of the DOS version. I thought it was such a neat idea that I decided to do the same here, with my own arrangements for Sound Blaster and Roland MT-32.
+
+Here's RoofC on the first screen of Level 1, switching from Macintosh to Sound Blaster, then to Roland MT-32 and back to Macintosh. The game handles the transitions in real time.
+
+<p align="center"><video controls width="850" src="https://github.com/user-attachments/assets/f48bb6ad-439b-47c7-a2bb-6bb37f05c7ed"></video></p>
+
+I left PC Speaker out of this comparison because it has no music on the rooftops. It's the only option that changes the sound effects too. Even the gates beep as they open and close, and the speaker can only play one sound at a time.
+
+<details>
+<summary>How to add the DOS music and set up Roland MT-32</summary>
+
+If you started with the **Prince of Persia CD Collection** (`PRINCECD.ISO`), **Sound Blaster** and **PC Speaker** are ready to use. Otherwise, select a greyed-out soundtrack marked **Choose DOS game...**.
+
+- **Choose folder...** — Select your Prince of Persia 2 DOS folder or the DOSBox folder containing it.
+- **Choose file...** — Select `PRINCECD.ISO`, a ZIP of the DOS game or a file in the game folder, such as `PRINCE.EXE` or `MIDISND.DAT`. You can use [`PoP2.zip` from PoPOT](https://www.popot.org/get_the_games.php?game=2) without unpacking it.
+
+You can also use **Choose file...** to open the `PRINCE2/PRINCE1` archive on the CD. Select **All files** if you don't see it.
+
+The **Roland MT-32** emulator is built in, but the CD doesn't include the two ROMs. If you already use DOSBox Staging or DOSBox-X, the port automatically checks their usual `mt32-roms` folders.
+
+1. If you need the ROMs, open [`ctrl_mt32_2_07.rom`][mt32-control] and [`pcm_mt32.rom`][mt32-pcm] on RetroBIOS. Click **Download raw file** on each page and save both files in the same folder.
+2. If you see **Find ROMs...** next to **Roland MT-32**, select it to search again. Choose your ROM folder if prompted. The port remembers the folder and prepares the music in the background.
+
+</details>
+
+<br/>
+
+## Improved Sound Effects
+
+The Macintosh version plays one sound effect at a time. In the port, different effects can overlap unless you're using PC Speaker.
+
+I also adjusted how certain sounds blend together, so that louder effects don't drown out the others, and smoothed out several sound loops and abrupt cutoffs.
+
+Listen to the pressure plate at the start of this Level 4 comparison. In the port, you can hear the full click as the gate opens. A little later, you can hear the skeletons rattling as the gate closes.
+
+<br/>
+
+<table>
+  <tr>
+    <th width="50%">Macintosh</th>
+    <th width="50%">Port</th>
+  </tr>
+  <tr>
+    <td valign="top"><video controls width="100%" src="https://github.com/user-attachments/assets/9d0cd65e-20e7-4138-a1e0-38e2f7418d8d"></video></td>
+    <td valign="top"><video controls width="100%" src="https://github.com/user-attachments/assets/4b82128e-c92a-434c-bc1c-4cacdf9c8a3e"></video></td>
+  </tr>
+</table>
+
+<br/>
+
+## Potion Colors
+
+Potions keep their Macintosh colors by default. Choose **DOS** under **F1 → Options → Potion colors** to give poison potions blue bubbles and healing potions red ones.
+
+<img src="docs/github readme/potion-colors.gif" alt="Potion colors in Level 4 with Macintosh and DOS settings. Each pair shows poison on the left and a healing potion on the right." width="700">
 
 <br/>
 
@@ -291,6 +397,16 @@ Here are a few examples:
 <h3 align="center">
   <a href="docs/CAVERN_ARTWORK_COMPARISONS.md">View artwork comparisons →</a>
 </h3>
+
+### Ruins Artwork
+
+In Level 8, room 3, you could see the background through a small gap between a pressure plate and the wall beneath it. I replaced it with a subtle shadow that disappears when the Prince steps on the plate.
+
+I also touched up a few rough edges around the pillars throughout the ruins.
+
+<p align="center">
+  <img src="docs/github readme/ruins-pressure-plate.gif" alt="Level 8, room 3. Macintosh and Port artwork with the pressure plate raised on the left and pressed on the right." width="690">
+</p>
 
 <br/>
 
@@ -335,72 +451,71 @@ I smoothed out the gate opening sound for every type. It now plays continuously 
 - Confirmation before starting a new game, to prevent accidental progress loss.
 - Clouds keep moving during cutscene fades, like the DOS version does.
 - The level 1 screen 7-8 drop landing animation is no longer interrupted, matching the DOS version.
-- Really small but the dock guards stay in standby once the Prince catches the boat, instead of switching back and forth into combat mode. More cinematic.
-- The transition from the horse cutscene into the temple now has a fade-in, with the cutscene music flowing smoothly into the temple music. In the original, the music just cuts abruptly from one track to the other.
+- As the Prince boards the ship in Level 1, the guards race to the end of the dock. They stop one by one and watch him sail away.
+- The game prepares nearby rooms, the next level and some cutscenes between frames to cut down on loading pauses.
+- A quick tap of the attack button during a block is enough to queue a counterattack.
+- In the caverns, a closing gate won't force the Prince to crouch if only his trailing foot is still underneath it.
+- On the Macintosh, the skeleton can walk right through you after the short jump by the lava in Level 5, room 23. I preferred how DOS handled it, so you can now fight face to face as soon as you land.
+- The Prince can now crouch and stand back up against a solid wall without bumping into it.
 
 <br/>
 
-## Download & Play
-
-Download the latest Windows build from the [Releases](https://github.com/Pessegos/prince-of-persia-2-macintosh-native/releases/latest) page.
-
-Extract the ZIP to a folder and run `PoP2Mac.exe`. No Python installation is required.
-
-On the first launch, you'll be asked to select your original Macintosh Prince of Persia 2 disk image. If you don't have one, [PoPOT's Macintosh release page](https://www.popot.org/get_the_games.php?game=2_Mac) lists an English version: [download `pop2.hfs` (17 MB)](https://www.popot.org/get_the_games/software/pop2.hfs).
-
-The file picker lists `.hfs`, `.hfv`, `.dsk`, `.img`, `.iso` and `.dmg` images. These must contain the original Macintosh HFS volume; compressed DMG images and DOS-only CDs are not supported.
-
-The game will then extract and prepare the necessary files. This usually only happens on the first launch and takes around 20-30 seconds.
-
-The original game files are not included or downloaded automatically. PoPOT is an independent archive, and the availability of the disk image there does not grant redistribution rights.
-
 ## Running from Source
 
-If you'd rather run the game directly from the source code, you'll need Python 3.10 or newer with Tcl/Tk support.
+I recommend **Python 3.13 with Tcl/Tk**. Python 3.10–3.12 also work. The [ready-made builds](#download--play) don't require Python.
 
-Download or clone the repository, then run `Launch.cmd`. It will create a local Python environment and install the required dependencies automatically.
+Download or clone the repository. On **Windows**, run `Launch.cmd` from the project folder. It will create a local Python environment and install the required dependencies automatically.
 
-Once everything is set up, the game can also be started with:
+After setup, you can also start the game directly.
 
 ```powershell
 .\.venv\Scripts\python.exe run_game.py
 ```
 
-The original Macintosh disk image is still required for the first launch.
+On first launch, choose one of the disk images listed under [Download & Play](#download--play).
 
 ### Linux, Steam Deck & macOS
 
-Run `./Launch.sh` instead (on macOS you can also double-click `Launch.command`). You'll need Python 3.10 to 3.13 with Tk; on Linux that's usually the `python3`, `python3-tk` and `python3-venv` packages.
+Run `./Launch.sh` from the project folder. On macOS you can also double-click `Launch.command`. On Linux, you'll usually need the `python3`, `python3-tk` and `python3-venv` packages.
 
-The first launch also builds the MIDI renderer used during the import from its [upstream source](https://github.com/fuzziqersoftware/resource_dasm), which needs `git`, `cmake` and a C++ compiler and takes a few minutes. It can also be built manually with `sh tools/build_smssynth.sh`.
+On first launch, the script builds the [MIDI renderer](https://github.com/fuzziqersoftware/resource_dasm) used to import the Macintosh music. This takes a few minutes and requires `git`, `cmake` and a C++ compiler.
 
-Afterwards, the game can also be started with `.venv/bin/python run_game.py`.
+The launcher automatically builds the Sound Blaster emulator with a C compiler and the Roland MT-32 emulator with a C++ compiler. If you already play from source, run `./Launch.sh` once after updating.
 
-Ready-made Linux and macOS builds that don't need Python are produced by the [Linux and macOS builds](.github/workflows/linux-macos-build.yml) workflow; see [Linux and macOS builds](docs/LINUX_MACOS_BUILDS.md) for Steam Deck setup and macOS security notes.
+The ready-made builds include both emulators. You'll still need the [DOS game files](#soundtracks) for both and the two ROMs for Roland.
+
+After setup, you can also start the game with `.venv/bin/python run_game.py`.
+
+To build the packages yourself, see the [Linux and macOS build instructions](docs/LINUX_MACOS_BUILDS.md#building-locally) or the [GitHub Actions workflow](.github/workflows/linux-macos-build.yml).
 
 <br/>
 
-## Controls
+## Default Controls
 
-| Key               | Controller        | Action                                           |
-| ----------------- | ----------------- | ------------------------------------------------ |
-| Left / Right      | D-pad, left stick | Run, turn or move in sword mode                  |
-| Up                | A, up             | Jump, climb or block with the sword              |
-| Down              | B, down           | Crouch, descend or sheath the sword              |
-| Shift + Direction | RB/RT + direction | Careful step or manual turn with the sword drawn |
-| Shift             | RB, RT            | Hold onto ledges                                 |
-| Ctrl              | X                 | Draw the sword or attack                         |
-| Space             | Y                 | Show the time left / skip supported cutscenes    |
-| Esc               | View              | Pause the game                                   |
-| F1                | Menu              | Game Menu                                        |
-| Alt + P           |                   | Options                                          |
-| Alt + K           |                   | Controls                                         |
-| Alt + C           |                   | Cutscene Viewer                                  |
-| Alt + Enter       |                   | Toggle fullscreen                                |
-| F2                |                   | Screenshot Gallery                               |
-| F3                |                   | Developer Tools                                  |
-| F8                |                   | Take a clean screenshot                          |
-| Shift + F8        |                   | Take a screenshot including menus and overlays   |
+| Key                    | Controller        | Action                                           |
+| ---------------------- | ----------------- | ------------------------------------------------ |
+| Left / Right           | D-pad, left stick | Run, turn or move in sword mode                  |
+| Up                     | A, up             | Jump, climb or block with the sword              |
+| Down                   | B, down           | Crouch, descend or sheath the sword              |
+| Shift + Direction      | RB/RT + direction | Careful step or manual turn with the sword drawn |
+| Shift                  | RB, RT            | Hold onto ledges                                 |
+| Ctrl                   | X                 | Draw the sword or attack                         |
+| Space                  | Y                 | Show the time left / skip supported cutscenes    |
+| Esc                    | View              | Pause the game                                   |
+| F1                     | Menu              | Game Menu                                        |
+| Alt + P                |                   | Options                                          |
+| Alt + K                |                   | Controls                                         |
+| Alt + C                |                   | Cutscene Viewer                                  |
+| Alt + A                |                   | Toggle Ambient Effects                           |
+| Alt + T                |                   | Mute or unmute all audio                         |
+| Alt + M                |                   | Toggle ambient music                             |
+| Alt + Shift + M        |                   | Next available soundtrack                        |
+| Alt + Ctrl + Shift + M |                   | Previous available soundtrack                    |
+| Alt + Enter            |                   | Toggle fullscreen                                |
+| F2                     |                   | Screenshot Gallery                               |
+| F3                     |                   | Developer Tools                                  |
+| F8                     |                   | Take a clean screenshot                          |
+| Shift + F8             |                   | Take a screenshot including menus and overlays   |
 
 These are the defaults. Keys and controller buttons can be changed in F1 > Controls. PlayStation and Nintendo controllers use the same positions (for example, A is Cross on PlayStation).
 
