@@ -14,7 +14,8 @@ def ruins_wall_tops(commands):
     for c in commands:
         if c[0] != 'back' or c[4] != 16 or (len(c) >= 8 and c[7] != 4):
             continue
-        if c[1] in (3525, 3526, 3576):
+        # A revealed tunnel uses 3577 instead of the closed wall on reentry.
+        if c[1] in (3525, 3526, 3576, 3577):
             sides.add((c[2], c[3] - 120))
         elif 3514 <= c[1] <= 3517:
             slabs.add((c[2] - 2, c[3]))
@@ -22,13 +23,12 @@ def ruins_wall_tops(commands):
 
 
 def fill_pillar_corner(background, wall_tops, command, sprite, position):
-    # Continue the bevel only where it meets a solid side, never over air.
+    # SHAP 3531 has a blue speck in the stone even on a free edge.
+    # Only fill the transparent pinhole where the bevel meets a wall.
     left, bottom = command[2:4]
-    if (left + 49, bottom) not in wall_tops:
-        return
-    # SHAP 3531 has a pinhole at (86, 96) and one opaque blue pixel at
-    # (80, 100). Sample the adjacent stone after drawing the pillar.
     for dx, dy, original in ((86, -24, (0, 0, 0, 0)), (80, -20, (86, 88, 134, 255))):
+        if original[3] == 0 and (left + 49, bottom) not in wall_tops:
+            continue
         x, y = left + dx, bottom + dy
         u, v = x - position[0], y - position[1]
         if 0 < u < sprite.width and 0 <= v < sprite.height and sprite.getpixel((u, v)) == original:

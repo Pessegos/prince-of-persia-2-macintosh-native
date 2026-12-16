@@ -114,9 +114,24 @@ class CavernRetouchTests(PreviousArtworkMixin, unittest.TestCase):
                 self.assertEqual(after.getpixel(speck), stone)
                 self.assertEqual(native.foreground.tobytes(), edited.foreground.tobytes())
 
-        # The same pillar in level 7 room 26 ends in open air.
-        self.assertEqual(cavern_room(25, level_number=7).flattened().tobytes(),
-                         cavern_room(25, level_number=7, retouched=True).flattened().tobytes())
+    def test_ruins_pillars_after_tunnel_reentry_and_over_open_air(self):
+        # A full redraw of an open tunnel uses wall 3577. In level 7 the
+        # same bevel ends over air, after a loose slab falls or at rest.
+        cases = ((6, 22, '111', 133, 225), (8, 2, '111000', 337, 225),
+                 (7, 17, '020', 133, 345), (7, 26, '', 82, 345))
+        for level, room, key, x, y in cases:
+            with self.subTest(level=level, room=room):
+                options = dict(level_number=level, animated=True, loose_key=key)
+                native = cavern_room(room - 1, **options)
+                edited = cavern_room(room - 1, retouched=True, **options)
+                expected = native.flattened()
+                self.assertEqual(expected.getpixel((x, y)), (86, 88, 134, 255))
+                expected.putpixel((x, y), expected.getpixel((x - 1, y)))
+                if level in (6, 8):
+                    self.assertEqual(expected.getpixel((x + 6, y - 4)), (36, 23, 67, 255))
+                    expected.putpixel((x + 6, y - 4), expected.getpixel((x + 5, y - 4)))
+                self.assertEqual(edited.flattened().tobytes(), expected.tobytes())
+                self.assert_masks_equal(native, edited)
 
     def test_ruins_plate_tips_keep_the_original_notches_beside_intact_floors(self):
         # Nine other tips plus the level 8 room 3 plate before the shelf
