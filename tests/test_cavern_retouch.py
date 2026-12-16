@@ -104,6 +104,14 @@ class CavernRetouchTests(PreviousArtworkMixin, unittest.TestCase):
                 self.assertNotEqual(before.getpixel((x, y)), after.getpixel((x, y)))
                 self.assertEqual(after.getpixel((x, y)), before.getpixel((x - 1, y)))
                 self.assertEqual(edited.retained_mask.getpixel((x, y)), 0)
+                # The blue speck below the corner is already covered in three rooms.
+                speck = (x - 6, y + 4)
+                stone = before.getpixel((x - 7, y + 4))
+                if (level, room) in {(6, 18), (6, 22), (8, 2), (8, 14), (9, 9)}:
+                    self.assertEqual(before.getpixel(speck), (86, 88, 134, 255))
+                else:
+                    self.assertEqual(before.getpixel(speck), stone)
+                self.assertEqual(after.getpixel(speck), stone)
                 self.assertEqual(native.foreground.tobytes(), edited.foreground.tobytes())
 
         # The same pillar in level 7 room 26 ends in open air.

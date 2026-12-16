@@ -2105,13 +2105,13 @@ def cavern_room(room_id=0, entry_frame=0, animated=False, loose_key='', pressure
                 stone_floor_pieces.append((row, sprite, position))
         destination = background if layer == 'back' else foreground
         ruin_stone = retouch_ruins and layer == 'back' and library == 4 and command[4] == 16
-        if ruin_stone and index == 3531:
-            fill_pillar_corner(background, wall_tops, command, sprite, position)
-        elif (ruin_stone and level_number == 8 and index == 3553 and command[2] == 102
-              and (room_id, row) in ((2, 2), (17, -1))):
+        if (ruin_stone and level_number == 8 and index == 3553 and command[2] == 102
+                and (room_id, row) in ((2, 2), (17, -1))):
             # Room 3, cell 22. Its bottom five rows also appear above room 18.
             back_ruins_plate(background, wall_tops, command, source, clipped, palette)
         destination.paste(sprite, position, sprite)
+        if ruin_stone and index == 3531:
+            fill_pillar_corner(background, wall_tops, command, sprite, position)
         if layer == 'back' and library == 4 and index == exit_shape:
             if index == 3545:
                 # The promoted ruins record comes from the moving-door

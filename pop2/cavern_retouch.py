@@ -22,15 +22,17 @@ def ruins_wall_tops(commands):
 
 
 def fill_pillar_corner(background, wall_tops, command, sprite, position):
-    # SHAP 3531 lacks one pixel at (86, 96) that all four plain slabs
-    # have. Continue the bevel only where it meets a side, never over air.
+    # Continue the bevel only where it meets a solid side, never over air.
     left, bottom = command[2:4]
     if (left + 49, bottom) not in wall_tops:
         return
-    x, y = left + 86, bottom - 24
-    u, v = x - position[0], y - position[1]
-    if 0 < u < sprite.width and 0 <= v < sprite.height:
-        background.putpixel((x, y), sprite.getpixel((u - 1, v)))
+    # SHAP 3531 has a pinhole at (86, 96) and one opaque blue pixel at
+    # (80, 100). Sample the adjacent stone after drawing the pillar.
+    for dx, dy, original in ((86, -24, (0, 0, 0, 0)), (80, -20, (86, 88, 134, 255))):
+        x, y = left + dx, bottom + dy
+        u, v = x - position[0], y - position[1]
+        if 0 < u < sprite.width and 0 <= v < sprite.height and sprite.getpixel((u, v)) == original:
+            background.putpixel((x, y), sprite.getpixel((u - 1, v)))
 
 
 def back_ruins_plate(background, wall_tops, command, source, clipped, palette):
