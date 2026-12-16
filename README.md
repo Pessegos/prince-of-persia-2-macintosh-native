@@ -317,7 +317,7 @@ FluffyQuack had already adapted both of these tracks for his own port of the DOS
 
 Here's RoofC on the first screen of Level 1, switching from Macintosh to Sound Blaster, then to Roland MT-32 and back to Macintosh. The game handles the transitions in real time.
 
-<p align="center"><video controls width="850" src="https://github.com/user-attachments/assets/f48bb6ad-439b-47c7-a2bb-6bb37f05c7ed"></video></p>
+<div align="center"><video controls width="850" src="https://github.com/user-attachments/assets/f48bb6ad-439b-47c7-a2bb-6bb37f05c7ed"></video></div>
 
 <p align="center"><a href="https://github.com/Pessegos/prince-of-persia-2-macintosh-native/raw/refs/heads/main/docs/github%20readme/RoofC-Level-1-balanced.mp4">Download the RoofC comparison (MP4, 1.3 MB)</a></p>
 
