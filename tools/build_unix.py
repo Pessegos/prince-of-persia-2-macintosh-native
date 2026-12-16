@@ -31,7 +31,9 @@ MT32_LIBRARY = ROOT / 'vendor/munt' / ('libpop2mt32.dylib' if sys.platform == 'd
 MT32_NOTICES = ('README.md', 'COPYING.LESSER.txt', 'COPYING.txt', 'AUTHORS.txt')
 HIDDEN_IMPORTS = ['pygame.mixer', 'mido', 'numpy', 'unicorn', 'tkinter', 'PIL.ImageTk', 'PIL._tkinter_finder', 'run_game',
                   'pop2.worker_app', 'pop2.preview_cache', 'pop2.development_map',
-                  'tools.extract_assets', 'tools.workers']
+                  'tools.extract_assets', 'tools.workers',
+                  # Unicorn loads this by name only when a DOS sound driver starts.
+                  'unicorn.unicorn_py3.arch.intel']
 
 
 def target_name(version):

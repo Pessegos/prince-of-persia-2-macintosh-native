@@ -55,6 +55,24 @@ def main(argv=None):
         machine.emu_start(0x1000, 0x1004)
         if calls != [0x1000]:
             raise RuntimeError('Signed runtime native callback/stop failed')
-        print(json.dumps(dict(native_callback=True)), flush=True)
+
+        # The Macintosh test uses Unicorn's generic CPU. The DOS music
+        # drivers also need the lazily imported 16-bit x86 port hooks.
+        from unicorn import UC_ARCH_X86, UC_HOOK_INSN, UC_MODE_16
+        from unicorn.x86_const import UC_X86_INS_OUT
+
+        dos = Uc(UC_ARCH_X86, UC_MODE_16)
+        dos.mem_map(0x1000, 0x1000)
+        dos.mem_write(0x1000, bytes.fromhex('ba8803 b020 ee'))  # DX=388h, AL=20h, OUT DX,AL
+        writes = []
+
+        def output(cpu, port, size, value, user):
+            writes.append((port, size, value))
+
+        dos.hook_add(UC_HOOK_INSN, output, None, 1, 0, UC_X86_INS_OUT)
+        dos.emu_start(0x1000, 0x1006, count=3)
+        if writes != [(0x388, 1, 0x20)]:
+            raise RuntimeError('DOS sound driver port callback failed')
+        print(json.dumps(dict(native_callback=True, dos_audio=True)), flush=True)
     else:
         raise SystemExit('Unknown import/cache worker mode')
