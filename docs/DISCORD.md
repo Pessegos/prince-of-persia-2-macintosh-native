@@ -8,7 +8,7 @@ change. The status by Misc describes the connection when this row has focus.
 | --- | --- |
 | Off (default) | Nothing. Switching off clears the port's activity and closes the connection. |
 | Basic | The game, its cover, elapsed session time and the two project links. |
-| Detailed | Also the area, level and current activity, with a matching picture and badge. |
+| Detailed | Also the area, level and current activity, with a picture of the area and a badge when applicable. |
 
 Discord's own activity sharing settings still apply. The desktop app can
 detect running games independently. Closing Discord leaves play unaffected.
@@ -17,10 +17,11 @@ from the start of the game process, including pauses and retries.
 
 Detailed shows the location as the player travels, including the harbor
 and the desert. It distinguishes live play from a demo, replay, gallery,
-menu, pause, defeat or victory. Once the first tree scene starts the story
-clock, the badge follows the eight tree stages shown in the campaign.
-Point at the tree for the remaining campaign time. During a duel, pause
-or other special event the event badge takes its place. The crown marks
+menu, pause, defeat or victory. Exploration starts with the area picture
+alone. Once the first tree scene starts the story clock, a small tree
+follows the eight stages shown in the campaign. Point at the tree for the
+remaining campaign time. A duel or pause shows its own badge. When play
+resumes, the badge disappears or the current tree returns. The crown marks
 level completion, the happy epilogue and the Hall of Fame. Very short
 transitions can pass between updates.
 
@@ -68,7 +69,7 @@ shots reproduce the rooftop jump in Macintosh demo 250 and the running
 leap from the pier to the stern in the port. The ship and waves use the
 animation frames from that run. The `selected/` subfolder contains the
 rooftop leap as `palace.png` and the push off the pier as `harbor.png`.
-The `badges/` subfolder contains alternatives to the turban for review.
+The `badges/` subfolder contains unused design studies for exploration.
 These local files stay outside Git.
 Running the tool does not upload images or change the live presence.
 

@@ -86,7 +86,7 @@ def adventure(game, paused):
         # A seconds countdown would run stale between Discord updates.
         hint = 'Last minute' if game.story.minutes == 1 else game.story.message_text()
         return Card(title, activity, picture, f'tree{stage}', hint)
-    return Card(title, activity, picture, 'turban', 'The Prince')
+    return Card(title, activity, picture)
 
 
 def cutscene(scene):

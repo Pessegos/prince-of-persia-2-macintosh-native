@@ -140,8 +140,9 @@ class CardTests(unittest.TestCase):
         from PIL import Image
 
         covers = {presence.area(level, room)[2] for level in range(1, 15) for room in range(32)}
-        badges = {'turban', 'duel', 'pause', 'gallery', 'skull', 'film', 'crown'}
-        pictures = covers | badges | {f'tree{stage}' for stage in range(8)} | {'cover'}
+        badges = {'duel', 'pause', 'gallery', 'skull', 'film', 'crown'}
+        # Keep the original turban artwork available during the design trial.
+        pictures = covers | badges | {f'tree{stage}' for stage in range(8)} | {'cover', 'turban'}
         directory = Path(__file__).resolve().parents[1] / 'docs' / 'discord'
         self.assertEqual(pictures, {path.stem for path in directory.glob('*.png')})
         for key in pictures:
@@ -161,8 +162,20 @@ class CardTests(unittest.TestCase):
                                      (14, 8, 'web'), (14, 4, 'chess'), (14, 5, 'crystals'), (14, 7, 'stairs')]:
             self.assertEqual(presence.area(level, room)[2], picture)
 
-    def test_no_story_time_before_first_tree_and_no_running_seconds(self):
-        self.assertEqual(presence.scene_card(self.scene).badge, 'turban')
+    def test_exploration_before_first_tree_sends_only_the_area_picture(self):
+        for level, room, picture in ((1, 0, 'palace'), (1, 18, 'harbor'), (2, 1, 'beach'),
+                                     (3, 0, 'caverns'), (4, 0, 'caverns')):
+            with self.subTest(level=level, room=room):
+                self.game.level.number, self.game.room_id = level, room
+                card = presence.scene_card(self.scene)
+                self.assertEqual((card.badge, card.hint), ('', ''))
+                payload = presence.activity('detailed', card, 123)
+                self.assertEqual(payload['assets'], {'large_image': f'{presence.ART}/{picture}.png',
+                                                     'large_text': 'Macintosh Native'})
+                self.assertTrue(payload['details'].startswith(f'Level {level} - '))
+                self.assertTrue(payload['state'])
+
+    def test_tree_shows_campaign_stage_and_no_running_seconds(self):
         self.game.story.select_scene(4, 5)
         for phase in range(8):
             self.game.story.tree_stage = phase
@@ -246,6 +259,44 @@ class CardTests(unittest.TestCase):
 
 
 class LifecycleTests(unittest.TestCase):
+    @patch('pop2.discord_ipc.DiscordIPC')
+    def test_leaving_pause_and_combat_restores_the_current_exploration_badge(self, driver):
+        scene = live_scene()
+        scene.discord_presence = 'detailed'
+        scene.game.level.number = 4
+        player = Record(sword_drawn=False, row=1)
+        target = Record(room=0, row=1, alive=True, death_registered=False, state=Record(actor_type=4))
+        scene.game.combat = Record(player=player, guard=target)
+        with patch('pop2.discord_ipc.application_id', return_value='123456789012345678'):
+            instance = presence.Presence(scene)
+        self.addCleanup(instance.stop)
+
+        def check(badge, text):
+            instance.sample()
+            instance.sample()
+            assets = driver.return_value.latest['assets']
+            if badge:
+                self.assertEqual(assets['small_image'], f'{presence.ART}/{badge}.png')
+                self.assertEqual(assets['small_text'], text)
+            else:
+                self.assertNotIn('small_image', assets)
+                self.assertNotIn('small_text', assets)
+
+        # A level-four restart can start the clock without changing rooms.
+        for started in (False, True):
+            if started:
+                scene.game.story.select_scene(4, 4)
+                check('tree0', '75 Minutes Left')
+            normal = ('tree0', '75 Minutes Left') if started else ('', '')
+            scene.paused = True
+            check('pause', 'Game paused')
+            scene.paused = False
+            check(*normal)
+            player.sword_drawn = True
+            check('duel', 'Fighting a skeleton')
+            player.sword_drawn = False
+            check(*normal)
+
     @patch('pop2.discord_ipc.DiscordIPC')
     @patch('pop2.discord_ipc.application_id', return_value='123456789012345678')
     def test_opt_in_coalescing_privacy_and_teardown(self, get_id, driver):
