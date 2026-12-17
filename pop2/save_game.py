@@ -1,6 +1,6 @@
 """Versioned, resource-free native-port saves; never deserialize executable objects."""
 
-from dataclasses import MISSING, asdict, fields, is_dataclass
+from dataclasses import MISSING, fields, is_dataclass
 from datetime import datetime, timezone
 import base64
 import hashlib
@@ -17,7 +17,7 @@ from typing import get_args, get_origin, get_type_hints
 from PIL import Image
 
 from pop2.cavern_state import CavernState
-from pop2.campaign_timer import CampaignTimer, LevelStats
+from pop2.campaign_timer import CAMPAIGN_LEVELS, CampaignTimer
 from pop2.paths import USER_DATA_DIR
 from pop2.bridge import Bridge
 from pop2.carpet import Carpet
@@ -51,7 +51,7 @@ from pop2.wall_spikes import WallSpikes
 FORMAT = 'pop2-macintosh-native-save'
 VERSION = 2
 # Levels 10-13 (the temple) are reached after the ride from level nine.
-SAVED_LEVELS = tuple(range(1, 15))
+SAVED_LEVELS = CAMPAIGN_LEVELS
 MAX_BYTES = 2 * 1024 * 1024
 SAVE_DIRECTORY = (USER_DATA_DIR / 'saves' if USER_DATA_DIR is not None
                   else Path.home() / 'Saved Games' / 'PoP2 Macintosh Native')
@@ -573,35 +573,13 @@ def capture(game, controls=None, copy_verified=False):
                 'resume': {'checkpoint': _pack(checkpoint), 'max_life': max_life},
                 'copy_verified': bool(copy_verified)}
     _put_sword(document, game, sword=checkpoint is not None)
-    campaign = game.campaign
-    document['campaign'] = {
-        'assisted': campaign.assisted, 'partial': campaign.partial, 'loads': campaign.loads,
-        'levels': {str(number): asdict(stats) for number, stats in campaign.levels.items()},
-    }
+    document['campaign'] = game.campaign.to_record()
     story = game.story
     if story.clock_started or story != StoryProgress():
         # Optional: older saves and untouched campaigns omit the story clock.
         document['story'] = {'minutes': story.minutes, 'frames_remaining': story.frames_remaining,
                              'tree_stage': story.tree_stage}
     return document
-
-
-def _campaign(value):
-    def count(n):
-        return type(n) is int and 0 <= n < 2**53
-
-    if (not isinstance(value, dict) or set(value) != {'assisted', 'partial', 'loads', 'levels'}
-            or type(value['assisted']) is not bool or type(value['partial']) is not bool
-            or not count(value['loads']) or not isinstance(value['levels'], dict)
-            or set(value['levels']) - {str(number) for number in SAVED_LEVELS}):
-        raise SaveGameError('Invalid saved campaign')
-    levels = {}
-    for key, row in value['levels'].items():
-        if (not isinstance(row, dict) or set(row) != {'ticks', 'deaths', 'restarts'}
-                or not all(count(n) for n in row.values())):
-            raise SaveGameError('Invalid level statistics')
-        levels[int(key)] = LevelStats(**row)
-    return CampaignTimer(levels, value['assisted'], value['partial'], value['loads'])
 
 
 def _story(value):
@@ -722,7 +700,7 @@ def restore_progress(document, resources, *, footsteps=None):
         game.combat.player.life = game.combat.player.max_life = resume['max_life']
         if 'story' in document:
             game.story = _story(document['story'])
-        game.campaign = (_campaign(document['campaign']) if 'campaign' in document
+        game.campaign = (CampaignTimer.from_record(document['campaign']) if 'campaign' in document
                          else CampaignTimer(partial=True))
         return game, {'copy_verified': document['copy_verified'],
                       'cutscenes': cutscenes if has_cutscenes else list(OPENING_KEYS),

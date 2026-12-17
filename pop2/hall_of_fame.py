@@ -1,4 +1,4 @@
-"""The Hall of Fame: the five best times left when Jaffar falls.
+"""The Hall of Fame. Classic keeps the minutes left when Jaffar falls.
 
 Recovered from CODE 2 (HallOfFameDialog 2:1f2c, InitHallOfFame 2:275c,
 HOFAddPlayer 2:260c, GetHallOfFameName 2:2220, ShowHallOfFame 2:28c2):
@@ -22,14 +22,12 @@ from dataclasses import dataclass, field
 import json
 from pathlib import Path
 
+from pop2.hall_history import MAX_ENTRIES, NAME_LIMIT, append_finish, clean_name, updating, write_json
 from pop2.paths import USER_DATA_DIR
 
 
 HALL_PATH = (USER_DATA_DIR if USER_DATA_DIR is not None else
              Path.home() / 'Saved Games' / 'PoP2 Macintosh Native') / 'hall_of_fame.json'
-MAX_ENTRIES = 5
-NAME_LIMIT = 23
-REFUSED = frozenset('<>\0')
 
 
 @dataclass(frozen=True)
@@ -38,38 +36,60 @@ class Entry:
     minutes: int
 
 
-def load_hall(path=None):
-    """The saved table, or an empty one when it is missing or unreadable."""
-    path = Path(path or HALL_PATH)
+def _read_classic(path):
     try:
         data = json.loads(path.read_text(encoding='utf-8'))
-    except (OSError, ValueError):
+    except FileNotFoundError:
         return []
+    except RecursionError as exc:
+        raise ValueError('Invalid Classic table') from exc
     rows = data.get('entries') if isinstance(data, dict) else None
-    if not isinstance(rows, list) or len(rows) > MAX_ENTRIES:
-        # InitHallOfFame 2:27e8-27f8 discards a table with a bad count.
-        return []
+    if (not isinstance(rows, list) or len(rows) > MAX_ENTRIES
+            or type(data.get('schema', 1)) is not int or data.get('schema', 1) != 1):
+        raise ValueError('Invalid Classic table')
     entries = []
     for row in rows:
         if (not isinstance(row, dict) or not isinstance(row.get('name'), str)
                 or not isinstance(row.get('minutes'), int) or isinstance(row.get('minutes'), bool)):
-            return []
+            raise ValueError('Invalid Classic score')
         entries.append(Entry(clean_name(row['name']), row['minutes']))
     return entries
 
 
+def load_hall(path=None):
+    """The original reader treats an unreadable table as empty (2:27e8-27f8)."""
+    try:
+        return _read_classic(Path(path or HALL_PATH))
+    except (OSError, ValueError):
+        return []
+
+
 def save_hall(entries, path=None):
-    path = Path(path or HALL_PATH)
-    path.parent.mkdir(parents=True, exist_ok=True)
     document = {'schema': 1, 'entries': [{'name': entry.name, 'minutes': entry.minutes}
                                          for entry in entries[:MAX_ENTRIES]]}
-    temporary = path.with_suffix('.tmp')
-    temporary.write_text(json.dumps(document, indent=2) + '\n', encoding='utf-8')
-    temporary.replace(path)
+    write_json(Path(path or HALL_PATH), document)
 
 
-def clean_name(name):
-    return ''.join(char for char in name if char not in REFUSED and char.isprintable())[:NAME_LIMIT]
+def history_path(path=None):
+    classic = Path(path or HALL_PATH)
+    return classic.with_name(classic.stem + '_history.json')
+
+
+def record_finish(finish, path=None):
+    """Commit History first. A problem with Classic must not cost a new record."""
+    classic = Path(path or HALL_PATH)
+    target = history_path(classic)
+    with updating(target):
+        history, result, inserted = append_finish(target, finish)
+        try:
+            entries = _read_classic(classic)
+            if inserted:
+                entries, index = add_player(entries, result.victory.minutes)
+                entries[index] = Entry(result.name, result.victory.minutes)
+                save_hall(entries, classic)
+        except (OSError, ValueError):
+            entries = None
+    return history, result, entries
 
 
 def add_player(entries, minutes):

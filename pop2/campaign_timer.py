@@ -1,9 +1,12 @@
 """Active play in the port, independent of the Macintosh story countdown."""
 
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
+from datetime import datetime, timezone
+from uuid import uuid4
 
 
 TICKS_PER_SECOND = 60
+CAMPAIGN_LEVELS = tuple(range(1, 15))
 
 
 def format_time(ticks):
@@ -52,6 +55,31 @@ class CampaignTimer:
         return LevelStats(sum(row.ticks for row in rows), sum(row.deaths for row in rows),
                           sum(row.restarts for row in rows))
 
+    def to_record(self):
+        """One format for the timer in progress saves and finished games."""
+        return {
+            'assisted': self.assisted, 'partial': self.partial, 'loads': self.loads,
+            'levels': {str(number): asdict(stats) for number, stats in self.levels.items()},
+        }
+
+    @classmethod
+    def from_record(cls, value):
+        def count(n):
+            return type(n) is int and 0 <= n < 2**53
+
+        if (not isinstance(value, dict) or set(value) != {'assisted', 'partial', 'loads', 'levels'}
+                or type(value['assisted']) is not bool or type(value['partial']) is not bool
+                or not count(value['loads']) or not isinstance(value['levels'], dict)
+                or set(value['levels']) - {str(number) for number in CAMPAIGN_LEVELS}):
+            raise ValueError('Invalid saved campaign')
+        levels = {}
+        for key, row in value['levels'].items():
+            if (not isinstance(row, dict) or set(row) != {'ticks', 'deaths', 'restarts'}
+                    or not all(count(n) for n in row.values())):
+                raise ValueError('Invalid level statistics')
+            levels[int(key)] = LevelStats(**row)
+        return cls(levels, value['assisted'], value['partial'], value['loads'])
+
 
 @dataclass(frozen=True)
 class Victory:
@@ -59,3 +87,6 @@ class Victory:
     campaign: CampaignTimer
     minutes: int
     frames_remaining: int
+    # Issued once by the ending, never by the dialog or a save retry.
+    id: str = field(default_factory=lambda: uuid4().hex)
+    finished_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
