@@ -159,3 +159,23 @@ For save compatibility, the v0.8 decoder and writer were exercised in an
 isolated copy. One version-two save per level and a level-one snapshot
 all loaded as partial, preserved story state and left the old bytes intact.
 The same v0.8 decoder rejected all 15 resaves with `campaign` present.
+
+### Would a ghost stay on screen?
+
+The left route spent 42,096 ticks in levels 6–9. For each timed update
+of both early replays, sample the displayed level, room and Prince's
+position immediately before the step. Give that sample the 5 or 6 ticks
+charged by the timer. Compare the resulting intervals over the left
+route's play time. After the other recording ends, its ghost is absent.
+
+| Ghost compared with the left route | Same level and room | Same room, different position |
+| --- | ---: | ---: |
+| Right route, both start together | 27.0% | 2.2% |
+| Right route, restart comparison at each level | 66.1% | 0.9% |
+| Left route, ghost three seconds ahead | 72.3% | 64.4% |
+
+These are two specific recordings. They reuse identical inputs in levels
+8 and 9. Synchronising there puts both actors at the same coordinates.
+Even different coordinates can give overlapping sprites. For a first
+prototype, try a short lead on the same route, fade the ghost as the two
+actors overlap and use the time difference when their paths diverge.
