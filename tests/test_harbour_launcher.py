@@ -729,6 +729,99 @@ class HiddenLauncherTests(unittest.TestCase):
         self.assertFalse(self.desk.minimized)
         self.assertEqual(self.desk.box[:2], (97, 94))
 
+    def test_dragged_desktop_icons_keep_separate_positions_and_restore_origins(self):
+        self.desk.preferred = (92, 82)
+        self.window.repaint()
+
+        def minimize():
+            self.window.action("minimize")
+            self.finish()
+            return self.desk.hits["restore"]
+
+        def move_icon(start, end):
+            self.window.sound.play.reset_mock()
+            self.window.down(self.point(*start))
+            original = self.desk.paper
+            before = np.asarray(self.window.frame(0))
+            self.window.move(self.point(*end))
+            self.assertIs(self.desk.paper, original)
+            self.assertEqual(self.desk.hit(*start), "restore")
+            dragging = self.window.frame(0)
+            self.assertFalse(np.array_equal(dragging, before))
+            self.assertEqual(dragging.getchannel("A").getextrema(), (255, 255))
+            self.window.up(self.point(*end))
+            self.assertTrue(self.desk.minimized)
+            self.assertIsNone(self.desk.motion)
+            self.assertEqual(self.desk.hit(*end), "restore")
+            self.assertNotEqual(self.desk.hit(*start), "restore")
+            self.window.sound.play.assert_not_called()
+
+        minimize()
+        move_icon((446, 46), (280, 104))
+        launcher = self.desk.hits["restore"]
+        self.assertEqual(launcher[:2], (255, 86))
+        self.click(280, 104)
+        self.assertEqual(self.desk.motion, "restore")
+        self.assertEqual(self.desk.source, (264, 88, 295, 119))
+        self.finish()
+        self.assertEqual(self.desk.box[:2], (92, 82))
+
+        self.window.action("files")
+        self.window.repaint()
+        minimize()
+        move_icon((440, 63), (162, 161))  # Grab the floppy by its caption.
+        files = self.desk.hits["restore"]
+        self.assertEqual(files[:2], (142, 126))
+        self.key("Return")
+        self.assertEqual(self.desk.source, (155, 131, 180, 153))
+        self.finish()
+        self.assertEqual(self.window.page, "files")
+
+        self.close()
+        self.root = tk.Tk()
+        self.root.withdraw()
+        self.window = app.Launcher(self.project, root=self.root)
+        self.desk = self.window.desk
+        self.assertEqual(minimize(), launcher)
+        self.window.show("setup")
+        self.window.repaint()
+        self.assertEqual(minimize(), files)
+
+    def test_icon_drag_cancel_jitter_and_off_desktop_drop(self):
+        self.window.action("minimize")
+        self.finish()
+        original = self.desk.hits["restore"]
+        for cancel in (lambda: self.key("Escape"), lambda: self.window.focus_out(None)):
+            self.window.down(self.point(445, 45))
+            self.window.move(self.point(150, 100))
+            cancel()
+            self.window.up(self.point(150, 100))
+            self.assertEqual(self.desk.hits["restore"], original)
+            self.assertIsNone(self.desk.target)
+            self.assertIsNone(self.desk.motion)
+            self.assertFalse(self.desk.selected)
+            self.assertEqual(preferences.load_preferences().launcher_icon_positions, {})
+
+        self.window.down(self.point(445, 45))
+        self.window.move(self.point(320, 100))
+        self.window.move(self.point(445, 45))
+        self.window.up(self.point(445, 45))
+        self.assertIsNone(self.desk.motion)
+        self.assertEqual(self.desk.hits["restore"], original)
+
+        # A quick release outside the canvas need not have a motion event.
+        self.window.down(self.point(445, 45))
+        self.window.up(self.point(-20, -40))
+        self.assertEqual(self.desk.hits["restore"][:2], (2, 21))
+        self.assertEqual(self.desk.hit(12, 8), "dome")
+        self.window.down(self.point(27, 38))
+        self.window.up(self.point(520, 380))
+        self.assertEqual(self.desk.hits["restore"][2:], (477, 297))
+        self.window.down(self.point(450, 267))
+        self.window.move(self.point(451, 266))
+        self.window.up(self.point(451, 266))
+        self.assertEqual(self.desk.motion, "restore")
+
     def test_display_changes_keep_the_panel_and_sample_the_drawn_pixels(self):
         from PIL import Image
 

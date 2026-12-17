@@ -122,6 +122,7 @@ class Launcher:
         self.resume_volume = self.bed.level or preferences.launcher_music_resume_percent
         self.volume_timer = None
         self.desk = Desktop(theme == "night", build_label(self.project))
+        self.desk.icon_positions = preferences.launcher_icon_positions
         self.page = "home" if self.installed else "setup"
         self.history = []
         self.task = None
@@ -154,7 +155,7 @@ class Launcher:
             "<KeyRelease>": self.root.bind(
                 "<KeyRelease>", lambda e: self.keys.discard(e.keysym)
             ),
-            "<FocusOut>": self.root.bind("<FocusOut>", lambda _: self.keys.clear()),
+            "<FocusOut>": self.root.bind("<FocusOut>", self.focus_out),
         }
         if sys.platform == "win32":
             if self.root.winfo_ismapped():
@@ -515,11 +516,12 @@ class Launcher:
             self.volume_offset = delta if abs(delta) <= panels.KNOB else 0
             d.lit = "volume"
             self.slide(x)
-        elif self.press == "title":
-            self.drag = (x, y, d.box[0], d.box[1])
+        elif self.press in ("title", "restore"):
+            box = d.box if self.press == "title" else d.hits["restore"]
+            self.drag = (x, y, *box[:2])
         elif self.press in panels.MENUS:
             self.action(self.press)
-        elif self.press not in ("restore", "dismiss"):
+        elif self.press != "dismiss":
             d.lit = self.press
         self.repaint()
 
@@ -532,6 +534,22 @@ class Launcher:
         else:
             self.down(event)
 
+    def drag_to(self, x, y):
+        a, b, left, top = self.drag
+        if self.desk.target or max(abs(x - a), abs(y - b)) >= 2:
+            self.desk.target = (left + x - a, top + y - b)
+
+    def cancel_drag(self):
+        self.press = self.drag = self.desk.target = None
+        self.desk.selected = False
+        self.set_cursor("")
+        self.repaint()
+
+    def focus_out(self, event):
+        self.keys.clear()
+        if self.drag and not self.stopped:
+            self.cancel_drag()
+
     def move(self, event):
         d = self.desk
         x, y = self.coords(event)
@@ -543,9 +561,7 @@ class Launcher:
         hit = d.hit(x, y)
         before = (d.menu, d.lit, d.target, d.focus)
         if self.drag:
-            a, b, l, t = self.drag
-            if d.target or max(abs(x - a), abs(y - b)) >= 2:
-                d.target = (l + x - a, t + y - b)
+            self.drag_to(x, y)
         elif d.menu:
             d.focus = None
             if hit in panels.MENUS:
@@ -555,7 +571,7 @@ class Launcher:
             d.lit = hit if hit == self.press else None
         cursor = (
             "fleur"
-            if hit == "title" or self.drag
+            if hit == "title" or d.target
             else "hand2"
             if hit and hit != "dismiss"
             else ""
@@ -573,7 +589,8 @@ class Launcher:
 
     def up(self, event):
         d = self.desk
-        hit = d.hit(*self.coords(event))
+        x, y = self.coords(event)
+        hit = d.hit(x, y)
         press, self.press = self.press, None
         d.lit = None
         d.selected = False
@@ -582,8 +599,17 @@ class Launcher:
             self.save_volume()
             d.focus = "volume"
         elif self.drag:
-            if d.target:
+            # A quick drop can arrive without a final motion event.
+            self.drag_to(x, y)
+            if press == "restore" and d.target:
+                point = d.icon_target()
+                if point != d.hits["restore"][:2]:
+                    d.icon_positions = {**d.icon_positions, d.icon_name: list(point)}
+                    remember(launcher_icon_positions=d.icon_positions)
+            elif d.target:
                 d.preferred = d.target
+            elif press == "restore" and hit == press:
+                self.action("restore")
             d.target = self.drag = None
         elif press in panels.MENUS:
             if d.menu and hit not in panels.MENUS:
@@ -591,6 +617,8 @@ class Launcher:
         elif press and press == hit:
             self.action(hit)
         self.repaint()
+        if press == "restore":
+            self.move(event)
 
     def keyboard_menu(self, name, last=False):
         self.action(name)
@@ -658,6 +686,10 @@ class Launcher:
         held = key in self.keys
         self.keys.add(key)
         d = self.desk
+        if self.drag:
+            if key == "Escape":
+                self.cancel_drag()
+            return "break"
         if d.motion or (held and not navigation):
             return "break"
         previous = self.page

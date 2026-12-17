@@ -72,6 +72,11 @@ class PreferencesTests(unittest.TestCase):
             self.assertEqual(settings.launcher_music_percent, 0)
             self.assertEqual(settings.launcher_music_resume_percent, 50)
 
+    def test_bad_launcher_icon_position_leaves_other_icon_intact(self):
+        for value in ('true', '[]', '{}', '[1]', '[false,2]', '["3",4]', '[1,2,3]'):
+            self.write('{"launcher_icon_positions":{"files":[74,120],"launcher":%s}}' % value)
+            self.assertEqual(load_preferences().launcher_icon_positions, {"files": [74, 120]})
+
     def test_a_choice_is_there_in_the_next_session(self):
         remember(cave_ambience=True, copy_protection=False, fullscreen=True)
         self.assertEqual(load_preferences(), Preferences(cave_ambience=True,

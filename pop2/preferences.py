@@ -29,6 +29,7 @@ class Preferences:
     launcher_sounds: bool = True
     launcher_music_percent: int = 50
     launcher_music_resume_percent: int = 50
+    launcher_icon_positions: dict = field(default_factory=dict)
     # The F3 map's room numbers (its toolbar's # button).
     map_room_numbers: bool = False
     # Where the music comes from: 'mac', 'dos-sb', 'dos-mt32' or 'dos-speaker'
@@ -64,6 +65,11 @@ def load_preferences():
             if isinstance(data.get(item.name), type(default(item)))}
     if kept.get('potion_colors') not in POTION_COLORS:
         kept.pop('potion_colors', None)
+    kept['launcher_icon_positions'] = {
+        name: point for name, point in kept.get('launcher_icon_positions', {}).items()
+        if name in ('launcher', 'files') and isinstance(point, list)
+        and len(point) == 2 and all(type(axis) is int for axis in point)
+    }
     resume = kept.get('launcher_music_resume_percent')
     if type(resume) is not int or not 1 <= resume <= 100:
         kept.pop('launcher_music_resume_percent', None)

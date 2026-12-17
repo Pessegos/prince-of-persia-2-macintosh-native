@@ -34,12 +34,12 @@ def shift(box, dx, dy):
     return l + dx, t + dy, r + dx, b + dy
 
 
-def position(box, preferred):
+def position(box, preferred, *, inset=0):
     x, y, r, b = box
     if preferred:
         left, top = preferred
-        x1 = max(0, min(477 - (r - x), left))
-        y1 = max(19, min(297 - (b - y), top))
+        x1 = max(inset, min(477 - (r - x), left))
+        y1 = max(widgets.BAR + 1 + inset, min(297 - (b - y), top))
         return shift(box, x1 - x, y1 - y)
     return box
 
@@ -56,6 +56,20 @@ def outline(image, box, dotted=False, *, contrast=False):
             draw.rectangle((2 * a, 2 * h, 2 * a + 1, 2 * h + 1), fill="#fff5d6")
     else:
         draw.rectangle((2 * x, 2 * y, 2 * r + 1, 2 * b + 1), outline="#fff5d6", width=2)
+
+
+def icon_outline(tile, caption):
+    """Stipple the silhouette, leaving the disk's shutter and paper clear."""
+    ink = widgets.I
+    mask = ~np.isin(tile, (panels.BLANK, ink["shut"], ink["label"], ink["label_ln"]))
+    mask[caption + 1 : caption + 10, 1:-2] = False
+    y, x = np.indices(tile.shape)
+    rgba = np.zeros((*tile.shape, 4), dtype=np.uint8)
+    rgba[mask] = (16, 20, 42, 255)
+    rgba[mask & ((x + y) % 2 == 0)] = (255, 245, 214, 255)
+    rgba[mask & (y < caption), 3] = 195
+    h, w = tile.shape
+    return Image.fromarray(rgba).resize((2 * w, 2 * h), NEAREST)
 
 
 def trail(image, window, icon, tick, inward):
@@ -104,6 +118,7 @@ class Desktop:
         self.art = Harbour()
         self.orbit = Orbit(night)
         self.preferred = None
+        self.icon_positions = {}
         self.menu = None
         self.lit = None
         self.focus = None
@@ -211,20 +226,33 @@ class Desktop:
             self.selected = False
         return name
 
-    def _icon(self, c, setup):
-        name = "Game Files" if setup else "Launcher"
+    def _icon(self, c, files):
+        self.icon_name = "files" if files else "launcher"
+        name = "Game Files" if files else "Launcher"
         half = (widgets.pf.width(widgets.pf.SMALL, name) + 1) // 2 + 2
         cx = min(446, 472 - half)
-        y = 58 if setup else 65
-        self.icon = (433, 33, 458, 55) if setup else (cx - 16, 30, cx + 15, 61)
-        if setup:
-            panels.icon(c, "files", cx - 10, 35)
+        y = 30 if files else 37
+        # Position the whole tile, including the caption and its hit margin.
+        box = (cx - half, 28, cx + half, 28 + y + 11)
+        bounds = position(box, self.icon_positions.get(self.icon_name), inset=2)
+        left, top, right, bottom = bounds
+        tile = np.full((y + 12, 2 * half + 1), panels.BLANK, np.uint8)
+        if files:
+            panels.icon(tile, "files", half - 10, 7)
+            self.icon = shift((-13, 5, 12, 27), left + half, top)
         else:
-            c[30:62, cx - 16 : cx + 16] = self.art.portrait
-        c[y : y + 11, cx - half : cx + half] = panels.PEN["y" if self.selected else "w"]
-        widgets.text(c, cx, y + 2, name, "ink", anchor="c")
+            tile[2:34, half - 16 : half + 16] = self.art.portrait
+            self.icon = shift((-16, 2, 15, 33), left + half, top)
+        tile[y : y + 11, :2 * half] = panels.PEN["y" if self.selected else "w"]
+        widgets.text(tile, half, y + 2, name, "ink", anchor="c")
+        np.copyto(c[top : bottom + 1, left : right + 1], tile, where=tile != panels.BLANK)
+        if self.selected:
+            self.drag_outline = icon_outline(tile, y)
         if not self.menu:
-            self.hits["restore"] = (cx - max(20, half), 28, cx + max(20, half), y + 11)
+            self.hits["restore"] = bounds
+
+    def icon_target(self):
+        return position(self.hits["restore"], self.target, inset=2)[:2]
 
     def _panel(self, c, sheet, tick):
         art, box, hits, default = sheet
@@ -277,7 +305,7 @@ class Desktop:
             # Keep the desktop visible behind the moving outline.
             pass
         elif self.minimized or self.motion in ("minimize", "restore"):
-            self._icon(c, page in ("setup", "progress", "error"))
+            self._icon(c, page in ("setup", "files", "progress", "error"))
             self.default = "restore"
         else:
             lit = None if self.menu else self.lit
@@ -320,6 +348,7 @@ class Desktop:
             self.focus if self.menu else None,
             self.lit,
             self.preferred,
+            self.icon_positions,
             self.minimized,
             self.selected,
             self.folded,
@@ -360,6 +389,9 @@ class Desktop:
                 )
         elif self.motion in ("minimize", "restore"):
             trail(image, self.box, self.icon, tick, self.motion == "minimize")
+        elif self.target and self.minimized:
+            x, y = self.icon_target()
+            image.alpha_composite(self.drag_outline, (2 * x, 2 * y))
         elif self.target:
             outline(image, position(self.box, self.target), True)
         elif not self.menu and self.focus in self.hits:
