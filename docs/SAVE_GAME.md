@@ -98,7 +98,7 @@ This follows the recovered rebirth semantics, not the original save-file binary
 format. CODE 2:132c-1386 chooses the rebirth bank or initial save header;
 2:19ba-1a34 restores the LEVL checkpoint room/cell instead of current X/Y.
 See [REBIRTH_RECOVERY.md](REBIRTH_RECOVERY.md) for bank and checkpoint limits.
-The currently supported gameplay levels are 1-3; later levels are not claimed.
+The version-two decoder accepts level numbers 1 through 14.
 
 ### What a checkpoint keeps (2026-11-16)
 
@@ -127,6 +127,17 @@ fields without a default.
 Version-one native-port snapshot files remain readable. They are validated
 using the existing decoder and then converted in memory to the new resume
 rules. Loading does not rewrite them. New writes always use version two.
+
+The optional version-two `campaign` field keeps the
+[elapsed play timer](HALL_OF_FAME.md), deaths and restarts per level,
+plus `loads`, `partial` and `assisted`. These values resume at the time
+of saving even when the Prince returns to an earlier checkpoint. The
+separate `story` field still holds the countdown. A save without
+`campaign` starts a partial timer at zero. Only installing a loaded game
+increments its load count. Browsing previews leaves it unchanged.
+
+**If you also play v0.8, use New save and keep the older file.** The
+v0.8 loader rejects files containing the new field.
 
 Saves remain outside the project, surviving a fresh download. Writes use an
 fsynced temporary file and atomic replacement, preserving an existing save if

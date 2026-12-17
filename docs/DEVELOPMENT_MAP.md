@@ -7,6 +7,11 @@ opens the chapter viewer in its Dev Tools mode, where every chapter is unlocked.
 During attract playback only Cutscene Viewer and Resume are offered.
 These are host development tools, not recovered Macintosh features.
 
+The panel also shows [elapsed play time](HALL_OF_FAME.md)
+for the run and this level, plus total deaths and restarts. Opening the
+map is neutral. Jumping with it or enabling either cheat marks the run as
+assisted. After a victory, F3 during attract playback shows the last finish.
+
 ## Playtest Cheats
 
 God mode is independent of Peaceful mode: opponents keep their AI and sword
@@ -22,8 +27,8 @@ collapsed skeletons cannot reawaken until the level/world resets. Other rooms,
 future generated opponents and the Prince are untouched. Key repeat, menus,
 cutscenes and Ctrl/Alt chords cannot trigger the command.
 
-God mode also enables `+` and `-` to add or remove one minute from the campaign
-clock after it has started, up to 300 minutes. `Alt+Shift+T` adds one health
+God mode also enables `+` and `-` to add or remove one minute from the story
+countdown after it has started, up to 300 minutes. `Alt+Shift+T` adds one health
 point: it heals the Prince up to the current capacity, then increases the
 capacity by one when it is full, up to 12. These commands work during unpaused
 gameplay; the minute keys

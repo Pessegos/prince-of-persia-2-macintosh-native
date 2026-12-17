@@ -57,7 +57,7 @@ or a level jump actually needs it. Menu presentation remains synchronous.
 | Sound | Alt+T | Master audio toggle |
 | Ambient Music | Alt+M | Ambient tracks only |
 | End Game | Not bound | New Game already returns to the introduction |
-| Hall of Fame | Alt+H | The five best times left when Jaffar falls; a victory adds a named row |
+| Hall of Fame | Alt+H | Up to five names ranked by whole minutes left when Jaffar falls |
 | Version | Alt+V | Port information, not the original game's version |
 | Full Screen | Alt+Enter | Aspect-preserving nearest-neighbor scaling |
 
@@ -75,10 +75,14 @@ level exits, during campaign cutscenes and in the Cutscene Viewer. When
 paused, the last selection takes effect on resume. See
 [DOS_AUDIO.md](DOS_AUDIO.md).
 
+F3 shows [elapsed play time](HALL_OF_FAME.md) for the run and the current
+level, plus deaths and restarts. The timer starts after the window escape.
+Opening F3 pauses it. Map jumps, God mode and Peaceful mark a run as assisted.
+
 With God mode enabled in F3 Developer Tools, `+` and `-` add or remove one
-minute from the campaign clock after it starts. `Alt+Shift+T` adds one health
+minute from the story countdown after it starts. `Alt+Shift+T` adds one health
 point, increasing the maximum capacity when the meter is full (up to 12).
-The campaign clock is capped at 300 minutes (five hours).
+The story countdown is capped at 300 minutes (five hours).
 Hold `+` or `-` to repeat the minute adjustment. `Alt+R` removes cheated hearts
 when restarting at the level opening; a reached checkpoint keeps the capacity
 it recorded. `Alt+T` continues to toggle sound.
