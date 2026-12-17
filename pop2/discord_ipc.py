@@ -14,7 +14,7 @@ import threading
 import time
 
 # Public client ID assigned to the port in Discord's Developer Portal.
-APPLICATION_ID = ''
+APPLICATION_ID = '1582911501537116182'
 HEADER = struct.Struct('<II')
 HANDSHAKE, FRAME, CLOSE, PING, PONG = range(5)
 TIMEOUT = 5

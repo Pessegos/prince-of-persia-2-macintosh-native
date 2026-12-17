@@ -30,18 +30,20 @@ profile.
 
 ## Setting up a build
 
-The port needs one public application ID for all players. The
+The port includes its public application ID. Players only need to choose
+a mode in Options. The
 [Discord guide](https://docs.discord.com/developers/discord-social-sdk/development-guides/setting-rich-presence)
 covers direct Rich Presence, image URLs and the two buttons.
 
-1. In the [Developer Portal](https://discord.com/developers/applications),
-   create the application for the port. The display name comes from this
-   registration. Use [the cover](discord/cover.png) for the application icon.
-2. Copy the numeric **Application ID** from General Information. A local
-   build can read it from `POP2_DISCORD_APP_ID`. For distribution, set
-   `APPLICATION_ID` in `pop2/discord_ipc.py` to that public number as a
-   string. Keep secrets and tokens out of the project. Without a valid ID
-   the menu says “Discord setup needed” and no pipe is opened.
+1. The [Developer Portal](https://discord.com/developers/applications)
+   controls the application name and icon. The port sends a separate
+   [cover](discord/cover.png) for Basic and for screens such as the main
+   menu in Detailed. Changing the portal icon leaves these images intact.
+2. To test a different application, set `POP2_DISCORD_APP_ID` to its
+   numeric **Application ID** from General Information. This overrides
+   `APPLICATION_ID` in `pop2/discord_ipc.py`. Keep secrets and tokens out
+   of the project. An empty or invalid override stops the connection and
+   the menu says “Discord setup needed” when sharing is selected.
 3. Before release, make sure the PNGs in [discord](discord/) are available
    at the public URLs in `pop2/presence.py`. The client uses those URLs
    directly. The images are original pixel art for the port. No imported
