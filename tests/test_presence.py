@@ -220,6 +220,18 @@ class ReplayArtTests(unittest.TestCase):
             'desert_dunes': (220, 'd760c79809c4729ce64c937091db281c2bb8b821eeb8f0d60820639d5db4fd92'),
         })
 
+    @unittest.skipUnless(all((ASSET_DIR / name).is_file() for name in
+                             ('Prince.rsrc', 'Kid.rsrc', 'Rooftops.rsrc', 'Temple.rsrc', 'Birdhead.rsrc',
+                              'FlameSword.rsrc', 'temple_level11.json', 'temple_level12.json')),
+                         'Imported Temple, player and opponent resources required')
+    def test_selected_temple_frames_match_the_two_guards_and_flaming_sword(self):
+        from tools.build_discord_art import build_temple_pictures
+
+        self.check_selected(build_temple_pictures, {
+            'temple_pair': (270, '5be91027ecc6c370c6b531ad4d1a158c22ac2d328d781beb64068a741428b029'),
+            'temple_parry': (142, '5570e6e175a97ebaca85b733a82a93d79e63cb915655cf4184fd70d7655a9e1f'),
+        })
+
 
 class CardTests(unittest.TestCase):
     def setUp(self):
@@ -234,7 +246,7 @@ class CardTests(unittest.TestCase):
         self.assertEqual(presence.APP_ART, {'palace', 'harbor', 'beach', 'entrance',
                                            'caverns_lava', 'caverns_flight', 'caverns_duel',
                                            'ruins_ledge', 'ruins_head', 'ruins_sword', 'ruins_columns',
-                                           'desert_dunes', 'story_horse'})
+                                           'desert_dunes', 'story_horse', 'temple_pair', 'temple_parry'})
         self.assertLessEqual(presence.APP_ART, covers | set(presence.CHAPTER_ART.values()))
         # Original studies remain in the gallery. The skyline still serves the epilogue.
         pictures = (covers - presence.APP_ART) | badges | {f'tree{stage}' for stage in range(8)}
@@ -249,7 +261,7 @@ class CardTests(unittest.TestCase):
     def test_all_levels_and_changes_within_levels(self):
         for level, cover in enumerate(('palace', 'beach', 'caverns_lava', 'caverns_flight', 'caverns_duel',
                                        'ruins_ledge', 'ruins_head', 'ruins_sword', 'ruins_columns',
-                                       *['temple'] * 4, 'tower'), 1):
+                                       'temple', 'temple_pair', 'temple_parry', 'temple', 'tower'), 1):
             self.game.level.number = level
             self.game.room_id = 1 if level == 2 else 0
             card = presence.scene_card(self.scene)
@@ -285,13 +297,21 @@ class CardTests(unittest.TestCase):
         self.assertEqual(presence.scene_card(self.scene),
                          presence.Card('Level 2 - The Beach', 'Exploring the shore', 'beach'))
 
-    def test_cavern_and_ruins_pictures_follow_levels_independently_of_the_status_badge(self):
+    def test_level_pictures_are_independent_of_the_status_badge(self):
         player = Record(sword_drawn=False, row=1)
         foe = Record(room=0, row=1, alive=True, death_registered=False, state=Record())
         self.game.combat = Record(player=player, guard=foe)
-        pictures = ('caverns_lava', 'caverns_flight', 'caverns_duel', 'ruins_ledge', 'ruins_head', 'ruins_sword')
-        for level, picture in enumerate(pictures, 3):
-            name, foe.state.actor_type = ('The Caverns', 4) if level <= 5 else ('The Ruins', 7)
+        for level, picture, name, actor in (
+            (3, 'caverns_lava', 'The Caverns', 4),
+            (4, 'caverns_flight', 'The Caverns', 4),
+            (5, 'caverns_duel', 'The Caverns', 4),
+            (6, 'ruins_ledge', 'The Ruins', 7),
+            (7, 'ruins_head', 'The Ruins', 7),
+            (8, 'ruins_sword', 'The Ruins', 7),
+            (11, 'temple_pair', 'The Temple', 2),
+            (12, 'temple_parry', 'The Temple', 10),
+        ):
+            foe.state.actor_type = actor
             self.game.level.number = level
             self.game.story.select_scene(level - 1, level)
             normal = 'tree0' if level >= 5 else ''
@@ -306,6 +326,9 @@ class CardTests(unittest.TestCase):
                     self.assertEqual(payload['assets']['large_image'], picture)
                     self.assertEqual(payload['assets'].get('small_image'),
                                      f'{presence.ART}/{badge}.png' if badge else None)
+                    if level in (11, 12) and badge == 'duel':
+                        self.assertEqual(payload['state'], 'Fighting a guard' if level == 11
+                                         else 'Facing a flaming sword')
 
     def test_level_nine_on_foot_tracks_the_horse_statue_dunes_and_return(self):
         self.game.level.number = 9

@@ -14,9 +14,10 @@ ART = 'https://raw.githubusercontent.com/Pessegos/prince-of-persia-2-macintosh-n
 # Gameplay stills use application keys. "duel" alone is the combat badge.
 CAVERN_ART = {3: 'caverns_lava', 4: 'caverns_flight', 5: 'caverns_duel'}
 RUINS_ART = {6: 'ruins_ledge', 7: 'ruins_head', 8: 'ruins_sword', 9: 'ruins_columns'}
+TEMPLE_ART = {11: 'temple_pair', 12: 'temple_parry'}
 CHAPTER_ART = {'horse': 'story_horse'}
 APP_ART = frozenset({'palace', 'harbor', 'beach', 'entrance', 'desert_dunes',
-                     *CAVERN_ART.values(), *RUINS_ART.values(), *CHAPTER_ART.values()})
+                     *CAVERN_ART.values(), *RUINS_ART.values(), *TEMPLE_ART.values(), *CHAPTER_ART.values()})
 CHAPTER_TITLES = {chapter.key: chapter.title for chapter in CHAPTERS}
 MENU_STATES = {
     'menu': 'Game Menu', 'options': 'Adjusting options', 'sound': 'Sound settings',
@@ -60,7 +61,7 @@ def area(level, room):
                 return 'The Desert', 'Crossing the dunes', 'desert_dunes'
         return 'The Ruins', 'Exploring the ancient ruins', RUINS_ART[level]
     if level <= 13:
-        return 'The Temple', 'Exploring the temple', 'temple'
+        return 'The Temple', 'Exploring the temple', TEMPLE_ART.get(level, 'temple')
     return 'The Tower', 'Exploring the tower', TOWER_ART.get(room, 'tower')
 
 

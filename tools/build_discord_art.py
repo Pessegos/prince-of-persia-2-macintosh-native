@@ -13,7 +13,7 @@ from pop2.combat_art import HealthArtwork
 from pop2.game_session import GameResources
 from pop2.harbor import Harbor
 from pop2.paths import CODE_DIR, OUTPUT_DIR
-from pop2.presence import CAVERN_ART, CHAPTER_ART, RUINS_ART
+from pop2.presence import CAVERN_ART, CHAPTER_ART, RUINS_ART, TEMPLE_ART
 from pop2.render_opening import (
     build_opening_room, character_sprite_top, decode_ctbl, decode_shap, draw_harbor,
     kid_palette_for_level, load_resource_file,
@@ -227,6 +227,28 @@ def build_level_nine_pictures(directory=OUTPUT_DIR / 'discord-art'):
     }, tail=desert, **options)
 
 
+def build_temple_pictures(directory=OUTPUT_DIR / 'discord-art'):
+    """Use the Temple route macros with their original opponent timing."""
+    from tools.replay_temple_human import record
+
+    for level, step, expected, crop in (
+        (11, 1684, (23, 328, 155), (110, 57, 270)),
+        (12, 2397, (7, 318, 162), (256, 2, 142)),
+    ):
+        key = TEMPLE_ART[level]
+        # Fix the candle flicker behind the two guards independently of combat.
+        with TemporaryDirectory() as folder, patch('pop2.cavern_state.random', Random(91)), \
+                patch('pop2.preferences.PREFERENCES_PATH', Path(folder) / 'prefs.json'):
+            source = Path(folder)
+            report = record(level, source, capture=(step, step))
+            frames = report['frames']
+            if len(frames) <= step or tuple(frames[step][field] for field in ('room', 'x', 'pose')) != expected:
+                raise RuntimeError(f'Level {level} replay no longer matches {key} at update {step}')
+            with Image.open(source / f'w{step:04d}.png') as frame:
+                picture = export_square(frame, crop, directory / 'selected' / f'{key}.png')
+        yield picture
+
+
 if __name__ == '__main__':
     for picture in build_pictures():
         print(picture.relative_to(OUTPUT_DIR))
@@ -237,6 +259,8 @@ if __name__ == '__main__':
     for picture in build_ruins_pictures():
         print(picture.relative_to(OUTPUT_DIR))
     for picture in build_level_nine_pictures():
+        print(picture.relative_to(OUTPUT_DIR))
+    for picture in build_temple_pictures():
         print(picture.relative_to(OUTPUT_DIR))
     for picture in build_badges():
         print(picture.relative_to(OUTPUT_DIR))
