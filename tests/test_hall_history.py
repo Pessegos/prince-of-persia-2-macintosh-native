@@ -41,6 +41,8 @@ class RankingTests(unittest.TestCase):
         runs = [full, saved, finish(assisted=True), finish(partial=True), missing, empty]
         self.assertEqual(ranking(runs), [saved, full])
         self.assertEqual(ranking(runs, uninterrupted=True), [full])
+        self.assertEqual(compare(full, [saved, full], uninterrupted=True), Comparison(False, None, 1))
+        self.assertEqual(compare(saved, runs, uninterrupted=True), Comparison(False, None, None))
         self.assertTrue(all(not item.ranked for item in runs[2:]))
         self.assertEqual(len(recent(runs)), 6)
 
@@ -135,6 +137,7 @@ class HistoryFileTests(unittest.TestCase):
         row = item.to_record()
         bad = [dict(row, id=''), dict(row, minutes=True), dict(row, minutes=0),
                dict(row, frames_remaining=720), dict(row, finished_at='2026-03-01'),
+               dict(row, finished_at='0002-01-01T04:30:00+05:00'),
                dict(row, finished_at=None), dict(row, name=''), dict(row, name='Bad>'),
                dict(row, campaign=dict(row['campaign'], loads=True)), dict(row, unknown=5)]
         payloads = [b'{', b'\xff', b'[]', b'{"schema": 2, "finishes": []}',

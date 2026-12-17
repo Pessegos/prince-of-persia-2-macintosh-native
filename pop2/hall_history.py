@@ -3,6 +3,7 @@
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from itertools import islice
 import json
 import os
 from pathlib import Path
@@ -21,7 +22,8 @@ MAX_ENTRIES = 5
 
 
 def clean_name(name):
-    return ''.join(char for char in name if char not in REFUSED and char.isprintable())[:NAME_LIMIT]
+    printable = (char for char in name if char not in REFUSED and char.isprintable())
+    return ''.join(islice(printable, NAME_LIMIT))
 
 
 @dataclass(frozen=True)
@@ -71,8 +73,10 @@ class Finish:
         when = datetime.fromisoformat(row['finished_at'])
         if when.tzinfo is None or not 2 <= when.year <= 9998:
             raise ValueError('Invalid finish date')
-        return cls(name, Victory(CampaignTimer.from_record(row['campaign']), minutes, frames,
-                                 row['id'], when.astimezone(timezone.utc)))
+        utc = when.astimezone(timezone.utc)
+        if not 2 <= utc.year <= 9998:
+            raise ValueError('Invalid UTC finish date')
+        return cls(name, Victory(CampaignTimer.from_record(row['campaign']), minutes, frames, row['id'], utc))
 
 
 def recent(finishes):
@@ -93,7 +97,7 @@ class Comparison:
     rank: int | None
 
 
-def compare(finish, history):
+def compare(finish, history, *, uninterrupted=False):
     """Personal best at the time of this finish, and its place on today's board."""
     # The history is in recording order. An older personal best should still
     # be recognisable when the player opens it after improving on it.
@@ -103,10 +107,12 @@ def compare(finish, history):
             break
         if other.player == finish.player:
             previous.append(other)
-    if not finish.ranked:
+    if not finish.ranked or uninterrupted and finish.campaign.loads:
         return Comparison(not previous, None, None)
-    best = min((f.ticks for f in previous if f.ranked), default=None)
-    position = next((i for i, f in enumerate(ranking(history), 1)
+    best = min((f.ticks for f in previous if f.ranked and not (uninterrupted and f.campaign.loads)),
+               default=None)
+    board = ranking(history, uninterrupted=uninterrupted)
+    position = next((i for i, f in enumerate(board, 1)
                      if f.victory.id == finish.victory.id), None)
     return Comparison(not previous, best, position)
 
