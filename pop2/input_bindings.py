@@ -2,7 +2,7 @@
 
 This is a port-only feature. The original reads a fixed keyboard; the game
 logic receives the original keys (arrows, Shift, Ctrl, Space, Escape, F1).
-The input router expands directional jumps into pairs of arrows.
+The input router expands keypad diagonals into pairs of arrows.
 """
 
 from dataclasses import dataclass
@@ -25,6 +25,8 @@ ACTIONS = (
     Action('jump_forward', 'Jump Forward', 'JumpForward', ()),
     Action('jump_left', 'Jump Left', 'JumpLeft', ()),
     Action('jump_right', 'Jump Right', 'JumpRight', ()),
+    Action('down_left', 'Down Left', 'DownLeft', (), on_controller=False),
+    Action('down_right', 'Down Right', 'DownRight', (), on_controller=False),
     Action('grab', 'Grab / Careful step', 'Shift_L', ('Shift_L', 'Shift_R')),
     Action('sword', 'Sword / Strike', 'Control_L', ('Control_L', 'Control_R')),
     Action('time', 'Show time left', 'space', ('space',)),
@@ -35,7 +37,7 @@ ACTION_BY_NAME = {action.name: action for action in ACTIONS}
 COMMAND_ACTIONS = ('pause', 'menu')
 GAMEPLAY_ACTIONS = tuple(action.name for action in ACTIONS if action.name not in COMMAND_ACTIONS)
 JUMP_ACTIONS = ('jump_forward', 'jump_left', 'jump_right')
-SLOTS = 2
+DOWN_DIAGONALS = ('down_left', 'down_right')
 
 # Every key the game logic itself listens to during play. A physical key with
 # one of these names that the player moved elsewhere must not still act.
@@ -53,8 +55,9 @@ LOCKED_KEYS = {'pause': 'Escape', 'menu': 'F1'}
 KEYPAD_ALIASES = {
     'KP_Insert': 'KP_0', 'KP_End': 'KP_1', 'KP_Down': 'KP_2', 'KP_Next': 'KP_3',
     'KP_Left': 'KP_4', 'KP_Begin': 'KP_5', 'KP_Right': 'KP_6', 'KP_Home': 'KP_7',
-    'KP_Up': 'KP_8', 'KP_Prior': 'KP_9', 'KP_Delete': 'KP_Decimal',
+    'KP_Up': 'KP_8', 'KP_Prior': 'KP_9', 'KP_Delete': 'KP_Decimal', 'KP_Separator': 'KP_Decimal',
 }
+KEYPAD_KEYS = frozenset(KEYPAD_ALIASES.values())
 
 
 def key_token(keysym):
@@ -152,10 +155,12 @@ def pad_name(token, style='xbox'):
 
 
 KEYBOARD_DEFAULTS = {
-    'left': ('Left', None), 'right': ('Right', None), 'up': ('Up', 'KP_8'),
-    'jump_forward': (None, None), 'jump_left': ('KP_7', None), 'jump_right': ('KP_9', None),
-    'down': ('Down', None), 'grab': ('Shift', None), 'sword': ('Control', None),
-    'time': ('space', None), 'pause': ('Escape', None), 'menu': ('F1', None),
+    'left': ('Left', 'KP_4', None), 'right': ('Right', 'KP_6', None), 'up': ('Up', 'KP_8', None),
+    'down': ('Down', 'KP_2', 'KP_5'), 'jump_forward': (None, None, None),
+    'jump_left': ('KP_7', None, None), 'jump_right': ('KP_9', None, None),
+    'down_left': ('KP_1', None, None), 'down_right': ('KP_3', None, None),
+    'grab': ('Shift', 'KP_Decimal', None), 'sword': ('Control', 'KP_0', None),
+    'time': ('space', None, None), 'pause': ('Escape', None, None), 'menu': ('F1', None, None),
 }
 CONTROLLER_DEFAULTS = {
     'up': (None, None), 'down': ('b', None), 'grab': ('rightshoulder', 'righttrigger'),
@@ -166,7 +171,7 @@ CONTROLLER_DEFAULTS = {
 
 
 class Bindings:
-    """Two slots per action; one physical key or button belongs to one slot."""
+    """One physical key or button belongs to one slot."""
 
     def __init__(self, kind, slots=None):
         if kind not in ('keyboard', 'controller'):
@@ -175,7 +180,11 @@ class Bindings:
         defaults = KEYBOARD_DEFAULTS if kind == 'keyboard' else CONTROLLER_DEFAULTS
         self.slots = {name: list(defaults[name]) for name in self.actions}
         if slots is not None:
-            self.slots = {name: list(slots.get(name, (None, None))) for name in self.actions}
+            self.slots = {name: list(slots.get(name, [None] * self.slot_count)) for name in self.actions}
+
+    @property
+    def slot_count(self):
+        return 3 if self.kind == 'keyboard' else 2
 
     @property
     def actions(self):
@@ -212,7 +221,7 @@ class Bindings:
 
     def assign(self, action, slot, token):
         """Put a key in a slot; a key already used elsewhere swaps places."""
-        if action not in self.slots or not 0 <= slot < SLOTS:
+        if action not in self.slots or not 0 <= slot < self.slot_count:
             raise ValueError('Invalid binding slot')
         if self.slot_locked(action, slot) or not self.valid_token(token):
             return False
@@ -243,8 +252,8 @@ class Bindings:
         seen = set()
         for name in chosen.actions:
             saved = data.get(name)
-            saved = list(saved)[:SLOTS] if isinstance(saved, (list, tuple)) else []
-            saved += [None] * (SLOTS - len(saved))
+            saved = list(saved)[:chosen.slot_count] if isinstance(saved, (list, tuple)) else []
+            saved += [None] * (chosen.slot_count - len(saved))
             for slot, token in enumerate(saved):
                 if chosen.slot_locked(name, slot):
                     chosen.slots[name][slot] = chosen.locked[name]
@@ -259,9 +268,19 @@ class Bindings:
                     token = bindings.keys(action)[0]
                     if token not in seen:
                         chosen.assign(action, 0, token)
-                if chosen.slots['up'] == ['Up', None] and 'KP_8' not in seen:
+                if chosen.slots['up'] == ['Up', None, None] and 'KP_8' not in seen:
                     chosen.assign('up', 1, 'KP_8')
             elif chosen.slots['up'] == ['a', None]:
                 chosen.clear('up', 0)
                 chosen.assign('jump_forward', 0, 'a')
+        if kind == 'keyboard' and not any(name in data for name in DOWN_DIAGONALS):
+            # Only add the new keypad keys once. Keep old custom keys in
+            # place, including the player's choice to clear a jump.
+            for action in ('left', 'right', 'down', 'grab', 'sword', *DOWN_DIAGONALS):
+                slots = chosen.slots[action]
+                if action not in DOWN_DIAGONALS and slots[0] != bindings.slots[action][0]:
+                    continue
+                for token in bindings.keys(action):
+                    if token in KEYPAD_KEYS and token not in seen and None in slots:
+                        chosen.assign(action, slots.index(None), token)
         return chosen

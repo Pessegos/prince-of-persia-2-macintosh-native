@@ -17,8 +17,16 @@ from pop2.input_bindings import (ACTION_BY_NAME, CANONICAL_KEYS, COMMAND_ACTIONS
 
 
 # ReadKeyboard (Mac CODE 2:5614) sees these keys on both axes at once.
-# Deliver Up first so the standing chord is complete before a run can start.
-JUMP_CHORDS = {'JumpLeft': ('Up', 'Left'), 'JumpRight': ('Up', 'Right')}
+# Deliver the vertical key first so a horizontal press cannot start a run.
+DIRECTION_CHORDS = {'JumpLeft': ('Up', 'Left'), 'JumpRight': ('Up', 'Right'),
+                    'DownLeft': ('Down', 'Left'), 'DownRight': ('Down', 'Right')}
+
+# Windows sends navigation virtual keys for the keypad with Num Lock off.
+WIN_KEYPAD_NAV = {
+    0x2D: 'KP_0', 0x23: 'KP_1', 0x28: 'KP_2', 0x22: 'KP_3', 0x25: 'KP_4',
+    0x0C: 'KP_5', 0x27: 'KP_6', 0x24: 'KP_7', 0x26: 'KP_8', 0x21: 'KP_9',
+    0x2E: 'KP_Decimal',
+}
 
 
 class KeyRouter:
@@ -46,7 +54,7 @@ class KeyRouter:
 
     def holding(self, key):
         return [source for source, held in self.sources.items()
-                if held == key or key in JUMP_CHORDS.get(held, ())]
+                if held == key or key in DIRECTION_CHORDS.get(held, ())]
 
     def pad_sources(self):
         return [source for source in self.sources if source.startswith('pad:')]
@@ -61,6 +69,10 @@ class KeyRouter:
 
 def key_source(keysym):
     """One physical key, whatever case or Num Lock state it reports."""
+    # Windows sends a single release for both Shifts, which Tk can call
+    # Shift_L even after Shift_R. The keyboard drawing tracks sides separately.
+    if sys.platform == 'win32' and keysym in ('Shift_L', 'Shift_R'):
+        return 'key:Shift'
     if len(keysym) == 1:
         return 'key:' + keysym.lower()
     return 'key:' + KEYPAD_ALIASES.get(keysym, keysym)
@@ -74,10 +86,12 @@ def physical_keysym(event):
     """
     if sys.platform == 'win32':
         code = getattr(event, 'keycode', None)
-        if code in (0x67, 0x68, 0x69):
+        if code in range(0x60, 0x6A):
             return f'KP_{code - 0x60}'
+        if code == 0x6E:
+            return 'KP_Decimal'
         if not getattr(event, 'state', 0) & 0x40000:
-            return {0x24: 'KP_7', 0x26: 'KP_8', 0x21: 'KP_9'}.get(code, event.keysym)
+            return WIN_KEYPAD_NAV.get(code, event.keysym)
     return event.keysym
 
 
@@ -95,7 +109,7 @@ PAD_REPLAY_KEYS = {'a': 'Escape', 'b': 'BackSpace', 'back': 'Escape', 'start': '
 # Modifiers reach the game before directions pressed in the same poll, as
 # the keyboard restore order does (mac_input chords).
 PRESS_ORDER = {'Shift_L': 0, 'Control_L': 0, 'Up': 1, 'Down': 1, 'Left': 2, 'Right': 2}
-PRESS_ORDER.update(dict.fromkeys(JUMP_CHORDS, 1))
+PRESS_ORDER.update(dict.fromkeys(DIRECTION_CHORDS, 1))
 # On the Controls page's controller overview the pad's buttons are drawn as they
 # are pressed: only these still move about the page (no tab switching, so the
 # stick and bumpers can be tried); the others are only shown.
@@ -229,7 +243,7 @@ class InputRouting:
                 self.apply_game_action(page.capture_key(physical_keysym(event)))
             return 'break'
         if router.recorded(source):
-            if context == 'text' or router.key_of(source) in JUMP_CHORDS:
+            if context == 'text' or router.key_of(source) in DIRECTION_CHORDS:
                 return 'break'
             key, routed = router.key_of(source), True
         else:
@@ -238,8 +252,8 @@ class InputRouting:
                 key = self.forward_jump_key()
         if not routed:
             return self.key_press_unrouted(event)
-        if key in JUMP_CHORDS:
-            return self.press_jump_chord(source, key, event)
+        if key in DIRECTION_CHORDS:
+            return self.press_direction_chord(source, key, event)
         router.press(source, key)
         if key is None:
             return 'break'
@@ -256,8 +270,8 @@ class InputRouting:
         key, last = router.release(source)
         if key is None or not last:
             return 'break'
-        if key in JUMP_CHORDS:
-            return self.release_jump_chord(key, event)
+        if key in DIRECTION_CHORDS:
+            return self.release_direction_chord(key, event)
         if key == event.keysym:
             return self.key_release_unrouted(event)
         return self.deliver_key(key, False, event)
@@ -266,17 +280,17 @@ class InputRouting:
         """Windows without a playable character have only the normal Up action."""
         return 'Up'
 
-    def press_jump_chord(self, source, key, event=None):
+    def press_direction_chord(self, source, key, event=None):
         router = self.key_router
-        fresh = [part for part in JUMP_CHORDS[key] if not router.holding(part)]
+        fresh = [part for part in DIRECTION_CHORDS[key] if not router.holding(part)]
         router.press(source, key)
         for part in fresh:
             self.deliver_key(part, True, event)
         return 'break'
 
-    def release_jump_chord(self, key, event=None):
-        # A regular arrow, stick, or another jump can still own either half.
-        for part in reversed(JUMP_CHORDS[key]):
+    def release_direction_chord(self, key, event=None):
+        # A regular arrow, stick, or another diagonal can still own either half.
+        for part in reversed(DIRECTION_CHORDS[key]):
             if not self.key_router.holding(part):
                 self.deliver_key(part, False, event)
         return 'break'
@@ -392,8 +406,8 @@ class InputRouting:
                 presses.append((PRESS_ORDER.get(key, 3), name, key))
         for _order, name, key in sorted(presses):
             source = 'pad:' + name
-            if key in JUMP_CHORDS:
-                self.press_jump_chord(source, key)
+            if key in DIRECTION_CHORDS:
+                self.press_direction_chord(source, key)
             else:
                 router.press(source, key)
                 if context in ('menu', 'text', 'copy', 'dev') and name in PAD_DIRECTIONS:
@@ -416,8 +430,8 @@ class InputRouting:
 
     def release_pad_source(self, source):
         key, last = self.key_router.release(source)
-        if key in JUMP_CHORDS and last:
-            self.release_jump_chord(key)
+        if key in DIRECTION_CHORDS and last:
+            self.release_direction_chord(key)
         elif key is not None and last:
             self.deliver_key(key, False)
 

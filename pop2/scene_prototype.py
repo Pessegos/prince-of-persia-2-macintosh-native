@@ -1117,12 +1117,14 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         else:
             return self.queue_horizontal_action(direction, "run")
 
-    def press_jump_chord(self, source, key, event=None):
+    def press_direction_chord(self, source, key, event=None):
+        if key not in ('JumpLeft', 'JumpRight'):
+            return super().press_direction_chord(source, key, event)
         direction = -1 if key == 'JumpLeft' else 1
         turning = (not self.horizontal_input and not self.up_held and self._is_resting()
                    and self.gameplay_controls_available() and not self.sword_drawn
                    and facing_for_direction(direction) != self.sequence_state.facing)
-        result = super().press_jump_chord(source, key, event)
+        result = super().press_direction_chord(source, key, event)
         if turning and self.sequence_state.sequence_id == STANDING_TURN_SEQUENCE:
             # DoTurn consumes Backward. Keep a dedicated tap's direction
             # pending with Up through the turn, even on an early release.

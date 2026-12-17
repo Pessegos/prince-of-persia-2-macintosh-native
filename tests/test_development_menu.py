@@ -429,7 +429,10 @@ class MenuSceneTests(unittest.TestCase):
     def test_text_keys_resume_pause_without_gameplay_or_repeat_until_release(self):
         scene = self.scene
         scene.jump_to_screen("Room 5")
-        for key in ("a", "space", "Return", "Tab", "KP_0"):
+        # A keypad digit is a text key only after its gameplay binding is cleared.
+        self.assertEqual(scene.keyboard_bindings.slots["sword"][1], "KP_0")
+        scene.keyboard_bindings.clear("sword", 1)
+        for key in ("a", "space", "Return", "Tab", "0", "KP_0"):
             with self.subTest(key=key):
                 scene.set_paused(True)
                 before = scene.sequence_state.__dict__.copy()
@@ -446,6 +449,23 @@ class MenuSceneTests(unittest.TestCase):
                 # still fall through once the pause-resume hold is released.
                 self.assertEqual(scene.dev_key_press(event),
                                  'break' if key == 'space' else None)
+
+    def test_keypad_modifiers_behave_like_ctrl_and_shift_during_pause(self):
+        scene = self.scene
+        scene.jump_to_screen("Room 5")
+        scene.set_paused(True)
+        before = scene.sequence_state.__dict__.copy()
+        for key in ("Control_L", "KP_0", "KP_Insert", "Shift_L", "KP_Decimal", "KP_Delete"):
+            with self.subTest(key=key):
+                ctrl = key in ("Control_L", "KP_0", "KP_Insert")
+                for _ in range(2):
+                    self.assertEqual(scene.dev_key_press(self.event(key)), "break")
+                    self.assertTrue(scene.paused)
+                    self.assertEqual((scene.ctrl_held, scene.shift_held), (ctrl, not ctrl))
+                self.assertEqual(scene.dev_key_release(self.event(key)), "break")
+                self.assertFalse(scene.ctrl_held or scene.shift_held)
+                self.assertEqual(scene.sequence_state.__dict__, before)
+                self.assertTrue(scene.paused)
 
     def test_command_lock_function_and_media_keys_leave_the_game_paused(self):
         scene = self.scene

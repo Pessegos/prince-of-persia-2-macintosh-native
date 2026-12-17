@@ -42,7 +42,7 @@ class BindingTests(unittest.TestCase):
         self.assertEqual(keys.keys('up'), ('Up', 'KP_8'))
         self.assertEqual(keys.keys('jump_right'), ('KP_9',))
         self.assertEqual(keys.keys('jump_forward'), ())
-        for token in 'weruiosdfjkl789':
+        for token in (*'weruiosdfjkl0123456789', 'comma', 'period'):
             self.assertIsNone(keys.action_for(token))
         self.assertEqual(pad.keys('jump_forward'), ('a',))
         self.assertEqual(pad.keys('grab'), ('rightshoulder', 'righttrigger'))
@@ -75,11 +75,32 @@ class BindingTests(unittest.TestCase):
         for layout in (keys, pad):
             self.assertEqual(Bindings.from_saved(layout.kind, layout.to_saved()), layout)
 
+    def test_upgrade_two_slot_keyboard_keeps_custom_assignments_and_cleared_jumps(self):
+        saved = {'left': ['Left', None], 'right': ['Right', None], 'up': ['Up', 'KP_8'],
+                 'down': ['Down', None], 'jump_left': ['KP_7', None], 'jump_right': ['KP_9', None],
+                 'jump_forward': [None, None], 'grab': ['Shift', None], 'sword': ['Control', None],
+                 'time': ['space', None], 'pause': ['Escape', None], 'menu': ['F1', None]}
+        self.assertEqual(Bindings.from_saved('keyboard', saved), Bindings('keyboard'))
+        saved.update(left=['Left', 'a'], time=['KP_0', 'KP_1'], jump_right=[None, None])
+        keys = Bindings.from_saved('keyboard', saved)
+        self.assertEqual(keys.keys('left'), ('Left', 'a', 'KP_4'))
+        self.assertEqual(keys.keys('time'), ('KP_0', 'KP_1'))
+        self.assertEqual(keys.keys('sword'), ('Control',))
+        self.assertEqual(keys.keys('down_left'), ())
+        self.assertEqual(keys.keys('jump_right'), ())
+        keys.clear('down', 2)
+        keys.clear('down_right', 0)
+        self.assertEqual(Bindings.from_saved('keyboard', keys.to_saved()), keys)
+
     def test_defaults_are_the_original_keys(self):
         bindings = Bindings('keyboard')
-        self.assertEqual(bindings.keys('left'), ('Left',))
-        self.assertEqual(bindings.keys('grab'), ('Shift',))
-        self.assertEqual(bindings.keys('sword'), ('Control',))
+        self.assertEqual(bindings.keys('left'), ('Left', 'KP_4'))
+        self.assertEqual(bindings.keys('right'), ('Right', 'KP_6'))
+        self.assertEqual(bindings.keys('down'), ('Down', 'KP_2', 'KP_5'))
+        self.assertEqual(bindings.keys('down_left'), ('KP_1',))
+        self.assertEqual(bindings.keys('down_right'), ('KP_3',))
+        self.assertEqual(bindings.keys('grab'), ('Shift', 'KP_Decimal'))
+        self.assertEqual(bindings.keys('sword'), ('Control', 'KP_0'))
         self.assertEqual(bindings.keys('time'), ('space',))
         self.assertEqual(set(bindings.slots), set(KEYBOARD_DEFAULTS))
         pad = Bindings('controller')
@@ -94,17 +115,18 @@ class BindingTests(unittest.TestCase):
         self.assertEqual(key_token('KP_4'), 'KP_4')
         self.assertEqual(key_source('J'), key_source('j'))
         self.assertEqual(key_source('KP_Home'), key_source('KP_7'))
+        self.assertEqual(key_source('KP_Separator'), key_source('KP_Delete'))
 
     def test_a_used_key_swaps_places_instead_of_doing_two_things(self):
         bindings = Bindings('keyboard')
         self.assertTrue(bindings.assign('up', 1, 'Shift'))
-        self.assertEqual(bindings.slots['up'], ['Up', 'Shift'])
-        self.assertEqual(bindings.slots['grab'], ['KP_8', None])
+        self.assertEqual(bindings.slots['up'], ['Up', 'Shift', None])
+        self.assertEqual(bindings.slots['grab'], ['KP_8', 'KP_Decimal', None])
         self.assertTrue(bindings.assign('grab', 0, 'Up'))
-        self.assertEqual(bindings.slots['grab'], ['Up', None])
-        self.assertEqual(bindings.slots['up'], ['KP_8', 'Shift'])
+        self.assertEqual(bindings.slots['grab'], ['Up', 'KP_Decimal', None])
+        self.assertEqual(bindings.slots['up'], ['KP_8', 'Shift', None])
         self.assertTrue(bindings.assign('up', 0, 'Shift'))
-        self.assertEqual(bindings.slots['up'], ['Shift', 'KP_8'])
+        self.assertEqual(bindings.slots['up'], ['Shift', 'KP_8', None])
 
     def test_escape_f1_and_window_keys_cannot_be_moved_or_reused(self):
         bindings = Bindings('keyboard')
@@ -123,11 +145,13 @@ class BindingTests(unittest.TestCase):
         saved = {'left': ['a', 'a'], 'right': ['a', 'F5'], 'pause': ['q', 'p'],
                  'up': 'k', 'grab': ['j', 7], 'unknown': ['x']}
         bindings = Bindings.from_saved('keyboard', saved)
-        self.assertEqual(bindings.slots['left'], ['a', None])
-        self.assertEqual(bindings.slots['right'], [None, None])
-        self.assertEqual(bindings.slots['pause'], ['Escape', 'p'])
-        self.assertEqual(bindings.slots['up'], [None, None])
-        self.assertEqual(bindings.slots['grab'], ['j', None])
+        self.assertEqual(bindings.slots['left'], ['a', None, None])
+        self.assertEqual(bindings.slots['right'], [None, None, None])
+        self.assertEqual(bindings.slots['pause'], ['Escape', 'p', None])
+        self.assertEqual(bindings.slots['menu'], ['F1', None, None])
+        self.assertEqual(Bindings.from_saved('controller', {'menu': []}).keys('menu'), ('start',))
+        self.assertEqual(bindings.slots['up'], [None, None, None])
+        self.assertEqual(bindings.slots['grab'], ['j', None, None])
         self.assertNotIn('unknown', bindings.slots)
         self.assertEqual(Bindings.from_saved('keyboard', {}), Bindings('keyboard'))
         self.assertEqual(Bindings.from_saved('keyboard', None), Bindings('keyboard'))
@@ -224,22 +248,89 @@ class KeyRoutingTests(unittest.TestCase):
     def test_windows_keypad_both_lock_states_and_dedicated_navigation(self):
         host = RoutedHost()
         with patch.object(sys, 'platform', 'win32'):
-            for digit, code, name, key in ((7, 0x24, 'Home', 'JumpLeft'),
+            for digit, code, name, key in ((0, 0x2D, 'Insert', 'Control_L'),
+                                           (1, 0x23, 'End', 'DownLeft'),
+                                           (2, 0x28, 'Down', 'Down'),
+                                           (3, 0x22, 'Next', 'DownRight'),
+                                           (4, 0x25, 'Left', 'Left'),
+                                           (5, 0x0C, 'Clear', 'Down'),
+                                           (6, 0x27, 'Right', 'Right'),
+                                           (7, 0x24, 'Home', 'JumpLeft'),
                                            (8, 0x26, 'Up', 'Up'),
                                            (9, 0x21, 'Prior', 'JumpRight')):
+                arrow = name in ('Left', 'Right', 'Up', 'Down')
                 for sym, vk, state, expected in ((str(digit), 0x60 + digit, 8, (key, True)),
                                                   (name, code, 0, (key, True)),
                                                   (str(digit), 0x30 + digit, 0, (str(digit), False)),
-                                                  (name, code, 0x40000, (name, name == 'Up'))):
+                                                  (name, code, 0x40000, (name, arrow))):
                     event = SimpleNamespace(keysym=sym, keycode=vk, state=state)
                     self.assertEqual(host.routed_key(event, 'gameplay'), expected)
                     for context in ('text', 'menu'):
                         self.assertEqual(host.routed_key(event, context), (sym, False))
+            for sym, code, state in (('period', 0x6E, 8), ('comma', 0x6E, 8), ('Delete', 0x2E, 0)):
+                event = SimpleNamespace(keysym=sym, keycode=code, state=state)
+                self.assertEqual(host.routed_key(event, 'gameplay'), ('Shift_L', True))
+                self.assertEqual(host.routed_key(event, 'text'), (sym, False))
+                self.assertEqual(host.routed_key(event, 'menu'), (sym, False))
+            event = SimpleNamespace(keysym='Delete', keycode=0x2E, state=0x40000)
+            self.assertEqual(host.routed_key(event, 'gameplay'), ('Delete', False))
             host.dev_key_press(SimpleNamespace(keysym='9', keycode=105, state=8))
             host.dev_key_release(SimpleNamespace(keysym='Prior', keycode=33, state=0))
         self.assertEqual(host.calls, [('up', True), ('horizontal', 1, True),
                                       ('horizontal', 1, False), ('up', False)])
         self.assertEqual((host.key_router.sources, host.held_keys(), host.window_keys_down), ({}, {}, set()))
+
+    def test_windows_keypad_and_separate_arrow_release_independently_across_num_lock_changes(self):
+        host = RoutedHost()
+        arrow = SimpleNamespace(keysym='Left', keycode=0x25, state=0x40000)
+        off = SimpleNamespace(keysym='Left', keycode=0x25, state=0)
+        on = SimpleNamespace(keysym='4', keycode=0x64, state=8)
+        with patch.object(sys, 'platform', 'win32'):
+            for press, release in ((on, off), (off, on)):
+                host.dev_key_press(arrow)
+                host.dev_key_press(press)
+                self.assertEqual(set(host.held_keys().values()), {'Left', 'KP_4'})
+                host.dev_key_release(release)
+                self.assertEqual(set(host.held_keys().values()), {'Left'})
+                self.assertEqual(host.window_keys_down, {'Left'})
+                host.dev_key_release(arrow)
+                self.assertEqual((host.key_router.sources, host.held_keys(), host.window_keys_down), ({}, {}, set()))
+
+    def test_keypad_down_diagonals_and_modifiers_keep_overlapping_sources(self):
+        host = RoutedHost()
+        send(host, 'KP_End', True)
+        send(host, 'KP_1', True)
+        self.assertEqual(host.calls, [('down', True), ('horizontal', -1, True)])
+        send(host, 'KP_5', True)
+        send(host, 'KP_4', True)
+        send(host, 'KP_1', False)
+        self.assertEqual(host.window_keys_down, {'Down', 'Left'})
+        send(host, 'KP_Left', False)
+        send(host, 'KP_Begin', False)
+        self.assertFalse(host.window_keys_down)
+        for keypad, physical, action in (('KP_Decimal', 'Shift_R', 'shift'), ('KP_0', 'Control_R', 'ctrl')):
+            for first, last in ((keypad, physical), (physical, keypad)):
+                send(host, first, True)
+                send(host, last, True)
+                send(host, first, False)
+                self.assertEqual(host.calls[-1], (action, True))
+                send(host, last, False)
+                self.assertEqual(host.calls[-1], (action, False))
+        self.assertEqual((host.key_router.sources, host.held_keys(), host.window_keys_down), ({}, {}, set()))
+
+    def test_windows_right_shift_released_as_left_cannot_leave_keypad_grab_stuck(self):
+        host = RoutedHost()
+        with patch.object(sys, 'platform', 'win32'), patch('pop2.window_controls.shifts_down') as shifts:
+            shifts.return_value = {'Shift_R'}
+            host.dev_key_press(SimpleNamespace(keysym='Shift_R', keycode=16, state=0))
+            send(host, 'KP_Decimal', True)
+            shifts.return_value = set()
+            host.dev_key_release(SimpleNamespace(keysym='Shift_L', keycode=16, state=0))
+            self.assertEqual(host.window_keys_down, {'Shift_L'})
+            self.assertEqual(host.calls[-1], ('shift', True))
+            send(host, 'KP_Delete', False)
+            self.assertEqual(host.calls[-1], ('shift', False))
+            self.assertEqual((host.key_router.sources, host.held_keys(), host.window_keys_down), ({}, {}, set()))
 
     def test_jump_autorepeat_and_overlapping_sources_release_only_their_own_keys(self):
         host = RoutedHost()
@@ -557,6 +648,27 @@ class ControlsPageTests(unittest.TestCase):
         page.key('Prior')
         self.assertEqual(page.device, 'keyboard')
 
+    def test_keypad_assignments_can_be_edited_and_cleared_independently(self):
+        page = self.page()
+        page.view = 'remap'
+        page.focus = page.controls().index(('slot', 'down', 0))
+        page.key('Right')
+        page.key('Right')
+        self.assertEqual(page.focused, ('slot', 'down', 2))
+        self.assertEqual(page.hit(*page.control_rect(page.focused)[:2]), page.focus)
+        self.assertEqual(page.key('Delete'), 'controls_saved')
+        self.assertEqual(page.keyboard.keys('down'), ('Down', 'KP_2'))
+        self.assertIsNone(page.keyboard.action_for('KP_5'))
+        page.key('Return')
+        self.assertEqual(page.capture_key('KP_Begin'), 'controls_saved')
+        self.assertEqual(page.keyboard, Bindings('keyboard'))
+        page.key('Left')
+        self.assertEqual(page.focused, ('slot', 'down', 1))
+        for action in ('down_left', 'down_right'):
+            page.focus = page.controls().index(('slot', action, 0))
+            self.assertEqual(page.key('Delete'), 'controls_saved')
+        self.assertFalse({'KP_1', 'KP_3'} & page.keyboard_colors().keys())
+
     def test_listening_assigns_swaps_and_explains(self):
         page = self.page()
         page.view = 'remap'
@@ -564,7 +676,7 @@ class ControlsPageTests(unittest.TestCase):
         page.key('Return')
         self.assertEqual(page.listening, ('up', 1))
         self.assertEqual(page.capture_key('Shift_L'), 'controls_saved')
-        self.assertEqual(page.keyboard.slots['up'], ['Up', 'Shift'])
+        self.assertEqual(page.keyboard.slots['up'], ['Up', 'Shift', None])
         self.assertIn('Grab', page.message)
         page.key('Return')
         self.assertEqual(page.capture_key('F2'), 'changed')
@@ -572,9 +684,9 @@ class ControlsPageTests(unittest.TestCase):
         page.key('Return')
         self.assertEqual(page.capture_key('Escape'), 'changed')
         self.assertIsNone(page.listening)
-        self.assertEqual(page.keyboard.slots['up'], ['Up', 'Shift'])
+        self.assertEqual(page.keyboard.slots['up'], ['Up', 'Shift', None])
         self.assertEqual(page.key('Delete'), 'controls_saved')
-        self.assertEqual(page.keyboard.slots['up'], ['Up', None])
+        self.assertEqual(page.keyboard.slots['up'], ['Up', None, None])
         page.focus = page.controls().index(('slot', 'pause', 0))
         page.key('Return')
         self.assertIsNone(page.listening)
@@ -1954,6 +2066,15 @@ class ControlsPageFontTests(unittest.TestCase):
         from tests.test_terrain import RooftopSceneTests
         RooftopSceneTests.setUp(self)
 
+    def test_key_names_fit_all_three_columns_at_native_size(self):
+        from pop2.bitmap_labels import label_text
+        from pop2.input_bindings import KEY_NAMES
+
+        width = min(right - left - 8 for left, right in ControlsPage.KEY_SLOTS)
+        for token, name in KEY_NAMES.items():
+            label = controls_page.SLOT_KEY_NAMES.get(token, name)
+            self.assertLessEqual(label_text(self.scene.ui_font, label, '#eeeeee').width, width, token)
+
     def test_no_label_is_squeezed_to_fit(self):
         # A label squeezed with NEAREST loses a column in every few: in "Change
         # buttons..." two of the three dots lost one and the first kept its own.
@@ -2029,6 +2150,33 @@ class SceneTests(unittest.TestCase):
                 self.tick()
                 trace.append(self.state())
         return trace
+
+    def test_keypad_movement_crouch_step_and_sword_match_the_original_keys(self):
+        scene = self.new_scene()
+        scene.peaceful = True
+
+        def trace(keys, facing):
+            scene.jump_to_room(1, row=1, x=250, facing=facing)
+            for key in keys:
+                send(scene, key, True)
+            states = [self.state()]
+            for tick in range(12):
+                if tick == 6:
+                    for key in reversed(keys):
+                        send(scene, key, False)
+                self.tick()
+                states.append(self.state())
+            self.assertFalse(scene.window_keys_down)
+            self.assertFalse(scene.key_router.sources)
+            return states
+
+        for keypad, original in ((('KP_1',), ('Down', 'Left')), (('KP_3',), ('Down', 'Right')),
+                                 (('KP_2',), ('Down',)), (('KP_5',), ('Down',)),
+                                 (('KP_4',), ('Left',)), (('KP_6',), ('Right',)),
+                                 (('KP_Decimal', 'KP_6'), ('Shift_L', 'Right')), (('KP_0',), ('Control_L',))):
+            for facing in (0, 1):
+                with self.subTest(keypad=keypad, facing=facing):
+                    self.assertEqual(trace(keypad, facing), trace(original, facing))
 
     def test_one_button_forward_and_up_are_distinct_from_rest(self):
         scene = self.new_scene()
@@ -2267,8 +2415,8 @@ class SceneTests(unittest.TestCase):
         # The chosen key does nothing more until it is released.
         send(scene, 'j', True)
         send(scene, 'j', False)
-        self.assertEqual(scene.keyboard_bindings.slots['grab'], ['Shift', 'j'])
-        self.assertEqual(load_preferences().keyboard_bindings['grab'], ['Shift', 'j'])
+        self.assertEqual(scene.keyboard_bindings.slots['grab'], ['Shift', 'j', None])
+        self.assertEqual(load_preferences().keyboard_bindings['grab'], ['Shift', 'j', None])
         send(scene, 'Escape', True)
         send(scene, 'Escape', False)
         send(scene, 'Escape', True)

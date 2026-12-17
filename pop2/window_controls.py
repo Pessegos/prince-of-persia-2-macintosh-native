@@ -27,6 +27,7 @@ from pop2.tk_photo import put_pixels
 from pop2.tk_pointer import refresh_pointer
 
 
+MODIFIER_KEYS = {'shift': ('Shift_L', 'Shift_R'), 'ctrl': ('Control_L', 'Control_R')}
 PAUSE_GAMEPLAY_KEYS = frozenset({
     "Left", "Right", "Up", "Down", "Shift_L", "Shift_R", "Control_L", "Control_R",
 })
@@ -473,9 +474,8 @@ class WindowControls(InputRouting):
         elif event.keysym in PAUSE_GAMEPLAY_KEYS:
             key = event.keysym.lower().split('_')[0]
             key = "ctrl" if key == "control" else key
-            if key in ("shift", "ctrl"):
-                pair = ("Shift_L", "Shift_R") if key == "shift" else ("Control_L", "Control_R")
-                pressed = bool(set(pair).intersection(self.window_keys_down))
+            if key in MODIFIER_KEYS:
+                pressed = not self.window_keys_down.isdisjoint(MODIFIER_KEYS[key])
             self.set_key_state(key, pressed)
 
     def restore_held_gameplay_controls(self, keys):
@@ -1755,7 +1755,7 @@ class WindowControls(InputRouting):
 
     def follow_held_key(self, event, pressed):
         from pop2.controls_page import held_key
-        from pop2.input_bindings import key_token
+        from pop2.input_bindings import KEYPAD_KEYS, key_token
 
         keysym = physical_keysym(event)
         code = getattr(event, 'keycode', None)
@@ -1770,7 +1770,7 @@ class WindowControls(InputRouting):
                 self.follow_shifts(code, down)
                 return
         token = key_token(keysym)
-        if not coded or token in ('KP_7', 'KP_8', 'KP_9'):
+        if not coded or token in KEYPAD_KEYS:
             physical = ('keysym', token)
         else:
             physical = ('code', code, keysym if keysym in self.SIDED_KEYSYMS else '')
@@ -2437,6 +2437,11 @@ class WindowControls(InputRouting):
             self.escape_release(event)
         if released.intersection(self.pause_resume_keys):
             self.pause_resume_keys.difference_update(released)
+            return "break"
+        # A keypad modifier is delivered as the left key. Let the right
+        # Shift or Ctrl keep the same action held, and vice versa.
+        if any(event.keysym in pair and not self.window_keys_down.isdisjoint(pair)
+               for pair in MODIFIER_KEYS.values()):
             return "break"
         if self.modal_open():
             return "break"
