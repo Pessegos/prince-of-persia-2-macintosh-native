@@ -223,16 +223,34 @@ class CampaignSceneTests(unittest.TestCase):
         self.assertEqual(run.levels[5], LevelStats(5))
 
     def test_level_four_retry_starts_countdown_and_keeps_elapsed_time(self):
+        from types import SimpleNamespace
+        from pop2.enemy_profiles import QuickDrawRandom
+
         scene, run = self.scene, self.run_timer
         scene.load_level(4)
-        self.tick(16)
+        scene.combat.rng = QuickDrawRandom(831266149)
+        # Run off the first ledge. Leave both clocks alone through the
+        # fall's aftermath, the retry prompt and the first tree scene.
+        with patch.object(scene, 'render', lambda: None):
+            self.tick(16)
+            scene.horizontal_key(None, 1, True)
+            for _ in range(120):
+                self.tick()
+                if scene.death.prompt_visible:
+                    break
+            scene.horizontal_key(None, 1, False)
+            self.assertTrue(scene.death.prompt_visible)
+            played = run.total.ticks
+            self.assertGreater(played, 0)
+            self.tick(60)
+            self.assertEqual(run.total, LevelStats(played))
         self.assertFalse(scene.game.story.clock_started)
-        played = run.total.ticks
-        scene.death.counter = 8
-        scene.combat.player.life = 0
-        self.assertTrue(scene.restart_after_death())
+        space = SimpleNamespace(keysym='space', state=0, char=' ')
+        scene.dev_key_press(space)
+        scene.dev_key_release(space)
         self.assertEqual(scene.tree_variant, 1)
         self.assertTrue(scene.game.story.clock_started)
+        self.tick(3)
         scene.finish_intro()
         self.assertEqual(run.total, LevelStats(played, 1))
         scene.set_god_mode(True)
