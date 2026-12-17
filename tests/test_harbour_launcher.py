@@ -102,6 +102,53 @@ class HarbourTests(unittest.TestCase):
             np.testing.assert_array_equal(canvas.view("u4")[:, :, 0], expected)
             canvas.fill(0)  # overlays on the returned frame cannot leak into the next
 
+    def test_reflection_leaves_no_streak_between_sun_and_moon(self):
+        art = Harbour()
+        self.addCleanup(art.close)
+        for slot in (0, 76, 160, 240, 0):
+            image = np.asarray(art.render(0, slot))
+            tide = art._tide(0, art._level)
+            if slot in (0, 160):
+                np.testing.assert_array_equal(image[516:], tide[516:])
+            else:
+                # With both discs hidden even the faint turquoise tips
+                # must have gone. Compare against clear water alongside.
+                self.assertEqual(art.travel[slot, 1], 0)
+                clear = tide[522:590, 470:518, 0].max()
+                self.assertLessEqual(image[522:590, 422:470, 0].max(), clear)
+
+    def test_sun_and_moon_light_different_crests_on_the_same_tide(self):
+        art = Harbour()
+        self.addCleanup(art.close)
+        masks = {}
+        for slot in (44, 55, 132, 205, 251):
+            image = np.asarray(art.render(0, slot))
+            tide = art._tide(0, art._level)
+            center = 2 * int(art.travel[slot, 2])
+            path = np.s_[518:590, center - 40:center + 40, :3]
+            gain = image[path].astype(np.int16) - tide[path]
+            red, _, blue = gain.sum(axis=(0, 1))
+            self.assertGreater(max(red, blue), 0)
+            self.assertEqual(red > blue, slot in (44, 55, 251))
+            masks[slot] = (gain > 15).any(axis=2)
+        # A translated copy would still line up once centred on the sun.
+        self.assertGreater(np.count_nonzero(masks[44] ^ masks[55]), 100)
+
+    def test_moving_reflection_avoids_hull_bank_and_harbour_lights(self):
+        art = Harbour()
+        self.addCleanup(art.close)
+        x = np.arange(960)
+        for slot in (96, 108, 178, 216, 224):
+            image = np.asarray(art.render(slot * TICK, slot))
+            tide = art._tide(art.frame, art._level)
+            left, right = art.hulls[art.frame].T
+            hull = (x >= left[:, None]) & (x < right[:, None])
+            bank = x < 2 * np.repeat(art.shore, 2)[:, None]
+            water = tide[516:582]
+            lamps = (water[:, :, 0] > water[:, :, 2]) & (water[:, :, 0] > 90)
+            protected = hull | bank | lamps
+            np.testing.assert_array_equal(image[516:582][protected], water[protected])
+
     def test_both_sky_paths_match_the_original_rgba_blend(self):
         from PIL import Image
 
