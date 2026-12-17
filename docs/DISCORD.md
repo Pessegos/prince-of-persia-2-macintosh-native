@@ -39,6 +39,10 @@ covers direct Rich Presence, image URLs and the two buttons.
    controls the application name and icon. The port sends a separate
    [cover](discord/cover.png) for Basic and for screens such as the main
    menu in Detailed. Changing the portal icon leaves these images intact.
+   To rebuild the application icon after importing the Macintosh game,
+   run `python -m tools.build_discord_icon`. The output is a 1024 × 1024 PNG
+   in `rendered/discord-icon.png`. It combines the port's window icon with
+   the level 1 sky. Keep this export local, outside the tracked artwork.
 2. To test a different application, set `POP2_DISCORD_APP_ID` to its
    numeric **Application ID** from General Information. This overrides
    `APPLICATION_ID` in `pop2/discord_ipc.py`. Keep secrets and tokens out

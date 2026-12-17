@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace as Record
 import unittest
 from unittest.mock import Mock, patch
@@ -16,6 +17,31 @@ def live_scene():
     return Record(game=game, root=Mock(), discord_presence='off',
                   game_menu=None, dev_menu=None, copy_challenge=None, demo=None,
                   paused=False, cutscene_replay=None, intro=None, attract_stage=None)
+
+
+class ApplicationIconTests(unittest.TestCase):
+    @unittest.skipUnless(all((ASSET_DIR / name).is_file() for name in ('Prince.rsrc', 'Rooftops.rsrc')),
+                         'Imported level 1 resources required')
+    def test_icon_keeps_the_macintosh_sky_and_fits_a_circle(self):
+        import numpy as np
+        from PIL import Image
+        from pop2.render_opening import rooftop_scene_data
+        from tools.build_discord_icon import build_discord_icon
+
+        with TemporaryDirectory() as folder:
+            path = build_discord_icon(Path(folder) / 'icon.png')
+            with Image.open(path) as image:
+                self.assertEqual((image.format, image.mode, image.size), ('PNG', 'RGB', (1024, 1024)))
+                pixels = np.asarray(image)
+
+        # Compare with the raw strips. The middle tile covers the upper
+        # eight rows of the lowest tile in the room's back-to-front draw.
+        _, shapes, _ = rooftop_scene_data()
+        strip = np.vstack([np.asarray(shapes[3501]), np.asarray(shapes[3502]), np.asarray(shapes[3503])[8:19]])
+        sky = np.tile(strip[:, :, :3], (1, 6, 1))[:, :256]
+        y, x = np.where((pixels != sky.repeat(4, axis=0).repeat(4, axis=1)).any(axis=2))
+        self.assertEqual((x.min(), y.min(), x.max(), y.max()), (144, 144, 879, 879))
+        self.assertLess(np.hypot(abs(x - 511.5) + .5, abs(y - 511.5) + .5).max(), 512)
 
 
 class CardTests(unittest.TestCase):
