@@ -1,10 +1,16 @@
 """Render candidate Rich Presence pictures locally from a Macintosh import."""
 
-from PIL import Image
+from PIL import Image, ImageChops
 
+from pop2.animation_data import shape_id_for_action
+from pop2.game_session import GameResources
 from pop2.harbor import Harbor
 from pop2.paths import OUTPUT_DIR
-from pop2.render_opening import build_opening_room, decode_ctbl, decode_shap, draw_harbor, load_resource_file
+from pop2.render_opening import (
+    build_opening_room, character_sprite_top, decode_ctbl, decode_shap, draw_harbor,
+    kid_palette_for_level, load_resource_file,
+)
+from pop2.terrain import floor_y
 
 
 def voyage():
@@ -13,14 +19,49 @@ def voyage():
     return decode_shap(resources['SHAP'][28001]['data'], decode_ctbl(resources['CTBL'][28001]['data']))
 
 
-def rooftops(number):
-    """Draw a one-based rooftop room with its ship and water, without actors."""
+def rooftops(number, *, harbor=None, prince=None):
+    """Draw a one-based rooftop room with the ship's two passes around the actor."""
     room_id = number - 1
     room = build_opening_room(room_id=room_id)
-    harbor = Harbor()
+    if harbor is None:
+        harbor = Harbor()
     frame = draw_harbor(room.background, room_id, harbor)
     frame = Image.alpha_composite(frame, room.foreground)
+    if prince is not None:
+        sprite, x, y, row = prince
+        # The edge of the roof covers the toe just as the Prince takes off.
+        cover = room.actor_mask(row).crop((x, y, x + sprite.width, y + sprite.height))
+        frame.paste(sprite, (x, y), ImageChops.subtract(sprite.getchannel('A'), cover))
     return draw_harbor(frame, room_id, harbor, front=True)
+
+
+def action_pictures():
+    resources = GameResources.load()
+    palette = kid_palette_for_level(resources.kid, resources.level(1).kind)
+
+    def pose(action, x, dy, row=1):
+        # These left-facing frames have no sword attachment.
+        record = resources.frames[action]
+        shape = shape_id_for_action(resources.frames, resources.first_shape_id, action)
+        body = decode_shap(resources.kid['SHAP'][shape]['data'], palette)
+        top = character_sprite_top(floor_y(row) + dy + record.offset_y, body.height)
+        return body, x - record.offset_x, top, row
+
+    # Macintosh demo 250, frames 407–409 (zero-based). The same jump works in play.
+    leap = rooftops(1, prince=pose(41, 214, -26))
+    yield 'palace', 'leap', leap, (149, 80, 208)
+    yield 'palace', 'takeoff', rooftops(1, prince=pose(40, 244, -6)), (152, 88, 214)
+    yield 'palace', 'descent', rooftops(1, prince=pose(42, 181, -28)), (134, 83, 210)
+    yield 'palace', 'close', leap, (163, 91, 178)
+
+    # Keep the ship and waves at the phases observed during the running grab.
+    grip = rooftops(19, harbor=Harbor(ship_frame=31, wave_frame=3), prince=pose(80, 55, 0, row=2))
+    jump = rooftops(19, harbor=Harbor(ship_frame=23, wave_frame=3), prince=pose(41, 163, -26))
+    push = rooftops(19, harbor=Harbor(ship_frame=22, wave_frame=2), prince=pose(40, 193, -6))
+    yield 'harbor', 'grip', grip, (0, 188, 149)
+    yield 'harbor', 'jump', jump, (80, 76, 237)
+    yield 'harbor', 'push', push, (69, 60, 231)
+    yield 'harbor', 'stern', grip, (0, 93, 253)
 
 
 def level_one_pictures():
@@ -34,6 +75,7 @@ def level_one_pictures():
     yield 'harbor', 'ship', rooftops(19), (0, 0, 360)
     yield 'harbor', 'pier', rooftops(16), (198, 29, 312)
     yield 'harbor', 'market', rooftops(15), (0, 16, 344)
+    yield from action_pictures()
 
 
 def build_pictures(directory=OUTPUT_DIR / 'discord-art'):

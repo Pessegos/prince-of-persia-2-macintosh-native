@@ -59,6 +59,27 @@ class LevelOneArtTests(unittest.TestCase):
         player.advance(4.5)
         self.assertEqual(voyage().tobytes(), player.frame().crop((64, 62, 448, 292)).tobytes())
 
+    @unittest.skipUnless(all((ASSET_DIR / name).is_file() for name in
+                             ('Kid.rsrc', 'Guard.rsrc', 'attract.json')), 'Imported demo required')
+    def test_jump_matches_recorded_demo_including_roof_clipping(self):
+        from pop2.attract import read_attract
+        from pop2.game_session import GameResources
+        from pop2.playback_preview import PlaybackPreviews
+        from tools.build_discord_art import action_pictures
+
+        recording = read_attract(ASSET_DIR / 'attract.json')
+        pictures = {name: (frame, crop) for key, name, frame, crop in action_pictures() if key == 'palace'}
+        for name, index in (('takeoff', 407), ('leap', 408), ('close', 408), ('descent', 409)):
+            with self.subTest(picture=name):
+                # Give the cover renderer just one frame so it cannot advance the demo.
+                demo = {'frames': [recording['frames'][index]]}
+                preview = PlaybackPreviews(GameResources.load(), (), demo, 'test')
+                reference = preview.room_snapshot(Record(stage='demo', index=0))
+                frame, (x, y, side) = pictures[name]
+                rect = x, y, x + side, y + side
+                self.assertEqual(frame.crop(rect).convert('RGB').tobytes(), reference.crop(rect).tobytes())
+
+    @unittest.skipUnless((ASSET_DIR / 'Kid.rsrc').is_file(), 'Imported Prince sprites required')
     def test_exports_keep_the_native_pixels_and_the_ship(self):
         from PIL import Image
         from pop2.render_opening import rooftop_scene_data

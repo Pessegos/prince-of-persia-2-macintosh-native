@@ -61,8 +61,10 @@ covers direct Rich Presence, image URLs and the two buttons.
 After a Macintosh import, `python -m tools.build_discord_art` exports
 1024 × 1024 PNG candidates for the first level to `rendered/discord-art/`.
 The palace domes and the ship under sail come from the same painting in
-*The Voyage*. The other views come from the playable rooms, with the
-ship and waves drawn before export. These local files stay outside Git.
+*The Voyage*. The other views come from the playable rooms. The action
+shots reproduce the rooftop jump in Macintosh demo 250 and the running
+leap from the pier to the stern in the port. The ship and waves use the
+animation frames from that run. These local files stay outside Git.
 Running the tool does not upload images or change the live presence.
 
 `python -m unittest -q tests.test_presence tests.test_discord_ipc` uses a
