@@ -20,7 +20,8 @@ from pop2.controls_art import (DPAD_ARMS, INK, KEY_TRAVEL, LINE_GAP, MOVE_SIDES,
                                keyboard_case, keycap, legend_ink, pad_art, pad_live, pad_shell, part_order,
                                part_sprite, stop_short, tone, trigger_depth, trigger_rows, windows_flag)
 from pop2.game_ui import DevelopmentMenu, centered_panel
-from pop2.input_bindings import ACTION_BY_NAME, LOCKED_KEYS, PAD_LOCKED, key_name, key_token, pad_name
+from pop2.input_bindings import (ACTION_BY_NAME, JUMP_ACTIONS, LOCKED_KEYS, PAD_LOCKED,
+                                 key_name, key_token, pad_name)
 
 GOLD, WHITE, MUTED, ERROR = '#f4d873', '#eeeeee', '#999999', '#ff9b9b'
 # Jump, Crouch, Sword and Time left take the Xbox colours of their default
@@ -33,6 +34,7 @@ ACTION_COLORS = {
     'left': (82, 181, 189), 'right': (82, 181, 189), 'up': XBOX_COLORS['a'], 'down': XBOX_COLORS['b'],
     'grab': (232, 128, 52), 'sword': XBOX_COLORS['x'], 'time': XBOX_COLORS['y'], 'pause': (156, 118, 214),
     'menu': (214, 128, 176),
+    'jump_forward': XBOX_COLORS['a'], 'jump_left': (75, 186, 139), 'jump_right': (176, 199, 81),
 }
 # The D-pad lights as one control, in Move's colour.
 DPAD_ACTIONS = {'dpup': 'up', 'dpdown': 'down', 'dpleft': 'left', 'dpright': 'right'}
@@ -52,7 +54,9 @@ LIT_CONTROLS = frozenset(('a', 'b', 'x', 'y', 'back', 'start', 'guide', 'misc1',
                           'rightstick', 'leftshoulder', 'rightshoulder', *DPAD_ACTIONS))
 LEGEND = (('Move', ('left', 'right')), ('Up / Jump', ('up',)), ('Down / Crouch', ('down',)),
           ('Grab / Step', ('grab',)), ('Sword / Strike', ('sword',)), ('Time left', ('time',)),
-          ('Pause', ('pause',)), ('Game menu', ('menu',)))
+          ('Pause', ('pause',)), ('Game menu', ('menu',)),
+          ('Jump Left', ('jump_left',)), ('Jump Right', ('jump_right',)),
+          ('Jump Forward', ('jump_forward',)))
 
 # 3x5 pixel letters for keycaps and small button labels (NFNT is too tall).
 MINI = {
@@ -309,14 +313,15 @@ def keyboard_picture(origin, unit, token_colors, lit):
 
 
 # -- controller drawing -------------------------------------------------
-SHORT_LABELS = {'left': 'Move', 'right': 'Move', 'up': 'Jump', 'down': 'Crouch', 'grab': 'Grab',
+SHORT_LABELS = {'left': 'Move', 'right': 'Move', 'up': 'Jump up', 'down': 'Crouch', 'grab': 'Grab',
+                'jump_forward': 'Jump fwd', 'jump_left': 'Jump L', 'jump_right': 'Jump R',
                 'sword': 'Sword', 'time': 'Time left', 'pause': 'Pause', 'menu': 'Menu'}
 LINE = (132, 130, 128)  # over the panel; over a light shell the finish's ink
 BRACKET_TICK = 6   # how far a bracket reaches past its first and last rows
 # Where each side's brackets stand, from the pad's left edge, and how wide
 # a label may be beside its icon.
 BRACKET_X = {'left': -6, 'right': PAD_WIDTH + 5}
-LABEL_WIDTH = 80  # "Time left", the longest, at its own width
+LABEL_WIDTH = 82
 
 
 def line_pixels(points):
@@ -532,13 +537,13 @@ class ControlsPage:
     # Its label is centred under the status line; the check box stands to the left of it.
     TOGGLE = (169, 286, 325, 304)
     ROW_TOP = 52
-    ROW_HEIGHT = 22
+    ROW_HEIGHT = 19
     SLOT_X = ((232, 344), (352, 464))
     KEYBOARD_ORIGIN = (54, 83)   # the free height is shared: tabs, keyboard, legend, buttons
     KEYBOARD_UNIT = 18
     LEGEND_X = (103, 291)
-    LEGEND_TOP = 220
-    LEGEND_ROW = 22
+    LEGEND_TOP = 216
+    LEGEND_ROW = 18
     PAD_ORIGIN = (256 - PAD_WIDTH // 2, 89)
 
     def __init__(self, keyboard, controller, pads=(), controller_enabled=True,
@@ -869,8 +874,8 @@ class ControlsPage:
 
     # -- pointer --------------------------------------------------------
     def row_top(self):
-        """The remap rows, centred where the nine keyboard rows sit."""
-        return self.ROW_TOP + (9 - len(self.bindings.actions)) * self.ROW_HEIGHT // 2
+        """Centre both devices in the space for the keyboard rows."""
+        return self.ROW_TOP + (len(self.keyboard.actions) - len(self.bindings.actions)) * self.ROW_HEIGHT // 2
 
     def control_rect(self, control):
         if control in ('tab_keyboard', 'tab_controller'):
@@ -989,9 +994,12 @@ class ControlsPage:
             held.add(token)
         self.keys_drawn = self.keys_held
         drawn = {token for token, _label, _rect in keyboard_keys(origin, unit)}
-        for index, (label, actions) in enumerate(LEGEND):
+        legend = [(label, actions) for label, actions in LEGEND
+                  if actions[0] not in JUMP_ACTIONS or self.keyboard.keys(actions[0])]
+        spacing = self.LEGEND_ROW if len(legend) <= 10 else 16
+        for index, (label, actions) in enumerate(legend):
             column, row = index % 2, index // 2
-            x, y = self.LEGEND_X[column], self.LEGEND_TOP + row * self.LEGEND_ROW
+            x, y = self.LEGEND_X[column], self.LEGEND_TOP + row * spacing
             color = ACTION_COLORS[actions[0]]
             # Its row lights while one of its keys is held, as a held button's on the pad.
             lit = any(POSITION_ALIASES.get(token, token) in held
@@ -1103,10 +1111,11 @@ class ControlsPage:
         focused = self.focused
         for row, action in enumerate(bindings.actions):
             top = row_top + row * self.ROW_HEIGHT
-            unbound = not bindings.keys(action) and action not in ('time',)
+            optional = action in JUMP_ACTIONS or action == 'time' or (not keyboard and action in ('up', 'down'))
+            unbound = not bindings.keys(action) and not optional
             color = ACTION_COLORS[action]
-            draw.rectangle((38, top + 7, 43, top + 12), fill=color)
-            text(ACTION_BY_NAME[action].label, 50, top + 5, c(ERROR) if unbound else c(WHITE), max_width=176)
+            draw.rectangle((38, top + 6, 43, top + 11), fill=color)
+            text(ACTION_BY_NAME[action].label, 50, top + 4, c(ERROR) if unbound else c(WHITE), max_width=176)
             for slot in range(2):
                 rect = self.control_rect(('slot', action, slot))
                 selected = focused == ('slot', action, slot)
@@ -1117,12 +1126,12 @@ class ControlsPage:
                 token = bindings.slots[action][slot]
                 cx = (rect[0] + rect[2]) // 2
                 if listening:
-                    text('Press a key' if keyboard else 'Press...', cx, rect[1] + 5, c(GOLD),
+                    text('Press a key' if keyboard else 'Press...', cx, rect[1] + 4, c(GOLD),
                          'center', rect[2] - rect[0] - 8)
                 elif token is None:
-                    text('-', cx, rect[1] + 9, c('#5a5a5a'), 'center')
+                    text('-', cx, rect[1] + 8, c('#5a5a5a'), 'center')
                 elif keyboard:
-                    text(self.name(token), cx, rect[1] + 5, c(MUTED) if locked else c(WHITE), 'center',
+                    text(self.name(token), cx, rect[1] + 4, c(MUTED) if locked else c(WHITE), 'center',
                          rect[2] - rect[0] - 8)
                 else:
                     name = self.name(token)
@@ -1131,12 +1140,14 @@ class ControlsPage:
                     width = (icon.width if icon is not None else 0) + gap + min(measure(name), 80)
                     x = cx - width // 2
                     if icon is not None:
-                        image.alpha_composite(icon, (x, rect[1] + 3))
+                        image.alpha_composite(icon, (x, rect[1] + 2))
                         x += icon.width + gap
-                    text(name, x, rect[1] + 5, c(MUTED) if locked else c(WHITE), max_width=80)
+                    text(name, x, rect[1] + 4, c(MUTED) if locked else c(WHITE), max_width=80)
         button(self.BUTTONS[0], 'Defaults', focused == 'defaults')
         button(self.BUTTONS[1], 'Back', focused == 'back')
-        bottom = row_top + len(bindings.actions) * self.ROW_HEIGHT
+        hints_y = self.BUTTONS[0][1] - 18
         if self.message:
-            text(self.message, 256, bottom + 8, c(ERROR) if self.message_error else c(GOLD), 'center', 420)
-        text(self.hints(), 256, self.BUTTONS[0][1] - 18, c(MUTED), 'center', 420)
+            text(self.message, 256, hints_y - 17, c(ERROR) if self.message_error else c(GOLD), 'center', 420)
+        elif not keyboard:
+            text('D-pad and left stick always move and jump', 256, hints_y - 17, c(MUTED), 'center', 420)
+        text(self.hints(), 256, hints_y, c(MUTED), 'center', 420)

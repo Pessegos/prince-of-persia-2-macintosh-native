@@ -36,6 +36,45 @@ def kyo_layout():
 
 
 class BindingTests(unittest.TestCase):
+    def test_jump_defaults_leave_letters_and_number_row_free(self):
+        keys, pad = Bindings('keyboard'), Bindings('controller')
+        self.assertEqual(keys.keys('jump_left'), ('KP_7',))
+        self.assertEqual(keys.keys('up'), ('Up', 'KP_8'))
+        self.assertEqual(keys.keys('jump_right'), ('KP_9',))
+        self.assertEqual(keys.keys('jump_forward'), ())
+        for token in 'weruiosdfjkl789':
+            self.assertIsNone(keys.action_for(token))
+        self.assertEqual(pad.keys('jump_forward'), ('a',))
+        self.assertEqual(pad.keys('grab'), ('rightshoulder', 'righttrigger'))
+        for action in ('up', 'jump_left', 'jump_right'):
+            self.assertEqual(pad.keys(action), ())
+        self.assertIsNone(pad.action_for('lefttrigger'))
+
+    def test_old_tables_upgrade_free_slots_and_respect_custom_bindings(self):
+        def legacy(kind, **changes):
+            saved = Bindings(kind).to_saved()
+            for name in ('jump_forward', 'jump_left', 'jump_right'):
+                del saved[name]
+            saved['up'] = ['a' if kind == 'controller' else 'Up', None]
+            return Bindings.from_saved(kind, dict(saved, **changes))
+
+        for kind in ('keyboard', 'controller'):
+            self.assertEqual(legacy(kind), Bindings(kind))
+        keys = legacy('keyboard', up=['Up', 'w'], time=['KP_7', 'KP_8'])
+        self.assertEqual(keys.keys('up'), ('Up', 'w'))
+        self.assertEqual(keys.keys('time'), ('KP_7', 'KP_8'))
+        self.assertEqual(keys.keys('jump_left'), ())
+        self.assertEqual(keys.keys('jump_right'), ('KP_9',))
+        pad = legacy('controller', up=['x', None], sword=['a', None])
+        self.assertEqual(pad.keys('up'), ('x',))
+        self.assertEqual(pad.keys('sword'), ('a',))
+        self.assertEqual(pad.keys('jump_forward'), ())
+        # A player choosing the old layout again must keep it after restart.
+        pad.assign('up', 0, 'a')
+        keys.clear('jump_right', 0)
+        for layout in (keys, pad):
+            self.assertEqual(Bindings.from_saved(layout.kind, layout.to_saved()), layout)
+
     def test_defaults_are_the_original_keys(self):
         bindings = Bindings('keyboard')
         self.assertEqual(bindings.keys('left'), ('Left',))
@@ -60,12 +99,12 @@ class BindingTests(unittest.TestCase):
         bindings = Bindings('keyboard')
         self.assertTrue(bindings.assign('up', 1, 'Shift'))
         self.assertEqual(bindings.slots['up'], ['Up', 'Shift'])
-        self.assertEqual(bindings.slots['grab'], [None, None])
+        self.assertEqual(bindings.slots['grab'], ['KP_8', None])
         self.assertTrue(bindings.assign('grab', 0, 'Up'))
         self.assertEqual(bindings.slots['grab'], ['Up', None])
-        self.assertEqual(bindings.slots['up'], [None, 'Shift'])
+        self.assertEqual(bindings.slots['up'], ['KP_8', 'Shift'])
         self.assertTrue(bindings.assign('up', 0, 'Shift'))
-        self.assertEqual(bindings.slots['up'], ['Shift', None])
+        self.assertEqual(bindings.slots['up'], ['Shift', 'KP_8'])
 
     def test_escape_f1_and_window_keys_cannot_be_moved_or_reused(self):
         bindings = Bindings('keyboard')
@@ -182,6 +221,48 @@ def send(host, keysym, pressed, state=0):
 
 
 class KeyRoutingTests(unittest.TestCase):
+    def test_windows_keypad_both_lock_states_and_dedicated_navigation(self):
+        host = RoutedHost()
+        with patch.object(sys, 'platform', 'win32'):
+            for digit, code, name, key in ((7, 0x24, 'Home', 'JumpLeft'),
+                                           (8, 0x26, 'Up', 'Up'),
+                                           (9, 0x21, 'Prior', 'JumpRight')):
+                for sym, vk, state, expected in ((str(digit), 0x60 + digit, 8, (key, True)),
+                                                  (name, code, 0, (key, True)),
+                                                  (str(digit), 0x30 + digit, 0, (str(digit), False)),
+                                                  (name, code, 0x40000, (name, name == 'Up'))):
+                    event = SimpleNamespace(keysym=sym, keycode=vk, state=state)
+                    self.assertEqual(host.routed_key(event, 'gameplay'), expected)
+                    for context in ('text', 'menu'):
+                        self.assertEqual(host.routed_key(event, context), (sym, False))
+            host.dev_key_press(SimpleNamespace(keysym='9', keycode=105, state=8))
+            host.dev_key_release(SimpleNamespace(keysym='Prior', keycode=33, state=0))
+        self.assertEqual(host.calls, [('up', True), ('horizontal', 1, True),
+                                      ('horizontal', 1, False), ('up', False)])
+        self.assertEqual((host.key_router.sources, host.held_keys(), host.window_keys_down), ({}, {}, set()))
+
+    def test_jump_autorepeat_and_overlapping_sources_release_only_their_own_keys(self):
+        host = RoutedHost()
+        host.controller_bindings.assign('jump_left', 0, 'lefttrigger')
+        send(host, 'KP_7', True)
+        send(host, 'KP_Home', True)
+        host.process_pad_input({'lefttrigger'})
+        self.assertEqual(host.calls, [('up', True), ('horizontal', -1, True)])
+        send(host, 'KP_Home', False)
+        self.assertEqual(host.window_keys_down, {'Up', 'Left'})
+        send(host, 'Left', True)
+        host.release_all_pad_inputs()
+        self.assertEqual(host.window_keys_down, {'Left'})
+        self.assertEqual(host.calls[-1], ('up', False))
+        send(host, 'Left', False)
+        send(host, 'Up', True)
+        send(host, 'KP_9', True)
+        send(host, 'Up', False)
+        self.assertEqual(host.window_keys_down, {'Up', 'Right'})
+        send(host, 'KP_9', False)
+        self.assertFalse(host.window_keys_down)
+        self.assertFalse(host.key_router.sources)
+
     def test_default_keys_pass_through_untouched(self):
         host = RoutedHost()
         with patch.object(host, 'key_press_unrouted', wraps=host.key_press_unrouted) as press:
@@ -432,6 +513,25 @@ class PadRoutingTests(unittest.TestCase):
 class ControlsPageTests(unittest.TestCase):
     def page(self, **options):
         return ControlsPage(Bindings('keyboard'), Bindings('controller'), **options)
+
+    def test_jump_slots_can_be_assigned_to_letters_and_triggers_then_restored(self):
+        page = self.page()
+        page.view = 'remap'
+        for device, tokens in (('keyboard', ('w', 'r')), ('controller', ('lefttrigger', 'righttrigger'))):
+            page.switch_device(device)
+            for action, token in zip(('jump_left', 'jump_right'), tokens):
+                page.focus = page.controls().index(('slot', action, 1))
+                page.key('Return')
+                capture = page.capture_key if device == 'keyboard' else page.capture_pad
+                self.assertEqual(capture(token), 'controls_saved')
+                self.assertEqual(page.bindings.action_for(token), action)
+            if device == 'controller':
+                self.assertEqual(page.controller.keys('grab'), ('rightshoulder',))
+                labels = {button: label for *_, rows in page.callouts() for button, label, _, _ in rows}
+                self.assertEqual((labels['lefttrigger'], labels['righttrigger']), ('Jump L', 'Jump R'))
+            page.focus = page.controls().index('defaults')
+            self.assertEqual(page.key('Return'), 'controls_saved')
+            self.assertEqual(page.bindings, Bindings(device))
 
     def test_overview_tabs_and_remap_navigation(self):
         page = self.page()
@@ -1929,6 +2029,143 @@ class SceneTests(unittest.TestCase):
                 self.tick()
                 trace.append(self.state())
         return trace
+
+    def test_one_button_forward_and_up_are_distinct_from_rest(self):
+        scene = self.new_scene()
+        scene.peaceful = True
+        scene.keyboard_bindings.assign('jump_forward', 0, 'w')
+        for facing, direction in ((0, -1), (1, 1)):
+            for key in ('a', 'w', 'dpup', 'stickup', 'KP_8'):
+                with self.subTest(facing=facing, key=key):
+                    scene.jump_to_room(1, row=1, x=250, facing=facing)
+                    if key in ('w', 'KP_8'):
+                        send(scene, key, True)
+                        send(scene, key, False)
+                    else:
+                        scene.process_pad_input({key})
+                        scene.process_pad_input(set())
+                    if key in ('a', 'w'):
+                        self.assertEqual((scene.sequence_state.sequence_id, scene.action), (3, 16))
+                        self.assertEqual(scene.player_x, 250 + direction * 4)
+                    else:
+                        self.assertEqual((scene.sequence_state.sequence_id, scene.action), (28, 67))
+                    self.assertFalse(scene.window_keys_down)
+                    self.assertFalse(scene.up_held or scene.held_directions)
+
+    def test_tapping_a_diagonal_once_keeps_its_direction_through_a_standing_turn(self):
+        scene = self.new_scene()
+        scene.peaceful = True
+        for side, trigger in (('left', 'lefttrigger'), ('right', 'righttrigger')):
+            scene.controller_bindings.assign('jump_' + side, 0, trigger)
+        for facing in (0, 1):
+            for target, key, trigger in ((0, 'KP_7', 'lefttrigger'), (1, 'KP_9', 'righttrigger')):
+                for pad in (False, True):
+                    with self.subTest(facing=facing, target=target, pad=pad):
+                        scene.jump_to_room(1, row=1, x=250, facing=facing)
+                        if pad:
+                            scene.process_pad_input({trigger})
+                            scene.process_pad_input(set())
+                        else:
+                            send(scene, key, True)
+                            send(scene, key, False)
+                        if target != facing:
+                            for pose in range(45, 51):
+                                self.assertEqual(scene.action, pose)
+                                self.tick()
+                        self.assertEqual((scene.sequence_state.facing, scene.action), (target, 16))
+                        self.assertEqual(scene.sequence_state.sequence_id, 3)
+                        self.assertFalse(scene.held_directions or scene.up_held)
+                        self.assertFalse(scene.key_router.sources)
+
+    def test_forward_button_climbs_a_real_ledge_and_blocks_with_sword(self):
+        scene = self.new_scene()
+        scene.peaceful = True
+        scene.jump_to_room(9, row=1, x=240, facing=0)
+        scene.process_pad_input({'a'})
+        scene.start_jump_if_needed()
+        self.assertTrue(scene.native_ledge)
+        self.assertEqual(scene.window_keys_down, {'Up'})
+        self.tick(15)
+        self.assertEqual(scene.action, 135)  # climbing, safe to release before Up rearms
+        scene.process_pad_input(set())
+        self.tick(19)
+        self.assertEqual((scene.terrain_motion.row, scene.action), (0, 15))
+        scene.jump_to_room(1, row=1, x=250, facing=1)
+        scene.sword_drawn = True
+        scene.start_sequence(227)
+        self.tick(2)
+        scene.process_pad_input({'a'})
+        self.assertEqual(scene.window_keys_down, {'Up'})
+        self.tick()
+        self.assertEqual(scene.action, 169)  # block, without advancing
+        scene.process_pad_input(set())
+        self.assertFalse(scene.held_directions or scene.up_held)
+
+    def test_jump_after_a_careful_step_and_with_a_running_direction(self):
+        scene = self.new_scene()
+        scene.peaceful = True
+        scene.jump_to_room(1, row=1, x=250, facing=0)
+        scene.process_pad_input({'rightshoulder', 'dpleft'})
+        self.tick(2)
+        scene.process_pad_input(set())
+        scene.process_pad_input({'a'})
+        scene.process_pad_input(set())
+        self.tick(10)
+        self.assertEqual(scene.action, 16)
+        scene.jump_to_room(1, row=1, x=250, facing=0)
+        scene.process_pad_input({'dpleft'})
+        self.tick(7)
+        scene.process_pad_input({'dpleft', 'a'})
+        self.tick()
+        self.assertEqual(scene.sequence_state.sequence_id, 4)
+        scene.process_pad_input({'dpleft'})
+        self.assertEqual(scene.window_keys_down, {'Left'})
+        self.assertEqual(scene.horizontal_input, -1)
+        scene.process_pad_input(set())
+        self.assertFalse(scene.window_keys_down)
+
+    def test_forward_button_with_a_simultaneous_stick_direction_defers_to_the_stick(self):
+        scene = self.new_scene()
+        scene.peaceful = True
+        scene.jump_to_room(1, row=1, x=250, facing=0)
+        scene.process_pad_input({'a', 'stickright'})
+        self.assertEqual(scene.window_keys_down, {'Right', 'Up'})
+        self.tick(6)
+        self.assertEqual((scene.sequence_state.facing, scene.action), (1, 16))
+        scene.process_pad_input(set())
+        self.assertFalse(scene.window_keys_down)
+
+    def test_a_pulls_up_from_a_hang(self):
+        scene = self.new_scene()
+        scene.peaceful = True
+        scene.jump_to_room(3, row=1, x=408, facing=0)
+        scene.shift_held = True
+        scene.in_animation_tick = True
+        self.assertTrue(scene.start_native_descent())
+        self.tick(20)
+        scene.shift_held = False
+        self.assertTrue(scene.ledge_hanging)
+        scene.process_pad_input({'a'})
+        self.tick()
+        self.assertEqual((scene.action, scene.horizontal_input), (135, 0))
+        scene.process_pad_input(set())
+        self.tick(18)
+        self.assertEqual((scene.action, scene.terrain_motion.row), (15, 1))
+        self.assertFalse(scene.native_ledge)
+
+    def test_remapped_triggers_jump_from_rest_and_release_below_the_threshold(self):
+        scene = self.new_scene()
+        scene.peaceful = True
+        for side, facing in (('left', 0), ('right', 1)):
+            scene.jump_to_room(1, row=1, x=250, facing=facing)
+            trigger = side + 'trigger'
+            scene.controller_bindings.assign('jump_' + side, 0, trigger)
+            for value in (0.0, 0.8, 0.4, 0.1):
+                pad = PadState(1, 'Pad', 'xbox', axes={trigger: value})
+                scene.update_gamepads([pad], foreground=True)
+                self.assertEqual(scene.up_held, value in (0.8, 0.4))
+            self.assertEqual((scene.action, scene.player_x), (16, 254 if facing else 246))
+            self.assertFalse(scene.held_directions)
 
     def test_chosen_letters_play_exactly_like_the_original_keys(self):
         self.new_scene()

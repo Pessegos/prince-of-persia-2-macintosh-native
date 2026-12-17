@@ -18,7 +18,7 @@ from pop2.audio import (DOS_MUSIC_SOURCES, DOS_MT32_MUSIC, DOS_SPEAKER_MUSIC, MU
 from pop2.app_window import create_root
 from pop2.frame_motion_view import FrameMotionView, native_axes, scaled_axes
 from pop2.game_menu import GameMenu
-from pop2.input_routing import InputRouting
+from pop2.input_routing import InputRouting, physical_keysym
 from pop2.game_ui import (DevelopmentMenu, VISIBLE_SIZE, VISIBLE_VIEWPORT, fit_viewport,
                           viewport_point, fit_menu_viewport, menu_viewport_point)
 from pop2.preferences import load_preferences, remember
@@ -1757,7 +1757,7 @@ class WindowControls(InputRouting):
         from pop2.controls_page import held_key
         from pop2.input_bindings import key_token
 
-        keysym = getattr(event, 'keysym', '')
+        keysym = physical_keysym(event)
         code = getattr(event, 'keycode', None)
         when = getattr(event, 'time', None)
         coded = isinstance(code, int) and code
@@ -1769,8 +1769,11 @@ class WindowControls(InputRouting):
             if down is not None:
                 self.follow_shifts(code, down)
                 return
-        physical = ('code', code, keysym if keysym in self.SIDED_KEYSYMS else '') if coded else (
-            'keysym', key_token(keysym))
+        token = key_token(keysym)
+        if not coded or token in ('KP_7', 'KP_8', 'KP_9'):
+            physical = ('keysym', token)
+        else:
+            physical = ('code', code, keysym if keysym in self.SIDED_KEYSYMS else '')
         held = self.held_keys()
         changed = False
         if pressed:

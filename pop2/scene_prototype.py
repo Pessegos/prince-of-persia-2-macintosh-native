@@ -1117,6 +1117,30 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         else:
             return self.queue_horizontal_action(direction, "run")
 
+    def press_jump_chord(self, source, key, event=None):
+        direction = -1 if key == 'JumpLeft' else 1
+        turning = (not self.horizontal_input and not self.up_held and self._is_resting()
+                   and self.gameplay_controls_available() and not self.sword_drawn
+                   and facing_for_direction(direction) != self.sequence_state.facing)
+        result = super().press_jump_chord(source, key, event)
+        if turning and self.sequence_state.sequence_id == STANDING_TURN_SEQUENCE:
+            # DoTurn consumes Backward. Keep a dedicated tap's direction
+            # pending with Up through the turn, even on an early release.
+            self.latch_request(BufferedCommand('jump', direction))
+        return result
+
+    def forward_jump_key(self):
+        """Choose the chord once, keeping Up's contextual actions intact."""
+        if (not self.gameplay_controls_available() or self.horizontal_input
+                or self.sword_drawn or self.ledge_hanging or self.native_ledge
+                or getattr(self.terrain_motion, 'falling', False)
+                or getattr(self, 'controls_flipped', False)):
+            return 'Up'
+        if self._is_resting() and (self.cavern_exit_target() is not None
+                                   or self.upper_ledge_target() is not None):
+            return 'Up'
+        return 'JumpRight' if self.sequence_state.facing else 'JumpLeft'
+
     def up_key(self, _event):
         if getattr(self, 'controls_flipped', False):
             # Physical Up is logical Down under GenCtrl's 4:3e1c swap.
@@ -1292,13 +1316,16 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             self.advance_animation_now()
         return True
 
-    def start_cavern_exit(self):
+    def cavern_exit_target(self):
         if (self.game.caverns is None or self.terrain_motion is None
                 or self.sword_drawn or not self.combat.player.alive):
-            return False
+            return None
         state = self.sequence_state
-        tile = self.level_map.exit_door(self.room_id, self.terrain_motion.row,
+        return self.level_map.exit_door(self.room_id, self.terrain_motion.row,
                                         state, self.frames[state.action])
+
+    def start_cavern_exit(self):
+        tile = self.cavern_exit_target()
         if tile is None:
             return False
         self.clear_keys(None)
@@ -1306,7 +1333,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         self.run_direction = 0
         # 6:0f58 aligns to the exit's column, faces left, then selects SEQS:70.
         self.player_x = tile.column * TILE_WIDTH - 3
-        state.facing = 0
+        self.sequence_state.facing = 0
         self.start_sequence(70)
         if not self.in_animation_tick:
             self.advance_animation_now()
@@ -1733,18 +1760,21 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             self.room_id, self.terrain_motion.row, state, self.frames[state.action])
         return offset is not None and self._begin_native_ledge(68, offset)
 
-    def start_upper_ledge_jump(self):
+    def upper_ledge_target(self):
         if (getattr(self, "level_map", None) is None or self.sword_drawn
                 or self.ledge_hanging or self.terrain_motion.falling or self.terrain_motion.dead):
-            return False
+            return None
         state = self.sequence_state
         offset = self.level_map.upper_ledge(
             self.room_id, self.terrain_motion.row, state, self.frames[state.action])
         if offset is not None:
-            return self._begin_native_ledge(24, offset)
-        backward = self.level_map.back_ledge_jump(
+            return 24, offset
+        return self.level_map.back_ledge_jump(
             self.room_id, self.terrain_motion.row, state, self.frames[state.action])
-        return backward is not None and self._begin_native_ledge(*backward)
+
+    def start_upper_ledge_jump(self):
+        target = self.upper_ledge_target()
+        return target is not None and self._begin_native_ledge(*target)
 
     def update_native_ledge(self):
         if not self.native_ledge or self.ledge_climbing:

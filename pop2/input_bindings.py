@@ -1,9 +1,8 @@
 """Keys and controller buttons the player chose for the game's actions.
 
 This is a port-only feature. The original reads a fixed keyboard; the game
-logic here still receives exactly the keys it always did (arrows, Shift,
-Ctrl, Space, Escape, F1). A chosen key is translated into that original key
-before any game rule sees it, so remapping never changes how a command acts.
+logic receives the original keys (arrows, Shift, Ctrl, Space, Escape, F1).
+The input router expands directional jumps into pairs of arrows.
 """
 
 from dataclasses import dataclass
@@ -13,7 +12,7 @@ from dataclasses import dataclass
 class Action:
     name: str
     label: str
-    canonical: str            # the original key the game logic receives
+    canonical: str            # original key or jump to resolve at press time
     native: tuple             # physical keysyms that already are that key
     on_controller: bool = True
 
@@ -23,6 +22,9 @@ ACTIONS = (
     Action('right', 'Right', 'Right', ('Right',), on_controller=False),
     Action('up', 'Up / Jump', 'Up', ('Up',)),
     Action('down', 'Down / Crouch', 'Down', ('Down',)),
+    Action('jump_forward', 'Jump Forward', 'JumpForward', ()),
+    Action('jump_left', 'Jump Left', 'JumpLeft', ()),
+    Action('jump_right', 'Jump Right', 'JumpRight', ()),
     Action('grab', 'Grab / Careful step', 'Shift_L', ('Shift_L', 'Shift_R')),
     Action('sword', 'Sword / Strike', 'Control_L', ('Control_L', 'Control_R')),
     Action('time', 'Show time left', 'space', ('space',)),
@@ -30,8 +32,9 @@ ACTIONS = (
     Action('menu', 'Game menu', 'F1', ('F1',)),
 )
 ACTION_BY_NAME = {action.name: action for action in ACTIONS}
-GAMEPLAY_ACTIONS = ('left', 'right', 'up', 'down', 'grab', 'sword', 'time')
 COMMAND_ACTIONS = ('pause', 'menu')
+GAMEPLAY_ACTIONS = tuple(action.name for action in ACTIONS if action.name not in COMMAND_ACTIONS)
+JUMP_ACTIONS = ('jump_forward', 'jump_left', 'jump_right')
 SLOTS = 2
 
 # Every key the game logic itself listens to during play. A physical key with
@@ -149,12 +152,14 @@ def pad_name(token, style='xbox'):
 
 
 KEYBOARD_DEFAULTS = {
-    'left': ('Left', None), 'right': ('Right', None), 'up': ('Up', None),
+    'left': ('Left', None), 'right': ('Right', None), 'up': ('Up', 'KP_8'),
+    'jump_forward': (None, None), 'jump_left': ('KP_7', None), 'jump_right': ('KP_9', None),
     'down': ('Down', None), 'grab': ('Shift', None), 'sword': ('Control', None),
     'time': ('space', None), 'pause': ('Escape', None), 'menu': ('F1', None),
 }
 CONTROLLER_DEFAULTS = {
-    'up': ('a', None), 'down': ('b', None), 'grab': ('rightshoulder', 'righttrigger'),
+    'up': (None, None), 'down': ('b', None), 'grab': ('rightshoulder', 'righttrigger'),
+    'jump_forward': ('a', None), 'jump_left': (None, None), 'jump_right': (None, None),
     'sword': ('x', None), 'time': ('y', None), 'pause': ('back', None),
     'menu': ('start', None),
 }
@@ -246,4 +251,17 @@ class Bindings:
                 elif isinstance(token, str) and chosen.valid_token(token) and token not in seen:
                     chosen.slots[name][slot] = token
                     seen.add(token)
+        if not any(name in data for name in JUMP_ACTIONS):
+            # Older versions saved both tables even when only one changed.
+            # Migrate untouched defaults without taking a key from a player.
+            if kind == 'keyboard':
+                for action in ('jump_left', 'jump_right'):
+                    token = bindings.keys(action)[0]
+                    if token not in seen:
+                        chosen.assign(action, 0, token)
+                if chosen.slots['up'] == ['Up', None] and 'KP_8' not in seen:
+                    chosen.assign('up', 1, 'KP_8')
+            elif chosen.slots['up'] == ['a', None]:
+                chosen.clear('up', 0)
+                chosen.assign('jump_forward', 0, 'a')
         return chosen
