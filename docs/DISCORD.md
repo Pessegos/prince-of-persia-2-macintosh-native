@@ -20,7 +20,9 @@ and the desert. It distinguishes live play from a demo, replay, gallery,
 menu, pause, defeat or victory. Once the first tree scene starts the story
 clock, the badge follows the eight tree stages shown in the campaign.
 Point at the tree for the remaining campaign time. During a duel, pause
-or other special event the event badge takes its place.
+or other special event the event badge takes its place. The crown marks
+level completion, the happy epilogue and the Hall of Fame. Very short
+transitions can pass between updates.
 
 The port sends fixed text and artwork references. It never includes a
 screenshot, filename, save name, player name, keyboard input or folder.
@@ -64,7 +66,10 @@ The palace domes and the ship under sail come from the same painting in
 *The Voyage*. The other views come from the playable rooms. The action
 shots reproduce the rooftop jump in Macintosh demo 250 and the running
 leap from the pier to the stern in the port. The ship and waves use the
-animation frames from that run. These local files stay outside Git.
+animation frames from that run. The `selected/` subfolder contains the
+rooftop leap as `palace.png` and the push off the pier as `harbor.png`.
+The `badges/` subfolder contains alternatives to the turban for review.
+These local files stay outside Git.
 Running the tool does not upload images or change the live presence.
 
 `python -m unittest -q tests.test_presence tests.test_discord_ipc` uses a

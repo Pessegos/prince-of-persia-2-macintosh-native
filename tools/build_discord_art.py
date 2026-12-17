@@ -1,8 +1,11 @@
 """Render candidate Rich Presence pictures locally from a Macintosh import."""
 
-from PIL import Image, ImageChops
+from shutil import copyfile
+
+from PIL import Image, ImageChops, ImageDraw
 
 from pop2.animation_data import shape_id_for_action
+from pop2.combat_art import HealthArtwork
 from pop2.game_session import GameResources
 from pop2.harbor import Harbor
 from pop2.paths import OUTPUT_DIR
@@ -11,6 +14,10 @@ from pop2.render_opening import (
     kid_palette_for_level, load_resource_file,
 )
 from pop2.terrain import floor_y
+from pop2.temple_shadow import FLAME_PALETTE
+
+
+LEVEL_ONE_SELECTION = {'palace': 'leap', 'harbor': 'push'}
 
 
 def voyage():
@@ -78,6 +85,43 @@ def level_one_pictures():
     yield from action_pictures()
 
 
+def badge_pictures():
+    """Local alternatives for ordinary play before the story clock starts."""
+    resources = GameResources.load()
+    kid = resources.kid
+    palette = kid_palette_for_level(kid, resources.level(1).kind)
+    meter = HealthArtwork(kid, palette, resources.first_shape_id)
+    yield 'life', meter.icons[300], 54, '#efe1bc'
+
+    # The Prince's casting flame uses palette entries 224–239 for indices 1–16.
+    colors = decode_ctbl(kid['CTBL'][FLAME_PALETTE]['data'])
+    flame = decode_shap(kid['SHAP'][4094]['data'], {i - 223: rgba for i, rgba in colors.items()})
+    yield 'flame', flame, 13, '#141339'
+
+    play = Image.new('RGBA', (20, 22))
+    draw = ImageDraw.Draw(play)
+    draw.polygon(((2, 0), (19, 10), (19, 11), (2, 21)), fill='#ffb840')
+    draw.polygon(((2, 0), (19, 10), (2, 10)), fill='#fff6bd')
+    draw.line(((2, 1), (2, 20)), fill='#ffed9a', width=2)
+    yield 'play', play, 30, '#093e38'
+
+
+def build_badges(directory=OUTPUT_DIR / 'discord-art' / 'badges'):
+    directory.mkdir(parents=True, exist_ok=True)
+    for name, sprite, scale, background in badge_pictures():
+        # Match the 32-pixel gold rim of the other status badges.
+        base = Image.new('RGB', (32, 32), background)
+        draw = ImageDraw.Draw(base)
+        draw.ellipse((0, 0, 31, 31), fill='#fed584')
+        draw.ellipse((1, 1, 30, 30), fill=background)
+        image = base.resize((1024, 1024), Image.Resampling.NEAREST)
+        symbol = sprite.resize((sprite.width * scale, sprite.height * scale), Image.Resampling.NEAREST)
+        image.paste(symbol, ((image.width - symbol.width) // 2, (image.height - symbol.height) // 2), symbol)
+        path = directory / f'{name}.png'
+        image.save(path, optimize=True)
+        yield path
+
+
 def build_pictures(directory=OUTPUT_DIR / 'discord-art'):
     for location, name, frame, (x, y, side) in level_one_pictures():
         path = directory / location / f'{name}.png'
@@ -85,8 +129,14 @@ def build_pictures(directory=OUTPUT_DIR / 'discord-art'):
         region = frame.crop((x, y, x + side, y + side)).convert('RGB')
         region.resize((1024, 1024), Image.Resampling.NEAREST).save(path, optimize=True)
         yield path
+        if LEVEL_ONE_SELECTION[location] == name:
+            selected = directory / 'selected' / f'{location}.png'
+            selected.parent.mkdir(parents=True, exist_ok=True)
+            yield copyfile(path, selected)
 
 
 if __name__ == '__main__':
     for picture in build_pictures():
+        print(picture.relative_to(OUTPUT_DIR))
+    for picture in build_badges():
         print(picture.relative_to(OUTPUT_DIR))

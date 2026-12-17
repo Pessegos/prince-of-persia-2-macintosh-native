@@ -87,6 +87,10 @@ class LevelOneArtTests(unittest.TestCase):
 
         with TemporaryDirectory() as folder:
             paths = set(build_pictures(Path(folder)))
+            for area, name in (('palace', 'leap'), ('harbor', 'push')):
+                selected = Path(folder) / 'selected' / f'{area}.png'
+                paths.remove(selected)
+                self.assertEqual(selected.read_bytes(), (Path(folder) / area / f'{name}.png').read_bytes())
             self.assertEqual({p.parent.name for p in paths}, {'palace', 'harbor'})
             for key, name, frame, (x, y, side) in level_one_pictures():
                 with self.subTest(key=key, picture=name):
@@ -105,6 +109,26 @@ class LevelOneArtTests(unittest.TestCase):
                 native = ship.resize((360, 360), Image.Resampling.NEAREST)
                 self.assertEqual(native.getpixel((168, 186)), shapes[3622].getpixel((168, 186))[:3])
                 self.assertEqual(native.getpixel((90, 180)), shapes[3623].getpixel((18, 16))[:3])
+
+    @unittest.skipUnless((ASSET_DIR / 'Kid.rsrc').is_file(), 'Imported Prince sprites required')
+    def test_badge_candidates_preserve_the_symbols_inside_the_gold_rim(self):
+        from PIL import Image
+        from tools.build_discord_art import badge_pictures, build_badges
+
+        with TemporaryDirectory() as folder:
+            paths = {path.stem: path for path in build_badges(Path(folder))}
+            self.assertEqual(set(paths), {'life', 'flame', 'play'})
+            for key, sprite, scale, background in badge_pictures():
+                with self.subTest(key=key), Image.open(paths[key]) as badge:
+                    self.assertEqual((badge.format, badge.size), ('PNG', (1024, 1024)))
+                    self.assertEqual(badge.getpixel((512, 16)), (254, 213, 132))
+                    x = (1024 - sprite.width * scale) // 2
+                    y = (1024 - sprite.height * scale) // 2
+                    symbol = badge.crop((x, y, 1024 - x, 1024 - y))
+                    original = Image.new('RGB', sprite.size, background)
+                    original.paste(sprite, (0, 0), sprite)
+                    self.assertEqual(symbol.resize(sprite.size, Image.Resampling.NEAREST).tobytes(),
+                                     original.tobytes())
 
 
 class CardTests(unittest.TestCase):
@@ -148,6 +172,15 @@ class CardTests(unittest.TestCase):
             self.assertEqual(card.hint, self.game.story.message_text())
         self.game.story.minutes = 1
         self.assertEqual(presence.scene_card(self.scene).hint, 'Last minute')
+
+    def test_crown_for_completion_and_browsing_the_hall_of_fame(self):
+        self.game.complete = True
+        card = presence.scene_card(self.scene)
+        self.assertEqual((card.state, card.badge), ('Level complete', 'crown'))
+        self.game.complete = False
+        self.scene.game_menu = Record(page='hall', hall_page=None)
+        card = presence.scene_card(self.scene)
+        self.assertEqual((card.details, card.badge), ('Viewing the Hall of Fame', 'crown'))
 
     def test_only_live_combat_and_registered_death(self):
         target = Record(room=0, row=1, alive=True, death_registered=False, state=Record(actor_type=4))
