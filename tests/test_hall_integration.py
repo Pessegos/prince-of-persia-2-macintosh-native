@@ -61,10 +61,17 @@ class HallIntegrationTests(unittest.TestCase):
             self.scene.dev_click(SimpleNamespace(num=1))
 
     def test_controller_only_name_confirmation_levels_and_return_to_intro(self):
+        from pop2.bitmap_labels import label_text
+        from pop2.campaign_timer import format_time
+
         scene = self.scene
         scene.last_input_device = 'pad'
-        page = self.win()
+        with patch('pop2.hall_view.label_text', wraps=label_text) as labels:
+            page = self.win()
         self.assertTrue(page.keyboard)
+        # The grid is the first result a controller player sees.
+        elapsed = format_time(scene.last_victory.campaign.total.ticks)
+        self.assertTrue(any(elapsed in call.args[1] for call in labels.call_args_list))
         self.assertEqual(scene.input_context(), 'text')
         self.assertEqual(scene.menu_frame[0], 'temple')
         self.pad('a', 'dpright', 'a', 'x', 'dpright', 'a')
@@ -206,6 +213,22 @@ class HallIntegrationTests(unittest.TestCase):
             self.assertEqual((scene.player_x, scene.room_id, scene.game.campaign.to_record(),
                               scene.game.story.minutes), before)
             self.assertEqual((self.path.read_bytes(), self.history.read_bytes()), original)
+
+    def test_controller_shoulders_change_history_pages_and_preserve_the_selected_run(self):
+        for i in range(7):
+            record_finish(finish(str(i), day=i), self.path)
+        self.key('h', 0x20000)
+        page = self.scene.game_menu.hall_page
+        self.pad('dpright', 'rightshoulder', 'dpdown', 'a')
+        self.assertEqual(page.detail.name, '0')
+        self.pad('leftshoulder')
+        self.assertEqual(page.page, 1)
+        self.pad('b')
+        self.assertEqual((page.page, page.focus), (1, 1))
+        self.pad('leftshoulder')
+        self.assertEqual((page.page, page.focus), (0, 0))
+        self.pad('b')
+        self.assertIsNone(self.scene.game_menu)
 
     def test_cancel_does_not_name_a_win_or_change_the_previous_table(self):
         record_finish(finish('First'), self.path)

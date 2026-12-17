@@ -263,9 +263,10 @@ class HallView:
                 self.text(item.minutes, 440, y, self.gold, 'right', 68)
                 continue
             if history:
-                self.text(date_label(item, short=True), 56, y, self.muted, 'left', 68)
+                secondary = self.white if chosen else self.muted
+                self.text(date_label(item, short=True), 56, y, secondary, 'left', 68)
                 self.text(item.name, 132, y, self.white, 'left', 110, shorten=True)
-                self.text(category(item), 330, y, self.muted, 'right', 80)
+                self.text(category(item), 330, y, secondary, 'right', 80)
             else:
                 self.text(item.name, 88, y, self.white, 'left', 151, shorten=True)
                 self.text(item.victory.minutes, 438, y, self.white, 'right')
@@ -389,12 +390,14 @@ class HallView:
     def name_entry(self):
         page = self.page
         if page.keyboard:
-            self.title('Enter your name')
+            # A first-time controller player lands here directly after the ending.
+            self.title('Victory    ' + format_time(page.victory.campaign.total.ticks)
+                       if page.victory else 'Enter your name')
             for index, key in enumerate(page.letters):
                 self.button(index, key)
             for key, label in zip(page.SPECIAL, ('ABC' if page.lowercase else 'abc', 'Space', 'Delete', 'Done')):
                 self.button(key, label)
-            self.text(page.error or 'Choose letters, then select Done', 256, 302,
+            self.text(page.error or 'Enter your name, then select Done', 256, 302,
                       c('#ff9b9b') if page.error else self.muted)
         else:
             self.title('Victory')
