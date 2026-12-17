@@ -1,5 +1,6 @@
 """Render candidate Rich Presence pictures locally from a Macintosh import."""
 
+from contextlib import closing
 from pathlib import Path
 from random import Random
 from shutil import copyfile
@@ -14,7 +15,7 @@ from pop2.combat_art import HealthArtwork
 from pop2.game_session import GameResources
 from pop2.harbor import Harbor
 from pop2.paths import CODE_DIR, OUTPUT_DIR
-from pop2.presence import CAVERN_ART, CHAPTER_ART, RUINS_ART, TEMPLE_ART
+from pop2.presence import CAVERN_ART, CHAPTER_ART, RUINS_ART, TEMPLE_ART, TOWER_ART
 from pop2.render_opening import (
     build_opening_room, character_sprite_top, decode_ctbl, decode_shap, draw_harbor,
     kid_palette_for_level, load_resource_file,
@@ -306,6 +307,40 @@ def build_temple_pictures(directory=OUTPUT_DIR / 'discord-art'):
     yield export_square(inscription, (0, 0, inscription.width), directory / 'selected' / f'{TEMPLE_ART[13]}.png')
 
 
+def build_tower_pictures(directory=OUTPUT_DIR / 'discord-art'):
+    """Replay the roof tape up to each selected input, excluding cutscene redraws."""
+    from pop2.enemy_profiles import QuickDrawRandom
+    from tools.audit_temple_routes import Harness
+    from tools.replay_early_campaign import read_tape
+    from tools.replay_flame_campaign import replay_roof_keys
+
+    route = CODE_DIR / 'docs/research/flame-roof-shared.rle'
+    for key, inputs, expected, crop in (
+        (TOWER_ART[0], 31, (1, 302, 49), (123, 48, 270)),
+        (TOWER_ART[5], 1199, (6, 214, 15), (140, 0, 144)),
+    ):
+        with TemporaryDirectory() as folder, patch.dict('os.environ', POP2_USER_DATA=folder, POP2_NO_GAMEPAD='1'), \
+                patch('pop2.preferences.PREFERENCES_PATH', Path(folder) / 'prefs.json'), \
+                patch('pop2.cavern_state.random', Random(1)), patch('pop2.potions.random', Random(1)), \
+                closing(Harness(14, peaceful=False, draw=True)) as harness:
+            scene = harness.scene
+            scene.present_viewport = lambda: None
+            # Same roof entry state as tools.replay_flame_campaign.roof.
+            scene.combat.player.life = scene.combat.player.max_life = 12
+            scene.combat.rng = QuickDrawRandom(1300601360)
+            scene.combat.world_frame = 176
+            scene.sequence_state.sequence_mode = 0
+            # Advance the simulation offscreen and draw only the final frame.
+            with patch.object(scene, 'render', lambda: None):
+                replay_roof_keys(harness, read_tape(route, inputs))
+            scene.render()
+            state = scene.sequence_state
+            if (scene.room_id + 1, state.target_x, state.action) != expected:
+                raise RuntimeError(f'Level 14 replay no longer matches {key} after {inputs} inputs')
+            picture = export_square(scene.screenshot_viewport, crop, directory / 'selected' / f'{key}.png')
+        yield picture
+
+
 if __name__ == '__main__':
     for picture in build_pictures():
         print(picture.relative_to(OUTPUT_DIR))
@@ -318,6 +353,8 @@ if __name__ == '__main__':
     for picture in build_level_nine_pictures():
         print(picture.relative_to(OUTPUT_DIR))
     for picture in build_temple_pictures():
+        print(picture.relative_to(OUTPUT_DIR))
+    for picture in build_tower_pictures():
         print(picture.relative_to(OUTPUT_DIR))
     for picture in build_badges():
         print(picture.relative_to(OUTPUT_DIR))

@@ -24,6 +24,9 @@ The leap from the columns goes straight to the horse picture for
 with the Cutscene Viewer label. In the Temple, the Prince looks up at
 the statue in level 10, faces two guards in level 11 and parries the
 flaming sword in level 12. In level 13 he reads the inscription.
+Level 14 opens with the golden horse at the top of the Tower. In the
+crystal room the Prince faces his double. Time expiry keeps the original
+Tower illustration.
 
 Detailed distinguishes live play from a demo, replay, gallery, menu,
 pause, defeat or victory. Exploration starts with the
@@ -60,12 +63,13 @@ covers direct Rich Presence, image URLs and the two buttons.
    `APPLICATION_ID` in `pop2/discord_ipc.py`. Keep secrets and tokens out
    of the project. An empty or invalid override stops the connection and
    the menu says “Discord setup needed” when sharing is selected.
-3. Before release, register the seventeen PNGs from `rendered/discord-art/selected/`
+3. Before release, register the nineteen PNGs from `rendered/discord-art/selected/`
    under **Rich Presence → Art Assets** in the application. Use the lowercase
    filename stems as the keys (`palace`, `harbor`, `beach`, `entrance`,
    `caverns_lava`, `caverns_flight`, `caverns_duel`, `ruins_ledge`,
    `ruins_head`, `ruins_sword`, `ruins_columns`, `desert_dunes`, `story_horse`,
-   `temple_gaze`, `temple_pair`, `temple_parry`, `temple_inscription`).
+   `temple_gaze`, `temple_pair`, `temple_parry`, `temple_inscription`,
+   `tower_summit`, `tower_mirror`).
    This is a one-time application setup. Players do not need these PNGs.
    The remaining pictures and badges use public URLs in `pop2/presence.py`.
    Check that the corresponding [original artwork](discord/) is available
@@ -77,7 +81,7 @@ covers direct Rich Presence, image URLs and the two buttons.
 ## Local verification
 
 After a Macintosh import, `python -m tools.build_discord_art` exports
-1024 × 1024 PNGs for levels 1–13 to `rendered/discord-art/`.
+1024 × 1024 PNGs for levels 1–14 to `rendered/discord-art/`.
 The palace domes and the ship under sail come from the same painting in
 *The Voyage*. The other views come from the playable rooms. The action
 shots reproduce the rooftop jump in Macintosh demo 250 and the running
@@ -110,6 +114,10 @@ of the level 10 statue and the level 13 inscription. It recreates the
 Levels 11 and 12 use hidden replays from `tools.replay_temple_human`.
 The exporter fixes the candle animation behind the guards in level 11.
 The pictures stay in place when the combat badge changes.
+
+For the Tower, the exporter replays `flame-roof-shared.rle` up to inputs
+31 and 1199. The spell scene between them runs on its own clock and
+does not consume any recorded inputs.
 
 The `badges/` subfolder contains unused design studies for exploration.
 These local files stay outside Git.

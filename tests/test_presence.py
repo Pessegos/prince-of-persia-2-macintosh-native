@@ -235,6 +235,18 @@ class ReplayArtTests(unittest.TestCase):
             'temple_inscription': (617, '2a7f52f9abca9fb7c26fe8c73197eecb8cd97cea3a42146286f94df7a5a1c04c'),
         })
 
+    @unittest.skipUnless(all((ASSET_DIR / name).is_file() for name in
+                             ('Prince.rsrc', 'Kid.rsrc', 'Rooftops.rsrc', 'Final.rsrc',
+                              'final_level14.json', 'final_spell.json', 'NIS.rsrc')),
+                         'Imported Tower, player and spell scene required')
+    def test_selected_tower_frames_match_the_summit_and_mirror(self):
+        from tools.build_discord_art import build_tower_pictures
+
+        self.check_selected(build_tower_pictures, {
+            'tower_summit': (270, '56c5af2f5d1cc83aa8079b0c8552bc22e6bf2fe2d476136ce16be192c6981987'),
+            'tower_mirror': (144, 'fddf6aca9c4fe243716972ecfe3c0afa95303f03aa2434114953491c560927c9'),
+        })
+
 
 class CardTests(unittest.TestCase):
     def setUp(self):
@@ -250,11 +262,11 @@ class CardTests(unittest.TestCase):
                                            'caverns_lava', 'caverns_flight', 'caverns_duel',
                                            'ruins_ledge', 'ruins_head', 'ruins_sword', 'ruins_columns',
                                            'desert_dunes', 'story_horse', 'temple_gaze', 'temple_pair',
-                                           'temple_parry', 'temple_inscription'})
+                                           'temple_parry', 'temple_inscription', 'tower_summit', 'tower_mirror'})
         self.assertLessEqual(presence.APP_ART, covers | set(presence.CHAPTER_ART.values()))
         # Original studies remain in the gallery. The skyline still serves the epilogue.
         pictures = (covers - presence.APP_ART) | badges | {f'tree{stage}' for stage in range(8)}
-        pictures |= {'cover', 'turban', 'palace', 'harbor', 'beach', 'caverns', 'ruins', 'desert', 'temple'}
+        pictures |= {'cover', 'turban', 'palace', 'harbor', 'beach', 'caverns', 'ruins', 'desert', 'temple', 'crystals'}
         directory = Path(__file__).resolve().parents[1] / 'docs' / 'discord'
         self.assertEqual(pictures, {path.stem for path in directory.glob('*.png')})
         for key in pictures:
@@ -265,15 +277,32 @@ class CardTests(unittest.TestCase):
     def test_all_levels_and_changes_within_levels(self):
         for level, cover in enumerate(('palace', 'beach', 'caverns_lava', 'caverns_flight', 'caverns_duel',
                                        'ruins_ledge', 'ruins_head', 'ruins_sword', 'ruins_columns',
-                                       'temple_gaze', 'temple_pair', 'temple_parry', 'temple_inscription', 'tower'), 1):
+                                       'temple_gaze', 'temple_pair', 'temple_parry', 'temple_inscription',
+                                       'tower_summit'), 1):
             self.game.level.number = level
             self.game.room_id = 1 if level == 2 else 0
             card = presence.scene_card(self.scene)
             self.assertTrue(card.details.startswith(f'Level {level} - '))
             self.assertEqual(card.picture, cover)
         for level, room, picture in [(1, 14, 'harbor'), (2, 0, 'entrance'), (9, 15, 'desert_dunes'),
-                                     (14, 8, 'web'), (14, 4, 'chess'), (14, 5, 'crystals'), (14, 7, 'stairs')]:
+                                     (14, 8, 'web'), (14, 4, 'chess'), (14, 5, 'tower_mirror'), (14, 7, 'stairs')]:
             self.assertEqual(presence.area(level, room)[2], picture)
+
+    def test_tower_summit_and_mirror_stay_in_gameplay(self):
+        self.game.level.number = 14
+        self.game.story.select_scene(4, 5)
+        self.game.story.select_scene(13, 14)
+        for room, key in [(0, 'tower_summit'), (1, 'tower_summit'), (5, 'tower_mirror')]:
+            self.game.room_id = room
+            for paused in (False, True):
+                self.scene.paused = paused
+                card = presence.scene_card(self.scene)
+                self.assertEqual(card.badge, 'pause' if paused else 'tree0')
+                self.assertEqual(presence.activity('detailed', card, 123)['assets']['large_image'], key)
+        self.scene.intro = Record(program_kind='tree')
+        self.scene.attract_stage, self.scene.tree_variant = 'tree', 9
+        expired = presence.activity('detailed', presence.scene_card(self.scene), 123)
+        self.assertEqual(expired['assets']['large_image'], f'{presence.ART}/tower.png')
 
     def test_exploration_before_first_tree_sends_only_the_area_picture(self):
         for level, room, picture in ((1, 0, 'palace'), (1, 18, 'harbor'), (2, 1, 'beach'),

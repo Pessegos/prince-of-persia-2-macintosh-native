@@ -15,8 +15,13 @@ ART = 'https://raw.githubusercontent.com/Pessegos/prince-of-persia-2-macintosh-n
 CAVERN_ART = {3: 'caverns_lava', 4: 'caverns_flight', 5: 'caverns_duel'}
 RUINS_ART = {6: 'ruins_ledge', 7: 'ruins_head', 8: 'ruins_sword', 9: 'ruins_columns'}
 TEMPLE_ART = {10: 'temple_gaze', 11: 'temple_pair', 12: 'temple_parry', 13: 'temple_inscription'}
+# The tower changes its architecture several times. Leave the plot and
+# the identities of the last opponents out of the activity text.
+TOWER_ART = {0: 'tower_summit', 1: 'tower_summit', 2: 'web', 8: 'web', 3: 'chess', 4: 'chess',
+             5: 'tower_mirror', 6: 'stairs', 7: 'stairs', 9: 'stairs'}
 CHAPTER_ART = {'horse': 'story_horse'}
 APP_ART = frozenset({'palace', 'harbor', 'beach', 'entrance', 'desert_dunes',
+                     TOWER_ART[0], TOWER_ART[5],
                      *CAVERN_ART.values(), *RUINS_ART.values(), *TEMPLE_ART.values(), *CHAPTER_ART.values()})
 CHAPTER_TITLES = {chapter.key: chapter.title for chapter in CHAPTERS}
 MENU_STATES = {
@@ -25,10 +30,6 @@ MENU_STATES = {
     'about': 'About the port', 'hall': 'Viewing the Hall of Fame',
     'screenshots': 'Browsing screenshots', 'cutscenes': 'Cutscene Viewer',
 }
-# The tower changes its architecture several times. Leave the plot and
-# the identities of the last opponents to the player.
-TOWER_ART = {2: 'web', 8: 'web', 3: 'chess', 4: 'chess', 5: 'crystals',
-             6: 'stairs', 7: 'stairs', 9: 'stairs'}
 FIGHTS = {4: 'Fighting a skeleton', 7: 'Fighting a flying head', 8: 'Fighting a flying head',
           10: 'Facing a flaming sword', 11: 'Fighting a serpent'}
 
