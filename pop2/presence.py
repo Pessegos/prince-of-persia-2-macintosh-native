@@ -11,6 +11,8 @@ from pop2.harbor import HARBOR_ROOMS
 
 PROJECT = 'https://github.com/Pessegos/prince-of-persia-2-macintosh-native'
 ART = 'https://raw.githubusercontent.com/Pessegos/prince-of-persia-2-macintosh-native/main/docs/discord'
+# Gameplay stills registered under the application, kept out of the public tree.
+APP_ART = frozenset({'palace', 'harbor', 'beach', 'entrance'})
 CHAPTER_TITLES = {chapter.key: chapter.title for chapter in CHAPTERS}
 MENU_STATES = {
     'menu': 'Game Menu', 'options': 'Adjusting options', 'sound': 'Sound settings',
@@ -43,7 +45,7 @@ def area(level, room):
         return 'The Palace', 'Fleeing the palace guards', 'palace'
     if level == 2:
         if room == 0:
-            return 'The Beach', 'Exploring the cave', 'caverns'
+            return 'The Beach', 'At the cave entrance', 'entrance'
         return 'The Beach', 'Exploring the shore', 'beach'
     if level <= 5:
         return 'The Caverns', 'Exploring the underground passages', 'caverns'
@@ -93,7 +95,7 @@ def cutscene(scene):
     stage, intro = scene.attract_stage, scene.intro
     if intro.program_kind == 'happy':
         return Card('The Princess is saved!', 'Paused' if scene.paused else 'Watching the epilogue',
-                    'palace', 'crown')
+                    'epilogue', 'crown')
     if stage == 'intro':
         first, end = chapter_range(CHAPTERS[1], {'operations': intro.operations})
         if first < intro.position <= end:
@@ -122,7 +124,7 @@ def scene_card(scene):
     menu = scene.game_menu
     if menu is not None:
         if menu.page == 'hall' and getattr(menu.hall_page, 'position', None) is not None:
-            return Card('The Princess is saved!', 'Hall of Fame', 'palace', 'crown')
+            return Card('The Princess is saved!', 'Hall of Fame', 'epilogue', 'crown')
         badge = {'screenshots': 'gallery', 'cutscenes': 'film', 'hall': 'crown'}.get(menu.page, 'pause')
         return Card(MENU_STATES.get(menu.page, 'Game Menu'), '', 'cover', badge)
     if scene.dev_menu is not None or scene.copy_challenge is not None:
@@ -135,13 +137,21 @@ def scene_card(scene):
     return adventure(scene.game, scene.paused)
 
 
+def large_image(picture):
+    if picture in APP_ART:
+        return picture
+    # Keep the palace skyline for victory, separate from the rooftop chase.
+    filename = 'palace' if picture == 'epilogue' else picture
+    return f'{ART}/{filename}.png'
+
+
 def activity(mode, card, started):
     """Basic deliberately needs no scene. Off and malformed settings fail closed."""
     if mode not in ('basic', 'detailed'):
         return None
     if mode == 'basic':
         card = Card('', '', 'cover')
-    assets = {'large_image': f'{ART}/{card.picture}.png', 'large_text': 'Macintosh Native'}
+    assets = {'large_image': large_image(card.picture), 'large_text': 'Macintosh Native'}
     payload = {'type': 0, 'timestamps': {'start': started}, 'assets': assets,
                'buttons': [{'label': 'Download & Play', 'url': PROJECT + '/releases/latest'},
                            {'label': 'View on GitHub', 'url': PROJECT}]}

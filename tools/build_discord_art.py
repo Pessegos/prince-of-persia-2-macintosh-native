@@ -1,6 +1,9 @@
 """Render candidate Rich Presence pictures locally from a Macintosh import."""
 
+from pathlib import Path
 from shutil import copyfile
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from PIL import Image, ImageChops, ImageDraw
 
@@ -8,7 +11,7 @@ from pop2.animation_data import shape_id_for_action
 from pop2.combat_art import HealthArtwork
 from pop2.game_session import GameResources
 from pop2.harbor import Harbor
-from pop2.paths import OUTPUT_DIR
+from pop2.paths import CODE_DIR, OUTPUT_DIR
 from pop2.render_opening import (
     build_opening_room, character_sprite_top, decode_ctbl, decode_shap, draw_harbor,
     kid_palette_for_level, load_resource_file,
@@ -122,21 +125,51 @@ def build_badges(directory=OUTPUT_DIR / 'discord-art' / 'badges'):
         yield path
 
 
+def export_square(frame, crop, path):
+    x, y, side = crop
+    path.parent.mkdir(parents=True, exist_ok=True)
+    region = frame.crop((x, y, x + side, y + side)).convert('RGB')
+    region.resize((1024, 1024), Image.Resampling.NEAREST).save(path, optimize=True)
+    return path
+
+
 def build_pictures(directory=OUTPUT_DIR / 'discord-art'):
-    for location, name, frame, (x, y, side) in level_one_pictures():
+    for location, name, frame, crop in level_one_pictures():
         path = directory / location / f'{name}.png'
-        path.parent.mkdir(parents=True, exist_ok=True)
-        region = frame.crop((x, y, x + side, y + side)).convert('RGB')
-        region.resize((1024, 1024), Image.Resampling.NEAREST).save(path, optimize=True)
-        yield path
+        yield export_square(frame, crop, path)
         if LEVEL_ONE_SELECTION[location] == name:
             selected = directory / 'selected' / f'{location}.png'
             selected.parent.mkdir(parents=True, exist_ok=True)
             yield copyfile(path, selected)
 
 
+def build_beach_pictures(directory=OUTPUT_DIR / 'discord-art'):
+    """Replay the introduction on the sand and the approach to the marked door."""
+    from tools.replay_early_campaign import read_tape, record
+
+    tape = read_tape(CODE_DIR / 'docs/research/early-campaign-tapes/level2-windows.rle', 163)
+    # pop2.paths is imported before record() can redirect user data.
+    pictures = []
+    with TemporaryDirectory() as folder, patch('pop2.preferences.PREFERENCES_PATH', Path(folder) / 'prefs.json'):
+        source = Path(folder)
+        report = record(source, [tape], capture=[(0, 0), (162, 162)], start_level=2, desert_seed=26)
+        start, door = report['start'], report['frames'][162]
+        desert = door['desert']
+        if ((start['room'], start['x'], start['pose']) != (2, 277, 256)
+                or (door['room'], door['x'], door['pose']) != (1, 138, 15)
+                or (desert['symbol'], desert['marked'], desert['gate']) != (2, 2, 0)):
+            raise RuntimeError('Level 2 replay no longer matches the selected Discord pictures')
+        # Coordinates include the viewport border. Frame -1 precedes the first input.
+        for key, step, crop in (('beach', -1, (135, 83, 247)), ('entrance', 162, (1, 7, 277))):
+            with Image.open(source / f'w{step:04d}.png') as frame:
+                pictures.append(export_square(frame, crop, directory / 'selected' / f'{key}.png'))
+    return pictures
+
+
 if __name__ == '__main__':
     for picture in build_pictures():
+        print(picture.relative_to(OUTPUT_DIR))
+    for picture in build_beach_pictures():
         print(picture.relative_to(OUTPUT_DIR))
     for picture in build_badges():
         print(picture.relative_to(OUTPUT_DIR))

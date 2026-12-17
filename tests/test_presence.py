@@ -131,18 +131,55 @@ class LevelOneArtTests(unittest.TestCase):
                                      original.tobytes())
 
 
+@unittest.skipUnless(all((ASSET_DIR / name).is_file() for name in
+                         ('Prince.rsrc', 'Kid.rsrc', 'Guard.rsrc', 'Desert.rsrc', 'Rooftops.rsrc')),
+                     'Imported beach and player resources required')
+class BeachArtTests(unittest.TestCase):
+    @patch('pop2.discord_ipc.DiscordIPC')
+    def test_selected_pictures_match_the_two_gameplay_frames_offline(self, client):
+        from PIL import Image
+        from tools.build_discord_art import build_beach_pictures
+        from tools.replay_early_campaign import record
+
+        with TemporaryDirectory() as folder:
+            selected = Path(folder) / 'selected'
+            # Keep the replay's screenshots for a direct, native-resolution comparison.
+            frames = {}
+
+            def capture(destination, *args, **kwargs):
+                report = record(destination, *args, **kwargs)
+                for step in (-1, 162):
+                    with Image.open(destination / f'w{step:04d}.png') as frame:
+                        frames[step] = frame.convert('RGB')
+                return report
+
+            with patch('tools.replay_early_campaign.record', capture):
+                paths = build_beach_pictures(Path(folder))
+            client.assert_not_called()
+            self.assertEqual(set(paths), {selected / 'beach.png', selected / 'entrance.png'})
+            for name, step, box in [('beach', -1, (135, 83, 382, 330)), ('entrance', 162, (1, 7, 278, 284))]:
+                with self.subTest(name=name), Image.open(selected / f'{name}.png') as image:
+                    self.assertEqual((image.format, image.mode, image.size), ('PNG', 'RGB', (1024, 1024)))
+                    expected = frames[step].crop(box)
+                    self.assertEqual(image.resize(expected.size, Image.Resampling.NEAREST).tobytes(),
+                                     expected.tobytes())
+
+
 class CardTests(unittest.TestCase):
     def setUp(self):
         self.scene = live_scene()
         self.game = self.scene.game
 
-    def test_all_rich_presence_pictures_are_available_without_importing_the_game(self):
+    def test_application_keys_and_public_picture_inventory(self):
         from PIL import Image
 
         covers = {presence.area(level, room)[2] for level in range(1, 15) for room in range(32)}
         badges = {'duel', 'pause', 'gallery', 'skull', 'film', 'crown'}
-        # Keep the original turban artwork available during the design trial.
-        pictures = covers | badges | {f'tree{stage}' for stage in range(8)} | {'cover', 'turban'}
+        self.assertEqual(presence.APP_ART, {'palace', 'harbor', 'beach', 'entrance'})
+        self.assertLessEqual(presence.APP_ART, covers)
+        # Original studies remain in the gallery. The skyline still serves the epilogue.
+        pictures = (covers - presence.APP_ART) | badges | {f'tree{stage}' for stage in range(8)}
+        pictures |= {'cover', 'turban', 'palace', 'harbor', 'beach'}
         directory = Path(__file__).resolve().parents[1] / 'docs' / 'discord'
         self.assertEqual(pictures, {path.stem for path in directory.glob('*.png')})
         for key in pictures:
@@ -158,22 +195,35 @@ class CardTests(unittest.TestCase):
             card = presence.scene_card(self.scene)
             self.assertTrue(card.details.startswith(f'Level {level} - '))
             self.assertEqual(card.picture, cover)
-        for level, room, picture in [(1, 14, 'harbor'), (2, 0, 'caverns'), (9, 15, 'desert'),
+        for level, room, picture in [(1, 14, 'harbor'), (2, 0, 'entrance'), (9, 15, 'desert'),
                                      (14, 8, 'web'), (14, 4, 'chess'), (14, 5, 'crystals'), (14, 7, 'stairs')]:
             self.assertEqual(presence.area(level, room)[2], picture)
 
     def test_exploration_before_first_tree_sends_only_the_area_picture(self):
         for level, room, picture in ((1, 0, 'palace'), (1, 18, 'harbor'), (2, 1, 'beach'),
-                                     (3, 0, 'caverns'), (4, 0, 'caverns')):
+                                     (2, 2, 'beach'), (2, 0, 'entrance'),
+                                     (3, 0, f'{presence.ART}/caverns.png'), (4, 0, f'{presence.ART}/caverns.png')):
             with self.subTest(level=level, room=room):
                 self.game.level.number, self.game.room_id = level, room
                 card = presence.scene_card(self.scene)
                 self.assertEqual((card.badge, card.hint), ('', ''))
                 payload = presence.activity('detailed', card, 123)
-                self.assertEqual(payload['assets'], {'large_image': f'{presence.ART}/{picture}.png',
-                                                     'large_text': 'Macintosh Native'})
+                self.assertEqual(payload['assets'], {'large_image': picture, 'large_text': 'Macintosh Native'})
                 self.assertTrue(payload['details'].startswith(f'Level {level} - '))
                 self.assertTrue(payload['state'])
+
+    def test_cave_entrance_belongs_to_the_beach_even_when_paused(self):
+        self.game.level.number = 2
+        self.assertEqual(presence.scene_card(self.scene),
+                         presence.Card('Level 2 - The Beach', 'At the cave entrance', 'entrance'))
+        self.scene.paused = True
+        paused = presence.activity('detailed', presence.scene_card(self.scene), 123)
+        self.assertEqual(paused['assets']['large_image'], 'entrance')
+        self.assertEqual(paused['assets']['small_image'], f'{presence.ART}/pause.png')
+        self.scene.paused = False
+        self.game.room_id = 1
+        self.assertEqual(presence.scene_card(self.scene),
+                         presence.Card('Level 2 - The Beach', 'Exploring the shore', 'beach'))
 
     def test_tree_shows_campaign_stage_and_no_running_seconds(self):
         self.game.story.select_scene(4, 5)
@@ -241,8 +291,10 @@ class CardTests(unittest.TestCase):
         self.assertEqual(presence.scene_card(self.scene).state, 'Watching The Voyage')
         self.scene.intro.program_kind = 'happy'
         self.assertEqual(presence.scene_card(self.scene).badge, 'crown')
+        self.assertEqual(presence.large_image(presence.scene_card(self.scene).picture), f'{presence.ART}/palace.png')
         self.scene.game_menu = Record(page='hall', hall_page=Record(position=0, name='PRIVATE'))
         self.assertEqual(presence.scene_card(self.scene).badge, 'crown')
+        self.assertEqual(presence.large_image(presence.scene_card(self.scene).picture), f'{presence.ART}/palace.png')
 
     def test_public_payload_has_no_personal_data(self):
         for page in [*presence.MENU_STATES, 'PRIVATE']:
