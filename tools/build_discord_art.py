@@ -13,7 +13,7 @@ from pop2.combat_art import HealthArtwork
 from pop2.game_session import GameResources
 from pop2.harbor import Harbor
 from pop2.paths import CODE_DIR, OUTPUT_DIR
-from pop2.presence import CAVERN_ART
+from pop2.presence import CAVERN_ART, RUINS_ART
 from pop2.render_opening import (
     build_opening_room, character_sprite_top, decode_ctbl, decode_shap, draw_harbor,
     kid_palette_for_level, load_resource_file,
@@ -195,12 +195,26 @@ def build_cavern_pictures(directory=OUTPUT_DIR / 'discord-art'):
         yield from pictures
 
 
+def build_ruins_pictures(directory=OUTPUT_DIR / 'discord-art'):
+    # Keep the recorded input timing and guard scheduling for the encounter on the roof.
+    for level, route, seed, step, expected, crop in (
+        (6, 'windows-scheduled', 1, 1518, (12, 70, 95), (2, 134, 212)),
+        (7, 'windows-scheduled', 1, 1285, (28, 440, 171), (318, 69, 193)),
+        (8, 'windows-responsive', 1180522138, 4520, (9, 309, 229), (232, 214, 151)),
+    ):
+        yield from replay_pictures(directory, level, route, {
+            step: (RUINS_ART[level], expected, crop),
+        }, seed=seed, scheduled_guards=True, clock_after_keys=True)
+
+
 if __name__ == '__main__':
     for picture in build_pictures():
         print(picture.relative_to(OUTPUT_DIR))
     for picture in build_beach_pictures():
         print(picture.relative_to(OUTPUT_DIR))
     for picture in build_cavern_pictures():
+        print(picture.relative_to(OUTPUT_DIR))
+    for picture in build_ruins_pictures():
         print(picture.relative_to(OUTPUT_DIR))
     for picture in build_badges():
         print(picture.relative_to(OUTPUT_DIR))

@@ -165,24 +165,14 @@ class BeachArtTests(unittest.TestCase):
                                      expected.tobytes())
 
 
-@unittest.skipUnless(all((ASSET_DIR / name).is_file() for name in
-                         ('Prince.rsrc', 'Kid.rsrc', 'Rooftops.rsrc', 'Caverns.rsrc', 'Skeleton.rsrc')),
-                     'Imported cavern, player and skeleton resources required')
-class CavernArtTests(unittest.TestCase):
-    @patch('pop2.discord_ipc.DiscordIPC')
-    def test_selected_cavern_frames_include_the_approved_torch_and_bridge_phases(self, client):
+class ReplayArtTests(unittest.TestCase):
+    def check_selected(self, build, expected):
         from hashlib import sha256
         from PIL import Image
-        from tools.build_discord_art import build_cavern_pictures
 
-        # Native RGB from the three approved previews, independent of PNG compression.
-        expected = {
-            'caverns_lava': (161, 'db1bd94023b60e4c6b67e50f0513199c39b9c982714ea76d97cdd74aa07d5fcf'),
-            'caverns_flight': (180, 'f96b8145593a57908c9184ff85ad815a7f0814d4910b74443d8339fa5e154377'),
-            'caverns_duel': (197, '22defe7ae2458d9c9cbc403474a386a9c2c184efcc5322a40dfe3b31c34f2183'),
-        }
-        with TemporaryDirectory() as folder:
-            paths = list(build_cavern_pictures(Path(folder)))
+        # Native RGB from the approved previews, independent of PNG compression.
+        with TemporaryDirectory() as folder, patch('pop2.discord_ipc.DiscordIPC') as client:
+            paths = list(build(Path(folder)))
             client.assert_not_called()
             self.assertEqual(paths, [Path(folder) / 'selected' / f'{key}.png' for key in expected])
             for path in paths:
@@ -191,6 +181,31 @@ class CavernArtTests(unittest.TestCase):
                     self.assertEqual((image.format, image.mode, image.size), ('PNG', 'RGB', (1024, 1024)))
                     native = image.resize((side, side), Image.Resampling.NEAREST)
                     self.assertEqual(sha256(native.tobytes()).hexdigest(), digest)
+
+    @unittest.skipUnless(all((ASSET_DIR / name).is_file() for name in
+                             ('Prince.rsrc', 'Kid.rsrc', 'Rooftops.rsrc', 'Caverns.rsrc', 'Skeleton.rsrc')),
+                         'Imported cavern, player and skeleton resources required')
+    def test_selected_cavern_frames_include_the_approved_torch_and_bridge_phases(self):
+        from tools.build_discord_art import build_cavern_pictures
+
+        self.check_selected(build_cavern_pictures, {
+            'caverns_lava': (161, 'db1bd94023b60e4c6b67e50f0513199c39b9c982714ea76d97cdd74aa07d5fcf'),
+            'caverns_flight': (180, 'f96b8145593a57908c9184ff85ad815a7f0814d4910b74443d8339fa5e154377'),
+            'caverns_duel': (197, '22defe7ae2458d9c9cbc403474a386a9c2c184efcc5322a40dfe3b31c34f2183'),
+        })
+
+    @unittest.skipUnless(all((ASSET_DIR / name).is_file() for name in
+                             ('Prince.rsrc', 'Kid.rsrc', 'Rooftops.rsrc', 'Ruins.rsrc', 'Head.rsrc',
+                              'ruins_level6.json', 'ruins_level7.json', 'ruins_level8.json', 'throne.json')),
+                         'Imported ruins, player and throne scene required')
+    def test_selected_ruins_frames_include_the_ledge_flying_head_and_sword(self):
+        from tools.build_discord_art import build_ruins_pictures
+
+        self.check_selected(build_ruins_pictures, {
+            'ruins_ledge': (212, '00b0b558dd0028f45124e93a0677ccb984d1c735ff4a974bd722f63c4c43522d'),
+            'ruins_head': (193, '6c74dd6cc32e41eac79c723b6ce4b1f74f4f795f09ca6a028a57a1e103e74531'),
+            'ruins_sword': (151, '239322ee8df21009b568ff51397a461269f05265624a2cbf725c69c3e515238d'),
+        })
 
 
 class CardTests(unittest.TestCase):
@@ -204,7 +219,8 @@ class CardTests(unittest.TestCase):
         covers = {presence.area(level, room)[2] for level in range(1, 15) for room in range(32)}
         badges = {'duel', 'pause', 'gallery', 'skull', 'film', 'crown'}
         self.assertEqual(presence.APP_ART, {'palace', 'harbor', 'beach', 'entrance',
-                                           'caverns_lava', 'caverns_flight', 'caverns_duel'})
+                                           'caverns_lava', 'caverns_flight', 'caverns_duel',
+                                           'ruins_ledge', 'ruins_head', 'ruins_sword'})
         self.assertLessEqual(presence.APP_ART, covers)
         # Original studies remain in the gallery. The skyline still serves the epilogue.
         pictures = (covers - presence.APP_ART) | badges | {f'tree{stage}' for stage in range(8)}
@@ -218,7 +234,7 @@ class CardTests(unittest.TestCase):
 
     def test_all_levels_and_changes_within_levels(self):
         for level, cover in enumerate(('palace', 'beach', 'caverns_lava', 'caverns_flight', 'caverns_duel',
-                                       *['ruins'] * 4,
+                                       'ruins_ledge', 'ruins_head', 'ruins_sword', 'ruins',
                                        *['temple'] * 4, 'tower'), 1):
             self.game.level.number = level
             self.game.room_id = 1 if level == 2 else 0
@@ -255,14 +271,16 @@ class CardTests(unittest.TestCase):
         self.assertEqual(presence.scene_card(self.scene),
                          presence.Card('Level 2 - The Beach', 'Exploring the shore', 'beach'))
 
-    def test_cavern_pictures_follow_levels_independently_of_the_status_badge(self):
+    def test_cavern_and_ruins_pictures_follow_levels_independently_of_the_status_badge(self):
         player = Record(sword_drawn=False, row=1)
-        skeleton = Record(room=0, row=1, alive=True, death_registered=False, state=Record(actor_type=4))
-        self.game.combat = Record(player=player, guard=skeleton)
-        for level, picture in [(3, 'caverns_lava'), (4, 'caverns_flight'), (5, 'caverns_duel')]:
+        foe = Record(room=0, row=1, alive=True, death_registered=False, state=Record())
+        self.game.combat = Record(player=player, guard=foe)
+        pictures = ('caverns_lava', 'caverns_flight', 'caverns_duel', 'ruins_ledge', 'ruins_head', 'ruins_sword')
+        for level, picture in enumerate(pictures, 3):
+            name, foe.state.actor_type = ('The Caverns', 4) if level <= 5 else ('The Ruins', 7)
             self.game.level.number = level
             self.game.story.select_scene(level - 1, level)
-            normal = 'tree0' if level == 5 else ''
+            normal = 'tree0' if level >= 5 else ''
             for room in range(32):
                 self.assertEqual(presence.area(level, room)[2], picture)
             for paused, drawn, badge in [(False, False, normal), (False, True, 'duel'),
@@ -270,10 +288,14 @@ class CardTests(unittest.TestCase):
                 with self.subTest(level=level, badge=badge):
                     self.scene.paused, player.sword_drawn = paused, drawn
                     payload = presence.activity('detailed', presence.scene_card(self.scene), 123)
-                    self.assertEqual(payload['details'], f'Level {level} - The Caverns')
+                    self.assertEqual(payload['details'], f'Level {level} - {name}')
                     self.assertEqual(payload['assets']['large_image'], picture)
                     self.assertEqual(payload['assets'].get('small_image'),
                                      f'{presence.ART}/{badge}.png' if badge else None)
+
+    def test_level_nine_still_changes_with_the_route(self):
+        self.assertEqual(presence.area(9, 7)[2], 'ruins')
+        self.assertEqual(presence.area(9, 1)[2], 'desert')
 
     def test_tree_shows_campaign_stage_and_no_running_seconds(self):
         self.game.story.select_scene(4, 5)

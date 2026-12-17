@@ -13,7 +13,8 @@ PROJECT = 'https://github.com/Pessegos/prince-of-persia-2-macintosh-native'
 ART = 'https://raw.githubusercontent.com/Pessegos/prince-of-persia-2-macintosh-native/main/docs/discord'
 # Gameplay stills use application keys. "duel" alone is the combat badge.
 CAVERN_ART = {3: 'caverns_lava', 4: 'caverns_flight', 5: 'caverns_duel'}
-APP_ART = frozenset({'palace', 'harbor', 'beach', 'entrance', *CAVERN_ART.values()})
+RUINS_ART = {6: 'ruins_ledge', 7: 'ruins_head', 8: 'ruins_sword'}
+APP_ART = frozenset({'palace', 'harbor', 'beach', 'entrance', *CAVERN_ART.values(), *RUINS_ART.values()})
 CHAPTER_TITLES = {chapter.key: chapter.title for chapter in CHAPTERS}
 MENU_STATES = {
     'menu': 'Game Menu', 'options': 'Adjusting options', 'sound': 'Sound settings',
@@ -55,7 +56,7 @@ def area(level, room):
             from pop2.ruins_ambience import DESERT_ROOMS
             if room in DESERT_ROOMS:
                 return 'The Desert', 'Crossing the dunes', 'desert'
-        return 'The Ruins', 'Exploring the ancient ruins', 'ruins'
+        return 'The Ruins', 'Exploring the ancient ruins', RUINS_ART.get(level, 'ruins')
     if level <= 13:
         return 'The Temple', 'Exploring the temple', 'temple'
     return 'The Tower', 'Exploring the tower', TOWER_ART.get(room, 'tower')
