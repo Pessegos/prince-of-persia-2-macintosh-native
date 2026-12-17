@@ -13,7 +13,7 @@ from pop2.combat_art import HealthArtwork
 from pop2.game_session import GameResources
 from pop2.harbor import Harbor
 from pop2.paths import CODE_DIR, OUTPUT_DIR
-from pop2.presence import CAVERN_ART, RUINS_ART
+from pop2.presence import CAVERN_ART, CHAPTER_ART, RUINS_ART
 from pop2.render_opening import (
     build_opening_room, character_sprite_top, decode_ctbl, decode_shap, draw_harbor,
     kid_palette_for_level, load_resource_file,
@@ -145,12 +145,13 @@ def build_pictures(directory=OUTPUT_DIR / 'discord-art'):
             yield copyfile(path, selected)
 
 
-def replay_pictures(directory, level, route, shots, **options):
+def replay_pictures(directory, level, route, shots, *, tail=(), **options):
     """Render a few specific viewport frames without changing the player's settings."""
     from tools.replay_early_campaign import read_tape, record
 
     path = CODE_DIR / 'docs/research/early-campaign-tapes' / f'level{level}-{route}.rle'
-    tape = read_tape(path, max(shots) + 1)
+    tape = read_tape(path, max(shots) + 1 - len(tail))
+    tape.extend(tail)
     # A capture starting at zero also saves the image before the first input (-1).
     capture = [(max(step, 0), max(step, 0)) for step in shots]
     # pop2.paths is imported before record() can redirect user data.
@@ -162,6 +163,8 @@ def replay_pictures(directory, level, route, shots, **options):
             state = report['start'] if step < 0 else report['frames'][step]
             if state['level'] != level or (state['room'], state['x'], state['pose']) != expected:
                 raise RuntimeError(f'Level {level} replay no longer matches {key} at update {step}')
+            if key == CHAPTER_ART['horse'] and state['story_position'] != 322:
+                raise RuntimeError('The selected horse shot has moved in the ride to the temple')
             if key == 'entrance':
                 desert = state['desert']
                 if (desert['symbol'], desert['marked'], desert['gate']) != (2, 2, 0):
@@ -207,6 +210,23 @@ def build_ruins_pictures(directory=OUTPUT_DIR / 'discord-art'):
         }, seed=seed, scheduled_guards=True, clock_after_keys=True)
 
 
+def build_level_nine_pictures(directory=OUTPUT_DIR / 'discord-art'):
+    options = dict(seed=1, scheduled_guards=True, clock_after_keys=True)
+    # The upper route jumps straight into the movie. During it the player
+    # state still describes the last jump, so check the movie position too.
+    yield from replay_pictures(directory, 9, 'windows-responsive', {
+        1665: (RUINS_ART[9], (8, 312, 24), (243, 0, 175)),
+        1764: (CHAPTER_ART['horse'], (8, -41, 41), (211, 10, 205)),
+    }, **options)
+    # Take the lower route after update 788. Run left, jump at 888,
+    # then release Up while continuing left over the fallen stone.
+    left, up = 1, 4
+    desert = [left] * 99 + [left | up] * 5 + [left] * 3
+    yield from replay_pictures(directory, 9, 'windows-responsive', {
+        895: ('desert_dunes', (11, 170, 41), (118, 144, 220)),
+    }, tail=desert, **options)
+
+
 if __name__ == '__main__':
     for picture in build_pictures():
         print(picture.relative_to(OUTPUT_DIR))
@@ -215,6 +235,8 @@ if __name__ == '__main__':
     for picture in build_cavern_pictures():
         print(picture.relative_to(OUTPUT_DIR))
     for picture in build_ruins_pictures():
+        print(picture.relative_to(OUTPUT_DIR))
+    for picture in build_level_nine_pictures():
         print(picture.relative_to(OUTPUT_DIR))
     for picture in build_badges():
         print(picture.relative_to(OUTPUT_DIR))

@@ -13,8 +13,10 @@ PROJECT = 'https://github.com/Pessegos/prince-of-persia-2-macintosh-native'
 ART = 'https://raw.githubusercontent.com/Pessegos/prince-of-persia-2-macintosh-native/main/docs/discord'
 # Gameplay stills use application keys. "duel" alone is the combat badge.
 CAVERN_ART = {3: 'caverns_lava', 4: 'caverns_flight', 5: 'caverns_duel'}
-RUINS_ART = {6: 'ruins_ledge', 7: 'ruins_head', 8: 'ruins_sword'}
-APP_ART = frozenset({'palace', 'harbor', 'beach', 'entrance', *CAVERN_ART.values(), *RUINS_ART.values()})
+RUINS_ART = {6: 'ruins_ledge', 7: 'ruins_head', 8: 'ruins_sword', 9: 'ruins_columns'}
+CHAPTER_ART = {'horse': 'story_horse'}
+APP_ART = frozenset({'palace', 'harbor', 'beach', 'entrance', 'desert_dunes',
+                     *CAVERN_ART.values(), *RUINS_ART.values(), *CHAPTER_ART.values()})
 CHAPTER_TITLES = {chapter.key: chapter.title for chapter in CHAPTERS}
 MENU_STATES = {
     'menu': 'Game Menu', 'options': 'Adjusting options', 'sound': 'Sound settings',
@@ -51,12 +53,12 @@ def area(level, room):
         return 'The Beach', 'Exploring the shore', 'beach'
     if level in CAVERN_ART:
         return 'The Caverns', 'Exploring the underground passages', CAVERN_ART[level]
-    if level <= 9:
+    if level in RUINS_ART:
         if level == 9:
             from pop2.ruins_ambience import DESERT_ROOMS
             if room in DESERT_ROOMS:
-                return 'The Desert', 'Crossing the dunes', 'desert'
-        return 'The Ruins', 'Exploring the ancient ruins', RUINS_ART.get(level, 'ruins')
+                return 'The Desert', 'Crossing the dunes', 'desert_dunes'
+        return 'The Ruins', 'Exploring the ancient ruins', RUINS_ART[level]
     if level <= 13:
         return 'The Temple', 'Exploring the temple', 'temple'
     return 'The Tower', 'Exploring the tower', TOWER_ART.get(room, 'tower')
@@ -95,6 +97,7 @@ def adventure(game, paused):
 
 def cutscene(scene):
     stage, intro = scene.attract_stage, scene.intro
+    picture = 'cover'
     if intro.program_kind == 'happy':
         return Card('The Princess is saved!', 'Paused' if scene.paused else 'Watching the epilogue',
                     'epilogue', 'crown')
@@ -106,13 +109,16 @@ def cutscene(scene):
         title = 'The Palace Escape' if intro.position > end else 'the introduction'
     elif stage == 'tree' and getattr(scene, 'tree_variant', None) == 9:
         return Card('Time has expired', '', 'tower', 'skull')
+    elif intro.program_kind == 'temple':
+        # The leap off the columns starts the ride without entering the desert on foot.
+        title, picture = CHAPTER_TITLES['horse'], CHAPTER_ART['horse']
     else:
         title = {'ending': 'The Voyage', 'discovery': 'The Sleeping Princess'}.get(stage)
         if not title:
             title = {'carpet': 'The Magic Carpet', 'throne': "The Mother's Vision",
-                     'temple': 'The Statue Awakens', 'tower': 'The Flight Home'}.get(
+                     'tower': 'The Flight Home'}.get(
                          intro.program_kind, 'a story scene')
-    return Card('Story', 'Paused' if scene.paused else f'Watching {title}', 'cover',
+    return Card('Story', 'Paused' if scene.paused else f'Watching {title}', picture,
                 'pause' if scene.paused else 'film')
 
 
@@ -122,7 +128,7 @@ def scene_card(scene):
         chapter = replay.chapter.key
         title = CHAPTER_TITLES.get(chapter, 'a chapter') if chapter not in ('spell', 'happy') else 'a chapter'
         return Card('Cutscene Viewer', 'Paused' if replay.paused else f'Watching {title}',
-                    'cover', 'pause' if replay.paused else 'film')
+                    CHAPTER_ART.get(chapter, 'cover'), 'pause' if replay.paused else 'film')
     menu = scene.game_menu
     if menu is not None:
         if menu.page == 'hall' and getattr(menu.hall_page, 'position', None) is not None:

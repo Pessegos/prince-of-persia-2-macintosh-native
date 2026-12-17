@@ -207,6 +207,19 @@ class ReplayArtTests(unittest.TestCase):
             'ruins_sword': (151, '239322ee8df21009b568ff51397a461269f05265624a2cbf725c69c3e515238d'),
         })
 
+    @unittest.skipUnless(all((ASSET_DIR / name).is_file() for name in
+                             ('Prince.rsrc', 'Kid.rsrc', 'Rooftops.rsrc', 'Ruins.rsrc', 'Head.rsrc',
+                              'ruins_level9.json', 'Horse.rsrc', 'temple.json')),
+                         'Imported level 9 and horse scene required')
+    def test_selected_level_nine_pictures_match_both_routes_and_the_ride(self):
+        from tools.build_discord_art import build_level_nine_pictures
+
+        self.check_selected(build_level_nine_pictures, {
+            'ruins_columns': (175, '7737fe35bb5d1fdc61c7fb3dbfd0cc04d69053edc35220aea58239718b334d18'),
+            'story_horse': (205, '5eb76dbc21e822a1e5fcb606139dbf7cb3325b5897e18367385119a7ac2dc5c3'),
+            'desert_dunes': (220, 'd760c79809c4729ce64c937091db281c2bb8b821eeb8f0d60820639d5db4fd92'),
+        })
+
 
 class CardTests(unittest.TestCase):
     def setUp(self):
@@ -220,11 +233,12 @@ class CardTests(unittest.TestCase):
         badges = {'duel', 'pause', 'gallery', 'skull', 'film', 'crown'}
         self.assertEqual(presence.APP_ART, {'palace', 'harbor', 'beach', 'entrance',
                                            'caverns_lava', 'caverns_flight', 'caverns_duel',
-                                           'ruins_ledge', 'ruins_head', 'ruins_sword'})
-        self.assertLessEqual(presence.APP_ART, covers)
+                                           'ruins_ledge', 'ruins_head', 'ruins_sword', 'ruins_columns',
+                                           'desert_dunes', 'story_horse'})
+        self.assertLessEqual(presence.APP_ART, covers | set(presence.CHAPTER_ART.values()))
         # Original studies remain in the gallery. The skyline still serves the epilogue.
         pictures = (covers - presence.APP_ART) | badges | {f'tree{stage}' for stage in range(8)}
-        pictures |= {'cover', 'turban', 'palace', 'harbor', 'beach', 'caverns'}
+        pictures |= {'cover', 'turban', 'palace', 'harbor', 'beach', 'caverns', 'ruins', 'desert'}
         directory = Path(__file__).resolve().parents[1] / 'docs' / 'discord'
         self.assertEqual(pictures, {path.stem for path in directory.glob('*.png')})
         for key in pictures:
@@ -234,14 +248,14 @@ class CardTests(unittest.TestCase):
 
     def test_all_levels_and_changes_within_levels(self):
         for level, cover in enumerate(('palace', 'beach', 'caverns_lava', 'caverns_flight', 'caverns_duel',
-                                       'ruins_ledge', 'ruins_head', 'ruins_sword', 'ruins',
+                                       'ruins_ledge', 'ruins_head', 'ruins_sword', 'ruins_columns',
                                        *['temple'] * 4, 'tower'), 1):
             self.game.level.number = level
             self.game.room_id = 1 if level == 2 else 0
             card = presence.scene_card(self.scene)
             self.assertTrue(card.details.startswith(f'Level {level} - '))
             self.assertEqual(card.picture, cover)
-        for level, room, picture in [(1, 14, 'harbor'), (2, 0, 'entrance'), (9, 15, 'desert'),
+        for level, room, picture in [(1, 14, 'harbor'), (2, 0, 'entrance'), (9, 15, 'desert_dunes'),
                                      (14, 8, 'web'), (14, 4, 'chess'), (14, 5, 'crystals'), (14, 7, 'stairs')]:
             self.assertEqual(presence.area(level, room)[2], picture)
 
@@ -293,9 +307,40 @@ class CardTests(unittest.TestCase):
                     self.assertEqual(payload['assets'].get('small_image'),
                                      f'{presence.ART}/{badge}.png' if badge else None)
 
-    def test_level_nine_still_changes_with_the_route(self):
-        self.assertEqual(presence.area(9, 7)[2], 'ruins')
-        self.assertEqual(presence.area(9, 1)[2], 'desert')
+    def test_level_nine_on_foot_tracks_the_horse_statue_dunes_and_return(self):
+        self.game.level.number = 9
+        self.game.story.select_scene(4, 5)
+        for room in (7, 1, 10, 11, 12, 13, 14, 15, 1, 7):
+            self.game.room_id = room
+            name, key = ('The Ruins', 'ruins_columns') if room == 7 else ('The Desert', 'desert_dunes')
+            for paused in (False, True):
+                self.scene.paused = paused
+                card = presence.scene_card(self.scene)
+                self.assertEqual(card.details, f'Level 9 - {name}')
+                self.assertEqual(card.badge, 'pause' if paused else 'tree0')
+                self.assertEqual(presence.activity('detailed', card, 123)['assets']['large_image'], key)
+
+    def test_horse_leap_and_replay_use_the_ride_picture_only_for_that_chapter(self):
+        self.game.level.number, self.game.room_id = 9, 7
+        self.assertEqual(presence.scene_card(self.scene).picture, 'ruins_columns')
+        self.scene.attract_stage = 'tree'
+        self.scene.intro = Record(program_kind='temple')
+        for viewer in (False, True):
+            for paused in (False, True):
+                self.scene.paused = paused
+                self.scene.cutscene_replay = Record(chapter=Record(key='horse'), paused=paused) if viewer else None
+                card = presence.scene_card(self.scene)
+                self.assertEqual(card.details, 'Cutscene Viewer' if viewer else 'Story')
+                self.assertEqual(card.state, 'Paused' if paused else 'Watching The Statue Awakens')
+                self.assertEqual(card.badge, 'pause' if paused else 'film')
+                self.assertEqual(presence.activity('detailed', card, 123)['assets']['large_image'], 'story_horse')
+                self.assertEqual(presence.activity('basic', card, 123)['assets']['large_image'],
+                                 f'{presence.ART}/cover.png')
+        self.scene.cutscene_replay.chapter.key = 'tower'
+        self.assertEqual(presence.scene_card(self.scene).picture, 'cover')
+        self.scene.cutscene_replay = self.scene.intro = self.scene.attract_stage = None
+        self.game.level.number = 10
+        self.assertEqual(presence.scene_card(self.scene).picture, 'temple')
 
     def test_tree_shows_campaign_stage_and_no_running_seconds(self):
         self.game.story.select_scene(4, 5)
