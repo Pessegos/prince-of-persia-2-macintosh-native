@@ -22,7 +22,11 @@ from dataclasses import dataclass, field
 import json
 from pathlib import Path
 
-from pop2.hall_history import MAX_ENTRIES, NAME_LIMIT, append_finish, clean_name, updating, write_json
+from pop2.campaign_timer import Victory
+from pop2.hall_history import (
+    MAX_ENTRIES, NAME_LIMIT, Comparison, Finish, append_finish, clean_name, compare,
+    ranking, read_history, recent, updating, write_json,
+)
 from pop2.paths import USER_DATA_DIR
 
 
@@ -113,13 +117,158 @@ class HallOfFamePage:
     draft: str = ''
     caret: int = 0
     confirming: bool = False
-    focus: int = 1          # confirmation buttons: 0 No, 1 Yes
+    focus: str | int = 'close'
     saved: bool = False
+    path: Path | None = None
+    victory: Victory | None = None
+    history: list = field(default_factory=list)
+    tab: str = 'best'
+    page: int = 0
+    uninterrupted: bool = False
+    detail: Finish | None = None
+    comparison: Comparison | None = None
+    levels: bool = False
+    celebrating: bool = False
+    keyboard: bool = False
+    keyboard_column: int = 0
+    lowercase: bool = False
+    selected_name: bool = False
+    error: str = ''
+    history_error: bool = False
+    classic_error: bool = False
+
+    TABS = ('best', 'history', 'classic')
+    LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
+    SPECIAL = ('case', 'space', 'erase', 'done')
+
+    def __post_init__(self):
+        self.index_history()
+        if self.position is not None:
+            self.focus = 'name'
+        elif self.visible:
+            self.focus = 0
+
+    def index_history(self):
+        self.newest = recent(self.history)
+        self.best = ranking(self.history)[:MAX_ENTRIES]
+        self.continuous = ranking(self.history, uninterrupted=True)[:MAX_ENTRIES]
 
     @classmethod
-    def after_victory(cls, minutes, path=None):
-        entries, position = add_player(load_hall(path), minutes)
-        return cls(entries, position)
+    def browse(cls, path=None):
+        page = cls(path=path)
+        try:
+            page.entries = _read_classic(Path(path or HALL_PATH))
+        except (OSError, ValueError):
+            page.classic_error = True
+        try:
+            page.history = read_history(history_path(path))
+            page.index_history()
+        except (OSError, ValueError):
+            page.history_error = True
+        page.show_tab('best')
+        return page
+
+    @classmethod
+    def after_victory(cls, minutes, path=None, *, victory=None):
+        page = cls.browse(path)
+        page.victory = victory
+        if victory is not None:
+            existing = next((f for f in page.history if f.victory.id == victory.id), None)
+            if existing is not None:
+                # The ending was delivered twice. Never ask for a second name.
+                page.saved = True
+                page.open_detail(existing, celebrating=True)
+                return page
+        page.entries, page.position = add_player(page.entries, minutes)
+        page.focus = 'name'
+        if victory is not None and page.newest:
+            page.draft = page.newest[0].name
+            page.caret, page.selected_name = len(page.draft), True
+        return page
+
+    def save(self):
+        """Only confirmation calls this. Keep the name and allow a retry on failure."""
+        if not self.saved or self.detail is not None:
+            return False
+        try:
+            if self.victory is None:
+                # The minutes-only caller has no recorded campaign.
+                if self.classic_error:
+                    raise ValueError('Unreadable Classic table')
+                save_hall(self.table(), self.path)
+                self.show_tab('classic')
+            else:
+                result = Finish(self.draft.strip(), self.victory)
+                self.history, recorded, classic = record_finish(result, self.path)
+                self.history_error = False
+                self.classic_error = classic is None
+                self.entries = classic if classic is not None else load_hall(self.path)
+                self.index_history()
+                self.open_detail(recorded, celebrating=True)
+        except (OSError, ValueError):
+            self.saved = False
+            self.keyboard = False
+            self.focus = 'name'
+            self.error = 'Could not save. Try again.'
+            return False
+        self.error = ''
+        return True
+
+    @property
+    def visible(self):
+        if self.tab == 'classic':
+            return []
+        if self.tab == 'best':
+            return self.continuous if self.uninterrupted else self.best
+        start = self.page * MAX_ENTRIES
+        return self.newest[start:start + MAX_ENTRIES]
+
+    @property
+    def pages(self):
+        return max(1, (len(self.history) + MAX_ENTRIES - 1) // MAX_ENTRIES)
+
+    def show_tab(self, tab, page=0, row=0):
+        self.tab, self.page = tab, page
+        self.focus = row if self.visible else 'close'
+
+    def turn_page(self, delta):
+        target = self.page + delta
+        if (self.tab != 'history' or self.detail or self.editing or self.confirming
+                or not 0 <= target < self.pages):
+            return False
+        self.show_tab('history', target)
+        return True
+
+    def open_detail(self, finish, *, celebrating=False):
+        self.detail, self.celebrating = finish, celebrating
+        self.comparison = compare(finish, self.history, uninterrupted=self.filtered)
+        self.focus = 'continue' if celebrating else 'back'
+
+    def show_finish(self):
+        finish = self.detail
+        self.detail, self.celebrating = None, False
+        if self.tab == 'best' and finish in self.visible:
+            self.focus = self.visible.index(finish)
+        else:
+            page, row = divmod(self.newest.index(finish), MAX_ENTRIES)
+            self.show_tab('history', page, row)
+
+    def back(self):
+        if self.levels:
+            self.levels, self.focus = False, 'levels'
+        elif self.detail is not None and not self.celebrating:
+            self.show_finish()
+        else:
+            return 'hall_close'
+        return 'changed'
+
+    @property
+    def filtered(self):
+        return self.tab == 'best' and self.uninterrupted
+
+    @property
+    def from_victory(self):
+        return self.victory is not None or self.position is not None
 
     @property
     def editing(self):
@@ -133,9 +282,16 @@ class HallOfFamePage:
 
     def edit_text(self, key, char=''):
         if key in ('Left', 'Right', 'Home', 'End'):
-            self.caret = (0 if key == 'Home' else len(self.draft) if key == 'End' else
+            self.caret = (0 if key == 'Home' or self.selected_name and key == 'Left' else
+                          len(self.draft) if key == 'End' or self.selected_name else
                           max(0, self.caret - 1) if key == 'Left' else min(len(self.draft), self.caret + 1))
+            self.selected_name = False
             return
+        text = clean_name(char)
+        if text or key in ('BackSpace', 'Delete'):
+            self.error = ''
+        if self.selected_name and (text or key in ('BackSpace', 'Delete')):
+            self.draft, self.caret, self.selected_name = '', 0, False
         if key == 'BackSpace':
             if self.caret:
                 self.draft = self.draft[:self.caret - 1] + self.draft[self.caret:]
@@ -144,45 +300,189 @@ class HallOfFamePage:
         if key == 'Delete':
             self.draft = self.draft[:self.caret] + self.draft[self.caret + 1:]
             return
-        for char in clean_name(char):
+        for char in text:
             if len(self.draft) >= NAME_LIMIT:
                 break
             self.draft = self.draft[:self.caret] + char + self.draft[self.caret:]
             self.caret += 1
 
-    def key(self, key, char=''):
-        """'changed', 'hall_saved' (write the table) or 'hall_close'."""
-        if self.saved or self.position is None:
-            return 'hall_close' if key in ('Escape', 'Return', 'KP_Enter', 'space') else 'changed'
+    @property
+    def controls(self):
+        if self.levels:
+            return ['back']
+        if self.detail:
+            return ['levels', 'browse', 'continue'] if self.celebrating else ['levels', 'back']
+        if self.editing:
+            return ['name', 'letters', 'skip', 'save']
+        controls = list(range(len(self.visible)))
+        if self.tab == 'best':
+            controls.append('filter')
+        elif self.tab == 'history':
+            if self.page:
+                controls.append('prev')
+            if self.page + 1 < self.pages:
+                controls.append('next')
+        return [*controls, 'close']
+
+    def move(self, step):
+        controls = self.controls
+        if self.focus not in controls:
+            self.focus = controls[0]
+        else:
+            self.focus = controls[(controls.index(self.focus) + step) % len(controls)]
+
+    def key(self, key, char='', backwards=False):
+        """Delegate activation and cancellation to the innermost open view."""
         if self.confirming:
             if key in ('Left', 'Right', 'Tab', 'Up', 'Down'):
                 self.focus = 1 - self.focus
             elif key == 'Escape':
-                self.confirming = False
+                self.confirming, self.focus = False, 'name'
             elif key in ('Return', 'KP_Enter', 'space'):
                 return self.activate()
             return 'changed'
+        if self.editing:
+            return self.name_key(key, char, backwards)
         if key == 'Escape':
-            # Port choice: leave without a name, as an empty name does.
+            return self.back()
+        if key in ('Return', 'KP_Enter', 'space'):
+            return self.activate()
+        if key == 'Tab':
+            self.move(-1 if backwards else 1)
+        elif key in ('Left', 'Right') and not self.detail:
+            index = self.TABS.index(self.tab) + (-1 if key == 'Left' else 1)
+            self.show_tab(self.TABS[index % len(self.TABS)])
+        elif key in ('Up', 'Down', 'Left', 'Right'):
+            self.move(-1 if key in ('Up', 'Left') else 1)
+        elif key in ('Prior', 'Next'):
+            self.turn_page(-1 if key == 'Prior' else 1)
+        elif not self.detail and self.tab == 'history' and key in ('Home', 'End'):
+            self.show_tab('history', 0 if key == 'Home' else self.pages - 1)
+        return 'changed'
+
+    def name_key(self, key, char, backwards):
+        if key == 'Insert':
+            self.open_keyboard()
+        elif key == 'KP_Enter':
+            return self.ask()
+        elif self.keyboard:
+            if key == 'Escape':
+                self.keyboard, self.focus = False, 'name'
+            elif key in ('Left', 'Right', 'Up', 'Down', 'Tab'):
+                self.move_letter(key, backwards)
+            elif key == 'Return':
+                return self.activate()
+            else:
+                self.edit_text(key, char)
+        elif key == 'Escape':
             return 'hall_close'
-        if key in ('Return', 'KP_Enter'):
-            if not self.draft.strip():
-                return 'hall_close'
-            self.confirming, self.focus = True, 1
-            return 'changed'
-        self.edit_text(key, char)
+        elif key == 'Tab':
+            self.move(-1 if backwards else 1)
+        elif key in ('Up', 'Down') or key in ('Left', 'Right') and self.focus != 'name':
+            self.move(-1 if key in ('Up', 'Left') else 1)
+        elif key == 'Return':
+            return self.activate()
+        else:
+            self.focus = 'name'
+            self.edit_text(key, char)
+        return 'changed'
+
+    def open_keyboard(self):
+        self.keyboard, self.focus = True, 0
+        self.keyboard_column = 0
+
+    def move_letter(self, key, backwards):
+        # Three rows of twelve characters above four wide controls.
+        if self.focus == 'name':
+            self.focus = 0
+        if isinstance(self.focus, int):
+            row, col = divmod(self.focus, 12)
+        else:
+            row, col = 3, 3 * self.SPECIAL.index(self.focus) + self.keyboard_column % 3
+        if key in ('Up', 'Down'):
+            row = (row + (-1 if key == 'Up' else 1)) % 4
+        else:
+            step = -1 if key == 'Left' or key == 'Tab' and backwards else 1
+            col = (col + (3 if row == 3 else 1) * step) % 12
+        self.keyboard_column = col
+        self.focus = row * 12 + col if row < 3 else self.SPECIAL[col // 3]
+
+    @property
+    def letters(self):
+        return self.LETTERS.lower() if self.lowercase else self.LETTERS
+
+    def ask(self):
+        if not self.draft.strip():
+            if self.keyboard or self.victory is not None:
+                self.error = 'Enter a name to save.'
+                if not self.keyboard:
+                    self.focus = 'name'
+                return 'changed'
+            return 'hall_close'
+        self.error = ''
+        self.confirming, self.keyboard, self.focus = True, False, 1
         return 'changed'
 
     def activate(self):
-        if not self.confirming:
-            return self.key('Return')
-        self.confirming = False
-        if self.focus == 0:
+        target = self.focus
+        if self.confirming:
+            self.confirming, self.focus = False, 'name'
+            if target == 0:
+                return 'changed'
+            name = clean_name(self.draft.strip())
+            self.entries[self.position] = Entry(name, self.entries[self.position].minutes)
+            self.saved, self.focus, self.tab = True, 'close', 'classic'
+            return 'hall_saved'
+        if self.editing:
+            if self.keyboard:
+                if target == 'done':
+                    return self.ask()
+                if target == 'case':
+                    self.lowercase = not self.lowercase
+                elif target == 'erase':
+                    self.edit_text('BackSpace')
+                elif target == 'name':
+                    self.keyboard = False
+                else:
+                    self.edit_text('', ' ' if target == 'space' else self.letters[target])
+            elif target == 'skip':
+                return 'hall_close'
+            elif target == 'letters':
+                self.open_keyboard()
+            else:
+                return self.ask()
+        elif target in ('close', 'continue'):
+            return 'hall_close'
+        elif target == 'back':
+            return self.back()
+        elif target in self.TABS:
+            self.show_tab(target)
+        elif target == 'filter':
+            self.uninterrupted = not self.uninterrupted
+        elif target in ('prev', 'next'):
+            self.turn_page(1 if target == 'next' else -1)
+        elif target == 'levels':
+            self.levels, self.focus = True, 'back'
+        elif target == 'browse':
+            self.tab = 'best'
+            self.show_finish()
+        elif isinstance(target, int):
+            self.open_detail(self.visible[target])
+        return 'changed'
+
+    def click(self, target, *, caret=None, double=False):
+        if target is None:
             return 'changed'
-        name = clean_name(self.draft.strip())
-        self.entries[self.position] = Entry(name, self.entries[self.position].minutes)
-        self.saved = True
-        return 'hall_saved'
+        if double and self.confirming:
+            # A second click on Done can land on Yes in the new dialog.
+            return 'changed'
+        self.focus = target
+        if self.editing and target == 'name':
+            self.keyboard = False
+            self.selected_name = double and bool(self.draft)
+            self.caret = len(self.draft) if caret is None or double else caret
+            return 'changed'
+        return self.activate()
 
     def table(self):
         """The entries to write, without an unnamed row."""

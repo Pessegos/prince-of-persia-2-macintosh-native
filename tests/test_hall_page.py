@@ -1,0 +1,239 @@
+"""Hall navigation and victory confirmation, using only temporary score files."""
+
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from pop2.game_menu import GameMenu
+from pop2.hall_history import Finish, read_history
+from pop2.hall_of_fame import Entry, HallOfFamePage, history_path, record_finish, save_hall
+from pop2.hall_view import best_message, controls, date_label
+from tests.test_hall_history import finish
+
+
+class HallPageTests(unittest.TestCase):
+    def setUp(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.path = Path(directory.name) / 'hall.json'
+        self.history = history_path(self.path)
+        self.menu = GameMenu(page='hall')
+
+    def win(self, item):
+        self.menu.hall_page = HallOfFamePage.after_victory(
+            item.victory.minutes, self.path, victory=item.victory)
+        return self.menu.hall_page
+
+    def browse(self):
+        self.menu.hall_page = HallOfFamePage.browse(self.path)
+        return self.menu.hall_page
+
+    def press(self, *keys):
+        for key in keys:
+            action = self.menu.key(key, char=key if len(key) == 1 else '')
+        return action
+
+    def click(self, target):
+        page = self.menu.hall_page
+        boxes = dict(enumerate(self.menu.BUTTONS) if page.confirming else controls(page))
+        x0, y0, x1, y1 = boxes[target]
+        point = ((x0 + x1) // 2, (y0 + y1) // 2)
+        self.assertEqual(self.menu.hit(*point), target)
+        self.menu.hover(*point)
+        return self.menu.click(*point)
+
+    def test_browsing_a_legacy_only_hall_or_cancelling_a_new_name_never_writes(self):
+        save_hall([Entry(name, 70) for name in 'ABCDE'], self.path)
+        before = self.path.read_bytes()
+        page = self.browse()
+        self.assertEqual((page.tab, page.visible), ('best', []))
+        self.press('Left')
+        self.assertEqual(page.tab, 'classic')
+        self.assertEqual(len(page.entries), 5)
+        self.assertEqual(self.press('Escape'), 'hall_close')
+        page = self.win(finish())
+        self.press('Return')
+        self.assertTrue(page.error)
+        self.assertTrue(page.editing)
+        self.press('K', 'i', 'd', 'Return', 'Escape')
+        self.assertFalse(page.confirming)
+        self.assertEqual(page.draft, 'Kid')
+        self.assertEqual(self.press('Escape'), 'hall_close')
+        self.assertEqual(self.click('skip'), 'hall_close')
+        self.assertFalse(self.history.exists())
+        self.assertEqual(before, self.path.read_bytes())
+
+    def test_failure_retains_the_draft_and_retry_only_records_the_finish_once(self):
+        original = finish()
+        page = self.win(original)
+        self.assertEqual(self.press('K', 'i', 'd', 'Return', 'Return'), 'hall_saved')
+        with patch('pop2.hall_history.os.fsync', side_effect=OSError('full')):
+            self.assertFalse(page.save())
+        self.assertTrue(page.editing)
+        self.assertTrue(page.error)
+        self.assertFalse(self.path.exists())
+        self.assertEqual(page.draft, 'Kid')
+        self.assertEqual(self.press('Return', 'Return'), 'hall_saved')
+        self.assertTrue(page.save())
+        self.assertTrue(page.celebrating)
+        self.assertEqual(page.detail, original)
+        self.assertTrue(page.comparison.first)
+        self.assertEqual(self.press('Return'), 'hall_close')
+        again = self.win(original)
+        self.assertTrue(again.saved)
+        self.assertFalse(again.editing)
+        self.assertEqual(again.detail, original)
+        self.assertEqual(self.browse().history, [original])
+        self.assertEqual(read_history(self.history), [original])
+
+    def test_unavailable_history_is_visible_and_cannot_replace_existing_scores(self):
+        save_hall([Entry('Previous', 75)], self.path)
+        before = self.path.read_bytes()
+        self.history.write_bytes(b'old?')
+        page = self.browse()
+        self.assertTrue(page.history_error)
+        self.assertEqual(page.entries, [Entry('Previous', 75)])
+        page = self.win(finish())
+        self.assertTrue(page.history_error)
+        self.press('A', 'Return', 'Return')
+        self.assertFalse(page.save())
+        self.assertEqual(self.history.read_bytes(), b'old?')
+        self.assertEqual(self.path.read_bytes(), before)
+
+    def test_dates_outside_the_system_localtime_range_still_display(self):
+        row = dict(finish().to_record(), finished_at='1890-07-12T12:00:00+00:00')
+        self.assertTrue(date_label(Finish.from_record(row)).endswith(' Jul 1890'))
+
+    def test_reuse_name_or_replace_it_with_the_first_letter(self):
+        record_finish(finish('Iris', 8300), self.path)
+        page = self.win(finish('Iris', 6000))
+        self.assertEqual(page.draft, 'Iris')
+        self.assertTrue(page.selected_name)
+        self.assertEqual(self.press('Return', 'Return'), 'hall_saved')
+        self.assertTrue(page.save())
+        self.assertEqual(page.comparison.previous_best, 8300)
+        self.assertEqual(best_message(page.detail, page.comparison), ('Personal best!', 'Improved by 0:38.33'))
+        page = self.win(finish())
+        self.press('N', 'o', 'v', 'a', 'Home', 'Right', 'Delete', 'e')
+        self.assertEqual(page.draft, 'Neva')
+        self.press('Return', 'Left', 'Return')
+        self.assertTrue(page.editing)
+        self.assertEqual(self.click('save'), 'changed')
+        self.assertEqual(self.click(1), 'hall_saved')
+        self.assertTrue(page.save())
+        self.assertEqual(read_history(self.history)[-1].name, 'Neva')
+
+    def test_history_contains_every_result_and_remembers_the_selected_page(self):
+        runs = [finish(str(i), 6000 + i, day=i, partial=i == 9, assisted=i == 8,
+                       loads=int(i == 0)) for i in range(13)]
+        for run in runs:
+            record_finish(run, self.path)
+        before = self.history.read_bytes(), self.path.read_bytes()
+        page = self.browse()
+        self.assertEqual(page.visible, runs[:5])
+        self.click('filter')
+        self.assertEqual(page.visible, runs[1:6])
+        self.press('Right')
+        self.assertEqual(page.tab, 'history')
+        self.assertEqual(page.pages, 3)
+        self.assertEqual(page.visible, runs[-1:-6:-1])
+        self.click('next')
+        self.press('Down', 'Return')
+        self.assertEqual(page.detail, runs[6])
+        self.assertFalse(page.turn_page(1))
+        self.click('levels')
+        self.assertTrue(page.levels)
+        self.press('Escape', 'Escape')
+        self.assertIsNone(page.detail)
+        self.assertEqual((page.page, page.focus), (1, 1))
+        self.press('End')
+        self.assertEqual(page.visible, runs[2::-1])
+        self.assertFalse(page.turn_page(1))
+        self.press('Prior', 'Prior')
+        self.assertEqual(page.page, 0)
+        self.click(3)
+        self.assertIsNone(page.comparison.rank)
+        self.assertEqual(best_message(page.detail, page.comparison)[0], 'Partial')
+        self.click('back')
+        self.click('classic')
+        self.assertEqual(self.click('close'), 'hall_close')
+        self.assertEqual((self.history.read_bytes(), self.path.read_bytes()), before)
+
+    def test_victory_links_to_its_own_row_even_outside_the_top_five(self):
+        for i in range(5):
+            record_finish(finish(str(i), day=i), self.path)
+        for ticks, tab in [(9000, 'history'), (4000, 'best')]:
+            page = self.win(finish('Kid', ticks, day=8))
+            self.press('K', 'i', 'd', 'Return', 'Return')
+            self.assertTrue(page.save())
+            win = page.detail
+            self.click('levels')
+            self.click('back')
+            self.assertTrue(page.celebrating)
+            self.click('browse')
+            self.assertEqual(page.tab, tab)
+            self.assertEqual(page.visible[page.focus], win)
+            self.press('Return')
+            self.assertEqual(page.detail, win)
+            self.assertFalse(page.celebrating)
+            self.assertEqual(self.press('Escape', 'Escape'), 'hall_close')
+
+    def test_selected_rank_and_personal_best_follow_the_uninterrupted_filter(self):
+        resumed = finish('Kid', 5000, loads=1)
+        first = finish('Kid', 8000, day=2)
+        faster = finish('Kid', 7800, day=3)
+        for result in (resumed, first, faster):
+            record_finish(result, self.path)
+        page = self.browse()
+        self.click('filter')
+        self.click(0)
+        self.assertEqual(page.detail, faster)
+        self.assertEqual((page.comparison.rank, page.comparison.previous_best), (1, 8000))
+        self.click('back')
+        self.click(1)
+        self.assertEqual(page.detail, first)
+        self.assertEqual(best_message(first, page.comparison, uninterrupted=page.filtered),
+                         ('First uninterrupted victory', ''))
+        self.press('Escape', 'Right', 'Return')
+        self.assertEqual(page.detail, faster)
+        self.assertEqual((page.comparison.rank, page.comparison.previous_best), (2, 5000))
+        self.assertFalse(page.filtered)
+        self.assertEqual(best_message(faster, page.comparison), ('Personal best   1:23.33', '0:46.66 behind'))
+
+    def test_clickable_letters_and_confirmation_use_the_drawn_targets(self):
+        page = self.win(finish())
+        self.click('letters')
+        self.click(10)
+        self.click('case')
+        self.click(8)
+        self.click(3)
+        self.click('space')
+        self.click(35)
+        self.click('erase')
+        self.click(26)
+        self.assertEqual(page.draft, 'Kid 0')
+        self.click('done')
+        self.assertTrue(page.confirming)
+        self.assertEqual(self.click(0), 'changed')
+        self.assertTrue(page.editing)
+        self.click('save')
+        self.assertEqual(self.click(1), 'hall_saved')
+        self.assertTrue(page.save())
+        self.assertEqual(page.detail.name, 'Kid 0')
+
+    def test_controller_directions_wrap_to_every_key_and_leave_the_grid(self):
+        page = self.win(finish())
+        self.press('Down', 'Return')
+        self.assertTrue(page.keyboard)
+        visited = set()
+        for row in range(4):
+            for _ in range(12 if row < 3 else 4):
+                visited.add(page.focus)
+                self.press('Right')
+            self.press('Down')
+        self.assertEqual(visited, {*range(36), *page.SPECIAL})
+        self.press('Return', 'Escape')
+        self.assertFalse(page.keyboard)
+        self.assertTrue(page.editing)
+        self.assertEqual(page.draft, 'A')
