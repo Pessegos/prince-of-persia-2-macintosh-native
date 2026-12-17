@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
 
 from pop2 import menu_theme
+from pop2.campaign_timer import CampaignTimer, LevelStats, format_time
 from pop2.menu_theme import c
 
 
@@ -87,6 +88,7 @@ class DevelopmentMenu:
     # How many units across the map page is: a window wider than 4:3 gets a wider
     # page (set by the window), the map growing to fill it. The tools hub stays 510.
     page_width: int = 510
+    campaign: CampaignTimer | None = None
 
     CONTROLS = ((200, 138, 392, 166), (120, 180, 392, 210),
                 (120, 231, 252, 263), (264, 231, 392, 263))
@@ -536,6 +538,20 @@ class DevelopmentMenu:
 
     def draw_game_tools(self, draw, text):
         gold = c('#f4d873')
+        if self.campaign is not None:
+            total = self.campaign.total
+            if self.level_available:
+                level = self.campaign.levels.get(self.current_level, LevelStats())
+                label = 'Partial' if self.campaign.partial else 'Run'
+                times = f'{label} {format_time(total.ticks)}    L{self.current_level} {format_time(level.ticks)}'
+            else:
+                label = 'Last finish (partial)' if self.campaign.partial else 'Last finish'
+                times = f'{label}   {format_time(total.ticks)}'
+            counts = f'Deaths {total.deaths}   Restarts {total.restarts}'
+            if self.campaign.assisted:
+                counts += '   Assisted'
+            for label, y in ((times, 108), (counts, 253)):
+                text(label, 256, y + self.layout_offset, c('#b9b9b9'), centered=True, max_width=272)
         for control in self.controls:
             draw.rectangle(self.control_rect(control),
                            fill=c('#303030') if self.focus == control else c('#222222'),

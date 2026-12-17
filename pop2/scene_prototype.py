@@ -14,6 +14,7 @@ from pop2.animation_data import (
     shape_id_for_action,
 )
 from pop2.audio import VOLUME_KINDS
+from pop2.campaign_timer import CampaignTimer, Victory
 from pop2.combat import (
     PLAYER_COMBAT_TURN_SEQUENCE, contact_allowed, strike_pose,
 )
@@ -259,6 +260,8 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         self.terrain_enabled = with_guard
         self.resources = GameResources.load()
         self.game = GameSession.load(self.resources, level_number, terrain_enabled=with_guard)
+        self.game.campaign.assisted = peaceful or not with_guard
+        self.last_victory = None
         self.level_renderer = LevelRenderer(self.game.level)
         room = self.level_renderer.room(self.room_id)
         self.background = room.background
@@ -572,6 +575,9 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         self.clear_keys(None)
         self.reset_level_controls()
         self.bind_level(game, renderer, initialize_world=False)
+        game.campaign.loads += 1
+        if self.peaceful or self.god_mode:
+            game.campaign.assisted = True
         self.god_mode_added_hearts = 0
         self.terrain_enabled = True
         self.pause_resume_keys.update(self.window_keys_down)
@@ -607,6 +613,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         if previous is not None:
             # The campaign clock and tree stage survive level changes (2:5af2).
             game.story = previous.story
+            game.campaign = previous.campaign
             if previous.caverns is not None and game.caverns is not None:
                 # So does an upside-down world (a5-0x4fa8).
                 game.caverns.potions.flip_timer = previous.caverns.potions.flip_timer
@@ -1939,6 +1946,12 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             self.in_animation_tick = False
             self.schedule_next_animation()
             return
+        # The scripted window escape still runs world phases. Start on
+        # the first controllable update and charge the outgoing level even
+        # when this step immediately loads the next one.
+        if (not self._opening_active() and self.death.counter < 0
+                and self.combat is not None and self.combat.player.alive):
+            self.game.campaign.advance(self.game.level.number, self.current_animation_interval_ms())
         environment_for(self).frame_start()
         if self.advance_story_clock():
             self.render()
@@ -3010,6 +3023,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
 
     def restart_level(self):
         level = self.game.level.number
+        self.game.campaign.restart(level, died=self.death.counter >= 0)
         # RestartGame 2:5b66 asks CheckPlayNIS (2:0180) before every restart;
         # from level four it may select a tree scene (20..27 -> variants 1..8).
         scene = self.game.story.select_scene(level, level) if level >= 4 else None
@@ -3260,6 +3274,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             if footsteps is not None:
                 self.game.runtime.footsteps.count = footsteps.count
         self.game.story = StoryProgress()
+        self.game.campaign = CampaignTimer(assisted=self.peaceful or self.god_mode or not self.terrain_enabled)
         self.restart_opening(play_sound=not self.with_intro)
         if self.with_intro:
             self.start_intro()
@@ -3270,6 +3285,9 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         2:45c2 clears the next level). Port choice: that game keeps the
         finished campaign's cutscenes, and a scene not yet revealed in the
         viewer is revealed the next time it opens. Alt+N or a load leaves it."""
+        story = self.game.story
+        if story.minutes > 0:
+            self.last_victory = Victory(self.game.campaign, story.minutes, story.frames_remaining)
         collection = self.cutscene_collection
         fresh = set(getattr(self, 'cutscene_fresh', ()))
         self.new_game()

@@ -620,8 +620,11 @@ class WindowControls(InputRouting):
             room_numbers=getattr(self, 'map_room_numbers', False),
         )
         if self.dev_menu.map_available:
+            self.dev_menu.campaign = self.game.campaign
             self.dev_menu.focus = 4
             self.warm_dev_maps((0, 1, -1))
+        elif self.attract_stage in ('intro', 'demo', 'credits') and self.last_victory is not None:
+            self.dev_menu.campaign = self.last_victory.campaign
         from pop2.menu_warmup import schedule_dev_warmup
 
         schedule_dev_warmup(self)   # the covers and cards of their Cutscene Viewer
@@ -671,8 +674,10 @@ class WindowControls(InputRouting):
             try:
                 if self.dev_menu.level_number != self.game.level.number:
                     self.load_level(self.dev_menu.level_number)
+                    self.game.campaign.assisted = True
                 # Scenes played after a warp still count: the player saw them.
                 self.jump_to_screen(destination)
+                self.game.campaign.assisted = True
             except ValueError as exc:
                 self.dev_menu.error = str(exc)
                 self.render()
@@ -2944,6 +2949,8 @@ class WindowControls(InputRouting):
 
     def set_peaceful(self, peaceful):
         self.peaceful = peaceful
+        if peaceful:
+            self.game.campaign.assisted = True
         if self.dev_menu is not None:
             self.dev_menu.peaceful = peaceful
         self.clear_keys(None)
@@ -2953,6 +2960,8 @@ class WindowControls(InputRouting):
 
     def set_god_mode(self, enabled):
         self.god_mode = bool(enabled)
+        if self.god_mode:
+            self.game.campaign.assisted = True
         if self.dev_menu is not None:
             self.dev_menu.god_mode = self.god_mode
         if self.combat is not None:

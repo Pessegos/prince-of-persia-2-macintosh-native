@@ -270,6 +270,7 @@ class AltarSceneTests(unittest.TestCase):
         scene.terrain_motion.dead = True
         state.select(213)
         scene.death.begin(1)
+        before = scene.game.campaign.total
         sequences, rows, flares, palettes = set(), set(), set(), set()
         risen = None
         for frame in range(300):
@@ -307,6 +308,11 @@ class AltarSceneTests(unittest.TestCase):
         self.assertFalse(scene.death.prompt_visible)
         self.assertEqual(native_x(state.target_x), 599)
         scene.render()
+        # A registered death, the prompt and the automatic double are all
+        # one attempt. Timing resumes with the Prince's next update.
+        self.assertEqual(scene.game.campaign.total, before)
+        self.tick()
+        self.assertGreater(scene.game.campaign.total.ticks, before.ticks)
 
     def imbued_scene(self, x=480):
         from pop2.temple_shadow import IMBUED_MODE

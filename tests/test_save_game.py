@@ -843,6 +843,7 @@ class SaveSceneTests(unittest.TestCase):
         scene.open_save_browser(load=True)
         scene.apply_game_action('slot_load')
         self.assertIs(scene.game, before, 'The slot must stay pending until the manual check succeeds')
+        self.assertEqual(scene.pending_save_load[1].campaign.loads, 0)
         self.assertIsNone(scene.active_save_path)
         self.assertIsNone(scene.game_menu)
         challenge = scene.copy_challenge
@@ -855,6 +856,7 @@ class SaveSceneTests(unittest.TestCase):
         self.tick(6)
         self.assertEqual(scene.game.level.number, 3)
         self.assertEqual(scene.active_save_path, self.path)
+        self.assertEqual(scene.game.campaign.loads, 1)
         self.assertIsNone(scene.copy_challenge)
 
         scene.new_game()

@@ -186,7 +186,9 @@ class WholeRouteTests(unittest.TestCase):
         self.assertEqual((player.life, player.max_life), (life - 5, capacity - 5))
         self.assertIsNotNone(magic.body)
         self.assertEqual((magic.body.room, magic.body.row), (RIGHT_PALACE, 0))
+        shadow_start = scene.game.campaign.total.ticks
         harness.tick(50)
+        self.assertGreaterEqual(scene.game.campaign.total.ticks - shadow_start, 50 * 5)
         self.assertFalse(magic.body.settling)
         self.assertEqual((player.life, player.max_life), (life - 8, capacity - 8))
         self.assertEqual((jaffar.room, jaffar.row, jaffar.final_info.prev), (RIGHT_PALACE, 2, 1))
@@ -203,8 +205,13 @@ class WholeRouteTests(unittest.TestCase):
         harness.tick(2)
         audit.press(harness, 'ctrl', False)
         self.assertEqual(scene.sequence_state.selected_sequence_id, 242)
+        finished = None
         for _ in range(800 if scene.audio is not None else 120):
+            before = scene.game.campaign.total.ticks
             harness.tick()
+            if scene.level_complete and finished is None:
+                finished = scene.game.campaign.total.ticks
+                self.assertIn(finished - before, (5, 6))
             if scene.intro is not None:
                 break
             if scene.game.exit is not None and scene.audio is not None:
@@ -213,6 +220,7 @@ class WholeRouteTests(unittest.TestCase):
         self.assertEqual((player.life, player.max_life), (life - 10, capacity - 8))
         self.assertEqual(jaffar.state.selected_sequence_id, 230)
         self.assertEqual(getattr(scene.intro, 'program_kind', None), 'happy')
+        self.assertEqual(scene.game.campaign.total.ticks, finished)
 
     def test_from_the_roof_via_room_three_life_enhancement_to_victory(self):
         from pop2.potions import potion_kind
@@ -325,6 +333,9 @@ class WholeRouteTests(unittest.TestCase):
         self.assertEqual((scene.combat.player.life, scene.combat.player.max_life), (11, 12))
         self.assertEqual((scene.game.exit.song, audio.current_music, audio.music_busy), (187, 187, True))
         exit_clock = story.minutes, story.frames_remaining
+        campaign = scene.game.campaign
+        temple_time = campaign.total.ticks
+        self.assertGreater(temple_time, 0)
         request = scene.game.exit
         harness.tick()
         self.assertIs(scene.game.exit, request)
@@ -341,18 +352,28 @@ class WholeRouteTests(unittest.TestCase):
         self.assertEqual(scene.game.level.number, 14)
         self.assertIs(scene.game.story, story)
         self.assertEqual((story.minutes, story.frames_remaining), exit_clock)
+        self.assertIs(scene.game.campaign, campaign)
+        self.assertEqual(campaign.total.ticks, temple_time)
         self.assertEqual((scene.sequence_state.actor_type, scene.sequence_state.sequence_mode,
                           scene.combat.player.life, scene.combat.player.max_life), (0, 13, 12, 12))
         scene.combat.rng = Random(1)
 
         self.play_final_level(harness)
         self.assertGreater(story.minutes, 0)
+        finish_time = campaign.total.ticks
+        self.assertGreater(finish_time, temple_time)
+        self.assertEqual(campaign.levels[14].ticks, finish_time - temple_time)
         minutes = story.minutes
         for _ in range(1200):
             harness.tick()
             if scene.game_menu is not None:
                 break
         self.assertEqual(getattr(scene.game_menu, 'page', None), 'hall')
+        self.assertIs(scene.last_victory.campaign, campaign)
+        self.assertEqual(scene.last_victory.campaign.total.ticks, finish_time)
+        self.assertEqual((scene.last_victory.minutes, scene.last_victory.frames_remaining),
+                         (minutes, story.frames_remaining))
+        self.assertEqual(scene.game.campaign.total.ticks, 0)
         page = scene.game_menu.hall_page
         self.assertEqual(page.rows()[1], ('', minutes, True))
         self.assertEqual(scene.input_context(), 'text')
