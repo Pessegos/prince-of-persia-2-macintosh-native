@@ -949,17 +949,20 @@ a shortened song in the test.
 - GetHallOfFameName 2:2220: '<', '>' and NUL are refused and names stay
   below 24 characters; Return asks whether this is the name to insert
   (2:235e-237e); an empty name is not written (2:254c-2560, 2:1f88).
-- After the name is saved the table stays up for 900 ticks or a click
-  (2:1fa4-1fd8). ShowHallOfFame 2:28c2 (Alt+H) shows the table.
+- After writing the name at 2:202e, the dialog requests a wait of 900
+  ticks at 2:2034-203a. The earlier 2:1fa4-1fd8 prepares the row for
+  drawing. See the [two Hall paths](../HALL_OF_FAME.md#macintosh-hall-music-and-waits)
+  for the direct sound and wait calls.
 - CODE 2:4596-45c2: only with minutes left does the victory play NIS 11 and
   the Hall of Fame; the next level becomes 0 and the presentation restarts.
 
 Port choices:
-- The table is JSON beside the saves (`hall_of_fame.json`), not the
-  Macintosh Hall of Fame file (2:29de, creator 'PRNc').
-- The page uses the port's menu style; its look awaits the user's review.
-  Escape leaves the victory row unnamed, as an empty name does. An empty
-  table shows "No names yet" (ShowHallOfFame shows nothing then).
+- [Classic](../HALL_OF_FAME.md) keeps the minutes table as JSON beside
+  the saves (`hall_of_fame.json`). The original writes a Macintosh file
+  at 2:29de with creator 'PRNc'. Timed finishes have their own history.
+- Alt+H opens Best times in the level theme, even with no scores. Victory
+  uses red and gold. Escape from the name field skips the entry. An
+  empty name prompts for text in a timed game.
 - ShowHallOfFame's song cue 180 and the native pixel-width limit on the
   name are not ported.
 - The introduction is started under the Hall page and runs once it closes.

@@ -15,12 +15,12 @@ LEDGER = PROJECT_DIR / "docs" / "RECOVERY_INDEX.md"
 
 # These reviews cover specific ordinary branches, never an entire routine.
 REVIEWS = {
-    (2, 'HallOfFameDialog'): ("partial", 'pop2/hall_of_fame.py;pop2/window_controls.py;tests/test_happy_ending.py', 'Victory naming flow: new row from remaining minutes, empty name not written, 900-tick hold after save; native window, file and menu handling replaced by the port page'),
-    (2, 'DrawHallOfFameDialog'): ("partial", 'pop2/game_menu.py', 'Title, headings, names and minutes per row; port menu-style drawing, native layout not reproduced'),
-    (2, 'GetHallOfFameName'): ("partial", 'pop2/hall_of_fame.py;tests/test_happy_ending.py', "Refused '<' '>' NUL, length below 24, Return confirmation alert; pixel-width limit not ported"),
+    (2, 'HallOfFameDialog'): ("partial", 'pop2/hall_of_fame.py;pop2/window_controls.py;tools/probe_hall_music.py;tests/test_final_whole_route.py', 'Victory names a row ranked by minutes left in Classic. Saving calls the 900-tick wait. The port allows browsing the timed result indefinitely on interaction.'),
+    (2, 'DrawHallOfFameDialog'): ("partial", 'pop2/hall_view.py;tests/test_hall_integration.py', 'Classic shows the five original name and minute rows. The themed layout and timed pages are port features.'),
+    (2, 'GetHallOfFameName'): ("partial", 'pop2/hall_history.py;pop2/hall_of_fame.py;tests/test_happy_ending.py', "Refuse '<', '>' and NUL, limit to 23 characters and confirm with Return. The port omits the native pixel-width limit."),
     (2, 'HOFAddPlayer'): ("partial", 'pop2/hall_of_fame.py;tests/test_happy_ending.py', 'Five-entry table, insertion before the first equal or lower score, full table keeps the new score in fifth place'),
     (2, 'InitHallOfFame'): ("partial", 'pop2/hall_of_fame.py', 'Bad entry count discards the table; port JSON file instead of the Macintosh file'),
-    (2, 'ShowHallOfFame'): ("partial", 'pop2/window_controls.py;tests/test_happy_ending.py', 'Alt+H shows the table; song cue 180 and the empty-table skip not ported'),
+    (2, 'ShowHallOfFame'): ("partial", 'pop2/window_controls.py;tools/probe_hall_music.py;tests/test_hall_integration.py', 'A nonempty table or a set flag requests sound 9932 before drawing. The port opens Best times on Alt+H, including empty tables, and omits cue 180.'),
     (15, 'HappyEnding'): ("partial", 'tools/extract_intro.py;tests/test_happy_ending.py', 'NIS 11 coordinator with Happy.rsrc and inline bedroom 15:44e2, supplied CODE16 drawing/sound and Resource Manager endpoints; native pixel/audio parity excluded'),
     (15, 'HappyFunc'): ("partial", 'tools/extract_intro.py;pop2/intro.py;tests/test_happy_ending.py', 'Steps indexed by redraw; persistent cue/voice state and temporary full-picture SHAP clip checked against a System 7 replay'),
     (15, 'HappyDialog'): ("partial", 'pop2/intro.py;tests/test_happy_ending.py', 'Voice 30004+line and text 30000 entry line+4 drawn under the panel copy'),

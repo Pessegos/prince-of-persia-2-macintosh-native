@@ -1,10 +1,13 @@
 # Hall of Fame and campaign time
 
-Press **F3** during a game to see elapsed play
-time, time in the current level, deaths and restarts. After a victory, F3
-in the introduction, demo or credits shows the last finish for this session.
-**Alt+H** still opens the original table. The new clock does not change the
-HUD, the time limit, the ending or any existing scores.
+Press **Alt+H** to see the fastest complete games. Select **History** for
+every timed finish or **Classic** for the original minutes table.
+The [Hall guide](#reading-the-hall) explains the rankings and controls.
+
+Press **F3** during a game to see elapsed play time, time in the current
+level, deaths and restarts. After a victory, F3 in the introduction, demo
+or credits shows the last finish for this session. The story clock still
+controls the HUD, time limit and ending.
 
 ## Why two clocks
 
@@ -67,33 +70,117 @@ no proof against editing a file.
   release rejects unknown fields. Loading a file rolls back play since
   that save. Use `loads` to distinguish a resumed run from continuous play.
 
+## Phase 2 — finishes and personal bests
+
+After a win the red and gold page shows elapsed time, minutes left,
+deaths, restarts and loads. Type a name or keep the selected name from
+the most recent timed finish. **Enter**, then **Yes** records the victory.
+**No** returns to the field. **Skip** or **Esc** from the field leaves
+both score files alone. An empty field asks for a name.
+
+The result shows the player's first recorded victory, a new or matched
+personal best, or the gap to their previous best. **Levels** opens the
+individual times, deaths and restarts. A dash means no data for a level.
+**Hall of Fame** selects this result on the board, or in the history if
+it missed the top five. **Continue** lets the waiting introduction run.
+The idle result closes after 15 seconds. Interacting with the result
+cancels the timeout. Name entry, confirmation and save errors never time out.
+
+### Reading the Hall
+
+Open **Hall of Fame** in F1 or press **Alt+H**. The Hall uses the current
+level theme during play. It restores the previous pause state on exit.
+
+| Page | What it shows |
+| --- | --- |
+| Best times | Five quickest complete, unassisted finishes. Lower play time wins. Ties on exact ticks favour the newer finish, then the later entry if both dates match. |
+| Uninterrupted | The checkbox on Best times excludes runs with any loads. Positions and personal comparisons opened here use the same filter. Deaths and restarts still count towards play time. |
+| History | All confirmed timed wins, newest first, five at a time. Open a row for the full name, date, current rank, personal result and statistics. Partial and assisted wins stay here and are excluded from Best times. |
+| Classic | The original five names and whole minutes left. New victories also enter Classic by the original rules, including the special fifth-place rule. Earlier scores stay in this category. |
+
+A complete run needs a positive time for all 14 levels and a clear
+`partial` flag. Best times ranks finishes, so one name may occupy several
+places. A resumed run can qualify. Victory and History use the overall
+ranking. Each personal comparison uses the eligible finishes **recorded
+before that win** under the same name. The comparison survives later
+improvements, while the rank updates. Case and equivalent Unicode spellings
+of accented letters match. An old Classic row cannot supply a previous time.
+
+### Controls
+
+| Task | Keyboard and mouse | Controller |
+| --- | --- | --- |
+| Change page or select a row | Left/Right for tabs, Up/Down or Tab for rows and buttons. Click any tab or timed row. | D-pad or left stick |
+| Open or go back | Enter or Space to open, Esc to go back | A or B |
+| Browse History | Mouse wheel, page buttons or Page Up/Down. Home/End jump to the first/last page. | Shoulder buttons |
+| Enter a name | Type, click to place the caret, double-click or Ctrl+A to select all, Ctrl+V to paste. Choose Letters or press Insert for the on-screen keyboard. | A on an empty field opens the keyboard. Choose Letters to replace a suggested name. A picks a key, X deletes, Start or Done asks for confirmation. |
+| Confirm or cancel | Enter on Yes, No to edit again, Esc to close the innermost view | A confirms the selected button. B backs out one step. |
+
+The name field accepts up to 23 printable characters, excluding `<`,
+`>` and NUL. The on-screen keyboard has uppercase, lowercase, digits
+and space. The physical keyboard and clipboard also support accents.
+The Hall uses the existing menu frames and sounds.
+
+### Score files and recovery
+
+[Hall history](../pop2/hall_history.py) stores schema 1 in
+`hall_of_fame_history.json` beside `hall_of_fame.json`. Each finish has a
+victory ID, UTC timestamp, name, minutes, remaining story frames and the
+same per-level [campaign data](../pop2/campaign_timer.py) used in saves.
+The date on screen uses local time where available. Opening the Hall
+only reads the files. A separate [page](../pop2/hall_of_fame.py) and
+[renderer](../pop2/hall_view.py) handle navigation and drawing.
+
+- The ending creates the ID once. Confirming re-reads the history while
+  holding a short OS lock on `hall_of_fame_history.lock`. The lock file
+  can stay on disk. A repeated ID selects the recorded result.
+- Each file is written to a temporary neighbour, flushed, synced and
+  replaced. History goes first. A busy writer, unsupported history or
+  failed history write leaves the name available for retry. Keep a copy
+  of an unreadable file before restoring a backup.
+- The two files commit independently. If Classic fails, the timed win
+  remains saved and the result shows a warning. A crash between replacements
+  can also leave Classic one win behind. No automatic replay of a Classic
+  insertion occurs, since old rows have no IDs.
+- The port continues to accept the original local minutes table. There is
+  no conversion of old minutes to elapsed times and no change to progress
+  saves in this phase.
+
+### Macintosh Hall music and waits
+
+Run `python -m tools.probe_hall_music` with the preserved resource forks
+and Unicorn. [The probe](../tools/probe_hall_music.py) executes the two
+bounded CODE 2 paths and the CODE 5 reset lookup. It checks 42 cases.
+
+- The caller at `2:4734-4736` passes zero to `ShowHallOfFame` at
+  `2:28c2`. A null table returns early. A zero count also skips display
+  unless the flag is set. Before drawing, `2:28f0-28fa` calls
+  `16:201e` with `(-1, 9932, 0)`. The [audio importer](../tools/extract_audio.py)
+  maps 9932 to cue 180, `Throne1.mmf`. With a zero result from `2:0746`,
+  the ordinary path requests `17:31f2(0, 900)` and the set flag selects
+  `17:321e`.
+- After NIS 11, `2:45be` calls `HallOfFameDialog` at `2:1f2c`. With a
+  table, it draws and asks for a name. Acceptance calls the writer at
+  `2:202e` and requests `17:31f2(0, 900)` at `2:2034-203a`. Cancellation
+  skips both. Neither tested victory path directly requests 9932.
+- Displayed paths call `PrinceResetSnd(180)` at `2:299a` or `2:2086`.
+  `5:5252` reads the word at `A5-0x40a0 + 8*180 + 4` and calls
+  `16:2200` only for a positive value.
+
+The probe supplies the table pointer, count and row zero, 40 minutes
+for victory, the name result, zero at A5 offsets `-0x524a` and
+`-0x5326`, and slot values -1, 0 and 23. It uses no level data.
+`NativeHall.SUPPLIED` lists the exact stubbed init, drawing, menu, name,
+write, input, wait and sound endpoints. `TRAPS` supplies stack effects for
+A939, A93A, A938, A01F and A8A9. The real caller at `2:4734` covers the
+zero flag. The set flag and victory minutes are direct inputs. The
+[final handoff probe](../tools/probe_final_completion.py) separately checks
+the victory caller. These checks cover direct calls and arguments only.
+Menu dispatch, indirect sound requests, elapsed waits, files, sample
+playback and audible mixing remain outside the check. The port leaves
+the Hall music unchanged.
+
 ## Roadmap — proposals for later phases
-
-### 2. First finish and personal best
-
-Start with a local, versioned history of finishes and a pure ranking
-function. Keep `hall_of_fame.json` readable as **Classic** with its original
-values. Never estimate an elapsed time for an old row. Store the new result
-once per victory, including the date, name, per-level stats, both clocks,
-flags and loads. Make writes atomic. A cancelled name, a write failure or
-opening Alt+H again must never erase a previous result or duplicate one.
-
-Proposed default view — five shortest complete, unassisted times, with the
-newer result first on an exact tie. Retain slower finishes in history.
-Keep partial and assisted results identifiable and make uninterrupted
-runs easy to filter. On finishing, show the player's time, change from the
-previous comparable best, minutes left and whether this was their first win.
-Allow a level breakdown and a return to the original table.
-
-Try a compact red and gold layout at the native size before choosing the
-artwork. Check long names, name reuse, keyboard and controller entry.
-Investigate the original manual Hall music cue 180 separately from the
-victory path. Keep the current sound and art until reviewed.
-
-**First tests for phase 2** — a win outside the top five, ties on exact
-ticks, two results with the same minutes left, a partial save, an assisted
-finish, a resumed run, cancellation, a failed write and a second visit to
-the Hall. Run these with temporary user data.
 
 ### 3. Practice and speedrunning
 
@@ -126,6 +213,7 @@ With imported assets, run from the project root in PowerShell.
 
 ```powershell
 $env:POP2_SHARED_DESKTOP = '1'
+.venv\Scripts\python.exe -m unittest -q tests.test_hall_history tests.test_hall_page tests.test_hall_integration
 .venv\Scripts\python.exe -m unittest -q tests.test_campaign_timer tests.test_story_runtime tests.test_save_slots tests.test_temple_altar tests.test_final_whole_route tests.test_happy_ending
 ```
 
@@ -154,6 +242,13 @@ The tests supplied seed 1 for those levels and additional health. The
 left route used 12 life at each Temple entry. The right used God mode's
 health adjustment in level 11 and kept the assisted flag through victory.
 These are checks of the timer and handoffs, with no claim to a player record.
+
+The same two sessions continued through name confirmation, the result,
+the level breakdown, the waiting introduction and Alt+H. Each temporary
+history held one finish on reopening. Only the left route qualified for
+Best times. Both Classic tables recorded 40. The route from the temple
+in `tests.test_final_whole_route` also verifies the partial case, the
+victory palette and the two files alongside earlier Classic entries.
 
 For save compatibility, the v0.8 decoder and writer were exercised in an
 isolated copy. One version-two save per level and a level-one snapshot

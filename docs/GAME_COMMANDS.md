@@ -57,7 +57,7 @@ or a level jump actually needs it. Menu presentation remains synchronous.
 | Sound | Alt+T | Master audio toggle |
 | Ambient Music | Alt+M | Ambient tracks only |
 | End Game | Not bound | New Game already returns to the introduction |
-| Hall of Fame | Alt+H | Up to five names ranked by whole minutes left when Jaffar falls |
+| Hall of Fame | Alt+H | Fastest complete games, finish history and Classic minutes left |
 | Version | Alt+V | Port information, not the original game's version |
 | Full Screen | Alt+Enter | Aspect-preserving nearest-neighbor scaling |
 
@@ -78,6 +78,12 @@ paused, the last selection takes effect on resume. See
 F3 shows [elapsed play time](HALL_OF_FAME.md) for the run and the current
 level, plus deaths and restarts. The timer starts after the window escape.
 Opening F3 pauses it. Map jumps, God mode and Peaceful mark a run as assisted.
+
+In the [Hall of Fame](HALL_OF_FAME.md#reading-the-hall), Left/Right switch
+between Best times, History and Classic. Select a timed row with Up/Down
+and press Enter for the result and per-level times. Page Up/Down, the
+mouse wheel or the controller shoulder buttons browse History. After a
+victory, confirm a name to save or choose Skip to leave both tables alone.
 
 With God mode enabled in F3 Developer Tools, `+` and `-` add or remove one
 minute from the story countdown after it starts. `Alt+Shift+T` adds one health
