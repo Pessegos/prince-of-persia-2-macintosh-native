@@ -129,12 +129,13 @@ symbol is found by its virtual key code. A repeating key draws nothing new,
 and the page is drawn once its keys' own work is done (`after_idle`): a
 press or release is shown in about 2 ms at 3440x1440.
 
-On Windows, Tk can report keypad 7, 8 and 9 as ordinary digits. The port
-identifies them by virtual key codes 0x67–0x69. With Num Lock off they
-arrive as Home, Up and Page Up. Only the separate navigation keys carry
-Tk's extended bit (0x40000). The drawing, assignment screen and game use
-the same physical identity across these changes. Text fields still receive
-the original character.
+On Windows, Tk can report keypad digits and the decimal key as ordinary
+characters. The port identifies them by virtual key codes 0x60–0x69 and
+0x6E. With Num Lock off, the same keys send navigation codes (including
+Clear for 5, Insert for 0 and Delete for decimal). Only the separate
+navigation keys carry Tk's extended bit (0x40000). The drawing, assignment
+screen and game use the same physical identity even if Num Lock changes
+during a press. Text fields still receive the original character.
 
 Tk tells the right Shift from the left only as
 it is pressed, by asking Windows whether the right one is down (Tk bug
@@ -144,7 +145,12 @@ from the keyboard's own state with each Shift event (`shifts_down`); the
 right Shift used to stay lit. And with both Shifts held, Windows sends no
 release for the first one let go, only one release once both are (SDL works
 round it the same way): while both are held they are read from the keyboard
-itself every 2 ms (`check_shifts`), and the first let go goes out at once. AltGr, the right Alt of many layouts (the
+itself every 2 ms (`check_shifts`), and the first let go goes out at once.
+The Windows gameplay router treats both Shifts as a single source and Num
+decimal as a separate one. Releasing either source leaves Grab active while
+the other is still held.
+
+AltGr, the right Alt of many layouts (the
 Portuguese one among them), reaches the window as a left Ctrl and then the
 right Alt, both with the very same time (Tk's event time is the message's).
 That Ctrl is no key the player pressed, and it struck: as the left Ctrl is
@@ -174,7 +180,8 @@ centred names. Tests check that no line crosses another, the diamond or
 another button, where each line stops, and that every drawn button has a
 group.
 
-**Change keys...** / **Change buttons...** opens a list with two slots per
+**Change keys...** provides three slots per action so Down, Num 2 and Num 5
+can each be edited independently. **Change buttons...** provides two per
 action. Enter (or A) waits for the next key or button, Delete (or X) clears a
 slot, Esc (or B) goes back, **Defaults** restores the original layout. A key
 already used elsewhere swaps places with the slot's previous key, so one key
@@ -190,14 +197,16 @@ duplicates are dropped.
 
 | Action | Default key | Default button | Original key the game receives |
 | --- | --- | --- | --- |
-| Left, Right | arrows | D-pad, left stick | Left, Right |
+| Left, Right | arrows, Num 4 and Num 6 | D-pad, left stick | Left, Right |
 | Up / Jump | Up, Num 8 | D-pad/stick up | Up |
-| Down / Crouch | Down | B, D-pad/stick down | Down |
+| Down / Crouch | Down, Num 2, Num 5 | B, D-pad/stick down | Down |
 | Jump Forward | Unassigned | A | Up and the direction faced, with the exceptions below |
 | Jump Left | Num 7 | Unassigned | Up and Left |
 | Jump Right | Num 9 | Unassigned | Up and Right |
-| Grab / Careful step | Shift | RB, RT | Shift |
-| Sword / Strike | Ctrl | X | Ctrl |
+| Down Left | Num 1 | Keyboard only | Down and Left |
+| Down Right | Num 3 | Keyboard only | Down and Right |
+| Grab / Step | Shift, Num decimal | RB, RT | Shift |
+| Sword / Strike | Ctrl, Num 0 | X | Ctrl |
 | Show time left | Space | Y | Space |
 | Pause | Esc (fixed) | View | Escape |
 | Game menu | F1 (fixed) | Menu (fixed) | F1 |
@@ -209,6 +218,19 @@ chosen. On a controller the D-pad and left stick always move and the guide
 (Xbox/PS) button stays with the system. Grab and Sword are different native
 modifiers: with both held, Shift wins (4:3f08), so one key cannot both grab
 and strike.
+
+### Numeric keypad
+
+The keypad works in play with Num Lock on or off. The number row stays
+free. Num 1 and Num 3 send Down together with a direction, so the result
+depends on the player's pose and surroundings. Holding the decimal key
+with Num 4 or Num 6 gives the same careful step as Shift with an arrow.
+
+On loading an older two-slot keyboard layout, the port adds the lower
+diagonals and fills free slots for actions that kept their original primary
+key. Custom keys take priority. For example, a player who already uses
+Down and S for crouching gets Num 2 in the third slot. **Defaults** restores
+the full keyboard table above. Cleared keys stay cleared after saving.
 
 ### One-button jumps
 
@@ -234,12 +256,20 @@ A-only Up row moves to Jump Forward. Existing custom assignments take priority.
 Once saved in the new layout, even cleared slots stay cleared.
 
 The Macintosh evidence comes from static inspection of CODE 2. ReadKeyboard
-at 55d2 calls 560e and then 5614. IsUpKeyPressed (56d2) tests keypad mask
-0x001a, IsLeftKeyPressed (57de) tests 0x4802 and IsRightKeyPressed (5866)
-tests 0x2011 in the low word of the long at key map offset 8. With a single
-key held, 7, 8 and 9 yield (horizontal, vertical) values of (−1, −1),
-(0, −1) and (+1, −1) at A5−3498 and A5−3496. The letter tests are gated
-by the cheat flag at A5−2824. These masks establish the input sample.
+at 55d2 calls 560e and then 5614. With only one keypad key held, the low
+word of the long at key map offset 8 selects both axes independently.
+
+| Routine | Mask | Keypad digits | Result |
+| --- | --- | --- | --- |
+| IsUpKeyPressed (56d2) | 0x001a | 7, 8, 9 | −1 at A5−3496 |
+| IsDownKeyPressed (5756) | 0xb800 | 1, 2, 3, 5 | +1 at A5−3496 |
+| IsLeftKeyPressed (57de) | 0x4802 | 1, 4, 7 | −1 at A5−3498 |
+| IsRightKeyPressed (5866) | 0x2011 | 3, 6, 9 | +1 at A5−3498 |
+
+The same long's 0x02000000 bit (decimal, 5692) selects Shift (−1 at
+A5−3494), then 0x00000400 (Num 0, 56b0) selects Ctrl (−2) if Shift
+was absent. The letter tests are gated by the cheat flag at A5−2824.
+These masks establish the input sample.
 Forward on A and the short-tap behavior through a turn are port choices.
 
 ## How it reaches the game
@@ -335,8 +365,13 @@ a careful step, and a running jump. The arrow traces matched in 218
 samples of room, row, X, pose, sequence and facing. Num 7 or 9 in the
 facing direction and a simulated A reproduced the same traces. The separate
 opposite-direction tests cover a turn through poses 45–50 into pose 16.
-Hidden Windows Tk tests with synthetic key messages checked keypad 7/8/9
-in both Num Lock forms, the separate navigation keys and the number row.
+Hidden Windows Tk tests with synthetic key messages checked all ten keypad
+digits and decimal in both Num Lock forms, changes between press and
+release, the separate navigation keys and the number row. Scene tests
+compare movement, crouching, both lower diagonals, careful steps and
+sword draws with their arrow and modifier equivalents in both facings.
+A separate comparison of those inputs with Windows v0.7 matched all 324
+rooftop samples, including taps, holds and Down queued during a step.
 Physical keypad and controller timing remain untested in these checks.
 
 Not yet verified on hardware: any real controller. Xbox-compatible pads use
