@@ -10,7 +10,8 @@ from pop2.cutscenes import CHAPTERS, chapter_range
 from pop2.harbor import HARBOR_ROOMS
 
 PROJECT = 'https://github.com/Pessegos/prince-of-persia-2-macintosh-native'
-ART = 'https://raw.githubusercontent.com/Pessegos/prince-of-persia-2-macintosh-native/main/docs/discord'
+APP_ICON_HASH = '214e6020cd737e7eda0fd4a164927e03'
+STATUS_ICONS = ('pause', 'duel', 'skull', 'crown', 'film', 'gallery', *(f'tree{i}' for i in range(8)))
 # Gameplay stills use application keys. "duel" alone is the combat badge.
 CAVERN_ART = {3: 'caverns_lava', 4: 'caverns_flight', 5: 'caverns_duel'}
 RUINS_ART = {6: 'ruins_ledge', 7: 'ruins_head', 8: 'ruins_sword', 9: 'ruins_columns'}
@@ -29,6 +30,8 @@ APP_ART = frozenset({'palace', 'harbor', 'beach', 'entrance', 'desert_dunes',
                      *CAVERN_ART.values(), *RUINS_ART.values(), *TEMPLE_ART.values(),
                      *TOWER_ART.values(), *CHAPTER_ART.values()})
 CHAPTER_TITLES = {chapter.key: chapter.title for chapter in CHAPTERS}
+STORY_PROGRAMS = {'carpet': 'carpet', 'throne': 'vision', 'temple': 'horse',
+                  'tower': 'tower', 'final_spell': 'spell'}
 MENU_STATES = {
     'menu': 'Game Menu', 'options': 'Adjusting options', 'sound': 'Sound settings',
     'controls': 'Configuring controls', 'saves': 'Save & Load', 'confirm': 'Game Menu',
@@ -71,6 +74,11 @@ def area(level, room):
     return 'The Tower', 'Exploring the tower', TOWER_ART.get(room, 'tower')
 
 
+def tree_hint(story):
+    # A seconds countdown would run stale between Discord updates.
+    return 'Last minute' if story.minutes == 1 else story.message_text()
+
+
 def adventure(game, paused):
     level = game.level.number
     name, activity, picture = area(level, game.room_id)
@@ -96,36 +104,37 @@ def adventure(game, paused):
             return Card(title, 'In combat' if level == 14 else fight, picture, 'duel')
     if game.story.clock_started:
         stage = min(7, game.story.tree_stage)
-        # A seconds countdown would run stale between Discord updates.
-        hint = 'Last minute' if game.story.minutes == 1 else game.story.message_text()
-        return Card(title, activity, picture, f'tree{stage}', hint)
+        return Card(title, activity, picture, f'tree{stage}', tree_hint(game.story))
     return Card(title, activity, picture)
 
 
 def cutscene(scene):
     stage, intro = scene.attract_stage, scene.intro
-    picture = 'cover'
     if intro.program_kind == 'happy':
         return Card('The Princess is saved!', 'Paused' if scene.paused else 'Watching the epilogue',
                     'epilogue', 'crown')
+    # Several other films share this stage. Only start_tree sets a variant.
+    if stage == 'tree':
+        variant = getattr(scene, 'tree_variant', None)
+        if variant == 9:
+            return Card('Time has expired', '', 'tower', 'skull')
+        if variant in range(1, 9):
+            if scene.paused:
+                return Card('Story', 'Paused', 'cover', 'pause')
+            return Card('Story', 'Watching the tree wither', 'cover',
+                        f'tree{variant - 1}', tree_hint(scene.game.story))
     if stage == 'intro':
         first, end = chapter_range(CHAPTERS[1], {'operations': intro.operations})
         if first < intro.position <= end:
             return Card('Title screen', 'Game paused' if scene.paused else '', 'cover',
                         'pause' if scene.paused else '')
-        title = 'The Palace Escape' if intro.position > end else 'the introduction'
-    elif stage == 'tree' and getattr(scene, 'tree_variant', None) == 9:
-        return Card('Time has expired', '', 'tower', 'skull')
-    elif intro.program_kind == 'temple':
-        # The leap off the columns starts the ride without entering the desert on foot.
-        title, picture = CHAPTER_TITLES['horse'], CHAPTER_ART['horse']
+        chapter = 'opening_story' if intro.position > end else 'opening'
     else:
-        title = {'ending': 'The Voyage', 'discovery': 'The Sleeping Princess'}.get(stage)
-        if not title:
-            title = {'carpet': 'The Magic Carpet', 'throne': "The Mother's Vision",
-                     'tower': 'The Flight Home'}.get(
-                         intro.program_kind, 'a story scene')
-    return Card('Story', 'Paused' if scene.paused else f'Watching {title}', picture,
+        chapter = {'ending': 'voyage', 'discovery': 'discovery'}.get(stage)
+        if chapter is None:
+            chapter = STORY_PROGRAMS.get(intro.program_kind)
+    title = CHAPTER_TITLES.get(chapter, 'a story scene')
+    return Card('Story', 'Paused' if scene.paused else f'Watching {title}', CHAPTER_ART.get(chapter, 'cover'),
                 'pause' if scene.paused else 'film')
 
 
@@ -155,9 +164,11 @@ def scene_card(scene):
 def large_image(picture):
     if picture in APP_ART:
         return picture
-    # Keep the palace skyline for victory, separate from the rooftop chase.
-    filename = 'palace' if picture == 'epilogue' else picture
-    return f'{ART}/{filename}.png'
+    # The port icon is already hosted by Discord. Never send a URL for a
+    # local illustration that has not been published.
+    from pop2.discord_ipc import APPLICATION_ID
+
+    return f'https://cdn.discordapp.com/app-icons/{APPLICATION_ID}/{APP_ICON_HASH}.png?size=1024'
 
 
 def activity(mode, card, started):
@@ -174,8 +185,8 @@ def activity(mode, card, started):
         payload['details'] = card.details
     if card.state:
         payload['state'] = card.state
-    if card.badge:
-        assets.update(small_image=f'{ART}/{card.badge}.png',
+    if card.badge in STATUS_ICONS:
+        assets.update(small_image=card.badge,
                       small_text=card.hint or card.state or card.details)
     return payload
 

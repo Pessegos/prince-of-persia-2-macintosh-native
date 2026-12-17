@@ -7,7 +7,7 @@ change. The status by Misc describes the connection when this row has focus.
 | Mode | What the port sends |
 | --- | --- |
 | Off (default) | Nothing. Switching off clears the port's activity and closes the connection. |
-| Basic | The game, its cover, elapsed session time and the two project links. |
+| Basic | The game, the running Prince against the Macintosh sky, elapsed session time and the two project links. |
 | Detailed | Also the area, level and current activity, with a picture of the area and a badge when applicable. |
 
 Discord's own activity sharing settings still apply. The desktop app can
@@ -28,14 +28,17 @@ Level 14 opens with the golden horse at the top of the Tower. The other
 four pictures show the Prince facing the spider, running towards the
 chess queen, meeting his double among the crystals and separating from
 his shadow on the stairs. Each picture follows the room, so the stairs
-show the separation even before it happens. Time expiry keeps the
-original Tower illustration.
+show the separation even before it happens. Screens without registered
+artwork use the same icon as Basic.
 
 Detailed distinguishes live play from a demo, replay, gallery, menu,
 pause, defeat or victory. Exploration starts with the
 area picture alone. Once the first tree scene starts the story clock,
-a small tree follows the eight stages shown in the campaign. Point at the tree for the
-remaining campaign time. A duel or pause shows its own badge. When play
+a small tree follows the eight stages shown in the campaign. The reminders
+say “Watching the tree wither” and show the corresponding tree even though
+they are outside the Cutscene Viewer. Point at the tree for the remaining
+campaign time. Time expiry has a separate message and skull.
+A duel or pause shows its own badge. When play
 resumes, the badge disappears or the current tree returns. The crown marks
 level completion, the happy epilogue and the Hall of Fame. Very short
 transitions can pass between updates.
@@ -54,9 +57,10 @@ a mode in Options. The
 covers direct Rich Presence, image URLs and the two buttons.
 
 1. The [Developer Portal](https://discord.com/developers/applications)
-   controls the application name and icon. The port sends a separate
-   [cover](discord/cover.png) for Basic and for screens such as the main
-   menu in Detailed. Changing the portal icon leaves these images intact.
+   controls the application name and icon. Basic and the default picture
+   in Detailed use the public Discord image URL for the port icon.
+   When replacing that icon, update `APP_ICON_HASH` in `pop2/presence.py`
+   to match the new image URL and verify it on the profile.
    To rebuild the application icon after importing the Macintosh game,
    run `python -m tools.build_discord_icon`. The output is a 1024 × 1024 PNG
    in `rendered/discord-icon.png`. It combines the port's window icon with
@@ -73,18 +77,20 @@ covers direct Rich Presence, image URLs and the two buttons.
    `ruins_head`, `ruins_sword`, `ruins_columns`, `desert_dunes`, `story_horse`,
    `temple_gaze`, `temple_pair`, `temple_parry`, `temple_inscription`,
    `tower_summit`, `tower_fangs`, `tower_queen`, `tower_mirror`, `tower_shadow`).
-   This is a one-time application setup. Players do not need these PNGs.
-   The remaining pictures and badges use public URLs in `pop2/presence.py`.
-   Check that the corresponding [original artwork](discord/) is available
-   there. The epilogue keeps the public palace skyline.
-4. Check Basic and Detailed with a second account viewing the profile.
+4. Register the 14 status icons from `rendered/discord-art/status/` in
+   the same place. Keep the keys `pause`, `duel`, `skull`, `crown`, `film`,
+   `gallery` and `tree0` through `tree7`. These files are copies of the
+   active [status illustrations](discord/). Upload only missing keys.
+   After a rate limit, wait and reload the list before trying again.
+   This is a one-time application setup. Players do not need the PNGs.
+5. Check Basic and Detailed with a second account viewing the profile.
    Check the icons, tree tooltip, timer and both destinations. Try a paused
    replay, close and reopen Discord, switch back to Basic, then select Off.
 
 ## Local verification
 
 After a Macintosh import, `python -m tools.build_discord_art` exports
-1024 × 1024 PNGs for levels 1–14 to `rendered/discord-art/`.
+1024 × 1024 PNGs for levels 1–14 and the status icons to `rendered/discord-art/`.
 The palace domes and the ship under sail come from the same painting in
 *The Voyage*. The other views come from the playable rooms. The action
 shots reproduce the rooftop jump in Macintosh demo 250 and the running

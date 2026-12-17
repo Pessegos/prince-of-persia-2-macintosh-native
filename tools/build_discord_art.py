@@ -15,7 +15,7 @@ from pop2.combat_art import HealthArtwork
 from pop2.game_session import GameResources
 from pop2.harbor import Harbor
 from pop2.paths import CODE_DIR, OUTPUT_DIR
-from pop2.presence import CAVERN_ART, CHAPTER_ART, RUINS_ART, TEMPLE_ART, TOWER_ART
+from pop2.presence import CAVERN_ART, CHAPTER_ART, RUINS_ART, STATUS_ICONS, TEMPLE_ART, TOWER_ART
 from pop2.render_opening import (
     build_opening_room, character_sprite_top, decode_ctbl, decode_shap, draw_harbor,
     kid_palette_for_level, load_resource_file,
@@ -111,6 +111,14 @@ def badge_pictures():
     draw.polygon(((2, 0), (19, 10), (2, 10)), fill='#fff6bd')
     draw.line(((2, 1), (2, 20)), fill='#ffed9a', width=2)
     yield 'play', play, 30, '#093e38'
+
+
+def build_status_icons(directory=OUTPUT_DIR / 'discord-art' / 'status'):
+    """Keep the portal upload separate from the unused badge studies."""
+    directory.mkdir(parents=True, exist_ok=True)
+    for key in STATUS_ICONS:
+        filename = f'{key}.png'
+        yield copyfile(CODE_DIR / 'docs' / 'discord' / filename, directory / filename)
 
 
 def build_badges(directory=OUTPUT_DIR / 'discord-art' / 'badges'):
@@ -383,6 +391,8 @@ if __name__ == '__main__':
     for picture in build_temple_pictures():
         print(picture.relative_to(OUTPUT_DIR))
     for picture in build_tower_pictures():
+        print(picture.relative_to(OUTPUT_DIR))
+    for picture in build_status_icons():
         print(picture.relative_to(OUTPUT_DIR))
     for picture in build_badges():
         print(picture.relative_to(OUTPUT_DIR))

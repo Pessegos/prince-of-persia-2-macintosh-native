@@ -256,6 +256,33 @@ class CardTests(unittest.TestCase):
         self.scene = live_scene()
         self.game = self.scene.game
 
+    def test_basic_and_unregistered_covers_use_the_port_icon(self):
+        from pop2.discord_ipc import APPLICATION_ID
+
+        icon = (f'https://cdn.discordapp.com/app-icons/{APPLICATION_ID}/'
+                '214e6020cd737e7eda0fd4a164927e03.png?size=1024')
+        basic = presence.activity('basic', None, 123)
+        self.assertEqual(basic['assets'], {'large_image': icon, 'large_text': 'Macintosh Native'})
+        self.scene.game_menu = Record(page='options')
+        menu = presence.activity('detailed', presence.scene_card(self.scene), 123)
+        self.assertEqual(menu['assets']['large_image'], icon)
+        self.assertEqual(menu['assets']['small_image'], 'pause')
+        self.assertEqual(presence.large_image('unknown'), icon)
+
+    def test_status_export_matches_all_small_image_keys(self):
+        from tools.build_discord_art import build_status_icons
+
+        keys = {'duel', 'pause', 'gallery', 'skull', 'film', 'crown', *(f'tree{i}' for i in range(8))}
+        self.assertFalse(keys & presence.APP_ART)
+        sources = Path(__file__).resolve().parents[1] / 'docs' / 'discord'
+        with TemporaryDirectory() as folder:
+            paths = list(build_status_icons(Path(folder)))
+            self.assertCountEqual([path.name for path in paths], [f'{key}.png' for key in keys])
+            for path in paths:
+                self.assertEqual(path.read_bytes(), (sources / path.name).read_bytes())
+                card = presence.Card('Story', 'Paused', 'cover', path.stem)
+                self.assertEqual(presence.activity('detailed', card, 123)['assets']['small_image'], path.stem)
+
     def test_application_keys_and_public_picture_inventory(self):
         from PIL import Image
 
@@ -311,11 +338,37 @@ class CardTests(unittest.TestCase):
                     self.assertEqual((card.details, card.state, card.badge), ('Level 14 - The Tower', state, badge))
                     self.assertEqual(presence.activity('detailed', card, 123)['assets']['large_image'], key)
 
-    def test_time_expiry_keeps_the_original_tower_illustration(self):
-        self.scene.intro = Record(program_kind='tree')
+    def test_tree_reminders_are_distinct_from_the_viewer_and_the_other_story_programs(self):
+        self.scene.attract_stage = 'tree'
+        self.scene.intro = Record(program_kind=None)
+        for variant in range(1, 9):
+            self.scene.tree_variant = variant
+            self.game.story.minutes = 75 if variant == 1 else 72 - 9 * (variant - 1)
+            self.assertEqual(self.game.story.select_scene(4, 4), 19 + variant)
+            self.scene.paused = False
+            card = presence.scene_card(self.scene)
+            self.assertEqual((card.details, card.state), ('Story', 'Watching the tree wither'))
+            self.assertEqual((card.badge, card.hint), (f'tree{variant - 1}', self.game.story.message_text()))
+            self.scene.paused = True
+            paused = presence.scene_card(self.scene)
+            self.assertEqual((paused.state, paused.badge, paused.hint), ('Paused', 'pause', ''))
+        self.scene.paused = False
+        self.game.story.minutes = 1
+        self.assertEqual(presence.scene_card(self.scene).hint, 'Last minute')
+        self.scene.tree_variant = None
+        for kind, title in [('carpet', 'The Magic Carpet'), ('throne', "The Mother's Vision"),
+                            ('temple', 'The Statue Awakens'), ('tower', 'The Flight Home'),
+                            ('final_spell', 'The Final Battle')]:
+            self.scene.intro.program_kind = kind
+            card = presence.scene_card(self.scene)
+            self.assertEqual((card.state, card.badge), (f'Watching {title}', 'film'))
+
+    def test_time_expiry_is_not_a_tree_reminder(self):
+        self.scene.intro = Record(program_kind=None)
         self.scene.attract_stage, self.scene.tree_variant = 'tree', 9
-        expired = presence.activity('detailed', presence.scene_card(self.scene), 123)
-        self.assertEqual(expired['assets']['large_image'], f'{presence.ART}/tower.png')
+        card = presence.scene_card(self.scene)
+        self.assertEqual((card.details, card.picture, card.badge), ('Time has expired', 'tower', 'skull'))
+        self.assertEqual(presence.large_image(card.picture), presence.large_image('cover'))
 
     def test_exploration_before_first_tree_sends_only_the_area_picture(self):
         for level, room, picture in ((1, 0, 'palace'), (1, 18, 'harbor'), (2, 1, 'beach'),
@@ -337,7 +390,7 @@ class CardTests(unittest.TestCase):
         self.scene.paused = True
         paused = presence.activity('detailed', presence.scene_card(self.scene), 123)
         self.assertEqual(paused['assets']['large_image'], 'entrance')
-        self.assertEqual(paused['assets']['small_image'], f'{presence.ART}/pause.png')
+        self.assertEqual(paused['assets']['small_image'], 'pause')
         self.scene.paused = False
         self.game.room_id = 1
         self.assertEqual(presence.scene_card(self.scene),
@@ -372,8 +425,7 @@ class CardTests(unittest.TestCase):
                     payload = presence.activity('detailed', presence.scene_card(self.scene), 123)
                     self.assertEqual(payload['details'], f'Level {level} - {name}')
                     self.assertEqual(payload['assets']['large_image'], picture)
-                    self.assertEqual(payload['assets'].get('small_image'),
-                                     f'{presence.ART}/{badge}.png' if badge else None)
+                    self.assertEqual(payload['assets'].get('small_image'), badge or None)
                     if name == 'The Temple' and badge == 'duel':
                         expected = 'Facing a flaming sword' if level == 12 else 'Fighting a guard'
                         self.assertEqual(payload['state'], expected)
@@ -406,7 +458,7 @@ class CardTests(unittest.TestCase):
                 self.assertEqual(card.badge, 'pause' if paused else 'film')
                 self.assertEqual(presence.activity('detailed', card, 123)['assets']['large_image'], 'story_horse')
                 self.assertEqual(presence.activity('basic', card, 123)['assets']['large_image'],
-                                 f'{presence.ART}/cover.png')
+                                 presence.large_image('cover'))
         self.scene.cutscene_replay.chapter.key = 'tower'
         self.assertEqual(presence.scene_card(self.scene).picture, 'cover')
         self.scene.cutscene_replay = self.scene.intro = self.scene.attract_stage = None
@@ -479,10 +531,11 @@ class CardTests(unittest.TestCase):
         self.assertEqual(presence.scene_card(self.scene).state, 'Watching The Voyage')
         self.scene.intro.program_kind = 'happy'
         self.assertEqual(presence.scene_card(self.scene).badge, 'crown')
-        self.assertEqual(presence.large_image(presence.scene_card(self.scene).picture), f'{presence.ART}/palace.png')
+        self.assertEqual(presence.scene_card(self.scene).picture, 'epilogue')
+        self.assertEqual(presence.large_image('epilogue'), presence.large_image('cover'))
         self.scene.game_menu = Record(page='hall', hall_page=Record(position=0, name='PRIVATE'))
         self.assertEqual(presence.scene_card(self.scene).badge, 'crown')
-        self.assertEqual(presence.large_image(presence.scene_card(self.scene).picture), f'{presence.ART}/palace.png')
+        self.assertEqual(presence.scene_card(self.scene).picture, 'epilogue')
 
     def test_public_payload_has_no_personal_data(self):
         for page in [*presence.MENU_STATES, 'PRIVATE']:
@@ -517,7 +570,7 @@ class LifecycleTests(unittest.TestCase):
             assets = driver.return_value.latest['assets']
             self.assertEqual(assets['large_image'], 'caverns_flight')
             if badge:
-                self.assertEqual(assets['small_image'], f'{presence.ART}/{badge}.png')
+                self.assertEqual(assets['small_image'], badge)
                 self.assertEqual(assets['small_text'], text)
             else:
                 self.assertNotIn('small_image', assets)
