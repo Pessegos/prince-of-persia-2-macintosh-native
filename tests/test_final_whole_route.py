@@ -283,7 +283,8 @@ class WholeRouteTests(unittest.TestCase):
                          'Imported campaign scenes and audio required')
     def test_from_the_temple_exit_through_victory_and_back_to_the_introduction(self):
         from pop2.audio import AudioEngine
-        from pop2.hall_of_fame import Entry, load_hall, save_hall
+        from pop2.hall_history import read_history
+        from pop2.hall_of_fame import Entry, history_path, load_hall, save_hall
         from tests.test_temple_routes import LEVEL_13_HOSTILE, blades_exported
         from tools import audit_temple_routes as audit
 
@@ -369,6 +370,11 @@ class WholeRouteTests(unittest.TestCase):
             if scene.game_menu is not None:
                 break
         self.assertEqual(getattr(scene.game_menu, 'page', None), 'hall')
+        # The route runs without drawing. Restore the actual renderer for
+        # the name field, confirmation and result over the waiting intro.
+        scene.render = harness.real_render
+        scene.render()
+        self.assertEqual(scene.menu_frame[0], 'temple')
         self.assertIs(scene.last_victory.campaign, campaign)
         self.assertEqual(scene.last_victory.campaign.total.ticks, finish_time)
         self.assertEqual((scene.last_victory.minutes, scene.last_victory.frames_remaining),
@@ -389,6 +395,13 @@ class WholeRouteTests(unittest.TestCase):
         self.assertTrue(page.confirming)
         tap('Return', '\r')
         self.assertEqual(load_hall(hall_file), [Entry('Previous', 50), Entry('Kid', minutes), Entry('Last', 4)])
+        recorded, = read_history(history_path(hall_file))
+        self.assertEqual(recorded.name, 'Kid')
+        self.assertEqual(recorded.victory, scene.last_victory)
+        self.assertEqual(recorded.ticks, finish_time)
+        self.assertFalse(recorded.ranked)  # This route starts in the temple.
+        self.assertEqual(page.detail, recorded)
+        self.assertEqual(scene.menu_frame[0], 'temple')
         tap('Return', '\r')
         self.assertIsNone(scene.game_menu)
         self.assertFalse(scene.paused)

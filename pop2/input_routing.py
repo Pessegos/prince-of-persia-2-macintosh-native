@@ -265,6 +265,14 @@ class InputRouting:
 
     # -- controllers ----------------------------------------------------
     def pad_key(self, name, context):
+        if context == 'text' and getattr(self.game_menu, 'page', None) == 'hall':
+            hall = self.game_menu.hall_page
+            if name == 'x':
+                return 'BackSpace'
+            if name == 'start':
+                return 'KP_Enter'
+            if name == 'a' and not hall.keyboard and hall.focus == 'name' and not hall.draft:
+                return 'Insert'
         page = self.controls_page() if context == 'menu' else None
         if page is not None and page.pad_shown and (
                 name not in PAD_SHOWN_KEYS

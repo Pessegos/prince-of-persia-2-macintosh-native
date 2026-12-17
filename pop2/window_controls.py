@@ -600,6 +600,8 @@ class WindowControls(InputRouting):
             screens = tuple(entries)
             screen_index = screens.index(current) if current in entries else 0
         was_paused = self.game_was_paused if self.game_menu is not None else self.paused
+        if getattr(self, 'hall_after_id', None) is not None:
+            self.cancel_hall_timeout()
         if hasattr(self, 'cancel_cutscene_gallery_tick'):
             self.cancel_cutscene_gallery_tick()
             self.dispose_cutscene_strip()
@@ -1406,6 +1408,9 @@ class WindowControls(InputRouting):
     def open_game_menu(self, page="menu", render=True):
         # render=False: the caller opens another page at once and draws only that one.
         if self.game_menu is not None:
+            if self.game_menu.page == 'hall':
+                self.cancel_hall_timeout()
+                self.game_menu.hall_page = None
             if self.game_menu.page != "confirm":
                 if page == "menu":
                     if self.game_menu.page in ("screenshots", "saves", 'cutscenes', 'controls', 'options', 'sound',
@@ -1489,6 +1494,8 @@ class WindowControls(InputRouting):
     def close_game_menu(self, resume=False):
         if self.game_menu is None:
             return
+        if getattr(self, 'hall_after_id', None) is not None:
+            self.cancel_hall_timeout()
         self.stop_volume_sample()
         if getattr(self, 'menu_warmup_after_id', None) is not None:
             from pop2.menu_warmup import cancel_menu_warmup
@@ -1516,6 +1523,10 @@ class WindowControls(InputRouting):
 
     def apply_game_action(self, action, *, preserve_controls=False):
         menu = self.game_menu
+        if menu is not None and menu.page == 'hall' and getattr(self, 'hall_after_id', None) is not None:
+            # The post-victory timeout is only for an idle score page. Once
+            # the player starts exploring, let them read at their own pace.
+            self.cancel_hall_timeout()
         if action == 'cutscenes':
             self.open_cutscene_viewer()
             return
@@ -1645,7 +1656,7 @@ class WindowControls(InputRouting):
     def open_hall_of_fame(self, minutes=None):
         """The menu's Hall of Fame (ShowHallOfFame 2:28c2), or, with the
         minutes left when Jaffar fell, the row to name (HallOfFameDialog)."""
-        from pop2.hall_of_fame import HallOfFamePage, load_hall
+        from pop2.hall_of_fame import HallOfFamePage
 
         if self.game_menu is None or self.game_menu.page != 'hall':
             # Drawn once, below: the page shown before its rows were read was drawn too.
@@ -1653,40 +1664,49 @@ class WindowControls(InputRouting):
         menu = self.game_menu
         if menu.page != 'hall':
             return
-        if minutes is not None:
+        self.cancel_hall_timeout()
+        if minutes is None:
+            menu.hall_page = HallOfFamePage.browse()
+        else:
             menu.return_to_menu = False
-        menu.hall_page = HallOfFamePage.after_victory(minutes) if minutes is not None else HallOfFamePage(load_hall())
-        self.hall_after_id = None
+            menu.hall_page = HallOfFamePage.after_victory(minutes, victory=self.last_victory)
+            if (getattr(self, 'last_input_device', None) == 'pad'
+                    and menu.hall_page.editing and not menu.hall_page.draft):
+                menu.hall_page.open_keyboard()
         self.redraw_menu()
 
     def save_hall_of_fame(self):
-        from pop2.hall_of_fame import save_hall
-
         menu = self.game_menu
         page = getattr(menu, 'hall_page', None)
-        if page is None:
+        if page is None or not page.saved or page.detail is not None:
             return
-        try:
-            save_hall(page.table())
-        except OSError:
+        if not page.save():
             self.status.set('Could not save the Hall of Fame')
-        self.render()
-        # 2:1fa4-1fd8: the named table stays up for 900 ticks or a click.
+            self.redraw_menu()
+            return
+        self.redraw_menu()
+        if page.classic_error:
+            # Keep the warning visible until the player acknowledges it.
+            return
+        # 2:2034-203a waits up to 900 ticks after saving the name.
         def close():
-            self.hall_after_id = None
-            if self.game_menu is menu and menu.hall_page is page:
+            if self.game_menu is menu and menu.page == 'hall' and menu.hall_page is page:
+                self.hall_after_id = None
                 self.close_hall_of_fame()
         self.hall_after_id = self.root.after(15000, close)
 
-    def close_hall_of_fame(self):
-        menu = self.game_menu
+    def cancel_hall_timeout(self):
         pending = getattr(self, 'hall_after_id', None)
         if pending is not None:
             self.root.after_cancel(pending)
-            self.hall_after_id = None
+        self.hall_after_id = None
+
+    def close_hall_of_fame(self):
+        menu = self.game_menu
+        self.cancel_hall_timeout()
         if menu is None:
             return
-        victory = getattr(menu.hall_page, 'position', None) is not None
+        victory = menu.hall_page is not None and menu.hall_page.from_victory
         menu.hall_page = None
         if victory or menu.back() == 'close':
             # After a victory the presentation, already waiting, starts now.
@@ -2049,6 +2069,12 @@ class WindowControls(InputRouting):
             audio.play_ui(kind)
 
     def menu_sound_target(self, menu, point=None):
+        if menu.page == 'hall' and menu.hall_page is not None:
+            hall = menu.hall_page
+            target = hall.focus if point is None else menu.hit(*point)
+            if target is None:
+                return None
+            return id(menu), menu.page, hall.tab, hall.page, hall.confirming, hall.keyboard, target
         page = getattr(menu, 'controls_page', None) if menu.page == 'controls' else None
         if page is not None:
             index = page.focus if point is None else page.hit(*point)
@@ -2100,6 +2126,8 @@ class WindowControls(InputRouting):
                   'screenshot_scale', 'music_source', 'potion_colors',
                   *(f'{kind}_volume' for kind in VOLUME_KINDS))
         def state():
+            if menu.page == 'hall' and menu.hall_page is not None:
+                return self.menu_sound_target(menu)
             browser = getattr(menu, 'save_browser', None)
             viewer = getattr(menu, 'cutscene_viewer', None) if menu.page == 'cutscenes' else None
             page = getattr(menu, 'controls_page', None) if menu.page == 'controls' else None
@@ -2194,11 +2222,23 @@ class WindowControls(InputRouting):
         hall = getattr(self.game_menu, 'hall_page', None) if self.game_menu is not None else None
         if hall is not None and self.game_menu.page == 'hall' and (hall.editing or hall.confirming):
             # Typing the name: letters are text, not commands (GetHallOfFameName 2:2220).
-            if alt or repeated and event.keysym in ('Return', 'KP_Enter', 'space'):
+            if alt or repeated and event.keysym in ('Return', 'KP_Enter', 'space', 'Escape'):
                 return 'break'
             control = bool(event.state & 4)
             if event.keysym in ('Return', 'KP_Enter', 'space', 'Escape'):
                 self.play_menu_sound('click')
+            if hall.editing and control and event.keysym.lower() in ('a', 'v'):
+                if not hall.keyboard:
+                    hall.focus = 'name'
+                if event.keysym.lower() == 'a':
+                    hall.selected_name = bool(hall.draft)
+                else:
+                    try:
+                        hall.edit_text('', self.root.clipboard_get())
+                    except tk.TclError:
+                        pass
+                self.redraw_menu()
+                return 'break'
             self.apply_game_action(self.game_menu.key(
                 event.keysym, bool(event.state & 1), getattr(event, 'char', ''), control))
             if event.keysym == 'Escape':
@@ -2491,7 +2531,10 @@ class WindowControls(InputRouting):
                     and self.game_menu.screenshot_gallery is not None
                     and self.game_menu.screenshot_gallery.hit(*point) == 14)
                 click_target = self.menu_sound_target(self.game_menu, point)
-                action = self.game_menu.click(*point)
+                if self.game_menu.page == 'hall':
+                    action = self.game_menu.click(*point, font=self.ui_font, double=double)
+                else:
+                    action = self.game_menu.click(*point)
                 slider = self.game_menu.volume_drag
                 if slider in ('music', 'sound'):
                     # Restart on each press, but let drag updates keep the sample playing.
@@ -2667,6 +2710,8 @@ class WindowControls(InputRouting):
                 self.play_menu_sound('hover')
             self.ui_hover_target = target
             if menu.hover(*(point if point is not None else (-1, -1))):
+                if menu is self.game_menu and menu.page == 'hall':
+                    self.cancel_hall_timeout()
                 if menu is self.dev_menu:
                     self.redraw_dev_menu()
                 elif menu.page == 'saves':
@@ -2858,6 +2903,14 @@ class WindowControls(InputRouting):
 
     def dev_scroll(self, event):
         menu = getattr(self, 'game_menu', None)
+        if menu is not None and menu.page == 'hall' and menu.hall_page is not None:
+            point = self.dev_pointer(event)
+            if point is not None and DevelopmentMenu.contains(menu.HALL_PANEL, *point):
+                delta = getattr(event, 'delta', 0)
+                previous = delta > 0 if delta else getattr(event, 'num', None) == 4
+                if menu.hall_page.turn_page(-1 if previous else 1):
+                    self.redraw_menu()
+            return 'break'
         if menu is not None and menu.page == 'menu':
             point = self.dev_pointer(event)
             if point is not None and DevelopmentMenu.contains(menu.PANEL, *point):

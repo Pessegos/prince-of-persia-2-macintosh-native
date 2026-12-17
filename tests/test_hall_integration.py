@@ -1,0 +1,273 @@
+"""The live Hall over a hidden game window, with temporary player data."""
+
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+from pop2 import menu_theme
+from pop2.hall_history import read_history
+from pop2.hall_of_fame import Entry, history_path, load_hall, record_finish
+from pop2.hall_view import controls
+from pop2.paths import ASSET_DIR
+from tests.test_hall_history import finish
+
+
+@unittest.skipUnless((ASSET_DIR / 'intro.json').is_file(), 'Imported game resources required')
+class HallIntegrationTests(unittest.TestCase):
+    def setUp(self):
+        from tests.test_terrain import RooftopSceneTests
+
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.path = Path(directory.name) / 'hall.json'
+        self.history = history_path(self.path)
+        for context in (patch('pop2.hall_of_fame.HALL_PATH', self.path),
+                        patch.dict(os.environ, POP2_MENU_THEME='palace')):
+            context.start()
+            self.addCleanup(context.stop)
+        self.addCleanup(menu_theme.use, menu_theme.current())
+        RooftopSceneTests.setUp(self)
+        self.scene.with_intro = True
+        self.scene.copy_protection_enabled = False
+
+    def win(self):
+        scene = self.scene
+        scene.game.campaign = finish().campaign
+        scene.game.story.minutes, scene.game.story.frames_remaining = 45, 193
+        scene.new_game_plus()
+        scene.open_hall_of_fame(45)
+        return scene.game_menu.hall_page
+
+    def key(self, key, flags=0):
+        event = SimpleNamespace(keysym=key, state=flags, char=key if len(key) == 1 else '')
+        self.scene.dev_key_press(event)
+        self.scene.dev_key_release(event)
+
+    def pad(self, *buttons):
+        for button in buttons:
+            self.scene.process_pad_input({button})
+            self.scene.process_pad_input(set())
+
+    def click(self, target):
+        menu = self.scene.game_menu
+        page = menu.hall_page
+        boxes = dict(enumerate(menu.BUTTONS) if page.confirming else controls(page))
+        x0, y0, x1, y1 = boxes[target]
+        point = ((x0 + x1) // 2, (y0 + y1) // 2)
+        with patch.object(self.scene, 'dev_pointer', return_value=point):
+            self.scene.dev_click(SimpleNamespace(num=1))
+
+    def test_controller_only_name_confirmation_levels_and_return_to_intro(self):
+        scene = self.scene
+        scene.last_input_device = 'pad'
+        page = self.win()
+        self.assertTrue(page.keyboard)
+        self.assertEqual(scene.input_context(), 'text')
+        self.assertEqual(scene.menu_frame[0], 'temple')
+        self.pad('a', 'dpright', 'a', 'x', 'dpright', 'a')
+        self.assertEqual(page.draft, 'AC')
+        self.pad('start')
+        self.assertTrue(page.confirming)
+        self.pad('b')
+        self.assertTrue(page.editing)
+        self.pad('a', 'a')
+        self.assertEqual(scene.input_context(), 'menu')
+        self.assertIsNotNone(scene.hall_after_id)
+        self.assertEqual(page.detail.name, 'AC')
+        self.assertEqual(load_hall(self.path), [Entry('AC', 45)])
+        self.assertEqual(read_history(self.history)[0].victory, scene.last_victory)
+        self.pad('dpright', 'a')
+        self.assertIsNone(scene.hall_after_id)
+        self.assertTrue(page.levels)
+        self.assertEqual(scene.menu_frame[0], 'temple')
+        self.pad('b', 'dpright', 'a')
+        self.assertEqual(page.tab, 'best')
+        self.assertEqual(page.visible[0].name, 'AC')
+        self.assertEqual(scene.menu_frame[0], 'temple')
+        self.pad('b')
+        self.assertIsNone(scene.game_menu)
+        self.assertFalse(scene.paused)
+        self.assertIsNotNone(scene.intro)
+        self.assertEqual(menu_theme.current().name, 'palace')
+        self.key('h', 0x20000)
+        self.assertEqual(scene.menu_frame[0], 'palace')
+        self.assertEqual(scene.game_menu.hall_page.visible[0].victory, scene.last_victory)
+        self.key('h', 0x20000)
+        self.assertEqual(len(read_history(self.history)), 1)
+        self.assertIsNone(scene.game_menu)
+
+    def test_connecting_a_controller_at_the_name_field_cannot_skip_a_win(self):
+        page = self.win()
+        self.assertFalse(page.keyboard)
+        self.pad('a')
+        self.assertTrue(page.keyboard)
+        self.assertTrue(page.editing)
+        self.assertEqual(page.draft, '')
+        self.pad('a', 'dpup', 'dpleft', 'a')
+        self.assertTrue(page.confirming)
+        self.pad('a')
+        self.assertEqual(page.detail.name, 'A')
+
+    def test_click_and_paste_long_unicode_name_and_retry_after_failed_save(self):
+        scene = self.scene
+        page = self.win()
+        self.key('x')
+        self.key('a', 4)
+        with patch.object(scene.root, 'clipboard_get', return_value='João <王> ' + 'W' * 40):
+            self.key('v', 4)
+        name = 'João 王 ' + 'W' * 16
+        self.assertEqual(page.draft, name)
+        self.click('save')
+        self.assertTrue(page.confirming)
+        with patch('pop2.hall_history.os.fsync', side_effect=OSError('full')):
+            self.click(1)
+        self.assertIsNone(scene.hall_after_id)
+        self.assertTrue(page.error)
+        self.assertFalse(self.history.exists())
+        self.assertEqual(page.draft, name)
+        self.click('save')
+        self.click(1)
+        self.assertEqual(page.detail.name, name)
+        self.assertIsNotNone(scene.hall_after_id)
+        self.click('levels')
+        self.assertTrue(page.levels)
+        self.assertIsNone(scene.hall_after_id)
+        self.click('back')
+        self.click('continue')
+        self.assertIsNone(scene.game_menu)
+        self.assertEqual(read_history(self.history)[0].name, name)
+        self.assertEqual(load_hall(self.path), [Entry(name, 45)])
+
+    def test_mouse_can_edit_inside_a_name_and_a_double_click_cannot_accept_done(self):
+        from pop2.bitmap_labels import label_text
+        from pop2.hall_view import NAME
+
+        page = self.win()
+        for key in 'Ana':
+            self.key(key)
+        scene = self.scene
+        middle = NAME[0] + 9 + label_text(scene.ui_font, 'An', '#eeeeee').width
+        with patch.object(scene, 'dev_pointer', return_value=(middle, NAME[1] + 10)):
+            scene.dev_click(SimpleNamespace(num=1))
+            self.assertEqual(page.caret, 2)
+            self.key('n')
+            self.assertEqual(page.draft, 'Anna')
+            scene.dev_double_click(SimpleNamespace(num=1))
+            self.assertTrue(page.selected_name)
+        self.key('J')
+        self.click('letters')
+        for _ in range(2):
+            self.click(14)
+        self.assertEqual(page.draft, 'JOO')
+        # This point is inside both Done and the Yes button that replaces it.
+        with patch.object(scene, 'dev_pointer', return_value=(386, 241)):
+            scene.dev_click(SimpleNamespace(num=1))
+            scene.dev_double_click(SimpleNamespace(num=1))
+        self.assertTrue(page.confirming)
+        self.assertFalse(self.history.exists())
+        self.click(1)
+        self.assertEqual(page.detail.name, 'JOO')
+
+    def test_manual_browsing_preserves_the_pause_world_and_both_scores(self):
+        for i in range(12):
+            record_finish(finish(str(i), 6000 + i, day=i, loads=i % 2), self.path)
+        scene = self.scene
+        scene.jump_to_screen('Room 9')
+        original = self.path.read_bytes(), self.history.read_bytes()
+        before = (scene.player_x, scene.room_id, scene.game.campaign.to_record(), scene.game.story.minutes)
+        for paused in (False, True):
+            scene.set_paused(paused)
+            self.key('h', 0x20000)
+            self.assertTrue(scene.paused)
+            self.assertEqual(scene.menu_frame[0], 'palace')
+            page = scene.game_menu.hall_page
+            self.click('filter')
+            self.assertTrue(all(not f.campaign.loads for f in page.visible))
+            self.click('history')
+            with patch.object(scene, 'dev_pointer', return_value=(236, 149)):
+                scene.dev_scroll(SimpleNamespace(delta=-120))
+                self.assertEqual(page.page, 1)
+                self.click(3)
+                scene.dev_scroll(SimpleNamespace(delta=-120))
+                self.assertEqual(page.page, 1)
+                self.click('levels')
+                self.key('Escape')
+                self.key('Escape')
+                self.assertEqual((page.page, page.focus), (1, 3))
+                scene.dev_scroll(SimpleNamespace(num=4))
+                self.assertEqual(page.page, 0)
+            self.click('classic')
+            self.key('Escape')
+            self.assertEqual(scene.paused, paused)
+            self.assertIsNone(scene.game_menu)
+            self.assertEqual((scene.player_x, scene.room_id, scene.game.campaign.to_record(),
+                              scene.game.story.minutes), before)
+            self.assertEqual((self.path.read_bytes(), self.history.read_bytes()), original)
+
+    def test_cancel_does_not_name_a_win_or_change_the_previous_table(self):
+        record_finish(finish('First'), self.path)
+        before = self.history.read_bytes(), self.path.read_bytes()
+        page = self.win()
+        self.assertTrue(page.selected_name)
+        self.key('h', 0x20000)
+        self.assertIs(page, self.scene.game_menu.hall_page)
+        self.key('Escape')
+        self.assertIsNone(self.scene.game_menu)
+        self.assertEqual((self.history.read_bytes(), self.path.read_bytes()), before)
+        self.key('h', 0x20000)
+        self.assertFalse(self.scene.game_menu.hall_page.editing)
+        self.assertEqual(len(self.scene.game_menu.hall_page.history), 1)
+        self.key('Escape')
+        self.assertEqual((self.history.read_bytes(), self.path.read_bytes()), before)
+
+    def test_held_escape_backs_out_of_confirmation_without_losing_the_name(self):
+        page = self.win()
+        self.key('K')
+        self.key('Return')
+        self.assertTrue(page.confirming)
+        escape = SimpleNamespace(keysym='Escape', state=0, char='')
+        for _ in range(3):
+            self.scene.dev_key_press(escape)
+        self.scene.dev_key_release(escape)
+        self.assertIs(page, self.scene.game_menu.hall_page)
+        self.assertTrue(page.editing)
+        self.assertEqual(page.draft, 'K')
+        self.key('Escape')
+        self.assertIsNone(self.scene.game_menu)
+        self.assertFalse(self.history.exists())
+
+    def test_idle_victory_timeout_does_not_follow_the_player_to_other_pages(self):
+        scene = self.scene
+        self.win()
+        self.key('A')
+        self.key('Return')
+        self.key('Return')
+        timeout = scene.hall_after_id
+        self.assertIsNotNone(timeout)
+        self.assertIn(timeout, scene.root.tk.call('after', 'info'))
+        self.key('F1')
+        self.assertEqual(scene.game_menu.page, 'menu')
+        self.assertIsNone(scene.game_menu.hall_page)
+        self.assertIsNone(scene.hall_after_id)
+        self.assertNotIn(timeout, scene.root.tk.call('after', 'info'))
+        self.key('h', 0x20000)
+        self.assertTrue(scene.game_menu.hall_page.visible)
+        self.assertEqual(scene.menu_frame[0], 'palace')
+
+    def test_failed_classic_update_keeps_the_result_and_warning_open(self):
+        page = self.win()
+        self.key('A')
+        self.key('Return')
+        with patch('pop2.hall_of_fame.save_hall', side_effect=PermissionError()):
+            self.key('Return')
+        self.assertTrue(page.classic_error)
+        self.assertTrue(page.celebrating)
+        self.assertIsNone(self.scene.hall_after_id)
+        self.assertEqual(read_history(self.history), [page.detail])
+        self.assertFalse(self.path.exists())
+        self.click('continue')
+        self.assertIsNone(self.scene.game_menu)
+        self.assertFalse(self.scene.paused)
