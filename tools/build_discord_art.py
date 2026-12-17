@@ -307,36 +307,64 @@ def build_temple_pictures(directory=OUTPUT_DIR / 'discord-art'):
     yield export_square(inscription, (0, 0, inscription.width), directory / 'selected' / f'{TEMPLE_ART[13]}.png')
 
 
-def build_tower_pictures(directory=OUTPUT_DIR / 'discord-art'):
-    """Replay the roof tape up to each selected input, excluding cutscene redraws."""
+def tower_pose(harness, room_id):
+    """Prepare a Tower still in a hidden scene. Room IDs are zero-based."""
     from pop2.enemy_profiles import QuickDrawRandom
-    from tools.audit_temple_routes import Harness
+    from pop2.final_scenery import SPIDER_ROOM
+    from tools import replay_final_palace_visual as palace
     from tools.replay_early_campaign import read_tape
     from tools.replay_flame_campaign import replay_roof_keys
 
+    scene = harness.scene
+    if room_id == SPIDER_ROOM:
+        # Idle after the recovery detour. The fangs move independently of the Prince.
+        scene.jump_to_room(room_id, row=2, x=160, facing=1, redraw=False)
+        scene.game.caverns.final_scenery_drawn[room_id, 23] = 0x01E5
+        return
+    if room_id == 7:
+        # Palace replay frame 51, just after separation. Frame -1 precedes input.
+        with patch.object(palace, 'TAPE', palace.TAPE[:52]):
+            palace.replay_scene(harness, None, None)
+        return
+
+    # Same roof entry state as tools.replay_flame_campaign.roof.
+    scene.combat.player.life = scene.combat.player.max_life = 12
+    scene.combat.rng = QuickDrawRandom(1300601360)
+    scene.combat.world_frame = 176
+    scene.sequence_state.sequence_mode = 0
     route = CODE_DIR / 'docs/research/flame-roof-shared.rle'
-    for key, inputs, expected, crop in (
-        (TOWER_ART[0], 31, (1, 302, 49), (123, 48, 270)),
-        (TOWER_ART[5], 1199, (6, 214, 15), (140, 0, 144)),
+    tape = read_tape(route, {0: 31, 4: 120, 5: 1199}[room_id])
+    if room_id == 4:
+        # Run continuously towards the queen instead of stopping on the board.
+        tape.extend([2] * 8)
+    replay_roof_keys(harness, tape)
+
+
+def build_tower_pictures(directory=OUTPUT_DIR / 'discord-art'):
+    """Render the five selected views without changing live gameplay or preferences."""
+    from tools.audit_temple_routes import Harness
+
+    # Room ID, (X, pose, actor type), square within the viewport.
+    for room_id, expected, crop in (
+        (0, (302, 49, 0), (123, 48, 270)),
+        (2, (160, 15, 0), (88, 157, 208)),
+        (4, (196, 8, 0), (78, 0, 322)),
+        (5, (214, 15, 0), (140, 0, 144)),
+        (7, (367, 52, 1), (215, 0, 261)),
     ):
+        key = TOWER_ART[room_id]
         with TemporaryDirectory() as folder, patch.dict('os.environ', POP2_USER_DATA=folder, POP2_NO_GAMEPAD='1'), \
                 patch('pop2.preferences.PREFERENCES_PATH', Path(folder) / 'prefs.json'), \
                 patch('pop2.cavern_state.random', Random(1)), patch('pop2.potions.random', Random(1)), \
                 closing(Harness(14, peaceful=False, draw=True)) as harness:
             scene = harness.scene
             scene.present_viewport = lambda: None
-            # Same roof entry state as tools.replay_flame_campaign.roof.
-            scene.combat.player.life = scene.combat.player.max_life = 12
-            scene.combat.rng = QuickDrawRandom(1300601360)
-            scene.combat.world_frame = 176
-            scene.sequence_state.sequence_mode = 0
-            # Advance the simulation offscreen and draw only the final frame.
             with patch.object(scene, 'render', lambda: None):
-                replay_roof_keys(harness, read_tape(route, inputs))
-            scene.render()
+                tower_pose(harness, room_id)
             state = scene.sequence_state
-            if (scene.room_id + 1, state.target_x, state.action) != expected:
-                raise RuntimeError(f'Level 14 replay no longer matches {key} after {inputs} inputs')
+            if scene.room_id != room_id or (state.target_x, state.action, state.actor_type) != expected:
+                raise RuntimeError(f'Level 14 replay no longer matches {key} in room {room_id + 1}')
+            scene.render()
             picture = export_square(scene.screenshot_viewport, crop, directory / 'selected' / f'{key}.png')
         yield picture
 

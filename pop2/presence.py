@@ -17,12 +17,17 @@ RUINS_ART = {6: 'ruins_ledge', 7: 'ruins_head', 8: 'ruins_sword', 9: 'ruins_colu
 TEMPLE_ART = {10: 'temple_gaze', 11: 'temple_pair', 12: 'temple_parry', 13: 'temple_inscription'}
 # The tower changes its architecture several times. Leave the plot and
 # the identities of the last opponents out of the activity text.
-TOWER_ART = {0: 'tower_summit', 1: 'tower_summit', 2: 'web', 8: 'web', 3: 'chess', 4: 'chess',
-             5: 'tower_mirror', 6: 'stairs', 7: 'stairs', 9: 'stairs'}
+TOWER_ART = {
+    0: 'tower_summit', 1: 'tower_summit',
+    2: 'tower_fangs', 8: 'tower_fangs',
+    3: 'tower_queen', 4: 'tower_queen',
+    5: 'tower_mirror',
+    6: 'tower_shadow', 7: 'tower_shadow', 9: 'tower_shadow',
+}
 CHAPTER_ART = {'horse': 'story_horse'}
 APP_ART = frozenset({'palace', 'harbor', 'beach', 'entrance', 'desert_dunes',
-                     TOWER_ART[0], TOWER_ART[5],
-                     *CAVERN_ART.values(), *RUINS_ART.values(), *TEMPLE_ART.values(), *CHAPTER_ART.values()})
+                     *CAVERN_ART.values(), *RUINS_ART.values(), *TEMPLE_ART.values(),
+                     *TOWER_ART.values(), *CHAPTER_ART.values()})
 CHAPTER_TITLES = {chapter.key: chapter.title for chapter in CHAPTERS}
 MENU_STATES = {
     'menu': 'Game Menu', 'options': 'Adjusting options', 'sound': 'Sound settings',

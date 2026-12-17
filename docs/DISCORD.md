@@ -24,9 +24,12 @@ The leap from the columns goes straight to the horse picture for
 with the Cutscene Viewer label. In the Temple, the Prince looks up at
 the statue in level 10, faces two guards in level 11 and parries the
 flaming sword in level 12. In level 13 he reads the inscription.
-Level 14 opens with the golden horse at the top of the Tower. In the
-crystal room the Prince faces his double. Time expiry keeps the original
-Tower illustration.
+Level 14 opens with the golden horse at the top of the Tower. The other
+four pictures show the Prince facing the spider, running towards the
+chess queen, meeting his double among the crystals and separating from
+his shadow on the stairs. Each picture follows the room, so the stairs
+show the separation even before it happens. Time expiry keeps the
+original Tower illustration.
 
 Detailed distinguishes live play from a demo, replay, gallery, menu,
 pause, defeat or victory. Exploration starts with the
@@ -63,13 +66,13 @@ covers direct Rich Presence, image URLs and the two buttons.
    `APPLICATION_ID` in `pop2/discord_ipc.py`. Keep secrets and tokens out
    of the project. An empty or invalid override stops the connection and
    the menu says “Discord setup needed” when sharing is selected.
-3. Before release, register the nineteen PNGs from `rendered/discord-art/selected/`
+3. Before release, register the 22 PNGs from `rendered/discord-art/selected/`
    under **Rich Presence → Art Assets** in the application. Use the lowercase
    filename stems as the keys (`palace`, `harbor`, `beach`, `entrance`,
    `caverns_lava`, `caverns_flight`, `caverns_duel`, `ruins_ledge`,
    `ruins_head`, `ruins_sword`, `ruins_columns`, `desert_dunes`, `story_horse`,
    `temple_gaze`, `temple_pair`, `temple_parry`, `temple_inscription`,
-   `tower_summit`, `tower_mirror`).
+   `tower_summit`, `tower_fangs`, `tower_queen`, `tower_mirror`, `tower_shadow`).
    This is a one-time application setup. Players do not need these PNGs.
    The remaining pictures and badges use public URLs in `pop2/presence.py`.
    Check that the corresponding [original artwork](discord/) is available
@@ -116,8 +119,11 @@ The exporter fixes the candle animation behind the guards in level 11.
 The pictures stay in place when the combat badge changes.
 
 For the Tower, the exporter replays `flame-roof-shared.rle` up to inputs
-31 and 1199. The spell scene between them runs on its own clock and
-does not consume any recorded inputs.
+31 and 1199 for the summit and crystals. The spell scene runs on its
+own clock. The chessboard run branches after input 120 and holds Right
+for eight updates. The spider view recreates the standing pose and fang
+animation from the optional detour. The stairs use frame 51 of
+`tools.replay_final_palace_visual`, with the shadow above the fleeing figure.
 
 The `badges/` subfolder contains unused design studies for exploration.
 These local files stay outside Git.
