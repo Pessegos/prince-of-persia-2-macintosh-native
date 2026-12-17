@@ -165,6 +165,34 @@ class BeachArtTests(unittest.TestCase):
                                      expected.tobytes())
 
 
+@unittest.skipUnless(all((ASSET_DIR / name).is_file() for name in
+                         ('Prince.rsrc', 'Kid.rsrc', 'Rooftops.rsrc', 'Caverns.rsrc', 'Skeleton.rsrc')),
+                     'Imported cavern, player and skeleton resources required')
+class CavernArtTests(unittest.TestCase):
+    @patch('pop2.discord_ipc.DiscordIPC')
+    def test_selected_cavern_frames_include_the_approved_torch_and_bridge_phases(self, client):
+        from hashlib import sha256
+        from PIL import Image
+        from tools.build_discord_art import build_cavern_pictures
+
+        # Native RGB from the three approved previews, independent of PNG compression.
+        expected = {
+            'caverns_lava': (161, 'db1bd94023b60e4c6b67e50f0513199c39b9c982714ea76d97cdd74aa07d5fcf'),
+            'caverns_flight': (180, 'f96b8145593a57908c9184ff85ad815a7f0814d4910b74443d8339fa5e154377'),
+            'caverns_duel': (197, '22defe7ae2458d9c9cbc403474a386a9c2c184efcc5322a40dfe3b31c34f2183'),
+        }
+        with TemporaryDirectory() as folder:
+            paths = list(build_cavern_pictures(Path(folder)))
+            client.assert_not_called()
+            self.assertEqual(paths, [Path(folder) / 'selected' / f'{key}.png' for key in expected])
+            for path in paths:
+                side, digest = expected[path.stem]
+                with self.subTest(picture=path.stem), Image.open(path) as image:
+                    self.assertEqual((image.format, image.mode, image.size), ('PNG', 'RGB', (1024, 1024)))
+                    native = image.resize((side, side), Image.Resampling.NEAREST)
+                    self.assertEqual(sha256(native.tobytes()).hexdigest(), digest)
+
+
 class CardTests(unittest.TestCase):
     def setUp(self):
         self.scene = live_scene()
@@ -175,11 +203,12 @@ class CardTests(unittest.TestCase):
 
         covers = {presence.area(level, room)[2] for level in range(1, 15) for room in range(32)}
         badges = {'duel', 'pause', 'gallery', 'skull', 'film', 'crown'}
-        self.assertEqual(presence.APP_ART, {'palace', 'harbor', 'beach', 'entrance'})
+        self.assertEqual(presence.APP_ART, {'palace', 'harbor', 'beach', 'entrance',
+                                           'caverns_lava', 'caverns_flight', 'caverns_duel'})
         self.assertLessEqual(presence.APP_ART, covers)
         # Original studies remain in the gallery. The skyline still serves the epilogue.
         pictures = (covers - presence.APP_ART) | badges | {f'tree{stage}' for stage in range(8)}
-        pictures |= {'cover', 'turban', 'palace', 'harbor', 'beach'}
+        pictures |= {'cover', 'turban', 'palace', 'harbor', 'beach', 'caverns'}
         directory = Path(__file__).resolve().parents[1] / 'docs' / 'discord'
         self.assertEqual(pictures, {path.stem for path in directory.glob('*.png')})
         for key in pictures:
@@ -188,7 +217,8 @@ class CardTests(unittest.TestCase):
                 picture.verify()
 
     def test_all_levels_and_changes_within_levels(self):
-        for level, cover in enumerate(('palace', 'beach', *['caverns'] * 3, *['ruins'] * 4,
+        for level, cover in enumerate(('palace', 'beach', 'caverns_lava', 'caverns_flight', 'caverns_duel',
+                                       *['ruins'] * 4,
                                        *['temple'] * 4, 'tower'), 1):
             self.game.level.number = level
             self.game.room_id = 1 if level == 2 else 0
@@ -202,7 +232,7 @@ class CardTests(unittest.TestCase):
     def test_exploration_before_first_tree_sends_only_the_area_picture(self):
         for level, room, picture in ((1, 0, 'palace'), (1, 18, 'harbor'), (2, 1, 'beach'),
                                      (2, 2, 'beach'), (2, 0, 'entrance'),
-                                     (3, 0, f'{presence.ART}/caverns.png'), (4, 0, f'{presence.ART}/caverns.png')):
+                                     (3, 0, 'caverns_lava'), (4, 0, 'caverns_flight')):
             with self.subTest(level=level, room=room):
                 self.game.level.number, self.game.room_id = level, room
                 card = presence.scene_card(self.scene)
@@ -224,6 +254,26 @@ class CardTests(unittest.TestCase):
         self.game.room_id = 1
         self.assertEqual(presence.scene_card(self.scene),
                          presence.Card('Level 2 - The Beach', 'Exploring the shore', 'beach'))
+
+    def test_cavern_pictures_follow_levels_independently_of_the_status_badge(self):
+        player = Record(sword_drawn=False, row=1)
+        skeleton = Record(room=0, row=1, alive=True, death_registered=False, state=Record(actor_type=4))
+        self.game.combat = Record(player=player, guard=skeleton)
+        for level, picture in [(3, 'caverns_lava'), (4, 'caverns_flight'), (5, 'caverns_duel')]:
+            self.game.level.number = level
+            self.game.story.select_scene(level - 1, level)
+            normal = 'tree0' if level == 5 else ''
+            for room in range(32):
+                self.assertEqual(presence.area(level, room)[2], picture)
+            for paused, drawn, badge in [(False, False, normal), (False, True, 'duel'),
+                                         (True, True, 'pause'), (False, False, normal)]:
+                with self.subTest(level=level, badge=badge):
+                    self.scene.paused, player.sword_drawn = paused, drawn
+                    payload = presence.activity('detailed', presence.scene_card(self.scene), 123)
+                    self.assertEqual(payload['details'], f'Level {level} - The Caverns')
+                    self.assertEqual(payload['assets']['large_image'], picture)
+                    self.assertEqual(payload['assets'].get('small_image'),
+                                     f'{presence.ART}/{badge}.png' if badge else None)
 
     def test_tree_shows_campaign_stage_and_no_running_seconds(self):
         self.game.story.select_scene(4, 5)
@@ -327,6 +377,7 @@ class LifecycleTests(unittest.TestCase):
             instance.sample()
             instance.sample()
             assets = driver.return_value.latest['assets']
+            self.assertEqual(assets['large_image'], 'caverns_flight')
             if badge:
                 self.assertEqual(assets['small_image'], f'{presence.ART}/{badge}.png')
                 self.assertEqual(assets['small_text'], text)

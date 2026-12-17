@@ -11,8 +11,9 @@ from pop2.harbor import HARBOR_ROOMS
 
 PROJECT = 'https://github.com/Pessegos/prince-of-persia-2-macintosh-native'
 ART = 'https://raw.githubusercontent.com/Pessegos/prince-of-persia-2-macintosh-native/main/docs/discord'
-# Gameplay stills registered under the application, kept out of the public tree.
-APP_ART = frozenset({'palace', 'harbor', 'beach', 'entrance'})
+# Gameplay stills use application keys. "duel" alone is the combat badge.
+CAVERN_ART = {3: 'caverns_lava', 4: 'caverns_flight', 5: 'caverns_duel'}
+APP_ART = frozenset({'palace', 'harbor', 'beach', 'entrance', *CAVERN_ART.values()})
 CHAPTER_TITLES = {chapter.key: chapter.title for chapter in CHAPTERS}
 MENU_STATES = {
     'menu': 'Game Menu', 'options': 'Adjusting options', 'sound': 'Sound settings',
@@ -47,8 +48,8 @@ def area(level, room):
         if room == 0:
             return 'The Beach', 'At the cave entrance', 'entrance'
         return 'The Beach', 'Exploring the shore', 'beach'
-    if level <= 5:
-        return 'The Caverns', 'Exploring the underground passages', 'caverns'
+    if level in CAVERN_ART:
+        return 'The Caverns', 'Exploring the underground passages', CAVERN_ART[level]
     if level <= 9:
         if level == 9:
             from pop2.ruins_ambience import DESERT_ROOMS

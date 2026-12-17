@@ -1,6 +1,7 @@
 """Render candidate Rich Presence pictures locally from a Macintosh import."""
 
 from pathlib import Path
+from random import Random
 from shutil import copyfile
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -12,6 +13,7 @@ from pop2.combat_art import HealthArtwork
 from pop2.game_session import GameResources
 from pop2.harbor import Harbor
 from pop2.paths import CODE_DIR, OUTPUT_DIR
+from pop2.presence import CAVERN_ART
 from pop2.render_opening import (
     build_opening_room, character_sprite_top, decode_ctbl, decode_shap, draw_harbor,
     kid_palette_for_level, load_resource_file,
@@ -143,33 +145,62 @@ def build_pictures(directory=OUTPUT_DIR / 'discord-art'):
             yield copyfile(path, selected)
 
 
-def build_beach_pictures(directory=OUTPUT_DIR / 'discord-art'):
-    """Replay the introduction on the sand and the approach to the marked door."""
+def replay_pictures(directory, level, route, shots, **options):
+    """Render a few specific viewport frames without changing the player's settings."""
     from tools.replay_early_campaign import read_tape, record
 
-    tape = read_tape(CODE_DIR / 'docs/research/early-campaign-tapes/level2-windows.rle', 163)
+    path = CODE_DIR / 'docs/research/early-campaign-tapes' / f'level{level}-{route}.rle'
+    tape = read_tape(path, max(shots) + 1)
+    # A capture starting at zero also saves the image before the first input (-1).
+    capture = [(max(step, 0), max(step, 0)) for step in shots]
     # pop2.paths is imported before record() can redirect user data.
     pictures = []
     with TemporaryDirectory() as folder, patch('pop2.preferences.PREFERENCES_PATH', Path(folder) / 'prefs.json'):
         source = Path(folder)
-        report = record(source, [tape], capture=[(0, 0), (162, 162)], start_level=2, desert_seed=26)
-        start, door = report['start'], report['frames'][162]
-        desert = door['desert']
-        if ((start['room'], start['x'], start['pose']) != (2, 277, 256)
-                or (door['room'], door['x'], door['pose']) != (1, 138, 15)
-                or (desert['symbol'], desert['marked'], desert['gate']) != (2, 2, 0)):
-            raise RuntimeError('Level 2 replay no longer matches the selected Discord pictures')
-        # Coordinates include the viewport border. Frame -1 precedes the first input.
-        for key, step, crop in (('beach', -1, (135, 83, 247)), ('entrance', 162, (1, 7, 277))):
+        report = record(source, [tape], capture=capture, start_level=level, **options)
+        for step, (key, expected, crop) in shots.items():
+            state = report['start'] if step < 0 else report['frames'][step]
+            if state['level'] != level or (state['room'], state['x'], state['pose']) != expected:
+                raise RuntimeError(f'Level {level} replay no longer matches {key} at update {step}')
+            if key == 'entrance':
+                desert = state['desert']
+                if (desert['symbol'], desert['marked'], desert['gate']) != (2, 2, 0):
+                    raise RuntimeError('The selected beach door or its symbol has changed')
             with Image.open(source / f'w{step:04d}.png') as frame:
                 pictures.append(export_square(frame, crop, directory / 'selected' / f'{key}.png'))
     return pictures
+
+
+def build_beach_pictures(directory=OUTPUT_DIR / 'discord-art'):
+    # Update: asset key, (one-based room, X, pose), (left, top, side) including the viewport border.
+    return replay_pictures(directory, 2, 'windows', {
+        -1: ('beach', (2, 277, 256), (135, 83, 247)),
+        162: ('entrance', (1, 138, 15), (1, 7, 277)),
+    }, desert_seed=26)
+
+
+def build_cavern_pictures(directory=OUTPUT_DIR / 'discord-art'):
+    # These are independent level starts. Stop as soon as the chosen frame is drawn.
+    for level, route, seed, step, expected, crop in (
+        (3, 'windows-responsive', 1887409215, 359, (15, 192, 42), (84, 204, 161)),
+        (4, 'windows', 831266149, 973, (28, 323, 36), (301, 185, 180)),
+        (5, 'windows-responsive', 1, 2331, (10, 259, 161), (184, 91, 197)),
+    ):
+        # The combat seed does not control torch flicker or the bridge planks.
+        # Reproduce the selected phases with private random streams for this replay.
+        with patch('pop2.cavern_state.random', Random(4)), patch('pop2.bridge.random', Random(745)):
+            pictures = replay_pictures(directory, level, route, {
+                step: (CAVERN_ART[level], expected, crop),
+            }, seed=seed)
+        yield from pictures
 
 
 if __name__ == '__main__':
     for picture in build_pictures():
         print(picture.relative_to(OUTPUT_DIR))
     for picture in build_beach_pictures():
+        print(picture.relative_to(OUTPUT_DIR))
+    for picture in build_cavern_pictures():
         print(picture.relative_to(OUTPUT_DIR))
     for picture in build_badges():
         print(picture.relative_to(OUTPUT_DIR))

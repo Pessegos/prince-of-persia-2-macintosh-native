@@ -17,11 +17,11 @@ from the start of the game process, including pauses and retries.
 
 Detailed shows the location as the player travels, including the harbor
 and the desert. Level 2 stays on the beach, with a separate picture at
-the cave entrance. The Caverns begin in level 3. Detailed distinguishes
-live play from a demo, replay, gallery, menu, pause, defeat or victory.
-Exploration starts with the area picture
-alone. Once the first tree scene starts the story clock, a small tree
-follows the eight stages shown in the campaign. Point at the tree for the
+the cave entrance. The Caverns have a different still for each level
+from 3 to 5. Detailed distinguishes live play from a demo, replay,
+gallery, menu, pause, defeat or victory. Exploration starts with the
+area picture alone. Once the first tree scene starts the story clock,
+a small tree follows the eight stages shown in the campaign. Point at the tree for the
 remaining campaign time. A duel or pause shows its own badge. When play
 resumes, the badge disappears or the current tree returns. The crown marks
 level completion, the happy epilogue and the Hall of Fame. Very short
@@ -53,9 +53,10 @@ covers direct Rich Presence, image URLs and the two buttons.
    `APPLICATION_ID` in `pop2/discord_ipc.py`. Keep secrets and tokens out
    of the project. An empty or invalid override stops the connection and
    the menu says “Discord setup needed” when sharing is selected.
-3. Before release, register the four selected level 1 and 2 stills under
-   **Rich Presence → Art Assets** in the application. Use the lowercase
-   filename stems as the keys (`palace`, `harbor`, `beach`, `entrance`).
+3. Before release, register the seven PNGs from `rendered/discord-art/selected/`
+   under **Rich Presence → Art Assets** in the application. Use the lowercase
+   filename stems as the keys (`palace`, `harbor`, `beach`, `entrance`,
+   `caverns_lava`, `caverns_flight`, `caverns_duel`).
    This is a one-time application setup. Players do not need these PNGs.
    The remaining pictures and badges use public URLs in `pop2/presence.py`.
    Check that the corresponding [original artwork](discord/) is available
@@ -67,7 +68,7 @@ covers direct Rich Presence, image URLs and the two buttons.
 ## Local verification
 
 After a Macintosh import, `python -m tools.build_discord_art` exports
-1024 × 1024 PNGs for the first two levels to `rendered/discord-art/`.
+1024 × 1024 PNGs for the first five levels to `rendered/discord-art/`.
 The palace domes and the ship under sail come from the same painting in
 *The Voyage*. The other views come from the playable rooms. The action
 shots reproduce the rooftop jump in Macintosh demo 250 and the running
@@ -77,6 +78,13 @@ rooftop leap as `palace.png` and the push off the pier as `harbor.png`.
 For level 2, a hidden replay of `level2-windows.rle` with desert seed 26
 adds the Prince waking up (`beach.png`, before input) and the marked
 doorway (`entrance.png`, update 162) to the same folder.
+
+The Caverns use three independent replays. Level 3 shows the leap over
+lava, level 4 the skeleton chase and level 5 the duel on the rope bridge.
+The exporter fixes the torch and plank animation phases for these captures.
+The bridge picture represents all of level 5. The small crossed swords
+only appear during combat.
+
 The `badges/` subfolder contains unused design studies for exploration.
 These local files stay outside Git.
 Running the tool does not upload images or change the live presence.
