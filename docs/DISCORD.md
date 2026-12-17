@@ -58,6 +58,13 @@ covers direct Rich Presence, image URLs and the two buttons.
 
 ## Local verification
 
+After a Macintosh import, `python -m tools.build_discord_art` exports
+1024 × 1024 PNG candidates for the first level to `rendered/discord-art/`.
+The palace domes and the ship under sail come from the same painting in
+*The Voyage*. The other views come from the playable rooms, with the
+ship and waves drawn before export. These local files stay outside Git.
+Running the tool does not upload images or change the live presence.
+
 `python -m unittest -q tests.test_presence tests.test_discord_ipc` uses a
 private temporary named pipe on Windows or a Unix socket on Linux and
 macOS. It does not publish an activity. The level and opening smoke test

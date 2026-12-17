@@ -44,6 +44,48 @@ class ApplicationIconTests(unittest.TestCase):
         self.assertLess(np.hypot(abs(x - 511.5) + .5, abs(y - 511.5) + .5).max(), 512)
 
 
+@unittest.skipUnless(all((ASSET_DIR / name).is_file() for name in
+                         ('Prince.rsrc', 'Rooftops.rsrc', 'NIS.rsrc', 'Title.rsrc', 'ending.json')),
+                     'Imported rooftop and voyage assets required')
+class LevelOneArtTests(unittest.TestCase):
+    def test_voyage_painting_matches_the_chapter_before_the_caption(self):
+        from pop2.cutscene_covers import chapter_player
+        from pop2.cutscenes import CHAPTERS
+        from pop2.intro import IntroAssets
+        from tools.build_discord_art import voyage
+
+        chapter = next(c for c in CHAPTERS if c.key == 'voyage')
+        player = chapter_player(chapter, IntroAssets(program_name=chapter.program))
+        player.advance(4.5)
+        self.assertEqual(voyage().tobytes(), player.frame().crop((64, 62, 448, 292)).tobytes())
+
+    def test_exports_keep_the_native_pixels_and_the_ship(self):
+        from PIL import Image
+        from pop2.render_opening import rooftop_scene_data
+        from tools.build_discord_art import build_pictures, level_one_pictures
+
+        with TemporaryDirectory() as folder:
+            paths = set(build_pictures(Path(folder)))
+            self.assertEqual({p.parent.name for p in paths}, {'palace', 'harbor'})
+            for key, name, frame, (x, y, side) in level_one_pictures():
+                with self.subTest(key=key, picture=name):
+                    path = Path(folder) / key / f'{name}.png'
+                    paths.remove(path)
+                    self.assertTrue(0 <= x <= frame.width - side and 0 <= y <= frame.height - side)
+                    original = frame.crop((x, y, x + side, y + side)).convert('RGB')
+                    with Image.open(path) as image:
+                        self.assertEqual((image.format, image.mode, image.size), ('PNG', 'RGB', (1024, 1024)))
+                        native = image.resize(original.size, Image.Resampling.NEAREST)
+                        self.assertEqual(native.tobytes(), original.tobytes())
+            self.assertFalse(paths)
+            # The hull and the cabin window come from different animation passes.
+            _, shapes, _ = rooftop_scene_data()
+            with Image.open(Path(folder) / 'harbor' / 'ship.png') as ship:
+                native = ship.resize((360, 360), Image.Resampling.NEAREST)
+                self.assertEqual(native.getpixel((168, 186)), shapes[3622].getpixel((168, 186))[:3])
+                self.assertEqual(native.getpixel((90, 180)), shapes[3623].getpixel((18, 16))[:3])
+
+
 class CardTests(unittest.TestCase):
     def setUp(self):
         self.scene = live_scene()
