@@ -21,8 +21,9 @@ the cave entrance. Each level from 3 to 8 has its own picture. Level 9
 shows the columns in the ruins and the dunes in the desert on foot.
 The leap from the columns goes straight to the horse picture for
 *The Statue Awakens*. Replaying that chapter shows the same picture
-with the Cutscene Viewer label. In the Temple, level 11 shows two
-guards and level 12 shows the Prince parrying the flaming sword.
+with the Cutscene Viewer label. In the Temple, the Prince looks up at
+the statue in level 10, faces two guards in level 11 and parries the
+flaming sword in level 12.
 
 Detailed distinguishes live play from a demo, replay, gallery, menu,
 pause, defeat or victory. Exploration starts with the
@@ -59,12 +60,12 @@ covers direct Rich Presence, image URLs and the two buttons.
    `APPLICATION_ID` in `pop2/discord_ipc.py`. Keep secrets and tokens out
    of the project. An empty or invalid override stops the connection and
    the menu says “Discord setup needed” when sharing is selected.
-3. Before release, register the fifteen PNGs from `rendered/discord-art/selected/`
+3. Before release, register the sixteen PNGs from `rendered/discord-art/selected/`
    under **Rich Presence → Art Assets** in the application. Use the lowercase
    filename stems as the keys (`palace`, `harbor`, `beach`, `entrance`,
    `caverns_lava`, `caverns_flight`, `caverns_duel`, `ruins_ledge`,
    `ruins_head`, `ruins_sword`, `ruins_columns`, `desert_dunes`, `story_horse`,
-   `temple_pair`, `temple_parry`).
+   `temple_gaze`, `temple_pair`, `temple_parry`).
    This is a one-time application setup. Players do not need these PNGs.
    The remaining pictures and badges use public URLs in `pop2/presence.py`.
    Check that the corresponding [original artwork](discord/) is available
@@ -76,7 +77,7 @@ covers direct Rich Presence, image URLs and the two buttons.
 ## Local verification
 
 After a Macintosh import, `python -m tools.build_discord_art` exports
-1024 × 1024 PNGs for levels 1–9, 11 and 12 to `rendered/discord-art/`.
+1024 × 1024 PNGs for levels 1–12 to `rendered/discord-art/`.
 The palace domes and the ship under sail come from the same painting in
 *The Voyage*. The other views come from the playable rooms. The action
 shots reproduce the rooftop jump in Macintosh demo 250 and the running
@@ -102,9 +103,11 @@ For level 9 the exporter plays `level9-windows-responsive.rle` up to
 the horse scene. A second run branches after update 788, crosses the
 statue room on foot and jumps over the fallen stone in the dunes.
 
-The Temple captures use the hidden replays from `tools.replay_temple_human`.
+The level 10 artwork places Kid pose 298 from the Macintosh resources
+in front of the statue in room 12. The pose is staged for this picture
+only. Levels 11 and 12 use hidden replays from `tools.replay_temple_human`.
 The exporter fixes the candle animation behind the guards in level 11.
-Both pictures stay in place when the combat badge changes.
+The pictures stay in place when the combat badge changes.
 
 The `badges/` subfolder contains unused design studies for exploration.
 These local files stay outside Git.

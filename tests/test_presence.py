@@ -222,12 +222,13 @@ class ReplayArtTests(unittest.TestCase):
 
     @unittest.skipUnless(all((ASSET_DIR / name).is_file() for name in
                              ('Prince.rsrc', 'Kid.rsrc', 'Rooftops.rsrc', 'Temple.rsrc', 'Birdhead.rsrc',
-                              'FlameSword.rsrc', 'temple_level11.json', 'temple_level12.json')),
+                              'FlameSword.rsrc', 'temple_level10.json', 'temple_level11.json', 'temple_level12.json')),
                          'Imported Temple, player and opponent resources required')
-    def test_selected_temple_frames_match_the_two_guards_and_flaming_sword(self):
+    def test_selected_temple_frames_match_the_statue_two_guards_and_flaming_sword(self):
         from tools.build_discord_art import build_temple_pictures
 
         self.check_selected(build_temple_pictures, {
+            'temple_gaze': (235, '1202335c0c0ae136801611578f659d38f76228b6b6590fdb181b04550d5c0a78'),
             'temple_pair': (270, '5be91027ecc6c370c6b531ad4d1a158c22ac2d328d781beb64068a741428b029'),
             'temple_parry': (142, '5570e6e175a97ebaca85b733a82a93d79e63cb915655cf4184fd70d7655a9e1f'),
         })
@@ -246,7 +247,7 @@ class CardTests(unittest.TestCase):
         self.assertEqual(presence.APP_ART, {'palace', 'harbor', 'beach', 'entrance',
                                            'caverns_lava', 'caverns_flight', 'caverns_duel',
                                            'ruins_ledge', 'ruins_head', 'ruins_sword', 'ruins_columns',
-                                           'desert_dunes', 'story_horse', 'temple_pair', 'temple_parry'})
+                                           'desert_dunes', 'story_horse', 'temple_gaze', 'temple_pair', 'temple_parry'})
         self.assertLessEqual(presence.APP_ART, covers | set(presence.CHAPTER_ART.values()))
         # Original studies remain in the gallery. The skyline still serves the epilogue.
         pictures = (covers - presence.APP_ART) | badges | {f'tree{stage}' for stage in range(8)}
@@ -261,7 +262,7 @@ class CardTests(unittest.TestCase):
     def test_all_levels_and_changes_within_levels(self):
         for level, cover in enumerate(('palace', 'beach', 'caverns_lava', 'caverns_flight', 'caverns_duel',
                                        'ruins_ledge', 'ruins_head', 'ruins_sword', 'ruins_columns',
-                                       'temple', 'temple_pair', 'temple_parry', 'temple', 'tower'), 1):
+                                       'temple_gaze', 'temple_pair', 'temple_parry', 'temple', 'tower'), 1):
             self.game.level.number = level
             self.game.room_id = 1 if level == 2 else 0
             card = presence.scene_card(self.scene)
@@ -308,6 +309,7 @@ class CardTests(unittest.TestCase):
             (6, 'ruins_ledge', 'The Ruins', 7),
             (7, 'ruins_head', 'The Ruins', 7),
             (8, 'ruins_sword', 'The Ruins', 7),
+            (10, 'temple_gaze', 'The Temple', 2),
             (11, 'temple_pair', 'The Temple', 2),
             (12, 'temple_parry', 'The Temple', 10),
         ):
@@ -326,9 +328,9 @@ class CardTests(unittest.TestCase):
                     self.assertEqual(payload['assets']['large_image'], picture)
                     self.assertEqual(payload['assets'].get('small_image'),
                                      f'{presence.ART}/{badge}.png' if badge else None)
-                    if level in (11, 12) and badge == 'duel':
-                        self.assertEqual(payload['state'], 'Fighting a guard' if level == 11
-                                         else 'Facing a flaming sword')
+                    if name == 'The Temple' and badge == 'duel':
+                        expected = 'Facing a flaming sword' if level == 12 else 'Fighting a guard'
+                        self.assertEqual(payload['state'], expected)
 
     def test_level_nine_on_foot_tracks_the_horse_statue_dunes_and_return(self):
         self.game.level.number = 9
@@ -363,7 +365,7 @@ class CardTests(unittest.TestCase):
         self.assertEqual(presence.scene_card(self.scene).picture, 'cover')
         self.scene.cutscene_replay = self.scene.intro = self.scene.attract_stage = None
         self.game.level.number = 10
-        self.assertEqual(presence.scene_card(self.scene).picture, 'temple')
+        self.assertEqual(presence.scene_card(self.scene).picture, 'temple_gaze')
 
     def test_tree_shows_campaign_stage_and_no_running_seconds(self):
         self.game.story.select_scene(4, 5)

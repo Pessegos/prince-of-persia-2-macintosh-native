@@ -14,7 +14,7 @@ ART = 'https://raw.githubusercontent.com/Pessegos/prince-of-persia-2-macintosh-n
 # Gameplay stills use application keys. "duel" alone is the combat badge.
 CAVERN_ART = {3: 'caverns_lava', 4: 'caverns_flight', 5: 'caverns_duel'}
 RUINS_ART = {6: 'ruins_ledge', 7: 'ruins_head', 8: 'ruins_sword', 9: 'ruins_columns'}
-TEMPLE_ART = {11: 'temple_pair', 12: 'temple_parry'}
+TEMPLE_ART = {10: 'temple_gaze', 11: 'temple_pair', 12: 'temple_parry'}
 CHAPTER_ART = {'horse': 'story_horse'}
 APP_ART = frozenset({'palace', 'harbor', 'beach', 'entrance', 'desert_dunes',
                      *CAVERN_ART.values(), *RUINS_ART.values(), *TEMPLE_ART.values(), *CHAPTER_ART.values()})

@@ -227,9 +227,34 @@ def build_level_nine_pictures(directory=OUTPUT_DIR / 'discord-art'):
     }, tail=desert, **options)
 
 
+def temple_gaze(level, room_id, x, row, *, facing_right):
+    """Stage an upward glance for the artwork only, using Kid pose 298 from SEQS 197."""
+    from pop2.caverns import cavern_room
+
+    resources = GameResources.load()
+    pose = 298
+    record = resources.frames[pose]
+    palette = kid_palette_for_level(resources.kid, resources.level(level).kind)
+    shape = shape_id_for_action(resources.frames, resources.first_shape_id, pose)
+    body = decode_shap(resources.kid['SHAP'][shape]['data'], palette)
+    left = x - record.offset_x
+    if facing_right:
+        left = x + record.offset_x - body.width
+        body = body.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+    top = character_sprite_top(floor_y(row) + record.offset_y, body.height)
+    room = cavern_room(room_id, level_number=level)
+    drawing = Image.alpha_composite(room.background, room.foreground)
+    drawing.paste(body, (left, top), body)
+    return drawing
+
+
 def build_temple_pictures(directory=OUTPUT_DIR / 'discord-art'):
-    """Use the Temple route macros with their original opponent timing."""
+    """Use a posed still for the statue and replay both Temple encounters."""
     from tools.replay_temple_human import record
+
+    # Room art excludes the one-pixel left border of the replay viewport.
+    statue = temple_gaze(10, 11, 209, 2, facing_right=True)
+    yield export_square(statue, (113, 122, 235), directory / 'selected' / f'{TEMPLE_ART[10]}.png')
 
     for level, step, expected, crop in (
         (11, 1684, (23, 328, 155), (110, 57, 270)),
