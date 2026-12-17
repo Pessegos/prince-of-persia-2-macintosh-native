@@ -1,7 +1,7 @@
 # Controls, Remapping And Controllers
 
-This is a port-only feature. The Macintosh original reads a fixed keyboard
-(arrows, Shift, Ctrl) and has no controller support or key remapping.
+The Macintosh game reads fixed key combinations, including the numeric
+keypad and two letter layouts. The port adds configurable keys and gamepads.
 
 ## Where
 
@@ -129,7 +129,14 @@ symbol is found by its virtual key code. A repeating key draws nothing new,
 and the page is drawn once its keys' own work is done (`after_idle`): a
 press or release is shown in about 2 ms at 3440x1440.
 
-Two Windows quirks are undone. Tk tells the right Shift from the left only as
+On Windows, Tk can report keypad 7, 8 and 9 as ordinary digits. The port
+identifies them by virtual key codes 0x67–0x69. With Num Lock off they
+arrive as Home, Up and Page Up. Only the separate navigation keys carry
+Tk's extended bit (0x40000). The drawing, assignment screen and game use
+the same physical identity across these changes. Text fields still receive
+the original character.
+
+Tk tells the right Shift from the left only as
 it is pressed, by asking Windows whether the right one is down (Tk bug
 2945130): let go, the right Shift reads as `Shift_L`, and the left one pressed
 while the right is held reads as `Shift_R`. So on Windows both Shifts are read
@@ -184,8 +191,11 @@ duplicates are dropped.
 | Action | Default key | Default button | Original key the game receives |
 | --- | --- | --- | --- |
 | Left, Right | arrows | D-pad, left stick | Left, Right |
-| Up / Jump | Up | A, D-pad/stick up | Up |
+| Up / Jump | Up, Num 8 | D-pad/stick up | Up |
 | Down / Crouch | Down | B, D-pad/stick down | Down |
+| Jump Forward | Unassigned | A | Up and the direction faced, with the exceptions below |
+| Jump Left | Num 7 | Unassigned | Up and Left |
+| Jump Right | Num 9 | Unassigned | Up and Right |
 | Grab / Careful step | Shift | RB, RT | Shift |
 | Sword / Strike | Ctrl | X | Ctrl |
 | Show time left | Space | Y | Space |
@@ -200,9 +210,41 @@ chosen. On a controller the D-pad and left stick always move and the guide
 modifiers: with both held, Shift wins (4:3f08), so one key cannot both grab
 and strike.
 
+### One-button jumps
+
+From a standstill, A jumps in the direction the Prince faces. A direction
+already held or pushed at the same time still steers the jump. During a
+run A works like Up. The button also keeps Up's functions when the Prince
+can climb a ledge or enter an open exit from rest, while hanging or falling,
+with the sword drawn, and when the vertical controls are inverted. Grab
+remains on RB and RT. To put the two directional jumps on LT and RT, assign
+them under **Change buttons...**. RB still grabs after RT moves.
+
+Num 7 and Num 9 choose a screen direction. If the Prince has to turn from
+rest, even a quick tap carries the direction through to the jump. The port
+keeps that request in the existing directional input bank. This convenience
+applies only to dedicated jumps. Separate arrow presses retain their
+usual release timing. The router remembers the direction at press time
+and releases each arrow only when its last physical source lets go.
+
+The letter alternatives W/E/R and U/I/O stay free by default. Choose them
+under **Change keys...**. On loading a pre-jump layout the port adds the free
+keypad shortcuts, including Num 8 if the old Up row is unchanged. An unchanged
+A-only Up row moves to Jump Forward. Existing custom assignments take priority.
+Once saved in the new layout, even cleared slots stay cleared.
+
+The Macintosh evidence comes from static inspection of CODE 2. ReadKeyboard
+at 55d2 calls 560e and then 5614. IsUpKeyPressed (56d2) tests keypad mask
+0x001a, IsLeftKeyPressed (57de) tests 0x4802 and IsRightKeyPressed (5866)
+tests 0x2011 in the low word of the long at key map offset 8. With a single
+key held, 7, 8 and 9 yield (horizontal, vertical) values of (−1, −1),
+(0, −1) and (+1, −1) at A5−3498 and A5−3496. The letter tests are gated
+by the cheat flag at A5−2824. These masks establish the input sample.
+Forward on A and the short-tap behavior through a turn are port choices.
+
 ## How it reaches the game
 
-`pop2/input_routing.py` translates a chosen key into the original key
+`pop2/input_routing.py` translates a chosen key into one or two original keys
 *before* any existing handler sees it (`dev_key_press` is now the routing
 wrapper; the previous body is `key_press_unrouted`). The pause, resume, retry,
 Alt+R restore and menu-consumption rules therefore stay those of the
@@ -286,6 +328,16 @@ scripted run where chosen letters and a simulated controller produce exactly
 the same per-tick trace as the arrows (movement, turn, step, crouch, pause
 with a held key, time display). SDL initialises and polls on Windows in
 this environment with no controller attached.
+
+For the directional jumps, a rooftop comparison against Windows v0.7
+(`38752c46`) used both facings, taps, held jumps, a jump queued during
+a careful step, and a running jump. The arrow traces matched in 218
+samples of room, row, X, pose, sequence and facing. Num 7 or 9 in the
+facing direction and a simulated A reproduced the same traces. The separate
+opposite-direction tests cover a turn through poses 45–50 into pose 16.
+Hidden Windows Tk tests with synthetic key messages checked keypad 7/8/9
+in both Num Lock forms, the separate navigation keys and the number row.
+Physical keypad and controller timing remain untested in these checks.
 
 Not yet verified on hardware: any real controller. Xbox-compatible pads use
 XInput through SDL; PlayStation and Nintendo pads rely on SDL's HIDAPI
