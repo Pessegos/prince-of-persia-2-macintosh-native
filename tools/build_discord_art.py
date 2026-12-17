@@ -6,6 +6,7 @@ from shutil import copyfile
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+import numpy as np
 from PIL import Image, ImageChops, ImageDraw
 
 from pop2.animation_data import shape_id_for_action
@@ -227,7 +228,7 @@ def build_level_nine_pictures(directory=OUTPUT_DIR / 'discord-art'):
     }, tail=desert, **options)
 
 
-def temple_gaze(level, room_id, x, row, *, facing_right):
+def temple_gaze_layers(level, room_id, x, row, *, facing_right):
     """Stage an upward glance for the artwork only, using Kid pose 298 from SEQS 197."""
     from pop2.caverns import cavern_room
 
@@ -244,16 +245,44 @@ def temple_gaze(level, room_id, x, row, *, facing_right):
     top = character_sprite_top(floor_y(row) + record.offset_y, body.height)
     room = cavern_room(room_id, level_number=level)
     drawing = Image.alpha_composite(room.background, room.foreground)
-    drawing.paste(body, (left, top), body)
+    return drawing, body, (left, top)
+
+
+def temple_inscription():
+    """Recreate the level 13 Photoshop crop from the local Macintosh import."""
+    from pop2.caverns import room_assets
+
+    room, prince, (left, top) = temple_gaze_layers(13, 1, 385, 1, facing_right=False)
+    _, temple, palette, _ = room_assets(13, 1)
+    frieze = decode_shap(temple['SHAP'][3502]['data'], palette).convert('RGB')
+
+    # The 510-square layout has the room at Y 145 and a 44-row frieze above it.
+    # Sample the 617-square crop at (207, 204) in the 1024-square working image.
+    # Clamp at each layer's edge, as in the original layered resize.
+    source = (2 * np.arange(1024) + 1) * 510 // (2 * 1024)
+    side, room_y = 617, 145
+    x, y = source[207:207 + side], source[204:204 + side]
+    pixels = np.asarray(room.convert('RGB'))[np.maximum(y - room_y, 0)[:, None], x]
+    frieze_y = np.minimum(y[:88] - (room_y - 44), 43)
+    pixels[:88] = np.asarray(frieze)[frieze_y[:, None], (x + 1) % frieze.width]
+    drawing = Image.fromarray(pixels)
+
+    # Move only the Prince, in pixels of the approved crop before final export.
+    x0, y0, width, height = 561, 388, 51, 155
+    px = (x[x0:x0 + width] - left).clip(0, prince.width - 1)
+    py = (y[y0:y0 + height] - room_y - top).clip(0, prince.height - 1)
+    body = Image.fromarray(np.asarray(prince)[py[:, None], px])
+    drawing.paste(body, (x0 - 170, y0), body)
     return drawing
 
 
 def build_temple_pictures(directory=OUTPUT_DIR / 'discord-art'):
-    """Use a posed still for the statue and replay both Temple encounters."""
+    """Stage both upward glances and replay the two Temple encounters."""
     from tools.replay_temple_human import record
 
     # Room art excludes the one-pixel left border of the replay viewport.
-    statue = temple_gaze(10, 11, 209, 2, facing_right=True)
+    statue, body, position = temple_gaze_layers(10, 11, 209, 2, facing_right=True)
+    statue.paste(body, position, body)
     yield export_square(statue, (113, 122, 235), directory / 'selected' / f'{TEMPLE_ART[10]}.png')
 
     for level, step, expected, crop in (
@@ -272,6 +301,9 @@ def build_temple_pictures(directory=OUTPUT_DIR / 'discord-art'):
             with Image.open(source / f'w{step:04d}.png') as frame:
                 picture = export_square(frame, crop, directory / 'selected' / f'{key}.png')
         yield picture
+
+    inscription = temple_inscription()
+    yield export_square(inscription, (0, 0, inscription.width), directory / 'selected' / f'{TEMPLE_ART[13]}.png')
 
 
 if __name__ == '__main__':

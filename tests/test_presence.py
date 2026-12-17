@@ -222,15 +222,17 @@ class ReplayArtTests(unittest.TestCase):
 
     @unittest.skipUnless(all((ASSET_DIR / name).is_file() for name in
                              ('Prince.rsrc', 'Kid.rsrc', 'Rooftops.rsrc', 'Temple.rsrc', 'Birdhead.rsrc',
-                              'FlameSword.rsrc', 'temple_level10.json', 'temple_level11.json', 'temple_level12.json')),
+                              'FlameSword.rsrc', 'temple_level10.json', 'temple_level11.json',
+                              'temple_level12.json', 'temple_level13.json')),
                          'Imported Temple, player and opponent resources required')
-    def test_selected_temple_frames_match_the_statue_two_guards_and_flaming_sword(self):
+    def test_selected_temple_frames_match_both_encounters_and_both_upward_glances(self):
         from tools.build_discord_art import build_temple_pictures
 
         self.check_selected(build_temple_pictures, {
             'temple_gaze': (235, '1202335c0c0ae136801611578f659d38f76228b6b6590fdb181b04550d5c0a78'),
             'temple_pair': (270, '5be91027ecc6c370c6b531ad4d1a158c22ac2d328d781beb64068a741428b029'),
             'temple_parry': (142, '5570e6e175a97ebaca85b733a82a93d79e63cb915655cf4184fd70d7655a9e1f'),
+            'temple_inscription': (617, '2a7f52f9abca9fb7c26fe8c73197eecb8cd97cea3a42146286f94df7a5a1c04c'),
         })
 
 
@@ -247,11 +249,12 @@ class CardTests(unittest.TestCase):
         self.assertEqual(presence.APP_ART, {'palace', 'harbor', 'beach', 'entrance',
                                            'caverns_lava', 'caverns_flight', 'caverns_duel',
                                            'ruins_ledge', 'ruins_head', 'ruins_sword', 'ruins_columns',
-                                           'desert_dunes', 'story_horse', 'temple_gaze', 'temple_pair', 'temple_parry'})
+                                           'desert_dunes', 'story_horse', 'temple_gaze', 'temple_pair',
+                                           'temple_parry', 'temple_inscription'})
         self.assertLessEqual(presence.APP_ART, covers | set(presence.CHAPTER_ART.values()))
         # Original studies remain in the gallery. The skyline still serves the epilogue.
         pictures = (covers - presence.APP_ART) | badges | {f'tree{stage}' for stage in range(8)}
-        pictures |= {'cover', 'turban', 'palace', 'harbor', 'beach', 'caverns', 'ruins', 'desert'}
+        pictures |= {'cover', 'turban', 'palace', 'harbor', 'beach', 'caverns', 'ruins', 'desert', 'temple'}
         directory = Path(__file__).resolve().parents[1] / 'docs' / 'discord'
         self.assertEqual(pictures, {path.stem for path in directory.glob('*.png')})
         for key in pictures:
@@ -262,7 +265,7 @@ class CardTests(unittest.TestCase):
     def test_all_levels_and_changes_within_levels(self):
         for level, cover in enumerate(('palace', 'beach', 'caverns_lava', 'caverns_flight', 'caverns_duel',
                                        'ruins_ledge', 'ruins_head', 'ruins_sword', 'ruins_columns',
-                                       'temple_gaze', 'temple_pair', 'temple_parry', 'temple', 'tower'), 1):
+                                       'temple_gaze', 'temple_pair', 'temple_parry', 'temple_inscription', 'tower'), 1):
             self.game.level.number = level
             self.game.room_id = 1 if level == 2 else 0
             card = presence.scene_card(self.scene)
@@ -312,6 +315,7 @@ class CardTests(unittest.TestCase):
             (10, 'temple_gaze', 'The Temple', 2),
             (11, 'temple_pair', 'The Temple', 2),
             (12, 'temple_parry', 'The Temple', 10),
+            (13, 'temple_inscription', 'The Temple', 2),
         ):
             foe.state.actor_type = actor
             self.game.level.number = level
