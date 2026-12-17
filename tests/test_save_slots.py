@@ -120,6 +120,29 @@ class ProgressSaveTests(unittest.TestCase):
                 with self.assertRaises(SaveGameError):
                     read_save(self.path, self.resources)
 
+    def test_campaign_is_optional_and_rejects_invalid_statistics(self):
+        game = self.load(self.resources, 1)
+        game.campaign.advance(1, 1000 / 12)
+        document = capture(game)
+        write_save(self.path, document)
+        self.assertEqual(read_save(self.path, self.resources)[0].campaign, game.campaign)
+        data = document.pop('campaign')
+        write_save(self.path, document)
+        legacy, _ = read_save(self.path, self.resources)
+        self.assertTrue(legacy.campaign.partial)
+        self.assertEqual(legacy.campaign.total.ticks, 0)
+        row = data['levels']['1']
+        invalid = [None, {}, dict(data, loads=True), dict(data, partial=1),
+                   dict(data, assisted='no'), dict(data, levels=[]), dict(data, levels={'15': row})]
+        for bad in ([], {}, dict(row, ticks=-1), dict(row, ticks=1.5), dict(row, ticks=2**53),
+                    dict(row, deaths=True), dict(row, restarts=-1), dict(row, extra=5)):
+            invalid.append(dict(data, levels={'1': bad}))
+        for campaign in invalid:
+            with self.subTest(campaign=campaign):
+                write_save(self.path, dict(document, campaign=campaign))
+                with self.assertRaises(SaveGameError):
+                    read_save(self.path, self.resources)
+
     def test_thumbnail_has_bounded_dimensions_and_does_not_contain_hud(self):
         frame = Image.new('RGBA', (512, 384), 'red')
         frame.paste('blue', (1, 365, 511, 384))

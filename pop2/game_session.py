@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from pop2.animation_data import parse_aframe_records, parse_frame_records, sequence_words
+from pop2.campaign_timer import CampaignTimer
 from pop2.control_mapping import IDLE_SEQUENCE, LANDING_LEDGE_STEP_SEQUENCE
 from pop2.desert_state import DesertState
 from pop2.cavern_state import CavernState
@@ -85,6 +86,7 @@ class GameSession:
     # a5-0x500c: where level six was left (2: column >= 6), choosing level
     # seven's entrance.
     ruins_entry: int = 1
+    campaign: CampaignTimer = field(default_factory=CampaignTimer)
 
     @property
     def entry_active(self):
@@ -114,6 +116,7 @@ class GameSession:
         session = cls(level, runtime, terrain,
                       RooftopPhysics(terrain, resources.frames) if terrain is not None else None,
                       combat=combat, ruins_entry=ruins_entry)
+        session.campaign.partial = number != 1
         if combat is not None:
             combat.terrain = terrain
             combat.player_frames = resources.frames
