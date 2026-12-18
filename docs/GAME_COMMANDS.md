@@ -13,6 +13,9 @@ The other special potions keep their green bubbles. The
 describes the color cues. The red shades are chosen for the port. The
 choice leaves the bottles, animation timing, effects and saved games alone. The game remembers your choice.
 
+In **Misc**, next to Copy protection, choose [Discord Rich Presence](DISCORD.md).
+Sharing starts off. The game remembers Off, Basic or Detailed in `preferences.json`.
+
 Screenshots are a port-only feature, not a recovered Macintosh command.
 F8 saves the current clean game framebuffer as PNG without altering playback or
 pause, then briefly displays `Saved screenshot as <filename>` in the game's bitmap

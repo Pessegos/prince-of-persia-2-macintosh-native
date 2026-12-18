@@ -60,6 +60,7 @@ from pop2.opening_animation import GLASS_POSITIONS
 from pop2.harbor import SHIP_CLIMB_SEQUENCE
 from pop2.input_bindings import Bindings
 from pop2.preferences import load_preferences
+from pop2.presence import Presence
 from pop2.rebirth import RebirthSnapshot
 from pop2.story_progress import MESSAGE_FRAMES, StoryProgress
 from pop2.game_session import GameResources, GameSession
@@ -345,6 +346,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         preferences = load_preferences()
         self.copy_protection_enabled = preferences.copy_protection
         self.potion_colors = preferences.potion_colors
+        self.discord_presence = preferences.discord_presence
         self.cave_ambience_enabled = preferences.cave_ambience
         self.menu_sounds_enabled = preferences.menu_sounds
         if hasattr(self.audio, 'set_volume_level'):
@@ -387,6 +389,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         self.animation_after_id = self.root.after(
             round(interval), self.advance_animation
         )
+        self.presence = Presence(self)
 
     def bind_level(self, game, renderer, initialize_world=True):
         # Native LoadSwordSet caches the loaded art separately from the

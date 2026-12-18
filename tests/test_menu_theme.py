@@ -354,7 +354,7 @@ class MenuThemeTest(unittest.TestCase):
         self.assertEqual(menu_theme.frame_rect(GameMenu.PANEL, CAVERNS, True), (55, 31, 457, 335))
         self.assertEqual(menu_theme.frame_rect(GameMenu.PANEL, PALACE, True), (52, 30, 460, 335))
         # Options and Sound use the compact gap before Back.
-        self.assertEqual(menu_theme.frame_rect(GameMenu.OPTIONS_PANEL, CAVERNS, True), (55, 34, 457, 332))
+        self.assertEqual(menu_theme.frame_rect(GameMenu.OPTIONS_PANEL, CAVERNS, True), (55, 23, 457, 343))
         self.assertEqual(menu_theme.frame_rect(GameMenu.SOUND_PANEL, CAVERNS, True), (55, 35, 457, 331))
         self.assertEqual(menu_theme.frame_rect((0, 0, 511, 383), CAVERNS), (1, 0, 510, 364))
         # Controls: its labels reach the panel's sides, so the frame stands outside them.

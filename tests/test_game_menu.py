@@ -85,7 +85,7 @@ class GameMenuModelTests(unittest.TestCase):
 
     def test_settings_live_on_the_options_page(self):
         settings = {"sound", "menu_sounds", "music", "music_source", "sound_volume", "ambience", "fullscreen",
-                    "copy_protection", "potion_colors"}
+                    "copy_protection", "potion_colors", "discord_presence"}
         menu = GameMenu()
         self.assertFalse(settings & {item.action for item in menu.items})
         menu.focus = next(i for i, item in enumerate(menu.items) if item.action == "options")
@@ -93,8 +93,8 @@ class GameMenuModelTests(unittest.TestCase):
         menu.show_page("options")
         self.assertEqual([item.action for item in menu.items][:-1],
                          ["master_volume", "sound_page", "ambience", "potion_colors", "fullscreen",
-                          "copy_protection"])
-        self.assertEqual(menu.OPTION_HEADINGS, {0: "Sound", 2: "Display", 5: "Game"})
+                          "copy_protection", "discord_presence"])
+        self.assertEqual(menu.OPTION_HEADINGS, {0: "Sound", 2: "Display", 5: "Misc"})
         self.assertEqual([item.label for item in menu.items[:2]], ["Volume", "Sound settings"])
         sound = GameMenu(page="sound")
         self.assertEqual([item.action for item in sound.items],
@@ -122,39 +122,39 @@ class GameMenuModelTests(unittest.TestCase):
         self.assertEqual(tops[2] - tops[1], menu.ROW_HEIGHT + menu.HEADING_HEIGHT)
         self.assertEqual(tops[1] - tops[0], menu.ROW_HEIGHT)
 
-    def test_potion_selector_fits_and_only_applies_on_confirmation(self):
+    def test_new_selectors_fit_and_only_apply_on_confirmation(self):
         menu = GameMenu(page='options')
-        action, index, value = 'potion_colors', 1, 'dos'
-        row = next(i for i, item in enumerate(menu.items) if item.action == action)
-        menu.focus = row
-        previous = getattr(menu, action)
-        menu.key('Return')
-        menu.key('Up')
-        self.assertEqual(menu.option_index, index)
-        menu.key('Escape')
-        self.assertFalse(menu.dropdown)
-        self.assertEqual(getattr(menu, action), previous)
-        menu.activate()
-        x, y, _, bottom = menu.option_rect(index)
-        self.assertLess(bottom, menu.row_rect(len(menu.items) - 1)[1])
-        self.assertGreater(menu.option_rect(0)[1], menu.OPTIONS_TOP)
-        self.assertTrue(menu.hover(x + 2, y + 3))
-        self.assertEqual((menu.focus, menu.option_index), (row, index))
-        self.assertEqual(menu.click(x + 2, y + 3), action)
-        self.assertEqual(getattr(menu, action), value)
-        menu.activate()
-        self.assertEqual(menu.option_index, index)
-        menu.click(0, 0)
-        self.assertFalse(menu.dropdown)
-        self.assertEqual(getattr(menu, action), value)
+        for action, index, value in (('potion_colors', 1, 'dos'), ('discord_presence', 2, 'detailed')):
+            row = next(i for i, item in enumerate(menu.items) if item.action == action)
+            menu.focus = row
+            previous = getattr(menu, action)
+            menu.key('Return')
+            menu.key('Up')
+            self.assertEqual(menu.option_index, index)
+            menu.key('Escape')
+            self.assertFalse(menu.dropdown)
+            self.assertEqual(getattr(menu, action), previous)
+            menu.activate()
+            x, y, _, bottom = menu.option_rect(index)
+            self.assertLess(bottom, menu.row_rect(len(menu.items) - 1)[1])
+            self.assertGreater(menu.option_rect(0)[1], menu.OPTIONS_TOP)
+            self.assertTrue(menu.hover(x + 2, y + 3))
+            self.assertEqual((menu.focus, menu.option_index), (row, index))
+            self.assertEqual(menu.click(x + 2, y + 3), action)
+            self.assertEqual(getattr(menu, action), value)
+            menu.activate()
+            self.assertEqual(menu.option_index, index)
+            menu.click(0, 0)
+            self.assertFalse(menu.dropdown)
+            self.assertEqual(getattr(menu, action), value)
 
-    def test_invalid_potion_colors_default_to_mac(self):
+    def test_invalid_options_cannot_opt_a_player_in(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / 'preferences.json'
-            path.write_text('{"potion_colors":"other","fullscreen":true}')
+            path.write_text('{"discord_presence":"online","potion_colors":"other","fullscreen":true}')
             with patch('pop2.preferences.PREFERENCES_PATH', path):
                 settings = load_preferences()
-            self.assertEqual(settings.potion_colors, 'mac')
+            self.assertEqual((settings.potion_colors, settings.discord_presence), ('mac', 'off'))
             self.assertTrue(settings.fullscreen)
 
     def test_the_sound_page_leads_back_to_the_options_as_they_were_opened(self):
@@ -2022,17 +2022,19 @@ class GameMenuSceneTests(unittest.TestCase):
         self.assertFalse(scene.cave_ambience_enabled)
         self.assertFalse(load_preferences().cave_ambience)
 
-    def test_potion_colors_are_remembered(self):
+    @patch('pop2.discord_ipc.application_id', return_value='')
+    def test_potion_colors_and_discord_are_remembered(self, _application_id):
         self.keep_preferences_here()
         self.press("p", 0x20000)
         menu = self.scene.game_menu
-        action = 'potion_colors'
-        menu.focus = next(i for i, item in enumerate(menu.items) if item.action == action)
-        for key in ('Return', 'Down', 'Return'):
-            self.press(key)
+        for action in ('potion_colors', 'discord_presence'):
+            menu.focus = next(i for i, item in enumerate(menu.items) if item.action == action)
+            for key in ('Return', 'Down', 'Return'):
+                self.press(key)
         settings = load_preferences()
-        self.assertEqual(settings.potion_colors, 'dos')
-        self.assertEqual(menu.potion_colors, 'dos')
+        self.assertEqual((settings.potion_colors, settings.discord_presence), ('dos', 'basic'))
+        self.assertEqual((menu.potion_colors, menu.discord_presence), ('dos', 'basic'))
+        self.assertEqual(menu.discord_status, 'Discord setup needed')
 
     def test_copy_protection_and_fullscreen_are_remembered(self):
         self.keep_preferences_here()
@@ -2369,6 +2371,21 @@ class GameMenuSceneTests(unittest.TestCase):
                                          else (64, 64, 64, 255))
                     else:
                         self.assertNotEqual(corner, (24, 24, 24, 255))
+
+    def test_the_discord_choices_and_hints_fit_the_bitmap_font(self):
+        font = self.scene.ui_font
+        menu = GameMenu(page='options', discord_presence='detailed')
+        for index, item in enumerate(menu.items):
+            if item.action not in menu.CHOICES:
+                continue
+            left, _top, right, _bottom = menu.row_rect(index)
+            self.assertLessEqual(font.text(item.label).width, 204)
+            self.assertGreater(right - 28 - font.text(item.shortcut).width,
+                               left + 10 + font.text(item.label).width + 12)
+            if item.action == 'discord_presence':
+                for key, label in menu.CHOICES[item.action].items():
+                    self.assertLess(font.text(label).width + font.text(menu.DISCORD_HINTS[key]).width,
+                                    right - left - 32)
 
     def test_options_and_sound_center_the_visible_back_and_close_text(self):
         viewport = Image.new("RGBA", (512, 384), (80, 80, 80, 255))

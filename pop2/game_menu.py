@@ -7,7 +7,7 @@ from PIL import Image, ImageColor, ImageDraw
 from pop2.game_ui import DevelopmentMenu, VISIBLE_SIZE, centered_panel
 from pop2 import hall_view, menu_theme
 from pop2.menu_theme import c
-from pop2.preferences import POTION_COLORS
+from pop2.preferences import DISCORD_MODES, POTION_COLORS
 
 
 # The author's peach beside the About credit: their own pixel art, in the
@@ -81,6 +81,8 @@ class GameMenu:
     cave_ambience: bool = False
     menu_sounds: bool = True
     potion_colors: str = 'mac'
+    discord_presence: str = 'off'
+    discord_status: str = ''
     # The music's source (pop2.audio.MUSIC_SOURCES) and those prepared.
     music_source: str = 'mac'
     music_sources: tuple = ('mac',)
@@ -126,15 +128,18 @@ class GameMenu:
     # Pages with a vertical list of commands or settings.
     LIST_PAGES = ("menu", "options", "sound")
     # Each heading opens a group. Back sits a little apart from the list.
-    OPTION_HEADINGS = {0: "Sound", 2: "Display", 5: "Game"}
+    OPTION_HEADINGS = {0: "Sound", 2: "Display", 5: "Misc"}
     SOUND_HEADINGS = {0: "Volume", 4: "Playback"}
     HEADING_HEIGHT = 24
     BACK_GAP = 10
-    OPTIONS_PANEL = centered_panel(384, 36 + 3 * HEADING_HEIGHT + 7 * ROW_HEIGHT + BACK_GAP + 14)
+    OPTIONS_PANEL = centered_panel(384, 36 + 3 * HEADING_HEIGHT + 8 * ROW_HEIGHT + BACK_GAP + 14)
     SOUND_PANEL = centered_panel(384, 36 + 2 * HEADING_HEIGHT + 8 * ROW_HEIGHT + BACK_GAP + 14)
     MUSIC_SOURCE_LABELS = {'mac': 'Macintosh', 'dos-sb': 'Sound Blaster', 'dos-mt32': 'Roland MT-32',
                            'dos-speaker': 'PC Speaker'}
-    CHOICES = {'music_source': MUSIC_SOURCE_LABELS, 'potion_colors': POTION_COLORS}
+    CHOICES = {'music_source': MUSIC_SOURCE_LABELS, 'potion_colors': POTION_COLORS,
+               'discord_presence': DISCORD_MODES}
+    DISCORD_HINTS = {'off': 'No sharing', 'basic': 'Game and session time',
+                     'detailed': 'Also level and activity'}
     DOS_CHOICES = {'dos_folder': 'Choose folder...', 'dos_file': 'Choose file...', 'dos_back': 'Back'}
     STATUS_COLORS = {'busy': "#999999", 'ready': "#f4d873", 'error': "#ff9b9b"}
     # Beside Playback while the Soundtrack row is chosen, as the Volume heading names
@@ -194,6 +199,7 @@ class GameMenu:
             MenuItem("potion_colors", "Potion colors", POTION_COLORS[self.potion_colors]),
             MenuItem("fullscreen", "Fullscreen", "Alt+Enter", checked=self.fullscreen),
             MenuItem("copy_protection", "Copy protection", "", checked=self.copy_protection),
+            MenuItem("discord_presence", "Discord Rich Presence", DISCORD_MODES[self.discord_presence]),
             MenuItem("options_back", "Back" if self.return_to_menu else "Close", ""),
         )
 
@@ -376,8 +382,12 @@ class GameMenu:
         return action
 
     def dropdown_row(self, index):
-        left, _, right, bottom = self.row_rect(self.focus)
-        top = bottom + 1 + index * self.ROW_HEIGHT
+        left, top, right, bottom = self.row_rect(self.focus)
+        # Open the last option upwards to keep the list inside the frame.
+        first = bottom + 1
+        if self.items[self.focus].action == 'discord_presence':
+            first = top - len(self.dropdown_choices) * self.ROW_HEIGHT
+        top = first + index * self.ROW_HEIGHT
         return (left, top, right, top + self.ROW_HEIGHT - 1)
 
     def option_rect(self, index):
@@ -811,6 +821,8 @@ class GameMenu:
                 if i == 0 and selected.volume:
                     hint = "Left/Right 5%   Shift 1%" if self.sound else "Muted   Alt-T for sound"
                     text(hint, self.VALUE_RIGHT, heading_y, muted, "right")
+                if heading == "Misc" and selected.action == "discord_presence" and self.discord_status:
+                    text(self.discord_status, self.VALUE_RIGHT, heading_y, muted, "right")
                 if self.page == "sound" and heading == "Playback" and self.soundtrack_status:
                     kind, status = self.soundtrack_status
                     text(status, self.VALUE_RIGHT, heading_y, c(self.STATUS_COLORS.get(kind, "#999999")), "right")
@@ -843,10 +855,13 @@ class GameMenu:
                     if action == "music_source" and source not in self.music_sources:
                         color = muted
                     text(label, rect[0] + 10, rect[1] + 5, color)
-                    need = (self.music_source_need(source) if action == "music_source" and active
-                            else '')
-                    if need:
-                        text(need, rect[2] - 10, rect[1] + 5, muted, "right")
+                    if action == "discord_presence":
+                        text(self.DISCORD_HINTS[source], rect[2] - 10, rect[1] + 5,
+                             white if active else muted, "right")
+                    elif action == "music_source" and active:
+                        need = self.music_source_need(source)
+                        if need:
+                            text(need, rect[2] - 10, rect[1] + 5, muted, "right")
         else:
             text("Game Menu", 256, panel_top + 14, gold, "center")
             for i in self.visible_indices():
