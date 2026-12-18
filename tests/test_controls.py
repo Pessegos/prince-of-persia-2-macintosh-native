@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 import numpy as np
-from PIL import Image, ImageColor
+from PIL import Image, ImageChops, ImageColor
 
 from pop2 import controls_art, controls_page, window_controls
 from pop2.controls_page import (ACTION_COLORS, BRACKET_X, ControlsPage, draw_keycap, keyboard_bounds,
@@ -878,11 +878,107 @@ class ControlsPageTests(unittest.TestCase):
                 page = self.page()
                 page.device, page.view = device, view
                 for index, control in enumerate(page.controls()):
+                    if index:
+                        page.key('Tab')
+                    self.assertEqual(page.focused, control)
                     left, top, right, bottom = page.control_rect(control)
                     with self.subTest(device=device, view=view, control=control):
                         self.assertTrue(page.PANEL[0] < left < right < page.PANEL[2])
                         self.assertTrue(page.PANEL[1] < top < bottom < page.PANEL[3])
                         self.assertEqual(page.hit((left + right) // 2, (top + bottom) // 2), index)
+
+    def test_key_list_scrolls_only_the_rows_and_undo_reveals_its_slot(self):
+        page = self.page()
+        page.view = 'remap'
+        first = ('slot', 'left', 0)
+        last = ('slot', 'menu', 0)
+        self.assertIsNone(page.control_rect(last))
+        page.key('Delete')
+        for _ in range(9):
+            page.key('Down')
+        self.assertEqual((page.focused, page.scroll), (('slot', 'grab', 0), 0))
+        page.key('Down')
+        self.assertEqual(page.scroll, 1)
+        self.assertIsNone(page.control_rect(first))
+        self.assertIsNone(page.hit(246, 40))  # The hidden first row would cover the header.
+        self.assertIsNone(page.hit(246, 301))  # The next row would cover the hints.
+        for _ in range(3):
+            page.key('Down')
+        self.assertEqual((page.focused, page.scroll), (last, 4))
+        self.assertEqual(page.control_rect(last)[1], 57 + 9 * 23)
+        page.key('Down')
+        self.assertEqual((page.focused, page.scroll), ('defaults', 4))
+        self.assertEqual(page.control_rect('defaults'), page.BUTTONS[0])
+        self.assertEqual(page.key('z', control=True), 'controls_saved')
+        self.assertEqual((page.focused, page.scroll), (first, 0))
+        self.assertEqual(page.keyboard, Bindings('keyboard'))
+        page.key('Tab', backwards=True)
+        self.assertEqual(page.focused, 'back')
+        page.key('Up')
+        self.assertEqual((page.focused, page.scroll), (('slot', 'menu', 1), 4))
+        page.key('Next')
+        self.assertEqual((page.device, page.scroll), ('controller', 0))
+        self.assertFalse(page.wheel(1))
+        page.key('Prior')
+        page.back()
+        page.activate()
+        self.assertEqual((page.focused, page.scroll), (first, 0))
+
+    def test_other_keys_shares_space_but_keeps_both_assignments_editable(self):
+        page = self.page()
+        page.view = 'remap'
+        first, second = ('slot', 'left', 1), ('slot', 'left', 2)
+        self.assertIsNone(page.control_rect(second))
+        self.assertEqual(page.control_rect(first), (298, 57, 458, 76))
+        page.hover(378, 66)
+        self.assertEqual(page.focused, first)
+        page.click(378, 66)  # Same point, now between the two boxes.
+        self.assertEqual(page.listening, ('left', 1))
+        page.capture_key('Escape')
+        page.hover(246, 66)
+        page.hover(419, 66)
+        self.assertEqual(page.focused, second)
+        page.click(419, 66)
+        self.assertEqual(page.listening, ('left', 2))
+        self.assertEqual(page.capture_key('a'), 'controls_saved')
+        page.key('Down')
+        self.assertEqual(page.keyboard.keys('left'), ('Left', 'KP_4', 'a'))
+        for x, slot in ((337, first), (419, second)):
+            self.assertEqual(page.hit(x, 66), page.controls().index(slot))
+        page.click(337, 66)
+        page.capture_key('Escape')
+        page.key('Delete')
+        page.key('Down')
+        self.assertEqual(page.keyboard.keys('left'), ('Left', 'a'))
+        self.assertEqual(page.hit(419, 66), page.controls().index(second))
+        page.click(419, 66)
+        page.capture_key('F6')
+        page.key('Down')
+        self.assertIsNone(page.control_rect(second))
+
+    def test_scrollbar_arrows_track_and_wheel_keep_the_selected_column_visible(self):
+        page = self.page()
+        page.view = 'remap'
+        page.key('Right')
+        page.click(470, 280)
+        self.assertEqual((page.scroll, page.focused), (1, ('slot', 'right', 1)))
+        page.click(470, 265)
+        self.assertEqual((page.scroll, page.focused), (4, ('slot', 'jump_forward', 1)))
+        self.assertFalse(page.wheel(1))
+        self.assertIsNone(page.hit(470, 280))
+        page.click(470, 60)
+        self.assertEqual(page.scroll, 3)
+        page.click(470, 75)
+        self.assertEqual(page.scroll, 0)
+        self.assertIsNone(page.hit(470, 60))
+        self.assertEqual(page.focused, ('slot', 'jump_forward', 1))
+        for x, token in ((337, 'KP_2'), (419, 'KP_5')):
+            page.click(x, 136)
+            self.assertEqual(page.keyboard.default_token(*page.listening), token)
+            self.assertFalse(page.wheel(1))
+            self.assertEqual(page.scroll, 0)
+            page.capture_key('Escape')
+        self.assertEqual(page.keyboard, Bindings('keyboard'))
 
     def test_drawings_stay_inside_the_panel(self):
         self.assertLessEqual(max(rect[2] for _token, _label, rect in
@@ -2251,14 +2347,31 @@ class ControlsPageFontTests(unittest.TestCase):
         from tests.test_terrain import RooftopSceneTests
         RooftopSceneTests.setUp(self)
 
-    def test_key_names_fit_all_three_columns_at_native_size(self):
+    def test_key_names_fit_even_split_alternatives_at_native_size(self):
         from pop2.bitmap_labels import label_text
         from pop2.input_bindings import KEY_NAMES
 
-        width = min(right - left - 8 for left, right in ControlsPage.KEY_SLOTS)
+        page = ControlsPage(Bindings('keyboard'), Bindings('controller'))
+        page.view = 'remap'
+        page.focus = page.controls().index(('slot', 'down', 2))
+        left, top, right, bottom = page.control_rect(page.focused)
+        white = controls_page.c(controls_page.WHITE)
+        font = self.scene.ui_font
         for token, name in KEY_NAMES.items():
             label = controls_page.SLOT_KEY_NAMES.get(token, name)
-            self.assertLessEqual(label_text(self.scene.ui_font, label, '#eeeeee').width, width, token)
+            glyphs = label_text(font, label, white)
+            self.assertLessEqual(glyphs.width, right - left - 4, token)
+            self.assertIsNotNone(glyphs.getbbox(), token)
+            # Compare the ink inside the outline against the original bitmap.
+            # Accents have different margins from native font characters.
+            page.keyboard.slots['down'][2] = token
+            image = page.draw(self.scene.native_viewport, font)
+            inside = image.crop((left + 1, top + 1, right, bottom)).convert('RGB')
+            background = inside.getpixel((0, 0))
+            expected = Image.new('RGB', glyphs.size, background)
+            expected.paste(glyphs, (0, 0), glyphs)
+            bounds = ImageChops.difference(inside, Image.new('RGB', inside.size, background)).getbbox()
+            self.assertEqual(inside.crop(bounds), expected.crop(glyphs.getbbox()), token)
 
     def test_no_label_is_squeezed_to_fit(self):
         # A label squeezed with NEAREST loses a column in every few: in "Change
@@ -2830,6 +2943,42 @@ class SceneTests(unittest.TestCase):
             self.assertEqual(scene.held_directions, [1])
             send(scene, 'Right', False)
             self.assertFalse(scene.held_directions)
+
+    def test_key_list_wheel_drag_and_pad_navigation_through_the_window(self):
+        scene = self.new_scene()
+        scene.open_controls_page()
+        page = scene.controls_page()
+        page.focus = page.controls().index('change')
+        page.activate()
+        with patch.object(scene, 'dev_pointer') as point, patch.object(scene, 'redraw_menu') as redraw:
+            point.return_value = (215, 330)
+            scene.dev_scroll(SimpleNamespace(delta=-120))
+            redraw.assert_not_called()
+            point.return_value = (215, 140)
+            scene.dev_scroll(SimpleNamespace(delta=-120))
+            self.assertEqual(page.scroll, 1)
+            redraw.assert_called_once()
+            scene.dev_scroll(SimpleNamespace(num=4))
+            self.assertEqual(page.scroll, 0)
+            point.return_value = (470, 103)
+            scene.dev_click(SimpleNamespace(num=1))
+            point.return_value = (390, 160)
+            scene.dev_hover(SimpleNamespace(state=0x100))
+            self.assertEqual(page.scroll, 4)
+            self.assertEqual(page.focused, ('slot', 'jump_forward', 0))
+            scene.dev_release(SimpleNamespace(num=1))
+            point.return_value = (246, 66)
+            scene.dev_hover(SimpleNamespace(state=0))
+            self.assertEqual(page.scroll, 4)
+            self.assertIsNone(page.scroll_grab)
+        for button in ('dpup', 'dpright', 'dpright', 'x', 'y'):
+            scene.process_pad_input({button})
+            scene.process_pad_input(set())
+            if button == 'x':
+                self.assertEqual(page.keyboard.keys('down'), ('Down', 'KP_2'))
+        self.assertEqual((page.focused, page.scroll), (('slot', 'down', 2), 3))
+        self.assertEqual(page.keyboard, Bindings('keyboard'))
+        self.assertEqual(load_preferences().keyboard_bindings['down'], ['Down', 'KP_2', 'KP_5'])
 
     def test_f6_and_ctrl_z_save_once_per_press_in_the_remap_list(self):
         scene = self.new_scene()

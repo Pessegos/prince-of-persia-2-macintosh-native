@@ -148,10 +148,12 @@ LIGHT_KEYS = frozenset([*'abcdefghijklmnopqrstuvwxyz0123456789', 'grave', 'minus
 # Keys that sit where a US key is drawn on common European layouts.
 POSITION_ALIASES = {'ccedilla': 'semicolon', 'ntilde': 'semicolon', 'odiaeresis': 'semicolon',
                     'masculine': 'grave'}
-# Keep long key names readable at the bitmap font's native width in three columns.
+# Fit the split alternatives at native size. The bitmap font has blank
+# glyphs for the grave accent and underscore.
 SLOT_KEY_NAMES = {'BackSpace': 'Bksp', 'Prior': 'Pg Up', 'Next': 'Pg Dn', 'KP_Enter': 'Num Ent',
                   'KP_Add': 'Num add', 'bracketleft': 'L Brack', 'bracketright': 'R Brack',
-                  'backslash': 'Bkslash', 'less': 'Less'}
+                  'backslash': 'Bkslash', 'less': 'Less', 'grave': 'Grave', 'quoteleft': 'Grave',
+                  'underscore': 'Low line'}
 
 
 # Keys sit a pixel apart, as on the old office keyboards; the function keys
@@ -545,7 +547,11 @@ class ControlsPage:
     TOGGLE = (169, 296, 325, 313)
     RESTORE = (64, 293, 302, 312)
     CANCEL = (310, 293, 448, 312)
-    KEY_SLOTS = ((209, 292), (298, 381), (387, 470))
+    KEY_SLOTS = ((202, 290), (298, 458))
+    KEY_ALTERNATIVES = ((298, 376), (380, 458))
+    KEY_ROWS = 10
+    KEY_LIST = (34, 57, 478, 284)
+    KEY_TRACK = (468, 70, 472, 270)
     PAD_SLOTS = ((232, 344), (352, 464))
     KEYBOARD_ORIGIN = (54, 83)   # the free height is shared: tabs, keyboard, legend, buttons
     KEYBOARD_UNIT = 18
@@ -564,7 +570,9 @@ class ControlsPage:
         self.return_to_menu = return_to_menu
         self.device = 'keyboard'
         self.view = 'overview'
-        self.focus = 0
+        self._focus = 0
+        self.scroll = 0
+        self.scroll_grab = None
         self.listening = None
         self.message = ''
         self.message_error = False
@@ -727,6 +735,27 @@ class ControlsPage:
                 for slot in range(self.bindings.slot_count)] + ['defaults', 'back']
 
     @property
+    def key_list_shown(self):
+        return self.view == 'remap' and self.device == 'keyboard'
+
+    @property
+    def focus(self):
+        return self._focus
+
+    @focus.setter
+    def focus(self, index):
+        # Tab, the D-pad and undo all use the same full list, including
+        # empty alternate slots. The two fixed buttons never move the list.
+        self._focus = index
+        if not self.key_list_shown:
+            self.scroll = 0
+            self.scroll_grab = None
+            return
+        row = index // self.keyboard.slot_count
+        if row < len(self.keyboard.actions):
+            self.scroll = max(row - self.KEY_ROWS + 1, min(self.scroll, row))
+
+    @property
     def focused(self):
         controls = self.controls()
         return controls[min(self.focus, len(controls) - 1)]
@@ -787,6 +816,7 @@ class ControlsPage:
 
     # -- input ----------------------------------------------------------
     def activate(self):
+        self.scroll_grab = None
         control = self.focused
         if control in ('tab_keyboard', 'tab_controller'):
             return self.switch_device(control[4:])
@@ -929,17 +959,54 @@ class ControlsPage:
             message = f'Swapped with {self.action_label(moved[0])}'
         return self.saved(before, message)
 
+    # -- keyboard list --------------------------------------------------
+    @property
+    def max_scroll(self):
+        return max(0, len(self.keyboard.actions) - self.KEY_ROWS)
+
+    def scroll_to(self, position):
+        if not self.key_list_shown or self.listening is not None:
+            return False
+        position = max(0, min(self.max_scroll, position))
+        if position == self.scroll:
+            return False
+        self.scroll = position
+        self.message = ''
+        if isinstance(self.focused, tuple):
+            count = self.keyboard.slot_count
+            row, slot = divmod(self.focus, count)
+            row = max(position, min(row, position + self.KEY_ROWS - 1))
+            self.focus = row * count + slot
+        return True
+
+    def wheel(self, steps):
+        if not steps or self.scroll_grab is not None:
+            return False
+        return self.scroll_to(self.scroll + (1 if steps > 0 else -1))
+
+    def scroll_thumb(self):
+        left, top, right, bottom = self.KEY_TRACK
+        height = bottom - top + 1
+        size = round(height * self.KEY_ROWS / len(self.keyboard.actions))
+        y = top + round((height - size) * self.scroll / self.max_scroll)
+        return left, y, right, y + size - 1
+
+    def drag_scroll(self, y):
+        thumb = self.scroll_thumb()
+        travel = self.KEY_TRACK[3] - self.KEY_TRACK[1] - (thumb[3] - thumb[1])
+        return self.scroll_to(round((y - self.scroll_grab - self.KEY_TRACK[1]) * self.max_scroll / travel))
+
     # -- pointer --------------------------------------------------------
     @property
     def row_height(self):
-        return 17 if self.device == 'keyboard' else 19
+        return 23 if self.device == 'keyboard' else 19
 
     @property
     def slot_columns(self):
         return self.KEY_SLOTS if self.device == 'keyboard' else self.PAD_SLOTS
 
     def row_top(self):
-        return 52 if self.device == 'keyboard' else 71
+        return self.KEY_LIST[1] if self.device == 'keyboard' else 71
 
     def control_rect(self, control):
         if control in ('tab_keyboard', 'tab_controller'):
@@ -953,9 +1020,23 @@ class ControlsPage:
         if control == 'back':
             return self.BUTTONS[1]
         _kind, action, slot = control
-        top = self.row_top() + self.bindings.actions.index(action) * self.row_height
-        left, right = self.slot_columns[slot]
-        return left, top, right, top + self.row_height - 3
+        row = self.bindings.actions.index(action)
+        top = self.row_top() + (row - self.scroll) * self.row_height
+        if self.device == 'controller':
+            left, right = self.PAD_SLOTS[slot]
+            return left, top, right, top + self.row_height - 3
+        if not self.scroll <= row < self.scroll + self.KEY_ROWS:
+            return None
+        # Expand Other keys only for an existing third key or while
+        # choosing an alternative. The empty third slot stays assignable.
+        focused_row, focused_slot = divmod(self.focus, self.keyboard.slot_count)
+        if slot and (self.keyboard.slots[action][2] is not None or (row == focused_row and focused_slot)):
+            left, right = self.KEY_ALTERNATIVES[slot - 1]
+        elif slot == 2:
+            return None
+        else:
+            left, right = self.KEY_SLOTS[slot]
+        return left, top, right, top + self.row_height - 4
 
     def hit(self, x, y):
         if self.listening is not None and self.device == 'keyboard':
@@ -964,13 +1045,34 @@ class ControlsPage:
             if DevelopmentMenu.contains(self.CANCEL, x, y):
                 return 'cancel'
             return None
-        return next((index for index, control in enumerate(self.controls())
-                     if DevelopmentMenu.contains(self.control_rect(control), x, y)), None)
+        if (self.key_list_shown and self.max_scroll and x > self.KEY_SLOTS[1][1]
+                and DevelopmentMenu.contains(self.KEY_LIST, x, y)):
+            if y < self.KEY_TRACK[1]:
+                return 'up' if self.scroll else None
+            if y > self.KEY_TRACK[3]:
+                return 'down' if self.scroll < self.max_scroll else None
+            return 'track'
+        for index, control in enumerate(self.controls()):
+            rect = self.control_rect(control)
+            if rect is None:
+                continue
+            # Keep the centre of a wide key clickable when it opens up.
+            if self.key_list_shown and rect[2] == self.KEY_ALTERNATIVES[0][1]:
+                rect = rect[0], rect[1], self.KEY_ALTERNATIVES[1][0], rect[3]
+            if DevelopmentMenu.contains(rect, x, y):
+                return index
+        return None
 
     def hover(self, x, y):
         index = self.hit(x, y)
-        if index is None or index == self.focus or self.listening is not None:
+        if not isinstance(index, int) or index == self.focus or self.listening is not None:
             return False
+        # A wide alternative expands under the pointer. Highlight the
+        # same half that the next click at these coordinates will edit.
+        if self.key_list_shown and x >= self.KEY_ALTERNATIVES[1][0]:
+            control = self.controls()[index]
+            if isinstance(control, tuple) and control[2] == 1:
+                index += 1
         self.message = ''
         self.focus = index
         return True
@@ -983,6 +1085,16 @@ class ControlsPage:
             self.listening = None
             return 'changed'
         if index is None:
+            return 'changed'
+        if index in ('up', 'down'):
+            self.wheel(-1 if index == 'up' else 1)
+            return 'changed'
+        if index == 'track':
+            _, top, _, bottom = self.scroll_thumb()
+            if top <= y <= bottom:
+                self.scroll_grab = y - top
+            else:
+                self.scroll_to(0 if y < top else self.max_scroll)
             return 'changed'
         self.focus = index
         return self.activate()
@@ -1192,44 +1304,63 @@ class ControlsPage:
             cancel = pad_name('start', self.style)
             text(f'Press a button    {cancel}: cancel', 256, 300, c(GOLD), 'center', 420)
 
+    def draw_key_scrollbar(self, draw):
+        x = (self.KEY_TRACK[0] + self.KEY_TRACK[2]) // 2
+        top, bottom = self.KEY_LIST[1] + 1, self.KEY_LIST[3] - 2
+        draw.polygon(((x - 4, top + 5), (x + 4, top + 5), (x, top)),
+                     fill=c(GOLD) if self.scroll else c('#404040'))
+        draw.polygon(((x - 4, bottom - 5), (x + 4, bottom - 5), (x, bottom)),
+                     fill=c(GOLD) if self.scroll < self.max_scroll else c('#404040'))
+        draw.rectangle(self.KEY_TRACK, fill=c('#222222'))
+        draw.rectangle(self.scroll_thumb(), fill=c(MUTED))
+
     def draw_remap(self, image, draw, text, button, measure):
         keyboard = self.device == 'keyboard'
         text('Keyboard keys' if keyboard else 'Controller buttons', 256, self.PANEL[1] + 12, c(GOLD), 'center')
-        heading = 'Key' if keyboard else 'Button'
+        headings = ('Main key', 'Other keys') if keyboard else ('Button 1', 'Button 2')
         row_top = self.row_top()
-        text('Action', 50, row_top - 15, c(MUTED))
-        for index, (left, right) in enumerate(self.slot_columns):
-            text(f'{heading} {index + 1}', (left + right) // 2, row_top - 15, c(MUTED), 'center')
+        heading_y = 38 if keyboard else row_top - 15
+        text('Action', 50, heading_y, c(MUTED))
+        for heading, (left, right) in zip(headings, self.slot_columns):
+            text(heading, (left + right) // 2, heading_y, c(MUTED), 'center')
         bindings = self.bindings
         focused = self.focused
-        offset = 3 if keyboard else 4
-        for row, action in enumerate(bindings.actions):
+        actions = bindings.actions
+        if keyboard:
+            actions = actions[self.scroll:self.scroll + self.KEY_ROWS]
+            if self.max_scroll:
+                self.draw_key_scrollbar(draw)
+        for row, action in enumerate(actions):
             top = row_top + row * self.row_height
             optional = action in JUMP_ACTIONS + DOWN_DIAGONALS or action == 'time' or (
                 not keyboard and action in ('up', 'down'))
             unbound = not bindings.keys(action) and not optional
             color = ACTION_COLORS[action]
-            draw.rectangle((38, top + offset + 2, 43, top + offset + 7), fill=color)
-            text(self.action_label(action), 50, top + offset, c(ERROR) if unbound else c(WHITE),
+            swatch = top + (7 if keyboard else 6)
+            draw.rectangle((38, swatch, 43, swatch + 5), fill=color)
+            text(self.action_label(action), 50, top + 4, c(ERROR) if unbound else c(WHITE),
                  max_width=self.slot_columns[0][0] - 56)
             for slot in range(bindings.slot_count):
                 rect = self.control_rect(('slot', action, slot))
+                if rect is None:
+                    continue
                 selected = focused == ('slot', action, slot)
                 listening = self.listening == (action, slot)
                 locked = bindings.slot_locked(action, slot)
-                draw.rectangle(rect, fill=c('#3a3320') if listening else c('#303030') if selected else c('#222222'),
-                               outline=c(GOLD) if selected or listening else c('#404040'))
                 token = bindings.slots[action][slot]
+                if selected or listening or token or not keyboard:
+                    fill = c('#3a3320') if listening else c('#303030') if selected else c('#222222')
+                    outline = c(GOLD) if selected or listening else None if keyboard else c('#404040')
+                    draw.rectangle(rect, fill=fill, outline=outline)
                 cx = (rect[0] + rect[2]) // 2
                 if listening:
-                    text('Press...', cx, rect[1] + offset, c(GOLD),
-                         'center', rect[2] - rect[0] - 8)
+                    text('Press...', cx, top + 4, c(GOLD), 'center', rect[2] - rect[0] - 4)
                 elif token is None:
-                    text('-', cx, rect[1] + (offset if keyboard else 8), c('#5a5a5a'), 'center')
+                    text('-', cx, top + (4 if keyboard else 8), c('#5a5a5a'), 'center')
                 elif keyboard:
                     name = SLOT_KEY_NAMES.get(token, self.name(token))
-                    text(name, cx, rect[1] + offset, c(MUTED) if locked else c(WHITE), 'center',
-                         rect[2] - rect[0] - 8)
+                    text(name, cx, top + 4, c(MUTED) if locked else c(WHITE), 'center',
+                         rect[2] - rect[0] - 4)
                 else:
                     name = self.name(token)
                     icon = button_icon(token, self.style)

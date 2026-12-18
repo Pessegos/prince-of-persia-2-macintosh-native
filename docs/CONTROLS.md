@@ -180,8 +180,14 @@ centred names. Tests check that no line crosses another, the diamond or
 another button, where each line stops, and that every drawn button has a
 group.
 
-**Change keys...** provides three slots per action so Down, Num 2 and Num 5
-can each be edited independently. **Change buttons...** provides two per
+**Change keys...** shows ten actions at a time. Use Up and Down, the D-pad,
+the mouse wheel or the scrollbar to reach the rest. The headings and the
+**Defaults** and **Back** buttons stay in place.
+
+Each action has a **Main key** and up to two **Other keys**. Selecting
+**Other keys** or moving the pointer over it reveals both slots. When both
+are assigned, they stay visible. For example, Down, Num 2 and Num 5 can
+each be edited independently. **Change buttons...** provides two slots per
 action. Enter (or A) waits for the next key or button, Delete (or X) clears a
 slot and Esc (or B) goes back. Page Up/Page Down (LB/RB) switch tabs. The
 hints follow whichever device was used last.

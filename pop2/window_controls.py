@@ -2582,6 +2582,10 @@ class WindowControls(InputRouting):
         return 'break'
 
     def dev_release(self, event):
+        page = self.controls_page()
+        if page is not None and page.scroll_grab is not None and getattr(event, 'num', 1) == 1:
+            page.scroll_grab = None
+            return 'break'
         viewer = self.active_cutscene_gallery() if hasattr(self, 'active_cutscene_gallery') else None
         if viewer is not None and viewer.drag is not None and getattr(event, 'num', 1) == 1:
             point = self.dev_pointer(event)
@@ -2644,6 +2648,15 @@ class WindowControls(InputRouting):
         return "break"
 
     def dev_hover(self, event):
+        page = self.controls_page()
+        if page is not None and page.scroll_grab is not None:
+            if not getattr(event, 'state', 0x100) & 0x100:
+                page.scroll_grab = None
+            else:
+                point = self.dev_pointer(event)
+                if point is not None and page.drag_scroll(point[1]):
+                    self.redraw_menu()
+                return 'break'
         viewer = self.active_cutscene_gallery() if hasattr(self, 'active_cutscene_gallery') else None
         if viewer is not None and viewer.drag is not None:
             point = self.dev_pointer(event)
@@ -2886,6 +2899,9 @@ class WindowControls(InputRouting):
         self.present_viewport()
 
     def dev_pointer_leave(self, _event):
+        page = self.controls_page()
+        if page is not None:
+            page.scroll_grab = None
         viewer = self.active_cutscene_gallery() if hasattr(self, 'active_cutscene_gallery') else None
         if viewer is not None:
             viewer.drag = None
@@ -2920,12 +2936,14 @@ class WindowControls(InputRouting):
                 if menu.hall_page.turn_page(-1 if previous else 1):
                     self.redraw_menu()
             return 'break'
-        if menu is not None and menu.page == 'menu':
+        page = self.controls_page()
+        if menu is not None and (menu.page == 'menu' or page is not None and page.key_list_shown):
+            target, bounds = (page, page.KEY_LIST) if page is not None else (menu, menu.PANEL)
             point = self.dev_pointer(event)
-            if point is not None and DevelopmentMenu.contains(menu.PANEL, *point):
+            if point is not None and DevelopmentMenu.contains(bounds, *point):
                 delta = getattr(event, 'delta', 0)
                 steps = -delta / 120 if delta else -1 if getattr(event, 'num', None) == 4 else 1
-                if menu.wheel(steps):
+                if target.wheel(steps):
                     self.redraw_menu()
             return 'break'
         if menu is not None and menu.page == 'cutscenes':
