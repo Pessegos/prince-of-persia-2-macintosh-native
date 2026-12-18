@@ -555,20 +555,22 @@ class PadRoutingTests(unittest.TestCase):
         both = {'leftstick', 'rightstick'}
         host.process_pad_input({'leftstick'}, now=0)
         host.process_pad_input(both, now=2)
-        host.process_pad_input(both, now=2.999)
-        host.process_pad_input({'rightstick'}, now=3)
+        host.process_pad_input(both, now=2.499)
+        host.process_pad_input({'rightstick'}, now=2.5)
         self.assertIsNone(host.pad_restart_progress)
         host.process_pad_input(both, now=5)
-        host.process_pad_input(both, now=5.5)
+        host.process_pad_input(both, now=5.25)
         self.assertEqual(host.pad_restart_progress, .5)
+        host.process_pad_input(both, now=5.499)
         host.apply_game_action.assert_not_called()
-        host.process_pad_input(both, now=6)
+        host.process_pad_input(both, now=5.5)
+        host.apply_game_action.assert_called_once_with('restart', preserve_controls=True)
         host.process_pad_input(both, now=9)
         host.apply_game_action.assert_called_once_with('restart', preserve_controls=True)
         self.assertIsNone(host.pad_restart_progress)
         host.process_pad_input(set(), now=10)
         host.process_pad_input(both, now=11)
-        host.process_pad_input(both, now=12)
+        host.process_pad_input(both, now=11.5)
         self.assertEqual(host.apply_game_action.call_count, 2)
 
     def test_restart_cannot_start_or_resume_across_an_interruption(self):
@@ -580,7 +582,7 @@ class PadRoutingTests(unittest.TestCase):
                 host = RoutedHost()
                 host.process_pad_input(both, now=0)
                 with patch.object(host, field, value, create=True):
-                    host.process_pad_input(both, now=.9, foreground=field != 'foreground')
+                    host.process_pad_input(both, now=.49, foreground=field != 'foreground')
                 self.assertIsNone(host.pad_restart_progress)
                 host.process_pad_input(both, now=1)
                 host.process_pad_input(both, now=3)
@@ -597,10 +599,10 @@ class PadRoutingTests(unittest.TestCase):
         host.update_gamepads(mixed, now=0, foreground=True)
         host.update_gamepads(mixed, now=2, foreground=True)
         self.assertIsNone(host.pad_restart_progress)
-        for instance, now in ((1, 3), (2, 3.8), (2, 4.5)):
+        for instance, now in ((1, 3), (2, 3.25), (2, 3.74)):
             host.update_gamepads([pad(instance, 'leftstick', 'rightstick')], now=now, foreground=True)
         host.apply_game_action.assert_not_called()
-        host.update_gamepads([pad(2, 'leftstick', 'rightstick')], now=5, foreground=True)
+        host.update_gamepads([pad(2, 'leftstick', 'rightstick')], now=3.75, foreground=True)
         host.apply_game_action.assert_called_once_with('restart', preserve_controls=True)
 
     def test_single_click_remains_bindable_and_both_together_take_priority(self):
@@ -2650,18 +2652,18 @@ class SceneTests(unittest.TestCase):
         pad = PadState(3, 'Pad', 'xbox', frozenset(('leftstick', 'rightstick')))
         with patch.object(scene, 'restart_level') as restart:
             scene.update_gamepads([pad], now=0, foreground=True)
-            scene.update_gamepads([], now=.8, foreground=False)
+            scene.update_gamepads([], now=.4, foreground=False)
             self.assertTrue(scene.paused)
             self.assertIsNone(scene.pad_restart_progress)
             scene.set_paused(False)
             scene.update_gamepads([pad], now=1, foreground=True)
             with patch.object(scene.death, 'counter', 0):
-                scene.update_gamepads([pad], now=2, foreground=True)
+                scene.update_gamepads([pad], now=1.5, foreground=True)
                 self.assertIsNone(scene.pad_restart_progress)
             scene.update_gamepads([PadState(3, 'Pad', 'xbox')], now=3, foreground=True)
             scene.update_gamepads([pad], now=4, foreground=True)
             scene.update_gamepads([PadState(3, 'Pad', 'xbox', pad.buttons | {'start'})],
-                                  now=5, foreground=True)
+                                  now=4.5, foreground=True)
             self.assertIsNotNone(scene.game_menu)
             self.assertIsNone(scene.pad_restart_progress)
             restart.assert_not_called()
@@ -2675,14 +2677,15 @@ class SceneTests(unittest.TestCase):
         with patch.object(scene, 'restart_level', wraps=scene.restart_level) as restart:
             send(scene, 'Right', True)
             scene.update_gamepads([pad], now=0, foreground=True)
-            scene.update_gamepads([pad], now=.5, foreground=True)
+            scene.update_gamepads([pad], now=.25, foreground=True)
             scene.render()
             x, y = scene.native_viewport.width // 2, scene.native_viewport.height - 3
             self.assertEqual(scene.native_viewport.getpixel((x - 3, y)), scene.hud_text_color)
             self.assertNotEqual(scene.native_viewport.getpixel((x + 3, y)), scene.hud_text_color)
             self.assertNotEqual(scene.screenshot_viewport.getpixel((x - 3, y)), scene.hud_text_color)
             restart.assert_not_called()
-            scene.update_gamepads([pad], now=1, foreground=True)
+            scene.update_gamepads([pad], now=.5, foreground=True)
+            restart.assert_called_once_with()
             scene.update_gamepads([pad], now=3, foreground=True)
             restart.assert_called_once_with()
             self.assertIsNone(scene.pad_restart_progress)

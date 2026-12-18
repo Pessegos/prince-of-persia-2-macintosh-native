@@ -121,7 +121,7 @@ PAD_SHOWN_KEYS = frozenset(('a', 'b', 'dpup', 'dpdown', 'dpleft', 'dpright'))
 MENU_REPEAT_DELAY = 0.35
 MENU_REPEAT_INTERVAL = 0.08
 RESTART_CLICKS = frozenset(('leftstick', 'rightstick'))
-RESTART_HOLD_SECONDS = 1.0
+RESTART_HOLD_SECONDS = 0.5
 
 
 class InputRouting:
@@ -402,7 +402,7 @@ class InputRouting:
         now = time.perf_counter() if now is None else now
         held = frozenset(held)
         # Normal gameplay merges all controllers. A restart needs both
-        # clicks on the same controller for the entire second.
+        # clicks on the same controller throughout the hold.
         previous = self.pad_restart_pads
         if not RESTART_CLICKS <= held:
             if previous:

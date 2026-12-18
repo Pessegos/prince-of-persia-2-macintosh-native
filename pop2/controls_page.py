@@ -1170,7 +1170,7 @@ class ControlsPage:
         else:
             text('No controller connected', 256, status_y, c(MUTED), 'center', 420)
         left, right = (pad_name(stick, self.style) for stick in ('leftstick', 'rightstick'))
-        text(f'Hold {left} and {right} for 1s to restart level', 256, 281, c(MUTED), 'center', 420)
+        text(f'Hold {left} and {right} to restart level', 256, 281, c(MUTED), 'center', 420)
 
     def undo_hint(self):
         return 'Ctrl-Z: undo' if self.input_device == 'keyboard' and self.history[self.device] else ''
