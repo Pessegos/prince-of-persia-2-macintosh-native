@@ -22,7 +22,7 @@ from pop2.controls_art import (DPAD_ARMS, INK, KEY_TRAVEL, LINE_GAP, MOVE_SIDES,
                                part_sprite, stop_short, tone, trigger_depth, trigger_rows, windows_flag)
 from pop2.game_ui import DevelopmentMenu, centered_panel
 from pop2.input_bindings import ACTION_BY_NAME, DOWN_DIAGONALS, JUMP_ACTIONS, key_name, key_token, pad_name
-from pop2.menu_animation import spring_step
+from pop2.menu_animation import drag_resistance, edge_impulse, scroll_step
 
 GOLD, WHITE, MUTED, ERROR = '#f4d873', '#eeeeee', '#999999', '#ff9b9b'
 # Jump, Crouch, Sword and Time left take the Xbox colours of their default
@@ -575,6 +575,7 @@ class ControlsPage:
         self.scroll = 0  # destination in rows, independent of the current frame
         self.scroll_position = 0.0  # native pixels
         self.scroll_velocity = 0.0
+        self.edge_target = 0
         self.scroll_grab = None
         self.key_strip = None
         self.listening = None
@@ -754,11 +755,15 @@ class ControlsPage:
         if not self.key_list_shown:
             self.scroll = 0
             self.scroll_position = self.scroll_velocity = 0.0
+            self.edge_target = 0
             self.scroll_grab = None
             return
         row = index // self.keyboard.slot_count
         if row < len(self.keyboard.actions):
-            self.scroll = max(row - self.KEY_ROWS + 1, min(self.scroll, row))
+            target = max(row - self.KEY_ROWS + 1, min(self.scroll, row))
+            if target != self.scroll:
+                self.edge_target = 0
+            self.scroll = target
 
     @property
     def focused(self):
@@ -822,6 +827,7 @@ class ControlsPage:
     # -- input ----------------------------------------------------------
     def activate(self):
         self.scroll_grab = None
+        self.edge_target = 0
         control = self.focused
         if control in ('tab_keyboard', 'tab_controller'):
             return self.switch_device(control[4:])
@@ -974,25 +980,22 @@ class ControlsPage:
     @property
     def scrolling(self):
         return (self.key_list_shown and self.scroll_grab is None and
-                (self.scroll_position != self.scroll * self.row_height or self.scroll_velocity != 0))
+                (self.scroll_position != self.scroll * self.row_height or self.scroll_velocity != 0
+                 or self.edge_target != 0))
 
     def advance_scroll(self, seconds):
-        """Use the Cutscene Viewer's spring, keeping the key list within its frame."""
+        """Only the displayed position can go past an end, never the focused slot."""
         if not self.scrolling:
             return False
-        target = self.scroll * self.row_height
-        position, velocity = spring_step(self.scroll_position, self.scroll_velocity, target, seconds)
-        limit = self.max_scroll * self.row_height
-        if not 0 <= position <= limit:
-            position, velocity = max(0, min(limit, position)), 0
-        if abs(position - target) < .02 and abs(velocity) < .5:
-            position, velocity = target, 0
-        self.scroll_position, self.scroll_velocity = position, velocity
+        self.scroll_position, self.scroll_velocity, self.edge_target = scroll_step(
+            self.scroll_position, self.scroll_velocity, self.scroll * self.row_height,
+            self.edge_target, seconds, maximum=self.max_scroll * self.row_height)
         return self.scrolling
 
     def scroll_to(self, position):
         if not self.key_list_shown or self.listening is not None:
             return False
+        self.edge_target = 0
         position = max(0, min(self.max_scroll, position))
         if position == self.scroll:
             return False
@@ -1006,29 +1009,40 @@ class ControlsPage:
         return True
 
     def wheel(self, steps):
-        if not steps or self.scroll_grab is not None:
+        if (not steps or self.scroll_grab is not None or not self.key_list_shown
+                or self.listening is not None or not self.max_scroll):
             return False
-        return self.scroll_to(self.scroll + steps)
+        desired = self.scroll + steps
+        changed = self.scroll_to(desired)
+        if desired != self.scroll:
+            self.edge_target, self.scroll_velocity = edge_impulse(
+                self.scroll_position, self.scroll_velocity, self.scroll * self.row_height, steps)
+            return True
+        return changed
 
     def scroll_thumb(self):
         left, top, right, bottom = self.KEY_TRACK
         height = bottom - top + 1
         size = round(height * self.KEY_ROWS / len(self.keyboard.actions))
-        y = top + round((height - size) * round(self.scroll_position) / (self.max_scroll * self.row_height))
+        maximum = self.max_scroll * self.row_height
+        position = max(0, min(maximum, round(self.scroll_position)))
+        y = top + round((height - size) * position / maximum)
         return left, y, right, y + size - 1
 
     def drag_scroll(self, y):
         thumb = self.scroll_thumb()
         travel = self.KEY_TRACK[3] - self.KEY_TRACK[1] - (thumb[3] - thumb[1])
         position = (y - self.scroll_grab - self.KEY_TRACK[1]) * self.max_scroll / travel
+        before = self.scroll_position
         changed = self.scroll_to(position)
-        self.scroll_position = self.scroll * self.row_height
-        return changed
+        excess = (position - self.scroll) * self.row_height
+        self.scroll_position = self.scroll * self.row_height + drag_resistance(excess)
+        return changed or round(before) != round(self.scroll_position)
 
     def release_scroll(self):
         self.scroll_grab = None
         # Follow the pointer exactly during the drag, then settle on a full row.
-        return self.scroll_to(round(self.scroll))
+        return self.scroll_to(round(self.scroll)) or self.scrolling
 
     # -- pointer --------------------------------------------------------
     @property
@@ -1085,9 +1099,9 @@ class ControlsPage:
         if (self.key_list_shown and self.max_scroll and x > self.KEY_SLOTS[1][1]
                 and DevelopmentMenu.contains(self.KEY_LIST, x, y)):
             if y < self.KEY_TRACK[1]:
-                return 'up' if self.scroll else None
+                return 'up'
             if y > self.KEY_TRACK[3]:
-                return 'down' if self.scroll < self.max_scroll else None
+                return 'down'
             return 'track'
         for index, control in enumerate(self.controls()):
             if self.key_list_shown and isinstance(control, tuple) and not self.KEY_LIST[1] <= y < self.KEY_LIST[3]:
@@ -1427,8 +1441,10 @@ class ControlsPage:
             strip = Image.new('RGBA', (right, len(self.keyboard.actions) * self.row_height))
             self.draw_binding_rows(strip, ImageDraw.Draw(strip), functools.partial(text, target=strip), measure, 0)
             self.key_strip = key, strip
+        strip = self.key_strip[1]
         y = round(self.scroll_position)
-        image.alpha_composite(self.key_strip[1], (left, top), (left, y, right, y + bottom - top))
+        first, end = max(0, y), min(strip.height, y + bottom - top)
+        image.alpha_composite(strip, (left, top + first - y), (left, first, right, end))
 
     def draw_remap(self, image, draw, text, button, measure, font):
         keyboard = self.device == 'keyboard'

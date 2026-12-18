@@ -988,7 +988,9 @@ class ControlsPageTests(unittest.TestCase):
         self.assertFalse(page.wheel(1))
         page.capture_key('Escape')
         page.wheel(-4)
-        self.assertFalse(page.advance_scroll(1))
+        for _ in range(240):
+            page.advance_scroll(1 / 120)
+        self.assertFalse(page.scrolling)
         self.assertEqual((page.scroll_position, page.scroll_velocity), (0, 0))
 
     def test_key_scroll_timing_is_independent_of_refresh_and_stops_on_exit(self):
@@ -1002,6 +1004,55 @@ class ControlsPageTests(unittest.TestCase):
             page.key('Next')
             self.assertFalse(page.advance_scroll(1 / hz))
             self.assertEqual((page.scroll, page.scroll_position, page.scroll_velocity), (0, 0, 0))
+
+    def test_wheel_and_arrows_rebound_from_both_ends_without_changing_focus(self):
+        for direction in (-1, 1):
+            page = self.page()
+            page.view = 'remap'
+            if direction > 0:
+                page.scroll_to(page.max_scroll)
+                page.advance_scroll(1)
+            edge, thumb, slot = page.scroll_position, page.scroll_thumb(), page.focused
+            for gesture in ('wheel', 'arrow'):
+                if gesture == 'wheel':
+                    self.assertTrue(page.wheel(direction))
+                else:
+                    page.click(470, 60 if direction < 0 else 280)
+                positions = []
+                for _ in range(240):
+                    page.advance_scroll(1 / 120)
+                    positions.append(direction * (page.scroll_position - edge))
+                    self.assertEqual(page.scroll_thumb(), thumb)
+                self.assertGreater(positions[0], .5)
+                self.assertGreater(max(positions), 16)
+                self.assertLessEqual(max(positions), 40)
+                self.assertGreater(positions[60], 1)
+                self.assertEqual((page.scroll_position, page.focused), (edge, slot))
+                self.assertFalse(page.scrolling)
+
+    def test_scroll_bounce_can_be_reversed_and_dragged_without_an_extra_kick(self):
+        page = self.page()
+        page.view = 'remap'
+        page.wheel(8)
+        page.advance_scroll(.05)
+        page.wheel(-1)
+        for _ in range(150):
+            page.advance_scroll(1 / 120)
+            self.assertLessEqual(page.scroll_position, page.max_scroll * page.row_height)
+        self.assertEqual(page.scroll_position, 3 * page.row_height)
+        page.click(470, 150)
+        self.assertTrue(page.drag_scroll(340))
+        limit = page.max_scroll * page.row_height
+        self.assertTrue(limit < page.scroll_position < limit + 40)
+        held = page.scroll_position
+        self.assertFalse(page.advance_scroll(.1))
+        self.assertEqual(page.scroll_position, held)
+        self.assertTrue(page.release_scroll())
+        self.assertTrue(page.advance_scroll(.01))
+        self.assertLess(page.scroll_position, held)
+        page.advance_scroll(2)
+        self.assertEqual(page.scroll_position, limit)
+        self.assertFalse(page.scrolling)
 
     def test_drag_takes_over_mid_scroll_and_settles_on_a_row_when_released(self):
         page = self.page()
@@ -1064,15 +1115,16 @@ class ControlsPageTests(unittest.TestCase):
         page.click(470, 265)
         self.assertEqual((page.scroll, page.focused), (4, ('slot', 'jump_forward', 1)))
         page.advance_scroll(1)
-        self.assertFalse(page.wheel(1))
-        self.assertIsNone(page.hit(470, 280))
+        self.assertTrue(page.wheel(1))
+        self.assertEqual(page.scroll, 4)
+        self.assertEqual(page.hit(470, 280), 'down')
         page.click(470, 60)
         self.assertEqual(page.scroll, 3)
         page.advance_scroll(1)
         page.click(470, 75)
         self.assertEqual(page.scroll, 0)
         page.advance_scroll(1)
-        self.assertIsNone(page.hit(470, 60))
+        self.assertEqual(page.hit(470, 60), 'up')
         self.assertEqual(page.focused, ('slot', 'jump_forward', 1))
         for x, token in ((337, 'KP_2'), (419, 'KP_5')):
             page.click(x, 136)
@@ -2497,6 +2549,28 @@ class ControlsPageFontTests(unittest.TestCase):
                          start.crop((left, top + dy, right, bottom)))
         for box in ((0, 0, start.width, top), (0, bottom, start.width, start.height)):
             self.assertEqual(frame.crop(box), start.crop(box))
+
+    def test_bouncing_rows_and_their_hit_boxes_stop_at_the_same_pixels(self):
+        page = ControlsPage(Bindings('keyboard'), Bindings('controller'))
+        page.view = 'remap'
+        for direction, action in ((-1, 'left'), (1, 'menu')):
+            page.focus = page.controls().index(('slot', action, 0))
+            page.advance_scroll(2)
+            viewport, font = self.scene.native_viewport, self.scene.ui_font
+            still = page.draw(viewport, font)
+            page.wheel(direction)
+            page.advance_scroll(.1)
+            frame = page.draw(viewport, font)
+            delta = round(page.scroll_position) - page.scroll * page.row_height
+            self.assertGreater(direction * delta, 0)
+            left, top, _, bottom = page.KEY_LIST
+            gap = top + 2 if direction < 0 else bottom - 2
+            self.assertIsNone(page.hit(246, gap))
+            self.assertEqual(page.hit(246, gap - delta), page.focus)
+            y0, y1 = max(top, top - delta), min(bottom, bottom - delta)
+            self.assertEqual(frame.crop((left, y0, 459, y1)), still.crop((left, y0 + delta, 459, y1 + delta)))
+            for box in ((0, 0, still.width, top), (0, bottom, still.width, still.height)):
+                self.assertEqual(frame.crop(box), still.crop(box))
 
     def test_fixed_key_footer_replaces_even_playstation_icons_at_native_width(self):
         from pop2.bitmap_labels import label_text

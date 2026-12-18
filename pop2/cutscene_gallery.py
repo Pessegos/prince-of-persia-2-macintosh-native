@@ -11,7 +11,7 @@ from pop2 import menu_theme
 from pop2.bitmap_labels import crisp
 from pop2.cutscenes import CHAPTERS, chapter_available
 from pop2.menu_theme import c
-from pop2.menu_animation import spring_step
+from pop2.menu_animation import SCROLL_BOUNCE_LIMIT, drag_resistance, edge_impulse, scroll_step
 
 
 @dataclass
@@ -67,7 +67,7 @@ class CutsceneGallery:
     COLUMNS = 3
     ROWS = 2
     GRID_PADDING = 48
-    BOUNCE_LIMIT = 40
+    BOUNCE_LIMIT = SCROLL_BOUNCE_LIMIT
     # A locked chapter shows its own cover as a few large dark blocks: its
     # colours, nothing that can be recognised. Unlocking refines the blocks
     # through these stages until the cover is whole, like a console's mosaic
@@ -201,10 +201,8 @@ class CutsceneGallery:
         desired = self.scroll_target + steps * self.PITCH * .55
         self.scroll_target = max(0, min(self.max_scroll, desired))
         if self.max_scroll and desired != self.scroll_target:
-            direction = 1 if desired > self.max_scroll else -1
-            self.edge_target = direction * min(28, abs(steps) * 24)
-            if abs(self.display_scroll - self.scroll_target) < .5:
-                self.scroll_velocity = direction * max(110, direction * self.scroll_velocity)
+            self.edge_target, self.scroll_velocity = edge_impulse(
+                self.display_scroll, self.scroll_velocity, self.scroll_target, steps)
 
     @property
     def display_scroll(self):
@@ -273,20 +271,9 @@ class CutsceneGallery:
     def advance_scroll(self, seconds):
         if self.drag is not None:
             return False
-        # A single position and velocity carry the shelf through the edge.
-        # Waiting for a clamped scroll to settle before a second kick felt late.
-        frequency = 14 if self.edge_target else 10 if self.bounce else 24
-        position, self.scroll_velocity = spring_step(
-            self.display_scroll, self.scroll_velocity, self.scroll_target + self.edge_target,
-            seconds, frequency=frequency)
-        if (self.edge_target and
-                (position - self.scroll_target) / self.edge_target >= .6):
-            self.edge_target = 0
-        bounded = max(-self.BOUNCE_LIMIT, min(self.max_scroll + self.BOUNCE_LIMIT, position))
-        if bounded != position:
-            self.scroll_velocity = 0
-        if not self.edge_target and abs(bounded - self.scroll_target) < .02 and abs(self.scroll_velocity) < .5:
-            bounded, self.scroll_velocity = self.scroll_target, 0
+        bounded, self.scroll_velocity, self.edge_target = scroll_step(
+            self.display_scroll, self.scroll_velocity, self.scroll_target, self.edge_target,
+            seconds, maximum=self.max_scroll, limit=self.BOUNCE_LIMIT)
         self.scroll = max(0, min(self.max_scroll, bounded))
         self.bounce = bounded - self.scroll
         return bool(bounded != self.scroll_target or self.scroll_velocity or self.edge_target)
@@ -311,7 +298,7 @@ class CutsceneGallery:
             desired = scroll + start - x
             self.scroll = self.scroll_target = max(0, min(self.max_scroll, desired))
             excess = desired - self.scroll
-            self.bounce = excess * .4 / (1 + abs(excess) / (2.5 * self.BOUNCE_LIMIT)) if self.max_scroll else 0
+            self.bounce = drag_resistance(excess, self.BOUNCE_LIMIT) if self.max_scroll else 0
         return self.dragged
 
     def end_drag(self, x, y):

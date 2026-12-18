@@ -21,6 +21,35 @@ def spring_step(position, velocity, target, seconds, *, frequency=24, damping=1)
             decay * (velocity * cosine - (decay_rate * coefficient + angular * offset) * sine))
 
 
+SCROLL_BOUNCE_LIMIT = 40
+
+
+def edge_impulse(position, velocity, target, steps):
+    """React on the first frame if the wheel is already at an end."""
+    direction = 1 if steps > 0 else -1
+    if abs(position - target) < .5:
+        velocity = direction * max(110, direction * velocity)
+    return direction * min(28, abs(steps) * 24), velocity
+
+
+def drag_resistance(excess, limit=SCROLL_BOUNCE_LIMIT):
+    return excess * .4 / (1 + abs(excess) / (2.5 * limit))
+
+
+def scroll_step(position, velocity, target, edge_target, seconds, *, maximum, limit=SCROLL_BOUNCE_LIMIT):
+    """Carry one velocity through the edge and back, in native pixels."""
+    frequency = 14 if edge_target else 10 if position < 0 or position > maximum else 24
+    position, velocity = spring_step(position, velocity, target + edge_target, seconds, frequency=frequency)
+    if edge_target and (position - target) / edge_target >= .6:
+        edge_target = 0
+    bounded = max(-limit, min(maximum + limit, position))
+    if bounded != position:
+        velocity = 0
+    if not edge_target and abs(bounded - target) < .02 and abs(velocity) < .5:
+        bounded, velocity = target, 0
+    return bounded, velocity, edge_target
+
+
 @dataclass
 class MenuFrameClock:
     """Follow the window's display rate, leaving headroom for slower rendering."""

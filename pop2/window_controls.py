@@ -2082,7 +2082,8 @@ class WindowControls(InputRouting):
         page = getattr(menu, 'controls_page', None) if menu.page == 'controls' else None
         if page is not None:
             index = page.focus if point is None else page.hit(*point)
-            if index is None:
+            if (index is None or index == 'up' and page.scroll == 0
+                    or index == 'down' and page.scroll == page.max_scroll):
                 return None
             return id(menu), menu.page, page.view, page.device, page.listening, index
         viewer = getattr(menu, 'cutscene_viewer', None) if menu.page == 'cutscenes' else None
