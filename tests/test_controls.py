@@ -2459,6 +2459,143 @@ class SceneTests(unittest.TestCase):
                                          (3, 1 - facing))
                         self.assertFalse(scene.held_directions or scene.up_held or scene.key_router.sources)
 
+    def test_forward_jump_follows_the_requested_turn_even_after_releasing_the_stick(self):
+        scene = self.new_scene()
+        scene.peaceful = True
+        scene.render = Mock()
+        for facing, side in ((0, 'right'), (1, 'left')):
+            for delay in range(8):
+                for timing in ('together', 'while held', 'after release'):
+                    with self.subTest(facing=facing, delay=delay, timing=timing):
+                        self.start_brake(facing, delay)
+                        direction = {'stick' + side}
+                        if timing != 'together':
+                            scene.process_pad_input(direction)
+                        if timing == 'after release':
+                            scene.process_pad_input(set())
+                            direction = set()
+                        scene.process_pad_input(direction | {'a'})
+                        scene.process_pad_input(set())
+                        poses = []
+                        for _ in range(16):
+                            poses.append(scene.action)
+                            if scene.action in (16, 34, 67):
+                                break
+                            self.tick()
+                        self.assertEqual(poses.count(45), 1, poses)
+                        self.assertEqual(poses[-3:], [49, 50, 16])
+                        self.assertEqual(scene.sequence_state.facing, 1 - facing)
+                        self.assertFalse(scene.key_router.sources or scene.up_held or scene.held_directions)
+
+    def test_forward_jump_at_last_brake_gate_does_not_turn_back(self):
+        scene = self.new_scene()
+        scene.peaceful = True
+        scene.controller_enabled = True
+
+        def pad(x, *buttons):
+            state = PadState(1, 'Pad', 'xbox', frozenset(buttons), {'leftx': x})
+            scene.update_gamepads([state], foreground=True)
+
+        scene.jump_to_room(1, row=1, x=304, facing=0)
+        pad(-1)
+        self.tick(7)
+        pad(0)
+        for _ in range(10):
+            if scene.sequence_state.sequence_id == 13:
+                break
+            self.tick()
+        pad(1)
+        self.tick(4)
+        pad(0)
+        self.tick()
+        self.assertEqual((scene.action, scene.sequence_state.facing), (50, 0))
+        pad(0, 'a')
+        pad(0)
+        self.tick(6)
+        self.assertEqual((scene.action, scene.sequence_state.facing), (16, 1))
+        takeoff = scene.player_x
+        self.tick(23)
+        self.assertEqual((scene.action, scene.sequence_state.facing), (15, 1))
+        self.assertGreater(scene.player_x, takeoff)
+        self.assertFalse(scene.window_keys_down or scene.key_router.sources)
+
+    def test_explicit_jump_with_its_direction_already_held_survives_release(self):
+        scene = self.new_scene()
+        scene.peaceful = True
+        scene.render = Mock()
+        for facing, side, key in ((0, 'right', 'KP_9'), (1, 'left', 'KP_7')):
+            trigger = side + 'trigger'
+            scene.controller_bindings.assign('jump_' + side, 0, trigger)
+            for delay in (0, 5):
+                for device in ('keyboard', 'controller'):
+                    with self.subTest(facing=facing, delay=delay, device=device):
+                        self.start_brake(facing, delay)
+                        scene.process_pad_input({'dp' + side})
+                        self.tick()
+                        if device == 'keyboard':
+                            send(scene, key, True)
+                            send(scene, key, False)
+                        else:
+                            scene.process_pad_input({'dp' + side, trigger})
+                        scene.process_pad_input(set())
+                        for _ in range(14):
+                            if scene.action in (16, 67):
+                                break
+                            self.tick()
+                        self.assertEqual((scene.action, scene.sequence_state.facing), (16, 1 - facing))
+                        self.assertFalse(scene.held_directions or scene.up_held or scene.key_router.sources)
+
+    def test_a_tap_while_turning_survives_releasing_direction_before_takeoff(self):
+        scene = self.new_scene()
+        scene.peaceful = True
+        scene.render = Mock()
+        for facing, side in ((0, 'right'), (1, 'left')):
+            for delay in range(4):
+                for brake in (True, False):
+                    with self.subTest(facing=facing, delay=delay, brake=brake):
+                        if brake:
+                            self.start_brake(facing, 5)
+                        else:
+                            scene.jump_to_room(1, row=1, x=250, facing=facing)
+                        scene.process_pad_input({'dp' + side})
+                        self.tick(delay)
+                        self.assertEqual(scene.action, 45 + delay)
+                        scene.process_pad_input({'dp' + side, 'a'})
+                        scene.process_pad_input({'a'})
+                        self.assertFalse(scene.held_directions)
+                        scene.process_pad_input(set())
+                        self.tick(6 - delay)
+                        self.assertEqual((scene.action, scene.sequence_state.facing), (16, 1 - facing))
+                        self.assertFalse(scene.key_router.sources or scene.up_held or scene.held_directions)
+
+    def test_a_and_a_brief_opposite_stick_press_from_standing_turn_then_jump(self):
+        scene = self.new_scene()
+        scene.peaceful = True
+        scene.jump_to_room(1, row=1, x=250, facing=0)
+        scene.process_pad_input({'stickright', 'a'})
+        scene.process_pad_input(set())
+        self.assertEqual(scene.action, 45)
+        self.tick(6)
+        self.assertEqual((scene.action, scene.sequence_state.facing), (16, 1))
+        self.assertFalse(scene.key_router.sources or scene.up_held or scene.held_directions)
+
+    def test_a_after_the_turn_has_started_a_run_keeps_the_running_jump_gate(self):
+        scene = self.new_scene()
+        scene.peaceful = True
+        scene.render = Mock()
+        for hold, expected in ((True, (4, 34)), (False, (13, 53))):
+            with self.subTest(hold=hold):
+                self.start_brake(0, 5)
+                scene.process_pad_input({'stickright'})
+                self.tick(5)
+                self.assertEqual((scene.sequence_state.sequence_id, scene.action), (1, 2))
+                scene.process_pad_input({'stickright', 'a'})
+                self.tick()
+                scene.process_pad_input({'stickright'} if hold else set())
+                self.tick(5)
+                self.assertEqual((scene.sequence_state.sequence_id, scene.action), expected)
+                scene.process_pad_input(set())
+
     def test_brake_arrow_timing_is_unchanged_and_clearing_drops_a_dedicated_tap(self):
         scene = self.new_scene()
         scene.peaceful = True

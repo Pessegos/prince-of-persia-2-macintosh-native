@@ -265,10 +265,18 @@ The router releases each arrow only when its last physical source lets go.
 During the brake (sequence 13), the port gives the standing controller
 both parts of a dedicated reverse jump together. At poses 50–52 the first
 key alone can already trigger an action. Earlier taps wait for that gate.
-The turn normally consumes Backward and clears Up. For a dedicated jump,
-the port restores the pair in the directional bank when the turn starts.
-This keeps the turn and the next legal takeoff pose. Clearing input or
-changing sequence discards the brake marker.
+If the player taps the stick and releases it before pressing A, a pending
+turn takes priority over the old facing. A also sees a direction pressed
+in the same controller snapshot, without holding that direction after
+the stick is released.
+
+The turn normally consumes Backward and clears Up. For a steered A or a
+dedicated directional jump, the port restores the pair in the directional
+bank when the turn starts. A jump pressed during the turn (sequence 5)
+keeps its direction even on early release. This preserves the turn and
+the next legal takeoff pose. Clearing input or changing sequence discards
+the turn marker. Once the new run starts, the existing running rules apply.
+Releasing the direction before run pose 7 can still select a brake there.
 
 The letter alternatives W/E/R and U/I/O stay free by default. Choose them
 under **Change keys...**. On loading a pre-jump layout the port adds the free
@@ -391,11 +399,20 @@ a careful step, and a running jump. The arrow traces matched in 218
 samples of room, row, X, pose, sequence and facing. Num 7 or 9 in the
 facing direction and a simulated A reproduced the same traces. The separate
 opposite-direction tests cover a turn through poses 45–50 into pose 16.
-Across the eight brake poses and both facings, 64 arrow sequences matched
-Windows v0.7 in 1,088 samples of pose, sequence, facing and X. Pressing
+Across the eight brake poses and both facings, 224 sequences using the
+arrows or controller Up with the stick matched Windows v0.7 in 4,032
+samples of pose, sequence, facing and X. Pressing
 Up and the opposite arrow at brake pose 49 and releasing at 50 can still
 produce a vertical jump after the turn. The dedicated jump tests require
 forward takeoff in the chosen direction at the same point.
+
+The controller tests cover A with an opposite direction in the same poll,
+while held and after release. From a leftward run, tapping right at brake
+pose 53, releasing at 49 and tapping A at 50 used to produce two turns.
+The test now requires one turn and a rightward jump through landing.
+Another test distinguishes releasing the stick during a turn from releasing
+it after the new run has reached pose 2.
+
 Hidden Windows Tk tests with synthetic key messages checked all ten keypad
 digits and decimal in both Num Lock forms, changes between press and
 release, the separate navigation keys and the number row. Scene tests

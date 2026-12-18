@@ -114,6 +114,7 @@ PAD_REPLAY_KEYS = {'a': 'Escape', 'b': 'BackSpace', 'back': 'Escape', 'start': '
 # the keyboard restore order does (mac_input chords).
 PRESS_ORDER = {'Shift_L': 0, 'Control_L': 0, 'Up': 1, 'Down': 1, 'Left': 2, 'Right': 2}
 PRESS_ORDER.update(dict.fromkeys(DIRECTION_CHORDS, 1))
+PRESS_ORDER['JumpForward'] = 1
 # On the Controls page's controller overview the pad's buttons are drawn as they
 # are pressed: only these still move about the page (no tab switching, so the
 # stick and bumpers can be tried); the others are only shown.
@@ -297,7 +298,7 @@ class InputRouting:
             return self.key_release_unrouted(event)
         return self.deliver_key(key, False, event)
 
-    def forward_jump_key(self):
+    def forward_jump_key(self, steering=0):
         """Windows without a playable character have only the normal Up action."""
         return 'Up'
 
@@ -470,14 +471,16 @@ class InputRouting:
             self.note_input_device('pad')
         for name in pressed:
             key = self.pad_key(name, context)
-            if key == 'JumpForward':
-                # A direction and jump can arrive in the same snapshot.
-                steering = any(PAD_DIRECTIONS.get(item) in ('Left', 'Right') for item in pressed)
-                key = 'Up' if steering else self.forward_jump_key()
             if key is not None:
                 presses.append((PRESS_ORDER.get(key, 3), name, key))
         for _order, name, key in sorted(presses):
             source = 'pad:' + name
+            if key == 'JumpForward':
+                # The jump arrives before the direction in this poll. Let
+                # it see the actual side, without owning the stick's hold.
+                sides = {PAD_DIRECTIONS.get(item) for item in pressed}
+                steering = -1 if 'Left' in sides else 1 if 'Right' in sides else 0
+                key = self.forward_jump_key(steering)
             if key in DIRECTION_CHORDS:
                 self.press_direction_chord(source, key)
             else:

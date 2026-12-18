@@ -1117,39 +1117,53 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         else:
             return self.queue_horizontal_action(direction, "run")
 
-    def press_direction_chord(self, source, key, event=None):
-        if key not in ('JumpLeft', 'JumpRight'):
-            return super().press_direction_chord(source, key, event)
-        direction = -1 if key == 'JumpLeft' else 1
-        reverse = (not self.horizontal_input and not self.up_held
-                   and self.gameplay_controls_available() and not self.sword_drawn
-                   and facing_for_direction(direction) != self.sequence_state.facing)
-        turning = reverse and self._is_resting()
-        if (reverse and self.sequence_state.sequence_id == RUN_STOP_SEQUENCE
-                and not self.paused and not getattr(self, 'controls_flipped', False)
-                and self.waiting_controls_available()):
-            # At brake poses 50-52 the Up callback can dispatch immediately.
-            # Make both halves visible together even at that last gate.
-            self.brake_jump_direction = direction
+    def prepare_turn_jump(self, direction):
+        """Keep a one-button jump together through a brake or standing turn."""
+        if (self.paused or self.up_held or self.sword_drawn or not self.gameplay_controls_available()
+                or getattr(self, 'controls_flipped', False)):
+            return
+        state = self.sequence_state
+        if state.sequence_id in (RUN_STOP_SEQUENCE, STANDING_TURN_SEQUENCE):
+            if not self.waiting_controls_available():
+                return
+            # Up can dispatch immediately at poses 50-52. A consumed
+            # direction can also disappear on release during poses 45-49.
             self.latch_waiting_command(BufferedCommand('jump', direction))
-        result = super().press_direction_chord(source, key, event)
-        if turning and self.sequence_state.sequence_id == STANDING_TURN_SEQUENCE:
-            # DoTurn consumes Backward. Keep a dedicated tap's direction
-            # pending with Up through the turn, even on an early release.
-            self.latch_request(BufferedCommand('jump', direction))
-        return result
+        elif not self._is_resting():
+            return
+        if facing_for_direction(direction) != state.facing:
+            self.turn_jump_direction = direction
 
-    def forward_jump_key(self):
+    def press_direction_chord(self, source, key, event=None):
+        if key in ('JumpLeft', 'JumpRight'):
+            direction = -1 if key == 'JumpLeft' else 1
+            if self.horizontal_input in (0, direction):
+                self.prepare_turn_jump(direction)
+        return super().press_direction_chord(source, key, event)
+
+    def forward_jump_key(self, steering=0):
         """Choose the chord once, keeping Up's contextual actions intact."""
-        if (not self.gameplay_controls_available() or self.horizontal_input
+        if (not self.gameplay_controls_available()
                 or self.sword_drawn or self.ledge_hanging or self.native_ledge
                 or getattr(self.terrain_motion, 'falling', False)
                 or getattr(self, 'controls_flipped', False)):
             return 'Up'
-        if self._is_resting() and (self.cavern_exit_target() is not None
-                                   or self.upper_ledge_target() is not None):
+        direction = self.horizontal_input or steering
+        state = self.sequence_state
+        if not direction and self._is_resting() and (
+                self.cavern_exit_target() is not None or self.upper_ledge_target() is not None):
             return 'Up'
-        return 'JumpRight' if self.sequence_state.facing else 'JumpLeft'
+        if (not direction and state.sequence_id in (RUN_STOP_SEQUENCE, STANDING_TURN_SEQUENCE)
+                and self.waiting_controls_available()):
+            # A brief stick tap may have queued a turn while the sprite
+            # still faces the old way. Use the same priority as StandingCtrl.
+            bank = self.directional_input.remap(facing_right=bool(state.facing))
+            if bank.right < 0 and bank.left >= 0:
+                direction = -1 if state.facing else 1
+        if direction:
+            self.prepare_turn_jump(direction)
+            return 'Up'
+        return 'JumpRight' if state.facing else 'JumpLeft'
 
     def up_key(self, _event):
         if getattr(self, 'controls_flipped', False):
@@ -1469,8 +1483,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
 
     def start_standing_turn(self):
         direction = -1 if self.sequence_state.facing else 1
-        brake_jump = (self.sequence_state.sequence_id == RUN_STOP_SEQUENCE
-                      and getattr(self, 'brake_jump_direction', 0) == direction)
+        turn_jump = getattr(self, 'turn_jump_direction', 0) == direction
         self.begin_waiting_controls(direction, turning=True)
         self.run_active = False
         self.run_direction = 0
@@ -1489,9 +1502,9 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             self.advance_animation_now()
             return
         self.start_sequence(STANDING_TURN_SEQUENCE)
-        if brake_jump:
-            # DoTurn consumes Backward and clears Up. A dedicated tap made
-            # earlier in the brake must survive even if already released.
+        if turn_jump:
+            # DoTurn consumes Backward and clears Up. Restore a dedicated
+            # or steered jump even if the player already released both.
             self.latch_request(BufferedCommand('jump', direction))
         self.status.set("Standing turn: original SEQS:5")
         combat = self.combat
@@ -1511,7 +1524,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         return self.update_waiting_controls()
 
     def start_sequence(self, sequence_id):
-        self.brake_jump_direction = 0
+        self.turn_jump_direction = 0
         if sequence_id not in (61, SWORD_BLOCK_SEQUENCE):
             self.parry_counter_queued = False
         if sequence_id in LOW_INPUT_SEQUENCES:
