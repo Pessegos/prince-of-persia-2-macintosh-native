@@ -684,6 +684,27 @@ class ControlsPageTests(unittest.TestCase):
     def page(self, **options):
         return ControlsPage(Bindings('keyboard'), Bindings('controller'), **options)
 
+    def test_short_keyboard_hints_only_offer_undo_for_a_real_edit_on_this_device(self):
+        page = self.page()
+        page.view = 'remap'
+        self.assertEqual(page.hints(), 'Enter: edit    Del: clear')
+        page.key('F6')
+        self.assertNotIn('Ctrl-Z', page.hints())
+        page.key('Delete')
+        self.assertIn('Ctrl-Z', page.hints())
+        page.switch_device('controller')
+        self.assertNotIn('Ctrl-Z', page.hints())
+        page.switch_device('keyboard')
+        page.key('F6')
+        self.assertEqual(page.message, 'Default restored')
+        self.assertIn('Ctrl-Z', page.hints())
+        page.key('z', control=True)
+        self.assertIn('Ctrl-Z', page.hints())
+        page.key('z', control=True)
+        self.assertNotIn('Ctrl-Z', page.hints())
+        page.focus = page.controls().index('defaults')
+        self.assertNotIn('Del:', page.hints())
+
     def test_restore_one_slot_swaps_and_undo_restores_both_sides(self):
         page = self.page()
         page.view = 'remap'

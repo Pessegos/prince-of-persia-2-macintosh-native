@@ -734,6 +734,11 @@ class ControlsPage:
     def name(self, token):
         return key_name(token) if self.device == 'keyboard' else pad_name(token, self.style)
 
+    def action_label(self, action):
+        if self.device == 'keyboard' and action == 'grab':
+            return 'Grab / Step'
+        return ACTION_BY_NAME[action].label
+
     def switch_device(self, device):
         if device == self.device:
             return 'changed'
@@ -921,7 +926,7 @@ class ControlsPage:
         moved = [name for name, slots in self.bindings.slots.items()
                  if name != action and slots != before[name]]
         if moved:
-            message = f'Swapped with {ACTION_BY_NAME[moved[0]].label}'
+            message = f'Swapped with {self.action_label(moved[0])}'
         return self.saved(before, message)
 
     # -- pointer --------------------------------------------------------
@@ -1167,11 +1172,15 @@ class ControlsPage:
         left, right = (pad_name(stick, self.style) for stick in ('leftstick', 'rightstick'))
         text(f'Hold {left} and {right} for 1s to restart level', 256, 281, c(MUTED), 'center', 420)
 
+    def undo_hint(self):
+        return 'Ctrl-Z: undo' if self.input_device == 'keyboard' and self.history[self.device] else ''
+
     def hints(self):
         if self.input_device == 'pad':
             confirm, clear, default, back = (pad_name(button, self.style) for button in ('a', 'x', 'y', 'b'))
             return f'{confirm}: change   {clear}: clear   {default}: default   {back}: back'
-        return 'Enter: edit   Del: clear   Ctrl-Z: undo   Esc: back'
+        keys = 'Enter: edit    Del: clear' if isinstance(self.focused, tuple) else 'Enter: select'
+        return '    '.join(filter(None, (keys, self.undo_hint())))
 
     def draw_capture(self, text, button):
         if self.device == 'keyboard':
@@ -1201,8 +1210,8 @@ class ControlsPage:
             unbound = not bindings.keys(action) and not optional
             color = ACTION_COLORS[action]
             draw.rectangle((38, top + offset + 2, 43, top + offset + 7), fill=color)
-            label = 'Grab / Step' if keyboard and action == 'grab' else ACTION_BY_NAME[action].label
-            text(label, 50, top + offset, c(ERROR) if unbound else c(WHITE), max_width=self.slot_columns[0][0] - 56)
+            text(self.action_label(action), 50, top + offset, c(ERROR) if unbound else c(WHITE),
+                 max_width=self.slot_columns[0][0] - 56)
             for slot in range(bindings.slot_count):
                 rect = self.control_rect(('slot', action, slot))
                 selected = focused == ('slot', action, slot)
@@ -1236,6 +1245,14 @@ class ControlsPage:
         hints_y = self.BUTTONS[0][1] - 18
         if self.listening is not None:
             self.draw_capture(text, button)
+            return
+        # A swap or reset replaces the keyboard tips. Keep undo visible
+        # beside the confirmation, when it is most useful.
+        if keyboard and self.message and not self.message_error and (undo := self.undo_hint()):
+            width = measure(self.message)
+            x = 256 - (width + 24 + measure(undo)) // 2
+            text(self.message, x, hints_y, c(GOLD))
+            text(undo, x + width + 24, hints_y, c(MUTED))
             return
         if self.message:
             text(self.message, 256, hints_y if keyboard else hints_y - 17,

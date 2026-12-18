@@ -196,7 +196,8 @@ hints follow whichever device was used last.
 - **Ctrl+Z** in the list undoes the last edit, including **Defaults**. Choosing
   or restoring a key already in use swaps it with the slot's previous key.
   One undo reverses both sides. The Controls page keeps up to 32 edits per
-  device until it closes. Each change and undo is saved immediately.
+  device until it closes. The undo hint appears only while the current device
+  has an edit to undo. Each change and undo is saved immediately.
 
 Choices are kept in `preferences.json` beside the saves
 (`keyboard_bindings`, `controller_bindings`, `controller_enabled`). A damaged
