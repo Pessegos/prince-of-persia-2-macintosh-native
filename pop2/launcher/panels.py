@@ -450,7 +450,7 @@ def sheet(
         ui.text(c, 260, bottom + 4, "Settings are saved.", "muted")
         button("close", "Done", (391, bottom, 451, bottom + 16), "default")
     elif page == "keys":
-        panel = window("Keyboard Shortcuts", 191)
+        panel = window("Keyboard Shortcuts", 206)
         for i, (key, what) in enumerate(
             [
                 ("Enter/Space", "Activate selection"),
@@ -458,12 +458,13 @@ def sheet(
                 ("Shift+Tab", "Previous control"),
                 ("Arrows", "Move through menus"),
                 ("T", "Switch theme"),
+                ("F11", "Toggle scenery"),
                 ("Esc", "Back or roll up window"),
             ]
         ):
             ui.text(c, 263, 67 + 15 * i, key, "accent", bold=True)
             ui.text(c, 342, 67 + 15 * i, what, "text")
-        button("close", "OK", (399, 163, 451, 179), "default")
+        button("close", "OK", (399, 178, 451, 194), "default")
     elif page == "about":
         panel = window("About", 188)
         hits["github"] = about(c, portrait, fit(version, 123), lit == "github")

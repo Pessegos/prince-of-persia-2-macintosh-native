@@ -132,6 +132,8 @@ class Launcher:
         self.timer = None
         self.stopped = False
         self.press = self.drag = None
+        self.pointer = self.sky_press = None
+        self.left_scene = False
         self.keys = set()
         self.status = ""
         self.root = root if root is not None else create_root()
@@ -150,6 +152,7 @@ class Launcher:
         self.canvas.bind("<ButtonRelease-1>", self.up)
         self.canvas.bind("<Motion>", self.move)
         self.canvas.bind("<B1-Motion>", self.move)
+        self.canvas.bind("<Leave>", self.leave)
         self.bindings = {
             "<KeyPress>": self.root.bind("<KeyPress>", self.key),
             "<KeyRelease>": self.root.bind(
@@ -383,7 +386,7 @@ class Launcher:
 
     def action(self, action):
         d = self.desk
-        if not action or d.motion or self.stopped:
+        if not action or d.motion or self.stopped or d.scene.active:
             return
         d.focus = d.lit = None
         if action in panels.MENUS:
@@ -391,6 +394,9 @@ class Launcher:
             self.sound.play("tap")
             return
         d.menu = None
+        if action == "scenery":
+            self.toggle_scene()
+            return
         if action in ("dismiss", "title"):
             return
         if self.task and action in ("play", "choose", "files", "use", "retry"):
@@ -504,9 +510,42 @@ class Launcher:
         box = self.desk.hits.get("volume")
         return box and self.change_volume(panels.music_level(box, x - self.volume_offset))
 
+    def toggle_scene(self):
+        self.press = self.drag = self.sky_press = None
+        self.left_scene = self.desk.scene.active
+        self.desk.toggle_scene(self.now())
+        self.set_cursor("")
+        self.sound.play("close" if self.desk.scene.active else "open")
+
+    def sky_cursor(self):
+        hit = self.pointer is not None and self.desk.sky_hit(*self.pointer)
+        self.set_cursor("hand2" if hit else "")
+
+    def release_sky(self, x, y):
+        start, self.sky_press = self.sky_press, None
+        if start is None:
+            return
+        target, (a, b) = start
+        finish = self.desk.sky_hit(x, y)
+        if target:
+            # A disc can move out from under a stationary pointer. A
+            # cancelled drag or a late theme click must never exit the scene.
+            if finish or (x - a) ** 2 + (y - b) ** 2 <= 6**2:
+                self.switch()
+        elif not finish:
+            self.toggle_scene()
+        self.repaint()
+
     def down(self, event):
         d = self.desk
-        x, y = self.coords(event)
+        self.left_scene = False
+        x, y = self.pointer = self.coords(event)
+        if d.scene.active:
+            self.sky_press = d.sky_hit(x, y), self.pointer
+            self.sky_cursor()
+            return
+        if d.scene.moving(self.now()):
+            return
         self.press = d.hit(x, y)
         d.selected = self.press == "restore"
         d.focus = None
@@ -526,6 +565,11 @@ class Launcher:
         self.repaint()
 
     def double(self, event):
+        if self.desk.scene.active:
+            return self.down(event)
+        # A double click to leave the scenery must not also press Play.
+        if self.left_scene or self.desk.scene.moving(self.now()):
+            return
         hit = self.desk.hit(*self.coords(event))
         if hit == "title":
             self.press = self.drag = None
@@ -546,19 +590,33 @@ class Launcher:
         self.repaint()
 
     def focus_out(self, event):
+        self.sky_press = None
         self.keys.clear()
         if self.drag and not self.stopped:
             self.cancel_drag()
 
+    def leave(self, event):
+        self.pointer = None
+        if self.desk.scene.active:
+            self.set_cursor("")
+        if self.desk.scene.hover(False, self.now()):
+            self.repaint()
+
     def move(self, event):
         d = self.desk
-        x, y = self.coords(event)
+        x, y = self.pointer = self.coords(event)
+        if d.scene.active:
+            self.sky_cursor()
+            return
+        if d.scene.moving(self.now()):
+            return
         if self.press == "volume":
             self.set_cursor("hand2")
             if self.slide(x):
                 self.repaint()
             return
         hit = d.hit(x, y)
+        hover_changed = d.scene.hover(not self.drag and hit == "scenery", self.now())
         before = (d.menu, d.lit, d.target, d.focus)
         if self.drag:
             self.drag_to(x, y)
@@ -577,7 +635,7 @@ class Launcher:
             else ""
         )
         self.set_cursor(cursor)
-        if before != (d.menu, d.lit, d.target, d.focus):
+        if hover_changed or before != (d.menu, d.lit, d.target, d.focus):
             self.repaint()
 
     def set_cursor(self, cursor):
@@ -589,7 +647,11 @@ class Launcher:
 
     def up(self, event):
         d = self.desk
-        x, y = self.coords(event)
+        x, y = self.pointer = self.coords(event)
+        if d.scene.active:
+            return self.release_sky(x, y)
+        if d.scene.moving(self.now()):
+            return
         hit = d.hit(x, y)
         press, self.press = self.press, None
         d.lit = None
@@ -651,6 +713,18 @@ class Launcher:
             return
         if self.press == "volume":
             return "break"
+        d = self.desk
+        if key == "F11" or d.scene.active or d.scene.moving(self.now()):
+            if key in self.keys or d.motion or self.drag:
+                return "break"
+            self.keys.add(key)
+            if key == "F11" or (key == "Escape" and d.scene.active):
+                self.toggle_scene()
+                self.repaint()
+            elif key in ("t", "T"):
+                self.switch()
+                self.repaint()
+            return "break"
         if (
             self.desk.focus == "volume"
             and "volume" in self.desk.hits
@@ -685,7 +759,6 @@ class Launcher:
             return
         held = key in self.keys
         self.keys.add(key)
-        d = self.desk
         if self.drag:
             if key == "Escape":
                 self.cancel_drag()
@@ -747,7 +820,11 @@ class Launcher:
                 stopping=self.stopping,
                 tick=int((now - self.started) / TIDE) % transfer.CYCLE,
             )
-        return self.desk.render(now, self.page, **options)
+        frame = self.desk.render(now, self.page, **options)
+        if self.desk.scene.active:
+            # The disc also travels under a stationary pointer.
+            self.sky_cursor()
+        return frame
 
     def repaint(self):
         if self.stopped:
@@ -785,6 +862,8 @@ class Launcher:
             and not d.minimized
             and not d.folded
             and not d.menu
+            and not d.scene.active
+            and not d.scene.moving(now)
         ):
             d.reset()
             self.ready()

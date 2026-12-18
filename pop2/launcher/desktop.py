@@ -6,12 +6,12 @@ from math import ceil, cos, floor, pi, sqrt
 import numpy as np
 from PIL import Image, ImageDraw
 
-from . import panels, transfer, widgets
+from . import panels, scenery, transfer, widgets
 from .harbour import Harbour, Paper, Orbit, TICK, TIDE, STAR_TICK, NEAREST, ease
 
 HOME = panels.LEFT, panels.TOP, panels.RIGHT, panels.BOTTOM
 MENU_BAR = ("dome", "File", "Help")
-BAR_CONTROLS = (*MENU_BAR, "mute", "theme")
+BAR_CONTROLS = (*MENU_BAR, "scenery", "mute", "theme")
 MUTE_STEP = 2 * TICK
 MUTE_DURATION = (len(panels.MUSIC_MARKS) - 1) * MUTE_STEP
 DURATIONS = {
@@ -117,6 +117,7 @@ class Desktop:
     def __init__(self, night, version):
         self.art = Harbour()
         self.orbit = Orbit(night)
+        self.scene = scenery.Scenery()
         self.preferred = None
         self.icon_positions = {}
         self.menu = None
@@ -147,6 +148,8 @@ class Desktop:
     def hit(self, x, y):
         if self.motion:
             return None
+        if self.scene.active:
+            return self.sky_hit(x, y)
         for action, box in self.hits.items():
             if contains(box, x, y):
                 return action
@@ -154,10 +157,20 @@ class Desktop:
             return "dismiss"
         if not self.minimized and contains(self.box, x, y):
             return None
+        return self.sky_hit(x, y)
+
+    def sky_hit(self, x, y):
         _, _, cx, cy = self.art.travel[self.slot]
         if cy >= 0 and (x - cx) ** 2 + (y - cy) ** 2 <= 14**2:
             return "theme"
         return None
+
+    def toggle_scene(self, now):
+        source = self.icon_bounds if self.minimized else self.box
+        self.scene.toggle(now, source)
+        self.focus = self.lit = self.menu = self.target = None
+        self.selected = False
+        self._key = None
 
     def reset(self):
         self.motion = self.menu = self.focus = self.lit = self.target = None
@@ -165,6 +178,8 @@ class Desktop:
 
     def controls(self):
         """Only visible targets, in panel order followed by the menu bar."""
+        if self.scene.active:
+            return []
         rows = [
             k for k in self.hits if k not in BAR_CONTROLS and k not in ("title", "minimize")
         ]
@@ -196,6 +211,9 @@ class Desktop:
 
     def next_frame(self, now):
         """Aim at the original animation clock even after a late callback."""
+        return self.scene.deadline(now, self._animation_deadline(now))
+
+    def _animation_deadline(self, now):
         if self.motion:
             return self.started + (self.step(now) + 1) * TICK
         position = self.orbit.position(now)
@@ -235,6 +253,7 @@ class Desktop:
         # Position the whole tile, including the caption and its hit margin.
         box = (cx - half, 28, cx + half, 28 + y + 11)
         bounds = position(box, self.icon_positions.get(self.icon_name), inset=2)
+        self.icon_bounds = bounds  # Include the caption even if a menu owns the hits.
         left, top, right, bottom = bounds
         tile = np.full((y + 12, 2 * half + 1), panels.BLANK, np.uint8)
         if files:
@@ -279,7 +298,7 @@ class Desktop:
             else:
                 self.default = "shade"
 
-    def _paper(self, page, tick, options, mute_steps):
+    def _paper(self, page, tick, options, mute_steps, pose):
         options = options.copy()
         busy = options.pop("busy", False)
         base, hits, drop = self._desk(
@@ -293,6 +312,9 @@ class Desktop:
         music = options.get("music")
         if music is not None:
             self.hits["mute"] = panels.music_button(c, music == 0, mute_steps)
+        scenery.button(c, pose)
+        if not self.menu:
+            self.hits["scenery"] = scenery.BOUNDS
         self.default = None
         if self.motion == "ready":
             x, y, *_ = self.source
@@ -329,10 +351,28 @@ class Desktop:
             )
         return Paper(c, self.art.types)
 
+    def _scene_transition(self, seconds, page, options, mute_steps, phase):
+        # Draw one harbour pose. The window itself is visible only during
+        # the first two ticks, then just its outlines travel to the button.
+        image = self.art.render(seconds, self.slot)
+        fold = min(self.slot, len(self.art.travel) - self.slot)
+        inks = self.art.paper[fold], self.art.switch[fold]
+        base = self._desk(None, None, options["installed"], False)[0].copy()
+        if options.get("music") is not None:
+            panels.music_button(base, options["music"] == 0, mute_steps)
+        scenery.button(base, phase)
+        layer = image.copy()
+        Paper(base, self.art.types).draw(layer, *inks)
+        window = self._paper(page, 0, options, mute_steps, phase) if phase < 3 else None
+        return self.scene.draw(image, layer, phase, window, inks)
+
     def render(self, seconds, page, **options):
+        self.slot = self.orbit.slot(seconds)
+        phase = round(self.scene.phase(seconds))
+        if phase == scenery.LENGTH:
+            return self.art.render(seconds, self.slot)
         tick = self.step(seconds)
         mute_steps = self._mute_steps_left(seconds)
-        self.slot = self.orbit.slot(seconds)
         if page == "settings":
             options["night"] = self.orbit.night
         elif page == "progress":
@@ -342,6 +382,13 @@ class Desktop:
                 options.pop("tick", None)
             elif options.get("stage") == transfer.DONE:
                 options["tick"] = transfer.CYCLE
+        if phase:
+            return self._scene_transition(seconds, page, options, mute_steps, phase)
+        pose = 0
+        if self.lit == "scenery" or self.scene.active:
+            pose = -5
+        elif not self.menu and not self.motion:
+            pose = -round(self.scene.hover_phase(seconds))
         key = (
             page,
             self.menu,
@@ -355,10 +402,11 @@ class Desktop:
             self.motion,
             tick if self.motion == "shade" else 0,
             mute_steps,
+            pose,
             options,
         )
         if key != self._key:
-            self.paper = self._paper(page, tick, options, mute_steps)
+            self.paper = self._paper(page, tick, options, mute_steps, pose)
             self._key = key
         image = self.art.render(seconds, self.slot, self.paper)
         if self.motion == "play":

@@ -61,6 +61,30 @@ class HarbourTests(unittest.TestCase):
         np.testing.assert_array_equal(button(50), on)
         np.testing.assert_array_equal(button(0), off)
 
+    def test_scenery_clock_reverses_without_restarting_the_orbit_or_tide(self):
+        desk = Desktop(False, "Preview")
+        self.addCleanup(desk.close)
+        desk.preferred = (22, 46)
+        desk.folded = True
+        desk.orbit.switch(0)
+
+        def frame(t):
+            return desk.render(t, "home", installed=True, music=50).tobytes()
+
+        frame(0.5)
+        box = desk.box
+        desk.toggle_scene(0.5)
+        self.assertAlmostEqual(desk.next_frame(0.523), 0.54)
+        midway = frame(0.72)
+        desk.toggle_scene(0.72)
+        self.assertEqual(frame(0.72), midway)
+        self.assertAlmostEqual(desk.next_frame(0.741), 0.76)
+        frame(1.0)
+        self.assertFalse(desk.scene.moving(1.0))
+        self.assertEqual(desk.box, box)
+        self.assertTrue(desk.folded)
+        self.assertEqual(desk.slot, 50)
+
     def test_progress_reuses_only_the_static_controls(self):
         desk = Desktop(False, "Preview")
         self.addCleanup(desk.close)
@@ -783,6 +807,130 @@ class HiddenLauncherTests(unittest.TestCase):
         self.window.sound.play.assert_called_once_with("day")
         self.window.action("sounds")
         self.assertFalse(preferences.load_preferences().launcher_sounds)
+
+    def test_scenery_button_hover_press_and_single_click_return(self):
+        w, d = self.window, self.desk
+        self.root.update_idletasks()
+        original = (self.root.winfo_id(), w.canvas.winfo_id(), w.size)
+        w.now = lambda: 1.0
+        button = self.point(413, 9)
+
+        def sprite(t):
+            return w.frame(t).crop((800, 0, 852, 36)).tobytes()
+
+        idle = sprite(1.0)
+        w.move(button)
+        hover = sprite(1.15)
+        w.now = lambda: 1.2
+        w.down(button)
+        self.assertEqual(len({idle, hover, sprite(1.2)}), 3)
+        w.up(button)
+        w.now = lambda: 1.7
+        self.assertTrue(d.scene.active)
+        self.assertEqual(w.frame(1.7).tobytes(), d.art.render(1.7, HALF_TURN).tobytes())
+        self.assertEqual(d.controls(), [])
+        self.assertIsNone(d.hit(350, 80))
+        self.assertFalse(self.root.attributes("-fullscreen"))
+        self.assertEqual(str(self.root["cursor"]), "")
+        self.key("Return")
+        self.click(350, 80)  # Play is directly behind the sky.
+        self.assertFalse(d.scene.active)
+        w.now = lambda: 2.2
+        w.repaint()
+        self.click(350, 80, double=True)
+        self.assertEqual(d.hit(350, 80), "play")
+        self.assertIsNone(d.motion)
+        self.assertFalse(w.play)
+        self.assertEqual((self.root.winfo_id(), w.canvas.winfo_id(), w.size), original)
+
+    def test_hidden_panel_does_not_cover_the_sky_and_a_moving_disc_can_be_clicked(self):
+        w, d = self.window, self.desk
+        d.preferred = (155, 23)
+        w.now = lambda: 1.0
+        w.repaint()
+        self.assertNotEqual(d.hit(222, 44), "theme")
+        self.key("F11")
+        w.now = lambda: 1.5
+        w.repaint()
+        moon = self.point(222, 44)
+        w.move(moon)
+        self.assertEqual(str(self.root["cursor"]), "hand2")
+        self.click(222, 44)
+        self.assertFalse(d.orbit.night)
+        w.now = lambda: 2.1
+        w.repaint()
+        self.assertEqual(str(self.root["cursor"]), "")
+        _, _, x, y = d.art.travel[d.slot]
+        point = self.point(x, y)
+        w.down(point)
+        w.now = lambda: 2.4
+        w.repaint()
+        self.assertIsNone(d.hit(x, y))
+        w.up(point)
+        self.assertTrue(d.orbit.night)  # First half reverses.
+        w.now = lambda: 3.5
+        w.repaint()
+        self.key("t")
+        w.now = lambda: 6.0
+        w.repaint()
+        self.click(*d.art.travel[d.slot, 2:])
+        self.assertFalse(d.orbit.night)  # Late press continues towards day.
+        w.now = lambda: 7.0
+        w.repaint()
+        self.click(222, 95)
+        self.assertTrue(d.orbit.night)
+        self.assertTrue(d.scene.active)
+        self.key("Escape")
+        self.assertFalse(d.scene.active)
+        self.assertEqual(d.preferred, (155, 23))
+
+    def test_scenery_from_a_moved_icon_preserves_its_position_and_mute(self):
+        w, d = self.window, self.desk
+        w.bed.available = True
+        w.bed.level = 50
+        d.icon_positions = {"launcher": [50, 90]}
+        d.minimized = True
+        w.now = lambda: 1.0
+        w.repaint()
+        box = d.hits["restore"]
+        d.focus = "mute"
+        self.key("Left")
+        self.assertEqual(d.focus, "scenery")
+        self.key("space")
+        self.assertEqual(d.scene.source, box)
+        w.now = lambda: 1.6
+        w.repaint()
+        w.down(self.point(222, 44))
+        w.up(self.point(12, 180))  # Drag away from the moon to cancel.
+        self.assertTrue(d.scene.active)
+        self.assertTrue(d.orbit.night)
+        self.click(439, 9)
+        w.now = lambda: 2.2
+        w.repaint()
+        self.assertEqual(d.hits["restore"], box)
+        self.assertEqual(w.bed.level, 50)
+
+    def test_import_finishes_in_scenery_and_waits_to_show_the_ready_animation(self):
+        w, d = self.window, self.desk
+        w.now = lambda: 1.0
+        with patch.object(app, "Thread"):
+            w.start(self.project / "game.hfs")
+        w.repaint()
+        self.click(413, 9)
+        w.messages.put(("complete", None))
+        w.repaint()
+        w.now = lambda: 3.0
+        w.repaint()
+        self.assertTrue(w.completed)
+        self.assertTrue(d.scene.active)
+        self.assertIsNone(d.motion)
+        self.key("Escape")
+        self.assertIsNone(d.motion)
+        w.now = lambda: 3.6
+        w.repaint()
+        self.assertEqual(d.motion, "ready")
+        self.finish()
+        self.assertEqual(w.page, "home")
 
     def test_hover_changes_the_pointer_without_clearing_the_bitmap(self):
         canvas = self.window.canvas
