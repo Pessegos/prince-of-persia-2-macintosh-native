@@ -955,6 +955,7 @@ class PadArtTests(unittest.TestCase):
                             pads=(PadState(1, 'Pad', 'xbox'),))
         before = labels(page)
         self.assertEqual(before['move'], 'Move')
+        self.assertEqual(before['a'], 'Jump')
         self.assertNotIn('leftstick', before)
         self.assertEqual(before['dpad'], 'Move')
         self.assertEqual(before['righttrigger'], 'Grab')
@@ -1856,6 +1857,28 @@ class HeldKeysTests(unittest.TestCase):
             return np.nonzero((pixels == ink).all(axis=2).any(axis=1))[0]
 
         self.assertEqual(list(ink_rows(travel)), [row + travel for row in ink_rows(0)])
+
+    def test_down_diagonals_have_separate_labels_and_light_independently(self):
+        page = self.page()
+        for extra in (False, True):
+            if extra:
+                page.keyboard.assign('jump_forward', 0, 'j')
+            for token, action, other in (('KP_1', 'Down Left', 'Down Right'), ('KP_3', 'Down Right', 'Down Left')):
+                with self.subTest(extra=extra, key=token):
+                    page.follow_keys((token,))
+                    labels = {}
+                    page.draw_keyboard_overview(Image.new('RGBA', (512, 384)), None,
+                                                lambda name, x, y, ink, **kw: labels.update({name: (x, y, ink)}))
+                    self.assertEqual('Jump Forward' in labels, extra)
+                    self.assertEqual(labels[action][1], labels[other][1])
+                    self.assertNotEqual(labels[action][0], labels[other][0])
+                    self.assertNotEqual(page.keyboard_colors()['KP_1'], page.keyboard_colors()['KP_3'])
+                    self.assertEqual(labels[action][2], controls_page.label_glow(page.keyboard_colors()[token]))
+                    self.assertEqual(labels[other][2], controls_page.c(controls_page.WHITE))
+                    rows = sorted({y for x, y, ink in labels.values()})
+                    self.assertGreaterEqual(rows[0] - 2, page.LEGEND_TOP)
+                    self.assertLessEqual(rows[-1] + 10, page.BUTTONS[0][1] - 10)
+                    self.assertTrue(all(b - a >= 14 for a, b in zip(rows, rows[1:])))
 
     def test_held_keys_light_alone_and_light_their_actions_row(self):
         page = self.page()

@@ -231,10 +231,13 @@ diagonals and fills free slots for actions that kept their original primary
 key. Custom keys take priority. For example, a player who already uses
 Down and S for crouching gets Num 2 in the third slot. **Defaults** restores
 the full keyboard table above. Cleared keys stay cleared after saving.
+The keyboard overview lights Down Left and Down Right separately. Its
+legend centres up to seven rows between the keyboard and the buttons.
 
 ### One-button jumps
 
-From a standstill, A jumps in the direction the Prince faces. A direction
+The controller drawing labels Jump Forward as **Jump**. From a standstill,
+A jumps in the direction the Prince faces. A direction
 already held or pushed at the same time still steers the jump. During a
 run A works like Up. The button also keeps Up's functions when the Prince
 can climb a ledge or enter an open exit from rest, while hanging or falling,

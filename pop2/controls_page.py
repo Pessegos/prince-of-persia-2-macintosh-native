@@ -35,7 +35,7 @@ ACTION_COLORS = {
     'grab': (232, 128, 52), 'sword': XBOX_COLORS['x'], 'time': XBOX_COLORS['y'], 'pause': (156, 118, 214),
     'menu': (214, 128, 176),
     'jump_forward': XBOX_COLORS['a'], 'jump_left': (75, 186, 139), 'jump_right': (176, 199, 81),
-    'down_left': (230, 93, 105), 'down_right': (230, 93, 105),
+    'down_left': (230, 93, 105), 'down_right': (244, 145, 105),
 }
 # The D-pad lights as one control, in Move's colour.
 DPAD_ACTIONS = {'dpup': 'up', 'dpdown': 'down', 'dpleft': 'left', 'dpright': 'right'}
@@ -57,7 +57,8 @@ LEGEND = (('Move', ('left', 'right')), ('Up / Jump', ('up',)), ('Down / Crouch',
           ('Grab / Step', ('grab',)), ('Sword / Strike', ('sword',)), ('Time left', ('time',)),
           ('Pause', ('pause',)), ('Game menu', ('menu',)),
           ('Jump Left', ('jump_left',)), ('Jump Right', ('jump_right',)),
-          ('Down Left / Right', DOWN_DIAGONALS), ('Jump Forward', ('jump_forward',)))
+          ('Down Left', ('down_left',)), ('Down Right', ('down_right',)),
+          ('Jump Forward', ('jump_forward',)))
 
 # 3x5 pixel letters for keycaps and small button labels (NFNT is too tall).
 MINI = {
@@ -319,7 +320,7 @@ def keyboard_picture(origin, unit, token_colors, lit):
 
 # -- controller drawing -------------------------------------------------
 SHORT_LABELS = {'left': 'Move', 'right': 'Move', 'up': 'Jump up', 'down': 'Crouch', 'grab': 'Grab',
-                'jump_forward': 'Jump fwd', 'jump_left': 'Jump L', 'jump_right': 'Jump R',
+                'jump_forward': 'Jump', 'jump_left': 'Jump L', 'jump_right': 'Jump R',
                 'sword': 'Sword', 'time': 'Time left', 'pause': 'Pause', 'menu': 'Menu'}
 LINE = (132, 130, 128)  # over the panel; over a light shell the finish's ink
 BRACKET_TICK = 6   # how far a bracket reaches past its first and last rows
@@ -546,8 +547,8 @@ class ControlsPage:
     KEYBOARD_ORIGIN = (54, 83)   # the free height is shared: tabs, keyboard, legend, buttons
     KEYBOARD_UNIT = 18
     LEGEND_X = (103, 291)
-    LEGEND_TOP = 216
-    LEGEND_ROW = 18
+    LEGEND_TOP = 210
+    LEGEND_BOTTOM = BUTTONS[0][1] - 10
     PAD_ORIGIN = (256 - PAD_WIDTH // 2, 89)
 
     def __init__(self, keyboard, controller, pads=(), controller_enabled=True,
@@ -1009,10 +1010,14 @@ class ControlsPage:
         legend = [(label, actions) for label, actions in LEGEND
                   if actions[0] not in JUMP_ACTIONS + DOWN_DIAGONALS
                   or any(self.keyboard.keys(action) for action in actions)]
-        spacing = self.LEGEND_ROW if len(legend) <= 10 else 16
+        # Centre up to seven rows between the keyboard and the buttons.
+        rows = (len(legend) + 1) // 2
+        span = self.LEGEND_BOTTOM - self.LEGEND_TOP - 12  # height of the last swatch
+        spacing = min(18, span // (rows - 1))
+        top = self.LEGEND_TOP + (span - (rows - 1) * spacing) // 2
         for index, (label, actions) in enumerate(legend):
             column, row = index % 2, index // 2
-            x, y = self.LEGEND_X[column], self.LEGEND_TOP + row * spacing
+            x, y = self.LEGEND_X[column], top + row * spacing
             color = ACTION_COLORS[actions[0]]
             # Its row lights while one of its keys is held, as a held button's on the pad.
             lit = any(POSITION_ALIASES.get(token, token) in held
