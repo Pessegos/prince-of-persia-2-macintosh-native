@@ -124,6 +124,42 @@ def ripples(center, low, phase, surface):
     return i + 1, x[j], light[i, j, None], alpha[i, j, None]
 
 
+def reflection_pose(travel, slot):
+    """Match the four crossings of the painted skyline, in either direction."""
+    dx, strength, center, _ = travel[slot]
+    moon = 80 <= slot < 233
+    # At sunrise the first sliver is already in the mountain pass while
+    # the pointer map is still following the hidden moon.
+    if 233 <= slot < 241:
+        dx, _, center, _ = travel[241]
+    # Each pair gives the dark and fully lit poses. Let the last tips
+    # linger while the disc sets behind the tower or the palace dome.
+    for dark, full in ((78, 54), (80, 104), (229, 205), (233, 258)):
+        if min(dark, full) <= slot <= max(dark, full):
+            strength = (slot - dark) / (full - dark)
+            if dark > full:
+                strength **= 0.67 if moon else 0.84
+            break
+    return int(dx), strength, int(center), moon
+
+
+def horizon_light(row, x, light, center, rising, moon, phase, strength):
+    """Expose the distant crests first, then spread towards the viewer."""
+    depth = DEPTH[row - 1]
+    radius = np.minimum(1, abs(x[:, None] - center) / (10 + 16 * depth))
+    if moon:
+        # Count from the first exposed water below the hull at moonrise
+        # and the point of land at moonset.
+        blocked = 0.27 if rising else 0.14
+        depth = np.maximum(0, (depth - blocked) / (1 - blocked))
+    start = 0.50 * depth**1.18 + 0.12 * radius + 0.046 * (1 - light)
+    start += 0.038 * np.sin(2.84 * row[:, None] + 0.13 * x[:, None] + 2 * phase)
+    # Even the faintest edge must reach full light before hand-off.
+    start = np.clip(start, 0, 0.598)
+    onset = np.clip((strength - start) / (0.52 - 0.21 * start), 0, 1)
+    return onset * onset * (3 - 2 * onset)
+
+
 class Paper:
     """A fixed drawing that can be recoloured without redrawing its typography."""
 
@@ -201,6 +237,7 @@ class Harbour:
         self.shore = data["shore"]
         self.hulls = data["hulls"]
         self.travel = data["travel"]
+        self.reflections = tuple(reflection_pose(self.travel, i) for i in range(len(self.travel)))
         self.paper = tuple(packed(data["paper"]).reshape(len(self.travel) // 2 + 1, -1))
         self.types = data["type"]
         self.switch = data["switch"]
@@ -253,13 +290,12 @@ class Harbour:
         # Reflections, sky, clouds and UI must never enter the cached pose.
         return self._pixels.copy().view("u1").reshape(600, 960, 4)
 
-    def _reflect(self, canvas, dx, strength, center):
+    def _reflect(self, canvas, dx, strength, center, moon):
         # Uncover the resting position with a neighbouring strip of the
         # same tide. Keep its painted highlights for the hand-off at rest.
         y, x = np.where(self.glint[self.ids[518:590, 422:470]])
         y += 518
         x += 422
-        moon = self._level >= HALF_TURN // 4
         blend = ease(abs(dx), 0, 36 if moon else 24)
         if blend < 1:
             painted = canvas[y, x, :3]
@@ -296,9 +332,18 @@ class Harbour:
             core = (255, 255 - 22 * warm, 225 - 73 * warm)
         bright = np.clip(light * 1.36 - 0.19, 0, 1)
         tint = edge * (1 - bright) + core * bright
-        # The nearest glints fade first when the disc dips below the skyline.
-        alpha *= strength
-        alpha *= 1 + (1 - strength) * (0.95 - 1.90 * DEPTH[row - 1])
+        if strength < 1:
+            reveal = horizon_light(row, x, light, center, dx > 0, moon, phase, strength)
+            # A brief glint on the facets facing the light. Keep the
+            # same waves and colours at the fully lit end of the ramp.
+            flash = 4 * reveal * (1 - reveal) * light
+            alpha *= reveal
+            alpha += flash * (0.65 - alpha) * (0.58 if moon else 0.78)
+            glow = 1 - ease(strength, 0.12, 0.80)
+            if moon:
+                tint += glow * (np.array([25, 20, 0]) * bright)
+            else:
+                tint -= glow * np.array([0, 31, 43])
 
         # The rolling hull can mask half a logical pixel. Its last mask
         # row and the last shore row are open water, also true below them.
@@ -391,9 +436,9 @@ class Harbour:
         fold = min(slot, len(self.travel) - slot)
         level = (fold + 1) // 2
         canvas = self._tide(int(seconds / TIDE) % len(self.offsets), level)
-        dx, strength, center, _ = self.travel[slot]
+        dx, strength, center, moon = self.reflections[slot]
         if dx:
-            self._reflect(canvas, int(dx), strength, int(center))
+            self._reflect(canvas, dx, strength, center, moon)
         if 0 < fold < HALF_TURN:
             self._sky(canvas, slot)
         self._clouds(canvas, seconds, level / 80)

@@ -111,11 +111,33 @@ class HarbourTests(unittest.TestCase):
             if slot in (0, 160):
                 np.testing.assert_array_equal(image[516:], tide[516:])
             else:
-                # With both discs hidden even the faint turquoise tips
-                # must have gone. Compare against clear water alongside.
+                # The resting streak must clear even when the visible
+                # sliver at the horizon is outside the sky's input map.
                 self.assertEqual(art.travel[slot, 1], 0)
                 clear = tide[522:590, 470:518, 0].max()
                 self.assertLessEqual(image[522:590, 422:470, 0].max(), clear)
+
+    def test_reflection_reaches_the_far_ripples_first_and_leaves_them_last(self):
+        art = Harbour()
+        self.addCleanup(art.close)
+
+        def gains(slot, center):
+            image = np.asarray(art.render(0, slot))
+            tide = art._tide(0, art._level)
+            path = np.s_[518:590, center * 2 - 40:center * 2 + 42, :3]
+            return np.maximum(0, image[path].astype(np.int16) - tide[path])
+
+        # A sliver of sunlight in the pass precedes the sun's first
+        # clickable pose. It should already be warm on the far water.
+        for slot, x in ((76, 151), (85, 343), (225, 107), (240, 293)):
+            with self.subTest(slot=slot):
+                light = gains(slot, x)
+                self.assertGreater(light[:30].sum(), 0)
+                self.assertGreater(light[:30].sum(), 10 * light[40:].sum())
+                red, _, blue = light.sum((0, 1))
+                self.assertEqual(red > blue, slot in (76, 240))
+        for slot, x in ((78, 151), (80, 344), (229, 104), (233, 293)):
+            self.assertFalse(gains(slot, x).any())
 
     def test_sun_and_moon_light_different_crests_on_the_same_tide(self):
         art = Harbour()
