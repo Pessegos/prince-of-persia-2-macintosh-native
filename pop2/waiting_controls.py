@@ -226,6 +226,7 @@ class WaitingControls:
         return True
 
     def clear_waiting_controls(self):
+        self.brake_jump_direction = 0
         self.directional_input = None
         self.waiting_step_direction = 0
 

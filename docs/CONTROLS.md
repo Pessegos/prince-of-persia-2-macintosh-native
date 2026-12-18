@@ -246,11 +246,18 @@ remains on RB and RT. To put the two directional jumps on LT and RT, assign
 them under **Change buttons...**. RB still grabs after RT moves.
 
 Num 7 and Num 9 choose a screen direction. If the Prince has to turn from
-rest, even a quick tap carries the direction through to the jump. The port
-keeps that request in the existing directional input bank. This convenience
-applies only to dedicated jumps. Separate arrow presses retain their
-usual release timing. The router remembers the direction at press time
-and releases each arrow only when its last physical source lets go.
+rest or while braking after a run, even a quick tap carries the direction
+through to the jump. The same applies to a key or button assigned to Jump
+Left or Jump Right. Separate arrow presses retain their usual release timing.
+The router releases each arrow only when its last physical source lets go.
+
+During the brake (sequence 13), the port gives the standing controller
+both parts of a dedicated reverse jump together. At poses 50–52 the first
+key alone can already trigger an action. Earlier taps wait for that gate.
+The turn normally consumes Backward and clears Up. For a dedicated jump,
+the port restores the pair in the directional bank when the turn starts.
+This keeps the turn and the next legal takeoff pose. Clearing input or
+changing sequence discards the brake marker.
 
 The letter alternatives W/E/R and U/I/O stay free by default. Choose them
 under **Change keys...**. On loading a pre-jump layout the port adds the free
@@ -368,6 +375,11 @@ a careful step, and a running jump. The arrow traces matched in 218
 samples of room, row, X, pose, sequence and facing. Num 7 or 9 in the
 facing direction and a simulated A reproduced the same traces. The separate
 opposite-direction tests cover a turn through poses 45–50 into pose 16.
+Across the eight brake poses and both facings, 64 arrow sequences matched
+Windows v0.7 in 1,088 samples of pose, sequence, facing and X. Pressing
+Up and the opposite arrow at brake pose 49 and releasing at 50 can still
+produce a vertical jump after the turn. The dedicated jump tests require
+forward takeoff in the chosen direction at the same point.
 Hidden Windows Tk tests with synthetic key messages checked all ten keypad
 digits and decimal in both Num Lock forms, changes between press and
 release, the separate navigation keys and the number row. Scene tests

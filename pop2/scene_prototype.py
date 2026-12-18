@@ -1121,9 +1121,17 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         if key not in ('JumpLeft', 'JumpRight'):
             return super().press_direction_chord(source, key, event)
         direction = -1 if key == 'JumpLeft' else 1
-        turning = (not self.horizontal_input and not self.up_held and self._is_resting()
+        reverse = (not self.horizontal_input and not self.up_held
                    and self.gameplay_controls_available() and not self.sword_drawn
                    and facing_for_direction(direction) != self.sequence_state.facing)
+        turning = reverse and self._is_resting()
+        if (reverse and self.sequence_state.sequence_id == RUN_STOP_SEQUENCE
+                and not self.paused and not getattr(self, 'controls_flipped', False)
+                and self.waiting_controls_available()):
+            # At brake poses 50-52 the Up callback can dispatch immediately.
+            # Make both halves visible together even at that last gate.
+            self.brake_jump_direction = direction
+            self.latch_waiting_command(BufferedCommand('jump', direction))
         result = super().press_direction_chord(source, key, event)
         if turning and self.sequence_state.sequence_id == STANDING_TURN_SEQUENCE:
             # DoTurn consumes Backward. Keep a dedicated tap's direction
@@ -1460,7 +1468,10 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         self.advance_animation_now()
 
     def start_standing_turn(self):
-        self.begin_waiting_controls(-1 if self.sequence_state.facing else 1, turning=True)
+        direction = -1 if self.sequence_state.facing else 1
+        brake_jump = (self.sequence_state.sequence_id == RUN_STOP_SEQUENCE
+                      and getattr(self, 'brake_jump_direction', 0) == direction)
+        self.begin_waiting_controls(direction, turning=True)
         self.run_active = False
         self.run_direction = 0
         self.run_stop_requested = False
@@ -1478,6 +1489,10 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             self.advance_animation_now()
             return
         self.start_sequence(STANDING_TURN_SEQUENCE)
+        if brake_jump:
+            # DoTurn consumes Backward and clears Up. A dedicated tap made
+            # earlier in the brake must survive even if already released.
+            self.latch_request(BufferedCommand('jump', direction))
         self.status.set("Standing turn: original SEQS:5")
         combat = self.combat
         # FrameAdv steps the turn and a running opponent on the same tick.
@@ -1496,6 +1511,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         return self.update_waiting_controls()
 
     def start_sequence(self, sequence_id):
+        self.brake_jump_direction = 0
         if sequence_id not in (61, SWORD_BLOCK_SEQUENCE):
             self.parry_counter_queued = False
         if sequence_id in LOW_INPUT_SEQUENCES:

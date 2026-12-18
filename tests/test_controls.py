@@ -2248,6 +2248,72 @@ class SceneTests(unittest.TestCase):
                         self.assertFalse(scene.held_directions or scene.up_held)
                         self.assertFalse(scene.key_router.sources)
 
+    def start_brake(self, facing, delay):
+        scene = self.scene
+        scene.jump_to_room(1, row=1, x=250, facing=facing)
+        key = 'Right' if facing else 'Left'
+        send(scene, key, True)
+        self.tick(7)
+        send(scene, key, False)
+        for _ in range(10):
+            if scene.sequence_state.sequence_id == 13:
+                break
+            self.tick()
+        self.tick(delay)
+        self.assertEqual((scene.sequence_state.sequence_id, scene.action),
+                         (13, (53, 54, 55, 56, 49, 50, 51, 52)[delay]))
+
+    def test_dedicated_reverse_jump_keeps_its_side_through_every_brake_pose(self):
+        scene = self.new_scene()
+        scene.peaceful = True
+        scene.render = Mock()
+        for facing, key, side in ((1, 'KP_7', 'left'), (0, 'KP_9', 'right')):
+            trigger = side + 'trigger'
+            scene.controller_bindings.assign('jump_' + side, 0, trigger)
+            for delay in range(8):
+                for press in ('trigger tap', 'key tap', 'held key'):
+                    with self.subTest(facing=facing, delay=delay, press=press):
+                        self.start_brake(facing, delay)
+                        if press == 'trigger tap':
+                            scene.process_pad_input({trigger})
+                            scene.process_pad_input(set())
+                        else:
+                            send(scene, key, True)
+                        poses = []
+                        for tick in range(16):
+                            if press == 'key tap' and tick == 1:
+                                send(scene, key, False)
+                            poses.append(scene.action)
+                            if scene.action in (16, 34, 67):
+                                break
+                            self.tick()
+                        if press == 'held key':
+                            send(scene, key, False)
+                        self.assertIn(48, poses)  # turn before takeoff
+                        self.assertEqual(poses[-3:], [49, 50, 16])
+                        self.assertEqual((scene.sequence_state.sequence_id, scene.sequence_state.facing),
+                                         (3, 1 - facing))
+                        self.assertFalse(scene.held_directions or scene.up_held or scene.key_router.sources)
+
+    def test_brake_arrow_timing_is_unchanged_and_clearing_drops_a_dedicated_tap(self):
+        scene = self.new_scene()
+        scene.peaceful = True
+        scene.render = Mock()
+        self.start_brake(1, 0)
+        send(scene, 'KP_7', True)
+        send(scene, 'KP_7', False)
+        scene.clear_keys(None)
+        self.tick(4)
+        self.assertEqual(scene.action, 49)
+        # As in v0.7, releasing both arrows at pose 50 keeps Up alone after the turn.
+        for key in ('Up', 'Left'):
+            send(scene, key, True)
+        self.tick()
+        for key in ('Left', 'Up'):
+            send(scene, key, False)
+        self.tick(6)
+        self.assertEqual((scene.sequence_state.facing, scene.action), (0, 67))
+
     def test_forward_button_climbs_a_real_ledge_and_blocks_with_sword(self):
         scene = self.new_scene()
         scene.peaceful = True
