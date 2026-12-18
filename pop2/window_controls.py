@@ -499,6 +499,7 @@ class WindowControls(InputRouting):
         if not paused and getattr(getattr(self, 'intro', None), 'pending_soundtrack', False):
             self.intro.change_soundtrack()
         if paused:
+            self.cancel_pad_restart()
             self.pause_started_at = now
             if self.animation_after_id is not None:
                 self.root.after_cancel(self.animation_after_id)
@@ -1308,7 +1309,7 @@ class WindowControls(InputRouting):
 
             reader = self.pad_reader = PadReader()
         before = set(self.key_router.pad_sources())
-        held = reader.inputs(pads)
+        held = reader.inputs(current.values())
         # The Controls page follows the pads first, so a page a press draws shows them as held.
         page = self.controls_page()
         if page is not None:
@@ -1317,7 +1318,7 @@ class WindowControls(InputRouting):
             moved = page.follow_pads(tuple(current.values()) if foreground else (),
                                      held if foreground else frozenset())
         drawn = self.__dict__.get('native_viewport')
-        self.process_pad_input(held, now, foreground)
+        self.process_pad_input(held, now, foreground, pads=current.values())
         if set(self.key_router.pad_sources()) - before:
             self.pad_used = True
         if not (added or removed):

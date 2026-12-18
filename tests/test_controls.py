@@ -550,6 +550,71 @@ class PadReaderTests(unittest.TestCase):
 
 
 class PadRoutingTests(unittest.TestCase):
+    def test_restart_counts_from_second_click_and_requires_a_new_hold(self):
+        host = RoutedHost()
+        both = {'leftstick', 'rightstick'}
+        host.process_pad_input({'leftstick'}, now=0)
+        host.process_pad_input(both, now=2)
+        host.process_pad_input(both, now=2.999)
+        host.process_pad_input({'rightstick'}, now=3)
+        self.assertIsNone(host.pad_restart_progress)
+        host.process_pad_input(both, now=5)
+        host.process_pad_input(both, now=5.5)
+        self.assertEqual(host.pad_restart_progress, .5)
+        host.apply_game_action.assert_not_called()
+        host.process_pad_input(both, now=6)
+        host.process_pad_input(both, now=9)
+        host.apply_game_action.assert_called_once_with('restart', preserve_controls=True)
+        self.assertIsNone(host.pad_restart_progress)
+        host.process_pad_input(set(), now=10)
+        host.process_pad_input(both, now=11)
+        host.process_pad_input(both, now=12)
+        self.assertEqual(host.apply_game_action.call_count, 2)
+
+    def test_restart_cannot_start_or_resume_across_an_interruption(self):
+        both = {'leftstick', 'rightstick'}
+        for field, value in (('paused', True), ('game_menu', SimpleNamespace(page='menu')),
+                             ('cutscene_replay', object()), ('demo', object()), ('intro', object()),
+                             ('controller_enabled', False), ('foreground', False)):
+            with self.subTest(field=field):
+                host = RoutedHost()
+                host.process_pad_input(both, now=0)
+                with patch.object(host, field, value, create=True):
+                    host.process_pad_input(both, now=.9, foreground=field != 'foreground')
+                self.assertIsNone(host.pad_restart_progress)
+                host.process_pad_input(both, now=1)
+                host.process_pad_input(both, now=3)
+                host.apply_game_action.assert_not_called()
+
+    def test_restart_needs_one_pad_and_does_not_inherit_another_pads_time(self):
+        host = RoutedHost()
+        host.show_hud_notice = Mock()
+
+        def pad(instance, *buttons):
+            return PadState(instance, 'Pad', 'xbox', frozenset(buttons))
+
+        mixed = (pad(1, 'leftstick'), pad(2, 'rightstick'))
+        host.update_gamepads(mixed, now=0, foreground=True)
+        host.update_gamepads(mixed, now=2, foreground=True)
+        self.assertIsNone(host.pad_restart_progress)
+        for instance, now in ((1, 3), (2, 3.8), (2, 4.5)):
+            host.update_gamepads([pad(instance, 'leftstick', 'rightstick')], now=now, foreground=True)
+        host.apply_game_action.assert_not_called()
+        host.update_gamepads([pad(2, 'leftstick', 'rightstick')], now=5, foreground=True)
+        host.apply_game_action.assert_called_once_with('restart', preserve_controls=True)
+
+    def test_single_click_remains_bindable_and_both_together_take_priority(self):
+        host = RoutedHost()
+        host.controller_bindings.assign('grab', 0, 'leftstick')
+        host.controller_bindings.assign('sword', 0, 'rightstick')
+        host.process_pad_input({'leftstick', 'rightstick'}, now=0)
+        host.process_pad_input(set(), now=.3)
+        self.assertEqual(host.calls, [])
+        host.process_pad_input({'leftstick'}, now=1)
+        host.process_pad_input({'leftstick', 'rightstick'}, now=1.1)
+        host.process_pad_input(set(), now=1.2)
+        self.assertEqual(host.calls, [('shift', True), ('shift', False)])
+
     def test_pad_buttons_reach_the_game_as_original_keys_in_chord_order(self):
         host = RoutedHost()
         host.process_pad_input({'dpright', 'rightshoulder', 'a'}, now=0)
@@ -2557,6 +2622,53 @@ class SceneTests(unittest.TestCase):
         scene.update_gamepads([PadState(7, 'Pad', 'xbox', frozenset({'dpright'}))], now=0,
                               foreground=True)
         self.assertEqual(scene.held_directions, [])
+
+    def test_stick_restart_stops_on_disconnect_death_or_opening_the_menu(self):
+        scene = self.new_scene()
+        scene.controller_enabled = True
+        pad = PadState(3, 'Pad', 'xbox', frozenset(('leftstick', 'rightstick')))
+        with patch.object(scene, 'restart_level') as restart:
+            scene.update_gamepads([pad], now=0, foreground=True)
+            scene.update_gamepads([], now=.8, foreground=False)
+            self.assertTrue(scene.paused)
+            self.assertIsNone(scene.pad_restart_progress)
+            scene.set_paused(False)
+            scene.update_gamepads([pad], now=1, foreground=True)
+            with patch.object(scene.death, 'counter', 0):
+                scene.update_gamepads([pad], now=2, foreground=True)
+                self.assertIsNone(scene.pad_restart_progress)
+            scene.update_gamepads([PadState(3, 'Pad', 'xbox')], now=3, foreground=True)
+            scene.update_gamepads([pad], now=4, foreground=True)
+            scene.update_gamepads([PadState(3, 'Pad', 'xbox', pad.buttons | {'start'})],
+                                  now=5, foreground=True)
+            self.assertIsNotNone(scene.game_menu)
+            self.assertIsNone(scene.pad_restart_progress)
+            restart.assert_not_called()
+
+    def test_stick_clicks_show_progress_and_restart_like_alt_r(self):
+        scene = self.new_scene()
+        scene.peaceful = True
+        scene.jump_to_room(1, row=1, x=250, facing=1)
+        scene.controller_enabled = True
+        pad = PadState(7, 'Pad', 'xbox', frozenset(('leftstick', 'rightstick')))
+        with patch.object(scene, 'restart_level', wraps=scene.restart_level) as restart:
+            send(scene, 'Right', True)
+            scene.update_gamepads([pad], now=0, foreground=True)
+            scene.update_gamepads([pad], now=.5, foreground=True)
+            scene.render()
+            x, y = scene.native_viewport.width // 2, scene.native_viewport.height - 3
+            self.assertEqual(scene.native_viewport.getpixel((x - 3, y)), scene.hud_text_color)
+            self.assertNotEqual(scene.native_viewport.getpixel((x + 3, y)), scene.hud_text_color)
+            self.assertNotEqual(scene.screenshot_viewport.getpixel((x - 3, y)), scene.hud_text_color)
+            restart.assert_not_called()
+            scene.update_gamepads([pad], now=1, foreground=True)
+            scene.update_gamepads([pad], now=3, foreground=True)
+            restart.assert_called_once_with()
+            self.assertIsNone(scene.pad_restart_progress)
+            self.assertFalse(scene.paused)
+            self.assertEqual(scene.held_directions, [1])
+            send(scene, 'Right', False)
+            self.assertFalse(scene.held_directions)
 
     def test_f6_and_ctrl_z_save_once_per_press_in_the_remap_list(self):
         scene = self.new_scene()

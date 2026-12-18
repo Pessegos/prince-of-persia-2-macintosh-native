@@ -353,6 +353,11 @@ same original keys:
   delivered before directions pressed in the same poll, and released after
   them. The stick has hysteresis; up needs a firmer push (0.65) than sideways
   (0.5) so running does not jump by accident.
+- Hold both stick buttons (**LS + RS** or **L3 + R3**) on one controller
+  for one second during play to restart the level just like **Alt+R**.
+  A bar fills under **Restart level**. Release either button early to cancel.
+  Pausing or losing focus also cancels the hold. A continuous hold restarts
+  only once. Each stick click can still be assigned individually.
 - Menus, copy protection and text fields: D-pad/stick navigate with repeat
   (0.35 s, then every 0.08 s), A is Enter, B is Esc, LB/RB are Page Up/Down,
   X clears a slot and Y restores it in the remapping list. On the controller

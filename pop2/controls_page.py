@@ -542,7 +542,7 @@ class ControlsPage:
     # Wide enough for "Change buttons..." at its own width: a squeezed label loses columns.
     BUTTONS = ((74, 318, 250, 344), (262, 318, 438, 344))
     # Its label is centred under the status line; the check box stands to the left of it.
-    TOGGLE = (169, 286, 325, 304)
+    TOGGLE = (169, 296, 325, 313)
     RESTORE = (64, 293, 302, 312)
     CANCEL = (310, 293, 448, 312)
     KEY_SLOTS = ((209, 292), (298, 381), (387, 470))
@@ -1164,6 +1164,8 @@ class ControlsPage:
             text(names, 256, status_y, c(GOLD), 'center', 420)
         else:
             text('No controller connected', 256, status_y, c(MUTED), 'center', 420)
+        left, right = (pad_name(stick, self.style) for stick in ('leftstick', 'rightstick'))
+        text(f'Hold {left} and {right} for 1s to restart level', 256, 281, c(MUTED), 'center', 420)
 
     def hints(self):
         if self.input_device == 'pad':

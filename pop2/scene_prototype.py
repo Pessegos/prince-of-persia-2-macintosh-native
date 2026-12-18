@@ -4731,6 +4731,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             self.screenshot_viewport.paste(text, ((VIEWPORT_WIDTH - text.width) // 2, y), text)
         message = getattr(self, 'time_message', None)
         notice = getattr(self, 'audio_notice_text', None)
+        restart_progress = getattr(self, 'pad_restart_progress', None)
         hud_text = (notice if notice is not None else
                     self.pause_text if self.paused else
                     self.restart_text if self.death.prompt_visible else
@@ -4738,7 +4739,16 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         if flash is not None and notice is None and not self.paused and hud_text is not None:
             hud_text = flash_viewport(hud_text, flash)
         demo_paused = self.paused and getattr(self, "demo", None) is not None
-        if (hud_text is not None and not demo_paused
+        if restart_progress is not None and self.pad_restart_available():
+            label = self.ui_font.text("Restart level", self.hud_text_color)
+            x = (VIEWPORT_WIDTH - label.width) // 2
+            y = VIEWPORT_HEIGHT - 3
+            ink = label.getbbox()
+            top = ROOM_HEIGHT + (y - ROOM_HEIGHT - (ink[3] - ink[1])) // 2 - ink[1]
+            viewport.paste(label, (x, top), label)
+            viewport.paste((72, 72, 72, 255), (x, y, x + label.width, y + 2))
+            viewport.paste(self.hud_text_color, (x, y, x + round(label.width * restart_progress), y + 2))
+        elif (hud_text is not None and not demo_paused
                 and self.dev_menu is None and self.game_menu is None):
             ink = (self.pause_text if notice is not None else hud_text).getbbox()
             pause_y = ROOM_HEIGHT + (VIEWPORT_HEIGHT - ROOM_HEIGHT - (ink[3] - ink[1])) // 2 - ink[1]

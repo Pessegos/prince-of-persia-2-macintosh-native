@@ -120,6 +120,8 @@ PRESS_ORDER.update(dict.fromkeys(DIRECTION_CHORDS, 1))
 PAD_SHOWN_KEYS = frozenset(('a', 'b', 'dpup', 'dpdown', 'dpleft', 'dpright'))
 MENU_REPEAT_DELAY = 0.35
 MENU_REPEAT_INTERVAL = 0.08
+RESTART_CLICKS = frozenset(('leftstick', 'rightstick'))
+RESTART_HOLD_SECONDS = 1.0
 
 
 class InputRouting:
@@ -340,6 +342,7 @@ class InputRouting:
 
     def forget_routed_keys(self):
         """Focus loss: every hold is gone, so are the router's records."""
+        self.cancel_pad_restart()
         self.key_router.clear()
         self.__dict__['pad_suppressed'] = set(self.__dict__.get('pad_held', ()))
         self.__dict__['pad_repeat'] = {}
@@ -381,14 +384,60 @@ class InputRouting:
         action = self.controller_bindings.action_for(name)
         return ACTION_BY_NAME[action].canonical if action is not None else None
 
-    def process_pad_input(self, held, now=None, foreground=True):
+    pad_restart_pads = frozenset()
+    pad_restart_hold = None
+    pad_restart_progress = None
+
+    def cancel_pad_restart(self):
+        # Keep the button edges: resuming with both sticks held must not
+        # start another countdown until the player releases one.
+        self.pad_restart_hold = self.pad_restart_progress = None
+
+    def pad_restart_available(self):
+        return (not self.paused and self.input_context() == 'gameplay'
+                and self.gameplay_controls_available() and getattr(self, 'controller_enabled', True))
+
+    def process_pad_input(self, held, now=None, foreground=True, *, pads=None):
         """Edges between two pad snapshots, as presses of original keys."""
         now = time.perf_counter() if now is None else now
+        held = frozenset(held)
+        # Normal gameplay merges all controllers. A restart needs both
+        # clicks on the same controller for the entire second.
+        previous = self.pad_restart_pads
+        if not RESTART_CLICKS <= held:
+            if previous:
+                self.pad_restart_pads = frozenset()
+                self.cancel_pad_restart()
+            return self.route_pad_edges(held, now, foreground, shortcut=False)
+        pairs = (frozenset(pad.instance for pad in pads if RESTART_CLICKS <= pad.buttons)
+                 if pads is not None else frozenset((0,)))
+        self.pad_restart_pads = pairs
+        shortcut = bool(pairs) and foreground and self.pad_restart_available()
+        self.route_pad_edges(held, now, foreground, shortcut)
+        # A simultaneous menu or pause press takes priority.
+        if not shortcut or not self.pad_restart_available():
+            self.cancel_pad_restart()
+            return
+        hold = self.pad_restart_hold
+        if hold is None or hold[0] not in pairs:
+            self.cancel_pad_restart()
+            fresh = pairs - previous
+            if not fresh:
+                return
+            self.pad_used = True
+            self.note_input_device('pad')
+            self.pad_restart_hold = hold = (min(fresh), now)
+        self.pad_restart_progress = (now - hold[1]) / RESTART_HOLD_SECONDS
+        if self.pad_restart_progress >= 1:
+            self.cancel_pad_restart()
+            self.apply_game_action('restart', preserve_controls=True)
+
+    def route_pad_edges(self, held, now, foreground, shortcut):
         state = self.__dict__
         previous = state.get('pad_held', frozenset())
         suppressed = state.setdefault('pad_suppressed', set())
         repeat = state.setdefault('pad_repeat', {})
-        state['pad_held'] = held = frozenset(held)
+        state['pad_held'] = held
         suppressed &= held
         if not foreground:
             suppressed |= held
@@ -402,6 +451,8 @@ class InputRouting:
             if router.recorded(source):
                 self.release_pad_source(source)
         pressed = held - previous - suppressed
+        if shortcut:
+            pressed -= RESTART_CLICKS
         context = self.input_context()
         if context == 'listening':
             page = self.controls_page()
@@ -457,6 +508,7 @@ class InputRouting:
             self.deliver_key(key, False)
 
     def release_all_pad_inputs(self):
+        self.cancel_pad_restart()
         for source in self.key_router.pad_sources():
             self.release_pad_source(source)
         self.__dict__['pad_repeat'] = {}
