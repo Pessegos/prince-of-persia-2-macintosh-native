@@ -134,6 +134,35 @@ class HarbourTests(unittest.TestCase):
         # A translated copy would still line up once centred on the sun.
         self.assertGreater(np.count_nonzero(masks[44] ^ masks[55]), 100)
 
+    def test_outer_glints_follow_the_painted_wave_crests(self):
+        art = Harbour()
+        self.addCleanup(art.close)
+        for slot in (55, 132):  # Sun and moon, clear of the shore and hull.
+            center = 2 * int(art.travel[slot, 2])
+            # Sample the fringe outside the 22-pixel core at logical scale.
+            edge = slice(center + 46, center + 68, 2)
+            samples = []
+            for seconds in (0, 0.81):
+                image = np.asarray(art.render(seconds, slot))
+                tide = art._tide(art.frame, art._level)
+                path = np.s_[518:590:2, edge, :3]
+                lit = (image[path].astype(np.int16) - tide[path] > 5).any(axis=2)
+                self.assertTrue(lit.any())
+                # Highlights land on the bright lip, not in the trough.
+                wave = tide[518:592:2, edge, 1]
+                self.assertTrue((wave[:-1][lit] > wave[1:][lit]).all())
+                samples.append(lit)
+            self.assertFalse(np.array_equal(*samples))
+
+    def test_sun_keeps_a_bright_core_when_leaving_and_returning_to_rest(self):
+        art = Harbour()
+        self.addCleanup(art.close)
+        # The hand-off used to fade both layers and dip below 215 green.
+        for slot in (16, 17, 18, 302, 304):
+            image = np.asarray(art.render(slot * TICK, slot))
+            center = 2 * int(art.travel[slot, 2])
+            self.assertGreater(image[518:590, center - 24:center + 24, 1].max(), 225)
+
     def test_moving_reflection_avoids_hull_bank_and_harbour_lights(self):
         art = Harbour()
         self.addCleanup(art.close)

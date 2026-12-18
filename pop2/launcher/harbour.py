@@ -17,6 +17,11 @@ NEAREST = Image.Resampling.NEAREST
 # mask's top edge. Leave dark gaps and more space between the near waves.
 CRESTS = np.array([1, 3, 5, 7, 9, 10, 12, 14, 16, 18, 20, 23, 24, 27, 29, 32, 36])[:, None]
 ACROSS = np.arange(-22, 23)
+# The weaker glints spread beyond the central band and follow the tide.
+RADIUS = 33
+OFFSETS = np.arange(-RADIUS, RADIUS + 1)
+ROWS = np.arange(1, 37)[:, None]
+DEPTH = ROWS / 36
 
 
 def ease(value, start=0.0, end=1.0):
@@ -89,9 +94,34 @@ def glints(center, low, phase):
     beam = np.exp(-((ACROSS + sway) / width) ** 2)
     falloff = 0.26 + 0.76 * np.exp(-((row - 16 + 6 * low) / 14) ** 2)
     light = np.clip((slope * beam - 0.16) * 1.56, 0, 1) * falloff
-    light = np.rint(light * 10) / 10
-    i, j = np.nonzero(light)
-    return row[i, 0], x[j], light[i, j, None]
+    return np.rint(light * 10) / 10
+
+
+def ripples(center, low, phase, surface):
+    """Return lit positions, colour weights and opacity for one tide pose."""
+    # A bright ridge catches light on the side facing the viewer. Exclude
+    # samples next to non-water pixels so hulls cannot create false crests.
+    back, here, front = surface[:-2], surface[1:-1], surface[2:]
+    crest = here - (0.76 * front + 0.24 * back)
+    peak = np.clip((crest - 2) / 18, 0, 1)
+    peak[(back < 0) | (here < 0) | (front < 0)] = 0
+
+    x = center + OFFSETS
+    shift = np.sin(0.32 * x + 3.2 * ROWS + 2 * phase)
+    sparkle = np.cos(0.54 * x - 2.4 * ROWS + 3 * phase)
+    width = (12 + 15 * DEPTH) * (0.96 + 0.46 * low)
+    ambient = peak * (0.69 + 0.19 * shift + 0.12 * sparkle) * np.exp(-(OFFSETS / width) ** 2)
+    fringe = np.maximum(0, ambient - 0.10) * (0.56 + 0.31 * low)
+
+    core = np.zeros_like(peak)
+    core[CRESTS - 1, ACROSS + RADIUS] = glints(center, low, phase)
+    scatter = np.maximum(0.16, 0.86 + 0.18 * shift + 0.27 * sparkle + 0.37 * peak)
+    weight = np.minimum(1, core * scatter)
+    alpha = np.minimum(1, np.maximum(weight * 1.25, fringe))
+    alpha = np.rint(alpha * 16) / 16
+    i, j = np.nonzero(alpha)
+    light = np.maximum(weight, 0.78 * fringe)
+    return i + 1, x[j], light[i, j, None], alpha[i, j, None]
 
 
 class Paper:
@@ -163,6 +193,11 @@ class Harbour:
         # Amber window reflections are identifiable in the night palette,
         # even when the current sunset colours are close to the water's.
         self.lamplight = rgb[-1, :, 0] > rgb[-1, :, 1]
+        # The daylight water inks have increasing green values. Use that
+        # fixed scale for wave height even when the palette changes at dusk.
+        day = rgb[0]
+        self.surface = day[:, 1].astype(np.int16)
+        self.surface[(day[:, 0] > 54) | (day[:, 2] < 103)] = -1
         self.shore = data["shore"]
         self.hulls = data["hulls"]
         self.travel = data["travel"]
@@ -224,8 +259,10 @@ class Harbour:
         y, x = np.where(self.glint[self.ids[518:590, 422:470]])
         y += 518
         x += 422
-        blend = ease(abs(dx), 0, 20)
-        painted = canvas[y, x, :3]
+        moon = self._level >= HALF_TURN // 4
+        blend = ease(abs(dx), 0, 36 if moon else 24)
+        if blend < 1:
+            painted = canvas[y, x, :3]
         canvas[y, x] = canvas[y, x + 48]
         if not strength:
             return
@@ -233,25 +270,35 @@ class Harbour:
             x += 2 * dx
             wet = ~self.lamplight[self.ids[y, x]]
             y, x, painted = y[wet], x[wet], painted[wet]
-            water = canvas[y, x, :3]
-            canvas[y, x, :3] = np.rint(
-                water * blend + np.maximum(water, painted) * (1 - blend)
-            )
+            extra = np.maximum(0, painted.astype(float) - canvas[y, x, :3])
 
+        self._project(canvas, center, dx, moon, strength, blend)
+        if blend < 1:
+            # Add the painted contribution after projection. Cross-fading
+            # over the old light twice would dim the overlap near rest.
+            combined = canvas[y, x, :3] + extra * (1 - blend) ** 0.92
+            canvas[y, x, :3] = np.rint(np.minimum(255, combined))
+
+    def _project(self, canvas, center, dx, moon, strength, blend):
         # The sun and moon trace arcs of 71 and 122 pixels respectively.
-        moon = self._level >= HALF_TURN // 4
         low = (dx / (122 if moon else 71)) ** 2
-        row, x, light = glints(center, low, tau * self.frame / len(self.hulls))
+        phase = tau * self.frame / len(self.hulls)
+        # Sample one logical pixel above and below the path as well.
+        left, right = 2 * (center - RADIUS), 2 * (center + RADIUS + 1)
+        surface = self.surface[self.ids[516:592:2, left:right:2]]
+        row, x, light, alpha = ripples(center, low, phase, surface)
         if moon:
-            edge, core = (87, 127, 201), (191, 216, 255)
-            strength *= 0.54
+            edge, core = (88, 134, 209), (200, 221, 255)
+            alpha *= 0.54
         else:
             warm = ease(self._level, 3, 29)
-            edge = (68 + 185 * warm, 187 - 62 * warm, 209 - 110 * warm)
-            core = (255, 255 - 24 * warm, 225 - 84 * warm)
+            edge = (90 + 165 * warm, 190 - 52 * warm, 212 - 133 * warm)
+            core = (255, 255 - 22 * warm, 225 - 73 * warm)
         bright = np.clip(light * 1.36 - 0.19, 0, 1)
         tint = edge * (1 - bright) + core * bright
-        alpha = np.minimum(light * 1.3, 1) * strength * blend
+        # The nearest glints fade first when the disc dips below the skyline.
+        alpha *= strength
+        alpha *= 1 + (1 - strength) * (0.95 - 1.90 * DEPTH[row - 1])
 
         # The rolling hull can mask half a logical pixel. Its last mask
         # row and the last shore row are open water, also true below them.
@@ -265,7 +312,7 @@ class Harbour:
         # Leave the warm harbour lights and brighter wake intact.
         wet &= ~self.lamplight[self.ids[516 + y, x]]
         gain = np.maximum(0, tint[:, None, :] - water)
-        canvas[516 + y, x, :3] = water + np.rint(gain * (alpha * wet)[:, :, None])
+        canvas[516 + y, x, :3] = water + np.rint(gain * (alpha * wet)[:, :, None] * blend**0.92)
 
     def _sky(self, canvas, slot):
         sky = self.data[f"sky{slot}"]
