@@ -183,10 +183,20 @@ group.
 **Change keys...** provides three slots per action so Down, Num 2 and Num 5
 can each be edited independently. **Change buttons...** provides two per
 action. Enter (or A) waits for the next key or button, Delete (or X) clears a
-slot, Esc (or B) goes back, **Defaults** restores the original layout. A key
-already used elsewhere swaps places with the slot's previous key, so one key
-never does two things. Page Up/Page Down (LB/RB) switch tabs. The hints follow
-whichever device was used last.
+slot and Esc (or B) goes back. Page Up/Page Down (LB/RB) switch tabs. The
+hints follow whichever device was used last.
+
+- **F6** restores just the highlighted slot. At the keyboard's **Press...**
+  prompt, click the restore button or press F6 to use the original key shown.
+  An originally empty slot becomes empty again. Esc cancels the prompt.
+- On the controller, highlight the slot and press **Y** (Xbox), **Triangle**
+  (PlayStation) or **X** (Nintendo) to restore it. Once **Press...** appears,
+  this button can be assigned like any other. Menu, Options or Plus cancels.
+- **Defaults** restores the entire layout for the selected device.
+- **Ctrl+Z** in the list undoes the last edit, including **Defaults**. Choosing
+  or restoring a key already in use swaps it with the slot's previous key.
+  One undo reverses both sides. The Controls page keeps up to 32 edits per
+  device until it closes. Each change and undo is saved immediately.
 
 Choices are kept in `preferences.json` beside the saves
 (`keyboard_bindings`, `controller_bindings`, `controller_enabled`). A damaged
@@ -345,8 +355,8 @@ same original keys:
   (0.5) so running does not jump by accident.
 - Menus, copy protection and text fields: D-pad/stick navigate with repeat
   (0.35 s, then every 0.08 s), A is Enter, B is Esc, LB/RB are Page Up/Down,
-  X clears a slot on the Controls page. On the Controls page's Controller
-  tab only the D-pad, A and B act (see above).
+  X clears a slot and Y restores it in the remapping list. On the controller
+  overview only the D-pad, A and B act (see above).
 - Intro/demo: face buttons skip like Space. Cutscene replay: A pauses, B stops.
 - Input is ignored while the window is not in the foreground, and anything
   held across a focus change waits for a fresh press.

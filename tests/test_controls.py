@@ -619,6 +619,66 @@ class ControlsPageTests(unittest.TestCase):
     def page(self, **options):
         return ControlsPage(Bindings('keyboard'), Bindings('controller'), **options)
 
+    def test_restore_one_slot_swaps_and_undo_restores_both_sides(self):
+        page = self.page()
+        page.view = 'remap'
+        page.keyboard.assign('jump_left', 1, 'w')
+        page.keyboard.assign('jump_right', 0, 'KP_7')
+        before = page.keyboard.copy()
+        page.focus = page.controls().index(('slot', 'jump_left', 0))
+        page.activate()
+        self.assertEqual(page.capture_key('F6'), 'controls_saved')
+        self.assertIsNone(page.listening)
+        self.assertEqual(page.keyboard.keys('jump_left'), ('KP_7', 'w'))
+        self.assertEqual(page.keyboard.keys('jump_right'), ('KP_9',))
+        self.assertIn('Jump Right', page.message)
+        page.key('F6')  # No change, so no extra undo step.
+        page.key('Down')
+        self.assertEqual(page.key('z', control=True), 'controls_saved')
+        self.assertEqual(page.focused, ('slot', 'jump_left', 0))
+        self.assertEqual(page.keyboard, before)
+        self.assertEqual(page.key('z', control=True), 'changed')
+
+    def test_restore_empty_slot_by_mouse_cancel_and_locked_slot(self):
+        page = self.page()
+        page.view = 'remap'
+        page.keyboard.assign('jump_left', 1, 'w')
+        page.focus = page.controls().index(('slot', 'jump_left', 1))
+        page.activate()
+        self.assertEqual(page.click(*page.CANCEL[:2]), 'changed')
+        self.assertIsNone(page.listening)
+        self.assertEqual(page.keyboard.keys('jump_left'), ('KP_7', 'w'))
+        page.activate()
+        self.assertEqual(page.click(*page.RESTORE[:2]), 'controls_saved')
+        self.assertEqual(page.keyboard, Bindings('keyboard'))
+        for device in ('keyboard', 'controller'):
+            page.switch_device(device)
+            page.focus = page.controls().index(('slot', 'menu', 0))
+            self.assertEqual(page.key('F6'), 'changed')
+            self.assertIsNone(page.listening)
+            self.assertEqual(page.bindings, Bindings(device))
+
+    def test_undo_clear_and_defaults_are_separate_for_each_device(self):
+        page = self.page()
+        page.view = 'remap'
+        page.key('Delete')
+        cleared = page.keyboard.copy()
+        page.focus = page.controls().index('defaults')
+        page.activate()
+        self.assertEqual(page.keyboard, Bindings('keyboard'))
+        page.switch_device('controller')
+        page.focus = page.controls().index(('slot', 'jump_forward', 0))
+        page.key('Delete')
+        page.switch_device('keyboard')
+        page.key('z', control=True)
+        self.assertEqual(page.keyboard, cleared)
+        page.key('z', control=True)
+        self.assertEqual(page.keyboard, Bindings('keyboard'))
+        self.assertFalse(page.controller.keys('jump_forward'))
+        page.switch_device('controller')
+        page.key('Z', control=True)
+        self.assertEqual(page.controller, Bindings('controller'))
+
     def test_jump_slots_can_be_assigned_to_letters_and_triggers_then_restored(self):
         page = self.page()
         page.view = 'remap'
@@ -2131,10 +2191,12 @@ class ControlsPageFontTests(unittest.TestCase):
                 page.device = device
                 for view in ('overview', 'remap'):
                     page.view = view
-                    for listening in (None, (page.bindings.actions[0], 0)):
-                        page.listening = listening
+                    for source, listening in (('keyboard', None), ('pad', None),
+                                              ('keyboard', (page.bindings.actions[0], 0)),
+                                              ('pad', ('jump_left', 1))):
+                        page.input_device, page.listening = source, listening
                         squeezed.clear()
-                        with self.subTest(style=style, device=device, view=view, listening=bool(listening)):
+                        with self.subTest(style=style, device=device, view=view, source=source, listening=listening):
                             with patch.object(Image.Image, 'resize', watch):
                                 page.draw(viewport, font)
                             self.assertEqual(squeezed, [])
@@ -2495,6 +2557,67 @@ class SceneTests(unittest.TestCase):
         scene.update_gamepads([PadState(7, 'Pad', 'xbox', frozenset({'dpright'}))], now=0,
                               foreground=True)
         self.assertEqual(scene.held_directions, [])
+
+    def test_f6_and_ctrl_z_save_once_per_press_in_the_remap_list(self):
+        scene = self.new_scene()
+        # Neither half of Ctrl+Z may trigger a custom menu command.
+        scene.keyboard_bindings.assign('pause', 1, 'Control')
+        scene.keyboard_bindings.assign('menu', 1, 'z')
+        initial = scene.keyboard_bindings.copy()
+        scene.open_controls_page()
+        page = scene.controls_page()
+        page.view = 'remap'
+        page.focus = page.controls().index(('slot', 'jump_left', 0))
+        for key in ('Return', 'w', 'Return', 'F6'):
+            send(scene, key, True)
+            send(scene, key, False)
+        self.assertEqual(load_preferences().keyboard_bindings['jump_left'][0], 'KP_7')
+        send(scene, 'Control_L', True)
+        for _ in range(2):
+            send(scene, 'z', True, state=4)
+        self.assertEqual(scene.keyboard_bindings.keys('jump_left'), ('w',))
+        self.assertEqual(load_preferences().keyboard_bindings['jump_left'][0], 'w')
+        send(scene, 'z', False, state=4)
+        send(scene, 'z', True, state=4)
+        send(scene, 'z', False, state=4)
+        send(scene, 'Control_L', False)
+        self.assertEqual(scene.keyboard_bindings, initial)
+        self.assertEqual(page.view, 'remap')
+
+    def test_pad_top_button_restores_on_list_but_is_assignable_at_press(self):
+        scene = self.new_scene()
+        scene.open_controls_page()
+        page = scene.controls_page()
+        page.switch_device('controller')
+        page.view = 'remap'
+        page.focus = page.controls().index(('slot', 'jump_forward', 0))
+        for button in ('a', 'y'):
+            scene.process_pad_input({button})
+            scene.process_pad_input(set())
+        self.assertEqual(page.controller.keys('jump_forward'), ('y',))
+        self.assertEqual(page.controller.keys('time'), ('a',))
+        scene.process_pad_input({'y'})
+        scene.process_pad_input(set())
+        self.assertEqual(page.controller, Bindings('controller'))
+        self.assertEqual(load_preferences().controller_bindings['jump_forward'][0], 'a')
+
+    def test_ctrl_stays_assignable_and_the_top_button_overrides_pause_only_in_the_list(self):
+        scene = self.new_scene()
+        scene.open_controls_page()
+        page = scene.controls_page()
+        page.view = 'remap'
+        page.focus = page.controls().index(('slot', 'jump_left', 1))
+        page.activate()
+        send(scene, 'Control_R', True)
+        send(scene, 'Control_R', False)
+        self.assertEqual(page.keyboard.keys('jump_left'), ('KP_7', 'Control'))
+        page.switch_device('controller')
+        page.controller.assign('pause', 0, 'y')
+        page.focus = page.controls().index(('slot', 'pause', 0))
+        scene.process_pad_input({'y'})
+        scene.process_pad_input(set())
+        self.assertEqual(page.view, 'remap')
+        self.assertEqual(page.controller, Bindings('controller'))
 
     def test_controls_page_remaps_a_key_and_keeps_it(self):
         scene = self.new_scene()

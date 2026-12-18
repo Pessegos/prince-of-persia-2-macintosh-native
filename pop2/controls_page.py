@@ -1,11 +1,12 @@
 """The Controls page of the game menu: what each key and button does.
 
 Port-only. The overview draws the keyboard or the controller with each
-action's keys lit; the remap view lists two keys per action. It edits the
+action's keys lit; the remap view lists keys or buttons per action. It edits the
 window's live Bindings, so a change works at once; the window keeps it.
 """
 
 import colorsys
+from collections import deque
 import functools
 import math
 import sys
@@ -542,6 +543,8 @@ class ControlsPage:
     BUTTONS = ((74, 318, 250, 344), (262, 318, 438, 344))
     # Its label is centred under the status line; the check box stands to the left of it.
     TOGGLE = (169, 286, 325, 304)
+    RESTORE = (64, 293, 302, 312)
+    CANCEL = (310, 293, 448, 312)
     KEY_SLOTS = ((209, 292), (298, 381), (387, 470))
     PAD_SLOTS = ((232, 344), (352, 464))
     KEYBOARD_ORIGIN = (54, 83)   # the free height is shared: tabs, keyboard, legend, buttons
@@ -565,6 +568,7 @@ class ControlsPage:
         self.listening = None
         self.message = ''
         self.message_error = False
+        self.history = {kind: deque(maxlen=32) for kind in ('keyboard', 'controller')}
         self.input_device = 'keyboard'
         self.locks = frozenset(('NUM',))
         # The pads as they are held now, drawn on the controller overview.
@@ -746,6 +750,36 @@ class ControlsPage:
     def say(self, message, error=False):
         self.message, self.message_error = message, error
 
+    def saved(self, before, message=''):
+        # A swap or a full reset is a single edit. Keep the live Bindings
+        # object shared with the window when undoing it.
+        if before != self.bindings.slots:
+            self.history[self.device].append((before, self.focus))
+        self.say(message)
+        return 'controls_saved'
+
+    def undo(self):
+        history = self.history[self.device]
+        if not history:
+            self.say('Nothing to undo')
+            return 'changed'
+        self.bindings.slots, self.focus = history.pop()
+        self.say('Change undone')
+        return 'controls_saved'
+
+    def restore_slot(self):
+        if self.listening is not None:
+            action, slot = self.listening
+            self.listening = None
+        elif isinstance(self.focused, tuple):
+            _, action, slot = self.focused
+        else:
+            return 'changed'
+        before = self.bindings.to_saved()
+        if not self.bindings.restore(action, slot):
+            return self.activate()  # Explain a locked slot.
+        return self.assignment_saved(before, action, 'Default restored')
+
     # -- input ----------------------------------------------------------
     def activate(self):
         control = self.focused
@@ -762,11 +796,11 @@ class ControlsPage:
         if control == 'back':
             return self.back()
         if control == 'defaults':
+            before = self.bindings.to_saved()
             restored = type(self.bindings).defaults(self.bindings.kind)
             self.bindings.slots = restored.slots
-            self.say('Default keys restored' if self.device == 'keyboard'
-                     else 'Default buttons restored')
-            return 'controls_saved'
+            return self.saved(before, 'Default keys restored' if self.device == 'keyboard'
+                              else 'Default buttons restored')
         _kind, action, slot = control
         if self.bindings.slot_locked(action, slot):
             locked = (LOCKED_KEYS if self.device == 'keyboard' else PAD_LOCKED)[action]
@@ -786,11 +820,14 @@ class ControlsPage:
         return 'controls_back'
 
     def key(self, key, backwards=False, char='', control=False):
+        if self.view == 'remap' and control and key.lower() == 'z':
+            return self.undo()
         if key == 'Escape':
             return self.back()
         if key in ('Prior', 'Next'):
             return self.switch_device('keyboard' if key == 'Prior' else 'controller')
         if key == 'Tab':
+            self.message = ''
             self.focus = (self.focus + (-1 if backwards else 1)) % len(self.controls())
             return 'changed'
         if key in ('Return', 'KP_Enter', 'space'):
@@ -823,11 +860,13 @@ class ControlsPage:
         controls = self.controls()
         control = self.focused
         actions = self.bindings.actions
+        if key == 'F6':
+            return self.restore_slot()
         if key in ('Delete', 'BackSpace') and isinstance(control, tuple):
             _kind, action, slot = control
+            before = self.bindings.to_saved()
             if self.bindings.clear(action, slot):
-                self.message = ''
-                return 'controls_saved'
+                return self.saved(before)
             return self.activate()
         if isinstance(control, tuple):
             _kind, action, slot = control
@@ -841,6 +880,7 @@ class ControlsPage:
             row = (row + (-1 if key == 'Up' else 1)) % (len(actions) + 1)
         else:
             return 'changed'
+        self.message = ''
         self.focus = (controls.index(('slot', actions[row], slot)) if row < len(actions)
                       else controls.index('defaults' if slot == 0 else 'back'))
         return 'changed'
@@ -849,6 +889,8 @@ class ControlsPage:
         """The key pressed while a keyboard slot waits for one."""
         if self.listening is None:
             return 'changed'
+        if keysym == 'F6' and self.device == 'keyboard':
+            return self.restore_slot()
         action, slot = self.listening
         self.listening = None
         if keysym == 'Escape':
@@ -868,15 +910,19 @@ class ControlsPage:
 
     def capture(self, action, slot, token):
         bindings = self.bindings
-        before = {name: list(slots) for name, slots in bindings.slots.items()}
+        before = bindings.to_saved()
         if not bindings.assign(action, slot, token):
             self.say(f'{self.name(token) or "That key"} is kept for the window'
                      if self.device == 'keyboard' else f'{self.name(token)} cannot be used', True)
             return 'changed'
-        moved = [name for name, slots in bindings.slots.items()
+        return self.assignment_saved(before, action)
+
+    def assignment_saved(self, before, action, message=''):
+        moved = [name for name, slots in self.bindings.slots.items()
                  if name != action and slots != before[name]]
-        self.say(f'Swapped with {ACTION_BY_NAME[moved[0]].label}' if moved else '')
-        return 'controls_saved'
+        if moved:
+            message = f'Swapped with {ACTION_BY_NAME[moved[0]].label}'
+        return self.saved(before, message)
 
     # -- pointer --------------------------------------------------------
     @property
@@ -907,6 +953,12 @@ class ControlsPage:
         return left, top, right, top + self.row_height - 3
 
     def hit(self, x, y):
+        if self.listening is not None and self.device == 'keyboard':
+            if DevelopmentMenu.contains(self.RESTORE, x, y):
+                return 'restore'
+            if DevelopmentMenu.contains(self.CANCEL, x, y):
+                return 'cancel'
+            return None
         return next((index for index, control in enumerate(self.controls())
                      if DevelopmentMenu.contains(self.control_rect(control), x, y)), None)
 
@@ -914,12 +966,15 @@ class ControlsPage:
         index = self.hit(x, y)
         if index is None or index == self.focus or self.listening is not None:
             return False
+        self.message = ''
         self.focus = index
         return True
 
     def click(self, x, y):
         index = self.hit(x, y)
         if self.listening is not None:
+            if index == 'restore':
+                return self.restore_slot()
             self.listening = None
             return 'changed'
         if index is None:
@@ -1112,10 +1167,19 @@ class ControlsPage:
 
     def hints(self):
         if self.input_device == 'pad':
-            confirm, clear, back = (pad_name(button, self.style) for button in ('a', 'x', 'b'))
+            confirm, clear, default, back = (pad_name(button, self.style) for button in ('a', 'x', 'y', 'b'))
+            return f'{confirm}: change   {clear}: clear   {default}: default   {back}: back'
+        return 'Enter: edit   Del: clear   Ctrl-Z: undo   Esc: back'
+
+    def draw_capture(self, text, button):
+        if self.device == 'keyboard':
+            token = self.bindings.default_token(*self.listening)
+            label = f'Restore {key_name(token)}' if token else 'Default (empty)'
+            button(self.RESTORE, f'F6  {label}', False, c(GOLD))
+            button(self.CANCEL, 'Esc  Cancel', False)
         else:
-            confirm, clear, back = 'Enter', 'Delete', 'Esc'
-        return f'{confirm}: change    {clear}: clear    {back}: back'
+            cancel = pad_name('start', self.style)
+            text(f'Press a button    {cancel}: cancel', 256, 300, c(GOLD), 'center', 420)
 
     def draw_remap(self, image, draw, text, button, measure):
         keyboard = self.device == 'keyboard'
@@ -1168,10 +1232,20 @@ class ControlsPage:
         button(self.BUTTONS[0], 'Defaults', focused == 'defaults')
         button(self.BUTTONS[1], 'Back', focused == 'back')
         hints_y = self.BUTTONS[0][1] - 18
+        if self.listening is not None:
+            self.draw_capture(text, button)
+            return
         if self.message:
             text(self.message, 256, hints_y if keyboard else hints_y - 17,
                  c(ERROR) if self.message_error else c(GOLD), 'center', 420)
         elif not keyboard:
             text('D-pad and left stick always move and jump', 256, hints_y - 17, c(MUTED), 'center', 420)
         if not (keyboard and self.message):
-            text(self.hints(), 256, hints_y, c(MUTED), 'center', 420)
+            if self.input_device == 'pad' and self.style == 'playstation':
+                # The four PlayStation names would squeeze the bitmap lettering.
+                for x, token, label in ((60, 'a', 'Change'), (171, 'x', 'Clear'),
+                                        (267, 'y', 'Default'), (383, 'b', 'Back')):
+                    image.alpha_composite(button_icon(token, self.style), (x, hints_y - 2))
+                    text(label, x + 20, hints_y, c(MUTED))
+            else:
+                text(self.hints(), 256, hints_y, c(MUTED), 'center', 434)

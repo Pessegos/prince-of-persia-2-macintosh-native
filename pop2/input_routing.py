@@ -238,6 +238,21 @@ class InputRouting:
         context = self.input_context()
         source = event_source(event)
         router = self.key_router
+        if context == 'menu' and (page := self.controls_page()) is not None and page.view == 'remap':
+            # Ctrl may itself be bound to Pause or Menu. It must not
+            # leave the list before the Z arrives.
+            if event.keysym in ('Control_L', 'Control_R'):
+                if not router.recorded(source):
+                    router.press(source, None)
+                return 'break'
+            # Keep shortcuts local to the list. A held key must not restore
+            # another slot or undo a second change on autorepeat.
+            ctrl = bool(getattr(event, 'state', 0) & 4)
+            if (event.keysym == 'F6' or (ctrl and event.keysym.lower() == 'z')) and not self.alt_held(event):
+                if not router.recorded(source):
+                    router.press(source, None)
+                    self.apply_game_action(page.key(event.keysym, control=ctrl))
+                return 'break'
         if context == 'listening':
             page = self.controls_page()
             if not router.recorded(source) and (page.device == 'keyboard' or event.keysym == 'Escape'):
@@ -347,6 +362,8 @@ class InputRouting:
         if context in ('menu', 'text', 'copy', 'dev'):
             if name in ('a', 'b') or name in PAD_DIRECTIONS:
                 return PAD_MENU_KEYS[name]
+            if name == 'y' and page is not None and page.view == 'remap':
+                return 'F6'
             if name == 'x' and self.controls_page() is not None:
                 return 'Delete'
             action = self.controller_bindings.action_for(name)

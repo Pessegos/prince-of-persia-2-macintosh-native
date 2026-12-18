@@ -214,6 +214,17 @@ class Bindings:
     def slot_locked(self, action, slot):
         return slot == 0 and action in self.locked
 
+    def default_token(self, action, slot):
+        defaults = KEYBOARD_DEFAULTS if self.kind == 'keyboard' else CONTROLLER_DEFAULTS
+        return defaults[action][slot]
+
+    def restore(self, action, slot):
+        """Restore one slot, swapping with the current owner of its default."""
+        token = self.default_token(action, slot)
+        if token is None:
+            return self.clear(action, slot)
+        return self.assign(action, slot, token)
+
     def valid_token(self, token):
         if self.kind == 'keyboard':
             return not key_reserved(token) and token not in LOCKED_KEYS.values()
