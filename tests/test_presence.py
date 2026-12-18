@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from pop2 import presence
+from pop2.hall_of_fame import HallOfFamePage, record_finish
 from pop2.paths import ASSET_DIR
 from pop2.rebirth import DeathState
 from pop2.story_progress import StoryProgress
@@ -602,9 +603,27 @@ class CardTests(unittest.TestCase):
         self.assertEqual(presence.scene_card(self.scene).badge, 'crown')
         self.assertEqual(presence.scene_card(self.scene).picture, 'story_happy')
         self.assertEqual(presence.large_image('story_happy'), 'story_happy')
-        self.scene.game_menu = Record(page='hall', hall_page=Record(position=0, name='PRIVATE'))
+        self.scene.game_menu = Record(page='hall', hall_page=HallOfFamePage(position=0, draft='PRIVATE'))
         self.assertEqual(presence.scene_card(self.scene).badge, 'crown')
         self.assertEqual(presence.scene_card(self.scene).picture, 'epilogue')
+
+    def test_returning_to_a_saved_victory_is_distinct_from_browsing_the_same_result(self):
+        from tests.test_hall_history import finish
+
+        result = finish('PRIVATE')
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'hall.json'
+            record_finish(result, path)
+            page = HallOfFamePage.after_victory(result.victory.minutes, path, victory=result.victory)
+            self.assertIsNone(page.position)
+            self.assertTrue(page.celebrating)
+            self.scene.game_menu = Record(page='hall', hall_page=page)
+            card = presence.scene_card(self.scene)
+            self.assertEqual((card.details, card.badge), ('The Princess is saved!', 'crown'))
+            self.assertNotIn('PRIVATE', repr(card))
+            page = self.scene.game_menu.hall_page = HallOfFamePage.browse(path)
+            page.open_detail(page.history[0])
+            self.assertEqual(presence.scene_card(self.scene).details, 'Viewing the Hall of Fame')
 
     def test_public_payload_has_no_personal_data(self):
         for page in [*presence.MENU_STATES, 'PRIVATE']:

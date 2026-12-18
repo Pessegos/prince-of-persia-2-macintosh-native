@@ -148,7 +148,7 @@ def scene_card(scene):
                     CHAPTER_ART.get(chapter, 'cover'), 'pause' if replay.paused else 'film')
     menu = scene.game_menu
     if menu is not None:
-        if menu.page == 'hall' and getattr(menu.hall_page, 'position', None) is not None:
+        if menu.page == 'hall' and menu.hall_page is not None and menu.hall_page.from_victory:
             return Card('The Princess is saved!', 'Hall of Fame', 'epilogue', 'crown')
         badge = {'screenshots': 'gallery', 'cutscenes': 'film', 'hall': 'crown'}.get(menu.page, 'pause')
         return Card(MENU_STATES.get(menu.page, 'Game Menu'), '', 'cover', badge)
