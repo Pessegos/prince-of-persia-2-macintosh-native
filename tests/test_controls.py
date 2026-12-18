@@ -707,6 +707,36 @@ class ControlsPageTests(unittest.TestCase):
         page.focus = page.controls().index('defaults')
         self.assertNotIn('Del:', page.hints())
 
+    def test_fixed_key_hint_follows_keyboard_focus_and_allows_undo(self):
+        page = self.page()
+        page.view = 'remap'
+        hint = 'Fixed key. Use Other keys'
+        page.key('Up')  # Defaults
+        for action in ('menu', 'pause'):
+            page.key('Up')
+            self.assertEqual(page.focused, ('slot', action, 0))
+            self.assertEqual(page.hints(), hint)
+            page.key('Right')
+            self.assertEqual(page.hints(), 'Enter: edit    Del: clear')
+            page.key('Left')
+        page.key('Right')
+        page.activate()
+        page.capture_key('p')
+        x, y = page.control_rect(('slot', 'menu', 0))[:2]
+        self.assertTrue(page.hover(x, y))
+        self.assertEqual(page.hints(), hint + '    Ctrl-Z: undo')
+        page.click(x, y)
+        self.assertEqual(page.message, hint)
+        self.assertIsNone(page.listening)
+        page.key('z', control=True)
+        self.assertEqual(page.keyboard, Bindings('keyboard'))
+        self.assertEqual(page.hints(), 'Enter: edit    Del: clear')
+        page.input_device = 'pad'
+        page.key('Left')
+        self.assertEqual(page.hints(), hint)
+        page.key('Right')
+        self.assertIn('A: change', page.hints())
+
     def test_restore_one_slot_swaps_and_undo_restores_both_sides(self):
         page = self.page()
         page.view = 'remap'
@@ -852,7 +882,8 @@ class ControlsPageTests(unittest.TestCase):
         page.focus = page.controls().index(('slot', 'pause', 0))
         page.key('Return')
         self.assertIsNone(page.listening)
-        self.assertIn('Esc', page.message)
+        self.assertEqual(page.message, 'Fixed key. Use Other keys')
+        self.assertEqual(page.keyboard.keys('pause'), ('Escape',))
         page.focus = page.controls().index('defaults')
         self.assertEqual(page.key('Return'), 'controls_saved')
         self.assertEqual(page.keyboard, Bindings('keyboard'))
@@ -2372,6 +2403,27 @@ class ControlsPageFontTests(unittest.TestCase):
             expected.paste(glyphs, (0, 0), glyphs)
             bounds = ImageChops.difference(inside, Image.new('RGB', inside.size, background)).getbbox()
             self.assertEqual(inside.crop(bounds), expected.crop(glyphs.getbbox()), token)
+
+    def test_fixed_key_footer_replaces_even_playstation_icons_at_native_width(self):
+        from pop2.bitmap_labels import label_text
+
+        page = ControlsPage(Bindings('keyboard'), Bindings('controller'),
+                            pads=(PadState(1, 'Pad', 'playstation'),))
+        page.view = 'remap'
+        page.key('Delete')
+        font = self.scene.ui_font
+        for source in ('keyboard', 'pad'):
+            page.input_device = source
+            page.focus = page.controls().index(('slot', 'pause', 0))
+            label = 'Fixed key. Use Other keys' + ('    Ctrl-Z: undo' if source == 'keyboard' else '')
+            color = controls_page.c(controls_page.MUTED)
+            glyphs = label_text(font, label, color)
+            self.assertLessEqual(glyphs.width, 434)
+            image = page.draw(self.scene.native_viewport, font)
+            footer = np.asarray(image.crop((32, 289, 480, page.BUTTONS[0][1])))
+            ink = Image.fromarray((footer[:, :, :3] == ImageColor.getrgb(color)).all(axis=2))
+            expected = glyphs.getchannel('A').crop(glyphs.getbbox())
+            np.testing.assert_array_equal(np.asarray(ink.crop(ink.getbbox())), np.asarray(expected) > 0)
 
     def test_no_label_is_squeezed_to_fit(self):
         # A label squeezed with NEAREST loses a column in every few: in "Change

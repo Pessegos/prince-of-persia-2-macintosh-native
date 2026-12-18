@@ -228,8 +228,10 @@ duplicates are dropped.
 | Pause | Esc (fixed) | View | Escape |
 | Game menu | F1 (fixed) | Menu (fixed) | F1 |
 
-Esc and F1 (and the controller's Menu button) always keep their meaning, so a
-menu can never become unreachable; each still has a free second slot.
+Esc and F1 always keep their meaning. Highlighting either in **Change keys...**
+shows “Fixed key. Use Other keys” in the footer. Move right to assign an
+additional key for Pause or Game menu. The controller's Menu button is
+also fixed and has a free second slot.
 Function keys, Alt, Windows/Menu keys, lock keys and dead keys cannot be
 chosen. On a controller the D-pad and left stick always move and the guide
 (Xbox/PS) button stays with the system. Grab and Sword are different native

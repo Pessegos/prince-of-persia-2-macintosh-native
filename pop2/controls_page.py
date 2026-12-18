@@ -21,8 +21,7 @@ from pop2.controls_art import (DPAD_ARMS, INK, KEY_TRAVEL, LINE_GAP, MOVE_SIDES,
                                keyboard_case, keycap, legend_ink, pad_art, pad_live, pad_shell, part_order,
                                part_sprite, stop_short, tone, trigger_depth, trigger_rows, windows_flag)
 from pop2.game_ui import DevelopmentMenu, centered_panel
-from pop2.input_bindings import (ACTION_BY_NAME, DOWN_DIAGONALS, JUMP_ACTIONS, LOCKED_KEYS, PAD_LOCKED,
-                                 key_name, key_token, pad_name)
+from pop2.input_bindings import ACTION_BY_NAME, DOWN_DIAGONALS, JUMP_ACTIONS, key_name, key_token, pad_name
 
 GOLD, WHITE, MUTED, ERROR = '#f4d873', '#eeeeee', '#999999', '#ff9b9b'
 # Jump, Crouch, Sword and Time left take the Xbox colours of their default
@@ -549,6 +548,7 @@ class ControlsPage:
     CANCEL = (310, 293, 448, 312)
     KEY_SLOTS = ((202, 290), (298, 458))
     KEY_ALTERNATIVES = ((298, 376), (380, 458))
+    FIXED_KEY_HINT = 'Fixed key. Use Other keys'
     KEY_ROWS = 10
     KEY_LIST = (34, 57, 478, 284)
     KEY_TRACK = (468, 70, 472, 270)
@@ -838,8 +838,10 @@ class ControlsPage:
                               else 'Default buttons restored')
         _kind, action, slot = control
         if self.bindings.slot_locked(action, slot):
-            locked = (LOCKED_KEYS if self.device == 'keyboard' else PAD_LOCKED)[action]
-            self.say(f'{self.name(locked)} always {"pauses" if action == "pause" else "opens this menu"}')
+            if self.device == 'keyboard':
+                self.say(self.FIXED_KEY_HINT)
+            else:
+                self.say(f'{self.name(self.bindings.locked[action])} always opens this menu')
             return 'changed'
         self.listening = (action, slot)
         self.message = ''
@@ -1287,11 +1289,18 @@ class ControlsPage:
     def undo_hint(self):
         return 'Ctrl-Z: undo' if self.input_device == 'keyboard' and self.history[self.device] else ''
 
+    def fixed_key_selected(self):
+        control = self.focused
+        return self.key_list_shown and isinstance(control, tuple) and self.keyboard.slot_locked(*control[1:])
+
     def hints(self):
-        if self.input_device == 'pad':
+        if self.fixed_key_selected():
+            keys = self.FIXED_KEY_HINT
+        elif self.input_device == 'pad':
             confirm, clear, default, back = (pad_name(button, self.style) for button in ('a', 'x', 'y', 'b'))
             return f'{confirm}: change   {clear}: clear   {default}: default   {back}: back'
-        keys = 'Enter: edit    Del: clear' if isinstance(self.focused, tuple) else 'Enter: select'
+        else:
+            keys = 'Enter: edit    Del: clear' if isinstance(self.focused, tuple) else 'Enter: select'
         return '    '.join(filter(None, (keys, self.undo_hint())))
 
     def draw_capture(self, text, button):
@@ -1391,7 +1400,7 @@ class ControlsPage:
         elif not keyboard:
             text('D-pad and left stick always move and jump', 256, hints_y - 17, c(MUTED), 'center', 420)
         if not (keyboard and self.message):
-            if self.input_device == 'pad' and self.style == 'playstation':
+            if self.input_device == 'pad' and self.style == 'playstation' and not self.fixed_key_selected():
                 # The four PlayStation names would squeeze the bitmap lettering.
                 for x, token, label in ((60, 'a', 'Change'), (171, 'x', 'Clear'),
                                         (267, 'y', 'Default'), (383, 'b', 'Back')):
