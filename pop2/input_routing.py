@@ -69,13 +69,17 @@ class KeyRouter:
 
 def key_source(keysym):
     """One physical key, whatever case or Num Lock state it reports."""
-    # Windows sends a single release for both Shifts, which Tk can call
-    # Shift_L even after Shift_R. The keyboard drawing tracks sides separately.
-    if sys.platform == 'win32' and keysym in ('Shift_L', 'Shift_R'):
-        return 'key:Shift'
     if len(keysym) == 1:
         return 'key:' + keysym.lower()
     return 'key:' + KEYPAD_ALIASES.get(keysym, keysym)
+
+
+def event_source(event):
+    # VK_SHIFT has a single release for both sides, which Tk can call
+    # Shift_L even after Shift_R. Keep independently reported keys separate.
+    if sys.platform == 'win32' and getattr(event, 'keycode', None) == 0x10:
+        return 'key:Shift'
+    return key_source(physical_keysym(event))
 
 
 def physical_keysym(event):
@@ -232,7 +236,7 @@ class InputRouting:
             return 'break'
         self.follow_held_key(event, True)
         context = self.input_context()
-        source = key_source(physical_keysym(event))
+        source = event_source(event)
         router = self.key_router
         if context == 'listening':
             page = self.controls_page()
@@ -263,7 +267,7 @@ class InputRouting:
 
     def dev_key_release(self, event):
         self.follow_held_key(event, False)
-        source = key_source(physical_keysym(event))
+        source = event_source(event)
         router = self.key_router
         if not router.recorded(source):
             return self.key_release_unrouted(event)

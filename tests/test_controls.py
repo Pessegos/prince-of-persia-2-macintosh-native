@@ -318,6 +318,20 @@ class KeyRoutingTests(unittest.TestCase):
                 self.assertEqual(host.calls[-1], (action, False))
         self.assertEqual((host.key_router.sources, host.held_keys(), host.window_keys_down), ({}, {}, set()))
 
+    def test_independent_shift_events_and_keypad_grab_each_hold_during_pause(self):
+        host = RoutedHost()
+        host.paused = True
+        with patch.object(sys, 'platform', 'win32'):
+            for order in itertools.permutations(('Shift_L', 'Shift_R', 'KP_Decimal')):
+                for key in order:
+                    send(host, key, True)
+                for key in order[:-1]:
+                    send(host, key, False)
+                    self.assertEqual(host.calls[-1], ('shift', True))
+                send(host, order[-1], False)
+                self.assertEqual(host.calls[-1], ('shift', False))
+                self.assertFalse(host.window_keys_down or host.key_router.sources)
+
     def test_windows_right_shift_released_as_left_cannot_leave_keypad_grab_stuck(self):
         host = RoutedHost()
         with patch.object(sys, 'platform', 'win32'), patch('pop2.window_controls.shifts_down') as shifts:

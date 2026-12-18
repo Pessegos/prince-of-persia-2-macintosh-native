@@ -146,9 +146,9 @@ right Shift used to stay lit. And with both Shifts held, Windows sends no
 release for the first one let go, only one release once both are (SDL works
 round it the same way): while both are held they are read from the keyboard
 itself every 2 ms (`check_shifts`), and the first let go goes out at once.
-The Windows gameplay router treats both Shifts as a single source and Num
-decimal as a separate one. Releasing either source leaves Grab active while
-the other is still held.
+The gameplay router groups both Shifts only for the shared Windows
+`VK_SHIFT` code (0x10). Independently reported left and right Shifts and
+Num decimal each keep Grab active until the last source is released.
 
 AltGr, the right Alt of many layouts (the
 Portuguese one among them), reaches the window as a left Ctrl and then the
