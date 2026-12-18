@@ -181,8 +181,10 @@ another button, where each line stops, and that every drawn button has a
 group.
 
 **Change keys...** shows ten actions at a time. Use Up and Down, the D-pad,
-the mouse wheel or the scrollbar to reach the rest. The headings and the
-**Defaults** and **Back** buttons stay in place.
+the mouse wheel or the scrollbar to reach the rest. The list scrolls smoothly
+using the Cutscene Viewer's spring and display timing. Dragging the scrollbar
+moves the list directly and releasing it settles on the nearest row. The
+headings and the **Defaults** and **Back** buttons stay in place.
 
 Each action has a **Main key** and up to two **Other keys**. Selecting
 **Other keys** or moving the pointer over it reveals both slots. When both

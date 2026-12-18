@@ -22,6 +22,7 @@ from pop2.controls_art import (DPAD_ARMS, INK, KEY_TRAVEL, LINE_GAP, MOVE_SIDES,
                                part_sprite, stop_short, tone, trigger_depth, trigger_rows, windows_flag)
 from pop2.game_ui import DevelopmentMenu, centered_panel
 from pop2.input_bindings import ACTION_BY_NAME, DOWN_DIAGONALS, JUMP_ACTIONS, key_name, key_token, pad_name
+from pop2.menu_animation import spring_step
 
 GOLD, WHITE, MUTED, ERROR = '#f4d873', '#eeeeee', '#999999', '#ff9b9b'
 # Jump, Crouch, Sword and Time left take the Xbox colours of their default
@@ -571,8 +572,11 @@ class ControlsPage:
         self.device = 'keyboard'
         self.view = 'overview'
         self._focus = 0
-        self.scroll = 0
+        self.scroll = 0  # destination in rows, independent of the current frame
+        self.scroll_position = 0.0  # native pixels
+        self.scroll_velocity = 0.0
         self.scroll_grab = None
+        self.key_strip = None
         self.listening = None
         self.message = ''
         self.message_error = False
@@ -749,6 +753,7 @@ class ControlsPage:
         self._focus = index
         if not self.key_list_shown:
             self.scroll = 0
+            self.scroll_position = self.scroll_velocity = 0.0
             self.scroll_grab = None
             return
         row = index // self.keyboard.slot_count
@@ -966,6 +971,25 @@ class ControlsPage:
     def max_scroll(self):
         return max(0, len(self.keyboard.actions) - self.KEY_ROWS)
 
+    @property
+    def scrolling(self):
+        return (self.key_list_shown and self.scroll_grab is None and
+                (self.scroll_position != self.scroll * self.row_height or self.scroll_velocity != 0))
+
+    def advance_scroll(self, seconds):
+        """Use the Cutscene Viewer's spring, keeping the key list within its frame."""
+        if not self.scrolling:
+            return False
+        target = self.scroll * self.row_height
+        position, velocity = spring_step(self.scroll_position, self.scroll_velocity, target, seconds)
+        limit = self.max_scroll * self.row_height
+        if not 0 <= position <= limit:
+            position, velocity = max(0, min(limit, position)), 0
+        if abs(position - target) < .02 and abs(velocity) < .5:
+            position, velocity = target, 0
+        self.scroll_position, self.scroll_velocity = position, velocity
+        return self.scrolling
+
     def scroll_to(self, position):
         if not self.key_list_shown or self.listening is not None:
             return False
@@ -977,26 +1001,34 @@ class ControlsPage:
         if isinstance(self.focused, tuple):
             count = self.keyboard.slot_count
             row, slot = divmod(self.focus, count)
-            row = max(position, min(row, position + self.KEY_ROWS - 1))
+            row = max(math.ceil(position), min(row, math.floor(position) + self.KEY_ROWS - 1))
             self.focus = row * count + slot
         return True
 
     def wheel(self, steps):
         if not steps or self.scroll_grab is not None:
             return False
-        return self.scroll_to(self.scroll + (1 if steps > 0 else -1))
+        return self.scroll_to(self.scroll + steps)
 
     def scroll_thumb(self):
         left, top, right, bottom = self.KEY_TRACK
         height = bottom - top + 1
         size = round(height * self.KEY_ROWS / len(self.keyboard.actions))
-        y = top + round((height - size) * self.scroll / self.max_scroll)
+        y = top + round((height - size) * round(self.scroll_position) / (self.max_scroll * self.row_height))
         return left, y, right, y + size - 1
 
     def drag_scroll(self, y):
         thumb = self.scroll_thumb()
         travel = self.KEY_TRACK[3] - self.KEY_TRACK[1] - (thumb[3] - thumb[1])
-        return self.scroll_to(round((y - self.scroll_grab - self.KEY_TRACK[1]) * self.max_scroll / travel))
+        position = (y - self.scroll_grab - self.KEY_TRACK[1]) * self.max_scroll / travel
+        changed = self.scroll_to(position)
+        self.scroll_position = self.scroll * self.row_height
+        return changed
+
+    def release_scroll(self):
+        self.scroll_grab = None
+        # Follow the pointer exactly during the drag, then settle on a full row.
+        return self.scroll_to(round(self.scroll))
 
     # -- pointer --------------------------------------------------------
     @property
@@ -1023,12 +1055,15 @@ class ControlsPage:
             return self.BUTTONS[1]
         _kind, action, slot = control
         row = self.bindings.actions.index(action)
-        top = self.row_top() + (row - self.scroll) * self.row_height
+        top = self.row_top() + row * self.row_height - round(self.scroll_position)
+        if self.key_list_shown and (top + self.row_height - 4 < self.KEY_LIST[1] or top >= self.KEY_LIST[3]):
+            return None
+        return self.slot_rect(action, slot, row, top)
+
+    def slot_rect(self, action, slot, row, top):
         if self.device == 'controller':
             left, right = self.PAD_SLOTS[slot]
             return left, top, right, top + self.row_height - 3
-        if not self.scroll <= row < self.scroll + self.KEY_ROWS:
-            return None
         # Expand Other keys only for an existing third key or while
         # choosing an alternative. The empty third slot stays assignable.
         focused_row, focused_slot = divmod(self.focus, self.keyboard.slot_count)
@@ -1055,6 +1090,8 @@ class ControlsPage:
                 return 'down' if self.scroll < self.max_scroll else None
             return 'track'
         for index, control in enumerate(self.controls()):
+            if self.key_list_shown and isinstance(control, tuple) and not self.KEY_LIST[1] <= y < self.KEY_LIST[3]:
+                continue
             rect = self.control_rect(control)
             if rect is None:
                 continue
@@ -1069,6 +1106,11 @@ class ControlsPage:
         index = self.hit(x, y)
         if not isinstance(index, int) or index == self.focus or self.listening is not None:
             return False
+        # A passing row must not pull the wheel back towards the pointer.
+        if self.scrolling and isinstance(self.controls()[index], tuple):
+            row = index // self.keyboard.slot_count
+            if not self.scroll <= row <= self.scroll + self.KEY_ROWS - 1:
+                return False
         # A wide alternative expands under the pointer. Highlight the
         # same half that the next click at these coordinates will edit.
         if self.key_list_shown and x >= self.KEY_ALTERNATIVES[1][0]:
@@ -1094,6 +1136,8 @@ class ControlsPage:
         if index == 'track':
             _, top, _, bottom = self.scroll_thumb()
             if top <= y <= bottom:
+                self.scroll_to(self.scroll_position / self.row_height)
+                self.scroll_velocity = 0
                 self.scroll_grab = y - top
             else:
                 self.scroll_to(0 if y < top else self.max_scroll)
@@ -1106,7 +1150,7 @@ class ControlsPage:
         image = menu_theme.ground(viewport, self.PANEL, clear_sides=True)  # labels reach the panel's sides
         draw = ImageDraw.Draw(image)
 
-        def text(value, x, y, color=c(WHITE), align='left', max_width=None):
+        def text(value, x, y, color=c(WHITE), align='left', max_width=None, *, target=image):
             glyphs = label_text(font, value, color)
             if max_width is not None and glyphs.width > max_width:
                 glyphs = glyphs.resize((max_width, glyphs.height), Image.Resampling.NEAREST)
@@ -1121,7 +1165,10 @@ class ControlsPage:
             # A label drawn letter by letter (accents) has its own margins: keep its ink top then.
             top = (capitals[1] if capitals and reference.height == glyphs.height
                    else ink[1] if ink else 0)
-            image.paste(glyphs, (x, y - top), glyphs)
+            if target is image:
+                image.paste(glyphs, (x, y - top), glyphs)
+            else:
+                target.alpha_composite(glyphs, (x, y - top))
 
         def button(rect, label, selected, color=c(WHITE)):
             draw.rectangle(rect, fill=c('#303030') if selected else c('#222222'),
@@ -1157,7 +1204,7 @@ class ControlsPage:
                 button(self.BUTTONS[0], 'Change buttons...', focused == 'change')
             button(self.BUTTONS[1], 'Back' if self.return_to_menu else 'Close', focused == 'back')
         else:
-            self.draw_remap(image, draw, text, button, lambda value: label_text(font, value, c(WHITE)).width)
+            self.draw_remap(image, draw, text, button, lambda value: label_text(font, value, c(WHITE)).width, font)
         menu_theme.watermark(image, self.PANEL)
         return image
 
@@ -1323,23 +1370,11 @@ class ControlsPage:
         draw.rectangle(self.KEY_TRACK, fill=c('#222222'))
         draw.rectangle(self.scroll_thumb(), fill=c(MUTED))
 
-    def draw_remap(self, image, draw, text, button, measure):
-        keyboard = self.device == 'keyboard'
-        text('Keyboard keys' if keyboard else 'Controller buttons', 256, self.PANEL[1] + 12, c(GOLD), 'center')
-        headings = ('Main key', 'Other keys') if keyboard else ('Button 1', 'Button 2')
-        row_top = self.row_top()
-        heading_y = 38 if keyboard else row_top - 15
-        text('Action', 50, heading_y, c(MUTED))
-        for heading, (left, right) in zip(headings, self.slot_columns):
-            text(heading, (left + right) // 2, heading_y, c(MUTED), 'center')
+    def draw_binding_rows(self, image, draw, text, measure, row_top):
         bindings = self.bindings
         focused = self.focused
-        actions = bindings.actions
-        if keyboard:
-            actions = actions[self.scroll:self.scroll + self.KEY_ROWS]
-            if self.max_scroll:
-                self.draw_key_scrollbar(draw)
-        for row, action in enumerate(actions):
+        keyboard = self.device == 'keyboard'
+        for row, action in enumerate(bindings.actions):
             top = row_top + row * self.row_height
             optional = action in JUMP_ACTIONS + DOWN_DIAGONALS or action == 'time' or (
                 not keyboard and action in ('up', 'down'))
@@ -1350,7 +1385,7 @@ class ControlsPage:
             text(self.action_label(action), 50, top + 4, c(ERROR) if unbound else c(WHITE),
                  max_width=self.slot_columns[0][0] - 56)
             for slot in range(bindings.slot_count):
-                rect = self.control_rect(('slot', action, slot))
+                rect = self.slot_rect(action, slot, row, top)
                 if rect is None:
                     continue
                 selected = focused == ('slot', action, slot)
@@ -1380,6 +1415,36 @@ class ControlsPage:
                         image.alpha_composite(icon, (x, rect[1] + 2))
                         x += icon.width + gap
                     text(name, x, rect[1] + 4, c(MUTED) if locked else c(WHITE), max_width=80)
+
+    def draw_key_list(self, image, text, measure, font):
+        # Move a single bitmap by whole native pixels. The heading, buttons
+        # and hints stay outside the clip even when both end rows are partial.
+        left, top, _, bottom = self.KEY_LIST
+        right = self.KEY_SLOTS[-1][1] + 1
+        key = (font, menu_theme.current(), self.focus, self.listening,
+               tuple(tuple(values) for values in self.keyboard.slots.values()))
+        if self.key_strip is None or self.key_strip[0] != key:
+            strip = Image.new('RGBA', (right, len(self.keyboard.actions) * self.row_height))
+            self.draw_binding_rows(strip, ImageDraw.Draw(strip), functools.partial(text, target=strip), measure, 0)
+            self.key_strip = key, strip
+        y = round(self.scroll_position)
+        image.alpha_composite(self.key_strip[1], (left, top), (left, y, right, y + bottom - top))
+
+    def draw_remap(self, image, draw, text, button, measure, font):
+        keyboard = self.device == 'keyboard'
+        focused = self.focused
+        text('Keyboard keys' if keyboard else 'Controller buttons', 256, self.PANEL[1] + 12, c(GOLD), 'center')
+        headings = ('Main key', 'Other keys') if keyboard else ('Button 1', 'Button 2')
+        heading_y = 38 if keyboard else self.row_top() - 15
+        text('Action', 50, heading_y, c(MUTED))
+        for heading, (left, right) in zip(headings, self.slot_columns):
+            text(heading, (left + right) // 2, heading_y, c(MUTED), 'center')
+        if keyboard:
+            self.draw_key_list(image, text, measure, font)
+            if self.max_scroll:
+                self.draw_key_scrollbar(draw)
+        else:
+            self.draw_binding_rows(image, draw, text, measure, self.row_top())
         button(self.BUTTONS[0], 'Defaults', focused == 'defaults')
         button(self.BUTTONS[1], 'Back', focused == 'back')
         hints_y = self.BUTTONS[0][1] - 18

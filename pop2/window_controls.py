@@ -2584,7 +2584,8 @@ class WindowControls(InputRouting):
     def dev_release(self, event):
         page = self.controls_page()
         if page is not None and page.scroll_grab is not None and getattr(event, 'num', 1) == 1:
-            page.scroll_grab = None
+            if page.release_scroll():
+                self.redraw_menu()
             return 'break'
         viewer = self.active_cutscene_gallery() if hasattr(self, 'active_cutscene_gallery') else None
         if viewer is not None and viewer.drag is not None and getattr(event, 'num', 1) == 1:
@@ -2651,7 +2652,8 @@ class WindowControls(InputRouting):
         page = self.controls_page()
         if page is not None and page.scroll_grab is not None:
             if not getattr(event, 'state', 0x100) & 0x100:
-                page.scroll_grab = None
+                if page.release_scroll():
+                    self.redraw_menu()
             else:
                 point = self.dev_pointer(event)
                 if point is not None and page.drag_scroll(point[1]):
@@ -2891,6 +2893,9 @@ class WindowControls(InputRouting):
         """Show again a menu of which only the focus or the page changed (the pointer or the
         keys moved over it, a page led to another): over the game's picture kept under it.
         Drawing the game again took 2-4 ms of each step, whatever the window's size."""
+        page = self.controls_page()
+        if page is not None and page.scrolling:
+            self.schedule_key_scroll(page)
         underlay = self.kept_menu_underlay()
         if underlay is None:
             self.render()
@@ -2900,8 +2905,8 @@ class WindowControls(InputRouting):
 
     def dev_pointer_leave(self, _event):
         page = self.controls_page()
-        if page is not None:
-            page.scroll_grab = None
+        if page is not None and page.scroll_grab is not None and page.release_scroll():
+            self.redraw_menu()
         viewer = self.active_cutscene_gallery() if hasattr(self, 'active_cutscene_gallery') else None
         if viewer is not None:
             viewer.drag = None
@@ -2995,6 +3000,46 @@ class WindowControls(InputRouting):
                 # F3 froze the world: only the list's rows change.
                 self.redraw_dev_menu()
         return "break"
+
+    def schedule_key_scroll(self, page):
+        """Pace a moving key list independently of the paused game's clock."""
+        from pop2.display_refresh import window_refresh_rate
+        from pop2.menu_animation import MenuFrameClock
+
+        if getattr(self, 'key_scroll_page', None) is page:
+            return
+        self.key_scroll_page = page
+        previous = time.perf_counter()
+        clock = MenuFrameClock(previous, refresh_hz=window_refresh_rate(self.root))
+
+        def active():
+            if self.key_scroll_page is not page:
+                return False
+            if self.controls_page() is page and page.scrolling:
+                return True
+            self.key_scroll_page = None
+            return False
+
+        def tick():
+            nonlocal previous
+            if not active():
+                return
+            now = time.perf_counter()
+            before = round(page.scroll_position)
+            page.advance_scroll(now - previous)
+            previous = now
+            if round(page.scroll_position) != before:
+                self.redraw_menu()
+            if active():
+                # Include Tk's pending paint work in the next frame budget.
+                self.root.after_idle(painted)
+
+        def painted():
+            if active():
+                now = time.perf_counter()
+                self.root.after(clock.delay(now, now - previous), tick)
+
+        self.root.after(clock.delay(previous), tick)
 
     def schedule_save_scroll(self):
         menu = getattr(self, 'game_menu', None)
