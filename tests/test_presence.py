@@ -166,7 +166,7 @@ class BeachArtTests(unittest.TestCase):
 
 
 class ReplayArtTests(unittest.TestCase):
-    def check_selected(self, build, expected):
+    def check_selected(self, build, expected, subfolder='selected'):
         from hashlib import sha256
         from PIL import Image
 
@@ -174,13 +174,42 @@ class ReplayArtTests(unittest.TestCase):
         with TemporaryDirectory() as folder, patch('pop2.discord_ipc.DiscordIPC') as client:
             paths = list(build(Path(folder)))
             client.assert_not_called()
-            self.assertEqual(paths, [Path(folder) / 'selected' / f'{key}.png' for key in expected])
+            self.assertEqual(paths, [Path(folder) / subfolder / f'{key}.png' for key in expected])
             for path in paths:
                 side, digest = expected[path.stem]
                 with self.subTest(picture=path.stem), Image.open(path) as image:
                     self.assertEqual((image.format, image.mode, image.size), ('PNG', 'RGB', (1024, 1024)))
                     native = image.resize((side, side), Image.Resampling.NEAREST)
                     self.assertEqual(sha256(native.tobytes()).hexdigest(), digest)
+
+    @unittest.skipUnless(all((ASSET_DIR / name).is_file() for name in
+                             ('NIS.rsrc', 'NISTree.rsrc', 'Kid.rsrc', 'Prince.rsrc', 'Final.rsrc',
+                              *(c.program for c in presence.CHAPTERS), *(f'tree-{i}.json' for i in range(1, 10)))),
+                         'Imported cutscenes and tree reminders required')
+    def test_story_exports_keep_the_native_frames_and_leave_the_existing_horse_alone(self):
+        from tools.build_discord_art import build_story_pictures
+
+        self.check_selected(build_story_pictures, {
+            'story_opening': (230, 'deb9c5584b63181ff853a138b2b5c5c88186b97be055db147f5e1d44ce2b703f'),
+            'story_opening_titles': (384, '84092cde722057171a38eb470f39ed06340b9eefb983802d3017562e2c13e761'),
+            'story_opening_story': (230, 'b647429801d38c66489538698d395534277a8cac6d6d598b6f09ff142afef92a'),
+            'story_voyage': (230, 'c812714e4a3fbeec25279ec721cb60c4fa7961ade460107a23b0670fae9118f5'),
+            'story_discovery': (230, 'f497d10adb4e008986b6818a404ccf2033694f819cdce9f8d5299ccc2e3f6a89'),
+            'story_carpet': (232, 'ea8056c0e5a237aadd8ee06653ce53c0eda6050cba8d893dd4b27fdd98275bde'),
+            'story_vision': (236, '7109de1807296b5e44e9f5379e3b754360015363da017797edb34810bc2bbf76'),
+            'story_tower': (218, '718b9a6b5f583be83f5a43fdeb09b8026b5a7ea10b943c09cd496a3ea8d22c03'),
+            'story_spell': (384, '5f43cd3ee41938b401d5aecee7f8054649b5769e0f8508fefe18d5331b2bfe28'),
+            'story_happy': (274, '3a84c0513290236fa8f2e737b2d31607646c2a62cf49811199118b4df822ae77'),
+            'story_tree1': (230, '4cefebebf1666675df9f0bc3a6bbfd9b12369b5a3f20bc40f90493d66c5981c3'),
+            'story_tree2': (230, '3d44146b25a4107caac500f297216b66c757d9c5d78439c1246b9e272516b7f3'),
+            'story_tree3': (230, 'd70042c50ffe0eb52728f8537e77b79c1effcd264eb659c4f9096abcce1bcbff'),
+            'story_tree4': (230, '9768b041ca8654aa6b3cf69e0a6e92329909cd0972387225329798968615f537'),
+            'story_tree5': (230, '89416b67766f935b69c15d57371e1dbb051b74535c70a32647bcf22bc463165e'),
+            'story_tree6': (230, '1d0b0ae64cea5b1c85c46867e188e67b3f7a33aa3e0cce287fc01cfb63a6bc85'),
+            'story_tree7': (230, 'daa9e5b7d4d8bce350a8d2bf665988d1b58d633ed836c73e82985ee9a5788131'),
+            'story_tree8': (230, 'fcf00795813f00f4beccdda5cc849f4ecde563ee7898dcb8060fe1a3b3649d44'),
+            'story_tree9': (230, '91e69f1d814721d8735fb271a23ebe026bd34936245fec33c163f1008ead3259'),
+        }, subfolder='story')
 
     @unittest.skipUnless(all((ASSET_DIR / name).is_file() for name in
                              ('Prince.rsrc', 'Kid.rsrc', 'Rooftops.rsrc', 'Caverns.rsrc', 'Skeleton.rsrc')),
@@ -293,9 +322,14 @@ class CardTests(unittest.TestCase):
                                            'ruins_ledge', 'ruins_head', 'ruins_sword', 'ruins_columns',
                                            'desert_dunes', 'story_horse', 'temple_gaze', 'temple_pair',
                                            'temple_parry', 'temple_inscription', 'tower_summit', 'tower_fangs',
-                                           'tower_queen', 'tower_mirror', 'tower_shadow'})
-        self.assertLessEqual(presence.APP_ART, covers | set(presence.CHAPTER_ART.values()))
-        # Original studies remain in the gallery. The skyline still serves the epilogue.
+                                           'tower_queen', 'tower_mirror', 'tower_shadow',
+                                           'story_opening', 'story_opening_titles', 'story_opening_story',
+                                           'story_voyage', 'story_discovery', 'story_carpet', 'story_vision',
+                                           'story_tower', 'story_spell', 'story_happy',
+                                           *(f'story_tree{i}' for i in range(1, 10))})
+        self.assertLessEqual(presence.APP_ART, covers | set(presence.CHAPTER_ART.values())
+                             | set(presence.TREE_ART.values()))
+        # Original studies remain in the gallery.
         pictures = (covers - presence.APP_ART) | badges | {f'tree{stage}' for stage in range(8)}
         pictures |= {'cover', 'turban', 'palace', 'harbor', 'beach', 'caverns', 'ruins', 'desert', 'temple',
                      'web', 'chess', 'crystals', 'stairs'}
@@ -339,6 +373,7 @@ class CardTests(unittest.TestCase):
                     self.assertEqual(presence.activity('detailed', card, 123)['assets']['large_image'], key)
 
     def test_tree_reminders_are_distinct_from_the_viewer_and_the_other_story_programs(self):
+        self.game.level.number = 4
         self.scene.attract_stage = 'tree'
         self.scene.intro = Record(program_kind=None)
         for variant in range(1, 9):
@@ -348,10 +383,18 @@ class CardTests(unittest.TestCase):
             self.scene.paused = False
             card = presence.scene_card(self.scene)
             self.assertEqual((card.details, card.state), ('Story', 'Watching the tree wither'))
-            self.assertEqual((card.badge, card.hint), (f'tree{variant - 1}', self.game.story.message_text()))
+            assets = presence.activity('detailed', card, 123)['assets']
+            self.assertEqual(assets['large_image'], f'story_tree{variant}')
+            self.assertEqual((assets['small_image'], assets['small_text']), ('film', self.game.story.message_text()))
             self.scene.paused = True
             paused = presence.scene_card(self.scene)
             self.assertEqual((paused.state, paused.badge, paused.hint), ('Paused', 'pause', ''))
+            self.assertEqual(paused.picture, card.picture)
+            self.scene.paused = False
+            self.scene.intro = None
+            play = presence.activity('detailed', presence.scene_card(self.scene), 123)['assets']
+            self.assertEqual((play['large_image'], play['small_image']), ('caverns_flight', f'tree{variant - 1}'))
+            self.scene.intro = Record(program_kind=None)
         self.scene.paused = False
         self.game.story.minutes = 1
         self.assertEqual(presence.scene_card(self.scene).hint, 'Last minute')
@@ -367,8 +410,8 @@ class CardTests(unittest.TestCase):
         self.scene.intro = Record(program_kind=None)
         self.scene.attract_stage, self.scene.tree_variant = 'tree', 9
         card = presence.scene_card(self.scene)
-        self.assertEqual((card.details, card.picture, card.badge), ('Time has expired', 'tower', 'skull'))
-        self.assertEqual(presence.large_image(card.picture), presence.large_image('cover'))
+        self.assertEqual((card.details, card.picture, card.badge), ('Time has expired', 'story_tree9', 'skull'))
+        self.assertEqual(presence.large_image(card.picture), 'story_tree9')
 
     def test_exploration_before_first_tree_sends_only_the_area_picture(self):
         for level, room, picture in ((1, 0, 'palace'), (1, 18, 'harbor'), (2, 1, 'beach'),
@@ -460,10 +503,36 @@ class CardTests(unittest.TestCase):
                 self.assertEqual(presence.activity('basic', card, 123)['assets']['large_image'],
                                  presence.large_image('cover'))
         self.scene.cutscene_replay.chapter.key = 'tower'
-        self.assertEqual(presence.scene_card(self.scene).picture, 'cover')
+        self.assertEqual(presence.scene_card(self.scene).picture, 'story_tower')
         self.scene.cutscene_replay = self.scene.intro = self.scene.attract_stage = None
         self.game.level.number = 10
         self.assertEqual(presence.scene_card(self.scene).picture, 'temple_gaze')
+
+    def test_viewer_and_campaign_share_chapter_pictures_even_when_paused(self):
+        stages = {'voyage': 'ending', 'discovery': 'discovery'}
+        for chapter in presence.CHAPTERS:
+            for paused in (False, True):
+                with self.subTest(key=chapter.key, paused=paused):
+                    self.scene.paused = paused
+                    self.scene.cutscene_replay = Record(chapter=chapter, paused=paused)
+                    replay = presence.scene_card(self.scene)
+                    self.assertEqual(replay.badge, 'pause' if paused else 'film')
+                    self.scene.cutscene_replay = None
+                    if chapter.key.startswith('opening'):
+                        self.scene.attract_stage = 'intro'
+                        self.scene.intro = Record(program_kind=None, operations=[
+                            {'op': 'title'}, {'op': 'fill'}, {'op': 'sound', 'args': [0, 0]},
+                            {'op': 'text', 'args': [0, 1]}], position={
+                                'opening': 0, 'opening_titles': 1, 'opening_story': 2}[chapter.key])
+                    else:
+                        stage = stages.get(chapter.key, 'tree')
+                        self.scene.attract_stage = stage
+                        self.scene.intro = Record(program_kind=chapter.program.removesuffix('.json')
+                                                  if stage == 'tree' else None)
+                    for card in (replay, presence.scene_card(self.scene)):
+                        self.assertEqual(presence.activity('detailed', card, 123)['assets']['large_image'],
+                                         f'story_{chapter.key}')
+                        self.assertEqual(presence.activity('basic', card, 123), presence.activity('basic', None, 123))
 
     def test_tree_shows_campaign_stage_and_no_running_seconds(self):
         self.game.story.select_scene(4, 5)
@@ -531,8 +600,8 @@ class CardTests(unittest.TestCase):
         self.assertEqual(presence.scene_card(self.scene).state, 'Watching The Voyage')
         self.scene.intro.program_kind = 'happy'
         self.assertEqual(presence.scene_card(self.scene).badge, 'crown')
-        self.assertEqual(presence.scene_card(self.scene).picture, 'epilogue')
-        self.assertEqual(presence.large_image('epilogue'), presence.large_image('cover'))
+        self.assertEqual(presence.scene_card(self.scene).picture, 'story_happy')
+        self.assertEqual(presence.large_image('story_happy'), 'story_happy')
         self.scene.game_menu = Record(page='hall', hall_page=Record(position=0, name='PRIVATE'))
         self.assertEqual(presence.scene_card(self.scene).badge, 'crown')
         self.assertEqual(presence.scene_card(self.scene).picture, 'epilogue')

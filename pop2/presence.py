@@ -25,10 +25,12 @@ TOWER_ART = {
     5: 'tower_mirror',
     6: 'tower_shadow', 7: 'tower_shadow', 9: 'tower_shadow',
 }
-CHAPTER_ART = {'horse': 'story_horse'}
+CHAPTER_ART = {chapter.key: f'story_{chapter.key}' for chapter in CHAPTERS}
+# The numbered films use variants 1..9. The small in-game trees use stages 0..7.
+TREE_ART = {variant: f'story_tree{variant}' for variant in range(1, 10)}
 APP_ART = frozenset({'palace', 'harbor', 'beach', 'entrance', 'desert_dunes',
                      *CAVERN_ART.values(), *RUINS_ART.values(), *TEMPLE_ART.values(),
-                     *TOWER_ART.values(), *CHAPTER_ART.values()})
+                     *TOWER_ART.values(), *CHAPTER_ART.values(), *TREE_ART.values()})
 CHAPTER_TITLES = {chapter.key: chapter.title for chapter in CHAPTERS}
 STORY_PROGRAMS = {'carpet': 'carpet', 'throne': 'vision', 'temple': 'horse',
                   'tower': 'tower', 'final_spell': 'spell'}
@@ -112,21 +114,20 @@ def cutscene(scene):
     stage, intro = scene.attract_stage, scene.intro
     if intro.program_kind == 'happy':
         return Card('The Princess is saved!', 'Paused' if scene.paused else 'Watching the epilogue',
-                    'epilogue', 'crown')
+                    CHAPTER_ART['happy'], 'crown')
     # Several other films share this stage. Only start_tree sets a variant.
     if stage == 'tree':
         variant = getattr(scene, 'tree_variant', None)
         if variant == 9:
-            return Card('Time has expired', '', 'tower', 'skull')
-        if variant in range(1, 9):
+            return Card('Time has expired', '', TREE_ART[variant], 'skull')
+        if variant in TREE_ART:
             if scene.paused:
-                return Card('Story', 'Paused', 'cover', 'pause')
-            return Card('Story', 'Watching the tree wither', 'cover',
-                        f'tree{variant - 1}', tree_hint(scene.game.story))
+                return Card('Story', 'Paused', TREE_ART[variant], 'pause')
+            return Card('Story', 'Watching the tree wither', TREE_ART[variant], 'film', tree_hint(scene.game.story))
     if stage == 'intro':
         first, end = chapter_range(CHAPTERS[1], {'operations': intro.operations})
         if first < intro.position <= end:
-            return Card('Title screen', 'Game paused' if scene.paused else '', 'cover',
+            return Card('Title screen', 'Game paused' if scene.paused else '', CHAPTER_ART['opening_titles'],
                         'pause' if scene.paused else '')
         chapter = 'opening_story' if intro.position > end else 'opening'
     else:

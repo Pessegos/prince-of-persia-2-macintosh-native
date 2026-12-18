@@ -15,7 +15,7 @@ from pop2.combat_art import HealthArtwork
 from pop2.game_session import GameResources
 from pop2.harbor import Harbor
 from pop2.paths import CODE_DIR, OUTPUT_DIR
-from pop2.presence import CAVERN_ART, CHAPTER_ART, RUINS_ART, STATUS_ICONS, TEMPLE_ART, TOWER_ART
+from pop2.presence import CAVERN_ART, CHAPTER_ART, RUINS_ART, STATUS_ICONS, TEMPLE_ART, TOWER_ART, TREE_ART
 from pop2.render_opening import (
     build_opening_room, character_sprite_top, decode_ctbl, decode_shap, draw_harbor,
     kid_palette_for_level, load_resource_file,
@@ -25,6 +25,16 @@ from pop2.temple_shadow import FLAME_PALETTE
 
 
 LEVEL_ONE_SELECTION = {'palace': 'leap', 'harbor': 'push'}
+
+# Native (left, top, side) at the gallery's chapter times. The horse
+# already has a picture in the level nine export.
+CHAPTER_CROPS = {
+    'opening': (184, 62, 230), 'opening_titles': (63, 0, 384),
+    'opening_story': (96, 62, 230), 'voyage': (246, 62, 230),
+    'discovery': (140, 62, 230), 'carpet': (169, 126, 232),
+    'vision': (153, 126, 236), 'tower': (18, 1, 218),
+    'spell': (87, 0, 384), 'happy': (116, 34, 274),
+}
 
 
 def voyage():
@@ -143,6 +153,37 @@ def export_square(frame, crop, path):
     region = frame.crop((x, y, x + side, y + side)).convert('RGB')
     region.resize((1024, 1024), Image.Resampling.NEAREST).save(path, optimize=True)
     return path
+
+
+def build_story_pictures(directory=OUTPUT_DIR / 'discord-art'):
+    """Render the additional Discord cards without touching the 16:9 gallery."""
+    from pop2.cutscene_covers import COVER_SHOTS, chapter_player
+    from pop2.cutscenes import CHAPTERS
+    from pop2.intro import IntroAssets, IntroPlayer
+
+    folder = directory / 'story'
+    for chapter in CHAPTERS:
+        key = chapter.key
+        if key == 'horse':
+            continue
+        player = chapter_player(chapter, IntroAssets(program_name=chapter.program))
+        # The second title fits in a square without clipping the lettering.
+        player.advance(12 if key == 'opening_titles' else COVER_SHOTS[key][0])
+        frame = player.frame()
+        crop = CHAPTER_CROPS[key]
+        if key == 'voyage':
+            # The painting ends at x=448. Reflect only the background strip
+            # at its edge to clear the badge without cropping the rigging.
+            left, top, side = crop
+            extra = left + side - 448
+            strip = frame.crop((448 - extra, top, 448, top + side))
+            frame.paste(strip.transpose(Image.Transpose.FLIP_LEFT_RIGHT), (448, top))
+        yield export_square(frame, crop, folder / f'{CHAPTER_ART[key]}.png')
+
+    for variant, name in TREE_ART.items():
+        player = IntroPlayer(IntroAssets(program_name=f'tree-{variant}.json'))
+        player.advance(2.5)
+        yield export_square(player.frame(), (141, 62, 230), folder / f'{name}.png')
 
 
 def build_pictures(directory=OUTPUT_DIR / 'discord-art'):
@@ -391,6 +432,8 @@ if __name__ == '__main__':
     for picture in build_temple_pictures():
         print(picture.relative_to(OUTPUT_DIR))
     for picture in build_tower_pictures():
+        print(picture.relative_to(OUTPUT_DIR))
+    for picture in build_story_pictures():
         print(picture.relative_to(OUTPUT_DIR))
     for picture in build_status_icons():
         print(picture.relative_to(OUTPUT_DIR))
