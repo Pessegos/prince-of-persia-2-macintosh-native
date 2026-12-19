@@ -14,17 +14,19 @@ from pop2.menu_theme import c
 PANEL = centered_panel(456, 320)
 CLOSE = (346, 294, 464, 325)
 CONTINUE = (190, 294, 322, 325)
-FILTER = (48, 294, 246, 325)
+FILTER = (48, 294, 179, 325)
+DETAILS = (189, 294, 335, 325)
+TAB_LEFT, TAB_RIGHT = (48, 66, 68, 94), (444, 66, 464, 94)
 TABS = ('Best times', 'History', 'Classic')
 MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split()
 NAME = (59, 209, 453, 241)
 KEY_NAME = (59, 66, 453, 98)
-PREV, NEXT = (48, 294, 98, 325), (244, 294, 294, 325)
+PREV, NEXT = (48, 294, 79, 325), (148, 294, 179, 325)
 
 
 def tab_rect(index):
-    x = 48 + index * 140
-    return x, 66, x + 136, 94
+    x = 72 + index * 124
+    return x, 66, x + 120, 94
 
 
 def row_rect(index):
@@ -59,10 +61,14 @@ def controls(page):
         else:
             yield 'back', CLOSE
     else:
+        yield 'tab_left', TAB_LEFT
         for index, key in enumerate(page.TABS):
             yield key, tab_rect(index)
+        yield 'tab_right', TAB_RIGHT
         for index in range(len(page.visible)):
             yield index, row_rect(index)
+        if isinstance(page.focus, int):
+            yield 'details', DETAILS
         if page.tab == 'best':
             yield 'filter', FILTER
         if page.tab == 'history' and page.pages > 1:
@@ -70,12 +76,15 @@ def controls(page):
                 yield 'prev', PREV
             if page.page + 1 < page.pages:
                 yield 'next', NEXT
-        yield 'close', CONTINUE if page.saved and page.victory is None else CLOSE
+        yield 'close', CONTINUE if page.saved and page.victory is None and page.tab == 'classic' else CLOSE
 
 
 def hit(page, buttons, x, y):
     targets = enumerate(buttons) if page.confirming else controls(page)
-    return next((key for key, rect in targets if DevelopmentMenu.contains(rect, x, y)), None)
+    target = next((key for key, rect in targets if DevelopmentMenu.contains(rect, x, y)), None)
+    # The hint is another way to open the highlighted row. Moving there
+    # must keep that row selected and its statistics visible.
+    return page.focus if target == 'details' else target
 
 
 def name_line(page, font, color):
@@ -136,7 +145,7 @@ def best_message(finish, comparison, *, uninterrupted=False):
         return status, 'Excluded from Best times'
     if comparison.previous_best is None:
         if uninterrupted and not comparison.first:
-            return 'First uninterrupted victory', ''
+            return 'First win with no loads', ''
         return 'First victory' if comparison.first else 'First ranked victory', ''
     delta = finish.ticks - comparison.previous_best
     if delta < 0:
@@ -204,9 +213,12 @@ class HallView:
         self.text(label, (left + right) // 2, (top + bottom) // 2,
                   self.gold if chosen else self.white, width=right - left - 12)
 
-    def arrow(self, x, y, direction, color):
+    def arrow_button(self, key, direction):
+        self.button(key, '')
+        left, top, right, bottom = self.boxes[key]
+        x, y = (left + right) // 2, (top + bottom) // 2
         self.draw.polygon(((x - 3 * direction, y - 5), (x + 2 * direction, y),
-                           (x - 3 * direction, y + 5)), fill=color)
+                           (x - 3 * direction, y + 5)), fill=self.gold)
 
     def render(self):
         page = self.page
@@ -226,6 +238,8 @@ class HallView:
     def board(self):
         page = self.page
         self.title('Hall of Fame')
+        self.arrow_button('tab_left', -1)
+        self.arrow_button('tab_right', 1)
         for index, (key, label) in enumerate(zip(page.TABS, TABS)):
             left, top, right, bottom = self.boxes[key]
             current = key == page.tab
@@ -236,12 +250,12 @@ class HallView:
         classic = page.tab == 'classic'
         history = page.tab == 'history'
         if history:
-            columns = [('Date', 56, 'left'), ('Name', 132, 'left'), ('Run', 330, 'right'),
-                       ('Play time', 438, 'right')]
+            columns = [('Date', 56, 'left'), ('Name', 132, 'left'), ('Run', 344, 'right'),
+                       ('Play time', 454, 'right')]
         elif classic:
-            columns = [('Name', 88, 'left'), ('Minutes left', 440, 'right')]
+            columns = [('Name', 88, 'left'), ('Minutes left', 454, 'right')]
         else:
-            columns = [('Name', 88, 'left'), ('Play time', 339, 'right'), ('Min left', 438, 'right')]
+            columns = [('Name', 88, 'left'), ('Play time', 356, 'right'), ('Min left', 454, 'right')]
         for title, x, align in columns:
             self.text(title, x, 111, self.muted, align)
         self.draw.line((48, 121, 464, 121), fill=c('#626262'))
@@ -260,19 +274,18 @@ class HallView:
                 self.text(i + 1, 66, y, self.gold if not i or chosen else self.muted)
             if classic:
                 self.text(item.name, 88, y, self.white, 'left', 268)
-                self.text(item.minutes, 440, y, self.gold, 'right', 68)
+                self.text(item.minutes, 454, y, self.gold, 'right', 68)
                 continue
             if history:
                 secondary = self.white if chosen else self.muted
                 self.text(date_label(item, short=True), 56, y, secondary, 'left', 68)
-                self.text(item.name, 132, y, self.white, 'left', 110, shorten=True)
-                self.text(category(item), 330, y, secondary, 'right', 80)
+                self.text(item.name, 132, y, self.white, 'left', 122, shorten=True)
+                self.text(category(item), 344, y, secondary, 'right', 80)
             else:
-                self.text(item.name, 88, y, self.white, 'left', 151, shorten=True)
-                self.text(item.victory.minutes, 438, y, self.white, 'right')
-            self.text(format_time(item.ticks), 438 if history else 339, y,
-                      self.gold if chosen or not history and not i else self.white, 'right', 93)
-            self.arrow(455, y, 1, self.gold if chosen else c('#8a8a8a'))
+                self.text(item.name, 88, y, self.white, 'left', 156, shorten=True)
+                self.text(item.victory.minutes, 454, y, self.white, 'right')
+            self.text(format_time(item.ticks), 454 if history else 356, y,
+                      self.gold if chosen or not history and not i else self.white, 'right', 101)
         self.board_footer()
 
     def empty_table(self):
@@ -283,7 +296,7 @@ class HallView:
         elif page.history_error:
             title, hint = 'History unavailable', 'Your file has been left untouched.'
         elif page.tab == 'best' and page.uninterrupted and page.best:
-            title, hint = 'No uninterrupted times', 'Clear the filter to include loaded games.'
+            title, hint = 'No matching times', 'Clear the filter to see resumed runs.'
         elif page.tab == 'best' and page.history:
             title, hint = 'No ranked times yet', 'See History for partial and assisted runs.'
         else:
@@ -292,29 +305,54 @@ class HallView:
         self.text(title, 256, 179, self.gold)
         self.text(hint, 256, 207, self.muted, width=400)
 
+    def row_info(self, finish):
+        run = finish.campaign
+        deaths = run.total.deaths
+        self.text(date_label(finish), 126, 275, self.muted, width=138)
+        self.diamond(205, 275, self.gold, 3)
+        self.text('1 death' if deaths == 1 else f'{deaths} deaths', 273, 275, self.muted, width=115)
+        self.diamond(341, 275, self.gold, 3)
+        self.text('1 load' if run.loads == 1 else f'{run.loads} loads', 403, 275, self.muted, width=104)
+
+        key = self.page.details_key
+        centre = (DETAILS[0] + DETAILS[2]) // 2
+        if key is None:
+            self.text('Click for details', centre, 309, self.muted)
+            return
+        width = label_text(self.font, key, self.gold).width + 12
+        left = centre - (width + 9 + label_text(self.font, 'Details', self.muted).width) // 2
+        self.draw.rectangle((left, 299, left + width, 319), fill=c('#222222'), outline=c('#626262'))
+        self.text(key, left + width // 2, 309, self.gold)
+        self.text('Details', left + width + 9, 309, self.muted, 'left')
+
     def board_footer(self):
         page = self.page
         if page.tab == 'best':
-            self.button('filter', '    Uninterrupted')
-            self.draw.rectangle((67, 303, 79, 315), outline=self.gold if page.uninterrupted else self.muted)
+            self.button('filter', '')
+            self.text('No loads', 125, 309, self.gold if page.focus == 'filter' else self.white)
+            self.draw.rectangle((66, 303, 78, 315), outline=self.gold if page.uninterrupted else self.muted)
             if page.uninterrupted:
-                self.draw.line(((69, 308), (73, 313), (78, 305)), fill=self.gold, width=2)
+                self.draw.line(((68, 308), (72, 313), (77, 305)), fill=self.gold, width=2)
             hint = 'Complete games without assists'
-            if page.uninterrupted:
+            if page.focus == 'filter':
+                hint = 'No saves loaded. Deaths and restarts allowed.'
+            elif page.uninterrupted:
                 hint = 'Complete games without assists or loads'
         elif page.tab == 'history':
             hint = ''
             if page.history:
                 hint = f'{len(page.history)} recorded ' + ('victory' if len(page.history) == 1 else 'victories')
             if page.pages > 1:
-                for key, rect, direction in (('prev', PREV, -1), ('next', NEXT, 1)):
+                for key, direction in (('prev', -1), ('next', 1)):
                     if key in self.boxes:
-                        self.button(key, '')
-                        self.arrow((rect[0] + rect[2]) // 2, 309, direction, self.gold)
-                self.text(f'{page.page + 1} of {page.pages}', 171, 309, width=136)
+                        self.arrow_button(key, direction)
+                self.text(f'{page.page + 1}/{page.pages}', 113, 309, width=60)
         else:
             hint = 'Ranked by minutes remaining' if page.entries else ''
-        self.text(hint, 256, 275, self.muted, width=402)
+        if isinstance(page.focus, int):
+            self.row_info(page.visible[page.focus])
+        else:
+            self.text(hint, 256, 275, self.muted, width=406)
         self.button('close', 'Continue' if page.saved else 'Back' if self.menu.return_to_menu else 'Close')
 
     def statistics(self, run, y):
@@ -345,10 +383,9 @@ class HallView:
         title, message = best_message(finish, comparison, uninterrupted=page.filtered)
         if comparison.rank:
             place = f'Filtered rank {comparison.rank}' if page.filtered else f'Rank {comparison.rank}'
-            mode = 'Resumed' if run.loads else 'Uninterrupted'
             self.text(place, 239, 144, self.white, 'right', 182)
             self.diamond(256, 144, self.gold, 3)
-            self.text(mode, 273, 144, self.white, 'left')
+            self.text(category(finish), 273, 144, self.white, 'left')
         else:
             self.text('First victory' if comparison.first else 'Unranked', 256, 144, self.white)
         self.text(title, 256, 172 if message else 180, self.gold, width=404)
@@ -356,7 +393,7 @@ class HallView:
         self.statistics(run, 238)
         if page.celebrating and page.classic_error:
             self.text('Saved in History. Classic update failed.', 256, 278, c('#ff9b9b'), width=408)
-        self.button('levels', 'Levels')
+        self.button('levels', 'Level times')
         if page.celebrating:
             self.button('browse', 'Hall of Fame')
             self.button('continue', 'Continue')
@@ -365,7 +402,7 @@ class HallView:
 
     def breakdown(self):
         finish = self.page.detail
-        self.title('Time by level')
+        self.title('Level times')
         self.text(finish.name, 256, 73, self.white, width=400)
         self.draw.line((256, 92, 256, 277), fill=c('#626262'))
         for side in range(2):

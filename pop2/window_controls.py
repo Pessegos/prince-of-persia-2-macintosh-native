@@ -1328,6 +1328,9 @@ class WindowControls(InputRouting):
         if page is not None:
             page.pads = tuple(current.values())
         if removed and not current:
+            hall = getattr(getattr(self, 'game_menu', None), 'hall_page', None)
+            if hall is not None and hall.details_key is not None:
+                hall.details_key = 'Enter'
             if (getattr(self, 'pad_used', False) and not self.paused
                     and self.gameplay_controls_available()):
                 self.set_paused(True)
@@ -1652,6 +1655,19 @@ class WindowControls(InputRouting):
             else:
                 self.render()
 
+    def hall_details_key(self):
+        if getattr(self, 'last_input_device', None) != 'pad':
+            return 'Enter'
+        from pop2.input_bindings import pad_name
+
+        # Menu confirmation is always the lower face button. Prefer the
+        # controller being used if several are connected.
+        def activity(pad):
+            return bool(pad.buttons), max(abs(pad.axes.get(axis, 0)) for axis in ('leftx', 'lefty'))
+
+        active = max(getattr(self, 'pad_known', {}).values(), key=activity, default=None)
+        return pad_name('a', active.style if active else 'xbox')
+
     def open_hall_of_fame(self, minutes=None):
         """The menu's Hall of Fame (ShowHallOfFame 2:28c2), or, with the
         minutes left when Jaffar fell, the row to name (HallOfFameDialog)."""
@@ -1671,6 +1687,7 @@ class WindowControls(InputRouting):
             if (getattr(self, 'last_input_device', None) == 'pad'
                     and menu.hall_page.editing and not menu.hall_page.draft):
                 menu.hall_page.open_keyboard()
+        menu.hall_page.details_key = self.hall_details_key()
         self.redraw_menu()
 
     def save_hall_of_fame(self):
@@ -2125,6 +2142,8 @@ class WindowControls(InputRouting):
         if event.keysym in ('Return', 'KP_Enter', 'space') and self.menu_sound_target(menu) is not None:
             self.play_menu_sound('click')
         if isinstance(menu, GameMenu):
+            if menu.page == 'hall' and menu.hall_page is not None:
+                menu.hall_page.details_key = self.hall_details_key()
             action = menu.key(event.keysym, backwards=bool(event.state & 1),
                               char=getattr(event, 'char', ''), control=bool(event.state & 4))
         else:
@@ -2918,6 +2937,7 @@ class WindowControls(InputRouting):
                 delta = getattr(event, 'delta', 0)
                 previous = delta > 0 if delta else getattr(event, 'num', None) == 4
                 if menu.hall_page.turn_page(-1 if previous else 1):
+                    menu.hall_page.details_key = None
                     self.redraw_menu()
             return 'break'
         page = self.controls_page()

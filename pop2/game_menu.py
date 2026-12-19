@@ -564,11 +564,7 @@ class GameMenu:
 
     def hover(self, x, y):
         if self.page == 'hall' and self.hall_page is not None:
-            index = self.hit(x, y)
-            if index is None or index == self.hall_page.focus:
-                return False
-            self.hall_page.focus = index
-            return True
+            return self.hall_page.hover(self.hit(x, y))
         if self.page == 'controls' and self.controls_page is not None:
             return self.controls_page.hover(x, y)
         if self.page == 'cutscenes':

@@ -160,6 +160,48 @@ class HallPageTests(unittest.TestCase):
         self.assertEqual(self.click('close'), 'hall_close')
         self.assertEqual((self.history.read_bytes(), self.path.read_bytes()), before)
 
+    def test_tab_arrows_wrap_and_the_details_hint_opens_the_highlighted_row(self):
+        for day in range(7):
+            record_finish(finish(day=day), self.path)
+        page = self.browse()
+        self.click('tab_left')
+        self.assertEqual(page.tab, 'classic')
+        self.assertNotIn('details', dict(controls(page)))
+        self.click('tab_right')
+        self.assertEqual(page.tab, 'best')
+        self.press('Right', 'Next', 'Down')
+        self.assertEqual((page.tab, page.page, page.focus), ('history', 1, 1))
+        chosen = page.visible[1]
+        left, top, right, bottom = dict(controls(page))['details']
+        point = ((left + right) // 2, (top + bottom) // 2)
+        self.menu.hover(*point)
+        self.assertEqual(page.focus, 1)
+        self.menu.click(*point)
+        self.assertEqual(page.detail, chosen)
+        self.assertNotIn('tab_left', dict(controls(page)))
+        self.press('Escape')
+        self.assertEqual((page.tab, page.page, page.focus), ('history', 1, 1))
+        self.click('best')
+        self.click('filter')
+        self.assertNotIn('details', dict(controls(page)))
+
+    def test_minutes_only_continue_never_overlaps_the_filter_or_page_buttons(self):
+        for day in range(6):
+            record_finish(finish(day=day), self.path)
+        self.menu.hall_page = page = HallOfFamePage.after_victory(20, self.path)
+        self.assertEqual(self.press('K', 'Return', 'Return'), 'hall_saved')
+        self.assertTrue(page.save())
+        self.assertEqual(page.tab, 'classic')
+        for tab in page.TABS:
+            self.click(tab)
+            boxes = dict(controls(page))
+            for key, (x0, y0, x1, y1) in boxes.items():
+                target = page.focus if key == 'details' else key
+                for x in (x0, x1 - 1):
+                    for y in (y0, y1 - 1):
+                        self.assertEqual(self.menu.hit(x, y), target, (tab, key, x, y))
+        self.assertEqual(self.click('close'), 'hall_close')
+
     def test_victory_links_to_its_own_row_even_outside_the_top_five(self):
         for i in range(5):
             record_finish(finish(str(i), day=i), self.path)
@@ -194,7 +236,7 @@ class HallPageTests(unittest.TestCase):
         self.click(1)
         self.assertEqual(page.detail, first)
         self.assertEqual(best_message(first, page.comparison, uninterrupted=page.filtered),
-                         ('First uninterrupted victory', ''))
+                         ('First win with no loads', ''))
         self.press('Escape', 'Right', 'Return')
         self.assertEqual(page.detail, faster)
         self.assertEqual((page.comparison.rank, page.comparison.previous_best), (2, 5000))

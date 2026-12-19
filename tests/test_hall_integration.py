@@ -10,7 +10,7 @@ from unittest.mock import patch
 from pop2 import menu_theme
 from pop2.hall_history import read_history
 from pop2.hall_of_fame import Entry, history_path, load_hall, record_finish
-from pop2.hall_view import controls
+from pop2.hall_view import controls, date_label
 from pop2.paths import ASSET_DIR
 from tests.test_hall_history import finish
 
@@ -59,6 +59,96 @@ class HallIntegrationTests(unittest.TestCase):
         point = ((x0 + x1) // 2, (y0 + y1) // 2)
         with patch.object(self.scene, 'dev_pointer', return_value=point):
             self.scene.dev_click(SimpleNamespace(num=1))
+
+    def labels(self):
+        from pop2.bitmap_labels import label_text
+
+        with patch('pop2.hall_view.label_text', wraps=label_text) as labels:
+            self.scene.redraw_menu()
+        return {call.args[1] for call in labels.call_args_list}
+
+    def test_row_preview_follows_the_mouse_and_filter_explains_itself_before_activation(self):
+        first = finish('Same name', day=1, loads=1)
+        first.campaign.levels[14].deaths = 1
+        second = finish('Same name', ticks=6500, day=4)
+        for result in (first, second):
+            record_finish(result, self.path)
+        self.key('h', 0x20000)
+        scene = self.scene
+        page = scene.game_menu.hall_page
+        self.assertTrue({'No loads', 'Enter', 'Details', date_label(first), '1 death', '1 load'} <= self.labels())
+
+        def hover(target):
+            x, y, _, _ = dict(controls(page))[target]
+            with patch.object(scene, 'dev_pointer', return_value=(x + 5, y + 5)):
+                scene.dev_hover(SimpleNamespace())
+
+        hover(0)
+        self.assertIn('Click for details', self.labels())
+        hover(1)
+        self.assertTrue({date_label(second), '2 deaths', '0 loads'} <= self.labels())
+        self.click('details')
+        self.assertEqual(page.detail, second)
+        self.assertTrue({'Level times', 'No loads'} <= self.labels())
+        self.key('Escape')
+        self.assertEqual(page.focus, 1)
+        hover('filter')
+        self.assertFalse(page.filtered)
+        self.assertIn('No saves loaded. Deaths and restarts allowed.', self.labels())
+        self.click('filter')
+        self.assertEqual(page.visible, [second])
+        self.key('Up')
+        self.assertIn('Enter', self.labels())
+        self.key('Right')
+        self.key('Down')
+        self.assertTrue({'Resumed', '1 death', '1 load', date_label(first)} <= self.labels())
+
+    def test_no_loads_can_be_cleared_even_if_it_hides_every_result(self):
+        resumed = finish(loads=1)
+        record_finish(resumed, self.path)
+        self.key('h', 0x20000)
+        page = self.scene.game_menu.hall_page
+        self.key('Down')
+        self.key('space')
+        self.assertEqual(page.visible, [])
+        self.assertNotIn('details', dict(controls(page)))
+        self.assertTrue({'No matching times', 'Clear the filter to see resumed runs.'} <= self.labels())
+        self.key('space')
+        self.key('Up')
+        self.key('space')
+        self.assertEqual(page.detail, resumed)
+
+    def test_details_hint_tracks_the_active_controller_and_keyboard(self):
+        from pop2.gamepad import PadState
+
+        record_finish(finish(), self.path)
+        self.key('h', 0x20000)
+        scene = self.scene
+        page = scene.game_menu.hall_page
+        idle = PadState(1, 'Idle pad', 'xbox')
+        with patch.object(scene, 'show_hud_notice'):
+            for style, label in [('nintendo', 'B'), ('playstation', 'Cross'), ('xbox', 'A')]:
+                with self.subTest(style=style):
+                    pad = PadState(2, 'Active pad', style, frozenset({'dpdown'}))
+                    scene.update_gamepads([idle, pad], foreground=True)
+                    scene.update_gamepads([idle, PadState(2, 'Active pad', style)], foreground=True)
+                    self.assertEqual(page.focus, 'filter')
+                    self.key('Up')
+                    self.assertIn('Enter', self.labels())
+                    stick = PadState(2, 'Active pad', style, axes={'leftx': 1.0})
+                    scene.update_gamepads([idle, stick], foreground=True)
+                    scene.update_gamepads([idle, PadState(2, 'Active pad', style)], foreground=True)
+                    self.assertEqual(page.tab, 'history')
+                    self.assertTrue({label, 'Details'} <= self.labels())
+                    self.pad('a')
+                    self.assertIsNotNone(page.detail)
+                    self.key('Escape')
+                    self.key('Left')
+                    self.assertIn('Enter', self.labels())
+            self.pad('dpright')
+            self.assertIn('A', self.labels())
+            scene.update_gamepads([], foreground=True)
+            self.assertIn('Enter', self.labels())
 
     def test_controller_only_name_confirmation_levels_and_return_to_intro(self):
         from pop2.bitmap_labels import label_text

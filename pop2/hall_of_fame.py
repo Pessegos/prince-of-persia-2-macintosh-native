@@ -136,6 +136,7 @@ class HallOfFamePage:
     error: str = ''
     history_error: bool = False
     classic_error: bool = False
+    details_key: str | None = 'Enter'  # None when pointing with the mouse
 
     TABS = ('best', 'history', 'classic')
     LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
@@ -230,6 +231,10 @@ class HallOfFamePage:
     def show_tab(self, tab, page=0, row=0):
         self.tab, self.page = tab, page
         self.focus = row if self.visible else 'close'
+
+    def change_tab(self, step):
+        index = (self.TABS.index(self.tab) + step) % len(self.TABS)
+        self.show_tab(self.TABS[index])
 
     def turn_page(self, delta):
         target = self.page + delta
@@ -350,8 +355,7 @@ class HallOfFamePage:
         if key == 'Tab':
             self.move(-1 if backwards else 1)
         elif key in ('Left', 'Right') and not self.detail:
-            index = self.TABS.index(self.tab) + (-1 if key == 'Left' else 1)
-            self.show_tab(self.TABS[index % len(self.TABS)])
+            self.change_tab(-1 if key == 'Left' else 1)
         elif key in ('Up', 'Down', 'Left', 'Right'):
             self.move(-1 if key in ('Up', 'Left') else 1)
         elif key in ('Prior', 'Next'):
@@ -457,6 +461,8 @@ class HallOfFamePage:
             return self.back()
         elif target in self.TABS:
             self.show_tab(target)
+        elif target in ('tab_left', 'tab_right'):
+            self.change_tab(-1 if target == 'tab_left' else 1)
         elif target == 'filter':
             self.uninterrupted = not self.uninterrupted
         elif target in ('prev', 'next'):
@@ -470,13 +476,22 @@ class HallOfFamePage:
             self.open_detail(self.visible[target])
         return 'changed'
 
+    def hover(self, target):
+        if target is None:
+            return False
+        # Moving onto the already selected time still reveals the mouse hint.
+        timed_row = isinstance(target, int) and not self.editing and not self.confirming
+        changed = target != self.focus or (timed_row and self.details_key is not None)
+        self.focus, self.details_key = target, None
+        return changed
+
     def click(self, target, *, caret=None, double=False):
         if target is None:
             return 'changed'
         if double and self.confirming:
             # A second click on Done can land on Yes in the new dialog.
             return 'changed'
-        self.focus = target
+        self.focus, self.details_key = target, None
         if self.editing and target == 'name':
             self.keyboard = False
             self.selected_name = double and bool(self.draft)
