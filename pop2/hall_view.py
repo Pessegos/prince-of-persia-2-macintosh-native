@@ -359,7 +359,7 @@ class HallView:
         else:
             hint = 'Ranked by minutes remaining' if page.entries else ''
         if page.focus == 'speedrun':
-            self.text('Timer, splits and best levels', 256, 275, self.muted)
+            self.text('Timer, splits and level practice', 256, 275, self.muted)
         elif isinstance(page.focus, int):
             self.row_info(page.visible[page.focus])
         else:

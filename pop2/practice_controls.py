@@ -1,0 +1,169 @@
+"""Play a private level in the same window while the campaign stays paused."""
+
+from copy import copy
+from dataclasses import dataclass
+import time
+
+from pop2.cutscenes import CutsceneCollection
+from pop2.game_session import GameSession
+from pop2.level_rendering import LevelRenderer
+
+
+# The live GameSession owns the actors, RNG, checkpoints and both clocks.
+# Retain its exact renderer bindings and transient motion state too. A save
+# would instead place the Prince at the last checkpoint. Tk, the physical
+# input devices, settings and the window's callbacks stay with the window.
+_BINDINGS = (
+    'game', 'level_renderer', 'palette', 'sword_palette', 'guard_art', 'health_art', 'hit_art',
+    'checkpoints', 'level_map', 'physics', 'room_cache', 'background', 'foreground', 'start_tile',
+    'right_platform_edge_x', 'sequence_runtime', 'sequence_state', 'action', 'player_x',
+    'loaded_sword_type', 'sprite_cache', 'sword_sprite_cache',
+)
+_MOTION = (
+    'jump_descent_frame', 'run_active', 'run_stop_requested', 'run_direction', 'run_start_x',
+    'run_cycle_boundary_pending', 'sword_drawn', 'step_cautious', 'shift_turn_direction',
+    'sword_sheathing', 'ledge_hanging', 'ledge_climbing', 'ledge_climb_requested',
+    'ledge_action_consumed', 'native_ledge', 'ledge_grip_delay', 'down_sheathe_consumed',
+)
+_LOCAL = (
+    'bridge_last_room', 'cave_crush_seen', 'slab_crush_poses', 'final_music_room', 'final_saved_prince',
+    'pending_room_entry', 'scythe_catch_column', 'spike_catch_contact', 'controls_flipped',
+    'turn_jump_direction', 'next_level', 'next_level_after_tree', 'tree_variant', 'after_vision',
+    'development_return_screens', 'palace_front_state', 'last_copy_at',
+)
+_CAMPAIGN = (
+    'audio', 'intro', 'demo', 'live_combat', 'attract_stage', 'cutscene_campaign_active',
+    'cutscene_collection', 'cutscene_fresh', 'cutscene_watch', 'active_save_path', 'copy_verified',
+    'copy_challenge', 'pending_save_load', 'god_mode', 'peaceful', 'god_mode_added_hearts',
+    'terrain_enabled', 'game_was_paused', 'pause_started_at', 'time_message', 'time_message_frames',
+    'palette_flash',
+)
+_PAUSED = _BINDINGS + _MOTION + _LOCAL + _CAMPAIGN
+
+
+@dataclass
+class PausedCampaign:
+    state: dict
+    status: str
+
+    @classmethod
+    def hold(cls, scene):
+        state = vars(scene)
+        return cls({name: state[name] for name in _PAUSED if name in state}, scene.status.get())
+
+    def restore(self, scene):
+        practice_audio = scene.audio
+        state = vars(scene)
+        for name in _PAUSED:
+            if name in self.state:
+                state[name] = self.state[name]
+            else:
+                state.pop(name, None)
+        scene.status.set(self.status)
+        if practice_audio is not None:
+            practice_audio.close()
+            if scene.audio.copy_settings(practice_audio) and hasattr(scene.intro, 'change_soundtrack'):
+                scene.intro.change_soundtrack(paused=True)
+
+
+class PracticeControls:
+    practice = None
+
+    def start_practice(self, options):
+        """Enter from a paused Hall, the result, or Restart during practice."""
+        try:
+            prepared = self.prepare_practice(options)
+            if self.practice is None:
+                audio = self.audio.practice_audio() if hasattr(self.audio, 'practice_audio') else None
+                self.suspended_campaign = PausedCampaign.hold(self)
+                self.audio = audio
+        except (OSError, KeyError, ValueError, RuntimeError) as error:
+            self.status.set(f'Practice unavailable: {error}')
+            page = getattr(self.game_menu, 'hall_page', None)
+            if page is not None and page.speed.view in ('practice', 'result'):
+                page.speed.error = 'Could not start this level.'
+                self.redraw_menu()
+            else:
+                if self.game_menu is None and self.dev_menu is None:
+                    self.set_paused(False)
+                self.show_hud_notice('Could not restart practice')
+            return
+        self.clear_keys(None)
+        self.dismiss_hud_notice()
+        self.reset_level_controls()
+        for name in _LOCAL:
+            vars(self).pop(name, None)
+        for name in _BINDINGS:
+            setattr(self, name, getattr(prepared, name))
+        if self.audio is not None:
+            self.audio.reset()
+            self.audio.configure_level(self.game.level.data)
+        self.practice = self.practice_log.begin(options, self.speedrun.target if self.speedrun.enabled else None)
+        self.terrain_enabled = True
+        self.god_mode = self.peaceful = self.copy_verified = False
+        self.god_mode_added_hearts = 0
+        self.cutscene_campaign_active = False
+        self.cutscene_collection = CutsceneCollection()
+        self.reset_cutscene_tracking()
+        self.intro = self.attract_stage = self.demo = self.live_combat = None
+        self.copy_challenge = self.pending_save_load = self.active_save_path = None
+        self.time_message, self.time_message_frames, self.palette_flash = None, 0, None
+        self.pause_started_at = time.perf_counter()
+        self.status.set(f'Practice / {options.label}')
+        if self.audio is not None and self.game.level.window_escape:
+            self.audio.add_sound(36)
+            self.advance_audio()
+        if self.game_menu is not None:
+            self.close_game_menu(resume=True)
+        else:
+            self.dev_menu = None
+            self.set_paused(False)
+            self.pause_resume_keys.update(self.window_keys_down)
+
+    def prepare_practice(self, options):
+        """Decode a fresh world and its artwork before touching the running one."""
+        game = GameSession.load(self.resources, options.level, ruins_entry=options.entry)
+        game.campaign.partial = True
+        if options.level >= 5:
+            game.story.tree_stage = 0
+        game.combat.player.life = game.combat.player.max_life = options.life
+        if options.level == 14:
+            # Normal handoff from the temple carries the sacred flame.
+            game.runtime.state.sequence_mode = 13
+        prepared = copy(self)
+        prepared.audio = None
+        prepared.bind_level(game, LevelRenderer(game.level))
+        return prepared
+
+    def finish_practice(self, now, *, expired=False):
+        result = self.practice.finish(self.game, self.practice_log, now, expired=expired)
+        self.leave_practice(result=result)
+
+    def leave_practice(self, *, result=None):
+        """Put the paused world back before showing a result or resuming play."""
+        self.set_paused(True, render=False)
+        self.clear_keys(None)
+        self.dismiss_hud_notice()
+        self.cancel_gate_presentation()
+        if getattr(self, 'cutscene_replay', None) is not None:
+            self.stop_cutscene_replay(render=False)
+        self.practice = None
+        self.suspended_campaign.restore(self)
+        self.suspended_campaign = None
+        if result is not None:
+            was_paused = self.game_was_paused
+            self.open_hall_of_fame(practice_result=result)
+            self.game_was_paused = was_paused
+        elif self.game_menu is not None:
+            self.close_game_menu()
+        else:
+            self.dev_menu = None
+            self.set_paused(self.game_was_paused, render=False)
+            self.pause_resume_keys.update(self.window_keys_down)
+            self.update_cursor_visibility()
+            self.render()
+
+    def destroy_practice(self, event):
+        if event.widget is self.root and self.practice is not None and self.audio is not None:
+            self.audio.close()
+            self.audio = None

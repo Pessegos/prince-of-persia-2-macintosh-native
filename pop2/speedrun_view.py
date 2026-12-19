@@ -14,11 +14,26 @@ from pop2.speedrun_hud import timer_text
 
 def speed_controls(page):
     if page.view == 'home':
-        yield 'timer', (48, 69, 464, 104)
-        yield 'target', (48, 112, 464, 171)
-        yield 'splits', (48, 181, 251, 220)
-        yield 'bests', (261, 181, 464, 220)
+        yield 'timer', (48, 66, 464, 97)
+        yield 'target', (48, 104, 464, 155)
+        yield 'splits', (48, 162, 251, 193)
+        yield 'bests', (261, 162, 464, 193)
+        yield 'practice', (48, 200, 464, 231)
         yield 'no_loads', FILTER
+    elif page.view == 'practice':
+        for i in range(14):
+            row, col = divmod(i, 7)
+            x, y = 48 + col * 60, 66 + row * 37
+            yield i + 1, (x, y, x + 56, y + 32)
+        if page.options.level in (6, 7):
+            yield 'paired' if page.options.level == 6 else 'entry', (48, 142, 464, 172)
+        yield 'less', (48, 181, 81, 212)
+        yield 'more', (218, 181, 251, 212)
+        yield 'skip', (261, 181, 464, 212)
+        yield 'start', (48, 294, 333, 325)
+    elif page.view == 'result':
+        yield 'retry', FILTER
+        yield 'levels', (189, 294, 334, 325)
     elif page.view == 'targets':
         for i, key in enumerate(('best', 'sum', 'clock')):
             yield key, tab_rect(i)
@@ -40,7 +55,11 @@ class SpeedrunView(HallView):
         self.page = self.hall.speed
         self.clock = self.page.clock
         self.records = self.page.records
-        if self.page.view == 'home':
+        if self.page.view == 'practice':
+            self.practice()
+        elif self.page.view == 'result':
+            self.result()
+        elif self.page.view == 'home':
             self.home()
         elif self.page.view == 'targets':
             self.targets()
@@ -48,7 +67,7 @@ class SpeedrunView(HallView):
             self.splits()
         else:
             self.bests()
-        self.button('back', 'Back')
+        self.button('back', 'Return' if self.page.view == 'result' else 'Back')
         menu_theme.watermark(self.image, PANEL)
         return self.image
 
@@ -71,23 +90,24 @@ class SpeedrunView(HallView):
         self.title('Speedrun')
         focus = self.page.focus
         self.button('timer', '')
-        self.text('In-game timer', 63, 86, self.gold if focus == 'timer' else self.white, 'left')
-        self.text('On' if self.clock.enabled else 'Off', 449, 86,
+        self.text('In-game timer', 63, 81, self.gold if focus == 'timer' else self.white, 'left')
+        self.text('On' if self.clock.enabled else 'Off', 449, 81,
                   self.gold if self.clock.enabled else self.muted, 'right')
         self.button('target', '')
-        self.text('Target', 63, 129, self.gold if focus == 'target' else self.muted, 'left')
+        self.text('Target', 63, 119, self.gold if focus == 'target' else self.muted, 'left')
         target = self.clock.target
-        self.text(self.target_name(), 63, 152, self.white, 'left', 243, shorten=True)
+        self.text(self.target_name(), 63, 140, self.white, 'left', 243, shorten=True)
         if target:
-            self.text(format_time(target.ticks), 449, 152, self.gold, 'right', 134)
+            self.text(format_time(target.ticks), 449, 140, self.gold, 'right', 134)
             if target.finish:
                 name = target.finish.name if self.clock.choice == 'best' else category(target.finish)
-                self.text(name, 318, 129, self.muted, 'right', 165, shorten=True)
-                self.text(date_label(target.finish), 449, 129, self.muted, 'right', 120)
+                self.text(name, 318, 119, self.muted, 'right', 165, shorten=True)
+                self.text(date_label(target.finish), 449, 119, self.muted, 'right', 120)
             else:
-                self.text('Theoretical', 449, 129, self.muted, 'right')
+                self.text('Theoretical', 449, 119, self.muted, 'right')
         self.button('splits', 'Splits')
         self.button('bests', 'Best levels')
+        self.button('practice', 'End practice' if self.page.practicing else 'Practice a level')
         self.button('no_loads', '')
         self.text('No loads', 125, 309, self.gold if focus == 'no_loads' else self.white)
         self.draw.rectangle((66, 303, 78, 315), outline=self.gold if self.clock.uninterrupted else self.muted)
@@ -98,11 +118,90 @@ class SpeedrunView(HallView):
             'target': ('Choose a finish or the sum of best segments.', 'Selecting a target turns the timer on.'),
             'splits': ('Compare cumulative times at each exit.', 'A minus sign means you are ahead.'),
             'bests': ('Fastest individual levels in ranked games.', 'Includes finishes outside the top five.'),
+            'practice': (('Go back to your paused game.', 'This attempt will end.') if self.page.practicing else
+                         ('Choose a level and race the clock.', 'Your current game stays paused.')),
             'no_loads': ('Use only targets and records without loads.', 'Deaths and restarts are allowed.'),
             'back': ('Return to the Hall of Fame.', 'Your timer settings are kept.'),
         }[focus]
         self.text(hint, 256, 251, self.white, width=408)
         self.text(more, 256, 274, self.muted, width=408)
+
+    def practice(self):
+        opts = self.page.options
+        self.title('Level practice')
+        for n in range(1, 15):
+            self.button(n, n)
+            if n == opts.level:
+                l, _, r, y = self.boxes[n]
+                self.draw.line((l, y - 1, r, y - 1), fill=self.gold, width=2)
+        if opts.level == 6:
+            self.button('paired', 'Finish after level 7' if opts.paired else 'Finish after level 6')
+        elif opts.level == 7:
+            self.button('entry', 'Lower entry   (Left exit)' if opts.entry == 1 else 'Upper entry   (Right exit)')
+        else:
+            self.text(opts.label, 256, 157, self.gold)
+        self.text(f'Life   {opts.life}', 149, 196, self.white)
+        for key, sign in (('less', '-'), ('more', '+')):
+            self.button(key, '')
+            glyph = timer_text(self.font, sign, self.gold if self.page.focus == key else self.white)
+            self.image.alpha_composite(glyph, (self.boxes[key][0] + 11, 190))
+        self.button('skip', 'Skip scenes   ' + ('On' if opts.skip else 'Off'))
+        if self.page.error:
+            hint, more = self.page.error, 'Your game is still paused.'
+        elif self.page.focus == 'paired':
+            hint, more = 'Choose level 6 alone or both levels.', 'Both exits lead to level 7.'
+        elif self.page.focus == 'entry':
+            hint, more = 'Choose where to start level 7.', 'Each entrance has its own practice best.'
+        elif self.page.focus == 'skip':
+            hint, more = 'Skip story scenes during practice.', 'The campaign keeps its normal scenes.'
+        elif self.page.focus in ('less', 'more'):
+            hint, more = 'Choose your starting health.', 'Each setting has its own practice best.'
+        else:
+            hint, more = 'Your campaign stays paused.', 'No saves, scores or scene unlocks.'
+        self.text(hint, 256, 239, self.white, width=406)
+        self.text(more, 256, 265, self.muted, width=406)
+        self.button('start', 'Start ' + opts.label.lower())
+
+    def result(self):
+        result = self.page.result
+        stats = result.stats
+        self.title('Time expired' if result.expired else 'Practice complete')
+        self.text(format_time(stats.ticks), 256, 82, self.gold, width=394, scale=2)
+        info = [result.options.label, result.route, f'Life {result.options.life}']
+        self.text('   /   '.join(x for x in info if x), 256, 112, self.muted, width=402)
+        if result.expired:
+            label = 'Practice incomplete'
+        elif result.previous is None:
+            label = 'First practice finish'
+        elif stats.ticks < result.previous:
+            label = 'New practice best!'
+        else:
+            label = 'Practice best   ' + format_time(result.previous)
+        self.text(label, 256, 142, self.gold)
+        if result.expired:
+            line = 'Your practice best is unchanged.'
+        elif result.target is not None:
+            delta = stats.ticks - result.target
+            line = (format_time(abs(delta)) + (' ahead of target' if delta < 0 else ' behind target')
+                    if delta else 'Tied with target')
+        elif result.previous is not None and stats.ticks < result.previous:
+            line = 'Previous best   ' + format_time(result.previous)
+        elif result.previous is not None:
+            diff = stats.ticks - result.previous
+            line = format_time(diff) + ' behind practice best' if diff else 'Matched your practice best'
+        else:
+            line = 'Practice times stay in this session.'
+        self.text(line, 256, 168, self.white, width=402)
+        self.draw.rectangle((48, 190, 464, 241), fill=c('#1c1c1c'))
+        for x in (186, 326):
+            self.draw.line((x, 199, x, 232), fill=c('#626262'))
+        for (name, value), x in zip((('Real time', result.wall_time), ('Deaths', stats.deaths),
+                                     ('Attempt', result.attempt)), (116, 256, 396)):
+            self.text(name, x, 204, self.muted)
+            self.text(value, x, 227, self.gold, width=122)
+        self.text(self.page.error or 'Return to your paused game.', 256, 270, self.muted, width=406)
+        self.button('retry', 'Retry')
+        self.button('levels', 'Other level')
 
     def targets(self):
         self.title('Choose a target')

@@ -1241,6 +1241,15 @@ class Desert(Environment):
             # the Kid's X is left of the origin, whatever the exit's phase;
             # only the gate collision (4:5b0e, open from phase 19) holds him.
             entering_cavern = scene.room_id == 0 and scene.player_x < 0
+            if entering_cavern and getattr(scene, 'practice', None) is not None:
+                # The beach trial stops at the door, before the campaign's
+                # manual challenge or any load of the next level.
+                from pop2.level_transition import LevelExit
+
+                scene.level_complete = True
+                scene.game.exit = LevelExit(None, 0)
+                scene.clear_keys(None)
+                return True
             if (entering_cavern and getattr(scene, "copy_protection_enabled", True)
                     and not getattr(scene, "copy_verified", False)):
                 from pop2.copy_protection import CopyProtection

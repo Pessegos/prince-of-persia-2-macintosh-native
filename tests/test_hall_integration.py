@@ -16,7 +16,7 @@ from tests.test_hall_history import finish
 
 
 @unittest.skipUnless((ASSET_DIR / 'intro.json').is_file(), 'Imported game resources required')
-class HallIntegrationTests(unittest.TestCase):
+class HallWindow:
     def setUp(self):
         from tests.test_terrain import RooftopSceneTests
 
@@ -67,6 +67,8 @@ class HallIntegrationTests(unittest.TestCase):
             self.scene.redraw_menu()
         return {call.args[1] for call in labels.call_args_list}
 
+
+class HallIntegrationTests(HallWindow, unittest.TestCase):
     def test_select_a_specific_target_with_a_controller_and_keep_it_across_restarts(self):
         from pop2.preferences import load_preferences
         from pop2.speedrun import Speedrun

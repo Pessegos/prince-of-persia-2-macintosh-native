@@ -1,9 +1,10 @@
 """Keyboard, controller and mouse state for the Speedrun pages in the Hall."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
-from pop2.campaign_timer import CampaignTimer
+from pop2.campaign_timer import CAMPAIGN_LEVELS, CampaignTimer
 from pop2.hall_history import MAX_ENTRIES
+from pop2.practice import PracticeLog, PracticeOptions, PracticeResult
 from pop2.speedrun import Records, Speedrun, Target, splits
 
 
@@ -16,6 +17,13 @@ class SpeedrunPage:
     view: str = ''
     focus: str | int = 'timer'
     page: int = 0
+    log: PracticeLog = field(default_factory=PracticeLog)
+    level: int = 1
+    entry: int = 1
+    practicing: bool = False
+    options: PracticeOptions = field(default_factory=PracticeOptions)
+    result: PracticeResult | None = None
+    error: str = ''
 
     def open(self, history, *, selected=None):
         self.history = history
@@ -56,7 +64,11 @@ class SpeedrunPage:
     @property
     def controls(self):
         if self.view == 'home':
-            return ['timer', 'target', 'splits', 'bests', 'no_loads', 'back']
+            return ['timer', 'target', 'splits', 'bests', 'practice', 'no_loads', 'back']
+        if self.view == 'practice':
+            return [*CAMPAIGN_LEVELS, *self.practice_controls]
+        if self.view == 'result':
+            return ['retry', 'levels', 'back']
         if self.view == 'targets':
             items = ['best', 'sum', 'clock', *range(len(self.visible))]
             if self.page:
@@ -76,6 +88,12 @@ class SpeedrunPage:
         return True
 
     def back(self):
+        if self.view == 'result':
+            return 'hall_close'
+        if self.view == 'practice':
+            self.view, self.focus = ('result', 'levels') if self.result else ('home', 'practice')
+            self.error = ''
+            return 'changed'
         self.focus = {'targets': 'target', 'splits': 'splits', 'bests': 'bests'}.get(self.view, 'timer')
         self.view = '' if self.view == 'home' else 'home'
         return 'changed'
@@ -85,6 +103,9 @@ class SpeedrunPage:
             return self.back()
         if key in ('Return', 'KP_Enter', 'space'):
             return self.activate()
+        if self.view == 'practice' and key in ('Left', 'Right', 'Up', 'Down'):
+            self.move_practice(key)
+            return 'changed'
         if key in ('Prior', 'Next'):
             self.turn_page(-1 if key == 'Prior' else 1)
         elif key in ('Home', 'End') and self.view in ('targets', 'splits'):
@@ -99,11 +120,77 @@ class SpeedrunPage:
             self.focus = items[(items.index(self.focus) + step) % len(items)]
         return 'changed'
 
+    @property
+    def practice_controls(self):
+        extra = {6: ['paired'], 7: ['entry']}.get(self.options.level, [])
+        return [*extra, 'less', 'more', 'skip', 'start', 'back']
+
+    def move_practice(self, key):
+        """Two rows of seven, followed by the setup and Start / Back rows."""
+        selected = self.options.level
+        if isinstance(self.focus, int):
+            if key in ('Left', 'Right'):
+                self.focus = (self.focus - 1 + (-1 if key == 'Left' else 1)) % 14 + 1
+            elif key == 'Up':
+                self.focus = self.focus - 7 if self.focus > 7 else 'start'
+            else:
+                self.focus = self.focus + 7 if self.focus <= 7 else self.practice_controls[0]
+            return
+        row = self.practice_controls
+        if key in ('Left', 'Right'):
+            if self.focus in ('start', 'back'):
+                self.focus = 'start' if self.focus == 'back' else 'back'
+            elif self.focus in ('less', 'more', 'skip'):
+                choices = ['less', 'more', 'skip']
+                self.focus = choices[(choices.index(self.focus) + (-1 if key == 'Left' else 1)) % 3]
+            else:
+                self.setup_change(self.focus)
+        elif self.focus in ('start', 'back'):
+            self.focus = 'skip' if key == 'Up' else selected
+        elif self.focus in ('less', 'more', 'skip'):
+            self.focus = ('start' if key == 'Down' else row[0] if row[0] != 'less' else selected)
+        else:
+            self.focus = 'less' if key == 'Down' else selected
+
+    def setup_change(self, key):
+        self.error = ''
+        if isinstance(key, int):
+            if key != self.options.level:
+                self.options = PracticeOptions.at_level(key, skip=self.options.skip)
+            self.focus = 'start'
+        elif key in ('less', 'more'):
+            life = (self.options.life - 1 + (-1 if key == 'less' else 1)) % 12 + 1
+            self.options = replace(self.options, life=life)
+        elif key == 'entry':
+            self.options = replace(self.options, entry=3 - self.options.entry)
+        elif key in ('skip', 'paired'):
+            self.options = replace(self.options, **{key: not getattr(self.options, key)})
+
+    def show_practice(self):
+        if self.log.last:
+            self.options = self.log.last
+        else:
+            self.options = PracticeOptions.at_level(self.level)
+            if self.level == 7:
+                self.options = replace(self.options, entry=self.entry)
+        self.view, self.focus = 'practice', self.options.level
+        self.error = ''
+
     def activate(self):
         key = self.focus
         if key == 'back':
             return self.back()
-        if self.view == 'targets':
+        if self.view == 'practice':
+            if key == 'start':
+                return 'start_practice'
+            self.setup_change(key)
+        elif self.view == 'result':
+            if key == 'retry':
+                self.error = ''
+                self.options = self.result.options
+                return 'start_practice'
+            self.show_practice()
+        elif self.view == 'targets':
             if isinstance(key, int):
                 return self.choose(self.visible[key].victory.id)
             if key in ('best', 'sum', 'clock'):
@@ -131,4 +218,8 @@ class SpeedrunPage:
             self.focus = 'back'
         elif key == 'bests':
             self.view, self.focus = 'bests', 'back'
+        elif key == 'practice':
+            if self.practicing:
+                return 'end_practice'
+            self.show_practice()
         return 'changed'

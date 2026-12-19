@@ -1157,7 +1157,9 @@ class AudioEngine:
 
     def practice_audio(self):
         """Create a private mixer bank for a single practice session."""
-        mixer = self.playback.mixer
+        mixer = getattr(self.playback, 'mixer', None)
+        if mixer is None:
+            return None
         base = mixer.get_num_channels()
         try:
             other = AudioEngine(self.directory, mix_mechanisms=self.mix_mechanisms, mix_effects=self.mix_effects,

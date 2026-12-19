@@ -15,6 +15,8 @@ from pop2.animation_data import (
 )
 from pop2.audio import VOLUME_KINDS
 from pop2.campaign_timer import CampaignTimer, Victory
+from pop2.practice import PracticeLog
+from pop2.practice_controls import PracticeControls
 from pop2.speedrun import Speedrun
 from pop2.speedrun_hud import draw_timer
 from pop2.combat import (
@@ -181,7 +183,7 @@ def next_animation_deadline(previous_deadline, now, interval_ms=ANIMATION_INTERV
     return deadline, delay_ms
 
 
-class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControls):
+class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedControls, LowControls):
     @property
     def room_id(self):
         return self.game.room_id
@@ -347,6 +349,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         self.native_viewport = None
         preferences = load_preferences()
         self.speedrun = Speedrun.from_preferences(preferences)
+        self.practice_log = PracticeLog()
         self.copy_protection_enabled = preferences.copy_protection
         self.potion_colors = preferences.potion_colors
         self.discord_presence = preferences.discord_presence
@@ -370,6 +373,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         self.create_window("Prince of Persia 2 Macintosh Native (WIP)" if with_guard
                            else "Prince of Persia 2 Macintosh Native - Animation Preview (WIP)",
                            scale=SCALE)
+        self.root.bind('<Destroy>', self.destroy_practice, add='+')
         windowed_geometry = centered_window_geometry(
             self.root, VISIBLE_SIZE[0] * SCALE, VISIBLE_SIZE[1] * SCALE)
         if preferences.fullscreen:
@@ -440,7 +444,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         self.sprite_cache, self.sword_sprite_cache = {}, {}
 
     def can_save_game(self):
-        return (self.combat is not None and self.combat.player.alive
+        return (self.practice is None and self.combat is not None and self.combat.player.alive
                 and self.intro is None and self.demo is None and self.copy_challenge is None
                 and not self.level_complete and self.game.exit is None)
 
@@ -538,6 +542,8 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
     def load_game_from(self, path, *, verify_copy=False):
         from pop2.save_game import SaveGameError, read_save
 
+        if self.practice is not None:
+            raise SaveGameError('End practice before loading a game')
         footsteps = self.game.runtime.footsteps
         game, saved = read_save(path, self.resources,
                                 footsteps=replace(footsteps) if footsteps is not None else None)
@@ -1956,6 +1962,10 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             self.schedule_next_animation()
             return
         if getattr(self, "level_complete", False):
+            if self.practice is not None and self.game.level.number == self.practice.options.last:
+                self.in_animation_tick = False
+                self.finish_practice(time.perf_counter())
+                return
             if self.game.exit is not None:
                 environment = environment_for(self)
                 environment.exit_scenery()
@@ -1966,6 +1976,11 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             self.schedule_next_animation()
             return
         if getattr(self, "intro", None) is not None:
+            if self.practice is not None and self.practice.options.skip:
+                self.finish_intro()
+                self.in_animation_tick = False
+                self.schedule_next_animation()
+                return
             now = time.perf_counter()
             revision = self.intro.revision
             self.intro.advance(max(0, now - self.last_intro_at))
@@ -2018,6 +2033,8 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         # when this step immediately loads the next one.
         if (not self._opening_active() and self.death.counter < 0
                 and self.combat is not None and self.combat.player.alive):
+            if self.practice is not None and self.practice.started is None:
+                self.practice.started = time.perf_counter()
             self.game.campaign.advance(self.game.level.number, self.current_animation_interval_ms())
         environment_for(self).frame_start()
         if self.advance_story_clock():
@@ -2255,7 +2272,8 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
                     # The horse leap is continuous with NIS 2's falling Kid.
                     # Do not hold the last jump pose for another gameplay
                     # tick or wait for a footstep/jump effect to finish.
-                    environment_for(self).finish_exit()
+                    if self.practice is None:
+                        environment_for(self).finish_exit()
                     self.render()
                     break
             elif phase == 'combat':
@@ -2294,6 +2312,10 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         self.finish_room_entry()
         self.retire_waiting_controls()
         self.in_animation_tick = False
+        if (self.practice is not None and self.level_complete
+                and self.game.level.number == self.practice.options.last):
+            self.finish_practice(time.perf_counter())
+            return
         self.schedule_next_animation()
 
     @contextmanager
@@ -3639,7 +3661,10 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         if getattr(self, 'tree_variant', None) == 9:
             # TimeUp 2:7194: after NIS 20 FrameAdv returns -1 (2:62ba-62c0),
             # ending RestartGame's loop: the campaign is over.
-            self.new_game()
+            if self.practice is not None:
+                self.finish_practice(time.perf_counter(), expired=True)
+            else:
+                self.new_game()
             return
         self.clear_keys(None)
         self.pause_resume_keys.update(held)
@@ -4775,11 +4800,12 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             pause_y = ROOM_HEIGHT + (VIEWPORT_HEIGHT - ROOM_HEIGHT - (ink[3] - ink[1])) // 2 - ink[1]
             viewport.paste(hud_text, ((VIEWPORT_WIDTH - hud_text.width) // 2,
                                       pause_y), hud_text)
-        elif (getattr(self, 'speedrun', None) and self.speedrun.enabled
+        elif ((self.practice is not None or getattr(self, 'speedrun', None) and self.speedrun.enabled)
               and self.dev_menu is None and self.game_menu is None and self.demo is None
               and not self.paused and self.combat is not None
               and not (self.level_complete and self.game.exit is None)):
-            reading = self.speedrun.hud(self.game.campaign, self.game.level.number, self.level_complete)
+            reading = (self.practice.hud(self.game.campaign, self.game.level.number) if self.practice else
+                       self.speedrun.hud(self.game.campaign, self.game.level.number, self.level_complete))
             draw_timer(viewport, self.ui_font, ROOM_HEIGHT, reading, self.hud_text_color)
         if (self.level_complete and self.game.exit is None
                 and notice is None

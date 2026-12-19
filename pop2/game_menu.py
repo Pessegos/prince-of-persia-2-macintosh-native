@@ -120,6 +120,7 @@ class GameMenu:
     cutscene_viewer: object = None
     controls_page: object = None
     hall_page: object = None
+    practicing: bool = False
 
     ROW_HEIGHT = 22
     VISIBLE_ROWS = 11
@@ -178,10 +179,11 @@ class GameMenu:
     def menu_items(self):
         return (
             MenuItem("resume", "Resume", "F1"),
-            MenuItem("confirm_new", "New game", "Alt+N"),
-            MenuItem("restart", "Restart level", "Alt+R"),
+            (MenuItem("end_practice", "End practice", "Alt+N") if self.practicing else
+             MenuItem("confirm_new", "New game", "Alt+N")),
+            MenuItem("restart", "Restart practice" if self.practicing else "Restart level", "Alt+R"),
             MenuItem("save", "Save game", "Alt+S", self.save_available),
-            MenuItem("open", "Load game", "Alt+O"),
+            MenuItem("open", "Load game", "Alt+O", not self.practicing),
             MenuItem("options", "Options", "Alt+P"),
             MenuItem("controls", "Controls", "Alt+K"),
             MenuItem("cutscenes", "Cutscene Viewer", "Alt+C"),

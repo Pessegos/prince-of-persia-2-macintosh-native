@@ -1,0 +1,101 @@
+"""Level practice sessions. A practice time never enters the Hall history."""
+
+from dataclasses import dataclass, field, replace
+
+from pop2.campaign_timer import LevelStats, format_time
+from pop2.speedrun import Target
+
+
+@dataclass(frozen=True)
+class PracticeOptions:
+    level: int = 1
+    entry: int = 1
+    paired: bool = False
+    life: int = 3
+    skip: bool = True
+
+    @classmethod
+    def at_level(cls, number, *, skip=True):
+        # A late-game start misses the health upgrades along the way.
+        return cls(number, life=12 if number >= 10 else 3, skip=skip)
+
+    @property
+    def last(self):
+        return 7 if self.paired else self.level
+
+    @property
+    def label(self):
+        return 'Levels 6 and 7' if self.paired else f'Level {self.level}'
+
+    def reference(self, target):
+        if target is None:
+            return None
+        if self.paired:
+            return target.split(7) - target.split(5)
+        return target.segment(self.level)
+
+    def category(self, entry):
+        # Compare single-level practice only on the same entrance or exit.
+        # Both routes have the same endpoints for a paired attempt.
+        if self.level == 6 and not self.paired:
+            return replace(self, entry=entry)
+        return self
+
+
+@dataclass(frozen=True)
+class PracticeResult:
+    options: PracticeOptions
+    stats: LevelStats
+    entry: int
+    real_seconds: float
+    previous: int | None
+    target: int | None
+    attempt: int
+    expired: bool = False
+
+    @property
+    def wall_time(self):
+        minutes, rest = divmod(int(self.real_seconds * 100), 6000)
+        return f'{minutes}:{rest // 100:02}.{rest % 100:02}'
+
+    @property
+    def route(self):
+        if self.options.level == 6:
+            return 'Left exit' if self.entry == 1 else 'Right exit'
+        if self.options.level == 7:
+            return 'Lower entry' if self.entry == 1 else 'Upper entry'
+        return ''
+
+
+@dataclass
+class PracticeLog:
+    """Best active times live only for this launch of the game."""
+    best: dict[PracticeOptions, int] = field(default_factory=dict)
+    attempts: dict[PracticeOptions, int] = field(default_factory=dict)
+    last: PracticeOptions | None = None
+
+    def begin(self, options, target):
+        self.last = options
+        self.attempts[options] = self.attempts.get(options, 0) + 1
+        return Attempt(options, target, self.attempts[options])
+
+
+@dataclass
+class Attempt:
+    options: PracticeOptions
+    target: Target | None
+    number: int
+    started: float | None = None
+
+    def hud(self, run, level):
+        return f'Practice L{level}  {format_time(run.total.ticks)}', None
+
+    def finish(self, game, log, now, *, expired=False):
+        stats = game.campaign.total
+        key = self.options.category(game.ruins_entry)
+        previous = log.best.get(key)
+        if not expired and stats.ticks and (previous is None or stats.ticks < previous):
+            log.best[key] = stats.ticks
+        elapsed = max(0, now - self.started) if self.started is not None else 0
+        return PracticeResult(self.options, stats, game.ruins_entry, elapsed, previous,
+                              self.options.reference(self.target), self.number, expired)

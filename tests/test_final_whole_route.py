@@ -156,7 +156,7 @@ class WholeRouteTests(unittest.TestCase):
         info = harness.player()
         self.assertEqual((info['room'], info['row']), (LEFT_PALACE, 0))
 
-    def finish_in_palace(self, harness):
+    def cast_in_palace(self, harness):
         from tools import audit_temple_routes as audit
 
         scene, combat = harness.scene, harness.scene.combat
@@ -205,6 +205,11 @@ class WholeRouteTests(unittest.TestCase):
         harness.tick(2)
         audit.press(harness, 'ctrl', False)
         self.assertEqual(scene.sequence_state.selected_sequence_id, 242)
+        return jaffar, player, life, capacity
+
+    def finish_in_palace(self, harness):
+        jaffar, player, life, capacity = self.cast_in_palace(harness)
+        scene = harness.scene
         finished = None
         for _ in range(800 if scene.audio is not None else 120):
             before = scene.game.campaign.total.ticks
@@ -221,6 +226,46 @@ class WholeRouteTests(unittest.TestCase):
         self.assertEqual(jaffar.state.selected_sequence_id, 230)
         self.assertEqual(getattr(scene.intro, 'program_kind', None), 'happy')
         self.assertEqual(scene.game.campaign.total.ticks, finished)
+
+    def test_practice_runs_the_same_final_cast_and_stops_before_the_epilogue(self):
+        from pop2.practice import PracticeOptions
+        from tools import audit_temple_routes as audit
+
+        harness = audit.Harness(1, peaceful=False, draw=False)
+        self.addCleanup(harness.close)
+        scene = harness.scene
+        original = scene.game
+        scene.open_hall_of_fame()
+        scene.start_practice(PracticeOptions.at_level(14))
+        scene.combat.rng = Random(1)
+        harness.number = 14
+        self.assertTrue(audit.settle(harness, 300))
+        self.play_moves(harness, ROOF_ROUTE[:-1])
+        # Release the last step when the spell starts. The full route
+        # releases it during the scene, which practice skips on the next tick.
+        audit.press(harness, 'shift', True)
+        audit.press(harness, 'L', True)
+        for _ in range(12):
+            harness.tick()
+            if scene.intro is not None:
+                break
+        self.assertIsNotNone(scene.intro)
+        audit.release_all(harness)
+        self.assertTrue(settle_after_spell(audit)(harness))
+        self.play_to_palace(harness)
+        jaffar, player, life, capacity = self.cast_in_palace(harness)
+        for _ in range(120):
+            harness.tick()
+            if scene.practice is None:
+                break
+        self.assertFalse(jaffar.alive)
+        self.assertEqual((player.life, player.max_life), (life - 10, capacity - 8))
+        self.assertEqual(jaffar.state.selected_sequence_id, 230)
+        self.assertIs(scene.game, original)
+        self.assertIsNone(scene.last_victory)
+        self.assertIsNone(scene.intro)
+        self.assertFalse(scene.game_menu.hall_page.editing)
+        self.assertEqual(scene.game_menu.hall_page.speed.result.stats.ticks, 9442)
 
     def test_from_the_roof_via_room_three_life_enhancement_to_victory(self):
         from pop2.potions import potion_kind

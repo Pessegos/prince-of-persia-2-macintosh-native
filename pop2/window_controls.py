@@ -1352,6 +1352,11 @@ class WindowControls(InputRouting):
             self.root.after_cancel(self.audio_notice_after_id)
             self.audio_notice_after_id = None
 
+    def dismiss_hud_notice(self):
+        if self.audio_notice_after_id is not None:
+            self.root.after_cancel(self.audio_notice_after_id)
+        self.audio_notice_after_id = self.audio_notice_text = self.cutscene_notice = None
+
     def modal_open(self):
         return (self.dev_menu is not None or self.game_menu is not None
                 or getattr(self, "copy_challenge", None) is not None)
@@ -1365,7 +1370,7 @@ class WindowControls(InputRouting):
 
     def level_navigation_available(self):
         return (self.development_available() and getattr(self, "intro", None) is None
-                and getattr(self, "demo", None) is None)
+                and getattr(self, "demo", None) is None and getattr(self, 'practice', None) is None)
 
     def update_status_visibility(self):
         if self.debug_status and not self.fullscreen:
@@ -1375,6 +1380,7 @@ class WindowControls(InputRouting):
 
     def refresh_game_menu(self):
         if self.game_menu is not None:
+            self.game_menu.practicing = getattr(self, 'practice', None) is not None
             self.game_menu.save_available = self.can_save_game() if hasattr(self, 'can_save_game') else False
             if self.game_menu.save_browser is not None:
                 self.game_menu.save_browser.save_available = self.game_menu.save_available
@@ -1524,6 +1530,21 @@ class WindowControls(InputRouting):
 
     def apply_game_action(self, action, *, preserve_controls=False):
         menu = self.game_menu
+        trial = getattr(self, 'practice', None)
+        if trial is not None:
+            if action in ('confirm_new', 'new_game', 'end_practice'):
+                self.leave_practice()
+                return
+            if action in ('save', 'open'):
+                self.show_hud_notice('End practice to use saves')
+                return
+            if action == 'restart':
+                self.set_paused(True, render=False)
+                self.start_practice(trial.options)
+                return
+        if action == 'start_practice':
+            self.start_practice(menu.hall_page.speed.options)
+            return
         if action == 'cutscenes':
             self.open_cutscene_viewer()
             return
@@ -1673,7 +1694,7 @@ class WindowControls(InputRouting):
         active = max(getattr(self, 'pad_known', {}).values(), key=activity, default=None)
         return pad_name('a', active.style if active else 'xbox')
 
-    def open_hall_of_fame(self, minutes=None):
+    def open_hall_of_fame(self, minutes=None, *, practice_result=None):
         """The menu's Hall of Fame (ShowHallOfFame 2:28c2), or, with the
         minutes left when Jaffar fell, the row to name (HallOfFameDialog)."""
         from pop2.hall_of_fame import HallOfFamePage
@@ -1696,6 +1717,10 @@ class WindowControls(InputRouting):
         speed = menu.hall_page.speed
         if hasattr(self, 'speedrun'):
             speed.clock = self.speedrun
+            speed.log = self.practice_log
+            speed.practicing = self.practice is not None
+            speed.level = self.game.level.number
+            speed.entry = self.game.ruins_entry
         last = getattr(self, 'last_victory', None)
         if last and (minutes is not None or getattr(self, 'attract_stage', None) in ('intro', 'demo', 'credits')):
             speed.run, speed.through = last.campaign, 14
@@ -1703,7 +1728,13 @@ class WindowControls(InputRouting):
         elif getattr(self, 'game', None) is not None:
             speed.run = self.game.campaign
             speed.through = self.game.level.number - 1 + int(self.game.complete)
-        self.redraw_menu()
+        if practice_result:
+            speed.open(menu.hall_page.history)
+            speed.result, speed.options = practice_result, practice_result.options
+            speed.view, speed.focus = 'result', 'retry'
+            self.render()  # The paused campaign just replaced the practice viewport.
+        else:
+            self.redraw_menu()
 
     def save_hall_of_fame(self):
         page = getattr(self.game_menu, 'hall_page', None)
