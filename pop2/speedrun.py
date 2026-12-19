@@ -1,0 +1,131 @@
+"""Optional comparisons against the Hall's active-play clock.
+
+All calculations use the original integer ticks. The Hall stores durations,
+not the level-six exit. Both routes meet at the start of level eight.
+"""
+
+from dataclasses import dataclass
+from itertools import accumulate
+
+from pop2.campaign_timer import CAMPAIGN_LEVELS, TICKS_PER_SECOND, format_time
+from pop2.hall_history import Finish, ranking
+
+
+def signed_time(ticks):
+    """Negative means ahead, positive means behind."""
+    sign = '-' if ticks < 0 else '+' if ticks > 0 else ''
+    return sign + format_time(abs(ticks))
+
+
+@dataclass(frozen=True)
+class Target:
+    """A fixed pace for this game, even if a faster finish is recorded."""
+    elapsed: tuple[int, ...]
+    finish: Finish | None = None  # None for the theoretical sum of best segments.
+
+    @classmethod
+    def from_finish(cls, finish):
+        if not finish.ranked:
+            raise ValueError('Only ranked finishes have comparable splits')
+        return cls(tuple(accumulate(finish.campaign.levels[n].ticks for n in CAMPAIGN_LEVELS)), finish)
+
+    @property
+    def ticks(self):
+        return self.elapsed[-1]
+
+    def split(self, level):
+        # The exit of six is not a common checkpoint across the two routes.
+        return None if level == 6 else self.elapsed[level - 1]
+
+    def segment(self, level):
+        if level in (6, 7):
+            return None
+        return self.elapsed[level - 1] - (self.elapsed[level - 2] if level > 1 else 0)
+
+
+class Records:
+    """All eligible finishes, including those outside the five Hall places."""
+
+    def __init__(self, history, *, uninterrupted=False):
+        self.runs = ranking(history, uninterrupted=uninterrupted)
+        self.best = {}
+        self.pair = None
+        self.theoretical = None
+        if not self.runs:
+            return
+        for n in CAMPAIGN_LEVELS:
+            self.best[n] = min(f.campaign.levels[n].ticks for f in self.runs)
+        # Keep the two individual records for display. Only combine times
+        # from a single traversal of six and seven for the theoretical pace.
+        pair = min(self.runs, key=lambda f: f.campaign.levels[6].ticks + f.campaign.levels[7].ticks)
+        segments = self.best.copy()
+        for n in (6, 7):
+            segments[n] = pair.campaign.levels[n].ticks
+        self.pair = segments[6] + segments[7]
+        self.theoretical = Target(tuple(accumulate(segments[n] for n in CAMPAIGN_LEVELS)))
+
+    def target(self, key):
+        if key == 'sum':
+            return self.theoretical
+        if key == 'best' and self.runs:
+            return Target.from_finish(self.runs[0])
+        selected = next((f for f in self.runs if f.victory.id == key), None)
+        return Target.from_finish(selected) if selected else None
+
+
+@dataclass(frozen=True)
+class Split:
+    level: int
+    elapsed: int | None
+    target: int | None
+
+    @property
+    def difference(self):
+        if self.elapsed is None or self.target is None:
+            return None
+        return self.elapsed - self.target
+
+
+def splits(run, through, target=None):
+    """Cumulative times up to the last completed level. Never fill gaps.
+
+    On a partial run we still know the individual times, but there is no
+    reliable elapsed time from the campaign start. A live level is unfinished.
+    """
+    elapsed = 0
+    for level in CAMPAIGN_LEVELS:
+        stats = run.levels.get(level)
+        if run.partial or level > through or elapsed is None or not stats or not stats.ticks:
+            elapsed = None
+        else:
+            elapsed += stats.ticks
+        yield Split(level, elapsed, target.split(level) if target else None)
+
+
+@dataclass
+class Speedrun:
+    """Live display and target, independent of the save and story clocks."""
+    enabled: bool = False
+    choice: str = 'best'
+    uninterrupted: bool = False
+    target: Target | None = None
+
+    def select(self, records, choice):
+        self.choice = choice
+        self.target = records.target(choice)
+
+    def hud(self, run, level, complete=False):
+        """Return a short label and signed difference for the lower status bar."""
+        if not self.enabled:
+            return None
+        current = run.levels.get(level)
+        # Carry the split across the cutscene for three playable seconds.
+        # The beach, horse leap and spell can cut straight to another scene.
+        previous = level if complete else level - 1
+        if (previous in run.levels and (complete or not current or current.ticks < 3 * TICKS_PER_SECOND)):
+            split = next(row for row in splits(run, previous, self.target) if row.level == previous)
+            label = f'L{previous} ' + format_time(split.elapsed if split.elapsed is not None
+                                                  else run.levels[previous].ticks)
+            return label, split.difference
+        prefix = 'Partial ' if run.partial else 'Assisted ' if run.assisted else ''
+        return prefix + format_time(run.total.ticks), None
