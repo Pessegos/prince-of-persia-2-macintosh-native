@@ -96,6 +96,15 @@ class Ghost:
             return scene.practice_log.recording_for(scene.practice.options)
         return self.reference if self.practice == 'run' else None
 
+    def practice_target(self, clock):
+        """Return the chosen pace and the recorded ruins route, if known."""
+        if self.practice == 'best':
+            return None, None
+        if self.practice == 'run' and self.reference is not None:
+            ruins = self.reference.levels.get(7)
+            return clock.target, ruins.entry if ruins else None
+        return (clock.target if clock.enabled else None), None
+
     def draw(self, scene, viewport, player, actors):
         """Draw *after* taking the clean screenshot, underneath real actors."""
         reference = self.track_for(scene)

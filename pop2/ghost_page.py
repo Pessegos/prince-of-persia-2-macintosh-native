@@ -65,7 +65,7 @@ class GhostPage:
         items.extend(('practice_mode', 'lead', 'style', 'opacity'))
         if self.track:
             items.append('watch')
-        if not page.practicing:
+        if not page.practicing and (not self.trial or page.log.recording_for(page.result.options)):
             items.append('train')
         return [*items, 'back']
 
@@ -95,6 +95,7 @@ class GhostPage:
         if self.selected.campaign.loads and page.clock.uninterrupted:
             page.clock.uninterrupted = False
             page.refresh()
+            self.runs = [f for f in page.records.runs if f.victory.id in self.ids]
         page.clock.select(page.records, self.selected.victory.id)
         self.settings.source = self.selected.victory.id
         self.settings.reference = self.track

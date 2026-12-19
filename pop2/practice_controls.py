@@ -99,7 +99,7 @@ class PracticeControls:
         if self.audio is not None:
             self.audio.reset()
             self.audio.configure_level(self.game.level.data)
-        self.practice = self.practice_log.begin(options, self.speedrun.target if self.speedrun.enabled else None)
+        self.practice = self.practice_log.begin(options, *self.ghost.practice_target(self.speedrun))
         self.recording = Track()
         self.terrain_enabled = True
         self.god_mode = self.peaceful = self.copy_verified = False

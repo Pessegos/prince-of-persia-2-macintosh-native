@@ -188,7 +188,7 @@ class SpeedrunPage:
             rows = [('Left best', self.log.best.get(opts.category(1))),
                     ('Right best', self.log.best.get(opts.category(2)))]
         else:
-            target = opts.reference(self.clock.target) if self.clock.enabled else None
+            target = opts.reference(*self.ghost.settings.practice_target(self.clock))
             rows = [('Target', target), ('Session best', self.log.best.get(opts))]
         return [(name, ticks) for name, ticks in rows if ticks is not None]
 

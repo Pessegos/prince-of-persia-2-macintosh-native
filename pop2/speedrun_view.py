@@ -202,7 +202,9 @@ class SpeedrunView(HallView):
             elif settings.practice == 'run':
                 part = settings.reference.levels.get(opts.level) if settings.reference else None
                 if part and (opts.level != 7 or part.entry == opts.entry):
-                    more = 'Ghost   /   Selected run'
+                    target = self.page.clock.target
+                    name = target.finish.name if target and target.finish else 'Selected run'
+                    more = 'Ghost   /   ' + name
                 elif part:
                     more = 'Ghost needs the other entry.'
                 else:

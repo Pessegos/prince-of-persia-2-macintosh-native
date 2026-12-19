@@ -146,6 +146,30 @@ class GhostWindowTests(HallWindow, unittest.TestCase):
         self.click('levels')
         self.assertTrue(page.levels)
 
+    def test_practice_target_without_a_campaign_clock_follows_the_selected_entrance(self):
+        scene = self.scene
+        page = self.run_and_win()
+        self.key('Return')
+        self.key('Return')
+        self.click('ghost')
+        self.click('practice_mode')
+        self.click('practice_mode')
+        self.assertEqual(scene.ghost.practice, 'run')
+        self.assertFalse(scene.speedrun.enabled)
+        self.click('train')
+        self.click(7)
+        self.assertEqual(page.speed.practice_times, [('Target', 150)])
+        self.click('entry')
+        self.assertEqual(page.speed.practice_times, [])
+        self.click('entry')
+        self.click('start')
+        scene.advance_animation()
+        scene.level_complete = True
+        scene.game.exit = LevelExit(None, 0)
+        scene.advance_animation()
+        self.assertEqual(scene.game_menu.hall_page.speed.result.target, 150)
+        self.assertFalse(scene.speedrun.enabled)
+
     def test_unavailable_file_cannot_replace_the_chosen_target(self):
         row = finish()
         record_finish(row, self.path)

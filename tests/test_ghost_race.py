@@ -12,7 +12,9 @@ from pop2.ghost_track import Track
 from pop2.practice import PracticeLog, PracticeOptions
 from pop2.preferences import Preferences, load_preferences
 from pop2.render_opening import ROOM_HEIGHT, ROOM_ORIGIN_X, ROOM_WIDTH
+from pop2.speedrun import Speedrun, Target
 from tests.test_ghost_track import segment, pose, run_for
+from tests.test_hall_history import finish
 
 
 class GhostRaceTests(unittest.TestCase):
@@ -87,6 +89,45 @@ class GhostRaceTests(unittest.TestCase):
             self.assertEqual(load_preferences(), Preferences())
         self.assertEqual(Ghost().choices(), dict(ghost_mode='off', ghost_practice='off',
                          ghost_lead=1, ghost_style='original', ghost_opacity=55))
+
+    def test_selected_practice_run_compares_only_the_recorded_route_without_turning_on_the_timer(self):
+        segment(self.rival, 6, [pose(4)] * 12)
+        segment(self.rival, 7, [pose(5)] * 12, entry=2)
+        clock = Speedrun(target=Target.from_finish(finish()))
+        ghost = Ghost(practice='run', reference=self.rival)
+        target = ghost.practice_target(clock)
+        self.assertIsNone(PracticeOptions(7).reference(*target))
+        self.assertEqual(PracticeOptions(7, entry=2).reference(*target), 60)
+        self.assertEqual(PracticeOptions(6, paired=True).reference(*target), 120)
+        self.assertIsNone(PracticeOptions(6).reference(*target))
+        for route, expected in ((1, None), (2, 60)):
+            log = PracticeLog()
+            attempt = log.begin(PracticeOptions(6), *target)
+            game = unittest.mock.Mock(campaign=run_for(self.rival), ruins_entry=route)
+            self.assertEqual(attempt.finish(game, log, 1).target, expected)
+        self.assertFalse(clock.enabled)
+        clock.enabled = True
+        ghost.practice = 'best'
+        self.assertEqual(ghost.practice_target(clock), (None, None))
+        ghost.practice = 'off'
+        self.assertEqual(ghost.practice_target(clock), (clock.target, None))
+
+    def test_six_remembers_the_exit_per_setup_and_never_races_a_superseded_best(self):
+        log = PracticeLog()
+        segment(self.rival, 6, [pose(3)] * 2)
+        segment(self.live, 6, [pose(2)])
+        left, right = PracticeOptions(6), PracticeOptions(6, life=6)
+        for opts, route in ((left, 1), (right, 2)):
+            game = unittest.mock.Mock(campaign=run_for(self.rival), ruins_entry=route)
+            log.begin(opts, None).finish(game, log, 3, recording=self.rival)
+        self.assertIs(log.recording_for(left), self.rival)
+        self.assertIs(log.recording_for(right), self.rival)
+        self.live.stopped = True
+        game.campaign = run_for(self.live)
+        log.begin(right, None).finish(game, log, 4, recording=self.live)
+        self.assertEqual(log.best[right.category(2)], 5)
+        self.assertIsNone(log.recording_for(right))
+        self.assertIs(log.recording_for(left), self.rival)
 
 
 class GhostArtTests(unittest.TestCase):

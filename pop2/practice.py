@@ -28,11 +28,16 @@ class PracticeOptions:
     def label(self):
         return 'Levels 6 and 7' if self.paired else f'Level {self.level}'
 
-    def reference(self, target):
+    def reference(self, target, target_entry=None, *, exit_taken=None):
         if target is None:
             return None
         if self.paired:
             return target.split(7) - target.split(5)
+        # A visual replay knows the branch, unlike an older Hall time.
+        if self.level in (6, 7) and target_entry is not None and target.finish:
+            entry = exit_taken if self.level == 6 else self.entry
+            if entry == target_entry:
+                return target.finish.campaign.levels[self.level].ticks
         return target.segment(self.level)
 
     def category(self, entry):
@@ -76,12 +81,12 @@ class PracticeLog:
     attempts: dict[PracticeOptions, int] = field(default_factory=dict)
     last: PracticeOptions | None = None
     tracks: dict[PracticeOptions, Track] = field(default_factory=dict)
-    last_exit: int = 1
+    last_exits: dict[PracticeOptions, int] = field(default_factory=dict)
 
     def keep(self, result, track):
         opts = result.options
         if opts.level == 6 and not opts.paired:
-            self.last_exit = result.entry
+            self.last_exits[opts.category(1)] = result.entry
         key = opts.category(result.entry)
         if self.best.get(key) != result.stats.ticks:
             return
@@ -93,12 +98,13 @@ class PracticeLog:
             del self.tracks[next(iter(self.tracks))]
 
     def recording_for(self, options):
-        return self.tracks.get(options.category(self.last_exit))
+        route = self.last_exits.get(options.category(1), 1)
+        return self.tracks.get(options.category(route))
 
-    def begin(self, options, target):
+    def begin(self, options, target, target_entry=None):
         self.last = options
         self.attempts[options] = self.attempts.get(options, 0) + 1
-        return Attempt(options, target, self.attempts[options])
+        return Attempt(options, target, self.attempts[options], target_entry=target_entry)
 
 
 @dataclass
@@ -107,6 +113,7 @@ class Attempt:
     target: Target | None
     number: int
     started: float | None = None
+    target_entry: int | None = None
 
     def hud(self, run, level):
         return f'Practice L{level}  {format_time(run.total.ticks)}', None
@@ -117,11 +124,14 @@ class Attempt:
         previous = log.best.get(key)
         if not expired and stats.ticks and (previous is None or stats.ticks < previous):
             log.best[key] = stats.ticks
+            # A faster attempt with an incomplete recording invalidates the
+            # old picture. Never label the slower one as the session best.
+            log.tracks.pop(key, None)
         elapsed = max(0, now - self.started) if self.started is not None else 0
         valid = not expired and recording is not None and recording.matches(game.campaign)
+        target = self.options.reference(self.target, self.target_entry, exit_taken=game.ruins_entry)
         result = PracticeResult(self.options, stats, game.ruins_entry, elapsed, previous,
-                                self.options.reference(self.target), self.number, expired,
-                                recording if valid else None)
+                                target, self.number, expired, recording if valid else None)
         if valid:
             log.keep(result, recording)
         return result
