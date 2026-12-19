@@ -318,11 +318,16 @@ class HallOfFamePage:
             self.caret += 1
 
     @property
+    def can_compare(self):
+        pool = self.continuous if self.filtered else self.best
+        return self.detail is not None and self.detail.ranked and len(pool) > 1
+
+    @property
     def controls(self):
         if self.speed.view:
             return self.speed.controls
         if self.levels:
-            return ['back']
+            return ['compare', 'back'] if self.can_compare else ['back']
         if self.detail:
             if self.celebrating:
                 return ['levels', 'browse', 'continue']
@@ -488,6 +493,8 @@ class HallOfFamePage:
             self.turn_page(1 if target == 'next' else -1)
         elif target == 'levels':
             self.levels, self.focus = True, 'back'
+        elif target == 'compare' and self.can_compare:
+            return self.speed.compare(self.detail, self.history, uninterrupted=self.filtered)
         elif target == 'browse':
             self.tab = 'best'
             self.show_finish()

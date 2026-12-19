@@ -3,7 +3,7 @@
 from dataclasses import dataclass, field, replace
 
 from pop2.campaign_timer import CAMPAIGN_LEVELS, CampaignTimer
-from pop2.hall_history import MAX_ENTRIES
+from pop2.hall_history import MAX_ENTRIES, Finish
 from pop2.practice import PracticeLog, PracticeOptions, PracticeResult
 from pop2.speedrun import Records, Speedrun, Target, splits
 
@@ -24,9 +24,12 @@ class SpeedrunPage:
     options: PracticeOptions = field(default_factory=PracticeOptions)
     result: PracticeResult | None = None
     error: str = ''
+    reviewing: Finish | None = None
+    comparison: Target | None = None
 
     def open(self, history, *, selected=None):
         self.history = history
+        self.reviewing = self.comparison = None
         self.view, self.focus = 'home', 'timer'
         if selected and selected.campaign.loads:
             self.clock.uninterrupted = False
@@ -37,9 +40,25 @@ class SpeedrunPage:
 
     def refresh(self):
         self.records = Records(self.history, uninterrupted=self.clock.uninterrupted)
+        self.candidates = self.records.runs
         self.clock.select(self.records, self.clock.choice)
 
+    def compare(self, finish, history, *, uninterrupted=False):
+        """Browse another finish without changing the race in progress."""
+        self.reviewing = finish
+        self.records = Records(history, uninterrupted=uninterrupted)
+        self.candidates = [row for row in self.records.runs if row.victory.id != finish.victory.id]
+        self.view, self.page, self.focus = 'targets', 0, 'best'
+        return 'changed'
+
     def choose(self, choice):
+        if self.reviewing:
+            if choice == 'best':
+                choice = self.candidates[0].victory.id
+            self.comparison = self.records.target(choice)
+            self.return_to_targets = self.page, self.focus
+            self.view, self.page, self.focus = 'splits', 0, 'back'
+            return 'changed'
         self.clock.select(self.records, choice)
         self.clock.enabled = True
         self.view, self.focus = 'home', 'target'
@@ -48,18 +67,21 @@ class SpeedrunPage:
     @property
     def visible(self):
         start = self.page * MAX_ENTRIES
-        return self.records.runs[start:start + MAX_ENTRIES]
+        return self.candidates[start:start + MAX_ENTRIES]
 
     @property
     def pages(self):
         if self.view == 'splits':
             return 2
-        return max(1, (len(self.records.runs) + MAX_ENTRIES - 1) // MAX_ENTRIES)
+        return max(1, (len(self.candidates) + MAX_ENTRIES - 1) // MAX_ENTRIES)
 
     @property
     def times(self):
-        rows = list(splits(self.run, self.through, self.clock.target))
-        return rows[self.page * 7:self.page * 7 + 7]
+        if self.reviewing:
+            rows = splits(self.reviewing.campaign, CAMPAIGN_LEVELS[-1], self.comparison)
+        else:
+            rows = splits(self.run, self.through, self.clock.target)
+        return list(rows)[self.page * 7:self.page * 7 + 7]
 
     @property
     def controls(self):
@@ -70,7 +92,8 @@ class SpeedrunPage:
         if self.view == 'result':
             return ['retry', 'levels', 'back']
         if self.view == 'targets':
-            items = ['best', 'sum', 'clock', *range(len(self.visible))]
+            items = ['best', 'sum'] if self.reviewing else ['best', 'sum', 'clock']
+            items.extend(range(len(self.visible)))
             if self.page:
                 items.append('prev')
             if self.page + 1 < self.pages:
@@ -88,6 +111,14 @@ class SpeedrunPage:
         return True
 
     def back(self):
+        if self.reviewing:
+            if self.view == 'splits':
+                self.view = 'targets'
+                self.page, self.focus = self.return_to_targets
+            else:
+                self.reviewing = self.comparison = None
+                self.view = ''
+            return 'changed'
         if self.view == 'result':
             return 'hall_close'
         if self.view == 'practice':

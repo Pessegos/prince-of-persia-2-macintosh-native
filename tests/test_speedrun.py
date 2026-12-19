@@ -186,6 +186,58 @@ class SpeedrunPageTests(unittest.TestCase):
         self.assertNotIn('race', dict(controls(self.hall)))
         self.assertNotIn('race', self.hall.controls)
 
+    def test_compare_two_finishes_without_changing_the_active_target(self):
+        self.speed.open(self.runs, selected=self.runs[3])
+        self.speed.back()
+        original = self.speed.clock.target
+        self.click(0)
+        self.click('levels')
+        self.assertEqual(self.click('compare'), 'changed')
+        self.assertNotIn('clock', self.speed.controls)
+        self.assertEqual(self.speed.candidates, self.runs[1:])
+        self.click('next')
+        self.assertEqual(self.click(0), 'changed')
+        self.assertIs(self.speed.comparison.finish, self.runs[6])
+        self.assertIsNone(self.speed.times[5].difference)
+        self.click('second')
+        self.assertEqual(self.speed.times[-1].difference, -6)
+        self.menu.key('Escape')
+        self.assertEqual((self.speed.view, self.speed.page, self.speed.focus), ('targets', 1, 0))
+        self.click('best')
+        self.assertIs(self.speed.comparison.finish, self.runs[1])
+        self.click('back')
+        self.click('sum')
+        self.assertIsNone(self.speed.comparison.finish)
+        self.click('back')
+        self.click('back')
+        self.assertTrue(self.hall.levels)
+        self.assertEqual(self.hall.focus, 'compare')
+        self.assertFalse(self.speed.view)
+        self.assertIsNone(self.speed.reviewing)
+        self.assertIs(self.speed.clock.target, original)
+        self.assertEqual(self.speed.clock.choice, original.finish.victory.id)
+
+    def test_comparison_respects_the_hall_filter_and_needs_two_ranked_finishes(self):
+        self.hall.uninterrupted = True
+        self.click(1)
+        self.click('levels')
+        self.click('compare')
+        self.assertIs(self.speed.reviewing, self.runs[2])
+        self.assertEqual(self.speed.candidates, [self.runs[0], *self.runs[4::2]])
+        self.menu.key('Return')
+        self.assertIs(self.speed.comparison.finish, self.runs[0])
+        self.assertFalse(self.speed.clock.enabled)
+        self.menu.key('Escape')
+        self.menu.key('Escape')
+        self.hall.history = self.runs[:2]
+        self.hall.index_history()
+        self.hall.open_detail(self.runs[0])
+        self.assertNotIn('compare', dict(controls(self.hall)))
+        self.hall.uninterrupted = False
+        self.assertIn('compare', dict(controls(self.hall)))
+        self.hall.open_detail(finish(partial=True))
+        self.assertNotIn('compare', self.hall.controls)
+
     def test_all_subpages_have_matching_mouse_targets_and_do_not_page_the_underlying_history(self):
         self.hall.show_tab('history', 1)
         self.click('speedrun')

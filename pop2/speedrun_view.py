@@ -35,8 +35,12 @@ def speed_controls(page):
         yield 'retry', FILTER
         yield 'levels', (189, 294, 334, 325)
     elif page.view == 'targets':
-        for i, key in enumerate(('best', 'sum', 'clock')):
-            yield key, tab_rect(i)
+        if page.reviewing:
+            yield 'best', (48, 66, 251, 94)
+            yield 'sum', (261, 66, 464, 94)
+        else:
+            for i, key in enumerate(('best', 'sum', 'clock')):
+                yield key, tab_rect(i)
         for i in range(len(page.visible)):
             yield i, row_rect(i)
         if page.page:
@@ -204,10 +208,13 @@ class SpeedrunView(HallView):
         self.button('levels', 'Other level')
 
     def targets(self):
-        self.title('Choose a target')
-        for key, label in (('best', 'Best time'), ('sum', 'Sum of best'), ('clock', 'Clock only')):
+        review = self.page.reviewing
+        self.title('Compare with' if review else 'Choose a target')
+        choices = (('best', 'Fastest other run'), ('sum', 'Sum of best')) if review else (
+            ('best', 'Best time'), ('sum', 'Sum of best'), ('clock', 'Clock only'))
+        for key, label in choices:
             self.button(key, label)
-            if self.clock.choice == key:
+            if not review and self.clock.choice == key:
                 left, _, right, y = self.boxes[key]
                 self.draw.line((left, y - 1, right, y - 1), fill=self.gold, width=2)
         for title, x, align in [('Rank', 54, 'left'), ('Name', 112, 'left'), ('Date', 258, 'left'),
@@ -227,14 +234,21 @@ class SpeedrunView(HallView):
                 self.draw.rectangle(self.boxes[i], fill=c('#303030' if i == focus else '#1c1c1c'))
             if i == focus:
                 self.draw.rectangle((left, top, left + 2, bottom), fill=self.gold)
-            self.text(self.page.page * MAX_ENTRIES + i + 1, 76, y, self.muted, width=38)
-            if row.victory.id == self.clock.choice:
+            rank = self.page.page * MAX_ENTRIES + i + 1
+            if review and self.records.runs[rank - 1] is not row:
+                rank += 1
+            self.text(rank, 76, y, self.muted, width=38)
+            if not review and row.victory.id == self.clock.choice:
                 self.diamond(102, y, self.gold, 3)
             self.text(row.name, 112, y, self.white, 'left', 134, shorten=True)
             self.text(date_label(row, short=True), 258, y, self.muted, 'left', 71)
             self.text(format_time(row.ticks), 454, y, self.gold if i == focus else self.white, 'right', 114)
         if isinstance(focus, int):
             self.row_info(self.page.visible[focus], details=False)
+        elif review:
+            self.text('Run', 54, 275, self.muted, 'left')
+            self.text(review.name, 110, 275, self.white, 'left', 212, shorten=True)
+            self.text(format_time(review.ticks), 454, 275, self.gold, 'right', 120)
         else:
             hint = {'best': 'Follow the fastest ranked finish.', 'sum': 'Theoretical pace from several levels.',
                     'clock': 'Show elapsed time without a comparison.'}.get(focus, 'Choose a ranked finish.')
@@ -245,10 +259,23 @@ class SpeedrunView(HallView):
                     self.arrow_button(key, direction)
             self.text(f'{self.page.page + 1}/{self.page.pages}', 113, 309, width=60)
 
+    def comparison_row(self, label, finish, ticks, y, ink):
+        self.text(label, 54, y, self.muted, 'left')
+        self.text(finish.name if finish else 'Sum of best', 134, y, ink, 'left', 134, shorten=True)
+        if finish:
+            self.text(date_label(finish, short=True), 333, y, self.muted, 'right', 62)
+        self.text(format_time(ticks), 454, y, ink, 'right', 113)
+
     def splits(self):
-        self.title('Splits')
-        self.text('Target', 54, 72, self.muted, 'left')
-        self.text(self.target_name(), 454, 72, self.gold, 'right', 310, shorten=True)
+        review = self.page.reviewing
+        if review:
+            other = self.page.comparison
+            self.comparison_row('Run', review, review.ticks, 46, self.gold)
+            self.comparison_row('Target', other.finish, other.ticks, 72, self.white)
+        else:
+            self.title('Splits')
+            self.text('Target', 54, 72, self.muted, 'left')
+            self.text(self.target_name(), 454, 72, self.gold, 'right', 310, shorten=True)
         for label, x in (('Lvl', 73), ('Elapsed', 188), ('Target', 315), ('Gap', 441)):
             self.text(label, x + (0 if x == 73 else 13), 99, self.muted, 'center' if x == 73 else 'right')
         self.draw.line((48, 110, 464, 110), fill=c('#626262'))
@@ -270,9 +297,9 @@ class SpeedrunView(HallView):
                     gap = gap.resize((116, gap.height), Image.Resampling.NEAREST)
                 self.image.alpha_composite(gap, (454 - gap.width, y - 6))
         hint = 'A minus sign means you are ahead.' if self.page.page else 'Both routes rejoin after level 7.'
-        if self.page.run.partial:
+        if not review and self.page.run.partial:
             hint = 'Partial run. No cumulative comparison.'
-        elif not self.page.through:
+        elif not review and not self.page.through:
             hint = 'Elapsed times appear as you finish levels.'
         self.text(hint, 256, 276, self.muted, width=406)
         for i, (key, label) in enumerate((('first', 'Levels 1-7'), ('second', 'Levels 8-14'))):

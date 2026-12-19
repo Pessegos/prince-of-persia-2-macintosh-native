@@ -55,6 +55,8 @@ def controls(page):
             yield 'skip', CONTINUE
             yield 'save', (333, 294, 464, 325)
     elif page.levels:
+        if page.can_compare:
+            yield 'compare', (244, 294, 337, 325)
         yield 'back', CLOSE
     elif page.detail:
         yield 'levels', (48, 294, 179, 325)
@@ -440,7 +442,11 @@ class HallView:
                                      (184, stats.restarts if stats else None)):
                     self.text('-' if value is None else value, x + point, y,
                               self.gold if value else self.muted, width=31)
-        self.text('D  Deaths     R  Restarts', 52, 309, self.muted, 'left')
+        if self.page.can_compare:
+            self.button('compare', 'Compare')
+            self.text('D Deaths  R Restarts', 48, 309, self.muted, 'left', 189)
+        else:
+            self.text('D  Deaths     R  Restarts', 52, 309, self.muted, 'left')
         self.button('back', 'Back')
 
     def name_entry(self):
