@@ -1,6 +1,14 @@
 """Opaque Windows bitmap presentation for high-refresh fullscreen scenes."""
 
+from typing import NamedTuple
+
 from PIL import ImageWin
+
+
+class DibFrame(NamedTuple):
+    """Bottom-up BGR bytes with each scanline padded to a multiple of four."""
+    size: tuple[int, int]
+    pixels: bytes
 
 
 class CanvasBitmap:
@@ -13,7 +21,10 @@ class CanvasBitmap:
     def present(self, frame, position):
         if self.bitmap is None or self.bitmap.size != frame.size:
             self.bitmap = ImageWin.Dib("RGB", frame.size)
-        self.bitmap.paste(frame)
+        if isinstance(frame, DibFrame):
+            self.bitmap.frombytes(frame.pixels)
+        else:
+            self.bitmap.paste(frame)
         self.position = position
         self.redraw()
 

@@ -1,6 +1,6 @@
 """Offscreen OpenGL 3.3 implementation of display_filters.
 
-The first texture row and first readback row are both the game's top row.
+The first texture row is the game's top row. Only a Windows DIB is inverted.
 The source-sized passes keep scatter independent of the window resolution.
 """
 
@@ -59,6 +59,7 @@ OUTPUT = COMMON + """
 uniform vec2 pixel, sigma;
 uniform float lines, mask, saturation;
 uniform bool arcade, sharp;
+uniform int dib_height;
 
 vec4 weights(float pos, float radius, float step_size) {
     vec4 delta = vec4(-1,0,1,2) - pos;
@@ -66,15 +67,14 @@ vec4 weights(float pos, float radius, float step_size) {
     return g / dot(g,vec4(1));
 }
 
-void main() {
-    vec2 z = gl_FragCoord.xy * pixel - 0.5;
+vec3 sample_picture(vec2 screen) {
+    vec2 z = screen * pixel - 0.5;
     ivec2 p = ivec2(floor(z));
     if (sharp) {
         vec2 t = clamp(0.5 + (fract(z)-0.5)/pixel, 0.0, 1.0);
         vec3 a = mix(read_at(p), read_at(p+ivec2(1,0)), t.x);
         vec3 b = mix(read_at(p+ivec2(0,1)), read_at(p+ivec2(1,1)), t.x);
-        color = vec4(mix(a,b,t.y), 1.0);
-        return;
+        return mix(a,b,t.y);
     }
     vec4 wx = weights(fract(z.x),sigma.x,pixel.x);
     vec4 wy = weights(fract(z.y),sigma.y,pixel.y);
@@ -86,16 +86,23 @@ void main() {
     float luma = dot(c, vec3(0.23,0.69,0.08));
     float intensity = luma*luma;
     float pitch = 3.14159265 * pixel.y;
-    float phase = -lines * sin(pitch)/pitch * cos(gl_FragCoord.y * 2.0*pitch);
+    float phase = -lines * sin(pitch)/pitch * cos(screen.y * 2.0*pitch);
     c = mix(vec3(luma),c,saturation) * (1.0 + phase*(1.0-0.66*intensity));
-    ivec2 pos = ivec2(gl_FragCoord.xy);
+    ivec2 pos = ivec2(screen);
     if (arcade) {
         pos.x += (pos.y/3)%2;
         c *= (pos.y%3 == 2) ? 0.963 : 1.0185;
     }
     vec3 grille = vec3(-0.5);
     grille[pos.x%3] = 1.0;
-    color = vec4(c * (1.0 + grille*mask*(1.0-0.56*intensity)),1.0);
+    return c * (1.0 + grille*mask*(1.0-0.56*intensity));
+}
+
+void main() {
+    vec2 screen = gl_FragCoord.xy;
+    if (dib_height > 0) screen.y = float(dib_height) - screen.y;
+    vec3 rgb = sample_picture(screen);
+    color = vec4(dib_height > 0 ? rgb.bgr : rgb, 1.0);
 }
 """
 
@@ -126,7 +133,7 @@ class FilterContext:
         target.use()
         vao.render(vertices=3)
 
-    def render(self, source, size, tube, arcade):
+    def render(self, source, size, tube, arcade, *, dib=False):
         with self.ctx:
             if self.output is None or self.output.size != size:
                 if self.output is not None:
@@ -148,7 +155,12 @@ class FilterContext:
                 picture = scratch.color_attachments[0]
             self._draw(output, picture, self.output, pixel=(source.width/size[0], source.height/size[1]),
                        sigma=(sx, sy), lines=lines, mask=mask, saturation=saturation,
-                       arcade=arcade, sharp=tube is None)
+                       arcade=arcade, sharp=tube is None, dib_height=size[1] if dib else 0)
+            if dib:
+                # Read straight into the format of ImageWin.Dib("RGB"), avoiding
+                # two full-screen conversions and a second copy on the CPU.
+                from pop2.bitmap_presenter import DibFrame
+                return DibFrame(size, self.output.read(components=3, alignment=4))
             rgba = self.output.read(components=4, alignment=4)
             return Image.frombuffer('RGBA', size, rgba, 'raw', 'RGBA', 0, 1)
 

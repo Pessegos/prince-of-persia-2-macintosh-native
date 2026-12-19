@@ -116,7 +116,7 @@ class FilterTests(unittest.TestCase):
             self.skipTest(f'No OpenGL 3.3 context: {exc}')
         context.release()
         before = self.image.tobytes()
-        for size in [(180, 135), (192, 144), (360, 270)]:
+        for size in [(180, 135), (192, 144), (360, 270), (179, 133)]:
             for profile in ('sharp', 'crt_mac', 'crt_arcade'):
                 with self.subTest(size=size, profile=profile):
                     frame = self.renderer.render(self.image, size, profile)
@@ -124,4 +124,10 @@ class FilterTests(unittest.TestCase):
                     expected = software_filter(self.image, size, profile)
                     # The GPU stores intermediate light levels at half precision.
                     np.testing.assert_allclose(np.asarray(frame), np.asarray(expected), atol=1)
+                    if profile == 'sharp' and size == (192, 144):
+                        continue  # remains nearest even on Windows
+                    bitmap = self.renderer.render(self.image, size, profile, dib=True)
+                    stride = (3 * size[0] + 3) & ~3
+                    decoded = Image.frombytes('RGB', size, bitmap.pixels, 'raw', 'BGR', stride, -1)
+                    self.assertEqual(decoded.tobytes(), frame.convert('RGB').tobytes())
         self.assertEqual(self.image.tobytes(), before)

@@ -26,7 +26,7 @@ class DisplayRenderer:
         self.gpu = None
         self.unavailable = False
 
-    def render(self, source, size, profile):
+    def render(self, source, size, profile, *, dib=False):
         if self.unavailable or profile == 'original' or (
                 profile == 'sharp' and size[0] % source.width == size[1] % source.height == 0):
             return source.resize(size, Image.Resampling.NEAREST)
@@ -35,7 +35,7 @@ class DisplayRenderer:
                 self.close()
                 from pop2.display_gl import FilterContext
                 self.gpu = FilterContext(source.size)
-            return self.gpu.render(source, size, TUBES.get(profile), profile == 'crt_arcade')
+            return self.gpu.render(source, size, TUBES.get(profile), profile == 'crt_arcade', dib=dib)
         except Exception:
             # Never keep retrying a failed driver on each game tick. Full software
             # CRT processing alone can take longer than several game updates.
