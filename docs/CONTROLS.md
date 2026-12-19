@@ -148,7 +148,10 @@ round it the same way): while both are held they are read from the keyboard
 itself every 2 ms (`check_shifts`), and the first let go goes out at once.
 The gameplay router groups both Shifts only for the shared Windows
 `VK_SHIFT` code (0x10). Independently reported left and right Shifts and
-Num decimal each keep Grab active until the last source is released.
+Num decimal each keep Grab active until the last source is released. A Shift
+pressed in a menu, the intro or a text field never reaches the router, so its
+release is matched to the side the window has down (`shift_release`). A right
+Shift used to stay recorded there and kept Grab held in play.
 
 AltGr, the right Alt of many layouts (the
 Portuguese one among them), reaches the window as a left Ctrl and then the

@@ -346,6 +346,91 @@ class KeyRoutingTests(unittest.TestCase):
             self.assertEqual(host.calls[-1], ('shift', False))
             self.assertEqual((host.key_router.sources, host.held_keys(), host.window_keys_down), ({}, {}, set()))
 
+    def shift(self, host, pressed, name, state=0):
+        """A Windows Shift event as Tk names it, through to the window's own binding."""
+        event = SimpleNamespace(keysym=name, keycode=16, state=state, char='')
+        with patch('pop2.window_controls.shifts_down', return_value={name} if pressed else set()):
+            result = (host.dev_key_press if pressed else host.dev_key_release)(event)
+        if result is None:
+            host.run_key_binding(name, pressed, event)
+
+    def test_windows_right_shift_tapped_outside_play_does_not_hold_later_shifts(self):
+        # Tk calls every Shift release on Windows Shift_L (bug 2945130).
+        def menu(host):
+            host.game_menu = SimpleNamespace(page='options', items=[], focus=0)
+
+        def name(host):
+            host.game_menu = SimpleNamespace(page='saves', save_browser=SimpleNamespace(editing=True),
+                                             key=Mock(return_value=None))
+
+        def intro(host):
+            host.intro = object()
+
+        def back(host):
+            host.game_menu = host.intro = None
+
+        with patch.object(sys, 'platform', 'win32'):
+            for opened in (menu, name, intro):
+                for outside, inside in itertools.product(('Shift_L', 'Shift_R'), repeat=2):
+                    with self.subTest(opened=opened.__name__, outside=outside, inside=inside):
+                        host = RoutedHost()
+                        host.menu_key_action = Mock(return_value=None)
+                        opened(host)
+                        self.shift(host, True, outside)
+                        self.shift(host, False, 'Shift_L')
+                        self.assertFalse(host.window_keys_down)
+                        back(host)
+                        host.calls.clear()
+                        self.shift(host, True, inside)
+                        self.shift(host, False, 'Shift_L')
+                        self.assertEqual(host.calls, [('shift', True), ('shift', False)])
+                        self.assertFalse(host.window_keys_down or host.key_router.sources)
+
+    def test_windows_right_shift_held_out_of_a_menu_grabs_at_its_next_press(self):
+        host = RoutedHost()
+        host.menu_key_action = Mock(return_value=None)
+        with patch.object(sys, 'platform', 'win32'):
+            host.game_menu = SimpleNamespace(page='options', items=[], focus=0)
+            self.shift(host, True, 'Shift_R')
+            host.game_menu = None
+            host.pause_resume_keys.update(host.window_keys_down)
+            self.shift(host, False, 'Shift_L')
+            self.assertFalse(host.window_keys_down or host.pause_resume_keys)
+            self.assertEqual(host.calls, [])
+            self.shift(host, True, 'Shift_R')
+            self.assertEqual(host.calls, [('shift', True)])
+
+    def test_windows_shift_pressed_with_alt_lets_go_and_keeps_a_keypad_grab(self):
+        host = RoutedHost()
+        with patch.object(sys, 'platform', 'win32'):
+            self.shift(host, True, 'Shift_R', state=0x20000)
+            self.shift(host, False, 'Shift_L', state=0x20000)
+            self.assertEqual(host.calls, [('shift', True), ('shift', False)])
+            send(host, 'KP_Decimal', True)
+            self.shift(host, True, 'Shift_R', state=0x20000)
+            self.shift(host, False, 'Shift_L', state=0x20000)
+            self.assertEqual(host.calls[-1], ('shift', True))
+            send(host, 'KP_Decimal', False)
+            self.assertEqual(host.calls[-1], ('shift', False))
+            self.assertFalse(host.window_keys_down or host.key_router.sources)
+
+    def test_windows_single_release_ends_shifts_pressed_in_and_out_of_play(self):
+        # Windows sends one release for both: one was pressed in a menu, the other in play.
+        with patch.object(sys, 'platform', 'win32'):
+            for outside, inside in (('Shift_L', 'Shift_R'), ('Shift_R', 'Shift_L')):
+                with self.subTest(outside=outside):
+                    host = RoutedHost()
+                    host.menu_key_action = Mock(return_value=None)
+                    host.game_menu = SimpleNamespace(page='options', items=[], focus=0)
+                    self.shift(host, True, outside)
+                    host.game_menu = None
+                    host.pause_resume_keys.update(host.window_keys_down)
+                    self.shift(host, True, inside)
+                    self.shift(host, False, 'Shift_L')
+                    self.assertEqual(host.calls[-1], ('shift', False))
+                    self.assertFalse(host.window_keys_down or host.key_router.sources
+                                     or host.pause_resume_keys)
+
     def test_jump_autorepeat_and_overlapping_sources_release_only_their_own_keys(self):
         host = RoutedHost()
         host.controller_bindings.assign('jump_left', 0, 'lefttrigger')
