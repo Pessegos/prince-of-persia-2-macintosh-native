@@ -152,9 +152,17 @@ class HallOfFamePage:
             self.focus = 0
 
     def index_history(self):
+        from pop2.ghost_files import available
+
         self.newest = recent(self.history)
         self.best = ranking(self.history)[:MAX_ENTRIES]
         self.continuous = ranking(self.history, uninterrupted=True)[:MAX_ENTRIES]
+        self.speed.ghost.path = self.path
+        self.speed.ghost.ids = available(self.path) if self.history else set()
+
+    @property
+    def has_recording(self):
+        return bool(self.detail and self.detail.victory.id in self.speed.ghost.ids)
 
     @classmethod
     def browse(cls, path=None):
@@ -329,9 +337,10 @@ class HallOfFamePage:
         if self.levels:
             return ['compare', 'back'] if self.can_compare else ['back']
         if self.detail:
+            extra = ['ghost'] if self.has_recording else []
             if self.celebrating:
-                return ['levels', 'browse', 'continue']
-            return ['levels', 'race', 'back'] if self.detail.ranked else ['levels', 'back']
+                return [*extra, 'levels', 'browse', 'continue']
+            return [*extra, 'levels', 'race', 'back'] if self.detail.ranked else [*extra, 'levels', 'back']
         if self.editing:
             return ['name', 'letters', 'skip', 'save']
         controls = list(range(len(self.visible)))
@@ -367,6 +376,9 @@ class HallOfFamePage:
             return self.name_key(key, char, backwards)
         if key.lower() == 's' and not self.detail:
             self.focus = 'speedrun'
+            return self.activate()
+        if key.lower() == 'g' and self.has_recording and not self.levels:
+            self.focus = 'ghost'
             return self.activate()
         if key == 'Escape':
             return self.back()
@@ -483,6 +495,9 @@ class HallOfFamePage:
             return self.back()
         elif target == 'speedrun':
             return self.speed.open(self.history)
+        elif target == 'ghost' and self.has_recording:
+            self.speed.open(self.history)
+            return self.speed.ghost.open(self.speed, self.detail)
         elif target == 'race' and self.detail and self.detail.ranked:
             return self.speed.open(self.history, selected=self.detail)
         elif target in self.TABS:
@@ -515,14 +530,14 @@ class HallOfFamePage:
         self.focus, self.details_key = target, None
         return changed
 
-    def click(self, target, *, caret=None, double=False):
+    def click(self, target, *, caret=None, double=False, x=None):
         if target is None:
             return 'changed'
         if self.speed.view:
             if double:
                 return 'changed'
             self.speed.focus = target
-            return self.speed.activate()
+            return self.speed.activate(x=x)
         if double and self.confirming:
             # A second click on Done can land on Yes in the new dialog.
             return 'changed'

@@ -14,6 +14,7 @@ from pop2.speedrun_hud import timer_text
 
 def speed_controls(page):
     if page.view == 'home':
+        yield 'ghost', (354, 33, 464, 59)
         yield 'timer', (48, 66, 464, 97)
         yield 'target', (48, 104, 464, 155)
         yield 'splits', (48, 162, 251, 193)
@@ -32,13 +33,24 @@ def speed_controls(page):
         yield 'skip', (261, 181, 464, 212)
         yield 'start', (48, 294, 333, 325)
     elif page.view == 'result':
+        if page.result.recording:
+            yield 'ghost', (354, 33, 464, 59)
         yield 'retry', FILTER
         yield 'levels', (189, 294, 334, 325)
-    elif page.view == 'targets':
+    elif page.view == 'watch':
+        from pop2.ghost_viewer import CONTROLS
+
+        yield from CONTROLS.items()
+        return
+    elif page.view == 'ghost':
+        from pop2.ghost_view import ghost_controls
+
+        yield from ghost_controls(page)
+    elif page.view in ('targets', 'ghost_runs'):
         if page.reviewing:
             yield 'best', (48, 66, 251, 94)
             yield 'sum', (261, 66, 464, 94)
-        else:
+        elif page.view == 'targets':
             for i, key in enumerate(('best', 'sum', 'clock')):
                 yield key, tab_rect(i)
         for i in range(len(page.visible)):
@@ -65,7 +77,11 @@ class SpeedrunView(HallView):
             self.result()
         elif self.page.view == 'home':
             self.home()
-        elif self.page.view == 'targets':
+        elif self.page.view == 'ghost':
+            from pop2.ghost_view import draw_ghost
+
+            draw_ghost(self)
+        elif self.page.view in ('targets', 'ghost_runs'):
             self.targets()
         elif self.page.view == 'splits':
             self.splits()
@@ -91,7 +107,7 @@ class SpeedrunView(HallView):
         return self.clock.target.finish.name
 
     def home(self):
-        self.title('Speedrun')
+        self.ghost_title('Speedrun')
         focus = self.page.focus
         self.button('timer', '')
         self.text('In-game timer', 63, 81, self.gold if focus == 'timer' else self.white, 'left')
@@ -118,6 +134,7 @@ class SpeedrunView(HallView):
         if self.clock.uninterrupted:
             self.draw.line(((68, 308), (72, 313), (77, 305)), fill=self.gold, width=2)
         hint, more = {
+            'ghost': ('Race a recorded run or your practice best.', 'Watch the route and choose its look.'),
             'timer': ('Show play time in the lower bar.', 'Compare at the end of each level.'),
             'target': ('Choose a finish or the sum of best segments.', 'Selecting a target turns the timer on.'),
             'splits': ('Compare cumulative times at each exit.', 'A minus sign means you are ahead.'),
@@ -177,6 +194,19 @@ class SpeedrunView(HallView):
             hint, more = '', 'No saves, scores or scene unlocks.'
         else:
             hint, more = 'Your campaign stays paused.', 'No saves, scores or scene unlocks.'
+        if self.page.focus == 'start' and not self.page.error:
+            settings = self.page.ghost.settings
+            if settings.practice == 'best':
+                track = self.page.log.recording_for(opts)
+                more = 'Ghost   /   Session best' if track else 'Finish once to record a practice ghost.'
+            elif settings.practice == 'run':
+                part = settings.reference.levels.get(opts.level) if settings.reference else None
+                if part and (opts.level != 7 or part.entry == opts.entry):
+                    more = 'Ghost   /   Selected run'
+                elif part:
+                    more = 'Ghost needs the other entry.'
+                else:
+                    more = 'No recording for this target.'
         self.text(hint, 256, 239, self.white, width=406)
         self.text(more, 256, 265, self.muted, width=406)
         self.button('start', 'Start ' + opts.label.lower())
@@ -184,7 +214,7 @@ class SpeedrunView(HallView):
     def result(self):
         result = self.page.result
         stats = result.stats
-        self.title('Time expired' if result.expired else 'Practice complete')
+        self.ghost_title('Time expired' if result.expired else 'Practice complete')
         self.text(format_time(stats.ticks), 256, 82, self.gold, width=394, scale=2)
         info = [result.options.label, result.route, f'Life {result.options.life}']
         self.text('   /   '.join(x for x in info if x), 256, 112, self.muted, width=402)
@@ -218,15 +248,20 @@ class SpeedrunView(HallView):
                                      ('Attempt', result.attempt)), (116, 256, 396)):
             self.text(name, x, 204, self.muted)
             self.text(value, x, 227, self.gold, width=122)
-        self.text(self.page.error or 'Return to your paused game.', 256, 270, self.muted, width=406)
+        note = 'Watch your route or race your best.' if self.page.focus == 'ghost' else 'Return to your paused game.'
+        self.text(self.page.error or note, 256, 270, self.muted, width=406)
         self.button('retry', 'Retry')
         self.button('levels', 'Other level')
 
     def targets(self):
         review = self.page.reviewing
-        self.title('Compare with' if review else 'Choose a target')
+        recorded = self.page.view == 'ghost_runs'
+        self.title('Recorded runs' if recorded else 'Compare with' if review else 'Choose a target')
         choices = (('best', 'Fastest other run'), ('sum', 'Sum of best')) if review else (
             ('best', 'Best time'), ('sum', 'Sum of best'), ('clock', 'Clock only'))
+        if recorded:
+            self.text('Select a recording to watch or race.', 256, 81, self.white, width=408)
+            choices = ()
         for key, label in choices:
             self.button(key, label)
             if not review and self.clock.choice == key:
@@ -250,6 +285,8 @@ class SpeedrunView(HallView):
             if i == focus:
                 self.draw.rectangle((left, top, left + 2, bottom), fill=self.gold)
             rank = self.page.page * MAX_ENTRIES + i + 1
+            if recorded:
+                rank = self.records.runs.index(row) + 1
             if review and self.records.runs[rank - 1] is not row:
                 rank += 1
             self.text(rank, 76, y, self.muted, width=38)

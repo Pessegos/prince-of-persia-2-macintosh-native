@@ -1667,11 +1667,21 @@ class WindowControls(InputRouting):
             self.save_hall_of_fame()
         elif action == 'hall_close':
             self.close_hall_of_fame()
-        elif action == 'speedrun_update':
-            clock = menu.hall_page.speed.clock
+        elif action in ('speedrun_update', 'ghost_retry'):
+            speed = menu.hall_page.speed
+            clock = speed.clock
+            ghost = speed.ghost
+            ghost.settings.bind(clock, ghost.resources, ghost.path)
             remember(speedrun_timer=clock.enabled, speedrun_target=clock.choice,
-                     speedrun_no_loads=clock.uninterrupted)
+                     speedrun_no_loads=clock.uninterrupted, **ghost.settings.choices())
+            if action == 'ghost_retry':
+                self.start_practice(speed.options)
+            else:
+                self.redraw_menu()
+        elif action == 'watch_route' or (action == 'changed' and menu and menu.page == 'hall'
+                                         and menu.hall_page and menu.hall_page.speed.view == 'watch'):
             self.redraw_menu()
+            self.schedule_route_viewer(menu.hall_page.speed.ghost.viewer)
         else:
             self.schedule_save_scroll()
             if self.game_menu is not None and self.game_menu.page == 'saves':
@@ -1680,6 +1690,26 @@ class WindowControls(InputRouting):
                 self.redraw_menu()
             else:
                 self.render()
+
+    def schedule_route_viewer(self, viewer):
+        """Only this paused Hall may advance its route. Drop stale Tk callbacks."""
+        if not viewer.playing or viewer.pending or viewer.dragging:
+            return
+        if viewer.last is None:
+            viewer.advance(time.perf_counter())
+
+        def next_picture():
+            viewer.pending = False
+            page = getattr(self.game_menu, 'hall_page', None)
+            if (page is None or self.game_menu.page != 'hall' or page.speed.view != 'watch'
+                    or page.speed.ghost.viewer is not viewer or not viewer.playing or viewer.dragging):
+                return
+            viewer.advance(time.perf_counter())
+            self.redraw_menu()
+            self.schedule_route_viewer(viewer)
+
+        viewer.pending = True
+        self.root.after(33, next_picture)
 
     def hall_details_key(self):
         if getattr(self, 'last_input_device', None) != 'pad':
@@ -1717,6 +1747,8 @@ class WindowControls(InputRouting):
         speed = menu.hall_page.speed
         if hasattr(self, 'speedrun'):
             speed.clock = self.speedrun
+            speed.ghost.resources = self.resources
+            speed.ghost.settings = self.ghost
             speed.log = self.practice_log
             speed.practicing = self.practice is not None
             speed.level = self.game.level.number
@@ -1742,8 +1774,20 @@ class WindowControls(InputRouting):
             return
         if not page.save():
             self.status.set('Could not save the Hall of Fame')
-        elif page.speed.clock.enabled:
+        elif page.detail:
+            from pop2.ghost_files import save_finish
+
+            recording = getattr(self, 'last_recording', None)
+            ghost = page.speed.ghost
+            if (recording is not None and recording.matches(page.detail.campaign)
+                    and page.detail.victory == page.victory and page.victory is self.last_victory
+                    and not page.has_recording):
+                if save_finish(page.detail, recording, self.resources, page.path):
+                    ghost.ids.add(page.detail.victory.id)
+                else:
+                    ghost.save_error = True
             page.speed.clock.refresh(page.history)
+            ghost.settings.bind(page.speed.clock, ghost.resources, ghost.path)
         # The Macintosh waits up to 900 ticks (2:2034-203a). Here the
         # introduction stays paused until the player leaves the result.
         self.redraw_menu()
@@ -2638,6 +2682,8 @@ class WindowControls(InputRouting):
         return 'break'
 
     def dev_release(self, event):
+        if getattr(event, 'num', 1) == 1 and self.release_replay_seek():
+            return 'break'
         page = self.controls_page()
         if page is not None and page.scroll_grab is not None and getattr(event, 'num', 1) == 1:
             if page.release_scroll():
@@ -2704,6 +2750,15 @@ class WindowControls(InputRouting):
             self.render()
         return "break"
 
+    def release_replay_seek(self):
+        hall = getattr(getattr(self, 'game_menu', None), 'hall_page', None)
+        if hall and hall.speed.view == 'watch' and hall.speed.ghost.viewer.dragging:
+            viewer = hall.speed.ghost.viewer
+            viewer.dragging = False
+            self.schedule_route_viewer(viewer)
+            return True
+        return False
+
     def dev_hover(self, event):
         page = self.controls_page()
         if page is not None and page.scroll_grab is not None:
@@ -2746,6 +2801,16 @@ class WindowControls(InputRouting):
                 self.schedule_screenshot_gallery()
             return 'break'
         menu = getattr(self, 'game_menu', None)
+        hall = getattr(menu, 'hall_page', None)
+        if hall and hall.speed.view == 'watch' and hall.speed.ghost.viewer.dragging:
+            if not getattr(event, 'state', 0x100) & 0x100:
+                self.release_replay_seek()
+            else:
+                point = self.dev_pointer(event)
+                if point:
+                    hall.speed.ghost.viewer.activate('seek', x=point[0])
+                    self.redraw_menu()
+            return 'break'
         if getattr(menu, 'volume_drag', None) is not None and not getattr(event, 'state', 0x100) & 0x100:
             menu.volume_drag = None   # let go where its release did not reach the window
         if getattr(menu, 'volume_drag', None) is not None:
@@ -2958,6 +3023,7 @@ class WindowControls(InputRouting):
         self.present_viewport()
 
     def dev_pointer_leave(self, _event):
+        self.release_replay_seek()
         page = self.controls_page()
         if page is not None and page.scroll_grab is not None and page.release_scroll():
             self.redraw_menu()

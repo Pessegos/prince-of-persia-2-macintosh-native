@@ -58,6 +58,8 @@ class RouteViewer:
         self.position = 0
         self.rate = 1
         self.playing = True
+        self.dragging = False
+        self.pending = False
         self.last = None
         self.scene_key = self.picture_key = None
         self.section = None
@@ -99,6 +101,7 @@ class RouteViewer:
             self.seek(0)
 
     def activate(self, key, *, x=None):
+        self.dragging = key == 'seek' and x is not None
         if key == 'play':
             if self.position == self.total:
                 self.seek(0)
@@ -113,7 +116,7 @@ class RouteViewer:
             self.jump(-1 if key == 'previous' else 1)
 
     def advance(self, now):
-        if self.playing and self.last is not None:
+        if self.playing and not self.dragging and self.last is not None:
             self.position += max(0, now - self.last) * self.rate * TICKS_PER_SECOND
             if self.position >= self.total:
                 self.seek(self.total)

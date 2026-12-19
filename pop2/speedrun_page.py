@@ -3,6 +3,7 @@
 from dataclasses import dataclass, field, replace
 
 from pop2.campaign_timer import CAMPAIGN_LEVELS, CampaignTimer
+from pop2.ghost_page import GhostPage
 from pop2.hall_history import MAX_ENTRIES, Finish
 from pop2.practice import PracticeLog, PracticeOptions, PracticeResult
 from pop2.speedrun import Records, Speedrun, Target, splits
@@ -26,6 +27,8 @@ class SpeedrunPage:
     error: str = ''
     reviewing: Finish | None = None
     comparison: Target | None = None
+    ghost: GhostPage = field(default_factory=GhostPage)
+    practice_origin: str = 'home'
 
     def open(self, history, *, selected=None):
         self.history = history
@@ -86,13 +89,19 @@ class SpeedrunPage:
     @property
     def controls(self):
         if self.view == 'home':
-            return ['timer', 'target', 'splits', 'bests', 'practice', 'no_loads', 'back']
+            return ['ghost', 'timer', 'target', 'splits', 'bests', 'practice', 'no_loads', 'back']
+        if self.view == 'ghost':
+            return self.ghost.controls(self)
+        if self.view == 'watch':
+            from pop2.ghost_viewer import CONTROLS
+
+            return list(CONTROLS)
         if self.view == 'practice':
             return [*CAMPAIGN_LEVELS, *self.practice_controls]
         if self.view == 'result':
-            return ['retry', 'levels', 'back']
-        if self.view == 'targets':
-            items = ['best', 'sum'] if self.reviewing else ['best', 'sum', 'clock']
+            return (['ghost'] if self.result.recording else []) + ['retry', 'levels', 'back']
+        if self.view in ('targets', 'ghost_runs'):
+            items = [] if self.view == 'ghost_runs' else ['best', 'sum'] if self.reviewing else ['best', 'sum', 'clock']
             items.extend(range(len(self.visible)))
             if self.page:
                 items.append('prev')
@@ -104,7 +113,10 @@ class SpeedrunPage:
         return ['back']
 
     def turn_page(self, delta):
-        if self.view not in ('targets', 'splits') or not 0 <= self.page + delta < self.pages:
+        if self.view == 'watch':
+            self.ghost.viewer.jump(delta)
+            return True
+        if self.view not in ('targets', 'splits', 'ghost_runs') or not 0 <= self.page + delta < self.pages:
             return False
         if self.view == 'targets' and not self.candidates:
             return False  # Home and End may request page zero with no rows to focus.
@@ -113,6 +125,8 @@ class SpeedrunPage:
         return True
 
     def back(self):
+        if self.view in ('watch', 'ghost', 'ghost_runs'):
+            return self.ghost.back(self)
         if self.reviewing:
             if self.view == 'splits':
                 self.view = 'targets'
@@ -124,7 +138,8 @@ class SpeedrunPage:
         if self.view == 'result':
             return 'hall_close'
         if self.view == 'practice':
-            self.view, self.focus = ('result', 'levels') if self.result else ('home', 'practice')
+            self.view = self.practice_origin
+            self.focus = {'result': 'levels', 'home': 'practice', 'ghost': 'train'}[self.view]
             self.error = ''
             return 'changed'
         self.focus = {'targets': 'target', 'splits': 'splits', 'bests': 'bests'}.get(self.view, 'timer')
@@ -134,6 +149,13 @@ class SpeedrunPage:
     def key(self, key, backwards=False):
         if key == 'Escape':
             return self.back()
+        if self.view == 'watch' and self.ghost.watch_key(key):
+            return 'changed'
+        if self.view == 'ghost' and key in ('Left', 'Right') and self.focus in (
+                'mode', 'practice_mode', 'style', 'opacity', 'lead'):
+            return self.ghost.change(self, self.focus, -1 if key == 'Left' else 1)
+        if key.lower() == 'g' and self.view in ('home', 'result') and 'ghost' in self.controls:
+            return self.ghost.open(self)
         if key in ('Return', 'KP_Enter', 'space'):
             return self.activate()
         if self.view == 'practice' and key in ('Left', 'Right', 'Up', 'Down'):
@@ -141,11 +163,11 @@ class SpeedrunPage:
             return 'changed'
         if key in ('Prior', 'Next'):
             self.turn_page(-1 if key == 'Prior' else 1)
-        elif key in ('Home', 'End') and self.view in ('targets', 'splits'):
+        elif key in ('Home', 'End') and self.view in ('targets', 'splits', 'ghost_runs'):
             self.turn_page((0 if key == 'Home' else self.pages - 1) - self.page)
         elif key in ('Left', 'Right') and self.view == 'splits':
             self.turn_page(1 if not self.page else -1)
-        elif key in ('Left', 'Right') and self.view == 'targets' and isinstance(self.focus, int):
+        elif key in ('Left', 'Right') and self.view in ('targets', 'ghost_runs') and isinstance(self.focus, int):
             self.turn_page(-1 if key == 'Left' else 1)
         elif key in ('Tab', 'Up', 'Down', 'Left', 'Right'):
             step = -1 if key in ('Up', 'Left') or key == 'Tab' and backwards else 1
@@ -212,6 +234,7 @@ class SpeedrunPage:
             self.options = replace(self.options, **{key: not getattr(self.options, key)})
 
     def show_practice(self):
+        self.practice_origin = self.view
         if self.log.last:
             self.options = self.log.last
         else:
@@ -221,10 +244,14 @@ class SpeedrunPage:
         self.view, self.focus = 'practice', self.options.level
         self.error = ''
 
-    def activate(self):
+    def activate(self, *, x=None):
         key = self.focus
         if key == 'back':
             return self.back()
+        if key == 'ghost':
+            return self.ghost.open(self)
+        if self.view in ('ghost', 'ghost_runs', 'watch'):
+            return self.ghost.activate(self, x=x)
         if self.view == 'practice':
             if key == 'start':
                 return 'start_practice'

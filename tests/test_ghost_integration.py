@@ -1,0 +1,225 @@
+"""Replay, save and race in a real hidden scene with isolated player data."""
+
+import random
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+from zlib import crc32
+
+from pop2 import ghost_files
+from pop2.campaign_timer import CampaignTimer, LevelStats
+from pop2.ghost_pose import LOADED, RETRY
+from pop2.ghost_race import Ghost
+from pop2.ghost_track import Track
+from pop2.hall_history import read_history
+from pop2.hall_of_fame import record_finish
+from pop2.level_transition import LevelExit
+from pop2.preferences import load_preferences
+from pop2.save_game import read_document, write_save
+from pop2.speedrun import Speedrun
+from tests.test_ghost_track import pose
+from tests.test_hall_integration import HallWindow
+from tests.test_hall_history import finish
+
+
+class GhostWindowTests(HallWindow, unittest.TestCase):
+    def run_and_win(self):
+        scene = self.scene
+        scene.recording = track = Track()
+        scene.game.campaign = run = CampaignTimer()
+        for n in range(1, 15):
+            level = scene.resources.level(n).with_ruins_entry(1)
+            part = track.start_level(n, 1, crc32(level.data))
+            for i in range(30):
+                part.append(pose(level.start_room, x=200 + i, target_x=200 + i))
+                track.count += 1
+            run.levels[n] = LevelStats(part.ticks)
+        scene.game.story.minutes, scene.game.story.frames_remaining = 45, 193
+        scene.new_game_plus()
+        self.assertIs(scene.last_recording, track)
+        self.assertIsNot(scene.recording, track)
+        scene.open_hall_of_fame(45)
+        self.key('e')
+        return scene.game_menu.hall_page
+
+    def test_confirm_then_replay_from_victory_and_race_from_the_result(self):
+        scene = self.scene
+        page = self.run_and_win()
+        self.key('Return')
+        self.assertFalse(ghost_files.available())
+        self.key('Return')
+        self.assertTrue(page.has_recording)
+        row = read_history(self.history)[0]
+        self.assertEqual(ghost_files.available(), {row.victory.id})
+        self.assertIsNone(scene.last_recording.first_difference(ghost_files.read_finish(row, scene.resources)))
+        before = self.history.read_bytes(), self.path.read_bytes(), load_preferences()
+        intro = scene.intro
+        self.click('ghost')
+        speed = page.speed
+        self.assertEqual(speed.ghost.selected, row)
+        self.assertFalse(scene.speedrun.enabled)
+        self.click('watch')
+        viewer = speed.ghost.viewer
+        self.assertEqual(speed.view, 'watch')
+        self.key('space')
+        self.assertFalse(viewer.playing)
+        self.pad('rightshoulder')
+        self.assertEqual(viewer.tick, 150)
+        self.assertEqual(viewer.picture()[1], 2)
+        self.key('Right')
+        self.assertEqual(viewer.tick, 450)
+        self.key('period')
+        self.assertEqual(viewer.tick, 455)
+        self.click('seek')
+        self.assertAlmostEqual(viewer.tick, viewer.total / 2, delta=3)
+        with patch.object(scene, 'dev_pointer', return_value=(128, 350)):
+            scene.dev_hover(SimpleNamespace(state=0x100))
+        self.assertAlmostEqual(viewer.tick, viewer.total / 4, delta=3)
+        scene.dev_release(SimpleNamespace(num=1))
+        self.assertFalse(viewer.dragging or viewer.playing)
+        self.click('rate')
+        self.assertEqual(viewer.rate, 2)
+        self.key('Escape')
+        self.pad('b')
+        self.assertTrue(page.celebrating and scene.paused)
+        self.assertIs(scene.intro, intro)
+        self.assertEqual(before, (self.history.read_bytes(), self.path.read_bytes(), load_preferences()))
+        self.click('browse')
+        self.click(0)
+        self.key('g')
+        self.assertEqual(speed.view, 'ghost')
+        self.pad('a')
+        self.assertEqual(scene.ghost.mode, 'race')
+        self.assertEqual(scene.speedrun.target.finish, row)
+        self.assertTrue(scene.speedrun.enabled)
+        self.click('style')
+        self.click('opacity')
+        self.click('lead')
+        prefs = load_preferences()
+        restored = Ghost.from_preferences(prefs, Speedrun.from_preferences(prefs), scene.resources)
+        self.assertEqual(restored.choices(), scene.ghost.choices())
+        self.assertEqual((restored.style, restored.opacity, restored.lead), ('ice', 65, 2))
+        self.assertIsNone(restored.reference.first_difference(scene.last_recording))
+        self.assertEqual(before[:2], (self.history.read_bytes(), self.path.read_bytes()))
+
+    def test_skip_missing_and_failed_storage_leave_scores_independent(self):
+        self.run_and_win()
+        self.key('Escape')
+        self.assertFalse(self.history.exists())
+        self.assertFalse(ghost_files.available())
+        page = self.run_and_win()
+        with patch('pop2.ghost_files.write', return_value=False):
+            self.key('Return')
+            self.key('Return')
+        self.assertTrue(page.saved and page.speed.ghost.save_error)
+        self.assertFalse(page.has_recording)
+        self.assertNotIn('ghost', page.controls)
+        self.assertEqual(read_history(self.history), [page.detail])
+        self.click('levels')
+        self.assertTrue(page.levels)
+
+    def test_unavailable_file_cannot_replace_the_chosen_target(self):
+        row = finish()
+        record_finish(row, self.path)
+        folder = ghost_files.directory()
+        folder.mkdir(parents=True)
+        (folder / (row.victory.id + '.p2r')).write_bytes(b'damaged')
+        scene = self.scene
+        scene.open_hall_of_fame()
+        self.click(0)
+        self.click('ghost')
+        speed = scene.game_menu.hall_page.speed
+        self.assertNotIn('mode', speed.controls)
+        self.assertNotIn('watch', speed.controls)
+        self.assertFalse(scene.speedrun.enabled)
+        self.click('back')
+        self.click('race')
+        self.assertEqual(scene.speedrun.target.finish, row)
+
+    def test_race_practice_best_and_restore_suspended_recording(self):
+        scene = self.scene
+        scene.load_level(5)
+        scene.advance_animation()
+        original = scene.recording
+        ticks = scene.game.campaign.total.ticks
+        scene.open_hall_of_fame()
+        self.click('speedrun')
+        self.click('ghost')
+        self.click('train')
+        self.click('start')
+        for _ in range(20):
+            scene.advance_animation()
+        trial = scene.recording
+        scene.level_complete = True
+        scene.game.exit = LevelExit(None, 0)
+        scene.advance_animation()
+        self.assertIs(scene.recording, original)
+        self.assertEqual(original.ticks, ticks)
+        self.click('ghost')
+        self.assertIs(scene.game_menu.hall_page.speed.ghost.track, trial)
+        self.click('train')
+        self.assertIs(scene.ghost.track_for(scene), trial)
+        self.assertIsNot(scene.recording, trial)
+        scene.advance_animation()
+        scene.leave_practice()
+        self.assertIs(scene.recording, original)
+        self.assertEqual(original.ticks, ticks)
+        self.assertFalse(scene.speedrun.enabled)
+        self.assertFalse(self.history.exists())
+        self.assertFalse(ghost_files.available())
+
+    def test_restore_discards_the_abandoned_timeline_and_marks_the_checkpoint(self):
+        scene = self.scene
+        scene.load_level(5)
+        for _ in range(10):
+            scene.advance_animation()
+        path = self.path.with_suffix('.pop2save')
+        scene.save_game_to(path)
+        self.assertTrue(ghost_files.slot_path(path).is_file())
+        doc = read_document(path)
+        doc['name'] = 'Renamed'
+        write_save(path, doc)
+        before = scene.recording.ticks
+        scene.advance_animation()
+        self.assertGreater(scene.recording.ticks, before)
+        scene.load_game_from(path)
+        self.assertEqual(scene.recording.ticks, before)
+        self.assertEqual(scene.game.campaign.loads, 1)
+        scene.advance_animation()
+        self.assertTrue(scene.recording.levels[5].pose_at(before).flags & LOADED)
+        scene.restart_level()
+        # Entering five directly left the tree scene pending until a retry.
+        self.assertIsNotNone(scene.intro)
+        scene.advance_animation()
+        self.assertEqual(scene.recording.ticks, before + 5)
+        scene.finish_tree(skipped=True)
+        scene.advance_animation()
+        self.assertTrue(scene.recording.levels[5].pose_at(scene.recording.ticks - 1).flags & RETRY)
+        self.assertTrue(scene.recording.matches(scene.game.campaign))
+        ghost_files.forget_slot(path)
+        scene.load_game_from(path)
+        self.assertEqual(scene.game.campaign.total.ticks, before)
+        scene.advance_animation()
+        self.assertFalse(scene.recording.matches(scene.game.campaign))
+
+    def test_ghost_changes_only_the_display_not_the_world_or_clean_capture(self):
+        scene = self.scene
+        scene.jump_to_room(0, row=1, x=440, facing=0)
+        scene.advance_animation()
+        scene.render()
+        clean = scene.screenshot_viewport.tobytes()
+        world = scene.combat.world_frame, scene.room_id, scene.player_x, scene.action
+        states = random.getstate(), scene.combat.rng.getstate(), scene.game.campaign.to_record()
+        track = Track()
+        part = track.start_level(1, 1, crc32(scene.game.level.data))
+        for _ in range(20):
+            part.append(pose(0, action=42, x=267, bottom=181, target_x=267))
+        scene.ghost = Ghost(mode='level', reference=track)
+        scene.render()
+        self.assertNotEqual(clean, scene.native_viewport.tobytes())
+        self.assertEqual(clean, scene.screenshot_viewport.tobytes())
+        self.assertEqual(world, (scene.combat.world_frame, scene.room_id, scene.player_x, scene.action))
+        self.assertEqual(states, (random.getstate(), scene.combat.rng.getstate(), scene.game.campaign.to_record()))
+        scene.ghost.mode = 'off'
+        scene.render()
+        self.assertEqual(clean, scene.native_viewport.tobytes())

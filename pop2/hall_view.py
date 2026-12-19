@@ -59,6 +59,8 @@ def controls(page):
             yield 'compare', (244, 294, 337, 325)
         yield 'back', CLOSE
     elif page.detail:
+        if page.has_recording:
+            yield 'ghost', (354, 33, 464, 59)
         yield 'levels', (48, 294, 179, 325)
         if page.celebrating:
             yield 'browse', CONTINUE
@@ -168,6 +170,9 @@ def draw_hall(menu, viewport, font):
     if menu.hall_page.from_victory:
         menu_theme.use(menu_theme.TEMPLE)
     try:
+        if menu.hall_page.speed.view == 'watch':
+            speed = menu.hall_page.speed
+            return speed.ghost.viewer.draw(font, speed.focus)
         if menu.hall_page.speed.view:
             from pop2.speedrun_view import SpeedrunView
 
@@ -222,6 +227,13 @@ class HallView:
                             outline=self.gold if chosen else c('#626262'))
         self.text(label, (left + right) // 2, (top + bottom) // 2,
                   self.gold if chosen else self.white, width=right - left - 12)
+
+    def ghost_title(self, label):
+        if 'ghost' in self.boxes:
+            self.title(label, center=194, radius=135)
+            self.button('ghost', 'Ghost')
+        else:
+            self.title(label)
 
     def arrow_button(self, key, direction):
         self.button(key, '')
@@ -285,13 +297,18 @@ class HallView:
                 self.text(item.name, 88, y, self.white, 'left', 268)
                 self.text(item.minutes, 454, y, self.gold, 'right', 68)
                 continue
+            recorded = item.victory.id in page.speed.ghost.ids
+            if recorded:
+                # The play mark occupies the end of the name column.
+                x = 245 if history else 236
+                self.draw.polygon(((x, y - 4), (x, y + 4), (x + 6, y)), fill=self.gold)
             if history:
                 secondary = self.white if chosen else self.muted
                 self.text(date_label(item, short=True), 56, y, secondary, 'left', 68)
-                self.text(item.name, 132, y, self.white, 'left', 122, shorten=True)
+                self.text(item.name, 132, y, self.white, 'left', 107 if recorded else 122, shorten=True)
                 self.text(category(item), 344, y, secondary, 'right', 80)
             else:
-                self.text(item.name, 88, y, self.white, 'left', 156, shorten=True)
+                self.text(item.name, 88, y, self.white, 'left', 141 if recorded else 156, shorten=True)
                 self.text(item.victory.minutes, 454, y, self.white, 'right')
             self.text(format_time(item.ticks), 454 if history else 356, y,
                       self.gold if chosen or not history and not i else self.white, 'right', 101)
@@ -391,7 +408,7 @@ class HallView:
     def summary(self):
         page, finish = self.page, self.page.detail
         run, comparison = finish.campaign, page.comparison
-        self.title(finish.name)
+        self.ghost_title(finish.name)
         self.hero(run, finish.victory.minutes, date_label(finish))
         title, message = best_message(finish, comparison, uninterrupted=page.filtered)
         if comparison.rank:
@@ -404,7 +421,10 @@ class HallView:
         self.text(title, 256, 172 if message else 180, self.gold, width=404)
         self.text(message, 256, 195, self.white, width=404)
         self.statistics(run, 238)
-        if page.celebrating and page.classic_error:
+        if page.celebrating and page.speed.ghost.save_error:
+            label = 'Saved in History. Classic and replay failed.' if page.classic_error else 'Time saved. Replay unavailable.'
+            self.text(label, 256, 278, c('#ff9b9b'), width=408)
+        elif page.celebrating and page.classic_error:
             self.text('Saved in History. Classic update failed.', 256, 278, c('#ff9b9b'), width=408)
         elif page.celebrating and page.speed.finish_target and not finish.partial:
             gap = finish.ticks - page.speed.finish_target.ticks
