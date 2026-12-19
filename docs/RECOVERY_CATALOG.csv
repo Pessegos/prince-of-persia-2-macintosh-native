@@ -31,7 +31,7 @@ segment,segment_name,name,body_offset,marker_offset,body_method,review_status,pr
 2,Main,DrawSymbolBox,0x1db6,0x1dfe,decoded,indexed-only,,No semantic review recorded in this prototype catalog,3,5
 2,Main,GetCopyProtectionSymbol,0x1e10,0x1eba,decoded,indexed-only,,No semantic review recorded in this prototype catalog,1,7
 2,Main,PtInSymbolRect,0x1ed6,0x1f1a,decoded,indexed-only,,No semantic review recorded in this prototype catalog,1,1
-2,Main,HallOfFameDialog,0x1f2c,0x2092,decoded,partial,pop2/hall_of_fame.py;pop2/window_controls.py;tools/probe_hall_music.py;tests/test_final_whole_route.py,Victory names a row ranked by minutes left in Classic. Saving calls the 900-tick wait. The port allows browsing the timed result indefinitely on interaction.,1,18
+2,Main,HallOfFameDialog,0x1f2c,0x2092,decoded,partial,pop2/hall_of_fame.py;pop2/window_controls.py;tools/probe_hall_music.py;tests/test_final_whole_route.py,Victory names a row ranked by minutes left in Classic. The Macintosh requests a 900-tick wait after saving. The port keeps the result open until the player leaves.,1,18
 2,Main,ComputeHallPlayerRect,0x20a6,0x20da,decoded,indexed-only,,No semantic review recorded in this prototype catalog,3,0
 2,Main,DrawHallOfFameDialog,0x20f4,0x2208,decoded,partial,pop2/hall_view.py;tests/test_hall_integration.py,Classic shows the five original name and minute rows. The themed layout and timed pages are port features.,2,10
 2,Main,GetHallOfFameName,0x2220,0x25b6,decoded,partial,pop2/hall_history.py;pop2/hall_of_fame.py;tests/test_happy_ending.py,"Refuse '<', '>' and NUL, limit to 23 characters and confirm with Return. The port omits the native pixel-width limit.",1,18

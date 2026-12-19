@@ -15,7 +15,7 @@ LEDGER = PROJECT_DIR / "docs" / "RECOVERY_INDEX.md"
 
 # These reviews cover specific ordinary branches, never an entire routine.
 REVIEWS = {
-    (2, 'HallOfFameDialog'): ("partial", 'pop2/hall_of_fame.py;pop2/window_controls.py;tools/probe_hall_music.py;tests/test_final_whole_route.py', 'Victory names a row ranked by minutes left in Classic. Saving calls the 900-tick wait. The port allows browsing the timed result indefinitely on interaction.'),
+    (2, 'HallOfFameDialog'): ("partial", 'pop2/hall_of_fame.py;pop2/window_controls.py;tools/probe_hall_music.py;tests/test_final_whole_route.py', 'Victory names a row ranked by minutes left in Classic. The Macintosh requests a 900-tick wait after saving. The port keeps the result open until the player leaves.'),
     (2, 'DrawHallOfFameDialog'): ("partial", 'pop2/hall_view.py;tests/test_hall_integration.py', 'Classic shows the five original name and minute rows. The themed layout and timed pages are port features.'),
     (2, 'GetHallOfFameName'): ("partial", 'pop2/hall_history.py;pop2/hall_of_fame.py;tests/test_happy_ending.py', "Refuse '<', '>' and NUL, limit to 23 characters and confirm with Return. The port omits the native pixel-width limit."),
     (2, 'HOFAddPlayer'): ("partial", 'pop2/hall_of_fame.py;tests/test_happy_ending.py', 'Five-entry table, insertion before the first equal or lower score, full table keeps the new score in fifth place'),

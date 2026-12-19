@@ -965,7 +965,9 @@ Port choices:
   empty name prompts for text in a timed game.
 - ShowHallOfFame's song cue 180 and the native pixel-width limit on the
   name are not ported.
-- The introduction is started under the Hall page and runs once it closes.
+- The introduction waits under the Hall page until the player leaves.
+  At the player's request the result stays open indefinitely, including
+  after a save. The Macintosh's 900-tick wait is documented above.
 - `happy.json` is optional at launch; without it the victory goes straight
   to the Hall of Fame. A reimport writes it.
 

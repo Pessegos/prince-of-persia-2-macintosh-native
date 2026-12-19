@@ -83,8 +83,9 @@ personal best, or the gap to their previous best. **Levels** opens the
 individual times, deaths and restarts. A dash means no data for a level.
 **Hall of Fame** selects this result on the board, or in the history if
 it missed the top five. **Continue** lets the waiting introduction run.
-The idle result closes after 15 seconds. Interacting with the result
-cancels the timeout. Name entry, confirmation and save errors never time out.
+The result stays open until the player leaves, even for a victory with
+only minutes left on record. Name entry, confirmation and save errors
+also wait for input.
 
 ### Reading the Hall
 

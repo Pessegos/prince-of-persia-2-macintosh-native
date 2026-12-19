@@ -601,8 +601,6 @@ class WindowControls(InputRouting):
             screens = tuple(entries)
             screen_index = screens.index(current) if current in entries else 0
         was_paused = self.game_was_paused if self.game_menu is not None else self.paused
-        if getattr(self, 'hall_after_id', None) is not None:
-            self.cancel_hall_timeout()
         if hasattr(self, 'cancel_cutscene_gallery_tick'):
             self.cancel_cutscene_gallery_tick()
             self.dispose_cutscene_strip()
@@ -1412,7 +1410,6 @@ class WindowControls(InputRouting):
         # render=False: the caller opens another page at once and draws only that one.
         if self.game_menu is not None:
             if self.game_menu.page == 'hall':
-                self.cancel_hall_timeout()
                 self.game_menu.hall_page = None
             if self.game_menu.page != "confirm":
                 if page == "menu":
@@ -1497,8 +1494,6 @@ class WindowControls(InputRouting):
     def close_game_menu(self, resume=False):
         if self.game_menu is None:
             return
-        if getattr(self, 'hall_after_id', None) is not None:
-            self.cancel_hall_timeout()
         self.stop_volume_sample()
         if getattr(self, 'menu_warmup_after_id', None) is not None:
             from pop2.menu_warmup import cancel_menu_warmup
@@ -1526,10 +1521,6 @@ class WindowControls(InputRouting):
 
     def apply_game_action(self, action, *, preserve_controls=False):
         menu = self.game_menu
-        if menu is not None and menu.page == 'hall' and getattr(self, 'hall_after_id', None) is not None:
-            # The post-victory timeout is only for an idle score page. Once
-            # the player starts exploring, let them read at their own pace.
-            self.cancel_hall_timeout()
         if action == 'cutscenes':
             self.open_cutscene_viewer()
             return
@@ -1672,7 +1663,6 @@ class WindowControls(InputRouting):
         menu = self.game_menu
         if menu.page != 'hall':
             return
-        self.cancel_hall_timeout()
         if minutes is None:
             menu.hall_page = HallOfFamePage.browse()
         else:
@@ -1684,34 +1674,17 @@ class WindowControls(InputRouting):
         self.redraw_menu()
 
     def save_hall_of_fame(self):
-        menu = self.game_menu
-        page = getattr(menu, 'hall_page', None)
+        page = getattr(self.game_menu, 'hall_page', None)
         if page is None or not page.saved or page.detail is not None:
             return
         if not page.save():
             self.status.set('Could not save the Hall of Fame')
-            self.redraw_menu()
-            return
+        # The Macintosh waits up to 900 ticks (2:2034-203a). Here the
+        # introduction stays paused until the player leaves the result.
         self.redraw_menu()
-        if page.classic_error:
-            # Keep the warning visible until the player acknowledges it.
-            return
-        # 2:2034-203a waits up to 900 ticks after saving the name.
-        def close():
-            if self.game_menu is menu and menu.page == 'hall' and menu.hall_page is page:
-                self.hall_after_id = None
-                self.close_hall_of_fame()
-        self.hall_after_id = self.root.after(15000, close)
-
-    def cancel_hall_timeout(self):
-        pending = getattr(self, 'hall_after_id', None)
-        if pending is not None:
-            self.root.after_cancel(pending)
-        self.hall_after_id = None
 
     def close_hall_of_fame(self):
         menu = self.game_menu
-        self.cancel_hall_timeout()
         if menu is None:
             return
         victory = menu.hall_page is not None and menu.hall_page.from_victory
@@ -2742,8 +2715,6 @@ class WindowControls(InputRouting):
                 self.play_menu_sound('hover')
             self.ui_hover_target = target
             if menu.hover(*(point if point is not None else (-1, -1))):
-                if menu is self.game_menu and menu.page == 'hall':
-                    self.cancel_hall_timeout()
                 if menu is self.dev_menu:
                     self.redraw_dev_menu()
                 elif menu.page == 'saves':
