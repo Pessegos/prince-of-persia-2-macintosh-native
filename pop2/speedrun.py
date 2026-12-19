@@ -110,6 +110,22 @@ class Speedrun:
     uninterrupted: bool = False
     target: Target | None = None
 
+    @classmethod
+    def from_preferences(cls, preferences):
+        from pop2.hall_history import read_history
+        from pop2.hall_of_fame import history_path
+
+        clock = cls(preferences.speedrun_timer, preferences.speedrun_target, preferences.speedrun_no_loads)
+        if clock.enabled and clock.choice != 'clock':
+            try:
+                clock.refresh(read_history(history_path()))
+            except (OSError, ValueError):
+                pass  # The clock works without a target, even with an unreadable history.
+        return clock
+
+    def refresh(self, history):
+        self.target = Records(history, uninterrupted=self.uninterrupted).target(self.choice)
+
     def select(self, records, choice):
         self.choice = choice
         self.target = records.target(choice)

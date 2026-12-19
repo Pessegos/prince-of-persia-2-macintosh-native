@@ -1,0 +1,208 @@
+"""Speedrun pages using the Hall's theme, typography and native controls."""
+
+from PIL import Image
+
+from pop2 import menu_theme
+from pop2.campaign_timer import format_time
+from pop2.hall_history import MAX_ENTRIES
+from pop2.hall_view import (CLOSE, FILTER, NEXT, PANEL, PREV, HallView, category, date_label,
+                            row_rect, tab_rect)
+from pop2.menu_theme import c
+from pop2.speedrun import signed_time
+from pop2.speedrun_hud import timer_text
+
+
+def speed_controls(page):
+    if page.view == 'home':
+        yield 'timer', (48, 69, 464, 104)
+        yield 'target', (48, 112, 464, 171)
+        yield 'splits', (48, 181, 251, 220)
+        yield 'bests', (261, 181, 464, 220)
+        yield 'no_loads', FILTER
+    elif page.view == 'targets':
+        for i, key in enumerate(('best', 'sum', 'clock')):
+            yield key, tab_rect(i)
+        for i in range(len(page.visible)):
+            yield i, row_rect(i)
+        if page.page:
+            yield 'prev', PREV
+        if page.page + 1 < page.pages:
+            yield 'next', NEXT
+    elif page.view == 'splits':
+        yield 'first', FILTER
+        yield 'second', (189, 294, 320, 325)
+    yield 'back', CLOSE
+
+
+class SpeedrunView(HallView):
+    def render(self):
+        self.hall = self.page
+        self.page = self.hall.speed
+        self.clock = self.page.clock
+        self.records = self.page.records
+        if self.page.view == 'home':
+            self.home()
+        elif self.page.view == 'targets':
+            self.targets()
+        elif self.page.view == 'splits':
+            self.splits()
+        else:
+            self.bests()
+        self.button('back', 'Back')
+        menu_theme.watermark(self.image, PANEL)
+        return self.image
+
+    def target_name(self):
+        if self.clock.choice == 'clock':
+            return 'Clock only'
+        if self.clock.target is None:
+            if self.hall.history_error:
+                return 'History unavailable'
+            if self.clock.choice not in ('best', 'sum'):
+                return 'Target unavailable'
+            return 'No matching times' if self.clock.uninterrupted else 'No ranked times yet'
+        if self.clock.choice == 'best':
+            return 'Best time'
+        if self.clock.choice == 'sum':
+            return 'Sum of best'
+        return self.clock.target.finish.name
+
+    def home(self):
+        self.title('Speedrun')
+        focus = self.page.focus
+        self.button('timer', '')
+        self.text('In-game timer', 63, 86, self.gold if focus == 'timer' else self.white, 'left')
+        self.text('On' if self.clock.enabled else 'Off', 449, 86,
+                  self.gold if self.clock.enabled else self.muted, 'right')
+        self.button('target', '')
+        self.text('Target', 63, 129, self.gold if focus == 'target' else self.muted, 'left')
+        target = self.clock.target
+        self.text(self.target_name(), 63, 152, self.white, 'left', 243, shorten=True)
+        if target:
+            self.text(format_time(target.ticks), 449, 152, self.gold, 'right', 134)
+            if target.finish:
+                name = target.finish.name if self.clock.choice == 'best' else category(target.finish)
+                self.text(name, 318, 129, self.muted, 'right', 165, shorten=True)
+                self.text(date_label(target.finish), 449, 129, self.muted, 'right', 120)
+            else:
+                self.text('Theoretical', 449, 129, self.muted, 'right')
+        self.button('splits', 'Splits')
+        self.button('bests', 'Best levels')
+        self.button('no_loads', '')
+        self.text('No loads', 125, 309, self.gold if focus == 'no_loads' else self.white)
+        self.draw.rectangle((66, 303, 78, 315), outline=self.gold if self.clock.uninterrupted else self.muted)
+        if self.clock.uninterrupted:
+            self.draw.line(((68, 308), (72, 313), (77, 305)), fill=self.gold, width=2)
+        hint, more = {
+            'timer': ('Show play time in the lower bar.', 'Compare at the end of each level.'),
+            'target': ('Choose a finish or the sum of best segments.', 'Selecting a target turns the timer on.'),
+            'splits': ('Compare cumulative times at each exit.', 'A minus sign means you are ahead.'),
+            'bests': ('Fastest individual levels in ranked games.', 'Includes finishes outside the top five.'),
+            'no_loads': ('Use only targets and records without loads.', 'Deaths and restarts are allowed.'),
+            'back': ('Return to the Hall of Fame.', 'Your timer settings are kept.'),
+        }[focus]
+        self.text(hint, 256, 251, self.white, width=408)
+        self.text(more, 256, 274, self.muted, width=408)
+
+    def targets(self):
+        self.title('Choose a target')
+        for key, label in (('best', 'Best time'), ('sum', 'Sum of best'), ('clock', 'Clock only')):
+            self.button(key, label)
+            if self.clock.choice == key:
+                left, _, right, y = self.boxes[key]
+                self.draw.line((left, y - 1, right, y - 1), fill=self.gold, width=2)
+        for title, x, align in [('Rank', 54, 'left'), ('Name', 112, 'left'), ('Date', 258, 'left'),
+                                ('Play time', 454, 'right')]:
+            self.text(title, x, 111, self.muted, align)
+        self.draw.line((48, 121, 464, 121), fill=c('#626262'))
+        focus = self.page.focus
+        if not self.records.runs:
+            self.text('History unavailable' if self.hall.history_error else 'No matching times', 256, 176, self.gold)
+            message = ('Clear No loads to see resumed runs.' if self.clock.uninterrupted else
+                       'Finish a full game without assists.')
+            self.text('The timer still works.' if self.hall.history_error else message, 256, 205, self.muted)
+        for i, row in enumerate(self.page.visible):
+            left, top, right, bottom = self.boxes[i]
+            y = top + 12
+            if i == focus or i % 2 == 0:
+                self.draw.rectangle(self.boxes[i], fill=c('#303030' if i == focus else '#1c1c1c'))
+            if i == focus:
+                self.draw.rectangle((left, top, left + 2, bottom), fill=self.gold)
+            self.text(self.page.page * MAX_ENTRIES + i + 1, 76, y, self.muted, width=38)
+            if row.victory.id == self.clock.choice:
+                self.diamond(102, y, self.gold, 3)
+            self.text(row.name, 112, y, self.white, 'left', 134, shorten=True)
+            self.text(date_label(row, short=True), 258, y, self.muted, 'left', 71)
+            self.text(format_time(row.ticks), 454, y, self.gold if i == focus else self.white, 'right', 114)
+        if isinstance(focus, int):
+            self.row_info(self.page.visible[focus], details=False)
+        else:
+            hint = {'best': 'Follow the fastest ranked finish.', 'sum': 'Theoretical pace from several levels.',
+                    'clock': 'Show elapsed time without a comparison.'}.get(focus, 'Choose a ranked finish.')
+            self.text(hint, 256, 275, self.muted, width=406)
+        if self.page.pages > 1:
+            for key, direction in (('prev', -1), ('next', 1)):
+                if key in self.boxes:
+                    self.arrow_button(key, direction)
+            self.text(f'{self.page.page + 1}/{self.page.pages}', 113, 309, width=60)
+
+    def splits(self):
+        self.title('Splits')
+        self.text('Target', 54, 72, self.muted, 'left')
+        self.text(self.target_name(), 454, 72, self.gold, 'right', 310, shorten=True)
+        for label, x in (('Lvl', 73), ('Elapsed', 188), ('Target', 315), ('Gap', 441)):
+            self.text(label, x + (0 if x == 73 else 13), 99, self.muted, 'center' if x == 73 else 'right')
+        self.draw.line((48, 110, 464, 110), fill=c('#626262'))
+        for i, row in enumerate(self.page.times):
+            y = 124 + i * 22
+            if i % 2 == 0:
+                self.draw.rectangle((48, y - 10, 464, y + 10), fill=c('#1c1c1c'))
+            self.text(row.level, 73, y, self.muted)
+            for x, ticks in ((201, row.elapsed), (328, row.target)):
+                self.text(format_time(ticks) if ticks is not None else '-', x, y,
+                          self.white if ticks is not None else self.muted, 'right', 105)
+            delta = row.difference
+            ink = self.muted if not delta else self.gold if delta < 0 else c('#ff9b9b')
+            if delta is None:
+                self.text('-', 454, y, ink, 'right')
+            else:
+                gap = timer_text(self.font, signed_time(delta), ink)
+                if gap.width > 116:
+                    gap = gap.resize((116, gap.height), Image.Resampling.NEAREST)
+                self.image.alpha_composite(gap, (454 - gap.width, y - 6))
+        hint = 'A minus sign means you are ahead.' if self.page.page else 'Both routes rejoin after level 7.'
+        if self.page.run.partial:
+            hint = 'Partial run. No cumulative comparison.'
+        elif not self.page.through:
+            hint = 'Elapsed times appear as you finish levels.'
+        self.text(hint, 256, 276, self.muted, width=406)
+        for i, (key, label) in enumerate((('first', 'Levels 1-7'), ('second', 'Levels 8-14'))):
+            self.button(key, label)
+            if i == self.page.page:
+                l, _, r, y = self.boxes[key]
+                self.draw.line((l, y - 1, r, y - 1), fill=self.gold, width=2)
+
+    def bests(self):
+        self.title('Best levels')
+        if not self.records.best:
+            self.text('No ranked times available', 256, 164, self.gold)
+            self.text('Complete a game without assists.' if not self.clock.uninterrupted else
+                      'Clear No loads to see resumed runs.', 256, 194, self.muted)
+            return
+        self.draw.line((256, 67, 256, 233), fill=c('#626262'))
+        for side in range(2):
+            x = 48 + side * 216
+            self.text('Level', x + 36, 72, self.muted)
+            self.text('Best time', x + 183, 72, self.muted, 'right')
+            self.draw.line((x, 84, x + 200, 84), fill=c('#626262'))
+            for i in range(7):
+                n, y = 1 + i + side * 7, 96 + i * 21
+                if i % 2 == 0:
+                    self.draw.rectangle((x, y - 9, x + 200, y + 9), fill=c('#1c1c1c'))
+                self.text(n, x + 36, y, self.gold if n in (6, 7) else self.muted)
+                self.text(format_time(self.records.best[n]), x + 183, y, self.white, 'right', 114)
+        self.text('Levels 6 and 7 from one run', 54, 251, self.gold, 'left')
+        self.text(format_time(self.records.pair), 454, 251, self.gold, 'right', 135)
+        self.text('Theoretical time across ranked games', 256, 276, self.muted, width=400)
+        self.text('Sum of best', 54, 309, self.white, 'left')
+        self.text(format_time(self.records.theoretical.ticks), 316, 309, self.gold, 'right', 137)

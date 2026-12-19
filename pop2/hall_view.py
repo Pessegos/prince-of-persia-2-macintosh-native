@@ -35,7 +35,11 @@ def row_rect(index):
 
 def controls(page):
     """The visible controls and their hit boxes, in native coordinates."""
-    if page.editing or page.confirming:
+    if page.speed.view:
+        from pop2.speedrun_view import speed_controls
+
+        yield from speed_controls(page.speed)
+    elif page.editing or page.confirming:
         if page.keyboard:
             yield 'name', KEY_NAME
             for index in range(len(page.LETTERS)):
@@ -58,8 +62,11 @@ def controls(page):
             yield 'browse', CONTINUE
             yield 'continue', (333, 294, 464, 325)
         else:
+            if page.detail.ranked:
+                yield 'race', CONTINUE
             yield 'back', CLOSE
     else:
+        yield 'speedrun', (354, 33, 464, 59)
         for index, key in enumerate(page.TABS):
             yield key, tab_rect(index)
         for index in range(len(page.visible)):
@@ -159,6 +166,10 @@ def draw_hall(menu, viewport, font):
     if menu.hall_page.from_victory:
         menu_theme.use(menu_theme.TEMPLE)
     try:
+        if menu.hall_page.speed.view:
+            from pop2.speedrun_view import SpeedrunView
+
+            return SpeedrunView(menu, viewport, font).render()
         return HallView(menu, viewport, font).render()
     finally:
         menu_theme.use(previous)
@@ -192,11 +203,11 @@ class HallView:
         self.draw.polygon(((x - size, y), (x, y - size), (x + size, y), (x, y + size)), fill=color)
         self.draw.line(((x - size + 1, y - 1), (x, y - size), (x + 1, y - size + 1)), fill=self.white)
 
-    def title(self, label):
-        width = self.text(label, 256, 46, self.gold, width=378)
+    def title(self, label, *, center=256, radius=197):
+        width = self.text(label, center, 46, self.gold, width=radius * 2 - 16)
         for side in (-1, 1):
-            start = 256 + side * (width // 2 + 19)
-            edge = 256 + side * 197
+            start = center + side * (width // 2 + 19)
+            edge = center + side * radius
             if side * (edge - start) > 10:
                 self.draw.line((start, 46, edge, 46), fill=c('#626262'))
                 self.diamond(start, 46, self.gold, 3)
@@ -234,7 +245,8 @@ class HallView:
 
     def board(self):
         page = self.page
-        self.title('Hall of Fame')
+        self.title('Hall of Fame', center=194, radius=135)
+        self.button('speedrun', 'Speedrun')
         for index, (key, label) in enumerate(zip(page.TABS, TABS)):
             left, top, right, bottom = self.boxes[key]
             current = key == page.tab
@@ -300,7 +312,7 @@ class HallView:
         self.text(title, 256, 179, self.gold)
         self.text(hint, 256, 207, self.muted, width=400)
 
-    def row_info(self, finish):
+    def row_info(self, finish, *, details=True):
         run = finish.campaign
         deaths = run.total.deaths
         self.text(date_label(finish), 126, 275, self.muted, width=138)
@@ -309,6 +321,8 @@ class HallView:
         self.diamond(341, 275, self.gold, 3)
         self.text('1 load' if run.loads == 1 else f'{run.loads} loads', 403, 275, self.muted, width=104)
 
+        if not details:
+            return
         key = self.page.details_key
         centre = (DETAILS[0] + DETAILS[2]) // 2
         if key is None:
@@ -344,7 +358,9 @@ class HallView:
                 self.text(f'{page.page + 1}/{page.pages}', 113, 309, width=60)
         else:
             hint = 'Ranked by minutes remaining' if page.entries else ''
-        if isinstance(page.focus, int):
+        if page.focus == 'speedrun':
+            self.text('Timer, splits and best levels', 256, 275, self.muted)
+        elif isinstance(page.focus, int):
             self.row_info(page.visible[page.focus])
         else:
             self.text(hint, 256, 275, self.muted, width=406)
@@ -388,11 +404,19 @@ class HallView:
         self.statistics(run, 238)
         if page.celebrating and page.classic_error:
             self.text('Saved in History. Classic update failed.', 256, 278, c('#ff9b9b'), width=408)
+        elif page.celebrating and page.speed.finish_target and not finish.partial:
+            gap = finish.ticks - page.speed.finish_target.ticks
+            label = 'Tied with target'
+            if gap:
+                label = format_time(abs(gap)) + (' ahead of target' if gap < 0 else ' behind target')
+            self.text(label, 256, 278, self.gold, width=408)
         self.button('levels', 'Level times')
         if page.celebrating:
             self.button('browse', 'Hall of Fame')
             self.button('continue', 'Continue')
         else:
+            if finish.ranked:
+                self.button('race', 'Set target')
             self.button('back', 'Back')
 
     def breakdown(self):

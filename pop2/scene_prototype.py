@@ -15,6 +15,8 @@ from pop2.animation_data import (
 )
 from pop2.audio import VOLUME_KINDS
 from pop2.campaign_timer import CampaignTimer, Victory
+from pop2.speedrun import Speedrun
+from pop2.speedrun_hud import draw_timer
 from pop2.combat import (
     PLAYER_COMBAT_TURN_SEQUENCE, contact_allowed, strike_pose,
 )
@@ -344,6 +346,7 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         self.game_was_paused = False
         self.native_viewport = None
         preferences = load_preferences()
+        self.speedrun = Speedrun.from_preferences(preferences)
         self.copy_protection_enabled = preferences.copy_protection
         self.potion_colors = preferences.potion_colors
         self.discord_presence = preferences.discord_presence
@@ -3352,6 +3355,8 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
         story = self.game.story
         if story.minutes > 0:
             self.last_victory = Victory(self.game.campaign, story.minutes, story.frames_remaining)
+            clock = getattr(self, 'speedrun', None)
+            self.last_target = clock.target if clock and clock.enabled else None
         collection = self.cutscene_collection
         fresh = set(getattr(self, 'cutscene_fresh', ()))
         self.new_game()
@@ -4770,6 +4775,12 @@ class ScenePrototype(CutsceneControls, WindowControls, ArmedControls, LowControl
             pause_y = ROOM_HEIGHT + (VIEWPORT_HEIGHT - ROOM_HEIGHT - (ink[3] - ink[1])) // 2 - ink[1]
             viewport.paste(hud_text, ((VIEWPORT_WIDTH - hud_text.width) // 2,
                                       pause_y), hud_text)
+        elif (getattr(self, 'speedrun', None) and self.speedrun.enabled
+              and self.dev_menu is None and self.game_menu is None and self.demo is None
+              and not self.paused and self.combat is not None
+              and not (self.level_complete and self.game.exit is None)):
+            reading = self.speedrun.hud(self.game.campaign, self.game.level.number, self.level_complete)
+            draw_timer(viewport, self.ui_font, ROOM_HEIGHT, reading, self.hud_text_color)
         if (self.level_complete and self.game.exit is None
                 and notice is None
                 and self.dev_menu is None and self.game_menu is None):

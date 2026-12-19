@@ -40,6 +40,9 @@ class Preferences:
     sound_percent: int = 100
     potion_colors: str = 'mac'
     discord_presence: str = 'off'
+    speedrun_timer: bool = False
+    speedrun_target: str = 'best'
+    speedrun_no_loads: bool = False
 
 
 def _saved():

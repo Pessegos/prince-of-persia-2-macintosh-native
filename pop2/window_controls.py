@@ -1646,6 +1646,11 @@ class WindowControls(InputRouting):
             self.save_hall_of_fame()
         elif action == 'hall_close':
             self.close_hall_of_fame()
+        elif action == 'speedrun_update':
+            clock = menu.hall_page.speed.clock
+            remember(speedrun_timer=clock.enabled, speedrun_target=clock.choice,
+                     speedrun_no_loads=clock.uninterrupted)
+            self.redraw_menu()
         else:
             self.schedule_save_scroll()
             if self.game_menu is not None and self.game_menu.page == 'saves':
@@ -1688,6 +1693,16 @@ class WindowControls(InputRouting):
                     and menu.hall_page.editing and not menu.hall_page.draft):
                 menu.hall_page.open_keyboard()
         menu.hall_page.details_key = self.hall_details_key()
+        speed = menu.hall_page.speed
+        if hasattr(self, 'speedrun'):
+            speed.clock = self.speedrun
+        last = getattr(self, 'last_victory', None)
+        if last and (minutes is not None or getattr(self, 'attract_stage', None) in ('intro', 'demo', 'credits')):
+            speed.run, speed.through = last.campaign, 14
+            speed.finish_target = getattr(self, 'last_target', None)
+        elif getattr(self, 'game', None) is not None:
+            speed.run = self.game.campaign
+            speed.through = self.game.level.number - 1 + int(self.game.complete)
         self.redraw_menu()
 
     def save_hall_of_fame(self):
@@ -1696,6 +1711,8 @@ class WindowControls(InputRouting):
             return
         if not page.save():
             self.status.set('Could not save the Hall of Fame')
+        elif page.speed.clock.enabled:
+            page.speed.clock.refresh(page.history)
         # The Macintosh waits up to 900 ticks (2:2034-203a). Here the
         # introduction stays paused until the player leaves the result.
         self.redraw_menu()
@@ -2072,6 +2089,11 @@ class WindowControls(InputRouting):
     def menu_sound_target(self, menu, point=None):
         if menu.page == 'hall' and menu.hall_page is not None:
             hall = menu.hall_page
+            if hall.speed.view:
+                target = hall.speed.focus if point is None else menu.hit(*point)
+                if target is None:
+                    return None
+                return id(menu), menu.page, hall.speed.view, hall.speed.page, target
             target = hall.focus if point is None else menu.hit(*point)
             if target is None:
                 return None

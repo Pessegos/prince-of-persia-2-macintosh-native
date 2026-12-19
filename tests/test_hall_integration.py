@@ -67,6 +67,77 @@ class HallIntegrationTests(unittest.TestCase):
             self.scene.redraw_menu()
         return {call.args[1] for call in labels.call_args_list}
 
+    def test_select_a_specific_target_with_a_controller_and_keep_it_across_restarts(self):
+        from pop2.preferences import load_preferences
+        from pop2.speedrun import Speedrun
+
+        rows = [finish('Same name', 6000 + i) for i in range(7)]
+        for row in rows:
+            record_finish(row, self.path)
+        before = self.history.read_bytes(), self.path.read_bytes()
+        self.key('h', 0x20000)
+        self.pad('dpup', 'a', 'dpdown', 'a', 'rightshoulder', 'dpdown', 'a')
+        speed = self.scene.game_menu.hall_page.speed
+        self.assertEqual(speed.view, 'home')
+        self.assertIs(speed.clock, self.scene.speedrun)
+        self.assertTrue(speed.clock.enabled)
+        self.assertEqual(speed.clock.target.finish, rows[6])
+        self.pad('dpdown', 'a', 'rightshoulder')
+        self.assertEqual((speed.view, speed.times[0].level), ('splits', 8))
+        self.pad('b', 'b', 'b')
+        self.assertIsNone(self.scene.game_menu)
+        restored = Speedrun.from_preferences(load_preferences())
+        self.assertEqual(restored.target.finish, rows[6])
+        self.assertTrue(restored.enabled)
+        self.assertEqual(before, (self.history.read_bytes(), self.path.read_bytes()))
+
+    def test_the_timer_leaves_clean_captures_meters_and_priority_notices_untouched(self):
+        from pop2.speedrun import Target
+        from pop2.speedrun_hud import timer_text
+        from tests.test_speedrun import LEFT, RIGHT, recorded
+
+        scene = self.scene
+        scene.load_level(8)
+        scene.combat.player.life = scene.combat.player.max_life = 12
+        scene.game.campaign = recorded(RIGHT[:7]).campaign
+        scene.render()
+        clean = scene.native_viewport.copy()
+        scene.speedrun.target = Target.from_finish(recorded(LEFT))
+        scene.speedrun.enabled = True
+        scene.render()
+        self.assertEqual(scene.screenshot_viewport.tobytes(), clean.tobytes())
+        self.assertNotEqual(scene.native_viewport.tobytes(), clean.tobytes())
+        for area in [(0, 0, 512, 365), (0, 365, 149, 384), (363, 365, 512, 384)]:
+            self.assertEqual(scene.native_viewport.crop(area).tobytes(), clean.crop(area).tobytes())
+        plus = timer_text(scene.ui_font, '+', scene.hud_text_color)
+        self.assertGreater(plus.getbbox()[3], 8)  # Native '+' would draw a tiny trademark.
+        self.assertEqual(timer_text(scene.ui_font, '1:11.11', scene.hud_text_color).size,
+                         timer_text(scene.ui_font, '4:00.48', scene.hud_text_color).size)
+        scene.time_message = '70 Minutes Left'
+        scene.render()
+        with_message = scene.native_viewport.tobytes()
+        scene.speedrun.enabled = False
+        scene.render()
+        self.assertEqual(with_message, scene.native_viewport.tobytes())
+
+    def test_a_new_record_does_not_move_its_own_finish_line(self):
+        from pop2.speedrun import Target
+
+        previous = finish(ticks=6060)
+        record_finish(previous, self.path)
+        self.scene.speedrun.enabled = True
+        self.scene.speedrun.target = Target.from_finish(previous)
+        page = self.win()
+        self.key('Return')
+        self.assertTrue(page.confirming)
+        self.key('Return')
+        self.assertTrue(page.celebrating)
+        self.assertIn('0:01.00 ahead of target', self.labels())
+        self.assertEqual(self.scene.speedrun.target.finish, page.detail)
+        self.assertEqual(page.speed.finish_target.finish, previous)
+        self.assertIs(page.speed.run, self.scene.last_victory.campaign)
+        self.assertEqual(page.speed.through, 14)
+
     def test_row_preview_follows_the_mouse_and_filter_explains_itself_before_activation(self):
         first = finish('Same name', day=1, loads=1)
         first.campaign.levels[14].deaths = 1

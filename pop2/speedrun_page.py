@@ -1,0 +1,134 @@
+"""Keyboard, controller and mouse state for the Speedrun pages in the Hall."""
+
+from dataclasses import dataclass, field
+
+from pop2.campaign_timer import CampaignTimer
+from pop2.hall_history import MAX_ENTRIES
+from pop2.speedrun import Records, Speedrun, Target, splits
+
+
+@dataclass
+class SpeedrunPage:
+    clock: Speedrun = field(default_factory=Speedrun)
+    run: CampaignTimer = field(default_factory=CampaignTimer)
+    through: int = 0
+    finish_target: Target | None = None
+    view: str = ''
+    focus: str | int = 'timer'
+    page: int = 0
+
+    def open(self, history, *, selected=None):
+        self.history = history
+        self.view, self.focus = 'home', 'timer'
+        if selected and selected.campaign.loads:
+            self.clock.uninterrupted = False
+        self.refresh()
+        if selected:
+            return self.choose(selected.victory.id)
+        return 'changed'
+
+    def refresh(self):
+        self.records = Records(self.history, uninterrupted=self.clock.uninterrupted)
+        self.clock.select(self.records, self.clock.choice)
+
+    def choose(self, choice):
+        self.clock.select(self.records, choice)
+        self.clock.enabled = True
+        self.view, self.focus = 'home', 'target'
+        return 'speedrun_update'
+
+    @property
+    def visible(self):
+        start = self.page * MAX_ENTRIES
+        return self.records.runs[start:start + MAX_ENTRIES]
+
+    @property
+    def pages(self):
+        if self.view == 'splits':
+            return 2
+        return max(1, (len(self.records.runs) + MAX_ENTRIES - 1) // MAX_ENTRIES)
+
+    @property
+    def times(self):
+        rows = list(splits(self.run, self.through, self.clock.target))
+        return rows[self.page * 7:self.page * 7 + 7]
+
+    @property
+    def controls(self):
+        if self.view == 'home':
+            return ['timer', 'target', 'splits', 'bests', 'no_loads', 'back']
+        if self.view == 'targets':
+            items = ['best', 'sum', 'clock', *range(len(self.visible))]
+            if self.page:
+                items.append('prev')
+            if self.page + 1 < self.pages:
+                items.append('next')
+            return [*items, 'back']
+        if self.view == 'splits':
+            return ['first', 'second', 'back']
+        return ['back']
+
+    def turn_page(self, delta):
+        if self.view not in ('targets', 'splits') or not 0 <= self.page + delta < self.pages:
+            return False
+        self.page += delta
+        self.focus = ('first', 'second')[self.page] if self.view == 'splits' else 0
+        return True
+
+    def back(self):
+        self.focus = {'targets': 'target', 'splits': 'splits', 'bests': 'bests'}.get(self.view, 'timer')
+        self.view = '' if self.view == 'home' else 'home'
+        return 'changed'
+
+    def key(self, key, backwards=False):
+        if key == 'Escape':
+            return self.back()
+        if key in ('Return', 'KP_Enter', 'space'):
+            return self.activate()
+        if key in ('Prior', 'Next'):
+            self.turn_page(-1 if key == 'Prior' else 1)
+        elif key in ('Home', 'End') and self.view in ('targets', 'splits'):
+            self.turn_page((0 if key == 'Home' else self.pages - 1) - self.page)
+        elif key in ('Left', 'Right') and self.view == 'splits':
+            self.turn_page(1 if not self.page else -1)
+        elif key in ('Left', 'Right') and self.view == 'targets' and isinstance(self.focus, int):
+            self.turn_page(-1 if key == 'Left' else 1)
+        elif key in ('Tab', 'Up', 'Down', 'Left', 'Right'):
+            step = -1 if key in ('Up', 'Left') or key == 'Tab' and backwards else 1
+            items = self.controls
+            self.focus = items[(items.index(self.focus) + step) % len(items)]
+        return 'changed'
+
+    def activate(self):
+        key = self.focus
+        if key == 'back':
+            return self.back()
+        if self.view == 'targets':
+            if isinstance(key, int):
+                return self.choose(self.visible[key].victory.id)
+            if key in ('best', 'sum', 'clock'):
+                return self.choose(key)
+            self.turn_page(1 if key == 'next' else -1)
+        elif self.view == 'splits':
+            self.page = int(key == 'second')
+        elif key == 'timer':
+            self.clock.enabled = not self.clock.enabled
+            return 'speedrun_update'
+        elif key == 'no_loads':
+            self.clock.uninterrupted = not self.clock.uninterrupted
+            self.refresh()
+            return 'speedrun_update'
+        elif key == 'target':
+            self.view, self.page = 'targets', 0
+            self.focus = self.clock.choice if self.clock.choice in ('best', 'sum', 'clock') else 'clock'
+            for i, row in enumerate(self.records.runs):
+                if row.victory.id == self.clock.choice:
+                    self.page, self.focus = divmod(i, MAX_ENTRIES)
+                    break
+        elif key == 'splits':
+            self.view = 'splits'
+            self.page = int(self.through >= 7)
+            self.focus = 'back'
+        elif key == 'bests':
+            self.view, self.focus = 'bests', 'back'
+        return 'changed'

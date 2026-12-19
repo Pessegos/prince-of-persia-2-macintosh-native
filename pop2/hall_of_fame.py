@@ -28,6 +28,7 @@ from pop2.hall_history import (
     ranking, read_history, recent, updating, write_json,
 )
 from pop2.paths import USER_DATA_DIR
+from pop2.speedrun_page import SpeedrunPage
 
 
 HALL_PATH = (USER_DATA_DIR if USER_DATA_DIR is not None else
@@ -137,6 +138,7 @@ class HallOfFamePage:
     history_error: bool = False
     classic_error: bool = False
     details_key: str | None = 'Enter'  # None when pointing with the mouse
+    speed: SpeedrunPage = field(default_factory=SpeedrunPage)
 
     TABS = ('best', 'history', 'classic')
     LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
@@ -237,6 +239,8 @@ class HallOfFamePage:
         self.show_tab(self.TABS[index])
 
     def turn_page(self, delta):
+        if self.speed.view:
+            return self.speed.turn_page(delta)
         target = self.page + delta
         if (self.tab != 'history' or self.detail or self.editing or self.confirming
                 or not 0 <= target < self.pages):
@@ -259,6 +263,8 @@ class HallOfFamePage:
             self.show_tab('history', page, row)
 
     def back(self):
+        if self.speed.view:
+            return self.speed.back()
         if self.levels:
             self.levels, self.focus = False, 'levels'
         elif self.detail is not None and not self.celebrating:
@@ -313,10 +319,14 @@ class HallOfFamePage:
 
     @property
     def controls(self):
+        if self.speed.view:
+            return self.speed.controls
         if self.levels:
             return ['back']
         if self.detail:
-            return ['levels', 'browse', 'continue'] if self.celebrating else ['levels', 'back']
+            if self.celebrating:
+                return ['levels', 'browse', 'continue']
+            return ['levels', 'race', 'back'] if self.detail.ranked else ['levels', 'back']
         if self.editing:
             return ['name', 'letters', 'skip', 'save']
         controls = list(range(len(self.visible)))
@@ -327,7 +337,7 @@ class HallOfFamePage:
                 controls.append('prev')
             if self.page + 1 < self.pages:
                 controls.append('next')
-        return [*controls, 'close']
+        return ['speedrun', *controls, 'close']
 
     def move(self, step):
         controls = self.controls
@@ -338,6 +348,8 @@ class HallOfFamePage:
 
     def key(self, key, char='', backwards=False):
         """Delegate activation and cancellation to the innermost open view."""
+        if self.speed.view:
+            return self.speed.key(key, backwards)
         if self.confirming:
             if key in ('Left', 'Right', 'Tab', 'Up', 'Down'):
                 self.focus = 1 - self.focus
@@ -348,6 +360,9 @@ class HallOfFamePage:
             return 'changed'
         if self.editing:
             return self.name_key(key, char, backwards)
+        if key.lower() == 's' and not self.detail:
+            self.focus = 'speedrun'
+            return self.activate()
         if key == 'Escape':
             return self.back()
         if key in ('Return', 'KP_Enter', 'space'):
@@ -428,6 +443,8 @@ class HallOfFamePage:
         return 'changed'
 
     def activate(self):
+        if self.speed.view:
+            return self.speed.activate()
         target = self.focus
         if self.confirming:
             self.confirming, self.focus = False, 'name'
@@ -459,6 +476,10 @@ class HallOfFamePage:
             return 'hall_close'
         elif target == 'back':
             return self.back()
+        elif target == 'speedrun':
+            return self.speed.open(self.history)
+        elif target == 'race' and self.detail and self.detail.ranked:
+            return self.speed.open(self.history, selected=self.detail)
         elif target in self.TABS:
             self.show_tab(target)
         elif target == 'filter':
@@ -477,6 +498,10 @@ class HallOfFamePage:
     def hover(self, target):
         if target is None:
             return False
+        if self.speed.view:
+            changed = target != self.speed.focus
+            self.speed.focus = target
+            return changed
         # Moving onto the already selected time still reveals the mouse hint.
         timed_row = isinstance(target, int) and not self.editing and not self.confirming
         changed = target != self.focus or (timed_row and self.details_key is not None)
@@ -486,6 +511,11 @@ class HallOfFamePage:
     def click(self, target, *, caret=None, double=False):
         if target is None:
             return 'changed'
+        if self.speed.view:
+            if double:
+                return 'changed'
+            self.speed.focus = target
+            return self.speed.activate()
         if double and self.confirming:
             # A second click on Done can land on Yes in the new dialog.
             return 'changed'

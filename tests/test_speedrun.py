@@ -1,8 +1,13 @@
 """Split arithmetic against the published pair of early campaign replays."""
 
 import unittest
+from unittest.mock import patch
 
 from pop2.campaign_timer import CampaignTimer, LevelStats, format_time
+from pop2.game_menu import GameMenu
+from pop2.hall_of_fame import HallOfFamePage
+from pop2.hall_view import controls
+from pop2.preferences import Preferences
 from pop2.speedrun import Records, Speedrun, Target, signed_time, splits
 from tests.test_hall_history import finish
 
@@ -105,3 +110,121 @@ class SpeedrunTests(unittest.TestCase):
         run.partial = True
         self.assertEqual(clock.hud(run, 2, True), ('L2 0:03.00', None))
         self.assertEqual(clock.hud(run, 2), ('Partial 1:13.43', None))
+
+    def test_only_read_the_board_on_startup_when_a_comparison_is_requested(self):
+        run = finish()
+        with patch('pop2.hall_history.read_history', return_value=[run]) as read:
+            Speedrun.from_preferences(Preferences())
+            Speedrun.from_preferences(Preferences(speedrun_timer=True, speedrun_target='clock'))
+            read.assert_not_called()
+            options = Preferences(speedrun_timer=True, speedrun_target=run.victory.id)
+            self.assertIs(Speedrun.from_preferences(options).target.finish, run)
+            read.side_effect = ValueError('Bad history')
+            clock = Speedrun.from_preferences(options)
+            self.assertIsNone(clock.target)
+            self.assertTrue(clock.enabled)
+            self.assertEqual(clock.choice, run.victory.id)
+
+
+class SpeedrunPageTests(unittest.TestCase):
+    def setUp(self):
+        self.menu = GameMenu(page='hall')
+        self.runs = [finish(ticks=5000+n, day=n, loads=n % 2) for n in range(13)]
+        self.hall = self.menu.hall_page = HallOfFamePage(history=self.runs)
+        self.speed = self.hall.speed
+
+    def click(self, key):
+        boxes = dict(controls(self.hall))
+        if self.speed.view:
+            self.assertEqual(list(boxes), self.speed.controls)
+        left, top, right, bottom = boxes[key]
+        point = ((left + right) // 2, (top + bottom) // 2)
+        self.assertEqual(self.menu.hit(*point), key)
+        self.menu.hover(*point)
+        return self.menu.click(*point)
+
+    def test_open_from_first_row_and_reach_any_finish_with_keys_alone(self):
+        self.menu.key('Up')
+        self.assertEqual(self.hall.focus, 'speedrun')
+        self.menu.key('Return')
+        self.assertFalse(self.speed.clock.enabled)
+        self.menu.key('Down')
+        self.menu.key('Return')
+        self.menu.key('Next')
+        self.menu.key('Down')
+        self.assertEqual(self.menu.key('space'), 'speedrun_update')
+        self.assertEqual(self.speed.view, 'home')
+        self.assertTrue(self.speed.clock.enabled)
+        self.assertEqual(self.speed.clock.choice, self.runs[6].victory.id)
+        self.menu.key('Return')
+        self.assertEqual((self.speed.page, self.speed.focus), (1, 1))
+        self.menu.key('End')
+        self.assertEqual(self.speed.visible, self.runs[10:])
+        self.menu.key('Escape')
+        self.menu.key('Escape')
+        self.assertFalse(self.speed.view)
+        self.assertEqual(self.hall.focus, 'speedrun')
+        self.assertEqual(self.menu.key('Escape'), 'hall_close')
+
+    def test_setting_target_from_history_preserves_original_page_and_selected_finish(self):
+        self.hall.show_tab('history', 1, 2)
+        self.menu.key('Return')
+        row = self.hall.detail
+        self.assertTrue(row.campaign.loads)
+        self.assertEqual(self.click('race'), 'speedrun_update')
+        self.assertIs(self.speed.clock.target.finish, row)
+        self.click('no_loads')
+        self.assertIsNone(self.speed.clock.target)
+        self.assertEqual(self.speed.clock.choice, row.victory.id)
+        self.click('no_loads')
+        self.assertIs(self.speed.clock.target.finish, row)
+        self.click('back')
+        self.assertEqual(self.hall.detail, row)
+        self.click('back')
+        self.assertEqual((self.hall.page, self.hall.focus), (1, 2))
+        self.hall.open_detail(finish(assisted=True))
+        self.assertNotIn('race', dict(controls(self.hall)))
+        self.assertNotIn('race', self.hall.controls)
+
+    def test_all_subpages_have_matching_mouse_targets_and_do_not_page_the_underlying_history(self):
+        self.hall.show_tab('history', 1)
+        self.click('speedrun')
+        self.click('timer')
+        self.click('target')
+        self.click('next')
+        self.click('next')
+        self.click('prev')
+        self.click(2)
+        self.assertIs(self.speed.clock.target.finish, self.runs[7])
+        self.click('target')
+        self.click('sum')
+        self.assertIsNone(self.speed.clock.target.finish)
+        self.click('splits')
+        self.click('second')
+        self.assertEqual(self.speed.times[0].level, 8)
+        self.assertTrue(self.hall.turn_page(-1))
+        self.assertEqual(self.speed.times[0].level, 1)
+        self.click('back')
+        self.click('bests')
+        self.assertFalse(self.hall.turn_page(1))
+        self.click('back')
+        self.click('target')
+        self.click('clock')
+        self.assertIsNone(self.speed.clock.target)
+        self.click('back')
+        self.assertEqual((self.hall.tab, self.hall.page), ('history', 1))
+
+    def test_available_before_the_first_finish_without_interfering_with_name_entry(self):
+        self.hall.history.clear()
+        self.hall.index_history()
+        self.hall.show_tab('best')
+        self.menu.key('s')
+        self.click('target')
+        self.click('best')
+        self.assertTrue(self.speed.clock.enabled)
+        self.assertIsNone(self.speed.clock.target)
+        self.click('back')
+        self.menu.hall_page = HallOfFamePage(position=0)
+        self.menu.key('s', char='s')
+        self.assertEqual(self.menu.hall_page.draft, 's')
+        self.assertFalse(self.menu.hall_page.speed.view)
