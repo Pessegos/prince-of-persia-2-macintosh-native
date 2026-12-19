@@ -296,6 +296,18 @@ class SpeedrunPageTests(unittest.TestCase):
         self.speed.clock.enabled = False
         self.assertEqual(self.speed.practice_times, [])
 
+    def test_home_and_end_do_not_focus_a_missing_row_in_an_empty_target_list(self):
+        self.hall.history = [finish(loads=1)]
+        self.hall.index_history()
+        self.click('speedrun')
+        self.click('no_loads')
+        self.click('target')
+        for key in ('Home', 'End', 'Next', 'Prior'):
+            self.menu.key(key)
+            self.assertEqual(self.speed.focus, 'best')
+        self.assertEqual(self.menu.key('Return'), 'speedrun_update')
+        self.assertIsNone(self.speed.clock.target)
+
     def test_available_before_the_first_finish_without_interfering_with_name_entry(self):
         self.hall.history.clear()
         self.hall.index_history()

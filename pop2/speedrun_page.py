@@ -106,6 +106,8 @@ class SpeedrunPage:
     def turn_page(self, delta):
         if self.view not in ('targets', 'splits') or not 0 <= self.page + delta < self.pages:
             return False
+        if self.view == 'targets' and not self.candidates:
+            return False  # Home and End may request page zero with no rows to focus.
         self.page += delta
         self.focus = ('first', 'second')[self.page] if self.view == 'splits' else 0
         return True
