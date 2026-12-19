@@ -62,6 +62,19 @@ class TrackTests(unittest.TestCase):
         self.assertIs(self.track.section_at(26), self.b)
         self.assertIsNone(self.track.section_at(31))
 
+    def test_missing_entrance_metadata_does_not_disable_visual_recording_or_play(self):
+        from pop2.ghost_pose import Entrance
+
+        track = Track()
+        scene = SimpleNamespace(game=SimpleNamespace(level=SimpleNamespace(number=1)), combat=True)
+        track.prepare(scene)
+        part = segment(track, 1, [pose(1)])
+        self.assertEqual(part.entrance, Entrance())
+        self.assertTrue(track.matches(run_for(track)))
+        track.record(scene, 5)
+        self.assertTrue(track.stopped)
+        self.assertFalse(track.matches(run_for(track)))
+
     def test_each_crossing_and_restart_is_a_distinct_visit(self):
         self.assertEqual(self.a.visits, [(5, 1, 0), (9, 1, 11), (5, 2, 16), (5, 3, 21)])
         self.assertEqual(self.a.time_for(self.a.visit_at(18)), 16)

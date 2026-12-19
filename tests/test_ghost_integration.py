@@ -8,18 +8,46 @@ from zlib import crc32
 
 from pop2 import ghost_files
 from pop2.campaign_timer import CampaignTimer, LevelStats
-from pop2.ghost_pose import LOADED, RETRY
+from pop2.ghost_pose import DIED, LOADED, RETRY
 from pop2.ghost_race import Ghost
-from pop2.ghost_track import Track
+from pop2.ghost_track import FRAME, Track
 from pop2.hall_history import read_history
 from pop2.hall_of_fame import record_finish
 from pop2.level_transition import LevelExit
+from pop2.paths import ASSET_DIR
 from pop2.preferences import load_preferences
 from pop2.save_game import read_document, write_save
 from pop2.speedrun import Speedrun
 from tests.test_ghost_track import pose
 from tests.test_hall_integration import HallWindow
 from tests.test_hall_history import finish
+
+
+@unittest.skipUnless((ASSET_DIR / 'intro.json').is_file(), 'Imported game resources required')
+class GhostInputTests(unittest.TestCase):
+    def test_replay_opening_inputs_and_report_divergence_at_the_first_bad_check(self):
+        from pop2.game_session import GameResources
+        from tools.check_ghost_inputs import check, example
+
+        resources = GameResources.load()
+        tape = example()
+        data = ghost_files.encode(tape, bytes(32), resources)
+        replay = ghost_files.decode(data, bytes(32), resources)
+        part = replay.levels[1]
+        self.assertEqual((len(part.ends), part.ticks, part.entrance.seed), (799, 4227, 1))
+        self.assertTrue(part.opening)
+        self.assertIsNone(check(replay))
+        tick = part.ends[59]
+        sample = part.pose_at(tick)
+        self.assertTrue(sample.check)
+        FRAME.pack_into(part.data, 60 * FRAME.size, *sample._replace(check=sample.check ^ 1))
+        self.assertEqual(check(replay), tick)
+        FRAME.pack_into(part.data, 60 * FRAME.size, *sample._replace(flags=sample.flags | RETRY))
+        with self.assertRaisesRegex(ValueError, 'Retries'):
+            check(replay)
+        replay.build ^= 1
+        with self.assertRaisesRegex(ValueError, 'build'):
+            check(replay)
 
 
 class GhostWindowTests(HallWindow, unittest.TestCase):
@@ -201,6 +229,37 @@ class GhostWindowTests(HallWindow, unittest.TestCase):
         self.assertEqual(scene.game.campaign.total.ticks, before)
         scene.advance_animation()
         self.assertFalse(scene.recording.matches(scene.game.campaign))
+
+    def test_fall_retry_and_tree_scene_keep_one_track_and_two_distinct_visits(self):
+        from pop2.enemy_profiles import QuickDrawRandom
+
+        scene = self.scene
+        scene.load_level(4)
+        scene.combat.rng = QuickDrawRandom(831266149)
+        with patch.object(scene, 'render', lambda: None):
+            for _ in range(16):
+                scene.advance_animation()
+            scene.horizontal_key(None, 1, True)
+            for _ in range(120):
+                scene.advance_animation()
+                if scene.death.prompt_visible:
+                    break
+            scene.horizontal_key(None, 1, False)
+            self.assertTrue(scene.death.prompt_visible)
+            at = scene.recording.ticks
+            self.key('space')
+            self.assertIsNotNone(scene.intro)
+            scene.advance_animation()
+            self.assertEqual(scene.recording.ticks, at)
+            scene.finish_intro()
+            scene.advance_animation()
+        data = ghost_files.encode(scene.recording, bytes(32), scene.resources)
+        restored = ghost_files.decode(data, bytes(32), scene.resources)
+        self.assertTrue(restored.matches(scene.game.campaign))
+        part = restored.levels[4]
+        self.assertEqual(part.pose_at(at).flags & (DIED | RETRY), DIED | RETRY)
+        self.assertEqual(part.visit_at(at).number, 2)
+        self.assertEqual(part.visit_at(at).tick, at)
 
     def test_ghost_changes_only_the_display_not_the_world_or_clean_capture(self):
         scene = self.scene

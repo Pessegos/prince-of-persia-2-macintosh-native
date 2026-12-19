@@ -15,7 +15,7 @@ from pop2.animation_data import (
 )
 from pop2.audio import VOLUME_KINDS
 from pop2.campaign_timer import CampaignTimer, Victory
-from pop2.ghost_pose import RETRY
+from pop2.ghost_pose import DIED, RETRY
 from pop2.ghost_race import Ghost
 from pop2.ghost_track import Track
 from pop2.practice import PracticeLog
@@ -2013,6 +2013,8 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
             self.in_animation_tick = False
             self.schedule_next_animation()
             return
+        if getattr(self, 'recording', None) is not None:
+            self.recording.prepare(self)
         if self.game.entry_active:
             frame = self.sequence_runtime.next_frame()
             self.action, self.player_x = frame.action, frame.target_x
@@ -3125,7 +3127,7 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
         level = self.game.level.number
         self.game.campaign.restart(level, died=self.death.counter >= 0)
         if getattr(self, 'recording', None) is not None:
-            self.recording.branch = RETRY
+            self.recording.branch = RETRY | (DIED if self.death.counter >= 0 else 0)
         # RestartGame 2:5b66 asks CheckPlayNIS (2:0180) before every restart;
         # from level four it may select a tree scene (20..27 -> variants 1..8).
         scene = self.game.story.select_scene(level, level) if level >= 4 else None

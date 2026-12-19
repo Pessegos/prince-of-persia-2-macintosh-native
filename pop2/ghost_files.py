@@ -1,6 +1,7 @@
 """Optional, bounded replay files. Progress and Hall JSON never depend on them."""
 
 import hashlib
+from functools import lru_cache
 import json
 import os
 from pathlib import Path
@@ -10,17 +11,19 @@ import tempfile
 import zlib
 
 from pop2.campaign_timer import CAMPAIGN_LEVELS
-from pop2.ghost_pose import LOADED, Pose
+from pop2.ghost_pose import Entrance, LOADED, Pose
 from pop2.ghost_scenery import MAX_MARKS, MAX_SCENERY
 from pop2.ghost_track import FRAME, MAX_FRAMES, Track
 
 
-MAGIC = b'POP2G\x02'
+MAGIC = b'POP2G\x03'
 # Bump for incompatible changes to the port's pose or timing conventions.
 GAME_REVISION = 1
-HEADER = Struct('<6sH32sIB')
-SECTION = Struct('<BBIII')
-LIMIT = HEADER.size + SECTION.size * len(CAMPAIGN_LEVELS) + MAX_FRAMES * FRAME.size + MAX_SCENERY
+HEADER = Struct('<6sH32sIIB')
+SECTION = Struct('<BBIIIB')
+ENTRY = Struct('<IiHHbhhbBbbBi')
+LIMIT = (HEADER.size + (SECTION.size + ENTRY.size + 255) * len(CAMPAIGN_LEVELS)
+         + MAX_FRAMES * FRAME.size + MAX_SCENERY)
 FILE_LIMIT = LIMIT + 8192
 FINISH_ID = re.compile('[0-9a-f]{32}')
 
@@ -49,10 +52,27 @@ def frames_id(resources):
     return zlib.crc32(resources.kid['FRAM'][25001]['data'])
 
 
+@lru_cache(maxsize=1)
+def game_build():
+    """Local source version for input diagnostics, independent of OS newlines."""
+    version = 0
+    try:
+        for path in sorted(Path(__file__).parent.glob('*.py')):
+            version = zlib.crc32(path.name.encode(), version)
+            version = zlib.crc32(path.read_bytes().replace(b'\r\n', b'\n'), version)
+    except OSError:
+        return 0
+    return version
+
+
 def encode(track, key, resources):
-    data = bytearray(HEADER.pack(MAGIC, GAME_REVISION, key, frames_id(resources), len(track.levels)))
+    build = game_build() if track.build is None else track.build
+    data = bytearray(HEADER.pack(MAGIC, GAME_REVISION, key, frames_id(resources), build, len(track.levels)))
     for part in track.levels.values():
-        data.extend(SECTION.pack(part.number, part.entry, part.layout, len(part.ends), len(part.scenery.ticks)))
+        data.extend(SECTION.pack(part.number, part.entry, part.layout, len(part.ends),
+                                 len(part.scenery.ticks), len(part.opening)))
+        data.extend(ENTRY.pack(*part.entrance))
+        data.extend(part.opening)
         data.extend(part.data)
         part.scenery.write(data)
     if not track.count or track.stopped or len(data) > LIMIT:
@@ -67,18 +87,25 @@ def decode(raw, key, resources):
     data = stream.decompress(raw, LIMIT + 1)
     if not stream.eof or stream.unused_data or len(data) > LIMIT or len(data) < HEADER.size:
         raise ValueError('Invalid replay stream')
-    magic, revision, recorded, frames, levels = HEADER.unpack_from(data)
+    magic, revision, recorded, frames, build, levels = HEADER.unpack_from(data)
     if ((magic, revision, recorded, frames) != (MAGIC, GAME_REVISION, key, frames_id(resources))
             or not 1 <= levels <= len(CAMPAIGN_LEVELS)):
         raise ValueError('Incompatible replay')
     track = Track()
+    track.build = build
     offset = HEADER.size
     for _ in range(levels):
-        if offset + SECTION.size > len(data):
+        if offset + SECTION.size + ENTRY.size > len(data):
             raise ValueError('Missing replay level')
-        number, entry, layout, count, marks = SECTION.unpack_from(data, offset)
+        number, entry, layout, count, marks, opening = SECTION.unpack_from(data, offset)
         offset += SECTION.size
         part = track.start_level(number, entry, layout)
+        part.entrance = Entrance(*ENTRY.unpack_from(data, offset))
+        offset += ENTRY.size
+        part.opening = data[offset:offset + opening]
+        offset += opening
+        if max(part.opening, default=0) >= 64:
+            raise ValueError('Invalid entry controls')
         level = resources.level(number).with_ruins_entry(entry)
         end = offset + count * FRAME.size
         if (zlib.crc32(level.data) != layout or end > len(data)
@@ -87,7 +114,7 @@ def decode(raw, key, resources):
         for values in FRAME.iter_unpack(memoryview(data)[offset:end]):
             pose = Pose(*values)
             if (pose.duration not in (5, 6) or pose.room >= 32 or not -1 <= pose.row <= 3
-                    or pose.action >= len(resources.frames) or pose.inputs >= 64 or pose.flags >= 256
+                    or pose.action >= len(resources.frames) or pose.inputs >= 64 or pose.flags >= 512
                     or not -1024 <= pose.x <= 1536 or not -1024 <= pose.bottom <= 1536
                     or not -1024 <= pose.target_x <= 1536 or not -1024 <= pose.current_y <= 1536):
                 raise ValueError('Invalid replay pose')

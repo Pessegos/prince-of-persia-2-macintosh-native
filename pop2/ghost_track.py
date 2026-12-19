@@ -7,7 +7,7 @@ from typing import NamedTuple
 from zlib import crc32
 
 from pop2.campaign_timer import CAMPAIGN_LEVELS
-from pop2.ghost_pose import BRANCH, Pose, sample
+from pop2.ghost_pose import BRANCH, Entrance, Pose, entrance, input_mask, sample
 from pop2.ghost_scenery import Scenery, MAX_MARKS, MAX_SCENERY
 
 
@@ -16,6 +16,8 @@ from pop2.ghost_scenery import Scenery, MAX_MARKS, MAX_SCENERY
 FRAME = Struct('<BBbH4hbhHBBhhIII')
 MAX_FRAMES = 120_000
 MAX_VISITS = 8_192
+CAPTURE_ERRORS = (ValueError, KeyError, IndexError, AttributeError, TypeError, StructError,
+                  OverflowError, StopIteration, OSError)
 
 
 class Visit(NamedTuple):
@@ -32,6 +34,8 @@ class Section:
         self.entry = entry
         self.layout = layout
         self.start = start
+        self.entrance = Entrance()
+        self.opening = b''
         self.data = bytearray()
         self.ends = array('I')
         self.visits = []
@@ -79,6 +83,10 @@ class Section:
 class Track:
     def __init__(self):
         self.levels = {}
+        self.build = None
+        self.pending_level = None
+        self.pending_start = Entrance()
+        self.opening = bytearray()
         self.count = 0
         self.marks = self.scenery_bytes = 0
         self.branch = 0
@@ -102,7 +110,29 @@ class Track:
                 or entry != 1 and (entry != 2 or number != 7)):
             raise ValueError('Invalid replay level or entrance')
         self.levels[number] = Section(number, entry, layout, self.ticks)
+        if self.pending_level == number:
+            self.levels[number].entrance = self.pending_start
+            self.levels[number].opening = bytes(self.opening)
         return self.levels[number]
+
+    def prepare(self, scene):
+        """Observe the starting RNG before the scripted escape consumes it."""
+        if self.stopped:
+            return
+        try:
+            number = scene.game.level.number
+            if number in self.levels or scene.combat is None:
+                return
+            if number != self.pending_level:
+                self.pending_level = number
+                self.pending_start = entrance(scene)
+                self.opening.clear()
+            if (scene.game.entry_active or scene._opening_active()) and len(self.opening) < 255:
+                self.opening.append(input_mask(scene))
+        except CAPTURE_ERRORS:
+            # Missing diagnostic metadata must not interrupt a playable level.
+            self.pending_start = Entrance()
+            self.opening.clear()
 
     def record(self, scene, duration):
         if self.stopped:
@@ -110,10 +140,10 @@ class Track:
         if self.count >= MAX_FRAMES:
             self.stopped = True
             return
-        game = scene.game
-        number = game.level.number
-        entry = game.ruins_entry if number == 7 else 1
         try:
+            game = scene.game
+            number = game.level.number
+            entry = game.ruins_entry if number == 7 else 1
             part = self.levels.get(number)
             if part is None:
                 part = self.start_level(number, entry, crc32(game.level.data))
@@ -135,8 +165,7 @@ class Track:
                     return
             part.append(pose)
             self.count += 1
-        except (ValueError, KeyError, IndexError, AttributeError, TypeError, StructError, OverflowError,
-                StopIteration):
+        except CAPTURE_ERRORS:
             # A missing picture in a custom level must not stop play or
             # shorten a run. Keep the clock and discard the incomplete track.
             self.stopped = True
@@ -145,7 +174,8 @@ class Track:
         """First differing timed observation, including inputs, seeds and checks."""
         for n in sorted(self.levels.keys() | other.levels.keys()):
             a, b = self.levels.get(n), other.levels.get(n)
-            if not a or not b or (a.entry, a.layout) != (b.entry, b.layout):
+            if (not a or not b or (a.entry, a.layout) != (b.entry, b.layout)
+                    or a.entrance != b.entrance or a.opening != b.opening):
                 return n, 0
             changes = sorted(set(a.scenery.ticks) | set(b.scenery.ticks))
             different = next((t for t in changes if a.scenery.at(t) != b.scenery.at(t)), None)
