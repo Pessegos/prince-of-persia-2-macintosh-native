@@ -1,0 +1,53 @@
+"""Presentation of the visible Macintosh raster, after scene composition.
+
+The two tubes use the same beam, mask and light scatter as the approved
+stills. All distances are in source pixels except the phosphor mask, whose
+phase is locked to the output raster. No state carries over between frames.
+"""
+
+import logging
+
+from PIL import Image
+
+
+LOG = logging.getLogger(__name__)
+
+# Gaussian spot (x, y), scan modulation, RGB grille, light scatter, saturation.
+TUBES = {
+    'crt_mac': (.326, .309, .199, .063, .021, 1.015),
+    'crt_arcade': (.423, .290, .338, .118, .074, 1.085),
+}
+
+
+class DisplayRenderer:
+    """One lazy offscreen renderer per game window. Tk keeps the window and input."""
+
+    def __init__(self):
+        self.gpu = None
+        self.unavailable = False
+
+    def render(self, source, size, profile):
+        if self.unavailable or profile == 'original' or (
+                profile == 'sharp' and size[0] % source.width == size[1] % source.height == 0):
+            return source.resize(size, Image.Resampling.NEAREST)
+        try:
+            if self.gpu is None or self.gpu.source.size != source.size:
+                self.close()
+                from pop2.display_gl import FilterContext
+                self.gpu = FilterContext(source.size)
+            return self.gpu.render(source, size, TUBES.get(profile), profile == 'crt_arcade')
+        except Exception:
+            # Never keep retrying a failed driver on each game tick. Full software
+            # CRT processing alone can take longer than several game updates.
+            LOG.warning("Display filter unavailable, using Original", exc_info=True)
+            self.unavailable = True
+            self.close()
+            return source.resize(size, Image.Resampling.NEAREST)
+
+    def close(self):
+        gpu, self.gpu = self.gpu, None
+        if gpu is not None:
+            try:
+                gpu.close()
+            except Exception:
+                LOG.warning("Could not release display context", exc_info=True)

@@ -46,6 +46,9 @@ of this project's MIT license:
 - [mido](https://github.com/mido/mido/blob/main/LICENSE): MIT; MIDI parsing.
 - [NumPy](https://numpy.org/doc/stable/license.html): BSD; binary wheels include
   notices for incorporated libraries.
+- [ModernGL](https://github.com/moderngl/moderngl) and
+  [glcontext](https://github.com/moderngl/glcontext) provide OpenGL display
+  filters under the MIT license.
 - [Unicorn](https://github.com/unicorn-engine/unicorn/blob/2.1.4/COPYING):
   GPLv2 core, BSD Python bindings. Installed separately and used only during
   extraction (the intro, and the DOS Sound Blaster driver for the optional DOS
