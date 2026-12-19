@@ -83,10 +83,13 @@ level, plus deaths and restarts. The timer starts after the window escape.
 Opening F3 pauses it. Map jumps, God mode and Peaceful mark a run as assisted.
 
 In the [Hall of Fame](HALL_OF_FAME.md#reading-the-hall), Left/Right switch
-between Best times, History and Classic. Select a timed row with Up/Down
-and press Enter for the result and per-level times. Page Up/Down, the
-mouse wheel or the controller shoulder buttons browse History. After a
-victory, confirm a name to save or choose Skip to leave both tables alone.
+between Best times, History and Classic. Use Up/Down or point at a timed
+row to see its date, deaths and loads. Press Enter, use the indicated
+controller button or click the row for details, then choose **Level times**.
+The **No loads** filter allows deaths and restarts. Page Up/Down, the mouse
+wheel or the controller shoulder buttons browse History. After a victory,
+confirm a name to save or choose Skip to leave both tables alone. The saved
+result waits until you choose to leave.
 
 With God mode enabled in F3 Developer Tools, `+` and `-` add or remove one
 minute from the story countdown after it starts. `Alt+Shift+T` adds one health

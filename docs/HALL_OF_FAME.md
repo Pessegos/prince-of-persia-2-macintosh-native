@@ -79,8 +79,9 @@ the most recent timed finish. **Enter**, then **Yes** records the victory.
 both score files alone. An empty field asks for a name.
 
 The result shows the player's first recorded victory, a new or matched
-personal best, or the gap to their previous best. **Levels** opens the
-individual times, deaths and restarts. A dash means no data for a level.
+personal best, or the gap to their previous best. **Level times** shows
+all 14 levels, with the time, deaths (D) and restarts (R) for each.
+A dash means no data for a level.
 **Hall of Fame** selects this result on the board, or in the history if
 it missed the top five. **Continue** lets the waiting introduction run.
 The result stays open until the player leaves, even for a victory with
@@ -92,10 +93,16 @@ also wait for input.
 Open **Hall of Fame** in F1 or press **Alt+H**. The Hall uses the current
 level theme during play. It restores the previous pause state on exit.
 
+In **Best times** and **History**, move up or down or point at a row.
+The footer shows the local date with the year, deaths and loads for
+that finish. Use it to tell apart several wins under the same name.
+Open the row to see the full name and personal comparison. Returning
+from the details keeps the same page and row selected.
+
 | Page | What it shows |
 | --- | --- |
 | Best times | Five quickest complete, unassisted finishes. Lower play time wins. Ties on exact ticks favour the newer finish, then the later entry if both dates match. |
-| Uninterrupted | The checkbox on Best times excludes runs with any loads. Positions and personal comparisons opened here use the same filter. Deaths and restarts still count towards play time. |
+| No loads | The checkbox on Best times excludes runs that loaded a saved game. Saving, pausing, dying and restarting a level are allowed. The filter also applies to the ranks and personal comparisons opened here. Point at the checkbox or select it to read the rule before switching it on. |
 | History | All confirmed timed wins, newest first, five at a time. Open a row for the full name, date, current rank, personal result and statistics. Partial and assisted wins stay here and are excluded from Best times. |
 | Classic | The original five names and whole minutes left. New victories also enter Classic by the original rules, including the special fifth-place rule. Earlier scores stay in this category. |
 
@@ -111,11 +118,13 @@ of accented letters match. An old Classic row cannot supply a previous time.
 
 | Task | Keyboard and mouse | Controller |
 | --- | --- | --- |
-| Change page or select a row | Left/Right for tabs, Up/Down or Tab for rows and buttons. Click any tab or timed row. | D-pad or left stick |
-| Open or go back | Enter or Space to open, Esc to go back | A or B |
+| Switch tabs | Left/Right or click a tab or the arrows beside the tabs | Left/Right on the D-pad or left stick |
+| Select a row or button | Up/Down, Tab, Shift+Tab or point at it | Up/Down on the D-pad or left stick |
+| Open a result | Enter, Space or click the row or its details hint | Lower face button, shown as A on Xbox, Cross on PlayStation or B on Nintendo |
+| Go back | Esc or click Back | Right face button |
 | Browse History | Mouse wheel, page buttons or Page Up/Down. Home/End jump to the first/last page. | Shoulder buttons |
-| Enter a name | Type, click to place the caret, double-click or Ctrl+A to select all, Ctrl+V to paste. Choose Letters or press Insert for the on-screen keyboard. | A on an empty field opens the keyboard. Choose Letters to replace a suggested name. A picks a key, X deletes, Start or Done asks for confirmation. |
-| Confirm or cancel | Enter on Yes, No to edit again, Esc to close the innermost view | A confirms the selected button. B backs out one step. |
+| Enter a name | Type, click to place the caret, double-click or Ctrl+A to select all, Ctrl+V to paste. Choose Letters or press Insert for the on-screen keyboard. | The lower face button on an empty field opens the keyboard. Choose Letters to replace a suggested name. The lower button picks a key, the left button deletes, Start or Done asks for confirmation. |
+| Confirm or cancel | Enter on Yes, No to edit again, Esc to close the innermost view | The lower face button confirms. The right button backs out one step. |
 
 The name field accepts up to 23 printable characters, excluding `<`,
 `>` and NUL. The on-screen keyboard has uppercase, lowercase, digits
@@ -217,6 +226,11 @@ $env:POP2_SHARED_DESKTOP = '1'
 .venv\Scripts\python.exe -m unittest -q tests.test_hall_history tests.test_hall_page tests.test_hall_integration
 .venv\Scripts\python.exe -m unittest -q tests.test_campaign_timer tests.test_story_runtime tests.test_save_slots tests.test_temple_altar tests.test_final_whole_route tests.test_happy_ending
 ```
+
+The Phase 2.1 checks cover tab and row navigation, the selected run's
+preview, the filter explanation, controller prompts and the return from
+level times. Both the timed and minutes-only paths check that saving
+leaves the introduction paused without scheduling a dismissal.
 
 In the [early campaign replay](research/early-campaign-audit.md), the two
 level 6 routes reached level 10 with **60 minutes left** in both cases.
