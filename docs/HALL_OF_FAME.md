@@ -5,6 +5,8 @@ every timed finish or **Classic** for the original minutes table.
 The [Hall guide](#reading-the-hall) explains the rankings and controls.
 Choose [Speedrun](#speedrun) beside the title or press **S** on a table
 to try the optional clock, race a recorded finish or practise a level.
+Choose [Ghost](#phase-4--ghost-and-replays) or press **G** in Speedrun
+to watch a route or race a translucent Prince.
 
 Press **F3** during a game to see elapsed play time, time in the current
 level, deaths and restarts. After a victory, F3 in the introduction, demo
@@ -264,8 +266,9 @@ scenes. End practice before quitting the game to save the campaign.
   during the trial. Campaign scenes and the story clock keep their rules.
 - In **level 6**, choose whether to finish at its exit or play through 7.
   In **level 7**, choose the entrance. The two individual exits and the
-  two entrances have separate practice bests. Only a paired 6–7 trial
-  has a comparable Hall target here.
+  two entrances have separate practice bests. A paired 6–7 trial can
+  use any ranked target. A matching replay also identifies the route
+  for individual comparisons.
 - **Space** after death retries the checkpoint and keeps elapsed play
   time. **Alt+R** or holding both stick buttons for half a second starts
   a fresh attempt with the same setup. **F1 → End practice** or **Alt+N**
@@ -281,22 +284,123 @@ and route where relevant. The setup page shows matching bests and any
 applicable segment from the enabled target. A trial always shows its own
 timer. The campaign timer switch keeps its previous setting.
 
-## Roadmap — phase 4, replay and ghost
+## Phase 4 — Ghost and replays
 
-Prototype a single level first. Record a small visual track with tick,
-level, room, pose, facing and position. Draw it only while both actors
-share a room. Hide it on a different route and show a time difference at
-the next common checkpoint. Match repeated visits in order. Never move
-the camera, spawn a fighter, advance the live RNG or trigger a floor plate
-for a ghost. Check visibility against the real Shadow and the edges of the
-4:3 viewport.
+To try it before winning the game, go to **Alt+H → Speedrun → Practice
+a level**. Finish a short level, open **Ghost** on its result and choose
+**Race best**. The second attempt starts in the same setup with the first
+run alongside. **Watch route** plays the attempt you just finished,
+including the time you spent before any retries.
 
-Let a player choose a finish to race from the start or synchronise at a
-level entrance for practice. A visual track alone cannot verify a run.
-For input replays, record initial conditions, game version, random seeds,
-sampled inputs and branch decisions. Detect divergence with periodic
-state comparisons. A missing or incompatible track should leave the score
-usable.
+### Choose a recording
+
+Open **Ghost** next to the Speedrun title, or on a recorded result in
+the Hall. **G** is the shortcut on these pages. A small play triangle
+in Best times and History marks a result with a local replay file.
+**Choose** lists recorded, ranked games, including those outside the
+top five. The Speedrun **No loads** filter applies here. Open a partial
+or assisted run from History to watch it.
+
+Browsing a recording and watching it leave the current target alone.
+To race the selected finish, change **Campaign** or choose **This run**
+for practice. These choices remember the same target as Speedrun.
+Setting a resumed run as the target clears the Speedrun **No loads**
+filter. You can still use **Set target** to follow just the time of an
+older game. A theoretical total has no single route to draw.
+
+| Setting | Effect |
+| --- | --- |
+| Campaign → Off | Default. Hide the campaign ghost. The timer has its own switch. |
+| Campaign → From start | Use the whole run's elapsed time. Start a new game to meet at the window, or continue an existing timed game at its current position. Partial clocks lack a common start. |
+| Campaign → Each level | Meet at each entrance. Compare rooms within the level. The ordinary exit splits still compare total play time. |
+| Practice ghost → Off | Default. Practice keeps its own timer and bests. |
+| Practice ghost → Session best | Follow the best recorded attempt at the same level, life and scene settings. Choose the same entrance in level 7. A single level 6 trial follows the most recent exit used with this setup. |
+| Practice ghost → This run | Follow the chosen victory from the level entrance, even if the campaign timer is hidden. Practising levels 6–7 together keeps the difference through the two levels. |
+| Ghost lead | Show the picture 0, 1, 2, 3 or 5 seconds ahead. The default is 1 second so two identical starts separate. Every comparison uses the unshifted clock. |
+| Colour and Opacity | Original uses the Prince's colours at 55% opacity by default. Ice and Gold tint the same pixels without an extra outline. Try 35, 45, 55, 65 or 75% over the rooftop preview. |
+
+Click a setting or use Left and Right. **Pick level** opens the practice
+setup. For a recorded Hall run the setup knows the entrance to level 7.
+It can show a target for that entrance, and the level 6 result can compare
+against a matching exit. Times without a replay still need the paired
+trial for a fair comparison. **Race best** switches practice to Session
+best and retries immediately. The campaign, its recording and the previous
+pause state return when practice ends. Practice tracks last for this
+launch only.
+
+### When the two routes separate
+
+The [ghost](../pop2/ghost_race.py) appears only on a matching level,
+room and visit. The second visit to a room compares with the second
+visit in the recording. A retry or load starts a new visit even in the
+same room. Different entrances to level 7 stay separate. There is no
+camera change or offscreen arrow. As the two Princes overlap, the ghost
+fades and live characters, including the Shadow, keep their pixels.
+
+For two seconds at a shared room entrance, the lower bar can show the
+room number, current time and signed difference at that crossing. A
+minus means ahead and a plus means behind. The comparison works even
+when the recorded Prince has already left the room. A level split takes
+priority. The start of level 8 gives both ruins routes a common time
+again. Pausing, dying and opening menus hide the ghost. **F8** keeps
+the clean picture. **Shift+F8** includes the visible interface.
+
+### Watch route
+
+The [viewer](../pop2/ghost_viewer.py) follows the Prince on his own.
+It uses the original poses, facing, weapon attachments, room changes
+and recorded changes to the scenery, including gates and loose floors.
+It omits enemies, sound, story scenes, untimed waits and some moving
+scenery. It uses its own drawing state while the campaign stays paused.
+
+| Action | Controls |
+| --- | --- |
+| Play or pause | Space or the centre play button. Play again at the end to restart. |
+| Seek | Click or drag the bar. Left and Right move five seconds. Home and End go to the ends. |
+| Change room | Click the previous or next button beside Play, or turn the mouse wheel. |
+| Change level | Page Up/Down or the shoulder buttons. In a one-level recording these change rooms. |
+| Inspect one pose | Comma steps back and period steps forward. Both pause playback. |
+| Change speed | Select the speed button to cycle through 1×, 2×, 4× and ½×. |
+| Return | Esc, Back or the right face button. |
+
+### Local files and limits
+
+The [recorder](../pop2/ghost_track.py) observes the displayed Prince
+immediately before each billed update. Each packed pose lasts the same
+five or six ticks as that update. [Scenery changes](../pop2/ghost_scenery.py)
+store small indices into the local art. The [drawing code](../pop2/ghost_art.py)
+adds the translucent image after the clean picture is ready. It never
+registers a fighter, tests a plate, moves the camera or advances the
+world or its random generator.
+
+The game records locally in memory even when the ghost is off. Confirming
+a name writes the score first, then an optional
+`replays/<victory ID>.p2r` beside the Hall files. Skipping the name
+writes neither. A progress save can also have
+`replays/<save filename>.p2r` beside the slot. Keep it with the save
+to continue the recording. Loading a matching pair discards the branch
+played after saving. Renaming a slot in the game keeps its recording.
+Deleting the slot removes its companion when possible.
+
+[Replay files](../pop2/ghost_files.py) have a bounded compressed format
+with separate format and game revisions. The reader checks the owner,
+level data, frame table, sizes and times. A missing, incompatible or
+incomplete recording leaves the time and progress usable. There is no
+way to reconstruct earlier poses from an old score. A track stops at
+120,000 samples, 8,192 visits per level, 32,768 scenery changes or 2 MiB
+of scenery. Session bests share a 120,000-sample budget. Older pictures
+can expire while their best times remain available.
+
+For local diagnostics the track includes the build, entrance state,
+available QuickDraw seeds, sampled gameplay buttons, loads, retries,
+deaths on retry and the ruins branch. A state check is sampled every
+60 updates and after a branch. The [level-one diagnostic](../tools/check_ghost_inputs.py)
+uses a separate hidden session and only the initial conditions and
+recorded controls to reproduce the rooftop escape. It reports the first
+different tick. It needs the same build and an unassisted first level
+without a retry or load. Button edges between updates and external
+commands can be lost. Other levels use visual playback. Neither a
+matching diagnostic nor a replay file proves how a score was achieved.
 
 ## Verification
 
@@ -306,6 +410,8 @@ With imported assets, run from the project root in PowerShell.
 $env:POP2_SHARED_DESKTOP = '1'
 .venv\Scripts\python.exe -m unittest -q tests.test_hall_history tests.test_hall_page tests.test_hall_integration
 .venv\Scripts\python.exe -m unittest -q tests.test_speedrun tests.test_practice tests.test_audio.PolyphonicCueTests
+.venv\Scripts\python.exe -m unittest -q tests.test_ghost_track tests.test_ghost_race tests.test_ghost_integration
+.venv\Scripts\python.exe -m tools.check_ghost_inputs
 .venv\Scripts\python.exe -m unittest -q tests.test_campaign_timer tests.test_story_runtime tests.test_save_slots tests.test_temple_altar tests.test_final_whole_route tests.test_happy_ending
 ```
 
@@ -388,6 +494,45 @@ route's play time. After the other recording ends, its ghost is absent.
 
 These are two specific recordings. They reuse identical inputs in levels
 8 and 9. Synchronising there puts both actors at the same coordinates.
-Even different coordinates can give overlapping sprites. For a first
-prototype, try a short lead on the same route, fade the ghost as the two
-actors overlap and use the time difference when their paths diverge.
+Even different coordinates can give overlapping sprites. The implementation
+uses a shorter default lead, fades on approach and compares shared rooms
+even when the two pictures are apart.
+
+### Phase 4 checks
+
+The rooftop prototype played the supplied level 1 tape with seed 1.
+The [input check](../tools/check_ghost_inputs.py) reproduced all 799
+timed samples and 4,227 ticks. To try the first level of a particular
+local recording, use `python -m tools.check_ghost_inputs --finish ID`
+with its victory ID from History. The automated test also changes the
+second state check and expects the first difference at sample 61.
+
+In the hidden scene, a one-second lead on that same rooftop route
+produced visible pixels on 533 of 799 timed pictures. This compares
+the room area with the clean capture, excluding the lower bar. A
+separate level 10 check covered 32 pictures with the ghost visible
+around the real Shadow. The live actor pixels stayed unchanged.
+
+Both early routes again matched all 65,593 state samples from the
+Phase 3 build at `366854dd`. The two test campaigns continued through
+level 14 with the Temple scripts and the palace route described above.
+Both used 12 life on entry to levels 10–13 and seed 1 in the later
+levels. The second game raced the first. They finished at 147,477 and
+149,880 ticks. Both recordings survived confirmation and reopening,
+and the viewer drew all 57,837 stored samples using a fresh renderer.
+These are scripted test runs with supplied health, inputs and seeds.
+
+With the left route as the reference and the right route as the
+player, a one-second lead gave the following matches across the **whole
+campaign**. Count a sample's duration when level, room, visit number and
+ruins entrance all match. These percentages measure when a picture is
+eligible, before fading, clipping or occlusion.
+
+| Mode | Matching play time | First shared room after entering level 8 |
+| --- | ---: | --- |
+| From start | 26.71% | +0:40.05 |
+| Each level | 78.79% | 0:00.00 |
+
+Neither mode drew a rival on the other entrance to level 7. Both kept
+the real cumulative +0:40.05 at the exit of 7. Results vary with the
+route, lead and pace of each attempt.

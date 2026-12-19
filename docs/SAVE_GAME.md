@@ -141,6 +141,12 @@ filter in preferences. Practice holds the campaign in memory while save
 and load are disabled. Leaving practice restores the suspended state,
 including the active save selection. Practice times expire on quit.
 
+A [Ghost recording](HALL_OF_FAME.md#local-files-and-limits) lives in a
+separate `replays/<save filename>.p2r` next to the slot. To move a save
+and keep recording the same run, also copy that file into the destination's
+`replays` folder. A missing or incompatible recording leaves the save
+and its elapsed time usable. The save format has no replay field.
+
 **If you also play v0.8, use New save and keep the older file.** The
 v0.8 loader rejects files containing the new field.
 
