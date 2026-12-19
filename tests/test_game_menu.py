@@ -34,6 +34,45 @@ def window_photo(scene):
 
 
 class GameMenuModelTests(unittest.TestCase):
+    def test_integer_scaling_centers_whole_pixels_and_keeps_pointer_aligned(self):
+        for window, factor, origin in [((1920, 1080), 2, (450, 156)), ((2560, 1440), 3, (515, 144)),
+                                       ((3440, 1440), 3, (955, 144)), ((3840, 2160), 5, (645, 120)),
+                                       ((1366, 768), 2, (173, 0))]:
+            with self.subTest(window=window):
+                w, h = 510 * factor, 384 * factor
+                self.assertEqual(fit_viewport(*window, integer=True), ((w, h), origin))
+                x, y = origin
+                self.assertEqual(viewport_point(x, y, *window, integer=True), (1, 0))
+                self.assertEqual(viewport_point(x + w - factor, y + h - factor, *window, integer=True),
+                                 (510, 383))
+                for outside in [(x - 1, y), (x, y - 1), (x + w, y), (x, y + h)]:
+                    self.assertIsNone(viewport_point(*outside, *window, integer=True))
+        self.assertEqual(fit_viewport(320, 200, integer=True), fit_viewport(320, 200))
+        self.assertEqual(fit_viewport(1920, 1080), ((1434, 1080), (243, 0)))
+
+    def test_display_dropdown_and_preview_clicks_do_not_leak_to_hidden_rows(self):
+        menu = GameMenu(page='options', return_to_menu=False)
+        row = next(i for i, item in enumerate(menu.items) if item.action == 'display_page')
+        menu.click(100, menu.row_rect(row)[1] + 4)
+        self.assertEqual(menu.page, 'display')
+        menu.activate()
+        self.assertEqual(list(menu.dropdown_choices.values()), ['Original', 'Sharp', 'CRT Macintosh', 'CRT Arcade'])
+        self.assertLess(menu.option_rect(3)[3], menu.DISPLAY_PANEL[3])
+        menu.click(128, menu.option_rect(2)[1] + 5)
+        self.assertEqual(menu.display_filter, 'crt_mac')
+        menu.click(100, menu.row_rect(2)[1] + 4)
+        self.assertFalse(menu.hover(100, menu.row_rect(1)[1] + 3))
+        menu.click(100, menu.row_rect(1)[1] + 3)
+        self.assertEqual(menu.preview_filter, 'crt_mac')
+        menu.click(166, 374)
+        menu.click(208, 374)
+        self.assertEqual((menu.preview_filter, menu.preview_integer), ('crt_arcade', True))
+        menu.click(467, 374)
+        self.assertEqual((menu.display_filter, menu.integer_scaling), ('crt_mac', False))
+        self.assertFalse(menu.preview_filter)
+        menu.key('Escape')
+        self.assertEqual((menu.page, menu.focus, menu.return_to_menu), ('options', row, False))
+
     def test_shortcuts_include_quit_and_alt_enter_but_exclude_removed_commands(self):
         items = GameMenu().items
         shortcuts = {item.shortcut for item in items}
@@ -92,9 +131,9 @@ class GameMenuModelTests(unittest.TestCase):
         self.assertEqual(menu.key("Return"), "options")
         menu.show_page("options")
         self.assertEqual([item.action for item in menu.items][:-1],
-                         ["master_volume", "sound_page", "ambience", "potion_colors", "fullscreen",
+                         ["master_volume", "sound_page", "ambience", "potion_colors", "display_page", "fullscreen",
                           "copy_protection", "discord_presence"])
-        self.assertEqual(menu.OPTION_HEADINGS, {0: "Sound", 2: "Display", 5: "Misc"})
+        self.assertEqual(menu.OPTION_HEADINGS, {0: "Sound", 2: "Display", 6: "Misc"})
         self.assertEqual([item.label for item in menu.items[:2]], ["Volume", "Sound settings"])
         sound = GameMenu(page="sound")
         self.assertEqual([item.action for item in sound.items],
@@ -151,10 +190,12 @@ class GameMenuModelTests(unittest.TestCase):
     def test_invalid_options_cannot_opt_a_player_in(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / 'preferences.json'
-            path.write_text('{"discord_presence":"online","potion_colors":"other","fullscreen":true}')
+            path.write_text('{"discord_presence":"online","potion_colors":"other","fullscreen":true,'
+                            '"display_filter":"unknown","integer_scaling":"yes"}')
             with patch('pop2.preferences.PREFERENCES_PATH', path):
                 settings = load_preferences()
             self.assertEqual((settings.potion_colors, settings.discord_presence), ('mac', 'off'))
+            self.assertEqual((settings.display_filter, settings.integer_scaling), ('original', False))
             self.assertTrue(settings.fullscreen)
 
     def test_the_sound_page_leads_back_to_the_options_as_they_were_opened(self):
@@ -239,7 +280,8 @@ class GameMenuModelTests(unittest.TestCase):
 
     def test_all_game_menu_pages_are_centered_above_the_health_strip(self):
         menu = GameMenu()
-        for panel in (menu.PANEL, menu.OPTIONS_PANEL, menu.SCREENSHOT_PANEL, menu.DIALOG, menu.ABOUT_DIALOG):
+        for panel in (menu.PANEL, menu.OPTIONS_PANEL, menu.DISPLAY_PANEL, menu.SCREENSHOT_PANEL,
+                      menu.DIALOG, menu.ABOUT_DIALOG):
             with self.subTest(panel=panel):
                 self.assertEqual(panel[0] - 1, 511 - panel[2])
                 self.assertLessEqual(abs(panel[1] - (PLAYFIELD_VIEWPORT[3] - panel[3])), 1)
@@ -1695,6 +1737,24 @@ class GameMenuSceneTests(unittest.TestCase):
                     self.assertTrue(sent, page)
                     self.assertTrue(all(w * h * 8 < size[0] * size[1] for w, h in sent), (page, sent))
 
+    def test_filtered_menu_patches_match_fresh_frames_across_profile_changes(self):
+        scene = self.scene
+        with patch.object(scene.canvas, 'winfo_width', return_value=1440), \
+                patch.object(scene.canvas, 'winfo_height', return_value=901):
+            scene.open_game_menu('options')
+            size = fit_viewport(1440, 901)[0]
+            for profile in ('crt_mac', 'sharp', 'crt_arcade', 'original'):
+                scene.display_filter = profile
+                scene.redraw_menu()
+                photo = scene.image_ref
+                for focus in (2, 3, 7):
+                    scene.game_menu.focus = focus
+                    scene.redraw_menu()
+                    source = scene.native_viewport.crop(VISIBLE_VIEWPORT)
+                    expected = scene.display_renderer.render(source, size, profile)
+                    self.assertIs(scene.image_ref, photo)
+                    self.assertEqual(window_photo(scene), expected.convert('RGB').tobytes(), (profile, focus))
+
     def test_passing_over_a_menu_draws_it_over_the_paused_game_without_drawing_the_game(self):
         # Each option the pointer or the keys reached, and each page the menu led to, drew the
         # whole game again under the menu: about 5 ms of every step, whatever the window's size.
@@ -2070,6 +2130,77 @@ class GameMenuSceneTests(unittest.TestCase):
         self.assertEqual(menu.menu_scroll, 0)
         self.assertEqual(menu.hit(90, menu.row_rect(last)[1] + 8), last)
 
+    def test_display_preview_scales_the_real_picture_and_only_saves_on_apply(self):
+        self.keep_preferences_here()
+        scene = self.scene
+        with patch.object(scene.canvas, 'winfo_width', return_value=1920), \
+                patch.object(scene.canvas, 'winfo_height', return_value=1080):
+            self.press('p', 0x20000)
+            menu = scene.game_menu
+            menu.focus = next(i for i, item in enumerate(menu.items) if item.action == 'display_page')
+            self.press('Return')
+            self.assertEqual(menu.display_size, '1434 x 1080')
+            menu.focus = 2
+            self.press('Return')
+            self.press('Up')
+            self.press('Right')
+            self.assertEqual(scene.image_ref_size, (1020, 768))
+            self.assertIsNone(scene.dev_pointer(SimpleNamespace(x=449, y=156)))
+            self.assertEqual(scene.dev_pointer(SimpleNamespace(x=450, y=156)), (1, 0))
+            self.assertEqual((load_preferences().display_filter, load_preferences().integer_scaling),
+                             ('original', False))
+            self.press('Escape')
+            self.assertEqual(scene.image_ref_size, (1434, 1080))
+            self.assertEqual(menu.page, 'display')
+            self.press('Return')
+            self.press('Down')
+            self.press('Right')
+            self.press('Return')
+            self.assertEqual((load_preferences().display_filter, load_preferences().integer_scaling),
+                             ('sharp', True))
+            self.assertEqual(menu.display_size, '1020 x 768')
+            self.press('p', 0x20000)
+            self.assertIsNone(scene.game_menu)
+            expected = scene.native_viewport.crop(VISIBLE_VIEWPORT).convert('RGB').resize(
+                (1020, 768), Image.Resampling.NEAREST)
+            self.assertEqual(window_photo(scene), expected.tobytes())
+
+    def test_display_dropdown_applies_immediately_and_warns_on_first_driver_failure(self):
+        self.keep_preferences_here()
+        scene = self.scene
+        scene.open_game_menu('display')
+        menu = scene.game_menu
+        with patch('pop2.display_gl.FilterContext', side_effect=RuntimeError('driver')) as create:
+            self.press('Return')
+            self.press('Down')
+            self.press('Down')
+            with self.assertLogs('pop2.display_filters', level='WARNING'):
+                self.press('Return')
+            self.assertTrue(menu.filter_unavailable)
+            self.assertEqual(load_preferences().display_filter, 'crt_mac')
+            self.press('Down')
+            self.press('Return')
+            self.assertTrue(menu.integer_scaling)
+            self.assertTrue(load_preferences().integer_scaling)
+            self.assertEqual(load_preferences().display_filter, 'crt_mac')
+            create.assert_called_once()
+
+    def test_raw_screenshot_stays_clean_and_ui_uses_the_png_scale_for_effects(self):
+        scene = self.scene
+        scene.display_filter, scene.integer_scaling = 'crt_arcade', True
+        with TemporaryDirectory() as directory, patch.object(scene, 'show_screenshot_toast'):
+            scene.screenshot_settings = ScreenshotSettings(Path(directory), 2)
+            scene.render()
+            expected = scene.screenshot_viewport.crop(VISIBLE_VIEWPORT).convert('RGB').resize(
+                (1020, 768), Image.Resampling.NEAREST)
+            with Image.open(scene.capture_screenshot()) as clean:
+                self.assertEqual(clean.tobytes(), expected.tobytes())
+            source = scene.native_viewport.crop(VISIBLE_VIEWPORT)
+            effect = scene.display_renderer.render(source, (1020, 768), 'crt_arcade')
+            with Image.open(scene.capture_screenshot(include_ui=True)) as ui:
+                self.assertEqual(ui.size, (1020, 768))
+                self.assertEqual(ui.tobytes(), effect.convert('RGB').tobytes())
+
     def test_options_page_opens_from_f1_and_alt_p_and_keeps_its_switches(self):
         self.keep_preferences_here()
         scene = self.scene
@@ -2324,7 +2455,7 @@ class GameMenuSceneTests(unittest.TestCase):
 
     def test_all_pages_fit_the_native_canvas_and_leave_source_untouched(self):
         viewport = Image.new("RGBA", (512, 384), (80, 80, 80, 255))
-        for page in ("menu", "options", "sound", "confirm", "about"):
+        for page in ("menu", "options", "sound", "display", "confirm", "about"):
             menu = GameMenu(page=page)
             rendered = menu.draw(viewport, self.scene.ui_font)
             self.assertEqual(rendered.size, viewport.size)
@@ -2342,6 +2473,7 @@ class GameMenuSceneTests(unittest.TestCase):
         viewport = Image.new("RGBA", (512, 384), (80, 80, 80, 255))
         menus = [(GameMenu(page=page), panel) for page, panel in (
             ("menu", GameMenu.PANEL), ("options", GameMenu.OPTIONS_PANEL), ("sound", GameMenu.SOUND_PANEL),
+            ("display", GameMenu.DISPLAY_PANEL),
             ("screenshots", GameMenu.SCREENSHOT_PANEL),
             ("confirm", GameMenu.DIALOG), ("about", GameMenu.ABOUT_DIALOG))]
         for levels in ((), ((1, "Level 1", ("1", "2")),)):

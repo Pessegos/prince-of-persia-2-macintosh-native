@@ -33,7 +33,7 @@ HIDDEN_IMPORTS = ['pygame.mixer', 'mido', 'numpy', 'unicorn', 'tkinter', 'PIL.Im
                   'pop2.worker_app', 'pop2.preview_cache', 'pop2.development_map',
                   'tools.extract_assets', 'tools.workers',
                   # Unicorn loads this by name only when a DOS sound driver starts.
-                  'unicorn.unicorn_py3.arch.intel']
+                  'unicorn.unicorn_py3.arch.intel', 'moderngl', 'glcontext']
 
 
 def target_name(version):

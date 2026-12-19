@@ -354,7 +354,8 @@ class MenuThemeTest(unittest.TestCase):
         self.assertEqual(menu_theme.frame_rect(GameMenu.PANEL, CAVERNS, True), (55, 31, 457, 335))
         self.assertEqual(menu_theme.frame_rect(GameMenu.PANEL, PALACE, True), (52, 30, 460, 335))
         # Options and Sound use the compact gap before Back.
-        self.assertEqual(menu_theme.frame_rect(GameMenu.OPTIONS_PANEL, CAVERNS, True), (55, 23, 457, 343))
+        self.assertEqual(menu_theme.frame_rect(GameMenu.OPTIONS_PANEL, CAVERNS, True), (55, 12, 457, 354))
+        self.assertEqual(menu_theme.frame_rect(GameMenu.DISPLAY_PANEL, CAVERNS, True), (55, 89, 457, 277))
         self.assertEqual(menu_theme.frame_rect(GameMenu.SOUND_PANEL, CAVERNS, True), (55, 35, 457, 331))
         self.assertEqual(menu_theme.frame_rect((0, 0, 511, 383), CAVERNS), (1, 0, 510, 364))
         # Controls: its labels reach the panel's sides, so the frame stands outside them.
@@ -367,7 +368,7 @@ class MenuThemeTest(unittest.TestCase):
         self.addCleanup(menu_theme.use, None)
         viewport = Image.new('RGBA', (512, 384))
         panel_colour = menu_theme._rgb(PALACE.roles['panel'])
-        for page in ('menu', 'options', 'sound'):
+        for page in ('menu', 'options', 'sound', 'display'):
             menu = GameMenu(page=page)
             image = menu.draw(viewport, FakeFont())
             left, top, right, _ = menu.row_rect(0)

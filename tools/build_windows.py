@@ -22,7 +22,7 @@ SUPPORT_FILES = ('pop2/cavern_retouch.json', 'pop2/cavern_retouch.png', 'pop2/de
                  'pop2/desert_retouch.png', 'pop2/lava_recess.json',
                  'pop2/save_quill.png', 'pop2/screenshot_lava.png',
                  'pop2/icons/prince.ico', 'pop2/icons/prince.png')
-DEPENDENCIES = ('Pillow', 'pygame', 'mido', 'numpy', 'unicorn')
+DEPENDENCIES = ('Pillow', 'pygame', 'mido', 'numpy', 'unicorn', 'moderngl', 'glcontext')
 FORBIDDEN_SUFFIXES = {'.rsrc', '.hfs', '.hfv', '.dsk', '.img', '.rom', '.pop2save'}
 
 
@@ -156,7 +156,7 @@ for name in {DEPENDENCIES!r}:
     data += copy_metadata(name, recursive=True)
 a = Analysis([{str(ROOT / 'distribution/windows_entry.py')!r}], pathex=[{str(ROOT)!r}],
              datas=data, binaries=collect_dynamic_libs('unicorn'),
-             hiddenimports=['pygame.mixer', 'mido', 'numpy', 'unicorn', 'tkinter'],
+             hiddenimports=['pygame.mixer', 'mido', 'numpy', 'unicorn', 'tkinter', 'moderngl', 'glcontext'],
              excludes=['pytest', 'IPython'])
 pyz = PYZ(a.pure)
 gui = EXE(pyz, a.scripts, [], exclude_binaries=True, name='PoP2Mac',

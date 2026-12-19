@@ -2500,8 +2500,8 @@ class MenuTests(unittest.TestCase):
         self.assertNotIn('ambience', [item.action for item in menu.menu_items])
         self.assertEqual(menu.OPTION_HEADINGS[actions.index('ambience')], 'Display')
         display = actions.index('ambience')
-        self.assertEqual(actions[display:display + 3], ['ambience', 'potion_colors', 'fullscreen'])
-        self.assertEqual(menu.OPTION_HEADINGS[display + 3], 'Misc')
+        self.assertEqual(actions[display:display + 4], ['ambience', 'potion_colors', 'display_page', 'fullscreen'])
+        self.assertEqual(menu.OPTION_HEADINGS[display + 4], 'Misc')
         item = menu.items[actions.index('ambience')]
         self.assertIs(item.checked, False)
         self.assertEqual(item.shortcut, 'Alt+A')

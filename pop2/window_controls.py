@@ -16,6 +16,7 @@ from pop2 import menu_theme
 from pop2.audio import (DOS_MUSIC_SOURCES, DOS_MT32_MUSIC, DOS_SPEAKER_MUSIC, MUSIC_SOURCES,
                         VOLUME_KINDS, VOLUME_LEVELS)
 from pop2.app_window import create_root
+from pop2.display_filters import DisplayRenderer
 from pop2.frame_motion_view import FrameMotionView, native_axes, scaled_axes
 from pop2.game_menu import GameMenu
 from pop2.input_routing import InputRouting, physical_keysym
@@ -40,6 +41,32 @@ EXTERNAL_CAPTURE_KEYS = frozenset({'F9', 'F10'})
 # shortcut closes the menu, as F1, F2 and F3 close theirs.
 SHORTCUT_PAGES = {'confirm_new': 'confirm', 'save': 'saves', 'open': 'saves', 'options': 'options',
                   'controls': 'controls', 'cutscenes': 'cutscenes', 'hall': 'hall', 'about': 'about'}
+
+
+def game_display(scene):
+    """Only native pages use the game's scaling. Wide browsers and the development
+    map have their own layout, hit testing and full-resolution text."""
+    menu = getattr(scene, 'game_menu', None)
+    if (getattr(scene, 'dev_menu', None) is not None
+            or (getattr(menu, 'page', None) in ('screenshots', 'saves', 'cutscenes')
+                and getattr(scene, 'cutscene_replay', None) is None)):
+        return 'original', False
+    if getattr(menu, 'preview_filter', ''):
+        profile, integer = menu.preview_filter, menu.preview_integer
+    else:
+        profile = getattr(scene, 'display_filter', 'original')
+        integer = getattr(scene, 'integer_scaling', False)
+    if getattr(getattr(scene, 'display_renderer', None), 'unavailable', False):
+        profile = 'original'
+    return profile, integer
+
+
+def display_frame(scene, source, size, profile, *, dib=False):
+    if profile == 'original':
+        return source.resize(size, Image.Resampling.NEAREST)
+    if getattr(scene, 'display_renderer', None) is None:
+        scene.display_renderer = DisplayRenderer()
+    return scene.display_renderer.render(source, size, profile, dib=dib)
 
 
 @functools.lru_cache(maxsize=8)
@@ -154,6 +181,14 @@ def photo_holder(master, photo):
     and showing the photo again then prepared all of them again (about 30 ms at 3440x1440).
     Destroy it once the photo is shown again or no longer needed."""
     return tk.Label(master, image=photo)
+
+
+class NativePageShown(NamedTuple):
+    photo: object
+    source: Image.Image
+    size: tuple[int, int]
+    profile: str
+    pixels: numpy.ndarray | None = None
 
 
 class SavePageShown(NamedTuple):
@@ -341,7 +376,7 @@ class WindowControls(InputRouting):
         )
         self.canvas.pack(fill="both", expand=True)
         self.bitmap_presenter = None
-        self.canvas.bind("<Configure>", lambda _event: self.present_viewport())
+        self.canvas.bind("<Configure>", self.resize_viewport)
         self.canvas.bind("<Expose>", self.expose_viewport)
         self.canvas.bind("<Button-1>", self.dev_click)
         self.canvas.bind("<Double-Button-1>", self.dev_double_click)
@@ -859,6 +894,7 @@ class WindowControls(InputRouting):
 
     def capture_screenshot(self, *, include_ui=False):
         menu = self.game_menu if self.game_menu is not None and self.game_menu.page == "screenshots" else None
+        profile = game_display(self)[0] if include_ui else 'original'
         framed_ui = False
         try:
             viewport = getattr(self, "native_viewport" if include_ui else "screenshot_viewport", None)
@@ -887,6 +923,12 @@ class WindowControls(InputRouting):
                 source = viewport.resize(((width + 2) * scale, 384 * scale), Image.Resampling.NEAREST)
                 visible = source.crop((scale, 0, (width + 1) * scale, 384 * scale))
                 viewport = self.dev_menu.present_map(visible, self.ui_font)
+                framed_ui = True
+            elif profile != 'original':
+                # F8 keeps the clean pixels. Shift+F8 samples the effect at the
+                # requested PNG resolution, independent of the window and bars.
+                size = tuple(v * self.screenshot_settings.scale for v in VISIBLE_SIZE)
+                viewport = display_frame(self, viewport.crop(VISIBLE_VIEWPORT), size, profile)
                 framed_ui = True
             path = (save_screenshot(viewport, self.screenshot_settings, framed_ui=True) if framed_ui
                     else save_screenshot(viewport, self.screenshot_settings))
@@ -1412,6 +1454,14 @@ class WindowControls(InputRouting):
             self.game_menu.fullscreen = self.fullscreen
             self.game_menu.copy_protection = getattr(self, "copy_protection_enabled", True)
             self.game_menu.potion_colors = getattr(self, 'potion_colors', 'mac')
+            self.game_menu.display_filter = getattr(self, 'display_filter', 'original')
+            self.game_menu.integer_scaling = getattr(self, 'integer_scaling', False)
+            if self.game_menu.page == 'display':
+                renderer = getattr(self, 'display_renderer', None)
+                self.game_menu.filter_unavailable = renderer is not None and renderer.unavailable
+                w, h = self.canvas.winfo_width(), self.canvas.winfo_height()
+                size, _ = fit_viewport(w, h, integer=self.game_menu.integer_scaling)
+                self.game_menu.display_size = f"{size[0]} x {size[1]}" if min(w, h) > 1 else ""
             self.game_menu.discord_presence = getattr(self, 'discord_presence', 'off')
             self.game_menu.discord_status = getattr(getattr(self, 'presence', None), 'status', '')
 
@@ -1423,7 +1473,7 @@ class WindowControls(InputRouting):
             if self.game_menu.page != "confirm":
                 if page == "menu":
                     if self.game_menu.page in ("screenshots", "saves", 'cutscenes', 'controls', 'options', 'sound',
-                                               'hall'):
+                                               'display', 'hall'):
                         self.dispose_screenshot_gallery()
                         self.game_menu.show_page("menu")
                         self.pause_resume_keys.update(self.window_keys_down)
@@ -1481,8 +1531,10 @@ class WindowControls(InputRouting):
         """Whether the page the Alt shortcut ``command`` opens is on show (Alt+S the
         saves page saving, Alt+O and Alt+L the same page loading)."""
         menu = getattr(self, 'game_menu', None)
-        # Alt+P closes either Options page.
-        if menu is None or {'sound': 'options'}.get(menu.page, menu.page) != SHORTCUT_PAGES.get(command):
+        if menu is None:
+            return False
+        page = 'options' if menu.page in GameMenu.SETTING_PAGES else menu.page
+        if page != SHORTCUT_PAGES.get(command):
             return False
         if menu.page == 'saves':
             browser = menu.save_browser
@@ -1632,6 +1684,11 @@ class WindowControls(InputRouting):
         elif action == "fullscreen":
             self.toggle_fullscreen()
             self.render()
+        elif action in ("display_filter", "integer_scaling", "display_apply"):
+            self.display_filter = menu.display_filter
+            self.integer_scaling = not menu.integer_scaling if action == "integer_scaling" else menu.integer_scaling
+            remember(display_filter=self.display_filter, integer_scaling=self.integer_scaling)
+            self.redraw_menu()
         elif action == "potion_colors":
             self.potion_colors = menu.potion_colors
             remember(potion_colors=self.potion_colors)
@@ -2226,6 +2283,7 @@ class WindowControls(InputRouting):
     def menu_key_action(self, menu, event):
         fields = ('page', 'focus', 'dropdown', 'option_index', 'level_index', 'screen_index',
                   'screenshot_scale', 'music_source', 'potion_colors', 'discord_presence',
+                  'display_filter', 'integer_scaling', 'preview_filter', 'preview_integer',
                   *(f'{kind}_volume' for kind in VOLUME_KINDS))
         def state():
             if menu.page == 'hall' and menu.hall_page is not None:
@@ -2605,9 +2663,7 @@ class WindowControls(InputRouting):
                 return None
             return (1 + (event.x - left) * dev.map_width / size[0],
                     (event.y - top) * VISIBLE_SIZE[1] / size[1])
-        return viewport_point(
-            event.x, event.y, self.canvas.winfo_width(), self.canvas.winfo_height()
-        )
+        return viewport_point(event.x, event.y, width, height, integer=game_display(self)[1])
 
     def dev_click(self, event, *, double=False):
         if getattr(self, 'cutscene_replay', None) is not None:
@@ -3276,13 +3332,20 @@ class WindowControls(InputRouting):
             view = self.frame_motion_view = FrameMotionView(self.root, self.canvas)
         view.show(motion, axes)
 
+    def resize_viewport(self, _event):
+        if getattr(getattr(self, 'game_menu', None), 'page', None) == 'display':
+            self.redraw_menu()  # refresh the dimensions beside Integer scaling
+        else:
+            self.present_viewport()
+
     def present_page(self, canvas_size=None):
         if self.native_viewport is None:
             return
         width, height = canvas_size or (self.canvas.winfo_width(), self.canvas.winfo_height())
         if width <= 1 or height <= 1:
             width, height = VISIBLE_SIZE[0] * 2, VISIBLE_SIZE[1] * 2
-        size, position = fit_viewport(width, height)
+        profile, integer = game_display(self)
+        size, position = fit_viewport(width, height, integer=integer)
         dev = getattr(self, 'dev_menu', None)
         visible = VISIBLE_VIEWPORT
         if dev is not None and dev.map_enabled:
@@ -3327,7 +3390,10 @@ class WindowControls(InputRouting):
                 for item in self.canvas.find_all():
                     self.canvas.itemconfigure(item, image="")
                 self.image_ref = None
-            frame = self.native_viewport.crop(VISIBLE_VIEWPORT).convert("RGB").resize(size, Image.Resampling.NEAREST)
+            source = self.native_viewport.crop(VISIBLE_VIEWPORT)
+            if profile == 'original':
+                source = source.convert("RGB")
+            frame = display_frame(self, source, size, profile, dib=True)
             self.bitmap_presenter.present(frame, position)
             return
         if getattr(self, "bitmap_presenter", None) is not None:
@@ -3509,19 +3575,25 @@ class WindowControls(InputRouting):
                 self.save_menu_source = self.save_grounds = None   # kept while the menu is open
             menu = getattr(self, 'dev_menu', None)
             source = self.native_viewport.crop(visible)
+            filtered = None
+            if profile != 'original':
+                filtered = display_frame(self, source, size, profile)
+                if self.display_renderer.unavailable and getattr(game_menu, 'page', None) == 'display':
+                    # The driver failed for the first time on this draw. Show the
+                    # warning immediately, with subsequent draws using Original.
+                    self.redraw_menu()
+                    return
             if menu is not None and menu.preview_enabled:
                 source = source.convert('RGB')  # cheaper here than on the enlarged frame
             elif (game_menu is not None or menu is not None or getattr(self, 'copy_challenge', None) is not None
                   or getattr(self, 'paused', False)):
                 self.frame_place = 'native', size, position, visible
-                # A still picture: drawn again, only what changed is sent (a paused game too).
                 if native_menu is None:
-                    # Back from a wide page: the menu's own photo, as it was under that page.
-                    native_menu = self.menu_photo_back(size, position)
-                if self.patch_native_menu(native_menu, source, size, position):
+                    native_menu = self.menu_photo_back(size, position, profile)
+                if self.patch_native_menu(native_menu, source, size, position, profile, filtered):
                     return
                 native_menu = source   # remembered below, with the photo made from it
-            frame = source.resize(size, Image.Resampling.NEAREST)
+            frame = filtered if filtered is not None else source.resize(size, Image.Resampling.NEAREST)
         menu = getattr(self, 'dev_menu', None)
         if menu is not None and menu.preview_enabled:
             # RGB: an RGBA difference's bounding box would only see alpha.
@@ -3552,7 +3624,7 @@ class WindowControls(InputRouting):
             self.dev_map_frame = None
         self.show_photo(frame, position)
         if native_menu is source:
-            self.native_menu_frame = self.image_ref, source, size, None
+            self.native_menu_frame = NativePageShown(self.image_ref, source, size, profile)
         if getattr(game_menu, 'page', None) == 'saves':
             self.save_menu_frame = (game_menu, frame, self.image_ref, state, listing, browser)
         if menu is not None and menu.preview_enabled:
@@ -3634,14 +3706,15 @@ class WindowControls(InputRouting):
         if getattr(self, 'game_menu', None) is None and getattr(self, 'dev_menu', None) is None:
             self.drop_spare_photos(keep=frame.size)   # the running game needs no other size
 
-    def menu_photo_back(self, size, position):
+    def menu_photo_back(self, size, position, profile):
         """Show again the kept photo of ``size`` of a menu drawn at the game's resolution, as
         it was when a wide page took its place: what it shows (native_menu_frame), for only
         what changed since to be written into it, or None when no such photo is kept.
         Writing all of it, in a new photo, took about 35 ms at 3440x1440."""
         spares = self.spare_photos()
         spare = spares.get(size)
-        if spare is None or spare[2] is None or isinstance(spare[2], SavePageShown) or not self.canvas.find_all():
+        if (spare is None or not isinstance(spare[2], NativePageShown) or spare[2].profile != profile
+                or not self.canvas.find_all()):
             return None
         photo, holder, shown = spares.pop(size)
         self.place_photo(photo, size, position)
@@ -3743,32 +3816,41 @@ class WindowControls(InputRouting):
         put_patch(spare[0], picture, 0, 0)
         spares[picture.size] = spare[0], spare[1], shown._replace(photo=spare[0])
 
-    def patch_native_menu(self, previous, source, size, position):
+    def patch_native_menu(self, previous, source, size, position, profile, filtered):
         """Show again a menu drawn at the game's resolution (the game menu, its options
         and controls, the tools): only the pixels that changed go into the window's photo,
         enlarged as the whole page is. A new photo of the whole window for each option the
         pointer passed, which Tk then painted again in full, took about 30 ms at 3440x1440."""
-        if (previous is None or previous[0] is not self.image_ref or previous[2] != size
-                or previous[1].size != source.size or 'RGBA' != previous[1].mode or 'RGBA' != source.mode):
+        if (previous is None or previous.photo is not self.image_ref or previous.size != size
+                or previous.profile != profile or previous.source.size != source.size
+                or previous.source.mode != 'RGBA' or source.mode != 'RGBA'):
             return False
         # The shown page's packed pixels, kept once they were needed: compared as one number
         # each, the whole page takes a fifth of the time of finding its changed box.
-        before = packed_pixels(previous[1]) if previous[3] is None else previous[3]
+        before = packed_pixels(previous.source) if previous.pixels is None else previous.pixels
         pixels = packed_pixels(source)
         bands = changed_boxes(before, pixels)
         if bands:
             columns, rows = nearest_axes(source.size, size)
             for left, top, right, bottom in bands:
+                if filtered is not None:
+                    # Sample the finished image so the grille phase never shifts.
+                    # Four scatter passes reach 1+1+2+4, the beam two more.
+                    reach = 1 if profile == 'sharp' else 10
+                    left, top, right, bottom = left - reach, top - reach, right + reach, bottom + reach
                 # The window's columns and rows that show the changed ones.
                 left, right = (int(edge) for edge in numpy.searchsorted(columns, (left, right)))
                 top, bottom = (int(edge) for edge in numpy.searchsorted(rows, (top, bottom)))
+                if filtered is not None:
+                    put_patch(self.image_ref, filtered.crop((left, top, right, bottom)), left, top)
+                    continue
                 # Gathered from the changed pixels alone, columns first: the rows are then
                 # whole copies (a third of the time of gathering the rows of the page's width).
                 shown_columns, shown_rows = columns[left:right], rows[top:bottom]
                 part = pixels[shown_rows[0]:shown_rows[-1] + 1, shown_columns[0]:shown_columns[-1] + 1]
                 part = part.take(shown_columns - shown_columns[0], 1).take(shown_rows - shown_rows[0], 0)
                 put_patch(self.image_ref, part.view(numpy.uint8).reshape(*part.shape, 4), left, top)
-        self.native_menu_frame = self.image_ref, source, size, pixels
+        self.native_menu_frame = NativePageShown(self.image_ref, source, size, profile, pixels)
         self.keep_photo_at(position)
         return True
 
@@ -3797,7 +3879,12 @@ class WindowControls(InputRouting):
             self.bitmap_presenter.redraw()
 
     def close_bitmap_presenter(self, event):
-        if event.widget is self.root and self.bitmap_presenter is not None:
+        if event.widget is not self.root:
+            return
+        if getattr(self, 'display_renderer', None) is not None:
+            self.display_renderer.close()
+            self.display_renderer = None
+        if self.bitmap_presenter is not None:
             self.bitmap_presenter.close()
             self.bitmap_presenter = None
 

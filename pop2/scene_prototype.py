@@ -358,6 +358,8 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
         self.practice_log = PracticeLog()
         self.copy_protection_enabled = preferences.copy_protection
         self.potion_colors = preferences.potion_colors
+        self.display_filter = preferences.display_filter
+        self.integer_scaling = preferences.integer_scaling
         self.discord_presence = preferences.discord_presence
         self.cave_ambience_enabled = preferences.cave_ambience
         self.menu_sounds_enabled = preferences.menu_sounds

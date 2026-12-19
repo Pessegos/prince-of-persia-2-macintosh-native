@@ -23,14 +23,16 @@ def centered_panel(width, height):
     return left, top, left + width, top + height
 
 
-def fit_viewport(width, height, native_width=510, native_height=384):
+def fit_viewport(width, height, native_width=510, native_height=384, *, integer=False):
     scale = min(max(1, width) / native_width, max(1, height) / native_height)
+    if integer and scale >= 1:
+        scale = int(scale)
     size = (max(1, int(native_width * scale)), max(1, int(native_height * scale)))
     return size, ((width - size[0]) // 2, (height - size[1]) // 2)
 
 
-def viewport_point(x, y, width, height):
-    size, origin = fit_viewport(width, height)
+def viewport_point(x, y, width, height, *, integer=False):
+    size, origin = fit_viewport(width, height, integer=integer)
     if not (origin[0] <= x < origin[0] + size[0]
             and origin[1] <= y < origin[1] + size[1]):
         return None

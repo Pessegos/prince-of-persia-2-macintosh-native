@@ -283,10 +283,32 @@ class InputRouting:
             return self.key_press_unrouted(event)
         return self.deliver_key(key, True, event)
 
+    def shift_release(self, event):
+        """The shared VK_SHIFT release, named as the Shift the window has down.
+
+        Windows sends one release for both sides and Tk calls it Shift_L even
+        after Shift_R. The router pairs it with a press made in play, but one
+        made in a menu, the intro or a text field is only in the window's own
+        sets. Left there, that side would keep every later Shift held in play.
+        """
+        router = self.key_router
+        down = {side for side in ('Shift_L', 'Shift_R')
+                if side in self.window_keys_down and not router.holding(side)}
+        name = event.keysym
+        if not router.recorded('key:Shift') and down:
+            if name not in down:
+                name = min(down)
+            down.remove(name)
+        self.window_keys_down -= down
+        self.pause_resume_keys -= down
+        return event if name == event.keysym else self.synthetic_key(name, event)
+
     def dev_key_release(self, event):
         self.follow_held_key(event, False)
         source = event_source(event)
         router = self.key_router
+        if source == 'key:Shift':
+            event = self.shift_release(event)
         if not router.recorded(source):
             return self.key_release_unrouted(event)
         key, last = router.release(source)

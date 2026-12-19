@@ -8,12 +8,23 @@ from unittest.mock import Mock, patch
 
 from PIL import Image
 
-from pop2.bitmap_presenter import CanvasBitmap
+from pop2.bitmap_presenter import CanvasBitmap, DibFrame
 
 from tests.desktop import exclusive_desktop
 
 
 class CanvasBitmapTests(unittest.TestCase):
+    def test_filtered_frame_writes_the_padded_windows_pixels_directly(self):
+        canvas = Mock()
+        with patch("pop2.bitmap_presenter.ImageWin.Dib") as dib:
+            dib.return_value.size = (3, 2)
+            presenter = CanvasBitmap(canvas)
+            frame = DibFrame((3, 2), bytes(range(24)))
+            presenter.present(frame, (4, 6))
+            dib.return_value.frombytes.assert_called_once_with(frame.pixels)
+            dib.return_value.paste.assert_not_called()
+            self.assertEqual(presenter.position, (4, 6))
+
     def test_reuses_bitmap_and_coalesces_idle_paints(self):
         canvas = Mock()
         frame = Image.new("RGB", (10, 8), "red")
