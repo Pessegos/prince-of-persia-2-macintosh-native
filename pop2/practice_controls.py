@@ -138,7 +138,8 @@ class PracticeControls:
         return prepared
 
     def finish_practice(self, now, *, expired=False):
-        result = self.practice.finish(self.game, self.practice_log, now, expired=expired)
+        result = self.practice.finish(self.game, self.practice_log, now, expired=expired,
+                                      recording=self.recording)
         self.leave_practice(result=result)
 
     def leave_practice(self, *, result=None):

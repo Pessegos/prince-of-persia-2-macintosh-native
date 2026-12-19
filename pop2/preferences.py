@@ -43,6 +43,11 @@ class Preferences:
     speedrun_timer: bool = False
     speedrun_target: str = 'best'
     speedrun_no_loads: bool = False
+    ghost_mode: str = 'off'
+    ghost_practice: str = 'off'
+    ghost_style: str = 'original'
+    ghost_lead: int = 1
+    ghost_opacity: int = 55
 
 
 def _saved():
@@ -56,6 +61,8 @@ def _saved():
 
 def load_preferences():
     """What was chosen last time. A missing or damaged file means the defaults."""
+    from pop2.ghost_race import LEADS, MODES, OPACITIES, PRACTICE, STYLES
+
     data = _saved()
 
     def default(item):
@@ -63,8 +70,13 @@ def load_preferences():
 
     kept = {item.name: data[item.name] for item in fields(Preferences)
             if isinstance(data.get(item.name), type(default(item)))}
-    for name, choices in (('potion_colors', POTION_COLORS), ('discord_presence', DISCORD_MODES)):
+    for name, choices in (('potion_colors', POTION_COLORS), ('discord_presence', DISCORD_MODES),
+                          ('ghost_mode', MODES), ('ghost_practice', PRACTICE), ('ghost_style', STYLES),
+                          ('ghost_lead', LEADS), ('ghost_opacity', OPACITIES)):
         if kept.get(name) not in choices:
+            kept.pop(name, None)
+    for name in ('ghost_lead', 'ghost_opacity'):
+        if type(kept.get(name)) is not int:
             kept.pop(name, None)
     return Preferences(**kept)
 

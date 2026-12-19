@@ -16,6 +16,7 @@ from pop2.animation_data import (
 from pop2.audio import VOLUME_KINDS
 from pop2.campaign_timer import CampaignTimer, Victory
 from pop2.ghost_pose import RETRY
+from pop2.ghost_race import Ghost
 from pop2.ghost_track import Track
 from pop2.practice import PracticeLog
 from pop2.practice_controls import PracticeControls
@@ -353,6 +354,7 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
         self.native_viewport = None
         preferences = load_preferences()
         self.speedrun = Speedrun.from_preferences(preferences)
+        self.ghost = Ghost.from_preferences(preferences, self.speedrun, self.resources)
         self.practice_log = PracticeLog()
         self.copy_protection_enabled = preferences.copy_protection
         self.potion_colors = preferences.potion_colors
@@ -4780,6 +4782,9 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
             viewport = flash_viewport(viewport, flash, (ROOM_ORIGIN_X, 0, ROOM_ORIGIN_X + frame.width,
                                                         min(ROOM_HEIGHT, frame.height)))
         self.screenshot_viewport = viewport.copy()
+        ghost_gap = None
+        if flash is None and getattr(self, 'ghost', None) is not None:
+            ghost_gap = self.ghost.draw(self, viewport, drawn_bounds, actors)
         if self.death.prompt_visible:
             text = self.restart_text
             if flash is not None:
@@ -4813,12 +4818,14 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
             pause_y = ROOM_HEIGHT + (VIEWPORT_HEIGHT - ROOM_HEIGHT - (ink[3] - ink[1])) // 2 - ink[1]
             viewport.paste(hud_text, ((VIEWPORT_WIDTH - hud_text.width) // 2,
                                       pause_y), hud_text)
-        elif ((self.practice is not None or getattr(self, 'speedrun', None) and self.speedrun.enabled)
+        elif ((ghost_gap or self.practice is not None or getattr(self, 'speedrun', None) and self.speedrun.enabled)
               and self.dev_menu is None and self.game_menu is None and self.demo is None
               and not self.paused and self.combat is not None
               and not (self.level_complete and self.game.exit is None)):
             reading = (self.practice.hud(self.game.campaign, self.game.level.number) if self.practice else
                        self.speedrun.hud(self.game.campaign, self.game.level.number, self.level_complete))
+            if ghost_gap and (not reading or self.practice or not reading[0].startswith('L')):
+                reading = ghost_gap
             draw_timer(viewport, self.ui_font, ROOM_HEIGHT, reading, self.hud_text_color)
         if (self.level_complete and self.game.exit is None
                 and notice is None

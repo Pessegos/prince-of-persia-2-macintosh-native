@@ -3,6 +3,7 @@
 from dataclasses import dataclass, field, replace
 
 from pop2.campaign_timer import LevelStats, format_time
+from pop2.ghost_track import MAX_FRAMES, Track
 from pop2.speedrun import Target
 
 
@@ -52,6 +53,7 @@ class PracticeResult:
     target: int | None
     attempt: int
     expired: bool = False
+    recording: Track | None = None
 
     @property
     def wall_time(self):
@@ -73,6 +75,25 @@ class PracticeLog:
     best: dict[PracticeOptions, int] = field(default_factory=dict)
     attempts: dict[PracticeOptions, int] = field(default_factory=dict)
     last: PracticeOptions | None = None
+    tracks: dict[PracticeOptions, Track] = field(default_factory=dict)
+    last_exit: int = 1
+
+    def keep(self, result, track):
+        opts = result.options
+        if opts.level == 6 and not opts.paired:
+            self.last_exit = result.entry
+        key = opts.category(result.entry)
+        if self.best.get(key) != result.stats.ticks:
+            return
+        self.tracks.pop(key, None)
+        self.tracks[key] = track
+        # A long session can visit hundreds of combinations of level, life
+        # and route. Evict only their pictures, never their times.
+        while sum(t.count for t in self.tracks.values()) > MAX_FRAMES:
+            del self.tracks[next(iter(self.tracks))]
+
+    def recording_for(self, options):
+        return self.tracks.get(options.category(self.last_exit))
 
     def begin(self, options, target):
         self.last = options
@@ -90,12 +111,17 @@ class Attempt:
     def hud(self, run, level):
         return f'Practice L{level}  {format_time(run.total.ticks)}', None
 
-    def finish(self, game, log, now, *, expired=False):
+    def finish(self, game, log, now, *, expired=False, recording=None):
         stats = game.campaign.total
         key = self.options.category(game.ruins_entry)
         previous = log.best.get(key)
         if not expired and stats.ticks and (previous is None or stats.ticks < previous):
             log.best[key] = stats.ticks
         elapsed = max(0, now - self.started) if self.started is not None else 0
-        return PracticeResult(self.options, stats, game.ruins_entry, elapsed, previous,
-                              self.options.reference(self.target), self.number, expired)
+        valid = not expired and recording is not None and recording.matches(game.campaign)
+        result = PracticeResult(self.options, stats, game.ruins_entry, elapsed, previous,
+                                self.options.reference(self.target), self.number, expired,
+                                recording if valid else None)
+        if valid:
+            log.keep(result, recording)
+        return result

@@ -116,7 +116,7 @@ class Speedrun:
         from pop2.hall_of_fame import history_path
 
         clock = cls(preferences.speedrun_timer, preferences.speedrun_target, preferences.speedrun_no_loads)
-        if clock.enabled and clock.choice != 'clock':
+        if (clock.enabled or preferences.ghost_mode != 'off' or preferences.ghost_practice == 'run') and clock.choice != 'clock':
             try:
                 clock.refresh(read_history(history_path()))
             except (OSError, ValueError):

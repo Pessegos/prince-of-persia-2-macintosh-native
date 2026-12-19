@@ -1,0 +1,122 @@
+"""Synchronise a passive drawing to the playable clock and ordered visits."""
+
+from dataclasses import dataclass
+from typing import NamedTuple
+
+from pop2.campaign_timer import TICKS_PER_SECOND, format_time
+from pop2.ghost_files import read_finish
+from pop2.ghost_pose import Pose
+from pop2.ghost_track import Track
+
+
+MODES = {'off': 'Off', 'race': 'From start', 'level': 'Each level'}
+PRACTICE = {'off': 'Off', 'best': 'Session best', 'run': 'This run'}
+STYLES = {'original': 'Original', 'ice': 'Ice', 'gold': 'Gold'}
+LEADS = (0, 1, 2, 3, 5)
+OPACITIES = (35, 45, 55, 65, 75)
+
+
+class Reading(NamedTuple):
+    pose: Pose | None = None
+    gap: int | None = None
+
+
+def locate(reference, live, run, level, room, entry, *, lead=0, sync=False, paired=False):
+    """The lead only shifts the drawing. Compare unshifted entrance times.
+
+    Leading or trailing the other player's level never selects another
+    section. The same room number can mean an entirely different place.
+    """
+    other = reference.levels.get(level)
+    if not other or level == 7 and other.entry != entry or live.stopped:
+        return Reading()
+    current = run.levels.get(level)
+    elapsed = current.ticks if current else 0
+    part = live.levels.get(level)
+    if part is not None and part.ticks != elapsed or not part and elapsed:
+        return Reading()  # No trustworthy visit index after loading an older save.
+    if paired:
+        start = reference.levels.get(6)
+        if not start:
+            return Reading()
+        offset = run.total.ticks - elapsed - (other.start - start.start)
+    elif sync:
+        offset = 0
+    else:
+        if run.partial:
+            return Reading()
+        offset = run.total.ticks - elapsed - other.start
+    visit = part.current(room, live.branch) if part else None
+    number = visit.number if visit else 1
+    position = elapsed + offset + lead * TICKS_PER_SECOND
+    rival = other.visit_at(position)
+    same = rival and (room, number) == (rival.room, rival.number)
+    gap = None
+    if visit and visit.tick and elapsed - visit.tick < 2 * TICKS_PER_SECOND:
+        checkpoint = other.time_for(visit)
+        if checkpoint is not None:
+            gap = visit.tick + offset - checkpoint
+    return Reading(other.pose_at(position) if same else None, gap)
+
+
+@dataclass
+class Ghost:
+    mode: str = 'off'
+    practice: str = 'off'
+    lead: int = 1
+    style: str = 'original'
+    opacity: int = 55
+    source: str = ''
+    reference: Track | None = None
+
+    @classmethod
+    def from_preferences(cls, prefs, clock, resources):
+        ghost = cls(prefs.ghost_mode, prefs.ghost_practice, prefs.ghost_lead,
+                    prefs.ghost_style, prefs.ghost_opacity)
+        ghost.bind(clock, resources)
+        return ghost
+
+    def choices(self):
+        return dict(ghost_mode=self.mode, ghost_practice=self.practice, ghost_lead=self.lead,
+                    ghost_style=self.style, ghost_opacity=self.opacity)
+
+    def bind(self, clock, resources, path=None):
+        """Only the chosen time can supply a picture. Never silently substitute."""
+        finish = clock.target.finish if clock.target else None
+        if not finish or self.mode == 'off' and self.practice != 'run':
+            self.reference, self.source = None, ''
+        elif self.source != finish.victory.id or self.reference is None:
+            self.source = finish.victory.id
+            self.reference = read_finish(finish, resources, path)
+
+    def track_for(self, scene):
+        if scene.practice is None:
+            return self.reference if self.mode != 'off' else None
+        if self.practice == 'best':
+            return scene.practice_log.recording_for(scene.practice.options)
+        return self.reference if self.practice == 'run' else None
+
+    def draw(self, scene, viewport, player, actors):
+        """Draw *after* taking the clean screenshot, underneath real actors."""
+        reference = self.track_for(scene)
+        if (reference is None or scene.paused or scene.game_menu or scene.dev_menu or scene.demo
+                or scene.combat is None or not scene.combat.player.alive or scene.death.counter >= 0
+                or scene.level_complete or scene.game.entry_active or scene._opening_active()):
+            return None
+        game = scene.game
+        active = locate(reference, scene.recording, game.campaign, game.level.number,
+                        scene.room_id, game.ruins_entry, lead=self.lead,
+                        sync=scene.practice is not None or self.mode == 'level',
+                        paired=scene.practice is not None and scene.practice.options.paired)
+        if active.pose is not None:
+            from pop2.ghost_art import GhostArt
+
+            if not hasattr(self, 'art') or self.art.kind != game.level.kind:
+                self.art = GhostArt(scene.resources, game.level.kind)
+            room = scene.room_cache.get(scene.room_id)
+            if room is not None:
+                self.art.overlay(viewport, active.pose, room, scene.level_map, player, actors,
+                                 self.style, self.opacity, scene.world_flipped())
+        if active.gap is not None:
+            return f'R{scene.room_id + 1}  {format_time(game.campaign.total.ticks)}', active.gap
+        return None
