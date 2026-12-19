@@ -307,20 +307,25 @@ class _Sounds(UserDict):
 
 
 class MixerPlayback:
-    def __init__(self, directory, cues, mix_mechanisms=False, split_mechanisms=False, unread=()):
+    def __init__(self, directory, cues, mix_mechanisms=False, split_mechanisms=False, unread=(),
+                 *, channel_base=0):
         """`unread`: cues whose files are not read now, as another source's
         sounds take their place at once (reload)."""
         os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
         from pygame import mixer
 
         self.mixer = mixer
-        try:
-            mixer.init(frequency=48000, size=-16, channels=2, buffer=512)
-        except mixer.error as error:
-            raise RuntimeError(f"Cannot open the sound device. Check Windows audio settings: {error}") from error
-        mixer.set_num_channels(8 if split_mechanisms else 6)
-        self.channels = {"effect": mixer.Channel(0), "music": mixer.Channel(1)}
-        self.music_channel_ids = {self.channels['music']: 1}
+        # A practice session borrows the open device above every channel of
+        # the paused game, including its dynamic effects and music tails.
+        self.channel_base = channel_base
+        if not channel_base:
+            try:
+                mixer.init(frequency=48000, size=-16, channels=2, buffer=512)
+            except mixer.error as error:
+                raise RuntimeError(f"Cannot open the sound device. Check Windows audio settings: {error}") from error
+        mixer.set_num_channels(channel_base + (8 if split_mechanisms else 6))
+        self.channels = {"effect": mixer.Channel(channel_base), "music": mixer.Channel(channel_base + 1)}
+        self.music_channel_ids = {self.channels['music']: channel_base + 1}
         self.combat_spare = None
         self.ambient_tails = {}
         self.effect_channels = []
@@ -329,17 +334,19 @@ class MixerPlayback:
         self.fading_effects = set()
         self.effect_volume = 1.0
         self.gate_bus = "mechanism" if mix_mechanisms else "effect"
+        self.effect_channel = channel_base + (5 if mix_mechanisms else 0)
+        self.tail_channel = channel_base + 2
         if mix_mechanisms:
-            self.channels["mechanism"] = mixer.Channel(5)
-        self.gate_tail = mixer.Channel(2)
-        self.effect_channel, self.tail_channel = (5 if mix_mechanisms else 0), 2
+            self.channels["mechanism"] = mixer.Channel(self.effect_channel)
+        self.gate_tail = mixer.Channel(self.tail_channel)
         self.closing_voice = None
         if split_mechanisms:
-            self.channels['closing'] = mixer.Channel(6)
-            self.closing_voice = GateVoice(mixer.Channel(7), 6, 7)
+            self.channels['closing'] = mixer.Channel(channel_base + 6)
+            self.closing_voice = GateVoice(mixer.Channel(channel_base + 7), channel_base + 6, channel_base + 7)
         rate, _bits, channels = mixer.get_init()
         # Hover notes have a channel of their own; the reveal run shares the click's.
-        self.ui_channels = {'hover': mixer.Channel(3), 'click': mixer.Channel(4), 'reveal': mixer.Channel(4)}
+        self.ui_channels = {'hover': mixer.Channel(channel_base + 3), 'click': mixer.Channel(channel_base + 4),
+                            'reveal': mixer.Channel(channel_base + 4)}
         self.ui_volume = 1.0
         self.volume_sample_channel = None
         # A finished song ringing on while the next one plays (ring_out_music).
@@ -1050,12 +1057,16 @@ class MixerPlayback:
                 if voice is not None:
                     self.gate_release.cancel(voice.effect_channel)
                     self.gate_release.cancel(voice.tail_channel)
-        self.mixer.quit()
+        if self.channel_base:
+            self.mixer.set_num_channels(self.channel_base)
+        else:
+            self.mixer.quit()
 
 
 class AudioEngine:
     def __init__(self, directory=ASSET_DIR / "audio", playback=None, rng=None,
-                 *, mix_mechanisms=True, mix_effects=None, split_mechanisms=None, music_source=MAC_MUSIC):
+                 *, mix_mechanisms=True, mix_effects=None, split_mechanisms=None, music_source=MAC_MUSIC,
+                 channel_base=0):
         directory = Path(directory)
         self.manifest = json.loads((directory / "manifest.json").read_text(encoding="ascii"))
         if self.manifest.get("schema") != 1:
@@ -1089,7 +1100,7 @@ class AudioEngine:
         replaced = frozenset(self.dos_versions.get(start, ())) if start != MAC_MUSIC else frozenset()
         self.playback = playback or MixerPlayback(
             directory, {**self.cues, **self.scene_cues}, mix_mechanisms=mix_mechanisms,
-            split_mechanisms=self.split_mechanisms, unread=replaced)
+            split_mechanisms=self.split_mechanisms, unread=replaced, channel_base=channel_base)
         self.rng = rng or random.Random()
         self.current_effect = self.current_music = None
         self.pending_effect = None
@@ -1143,6 +1154,31 @@ class AudioEngine:
         self.volume_levels[kind] = level
         self.apply_volumes()
         return level
+
+    def practice_audio(self):
+        """Create a private mixer bank for a single practice session."""
+        mixer = self.playback.mixer
+        base = mixer.get_num_channels()
+        try:
+            other = AudioEngine(self.directory, mix_mechanisms=self.mix_mechanisms, mix_effects=self.mix_effects,
+                                split_mechanisms=self.split_mechanisms, music_source=self.music_source,
+                                channel_base=base)
+            other.copy_settings(self)
+            return other
+        except Exception:
+            mixer.set_num_channels(base)
+            raise
+
+    def copy_settings(self, other):
+        """Apply the player's changes while retaining this engine's own playheads."""
+        self.volume_levels.update(other.volume_levels)
+        self.set_sound_enabled(other.sound_enabled)
+        self.set_music_enabled(other.music_enabled)
+        if self.music_source != other.music_source:
+            if other.music_source in DOS_MUSIC_SOURCES:
+                self.read_dos_music(other.music_source)
+            return self.set_music_source(other.music_source)
+        return False
 
     def apply_volumes(self):
         # Keep the cue clock running while silent: death/retry waits on playback.

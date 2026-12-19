@@ -582,6 +582,36 @@ class PolyphonicCueTests(unittest.TestCase):
         self.addCleanup(self.clock.close)
         self.clock.wait(.02)
 
+    def test_practice_audio_releases_its_own_channels_and_keeps_the_paused_game_intact(self):
+        self.audio.add_sound(61)
+        self.audio.flush()
+        self.audio.set_volume_level('master', 5)
+        self.audio.pause(True)
+        channel = self.playback.effects[61]
+        sample = channel.get_sound()
+        base = self.playback.mixer.get_num_channels()
+        other = self.audio.practice_audio()
+        try:
+            bank = other.playback
+            self.assertEqual(other.volume_levels['master'], 5)
+            other.set_volume_level('master', 7)
+            self.assertEqual(self.audio.volume_levels['master'], 5)
+            self.assertEqual(bank.effect_channel, base + 5)
+            self.assertEqual(bank.closing_voice.tail_channel, base + 7)
+            self.assertEqual(bank.music_channel_ids[bank.channels['music']], base + 1)
+            other.add_sound(61)
+            other.flush()
+            self.assertGreaterEqual(bank.effect_channel_ids[bank.effects[61]], base + 8)
+            self.audio.copy_settings(other)
+        finally:
+            other.close()
+        self.assertTrue(self.audio.paused)
+        self.assertEqual(self.audio.volume_levels['master'], 7)
+        self.assertEqual(self.playback.mixer.get_num_channels(), base)
+        self.assertIs(channel.get_sound(), sample)
+        self.audio.pause(False)
+        self.assertTrue(self.audio.sound_playing(61))
+
     def test_distinct_effects_mix_regardless_of_priority_or_request_order(self):
         for cues in ((61, 294, 7), (7, 294, 61)):
             with self.subTest(cues=cues):
