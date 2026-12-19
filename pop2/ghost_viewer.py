@@ -1,6 +1,6 @@
 """Scrubbable route replay over local scenery. No simulation or audio."""
 
-from bisect import bisect_left, bisect_right
+from bisect import bisect_right
 from dataclasses import replace
 
 from PIL import Image, ImageDraw, ImageOps
@@ -81,9 +81,10 @@ class RouteViewer:
             i = bisect_right(points, self.tick)
             self.seek(points[i] if i < len(points) else self.total)
         else:
-            # Return to the start of this room, then to the preceding room.
-            i = bisect_left(points, self.tick)
-            self.seek(points[max(0, i - 1)])
+            # Always reach the preceding room, even with playback running
+            # between two presses. From the end, revisit the last room.
+            i = bisect_right(points, self.tick) - (1 if self.position == self.total else 2)
+            self.seek(points[max(0, i)])
 
     def step(self, direction):
         """One stored pose, including when a combat interval is six ticks."""

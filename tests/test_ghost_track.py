@@ -153,6 +153,23 @@ class TrackTests(unittest.TestCase):
         self.assertEqual(view.tick, 0)
         self.assertTrue(view.playing)
 
+    def test_previous_moves_between_visits_while_the_viewer_keeps_playing(self):
+        from pop2.ghost_viewer import RouteViewer
+
+        view = RouteViewer(self.track, self.resources)
+        view.seek(24)
+        for expected in (16, 11, 0, 0):
+            view.activate('previous')
+            self.assertEqual(view.tick, expected)
+            view.advance(10)
+            view.advance(10.04)
+            self.assertTrue(view.playing)
+        view.seek(view.total)
+        view.jump(-1)
+        self.assertEqual(view.tick, 26)
+        view.jump(-1, levels=True)
+        self.assertEqual(view.tick, 0)
+
     def test_missing_changed_and_incompatible_files_do_not_change_a_score(self):
         row = Finish('A', Victory(self.run, 15, 20))
         self.assertFalse(files.available(self.path))
