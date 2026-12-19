@@ -69,6 +69,33 @@ class HallWindow:
 
 
 class HallIntegrationTests(HallWindow, unittest.TestCase):
+    def test_compare_from_the_victory_page_and_return_to_the_waiting_intro(self):
+        from pop2.preferences import load_preferences
+
+        older = finish(ticks=6060)
+        record_finish(older, self.path)
+        page = self.win()
+        self.key('Return')
+        self.key('Return')
+        self.assertTrue(page.celebrating)
+        files = self.history.read_bytes(), self.path.read_bytes()
+        before = load_preferences()
+        self.click('levels')
+        self.assertIn('Compare', self.labels())
+        self.pad('dpleft', 'a', 'a', 'rightshoulder')
+        self.assertEqual(page.speed.view, 'splits')
+        self.assertEqual(page.speed.times[-1].difference, -60)
+        self.assertEqual(page.speed.comparison.finish, older)
+        self.assertIn(date_label(older, short=True), self.labels())
+        self.pad('b', 'b', 'b')
+        self.assertTrue(page.celebrating)
+        self.assertIs(self.scene.game_menu.hall_page, page)
+        self.assertTrue(self.scene.paused)
+        self.assertEqual(before, load_preferences())
+        self.assertEqual(files, (self.history.read_bytes(), self.path.read_bytes()))
+        self.click('continue')
+        self.assertFalse(self.scene.paused)
+
     def test_select_a_specific_target_with_a_controller_and_keep_it_across_restarts(self):
         from pop2.preferences import load_preferences
         from pop2.speedrun import Speedrun

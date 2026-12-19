@@ -158,6 +158,34 @@ class PracticeWindowTests(HallWindow, unittest.TestCase):
         self.assertFalse(scene.paused)
         self.assertFalse(self.history.exists())
 
+    def test_revisit_level_practice_with_a_target_and_both_level_six_exits(self):
+        from tests.test_speedrun import LEFT, recorded
+
+        record_finish(recorded(LEFT), self.path)
+        self.key('h', 0x20000)
+        self.click(0)
+        self.click('race')
+        self.click('practice')
+        self.click(8)
+        self.assertIn('Target   2:16.93', self.labels())
+        self.click(6)
+        self.assertFalse(any(text.startswith('Target') for text in self.labels()))
+        for entry, ticks, label in ((1, 11908, 'Left best   3:18.46'), (2, 10964, 'Right best   3:02.73')):
+            self.click('start')
+            self.scene.advance_animation()
+            self.scene.game.ruins_entry = entry
+            self.scene.game.campaign.levels[6].ticks = ticks
+            result = self.finish()
+            self.assertIsNone(result.previous)
+            self.assertIsNone(result.target)
+            self.click('levels')
+            self.assertIn(label, self.labels())
+        self.assertIn('Left best   3:18.46', self.labels())
+        self.click('paired')
+        self.click(6)
+        self.assertIn('Target   6:58.03', self.labels())
+        self.assertFalse(any(' best ' in text for text in self.labels()))
+
     def test_controller_only_practice_and_preexisting_pause(self):
         scene = self.scene
         scene.set_paused(True)

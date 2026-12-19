@@ -266,6 +266,36 @@ class SpeedrunPageTests(unittest.TestCase):
         self.click('back')
         self.assertEqual((self.hall.tab, self.hall.page), ('history', 1))
 
+    def test_show_only_matching_practice_times_before_starting(self):
+        self.click('speedrun')
+        self.click('timer')
+        self.click('practice')
+        self.assertEqual(self.speed.practice_times, [('Target', 60)])
+        self.click(6)
+        opts = self.speed.options
+        self.assertEqual(self.speed.practice_times, [])
+        self.speed.log.best[opts.category(1)] = 100
+        self.speed.log.best[opts.category(2)] = 140
+        self.assertEqual(self.speed.practice_times, [('Left best', 100), ('Right best', 140)])
+        self.click('paired')
+        self.assertEqual(self.speed.practice_times, [('Target', 120)])
+        self.speed.log.best[self.speed.options] = 125
+        self.assertEqual(self.speed.practice_times, [('Target', 120), ('Session best', 125)])
+        self.click('skip')
+        self.assertEqual(self.speed.practice_times, [('Target', 120)])
+        self.click(7)
+        self.speed.log.best[self.speed.options] = 110
+        self.assertEqual(self.speed.practice_times, [('Session best', 110)])
+        self.click('entry')
+        self.assertEqual(self.speed.practice_times, [])
+        self.click(10)
+        self.assertEqual(self.speed.options.life, 12)
+        self.speed.log.best[self.speed.options] = 130
+        self.click('less')
+        self.assertEqual(self.speed.practice_times, [('Target', 60)])
+        self.speed.clock.enabled = False
+        self.assertEqual(self.speed.practice_times, [])
+
     def test_available_before_the_first_finish_without_interfering_with_name_entry(self):
         self.hall.history.clear()
         self.hall.index_history()

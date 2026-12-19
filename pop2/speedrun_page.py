@@ -156,6 +156,18 @@ class SpeedrunPage:
         extra = {6: ['paired'], 7: ['entry']}.get(self.options.level, [])
         return [*extra, 'less', 'more', 'skip', 'start', 'back']
 
+    @property
+    def practice_times(self):
+        opts = self.options
+        if opts.level == 6 and not opts.paired:
+            # The player can still take either exit.
+            rows = [('Left best', self.log.best.get(opts.category(1))),
+                    ('Right best', self.log.best.get(opts.category(2)))]
+        else:
+            target = opts.reference(self.clock.target) if self.clock.enabled else None
+            rows = [('Target', target), ('Session best', self.log.best.get(opts))]
+        return [(name, ticks) for name, ticks in rows if ticks is not None]
+
     def move_practice(self, key):
         """Two rows of seven, followed by the setup and Start / Back rows."""
         selected = self.options.level

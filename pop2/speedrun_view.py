@@ -127,11 +127,20 @@ class SpeedrunView(HallView):
             'no_loads': ('Use only targets and records without loads.', 'Deaths and restarts are allowed.'),
             'back': ('Return to the Hall of Fame.', 'Your timer settings are kept.'),
         }[focus]
+        if (focus in ('target', 'no_loads') and self.clock.uninterrupted and target is None
+                and self.clock.choice != 'clock' and self.hall.best and not self.hall.history_error):
+            hint, more = 'This target is unavailable with No loads.', 'Clear the filter or choose another target.'
         self.text(hint, 256, 251, self.white, width=408)
         self.text(more, 256, 274, self.muted, width=408)
 
+    def practice_times(self, times, y):
+        for i, (name, ticks) in enumerate(times):
+            x = 256 if len(times) == 1 else (142, 357)[i]
+            self.text(name + '   ' + format_time(ticks), x, y, self.gold, width=204 if len(times) > 1 else 406)
+
     def practice(self):
         opts = self.page.options
+        times = self.page.practice_times
         self.title('Level practice')
         for n in range(1, 15):
             self.button(n, n)
@@ -142,8 +151,11 @@ class SpeedrunView(HallView):
             self.button('paired', 'Finish after level 7' if opts.paired else 'Finish after level 6')
         elif opts.level == 7:
             self.button('entry', 'Lower entry   (Left exit)' if opts.entry == 1 else 'Upper entry   (Right exit)')
+        elif times:
+            self.practice_times(times, 157)
         else:
-            self.text(opts.label, 256, 157, self.gold)
+            attempt = self.page.log.attempts.get(opts, 0) + 1
+            self.text(f'{opts.label}   /   Attempt {attempt}', 256, 157, self.gold)
         self.text(f'Life   {opts.life}', 149, 196, self.white)
         for key, sign in (('less', '-'), ('more', '+')):
             self.button(key, '')
@@ -160,6 +172,9 @@ class SpeedrunView(HallView):
             hint, more = 'Skip story scenes during practice.', 'The campaign keeps its normal scenes.'
         elif self.page.focus in ('less', 'more'):
             hint, more = 'Choose your starting health.', 'Each setting has its own practice best.'
+        elif opts.level in (6, 7) and times:
+            self.practice_times(times, 239)
+            hint, more = '', 'No saves, scores or scene unlocks.'
         else:
             hint, more = 'Your campaign stays paused.', 'No saves, scores or scene unlocks.'
         self.text(hint, 256, 239, self.white, width=406)
