@@ -67,7 +67,7 @@ def sample(scene, duration, *, checkpoint=False):
         flags |= SWORD
     if scene.sword_set() == 2:
         flags |= SECOND_SWORD
-    if getattr(env, 'player_palette', lambda: None)() is not None:
+    if state.actor_type == 1 or getattr(env, 'player_palette', lambda: None)() is not None:
         flags |= SHADOW
     if scene.world_flipped():
         flags |= UPSIDE_DOWN

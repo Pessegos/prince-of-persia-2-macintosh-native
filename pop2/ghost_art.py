@@ -103,7 +103,7 @@ class GhostArt:
         if scale <= 0:
             return None
         x = left
-        if self.kind in (1, 2, 3, 4) and not pose.flags & SWORD:
+        if self.kind in (1, 2, 3, 4) and not pose.flags & (SWORD | SHADOW):
             point = left + sprite.width * facing
             x += object_drawing_x(point) - point
         layer = Image.new('RGBA', (ROOM_WIDTH, ROOM_HEIGHT))
@@ -119,7 +119,8 @@ class GhostArt:
         # Ask only for a mask. Registering a ghost in the real actor list
         # would change gate clipping, draw order and the shadow's priority.
         state = SequenceState(pose.sequence, action=pose.action, target_x=pose.target_x,
-                              current_y=pose.current_y, facing=facing, actor_type=0, level_kind=self.kind,
+                              current_y=pose.current_y, facing=facing, actor_type=int(bool(pose.flags & SHADOW)),
+                              level_kind=self.kind,
                               animation_state=pose.animation_state)
         mask = room.actor_mask(pose.row, pose.bottom, state, bounds, record, attachment=sword)
         alpha = ImageChops.subtract(layer.getchannel('A'), mask)

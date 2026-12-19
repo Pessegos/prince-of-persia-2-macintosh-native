@@ -11,15 +11,16 @@ import zlib
 
 from pop2.campaign_timer import CAMPAIGN_LEVELS
 from pop2.ghost_pose import LOADED, Pose
+from pop2.ghost_scenery import MAX_MARKS, MAX_SCENERY
 from pop2.ghost_track import FRAME, MAX_FRAMES, Track
 
 
-MAGIC = b'POP2G\x01'
+MAGIC = b'POP2G\x02'
 # Bump for incompatible changes to the port's pose or timing conventions.
 GAME_REVISION = 1
 HEADER = Struct('<6sH32sIB')
-SECTION = Struct('<BBII')
-LIMIT = HEADER.size + SECTION.size * len(CAMPAIGN_LEVELS) + MAX_FRAMES * FRAME.size
+SECTION = Struct('<BBIII')
+LIMIT = HEADER.size + SECTION.size * len(CAMPAIGN_LEVELS) + MAX_FRAMES * FRAME.size + MAX_SCENERY
 FILE_LIMIT = LIMIT + 8192
 FINISH_ID = re.compile('[0-9a-f]{32}')
 
@@ -51,8 +52,9 @@ def frames_id(resources):
 def encode(track, key, resources):
     data = bytearray(HEADER.pack(MAGIC, GAME_REVISION, key, frames_id(resources), len(track.levels)))
     for part in track.levels.values():
-        data.extend(SECTION.pack(part.number, part.entry, part.layout, len(part.ends)))
+        data.extend(SECTION.pack(part.number, part.entry, part.layout, len(part.ends), len(part.scenery.ticks)))
         data.extend(part.data)
+        part.scenery.write(data)
     if not track.count or track.stopped or len(data) > LIMIT:
         raise ValueError('Incomplete replay')
     return zlib.compress(data, level=3)
@@ -74,7 +76,7 @@ def decode(raw, key, resources):
     for _ in range(levels):
         if offset + SECTION.size > len(data):
             raise ValueError('Missing replay level')
-        number, entry, layout, count = SECTION.unpack_from(data, offset)
+        number, entry, layout, count, marks = SECTION.unpack_from(data, offset)
         offset += SECTION.size
         part = track.start_level(number, entry, layout)
         level = resources.level(number).with_ruins_entry(entry)
@@ -91,7 +93,13 @@ def decode(raw, key, resources):
                 raise ValueError('Invalid replay pose')
             part.append(pose)
         track.count += count
-        offset = end
+        track.marks += marks
+        if track.marks > MAX_MARKS:
+            raise ValueError('Too many replay drawings')
+        offset = part.scenery.read(data, end, marks, part)
+        track.scenery_bytes += offset - end
+        if track.scenery_bytes > MAX_SCENERY:
+            raise ValueError('Scenery too large')
     if offset != len(data):
         raise ValueError('Trailing replay data')
     return track

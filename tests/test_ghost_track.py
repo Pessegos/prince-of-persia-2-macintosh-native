@@ -10,6 +10,7 @@ import zlib
 from pop2.campaign_timer import CampaignTimer, LevelStats, Victory
 from pop2 import ghost_files as files
 from pop2.ghost_pose import LOADED, RETRY, Pose
+from pop2.ghost_scenery import Scenery, pack_room, unpack_room
 from pop2.ghost_track import Track
 from pop2.hall_history import Finish
 
@@ -81,6 +82,63 @@ class TrackTests(unittest.TestCase):
             self.assertEqual(self.track.first_difference(other), (6, 11))
         restored.levels[7].entry = 1
         self.assertEqual(self.track.first_difference(restored), (7, 0))
+
+    def test_seek_directly_to_a_broken_floor_and_recover_its_original_clipping(self):
+        key = (5, 1, '01', (0, 27), frozenset((1, 5)), ('slots', (1, 3)),
+               frozenset(((2, 1),)), True, (0, 28), frozenset(((5, 24),)))
+        broken = (5, 1, '21', *key[3:])
+        scene = SimpleNamespace(room_id=5, game=SimpleNamespace(caverns=True),
+                                level_renderer=unittest.mock.Mock())
+        scene.level_renderer.room_key.side_effect = [key, key, broken]
+        scenery = self.a.scenery
+        self.assertGreater(scenery.observe(scene, 0), 0)
+        self.assertEqual(scenery.observe(scene, 5), 0)
+        self.assertGreater(scenery.observe(scene, 16), 0)
+        restored = files.decode(files.encode(self.track, bytes(32), self.resources), bytes(32), self.resources)
+        saved = restored.levels[6].scenery
+        self.assertEqual(len(saved.ticks), 2)
+        self.assertEqual(unpack_room(saved.at(17)), broken)
+        self.assertEqual(unpack_room(saved.at(5)), key)
+        self.assertIsNone(self.track.first_difference(restored))
+        saved.values[1] = saved.values[0]
+        self.assertEqual(self.track.first_difference(restored), (6, 16))
+        self.assertIsNone(Scenery().at(0))
+        with self.assertRaises(ValueError):
+            unpack_room(pack_room(key)[:-2])
+        with self.assertRaises(ValueError):
+            unpack_room(pack_room((32, *key[1:])))
+
+    def test_replay_transport_pause_step_seek_and_end(self):
+        from pop2.ghost_viewer import RouteViewer
+
+        view = RouteViewer(self.track, self.resources)
+        view.advance(30)
+        view.advance(30.125)
+        self.assertEqual(view.tick, 7)
+        view.activate('play')
+        view.advance(32)
+        self.assertFalse(view.playing)
+        self.assertEqual(view.tick, 7)
+        view.step(1)
+        self.assertEqual(view.tick, 11)
+        view.step(-1)
+        self.assertEqual(view.tick, 5)
+        view.jump(1)
+        self.assertEqual(view.tick, 11)
+        view.jump(1, levels=True)
+        self.assertEqual(view.tick, 26)
+        view.step(-1)
+        self.assertEqual(view.tick, 21)
+        view.activate('rate')
+        view.activate('play')
+        view.advance(35)
+        view.advance(36)
+        self.assertFalse(view.playing)
+        self.assertEqual(view.position, view.total)
+        self.assertEqual(view.tick, self.track.ticks - 1)
+        view.activate('play')
+        self.assertEqual(view.tick, 0)
+        self.assertTrue(view.playing)
 
     def test_missing_changed_and_incompatible_files_do_not_change_a_score(self):
         row = Finish('A', Victory(self.run, 15, 20))

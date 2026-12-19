@@ -8,6 +8,7 @@ from zlib import crc32
 
 from pop2.campaign_timer import CAMPAIGN_LEVELS
 from pop2.ghost_pose import BRANCH, Pose, sample
+from pop2.ghost_scenery import Scenery, MAX_MARKS, MAX_SCENERY
 
 
 # In Pose order. Keep the packed bytes in memory as well as on disk. A
@@ -36,6 +37,7 @@ class Section:
         self.visits = []
         self.starts = array('I')
         self.by_room = {}
+        self.scenery = Scenery()
 
     @property
     def ticks(self):
@@ -78,6 +80,7 @@ class Track:
     def __init__(self):
         self.levels = {}
         self.count = 0
+        self.marks = self.scenery_bytes = 0
         self.branch = 0
         self.stopped = False
 
@@ -123,9 +126,17 @@ class Track:
             if self.branch:
                 pose = pose._replace(flags=pose.flags | self.branch)
                 self.branch = 0
+            size = part.scenery.observe(scene, part.ticks)
+            if size:
+                self.marks += 1
+                self.scenery_bytes += size
+                if self.marks > MAX_MARKS or self.scenery_bytes > MAX_SCENERY:
+                    self.stopped = True
+                    return
             part.append(pose)
             self.count += 1
-        except (ValueError, KeyError, IndexError, AttributeError, TypeError, StructError, OverflowError):
+        except (ValueError, KeyError, IndexError, AttributeError, TypeError, StructError, OverflowError,
+                StopIteration):
             # A missing picture in a custom level must not stop play or
             # shorten a run. Keep the clock and discard the incomplete track.
             self.stopped = True
@@ -136,10 +147,15 @@ class Track:
             a, b = self.levels.get(n), other.levels.get(n)
             if not a or not b or (a.entry, a.layout) != (b.entry, b.layout):
                 return n, 0
+            changes = sorted(set(a.scenery.ticks) | set(b.scenery.ticks))
+            different = next((t for t in changes if a.scenery.at(t) != b.scenery.at(t)), None)
             if a.data == b.data:
+                if different is not None:
+                    return n, different
                 continue
             for i in range(min(len(a.ends), len(b.ends))):
                 if FRAME.unpack_from(a.data, i * FRAME.size) != FRAME.unpack_from(b.data, i * FRAME.size):
-                    return n, a.ends[i - 1] if i else 0
-            return n, min(a.ticks, b.ticks)
+                    tick = a.ends[i - 1] if i else 0
+                    return n, min(tick, different) if different is not None else tick
+            return n, min(a.ticks, b.ticks, different if different is not None else a.ticks)
         return None
