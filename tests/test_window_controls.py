@@ -11,12 +11,27 @@ from PIL import Image
 
 from pop2.game_ui import VISIBLE_VIEWPORT, fit_viewport, viewport_point
 from pop2.game_menu import GameMenu
-from pop2.window_controls import WindowControls, alt_pressed, is_resume_key
+from pop2.window_controls import WindowControls, alt_pressed, game_display, is_resume_key
 
 from tests.desktop import exclusive_desktop
 
 
 class PresentationTests(unittest.TestCase):
+    def test_native_movies_and_menus_share_the_game_filter_browsers_keep_their_own_layout(self):
+        host = WindowControls()
+        host.display_filter, host.integer_scaling = 'crt_mac', True
+        for page in ('menu', 'options', 'sound', 'display', 'controls', 'hall'):
+            host.game_menu = GameMenu(page=page)
+            self.assertEqual(game_display(host), ('crt_mac', True))
+        for page in ('saves', 'screenshots', 'cutscenes'):
+            host.game_menu = GameMenu(page=page)
+            self.assertEqual(game_display(host), ('original', False))
+        host.cutscene_replay = object()
+        self.assertEqual(game_display(host), ('crt_mac', True))
+        host.game_menu = host.cutscene_replay = None
+        host.dev_menu = object()
+        self.assertEqual(game_display(host), ('original', False))
+
     def test_fullscreen_intro_and_gameplay_reuse_bitmap_then_windowed_restores_tk(self):
         host = WindowControls()
         host.canvas = Mock()

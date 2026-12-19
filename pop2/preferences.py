@@ -10,6 +10,8 @@ PREFERENCES_PATH = (USER_DATA_DIR if USER_DATA_DIR is not None else
                     Path.home() / 'Saved Games' / 'PoP2 Macintosh Native') / 'preferences.json'
 
 POTION_COLORS = {'mac': 'Macintosh', 'dos': 'DOS'}
+DISPLAY_FILTERS = {'original': 'Original', 'sharp': 'Sharp', 'crt_mac': 'CRT Macintosh',
+                   'crt_arcade': 'CRT Arcade'}
 DISCORD_MODES = {'off': 'Off', 'basic': 'Basic', 'detailed': 'Detailed'}
 
 
@@ -43,6 +45,8 @@ class Preferences:
     speedrun_timer: bool = False
     speedrun_target: str = 'best'
     speedrun_no_loads: bool = False
+    display_filter: str = 'original'
+    integer_scaling: bool = False
 
 
 def _saved():
@@ -63,7 +67,8 @@ def load_preferences():
 
     kept = {item.name: data[item.name] for item in fields(Preferences)
             if isinstance(data.get(item.name), type(default(item)))}
-    for name, choices in (('potion_colors', POTION_COLORS), ('discord_presence', DISCORD_MODES)):
+    for name, choices in (('potion_colors', POTION_COLORS), ('discord_presence', DISCORD_MODES),
+                          ('display_filter', DISPLAY_FILTERS)):
         if kept.get(name) not in choices:
             kept.pop(name, None)
     return Preferences(**kept)

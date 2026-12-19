@@ -7,7 +7,7 @@ from PIL import Image, ImageColor, ImageDraw
 from pop2.game_ui import DevelopmentMenu, VISIBLE_SIZE, centered_panel
 from pop2 import hall_view, menu_theme
 from pop2.menu_theme import c
-from pop2.preferences import DISCORD_MODES, POTION_COLORS
+from pop2.preferences import DISCORD_MODES, DISPLAY_FILTERS, POTION_COLORS
 
 
 # The author's peach beside the About credit: their own pixel art, in the
@@ -121,24 +121,33 @@ class GameMenu:
     controls_page: object = None
     hall_page: object = None
     practicing: bool = False
+    display_filter: str = "original"
+    integer_scaling: bool = False
+    display_size: str = ""
+    filter_unavailable: bool = False
+    preview_filter: str = ""
+    preview_integer: bool = False
 
     ROW_HEIGHT = 22
     VISIBLE_ROWS = 11
     # The command list fits without scrolling; settings live on the Options page.
     PANEL = centered_panel(384, 36 + VISIBLE_ROWS * ROW_HEIGHT + 14)
     # Pages with a vertical list of commands or settings.
-    LIST_PAGES = ("menu", "options", "sound")
+    SETTING_PAGES = ("options", "sound", "display")
+    LIST_PAGES = ("menu", *SETTING_PAGES)
     # Each heading opens a group. Back sits a little apart from the list.
-    OPTION_HEADINGS = {0: "Sound", 2: "Display", 5: "Misc"}
+    OPTION_HEADINGS = {0: "Sound", 2: "Display", 6: "Misc"}
     SOUND_HEADINGS = {0: "Volume", 4: "Playback"}
     HEADING_HEIGHT = 24
     BACK_GAP = 10
-    OPTIONS_PANEL = centered_panel(384, 36 + 3 * HEADING_HEIGHT + 8 * ROW_HEIGHT + BACK_GAP + 14)
+    OPTIONS_PANEL = centered_panel(384, 36 + 3 * HEADING_HEIGHT + 9 * ROW_HEIGHT + BACK_GAP + 14)
+    DISPLAY_PANEL = centered_panel(384, 36 + HEADING_HEIGHT + 4 * ROW_HEIGHT + BACK_GAP + 18)
+    PREVIEW_CONTROLS = ((88, "Left"), (176, "Right"), (282, "Up"), (408, "Return"), (511, "Escape"))
     SOUND_PANEL = centered_panel(384, 36 + 2 * HEADING_HEIGHT + 8 * ROW_HEIGHT + BACK_GAP + 14)
     MUSIC_SOURCE_LABELS = {'mac': 'Macintosh', 'dos-sb': 'Sound Blaster', 'dos-mt32': 'Roland MT-32',
                            'dos-speaker': 'PC Speaker'}
     CHOICES = {'music_source': MUSIC_SOURCE_LABELS, 'potion_colors': POTION_COLORS,
-               'discord_presence': DISCORD_MODES}
+               'discord_presence': DISCORD_MODES, 'display_filter': DISPLAY_FILTERS}
     DISCORD_HINTS = {'off': 'No sharing', 'basic': 'Game and session time',
                      'detailed': 'Also level and activity'}
     DOS_CHOICES = {'dos_folder': 'Choose folder...', 'dos_file': 'Choose file...', 'dos_back': 'Back'}
@@ -167,6 +176,7 @@ class GameMenu:
     ROW_TOP = PANEL[1] + 36
     OPTIONS_TOP = OPTIONS_PANEL[1] + 36
     SOUND_TOP = SOUND_PANEL[1] + 36
+    DISPLAY_TOP = DISPLAY_PANEL[1] + 36
     SCREENSHOT_PANEL = centered_panel(352, 230)
     CAPTURE_CONTROLS = ((212, SCREENSHOT_PANEL[1] + 44, 412, SCREENSHOT_PANEL[1] + 72),
                         (100, SCREENSHOT_PANEL[1] + 88, 412, SCREENSHOT_PANEL[1] + 116),
@@ -199,10 +209,20 @@ class GameMenu:
             MenuItem("sound_page", "Sound settings", ""),
             MenuItem("ambience", "Ambient effects", "Alt+A", checked=self.cave_ambience),
             MenuItem("potion_colors", "Potion colors", POTION_COLORS[self.potion_colors]),
+            MenuItem("display_page", "Display settings", ""),
             MenuItem("fullscreen", "Fullscreen", "Alt+Enter", checked=self.fullscreen),
             MenuItem("copy_protection", "Copy protection", "", checked=self.copy_protection),
             MenuItem("discord_presence", "Discord Rich Presence", DISCORD_MODES[self.discord_presence]),
             MenuItem("options_back", "Back" if self.return_to_menu else "Close", ""),
+        )
+
+    @property
+    def display_items(self):
+        return (
+            MenuItem("display_filter", "Filter", DISPLAY_FILTERS[self.display_filter]),
+            MenuItem("integer_scaling", "Integer scaling", self.display_size, checked=self.integer_scaling),
+            MenuItem("display_preview", "Preview", ""),
+            MenuItem("display_back", "Back", ""),
         )
 
     @property
@@ -226,14 +246,20 @@ class GameMenu:
     @property
     def items(self):
         """Rows in menu order for the current list page."""
-        return {"options": self.option_items, "sound": self.sound_items}.get(self.page, self.menu_items)
+        if self.page == "display":
+            return self.display_items
+        if self.page == "sound":
+            return self.sound_items
+        return self.option_items if self.page == "options" else self.menu_items
 
     @property
     def headings(self):
         """The list page's group headings, by the row each opens."""
-        return {"options": self.OPTION_HEADINGS, "sound": self.SOUND_HEADINGS}.get(self.page, {})
+        return {"options": self.OPTION_HEADINGS, "sound": self.SOUND_HEADINGS,
+                "display": {0: "Picture"}}.get(self.page, {})
 
     def show_page(self, page):
+        self.preview_filter = ""
         self.return_to_menu = self.page == "menu"
         self.page = page
         self.focus = 0
@@ -246,10 +272,14 @@ class GameMenu:
     def back(self):
         self.volume_drag = None
         self.effect_preview_key = None
-        if self.page == "sound":
+        if self.preview_filter:
+            self.preview_filter = ""
+            return "changed"
+        if self.page in ("sound", "display"):
             # To the options, as they were opened (their return_to_menu kept), on the row that led here.
+            action = self.page + "_page"
             self.page = "options"
-            self.focus = next(i for i, item in enumerate(self.option_items) if item.action == "sound_page")
+            self.focus = next(i for i, item in enumerate(self.option_items) if item.action == action)
             return "changed"
         if not self.return_to_menu:
             return "close"
@@ -281,11 +311,18 @@ class GameMenu:
         if self.page == "about":
             return self.back()
         item = self.items[self.focus]
-        if item.action in ("options_back", "sound_back"):
+        if item.action in ("options_back", "sound_back", "display_back"):
             return self.back()
-        if item.action == "sound_page":
+        if item.action == "display_preview":
+            if self.preview_filter:
+                self.display_filter, self.integer_scaling = self.preview_filter, self.preview_integer
+                self.preview_filter = ""
+                return "display_apply"
+            self.preview_filter, self.preview_integer = self.display_filter, self.integer_scaling
+            return "changed"
+        if item.action in ("sound_page", "display_page"):
             # Not show_page: Back on the options must still lead where it led.
-            self.page = "sound"
+            self.page = item.action.removesuffix("_page")
             self.focus = 0
             return "changed"
         if item.volume:   # a volume and nothing else: Left and Right set it
@@ -431,6 +468,18 @@ class GameMenu:
         return self.set_volume(self.volume_drag, self.volume_level_at(x, anywhere=True))
 
     def key(self, key, backwards=False, char='', control=False):
+        if self.preview_filter:
+            if key in ("Return", "KP_Enter", "space"):
+                return self.activate()
+            if key == "Escape":
+                return self.back()
+            if key in ("Left", "Right"):
+                choices = tuple(DISPLAY_FILTERS)
+                step = -1 if key == "Left" else 1
+                self.preview_filter = choices[(choices.index(self.preview_filter) + step) % len(choices)]
+            if key in ("Up", "Down"):
+                self.preview_integer = not self.preview_integer
+            return "changed"
         if self.page == 'hall' and self.hall_page is not None:
             return self.hall_page.key(key, '' if control else char, backwards)
         if self.page == 'controls' and self.controls_page is not None:
@@ -467,7 +516,7 @@ class GameMenu:
             elif key in ("Return", "KP_Enter", "space"):
                 return self.activate()
             return "changed"
-        if self.page in ("sound", "options") and self.dropdown:
+        if self.page in self.SETTING_PAGES and self.dropdown:
             if key in ("Return", "KP_Enter", "space"):
                 return self.choose_option()
             if key in ("Up", "Down"):
@@ -488,11 +537,11 @@ class GameMenu:
                 delta = -1 if key == "Up" or key == "Tab" and backwards else 1
                 self.focus = (self.focus + delta) % len(self.items)
                 self.scroll_to_focus()
-            elif key in ("Home", "End") and self.page in ("options", "sound"):
+            elif key in ("Home", "End") and self.page in self.SETTING_PAGES:
                 item = self.items[self.focus]
                 if item.volume:
                     return self.set_volume(item.volume, 0 if key == "Home" else self.VOLUME_LEVELS)
-            elif key in ("Left", "Right") and self.page in ("options", "sound"):
+            elif key in ("Left", "Right") and self.page in self.SETTING_PAGES:
                 item, step = self.items[self.focus], -1 if key == "Left" else 1
                 if item.volume:
                     # Shift (`backwards`, which Tab reads too) moves a single percent.
@@ -505,8 +554,9 @@ class GameMenu:
         return "changed"
 
     def row_rect(self, index):
-        if self.page in ("options", "sound"):
-            top = ((self.OPTIONS_TOP if self.page == "options" else self.SOUND_TOP) + index * self.ROW_HEIGHT
+        if self.page in self.SETTING_PAGES:
+            top = ({"options": self.OPTIONS_TOP, "sound": self.SOUND_TOP, "display": self.DISPLAY_TOP}[self.page]
+                   + index * self.ROW_HEIGHT
                    + self.HEADING_HEIGHT * sum(1 for first in self.headings if first <= index))
             if index == len(self.items) - 1:
                 top += self.BACK_GAP
@@ -516,7 +566,7 @@ class GameMenu:
         return (80, top, 432, top + self.ROW_HEIGHT - 2)
 
     def visible_indices(self):
-        if self.page in ("options", "sound"):
+        if self.page in self.SETTING_PAGES:
             return range(len(self.items))
         return range(self.menu_scroll, min(len(self.items), self.menu_scroll + self.VISIBLE_ROWS))
 
@@ -536,6 +586,10 @@ class GameMenu:
         return True
 
     def hit(self, x, y):
+        if self.preview_filter:
+            if y < 364:
+                return None
+            return next((key for edge, key in self.PREVIEW_CONTROLS if x < edge), None)
         if self.page == 'hall' and self.hall_page is not None:
             return hall_view.hit(self.hall_page, self.BUTTONS, x, y)
         if self.page == 'controls' and self.controls_page is not None:
@@ -554,7 +608,7 @@ class GameMenu:
                 return None
             return next((i for i, rect in enumerate(self.CAPTURE_CONTROLS)
                          if DevelopmentMenu.contains(rect, x, y)), None)
-        if self.page in ("sound", "options") and self.dropdown:
+        if self.page in self.SETTING_PAGES and self.dropdown:
             return next((i for i in range(len(self.dropdown_choices))
                          if DevelopmentMenu.contains(self.option_rect(i), x, y)), None)
         if self.page in self.LIST_PAGES:
@@ -565,6 +619,8 @@ class GameMenu:
                      if DevelopmentMenu.contains(rect, x, y)), None)
 
     def hover(self, x, y):
+        if self.preview_filter:
+            return False
         if self.page == 'hall' and self.hall_page is not None:
             return self.hall_page.hover(self.hit(x, y))
         if self.page == 'controls' and self.controls_page is not None:
@@ -576,13 +632,15 @@ class GameMenu:
         if self.page == 'saves':
             return self.save_browser.hover(x, y)
         index = self.hit(x, y)
-        field = "option_index" if self.dropdown and self.page in ("screenshots", "sound", "options") else "focus"
+        field = "option_index" if self.dropdown and self.page in ("screenshots", *self.SETTING_PAGES) else "focus"
         if index is None or index == getattr(self, field):
             return False
         setattr(self, field, index)
         return True
 
     def click(self, x, y, *, font=None, double=False):
+        if self.preview_filter:
+            return self.key(self.hit(x, y))
         if self.page == 'hall' and self.hall_page is not None:
             target = self.hit(x, y)
             caret = hall_view.caret_at(self.hall_page, font, x) if target == 'name' and font else None
@@ -609,7 +667,7 @@ class GameMenu:
                 self.screenshot_scale = index + 1
             self.dropdown = False
             return "changed"
-        if self.page in ("sound", "options") and self.dropdown:
+        if self.page in self.SETTING_PAGES and self.dropdown:
             if index is None:
                 self.dropdown = False
                 return "changed"
@@ -618,7 +676,7 @@ class GameMenu:
         if index is None:
             return "changed"
         self.focus = index
-        item = self.items[index] if self.page in ("options", "sound") else None
+        item = self.items[index] if self.page in self.SETTING_PAGES else None
         if item is not None and item.volume:
             level = self.volume_level_at(x)
             if level is None:
@@ -644,10 +702,11 @@ class GameMenu:
         if self.page == 'saves':
             return self.save_browser.draw(viewport, font, in_place=in_place)
         panel = {"screenshots": self.SCREENSHOT_PANEL, "menu": self.PANEL, "options": self.OPTIONS_PANEL,
-                 "sound": self.SOUND_PANEL, "about": self.ABOUT_DIALOG,
+                 "display": self.DISPLAY_PANEL, "sound": self.SOUND_PANEL, "about": self.ABOUT_DIALOG,
                  "hall": self.HALL_PANEL}.get(self.page, self.DIALOG)
-        # All three command lists share the same side margins inside the frame.
-        image = menu_theme.ground(viewport, panel, clear_sides=self.page in self.LIST_PAGES)
+        # All command lists share the same side margins inside the frame.
+        image = viewport.copy() if self.preview_filter else menu_theme.ground(
+            viewport, panel, clear_sides=self.page in self.LIST_PAGES)
         draw = ImageDraw.Draw(image)
         gold, white, muted = c("#f4d873"), c("#eeeeee"), c("#999999")
 
@@ -683,6 +742,23 @@ class GameMenu:
             draw.polygon(((back, y), (back, y + 10), (x, y + 5)), fill=color, outline=c("#0c0c0c"))
             draw.polygon(((back + direction, y + 2), (back + direction, y + 5), (x - direction, y + 5)),
                          fill=mix(color, white, 0.45))
+
+        if self.preview_filter:
+            draw.rectangle((1, 364, 510, 383), fill=c("#181818"))
+            for x, _ in self.PREVIEW_CONTROLS[1:-1]:
+                draw.line((x, 366, x, 381), fill=c("#626262"))
+            arrow(10, 368, -1, gold)
+            arrow(166, 368, 1, gold)
+            name = DISPLAY_FILTERS[self.preview_filter]
+            if self.filter_unavailable and self.preview_filter != "original":
+                name = "OpenGL unavailable"
+            text(name, 88, 374, gold, "center", 138, center_y=True)
+            draw.polygon(((185, 373), (189, 368), (193, 373)), fill=gold)
+            draw.polygon(((185, 375), (189, 380), (193, 375)), fill=gold)
+            text("Integer" if self.preview_integer else "Fit", 235, 374, gold, "center", center_y=True)
+            text("Enter  Apply", 345, 374, white, "center", 112, center_y=True)
+            text("Esc  Back", 459, 374, white, "center", 89, center_y=True)
+            return image
 
         def groove(index, reach, inlay):
             """A slider's groove on row `index`, inlaid up to x `reach`."""
@@ -747,7 +823,7 @@ class GameMenu:
                 draw.polygon(((right - 9, y + 3), (right + 1, y + 3), (right - 4, y + 9)),
                              fill=gold if selected else white, outline=c("#0c0c0c"))
                 return
-            if item.action == "sound_page":
+            if item.action in ("sound_page", "display_page", "display_preview"):
                 arrow(right, y, 1, gold if selected else white)
                 return
             # The game's NFNT replaces '+' with a trademark glyph. The shortcut
@@ -805,8 +881,8 @@ class GameMenu:
             # Clear of the frame's inner edge (the frame stands a few units inside the panel).
             # The peach takes the credit's old right edge; the name moves left of it.
             text("by Pessegos", 395, panel_top + 159, muted, "right")
-        elif self.page in ("options", "sound"):
-            text("Options" if self.page == "options" else "Sound", 256, panel_top + 14, gold, "center")
+        elif self.page in self.SETTING_PAGES:
+            text(self.page.title(), 256, panel_top + 14, gold, "center")
             items = self.items
             selected = items[self.focus]
             for i, item in enumerate(items[:-1]):
@@ -816,6 +892,8 @@ class GameMenu:
                 # The extra room goes above the heading; its gap to its own rows stays.
                 heading_y = self.row_rect(i)[1] - 18
                 text(heading, 82, heading_y, gold)
+                if self.page == "display" and self.filter_unavailable:
+                    text("OpenGL unavailable", self.VALUE_RIGHT, heading_y, c("#ff9b9b"), "right")
                 if i == 0 and selected.volume:
                     hint = "Left/Right 5%   Shift 1%" if self.sound else "Muted   Alt-T for sound"
                     text(hint, self.VALUE_RIGHT, heading_y, muted, "right")
