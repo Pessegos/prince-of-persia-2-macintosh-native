@@ -1836,7 +1836,7 @@ class WindowControls(InputRouting):
 
             recording = getattr(self, 'last_recording', None)
             ghost = page.speed.ghost
-            if (recording is not None and recording.matches(page.detail.campaign)
+            if (recording is not None and (recording.count or recording.stopped)
                     and page.detail.victory == page.victory and page.victory is self.last_victory
                     and not page.has_recording):
                 if save_finish(page.detail, recording, self.resources, page.path):

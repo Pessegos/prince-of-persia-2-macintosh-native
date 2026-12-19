@@ -180,6 +180,8 @@ class TrackTests(unittest.TestCase):
         path = files.directory(self.path) / (row.victory.id + '.p2r')
         data = path.read_bytes()
         self.assertIsNotNone(files.read_finish(row, self.resources, self.path))
+        with patch.object(self.resources, 'level', side_effect=IndexError):
+            self.assertIsNone(files.read_finish(row, self.resources, self.path))
         with patch.object(files, 'GAME_REVISION', 99):
             self.assertIsNone(files.read_finish(row, self.resources, self.path))
         self.b.layout += 1

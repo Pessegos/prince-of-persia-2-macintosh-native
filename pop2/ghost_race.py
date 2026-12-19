@@ -118,14 +118,17 @@ class Ghost:
                         sync=scene.practice is not None or self.mode == 'level',
                         paired=scene.practice is not None and scene.practice.options.paired)
         if active.pose is not None:
-            from pop2.ghost_art import GhostArt
+            from pop2.ghost_art import DRAWING_ERRORS, GhostArt
 
-            if not hasattr(self, 'art') or self.art.kind != game.level.kind:
-                self.art = GhostArt(scene.resources, game.level.kind)
-            room = scene.room_cache.get(scene.room_id)
-            if room is not None:
-                self.art.overlay(viewport, active.pose, room, scene.level_map, player, actors,
-                                 self.style, self.opacity, scene.world_flipped())
+            try:
+                if not hasattr(self, 'art') or self.art.kind != game.level.kind:
+                    self.art = GhostArt(scene.resources, game.level.kind)
+                room = scene.room_cache.get(scene.room_id)
+                if room is not None:
+                    self.art.overlay(viewport, active.pose, room, scene.level_map, player, actors,
+                                     self.style, self.opacity, scene.world_flipped())
+            except DRAWING_ERRORS:
+                pass  # Keep the live picture and gap. Try again on the next pose.
         if active.gap is not None:
             return f'R{scene.room_id + 1}  {format_time(game.campaign.total.ticks)}', active.gap
         return None

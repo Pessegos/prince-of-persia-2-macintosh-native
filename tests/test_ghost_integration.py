@@ -146,6 +146,15 @@ class GhostWindowTests(HallWindow, unittest.TestCase):
         self.click('levels')
         self.assertTrue(page.levels)
 
+    def test_incomplete_track_after_an_old_save_explains_the_missing_replay(self):
+        page = self.run_and_win()
+        del self.scene.last_recording.levels[1]
+        self.key('Return')
+        self.key('Return')
+        self.assertIn('Time saved. Replay unavailable.', self.labels())
+        self.assertFalse(page.has_recording)
+        self.assertEqual(read_history(self.history), [page.detail])
+
     def test_practice_target_without_a_campaign_clock_follows_the_selected_entrance(self):
         scene = self.scene
         page = self.run_and_win()
@@ -298,6 +307,9 @@ class GhostWindowTests(HallWindow, unittest.TestCase):
         for _ in range(20):
             part.append(pose(0, action=42, x=267, bottom=181, target_x=267))
         scene.ghost = Ghost(mode='level', reference=track)
+        with patch('pop2.ghost_art.GhostArt.layer', side_effect=KeyError('missing attachment')):
+            scene.render()
+            self.assertEqual(clean, scene.native_viewport.tobytes())
         scene.render()
         self.assertNotEqual(clean, scene.native_viewport.tobytes())
         self.assertEqual(clean, scene.screenshot_viewport.tobytes())

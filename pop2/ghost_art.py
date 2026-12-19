@@ -1,5 +1,7 @@
 """Passive replay artwork. No fighter, room change or control sampling."""
 
+from struct import error as StructError
+
 from PIL import Image, ImageChops, ImageOps
 
 from pop2.animation_data import parse_aframe_records, shape_id_for_action
@@ -10,6 +12,11 @@ from pop2.object_order import object_drawing_x
 from pop2.render_opening import (ROOM_HEIGHT, ROOM_ORIGIN_X, ROOM_WIDTH, character_sprite_top,
                                  decode_ctbl, decode_shap, kid_palette_for_level)
 from pop2.sequence_runtime import SequenceState
+
+
+# A replay can refer to an attachment or room variant that is not present
+# in the local artwork. Only the optional drawing uses this fallback.
+DRAWING_ERRORS = (OSError, LookupError, ValueError, TypeError, StructError, StopIteration)
 
 
 def tinted(sprite, style):

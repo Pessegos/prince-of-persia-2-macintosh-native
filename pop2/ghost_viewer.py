@@ -6,7 +6,7 @@ from dataclasses import replace
 from PIL import Image, ImageDraw, ImageOps
 
 from pop2.campaign_timer import TICKS_PER_SECOND, format_time
-from pop2.ghost_art import GhostArt
+from pop2.ghost_art import DRAWING_ERRORS, GhostArt
 from pop2.ghost_pose import UPSIDE_DOWN
 from pop2.ghost_scenery import unpack_room
 from pop2.level_rendering import LevelRenderer
@@ -171,7 +171,7 @@ class RouteViewer:
             image.alpha_composite(frame, (ROOM_ORIGIN_X, 0))
             text(f'L{level} R{room + 1}', 272, 374, white, 75)
             self.error = False
-        except (OSError, KeyError, ValueError, IndexError, TypeError):
+        except DRAWING_ERRORS:
             self.playing, self.error = False, True
             text('Room unavailable', 256, 182, white, 440)
             text('Skip ahead or go back.', 256, 206, gold, 440)

@@ -26,6 +26,7 @@ LIMIT = (HEADER.size + (SECTION.size + ENTRY.size + 255) * len(CAMPAIGN_LEVELS)
          + MAX_FRAMES * FRAME.size + MAX_SCENERY)
 FILE_LIMIT = LIMIT + 8192
 FINISH_ID = re.compile('[0-9a-f]{32}')
+FILE_ERRORS = (OSError, ValueError, LookupError, TypeError, StructError, zlib.error, OverflowError)
 
 
 def directory(path=None):
@@ -144,7 +145,7 @@ def write(path, track, key, resources):
             os.fsync(stream.fileno())
         temporary.replace(path)
         return True
-    except (OSError, ValueError, KeyError, StructError, zlib.error):
+    except FILE_ERRORS:
         return False
     finally:
         if temporary is not None:
@@ -160,7 +161,7 @@ def read(path, key, run, resources):
             track = decode(stream.read(FILE_LIMIT + 1), key, resources)
         if track.matches(run):
             return track
-    except (OSError, ValueError, KeyError, StructError, zlib.error):
+    except FILE_ERRORS:
         pass
     return None
 
