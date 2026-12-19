@@ -608,14 +608,19 @@ def read_document(path):
         raise SaveGameError(f'Invalid or incompatible save: {error}') from error
 
 
-def read_save(path, resources, *, footsteps=None):
+def read_save(path, resources, *, footsteps=None, with_recording=False):
     random_before = random.getstate()
     try:
         document = read_document(path)
         if document['version'] == 1:
             legacy, state = read_snapshot(path, resources)
             document = capture(legacy, copy_verified=state['copy_verified'])
-        return restore_progress(document, resources, footsteps=footsteps)
+        game, saved = restore_progress(document, resources, footsteps=footsteps)
+        if with_recording:
+            from pop2.ghost_files import restore_slot
+
+            saved['recording'] = restore_slot(path, document, game.campaign, resources)
+        return game, saved
     finally:
         random.setstate(random_before)
 

@@ -2062,7 +2062,10 @@ class WindowControls(InputRouting):
                 self.close_game_menu(resume=True)
                 return
             if action == 'slot_delete':
+                from pop2.ghost_files import forget_slot
+
                 path.unlink()
+                forget_slot(path)
                 if path == getattr(self, 'active_save_path', None):
                     self.active_save_path = None
                 browser.status = 'Save deleted'

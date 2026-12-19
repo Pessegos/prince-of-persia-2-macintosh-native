@@ -1,0 +1,145 @@
+"""Compact timed pictures. A track has no reference to a game or renderer."""
+
+from array import array
+from bisect import bisect_right
+from struct import Struct, error as StructError
+from typing import NamedTuple
+from zlib import crc32
+
+from pop2.campaign_timer import CAMPAIGN_LEVELS
+from pop2.ghost_pose import BRANCH, Pose, sample
+
+
+# In Pose order. Keep the packed bytes in memory as well as on disk. A
+# 40-minute game at 12 Hz needs about 1 MiB plus the tick and visit indices.
+FRAME = Struct('<BBbH4hbhHBBhhIII')
+MAX_FRAMES = 120_000
+MAX_VISITS = 8_192
+
+
+class Visit(NamedTuple):
+    room: int
+    number: int
+    tick: int
+
+
+class Section:
+    """All attempts on one level, with times relative to its entrance."""
+
+    def __init__(self, number, entry, layout, start):
+        self.number = number
+        self.entry = entry
+        self.layout = layout
+        self.start = start
+        self.data = bytearray()
+        self.ends = array('I')
+        self.visits = []
+        self.starts = array('I')
+        self.by_room = {}
+
+    @property
+    def ticks(self):
+        return self.ends[-1] if self.ends else 0
+
+    def current(self, room, branch=False):
+        # Also works on the entry picture, before this room has been billed.
+        if self.visits and self.visits[-1].room == room and not branch:
+            return self.visits[-1]
+        return Visit(room, len(self.by_room.get(room, ())) + 1, self.ticks)
+
+    def append(self, pose):
+        visit = self.current(pose.room, pose.flags & BRANCH)
+        if visit.tick == self.ticks:
+            if len(self.visits) >= MAX_VISITS:
+                raise ValueError('Too many replay visits')
+            self.starts.append(visit.tick)
+            self.visits.append(visit)
+            self.by_room.setdefault(pose.room, []).append(visit.tick)
+        self.data.extend(FRAME.pack(*pose))
+        self.ends.append(self.ticks + pose.duration)
+
+    def pose_at(self, tick):
+        if 0 <= tick < self.ticks:
+            index = bisect_right(self.ends, tick)
+            return Pose(*FRAME.unpack_from(self.data, index * FRAME.size))
+        return None
+
+    def visit_at(self, tick):
+        if 0 <= tick < self.ticks:
+            return self.visits[bisect_right(self.starts, tick) - 1]
+        return None
+
+    def time_for(self, visit):
+        times = self.by_room.get(visit.room, ())
+        return times[visit.number - 1] if visit.number <= len(times) else None
+
+
+class Track:
+    def __init__(self):
+        self.levels = {}
+        self.count = 0
+        self.branch = 0
+        self.stopped = False
+
+    @property
+    def ticks(self):
+        return sum(part.ticks for part in self.levels.values())
+
+    def section_at(self, tick):
+        return next((part for part in self.levels.values()
+                     if part.start <= tick < part.start + part.ticks), None)
+
+    def matches(self, run):
+        return (not self.stopped and bool(self.count)
+                and {n: p.ticks for n, p in self.levels.items()} ==
+                {n: row.ticks for n, row in run.levels.items() if row.ticks})
+
+    def start_level(self, number, entry, layout):
+        if (number not in CAMPAIGN_LEVELS or number <= max(self.levels, default=0)
+                or entry != 1 and (entry != 2 or number != 7)):
+            raise ValueError('Invalid replay level or entrance')
+        self.levels[number] = Section(number, entry, layout, self.ticks)
+        return self.levels[number]
+
+    def record(self, scene, duration):
+        if self.stopped:
+            return
+        if self.count >= MAX_FRAMES:
+            self.stopped = True
+            return
+        game = scene.game
+        number = game.level.number
+        entry = game.ruins_entry if number == 7 else 1
+        try:
+            part = self.levels.get(number)
+            if part is None:
+                part = self.start_level(number, entry, crc32(game.level.data))
+            elif part.entry != entry or number != next(reversed(self.levels)):
+                # A development warp can revisit levels in arbitrary order.
+                self.stopped = True
+                return
+            check = len(part.ends) % 60 == 0 or bool(self.branch)
+            pose = sample(scene, duration, checkpoint=check)
+            if self.branch:
+                pose = pose._replace(flags=pose.flags | self.branch)
+                self.branch = 0
+            part.append(pose)
+            self.count += 1
+        except (ValueError, KeyError, IndexError, AttributeError, TypeError, StructError, OverflowError):
+            # A missing picture in a custom level must not stop play or
+            # shorten a run. Keep the clock and discard the incomplete track.
+            self.stopped = True
+
+    def first_difference(self, other):
+        """First differing timed observation, including inputs, seeds and checks."""
+        for n in sorted(self.levels.keys() | other.levels.keys()):
+            a, b = self.levels.get(n), other.levels.get(n)
+            if not a or not b or (a.entry, a.layout) != (b.entry, b.layout):
+                return n, 0
+            if a.data == b.data:
+                continue
+            for i in range(min(len(a.ends), len(b.ends))):
+                if FRAME.unpack_from(a.data, i * FRAME.size) != FRAME.unpack_from(b.data, i * FRAME.size):
+                    return n, a.ends[i - 1] if i else 0
+            return n, min(a.ticks, b.ticks)
+        return None

@@ -15,6 +15,8 @@ from pop2.animation_data import (
 )
 from pop2.audio import VOLUME_KINDS
 from pop2.campaign_timer import CampaignTimer, Victory
+from pop2.ghost_pose import RETRY
+from pop2.ghost_track import Track
 from pop2.practice import PracticeLog
 from pop2.practice_controls import PracticeControls
 from pop2.speedrun import Speedrun
@@ -266,6 +268,8 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
         self.resources = GameResources.load()
         self.game = GameSession.load(self.resources, level_number, terrain_enabled=with_guard)
         self.game.campaign.assisted = peaceful or not with_guard
+        self.recording = Track()
+        self.last_recording = None
         self.last_victory = None
         self.level_renderer = LevelRenderer(self.game.level)
         room = self.level_renderer.room(self.room_id)
@@ -449,6 +453,7 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
                 and not self.level_complete and self.game.exit is None)
 
     def save_game_to(self, path, name=None):
+        from pop2.ghost_files import save_slot
         from pop2.save_game import SaveGameError, capture, encode_preview, save_name, write_save
 
         if not self.can_save_game():
@@ -460,6 +465,7 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
         document['preview_version'] = 2
         document['cutscenes'] = sorted(self.cutscene_collection.seen)
         write_save(path, document)
+        save_slot(path, document, getattr(self, 'recording', None), self.game.campaign, self.resources)
         self.active_save_path = Path(path).absolute()
         self.status.set(f'Game saved: {path}')
 
@@ -545,7 +551,7 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
         if self.practice is not None:
             raise SaveGameError('End practice before loading a game')
         footsteps = self.game.runtime.footsteps
-        game, saved = read_save(path, self.resources,
+        game, saved = read_save(path, self.resources, with_recording=True,
                                 footsteps=replace(footsteps) if footsteps is not None else None)
         # Decode and render the destination before replacing the live session.
         try:
@@ -587,6 +593,7 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
         self.clear_keys(None)
         self.reset_level_controls()
         self.bind_level(game, renderer, initialize_world=False)
+        self.recording = saved.get('recording') or Track()
         game.campaign.loads += 1
         if self.peaceful or self.god_mode:
             game.campaign.assisted = True
@@ -2035,7 +2042,9 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
                 and self.combat is not None and self.combat.player.alive):
             if self.practice is not None and self.practice.started is None:
                 self.practice.started = time.perf_counter()
-            self.game.campaign.advance(self.game.level.number, self.current_animation_interval_ms())
+            ticks = self.game.campaign.advance(self.game.level.number, self.current_animation_interval_ms())
+            if getattr(self, 'recording', None) is not None:
+                self.recording.record(self, ticks)
         environment_for(self).frame_start()
         if self.advance_story_clock():
             self.render()
@@ -3113,6 +3122,8 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
     def restart_level(self):
         level = self.game.level.number
         self.game.campaign.restart(level, died=self.death.counter >= 0)
+        if getattr(self, 'recording', None) is not None:
+            self.recording.branch = RETRY
         # RestartGame 2:5b66 asks CheckPlayNIS (2:0180) before every restart;
         # from level four it may select a tree scene (20..27 -> variants 1..8).
         scene = self.game.story.select_scene(level, level) if level >= 4 else None
@@ -3364,6 +3375,7 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
                 self.game.runtime.footsteps.count = footsteps.count
         self.game.story = StoryProgress()
         self.game.campaign = CampaignTimer(assisted=self.peaceful or self.god_mode or not self.terrain_enabled)
+        self.recording = Track()
         self.restart_opening(play_sound=not self.with_intro)
         if self.with_intro:
             self.start_intro()
@@ -3377,6 +3389,7 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
         story = self.game.story
         if story.minutes > 0:
             self.last_victory = Victory(self.game.campaign, story.minutes, story.frames_remaining)
+            self.last_recording = getattr(self, 'recording', None)
             clock = getattr(self, 'speedrun', None)
             self.last_target = clock.target if clock and clock.enabled else None
         collection = self.cutscene_collection

@@ -1,0 +1,170 @@
+"""Optional, bounded replay files. Progress and Hall JSON never depend on them."""
+
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+from struct import Struct, error as StructError
+import tempfile
+import zlib
+
+from pop2.campaign_timer import CAMPAIGN_LEVELS
+from pop2.ghost_pose import LOADED, Pose
+from pop2.ghost_track import FRAME, MAX_FRAMES, Track
+
+
+MAGIC = b'POP2G\x01'
+# Bump for incompatible changes to the port's pose or timing conventions.
+GAME_REVISION = 1
+HEADER = Struct('<6sH32sIB')
+SECTION = Struct('<BBII')
+LIMIT = HEADER.size + SECTION.size * len(CAMPAIGN_LEVELS) + MAX_FRAMES * FRAME.size
+FILE_LIMIT = LIMIT + 8192
+FINISH_ID = re.compile('[0-9a-f]{32}')
+
+
+def directory(path=None):
+    from pop2.hall_of_fame import history_path
+
+    return history_path(path).parent / 'replays'
+
+
+def available(path=None):
+    """Scan once when opening the Hall. Only decode the chosen run."""
+    try:
+        return {p.stem for p in directory(path).glob('*.p2r') if FINISH_ID.fullmatch(p.stem)}
+    except OSError:
+        return set()
+
+
+def owner(document):
+    # A renamed slot still refers to the same checkpoint and branch.
+    values = {k: v for k, v in document.items() if k not in ('name', 'preview')}
+    return hashlib.sha256(json.dumps(values, sort_keys=True, separators=(',', ':')).encode()).digest()
+
+
+def frames_id(resources):
+    return zlib.crc32(resources.kid['FRAM'][25001]['data'])
+
+
+def encode(track, key, resources):
+    data = bytearray(HEADER.pack(MAGIC, GAME_REVISION, key, frames_id(resources), len(track.levels)))
+    for part in track.levels.values():
+        data.extend(SECTION.pack(part.number, part.entry, part.layout, len(part.ends)))
+        data.extend(part.data)
+    if not track.count or track.stopped or len(data) > LIMIT:
+        raise ValueError('Incomplete replay')
+    return zlib.compress(data, level=3)
+
+
+def decode(raw, key, resources):
+    if len(raw) > FILE_LIMIT:
+        raise ValueError('Replay too large')
+    stream = zlib.decompressobj()
+    data = stream.decompress(raw, LIMIT + 1)
+    if not stream.eof or stream.unused_data or len(data) > LIMIT or len(data) < HEADER.size:
+        raise ValueError('Invalid replay stream')
+    magic, revision, recorded, frames, levels = HEADER.unpack_from(data)
+    if ((magic, revision, recorded, frames) != (MAGIC, GAME_REVISION, key, frames_id(resources))
+            or not 1 <= levels <= len(CAMPAIGN_LEVELS)):
+        raise ValueError('Incompatible replay')
+    track = Track()
+    offset = HEADER.size
+    for _ in range(levels):
+        if offset + SECTION.size > len(data):
+            raise ValueError('Missing replay level')
+        number, entry, layout, count = SECTION.unpack_from(data, offset)
+        offset += SECTION.size
+        part = track.start_level(number, entry, layout)
+        level = resources.level(number).with_ruins_entry(entry)
+        end = offset + count * FRAME.size
+        if (zlib.crc32(level.data) != layout or end > len(data)
+                or not 1 <= count <= MAX_FRAMES - track.count):
+            raise ValueError('Incompatible replay level')
+        for values in FRAME.iter_unpack(memoryview(data)[offset:end]):
+            pose = Pose(*values)
+            if (pose.duration not in (5, 6) or pose.room >= 32 or not -1 <= pose.row <= 3
+                    or pose.action >= len(resources.frames) or pose.inputs >= 64 or pose.flags >= 256
+                    or not -1024 <= pose.x <= 1536 or not -1024 <= pose.bottom <= 1536
+                    or not -1024 <= pose.target_x <= 1536 or not -1024 <= pose.current_y <= 1536):
+                raise ValueError('Invalid replay pose')
+            part.append(pose)
+        track.count += count
+        offset = end
+    if offset != len(data):
+        raise ValueError('Trailing replay data')
+    return track
+
+
+def write(path, track, key, resources):
+    temporary = None
+    try:
+        data = encode(track, key, resources)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=path.parent, prefix='.pop2-ghost-', delete=False) as stream:
+            temporary = Path(stream.name)
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        temporary.replace(path)
+        return True
+    except (OSError, ValueError, KeyError, StructError, zlib.error):
+        return False
+    finally:
+        if temporary is not None:
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
+def read(path, key, run, resources):
+    try:
+        with path.open('rb') as stream:
+            track = decode(stream.read(FILE_LIMIT + 1), key, resources)
+        if track.matches(run):
+            return track
+    except (OSError, ValueError, KeyError, StructError, zlib.error):
+        pass
+    return None
+
+
+def save_finish(finish, track, resources, path=None):
+    name = finish.victory.id
+    if not FINISH_ID.fullmatch(name) or not track.matches(finish.campaign):
+        return False
+    return write(directory(path) / (name + '.p2r'), track, owner(finish.to_record()), resources)
+
+
+def read_finish(finish, resources, path=None):
+    name = finish.victory.id
+    if not FINISH_ID.fullmatch(name):
+        return None
+    return read(directory(path) / (name + '.p2r'), owner(finish.to_record()), finish.campaign, resources)
+
+
+def slot_path(path):
+    path = Path(path)
+    return path.parent / 'replays' / (path.name + '.p2r')
+
+
+def forget_slot(path):
+    try:
+        slot_path(path).unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def save_slot(path, document, track, run, resources):
+    if track is not None and track.matches(run):
+        return write(slot_path(path), track, owner(document), resources)
+    forget_slot(path)
+    return False
+
+
+def restore_slot(path, document, run, resources):
+    track = read(slot_path(path), owner(document), run, resources) if run.levels else None
+    track = track or Track()
+    track.branch = LOADED
+    return track

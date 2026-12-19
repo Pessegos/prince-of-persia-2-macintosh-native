@@ -38,7 +38,9 @@ class CampaignTimer:
     def advance(self, number, interval_ms):
         # Both simulation rates have exact durations in ticks. Sample the
         # pose before controls can switch between exploration and combat.
-        self._level(number).ticks += round(interval_ms * TICKS_PER_SECOND / 1000)
+        ticks = round(interval_ms * TICKS_PER_SECOND / 1000)
+        self._level(number).ticks += ticks
+        return ticks
 
     def restart(self, number, *, died):
         # Commit a failure on retry. The altar can revive the Prince after

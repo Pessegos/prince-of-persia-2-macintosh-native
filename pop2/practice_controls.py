@@ -6,6 +6,7 @@ import time
 
 from pop2.cutscenes import CutsceneCollection
 from pop2.game_session import GameSession
+from pop2.ghost_track import Track
 from pop2.level_rendering import LevelRenderer
 
 
@@ -36,7 +37,7 @@ _CAMPAIGN = (
     'cutscene_collection', 'cutscene_fresh', 'cutscene_watch', 'active_save_path', 'copy_verified',
     'copy_challenge', 'pending_save_load', 'god_mode', 'peaceful', 'god_mode_added_hearts',
     'terrain_enabled', 'game_was_paused', 'pause_started_at', 'time_message', 'time_message_frames',
-    'palette_flash',
+    'palette_flash', 'recording',
 )
 _PAUSED = _BINDINGS + _MOTION + _LOCAL + _CAMPAIGN
 
@@ -99,6 +100,7 @@ class PracticeControls:
             self.audio.reset()
             self.audio.configure_level(self.game.level.data)
         self.practice = self.practice_log.begin(options, self.speedrun.target if self.speedrun.enabled else None)
+        self.recording = Track()
         self.terrain_enabled = True
         self.god_mode = self.peaceful = self.copy_verified = False
         self.god_mode_added_hearts = 0
