@@ -3,6 +3,8 @@
 Press **Alt+H** to see the fastest complete games. Select **History** for
 every timed finish or **Classic** for the original minutes table.
 The [Hall guide](#reading-the-hall) explains the rankings and controls.
+Choose [Speedrun](#speedrun) beside the title or press **S** on a table
+to try the optional clock, race a recorded finish or practise a level.
 
 Press **F3** during a game to see elapsed play time, time in the current
 level, deaths and restarts. After a victory, F3 in the introduction, demo
@@ -190,17 +192,96 @@ Menu dispatch, indirect sound requests, elapsed waits, files, sample
 playback and audible mixing remain outside the check. The port leaves
 the Hall music unchanged.
 
-## Roadmap — proposals for later phases
+## Phase 3 — practice and speedrunning
 
-### 3. Practice and speedrunning
+### Speedrun
 
-Use the level totals for optional splits, comparisons with a selected
-finish and best individual levels. Distinguish the sum of best segments
-from an actual completed run. Keep practice starts, automatic scene skips
-and any real-time category separate from default campaign play. Test both
-level 6 exits before comparing splits across routes.
+Press **Alt+H**, then choose **Speedrun** from any of the three tables.
+Press **S**, click the button beside the title or move up from the first
+row and confirm. The same arrows and controller buttons work inside these pages.
+Use the wheel, shoulder buttons or Page Up/Down to turn pages. **Esc** or
+the right face button goes back one step.
 
-### 4. Replay and ghost
+**In-game timer** starts off. Turn it on at any point to see the elapsed
+play time already counted since the first playable update. The lower bar
+shows the level number and cumulative time on exit and for the first
+three seconds of play in the next level. When a comparison is possible,
+the gap reads **−** for ahead, **+** for behind and `0:00.00` for a tie.
+Pause, story messages, the retry prompt and notices have priority. Clean
+screenshots keep the clock out of the picture.
+
+| Choice | How it works |
+| --- | --- |
+| Target → Best time | Follow the fastest eligible finish. The victory page compares against the target in effect at the finish, even if the new time takes first place. |
+| Target → a row | Pin a particular finish by its ID. All ranked games are available, five per page. **Set target** in a ranked result does the same. |
+| Target → Sum of best | Use the fastest compatible segments across all eligible games. This theoretical time never occupies a place on the board. |
+| Target → Clock only | See elapsed time without a gap. This works even before the first finish. |
+| Splits | See elapsed time, target and gap at each completed exit. Left/Right switch between levels 1–7 and 8–14. Future exits and missing data have dashes. Partial runs have no cumulative comparison. |
+| Best levels | See each level's fastest time, the best combined 6–7 and the theoretical total. |
+| No loads | Filter the targets and level records independently of the Best times checkbox. A filtered-out target stays selected and has no gap. Clear the filter to restore it. Setting a resumed run as a target clears this filter. |
+
+Choosing a target turns the timer on. The [preferences](../pop2/preferences.py)
+file remembers the switch, target and filter. The [comparison logic](../pop2/speedrun.py)
+uses existing elapsed ticks and leaves the history and save formats intact.
+If the history is missing or unreadable, the timer still works.
+
+To compare **two recorded games**, open one and choose **Level times →
+Compare**. Pick a second game, the fastest other finish or the theoretical
+time. The first is **Run** and the second is **Target**. This view uses
+the Hall filter of the first game and leaves the live target and timer
+alone. It is available when at least two eligible finishes are visible
+to that filter. Going back returns to the same selection.
+
+### Two routes through the ruins
+
+The history has per-level times but no route marker. The left exit of 6
+leads to the lower entrance of 7 (room 32). The right exit leads to the
+upper one (room 4). The split at 6 shows elapsed time only. The gap
+returns after 7. Both level records are visible, but **Sum of best** uses
+the fastest **pair from one game**. These two recorded paths illustrate why.
+
+| Exit from 6 | Level 6 | Level 7 | Combined ticks | Combined time |
+| --- | ---: | ---: | ---: | ---: |
+| Left | 3:18.46 | 3:39.56 | 25,082 | 6:58.03 |
+| Right | 3:02.73 | 4:35.35 | 27,485 | 7:38.08 |
+
+The right exit wins level 6 alone. Through both levels the left route is
+40.05 seconds faster. The combined time comes from the original ticks,
+so adding the displayed hundredths can lose a hundredth.
+
+### Practice a level
+
+Choose **Speedrun → Practice a level**, select 1–14 and choose **Start**.
+The [practice controls](../pop2/practice_controls.py) keep the campaign
+in memory at the point where the menu opened. Save and load, developer
+warps and assists are unavailable. The trial has its own actors, timers,
+checkpoints and audio channels. It cannot change Hall scores or unlock
+scenes. End practice before quitting the game to save the campaign.
+
+- **Life** sets 1–12 starting health. The defaults are 3 in levels 1–9
+  and 12 in levels 10–14. The last level starts with the sacred flame.
+- **Skip scenes** starts on for practice. It uses the normal scene skip
+  during the trial. Campaign scenes and the story clock keep their rules.
+- In **level 6**, choose whether to finish at its exit or play through 7.
+  In **level 7**, choose the entrance. The two individual exits and the
+  two entrances have separate practice bests. Only a paired 6–7 trial
+  has a comparable Hall target here.
+- **Space** after death retries the checkpoint and keeps elapsed play
+  time. **Alt+R** or holding both stick buttons for half a second starts
+  a fresh attempt with the same setup. **F1 → End practice** or **Alt+N**
+  returns to the suspended game. An already paused game stays paused.
+- The result offers **Retry**, **Other level** and **Return**. The large
+  time is active play. **Real time** runs from the first timed update
+  through the finish, including intervening waits, menus and scenes.
+  It appears only on this result. Expiry cannot set a best.
+
+The [practice log](../pop2/practice.py) lasts until the game closes.
+It keeps best play times by level or pair, starting health, scene setting
+and route where relevant. The setup page shows matching bests and any
+applicable segment from the enabled target. A trial always shows its own
+timer. The campaign timer switch keeps its previous setting.
+
+## Roadmap — phase 4, replay and ghost
 
 Prototype a single level first. Record a small visual track with tick,
 level, room, pose, facing and position. Draw it only while both actors
@@ -224,6 +305,7 @@ With imported assets, run from the project root in PowerShell.
 ```powershell
 $env:POP2_SHARED_DESKTOP = '1'
 .venv\Scripts\python.exe -m unittest -q tests.test_hall_history tests.test_hall_page tests.test_hall_integration
+.venv\Scripts\python.exe -m unittest -q tests.test_speedrun tests.test_practice tests.test_audio.PolyphonicCueTests
 .venv\Scripts\python.exe -m unittest -q tests.test_campaign_timer tests.test_story_runtime tests.test_save_slots tests.test_temple_altar tests.test_final_whole_route tests.test_happy_ending
 ```
 
@@ -231,6 +313,14 @@ The Phase 2.1 checks cover tab and row navigation, the selected run's
 preview, the filter explanation, controller prompts and the return from
 level times. Both the timed and minutes-only paths check that saving
 leaves the introduction paused without scheduling a dismissal.
+
+The Phase 3 checks cover comparison without changing a target, a new
+record against the old target, clean captures, temporary player data,
+restoring a suspended game and keeping the audio channels separate.
+The practice tests drive both 6–7 routes and the throne vision in level 8.
+Skipping that vision removes 3,758 presentation updates at 60 Hz. Both
+paths record 8,216 ticks of play. A final-level test casts the spell in
+practice and returns to the original game before the epilogue.
 
 In the [early campaign replay](research/early-campaign-audit.md), the two
 level 6 routes reached level 10 with **60 minutes left** in both cases.
@@ -246,6 +336,18 @@ story time. The comparison used the scheduled guard tapes and the same
 seeds on each build, with seed 42 for the manual challenge and 1617 at
 level 10. This checks the recorded port states under the replay harness.
 It does not establish wall-clock duration or Macintosh equivalence.
+
+Repeating the same two early replays for Phase 3 against `a40f12cd`
+also matched all 65,593 sampled states. The route harness supplied the
+inputs and seeds and omitted live presentation and sound.
+
+A separate interruption check opened the Hall at 22 points on each
+route, including live play, exits and story scenes. Each pause lasted 16
+simulated seconds. On the second pass each pause included ten practice
+updates in level 4 or 14. After returning, all 32,581 left and 33,012 right
+samples matched the corresponding pause-only pass through entry to level
+10. The comparison included player and opponent states, story minutes
+and elapsed ticks. It used zero-input frames to open the Hall.
 
 Two additional test sessions continued to the Hall without reloading the
 campaign. Each used the [Temple key scripts](../tests/test_temple_routes.py)

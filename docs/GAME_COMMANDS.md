@@ -60,7 +60,7 @@ or a level jump actually needs it. Menu presentation remains synchronous.
 | Sound | Alt+T | Master audio toggle |
 | Ambient Music | Alt+M | Ambient tracks only |
 | End Game | Not bound | New Game already returns to the introduction |
-| Hall of Fame | Alt+H | Fastest complete games, finish history and Classic minutes left |
+| Hall of Fame | Alt+H | Fastest complete games, history, Classic minutes left and Speedrun |
 | Version | Alt+V | Port information, not the original game's version |
 | Full Screen | Alt+Enter | Aspect-preserving nearest-neighbor scaling |
 
@@ -90,6 +90,13 @@ The **No loads** filter allows deaths and restarts. Page Up/Down, the mouse
 wheel or the controller shoulder buttons browse History. After a victory,
 confirm a name to save or choose Skip to leave both tables alone. The saved
 result waits until you choose to leave.
+
+From any Hall table, press **S** or select [Speedrun](HALL_OF_FAME.md#speedrun)
+to turn on the optional lower-bar timer, choose a target, check splits or
+practise a level. **Level times → Compare** compares two ranked games
+without changing the target. During practice, **Alt+R** starts another
+attempt and **Alt+N** returns to the suspended campaign. Save and load
+are available again after leaving practice.
 
 With God mode enabled in F3 Developer Tools, `+` and `-` add or remove one
 minute from the story countdown after it starts. `Alt+Shift+T` adds one health

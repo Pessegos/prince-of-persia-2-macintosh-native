@@ -136,6 +136,11 @@ separate `story` field still holds the countdown. A save without
 `campaign` starts a partial timer at zero. Only installing a loaded game
 increments its load count. Browsing previews leaves it unchanged.
 
+[Speedrun](HALL_OF_FAME.md#speedrun) keeps its timer switch, target and
+filter in preferences. Practice holds the campaign in memory while save
+and load are disabled. Leaving practice restores the suspended state,
+including the active save selection. Practice times expire on quit.
+
 **If you also play v0.8, use New save and keep the older file.** The
 v0.8 loader rejects files containing the new field.
 
