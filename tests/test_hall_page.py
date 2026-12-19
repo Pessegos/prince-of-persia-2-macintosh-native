@@ -160,14 +160,27 @@ class HallPageTests(unittest.TestCase):
         self.assertEqual(self.click('close'), 'hall_close')
         self.assertEqual((self.history.read_bytes(), self.path.read_bytes()), before)
 
-    def test_tab_arrows_wrap_and_the_details_hint_opens_the_highlighted_row(self):
+    def test_three_tabs_fill_the_strip_and_horizontal_keys_still_wrap(self):
+        page = self.browse()
+        # Both ends of the strip belong to the outer tabs, even from History.
+        for x, tab in ((58, 'best'), (454, 'classic')):
+            self.click('history')
+            self.assertEqual(self.menu.hit(x, 80), tab)
+            self.menu.click(x, 80)
+            self.assertEqual(page.tab, tab)
+        self.press('Right')
+        self.assertEqual(page.tab, 'best')
+        self.press('Left')
+        self.assertEqual(page.tab, 'classic')
+
+    def test_details_hint_opens_the_highlighted_row(self):
         for day in range(7):
             record_finish(finish(day=day), self.path)
         page = self.browse()
-        self.click('tab_left')
+        self.click('classic')
         self.assertEqual(page.tab, 'classic')
         self.assertNotIn('details', dict(controls(page)))
-        self.click('tab_right')
+        self.click('best')
         self.assertEqual(page.tab, 'best')
         self.press('Right', 'Next', 'Down')
         self.assertEqual((page.tab, page.page, page.focus), ('history', 1, 1))
@@ -178,7 +191,7 @@ class HallPageTests(unittest.TestCase):
         self.assertEqual(page.focus, 1)
         self.menu.click(*point)
         self.assertEqual(page.detail, chosen)
-        self.assertNotIn('tab_left', dict(controls(page)))
+        self.assertTrue(set(page.TABS).isdisjoint(dict(controls(page))))
         self.press('Escape')
         self.assertEqual((page.tab, page.page, page.focus), ('history', 1, 1))
         self.click('best')

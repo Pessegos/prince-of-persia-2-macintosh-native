@@ -16,7 +16,6 @@ CLOSE = (346, 294, 464, 325)
 CONTINUE = (190, 294, 322, 325)
 FILTER = (48, 294, 179, 325)
 DETAILS = (189, 294, 335, 325)
-TAB_LEFT, TAB_RIGHT = (48, 66, 68, 94), (444, 66, 464, 94)
 TABS = ('Best times', 'History', 'Classic')
 MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split()
 NAME = (59, 209, 453, 241)
@@ -25,8 +24,8 @@ PREV, NEXT = (48, 294, 79, 325), (148, 294, 179, 325)
 
 
 def tab_rect(index):
-    x = 72 + index * 124
-    return x, 66, x + 120, 94
+    x = 48 + index * 140
+    return x, 66, x + 136, 94
 
 
 def row_rect(index):
@@ -61,10 +60,8 @@ def controls(page):
         else:
             yield 'back', CLOSE
     else:
-        yield 'tab_left', TAB_LEFT
         for index, key in enumerate(page.TABS):
             yield key, tab_rect(index)
-        yield 'tab_right', TAB_RIGHT
         for index in range(len(page.visible)):
             yield index, row_rect(index)
         if isinstance(page.focus, int):
@@ -238,8 +235,6 @@ class HallView:
     def board(self):
         page = self.page
         self.title('Hall of Fame')
-        self.arrow_button('tab_left', -1)
-        self.arrow_button('tab_right', 1)
         for index, (key, label) in enumerate(zip(page.TABS, TABS)):
             left, top, right, bottom = self.boxes[key]
             current = key == page.tab

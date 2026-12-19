@@ -461,8 +461,6 @@ class HallOfFamePage:
             return self.back()
         elif target in self.TABS:
             self.show_tab(target)
-        elif target in ('tab_left', 'tab_right'):
-            self.change_tab(-1 if target == 'tab_left' else 1)
         elif target == 'filter':
             self.uninterrupted = not self.uninterrupted
         elif target in ('prev', 'next'):

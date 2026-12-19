@@ -118,7 +118,7 @@ of accented letters match. An old Classic row cannot supply a previous time.
 
 | Task | Keyboard and mouse | Controller |
 | --- | --- | --- |
-| Switch tabs | Left/Right or click a tab or the arrows beside the tabs | Left/Right on the D-pad or left stick |
+| Switch tabs | Left/Right or click a tab | Left/Right on the D-pad or left stick |
 | Select a row or button | Up/Down, Tab, Shift+Tab or point at it | Up/Down on the D-pad or left stick |
 | Open a result | Enter, Space or click the row or its details hint | Lower face button, shown as A on Xbox, Cross on PlayStation or B on Nintendo |
 | Go back | Esc or click Back | Right face button |
