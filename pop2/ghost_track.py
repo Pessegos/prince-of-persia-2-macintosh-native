@@ -10,7 +10,7 @@ from pop2.campaign_timer import CAMPAIGN_LEVELS
 from pop2.ghost_pose import BRANCH, Entrance, Pose, entrance, input_mask, sample
 from pop2.ghost_scenery import Scenery, MAX_MARKS, MAX_SCENERY
 from pop2.ghost_sound import MAX_CUES, Played
-from pop2.ghost_stage import MAX_STAGE, Stage
+from pop2.ghost_stage import MAX_STAGE, Stage, valid_meters
 
 
 # In Pose order. Keep the packed bytes in memory as well as on disk. A
@@ -192,6 +192,12 @@ class Track:
         except CAPTURE_ERRORS:
             self.displayed = None
 
+    def observe_meters(self, scene, meters):
+        """Attach the HUD to the same picture without selecting an opponent again."""
+        if (self.displayed and self.displayed[0] == (id(scene.game), scene.combat.world_frame, scene.room_id)
+                and meters and valid_meters(*meters)):
+            self.displayed[1]['meters'] = [meters]
+
     def record_stage(self, scene, part, pose):
         """A missing actor or unsupported drawing must not break the race."""
         if self.stage_full:
@@ -202,6 +208,9 @@ class Track:
             shown, self.displayed = self.displayed, None
             key = id(scene.game), pose.world_frame, pose.room
             groups = shown[1] if shown and shown[0] == key else capture(scene)
+            # The pose already supplies the common case of the Prince alone.
+            if groups.get('meters') == [(pose.life, pose.capacity, 0)]:
+                del groups['meters']
             played = getattr(getattr(scene, 'audio', None), 'played', None)
             if isinstance(played, Played):
                 events = played.take(scene.audio, first=len(part.ends) == 1 or bool(pose.flags & BRANCH))

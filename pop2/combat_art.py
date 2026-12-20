@@ -439,25 +439,33 @@ class HealthArtwork:
         }
 
     def draw(self, viewport, encounter, show_opponent=True, *, player_life=None):
+        """Return the meters actually shown, including a possible half bottle."""
         life = encounter.player.life if player_life is None else player_life
-        for index in range(encounter.player.max_life):
+        capacity = encounter.player.max_life
+        opponent = encounter.health_opponent() if show_opponent else None
+        halves = 0
+        if opponent is not None:
+            # Heads store half-bottle points (3:4bc8-4bea/4c3a-4c60).
+            halves = opponent.life if opponent.state.actor_type in (7, 8) else 2 * opponent.life
+        self.draw_bottles(viewport, encounter.world_frame, life, capacity, halves)
+        # A temporary or development value can exceed the number of slots.
+        return max(0, min(life, capacity)), capacity, max(0, halves)
+
+    def draw_bottles(self, viewport, world_frame, life, capacity, halves):
+        for index in range(capacity):
             full = index < life
             # CODE:2 5442-546c redraws only the final life, on the world clock.
             if index == 0 and life == 1:
-                full = bool(encounter.world_frame & 1)
+                full = bool(world_frame & 1)
             icon = self.icons[300 if full else 299]
             # DrawKidMeter coordinates belong to the visible 510-pixel game,
             # which is centered inside the host's 512-pixel composition buffer.
             viewport.paste(icon, (ROOM_ORIGIN_X + 3 + index * 12, 368), icon)
-        opponent = encounter.health_opponent() if show_opponent else None
-        if opponent is not None:
-            # DrawOppMeter draws current life only, unlike DrawKidMeter.
-            # Heads store half-bottle points (3:4bc8-4bea/4c3a-4c60).
-            heads = opponent.state.actor_type in (7, 8)
-            full, half = divmod(opponent.life, 2) if heads else (opponent.life, 0)
-            for index in range(full + half):
-                icon = self.icons[298 if index < full else 297]
-                viewport.paste(icon, (ROOM_ORIGIN_X + 495 - index * 12, 368), icon)
+        # DrawOppMeter draws current life only, unlike DrawKidMeter.
+        full, half = divmod(halves, 2)
+        for index in range(full + half):
+            icon = self.icons[298 if index < full else 297]
+            viewport.paste(icon, (ROOM_ORIGIN_X + 495 - index * 12, 368), icon)
 
 
 class HitArtwork:

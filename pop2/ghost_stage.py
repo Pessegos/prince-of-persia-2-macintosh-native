@@ -59,12 +59,13 @@ LAYOUT = {
     'footing': 'hhhBBhHBhH',
     'thud': '4hBBbB',
     'shake': 'BBb',
+    'meters': 'BBB',  # displayed life and capacity, opponent in half bottles
 }
 TABLE = tuple((name, Struct('<' + layout)) for name, layout in LAYOUT.items())
 TAGS = {name: tag for tag, (name, _) in enumerate(TABLE)}
 ACTORS = frozenset(('player', 'guard', 'body', 'shadow', 'crushed', 'jinnee'))
 SINGLE = (ACTORS - {'guard'}) | {'adjusted', 'exit_y', 'roof', 'desert', 'carpet', 'flame',
-                                  'magic', 'fireball', 'footing'}
+                                  'magic', 'fireball', 'footing', 'meters'}
 LIMITS = {'guard': 32, 'rock': 30, 'thud': 64, 'sound': 34}
 
 DOS_INK = 1
@@ -85,6 +86,10 @@ def puffs():
     return SHUT_PUFF, SLAM_PUFF, TILE_PUFF
 
 
+def valid_meters(life, capacity, halves):
+    return 0 <= life <= capacity <= 12 and 0 <= halves <= 240 and (capacity > 0 or halves == 0)
+
+
 def check_rows(name, rows):
     if name in ACTORS:
         for row in rows:
@@ -99,6 +104,8 @@ def check_rows(name, rows):
             raise ValueError('Invalid replay wall')
     elif name == 'sound' and not all(valid_event(*r) for r in rows):
         raise ValueError('Invalid replay sound')
+    elif name == 'meters' and not valid_meters(*rows[0]):
+        raise ValueError('Invalid replay health')
     elif name == 'thud' and any(r[4] > 2 or not -1024 <= r[0] <= r[1] <= 1536 for r in rows):
         raise ValueError('Invalid replay dust')
 
@@ -134,7 +141,7 @@ def unpack(data, start, end, *, indexing=False):
         stop = start + count * fmt.size
         if name in groups or stop > end or count > (1 if name in SINGLE else LIMITS.get(name, 255)):
             raise ValueError('Invalid replay group size')
-        if indexing and name not in ACTORS and name not in ('sound', 'rock', 'thud'):
+        if indexing and name not in ACTORS and name not in ('sound', 'rock', 'thud', 'meters'):
             groups[name] = None
         else:
             rows = list(fmt.iter_unpack(memoryview(data)[start:stop]))

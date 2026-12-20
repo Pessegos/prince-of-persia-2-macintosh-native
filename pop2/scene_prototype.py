@@ -4831,10 +4831,14 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
         combat = getattr(self, "combat", None)
         viewport = Image.new("RGBA", (VIEWPORT_WIDTH, VIEWPORT_HEIGHT), (0, 0, 0, 255))
         viewport.paste(frame, (ROOM_ORIGIN_X, 0))
+        meters = (0, 0, 0)
         if combat is not None and not self.death.prompt_visible:
             player_life = environment.display_life(combat.player.life)
-            self.health_art.draw(viewport, combat, show_opponent=not hide_guards,
-                                 player_life=player_life)
+            meters = self.health_art.draw(viewport, combat, show_opponent=not hide_guards,
+                                          player_life=player_life)
+        recording = getattr(self, 'recording', None)
+        if isinstance(recording, Track) and combat is not None and getattr(self, 'demo', None) is None:
+            recording.observe_meters(self, meters)
         flash = getattr(self, 'palette_flash', None)
         if flash is not None:
             from pop2.caverns import flash_viewport

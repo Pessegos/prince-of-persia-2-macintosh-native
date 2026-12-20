@@ -251,8 +251,38 @@ class WatchRoomTests(HallWindow, unittest.TestCase):
         self.assertNotEqual(shown, self.frame())
         viewer = self.reopen()
         self.assertEqual(viewer.track.levels[14].pose_at(0).life, 2)
+        # Four points drive the flame, but only three slots were visible.
+        self.assertEqual(viewer.track.levels[14].stage.at(0)['meters'], [(3, 3, 0)])
         self.assertEqual(viewer.picture()[0].tobytes(), shown)
         self.assertIsNotNone(viewer.projection)
+
+    def test_record_the_visible_meters_without_running_opponent_selection_twice(self):
+        scene = self.scene
+        scene.load_level(1)
+        scene.jump_to_room(9, row=1, x=286, facing=0)
+        scene.recording = track = Track()
+        combat = scene.combat
+        guard = combat.health_opponent()
+        self.assertIsNotNone(guard)
+        with patch.object(combat, 'health_opponent', wraps=combat.health_opponent) as choose:
+            scene.render()
+            guard.life = 0  # an input lands between display and billing
+            track.record(scene, 5)
+            choose.assert_called_once_with()
+        head = SimpleNamespace(state=SimpleNamespace(actor_type=7), life=5)
+        with patch.object(combat, 'health_opponent', return_value=head):
+            scene.render()
+            track.record(scene, 5)
+            scene.peaceful = True
+            scene.render()
+            track.record(scene, 5)
+        viewer = self.reopen()
+        self.addCleanup(viewer.close)
+        stage = viewer.track.levels[1].stage
+        self.assertEqual(stage.at(0)['meters'], [(3, 3, 2)])
+        self.assertEqual(stage.at(1)['meters'], [(3, 3, 5)])
+        self.assertNotIn('meters', stage.at(2))
+        self.assertNotIn('guard', stage.at(2))
 
     def test_missing_optional_picture_and_full_stage_keep_the_race(self):
         scene = self.scene

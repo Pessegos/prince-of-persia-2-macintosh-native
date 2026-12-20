@@ -81,6 +81,28 @@ class StageTests(unittest.TestCase):
         self.assertIsNone(extended.levels[1].stage.at(2))
         self.assertEqual(extended.levels[1].stage.at(3)['player'], [self.player])
 
+    def test_optional_displayed_health_is_bounded_and_independent_at_each_seek(self):
+        stage = self.part.stage
+        for i, meters in enumerate(((12, 12, 240), (1, 3, 5), (0, 0, 0))):
+            stage.append(i, {'player': [self.player], 'meters': [meters]}, MAX_STAGE)
+        replay = files.decode(files.encode(self.track, self.key, self.resources), self.key, self.resources)
+        saved = replay.levels[1].stage
+        self.assertEqual(saved.at(2)['meters'], [(0, 0, 0)])
+        self.assertEqual(saved.at(0)['meters'], [(12, 12, 240)])
+        self.assertEqual(saved.at(1)['meters'], [(1, 3, 5)])
+        self.assertIsNone(self.track.first_difference(replay))
+        data = bytearray()
+        stage.write(data)
+        for invalid in ((12, 11, 0), (1, 13, 0), (0, 0, 1), (3, 3, 241)):
+            with self.subTest(invalid=invalid):
+                with self.assertRaisesRegex(ValueError, 'health'):
+                    Stage().append(0, {'player': [self.player], 'meters': [invalid]}, MAX_STAGE)
+                data[-3:] = bytes(invalid)
+                with self.assertRaisesRegex(ValueError, 'health'):
+                    Stage().read(data, 0, 3, MAX_STAGE)
+        with self.assertRaises(ValueError):
+            Stage().append(0, {'player': [self.player], 'meters': [(1, 1, 0)] * 2}, MAX_STAGE)
+
     def test_watch_hint_describes_what_is_in_this_recording(self):
         from pop2.ghost_page import GhostPage
         from pop2.ghost_view import hint
