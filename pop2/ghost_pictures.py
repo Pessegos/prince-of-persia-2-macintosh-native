@@ -58,7 +58,7 @@ class ReplayPictures:
         self.section = None
         self.projection = None
         self.renderer = self.room = self.terrain = self.art = None
-        self.frame = self.result = None
+        self.frame = self.result = self.meters = None
         self.shown = self.sample = self.masks = None
 
     @property
@@ -82,7 +82,16 @@ class ReplayPictures:
             return self.result
         pose = part.pose_at(local)
         if self.sample != (part, index):
-            self.frame = self.primary(part, index, pose, local)
+            groups = part.stage.at(index)
+            self.frame = self.primary(part, index, pose, local, groups)
+            if groups and 'meters' in groups:
+                meters = groups['meters'][0]
+            else:
+                # Old tracks have no opponent meter. The tower recorded
+                # the life used to draw a flame before a cast spent it.
+                life = groups['magic'][0][3] if groups and 'magic' in groups else pose.life
+                meters = max(0, min(life, pose.capacity)), pose.capacity, 0
+            self.meters = (pose.world_frame, *meters)
             self.sample = part, index
         frame = self.frame
         if rival and self.masks and rival != pose:
@@ -104,9 +113,8 @@ class ReplayPictures:
                                   bool(pose.flags & UPSIDE_DOWN), origin=0)
         return frame
 
-    def primary(self, part, index, pose, local):
+    def primary(self, part, index, pose, local, groups):
         drawing = part.scenery.at(local)
-        groups = part.stage.at(index)
         if groups:
             from pop2.ghost_projection import Projection
 

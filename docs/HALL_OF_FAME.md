@@ -388,6 +388,18 @@ When sound returns, the music resumes where you landed
 without playing the skipped effects. Racing a ghost in a live game
 adds no sound.
 
+The bottom strip keeps the controls between the two health meters.
+The red bottles show the Prince's life and empty slots. The blue ones
+show the opponent's remaining life, including half bottles. Above five
+bottles that side switches to a single bottle and a count. The buttons
+stay in place through damage, healing and changes of opponent.
+In **Watch both**, the meters follow the solid Prince's camera.
+Older recordings show the Prince's life only.
+
+The level is abbreviated to **L1**, **L2** and so on. The elapsed time
+keeps its hundredths. For runs of ten minutes or more the total shows
+minutes and seconds. Hover at the end of the bar for the exact time.
+
 **Alt+A** cycles **As recorded → On → Off** for Ambient Effects while
 watching. The first mode follows changes made during the original run.
 The choice follows **Swap**, previews and highlights until you close
@@ -433,6 +445,13 @@ also keeps the poses and room effects seen at that instant. An input
 between two updates can start a new move or spend life on a spell
 before the next time interval is charged. The snapshot keeps the
 previously displayed picture separate from the input diagnostics.
+The optional meter record comes from the same HUD draw, including
+the opponent the game selected and the displayed life during a gate
+crush. It uses three bytes plus a two-byte group header only when
+the pose alone would be insufficient. The viewer never runs opponent
+selection. Builds predating this group cannot read replays containing
+it. The Hall results and progress saves remain independent of it.
+
 Seeking restores the room directly. Where the original room cut left
 holes in both layers, the viewer looks back through up to eight cuts
 for the exposed scenery. Optional atmosphere uses recorded foot and

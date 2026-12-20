@@ -12,16 +12,18 @@ from pop2.ghost_highlights import Clip, Highlights
 from pop2.ghost_markers import INK, draw_pins, symbol
 from pop2.ghost_pictures import VIEW_ERRORS, ReplayPictures
 from pop2.ghost_preview import SeekPreview
+from pop2.ghost_stage import valid_meters
 from pop2.menu_theme import c
 from pop2.render_opening import ROOM_ORIGIN_X, VIEWPORT_HEIGHT, VIEWPORT_WIDTH
 from pop2.speedrun import signed_time
 from pop2.speedrun_hud import timer_text
 
 
+# Fixed targets between the two five-bottle strips, even during a fight.
 CONTROLS = {
-    'previous': (58, 366, 81, 383), 'play': (83, 366, 146, 383), 'next': (148, 366, 171, 383),
-    'rate': (175, 366, 216, 383), 'highlights': (220, 366, 244, 383),
-    'seek': (1, 357, 511, 366), 'back': (1, 366, 54, 383),
+    'previous': (116, 366, 136, 383), 'play': (138, 366, 163, 383), 'next': (165, 366, 185, 383),
+    'rate': (189, 366, 232, 383), 'highlights': (236, 366, 259, 383),
+    'seek': (1, 357, 511, 366), 'back': (66, 366, 112, 383),
 }
 DUAL_CONTROLS = {**CONTROLS, 'swap': (69, 1, 125, 21), 'sync': (393, 1, 509, 21)}
 RATES = (1, 2, 4, .5)
@@ -444,6 +446,27 @@ class RouteViewer(ReplayPictures):
             draw.rectangle((91, y - 11, 421, y + 11), fill=c('#1c1c1c'), outline=gold)
             text(message, 256, y, white, 318)
 
+    def draw_meters(self, image, font, white):
+        if self.meters is None:
+            return
+        frame, life, capacity, halves = self.meters
+        if not capacity or not valid_meters(life, capacity, halves):
+            return
+        if self.projection is not None and self.projection.part is self.sample[0]:
+            art = self.projection.health_art
+        else:
+            try:
+                art = self.art.health_art
+            except VIEW_ERRORS:
+                return  # Missing optional shapes must not hide a legacy replay.
+        art.draw_bottles(image, frame, life, 1 if capacity > 5 else capacity, 2 if halves > 10 else halves)
+        if capacity > 5:
+            label = font.text(f'{life}/{capacity}', white)
+            image.alpha_composite(label, (17 + (46 - label.width) // 2, 368))
+        if halves > 10:
+            label = font.text(f'{halves / 2:g}', white)
+            image.alpha_composite(label, (492 - label.width, 368))
+
     def draw(self, font, focus):
         image = Image.new('RGBA', (VIEWPORT_WIDTH, VIEWPORT_HEIGHT), 'black')
         image.info['screenshot_notice_y'] = 4 + 23 * (int(bool(self.comparison)) + int(bool(self.reel)))
@@ -459,7 +482,8 @@ class RouteViewer(ReplayPictures):
         try:
             frame, level, _ = self.picture()
             image.alpha_composite(frame, (ROOM_ORIGIN_X, 0))
-            text(f'Level {level}', 279, 374, white, 63)
+            text(f'L{level}', 277, 374, white, 32)
+            self.draw_meters(image, font, white)
             self.error = False
         except VIEW_ERRORS:
             self.playing, self.error = False, True
@@ -478,8 +502,7 @@ class RouteViewer(ReplayPictures):
         draw.rectangle((max(1, x - 1), 359, min(510, x + 1), 365), fill=white)
         self.draw_highlights(image, draw, text, focus, gold, white)
         self.preview.draw(image, draw, text, gold, white)
-        action = 'Pause' if self.playing else 'Replay' if self.position == self.total else 'Play'
-        labels = {'play': action, 'back': 'Back', 'rate': f'{self.rate:g}x'}
+        labels = {'back': 'Back', 'rate': f'{self.rate:g}x'}
         for key in ('back', 'previous', 'play', 'next', 'rate', 'highlights'):
             left, top, right, bottom = CONTROLS[key]
             colour = gold if focus == key else white
@@ -487,11 +510,24 @@ class RouteViewer(ReplayPictures):
             cx = (left + right) // 2
             if key == 'highlights':
                 image.alpha_composite(symbol('star', focus == key), (cx - 7, 368))
+            elif key == 'play':
+                if self.playing:
+                    for x in (cx - 4, cx + 2):
+                        draw.rectangle((x, 369, x + 2, 379), fill=colour)
+                elif self.position == self.total:
+                    draw.arc((cx - 5, 369, cx + 5, 379), -56, 225, fill=colour, width=2)
+                    draw.polygon(((cx - 5, 368), (cx + 1, 369), (cx - 4, 374)), fill=colour)
+                else:
+                    draw.polygon(((cx - 3, 369), (cx + 5, 374), (cx - 3, 379)), fill=colour)
             elif key in labels:
                 text(labels[key], cx, 374, colour, right - left - 3)
             else:
                 dx = 1 if key == 'next' else -1
                 draw.polygon(((cx - dx * 4, 370), (cx + dx * 3, 374), (cx - dx * 4, 378)), fill=colour)
                 draw.line((cx + dx * 5, 370, cx + dx * 5, 378), fill=colour)
-        text(f'{format_time(self.elapsed)} / {format_time(self.total)}', 411, 374, gold, 195)
+        elapsed, total = format_time(self.elapsed), format_time(self.total)
+        # Two single-digit minute readings fit with both fractions. Keep
+        # the elapsed hundredths on longer routes and trim only the total.
+        clock = f'{elapsed}/{total}' if self.total < 600 * TICKS_PER_SECOND else f'{elapsed} / {total[:-3]}'
+        text(clock, 371, 374, gold, 151)
         return image

@@ -1,12 +1,13 @@
 """Passive replay artwork. No fighter, room change or control sampling."""
 
+from functools import cached_property
 from struct import error as StructError
 
 from PIL import Image, ImageChops, ImageOps
 
 from pop2.animation_data import parse_aframe_records, shape_id_for_action
 from pop2.caverns import cavern_clip_top, cavern_exit_clip, ruins_clip_right
-from pop2.combat_art import sword_palette_for_level
+from pop2.combat_art import HealthArtwork, sword_palette_for_level
 from pop2.ghost_pose import HIDDEN, MIRROR, SECOND_SWORD, SHADOW, SWORD
 from pop2.object_order import object_drawing_x
 from pop2.render_opening import (ROOM_HEIGHT, ROOM_ORIGIN_X, ROOM_WIDTH, character_sprite_top,
@@ -50,6 +51,11 @@ class GhostArt:
         self.sword_colours = sword_palette_for_level(resources.prince, kind)
         self.attachments = {1: resources.attachment_frames}
         self.shapes = {}
+
+    @cached_property
+    def health_art(self):
+        """Only legacy solo playback needs its own set of bottles."""
+        return HealthArtwork(self.resources.kid, self.colours, self.resources.first_shape_id)
 
     def body(self, pose, style):
         r = self.resources

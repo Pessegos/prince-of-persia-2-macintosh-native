@@ -284,6 +284,86 @@ class WatchRoomTests(HallWindow, unittest.TestCase):
         self.assertNotIn('meters', stage.at(2))
         self.assertNotIn('guard', stage.at(2))
 
+    def test_replay_bottles_match_both_live_edges_including_blink_half_and_missing_history(self):
+        scene = self.scene
+        scene.load_level(1)
+        scene.jump_to_room(9, row=1, x=286, facing=0)
+        scene.recording = track = Track()
+        left, right = (1, 366, 66, 384), (447, 366, 511, 384)
+        expected = {}
+        for i, (life, points) in enumerate(((5, 10), (1, 5), (1, 5), (0, 0))):
+            scene.combat.player.life, scene.combat.player.max_life = life, 5
+            scene.combat.world_frame = 10 + i
+            head = SimpleNamespace(state=SimpleNamespace(actor_type=7), life=points)
+            with patch.object(scene.combat, 'health_opponent', return_value=head):
+                scene.render()
+            expected[track.ticks] = [scene.screenshot_viewport.crop(box).tobytes() for box in (left, right)]
+            track.record(scene, 5)
+        self.assertNotEqual(expected[5][0], expected[10][0])
+        v = self.reopen()
+        self.addCleanup(v.close)
+        v.markers = 'off'
+        with patch.object(scene.combat, 'health_opponent', side_effect=AssertionError('live combat')):
+            for tick in (15, 5, 0, 10, 5):
+                v.seek(tick)
+                image = v.draw(scene.ui_font, None)
+                self.assertFalse(v.error)
+                self.assertEqual([image.crop(box).tobytes() for box in (left, right)], expected[tick])
+                # The floor at y=346 stays visible. The seek handle begins at y=359.
+                self.assertEqual(image.crop((1, 320, 511, 359)).tobytes(),
+                                 v.picture()[0].crop((0, 320, 510, 359)).tobytes())
+            stage = v.track.levels[1].stage
+            old = stage.at(0)
+            del old['meters']
+            for groups in (old, None):
+                with patch.object(stage, 'at', return_value=groups):
+                    v.seek(0 if groups else 10)
+                    image = v.draw(scene.ui_font, None)
+                    self.assertFalse(v.error)
+                    self.assertEqual(image.crop(left).tobytes(), expected[v.tick][0])
+                    self.assertIsNone(image.crop(right).convert('RGB').getbbox())
+
+    def test_large_counts_fit_at_both_ends_and_follow_the_selected_camera(self):
+        from pop2.ghost_comparison import Comparison
+        from pop2.ghost_viewer import CONTROLS
+        from pop2.speedrun_hud import timer_text
+
+        scene = self.scene
+        scene.load_level(1)
+        scene.jump_to_room(9, row=1, x=286, facing=0)
+
+        def capture(life, capacity, halves):
+            scene.recording = Track()
+            scene.combat.player.life, scene.combat.player.max_life = life, capacity
+            head = SimpleNamespace(state=SimpleNamespace(actor_type=8), life=halves)
+            with patch.object(scene.combat, 'health_opponent', return_value=head):
+                scene.render()
+            scene.recording.record(scene, 5)
+            return self.reopen().track
+
+        a = capture(12, 12, 24)
+        b = capture(7, 12, 11)
+        v = RouteViewer(a, scene.resources, comparison=Comparison(a, b))
+        self.addCleanup(v.close)
+        v.playing = False
+        controls = None
+        for player, enemy in (('12/12', '12'), ('7/12', '5.5'), ('12/12', '12')):
+            with patch.object(scene.ui_font, 'text', wraps=scene.ui_font.text) as labels, \
+                    patch('pop2.ghost_viewer.timer_text', wraps=timer_text) as times:
+                image = v.draw(scene.ui_font, 'play')
+            self.assertFalse(v.error)
+            values = [call.args[0] for call in labels.call_args_list]
+            self.assertIn(player, values)
+            self.assertIn(enemy, values)
+            self.assertIn('0:00.00/0:00.08', [call.args[1] for call in times.call_args_list])
+            self.assertIsNone(image.crop((64, 366, 66, 384)).convert('RGB').getbbox())
+            self.assertIsNone(image.crop((447, 366, 449, 384)).convert('RGB').getbbox())
+            row = image.crop((CONTROLS['back'][0], 366, CONTROLS['highlights'][2] + 1, 384)).tobytes()
+            if controls is None:
+                controls = row
+            self.assertEqual(row, controls)
+            v.swap()
+
     def test_missing_optional_picture_and_full_stage_keep_the_race(self):
         scene = self.scene
         scene.jump_to_room(3, row=2, x=211, facing=0)
@@ -772,7 +852,8 @@ class GhostWindowTests(HallWindow, unittest.TestCase):
                 with patch('pop2.ghost_viewer.timer_text', wraps=timer_text) as labels:
                     scene.redraw_menu()
                 values = [call.args[1] for call in labels.call_args_list]
-                self.assertEqual(values[:2], ['Level 1', f'Level {level}'])
+                # The compact status strip abbreviates only the current level.
+                self.assertEqual(values[:2], ['L1', f'Level {level}'])
                 shown = photo()
                 self.assertIsNone(ImageChops.difference(shown, expected(shown.size, frame, left)).getbbox())
             with patch.object(scene, 'show_screenshot_toast'):
