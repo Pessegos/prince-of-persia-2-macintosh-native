@@ -358,6 +358,16 @@ class HighlightPlayerTests(unittest.TestCase):
             self.assertEqual(v.comparison, shown)
             self.assertEqual(v.position, gain.moment.tick)
             self.assertFalse(v.reel or v.playing or v.preview.target)
+            v.activate('rate')
+            v.watch_highlights()
+            v.show_moment(gain.moment, play=True)
+            self.assertEqual(v.comparison, shown)
+            self.assertTrue(v.playing)
+            self.assertFalse(v.selected or v.reel or v.preview.target)
+            self.assertEqual(v.position, gain.moment.tick)
+            v.advance(10)
+            v.advance(10.25)
+            self.assertEqual(v.elapsed, gain.moment.tick + 30)
 
     def test_only_realign_a_separated_clip_when_level_starts_can_reunite_the_pair(self):
         from contextlib import closing

@@ -178,13 +178,14 @@ class RouteViewer(ReplayPictures):
     def show_markers(self):
         return self.markers == 'always' or self.markers == 'auto' and (not self.playing or self.near_bar)
 
-    def show_moment(self, moment):
+    def show_moment(self, moment, *, play=False):
         self.preview.hide()
-        self.playing = False
+        self.playing, self.dragging = play, False
         self.align(self.alignment(moment))
         self.reel = None
         self.reposition(moment.tick)
-        self.selected = moment
+        if not play:
+            self.selected = moment
 
     def preview_moment(self, x, moment, caption):
         pair = self.alignment(moment)

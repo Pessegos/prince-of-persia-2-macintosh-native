@@ -142,7 +142,7 @@ class GhostPage:
                     self.viewer.panel.locate(page, pin.moment)
                 else:
                     if pin:
-                        self.viewer.show_moment(pin.moment)
+                        self.viewer.show_moment(pin.moment, play=True)
                     page.focus = 'play'
             else:
                 self.viewer.activate(key, x=x, step=step)

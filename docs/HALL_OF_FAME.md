@@ -614,9 +614,11 @@ the bar. Select that button in the list to cycle through **Always**,
 list are available in all three modes.
 
 Point at a symbol for the picture, reason, level and time. Click to
-pause on that picture. A small dot and a count in the preview indicate
-nearby moments. Clicking this group opens the list at the highlighted
-row. The bar below the symbols still accepts clicks and drags anywhere.
+play the full replay from that moment at the selected speed, even when
+paused. A small dot and a count in the preview indicate nearby moments.
+Click this group and choose a row to start playing. Back cancels the
+choice. Open the list with the star or **H** to inspect a still picture.
+The bar below the symbols still accepts clicks and drags anywhere.
 
 | Symbol | What it marks |
 | --- | --- |

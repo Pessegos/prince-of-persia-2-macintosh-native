@@ -20,6 +20,7 @@ ROWS = 5
 class HighlightMenu:
     def __init__(self, viewer):
         self.resume = viewer.playing
+        self.autoplay = False
         viewer.playing = viewer.dragging = False
         viewer.near_bar = False
         viewer.last = None
@@ -98,6 +99,7 @@ class HighlightMenu:
 
     def locate(self, page, moment):
         """A crowded marker opens on its leading moment, with its neighbours accessible."""
+        self.autoplay = True
         self.page, index = divmod(self.rows.index(moment), ROWS)
         self.focus(page, index)
 
@@ -150,7 +152,7 @@ class HighlightMenu:
             self.turn(page, 1 if key == 'next' else -1)
         elif isinstance(key, int):
             self.close(page, resume=False)
-            viewer.show_moment(self.visible[key])
+            viewer.show_moment(self.visible[key], play=self.autoplay)
         return 'changed'
 
 
@@ -166,7 +168,7 @@ def hint(viewer, focus):
             return 'Compared with your previous best run.'
         if mark.kind == 'best':
             return 'Your fastest time here up to this victory.'
-        return 'Jump to this moment and pause.'
+        return 'Play from this moment.' if viewer.panel.autoplay else 'Jump to this moment and pause.'
     if data.bookmarks.error:
         return data.bookmarks.error
     if focus == 'bookmark':

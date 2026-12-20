@@ -699,6 +699,43 @@ class GhostWindowTests(HallWindow, unittest.TestCase):
         self.assertEqual(before, (self.history.read_bytes(), self.path.read_bytes(),
                                   load_preferences(), scene.combat.world_frame))
 
+    def test_clicking_a_bookmark_plays_from_the_preview_even_from_pause_or_the_reel(self):
+        scene = self.scene
+        page = self.run_and_win()
+        self.key('Return')
+        self.key('Return')
+        self.click('replay')
+        viewer = page.speed.ghost.viewer
+        self.addCleanup(viewer.close)
+        self.key('space')
+        viewer.seek(411)
+        self.key('b')
+        self.click('rate')
+        pin = viewer.highlights.pins[0]
+        self.assertEqual((pin.moment.tick, pin.count), (411, 1))
+        for state in ('paused', 'playing', 'reel'):
+            with self.subTest(state=state):
+                if state == 'reel':
+                    self.key('h')
+                    self.click('reel')
+                else:
+                    viewer.seek(10)
+                self.assertEqual(viewer.playing, state != 'paused')
+                with patch.object(scene, 'dev_pointer', return_value=(pin.x, 353)):
+                    scene.dev_hover(SimpleNamespace(state=0))
+                    self.assertEqual(viewer.preview.target.tick, 411)
+                    scene.dev_click(SimpleNamespace(num=1))
+                    scene.dev_release(SimpleNamespace(num=1))
+                self.assertEqual((viewer.position, viewer.rate, page.speed.focus), (411, 2, 'play'))
+                self.assertTrue(viewer.playing and viewer.pending)
+                self.assertFalse(viewer.selected or viewer.preview.target or viewer.dragging or viewer.reel)
+                viewer.advance(10)
+                viewer.advance(10.25)
+                self.assertEqual(viewer.position, 441)
+        self.key('space')
+        self.assertFalse(viewer.playing)
+        self.key('Escape')
+
     def test_hover_finish_and_clustered_bookmarks_leave_the_whole_seek_bar_usable(self):
         from pop2.speedrun_hud import timer_text
 
@@ -737,6 +774,7 @@ class GhostWindowTests(HallWindow, unittest.TestCase):
                 self.assertEqual(viewer.panel.visible[1].tick, 5)
                 self.pad('a')
                 self.assertIsNone(viewer.panel)
+                self.assertTrue(viewer.playing)
                 self.assertEqual(viewer.position, 0)
         self.assertFalse(viewer.playing)
         self.assertEqual(viewer.position, viewer.total)
