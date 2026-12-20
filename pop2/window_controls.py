@@ -811,9 +811,7 @@ class WindowControls(InputRouting):
         from pop2.screenshot_gallery import ScreenshotGallery
 
         self.dispose_screenshot_gallery()
-        self.game_menu.screenshot_gallery = ScreenshotGallery(self.screenshot_settings.folder,
-            self.screenshot_settings.scale, getattr(self, 'screenshot_include_ui', False),
-            getattr(self, 'screenshot_include_filter', False))
+        self.game_menu.screenshot_gallery = ScreenshotGallery.from_settings(self.screenshot_settings)
         self.schedule_screenshot_gallery()
 
     def dispose_screenshot_gallery(self):
@@ -902,16 +900,22 @@ class WindowControls(InputRouting):
             gallery.commit_folder()
         elif action == 'gallery_delete':
             gallery.delete_capture()
-        elif action == 'gallery_scale':
+        elif action in ('gallery_scale', 'gallery_options'):
+            settings = self.screenshot_settings
+            previous_scale = settings.scale
+            settings.scale = gallery.scale
+            settings.include_ui = gallery.include_ui
+            settings.include_filter = gallery.include_filter
             try:
-                ScreenshotSettings(self.screenshot_settings.folder, gallery.scale).save()
-                self.screenshot_settings.scale = self.game_menu.screenshot_scale = gallery.scale
+                settings.save()
+                self.game_menu.screenshot_scale = settings.scale
                 gallery.error = ''
             except OSError:
-                gallery.scale = self.screenshot_settings.scale
-                gallery.error = 'Could not remember PNG size.'
-        self.screenshot_include_ui = gallery.include_ui
-        self.screenshot_include_filter = gallery.include_filter
+                if action == 'gallery_scale':
+                    gallery.scale = settings.scale = previous_scale
+                    gallery.error = 'Could not remember PNG size.'
+                else:
+                    gallery.error = 'PNG options for this session only.'
         self.redraw_screenshot_gallery()
         self.schedule_screenshot_gallery()
 

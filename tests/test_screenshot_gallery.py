@@ -305,15 +305,16 @@ class ScreenshotGalleryTests(unittest.TestCase):
 
     def test_explicit_folder_confirmation_creates_and_remembers_destination(self):
         gallery = self.gallery()
+        gallery.include_ui = gallery.include_filter = True
         gallery.choose_folder()
         destination = self.folder / 'new' / 'screenshots'
         gallery.draft = str(destination)
         gallery.focus = 46
         self.assertEqual(gallery.activate(), 'gallery_folder')
-        with patch.object(ScreenshotSettings, 'save') as save:
+        with patch.object(ScreenshotSettings, 'save', autospec=True) as save:
             gallery.commit_folder()
             self.drain(gallery)
-        save.assert_called_once_with()
+        save.assert_called_once_with(ScreenshotSettings(destination.resolve(), gallery.scale, True, True))
         self.assertTrue(destination.is_dir())
         self.assertEqual(gallery.folder, destination.resolve())
         self.assertEqual(gallery.committed_folder, destination.resolve())

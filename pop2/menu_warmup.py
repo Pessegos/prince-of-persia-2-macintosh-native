@@ -53,7 +53,7 @@ def warm_steps(scene):
     native = Image.new('RGBA', (512, 384), (0, 0, 0, 255))
 
     # Screenshots: the folder's listing, the newest thumbnails, the selected picture and the lava.
-    gallery = ScreenshotGallery(scene.screenshot_settings.folder, scene.screenshot_settings.scale)
+    gallery = ScreenshotGallery.from_settings(scene.screenshot_settings)
     try:
         wide = ScreenshotGallery.wide_layout(width, height)[0]
         source = Image.new('RGBA', page_size(width, height, wide), (0, 0, 0, 255))

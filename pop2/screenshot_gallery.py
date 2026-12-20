@@ -423,6 +423,10 @@ class ScreenshotGallery:
         rect = (48, 44, 464, 338) if self.choosing else (80, 121, 432, 270) if self.deleting else self.PANEL
         return rect, point, wide
 
+    @classmethod
+    def from_settings(cls, settings):
+        return cls(settings.folder, settings.scale, settings.include_ui, settings.include_filter)
+
     def __init__(self, folder, scale=3, include_ui=False, include_filter=False):
         self.lay_out()
         self.folder, self.scale, self.include_ui = Path(folder), scale, include_ui
@@ -670,12 +674,15 @@ class ScreenshotGallery:
         if self.commit_key is not None:
             return
         self.revision += 1
-        path, scale = self.path_value(), self.scale
+        # Snapshot all four options before the worker validates the new folder.
+        settings = ScreenshotSettings(self.path_value(), self.scale, self.include_ui, self.include_filter)
+
         def commit():
-            selected = path.resolve()
-            selected.mkdir(parents=True, exist_ok=True)
-            ScreenshotSettings(selected, scale).save()
-            return selected
+            settings.folder = settings.folder.resolve()
+            settings.folder.mkdir(parents=True, exist_ok=True)
+            settings.save()
+            return settings.folder
+
         self.commit_key = ('commit', self.revision)
         self.reads.request(self.commit_key, commit, -20)
 
@@ -949,8 +956,10 @@ class ScreenshotGallery:
             return 'gallery_scale'
         elif self.focus == 4:
             self.include_ui = not self.include_ui
+            return 'gallery_options'
         elif self.focus == 5:
             self.include_filter = not self.include_filter
+            return 'gallery_options'
         elif self.focus == 10:
             return 'gallery_back'
         elif self.focus == 11:

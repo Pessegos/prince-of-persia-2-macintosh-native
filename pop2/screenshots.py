@@ -19,6 +19,8 @@ SETTINGS_PATH = USER_OUTPUT_DIR / "screenshot-settings.json"
 class ScreenshotSettings:
     folder: Path = USER_OUTPUT_DIR / "screenshots"
     scale: int = 3
+    include_ui: bool = False
+    include_filter: bool = False
 
     @classmethod
     def load(cls, path=SETTINGS_PATH):
@@ -33,6 +35,8 @@ class ScreenshotSettings:
             scale = data.get("scale")
             if type(scale) is int and 1 <= scale <= 4:
                 settings.scale = scale
+            settings.include_ui = data.get("include_ui") is True
+            settings.include_filter = data.get("include_filter") is True
         except (OSError, ValueError):
             pass
         return settings
@@ -42,7 +46,9 @@ class ScreenshotSettings:
         path.parent.mkdir(parents=True, exist_ok=True)
         temporary = path.with_suffix(".tmp")
         temporary.write_text(json.dumps({"folder": str(self.folder.resolve()),
-                                         "scale": self.scale}, indent=2), encoding="utf-8")
+                                         "scale": self.scale,
+                                         "include_ui": self.include_ui,
+                                         "include_filter": self.include_filter}, indent=2), encoding="utf-8")
         temporary.replace(path)
 
 

@@ -86,6 +86,17 @@ class ScreenshotTests(unittest.TestCase):
                 self.assertEqual(ScreenshotSettings.load(path), ScreenshotSettings())
             self.assertEqual(ScreenshotSettings.load(path.with_name("missing.json")), ScreenshotSettings())
 
+    def test_legacy_and_invalid_capture_flags_keep_the_other_preferences(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / 'capture.json'
+            folder = (Path(directory) / 'shots').resolve()
+            for flags, expected in (({}, (False, False)),
+                                    (dict(include_ui=True, include_filter='false'), (True, False)),
+                                    (dict(include_ui=1, include_filter=True), (False, True))):
+                with self.subTest(flags=flags):
+                    path.write_text(json.dumps(dict(folder=str(folder), scale=2, **flags)), encoding='utf-8')
+                    self.assertEqual(ScreenshotSettings.load(path), ScreenshotSettings(folder, 2, *expected))
+
     def test_failed_png_write_does_not_leave_a_partial_file(self):
         with TemporaryDirectory() as directory:
             settings = ScreenshotSettings(Path(directory), 1)
@@ -142,6 +153,52 @@ class WindowScreenshotTests(unittest.TestCase):
         self.host.game_menu = GameMenu(page="screenshots")
         self.host.screenshot_settings = ScreenshotSettings()
         self.host.screenshot_viewport = Image.new("RGBA", (512, 384), "blue")
+
+    def test_gallery_remembers_each_checkbox_immediately_and_keeps_both_when_resizing(self):
+        host = self.host
+        with TemporaryDirectory() as directory, patch.object(host, 'redraw_screenshot_gallery'):
+            folder = Path(directory).resolve()
+            path = folder / 'settings.json'
+            host.screenshot_settings = ScreenshotSettings(folder, 2)
+            host.install_screenshot_gallery()
+            gallery = host.game_menu.screenshot_gallery
+            self.addCleanup(gallery.close)
+            save = ScreenshotSettings.save
+            with patch.object(ScreenshotSettings, 'save', autospec=True,
+                              side_effect=lambda settings: save(settings, path)) as write:
+                gallery.focus = 5
+                host.apply_game_action(gallery.key('space'))
+                self.assertEqual(ScreenshotSettings.load(path), ScreenshotSettings(folder, 2, False, True))
+                host.apply_game_action(gallery.click(*gallery.INCLUDE_UI[:2]))
+                self.assertEqual(ScreenshotSettings.load(path), ScreenshotSettings(folder, 2, True, True))
+                host.apply_game_action(gallery.click(*gallery.SCALES[3][:2]))
+                self.assertEqual(ScreenshotSettings.load(path), ScreenshotSettings(folder, 4, True, True))
+                host.apply_game_action(gallery.click(*gallery.INCLUDE_FILTER[:2]))
+                host.apply_game_action(gallery.key('Tab'))
+                self.assertEqual(write.call_count, 4)
+
+            restarted = WindowControls()
+            restarted.root = Mock()
+            restarted.game_menu = GameMenu(page='screenshots')
+            restarted.screenshot_settings = ScreenshotSettings.load(path)
+            restarted.install_screenshot_gallery()
+            restored = restarted.game_menu.screenshot_gallery
+            self.addCleanup(restored.close)
+            self.assertEqual((restored.include_ui, restored.include_filter, restored.scale), (True, False, 4))
+
+    def test_failed_checkbox_save_warns_and_keeps_options_for_this_session(self):
+        host = self.host
+        with TemporaryDirectory() as directory, patch.object(host, 'redraw_screenshot_gallery'), \
+                patch.object(ScreenshotSettings, 'save', side_effect=PermissionError()):
+            host.screenshot_settings = ScreenshotSettings(Path(directory), 2)
+            host.install_screenshot_gallery()
+            gallery = host.game_menu.screenshot_gallery
+            self.addCleanup(gallery.close)
+            host.apply_game_action(gallery.click(*gallery.INCLUDE_FILTER[:2]))
+            self.assertTrue(gallery.include_filter)
+            self.assertTrue(host.screenshot_settings.include_filter)
+            self.assertIn('session only', gallery.error)
+            self.assertEqual(host.screenshot_settings.scale, 2)
 
     def test_f8_does_not_repeat_resume_pause_or_skip_a_cutscene(self):
         host = self.host
