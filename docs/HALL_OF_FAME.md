@@ -2,6 +2,8 @@
 
 Press **Alt+H** to see the fastest complete games. Select **History** for
 every timed finish or **Classic** for the original minutes table.
+Click **▶** beside a name to [watch that replay](#watch-route) immediately.
+You can also choose **Watch replay** in the result after saving a victory.
 The [Hall guide](#reading-the-hall) explains the rankings and controls.
 Choose [Speedrun](#speedrun) beside the title or press **S** on a table
 to try the optional clock, race a recorded finish or practise a level.
@@ -100,8 +102,9 @@ level theme during play. It restores the previous pause state on exit.
 In **Best times** and **History**, move up or down or point at a row.
 The footer shows the local date with the year, deaths and loads for
 that finish. Use it to tell apart several wins under the same name.
-Open the row to see the full name and personal comparison. Returning
-from the details keeps the same page and row selected.
+Click **▶** for the replay or the rest of the row for the full name
+and personal comparison. Returning from either keeps the same page
+and row selected.
 
 | Page | What it shows |
 | --- | --- |
@@ -125,6 +128,7 @@ of accented letters match. An old Classic row cannot supply a previous time.
 | Switch tabs | Left/Right or click a tab | Left/Right on the D-pad or left stick |
 | Select a row or button | Up/Down, Tab, Shift+Tab or point at it | Up/Down on the D-pad or left stick |
 | Open a result | Enter, Space or click the row or its details hint | Lower face button, shown as A on Xbox, Cross on PlayStation or B on Nintendo |
+| Watch a recording | Click **▶** or open the result and select **Watch replay** | Open the result, select **Watch replay** and press the lower face button |
 | Go back | Esc or click Back | Right face button |
 | Browse History | Mouse wheel, page buttons or Page Up/Down. Home/End jump to the first/last page. | Shoulder buttons |
 | Enter a name | Type, click to place the caret, double-click or Ctrl+A to select all, Ctrl+V to paste. Choose Letters or press Insert for the on-screen keyboard. | The lower face button on an empty field opens the keyboard. Choose Letters to replace a suggested name. The lower button picks a key, the left button deletes, Start or Done asks for confirmation. |
@@ -294,9 +298,16 @@ including the time you spent before any retries.
 
 ### Choose a recording
 
-Open **Ghost** next to the Speedrun title, or on a recorded result in
-the Hall. **G** is the shortcut on these pages. A small play triangle
-in Best times and History marks a result with a local replay file.
+In **Best times** or **History**, click the gold **▶** beside a name.
+The same player opens from **Watch replay** in the result, including
+the victory screen. **Back** or **Esc** returns to the same row or
+result with the page and filters intact. These controls appear only for
+finishes with a local replay file. If it cannot be read, the score and
+level times stay available.
+
+Open **Ghost** next to the Speedrun title or on a recorded result
+to race a recording or change the ghost settings. **G** is the shortcut
+on these pages. **Watch route** opens the same player and returns here.
 **Choose** lists recorded, ranked games, including those outside the
 top five. The Speedrun **No loads** filter applies here. Open a partial
 or assisted run from History to watch it.

@@ -13,7 +13,7 @@ from pop2.ghost_race import Ghost
 from pop2.ghost_track import FRAME, Track
 from pop2.ghost_viewer import RouteViewer
 from pop2.hall_history import read_history
-from pop2.hall_of_fame import record_finish
+from pop2.hall_of_fame import ReplayRow, record_finish
 from pop2.level_transition import LevelExit
 from pop2.paths import ASSET_DIR
 from pop2.preferences import load_preferences
@@ -188,6 +188,40 @@ class GhostWindowTests(HallWindow, unittest.TestCase):
         scene.open_hall_of_fame(45)
         self.key('e')
         return scene.game_menu.hall_page
+
+    def test_watch_directly_then_return_to_the_paused_victory_table_or_details(self):
+        scene = self.scene
+        page = self.run_and_win()
+        self.key('Return')
+        self.key('Return')
+        self.assertTrue(page.celebrating and page.has_recording)
+        self.assertIn('Watch replay', self.labels())
+        before = self.history.read_bytes(), self.path.read_bytes(), load_preferences()
+        intro, win = scene.intro, page.detail
+        self.pad('dpright', 'a')
+        self.assertEqual(page.speed.view, 'watch')
+        self.assertTrue(page.speed.ghost.viewer.playing)
+        self.pad('b')
+        self.assertEqual((page.speed.view, page.focus), ('', 'replay'))
+        self.assertTrue(page.celebrating and scene.paused)
+        self.assertIs(page.detail, win)
+        self.assertIs(scene.intro, intro)
+        self.click('browse')
+        self.click(ReplayRow(0))
+        self.assertEqual(page.speed.view, 'watch')
+        self.assertIsNone(page.detail)
+        self.key('Escape')
+        self.assertEqual((page.speed.view, page.tab, page.focus), ('', 'best', 0))
+        self.click(0)
+        self.key('Tab')
+        self.key('Return')
+        self.assertEqual(page.speed.view, 'watch')
+        self.click('back')
+        self.assertEqual((page.speed.view, page.detail, page.focus), ('', win, 'replay'))
+        self.assertTrue(scene.paused)
+        self.assertIsNone(page.speed.ghost.viewer)
+        self.assertFalse(scene.speedrun.enabled)
+        self.assertEqual(before, (self.history.read_bytes(), self.path.read_bytes(), load_preferences()))
 
     def test_confirm_then_replay_from_victory_and_race_from_the_result(self):
         scene = self.scene

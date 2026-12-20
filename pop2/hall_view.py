@@ -8,6 +8,7 @@ from pop2 import menu_theme
 from pop2.bitmap_labels import label_text
 from pop2.campaign_timer import format_time
 from pop2.game_ui import DevelopmentMenu, centered_panel
+from pop2.hall_of_fame import ReplayRow
 from pop2.menu_theme import c
 
 
@@ -31,6 +32,13 @@ def tab_rect(index):
 def row_rect(index):
     y = 126 + index * 27
     return 48, y, 464, y + 25
+
+
+def replay_rect(index, history):
+    """Keep the hit area wider than the glyph and clear of both text columns."""
+    _, top, _, bottom = row_rect(index)
+    left = 238 if history else 231
+    return left, top + 1, left + 18, bottom - 1
 
 
 def controls(page):
@@ -60,7 +68,8 @@ def controls(page):
         yield 'back', CLOSE
     elif page.detail:
         if page.has_recording:
-            yield 'ghost', (354, 33, 464, 59)
+            yield 'replay', (242, 33, 385, 59)
+            yield 'ghost', (393, 33, 464, 59)
         yield 'levels', (48, 294, 179, 325)
         if page.celebrating:
             yield 'browse', CONTINUE
@@ -73,9 +82,12 @@ def controls(page):
         yield 'speedrun', (354, 33, 464, 59)
         for index, key in enumerate(page.TABS):
             yield key, tab_rect(index)
-        for index in range(len(page.visible)):
+        for index, finish in enumerate(page.visible):
+            # Hit the smaller play target before its enclosing details row.
+            if finish.victory.id in page.speed.ghost.ids:
+                yield ReplayRow(index), replay_rect(index, page.tab == 'history')
             yield index, row_rect(index)
-        if isinstance(page.focus, int):
+        if page.focused_row is not None:
             yield 'details', DETAILS
         if page.tab == 'best':
             yield 'filter', FILTER
@@ -92,7 +104,7 @@ def hit(page, buttons, x, y):
     target = next((key for key, rect in targets if DevelopmentMenu.contains(rect, x, y)), None)
     # The hint is another way to open the highlighted row. Moving there
     # must keep that row selected and its statistics visible.
-    return page.focus if target == 'details' else target
+    return page.focused_row if target == 'details' else target
 
 
 def name_line(page, font, color):
@@ -271,7 +283,7 @@ class HallView:
         classic = page.tab == 'classic'
         history = page.tab == 'history'
         if history:
-            columns = [('Date', 56, 'left'), ('Name', 132, 'left'), ('Run', 344, 'right'),
+            columns = [('Date', 56, 'left'), ('Name', 130, 'left'), ('Run', 344, 'right'),
                        ('Play time', 454, 'right')]
         elif classic:
             columns = [('Name', 88, 'left'), ('Minutes left', 454, 'right')]
@@ -286,7 +298,7 @@ class HallView:
         for i, item in enumerate(rows):
             left, top, right, bottom = row_rect(i)
             y = top + 12
-            chosen = not classic and page.focus == i
+            chosen = not classic and page.focused_row == i
             if chosen or i % 2 == 0:
                 self.draw.rectangle((left, top, right, bottom), fill=c('#303030' if chosen else '#1c1c1c'))
             if chosen:
@@ -297,18 +309,21 @@ class HallView:
                 self.text(item.name, 88, y, self.white, 'left', 268)
                 self.text(item.minutes, 454, y, self.gold, 'right', 68)
                 continue
-            recorded = item.victory.id in page.speed.ghost.ids
-            if recorded:
-                # The play mark occupies the end of the name column.
-                x = 245 if history else 236
+            play = ReplayRow(i)
+            name_x, name_end = (130, 254) if history else (88, 244)
+            if play in self.boxes:
+                left, top, right, bottom = self.boxes[play]
+                if page.focus == play:
+                    self.draw.rectangle((left, top, right - 1, bottom - 1), fill=c('#222222'), outline=self.gold)
+                name_end = left - 2
+                x = left + 7
                 self.draw.polygon(((x, y - 4), (x, y + 4), (x + 6, y)), fill=self.gold)
+            self.text(item.name, name_x, y, self.white, 'left', name_end - name_x, shorten=True)
             if history:
                 secondary = self.white if chosen else self.muted
                 self.text(date_label(item, short=True), 56, y, secondary, 'left', 68)
-                self.text(item.name, 132, y, self.white, 'left', 107 if recorded else 122, shorten=True)
                 self.text(category(item), 344, y, secondary, 'right', 80)
             else:
-                self.text(item.name, 88, y, self.white, 'left', 141 if recorded else 156, shorten=True)
                 self.text(item.victory.minutes, 454, y, self.white, 'right')
             self.text(format_time(item.ticks), 454 if history else 356, y,
                       self.gold if chosen or not history and not i else self.white, 'right', 101)
@@ -344,6 +359,12 @@ class HallView:
             return
         key = self.page.details_key
         centre = (DETAILS[0] + DETAILS[2]) // 2
+        if self.page.replay_error == finish.victory.id:
+            self.text('No replay', centre, 309, c('#ff9b9b'))
+            return
+        if isinstance(self.page.focus, ReplayRow):
+            self.text('Watch replay', centre, 309, self.gold)
+            return
         if key is None:
             self.text('Click for details', centre, 309, self.muted)
             return
@@ -379,8 +400,8 @@ class HallView:
             hint = 'Ranked by minutes remaining' if page.entries else ''
         if page.focus == 'speedrun':
             self.text('Timer, splits and level practice', 256, 275, self.muted)
-        elif isinstance(page.focus, int):
-            self.row_info(page.visible[page.focus])
+        elif page.focused_row is not None:
+            self.row_info(page.visible[page.focused_row])
         else:
             self.text(hint, 256, 275, self.muted, width=406)
         self.button('close', 'Continue' if page.saved else 'Back' if self.menu.return_to_menu else 'Close')
@@ -408,7 +429,12 @@ class HallView:
     def summary(self):
         page, finish = self.page, self.page.detail
         run, comparison = finish.campaign, page.comparison
-        self.ghost_title(finish.name)
+        if page.has_recording:
+            self.title(finish.name, center=141, radius=93)
+            self.button('replay', 'Watch replay')
+            self.button('ghost', 'Ghost')
+        else:
+            self.title(finish.name)
         self.hero(run, finish.victory.minutes, date_label(finish))
         title, message = best_message(finish, comparison, uninterrupted=page.filtered)
         if comparison.rank:
@@ -421,7 +447,9 @@ class HallView:
         self.text(title, 256, 172 if message else 180, self.gold, width=404)
         self.text(message, 256, 195, self.white, width=404)
         self.statistics(run, 238)
-        if page.celebrating and page.speed.ghost.save_error:
+        if page.replay_error == finish.victory.id:
+            self.text('Replay unavailable. Time saved.', 256, 278, c('#ff9b9b'))
+        elif page.celebrating and page.speed.ghost.save_error:
             label = 'Saved in History. Classic and replay failed.' if page.classic_error else 'Time saved. Replay unavailable.'
             self.text(label, 256, 278, c('#ff9b9b'), width=408)
         elif page.celebrating and page.classic_error:

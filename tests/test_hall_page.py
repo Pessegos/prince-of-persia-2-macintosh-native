@@ -5,9 +5,10 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
+from pop2 import ghost_files
 from pop2.game_menu import GameMenu
 from pop2.hall_history import Finish, read_history
-from pop2.hall_of_fame import Entry, HallOfFamePage, history_path, record_finish, save_hall
+from pop2.hall_of_fame import Entry, HallOfFamePage, ReplayRow, history_path, record_finish, save_hall
 from pop2.hall_view import best_message, controls, date_label
 from tests.test_hall_history import finish
 
@@ -172,6 +173,125 @@ class HallPageTests(unittest.TestCase):
         self.assertEqual(page.tab, 'best')
         self.press('Left')
         self.assertEqual(page.tab, 'classic')
+
+    def test_play_marks_are_separate_from_details_without_adding_steps_between_rows(self):
+        recorded, solo = finish('Same', day=1), finish('Same', 6100, day=2)
+        for item in (recorded, solo):
+            record_finish(item, self.path)
+        page = self.browse()
+        page.speed.ghost.ids.add(recorded.victory.id)
+        for tab, index in (('best', 0), ('history', 1)):
+            self.click(tab)
+            boxes = dict(controls(page))
+            mark = ReplayRow(index)
+            self.assertNotIn(ReplayRow(1 - index), boxes)
+            x, y, right, bottom = boxes[mark]
+            self.assertGreaterEqual(right - x, 16)
+            self.assertGreaterEqual(bottom - y, 16)
+            for point in ((x, y), (right - 1, bottom - 1)):
+                self.assertEqual(self.menu.hit(*point), mark)
+            for column in (x - 1, right, 100, 355):
+                self.assertEqual(self.menu.hit(column, y), index)
+            self.assertEqual(self.menu.hit(x, boxes[1 - index][1] + 12), 1 - index)
+            self.menu.hover(x, y)
+            self.assertEqual(page.focused_row, index)
+            self.press('Down' if index == 0 else 'Up')
+            self.assertEqual(page.focus, 1 - index)
+            self.menu.hover(x, y)
+            self.menu.hover(-1, -1)
+            self.assertEqual(page.focus, index)
+            self.press('Return')
+            self.assertEqual(page.detail, recorded)
+            self.assertIn('replay', page.controls)
+            self.assertIn('ghost', page.controls)
+            self.click('back')
+            self.click(1 - index)
+            self.assertEqual(page.detail, solo)
+            self.assertNotIn('replay', dict(controls(page)))
+            self.assertNotIn('replay', page.controls)
+            self.click('back')
+        self.click('classic')
+        self.assertNotIn(ReplayRow(0), dict(controls(page)))
+
+    def test_direct_play_reads_the_clicked_file_and_preserves_filters_page_and_target(self):
+        from pop2.ghost_track import Track
+        from tests.test_ghost_track import TestResources, pose, segment
+
+        resources = TestResources()
+        items = [finish('Same', 840 + 5 * i, day=i, partial=i == 2, assisted=i == 1, loads=int(i == 0))
+                 for i in range(9)]
+        for item in items:
+            record_finish(item, self.path)
+            track = Track()
+            for level, stats in item.campaign.levels.items():
+                segment(track, level, [pose(1)] * (stats.ticks // 5))
+            self.assertTrue(ghost_files.save_finish(item, track, resources, self.path))
+        page = self.browse()
+        speed = page.speed
+        speed.ghost.resources = resources
+        speed.clock.uninterrupted = True
+        speed.clock.refresh(page.history)
+        target = speed.clock.target
+        self.click('filter')
+        self.assertEqual(page.visible[0], items[3])
+        with patch.object(ghost_files, 'read_finish', wraps=ghost_files.read_finish) as read:
+            self.menu.hover(*dict(controls(page))[ReplayRow(0)][:2])
+            self.assertFalse(read.called)
+            self.assertEqual(self.click(ReplayRow(0)), 'watch_route')
+            read.assert_called_once_with(items[3], resources, self.path)
+        self.assertEqual(speed.ghost.viewer.total, items[3].ticks)
+        self.assertIsNone(page.detail)
+        self.click('back')
+        self.assertEqual((speed.view, page.tab, page.focus, page.filtered), ('', 'best', 0, True))
+        self.press('Right', 'Next')
+        for index in (1, 2, 3):
+            item = items[3 - index]
+            self.assertEqual(page.visible[index], item)
+            self.assertEqual(self.click(ReplayRow(index)), 'watch_route')
+            viewer = speed.ghost.viewer
+            self.assertEqual(viewer.total, item.ticks)
+            with patch.object(viewer, 'close') as close:
+                self.press('Escape')
+                close.assert_called_once()
+            self.assertIsNone(speed.ghost.viewer)
+            self.assertEqual((speed.view, page.tab, page.page, page.focus), ('', 'history', 1, index))
+            self.click(index)
+            self.assertEqual(self.click('replay'), 'watch_route')
+            self.assertEqual(speed.ghost.viewer.total, item.ticks)
+            self.click('back')
+            self.assertEqual((speed.view, page.detail, page.focus), ('', item, 'replay'))
+            self.press('Escape')
+        self.assertTrue(speed.clock.uninterrupted and page.uninterrupted)
+        self.assertIs(speed.clock.target, target)
+        self.assertFalse(speed.clock.enabled)
+        self.assertIsNone(speed.ghost.settings.reference)
+
+    def test_damaged_recording_drops_only_its_play_controls_and_keeps_the_result(self):
+        from tests.test_ghost_track import TestResources
+
+        folder = ghost_files.directory(self.path)
+        folder.mkdir(parents=True)
+        for day in (1, 2):
+            row = finish(day=day)
+            record_finish(row, self.path)
+            (folder / (row.victory.id + '.p2r')).write_bytes(b'damaged')
+        before = self.history.read_bytes(), self.path.read_bytes()
+        page = self.browse()
+        page.speed.ghost.resources = TestResources()
+        self.assertEqual(self.click(ReplayRow(0)), 'changed')
+        self.assertEqual(page.replay_error, page.visible[0].victory.id)
+        self.assertNotIn(ReplayRow(0), dict(controls(page)))
+        self.assertIn(ReplayRow(1), dict(controls(page)))
+        self.click(1)
+        self.assertEqual(self.click('replay'), 'changed')
+        self.assertEqual(page.detail, page.visible[1])
+        self.assertNotIn('replay', page.controls)
+        self.assertEqual(page.focus, 'back')
+        self.assertFalse(page.speed.view)
+        self.assertIsNone(page.speed.ghost.viewer)
+        self.click('levels')
+        self.assertTrue(page.levels)
+        self.assertEqual((self.history.read_bytes(), self.path.read_bytes()), before)
 
     def test_details_hint_opens_the_highlighted_row(self):
         for day in range(7):

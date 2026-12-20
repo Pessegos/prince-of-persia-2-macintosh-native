@@ -24,6 +24,7 @@ class GhostPage:
     selected: Finish | None = None
     track: Track | None = None
     viewer: object = None
+    watch_return: tuple = ('', 'timer')
     runs: list = field(default_factory=list)
     save_error: bool = False
 
@@ -53,8 +54,20 @@ class GhostPage:
 
     def preview(self, finish):
         self.selected = finish
-        self.track = (ghost_files.read_finish(finish, self.resources, self.path)
-                      if finish and self.resources is not None else None)
+        self.track = self.recording(finish)
+
+    def recording(self, finish):
+        if finish and self.resources is not None:
+            return ghost_files.read_finish(finish, self.resources, self.path)
+
+    def watch(self, page, track):
+        """Return to the invoking screen, including a Hall row outside Speedrun."""
+        from pop2.ghost_viewer import RouteViewer
+
+        self.viewer = RouteViewer(track, self.resources)
+        self.watch_return = page.view, page.focus
+        page.view, page.focus = 'watch', 'play'
+        return 'watch_route'
 
     def controls(self, page):
         items = []
@@ -117,11 +130,7 @@ class GhostPage:
             page.page, page.focus = divmod(index, MAX_ENTRIES)
             page.view = 'ghost_runs'
         elif key == 'watch':
-            from pop2.ghost_viewer import RouteViewer
-
-            self.viewer = RouteViewer(self.track, self.resources)
-            page.view, page.focus = 'watch', 'play'
-            return 'watch_route'
+            return self.watch(page, self.track)
         elif key == 'train':
             if self.trial:
                 self.settings.practice = 'best'
@@ -137,7 +146,7 @@ class GhostPage:
         if page.view == 'watch':
             self.viewer.close()
             self.viewer = None
-            page.view, page.focus = 'ghost', 'watch'
+            page.view, page.focus = self.watch_return
         elif page.view == 'ghost_runs':
             page.candidates = page.records.runs
             page.view, page.focus = 'ghost', 'recording'

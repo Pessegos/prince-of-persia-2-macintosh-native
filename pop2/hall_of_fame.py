@@ -110,6 +110,12 @@ def add_player(entries, minutes):
     return entries, position
 
 
+@dataclass(frozen=True)
+class ReplayRow:
+    """The play mark inside a timed row. The row stays one navigation step."""
+    index: int
+
+
 @dataclass
 class HallOfFamePage:
     """The menu page. `position` is the row being named after a victory."""
@@ -118,7 +124,7 @@ class HallOfFamePage:
     draft: str = ''
     caret: int = 0
     confirming: bool = False
-    focus: str | int = 'close'
+    focus: str | int | ReplayRow = 'close'
     saved: bool = False
     path: Path | None = None
     victory: Victory | None = None
@@ -137,6 +143,7 @@ class HallOfFamePage:
     error: str = ''
     history_error: bool = False
     classic_error: bool = False
+    replay_error: str = ''
     details_key: str | None = 'Enter'  # None when pointing with the mouse
     speed: SpeedrunPage = field(default_factory=SpeedrunPage)
 
@@ -163,6 +170,26 @@ class HallOfFamePage:
     @property
     def has_recording(self):
         return bool(self.detail and self.detail.victory.id in self.speed.ghost.ids)
+
+    @property
+    def focused_row(self):
+        if isinstance(self.focus, ReplayRow):
+            return self.focus.index
+        if isinstance(self.focus, int):
+            return self.focus
+
+    def watch_finish(self, finish):
+        """Read only this recording, independently of race targets and filters."""
+        ghost = self.speed.ghost
+        track = ghost.recording(finish)
+        if track is None:
+            # The file can disappear or fail validation after indexing the Hall.
+            ghost.ids.discard(finish.victory.id)
+            self.replay_error = finish.victory.id
+            if self.detail:
+                self.focus = 'continue' if self.celebrating else 'back'
+            return 'changed'
+        return ghost.watch(self.speed, track)
 
     @classmethod
     def browse(cls, path=None):
@@ -337,7 +364,7 @@ class HallOfFamePage:
         if self.levels:
             return ['compare', 'back'] if self.can_compare else ['back']
         if self.detail:
-            extra = ['ghost'] if self.has_recording else []
+            extra = ['replay', 'ghost'] if self.has_recording else []
             if self.celebrating:
                 return [*extra, 'levels', 'browse', 'continue']
             return [*extra, 'levels', 'race', 'back'] if self.detail.ranked else [*extra, 'levels', 'back']
@@ -354,6 +381,8 @@ class HallOfFamePage:
         return ['speedrun', *controls, 'close']
 
     def move(self, step):
+        if isinstance(self.focus, ReplayRow):
+            self.focus = self.focus.index
         controls = self.controls
         if self.focus not in controls:
             self.focus = controls[0]
@@ -495,6 +524,11 @@ class HallOfFamePage:
             return self.back()
         elif target == 'speedrun':
             return self.speed.open(self.history)
+        elif isinstance(target, ReplayRow):
+            self.focus = target.index
+            return self.watch_finish(self.visible[target.index])
+        elif target == 'replay' and self.has_recording:
+            return self.watch_finish(self.detail)
         elif target == 'ghost' and self.has_recording:
             self.speed.open(self.history)
             return self.speed.ghost.open(self.speed, self.detail)
@@ -519,6 +553,9 @@ class HallOfFamePage:
 
     def hover(self, target):
         if target is None:
+            if not self.speed.view and isinstance(self.focus, ReplayRow):
+                self.focus = self.focus.index
+                return True
             return False
         if self.speed.view:
             changed = target != self.speed.focus
