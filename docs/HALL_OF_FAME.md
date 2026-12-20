@@ -9,6 +9,8 @@ Choose [Speedrun](#speedrun) beside the title or press **S** on a table
 to try the optional clock, race a recorded finish or practise a level.
 Choose [Ghost](#phase-4--ghost-and-replays) or press **G** in Speedrun
 to watch a route or race a translucent Prince.
+To [compare two replays](#phase-5--watch-both), open a finish and choose
+**Level times → Compare**, then **Watch both** or a level.
 
 Press **F3** during a game to see elapsed play time, time in the current
 level, deaths and restarts. After a victory, F3 in the introduction, demo
@@ -465,6 +467,74 @@ without a retry or load. Button edges between updates and external
 commands can be lost. Other levels use visual playback. Neither a
 matching diagnostic nor a replay file proves how a score was achieved.
 
+## Phase 5 — Watch both
+
+Open a ranked finish in **Best times** or **History**. Choose **Level
+times → Compare** and pick the fastest other run or a particular finish.
+**Both recorded** means the Hall found a recording for each game. Choose
+**Watch both** to start at zero, or select a level in the table to inspect
+it. **Times only** covers missing recordings and **Sum of best**. A file
+that fails validation leaves the times available.
+
+### Watching two runs
+
+The gold diamond identifies the solid Prince. **Run** is the finish you
+opened, **Target** the one you picked to compare. Only the solid Prince's
+recording supplies the camera, opponents, scenery and sound. The other
+Prince uses the colour and opacity chosen in **Ghost** and has no training
+head start. This works even with live racing and the timer switched off.
+
+| Control | Effect |
+| --- | --- |
+| **Swap** or **X** | Change which Prince is solid and hear that recording. The bar and elapsed time follow this perspective. Speed and pause are kept. |
+| Top right button or **S** | Change how the two clocks line up, keeping the solid Prince where he is. |
+| **From start** | Compare at the same elapsed play time across the campaign. |
+| **Each level** | Line up the two entrances to each level. A faster rival waits offscreen for the next level. |
+| **At mark** | Available from a highlighted gain or loss. Line up that particular moment in both recordings. |
+| **Back** | Return to the same selection without changing the race, clock, saves or history. |
+
+**Together** means both Princes are on the same visit to the same room.
+If the poses overlap, the ghost fades behind the solid Prince and other
+actors. **Apart** means they have separated. **Other route** identifies
+incompatible entrances. The clock keeps running and the second Prince
+can reappear when the paths meet. If the other recording has finished,
+swapping shows its end. Swap back while paused to return to the same
+instant.
+
+**Split** is the last measured gap for the current perspective and clock
+alignment. A negative time means the solid Prince was ahead. A dash means
+there is no comparable split yet. **Final** gives the overall difference
+between the finishes. The [usual controls](#watch-route) still work.
+Hover previews include the second Prince. Stepping advances to a change
+in either recorded pose while together, including when one Prince is
+fighting and the other is running.
+
+### Where time changed
+
+Select a level to see the two level times, the net result and the largest
+individual gain and loss, when present. The table above this screen shows
+cumulative time. A level can finish even after time was gained in one
+place and lost elsewhere.
+
+**Watch level** lines up the two level starts. **Watch time loss** and
+**Watch time gain** take you up to three seconds before the displayed
+time. The short coloured line above the bar marks the stretch. Playback
+continues beyond it, so you can also see what happened next.
+
+The [comparison](../pop2/ghost_comparison.py) measures changes in the gap
+between common passages, including the entrance and exit. Interior points
+must be the same numbered visit from the same previous room in the same
+order. It skips ambiguous crossings and retry or load boundaries. Time
+spent on a detour still counts. When the runs took different exits from
+level 6, the analysis of either 6 or 7 uses their combined time. It keeps
+the shared part of level 6 and measures the fork through the end of 7.
+
+The cue skips matching opening movements of equal duration in the two
+recordings. For example, if the Princes fight identically for ten seconds
+and then one waits, playback starts near the wait. The amount is still
+measured across the whole stretch. It cannot identify the precise cause
+of the difference inside that stretch.
+
 ## Verification
 
 With imported assets, run from the project root in PowerShell.
@@ -473,7 +543,7 @@ With imported assets, run from the project root in PowerShell.
 $env:POP2_SHARED_DESKTOP = '1'
 .venv\Scripts\python.exe -m unittest -q tests.test_hall_history tests.test_hall_page tests.test_hall_integration
 .venv\Scripts\python.exe -m unittest -q tests.test_speedrun tests.test_practice tests.test_audio.PolyphonicCueTests
-.venv\Scripts\python.exe -m unittest -q tests.test_ghost_track tests.test_ghost_race tests.test_ghost_sound tests.test_ghost_integration
+.venv\Scripts\python.exe -m unittest -q tests.test_ghost_track tests.test_ghost_race tests.test_ghost_sound tests.test_ghost_comparison tests.test_ghost_integration
 .venv\Scripts\python.exe -m tools.check_ghost_inputs
 .venv\Scripts\python.exe -m unittest -q tests.test_campaign_timer tests.test_story_runtime tests.test_save_slots tests.test_temple_altar tests.test_final_whole_route tests.test_happy_ending
 ```
@@ -627,3 +697,28 @@ loads and shortcuts. A real-time level 1 run separately exercised SDL
 with a dummy output device. Both the live game and the replay produced
 PCM and closing the viewer restored the paused game's mixer channels.
 The recordings keep cue decisions, so the two waveforms need not match.
+
+### Phase 5 checks
+
+The [timing tests](../tests/test_ghost_comparison.py) exercise mixed
+five and six tick samples, ambiguous visits, detours, retries and loads,
+unequal finishes, reversible swaps and stale preview jobs. The
+[Hall tests](../tests/test_hall_page.py) use equal names with different
+finish IDs and a damaged recording. The [window tests](../tests/test_ghost_integration.py)
+also compare actual actor pixels and return from a dual replay to the
+paused victory screen with the original race and files intact.
+
+Both Phase 4.1 test campaigns were played back as the primary recording.
+All 57,837 primary samples rendered with their recorded actors. The
+different entrances to level 7 never put a ghost on the other route.
+The common part of level 6 ended at `11:13.76` in both runs. The lower
+route gained `0:40.05` by the end of 7.
+
+Two additional test fixtures replaced level 1 with fresh recordings of
+the rooftop script, one with 15 extra exploration updates and one with
+26 extra combat updates. The first lost 75 ticks, gained 156 and finished
+the level 81 ticks ahead. The two cues appeared at `0:12.55` and
+`0:43.60`. Both perspectives were checked against the packed samples at
+every tick in all three clock modes. In a separate SDL check, ten changes
+of camera selected the corresponding music, stopped the old sound and
+returned the mixer channels on closing.
