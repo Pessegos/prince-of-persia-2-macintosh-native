@@ -312,12 +312,13 @@ class HallView:
             play = ReplayRow(i)
             name_x, name_end = (130, 254) if history else (88, 244)
             if play in self.boxes:
-                left, top, right, bottom = self.boxes[play]
+                left, _, right, _ = self.boxes[play]
+                x = (left + right) // 2
                 if page.focus == play:
-                    self.draw.rectangle((left, top, right - 1, bottom - 1), fill=c('#222222'), outline=self.gold)
+                    # Square frame inside the taller hit area. Keep the glyph still on hover.
+                    self.draw.rectangle((x - 8, y - 8, x + 8, y + 8), fill=c('#222222'), outline=self.gold)
                 name_end = left - 2
-                x = left + 7
-                self.draw.polygon(((x, y - 4), (x, y + 4), (x + 6, y)), fill=self.gold)
+                self.draw.polygon(((x - 3, y - 4), (x - 3, y + 4), (x + 3, y)), fill=self.gold)
             self.text(item.name, name_x, y, self.white, 'left', name_end - name_x, shorten=True)
             if history:
                 secondary = self.white if chosen else self.muted

@@ -189,6 +189,37 @@ class GhostWindowTests(HallWindow, unittest.TestCase):
         self.key('e')
         return scene.game_menu.hall_page
 
+    def test_play_marker_stays_centred_in_a_square_inside_the_larger_target(self):
+        from PIL import Image, ImageChops
+        from pop2.hall_view import replay_rect
+
+        self.run_and_win()
+        self.key('Return')
+        self.key('Return')
+        self.click('browse')
+        menu = self.scene.game_menu
+        for tab in ('best', 'history'):
+            self.click(tab)
+            box = replay_rect(0, tab == 'history')
+            x, y = box[:2]
+            menu.hover(x - 1, y)
+            self.scene.redraw_menu()
+            idle = self.scene.native_viewport.crop(box).convert('RGB')
+            self.assertEqual(menu.hit(x, y), ReplayRow(0))
+            menu.hover(x, y)
+            self.scene.redraw_menu()
+            hovered = self.scene.native_viewport.crop(box).convert('RGB')
+            plain = Image.new('RGB', idle.size, idle.getpixel((0, 0)))
+            left, top, right, bottom = ImageChops.difference(hovered, plain).getbbox()
+            self.assertEqual(right - left, bottom - top)
+            self.assertLess(bottom - top, idle.height)
+            inner = left + 1, top + 1, right - 1, bottom - 1
+            for image in (idle, hovered):
+                icon = image.crop(inner)
+                background = Image.new('RGB', icon.size, icon.getpixel((0, 0)))
+                x0, y0, x1, y1 = ImageChops.difference(icon, background).getbbox()
+                self.assertEqual((x0 + x1, y0 + y1), icon.size)
+
     def test_watch_directly_then_return_to_the_paused_victory_table_or_details(self):
         scene = self.scene
         page = self.run_and_win()
