@@ -35,12 +35,15 @@ A window smaller than the picture still shows all of it.
 | 2560 × 1440 | 1912 × 1440 | 1530 × 1152 (3×) |
 | 3840 × 2160 | 2868 × 2160 | 2550 × 1920 (5×) |
 
-The settings apply to gameplay, movies and the native-size menus. The
-save browser, screenshot gallery, cutscene browser and F3 tools keep their
-own layouts.
+The settings apply to gameplay, movies and the F1 menu. Behind the F2
+screenshot gallery, F3 tools, Save/Load and Cutscene Viewer, the paused
+game keeps its filter, size and position under the usual dimming. The
+interface uses its own layout and stays unfiltered, including thumbnails
+and text. The F3 map covers the game and stays unfiltered too.
 
 **F8** saves the clean game picture. **Shift+F8** includes the interface
-and renders the selected filter at the configured PNG size. A larger PNG
+and renders the selected filter at the configured PNG size, preserving
+the same separation between the game and the interface. A larger PNG
 shows more of the CRT pattern. Neither shortcut adds the black margins.
 
 The CRT filters and fractional Sharp scaling use OpenGL 3.3. If the
