@@ -8,6 +8,8 @@ from pathlib import Path
 import re
 from struct import Struct, error as StructError
 import tempfile
+from threading import Event, Thread
+import time
 import zlib
 
 from pop2.campaign_timer import CAMPAIGN_LEVELS
@@ -85,7 +87,7 @@ def encode(track, key, resources):
     return zlib.compress(data, level=3)
 
 
-def decode(raw, key, resources):
+def decode(raw, key, resources, *, cooperate=None):
     if len(raw) > FILE_LIMIT:
         raise ValueError('Replay too large')
     stream = zlib.decompressobj()
@@ -124,16 +126,19 @@ def decode(raw, key, resources):
                     or not -1024 <= pose.target_x <= 1536 or not -1024 <= pose.current_y <= 1536):
                 raise ValueError('Invalid replay pose')
             part.append(pose)
+            if cooperate and len(part.ends) % 512 == 0:
+                cooperate()
         track.count += count
         track.marks += marks
         if track.marks > MAX_MARKS:
             raise ValueError('Too many replay drawings')
-        offset = part.scenery.read(data, end, marks, part)
+        offset = part.scenery.read(data, end, marks, part, cooperate=cooperate)
         track.scenery_bytes += offset - end
         if track.scenery_bytes > MAX_SCENERY:
             raise ValueError('Scenery too large')
         if magic == MAGIC:
-            offset = part.stage.read(data, offset, count, MAX_STAGE - track.stage_bytes, MAX_CUES - track.cue_count)
+            offset = part.stage.read(data, offset, count, MAX_STAGE - track.stage_bytes,
+                                     MAX_CUES - track.cue_count, cooperate=cooperate)
             track.stage_bytes += len(part.stage.data)
             track.cue_count += part.stage.cue_count
     if offset != len(data):
@@ -163,10 +168,10 @@ def write(path, track, key, resources):
                 pass
 
 
-def read(path, key, run, resources):
+def read(path, key, run, resources, *, cooperate=None):
     try:
         with path.open('rb') as stream:
-            track = decode(stream.read(FILE_LIMIT + 1), key, resources)
+            track = decode(stream.read(FILE_LIMIT + 1), key, resources, cooperate=cooperate)
         if track.matches(run):
             return track
     except FILE_ERRORS:
@@ -181,11 +186,40 @@ def save_finish(finish, track, resources, path=None):
     return write(directory(path) / (name + '.p2r'), track, owner(finish.to_record()), resources)
 
 
-def read_finish(finish, resources, path=None):
+def read_finish(finish, resources, path=None, *, cooperate=None):
     name = finish.victory.id
     if not FINISH_ID.fullmatch(name):
         return None
-    return read(directory(path) / (name + '.p2r'), owner(finish.to_record()), finish.campaign, resources)
+    return read(directory(path) / (name + '.p2r'), owner(finish.to_record()), finish.campaign, resources,
+                cooperate=cooperate)
+
+
+class LiveRead:
+    """Decode a long recording without holding up live input or touching Tk."""
+    def __init__(self, finish, resources, path):
+        self.cancelled = Event()
+        self.track = None
+        self.thread = Thread(target=self._read, args=(finish, resources, path), daemon=True, name='Hall ghost')
+        self.thread.start()
+
+    def _read(self, finish, resources, path):
+        try:
+            self.track = read_finish(finish, resources, path, cooperate=self._yield)
+        except MemoryError:
+            pass  # Keep the timer and the selected time.
+
+    def cancel(self):
+        self.cancelled.set()
+
+    def done(self):
+        return not self.thread.is_alive()
+
+    def _yield(self):
+        # Painting releases the GIL many times per frame. Checking in after
+        # small batches of poses or pictures gives that frame time to finish.
+        if self.cancelled.is_set():
+            raise InterruptedError  # read() discards the incomplete track.
+        time.sleep(.001)
 
 
 def slot_path(path):

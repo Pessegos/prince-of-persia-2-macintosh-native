@@ -1344,7 +1344,7 @@ class GhostWindowTests(HallWindow, unittest.TestCase):
         self.assertFalse(scene.paused)
         self.assertEqual(scene.game.campaign.to_record(), before)
         self.assertTrue(load_preferences().speedrun_timer)
-        scene.dismiss_hud_notice()
+        self.assertIsNotNone(scene.audio_notice_text)
         self.key('F1')
         menu = scene.game_menu
         menu.focus = next(i for i, item in enumerate(menu.items) if item.action == 'options')
@@ -1358,6 +1358,7 @@ class GhostWindowTests(HallWindow, unittest.TestCase):
         self.assertEqual(menu.timer_ghost_status, 'Off')
         self.assertFalse(scene.speedrun.enabled or load_preferences().speedrun_timer)
         self.assertEqual(scene.ghost.mode, 'off')
+        self.assertIsNone(scene.audio_notice_text)
         self.key('Escape')
         self.key('Escape')
         self.assertIsNone(scene.game_menu)
@@ -1369,6 +1370,8 @@ class GhostWindowTests(HallWindow, unittest.TestCase):
         self.assertFalse(self.history.exists())
 
     def test_alt_g_recalls_the_selected_mode_and_replay_after_a_restart(self):
+        from threading import Event
+
         scene = self.scene
         page = self.run_and_win()
         self.key('Return')
@@ -1386,7 +1389,7 @@ class GhostWindowTests(HallWindow, unittest.TestCase):
         target = page.detail.victory.id
         before = self.history.read_bytes(), self.path.read_bytes()
         scene.close_game_menu(resume=True)
-        scene.load_level(1)
+        scene.load_level(5)
         self.key('g', 0x20000)
         self.assertFalse(scene.speedrun.enabled)
         self.assertEqual(scene.ghost.mode, 'off')
@@ -1395,7 +1398,43 @@ class GhostWindowTests(HallWindow, unittest.TestCase):
         scene.speedrun = clock = Speedrun.from_preferences(prefs)
         scene.ghost = ghost = Ghost.from_preferences(prefs, clock, scene.resources)
         self.assertIsNone(clock.target)
-        self.key('g', 0x20000)
+
+        # Hold a real read in flight. Playing and toggling twice must neither
+        # wait for the disk nor create another reader for the same recording.
+        release = Event()
+        read = ghost_files.read_finish
+
+        def delayed(*args, **kwargs):
+            if release.wait(5):
+                return read(*args, **kwargs)
+
+        with patch.object(ghost_files, 'read_finish', side_effect=delayed) as starts:
+            try:
+                self.key('g', 0x20000)
+                pending = ghost.loading
+                self.assertIsNotNone(pending)
+                self.assertTrue(clock.enabled)
+                self.assertIsNone(ghost.track_for(scene))
+                self.assertIsNotNone(scene.ghost_after_id)
+                self.key('g', 0x20000)
+                self.assertFalse(clock.enabled)
+                self.key('g', 0x20000)
+                self.assertIs(ghost.loading, pending)
+                for _ in range(20):
+                    scene.advance_animation()
+                ticks = scene.game.campaign.total.ticks
+                self.assertGreater(ticks, 0)
+                self.assertEqual(scene.recording.ticks, ticks)
+            finally:
+                release.set()
+            pending.thread.join(5)
+            self.assertFalse(pending.thread.is_alive())
+            starts.assert_called_once()
+        scene.cancel_ghost_poll()
+        scene.follow_ghost(scene.audio_notice_text)
+        self.assertIsNone(ghost.loading)
+        self.assertIsNone(scene.ghost_after_id)
+        self.assertEqual(scene.game.campaign.total.ticks, ticks)
         self.assertTrue(clock.enabled)
         self.assertEqual(clock.target.finish.victory.id, target)
         self.assertEqual((ghost.mode, ghost.style, ghost.opacity, ghost.lead), ('level', 'ice', 65, 2))

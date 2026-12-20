@@ -131,6 +131,36 @@ class GhostRaceTests(unittest.TestCase):
         self.assertTrue(clock.enabled)
         self.assertEqual(ghost.mode, 'level')
 
+    def test_loading_a_different_target_discards_the_in_flight_recording(self):
+        first, second = finish(), finish('Player two', day=2)
+        clock = Speedrun(enabled=True, target=Target.from_finish(first))
+        ghost = Ghost(mode='race')
+        with patch('pop2.ghost_race.LiveRead') as reader:
+            ghost.bind(clock, None, background=True)
+            job = reader.return_value
+            job.done.return_value = False
+            self.assertFalse(ghost.poll())
+            self.assertIsNone(ghost.reference)
+            clock.target = Target.from_finish(second)
+            with patch('pop2.ghost_race.read_finish', return_value=self.rival):
+                ghost.bind(clock, None)
+            job.cancel.assert_called_once_with()
+            job.track = self.live
+            job.done.return_value = True
+            self.assertFalse(ghost.poll())
+            self.assertEqual(ghost.source, second.victory.id)
+            self.assertIs(ghost.reference, self.rival)
+
+    def test_unavailable_background_reader_keeps_the_chosen_time_and_timer(self):
+        clock = Speedrun(enabled=True, target=Target.from_finish(finish()))
+        ghost = Ghost(mode='level')
+        with patch('pop2.ghost_race.LiveRead', side_effect=RuntimeError):
+            ghost.bind(clock, None, background=True)
+        self.assertIsNone(ghost.reference)
+        self.assertIsNone(ghost.loading)
+        self.assertEqual(ghost.source, clock.target.finish.victory.id)
+        self.assertEqual((clock.enabled, ghost.mode), (True, 'level'))
+
     def test_selected_practice_run_compares_only_the_recorded_route_without_turning_on_the_timer(self):
         segment(self.rival, 6, [pose(4)] * 12)
         segment(self.rival, 7, [pose(5)] * 12, entry=2)

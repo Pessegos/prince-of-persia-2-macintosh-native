@@ -52,7 +52,7 @@ def hint(view):
             label = 'Prince only. No sound recorded.'
         if panel.trial:
             return label, 'Left and right seek. Space pauses.'
-        return label, 'Space pauses play or skips a cutscene.'
+        return label, 'Space skips a cutscene. C toggles them all.'
     if key == 'recording':
         return 'Choose a recorded finish.', 'Looking at a run keeps your current target.'
     if key == 'mode':

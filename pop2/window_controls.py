@@ -423,6 +423,7 @@ class WindowControls(InputRouting):
         self.screenshot_toast_after_id = None
         self.audio_notice_text = None
         self.audio_notice_after_id = None
+        self.ghost_after_id = None
         self.screenshot_dialog_active = False
         # The Sound page's DOS music: what it can prepare, a preparation under
         # way, and the line beside the Playback heading (GameMenu.soundtrack_status).
@@ -483,6 +484,7 @@ class WindowControls(InputRouting):
         self.root.bind("<Destroy>", self.cancel_focus_pause)
         self.root.bind("<Destroy>", self.stop_route_viewer, add="+")
         self.root.bind("<Destroy>", self.cancel_audio_notice, add="+")
+        self.root.bind("<Destroy>", self.cancel_ghost_poll, add="+")
         self.root.bind("<Destroy>", self.destroy_screenshot_gallery, add="+")
         if hasattr(self, 'destroy_cutscene_viewer'):
             self.root.bind("<Destroy>", self.destroy_cutscene_viewer, add="+")
@@ -1534,7 +1536,10 @@ class WindowControls(InputRouting):
                 menu = self.game_menu
                 menu.timer_ghost = self.ghost.displays_enabled(self.speedrun, practicing=menu.practicing)
                 timer = self.speedrun.practice_timer if menu.practicing else self.speedrun.enabled
-                if self.ghost.available(self):
+                mode = self.ghost.practice if menu.practicing else self.ghost.mode
+                if self.ghost.loading and mode not in ('off', 'best'):
+                    menu.timer_ghost_status = 'Loading ghost'
+                elif self.ghost.available(self):
                     menu.timer_ghost_status = 'Both on' if timer else 'Ghost only'
                 elif timer:
                     menu.timer_ghost_status = 'Timer only'
@@ -1700,6 +1705,8 @@ class WindowControls(InputRouting):
         self.render()
 
     def toggle_timer_ghost(self):
+        from pop2.hall_of_fame import HALL_PATH
+
         clock, ghost = self.speedrun, self.ghost
         practicing = self.practice is not None
         enabled = ghost.toggle(clock, practicing=practicing)
@@ -1707,14 +1714,42 @@ class WindowControls(InputRouting):
         # supplied by practice itself and never needs the campaign history.
         if enabled and (not practicing or ghost.practice == 'run'):
             clock.ensure_target()
-            ghost.bind(clock, self.resources)
+            ghost.bind(clock, self.resources, HALL_PATH, background=not self.paused)
         remember(**clock.choices(), **ghost.choices())
         if self.game_menu is not None:
+            # A quick change in Options supersedes the last shortcut notice.
+            self.dismiss_hud_notice()
             self.redraw_menu()
+        elif enabled and ghost.loading:
+            self.show_hud_notice('Timer on', seconds=1.5)
+            self.cancel_ghost_poll()
+            self.follow_ghost(self.audio_notice_text)
         elif enabled and not ghost.available(self):
             self.show_hud_notice('Timer only - no replay', seconds=2)
         else:
             self.show_hud_notice('Timer & Ghost ' + ('On' if enabled else 'Off'), seconds=1.5)
+
+    def cancel_ghost_poll(self, event=None):
+        if event is not None and event.widget is not self.root:
+            return
+        if self.ghost_after_id is not None:
+            self.root.after_cancel(self.ghost_after_id)
+            self.ghost_after_id = None
+        if event is not None and getattr(self, 'ghost', None) and self.ghost.loading:
+            self.ghost.loading.cancel()
+
+    def follow_ghost(self, notice):
+        self.ghost_after_id = None
+        if not self.ghost.loading:
+            return
+        if not self.ghost.poll():
+            self.ghost_after_id = self.root.after(25, lambda: self.follow_ghost(notice))
+        elif self.game_menu is not None and self.game_menu.page == 'options':
+            self.redraw_menu()
+        elif self.audio_notice_text is notice and self.gameplay_controls_available():
+            # A second press, a restart or another notice takes priority.
+            message = 'Timer & Ghost On' if self.ghost.available(self) else 'Timer only - no replay'
+            self.show_hud_notice(message, seconds=1.5)
 
     def apply_game_action(self, action, *, preserve_controls=False):
         menu = self.game_menu

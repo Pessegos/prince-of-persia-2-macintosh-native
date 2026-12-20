@@ -113,11 +113,13 @@ class StageTests(unittest.TestCase):
         self.assertIn('no sound', hint(view)[0])
         self.assertIn('Gameplay', hint(view)[0])
         self.assertIn('skips a cutscene', hint(view)[1])
+        self.assertIn('C toggles', hint(view)[1])
         self.track.cue_count = 1
         for rate in ('0.5x', '1x', '2x', '4x'):
             self.assertIn(rate, hint(view)[0])
         view.page.ghost.origin = 'result'
         self.assertNotIn('cutscene', hint(view)[1])
+        self.assertNotIn('C toggles', hint(view)[1])
         self.assertIn('Space pauses', hint(view)[1])
 
     def test_solo_ship_uses_the_room_entrance_even_after_a_seek(self):
@@ -222,6 +224,26 @@ class TrackTests(unittest.TestCase):
             self.assertEqual(self.track.first_difference(other), (6, 11))
         restored.levels[7].entry = 1
         self.assertEqual(self.track.first_difference(restored), (7, 0))
+
+    def test_a_live_read_can_yield_or_stop_without_publishing_a_partial_track(self):
+        track = Track()
+        part = segment(track, 1, [pose(5)] * 512)
+        key = (5, 1, '01', (0, 27), frozenset((1, 5)), ('slots', (1, 3)),
+               frozenset(((2, 1),)), True, (0, 28), frozenset(((5, 24),)))
+        for i in range(128):
+            part.stage.append(i, {'player': [StageTests.player]}, MAX_STAGE)
+            part.scenery.ticks.append(i * 5)
+            part.scenery.values.append(pack_room(key))
+        path = self.path.with_suffix('.p2r')
+        self.assertTrue(files.write(path, track, bytes(32), self.resources))
+        checkpoint = Mock()
+        args = path, bytes(32), run_for(track), self.resources
+        restored = files.read(*args, cooperate=checkpoint)
+        self.assertIsNone(track.first_difference(restored))
+        self.assertEqual(checkpoint.call_count, 3)
+        checkpoint.side_effect = [None, None, InterruptedError]
+        self.assertIsNone(files.read(*args, cooperate=checkpoint))
+        self.assertIsNone(track.first_difference(files.read(*args)))
 
     def test_seek_directly_to_a_broken_floor_and_recover_its_original_clipping(self):
         key = (5, 1, '01', (0, 27), frozenset((1, 5)), ('slots', (1, 3)),

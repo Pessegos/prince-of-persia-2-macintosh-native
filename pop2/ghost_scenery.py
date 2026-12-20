@@ -76,7 +76,7 @@ class Scenery:
             data.extend(MARK.pack(tick, len(drawing)))
             data.extend(drawing)
 
-    def read(self, data, offset, count, section):
+    def read(self, data, offset, count, section, *, cooperate=None):
         for _ in range(count):
             if offset + MARK.size > len(data):
                 raise ValueError('Missing scenery change')
@@ -90,4 +90,6 @@ class Scenery:
                 raise ValueError('Invalid scenery change')
             self.values.append(drawing)
             self.ticks.append(tick)
+            if cooperate and len(self.ticks) % 128 == 0:
+                cooperate()
         return offset

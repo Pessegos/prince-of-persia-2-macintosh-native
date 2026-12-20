@@ -189,7 +189,7 @@ class Stage:
         data.extend(LENGTH.pack(len(self.data)))
         data.extend(self.data)
 
-    def read(self, data, offset, count, remaining, cues=MAX_CUES):
+    def read(self, data, offset, count, remaining, cues=MAX_CUES, *, cooperate=None):
         if offset + LENGTH.size > len(data):
             raise ValueError('Missing replay stage')
         size, = LENGTH.unpack_from(data, offset)
@@ -216,4 +216,6 @@ class Stage:
                     raise ValueError('Too many replay sounds')
                 self.sounds.append((index, tuple(groups['sound'])))
             pos = start + length
+            if cooperate and len(self.samples) % 128 == 0:
+                cooperate()
         return end

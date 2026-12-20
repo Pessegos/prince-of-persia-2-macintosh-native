@@ -1,10 +1,10 @@
 """Synchronise a passive drawing to the playable clock and ordered visits."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import NamedTuple
 
 from pop2.campaign_timer import TICKS_PER_SECOND, format_time
-from pop2.ghost_files import read_finish
+from pop2.ghost_files import LiveRead, read_finish
 from pop2.ghost_pose import Pose
 from pop2.ghost_track import Track
 
@@ -76,6 +76,7 @@ class Ghost:
     reference: Track | None = None
     last_mode: str = 'race'
     last_practice: str = 'best'
+    loading: LiveRead | None = field(default=None, init=False, repr=False, compare=False)
 
     def __post_init__(self):
         # A player with older preferences already has a mode to return to.
@@ -121,14 +122,32 @@ class Ghost:
             self.set_mode(self.last_mode if enable else 'off')
         return enable
 
-    def bind(self, clock, resources, path=None):
+    def bind(self, clock, resources, path=None, *, background=False):
         """Only the chosen time can supply a picture. Never silently substitute."""
         finish = clock.target.finish if clock.target else None
+        if self.loading is not None:
+            if background and finish and self.source == finish.victory.id:
+                return  # A second press can reuse the same read.
+            self.loading.cancel()
+            self.loading = None
         if not finish or self.mode == 'off' and self.practice != 'run':
             self.reference, self.source = None, ''
         elif self.source != finish.victory.id or self.reference is None:
             self.source = finish.victory.id
-            self.reference = read_finish(finish, resources, path)
+            if not background:
+                self.reference = read_finish(finish, resources, path)
+                return
+            self.reference = None
+            try:
+                self.loading = LiveRead(finish, resources, path)
+            except (OSError, RuntimeError, MemoryError):
+                pass  # The timer still works.
+
+    def poll(self):
+        if self.loading is None or not self.loading.done():
+            return False
+        self.reference, self.loading = self.loading.track, None
+        return True
 
     def track_for(self, scene):
         if scene.practice is None:
