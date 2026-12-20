@@ -128,15 +128,65 @@ def big():
                    'KKK', 'KKKKGG', '..KKGGGG', '....WGGGGG', '.....WGGGGG',
                    '.....WGGGGGG', '......WGGGGG', '......WGGGGG', '.......WGGGG',
                    '.......WGGG', '.........g')
-    fold = patch(-9, -13, 'KKK', '.KKKGGGG', '..WGGGGGGG', '...WGGGGGGG',
-                 '....WGGGGGGG', '.....WGGGGGG', '......WGGG')
     half = patch(-1, -15, '....KK', '...ggg', '..ggg', '.ggg', 'ggg', 'ggg', 'gg')
     toes = patch(0, -2, 'L..L', '.L..L', '.LL.LL')
+    # Draw the whole silhouette as the far wing slips behind the neck.
+    # Layering a raised wing over the standing back would show two sets
+    # of black tips on the near side. Keep the toes planted throughout.
+    contact = patch(-10, -16,
+                    '................KK',
+                    'KKKK..........gggg',
+                    '.KKKGGGG.....gggg',
+                    '...WGGGGGGG.gggWWW',
+                    '.....WGGGGGGggWWWWW',
+                    '......WGGGGGGWWWWkW',
+                    '......WGGGGGgWWWWWYYY',
+                    '.......WGGGGGWWWW.Ry',
+                    '.......WGGGGgWWWWW',
+                    '......WWwgggWWWWWW',
+                    '...WWWWWWWWWWWWWWw',
+                    '.WWWWWWWWWWWWWWWw',
+                    '.KwWWwwwWWWWWWWw',
+                    '........wwwwwww')
+    sweep = patch(-11, -14,
+                  '..............WWW',
+                  '...........ggWWWWW',
+                  'KKKKGG...ggggWWWWkW',
+                  '.KKGGGGGGGGGgwWWWWWYY',
+                  '...WWGGGGGGGGGWWWW.Ry',
+                  '......WGGGGGGGgWWW',
+                  '.......WGGGGGGgWWWW',
+                  '.......WWgggggWWWWW',
+                  '.....WWWWWWWWWWWWWw',
+                  '..WWWWWWWWWWWWWWWw',
+                  '..KwWWwwwWWWWWWww',
+                  '.........wwwwwww')
+    fold = patch(-10, -10,
+                 '.....GGGGGGGwWWWW',
+                 'KKKGGGGGGGGGGGWWWW',
+                 'KKKGGGGGGGGGGGGWWWW',
+                 '..WWGGGGGGGGGGgWWWW',
+                 '....WWggGGGGGgWWWWw',
+                 '.WWWWwwwwggggWWWWw',
+                 '.KwW...wwWWWWWWww',
+                 '........wwwwwww')
+    tuck = patch(-9, -10,
+                 '......GGGGGwWWWW',
+                 '....GGGGGGGGGWWWW',
+                 '...GGGGGGGGGGGWWWW',
+                 '.KKGGGGGGGGGGgWWWW',
+                 'KKKKggGGGGGGgWWWWw',
+                 'KWWwKKggggggWWWWw',
+                 'KwW...wwWWWWWWww',
+                 '.......wwwwwww')
     poses.update(
         flare=far_high | breast | brake,
         land=far_raised | breast | spread | toes,
         settle=half | back | neck | glance | spread | feet,
-        fold=back | neck | low | fold | feet,
+        contact=contact | feet,
+        sweep=sweep | feet,
+        fold=fold | neck | low | feet,
+        tuck=tuck | neck | low | feet,
         spring=far_high | breast | high | feet,
     )
     return poses
@@ -163,6 +213,15 @@ def medium():
     far_low = patch(1, -3, 'ggg', '..gg', '...g', '....KK')
     brake = patch(-5, -8, '........WW', '.......WWWW', '......GWWkYY',
                   '....GGGWWWW', '...GGWWWWW', 'WWWWWWWWWw', 'Kwwwwwww', '......L.LL')
+    contact = patch(-7, -10, '..........KK', 'KK.......gg', '.KGGG...ggWW',
+                    '...GGGGGgWWWW', '....WGGGGWWkYY', '.....WGGGWWWW',
+                    '....WWggWWWW', '..WWWWWWWWWw', '..KwwWWWWWw', '......wwww')
+    sweep = patch(-7, -7, 'KKGG....ggWW', '..GGGGGGgWWWW', '....WGGGGWWkYY',
+                  '.....WGGGWWW', '..WWWWwwWWWw', '..KwwWWWWWw', '......wwww')
+    fold = patch(-6, -8, '.........WW', '........WWWW', 'KKGGG...WWkYY', '.WGGGGGGWWW',
+                 '...WGGGGGWW', '..WWgGGGGWWw', '.KwwWWWWWWw', '....wwwww')
+    tuck = patch(-5, -8, '........WW', '.......WWWW', '.......WWkYY', '....GGwWWW',
+                 '..GGGGGWWW', 'KKGGGGGGWWw', 'KwGGGGGGWw', '.KwgGGwww')
     return dict(stand=stand, lower=low, look=glance,
                 peek=back | patch(0, -9, '.WWW', '.kWk', '.WYW', '..WW') | feet,
                 back=back | patch(-1, -8, '.WW', 'WWWW', 'YkWW', '..WW') | feet,
@@ -176,7 +235,8 @@ def medium():
                 push=far_low | body | push, down=far_low | body | down,
                 draw=far_low | body | patch(-6, -5, '.....GGG', '...GGGGG', '..GGGG', 'KKG', 'K'),
                 flare=far | brake | high, land=far | brake | raised,
-                settle=glance | flat, fold=low | flat, spring=far | brake | high)
+                settle=glance | flat, spring=far | brake | high,
+                contact=contact | feet, sweep=sweep | feet, fold=fold | feet, tuck=tuck | feet)
 
 
 def small():
@@ -195,6 +255,12 @@ def small():
     far = patch(0, -9, '...K', '..g', '.gg', 'gg', 'g')
     far_level = patch(0, -7, '..ggK', 'ggg', 'g')
     far_low = patch(1, -2, 'gg', '..g', '...K')
+    contact = patch(-5, -7, '.KK....K', '..KGG.g', '...WGGgWW', '....WGGWkY',
+                    '.WWWWGWWW', '..WWWWWWw', '....www')
+    sweep = patch(-5, -6, 'KKG', '..GGGGWW', '...WGGWkY', '..WWGGWW',
+                  '.KWWWWWw', '....www')
+    fold = patch(-5, -5, '......WW', 'KKGGGwWkY', '..WGGGWW', '.KWWWWWw', '...wwww')
+    tuck = patch(-4, -6, '.....WW', '....WWkY', '...GwWW', 'KKGGWWW', '.KGGGWw', '.wGGww')
     return dict(stand=stand, lower=low, look=glance, peek=low, back=look_back, preen=look_back,
                 front=patch(-2, -6, '.WWW', '.kWk', '.WYW', 'GWWWG', 'GWWWG', '.www', '.L.L'),
                 turn=patch(-2, -5, '..WW', '.WWkY', '.GWW', 'GWWW', 'Kww') | feet,
@@ -202,7 +268,8 @@ def small():
                 glide=far_level | body | patch(-5, -5, '..GGGG', 'KK..wGG'),
                 push=far_low | body | push, down=far_low | body | low_wing, draw=far_low | body | push,
                 flare=far | body | high, land=far | body | raised | feet,
-                settle=low | flat, fold=stand | flat, spring=far | body | high | feet)
+                settle=low | flat, spring=far | body | high | feet,
+                contact=contact | feet, sweep=sweep | feet, fold=fold | feet, tuck=tuck | feet)
 
 
 def drawings(poses):
@@ -222,7 +289,7 @@ PERCH_SIZES = {size: 1 - min(y for x, y, _ in gull['stand']) for size, gull in P
 BEAT = ('up', 'reach', 'push', 'down', 'draw', 'level', 'reach')
 HEAVE = (1, 1, 0, -1, -1, 0, 0)
 BRAKE = ('reach', 'up', 'flare', 'flare', 'land', 'land')
-TOUCH = ('land', 'settle', 'fold', 'lower')
+TOUCH = ('contact', 'sweep', 'fold', 'tuck')
 LOOK = ('lower', 'lower', 'look', 'look', 'look', 'lower')
 PREEN = ('peek', 'back', 'back', 'preen', 'preen', 'back', 'preen', 'preen', 'back', 'back', 'peek')
 PIVOT = ('turn', 'front', 'turn')

@@ -11,7 +11,7 @@ from unittest.mock import Mock
 import numpy
 from PIL import Image
 
-from pop2 import beach_ambience
+from pop2 import beach_ambience, beach_gull
 from pop2.beach_ambience import (
     DEEP_GLINT, FIRST_GULLS, GLINT_HOLD, GLINT_STEPS, GULL_INKS, LAGOON_GLINT, OPEN_ROWS, Glints, Gulls, gull_flight,
     open_water, sky_band, sky_mask,
@@ -748,6 +748,17 @@ class PerchTests(unittest.TestCase):
             self.assertEqual(pose, 'stand')
             self.assertEqual((gull.x, gull.y), (120, 160))
             self.assertLessEqual(max(abs(y - x) for x, y in zip(eyes, eyes[1:])), 2, eyes)
+
+    def test_wingtips_come_down_to_the_tail_with_feet_planted(self):
+        for size, poses in PERCH_GULLS.items():
+            feet = {(x, y) for x, y, ink in poses['stand'] if ink == 'L'}
+            for pose in beach_gull.TOUCH:
+                planted = {(x, y) for x, y, ink in poses[pose] if ink == 'L'}
+                self.assertEqual(planted, feet, (size, pose))
+            # Follow the upper edge of the black tips behind the shoulder.
+            frames = (beach_gull.BRAKE[-1], *beach_gull.TOUCH, 'stand')
+            tips = [min(y for x, y, ink in poses[pose] if x < 0 and ink == 'K') for pose in frames]
+            self.assertTrue(all(0 <= b - a <= 3 for a, b in zip(tips, tips[1:])), (size, tips))
 
     def test_approach_levels_out_with_flight_and_glide_poses(self):
         gull = PerchGull(random.Random(8), [(365, 242, 328)])

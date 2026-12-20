@@ -185,7 +185,8 @@ The gull starts outside the current room. Its flight time depends on
 distance and a mean speed of 3.5 to 5.5 pixels per game tick. Separate
 curves for forward travel and descent give it a shallow approach and a
 flare over the wood. Each complete stroke uses seven game ticks. The
-bird extends its feet, takes its weight and folds its wings in stages.
+bird extends its feet and plants them on the wood. Over four ticks the
+far wing slips behind the neck and the near wing folds back to the tail.
 The drawings in `pop2/beach_gull.py` share a foot anchor. The eye on
 the largest gull moves at most two rows per tick as it settles.
 
