@@ -111,9 +111,14 @@ class StageTests(unittest.TestCase):
         self.assertIn('Prince only', hint(view)[0])
         self.track.stage_bytes = 40
         self.assertIn('no sound', hint(view)[0])
+        self.assertIn('Gameplay', hint(view)[0])
+        self.assertIn('skips a cutscene', hint(view)[1])
         self.track.cue_count = 1
         for rate in ('0.5x', '1x', '2x', '4x'):
             self.assertIn(rate, hint(view)[0])
+        view.page.ghost.origin = 'result'
+        self.assertNotIn('cutscene', hint(view)[1])
+        self.assertIn('Space pauses', hint(view)[1])
 
     def test_solo_ship_uses_the_room_entrance_even_after_a_seek(self):
         from pop2.ghost_viewer import RouteViewer

@@ -47,7 +47,7 @@ def hint(view):
         if panel.track and panel.track.cue_count:
             label = 'Sound at 0.5x, 1x, 2x and 4x.'
         elif panel.track and panel.track.stage_bytes:
-            label = 'No gameplay sound recorded.'
+            label = 'Gameplay has no sound.'
         else:
             label = 'Prince only. No sound recorded.'
         if panel.trial:
