@@ -315,6 +315,28 @@ class HallPageTests(unittest.TestCase):
             self.assertEqual(load_preferences().master_percent, 62)
             self.press('Escape', 'Escape')
 
+    def test_quick_presses_repeat_only_the_same_cycle_and_never_a_new_screen(self):
+        page, _ = self.recorded_comparison()
+        self.click('best')
+        self.click('both')
+        v = page.speed.ghost.viewer
+        self.addCleanup(v.close)
+        page.click('rate', double=True)
+        self.assertEqual(v.rate, 1)
+        self.click('rate')
+        page.click('rate', double=True)
+        self.assertEqual(v.rate, 4)
+        page.click('sync', double=True)
+        self.assertEqual(v.comparison.sync, 'race')
+        self.click('highlights')
+        previous = v.markers
+        page.click('markers', double=True)
+        self.assertEqual(v.markers, previous)
+        self.click('back')
+        page.click('back', double=True)
+        self.assertEqual(page.speed.view, 'watch')
+        self.press('Escape')
+
     def test_reverse_cycle_only_accepts_current_choices_in_the_frontmost_view(self):
         page, _ = self.recorded_comparison()
         self.click('best')

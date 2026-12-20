@@ -429,6 +429,7 @@ detail. The hint on
 The speed button, the sync button in **Watch both** and **Markers**
 in Highlights work in both directions. Left-click or Enter advances.
 Right-click or Shift+Enter goes back. From 1×, right-click once for ½×.
+Two quick clicks on the same setting count as two steps.
 
 ### Local files and limits
 

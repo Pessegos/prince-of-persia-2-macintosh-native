@@ -146,6 +146,7 @@ class HallOfFamePage:
     replay_error: str = ''
     details_key: str | None = 'Enter'  # None when pointing with the mouse
     speed: SpeedrunPage = field(default_factory=SpeedrunPage)
+    last_cycle_click: str | None = None
 
     TABS = ('best', 'history', 'classic')
     LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
@@ -392,6 +393,7 @@ class HallOfFamePage:
 
     def key(self, key, char='', backwards=False):
         """Delegate activation and cancellation to the innermost open view."""
+        self.last_cycle_click = None
         if self.speed.view:
             return self.speed.key(key, backwards)
         if self.confirming:
@@ -572,13 +574,19 @@ class HallOfFamePage:
         return changed
 
     def click(self, target, *, caret=None, double=False, x=None):
+        previous, self.last_cycle_click = self.last_cycle_click, None
         if self.speed.view == 'watch' and not self.speed.ghost.viewer.panel:
             self.speed.ghost.viewer.preview.hide()
         if target is None:
             return 'changed'
         if self.speed.view:
-            if double:
+            # Tk calls the second quick press a double click. Count it
+            # only on the same cycle, never on a newly opened page.
+            cycling = self.speed.is_cycle(target)
+            if double and (not cycling or previous != target):
                 return 'changed'
+            if cycling:
+                self.last_cycle_click = target
             self.speed.focus = target
             return self.speed.activate(x=x)
         if double and self.confirming:

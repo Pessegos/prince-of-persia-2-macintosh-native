@@ -213,15 +213,18 @@ class SpeedrunPage:
         self.view = '' if self.view == 'home' else 'home'
         return 'changed'
 
-    def reverse_cycle(self, target):
-        """Only cycle a visible choice. Never activate a neighbouring command."""
+    def is_cycle(self, target):
         if self.view == 'ghost':
             choices = GHOST_CYCLES
         elif self.view == 'watch' and not self.ghost.viewer.dragging:
             choices = ('rate', 'sync', 'markers')
         else:
-            return
-        if target in choices and target in self.controls:
+            return False
+        return target in choices and target in self.controls
+
+    def reverse_cycle(self, target):
+        """Only cycle a visible choice. Never activate a neighbouring command."""
+        if self.is_cycle(target):
             self.focus = target
             return self.ghost.activate(self, step=-1)
 
