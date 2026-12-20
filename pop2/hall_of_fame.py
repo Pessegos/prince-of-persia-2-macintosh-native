@@ -153,6 +153,9 @@ class HallOfFamePage:
     SPECIAL = ('case', 'space', 'erase', 'done')
 
     def __post_init__(self):
+        from pop2.replay_files import imported
+
+        self.speed.imports = imported(self.path)
         self.index_history()
         if self.position is not None:
             self.focus = 'name'
@@ -168,6 +171,7 @@ class HallOfFamePage:
         self.speed.history = self.history
         self.speed.ghost.path = self.path
         self.speed.ghost.ids = available(self.path) if self.history else set()
+        self.speed.ghost.ids.update(f.key for f in self.speed.imports)
 
     @property
     def has_recording(self):
@@ -357,7 +361,8 @@ class HallOfFamePage:
     @property
     def can_compare(self):
         pool = self.continuous if self.filtered else self.best
-        return self.detail is not None and self.detail.ranked and len(pool) > 1
+        return bool(self.detail and self.detail.ranked and (len(pool) > 1 or any(
+            f.ranked and not (self.filtered and f.campaign.loads) for f in self.speed.imports)))
 
     @property
     def controls(self):

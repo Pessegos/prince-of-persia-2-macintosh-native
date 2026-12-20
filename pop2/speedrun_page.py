@@ -31,6 +31,10 @@ class SpeedrunPage:
     error: str = ''
     reviewing: Finish | None = None
     history: list = field(default_factory=list)
+    imports: list = field(default_factory=list)
+    mine: list = field(default_factory=list)
+    visitors: list = field(default_factory=list)
+    visiting: bool = False
     review_uninterrupted: bool = False
     comparison: Target | None = None
     pair: Comparison | None = None
@@ -49,32 +53,67 @@ class SpeedrunPage:
             self.clock.uninterrupted = False
         self.refresh()
         if selected:
-            return self.choose(selected.victory.id)
+            return self.choose(selected.key)
         return 'changed'
 
     def refresh(self):
-        self.records = Records(self.history, uninterrupted=self.clock.uninterrupted)
+        self.records = Records(self.history, uninterrupted=self.clock.uninterrupted, imports=self.imports)
         self.candidates = self.records.runs
         self.clock.select(self.records, self.clock.choice)
 
-    def compare(self, finish, history, *, uninterrupted=False):
+    def compare(self, finish, history, *, uninterrupted=False, prefer_imports=False):
         """Browse another finish without changing the race in progress."""
         self.reviewing = finish
         self.history = history
         self.review_uninterrupted = uninterrupted
         self.analysis = self.comparison = self.pair = None
         self.highlights.clear()
-        self.records = Records(history, uninterrupted=uninterrupted)
-        self.candidates = [row for row in self.records.runs if row.victory.id != finish.victory.id]
-        self.view, self.page, self.focus = 'targets', 0, 'best'
+        self.records = Records(history, uninterrupted=uninterrupted, imports=self.imports)
+        others = [row for row in self.records.choices if row.key != finish.key]
+        self.list_runs('targets', others, prefer_imports=prefer_imports)
         return 'changed'
+
+    def list_runs(self, view, rows, *, selected=None, prefer_imports=False):
+        self.view = view
+        self.mine = [f for f in rows if not f.shared]
+        self.visitors = [f for f in rows if f.shared]
+        guests = bool(self.visitors and (prefer_imports or not self.mine or selected and selected.shared))
+        self.show_group(guests)
+        if selected in self.candidates:
+            self.page, self.focus = divmod(self.candidates.index(selected), MAX_ENTRIES)
+
+    @property
+    def groups(self):
+        if self.visitors and (self.mine or self.view == 'targets' and not self.reviewing):
+            return ['mine', 'imported']
+        return []
+
+    @property
+    def presets(self):
+        if self.view == 'ghost_runs' or self.visiting:
+            return []
+        return ['best', 'sum'] if self.reviewing else ['best', 'sum', 'clock']
+
+    def show_group(self, imported):
+        self.visiting = imported
+        self.candidates = self.visitors if imported else self.mine
+        self.page = 0
+        if self.presets:
+            self.focus = ('best' if self.reviewing else
+                          self.clock.choice if self.clock.choice in self.presets else 'clock')
+        else:
+            self.focus = 0 if self.candidates else 'back'
 
     def choose(self, choice):
         if self.reviewing:
             if choice == 'best':
-                choice = self.candidates[0].victory.id
+                choice = self.mine[0].key
             self.comparison = self.records.target(choice)
-            self.return_to_targets = self.page, self.focus
+            self.return_to_targets = self.page, self.focus, self.reviewing
+            if self.reviewing.shared and self.comparison.finish and not self.comparison.finish.shared:
+                # Put the local runner first so negative gaps always mean a
+                # gain for the player, whichever side opened Compare.
+                self.reviewing, self.comparison = self.comparison.finish, Target.from_finish(self.reviewing)
             self.error = ''
             self.view, self.page = 'splits', 0
             self.focus = 'both' if self.recorded_pair else 'back'
@@ -85,8 +124,8 @@ class SpeedrunPage:
         return 'speedrun_update'
 
     def recorded_with(self, finish):
-        return bool(self.reviewing and finish and self.reviewing.victory.id in self.ghost.ids
-                    and finish.victory.id in self.ghost.ids)
+        return bool(self.reviewing and finish and self.reviewing.key in self.ghost.ids
+                    and finish.key in self.ghost.ids)
 
     @property
     def recorded_pair(self):
@@ -99,7 +138,7 @@ class SpeedrunPage:
             for finish in (self.reviewing, self.comparison.finish):
                 track = self.ghost.recording(finish)
                 if track is None:
-                    self.ghost.ids.discard(finish.victory.id)
+                    self.ghost.ids.discard(finish.key)
                     self.error, self.focus = 'Replay unavailable. Times are still valid.', 'back'
                     return 'changed'
                 tracks.append(track)
@@ -155,7 +194,7 @@ class SpeedrunPage:
         if self.view == 'result':
             return (['ghost'] if self.result.recording else []) + ['retry', 'levels', 'back']
         if self.view in ('targets', 'ghost_runs'):
-            items = [] if self.view == 'ghost_runs' else ['best', 'sum'] if self.reviewing else ['best', 'sum', 'clock']
+            items = self.groups + self.presets
             items.extend(range(len(self.visible)))
             if self.page:
                 items.append('prev')
@@ -197,7 +236,7 @@ class SpeedrunPage:
                 self.pair = self.comparison = None
                 self.error = ''
                 self.view = 'targets'
-                self.page, self.focus = self.return_to_targets
+                self.page, self.focus, self.reviewing = self.return_to_targets
             else:
                 self.reviewing = self.comparison = None
                 self.view = ''
@@ -342,6 +381,9 @@ class SpeedrunPage:
         key = self.focus
         if key == 'back':
             return self.back()
+        if self.view in ('targets', 'ghost_runs') and key in self.groups:
+            self.show_group(key == 'imported')
+            return 'changed'
         if key == 'ghost':
             return self.ghost.open(self)
         if self.view in ('ghost', 'ghost_runs', 'watch'):
@@ -358,7 +400,7 @@ class SpeedrunPage:
             self.show_practice()
         elif self.view == 'targets':
             if isinstance(key, int):
-                return self.choose(self.visible[key].victory.id)
+                return self.choose(self.visible[key].key)
             if key in ('best', 'sum', 'clock'):
                 return self.choose(key)
             self.turn_page(1 if key == 'next' else -1)
@@ -376,12 +418,8 @@ class SpeedrunPage:
             self.refresh()
             return 'speedrun_update'
         elif key == 'target':
-            self.view, self.page = 'targets', 0
-            self.focus = self.clock.choice if self.clock.choice in ('best', 'sum', 'clock') else 'clock'
-            for i, row in enumerate(self.records.runs):
-                if row.victory.id == self.clock.choice:
-                    self.page, self.focus = divmod(i, MAX_ENTRIES)
-                    break
+            selected = next((f for f in self.records.choices if f.key == self.clock.choice), None)
+            self.list_runs('targets', self.records.choices, selected=selected)
         elif key == 'splits':
             self.view = 'splits'
             self.page = int(self.through >= 7)

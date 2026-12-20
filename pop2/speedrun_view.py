@@ -45,11 +45,14 @@ def speed_controls(page):
 
         yield from ghost_controls(page)
     elif page.view in ('targets', 'ghost_runs'):
-        if page.reviewing:
+        if page.groups:
+            yield 'mine', (48, 33, 158, 59)
+            yield 'imported', (354, 33, 464, 59)
+        if page.presets and page.reviewing:
             yield 'best', (48, 66, 251, 94)
             yield 'sum', (261, 66, 464, 94)
-        elif page.view == 'targets':
-            for i, key in enumerate(('best', 'sum', 'clock')):
+        else:
+            for i, key in enumerate(page.presets):
                 yield key, tab_rect(i)
         for i in range(len(page.visible)):
             yield i, row_rect(i)
@@ -134,7 +137,8 @@ class SpeedrunView(HallView):
         if target:
             self.text(format_time(target.ticks), 449, 140, self.gold, 'right', 134)
             if target.finish:
-                name = target.finish.name if self.clock.choice == 'best' else category(target.finish)
+                name = ('Imported' if target.finish.shared else
+                        target.finish.name if self.clock.choice == 'best' else category(target.finish))
                 self.text(name, 318, 119, self.muted, 'right', 165, shorten=True)
                 self.text(date_label(target.finish), 449, 119, self.muted, 'right', 120)
             else:
@@ -272,23 +276,34 @@ class SpeedrunView(HallView):
     def targets(self):
         review = self.page.reviewing
         recorded = self.page.view == 'ghost_runs'
-        self.title('Recorded runs' if recorded else 'Compare with' if review else 'Choose a target')
+        visiting = self.page.visiting
+        if self.page.groups:
+            self.title('Ghost' if recorded else 'Compare with' if review else 'Target', radius=88)
+            for key, label in (('mine', 'Mine'), ('imported', 'Imported')):
+                self.button(key, label)
+                if visiting == (key == 'imported'):
+                    left, _, right, y = self.boxes[key]
+                    self.draw.line((left, y - 1, right, y - 1), fill=self.gold, width=2)
+        else:
+            self.title('Recorded runs' if recorded else 'Compare with' if review else 'Choose a target')
         choices = (('best', 'Fastest other run'), ('sum', 'Sum of best')) if review else (
             ('best', 'Best time'), ('sum', 'Sum of best'), ('clock', 'Clock only'))
-        if recorded:
-            self.text('Select a recording to watch or race.', 256, 81, self.white, width=408)
+        if visiting or recorded:
+            hint = ('Choose an imported replay to compare.' if review else
+                    'Select an imported replay to race.' if visiting else 'Select a recording to watch or race.')
+            self.text(hint, 256, 81, self.white, width=408)
             choices = ()
         for key, label in choices:
             self.button(key, label)
             if not review and self.clock.choice == key:
                 left, _, right, y = self.boxes[key]
                 self.draw.line((left, y - 1, right, y - 1), fill=self.gold, width=2)
-        for title, x, align in [('Rank', 54, 'left'), ('Name', 112, 'left'), ('Date', 258, 'left'),
+        for title, x, align in [('No.' if visiting else 'Rank', 54, 'left'), ('Name', 112, 'left'), ('Date', 258, 'left'),
                                 ('Play time', 454, 'right')]:
             self.text(title, x, 111, self.muted, align)
         self.draw.line((48, 121, 464, 121), fill=c('#626262'))
         focus = self.page.focus
-        if not self.records.runs:
+        if not self.page.candidates:
             self.text('History unavailable' if self.hall.history_error else 'No matching times', 256, 176, self.gold)
             message = ('Clear No loads to see resumed runs.' if self.clock.uninterrupted else
                        'Finish a full game without assists.')
@@ -301,12 +316,12 @@ class SpeedrunView(HallView):
             if i == focus:
                 self.draw.rectangle((left, top, left + 2, bottom), fill=self.gold)
             rank = self.page.page * MAX_ENTRIES + i + 1
-            if recorded:
+            if recorded and not visiting:
                 rank = self.records.runs.index(row) + 1
-            if review and self.records.runs[rank - 1] is not row:
+            if review and not visiting and self.records.runs[rank - 1] is not row:
                 rank += 1
             self.text(rank, 76, y, self.muted, width=38)
-            if not review and row.victory.id == self.clock.choice:
+            if not review and row.key == self.clock.choice:
                 self.diamond(102, y, self.gold, 3)
             self.text(row.name, 112, y, self.white, 'left', 134, shorten=True)
             self.text(date_label(row, short=True), 258, y, self.muted, 'left', 71)
@@ -319,7 +334,10 @@ class SpeedrunView(HallView):
             self.text(format_time(review.ticks), 454, 275, self.gold, 'right', 120)
         else:
             hint = {'best': 'Follow the fastest ranked finish.', 'sum': 'Theoretical pace from several levels.',
-                    'clock': 'Show elapsed time without a comparison.'}.get(focus, 'Choose a ranked finish.')
+                    'clock': 'Show elapsed time without a comparison.',
+                    'imported': 'Choose a replay from another player.',
+                    'mine': 'Choose one of your own finishes.'}.get(focus, 'Choose a recording.' if visiting
+                                                                  else 'Choose a ranked finish.')
             self.text(hint, 256, 275, self.muted, width=406)
         if review and (isinstance(focus, int) or focus in ('best', 'sum')):
             other = self.page.visible[focus] if isinstance(focus, int) else (

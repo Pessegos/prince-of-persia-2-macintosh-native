@@ -2043,7 +2043,7 @@ class WindowControls(InputRouting):
                     ghost.ids.add(page.detail.victory.id)
                 else:
                     ghost.save_error = True
-            page.speed.clock.refresh(page.history)
+            page.speed.clock.refresh(page.history, ghost.path)
             ghost.settings.bind(page.speed.clock, ghost.resources, ghost.path)
         # The Macintosh waits up to 900 ticks (2:2034-203a). Here the
         # introduction stays paused until the player leaves the result.

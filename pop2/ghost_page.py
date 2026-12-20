@@ -6,7 +6,7 @@ from pathlib import Path
 from pop2 import ghost_files
 from pop2.ghost_race import Ghost, LEADS, MODES, OPACITIES, PRACTICE, STYLES
 from pop2.ghost_track import Track
-from pop2.hall_history import MAX_ENTRIES, Finish
+from pop2.hall_history import Finish
 
 
 def cycle(values, value, step):
@@ -41,7 +41,7 @@ class GhostPage:
 
     def open(self, page, finish=None):
         self.origin = '' if finish else page.view
-        self.runs = [f for f in page.records.runs if f.victory.id in self.ids]
+        self.runs = [f for f in page.records.choices if f.key in self.ids]
         if self.trial:
             self.selected, self.track = None, page.result.recording
         else:
@@ -128,9 +128,9 @@ class GhostPage:
         if self.selected.campaign.loads and page.clock.uninterrupted:
             page.clock.uninterrupted = False
             page.refresh()
-            self.runs = [f for f in page.records.runs if f.victory.id in self.ids]
-        page.clock.select(page.records, self.selected.victory.id)
-        self.settings.source = self.selected.victory.id
+            self.runs = [f for f in page.records.choices if f.key in self.ids]
+        page.clock.select(page.records, self.selected.key)
+        self.settings.source = self.selected.key
         self.settings.reference = self.track
 
     def activate(self, page, *, x=None, step=1):
@@ -161,10 +161,7 @@ class GhostPage:
             else:
                 page.turn_page(1 if key == 'next' else -1)
         elif key == 'recording':
-            page.candidates = self.runs
-            index = self.runs.index(self.selected) if self.selected in self.runs else 0
-            page.page, page.focus = divmod(index, MAX_ENTRIES)
-            page.view = 'ghost_runs'
+            page.list_runs('ghost_runs', self.runs, selected=self.selected)
         elif key == 'watch':
             return self.watch(page, self.track, finish=self.selected, uninterrupted=page.clock.uninterrupted)
         elif key == 'train':

@@ -46,8 +46,13 @@ class Target:
 class Records:
     """All eligible finishes, including those outside the five Hall places."""
 
-    def __init__(self, history, *, uninterrupted=False):
+    def __init__(self, history, *, uninterrupted=False, imports=()):
         self.runs = ranking(history, uninterrupted=uninterrupted)
+        # Visitors are explicit opponents only. They never supply a default,
+        # best level or theoretical segment, even on an empty profile.
+        self.visitors = [f for f in imports if f.shared and f.ranked
+                         and not (uninterrupted and f.campaign.loads)]
+        self.choices = self.runs + self.visitors
         self.best = {}
         self.pair = None
         self.theoretical = None
@@ -69,7 +74,7 @@ class Records:
             return self.theoretical
         if key == 'best' and self.runs:
             return Target.from_finish(self.runs[0])
-        selected = next((f for f in self.runs if f.victory.id == key), None)
+        selected = next((f for f in self.choices if f.key == key), None)
         return Target.from_finish(selected) if selected else None
 
 
@@ -130,12 +135,16 @@ class Speedrun:
 
         if self.target is None and self.choice != 'clock':
             try:
-                self.refresh(read_history(history_path()))
+                self.refresh([] if self.choice.startswith('import-') else read_history(history_path()))
             except (OSError, ValueError):
                 pass  # The clock works without a target, even with an unreadable history.
 
-    def refresh(self, history):
-        self.target = Records(history, uninterrupted=self.uninterrupted).target(self.choice)
+    def refresh(self, history, path=None):
+        from pop2.replay_files import lookup
+
+        guest = lookup(self.choice, path) if self.choice.startswith('import-') else None
+        self.target = Records(history, uninterrupted=self.uninterrupted,
+                              imports=[guest] if guest else ()).target(self.choice)
 
     def select(self, records, choice):
         self.choice = choice

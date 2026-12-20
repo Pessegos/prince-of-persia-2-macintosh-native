@@ -126,14 +126,14 @@ class Ghost:
         """Only the chosen time can supply a picture. Never silently substitute."""
         finish = clock.target.finish if clock.target else None
         if self.loading is not None:
-            if background and finish and self.source == finish.victory.id:
+            if background and finish and self.source == finish.key:
                 return  # A second press can reuse the same read.
             self.loading.cancel()
             self.loading = None
         if not finish or self.mode == 'off' and self.practice != 'run':
             self.reference, self.source = None, ''
-        elif self.source != finish.victory.id or self.reference is None:
-            self.source = finish.victory.id
+        elif self.source != finish.key or self.reference is None:
+            self.source = finish.key
             if not background:
                 self.reference = read_finish(finish, resources, path)
                 return

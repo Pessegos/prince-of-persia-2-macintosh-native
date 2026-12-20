@@ -10,10 +10,14 @@ import zlib
 from pop2 import ghost_files as files, replay_files as replay
 from pop2.ghost_bookmarks import Bookmarks
 from pop2.ghost_highlights import Highlights
+from pop2.ghost_race import Ghost
 from pop2.ghost_stage import LENGTH
 from pop2.ghost_track import Track
 from pop2.hall_history import Finish, ranking
-from pop2.hall_of_fame import record_finish
+from pop2.hall_of_fame import HallOfFamePage, record_finish
+from pop2.hall_view import controls
+from pop2.preferences import Preferences
+from pop2.speedrun import Records, Speedrun
 from tests.test_ghost_track import TestResources, pose, run_for, segment
 from tests.test_hall_history import finish
 
@@ -177,3 +181,110 @@ class ExchangeTests(unittest.TestCase):
         self.assertIsNone(files.read_finish(guest, self.resources, self.dest))
         self.assertEqual(self.receive(), (guest, True))
         self.assertIsNotNone(files.read_finish(guest, self.resources, self.dest))
+
+    def test_only_explicit_targets_see_imports_including_after_a_restart(self):
+        self.export()
+        guest, _ = self.receive()
+        own = finish()
+        board = Records([own], imports=[guest])
+        self.assertEqual(board.runs, [own])
+        self.assertEqual(board.target('best').finish, own)
+        self.assertEqual(board.target('sum').ticks, own.ticks)
+        self.assertEqual(board.target(guest.key).finish, guest)
+        empty = Records([], imports=[guest])
+        self.assertIsNone(empty.target('best'))
+        self.assertIsNone(empty.target('sum'))
+        self.assertFalse(empty.best)
+        prefs = Preferences(speedrun_target=guest.key, ghost_mode='level', ghost_practice='run')
+        with patch('pop2.hall_of_fame.HALL_PATH', self.dest), patch(
+                'pop2.hall_history.read_history', side_effect=AssertionError):
+            clock = Speedrun.from_preferences(prefs)
+            self.assertEqual(clock.target.finish, guest)
+            ghost = Ghost.from_preferences(prefs, clock, self.resources)
+            self.assertEqual(ghost.source, guest.key)
+            self.assertIsNotNone(ghost.reference)
+            ghost.toggle(clock, practicing=False)
+            ghost.toggle(clock, practicing=False)
+            self.assertEqual((ghost.mode, ghost.practice), ('level', 'run'))
+            replay.remove_import(guest, self.dest)
+            clock.refresh([own])
+            self.assertIsNone(clock.target)
+            ghost.bind(clock, self.resources)
+            self.assertIsNone(ghost.reference)
+            self.assertEqual(clock.choice, guest.key)
+
+    def test_no_loads_filter_also_applies_to_the_selected_guest(self):
+        self.win.campaign.loads = 1
+        self.assertTrue(files.save_finish(self.win, self.track, self.resources, self.source))
+        self.export()
+        guest, _ = self.receive()
+        clock = Speedrun(enabled=True, choice=guest.key, uninterrupted=True)
+        clock.refresh([], self.dest)
+        self.assertIsNone(clock.target)
+        clock.uninterrupted = False
+        clock.refresh([], self.dest)
+        self.assertEqual(clock.target.finish, guest)
+        hall = HallOfFamePage.browse(self.dest)
+        hall.speed.ghost.resources = self.resources
+        hall.speed.clock.uninterrupted = True
+        hall.speed.open([])
+        hall.speed.ghost.open(hall.speed, guest)
+        self.assertEqual(hall.click('mode'), 'speedrun_update')
+        self.assertFalse(hall.speed.clock.uninterrupted)
+        self.assertEqual(hall.speed.clock.target.finish, guest)
+
+    def test_mixed_comparison_always_starts_on_the_personal_side_and_returns_to_the_picker(self):
+        self.export()
+        self.dest = self.source  # Same name, same victory ID and a different library identity.
+        guest, _ = self.receive()
+        record_finish(self.win, self.dest)
+        hall = HallOfFamePage.browse(self.dest)
+        page = hall.speed
+        page.ghost.resources = self.resources
+        hall.click(0)
+        hall.click('levels')
+        self.assertIn('compare', hall.controls)
+        hall.click('compare')
+        self.assertEqual(page.candidates, [guest])
+        self.assertEqual(page.controls, list(dict(controls(hall))))
+        hall.click(0)
+        self.assertTrue(page.recorded_pair)
+        self.assertEqual(hall.click('both'), 'watch_route')
+        self.assertEqual(len(page.ghost.viewer.timelines), 2)
+        hall.key('x')
+        self.assertTrue(page.ghost.viewer.comparison.swapped)
+        for _ in range(3):
+            hall.key('Escape')
+        self.assertEqual((page.view, hall.focus), ('', 'compare'))
+        page.compare(guest, hall.history)
+        self.assertEqual(page.candidates, [self.win])
+        hall.click('best')
+        self.assertEqual((page.reviewing, page.comparison.finish), (self.win, guest))
+        hall.key('Escape')
+        self.assertEqual(page.reviewing, guest)
+        self.assertEqual(page.clock.choice, 'best')
+
+    def test_paginated_guest_picker_has_no_phantom_ranks_or_active_scoring_side_effects(self):
+        self.export()
+        guest, _ = self.receive()
+        hall = HallOfFamePage(history=[finish()])
+        speed = hall.speed
+        speed.imports = [replace(guest, shared=f'{n:064x}') for n in range(8)]
+        hall.click('speedrun')
+        hall.click('target')
+        self.assertEqual(speed.controls, list(dict(controls(hall))))
+        self.assertEqual(speed.candidates, hall.history)
+        hall.click('imported')
+        self.assertEqual(speed.controls, list(dict(controls(hall))))
+        self.assertNotIn('best', speed.controls)
+        hall.key('End')
+        hall.click(2)
+        self.assertEqual(speed.clock.target.finish, speed.imports[7])
+        hall.click('target')
+        self.assertEqual((speed.visiting, speed.page, speed.focus), (True, 1, 2))
+        hall.click('mine')
+        self.assertEqual((speed.visiting, speed.page), (False, 0))
+        self.assertEqual(speed.candidates, hall.history)
+        self.assertEqual(speed.clock.target.finish, speed.imports[7])
+        hall.click('best')
+        self.assertEqual(speed.clock.target.finish, hall.history[0])
