@@ -347,11 +347,27 @@ the clean picture. **Shift+F8** includes the visible interface.
 
 ### Watch route
 
-The [viewer](../pop2/ghost_viewer.py) follows the Prince on his own.
-It uses the original poses, facing, weapon attachments, room changes
-and recorded changes to the scenery, including gates and loose floors.
-It omits enemies, sound, story scenes, untimed waits and some moving
-scenery. It uses its own drawing state while the campaign stays paused.
+The [viewer](../pop2/ghost_viewer.py) follows the recorded run while
+your game stays paused. New recordings show the other actors, their
+weapons, impacts and spells, and the moving scenery. The
+[replay painter](../pop2/ghost_projection.py) draws them with the same
+local artwork, layering and clipping as the game, including the port's
+lava, torches, collapsing bridge and harbour. No enemy AI runs during
+playback. The picture stops at the limits of timed play. Story scenes,
+menus and untimed waits are outside the recording.
+
+At **1×** you hear the recorded music and game effects through your
+current sound settings. Pause also pauses the sound. Dragging, stepping
+and other speeds are silent. Returning to 1× resumes the music where
+you landed without playing every skipped footstep or sword strike.
+Racing a ghost in a live game adds no sound.
+
+An older recording can still be watched or raced. Its solo view
+approximates the motion of the ship, waves, lava and torches but has
+no recorded enemies or sound. Loading an older slot with a matching
+recording keeps that earlier stretch and records the rest with the new
+detail. The hint on
+**Watch route** describes the selected recording.
 
 | Action | Controls |
 | --- | --- |
@@ -373,6 +389,24 @@ adds the translucent image after the clean picture is ready. It never
 registers a fighter, tests a plate, moves the camera or advances the
 world or its random generator.
 
+For **Watch route**, a [display snapshot](../pop2/ghost_capture.py)
+also keeps the poses and room effects seen at that instant. An input
+between two updates can start a new move or spend life on a spell
+before the next time interval is charged. The snapshot keeps the
+previously displayed picture separate from the input diagnostics.
+Seeking restores the room directly. Where the original room cut left
+holes in both layers, the viewer looks back through up to eight cuts
+for the exposed scenery. Optional atmosphere uses recorded foot and
+impact events with private particle systems. Sand, mist, bats and
+other particles can differ, especially after a seek.
+
+The [sound track](../pop2/ghost_sound.py) stores numeric cues selected
+by the game mixer, including loop renewals, releases and music offsets.
+The viewer uses a separate set of mixer channels and the local sound
+library. No screenshots, recorded audio samples, device identifiers or
+resource paths are stored in the replay. A different soundtrack can
+change the duration or arrangement of a piece.
+
 The game records locally in memory even when the ghost is off. Confirming
 a name writes the score first, then an optional
 `replays/<victory ID>.p2r` beside the Hall files. Skipping the name
@@ -388,8 +422,13 @@ level data, frame table, sizes and times. A missing, incompatible or
 incomplete recording leaves the time and progress usable. There is no
 way to reconstruct earlier poses from an old score. A track stops at
 120,000 samples, 8,192 visits per level, 32,768 scenery changes or 2 MiB
-of scenery. Session bests share a 120,000-sample budget. Older pictures
-can expire while their best times remain available.
+of scenery. Version 4 adds up to 32 MiB of
+[indexed display data](../pop2/ghost_stage.py) before compression,
+with at most 8 KiB per picture and 262,144 sound events per recording.
+If that extra space fills, recording the race continues. A missing
+display snapshot falls back to the solo view. Session bests share the
+120,000-sample and 32 MiB display budgets. Older pictures can expire
+while their best times remain available.
 
 For local diagnostics the track includes the build, entrance state,
 available QuickDraw seeds, sampled gameplay buttons, loads, retries,
@@ -410,7 +449,7 @@ With imported assets, run from the project root in PowerShell.
 $env:POP2_SHARED_DESKTOP = '1'
 .venv\Scripts\python.exe -m unittest -q tests.test_hall_history tests.test_hall_page tests.test_hall_integration
 .venv\Scripts\python.exe -m unittest -q tests.test_speedrun tests.test_practice tests.test_audio.PolyphonicCueTests
-.venv\Scripts\python.exe -m unittest -q tests.test_ghost_track tests.test_ghost_race tests.test_ghost_integration
+.venv\Scripts\python.exe -m unittest -q tests.test_ghost_track tests.test_ghost_race tests.test_ghost_sound tests.test_ghost_integration
 .venv\Scripts\python.exe -m tools.check_ghost_inputs
 .venv\Scripts\python.exe -m unittest -q tests.test_campaign_timer tests.test_story_runtime tests.test_save_slots tests.test_temple_altar tests.test_final_whole_route tests.test_happy_ending
 ```
@@ -536,3 +575,31 @@ eligible, before fading, clipping or occlusion.
 Neither mode drew a rival on the other entrance to level 7. Both kept
 the real cumulative +0:40.05 at the exit of 7. Results vary with the
 route, lead and pace of each attempt.
+
+### Phase 4.1 checks
+
+The same two scripted routes ran with the game's audio decisions
+enabled and a virtual cue clock. The level 8 vision lasted longer than
+in the silent harness, so the input driver waited through it. The
+timed poses, diagnostic checks, scenery changes and level times on
+both routes matched the earlier recorder at `cf1d50a1` under the same
+audio settings. The clock driver and supplied health make these test
+fixtures, not competitive runs.
+
+On the left route, the clean game area from the live session matched
+the replay at all 28,703 timed samples with optional atmosphere off.
+This compared the 510 × 365 room before the HUD, filters and ghost.
+Another 7,660 out-of-order lookups, including room entries, matched the
+saved frame checksums. The right route had optional atmosphere on.
+The viewer drew all 29,134 samples without a live game or a change to
+the global random state. This checks coverage, not pixel identity for
+the procedural particles.
+
+The [room tests](../tests/test_ghost_integration.py) exercise the
+displayed shadow flame before a cast, live guards, torches, lava,
+atmosphere contacts, missing art and storage limits. The
+[sound tests](../tests/test_ghost_sound.py) cover mixing, seeking,
+loads and shortcuts. A real-time level 1 run separately exercised SDL
+with a dummy output device. Both the live game and the replay produced
+PCM and closing the viewer restored the paused game's mixer channels.
+The recordings keep cue decisions, so the two waveforms need not match.
