@@ -46,23 +46,28 @@ def selected_cover(player, key):
     return result
 
 
-def chapter_player(chapter, assets, audio=None, *, ambience=None, variant=None, prince=None, horse_meteor=False):
+def chapter_player(chapter, assets, audio=None, *, ambience=None, variant=None, prince=None,
+                   horse_meteor=False, carry=None):
     from pop2.intro import IntroPlayer, game_song
 
     music = None
     if chapter.key == 'carpet':
-        # In the campaign FlyinRug starts before NISCarpet and its markers
-        # pace the film. A standalone replay starts that same song itself.
+        # FlyinRug starts in gameplay. Use its recorded playhead in the Hall,
+        # or its first film marker when watching the chapter on its own.
         from pop2.carpet import OPEN_SONG
 
         song = game_song(OPEN_SONG, audio=audio)
-        # The preceding in-game ride owns the song's lead-in. Begin at its
-        # first film marker so a standalone viewer does not show that wait
-        # over a black, newly constructed display.
         elapsed = song['markers']['a']
+        if carry and carry[0] == OPEN_SONG and 0 <= carry[1] < song['duration']:
+            elapsed = carry[1]
         music = OPEN_SONG, elapsed, song
-        if audio is not None:
-            audio.play_intro(OPEN_SONG, 0, offset=elapsed)
+    elif chapter.key == 'vision' and carry and carry[0] == 181:
+        # As in start_vision, the collapse music finishes over the throne.
+        song = game_song(181, audio=audio)
+        if 0 <= carry[1] < song['duration']:
+            music = 181, carry[1], song
+    if music and audio is not None:
+        audio.play_intro(music[0], 0, offset=music[1])
     start, end = chapter_range(chapter, assets.program)
     if variant is not None and str(variant) not in (assets.program.get('variants') or {}):
         variant = None  # Older imports can have only the default operations.

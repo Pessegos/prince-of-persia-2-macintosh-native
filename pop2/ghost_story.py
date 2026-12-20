@@ -132,6 +132,8 @@ def scene_options(viewer, chapter):
     local = tick - part.start
     recorded = recorded_air(part, bisect_right(part.ends, local))
     options = {'ambience': lambda: recorded if viewer.ambience is None else viewer.ambience}
+    if viewer.sound and chapter.key in ('vision', 'carpet'):
+        options['carry'] = viewer.sound.song_before(tick + 1)
     if chapter.key == 'vision':
         from pop2.coordinates import native_x
         from pop2.terrain import floor_y

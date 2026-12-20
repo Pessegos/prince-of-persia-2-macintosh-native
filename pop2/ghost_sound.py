@@ -72,7 +72,7 @@ class Played:
 class Soundtrack:
     """Indexed events and a private mixer bank for a single visit to Watch route."""
 
-    def __init__(self, track, engine, source=None):
+    def __init__(self, track, engine, source=None, *, scenes=()):
         self.engine = engine
         self.source = source
         self.settings = self.preferences() if source is not None else None
@@ -80,9 +80,9 @@ class Soundtrack:
         self.paused = False
         self.rate = 1
         self.stream = None
-        self.select(track)
+        self.select(track, scenes=scenes)
 
-    def select(self, track):
+    def select(self, track, *, scenes=()):
         """Replace only the cue index. Keep this viewer's private mixer and samples."""
         from pop2.audio import SURF_CUE
 
@@ -104,6 +104,19 @@ class Soundtrack:
                         self.music.append((tick, kind, cue, arg))
                     if cue == SURF_CUE and kind in (START, STOP):
                         self.surf.append((tick, kind, cue, arg))
+        if scenes:
+            # Also retire the old mix after an in-level film. In particular
+            # the throne's music must not restart on the first waking pose.
+            self.starts = sorted(set(self.starts).union(at for at, _ in scenes))
+
+    def song_before(self, tick):
+        """Last game song and its score time immediately before an untimed cut."""
+        i = bisect_right(self.music, tick - 1, key=lambda row: row[0])
+        if i and tick > 0:
+            at, kind, cue, offset = self.music[i - 1]
+            start = self.starts[bisect_right(self.starts, tick - 1) - 1]
+            if at >= start and kind == MUSIC:
+                return cue, (tick - at + offset) / TICKS_PER_SECOND
 
     def preferences(self):
         source = self.source

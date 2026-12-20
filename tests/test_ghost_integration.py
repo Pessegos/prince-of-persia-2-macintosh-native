@@ -458,6 +458,27 @@ class WatchRoomTests(HallWindow, unittest.TestCase):
 
 
 class GhostWindowTests(HallWindow, unittest.TestCase):
+    def test_film_continues_the_recorded_song_and_keeps_standalone_chapter_timing(self):
+        from unittest.mock import Mock
+
+        from pop2.cutscene_covers import chapter_player
+        from pop2.cutscenes import CHAPTER_BY_KEY
+        from pop2.intro import IntroAssets
+
+        for key, cue, offset in (('vision', 181, 55 / 60), ('carpet', 115, 175 / 60)):
+            with self.subTest(key=key):
+                chapter = CHAPTER_BY_KEY[key]
+                assets = IntroAssets(program_name=chapter.program)
+                audio = Mock()
+                film = chapter_player(chapter, assets, audio, carry=(cue, offset))
+                audio.play_intro.assert_called_once_with(cue, 0, offset=offset)
+                self.assertEqual(film.carried_music[0][:2], (cue, -offset))
+                gallery = chapter_player(chapter, assets)
+                if key == 'vision':
+                    self.assertFalse(gallery.carried_music)
+                else:
+                    self.assertEqual(gallery.carried_music[0][1], -gallery.sounds['115']['markers']['a'])
+
     def cross_scene(self, viewer, tick):
         """Drive the same scheduled callback as the window without a real-time wait."""
         scene = self.scene

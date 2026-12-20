@@ -239,7 +239,7 @@ class RouteViewer(ReplayPictures):
         if self.sound is None:
             self.listen(self.audio_source)
         else:
-            self.sound.select(self.track)
+            self.sound.select(self.track, scenes=self.stories.get(self.track, ()))
 
     def listen(self, audio):
         """Allocate a private bank only for recordings with game sounds."""
@@ -253,7 +253,7 @@ class RouteViewer(ReplayPictures):
         try:
             private = audio.practice_audio()
             if private is not None:
-                self.sound = Soundtrack(self.track, private, audio)
+                self.sound = Soundtrack(self.track, private, audio, scenes=self.stories.get(self.track, ()))
         except AUDIO_ERRORS as error:
             if private is not None:
                 private.close()

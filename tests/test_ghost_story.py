@@ -5,7 +5,7 @@ from unittest.mock import Mock, call
 
 from pop2.ghost_comparison import Comparison
 from pop2.ghost_pose import DIED, LOADED, MIRROR, RETRY, Entrance
-from pop2.ghost_sound import MIXED, START, Soundtrack
+from pop2.ghost_sound import MIXED, MUSIC, SILENCE, START, Soundtrack
 from pop2.ghost_story import story_cues
 from pop2.ghost_track import Track
 from pop2.ghost_viewer import RouteViewer
@@ -158,6 +158,26 @@ class StoryPlayerTests(unittest.TestCase):
         self.assertEqual(view.position, 300)
         self.assertFalse(view.playing)
         self.assertIsNone(view.advance(60))
+
+    def test_only_the_current_song_carries_into_the_vision_and_never_restarts_on_waking(self):
+        run = Track()
+        part = segment(run, 8, [pose(0), pose(8, flags=RETRY), pose(8, 6, action=185, sequence=237),
+                                pose(8, sequence=231), pose(8)])
+        part.stage.sounds = [(0, ((MUSIC, 180, 0),)), (2, ((MUSIC, 181, 24),)), (3, ((SILENCE, 0, 0),))]
+        view = RouteViewer(run, None, story=True)
+        self.addCleanup(view.close)
+        audio = Mock(speaker=False)
+        view.sound = Soundtrack(run, audio, scenes=view.stories[run])
+        self.assertIsNone(view.sound.song_before(9))
+        view.seek(10)
+        view.advance(10)
+        audio.playback.play.assert_called_once_with('music', 181, offset=.4)
+        chapter = view.advance(11)
+        self.assertEqual(view.scene_options(chapter)['carry'], (181, .5))
+        view.activate('play')
+        view.advance(12)
+        audio.playback.play.assert_called_once_with('music', 181, offset=.4)
+        self.assertIsNone(view.sound.song_before(17))
 
     def test_take_the_first_crossed_scene_and_the_ending_once(self):
         view = self.viewer()
