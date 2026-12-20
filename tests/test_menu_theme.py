@@ -355,7 +355,8 @@ class MenuThemeTest(unittest.TestCase):
         self.assertEqual(menu_theme.frame_rect(GameMenu.PANEL, PALACE, True), (52, 30, 460, 335))
         # Options and Sound use the compact gap before Back.
         self.assertEqual(menu_theme.frame_rect(GameMenu.OPTIONS_PANEL, CAVERNS, True), (55, 12, 457, 354))
-        self.assertEqual(menu_theme.frame_rect(GameMenu.DISPLAY_PANEL, CAVERNS, True), (55, 89, 457, 277))
+        # Display reserves two lines of help between Preview and Back.
+        self.assertEqual(menu_theme.frame_rect(GameMenu.DISPLAY_PANEL, CAVERNS, True), (55, 67, 457, 299))
         self.assertEqual(menu_theme.frame_rect(GameMenu.SOUND_PANEL, CAVERNS, True), (55, 35, 457, 331))
         self.assertEqual(menu_theme.frame_rect((0, 0, 511, 383), CAVERNS), (1, 0, 510, 364))
         # Controls: its labels reach the panel's sides, so the frame stands outside them.
@@ -755,7 +756,7 @@ class MenuThemeTest(unittest.TestCase):
         from pop2.screenshot_gallery import ScreenshotGallery
 
         game = [(GameMenu.PANEL, True), (GameMenu.OPTIONS_PANEL, True), (GameMenu.SOUND_PANEL, True),
-                (GameMenu.DIALOG, False),
+                (GameMenu.DISPLAY_PANEL, True), (GameMenu.DIALOG, False),
                 (GameMenu.ABOUT_DIALOG, False), (GameMenu.HALL_PANEL, False), (GameMenu.SCREENSHOT_PANEL, False),
                 (ControlsPage.PANEL, True), (DevelopmentMenu.PANEL, False)]
         # The classic saves page and its dialog, the screenshots page and its folder dialog.

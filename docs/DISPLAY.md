@@ -4,6 +4,10 @@ Open **F1 → Options → Display settings** or press **Alt+P** and choose
 **Display settings**. The first launch uses **Original** with **Integer
 scaling** off. Both choices are saved in the player's preferences.
 
+Highlight a row to see its help above **Back**. In the filter list, the help
+describes the highlighted filter before you apply it. Press **Esc** to keep
+your previous choice.
+
 | Filter | Appearance |
 | --- | --- |
 | Original | Nearest-neighbour scaling with hard pixel edges. |
@@ -19,8 +23,11 @@ preview. The controls along the bottom also respond to clicks.
 ## Image size
 
 Integer scaling uses the largest whole multiple of the visible 510 × 384
-picture that fits, centred on black. The size beside the checkbox reflects
-the current window. A window smaller than the picture still shows all of it.
+picture that fits, centred on black. The checkbox row shows the current
+scale and picture size, excluding the borders. On a 1080p screen, switching
+from 2.81× to 2× gives each game pixel a 2 × 2 square. The black borders
+grow because the next whole step, 3×, needs 1152 pixels of height.
+A window smaller than the picture still shows all of it.
 
 | Screen | Fit | Integer scaling |
 | --- | --- | --- |

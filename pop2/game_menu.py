@@ -124,6 +124,7 @@ class GameMenu:
     display_filter: str = "original"
     integer_scaling: bool = False
     display_size: str = ""
+    display_scale: float = 0.0
     filter_unavailable: bool = False
     preview_filter: str = ""
     preview_integer: bool = False
@@ -141,7 +142,14 @@ class GameMenu:
     HEADING_HEIGHT = 24
     BACK_GAP = 10
     OPTIONS_PANEL = centered_panel(384, 36 + 3 * HEADING_HEIGHT + 9 * ROW_HEIGHT + BACK_GAP + 14)
-    DISPLAY_PANEL = centered_panel(384, 36 + HEADING_HEIGHT + 4 * ROW_HEIGHT + BACK_GAP + 18)
+    HELP_HEIGHT = 44
+    DISPLAY_PANEL = centered_panel(384, 36 + HEADING_HEIGHT + 4 * ROW_HEIGHT + HELP_HEIGHT + BACK_GAP + 18)
+    FILTER_HELP = {
+        "original": ("Shows the original pixel edges", "without smoothing or glow."),
+        "sharp": ("Softens uneven pixel edges", "while keeping fine details sharp."),
+        "crt_mac": ("Fine scanlines and a subtle glow", "around bright details."),
+        "crt_arcade": ("Bolder scanlines, richer colors", "and a stronger glow."),
+    }
     PREVIEW_CONTROLS = ((88, "Left"), (176, "Right"), (282, "Up"), (408, "Return"), (511, "Escape"))
     SOUND_PANEL = centered_panel(384, 36 + 2 * HEADING_HEIGHT + 8 * ROW_HEIGHT + BACK_GAP + 14)
     MUSIC_SOURCE_LABELS = {'mac': 'Macintosh', 'dos-sb': 'Sound Blaster', 'dos-mt32': 'Roland MT-32',
@@ -224,6 +232,41 @@ class GameMenu:
             MenuItem("display_preview", "Preview", ""),
             MenuItem("display_back", "Back", ""),
         )
+
+    def set_display_size(self, size):
+        """Report the actual picture, excluding the borders. On a fractional
+        fit the limiting dimension is exact and the other is rounded down."""
+        if size is None:
+            self.display_size, self.display_scale = "", 0.0
+            return
+        self.display_size = f"{size[0]} x {size[1]}"
+        self.display_scale = max(length / native for length, native in zip(size, VISIBLE_SIZE))
+
+    @property
+    def scale_label(self):
+        scale = self.display_scale
+        if not scale:
+            return ""
+        if scale.is_integer():
+            return f"{int(scale)}x"
+        # A window one pixel short of 2x must not claim to be exactly 2x.
+        decimals = 3 if round(scale, 2).is_integer() else 2
+        return f"{scale:.{decimals}f}x"
+
+    def display_help(self):
+        action = self.display_items[self.focus].action
+        if action == "display_filter":
+            profile = tuple(DISPLAY_FILTERS)[self.option_index] if self.dropdown else self.display_filter
+            if self.filter_unavailable and profile != "original":
+                return ("This filter needs OpenGL 3.3.", "Using Original for now.")
+            if profile == "sharp" and self.display_scale and self.display_scale.is_integer():
+                return ("Softens uneven pixel edges.", "Looks like Original at this size.")
+            return self.FILTER_HELP[profile]
+        if action == "integer_scaling":
+            return ("Keeps every pixel the same size.", "May leave larger black borders.")
+        if action == "display_preview":
+            return ("Switch filters with Left and Right.", "Up or Down changes the scale.")
+        return ("Changes are saved automatically.",)
 
     @property
     def sound_items(self):
@@ -424,7 +467,12 @@ class GameMenu:
         left, top, right, bottom = self.row_rect(self.focus)
         # Open the last option upwards to keep the list inside the frame.
         first = bottom + 1
-        if self.items[self.focus].action == 'discord_presence':
+        action = self.items[self.focus].action
+        if action == 'display_filter':
+            # The four profiles replace the heading and three settings while
+            # open. Keep the two help lines and Back visible in the same place.
+            first = self.DISPLAY_TOP + self.HEADING_HEIGHT - self.ROW_HEIGHT
+        elif action == 'discord_presence':
             first = top - len(self.dropdown_choices) * self.ROW_HEIGHT
         top = first + index * self.ROW_HEIGHT
         return (left, top, right, top + self.ROW_HEIGHT - 1)
@@ -560,6 +608,8 @@ class GameMenu:
                    + self.HEADING_HEIGHT * sum(1 for first in self.headings if first <= index))
             if index == len(self.items) - 1:
                 top += self.BACK_GAP
+                if self.page == "display":
+                    top += self.HELP_HEIGHT
                 return (190, top, 322, top + self.ROW_HEIGHT + 2)
             return (80, top, 432, top + self.ROW_HEIGHT - 2)
         top = self.ROW_TOP + (index - self.menu_scroll) * self.ROW_HEIGHT
@@ -826,6 +876,14 @@ class GameMenu:
             if item.action in ("sound_page", "display_page", "display_preview"):
                 arrow(right, y, 1, gold if selected else white)
                 return
+            if item.action == "integer_scaling" and self.display_scale:
+                # The Macintosh font has no middle dot. Draw the separator
+                # between the scale and resolution in the current theme.
+                divider = right - font.text(item.shortcut, color).width - 9
+                text(item.shortcut, right, y, color, "right")
+                draw.rectangle((divider - 1, y + 4, divider + 1, y + 6), fill=muted)
+                text(self.scale_label, divider - 9, y, gold, "right", divider - label_end - 17)
+                return
             # The game's NFNT replaces '+' with a trademark glyph. The shortcut
             # has the room the label leaves: squeezed, a glyph loses columns.
             text(item.shortcut.replace("+", "-"), right, y, color if item.shortcut_enabled else muted,
@@ -907,6 +965,13 @@ class GameMenu:
                     # The port's key for the same choice, heard anywhere (WindowControls.next_music_source).
                     text(self.SOUNDTRACK_HINT, self.VALUE_RIGHT, heading_y, muted, "right")
             back_rect = self.row_rect(len(items) - 1)
+            if self.page == "display":
+                lines = self.display_help()
+                center = back_rect[1] - (self.HELP_HEIGHT + self.BACK_GAP) // 2
+                hint_color = mix(muted, white, 0.3)
+                for line, value in enumerate(lines):
+                    y = center + 18 * line - 9 * (len(lines) - 1)
+                    text(value, 256, y, hint_color, "center", center_y=True)
             button(back_rect, items[-1].label, self.focus == len(items) - 1)
             if self.dropdown:
                 action = selected.action
