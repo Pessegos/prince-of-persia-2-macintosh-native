@@ -152,10 +152,11 @@ class WatchRoomTests(HallWindow, unittest.TestCase):
             viewer.seek(viewer.seek_tick(x))
             frame = viewer.picture()[0]
             self.assertEqual(frame.resize(SIZE, Image.Resampling.LANCZOS).tobytes(), picture.tobytes())
-            shown = getattr(viewer.projection.level_renderer, wind)
-            small = getattr(preview.reader.projection.level_renderer, wind)
-            self.assertIsNot(shown, small)
-            self.assertEqual(shown.rng.getstate(), small.rng.getstate())
+            for effect, stream in ((wind, 'rng'), ('ambience', 'bat_rng'), ('sky_bats', 'rng')):
+                shown = getattr(getattr(viewer.projection.level_renderer, effect), stream)
+                small = getattr(getattr(preview.reader.projection.level_renderer, effect), stream)
+                self.assertIsNot(shown, small)
+                self.assertEqual(shown.getstate(), small.getstate(), (wind, effect))
 
     def test_shadow_flame_uses_displayed_life_before_a_cast_spends_it(self):
         from pop2.final_magic import FinalMagic

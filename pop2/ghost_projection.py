@@ -79,9 +79,9 @@ class Cast:
 
 
 class RecordedRooms(LevelRenderer):
-    def wind_rng(self):
-        # A seek and its thumbnail prime separate winds from the same recorded layout.
-        return random.Random(self.beach_seed)
+    def effect_rng(self, effect):
+        # A seek and its thumbnail start each effect from the same recorded layout.
+        return random.Random(f'{self.beach_seed}:{effect}')
 
     def ambience_kind(self):
         kind = super().ambience_kind()
@@ -90,7 +90,12 @@ class RecordedRooms(LevelRenderer):
         read, make = kind
 
         def seeded(room, air):
-            return make(room, air, rng=random.Random(self.beach_seed + room))
+            from pop2.ruins_ambience import RuinsAmbience
+
+            rng = random.Random(self.beach_seed + room)
+            if make is RuinsAmbience:
+                return make(room, air, rng=rng, bat_rng=self.effect_rng(f'roost:{room}'))
+            return make(room, air, rng=rng)
 
         return read, seeded
 

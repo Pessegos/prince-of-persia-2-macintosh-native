@@ -410,8 +410,8 @@ Seeking restores the room directly. Where the original room cut left
 holes in both layers, the viewer looks back through up to eight cuts
 for the exposed scenery. Optional atmosphere uses recorded foot and
 impact events with private particle systems. The thumbnail and the
-viewer start the ruins and desert winds from the same layout seed.
-Particles can still differ from the original play session.
+viewer start the ruins wind, desert sand and bats from the same recorded
+layout. These effects can still differ from the original play session.
 
 The [bar preview](../pop2/ghost_preview.py) has its own silent
 [picture reader](../pop2/ghost_pictures.py). It uses the same time as

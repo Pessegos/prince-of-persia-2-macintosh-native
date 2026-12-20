@@ -321,7 +321,7 @@ class LevelRenderer:
 
         if self.sky_bats is None:
             neighbour = terrain.neighbor if terrain is not None else (lambda room, side: None)
-            self.sky_bats = SkyBats(self.known_air, neighbour)
+            self.sky_bats = SkyBats(self.known_air, neighbour, rng=self.effect_rng('sky'))
         return self.sky_bats
 
     def known_air(self, room_id):
@@ -331,15 +331,15 @@ class LevelRenderer:
         ahead = self.ambience_ahead.get(room_id)
         return ahead[1] if ahead is not None else None
 
-    def wind_rng(self):
-        """Live wind systems start with independent random streams."""
+    def effect_rng(self, effect):
+        """Live effects start with independent random streams."""
         return random.Random()
 
     def attach_ruins_wind(self):
         from pop2.ruins_ambience import RuinsWind
 
         if self.ruins_wind is None:
-            self.ruins_wind = RuinsWind(rng=self.wind_rng())
+            self.ruins_wind = RuinsWind(rng=self.effect_rng('wind'))
             self.ruins_wind.prime()
         self.ambience.wind = self.ruins_wind
 
@@ -372,7 +372,7 @@ class LevelRenderer:
                     self.ambience_air[room] = room_air(9, room, art)
                     yield
         dunes = Dunes.join([self.ambience_air[room].dunes for room in DESERT_ROOMS])
-        wind = DesertWind(dunes, rng=self.wind_rng())
+        wind = DesertWind(dunes, rng=self.effect_rng('sand'))
         yield from wind.priming()
         self.desert_wind = wind
 
