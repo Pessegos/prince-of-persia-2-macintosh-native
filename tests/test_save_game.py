@@ -1100,6 +1100,17 @@ class SaveSceneTests(unittest.TestCase):
                     self.assertNotEqual(actual.tobytes(), hovered.tobytes())
                 self.assertIs(scene.image_ref, photo)
 
+    def fresh_save_page(self):
+        """Draw the reference without changing the live page or evicting its background."""
+        from dataclasses import replace
+
+        scene = self.scene
+        reference = replace(scene.game_menu.save_browser, ground_cache=None,
+                            list_base_cache={}, modal_cache={}, kept_pages={}, kept_dialogs={},
+                            glyph_cache={}, text_cache={}, icon_cache={}, preview_cache={})
+        page = reference.draw(scene.save_menu_source[2], scene.ui_font, visible=True)
+        return scene.draw_screenshot_notice(page, visible=True, uniform=bool(reference.spread)).convert('RGB')
+
     def test_passing_over_the_saves_page_s_buttons_draws_and_sends_only_what_changed(self):
         # The page was kept for each focus: each button or save the pointer reached drew all
         # of it again and compared the whole window (about 60 ms at 3440x1440), then the
@@ -1125,15 +1136,6 @@ class SaveSceneTests(unittest.TestCase):
         def counted(image):
             copied.append(image.size)
             return copy(image)
-
-        def fresh():
-            caches = browser.list_base_cache, browser.modal_cache
-            browser.list_base_cache, browser.modal_cache = {}, {}
-            try:
-                return browser.draw(scene.save_menu_source[2], scene.ui_font, visible=True,
-                                    background_key=id(scene.screenshot_viewport)).convert('RGB')
-            finally:
-                browser.list_base_cache, browser.modal_cache = caches
 
         with patch.object(scene, 'dev_pointer', side_effect=lambda event: (event.x, event.y)), \
                 patch.object(scene.canvas, 'winfo_width', return_value=3440), \
@@ -1188,7 +1190,7 @@ class SaveSceneTests(unittest.TestCase):
                                          or box[0] >= named[2] or box[1] >= named[3])
                                 self.assertTrue(inside or apart, (x, y, box, named))
                         shown = ImageTk.getimage(scene.image_ref).convert('RGB')
-                        self.assertIsNone(ImageChops.difference(shown, fresh()).getbbox(), (x, y))
+                        self.assertIsNone(ImageChops.difference(shown, self.fresh_save_page()).getbbox(), (x, y))
                         self.assertIs(scene.save_menu_frame[1], page)
                     self.assertIs(scene.image_ref, photo)
                     self.assertGreater(steps, len(route) // 2)
@@ -1224,16 +1226,6 @@ class SaveSceneTests(unittest.TestCase):
         browser.slots = tuple(slots)
         pending = []
 
-        def expected():
-            caches = browser.list_base_cache, browser.modal_cache
-            browser.list_base_cache, browser.modal_cache = {}, {}
-            try:
-                page = browser.draw(scene.save_menu_source[2], scene.ui_font, visible=True,
-                                    background_key=id(scene.screenshot_viewport))
-            finally:
-                browser.list_base_cache, browser.modal_cache = caches
-            return scene.draw_screenshot_notice(page, visible=True, uniform=bool(browser.spread)).convert('RGB')
-
         for width, height, theme in ((3440, 1440, 'spider'), (1020, 768, 'ruins')):
             menu_theme.use(menu_theme.THEMES[theme])
             with self.subTest(window=(width, height), theme=theme), \
@@ -1256,12 +1248,13 @@ class SaveSceneTests(unittest.TestCase):
                     self.assertTrue(sizes, label)
                     self.assertTrue(all(w * h * 3 < width * height for w, h in sizes), (label, sizes))
                     shown = ImageTk.getimage(photo).convert('RGB')
-                    self.assertIsNone(ImageChops.difference(shown, expected()).getbbox(), label)
+                    self.assertIsNone(ImageChops.difference(shown, self.fresh_save_page()).getbbox(), label)
                     if step % 3 == 2:
                         while pending:   # the list scrolls to the save, a frame at a time
                             pending.pop(0)()
                         shown = ImageTk.getimage(photo).convert('RGB')
-                        self.assertIsNone(ImageChops.difference(shown, expected()).getbbox(), (label, 'scrolled'))
+                        self.assertIsNone(ImageChops.difference(shown, self.fresh_save_page()).getbbox(),
+                                          (label, 'scrolled'))
                 pending.clear()
 
     def test_the_saves_page_drawn_in_place_scrolls_and_shows_a_toast_as_drawn_afresh(self):
@@ -1279,14 +1272,7 @@ class SaveSceneTests(unittest.TestCase):
         self.assertGreater(browser.max_scroll, 0)
 
         def check(label):
-            caches = browser.list_base_cache, browser.modal_cache
-            browser.list_base_cache, browser.modal_cache = {}, {}
-            try:
-                page = browser.draw(scene.save_menu_source[2], scene.ui_font, visible=True,
-                                    background_key=id(scene.screenshot_viewport))
-            finally:
-                browser.list_base_cache, browser.modal_cache = caches
-            expected = scene.draw_screenshot_notice(page, visible=True, uniform=bool(browser.spread)).convert('RGB')
+            expected = self.fresh_save_page()
             shown = ImageTk.getimage(scene.image_ref).convert('RGB')
             self.assertIsNone(ImageChops.difference(shown, expected).getbbox(), label)
 
@@ -1364,14 +1350,7 @@ class SaveSceneTests(unittest.TestCase):
                 self.assertLessEqual(len(browser.redrawn), 2, label)
                 for box, _before in browser.redrawn:
                     self.assertLess((box[2] - box[0]) * (box[3] - box[1]) * 30, width * height, (label, box))
-            caches = browser.list_base_cache, browser.modal_cache
-            browser.list_base_cache, browser.modal_cache = {}, {}
-            try:
-                fresh = browser.draw(scene.save_menu_source[2], scene.ui_font, visible=True,
-                                     background_key=id(scene.screenshot_viewport))
-            finally:
-                browser.list_base_cache, browser.modal_cache = caches
-            expected = scene.draw_screenshot_notice(fresh, visible=True, uniform=bool(browser.spread)).convert('RGB')
+            expected = self.fresh_save_page()
             shown = ImageTk.getimage(scene.image_ref).convert('RGB')
             self.assertIsNone(ImageChops.difference(shown, expected).getbbox(), label)
 
@@ -1450,14 +1429,7 @@ class SaveSceneTests(unittest.TestCase):
             return difference(first, second)
 
         def check(label):
-            caches = browser.list_base_cache, browser.modal_cache
-            browser.list_base_cache, browser.modal_cache = {}, {}
-            try:
-                fresh = browser.draw(scene.save_menu_source[2], scene.ui_font, visible=True,
-                                     background_key=id(scene.screenshot_viewport))
-            finally:
-                browser.list_base_cache, browser.modal_cache = caches
-            expected = scene.draw_screenshot_notice(fresh, visible=True, uniform=bool(browser.spread)).convert('RGB')
+            expected = self.fresh_save_page()
             shown = ImageTk.getimage(scene.image_ref).convert('RGB')
             self.assertIsNone(ImageChops.difference(shown, expected).getbbox(), label)
 
