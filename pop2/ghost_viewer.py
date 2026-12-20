@@ -13,6 +13,7 @@ from pop2.ghost_markers import INK, draw_pins, symbol
 from pop2.ghost_pictures import VIEW_ERRORS, ReplayPictures
 from pop2.ghost_preview import SeekPreview
 from pop2.ghost_stage import valid_meters
+from pop2.ghost_story import crossed, story_cues
 from pop2.menu_theme import c
 from pop2.render_opening import ROOM_ORIGIN_X, VIEWPORT_HEIGHT, VIEWPORT_WIDTH
 from pop2.speedrun import signed_time
@@ -43,7 +44,7 @@ class Reel:
 
 
 class RouteViewer(ReplayPictures):
-    def __init__(self, track, resources, *, comparison=None, timelines=None):
+    def __init__(self, track, resources, *, comparison=None, timelines=None, story=False):
         super().__init__(track, resources, comparison=comparison)
         self.index_jumps()
         self.rate = 1
@@ -56,6 +57,11 @@ class RouteViewer(ReplayPictures):
         self.swap_back = None
         self.preview = SeekPreview(track, resources, comparison=comparison)
         self.timelines = timelines or {track: Highlights(track, pair=comparison)}
+        self.stories = {}
+        if story:
+            self.stories[track] = story_cues(track)
+            if comparison:
+                self.stories[comparison.target] = story_cues(comparison.target)
         self.reel = None
         self.selected = None
         self.panel = None
@@ -381,9 +387,19 @@ class RouteViewer(ReplayPictures):
 
     def advance(self, now):
         if self.playing and not self.dragging and self.last is not None:
+            previous = self.position
             self.position += max(0, now - self.last) * self.rate * TICKS_PER_SECOND
-            if self.reel and self.position >= self.reel.clip.stop:
-                self.select_clip(self.reel.index + 1)
+            if self.reel:
+                if self.position >= self.reel.clip.stop:
+                    self.select_clip(self.reel.index + 1)
+            elif cue := crossed(self.stories.get(self.track, ()), previous, self.position):
+                # Stop before paying for any of the next room, including
+                # its first sound. The film owns a separate clock.
+                at, chapter = cue
+                self.playing = False
+                self.preview.hide()
+                self.reposition(at)
+                return chapter
             elif self.position >= self.total:
                 self.seek(self.total)
         self.last = now
