@@ -183,6 +183,26 @@ class ScreenshotGalleryTests(unittest.TestCase):
         self.assertEqual(ready.size, source.size)
         self.assertEqual(source.getpixel((0, 0)), (0, 0, 255, 255))
 
+    def test_filter_and_menu_checkboxes_are_independent_with_mouse_and_keyboard(self):
+        gallery = self.gallery()
+        self.assertFalse(gallery.include_ui or gallery.include_filter)
+        gallery.focus = 3
+        gallery.key('Tab')
+        self.assertEqual(gallery.focus, 4)
+        gallery.key('Tab')
+        self.assertEqual(gallery.focus, 5)
+        before = gallery.surface_state
+        gallery.key('space')
+        self.assertNotEqual(before, gallery.surface_state)
+        self.assertEqual((gallery.include_ui, gallery.include_filter), (False, True))
+        gallery.key('Tab', backwards=True)
+        gallery.key('Return')
+        self.assertEqual((gallery.include_ui, gallery.include_filter), (True, True))
+        gallery.click(*gallery.INCLUDE_FILTER[:2])
+        self.assertEqual((gallery.include_ui, gallery.include_filter), (True, False))
+        gallery.click(*gallery.INCLUDE_UI[:2])
+        self.assertEqual((gallery.include_ui, gallery.include_filter), (False, False))
+
     def test_gallery_navigation_scroll_is_smooth_and_does_not_delete_on_selection(self):
         for i in range(12):
             self.png(f'{i}.png', size=(20, 20))
@@ -361,9 +381,9 @@ class ScreenshotGalleryTests(unittest.TestCase):
         gallery = self.gallery()
         classic = ScreenshotGallery
         self.assertEqual((gallery.PANEL, gallery.PREVIEW, gallery.DELETE, gallery.FOOTER, gallery.OPEN_FOLDER,
-                          gallery.INCLUDE_UI, gallery.REFRESH),
+                          gallery.INCLUDE_UI, gallery.INCLUDE_FILTER, gallery.REFRESH),
                          (classic.PANEL, classic.PREVIEW, classic.DELETE, classic.FOOTER, classic.OPEN_FOLDER,
-                          classic.INCLUDE_UI, classic.REFRESH))
+                          classic.INCLUDE_UI, classic.INCLUDE_FILTER, classic.REFRESH))
         self.addCleanup(menu_theme.use, menu_theme.current())
         menu_theme.use(menu_theme.NEUTRAL)
         font = self.font()
@@ -406,7 +426,8 @@ class ScreenshotGalleryTests(unittest.TestCase):
                 self.assertEqual(gallery.FOOTER[2][2], gallery.right)
                 self.assertEqual(gallery.REFRESH[2], gallery.right)
                 for index, rect in ((12, gallery.FOOTER[2]), (18, gallery.OPEN_FOLDER), (13, gallery.DELETE),
-                                    (15, gallery.REFRESH), (4, gallery.INCLUDE_UI), (10, gallery.FOOTER[0])):
+                                    (15, gallery.REFRESH), (4, gallery.INCLUDE_UI), (5, gallery.INCLUDE_FILTER),
+                                    (10, gallery.FOOTER[0])):
                     self.assertEqual(gallery.hit(rect[0] + 2, rect[1] + 2), index)
                     self.assertEqual(gallery.hit(rect[2] - 2, rect[3] - 2), index)
                 self.assertEqual(gallery.hit(40, 95), 100)

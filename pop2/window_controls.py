@@ -812,7 +812,8 @@ class WindowControls(InputRouting):
 
         self.dispose_screenshot_gallery()
         self.game_menu.screenshot_gallery = ScreenshotGallery(self.screenshot_settings.folder,
-            self.screenshot_settings.scale, getattr(self, 'screenshot_include_ui', False))
+            self.screenshot_settings.scale, getattr(self, 'screenshot_include_ui', False),
+            getattr(self, 'screenshot_include_filter', False))
         self.schedule_screenshot_gallery()
 
     def dispose_screenshot_gallery(self):
@@ -895,7 +896,7 @@ class WindowControls(InputRouting):
                 self.render()
             return
         if action == 'gallery_capture':
-            self.capture_screenshot(include_ui=gallery.include_ui)
+            self.capture_screenshot(from_gallery=True)
             return
         if action == 'gallery_folder':
             gallery.commit_folder()
@@ -910,22 +911,28 @@ class WindowControls(InputRouting):
                 gallery.scale = self.screenshot_settings.scale
                 gallery.error = 'Could not remember PNG size.'
         self.screenshot_include_ui = gallery.include_ui
+        self.screenshot_include_filter = gallery.include_filter
         self.redraw_screenshot_gallery()
         self.schedule_screenshot_gallery()
 
-    def capture_menu_background(self, scale):
+    def capture_menu_background(self, scale, profile):
         """The galleries expect the composition buffer's two padding columns.
         Sample the game at PNG resolution before putting the interface over it."""
         size = (512 * scale, 384 * scale)
-        profile, _ = game_display(self, background=True)
         if profile == 'original':
             return self.screenshot_viewport.resize(size, Image.Resampling.NEAREST)
         return self.menu_backdrop(self.screenshot_viewport, size, (510 * scale, 384 * scale),
                                   (scale, 0), profile)
 
-    def capture_screenshot(self, *, include_ui=False):
+    def capture_screenshot(self, *, include_ui=False, from_gallery=False):
         menu = self.game_menu if self.game_menu is not None and self.game_menu.page == "screenshots" else None
-        profile = game_display(self)[0] if include_ui else 'original'
+        # F8 and Shift+F8 are fixed presets, even with F2 open. Only the
+        # gallery's Capture PNG button uses the two independent checkboxes.
+        include_filter = include_ui
+        if from_gallery:
+            include_ui = menu.screenshot_gallery.include_ui
+            include_filter = menu.screenshot_gallery.include_filter
+        profile = game_display(self)[0] if include_filter else 'original'
         framed_ui = False
         try:
             viewport = getattr(self, "native_viewport" if include_ui else "screenshot_viewport", None)
@@ -933,7 +940,7 @@ class WindowControls(InputRouting):
                 raise ValueError("No game frame is available yet")
             if include_ui and self.game_menu is not None and self.game_menu.page == 'saves':
                 scale = self.screenshot_settings.scale
-                source = self.capture_menu_background(scale)
+                source = self.capture_menu_background(scale, profile)
                 viewport = self.draw_screenshot_notice(self.game_menu.save_browser.draw(
                     source, self.ui_font, background_key=self.menu_picture_key()))
                 viewport = display_page(self, viewport, (-scale, 0))
@@ -946,9 +953,10 @@ class WindowControls(InputRouting):
                 framed_ui = True
             elif include_ui and menu is not None and menu.screenshot_gallery is not None:
                 scale = self.screenshot_settings.scale
-                source = self.capture_menu_background(scale)
+                source = self.capture_menu_background(scale, profile)
                 viewport = self.draw_screenshot_notice(menu.screenshot_gallery.draw(source, self.ui_font))
-                viewport = display_page(self, viewport, (-scale, 0))
+                if include_filter:
+                    viewport = display_page(self, viewport, (-scale, 0))
             elif include_ui and self.dev_menu is not None and self.dev_menu.preview_enabled:
                 # The map page as the window shows it: a wide window's page is as wide (map_width).
                 scale = self.screenshot_settings.scale

@@ -47,10 +47,25 @@ dimming. These pages keep their own layout, including the extra space in
 wide windows. Details drawn directly at screen resolution keep their
 sharpness under the CRT pattern. Sharp leaves those 1:1 pixels unchanged.
 
+## Screenshots
+
+In **F2**, **Capture PNG** uses two independent options. **With menus**
+includes the gallery in the picture. **With filter** applies the current
+display filter to the PNG. Select just **With filter** to capture the game
+with CRT and leave the gallery out. Both options start off and keep their
+settings until you quit the game.
+
+The keyboard shortcuts always work the same way, even with F2 open.
 **F8** saves the clean game picture. **Shift+F8** includes the interface
-and renders the selected filter at the configured PNG size, with the
-same exception for pictures in the F2 gallery. A larger PNG
-shows more of the CRT pattern. Neither shortcut adds the black margins.
+and the selected filter. Pictures shown inside the gallery never receive
+the filter a second time.
+
+The PNG size comes from **Size** in F2. Integer scaling and the black
+margins on your monitor have no effect on the file. A larger PNG shows
+more of the CRT pattern. At the whole-number PNG scales, Sharp looks
+the same as Original.
+
+## Graphics support
 
 The CRT filters and fractional Sharp scaling use OpenGL 3.3. If the
 graphics context is unavailable, the Display page shows a warning and

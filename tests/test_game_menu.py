@@ -941,6 +941,60 @@ class GameMenuSceneTests(unittest.TestCase):
             self.assertTrue(scene.paused)
             self.assertEqual(position, (scene.player_x, scene.action, scene.combat.world_frame))
 
+    def test_gallery_capture_combines_menus_and_filter_without_changing_f8_presets(self):
+        scene = self.scene
+        self.addCleanup(scene.root.update_idletasks)
+        self.addCleanup(scene.close_game_menu)
+        scene.display_filter, scene.integer_scaling = 'crt_arcade', True
+        with TemporaryDirectory() as directory, patch.object(scene.canvas, 'winfo_width', return_value=1400), \
+                patch.object(scene.canvas, 'winfo_height', return_value=800):
+            scene.screenshot_settings = ScreenshotSettings(Path(directory), 2)
+            self.press('F2')
+            gallery = self.settle_screenshot_gallery()
+            if scene.display_renderer.unavailable:
+                self.skipTest('No OpenGL 3.3 context')
+            game = scene.screenshot_viewport.crop(VISIBLE_VIEWPORT)
+            clean = game.resize((1020, 768), Image.Resampling.NEAREST).convert('RGB')
+            filtered = scene.display_renderer.render(game, clean.size, 'crt_arcade').convert('RGB')
+            self.assertIsNotNone(ImageChops.difference(clean, filtered).getbbox())
+
+            def capture(menus, effect, shortcut=False):
+                if menus:
+                    gallery.focus = 12
+                    profile = 'crt_arcade' if effect else 'original'
+                    source = scene.capture_menu_background(2, profile)
+                    page = scene.draw_screenshot_notice(gallery.draw(source, scene.ui_font))
+                    page = page.crop((2, 0, 1022, 768))
+                    if effect:
+                        page = scene.display_renderer.interface(page, profile, (0, 0), 768)
+                    expected = page.convert('RGB')
+                else:
+                    expected = filtered if effect else clean
+                if shortcut:
+                    self.press('F8', state=int(menus))
+                else:
+                    gallery.focus = 12
+                    scene.apply_game_action(gallery.key('Return'))
+                self.settle_screenshot_gallery()
+                with Image.open(gallery.entry.path) as png:
+                    self.assertEqual(png.size, clean.size)
+                    self.assertIsNone(ImageChops.difference(png, expected).getbbox(), (menus, effect, shortcut))
+                self.assertEqual((scene.display_filter, scene.integer_scaling), ('crt_arcade', True))
+
+            capture(False, False)
+            scene.apply_game_action(gallery.click(*gallery.INCLUDE_FILTER[:2]))
+            capture(False, True)
+            scene.apply_game_action(gallery.click(*gallery.INCLUDE_UI[:2]))
+            capture(True, True)
+            capture(False, False, shortcut=True)
+            scene.apply_game_action(gallery.click(*gallery.INCLUDE_FILTER[:2]))
+            capture(True, False)
+            capture(True, True, shortcut=True)
+            self.press('F2')
+            self.press('F2')
+            gallery = self.settle_screenshot_gallery()
+            self.assertEqual((gallery.include_ui, gallery.include_filter), (True, False))
+
     def test_gallery_folder_accepts_clipboard_paths_and_persists_only_on_confirmation(self):
         scene = self.scene
         with TemporaryDirectory() as directory, patch.object(ScreenshotSettings, 'save') as save:
@@ -1276,12 +1330,12 @@ class GameMenuSceneTests(unittest.TestCase):
                 for y in range(0, 384, 3):
                     for x in range(-200, 900, 4):
                         index = gallery.hit(x, y)
-                        if index is not None and (index in (0, 1, 2, 3, 4, 10, 11, 12, 15, 18) or 100 <= index < 103):
+                        if index is not None and (index in (0, 1, 2, 3, 4, 5, 10, 11, 12, 15, 18) or 100 <= index < 103):
                             targets.setdefault(index, (x, y))
-                self.assertEqual(set(targets), {0, 1, 2, 3, 4, 10, 11, 12, 15, 18, 100, 101, 102})
+                self.assertEqual(set(targets), {0, 1, 2, 3, 4, 5, 10, 11, 12, 15, 18, 100, 101, 102})
                 # From a picture to the controls and back, from one control to the next, from
                 # a picture to the next.
-                order = (100, 101, 15, 1, 4, 102, 10, 18, 12, 101, 3, 0, 102, 100)
+                order = (100, 101, 15, 1, 4, 5, 102, 10, 18, 12, 101, 3, 0, 102, 100)
                 route = [targets[index] for index in order] + [(250, 160)]
                 frame = 3440 * 1440
                 for theme in menu_theme.THEMES.values():

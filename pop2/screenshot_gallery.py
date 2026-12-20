@@ -337,8 +337,9 @@ class ScreenshotGallery:
     PANEL = (20, 12, 492, 328)
     LIST = (36, 84, 188, 296)
     PREVIEW = (202, 84, 474, 272)
-    SCALES = tuple((84 + i * 36, 48, 118 + i * 36, 70) for i in range(4))
-    INCLUDE_UI = (358, 48, 474, 70)
+    SCALES = tuple((70 + i * 33, 48, 101 + i * 33, 70) for i in range(4))
+    INCLUDE_UI = (278, 48, 376, 70)
+    INCLUDE_FILTER = (382, 48, 474, 70)
     FOOTER = ((36, 301, 100, 320), (108, 301, 216, 320), (366, 301, 474, 320))
     OPEN_FOLDER = (250, 301, 358, 320)
     PATH = (64, 88, 448, 116)
@@ -386,7 +387,8 @@ class ScreenshotGallery:
         self.LIST = cls.LIST[:2] + (cls.LIST[2] + grown, cls.LIST[3] + drop)
         self.PREVIEW = (cls.PREVIEW[0] + grown, cls.PREVIEW[1], right, cls.PREVIEW[3] + drop)
         self.DELETE = (right - 42, cls.DELETE[1] + drop, right, cls.DELETE[3] + drop)
-        self.INCLUDE_UI = (right - 116, 48, right, 70)
+        self.INCLUDE_UI = (right - 196, 48, right - 98, 70)
+        self.INCLUDE_FILTER = (right - 92, 48, right, 70)
         self.REFRESH = (right - 88, 24, right, 44)
         self.FOOTER = tuple((left + offset, top + drop, end + offset, bottom + drop)
                             for (left, top, end, bottom), offset in zip(cls.FOOTER, (0, 0, spread)))
@@ -421,9 +423,10 @@ class ScreenshotGallery:
         rect = (48, 44, 464, 338) if self.choosing else (80, 121, 432, 270) if self.deleting else self.PANEL
         return rect, point, wide
 
-    def __init__(self, folder, scale=3, include_ui=False):
+    def __init__(self, folder, scale=3, include_ui=False, include_filter=False):
         self.lay_out()
         self.folder, self.scale, self.include_ui = Path(folder), scale, include_ui
+        self.include_filter = include_filter
         self.entries, self.selected, self.focus = (), 0, 12
         self.error = self.status = ''
         self.scroll = self.scroll_target = self.velocity = 0.0
@@ -505,7 +508,7 @@ class ScreenshotGallery:
     def surface_state(self):
         main_image = self.reads.cache.get(self.image_key(self.entry)) if self.entry else None
         # Not the focus: a frame drawn over the surface lights its controls itself (see lit_button).
-        return (self.folder, id(self.entries), self.selected, self.scale, self.include_ui,
+        return (self.folder, id(self.entries), self.selected, self.scale, self.include_ui, self.include_filter,
                 self.error, self.status, -1 if self.choosing or self.deleting else 0,
                 id(main_image), not self.entries and self.applied_scan == self.scan_key, self.choosing, self.deleting,
                 self.focus == 13 and self.keyboard_navigation, id(self.reads.cache.get(self.lava_key)))
@@ -562,7 +565,7 @@ class ScreenshotGallery:
     @property
     def lit_rects(self):
         """The controls that light up with the focus, drawn over the page's surface (lit_button)."""
-        return (self.REFRESH, *self.SCALES, self.INCLUDE_UI, *self.FOOTER, self.OPEN_FOLDER)
+        return (self.REFRESH, *self.SCALES, self.INCLUDE_UI, self.INCLUDE_FILTER, *self.FOOTER, self.OPEN_FOLDER)
 
     @property
     def hint_rect(self):
@@ -885,7 +888,7 @@ class ScreenshotGallery:
                 index = self.folder_offset + int((y - self.FOLDER_LIST[1]) // 20)
                 return 1000 + index if index < len(self.folders) else None
         else:
-            controls = {**dict(enumerate(self.SCALES)), 4: self.INCLUDE_UI,
+            controls = {**dict(enumerate(self.SCALES)), 4: self.INCLUDE_UI, 5: self.INCLUDE_FILTER,
                         **dict(enumerate(self.FOOTER, 10)), 13: self.DELETE, 15: self.REFRESH,
                         18: self.OPEN_FOLDER}
             if self.contains(self.LIST, x, y):
@@ -946,6 +949,8 @@ class ScreenshotGallery:
             return 'gallery_scale'
         elif self.focus == 4:
             self.include_ui = not self.include_ui
+        elif self.focus == 5:
+            self.include_filter = not self.include_filter
         elif self.focus == 10:
             return 'gallery_back'
         elif self.focus == 11:
@@ -1031,7 +1036,7 @@ class ScreenshotGallery:
                 self.focus = 61 if self.focus == 60 else 60
         elif key == 'Tab':
             controls = ((40, 41, 42, 43, 44, 1000 + self.folder_selected, 45, 46) if self.choosing else
-                        (15, 0, 1, 2, 3, 4, 100 + self.selected, 13, 10, 11, 18, 12))
+                        (15, 0, 1, 2, 3, 4, 5, 100 + self.selected, 13, 10, 11, 18, 12))
             index = controls.index(self.focus) if self.focus in controls else -1
             self.focus = controls[(index + (-1 if backwards else 1)) % len(controls)]
         elif self.choosing and key in ('Up', 'Down') and self.folders:
@@ -1136,7 +1141,7 @@ class ScreenshotGallery:
         surface = self.surface_cache.get(surface_key) if not modal else None
         list_state = None if modal else self.list_state(viewport, visible, font)
         key = (viewport.size, visible, id(font), background_key or id(viewport), id(self.entries),
-               self.selected, self.scroll, self.scale, self.include_ui, self.error, self.status,
+               self.selected, self.scroll, self.scale, self.include_ui, self.include_filter, self.error, self.status,
                self.art_revision, self.choosing, self.deleting, self.icon_frame,
                menu_theme.current().name)
         cached = self.modal_cache.get(key) if modal else None
@@ -1230,18 +1235,18 @@ class ScreenshotGallery:
             ink = glyph('H').getbbox()
             return ink[1] if ink else 0
 
-        def button(rect, label, index, enabled=True, active=False, scale=0.7, centered=False):
+        def button(rect, label, index, enabled=True, active=False, scale=0.7, centered=False, inset=8):
             highlighted = self.focus == index or self.choosing and self.hovered == index
             box(rect, c('#303030') if highlighted else c('#222222'),
                 gold if highlighted else cyan if active else c('#626262'))
-            x, y = rect[0] + 8, rect[1] + 7
+            x, y = rect[0] + inset, rect[1] + 7
             if centered:
                 raw = glyph(label)
                 capitals = glyph('H').getbbox()
                 x = (rect[0] + rect[2] - raw.width * scale) / 2
                 # Centre the capitals, so every label in a row shares one baseline.
                 y = (rect[1] + rect[3] - ((capitals[3] - capitals[1]) if capitals else raw.height) * scale) / 2
-            text(label, x, y, rect[2] - rect[0] - 16, white if enabled else muted, scale)
+            text(label, x, y, rect[2] - rect[0] - 2 * inset, white if enabled else muted, scale)
 
         shown = []   # where pictures are, in pixels: the theme's sign keeps out of them
         framed_left = [None]   # the large picture's left frame edge, in page units, once drawn
@@ -1446,17 +1451,20 @@ class ScreenshotGallery:
                 button(self.REFRESH, 'Refresh', 15)
                 return self.REFRESH
             if index is not None and 0 <= index < len(self.SCALES):
-                button(self.SCALES[index], f'{index + 1}x', index, active=self.scale == index + 1)
+                button(self.SCALES[index], f'{index + 1}x', index, active=self.scale == index + 1,
+                       centered=True, inset=6)
                 return self.SCALES[index]
-            if index == 4:
-                check = self.INCLUDE_UI[0] + 8
-                box(self.INCLUDE_UI, c('#222222'), gold if self.focus == 4 else c('#626262'))
-                box((check, 54, check + 8, 62), cyan if self.include_ui else c('#181818'))
-                if self.include_ui:
-                    draw.line([point(check + 1, 58), point(check + 3, 60), point(check + 7, 55)],
+            if index in (4, 5):
+                rect, label, checked = ((self.INCLUDE_UI, 'With menus', self.include_ui) if index == 4 else
+                                        (self.INCLUDE_FILTER, 'With filter', self.include_filter))
+                check = rect[0] + 5
+                box(rect, c('#222222'), gold if self.focus == index else c('#626262'))
+                box((check, 55, check + 8, 63), cyan if checked else c('#181818'))
+                if checked:
+                    draw.line([point(check + 1, 59), point(check + 3, 61), point(check + 7, 56)],
                               fill=c('#181818'), width=max(1, round(sx)))
-                text('With menus', check + 14, 54, 88)
-                return self.INCLUDE_UI
+                text(label, check + 14, 55, rect[2] - check - 18)
+                return rect
             if index in footer_buttons:
                 rect, label = footer_buttons[index]
                 focused, primary = self.focus == index, index == 12
@@ -1474,7 +1482,7 @@ class ScreenshotGallery:
             """The rectangle lit_button draws for ``index``, or None."""
             if index in footer_buttons:
                 return footer_buttons[index][0]
-            return {15: self.REFRESH, **dict(enumerate(self.SCALES)), 4: self.INCLUDE_UI}.get(index)
+            return {15: self.REFRESH, **dict(enumerate(self.SCALES)), 4: self.INCLUDE_UI, 5: self.INCLUDE_FILTER}.get(index)
 
         def keep():
             # What the page shows over its surface: the list, the control lit, the delete
@@ -1647,11 +1655,12 @@ class ScreenshotGallery:
             text('Screenshots', 36, 26, 250, gold, 1)
             text(f'{len(self.entries)} PNG', self.REFRESH[0] - 12, 29, 70, muted, right=True)
             lit_button(15)
-            text('Size', 36, 54, 44, muted)
+            text('Size', 36, 55, 29, muted)
             for i in range(len(self.SCALES)):
                 lit_button(i)
-            text(f'{510 * self.scale} x {384 * self.scale}', 238, 54, 114, muted, 0.6)
+            text(f'{510 * self.scale} x {384 * self.scale}', 239, 59, 66, muted, 0.6, center=True)
             lit_button(4)
+            lit_button(5)
             text(str(self.folder).replace('\\', '/'), 36, 75, right - 36, muted, 0.45, tail=True)
             draw_list()
             message = self.error or self.status
