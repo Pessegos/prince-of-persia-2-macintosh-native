@@ -2206,7 +2206,7 @@ class GameMenuSceneTests(unittest.TestCase):
         self.assertEqual(menu.menu_scroll, 0)
         self.assertEqual(menu.hit(90, menu.row_rect(last)[1] + 8), last)
 
-    def test_browsers_keep_the_filtered_game_at_its_original_position_under_unfiltered_controls(self):
+    def test_browsers_filter_the_controls_and_keep_the_game_at_its_original_position(self):
         scene = self.scene
         self.addCleanup(scene.root.update_idletasks)
         self.addCleanup(scene.close_game_menu)
@@ -2228,13 +2228,14 @@ class GameMenuSceneTests(unittest.TestCase):
                     shown = Image.frombytes('RGB', scene.image_ref_size, window_photo(scene))
                     with patch.object(scene, 'menu_backdrop', side_effect=AssertionError('filtered twice')):
                         scene.present_viewport()
-                    # The opaque controls stay identical. Only the exposed
-                    # game around the panel changes when the profile changes.
+                    # The title and controls change even though the game is
+                    # completely hidden behind this part of each page.
                     scene.display_filter, scene.integer_scaling = 'original', False
                     scene.present_viewport()
                     plain = Image.frombytes('RGB', scene.image_ref_size, window_photo(scene))
                     diff = ImageChops.difference(shown, plain)
-                    self.assertIsNone(diff.crop((180, 80, 1220, 690)).getbbox())
+                    if not scene.display_renderer.unavailable:
+                        self.assertIsNotNone(diff.crop((180, 40, 1220, 110)).getbbox())
                     self.assertIsNotNone(diff.getbbox())
                     scene.display_filter, scene.integer_scaling = 'crt_arcade', True
                     scene.close_game_menu()
@@ -2244,6 +2245,65 @@ class GameMenuSceneTests(unittest.TestCase):
             expected = scene.display_renderer.render(scene.native_viewport.crop(VISIBLE_VIEWPORT),
                                                      (1020, 768), 'crt_arcade')
             self.assertEqual(window_photo(scene), expected.convert('RGB').tobytes())
+
+    def test_crt_gallery_preserves_only_the_pictures_in_the_window_and_ui_png(self):
+        import numpy as np
+
+        scene = self.scene
+        self.addCleanup(scene.root.update_idletasks)
+        self.addCleanup(scene.close_game_menu)
+        with TemporaryDirectory() as directory, patch.object(scene, 'show_screenshot_toast'), \
+                patch.object(scene.canvas, 'winfo_width', return_value=1400), \
+                patch.object(scene.canvas, 'winfo_height', return_value=800):
+            folder = Path(directory)
+            colour = (91, 157, 213)
+            for index in range(18):
+                Image.new('RGB', (110 + 11 * index, 131), colour).save(folder / f'{index}.png')
+            scene.screenshot_settings = ScreenshotSettings(folder, 2)
+            scene.integer_scaling = True
+            self.press('F2')
+            gallery = self.settle_screenshot_gallery()
+            gallery.scroll = gallery.scroll_target = 21.5  # partly clipped thumbnails
+            scene.redraw_screenshot_gallery()
+            scene.schedule_screenshot_gallery()
+            self.settle_screenshot_gallery()
+            plain = self.displayed_screenshots()
+
+            def pictures(image):
+                return np.all(np.asarray(image) == colour, axis=2)
+
+            mask = pictures(plain)
+            for area in (gallery.LIST, gallery.PREVIEW):
+                x, y, right, bottom = gallery.pixel_rect(area, plain.size)
+                self.assertGreater(mask[y:bottom, x:right].sum(), 1000)
+            for profile in ('crt_mac', 'crt_arcade'):
+                scene.display_filter = profile
+                scene.redraw_screenshot_gallery()
+                if scene.display_renderer.unavailable:
+                    self.skipTest('No OpenGL 3.3 context')
+                shown = self.displayed_screenshots()
+                np.testing.assert_array_equal(pictures(shown), mask)
+                self.assertIsNotNone(ImageChops.difference(plain, shown).crop((120, 45, 1220, 120)).getbbox())
+                page = scene.screenshot_gallery_frame[1]
+                full = scene.display_renderer.interface(page, profile, (0, 0), page.height)
+                self.assertEqual(shown.tobytes(), full.convert('RGB').tobytes())
+            # A dialog over the picture gets the filter. Its exposed edges
+            # retain the ordinary dimming underneath it.
+            gallery.deleting = True
+            scene.redraw_screenshot_gallery()
+            panel = scene.screenshot_gallery_frame[1].getchannel('A')
+            x, y, right, bottom = gallery.pixel_rect(gallery.dialog_rect, plain.size)
+            self.assertEqual(panel.getpixel(((x + right) // 2, (y + bottom) // 2)), 255)
+            self.assertGreater(np.sum((np.asarray(panel) == 0) & mask), 1000)
+            gallery.deleting = False
+            scene.redraw_screenshot_gallery()
+            raw = scene.screenshot_viewport.resize((1024, 768), Image.Resampling.NEAREST)
+            before = scene.draw_screenshot_notice(gallery.draw(raw, scene.ui_font))
+            before = before.crop((2, 0, 1022, 768)).convert('RGB')
+            with Image.open(scene.capture_screenshot(include_ui=True)) as image:
+                self.assertGreater(pictures(before).sum(), 1000)
+                np.testing.assert_array_equal(pictures(before), pictures(image))
+                self.assertIsNotNone(ImageChops.difference(before, image).crop((90, 50, 900, 110)).getbbox())
 
     def test_display_changes_invalidate_prepared_pages_even_if_the_pause_picture_is_unchanged(self):
         scene = self.scene
@@ -2265,7 +2325,7 @@ class GameMenuSceneTests(unittest.TestCase):
         self.assertIsNot(scene.save_page_source(*size)[3], save)
         self.assertIsNot(scene.cutscene_gallery_source(size), viewer)
 
-    def test_f3_only_filters_the_background_including_on_focus_changes_and_png_capture(self):
+    def test_f3_filters_tools_and_map_including_on_focus_changes_and_png_capture(self):
         scene = self.scene
         self.addCleanup(scene.root.update_idletasks)
         self.addCleanup(scene.close_dev_mode)
@@ -2283,30 +2343,39 @@ class GameMenuSceneTests(unittest.TestCase):
             self.assertEqual(background.crop((21, 16, 1041, 784)).convert('RGB').tobytes(),
                              game.convert('RGB').tobytes())
             photo = scene.image_ref
+
+            def tools(base):
+                layer = scene.display_renderer.render(overlay, base.size, 'crt_mac')
+                layer.putalpha(overlay.getchannel('A').resize(base.size, Image.Resampling.NEAREST))
+                return Image.alpha_composite(base, layer).convert('RGB').tobytes()
+
             with patch.object(scene, 'menu_backdrop', side_effect=AssertionError('recomputed')):
                 for focus in (1, 4):
                     menu.focus = focus
                     scene.redraw_dev_menu()
                     overlay = menu.draw(Image.new('RGBA', (512, 384)), scene.ui_font).crop(VISIBLE_VIEWPORT)
-                    expected = Image.alpha_composite(background, overlay.resize(
-                        background.size, Image.Resampling.NEAREST))
                     self.assertIs(photo, scene.image_ref)
-                    self.assertEqual(window_photo(scene), expected.convert('RGB').tobytes())
+                    self.assertEqual(window_photo(scene), tools(background))
             with Image.open(scene.capture_screenshot(include_ui=True)) as capture:
-                expected = Image.alpha_composite(game, overlay.resize(game.size, Image.Resampling.NEAREST))
-                self.assertEqual(capture.tobytes(), expected.convert('RGB').tobytes())
+                self.assertEqual(capture.tobytes(), tools(game))
             with Image.open(scene.capture_screenshot()) as raw:
                 clean = scene.screenshot_viewport.crop(VISIBLE_VIEWPORT).resize(game.size, Image.Resampling.NEAREST)
                 self.assertEqual(raw.tobytes(), clean.convert('RGB').tobytes())
-            with patch.object(scene, 'menu_backdrop', side_effect=AssertionError('filtered the map')):
+            with patch.object(scene, 'menu_backdrop', side_effect=AssertionError('map needs no game backdrop')):
                 menu.open_map()
                 scene.redraw_dev_menu()
                 self.assertTrue(menu.map_enabled)
                 self.assertFalse(scene.dev_layered)
+                for focus in (0, 5):
+                    menu.focus = focus
+                    scene.redraw_dev_menu()
+                    frame = scene.dev_map_frame[1]
+                    expected = scene.display_renderer.interface(frame, 'crt_mac', (0, 0), frame.height)
+                    self.assertEqual(window_photo(scene), expected.convert('RGB').tobytes())
             menu.close_map()
+            menu.focus = 4
             scene.redraw_dev_menu()
-            self.assertEqual(window_photo(scene), Image.alpha_composite(
-                background, overlay.resize(background.size, Image.Resampling.NEAREST)).convert('RGB').tobytes())
+            self.assertEqual(window_photo(scene), tools(background))
 
     def test_display_help_fits_the_original_font_and_stays_clear_of_the_list_and_back(self):
         font = self.scene.ui_font

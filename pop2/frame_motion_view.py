@@ -81,18 +81,20 @@ class FrameMotionView:
     def __init__(self, root, canvas):
         self.root, self.canvas = root, canvas
         self.motion = self.axes = None
+        self.display = None
         self.items = {}         # part -> [item, photo, (x, y, picture) shown]
         self.after_id = None
         self.due = None         # when the next tick is due (perf_counter)
 
-    def show(self, motion, axes):
+    def show(self, motion, axes, display=None):
         """Show ``motion``'s parts laid by ``axes`` (native_axes, scaled_axes); None
         takes them away. The same motion laid the same way goes on as it was."""
         if motion is None:
             self.hide()
             return
-        if motion is self.motion and _same_axes(axes, self.axes):
+        if motion is self.motion and _same_axes(axes, self.axes) and self.display == display:
             return
+        self.display = display
         self.motion, self.axes = motion, axes
         for entry in self.items.values():
             entry[2] = None     # laid again where the parts are now
@@ -114,7 +116,7 @@ class FrameMotionView:
             except Exception:
                 pass
         self.items.clear()
-        self.motion = self.axes = None
+        self.motion = self.axes = self.display = None
 
     def schedule(self):
         now = time.perf_counter()
@@ -144,6 +146,11 @@ class FrameMotionView:
                     entry[2] = None
                 continue
             x, y, picture = laid
+            if self.display is not None:
+                renderer, profile, (left, top), height = self.display
+                alpha = picture.getchannel('A')
+                picture = renderer.interface(picture, profile, (x - left, y - top), height)
+                picture.putalpha(alpha)
             photo = ImageTk.PhotoImage(picture, master=self.canvas)
             if entry is None:
                 item = self.canvas.create_image(x, y, image=photo, anchor='nw')

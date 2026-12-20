@@ -446,12 +446,25 @@ def forget_drawn_frame():
 _dim_levels = {}     # alpha -> the level each channel takes under black at that alpha
 
 
+def page_ground(viewport, alpha):
+    """The game has already been filtered at its own scale. For a CRT page
+    the RGB channels hold the finished colours and alpha tracks where to
+    apply the screen pattern. Opaque UI ink replaces this zero coverage."""
+    image = dimmed(viewport, alpha)
+    if viewport.info.get('filter_coverage'):
+        image.putalpha(0)
+    return image
+
+
 def dimmed(image, alpha):
     """Black at ``alpha`` over a picture, as Image.alpha_composite lays it: the game's
     picture under a page drawn at the window's resolution, and a page under its dialog.
     An opaque picture goes through a table of the very levels compositing gives, two to
     three times sooner (about 10 ms instead of 25 at 3440x1440)."""
-    if image.mode != 'RGBA' or image.getchannel('A').getextrema()[0] < 255:
+    # Darkening a page behind a dialog preserves its coverage, including
+    # the exposed parts of screenshots on either side of the dialog.
+    if not image.info.get('filter_coverage') and (
+            image.mode != 'RGBA' or image.getchannel('A').getextrema()[0] < 255):
         return Image.alpha_composite(image, Image.new('RGBA', image.size, (0, 0, 0, alpha)))
     levels = _dim_levels.get(alpha)
     if levels is None:

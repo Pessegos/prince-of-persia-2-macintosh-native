@@ -767,7 +767,7 @@ class SaveBrowser:
             if ground is not None:
                 image = ground.copy()
             else:
-                image = menu_theme.dimmed(viewport, 150)
+                image = menu_theme.page_ground(viewport, 150)
                 draw = ImageDraw.Draw(image)
                 if not menu_theme.panel_scaled(image, self.PANEL, point, wide):
                     rectangle(self.PANEL, fill=c('#181818'), outline=c('#858585'))

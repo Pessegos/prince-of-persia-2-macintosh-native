@@ -722,13 +722,13 @@ class CutsceneGallery:
                 part = band[2].copy()
                 self.caption(part, font, message, line, colour, .45, sx, sy, origin=box[:2])
                 image = kept[1].copy()
-                image.paste(part.convert('RGB'), box[:2])
+                image.paste(part.convert(image.mode), box[:2])
                 self.ground_redrawn = kept[0], box
                 self.background_cache = key, image
             else:
                 # As alpha_composite lays black over it, in less than half the time (dimmed).
-                base = menu_theme.dimmed(viewport if viewport.mode == 'RGBA' else viewport.convert('RGBA'),
-                                         max(145, theme.dim) if theme.frame else 145)
+                base = menu_theme.page_ground(viewport if viewport.mode == 'RGBA' else viewport.convert('RGBA'),
+                                              max(145, theme.dim) if theme.frame else 145)
                 draw = ImageDraw.Draw(base)
                 limit = (ox, 0, math.floor(viewport.width / sx) + ox - 1, 383)
                 if not menu_theme.panel_scaled(base, tuple(round(value) for value in self.PANEL), point, limit):
@@ -739,7 +739,7 @@ class CutsceneGallery:
                 self.ground_band = plain_key, box, base.crop(box)
                 self.caption(base, font, message, line, colour, .45, sx, sy)
                 self.ground_redrawn = None
-                self.background_cache = key, base.convert('RGB')
+                self.background_cache = key, base if base.info.get('filter_coverage') else base.convert('RGB')
         region = bounds(self.STRIP)
         width, height = region[2] - region[0], region[3] - region[1]
         grid_key = (viewport.size, visible, id(font), self.index,

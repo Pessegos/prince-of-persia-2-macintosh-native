@@ -4527,7 +4527,15 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
                 (*point(x - 4, plate_top), *point(x + text.width + 4, ROOM_HEIGHT - 3)),
                 fill=(0, 0, 0, 128),
             )
-            viewport = Image.alpha_composite(viewport, plate)
+            if viewport.info.get('filter_coverage'):
+                # Alpha records the CRT coverage of the underlying page.
+                # Shade its RGB without interpreting that coverage as opacity.
+                coverage = viewport.getchannel('A')
+                viewport = viewport.copy()
+                viewport.paste((0, 0, 0, 255), mask=plate)
+                viewport.putalpha(coverage)
+            else:
+                viewport = Image.alpha_composite(viewport, plate)
         else:
             # Under the page's frame, a little nearer the health strip than the frame.
             y = ROOM_HEIGHT - self.ui_font.height - 3

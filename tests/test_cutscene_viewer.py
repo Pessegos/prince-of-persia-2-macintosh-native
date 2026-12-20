@@ -1112,6 +1112,46 @@ class ViewerSceneTests(unittest.TestCase):
                 background_key=id(scene.screenshot_viewport)), visible=True, uniform=True).convert('RGB')
             self.assertIsNone(ImageChops.difference(self.displayed_gallery(), expected).getbbox())
 
+    def test_crt_covers_scroll_under_a_fixed_pattern_and_match_the_complete_page(self):
+        from PIL import ImageChops
+
+        scene = self.scene
+        self.addCleanup(scene.root.update_idletasks)
+        self.addCleanup(scene.close_game_menu)
+        scene.display_filter, scene.integer_scaling = 'crt_arcade', True
+        size = 1400, 800
+        with patch.object(scene.canvas, 'winfo_width', return_value=size[0]), \
+                patch.object(scene.canvas, 'winfo_height', return_value=size[1]):
+            gallery = self.open_viewer()
+            if scene.display_renderer.unavailable:
+                self.skipTest('No OpenGL 3.3 context')
+            photo = scene.image_ref
+            for scroll, hover, index in ((0, 102, 0), (22, 104, 0), (81, None, 2), (17, None, 3)):
+                gallery.scroll = gallery.scroll_target = scroll
+                gallery.hovered, gallery.index = hover, index
+                scene.present_viewport()
+                self.assertIs(scene.image_ref, photo)
+                actual = self.displayed_gallery()
+                expected = scene.cutscene_gallery_frame(size, capture=True)
+                self.assertIsNone(ImageChops.difference(actual, expected).getbbox())
+                unfiltered = gallery.draw(scene._cutscene_gallery_source[2], scene.ui_font, visible=True,
+                                          background_key=scene.menu_picture_key()).convert('RGB')
+                self.assertIsNotNone(ImageChops.difference(actual, unfiltered).crop((100, 160, 400, 290)).getbbox())
+            # After the shelf is prepared, moving to a different RGB phase
+            # reuses Tk pixels. No conversion of the visible strip per tick.
+            shelf = scene._cutscene_gallery_strip.crt
+            while shelf.missing:
+                shelf.fill(*next(iter(shelf.missing)))
+            for scroll in (18, 19, 20):
+                gallery.scroll = gallery.scroll_target = scroll
+                scene.present_viewport()  # finish any outstanding selection patches
+            with patch.object(shelf, 'pixels', side_effect=AssertionError('repainted shelf')):
+                for scroll in (27, 38, 49):
+                    gallery.scroll = gallery.scroll_target = scroll
+                    scene.present_viewport()
+                    self.assertIsNone(ImageChops.difference(
+                        self.displayed_gallery(), scene.cutscene_gallery_frame(size, capture=True)).getbbox())
+
     def test_fast_scroll_and_bounce_skip_full_composition_and_match_all_pixels(self):
         from PIL import ImageChops
 

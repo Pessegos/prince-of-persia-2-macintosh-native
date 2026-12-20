@@ -25,13 +25,13 @@ class PresentationTests(unittest.TestCase):
             self.assertEqual(game_display(host), ('crt_mac', True))
         for page in ('saves', 'screenshots', 'cutscenes'):
             host.game_menu = GameMenu(page=page)
-            self.assertEqual(game_display(host), ('original', False))
+            self.assertEqual(game_display(host), ('crt_mac', False))
             self.assertEqual(game_display(host, background=True), ('crt_mac', True))
         host.cutscene_replay = object()
         self.assertEqual(game_display(host), ('crt_mac', True))
         host.game_menu = host.cutscene_replay = None
         host.dev_menu = object()
-        self.assertEqual(game_display(host), ('original', False))
+        self.assertEqual(game_display(host), ('crt_mac', False))
         self.assertEqual(game_display(host, background=True), ('crt_mac', True))
 
     def test_integer_backdrop_uses_window_coordinates_even_when_the_ui_is_odd_sized(self):

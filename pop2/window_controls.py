@@ -16,7 +16,7 @@ from pop2 import menu_theme
 from pop2.audio import (DOS_MUSIC_SOURCES, DOS_MT32_MUSIC, DOS_SPEAKER_MUSIC, MUSIC_SOURCES,
                         VOLUME_KINDS, VOLUME_LEVELS)
 from pop2.app_window import create_root
-from pop2.display_filters import DisplayRenderer
+from pop2.display_filters import DisplayRenderer, TUBES
 from pop2.frame_motion_view import FrameMotionView, native_axes, scaled_axes
 from pop2.game_menu import GameMenu
 from pop2.input_routing import InputRouting, physical_keysym
@@ -44,13 +44,8 @@ SHORTCUT_PAGES = {'confirm_new': 'confirm', 'save': 'saves', 'open': 'saves', 'o
 
 
 def game_display(scene, *, background=False):
-    """The game picture keeps its display settings underneath a separate UI.
-    The UI itself has its own layout, hit testing and full-resolution text."""
+    """Only the game uses integer scaling under separately laid out pages."""
     menu = getattr(scene, 'game_menu', None)
-    if not background and (getattr(scene, 'dev_menu', None) is not None
-            or (getattr(menu, 'page', None) in ('screenshots', 'saves', 'cutscenes')
-                and getattr(scene, 'cutscene_replay', None) is None)):
-        return 'original', False
     if not background and getattr(menu, 'preview_filter', ''):
         profile, integer = menu.preview_filter, menu.preview_integer
     else:
@@ -58,6 +53,10 @@ def game_display(scene, *, background=False):
         integer = getattr(scene, 'integer_scaling', False)
     if getattr(getattr(scene, 'display_renderer', None), 'unavailable', False):
         profile = 'original'
+    if not background and (getattr(scene, 'dev_menu', None) is not None
+            or (getattr(menu, 'page', None) in ('screenshots', 'saves', 'cutscenes')
+                and getattr(scene, 'cutscene_replay', None) is None)):
+        integer = False
     return profile, integer
 
 
@@ -67,6 +66,25 @@ def display_frame(scene, source, size, profile, *, dib=False):
     if getattr(scene, 'display_renderer', None) is None:
         scene.display_renderer = DisplayRenderer()
     return scene.display_renderer.render(source, size, profile, dib=dib)
+
+
+def display_page(scene, image, origin=(0, 0), height=None):
+    """Apply the screen pattern once, after drawing a full-resolution UI."""
+    profile, _ = game_display(scene, background=True)
+    if profile not in TUBES and not image.info.get('filter_coverage'):
+        return image
+    if getattr(scene, 'display_renderer', None) is None:
+        scene.display_renderer = DisplayRenderer()
+    return scene.display_renderer.interface(image, profile, origin, height or image.height)
+
+
+def display_tools(scene, overlay, background, profile):
+    """F3 uses the native raster, with its own scale over the paused game."""
+    size = background.size
+    layer = display_frame(scene, overlay, size, profile)
+    if profile != 'original':
+        layer.putalpha(overlay.getchannel('A').resize(size, Image.Resampling.NEAREST))
+    return Image.alpha_composite(background, layer)
 
 
 @functools.lru_cache(maxsize=8)
@@ -916,6 +934,7 @@ class WindowControls(InputRouting):
                 source = self.capture_menu_background(scale)
                 viewport = self.draw_screenshot_notice(self.game_menu.save_browser.draw(
                     source, self.ui_font, background_key=self.menu_picture_key()))
+                viewport = display_page(self, viewport, (-scale, 0))
             elif (include_ui and self.game_menu is not None and self.game_menu.page == 'cutscenes'
                     and getattr(self, 'cutscene_replay', None) is None):
                 scale = self.screenshot_settings.scale
@@ -927,19 +946,21 @@ class WindowControls(InputRouting):
                 scale = self.screenshot_settings.scale
                 source = self.capture_menu_background(scale)
                 viewport = self.draw_screenshot_notice(menu.screenshot_gallery.draw(source, self.ui_font))
+                viewport = display_page(self, viewport, (-scale, 0))
             elif include_ui and self.dev_menu is not None and self.dev_menu.preview_enabled:
                 # The map page as the window shows it: a wide window's page is as wide (map_width).
                 scale = self.screenshot_settings.scale
                 width = self.dev_menu.map_width
                 source = viewport.resize(((width + 2) * scale, 384 * scale), Image.Resampling.NEAREST)
                 visible = source.crop((scale, 0, (width + 1) * scale, 384 * scale))
-                viewport = self.dev_menu.present_map(visible, self.ui_font)
+                viewport = display_page(self, self.dev_menu.present_map(visible, self.ui_font))
                 framed_ui = True
             elif include_ui and self.dev_menu is not None and getattr(self, 'dev_layered', False):
                 scale = self.screenshot_settings.scale
-                background = self.capture_menu_background(scale)
-                overlay = viewport.resize(background.size, Image.Resampling.NEAREST)
-                viewport = Image.alpha_composite(background, overlay)
+                size = (510 * scale, 384 * scale)
+                background = display_frame(self, self.screenshot_viewport.crop(VISIBLE_VIEWPORT), size, profile)
+                viewport = display_tools(self, viewport.crop(VISIBLE_VIEWPORT), background, profile)
+                framed_ui = True
             elif profile != 'original':
                 # F8 keeps the clean pixels. Shift+F8 samples the effect at the
                 # requested PNG resolution, independent of the window and bars.
@@ -2965,21 +2986,26 @@ class WindowControls(InputRouting):
     def show_screenshot_held(self, gallery, size, position):
         """Show the picture being dragged in a canvas item of its own over the page,
         or take it away when nothing is dragged."""
-        held = gallery.held_overlay(size) if gallery is not None else None
+        profile = game_display(self)[0]
+        held = gallery.held_overlay(size, coverage=profile in TUBES) if gallery is not None else None
         if held is None:
             self.hide_screenshot_held()
             return
         picture, (x, y) = held
         place = float(position[0] + x), float(position[1] + y)
         shown = getattr(self, 'screenshot_held', None)
+        phase = (profile, x, y, size[1]) if profile in TUBES else None
         if shown is None or shown[2] is not picture:
-            photo = ImageTk.PhotoImage(picture, master=self.canvas)
+            photo = ImageTk.PhotoImage(display_page(self, picture, (x, y), size[1]), master=self.canvas)
             if shown is None:
                 item = self.canvas.create_image(*place, image=photo, anchor='nw')
             else:
                 item = shown[0]
                 self.canvas.itemconfigure(item, image=photo)
-            self.screenshot_held = item, photo, picture
+            self.screenshot_held = item, photo, picture, phase
+        elif shown[3] != phase:
+            shown[1].paste(display_page(self, picture, (x, y), size[1]))
+            self.screenshot_held = *shown[:3], phase
         item = self.screenshot_held[0]
         if tuple(self.canvas.coords(item)) != place:
             self.canvas.coords(item, *place)
@@ -3016,7 +3042,8 @@ class WindowControls(InputRouting):
             return
         place = float(position[0] + region[0]), float(position[1] + region[1])
         if shown is None or shown[2] != region:
-            photo = ImageTk.PhotoImage(frame.crop(region).convert('RGB'), master=self.canvas)
+            pixels = display_page(self, frame.crop(region), region[:2], frame.height)
+            photo = ImageTk.PhotoImage(pixels.convert('RGB'), master=self.canvas)
             if shown is None:
                 item = self.canvas.create_image(*place, image=photo, anchor='nw')
                 self.canvas.tag_raise(item, self.canvas.find_all()[0])   # under the held picture
@@ -3028,7 +3055,8 @@ class WindowControls(InputRouting):
             for box in ([region] if refresh is True else refresh):
                 box = (max(box[0], region[0]), max(box[1], region[1]), min(box[2], region[2]), min(box[3], region[3]))
                 if box[0] < box[2] and box[1] < box[3]:
-                    put_patch(shown[1], frame.crop(box), box[0] - region[0], box[1] - region[1])
+                    pixels = display_page(self, frame.crop(box), box[:2], frame.height)
+                    put_patch(shown[1], pixels, box[0] - region[0], box[1] - region[1])
         item = self.screenshot_lava[0]
         if tuple(self.canvas.coords(item)) != place:
             self.canvas.coords(item, *place)
@@ -3352,7 +3380,12 @@ class WindowControls(InputRouting):
             return
         if view is None:
             view = self.frame_motion_view = FrameMotionView(self.root, self.canvas)
-        view.show(motion, axes)
+        profile = game_display(self)[0]
+        display = None
+        if profile in TUBES:
+            height = size[1] if place[0] == 'native' else page_size[1]
+            display = self.display_renderer, profile, position, height
+        view.show(motion, axes, display)
 
     def resize_viewport(self, _event):
         if getattr(getattr(self, 'game_menu', None), 'page', None) == 'display':
@@ -3449,7 +3482,9 @@ class WindowControls(InputRouting):
             if previous is not None and previous[0] is gallery and previous[1].size == size and previous[2] is self.image_ref:
                 refresh_lava = False
                 dialog = gallery.dialog_rect
-                if previous[1] is frame:
+                if previous[3][0] != state[0]:
+                    damages = [(0, 0, *frame.size)]
+                elif previous[1] is frame:
                     # The page shown was drawn over again: it changed only in the parts it
                     # lists, compared with the pixels they had, and only where they differ.
                     damages = (page_damage(redrawn, frame) if redrawn is not None and previous[3] == state
@@ -3514,7 +3549,7 @@ class WindowControls(InputRouting):
                     # Most of the page: put it into the photo directly. A patch of it would be copied
                     # in twice, and Tk prepares the shown photo's pixels each time (32 ms in all
                     # at 3440x1440, instead of 48).
-                    self.image_ref.paste(frame)
+                    self.image_ref.paste(display_page(self, frame))
                     damages, refresh_lava = [], True
                 lava_damages = []
                 for damage in damages:
@@ -3523,11 +3558,12 @@ class WindowControls(InputRouting):
                         if (lava[0] <= damage[0] and lava[1] <= damage[1] and damage[2] <= lava[2]
                                 and damage[3] <= lava[3] and getattr(self, 'screenshot_lava', None) is not None):
                             continue   # only the lava's own item shows it
-                    put_patch(self.image_ref, frame.crop(damage), *damage[:2])
+                    patch = display_page(self, frame.crop(damage), damage[:2], frame.height)
+                    put_patch(self.image_ref, patch, *damage[:2])
                 refresh_lava = refresh_lava or lava_damages
                 self.keep_photo_at(position)
             else:
-                self.show_photo(frame.convert('RGB'), position)
+                self.show_photo(display_page(self, frame).convert('RGB'), position)
             self.screenshot_gallery_frame = (gallery, frame, self.image_ref, state, gallery.held_rect, (size, position),
                                              gallery.list_drawn, gallery.modal_drawn)
             self.show_screenshot_lava(frame, lava, position, refresh_lava)
@@ -3556,11 +3592,12 @@ class WindowControls(InputRouting):
                     damages = page_damage(redrawn, frame)
                 shown = previous[1] is frame and redrawn is not None
                 rects = [] if shown else [(0, 0, *frame.size)]
-                if not shown and bool(previous[3][9] or previous[3][10]) != bool(modal):
-                    # A dialog opening or closing darkens or lightens all of the page: sent
-                    # whole, without comparing it (about 20 ms at 3440x1440) or cutting it.
+                if previous[3][0] != state[0] or (
+                        not shown and bool(previous[3][9] or previous[3][10]) != bool(modal)):
+                    # A change of profile or a dialog opening or closing affects the
+                    # whole page, even where the underlying RGB pixels are identical.
                     rects = []
-                    self.image_ref.paste(frame)
+                    self.image_ref.paste(display_page(self, frame))
                 elif not shown and previous[3] == state:
                     # Only what the pointer or the keys light up: the dialog, or the tabs, the
                     # footer and the list (compared alone, not the whole window). A list that did
@@ -3588,7 +3625,8 @@ class WindowControls(InputRouting):
                         damages.append((damage[0] + rect[0], damage[1] + rect[1],
                                         damage[2] + rect[0], damage[3] + rect[1]))
                 for damage in damages:
-                    put_patch(self.image_ref, frame.crop(damage), *damage[:2])
+                    patch = display_page(self, frame.crop(damage), damage[:2], frame.height)
+                    put_patch(self.image_ref, patch, *damage[:2])
                 self.save_menu_frame = (game_menu, frame, self.image_ref, state, listing, browser)
                 self.keep_photo_at(position)
                 return
@@ -3599,7 +3637,9 @@ class WindowControls(InputRouting):
             menu = getattr(self, 'dev_menu', None)
             source = self.native_viewport.crop(visible)
             filtered = None
-            if profile != 'original':
+            if background is not None and profile != 'original':
+                filtered = display_tools(self, source, background, profile)
+            elif profile != 'original' and not (menu is not None and menu.preview_enabled and profile in TUBES):
                 filtered = display_frame(self, source, size, profile)
                 if self.display_renderer.unavailable and getattr(game_menu, 'page', None) == 'display':
                     # The driver failed for the first time on this draw. Show the
@@ -3617,7 +3657,7 @@ class WindowControls(InputRouting):
                     return
                 native_menu = source   # remembered below, with the photo made from it
             frame = filtered if filtered is not None else source.resize(size, Image.Resampling.NEAREST)
-            if background is not None:
+            if background is not None and filtered is None:
                 frame = Image.alpha_composite(background, frame)
         menu = getattr(self, 'dev_menu', None)
         if menu is not None and menu.preview_enabled:
@@ -3629,7 +3669,7 @@ class WindowControls(InputRouting):
             entry = menu.map_layer_entry(frame.size)
             previous = getattr(self, 'dev_map_frame', None)
             if (previous is not None and previous[0] is menu and previous[1].size == frame.size
-                    and previous[2] is self.image_ref):
+                    and previous[2] is self.image_ref and previous[5] == profile):
                 # Upload only changed rooms/labels instead of a full 1440p Tk photo.
                 shown = previous[1]
                 for rect in self.dev_map_damage(menu, previous, native, entry, frame.size):
@@ -3641,19 +3681,22 @@ class WindowControls(InputRouting):
                     patch = frame.crop(damage)
                     # The remembered frame stays exactly what the window shows.
                     shown.paste(patch, damage[:2])
-                    put_patch(self.image_ref, patch, *damage[:2])
-                self.dev_map_frame = (menu, shown, self.image_ref, native, entry)
+                    put_patch(self.image_ref, display_page(self, patch, damage[:2], frame.height), *damage[:2])
+                self.dev_map_frame = (menu, shown, self.image_ref, native, entry, profile)
                 self.keep_photo_at(position)
                 return
         else:
             self.dev_map_frame = None
-        self.show_photo(frame, position)
+        if getattr(game_menu, 'page', None) == 'saves' or menu is not None and menu.preview_enabled:
+            self.show_photo(display_page(self, frame), position)
+        else:
+            self.show_photo(frame, position)
         if native_menu is source:
             self.native_menu_frame = NativePageShown(self.image_ref, source, size, profile, background=background)
         if getattr(game_menu, 'page', None) == 'saves':
             self.save_menu_frame = (game_menu, frame, self.image_ref, state, listing, browser)
         if menu is not None and menu.preview_enabled:
-            self.dev_map_frame = (menu, frame, self.image_ref, native, entry)
+            self.dev_map_frame = (menu, frame, self.image_ref, native, entry, profile)
 
     def spare_photos(self):
         """The photos kept, by size, while the window shows another, each with the label
@@ -3834,7 +3877,7 @@ class WindowControls(InputRouting):
             # Blank, shown to Tk by its holder first: Tk prepares its pixels once, as they are written.
             self.keep_photo(ImageTk.PhotoImage('RGB', picture.size), picture.size)
             spare = spares[picture.size]
-        put_patch(spare[0], picture, 0, 0)
+        put_patch(spare[0], display_page(self, picture), 0, 0)
         spares[picture.size] = spare[0], spare[1], shown._replace(photo=spare[0])
 
     def patch_native_menu(self, previous, source, size, position, profile, filtered, background):
@@ -3914,10 +3957,12 @@ class WindowControls(InputRouting):
 
     def menu_backdrop(self, viewport, size, fitted, offset, profile):
         picture = display_frame(self, viewport.crop(VISIBLE_VIEWPORT), fitted, profile)
-        if size == fitted:
-            return picture
-        background = Image.new('RGBA', size, '#080808')
-        background.paste(picture, offset)
+        background = picture
+        if size != fitted:
+            background = Image.new('RGBA', size, '#080808')
+            background.paste(picture, offset)
+        if profile in TUBES and not self.display_renderer.unavailable:
+            background.info['filter_coverage'] = True
         return background
 
     def expose_viewport(self, _event=None):

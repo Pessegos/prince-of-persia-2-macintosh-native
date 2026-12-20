@@ -3,9 +3,84 @@
 import tkinter as tk
 from types import SimpleNamespace
 
-from PIL import ImageTk
+from PIL import ImageDraw, ImageTk
 
 from pop2.menu_theme import c
+
+
+class CrtShelf:
+    """The grille repeats every three columns. Cache those three alignments
+    of the shelf, so a scroll moves a Tk image even at 4K. Prepare offscreen
+    columns in small steps and refresh changed cards only as needed."""
+
+    def __init__(self, canvas, renderer, profile, grid, top, height):
+        self.canvas, self.renderer, self.profile = canvas, renderer, profile
+        self.grid, self.top, self.height = grid, top, height
+        self.photos = {}
+        self.pending = None
+        self.hover = None
+        self.step = max(1, 400_000 // grid.height)  # bound work per Tk callback
+        self.missing = {(p, x) for p in range(3) for x in range(0, grid.width, self.step)}
+        self.changes = [set() for _ in range(3)]
+
+    def close(self):
+        if self.pending is not None:
+            self.canvas.after_cancel(self.pending)
+        for _, holder in self.photos.values():
+            holder.destroy()
+        self.photos.clear()
+
+    def pixels(self, phase, box, border=None):
+        part = self.grid.crop(box)
+        if border:
+            draw = ImageDraw.Draw(part)
+            for x1, y1, x2, y2 in border:
+                draw.rectangle((x1 - box[0], y1 - box[1], x2 - box[0] - 1, y2 - box[1] - 1),
+                               fill=c('#c6b58c'))
+        return self.renderer.interface(part, self.profile, (box[0] + phase, self.top + box[1]), self.height)
+
+    def fill(self, phase, x):
+        from pop2.window_controls import photo_holder, put_patch
+
+        if phase not in self.photos:
+            photo = ImageTk.PhotoImage('RGB', self.grid.size, master=self.canvas)
+            self.photos[phase] = photo, photo_holder(self.canvas, photo)
+        box = (x, 0, min(self.grid.width, x + self.step), self.grid.height)
+        put_patch(self.photos[phase][0], self.pixels(phase, box), x, 0)
+        self.missing.remove((phase, x))
+
+    def prepare(self):
+        self.pending = None
+        if self.missing:
+            self.fill(*next(iter(self.missing)))
+            if self.missing:
+                self.pending = self.canvas.after(1, self.prepare)
+
+    def photo(self, strip, box, offset, patches, border):
+        from pop2.window_controls import put_patch
+
+        phase = (box[0] - offset) % 3
+        # Cover the visible area first, then prepare the rest between events.
+        end = min(self.grid.width, offset + box[2] - box[0])
+        for x in range(max(0, offset // self.step * self.step), end, self.step):
+            if (phase, x) in self.missing:
+                self.fill(phase, x)
+        if self.pending is None and self.missing:
+            self.pending = self.canvas.after(1, self.prepare)
+        photo = self.photos[phase][0]
+        for x, y, card, _ in patches:
+            for dirty in self.changes:
+                dirty.add((x, y, x + card.width, y + card.height))
+        for rect in self.changes[phase]:
+            put_patch(photo, self.pixels(phase, rect), *rect[:2])
+        self.changes[phase].clear()
+        if self.hover != (phase, border) or patches:
+            strip.clear_overlays()
+            if border:
+                rect = (*border[0][:2], *border[1][2:])
+                strip.overlay(rect[:2], self.pixels(phase, rect, border))
+            self.hover = phase, border
+        return photo
 
 
 class CutsceneStrip:
@@ -23,6 +98,7 @@ class CutsceneStrip:
         self.offset = None
         self.shown = False
         self.overlays = {}   # grid position -> (canvas item, its photo)
+        self.crt = None
         for sequence, callback in (
                 ('<Button-1>', scene.dev_click), ('<Double-Button-1>', scene.dev_double_click),
                 ('<ButtonRelease-1>', scene.dev_release), ('<Motion>', scene.dev_hover),
@@ -96,5 +172,12 @@ class CutsceneStrip:
             self.canvas.place_forget()
             self.shown = False
 
+    def drop_crt(self):
+        if self.crt is not None:
+            self.crt.close()
+            self.crt = None
+            self.clear_overlays()
+
     def close(self):
+        self.drop_crt()
         self.canvas.destroy()

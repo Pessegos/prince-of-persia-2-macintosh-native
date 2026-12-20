@@ -532,7 +532,7 @@ class ScreenshotGallery:
         """The picture under the page, darkened, as every drawing from scratch starts."""
         kept = self.backdrops.get(id(viewport))
         if kept is None or kept[0] is not viewport:
-            kept = viewport, menu_theme.dimmed(viewport, 150)
+            kept = viewport, menu_theme.page_ground(viewport, 150)
             remember(self.backdrops, id(viewport), kept, 3)
         return kept[1]
 
@@ -1072,7 +1072,7 @@ class ScreenshotGallery:
         left, top = point(x, y)
         return sprite, left - sprite.width // 2, top - sprite.height // 2
 
-    def held_overlay(self, size, *, visible=True):
+    def held_overlay(self, size, *, visible=True, coverage=False):
         """The picture being dragged, framed as draw puts it over the page, for a presenter
         that moves it by itself: (picture, (left, top)) in the pixels of a page of this
         size, or None. Redrawing the whole page for each step of the pointer was what
@@ -1091,13 +1091,16 @@ class ScreenshotGallery:
 
         sprite, left, top = self.held_sprite(sx, sy, point)
         outline = max(1, round(sx))
-        if self.held_cache is None or self.held_cache[0] is not sprite or self.held_cache[1] != outline:
+        if (self.held_cache is None or self.held_cache[0] is not sprite
+                or self.held_cache[1] != (outline, coverage)):
             # The picture is opaque, and its gold frame covers the pixel around it.
             picture = Image.new('RGB', (sprite.width + 2, sprite.height + 2))
             picture.paste(sprite, (1, 1), sprite)
+            if coverage:
+                picture.putalpha(0)  # only the gold outline takes the filter
             ImageDraw.Draw(picture).rectangle((0, 0, sprite.width + 1, sprite.height + 1), outline=c('#f4d873'),
                                               width=outline)
-            self.held_cache = sprite, outline, picture
+            self.held_cache = sprite, (outline, coverage), picture
         return self.held_cache[2], (left - 1, top - 1)
 
     def draw(self, viewport, font, *, visible=False, background_key=None, held_picture=True, in_place=False):
@@ -1246,6 +1249,8 @@ class ScreenshotGallery:
         def keep_clear(left, top, right, bottom):
             shown.append((left + origin[0], top + origin[1], right + origin[0], bottom + origin[1]))
 
+        coverage = viewport.info.get('filter_coverage', False)
+
         def picture(entry, rect, thumb=False, outline=c('#626262')):
             key = self.image_key(entry, thumb)
             result = self.reads.request(key, lambda: read_capture(entry,
@@ -1262,10 +1267,14 @@ class ScreenshotGallery:
             left, top = point(rect[0] + 1, rect[1] + 1)
             right, bottom = point(rect[2] - 1, rect[3] - 1)
             size = max(1, right - left), max(1, bottom - top)
-            fit_key = key, size
+            fit_key = key, size, coverage
             if fit_key not in self.image_cache:
-                remember(self.image_cache, fit_key, ImageOps.contain(result.value[0], size,
-                    method=Image.Resampling.NEAREST).convert('RGBA'), 48)
+                fitted = ImageOps.contain(result.value[0], size, method=Image.Resampling.NEAREST).convert('RGBA')
+                if coverage:
+                    # The exact pasted pixels bypass the CRT. Clipping, scrolling
+                    # and drawing a label or dialog over them work as usual.
+                    fitted.putalpha(0)
+                remember(self.image_cache, fit_key, fitted, 48)
             fitted = self.image_cache[fit_key]
             pos = left + (size[0] - fitted.width) // 2, top + (size[1] - fitted.height) // 2
             image.paste(fitted, pos)
@@ -1354,7 +1363,10 @@ class ScreenshotGallery:
                 if not held_picture:
                     return   # the presenter shows it by itself: see held_overlay
                 sprite, left, top = self.held_sprite(sx, sy, point)
-                image.paste(sprite, (left, top), sprite)
+                if coverage:
+                    sprite = sprite.copy()
+                    sprite.putalpha(0)
+                image.paste(sprite, (left, top), None if coverage else sprite)
                 outline = max(1, round(sx))
                 draw.rectangle((left - 1, top - 1, left + sprite.width, top + sprite.height), outline=gold,
                                width=outline)
@@ -1385,6 +1397,7 @@ class ScreenshotGallery:
             # Alight once it meets the lava: the fire stays a little above the lava's
             # line as it sinks, and the last of it burns as it goes under.
             burnt = 0 if progress < self.BURN_LANDING else min(1, 0.12 + 0.88 * sinking)
+            original = sprite
             sprite, sparks = burn(sprite, burnt, step, block)
             # Where it enters the lava: in front of the pool's far half, the near half
             # stays in front of it.
@@ -1398,7 +1411,18 @@ class ScreenshotGallery:
                     draw.rectangle((left + spark_x, top + spark_y,
                                     left + spark_x + block - 1, top + spark_y + block - 1), fill=colour)
             if sprite.height:
-                image.paste(sprite, (left, top), sprite)
+                if coverage:
+                    # Keep the surviving thumbnail clean as it sinks. Only
+                    # charred pixels and flames belong to the animation.
+                    opaque = sprite.getchannel('A')
+                    if burnt:
+                        changed = numpy.any(numpy.asarray(sprite) != numpy.asarray(original)[:sprite.height], axis=2)
+                        sprite.putalpha(Image.fromarray(changed).convert('L'))
+                    else:
+                        sprite.putalpha(0)
+                    image.paste(sprite, (left, top), opaque)
+                else:
+                    image.paste(sprite, (left, top), sprite)
 
         def drawn_box(rect):   # the pixels that box covers for rect
             return (*point(*rect[:2]), *(edge + 1 for edge in point(*rect[2:])))

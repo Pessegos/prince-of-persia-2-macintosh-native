@@ -11,6 +11,7 @@ from PIL import Image
 from pop2.audio import DOS_SPEAKER_MUSIC, scene_sound_key
 from pop2.cutscene_covers import chapter_player, cover_provider
 from pop2.cutscenes import CHAPTERS, CutsceneCollection, chapter_available, chapter_range
+from pop2.display_filters import TUBES
 from pop2.scene_music import crossfade_music
 
 
@@ -284,7 +285,10 @@ class CutsceneControls:
         """The photo of the shelf the viewer would show now, made with the pixels Tk prepares
         for the window (about 40 ms at 3440x1440), so that the viewer shows it at once."""
         from PIL import ImageTk
-        from pop2.window_controls import photo_holder
+        from pop2.window_controls import game_display, photo_holder
+
+        if game_display(self, background=True)[0] in TUBES:
+            return  # the tube's grille stays fixed while the shelf moves
 
         shelf = getattr(self, 'cutscene_viewer_shelf', None)
         kept = getattr(self, '_cutscene_gallery_grid_photo', None)
@@ -366,6 +370,7 @@ class CutsceneControls:
 
     def cutscene_gallery_frame(self, size, *, capture=False):
         from copy import copy
+        from pop2.window_controls import display_page
 
         gallery = self.active_cutscene_gallery()
         if capture:
@@ -376,6 +381,7 @@ class CutsceneControls:
             gallery.grid_in_place = False   # the live viewer's shelf is not its to draw over
         frame = self.draw_screenshot_notice(gallery.draw(self.cutscene_gallery_source(size, keep=not capture),
             self.ui_font, visible=True, background_key=self.menu_picture_key()), visible=True, uniform=True)
+        frame = display_page(self, frame)
         return frame if frame.mode == 'RGB' else frame.convert('RGB')
 
     def cutscene_gallery_source(self, size, keep=True):
@@ -391,8 +397,8 @@ class CutsceneControls:
 
     def present_cutscene_gallery(self, size, position):
         from PIL import ImageTk
-        from pop2.cutscene_strip import CutsceneStrip
-        from pop2.window_controls import put_patch
+        from pop2.cutscene_strip import CrtShelf, CutsceneStrip
+        from pop2.window_controls import display_page, game_display, put_patch
 
         gallery = self.active_cutscene_gallery()
         if gallery is None:
@@ -441,7 +447,22 @@ class CutsceneControls:
         strip = getattr(self, '_cutscene_gallery_strip', None)
         if strip is None:
             strip = self._cutscene_gallery_strip = CutsceneStrip(self)
-        if grid_photo is None or grid_photo[0] is not gallery.grid_cache[1]:
+        profile = game_display(self)[0]
+        crt = profile in TUBES
+        offset = moving[0] + round(gallery.GRID_PADDING * sx)
+        box = (round((gallery.STRIP[0] - 1) * sx), round(gallery.STRIP[1] * sy),
+               round((gallery.STRIP[2] - 1) * sx), round(gallery.STRIP[3] * sy))
+        if strip.crt is not None and (strip.crt.grid is not gallery.grid_cache[1] or strip.crt.profile != profile):
+            strip.drop_crt()
+        if crt:
+            if strip.crt is None:
+                self.drop_cutscene_shelf_holder()
+                self._cutscene_gallery_grid_photo = None
+                strip.clear_overlays()
+                strip.crt = CrtShelf(strip.canvas, self.display_renderer, profile, gallery.grid_cache[1],
+                                     box[1], size[1])
+            photo = strip.crt.photo(strip, box, offset, patches, gallery.hover_border(sx))
+        elif grid_photo is None or grid_photo[0] is not gallery.grid_cache[1]:
             grid_photo = self._cutscene_gallery_grid_photo = (
                 gallery.grid_cache[1], ImageTk.PhotoImage(gallery.grid_cache[1]))
             strip.clear_overlays()   # the new photo already shows every card as it is
@@ -457,7 +478,8 @@ class CutsceneControls:
                 and previous[2] is self.image_ref):
             if fast:
                 if message is not None:
-                    put_patch(self.image_ref, gallery.background_cache[1].crop(message), *message[:2])
+                    pixels = display_page(self, gallery.background_cache[1].crop(message), message[:2], size[1])
+                    put_patch(self.image_ref, pixels, *message[:2])
                 # The shelf shown (moving[3]) does not change the scroll's controls.
                 if previous[4][:3] + previous[4][4:] != moving[:3] + moving[4:]:
                     regions = [gallery.TRACK]
@@ -468,7 +490,7 @@ class CutsceneControls:
                                   round((rect[2] - 1) * sx) + 1, round(rect[3] * sy) + 1)
                         pixels = gallery.background_cache[1].crop(region)
                         gallery.draw_scroll_controls(pixels, sx, sy, ox=1, origin=region[:2])
-                        put_patch(self.image_ref, pixels, *region[:2])
+                        put_patch(self.image_ref, display_page(self, pixels, region[:2], size[1]), *region[:2])
             else:
                 # Resize, toast and error changes are infrequent. Repaint
                 # their complete frame; the parent photo can predate a scroll.
@@ -476,9 +498,7 @@ class CutsceneControls:
         else:
             # The page's photo is not written where the strip lies over it, or, new, stays
             # blank there: Tk prepares only the rest for the window.
-            self.show_photo(frame, position, hidden=None if getattr(self, 'screenshot_toast', None) else (
-                round((gallery.STRIP[0] - 1) * sx), round(gallery.STRIP[1] * sy),
-                round((gallery.STRIP[2] - 1) * sx), round(gallery.STRIP[3] * sy)))
+            self.show_photo(frame, position, hidden=None if getattr(self, 'screenshot_toast', None) else box)
         item = self.canvas.find_all()[0]
         if tuple(self.canvas.coords(item)) != tuple(position):
             # Even identical "coords" assignments invalidate the whole Tk
@@ -488,12 +508,9 @@ class CutsceneControls:
             # Toasts can overlap the strip; the full renderer owns that frame.
             strip.hide()
         else:
-            region = (round((gallery.STRIP[0] - 1) * sx) + position[0],
-                      round(gallery.STRIP[1] * sy) + position[1],
-                      round((gallery.STRIP[2] - 1) * sx) + position[0],
-                      round(gallery.STRIP[3] * sy) + position[1])
-            strip.show(region, grid_photo[1], moving[0] + round(gallery.GRID_PADDING * sx))
-            strip.highlight(gallery.hover_border(sx))
+            region = tuple(a + b for a, b in zip(box, position * 2))
+            strip.show(region, photo if crt else grid_photo[1], offset)
+            strip.highlight(None if crt else gallery.hover_border(sx))
         self._cutscene_gallery_frame = (gallery, previous[1] if fast else frame,
                                        self.image_ref, state, moving, appearance())
         self.keep_cutscene_shelf(gallery)
@@ -506,6 +523,7 @@ class CutsceneControls:
         strip = getattr(self, '_cutscene_gallery_strip', None)
         if strip is not None:
             strip.hide()
+            strip.drop_crt()  # don't keep three large photos or prepare them while away
         self._cutscene_gallery_frame = None
 
     def release_cutscene_gallery(self):
