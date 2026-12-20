@@ -213,6 +213,117 @@ class HallPageTests(unittest.TestCase):
         self.click('classic')
         self.assertNotIn(ReplayRow(0), dict(controls(page)))
 
+    def recorded_comparison(self):
+        from pop2.ghost_track import Track
+        from tests.test_ghost_track import TestResources, pose, segment
+
+        resources = TestResources()
+        rows = [finish('Same', 840), finish('Same', 870, loads=1)]
+        for row, first in zip(rows, (6, 4)):
+            record_finish(row, self.path)
+            track = Track()
+            for n, stats in row.campaign.levels.items():
+                frames = stats.ticks // 5
+                opening = first if n == 14 else frames
+                segment(track, n, [pose(1)] * opening + [pose(2)] * (frames - opening))
+            self.assertTrue(ghost_files.save_finish(row, track, resources, self.path))
+        page = self.browse()
+        page.speed.ghost.resources = resources
+        page.speed.clock.uninterrupted = True
+        page.speed.clock.refresh(page.history)
+        page.speed.ghost.settings.style = 'gold'
+        page.speed.ghost.settings.lead = 5
+        self.click(0)
+        self.click('levels')
+        self.click('compare')
+        return page, rows
+
+    def test_compare_two_by_id_and_return_to_the_same_analysis_without_changing_the_race(self):
+        page, rows = self.recorded_comparison()
+        speed = page.speed
+        settings = speed.ghost.settings
+        original = speed.clock.target, settings.choices(), self.history.read_bytes()
+
+        def check_controls():
+            self.assertCountEqual(speed.controls, dict(controls(page)))
+
+        with patch.object(ghost_files, 'read_finish', wraps=ghost_files.read_finish) as read:
+            self.click('best')
+            check_controls()
+            self.assertEqual(speed.focus, 'both')
+            self.assertFalse(read.called)
+            self.assertEqual(self.press('Return'), 'watch_route')
+            v = speed.ghost.viewer
+            self.assertEqual(read.call_count, 2)
+            self.assertEqual([x.args[0] for x in read.call_args_list], rows)
+            self.assertEqual((v.position, v.total, v.comparison.sync, v.comparison.style), (0, 840, 'race', 'gold'))
+            check_controls()
+            self.click('swap')
+            self.assertEqual((v.position, v.total, v.comparison.swapped), (0, 870, True))
+            self.press('space', 's', 'x')
+            self.assertFalse(v.playing)
+            self.assertEqual((v.total, v.comparison.sync), (840, 'level'))
+            self.click('back')
+            self.assertEqual((speed.view, speed.focus), ('splits', 'both'))
+            self.press('Down')
+            self.assertEqual(speed.focus, 1)
+            self.press('Right')
+            self.assertEqual(speed.focus, 8)
+            check_controls()
+            self.click(14)
+            check_controls()
+            self.assertEqual(speed.view, 'analysis')
+            self.assertEqual((speed.highlights['loss'].change, speed.highlights['gain'].change), (10, -40))
+            for key in ('gain', 'loss', 'watch_level'):
+                self.assertEqual(self.click(key), 'watch_route')
+                v = speed.ghost.viewer
+                self.assertEqual(v.position, 780)
+                self.assertEqual(v.comparison.sync, 'level' if key == 'watch_level' else 'mark')
+                self.assertIs(v.comparison.highlight, speed.highlights.get(key))
+                self.press('x', 'Escape')
+                self.assertIsNone(v.preview.reader)
+                self.assertEqual((speed.view, speed.focus), ('analysis', key))
+            self.assertEqual(read.call_count, 2)
+            self.press('Escape')
+            self.assertEqual((speed.view, speed.page, speed.focus), ('splits', 1, 14))
+            self.click(12)
+            check_controls()
+            self.assertEqual(speed.controls, ['watch_level', 'back'])
+            self.press('Escape', 'Escape')
+            self.assertIsNone(speed.pair)
+            self.assertEqual((speed.view, speed.focus), ('targets', 'best'))
+            self.press('Escape')
+        self.assertTrue(page.levels and speed.clock.uninterrupted)
+        self.assertEqual(page.focus, 'compare')
+        self.assertIsNone(speed.ghost.selected)
+        self.assertIsNone(settings.reference)
+        self.assertIs(speed.clock.target, original[0])
+        self.assertEqual((settings.choices(), self.history.read_bytes()), original[1:])
+
+    def test_theoretical_missing_or_corrupt_recording_keeps_the_times_viewer(self):
+        page, rows = self.recorded_comparison()
+        speed = page.speed
+        self.click('sum')
+        self.assertEqual(speed.controls, ['first', 'second', 'back'])
+        self.press('Escape')
+        self.click(0)
+        path = ghost_files.directory(self.path) / (rows[1].victory.id + '.p2r')
+        path.write_bytes(b'bad data')
+        self.assertEqual(self.click(1), 'changed')
+        self.assertTrue(speed.error)
+        self.assertEqual((speed.view, speed.focus), ('splits', 'back'))
+        self.assertNotIn('both', dict(controls(page)))
+        self.assertIsNone(speed.ghost.viewer)
+        self.assertIsNone(speed.pair)
+        self.click('second')
+        self.assertEqual(speed.times[-1].difference, -30)
+        self.press('Escape')
+        self.click('best')
+        self.assertNotIn('both', speed.controls)
+        self.assertFalse(speed.error)
+        self.assertEqual(path.read_bytes(), b'bad data')
+        self.assertEqual(speed.ghost.ids, {rows[0].victory.id})
+
     def test_direct_play_reads_the_clicked_file_and_preserves_filters_page_and_target(self):
         from pop2.ghost_track import Track
         from tests.test_ghost_track import TestResources, pose, segment

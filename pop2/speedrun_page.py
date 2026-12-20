@@ -3,6 +3,7 @@
 from dataclasses import dataclass, field, replace
 
 from pop2.campaign_timer import CAMPAIGN_LEVELS, CampaignTimer
+from pop2.ghost_comparison import Analysis, Comparison
 from pop2.ghost_page import GhostPage
 from pop2.hall_history import MAX_ENTRIES, Finish
 from pop2.practice import PracticeLog, PracticeOptions, PracticeResult
@@ -27,12 +28,17 @@ class SpeedrunPage:
     error: str = ''
     reviewing: Finish | None = None
     comparison: Target | None = None
+    pair: Comparison | None = None
+    analysis: Analysis | None = None
+    highlights: dict = field(default_factory=dict)
+    selected_level: int = 1
     ghost: GhostPage = field(default_factory=GhostPage)
     practice_origin: str = 'home'
 
     def open(self, history, *, selected=None):
         self.history = history
         self.reviewing = self.comparison = None
+        self.analysis = self.pair = None
         self.view, self.focus = 'home', 'timer'
         if selected and selected.campaign.loads:
             self.clock.uninterrupted = False
@@ -49,6 +55,8 @@ class SpeedrunPage:
     def compare(self, finish, history, *, uninterrupted=False):
         """Browse another finish without changing the race in progress."""
         self.reviewing = finish
+        self.analysis = self.comparison = self.pair = None
+        self.highlights.clear()
         self.records = Records(history, uninterrupted=uninterrupted)
         self.candidates = [row for row in self.records.runs if row.victory.id != finish.victory.id]
         self.view, self.page, self.focus = 'targets', 0, 'best'
@@ -60,12 +68,51 @@ class SpeedrunPage:
                 choice = self.candidates[0].victory.id
             self.comparison = self.records.target(choice)
             self.return_to_targets = self.page, self.focus
-            self.view, self.page, self.focus = 'splits', 0, 'back'
+            self.error = ''
+            self.view, self.page = 'splits', 0
+            self.focus = 'both' if self.recorded_pair else 'back'
             return 'changed'
         self.clock.select(self.records, choice)
         self.clock.enabled = True
         self.view, self.focus = 'home', 'target'
         return 'speedrun_update'
+
+    def recorded_with(self, finish):
+        return bool(self.reviewing and finish and self.reviewing.victory.id in self.ghost.ids
+                    and finish.victory.id in self.ghost.ids)
+
+    @property
+    def recorded_pair(self):
+        return bool(self.comparison and self.recorded_with(self.comparison.finish))
+
+    def review_pair(self, key):
+        """Read at most two files and only on an explicit playback or analysis request."""
+        if self.pair is None:
+            tracks = []
+            for finish in (self.reviewing, self.comparison.finish):
+                track = self.ghost.recording(finish)
+                if track is None:
+                    self.ghost.ids.discard(finish.victory.id)
+                    self.error, self.focus = 'Replay unavailable. Times are still valid.', 'back'
+                    return 'changed'
+                tracks.append(track)
+            settings = self.ghost.settings
+            self.pair = Comparison(*tracks, style=settings.style, opacity=settings.opacity)
+        if key == 'both':
+            return self.ghost.watch(self, self.pair.run, comparison=self.pair)
+        self.selected_level = key
+        self.analysis = self.pair.analyse(key)
+        self.highlights = {'loss' if span.change > 0 else 'gain': self.pair.cue(span)
+                           for span in self.analysis.highlights}
+        self.view = 'analysis'
+        self.focus = next(iter(self.highlights), 'watch_level')
+        return 'changed'
+
+    def watch_part(self, key):
+        span = self.highlights.get(key)
+        pair = replace(self.pair, sync='mark' if span else 'level', highlight=span)
+        level = self.analysis.levels[0] if span else self.selected_level
+        return self.ghost.watch(self, pair.run, comparison=pair, start=pair.start(level))
 
     @property
     def visible(self):
@@ -93,9 +140,9 @@ class SpeedrunPage:
         if self.view == 'ghost':
             return self.ghost.controls(self)
         if self.view == 'watch':
-            from pop2.ghost_viewer import CONTROLS
-
-            return list(CONTROLS)
+            return list(self.ghost.viewer.controls)
+        if self.view == 'analysis':
+            return [*self.highlights, 'watch_level', 'back']
         if self.view == 'practice':
             return [*CAMPAIGN_LEVELS, *self.practice_controls]
         if self.view == 'result':
@@ -109,7 +156,8 @@ class SpeedrunPage:
                 items.append('next')
             return [*items, 'back']
         if self.view == 'splits':
-            return ['first', 'second', 'back']
+            items = ['both', *(row.level for row in self.times)] if self.recorded_pair else []
+            return [*items, 'first', 'second', 'back']
         return ['back']
 
     def turn_page(self, delta):
@@ -121,14 +169,23 @@ class SpeedrunPage:
         if self.view == 'targets' and not self.candidates:
             return False  # Home and End may request page zero with no rows to focus.
         self.page += delta
-        self.focus = ('first', 'second')[self.page] if self.view == 'splits' else 0
+        if self.view == 'splits' and isinstance(self.focus, int):
+            self.focus += delta * 7
+        else:
+            self.focus = ('first', 'second')[self.page] if self.view == 'splits' else 0
         return True
 
     def back(self):
         if self.view in ('watch', 'ghost', 'ghost_runs'):
             return self.ghost.back(self)
         if self.reviewing:
-            if self.view == 'splits':
+            if self.view == 'analysis':
+                self.view, self.focus = 'splits', self.selected_level
+                self.analysis = None
+                self.highlights.clear()
+            elif self.view == 'splits':
+                self.pair = self.comparison = None
+                self.error = ''
                 self.view = 'targets'
                 self.page, self.focus = self.return_to_targets
             else:
@@ -271,7 +328,11 @@ class SpeedrunPage:
                 return self.choose(key)
             self.turn_page(1 if key == 'next' else -1)
         elif self.view == 'splits':
+            if self.recorded_pair and (isinstance(key, int) or key == 'both'):
+                return self.review_pair(key)
             self.page = int(key == 'second')
+        elif self.view == 'analysis':
+            return self.watch_part(key)
         elif key == 'timer':
             self.clock.enabled = not self.clock.enabled
             return 'speedrun_update'

@@ -9,6 +9,7 @@ from pop2.ghost_pictures import VIEW_ERRORS, ReplayPictures
 from pop2.ghost_preview import SeekPreview
 from pop2.menu_theme import c
 from pop2.render_opening import ROOM_ORIGIN_X, VIEWPORT_HEIGHT, VIEWPORT_WIDTH
+from pop2.speedrun import signed_time
 from pop2.speedrun_hud import timer_text
 
 
@@ -16,6 +17,7 @@ CONTROLS = {
     'previous': (58, 366, 81, 383), 'play': (83, 366, 146, 383), 'next': (148, 366, 171, 383),
     'rate': (175, 366, 230, 383), 'seek': (1, 357, 511, 366), 'back': (1, 366, 54, 383),
 }
+DUAL_CONTROLS = {**CONTROLS, 'swap': (69, 1, 125, 21), 'sync': (393, 1, 509, 21)}
 RATES = (1, 2, 4, .5)
 AUDIO_ERRORS = (OSError, LookupError, TypeError, ValueError, RuntimeError, OverflowError)
 
@@ -37,6 +39,10 @@ class RouteViewer(ReplayPictures):
     def index_jumps(self):
         self.levels = [s.start for s in self.track.levels.values()]
         self.visits = [s.start + v.tick for s in self.track.levels.values() for v in s.visits]
+
+    @property
+    def controls(self):
+        return DUAL_CONTROLS if self.comparison else CONTROLS
 
     def swap(self):
         """Follow the other recording and its sound at the same instant."""
@@ -187,9 +193,39 @@ class RouteViewer(ReplayPictures):
         self.last = now
         self.sync_sound()
 
+    def draw_comparison(self, image, draw, text, focus, gold, white):
+        """Keep the current camera, last shared split and sync mode distinct."""
+        pair = self.comparison
+        image.alpha_composite(Image.new('RGBA', (510, 23), (0, 0, 0, 207)), (1, 0))
+        draw.polygon(((5, 11), (9, 7), (13, 11), (9, 15)), fill=gold)
+        text('Target' if pair.swapped else 'Run', 41, 11, gold, 50)
+        draw.line((236, 4, 236, 18), fill=c('#626262'))
+        sync = {'race': 'From start', 'level': 'Each level', 'mark': 'At mark'}[pair.sync]
+        for key, label in (('swap', 'Swap'), ('sync', sync)):
+            rect = self.controls[key]
+            colour = gold if focus == key else white
+            draw.rectangle(rect, fill=c('#303030' if focus == key else '#1c1c1c'),
+                           outline=gold if focus == key else c('#626262'))
+            text(label, (rect[0] + rect[2]) // 2, 11, colour, rect[2] - rect[0] - 6)
+        if self.reading is not None and not self.error:
+            status, gap, label = self.reading.status, self.reading.gap, 'Split'
+            if self.position == self.total:
+                status, gap, label = 'Finished', self.total - pair.target.ticks, 'Final'
+            text(status, 181, 11, white, 101)
+            text(label, 266, 11, white, 48)
+            ink = gold if not gap else (145, 242, 171, 255) if gap < 0 else (255, 164, 135, 255)
+            text('-' if gap is None else signed_time(gap), 341, 11, ink, 93)
+        if pair.highlight:
+            left = 1 + round(509 * pair.highlight.start.run / self.total)
+            right = 1 + round(509 * pair.highlight.end.run / self.total)
+            shade = (145, 242, 171, 255) if pair.highlight.change < 0 else (255, 164, 135, 255)
+            draw.rectangle((left, 357, right, 358), fill=shade)
+            for x in (left, right):
+                draw.line((x, 354, x, 360), fill=shade)
+
     def draw(self, font, focus):
         image = Image.new('RGBA', (VIEWPORT_WIDTH, VIEWPORT_HEIGHT), 'black')
-        image.info['screenshot_notice_y'] = 4  # Keep the time and seek bar readable.
+        image.info['screenshot_notice_y'] = 26 if self.comparison else 4
         draw = ImageDraw.Draw(image)
         gold, white = c('#f4d873'), c('#eeeeee')
 
@@ -216,6 +252,8 @@ class RouteViewer(ReplayPictures):
         for start in self.levels[1:]:
             at = 1 + round(509 * start / self.total)
             draw.line((at, 361, at, 364), fill='black')
+        if self.comparison:
+            self.draw_comparison(image, draw, text, focus, gold, white)
         draw.rectangle((max(1, x - 1), 359, min(510, x + 1), 365), fill=white)
         self.preview.draw(image, draw, text, gold, white)
         action = 'Pause' if self.playing else 'Replay' if self.position == self.total else 'Play'

@@ -117,6 +117,25 @@ class Comparison:
     def analyse(self, level):
         return analyse(self.run, self.target, level)
 
+    def cue(self, span):
+        """Skip identical opening movements without changing the measured gain.
+
+        A long fight may play out identically before one Prince hesitates.
+        Only trim complete, equal-duration poses. Seeds, check values and
+        different world clocks are not visible movements.
+        """
+        x, y = span.start
+        a, b = self.run.section_at(x), self.target.section_at(y)
+        stop = min(span.end.run - x, span.end.target - y, a.start + a.ticks - x, b.start + b.ticks - y)
+        elapsed = 0
+        while elapsed < stop:
+            p = a.pose_at(x + elapsed - a.start)
+            q = b.pose_at(y + elapsed - b.start)
+            if (p[:6], p.flags, p.height) != (q[:6], q.flags, q.height) or elapsed + p.duration >= stop:
+                break
+            elapsed += p.duration
+        return Stretch(Crossing(x + elapsed, y + elapsed), span.end)
+
     def start(self, level):
         point = self.run.levels[level].start
         if self.highlight:
@@ -149,15 +168,24 @@ class Comparison:
         return max(0, min(self.target.ticks, at))
 
     def interval(self, tick):
-        """Step whenever either pose changes, even with 5 vs 6 tick combat."""
+        """Step through both poses together, and just the main one when apart."""
         part = self.run.section_at(tick)
         start, end = pose_interval(part, tick)
         offset = self.offset(part)
         other = self.target.levels[part.number]
-        if tick + offset < other.start:
-            return start, min(end, other.start - offset)
-        if tick + offset >= other.start + other.ticks:
-            return max(start, other.start + other.ticks - offset), end
+        if not compatible(part, other):
+            return start, end
+        visit = part.visit_at(tick - part.start)
+        arrival = other.time_for(visit)
+        if arrival is None:
+            return start, end
+        i = bisect_right(other.starts, arrival)
+        departure = other.starts[i] if i < len(other.starts) else other.ticks
+        origin = other.start - offset
+        if tick < origin + arrival:
+            return start, min(end, origin + arrival)
+        if tick >= origin + departure:
+            return max(start, origin + departure), end
         left, right = pose_interval(other, tick + offset)
         return max(start, left - offset), min(end, right - offset)
 

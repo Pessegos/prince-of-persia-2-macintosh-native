@@ -60,11 +60,13 @@ class GhostPage:
         if finish and self.resources is not None:
             return ghost_files.read_finish(finish, self.resources, self.path)
 
-    def watch(self, page, track):
+    def watch(self, page, track, *, comparison=None, start=0):
         """Return to the invoking screen, including a Hall row outside Speedrun."""
         from pop2.ghost_viewer import RouteViewer
 
-        self.viewer = RouteViewer(track, self.resources)
+        self.viewer = RouteViewer(track, self.resources, comparison=comparison)
+        if start:
+            self.viewer.seek(start)
         self.watch_return = page.view, page.focus
         page.view, page.focus = 'watch', 'play'
         return 'watch_route'
@@ -167,6 +169,8 @@ class GhostPage:
             view.jump(1 if key == 'Next' else -1, levels=True)
         elif key in ('comma', 'period'):
             view.step(1 if key == 'period' else -1)
+        elif view.comparison and key.lower() in ('x', 's'):
+            view.activate('swap' if key.lower() == 'x' else 'sync')
         else:
             return False
         return True

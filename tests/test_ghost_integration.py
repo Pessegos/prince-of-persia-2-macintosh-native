@@ -451,6 +451,66 @@ class GhostWindowTests(HallWindow, unittest.TestCase):
             self.assertIsNone(ImageChops.difference(photo(), clean).getbbox())
         self.key('Escape')
 
+    def test_compare_from_victory_by_pad_and_mouse_with_unmodified_intro_and_race(self):
+        scene = self.scene
+        other = finish('Prior', 3000)
+        record_finish(other, self.path)
+        track = Track()
+        for level, stats in other.campaign.levels.items():
+            layout = scene.resources.level(level).with_ruins_entry(1)
+            part = track.start_level(level, 1, crc32(layout.data))
+            for _ in range(stats.ticks // 5):
+                part.append(pose(layout.start_room, x=350, target_x=350))
+                track.count += 1
+        self.assertTrue(ghost_files.save_finish(other, track, scene.resources, self.path))
+        page = self.run_and_win()
+        self.key('Return')
+        self.key('Return')
+        speed = page.speed
+        intro, win = scene.intro, page.detail
+        before = load_preferences(), self.history.read_bytes(), self.path.read_bytes(), scene.ghost.choices()
+        self.click('levels')
+        self.pad('dpleft', 'a', 'a')
+        self.assertIn('Watch both', self.labels())
+        self.pad('a')
+        v = speed.ghost.viewer
+        self.assertTrue(v.pending and v.playing)
+        self.assertFalse(v.error)
+        self.assertEqual(v.reading.status, 'Together')
+        self.pad('a', 'dpup', 'dpup', 'a')
+        self.assertFalse(v.playing)
+        self.assertEqual(v.comparison.sync, 'level')
+        self.pad('dpup', 'a')
+        self.assertTrue(v.comparison.swapped)
+        self.key('x')
+        self.assertFalse(v.comparison.swapped)
+        self.pad('b')
+        self.assertIsNone(v.pending)
+        self.assertEqual((speed.view, speed.focus), ('splits', 'both'))
+        self.click(1)
+        self.assertIn('Watch time loss', self.labels())
+        self.click('loss')
+        v = speed.ghost.viewer
+        self.assertTrue(v.playing)
+        self.assertEqual(v.comparison.highlight.change, 90)
+        self.assertFalse(v.error)
+        self.key('space')
+        self.click('swap')
+        self.assertEqual(v.comparison.highlight.change, -90)
+        self.click('sync')
+        self.assertEqual(v.comparison.sync, 'race')
+        self.pad('b', 'b')
+        self.assertIsNone(v.preview.reader)
+        self.assertEqual((speed.view, speed.focus), ('splits', 1))
+        self.pad('b', 'b', 'b')
+        self.assertTrue(page.celebrating and scene.paused)
+        self.assertIs(scene.intro, intro)
+        self.assertIs(page.detail, win)
+        self.assertIsNone(speed.pair)
+        self.assertIsNone(speed.ghost.viewer)
+        self.assertEqual(before, (load_preferences(), self.history.read_bytes(), self.path.read_bytes(),
+                                  scene.ghost.choices()))
+
     def test_watch_directly_then_return_to_the_paused_victory_table_or_details(self):
         scene = self.scene
         page = self.run_and_win()

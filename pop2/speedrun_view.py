@@ -38,9 +38,7 @@ def speed_controls(page):
         yield 'retry', FILTER
         yield 'levels', (189, 294, 334, 325)
     elif page.view == 'watch':
-        from pop2.ghost_viewer import CONTROLS
-
-        yield from CONTROLS.items()
+        yield from page.ghost.viewer.controls.items()
         return
     elif page.view == 'ghost':
         from pop2.ghost_view import ghost_controls
@@ -60,8 +58,22 @@ def speed_controls(page):
         if page.page + 1 < page.pages:
             yield 'next', NEXT
     elif page.view == 'splits':
-        yield 'first', FILTER
-        yield 'second', (189, 294, 320, 325)
+        if page.recorded_pair:
+            yield 'both', (194, 294, 337, 325)
+            for i, row in enumerate(page.times):
+                y = 124 + i * 22
+                yield row.level, (48, y - 10, 464, y + 10)
+            yield 'first', (48, 294, 108, 325)
+            yield 'second', (115, 294, 186, 325)
+        else:
+            yield 'first', FILTER
+            yield 'second', (189, 294, 320, 325)
+    elif page.view == 'analysis':
+        highlights = page.highlights
+        for i, key in enumerate(highlights):
+            x = 155 if len(highlights) == 1 else 48 + i * 214
+            yield key, (x, 222, x + 202, 251)
+        yield 'watch_level', (48, 294, 337, 325)
     yield 'back', CLOSE
 
 
@@ -85,6 +97,8 @@ class SpeedrunView(HallView):
             self.targets()
         elif self.page.view == 'splits':
             self.splits()
+        elif self.page.view == 'analysis':
+            self.analysis()
         else:
             self.bests()
         self.button('back', 'Return' if self.page.view == 'result' else 'Back')
@@ -307,6 +321,12 @@ class SpeedrunView(HallView):
             hint = {'best': 'Follow the fastest ranked finish.', 'sum': 'Theoretical pace from several levels.',
                     'clock': 'Show elapsed time without a comparison.'}.get(focus, 'Choose a ranked finish.')
             self.text(hint, 256, 275, self.muted, width=406)
+        if review and (isinstance(focus, int) or focus in ('best', 'sum')):
+            other = self.page.visible[focus] if isinstance(focus, int) else (
+                self.page.candidates[0] if focus == 'best' and self.page.candidates else None)
+            both = self.page.recorded_with(other)
+            self.text('Both recorded' if both else 'Times only', 262, 309,
+                      self.gold if both else self.muted, width=148)
         if self.page.pages > 1:
             for key, direction in (('prev', -1), ('next', 1)):
                 if key in self.boxes:
@@ -335,9 +355,12 @@ class SpeedrunView(HallView):
         self.draw.line((48, 110, 464, 110), fill=c('#626262'))
         for i, row in enumerate(self.page.times):
             y = 124 + i * 22
-            if i % 2 == 0:
-                self.draw.rectangle((48, y - 10, 464, y + 10), fill=c('#1c1c1c'))
-            self.text(row.level, 73, y, self.muted)
+            chosen = self.page.focus == row.level
+            if chosen or i % 2 == 0:
+                self.draw.rectangle((48, y - 10, 464, y + 10), fill=c('#303030' if chosen else '#1c1c1c'))
+            if chosen:
+                self.draw.rectangle((48, y - 10, 50, y + 10), fill=self.gold)
+            self.text(row.level, 73, y, self.gold if chosen else self.muted)
             for x, ticks in ((201, row.elapsed), (328, row.target)):
                 self.text(format_time(ticks) if ticks is not None else '-', x, y,
                           self.white if ticks is not None else self.muted, 'right', 105)
@@ -355,12 +378,59 @@ class SpeedrunView(HallView):
             hint = 'Partial run. No cumulative comparison.'
         elif not review and not self.page.through:
             hint = 'Elapsed times appear as you finish levels.'
+        labels = ('Levels 1-7', 'Levels 8-14')
+        if 'both' in self.boxes:
+            labels = ('1-7', '8-14')
+            self.button('both', 'Watch both')
+            hint = 'Select a level to see gains and losses.'
+            if isinstance(self.page.focus, int):
+                hint = f'Analyse level {self.page.focus} and watch key moments.'
+        elif review and self.page.error:
+            hint = self.page.error
         self.text(hint, 256, 276, self.muted, width=406)
-        for i, (key, label) in enumerate((('first', 'Levels 1-7'), ('second', 'Levels 8-14'))):
+        for i, (key, label) in enumerate(zip(('first', 'second'), labels)):
             self.button(key, label)
             if i == self.page.page:
                 l, _, r, y = self.boxes[key]
                 self.draw.line((l, y - 1, r, y - 1), fill=self.gold, width=2)
+
+    def analysis(self):
+        page = self.page
+        review = page.analysis
+        whole = review.whole
+        paired = len(review.levels) > 1
+        self.title('Levels 6 and 7' if paired else f'Level {page.selected_level}')
+        self.comparison_row('Run', page.reviewing, whole.end.run - whole.start.run, 76, self.gold)
+        self.comparison_row('Target', page.comparison.finish, whole.end.target - whole.start.target, 101, self.white)
+        self.draw.line((48, 115, 464, 115), fill=c('#626262'))
+        delta = whole.change
+        lost = c('#ff9b9b')
+        result = 'Even'
+        if delta:
+            result = ('Lost ' if delta > 0 else 'Gained ') + format_time(abs(delta))
+        self.text('Combined time' if paired else 'Level result', 54, 131, self.white, 'left')
+        self.text(result, 454, 131, lost if delta > 0 else self.gold, 'right', 221)
+        highlights = page.highlights
+        if not highlights:
+            count = len(review.points) - 1
+            self.text('Matching times', 256, 183, self.gold)
+            message = 'Only the exit could be compared.' if count == 1 else f'Even at all {count} shared splits.'
+            self.text(message, 256, 210, self.muted, width=406)
+        for key, span in highlights.items():
+            left, top, right, _ = self.boxes[key]
+            x = (left + right) // 2
+            self.draw.rectangle((left, 151, right, top - 1), fill=c('#1c1c1c'))
+            self.text('Biggest ' + key, x, 164, self.muted)
+            self.text(format_time(abs(span.change)), x, 186, lost if key == 'loss' else self.gold, width=190)
+            self.text('At ' + format_time(span.start.run), x, 208, self.white, width=190)
+            self.button(key, 'Watch time loss' if key == 'loss' else 'Watch time gain')
+        hint = 'Both runs start together at this level.'
+        if paired:
+            hint = 'Different exits. Both levels count together.'
+        elif page.focus in highlights:
+            hint = 'Watch from just before the marked split.'
+        self.text(hint, 256, 273, self.muted, width=406)
+        self.button('watch_level', f'Watch level {page.selected_level}')
 
     def bests(self):
         self.title('Best levels')

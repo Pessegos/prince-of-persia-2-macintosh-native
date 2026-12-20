@@ -18,6 +18,18 @@ def track(*rooms):
 
 
 class AnalysisTests(unittest.TestCase):
+    def test_skip_identical_fight_but_keep_the_original_measurement_and_pre_roll(self):
+        a = track(*([pose(1, 6, seed=10)] * 90), 1, 2)
+        b = track(*([pose(1, 6, seed=20, world_frame=7)] * 90), pose(1, action=2), 1, 1, 2)
+        pair = Comparison(a, b)
+        span, = pair.analyse(1).highlights
+        cue = pair.cue(span)
+        self.assertEqual(span.start, (0, 0))
+        self.assertEqual(cue, ((540, 540), (545, 555)))
+        self.assertEqual(cue.change, span.change)
+        self.assertEqual(replace(pair, highlight=cue).start(1), 360)
+        self.assertEqual(pair.cue(Stretch(Crossing(0, 0), Crossing(6, 12))).start, (0, 0))
+
     def test_equal_level_still_shows_earliest_loss_and_gain_at_actual_ticks(self):
         a = track(1, pose(1, 6), 2, 3, 3, 4)
         b = track(1, 2, pose(2, 6), 3, 4, 4)
@@ -124,6 +136,16 @@ class ComparisonPlayerTests(unittest.TestCase):
         for expected in [15, 11, 10, 6, 5, 0, 0]:
             v.step(-1)
             self.assertEqual(v.position, expected)
+
+    def test_steps_ignore_invisible_poses_but_keep_the_exact_instant_of_rejoining(self):
+        a = track(pose(1, 6), pose(1, 6), pose(2, 6))
+        b = track(3, 3, 3, 2)
+        pair = Comparison(a, b)
+        self.assertEqual(pair.interval(0), (0, 6))
+        self.assertEqual(pair.interval(9), (6, 12))
+        self.assertEqual(pair.interval(12), (12, 15))
+        self.assertEqual(pair.interval(15), (15, 18))
+        self.assertEqual(pair.interval(17), (15, 18))
 
     def test_swap_retains_speed_pause_and_source_including_an_already_finished_target(self):
         v = self.view
