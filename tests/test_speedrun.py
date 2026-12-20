@@ -125,6 +125,22 @@ class SpeedrunTests(unittest.TestCase):
             self.assertTrue(clock.enabled)
             self.assertEqual(clock.choice, run.victory.id)
 
+    def test_a_late_switch_loads_the_requested_filtered_target_only_once(self):
+        row = finish()
+        with patch('pop2.hall_history.read_history', return_value=[row]) as read:
+            clock = Speedrun.from_preferences(Preferences(speedrun_target=row.victory.id,
+                                                         speedrun_no_loads=True))
+            read.assert_not_called()
+            clock.ensure_target()
+            self.assertIs(clock.target.finish, row)
+            clock.ensure_target()
+            Speedrun(choice='clock').ensure_target()
+            read.assert_called_once()
+            clock = Speedrun(choice='missing')
+            clock.ensure_target()
+            self.assertIsNone(clock.target)
+            self.assertEqual(clock.choice, 'missing')
+
 
 class SpeedrunPageTests(unittest.TestCase):
     def setUp(self):

@@ -109,19 +109,30 @@ class Speedrun:
     choice: str = 'best'
     uninterrupted: bool = False
     target: Target | None = None
+    practice_timer: bool = True
 
     @classmethod
     def from_preferences(cls, preferences):
+        clock = cls(preferences.speedrun_timer, preferences.speedrun_target, preferences.speedrun_no_loads,
+                    practice_timer=preferences.practice_timer)
+        if clock.enabled or preferences.ghost_mode != 'off' or preferences.ghost_practice == 'run':
+            clock.ensure_target()
+        return clock
+
+    def choices(self):
+        return dict(speedrun_timer=self.enabled, speedrun_target=self.choice,
+                    speedrun_no_loads=self.uninterrupted, practice_timer=self.practice_timer)
+
+    def ensure_target(self):
+        """A shortcut may be the first request for a comparison this session."""
         from pop2.hall_history import read_history
         from pop2.hall_of_fame import history_path
 
-        clock = cls(preferences.speedrun_timer, preferences.speedrun_target, preferences.speedrun_no_loads)
-        if (clock.enabled or preferences.ghost_mode != 'off' or preferences.ghost_practice == 'run') and clock.choice != 'clock':
+        if self.target is None and self.choice != 'clock':
             try:
-                clock.refresh(read_history(history_path()))
+                self.refresh(read_history(history_path()))
             except (OSError, ValueError):
                 pass  # The clock works without a target, even with an unreadable history.
-        return clock
 
     def refresh(self, history):
         self.target = Records(history, uninterrupted=self.uninterrupted).target(self.choice)

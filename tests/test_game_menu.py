@@ -169,7 +169,7 @@ class GameMenuModelTests(unittest.TestCase):
 
     def test_settings_live_on_the_options_page(self):
         settings = {"sound", "menu_sounds", "music", "music_source", "sound_volume", "ambience", "fullscreen",
-                    "copy_protection", "potion_colors", "discord_presence"}
+                    "copy_protection", "potion_colors", "discord_presence", "timer_ghost"}
         menu = GameMenu()
         self.assertFalse(settings & {item.action for item in menu.items})
         menu.focus = next(i for i, item in enumerate(menu.items) if item.action == "options")
@@ -177,7 +177,13 @@ class GameMenuModelTests(unittest.TestCase):
         menu.show_page("options")
         self.assertEqual([item.action for item in menu.items][:-1],
                          ["master_volume", "sound_page", "ambience", "potion_colors", "display_page", "fullscreen",
-                          "copy_protection", "discord_presence"])
+                          "copy_protection", "discord_presence", "timer_ghost"])
+        switch = menu.items[-2]
+        self.assertEqual((switch.label, switch.shortcut, switch.checked), ("Timer & Ghost", "Alt+G", False))
+        menu.focus = len(menu.items) - 2
+        self.assertEqual(menu.key('Return'), 'timer_ghost')
+        self.assertEqual(menu.page, 'options')
+        self.assertLess(menu.row_rect(len(menu.items) - 1)[3], menu.OPTIONS_PANEL[3])
         self.assertEqual(menu.OPTION_HEADINGS, {0: "Sound", 2: "Display", 6: "Misc"})
         self.assertEqual([item.label for item in menu.items[:2]], ["Volume", "Sound settings"])
         sound = GameMenu(page="sound")
@@ -2926,6 +2932,7 @@ class GameMenuSceneTests(unittest.TestCase):
             GameMenu(page="sound").draw(self.scene.native_viewport, font)
         labels = [call.args[0] for call in text.call_args_list]
         self.assertIn("Alt-N", labels)
+        self.assertIn("Alt-G", labels)
         self.assertIn("Alt-Enter", labels)
         self.assertIn("Alt-T", labels)
         self.assertFalse(any("+" in label for label in labels))

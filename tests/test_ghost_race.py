@@ -85,10 +85,51 @@ class GhostRaceTests(unittest.TestCase):
 
     def test_default_and_invalid_ghost_preferences(self):
         with patch('pop2.preferences._saved', return_value=dict(ghost_mode='race!',
+                   ghost_last_mode='off', ghost_last_practice='level', practice_timer=1,
                    ghost_practice='target', ghost_lead=True, ghost_opacity=500, ghost_style='neon')):
             self.assertEqual(load_preferences(), Preferences())
         self.assertEqual(Ghost().choices(), dict(ghost_mode='off', ghost_practice='off',
+                         ghost_last_mode='race', ghost_last_practice='best',
                          ghost_lead=1, ghost_style='original', ghost_opacity=55))
+
+    def test_remember_existing_modes_across_a_restart_with_both_displays_off(self):
+        # Old preferences did not have separate last-used modes.
+        clock = Speedrun(enabled=True)
+        settings = Preferences(ghost_mode='level', ghost_practice='run', ghost_opacity=65)
+        ghost = Ghost.from_preferences(settings, clock, None)
+        ghost.toggle(clock, practicing=False)
+        self.assertEqual((clock.enabled, ghost.mode), (False, 'off'))
+        self.assertEqual((clock.practice_timer, ghost.practice), (True, 'run'))
+        ghost.toggle(clock, practicing=True)
+        self.assertEqual((clock.practice_timer, ghost.practice), (False, 'off'))
+        saved = Preferences(**clock.choices(), **ghost.choices())
+        clock = Speedrun.from_preferences(saved)
+        ghost = Ghost.from_preferences(saved, clock, None)
+        self.assertFalse(clock.enabled or clock.practice_timer)
+        ghost.toggle(clock, practicing=True)
+        self.assertEqual((clock.enabled, ghost.mode), (False, 'off'))
+        self.assertEqual((clock.practice_timer, ghost.practice), (True, 'run'))
+        ghost.toggle(clock, practicing=False)
+        self.assertEqual((clock.enabled, ghost.mode, ghost.opacity), (True, 'level', 65))
+
+    def test_a_partial_display_turns_off_then_enables_both_for_the_current_context(self):
+        clock = Speedrun()
+        ghost = Ghost()
+        ghost.set_mode('level')
+        ghost.toggle(clock, practicing=False)
+        self.assertFalse(clock.enabled)
+        self.assertEqual(ghost.mode, 'off')
+        ghost.toggle(clock, practicing=False)
+        self.assertTrue(clock.enabled)
+        self.assertEqual(ghost.mode, 'level')
+        ghost.toggle(clock, practicing=True)
+        self.assertFalse(clock.practice_timer)
+        self.assertEqual(ghost.practice, 'off')
+        ghost.toggle(clock, practicing=True)
+        self.assertTrue(clock.practice_timer)
+        self.assertEqual(ghost.practice, 'best')
+        self.assertTrue(clock.enabled)
+        self.assertEqual(ghost.mode, 'level')
 
     def test_selected_practice_run_compares_only_the_recorded_route_without_turning_on_the_timer(self):
         segment(self.rival, 6, [pose(4)] * 12)

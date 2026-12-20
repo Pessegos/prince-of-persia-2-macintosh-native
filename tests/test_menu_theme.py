@@ -354,7 +354,9 @@ class MenuThemeTest(unittest.TestCase):
         self.assertEqual(menu_theme.frame_rect(GameMenu.PANEL, CAVERNS, True), (55, 31, 457, 335))
         self.assertEqual(menu_theme.frame_rect(GameMenu.PANEL, PALACE, True), (52, 30, 460, 335))
         # Options and Sound use the compact gap before Back.
-        self.assertEqual(menu_theme.frame_rect(GameMenu.OPTIONS_PANEL, CAVERNS, True), (55, 12, 457, 354))
+        # Timer & Ghost adds a row. Its 22 pixels use eight from the title gap
+        # and seven from each outer margin, clear of the health strip.
+        self.assertEqual(menu_theme.frame_rect(GameMenu.OPTIONS_PANEL, CAVERNS, True), (55, 5, 457, 361))
         # Display reserves two lines of help between Preview and Back.
         # Two more filter rows fit above the help, 20 pixels either side of centre.
         self.assertEqual(menu_theme.frame_rect(GameMenu.DISPLAY_PANEL, CAVERNS, True), (55, 47, 457, 319))

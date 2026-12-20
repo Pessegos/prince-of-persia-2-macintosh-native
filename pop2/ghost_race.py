@@ -21,14 +21,20 @@ class Reading(NamedTuple):
     gap: int | None = None
 
 
+def matching_level(reference, level, entry):
+    other = reference.levels.get(level)
+    if other and (level != 7 or other.entry == entry):
+        return other
+
+
 def locate(reference, live, run, level, room, entry, *, lead=0, sync=False, paired=False):
     """The lead only shifts the drawing. Compare unshifted entrance times.
 
     Leading or trailing the other player's level never selects another
     section. The same room number can mean an entirely different place.
     """
-    other = reference.levels.get(level)
-    if not other or level == 7 and other.entry != entry or live.stopped:
+    other = matching_level(reference, level, entry)
+    if not other or live.stopped:
         return Reading()
     current = run.levels.get(level)
     elapsed = current.ticks if current else 0
@@ -68,17 +74,52 @@ class Ghost:
     opacity: int = 55
     source: str = ''
     reference: Track | None = None
+    last_mode: str = 'race'
+    last_practice: str = 'best'
+
+    def __post_init__(self):
+        # A player with older preferences already has a mode to return to.
+        self.set_mode(self.mode)
+        self.set_mode(self.practice, practicing=True)
 
     @classmethod
     def from_preferences(cls, prefs, clock, resources):
         ghost = cls(prefs.ghost_mode, prefs.ghost_practice, prefs.ghost_lead,
-                    prefs.ghost_style, prefs.ghost_opacity)
+                    prefs.ghost_style, prefs.ghost_opacity,
+                    last_mode=prefs.ghost_last_mode, last_practice=prefs.ghost_last_practice)
         ghost.bind(clock, resources)
         return ghost
 
     def choices(self):
         return dict(ghost_mode=self.mode, ghost_practice=self.practice, ghost_lead=self.lead,
+                    ghost_last_mode=self.last_mode, ghost_last_practice=self.last_practice,
                     ghost_style=self.style, ghost_opacity=self.opacity)
+
+    def set_mode(self, mode, *, practicing=False):
+        if practicing:
+            self.practice = mode
+            if mode != 'off':
+                self.last_practice = mode
+        else:
+            self.mode = mode
+            if mode != 'off':
+                self.last_mode = mode
+
+    def displays_enabled(self, clock, *, practicing):
+        if practicing:
+            return clock.practice_timer or self.practice != 'off'
+        return clock.enabled or self.mode != 'off'
+
+    def toggle(self, clock, *, practicing):
+        """Hide either or both displays, then bring back both in this context."""
+        enable = not self.displays_enabled(clock, practicing=practicing)
+        if practicing:
+            clock.practice_timer = enable
+            self.set_mode(self.last_practice if enable else 'off', practicing=True)
+        else:
+            clock.enabled = enable
+            self.set_mode(self.last_mode if enable else 'off')
+        return enable
 
     def bind(self, clock, resources, path=None):
         """Only the chosen time can supply a picture. Never silently substitute."""
@@ -95,6 +136,16 @@ class Ghost:
         if self.practice == 'best':
             return scene.practice_log.recording_for(scene.practice.options)
         return self.reference if self.practice == 'run' else None
+
+    def available(self, scene):
+        """A compatible race can be temporarily out of sight or paused."""
+        reference = self.track_for(scene)
+        if reference is None or scene.recording.stopped:
+            return False
+        game = scene.game
+        if scene.practice is None and self.mode == 'race' and game.campaign.partial:
+            return False
+        return matching_level(reference, game.level.number, game.ruins_entry) is not None
 
     def practice_target(self, clock):
         """Return the chosen pace and the recorded ruins route, if known."""

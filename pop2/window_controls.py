@@ -1530,6 +1530,16 @@ class WindowControls(InputRouting):
     def refresh_game_menu(self):
         if self.game_menu is not None:
             self.game_menu.practicing = getattr(self, 'practice', None) is not None
+            if self.game_menu.page == 'options' and hasattr(self, 'speedrun'):
+                menu = self.game_menu
+                menu.timer_ghost = self.ghost.displays_enabled(self.speedrun, practicing=menu.practicing)
+                timer = self.speedrun.practice_timer if menu.practicing else self.speedrun.enabled
+                if self.ghost.available(self):
+                    menu.timer_ghost_status = 'Both on' if timer else 'Ghost only'
+                elif timer:
+                    menu.timer_ghost_status = 'Timer only'
+                else:
+                    menu.timer_ghost_status = 'No replay' if menu.timer_ghost else 'Off'
             self.game_menu.save_available = self.can_save_game() if hasattr(self, 'can_save_game') else False
             if self.game_menu.save_browser is not None:
                 self.game_menu.save_browser.save_available = self.game_menu.save_available
@@ -1689,6 +1699,23 @@ class WindowControls(InputRouting):
         self.pause_resume_keys.update(self.window_keys_down)
         self.render()
 
+    def toggle_timer_ghost(self):
+        clock, ghost = self.speedrun, self.ghost
+        practicing = self.practice is not None
+        enabled = ghost.toggle(clock, practicing=practicing)
+        # Retain an already decoded route while hidden. A session best is
+        # supplied by practice itself and never needs the campaign history.
+        if enabled and (not practicing or ghost.practice == 'run'):
+            clock.ensure_target()
+            ghost.bind(clock, self.resources)
+        remember(**clock.choices(), **ghost.choices())
+        if self.game_menu is not None:
+            self.redraw_menu()
+        elif enabled and not ghost.available(self):
+            self.show_hud_notice('Timer only - no replay', seconds=2)
+        else:
+            self.show_hud_notice('Timer & Ghost ' + ('On' if enabled else 'Off'), seconds=1.5)
+
     def apply_game_action(self, action, *, preserve_controls=False):
         menu = self.game_menu
         if (action == 'ambience' and menu and menu.page == 'hall' and menu.hall_page
@@ -1709,6 +1736,9 @@ class WindowControls(InputRouting):
                 return
         if action == 'start_practice':
             self.start_practice(menu.hall_page.speed.options)
+            return
+        if action == 'timer_ghost':
+            self.toggle_timer_ghost()
             return
         if action == 'cutscenes':
             self.open_cutscene_viewer()
@@ -1842,8 +1872,7 @@ class WindowControls(InputRouting):
             clock = speed.clock
             ghost = speed.ghost
             ghost.settings.bind(clock, ghost.resources, ghost.path)
-            remember(speedrun_timer=clock.enabled, speedrun_target=clock.choice,
-                     speedrun_no_loads=clock.uninterrupted, **ghost.settings.choices())
+            remember(**clock.choices(), **ghost.settings.choices())
             if action == 'ghost_retry':
                 self.start_practice(speed.options)
             else:
@@ -2610,11 +2639,14 @@ class WindowControls(InputRouting):
                 # With Ctrl too, the one before. The menus drawn again show it too.
                 self.next_music_source(-1 if event.state & 0x4 else 1)
             return 'break'
-        command = {"n": "confirm_new", "r": "restart", "t": "sound", "m": "music",
+        command = {"n": "confirm_new", "r": "restart", "t": "sound", "m": "music", "g": "timer_ghost",
                    "a": "ambience", "s": "save", "o": "open", "l": "open", "h": "hall", "v": "about",
                    "c": "cutscenes", "k": "controls", "p": "options", "q": "quit"}.get(
                        event.keysym.lower()) if alt and not event.state & (0x4 | 0x40) else None
         if command is not None:
+            if (command == 'timer_ghost' and not self.gameplay_controls_available()
+                    and not (self.game_menu is not None and self.game_menu.page == 'options')):
+                return 'break'
             confirming_save = (self.game_menu is not None and self.game_menu.page == 'saves'
                                and self.game_menu.save_browser.confirmation is not None)
             if not repeated and not confirming_save and self.shortcut_page_shown(command):

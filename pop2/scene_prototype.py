@@ -4870,6 +4870,9 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
         if flash is not None and notice is None and not self.paused and hud_text is not None:
             hud_text = flash_viewport(hud_text, flash)
         demo_paused = self.paused and getattr(self, "demo", None) is not None
+        clock = getattr(self, 'speedrun', None)
+        show_timer = (getattr(clock, 'practice_timer', True) if self.practice is not None
+                      else clock and clock.enabled)
         if restart_progress is not None and self.pad_restart_available():
             label = self.ui_font.text("Restart level", self.hud_text_color)
             x = (VIEWPORT_WIDTH - label.width) // 2
@@ -4885,7 +4888,7 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
             pause_y = ROOM_HEIGHT + (VIEWPORT_HEIGHT - ROOM_HEIGHT - (ink[3] - ink[1])) // 2 - ink[1]
             viewport.paste(hud_text, ((VIEWPORT_WIDTH - hud_text.width) // 2,
                                       pause_y), hud_text)
-        elif ((ghost_gap or self.practice is not None or getattr(self, 'speedrun', None) and self.speedrun.enabled)
+        elif ((ghost_gap or show_timer)
               and self.dev_menu is None and self.game_menu is None and self.demo is None
               and not self.paused and self.combat is not None
               and not (self.level_complete and self.game.exit is None)):

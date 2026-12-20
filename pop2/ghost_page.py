@@ -108,13 +108,15 @@ class GhostPage:
         ghost = self.settings
         if key == 'mode':
             mode = ghost.mode if self.active(page.clock) else 'off'
-            ghost.mode = cycle(MODES, mode, step)
+            ghost.set_mode(cycle(MODES, mode, step))
             if ghost.mode != 'off':
                 self.select_target(page)
                 page.clock.enabled = True
         elif key == 'practice_mode':
             choices = PRACTICE if self.eligible else ('off', 'best')
-            ghost.practice = cycle(choices, self.practice_mode(page.clock), step)
+            ghost.set_mode(cycle(choices, self.practice_mode(page.clock), step), practicing=True)
+            if ghost.practice != 'off':
+                page.clock.practice_timer = True
             if ghost.practice == 'run':
                 self.select_target(page)
         else:
@@ -167,7 +169,8 @@ class GhostPage:
             return self.watch(page, self.track, finish=self.selected, uninterrupted=page.clock.uninterrupted)
         elif key == 'train':
             if self.trial:
-                self.settings.practice = 'best'
+                self.settings.set_mode('best', practicing=True)
+                page.clock.practice_timer = True
                 page.options = page.result.options
                 page.view, page.focus = 'result', 'retry'
                 return 'ghost_retry'

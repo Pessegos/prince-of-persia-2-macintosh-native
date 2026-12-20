@@ -55,6 +55,9 @@ class Preferences:
     ghost_opacity: int = 55
     replay_markers: str = 'auto'
     replay_cutscenes: bool = True
+    practice_timer: bool = True
+    ghost_last_mode: str = 'race'
+    ghost_last_practice: str = 'best'
 
 
 def _saved():
@@ -80,6 +83,8 @@ def load_preferences():
     for name, choices in (('potion_colors', POTION_COLORS), ('discord_presence', DISCORD_MODES),
                           ('display_filter', DISPLAY_FILTERS), ('replay_markers', REPLAY_MARKERS),
                           ('ghost_mode', MODES), ('ghost_practice', PRACTICE), ('ghost_style', STYLES),
+                          ('ghost_last_mode', MODES.keys() - {'off'}),
+                          ('ghost_last_practice', PRACTICE.keys() - {'off'}),
                           ('ghost_lead', LEADS), ('ghost_opacity', OPACITIES)):
         if kept.get(name) not in choices:
             kept.pop(name, None)

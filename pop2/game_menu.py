@@ -129,6 +129,8 @@ class GameMenu:
     filter_unavailable: bool = False
     preview_filter: str = ""
     preview_integer: bool = False
+    timer_ghost: bool = False
+    timer_ghost_status: str = "Off"
 
     ROW_HEIGHT = 22
     VISIBLE_ROWS = 11
@@ -142,7 +144,9 @@ class GameMenu:
     SOUND_HEADINGS = {0: "Volume", 4: "Playback"}
     HEADING_HEIGHT = 24
     BACK_GAP = 10
-    OPTIONS_PANEL = centered_panel(384, 36 + 3 * HEADING_HEIGHT + 9 * ROW_HEIGHT + BACK_GAP + 14)
+    # Leave space for the maze's narrow beams above and below all ten rows.
+    OPTIONS_HEADER = 28
+    OPTIONS_PANEL = centered_panel(384, OPTIONS_HEADER + 3 * HEADING_HEIGHT + 10 * ROW_HEIGHT + BACK_GAP + 14)
     HELP_HEIGHT = 44
     # Two profiles sit over the lower settings. Leave room for the other two
     # above the filter's help, without moving the field or Back when opening it.
@@ -190,7 +194,7 @@ class GameMenu:
                (254, DIALOG[1] + 120, 412, DIALOG[1] + 150))
     ABOUT_BUTTON = (190, ABOUT_DIALOG[1] + 120, 322, ABOUT_DIALOG[1] + 150)
     ROW_TOP = PANEL[1] + 36
-    OPTIONS_TOP = OPTIONS_PANEL[1] + 36
+    OPTIONS_TOP = OPTIONS_PANEL[1] + OPTIONS_HEADER
     SOUND_TOP = SOUND_PANEL[1] + 36
     DISPLAY_TOP = DISPLAY_PANEL[1] + 36
     SCREENSHOT_PANEL = centered_panel(352, 230)
@@ -229,6 +233,7 @@ class GameMenu:
             MenuItem("fullscreen", "Fullscreen", "Alt+Enter", checked=self.fullscreen),
             MenuItem("copy_protection", "Copy protection", "", checked=self.copy_protection),
             MenuItem("discord_presence", "Discord Rich Presence", DISCORD_MODES[self.discord_presence]),
+            MenuItem("timer_ghost", "Timer & Ghost", "Alt+G", checked=self.timer_ghost),
             MenuItem("options_back", "Back" if self.return_to_menu else "Close", ""),
         )
 
@@ -968,6 +973,9 @@ class GameMenu:
                     text(hint, self.VALUE_RIGHT, heading_y, muted, "right")
                 if heading == "Misc" and selected.action == "discord_presence" and self.discord_status:
                     text(self.discord_status, self.VALUE_RIGHT, heading_y, muted, "right")
+                if heading == "Misc" and selected.action == "timer_ghost":
+                    context = "Practice" if self.practicing else "Campaign"
+                    text(f"{context}   {self.timer_ghost_status}", self.VALUE_RIGHT, heading_y, muted, "right")
                 if self.page == "sound" and heading == "Playback":
                     # The long setup instructions fit beside Playback, clear of the compact list.
                     need = ""

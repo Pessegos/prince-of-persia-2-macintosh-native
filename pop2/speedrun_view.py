@@ -149,7 +149,7 @@ class SpeedrunView(HallView):
             self.draw.line(((68, 308), (72, 313), (77, 305)), fill=self.gold, width=2)
         hint, more = {
             'ghost': ('Race a recorded run or your practice best.', 'Watch the route and choose its look.'),
-            'timer': ('Show play time in the lower bar.', 'Compare at the end of each level.'),
+            'timer': ('See play time below and splits at each exit.', 'Alt-G toggles the timer and ghost in play.'),
             'target': ('Choose a finish or the sum of best segments.', 'Selecting a target turns the timer on.'),
             'splits': ('Compare cumulative times at each exit.', 'A minus sign means you are ahead.'),
             'bests': ('Fastest individual levels in ranked games.', 'Includes finishes outside the top five.'),
