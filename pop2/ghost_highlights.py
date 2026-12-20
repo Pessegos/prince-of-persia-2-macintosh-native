@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pop2.campaign_timer import TICKS_PER_SECOND, format_time
 from pop2.ghost_bookmarks import Bookmarks
 from pop2.ghost_comparison import Stretch
+from pop2.ghost_markers import pins
 from pop2.ghost_pose import DIED, RETRY
 
 
@@ -21,7 +22,7 @@ class Moment:
     def label(self):
         title = {'death': 'Death', 'retry': 'Restart', 'bookmark': 'Bookmark',
                  'best': 'New best', 'gain': 'Gain', 'loss': 'Loss',
-                 'end': 'Level end', 'finish': 'Finish'}[self.kind]
+                 'end': f'Level {self.level} end', 'finish': 'Finish'}[self.kind]
         return f'{title} {format_time(self.amount)}' if self.amount else title
 
     @property
@@ -159,13 +160,14 @@ class Highlights:
         self.events.extend(personal(track, previous, solo=pair is None))
         if pair:
             self.events.extend(differences(pair))
-        self.events.append(Moment(track.ticks - 1, next(reversed(track.levels)), 'finish'))
+        self.events.append(Moment(track.ticks, next(reversed(track.levels)), 'finish'))
         self.refresh()
 
     def refresh(self):
         stars = [Moment(t, self.track.section_at(t).number, 'bookmark') for t in self.bookmarks.points]
         self.moments = tuple(sorted(stars + self.events, key=lambda m: m.tick))
         self.clips = montage(self.track, self.moments)
+        self.pins = pins(self.moments, self.track.ticks)
 
     def toggle(self, tick):
         saved = self.bookmarks.change(tick)

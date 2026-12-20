@@ -417,6 +417,114 @@ class GhostWindowTests(HallWindow, unittest.TestCase):
         self.assertFalse(viewer.pending or preview.target or preview.worker or preview.cache)
         self.assertEqual((page.speed.view, page.focus), ('', 'replay'))
 
+    def test_highlights_from_victory_preserve_pause_focus_camera_and_the_full_preview(self):
+        scene = self.scene
+        page = self.run_and_win()
+        self.key('Return')
+        self.key('Return')
+        before = self.history.read_bytes(), self.path.read_bytes(), load_preferences(), scene.combat.world_frame
+        self.assertIn('Watch highlights', self.labels())
+        self.pad('dpright', 'dpright', 'a')
+        viewer = page.speed.ghost.viewer
+        self.addCleanup(viewer.close)
+        self.assertTrue(viewer.pending and viewer.playing and viewer.reel)
+        self.assertEqual(len(viewer.reel.clips), 14)
+        self.click('next')
+        self.assertEqual(viewer.reel.index, 1)
+        self.click('highlights')
+        self.assertFalse(viewer.playing)
+        self.assertIn('Add bookmark', self.labels())
+        start = viewer.position
+        self.pad('dpdown', 'a')
+        self.assertIn('Remove bookmark', self.labels())
+        self.assertEqual(viewer.highlights.bookmarks.points, (start,))
+        self.pad('rightshoulder')
+        self.assertEqual(viewer.panel.page, 1)
+        self.key('End')
+        self.assertEqual(viewer.panel.page, 2)
+        self.key('Home')
+        self.click('favorites')
+        self.assertIn('All moments', self.labels())
+        self.assertEqual(len(viewer.panel.visible), 1)
+        self.pad('b')
+        self.assertTrue(viewer.playing and viewer.reel)
+        self.assertEqual(viewer.position, start)
+        self.assertIsNone(viewer.panel)
+        self.click('full')
+        self.assertIsNone(viewer.reel)
+        self.assertEqual(viewer.position, start)
+        self.key('space')
+        self.key('Right')
+        self.key('h')
+        self.click('favorites')
+        self.pad('dpup')
+        self.assertEqual(page.speed.focus, 0)
+        preview = viewer.preview
+        preview.job.result(timeout=10)
+        preview.poll()
+        scene.redraw_menu()
+        rect, card = scene.native_viewport.info['replay_preview']
+        self.assertEqual(card.frame.size, (ROOM_WIDTH, ROOM_HEIGHT))
+        self.assertEqual(scene.native_viewport.crop((rect[0] + ROOM_ORIGIN_X, rect[1],
+                                                    rect[2] + ROOM_ORIGIN_X, rect[3])).tobytes(),
+                         card.small.tobytes())
+        self.assertEqual(viewer.position, start + 300)
+        self.pad('a')
+        self.assertFalse(viewer.panel or viewer.playing)
+        self.assertEqual(viewer.position, start)
+        self.assertEqual(viewer.picture()[0].tobytes(), card.frame.tobytes())
+        self.key('b')
+        self.assertEqual(viewer.highlights.bookmarks.points, ())
+        self.pad('b')
+        self.assertIsNone(viewer.pending)
+        self.assertTrue(page.celebrating and scene.paused)
+        self.assertEqual(page.focus, 'highlights')
+        self.assertEqual(before, (self.history.read_bytes(), self.path.read_bytes(),
+                                  load_preferences(), scene.combat.world_frame))
+
+    def test_hover_finish_and_clustered_bookmarks_leave_the_whole_seek_bar_usable(self):
+        from pop2.speedrun_hud import timer_text
+
+        scene = self.scene
+        page = self.run_and_win()
+        self.key('Return')
+        self.key('Return')
+        self.click('replay')
+        viewer = page.speed.ghost.viewer
+        self.addCleanup(viewer.close)
+        self.key('space')
+        self.key('b')
+        self.key('period')
+        self.key('b')
+        group, finish = viewer.highlights.pins
+        self.assertEqual(group.count, 2)
+        self.assertEqual(viewer.highlights.bookmarks.points, (0, 5))
+        for pin in (group, finish):
+            with patch.object(scene, 'dev_pointer', return_value=(pin.x, 353)):
+                self.assertEqual(scene.game_menu.hit(pin.x, 357), 'seek')
+                self.assertEqual(scene.game_menu.hit(pin.x, 353), 'marker')
+                scene.dev_hover(SimpleNamespace(state=0))
+                preview = viewer.preview
+                preview.job.result(timeout=10)
+                preview.poll()
+                with patch('pop2.ghost_viewer.timer_text', wraps=timer_text) as labels:
+                    scene.redraw_menu()
+                values = [call.args[1] for call in labels.call_args_list]
+                self.assertIn(pin.caption, values)
+                self.assertFalse(any('Room' in text for text in values))
+                self.assertEqual(preview.shown.tick, pin.moment.tick)
+                self.assertEqual(viewer.tick, 5 if pin == group else 0)
+                scene.dev_click(SimpleNamespace(num=1))
+            if pin == group:
+                self.assertIs(viewer.panel.visible[page.speed.focus], pin.moment)
+                self.assertEqual(viewer.panel.visible[1].tick, 5)
+                self.pad('a')
+                self.assertIsNone(viewer.panel)
+                self.assertEqual(viewer.position, 0)
+        self.assertFalse(viewer.playing)
+        self.assertEqual(viewer.position, viewer.total)
+        self.key('Escape')
+
     def test_seek_card_uses_the_full_picture_at_window_and_screenshot_scale(self):
         from PIL import Image, ImageChops, ImageTk
         from pop2.game_ui import VISIBLE_VIEWPORT

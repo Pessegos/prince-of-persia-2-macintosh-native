@@ -68,8 +68,9 @@ def controls(page):
         yield 'back', CLOSE
     elif page.detail:
         if page.has_recording:
-            yield 'replay', (242, 33, 385, 59)
-            yield 'ghost', (393, 33, 464, 59)
+            yield 'replay', (48, 256, 184, 285)
+            yield 'highlights', (193, 256, 381, 285)
+            yield 'ghost', (390, 256, 464, 285)
         yield 'levels', (48, 294, 179, 325)
         if page.celebrating:
             yield 'browse', CONTINUE
@@ -100,6 +101,9 @@ def controls(page):
 
 
 def hit(page, buttons, x, y):
+    if page.speed.view == 'watch' and 347 <= y < 357:
+        if page.speed.ghost.viewer.pin_at(x):
+            return 'marker'
     targets = enumerate(buttons) if page.confirming else controls(page)
     target = next((key for key, rect in targets if DevelopmentMenu.contains(rect, x, y)), None)
     # The hint is another way to open the highlighted row. Moving there
@@ -184,6 +188,10 @@ def draw_hall(menu, viewport, font):
     try:
         if menu.hall_page.speed.view == 'watch':
             speed = menu.hall_page.speed
+            if speed.ghost.viewer.panel:
+                from pop2.ghost_highlight_menu import draw_highlights
+
+                return draw_highlights(menu, font)
             return speed.ghost.viewer.draw(font, speed.focus)
         if menu.hall_page.speed.view:
             from pop2.speedrun_view import SpeedrunView
@@ -417,50 +425,58 @@ class HallView:
             self.text(label, x, y - 11, self.muted)
             self.text(value, x, y + 11, self.gold, width=118)
 
-    def hero(self, run, minutes, date=None):
-        self.text(format_time(run.total.ticks), 256, 82, self.gold, width=394, scale=2)
+    def hero(self, run, minutes, date=None, *, compact=False):
+        self.text(format_time(run.total.ticks), 256, 76 if compact else 82, self.gold, width=394, scale=2)
         left = f'{minutes} min left'
         if date:
-            self.text(date, 239, 112, self.muted, 'right')
-            self.diamond(256, 112, self.gold, 3)
-            self.text(left, 273, 112, self.muted, 'left')
+            y = 101 if compact else 112
+            self.text(date, 239, y, self.muted, 'right')
+            self.diamond(256, y, self.gold, 3)
+            self.text(left, 273, y, self.muted, 'left')
         else:
             self.text(left, 256, 112, self.muted)
 
     def summary(self):
         page, finish = self.page, self.page.detail
         run, comparison = finish.campaign, page.comparison
-        if page.has_recording:
-            self.title(finish.name, center=141, radius=93)
+        recording = page.has_recording
+        self.title(finish.name)
+        if recording:
+            from pop2.ghost_markers import symbol
+
             self.button('replay', 'Watch replay')
+            self.button('highlights', '')
+            self.image.alpha_composite(symbol('star'), (200, 264))
+            self.text('Watch highlights', 296, 270, self.gold if page.focus == 'highlights' else self.white, width=155)
             self.button('ghost', 'Ghost')
-        else:
-            self.title(finish.name)
-        self.hero(run, finish.victory.minutes, date_label(finish))
+        self.hero(run, finish.victory.minutes, date_label(finish), compact=recording)
         title, message = best_message(finish, comparison, uninterrupted=page.filtered)
+        y = 123 if recording else 144
         if comparison.rank:
             place = f'Filtered rank {comparison.rank}' if page.filtered else f'Rank {comparison.rank}'
-            self.text(place, 239, 144, self.white, 'right', 182)
-            self.diamond(256, 144, self.gold, 3)
-            self.text(category(finish), 273, 144, self.white, 'left')
+            self.text(place, 239, y, self.white, 'right', 182)
+            self.diamond(256, y, self.gold, 3)
+            self.text(category(finish), 273, y, self.white, 'left')
         else:
-            self.text('First victory' if comparison.first else 'Unranked', 256, 144, self.white)
-        self.text(title, 256, 172 if message else 180, self.gold, width=404)
-        self.text(message, 256, 195, self.white, width=404)
-        self.statistics(run, 238)
+            self.text('First victory' if comparison.first else 'Unranked', 256, y, self.white)
+        y = 145 if recording else 172
+        self.text(title, 256, y if message else y + 8, self.gold, width=404)
+        self.text(message, 256, 165 if recording else 195, self.white, width=404)
+        self.statistics(run, 202 if recording else 238)
+        y = 241 if recording else 278
         if page.replay_error == finish.victory.id:
-            self.text('Replay unavailable. Time saved.', 256, 278, c('#ff9b9b'))
+            self.text('Replay unavailable. Time saved.', 256, y, c('#ff9b9b'))
         elif page.celebrating and page.speed.ghost.save_error:
             label = 'Saved in History. Classic and replay failed.' if page.classic_error else 'Time saved. Replay unavailable.'
-            self.text(label, 256, 278, c('#ff9b9b'), width=408)
+            self.text(label, 256, y, c('#ff9b9b'), width=408)
         elif page.celebrating and page.classic_error:
-            self.text('Saved in History. Classic update failed.', 256, 278, c('#ff9b9b'), width=408)
+            self.text('Saved in History. Classic update failed.', 256, y, c('#ff9b9b'), width=408)
         elif page.celebrating and page.speed.finish_target and not finish.partial:
             gap = finish.ticks - page.speed.finish_target.ticks
             label = 'Tied with target'
             if gap:
                 label = format_time(abs(gap)) + (' ahead of target' if gap < 0 else ' behind target')
-            self.text(label, 256, 278, self.gold, width=408)
+            self.text(label, 256, y, self.gold, width=408)
         self.button('levels', 'Level times')
         if page.celebrating:
             self.button('browse', 'Hall of Fame')

@@ -9,6 +9,7 @@ from unittest.mock import patch
 from pop2.ghost_bookmarks import Bookmarks, FILE_LIMIT, MAX_BOOKMARKS
 from pop2.ghost_comparison import Comparison
 from pop2.ghost_highlights import CLIP_TICKS, MAX_CLIPS, Highlights, Moment, montage
+from pop2.ghost_markers import pins
 from pop2.ghost_pose import DIED, LOADED, RETRY
 from pop2.ghost_track import Track
 from tests.test_ghost_track import pose, segment
@@ -97,6 +98,17 @@ class HighlightTests(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.hall = Path(folder.name) / 'hall.json'
 
+    def test_pins_respect_the_viewport_and_the_finish_is_not_attached_to_a_distant_marker(self):
+        events = [Moment(0, 1, 'death'), Moment(1, 1, 'bookmark'), Moment(2, 1, 'retry'),
+                  Moment(900, 2, 'best'), Moment(2000, 3, 'finish')]
+        left, middle, right = pins(events, 2000)
+        self.assertEqual((left.x, left.moment, left.caption), (6, events[1], 'Bookmark  +2'))
+        self.assertEqual((middle.moment, middle.count), (events[3], 1))
+        self.assertEqual((right.x, right.moment), (505, events[4]))
+        dense = pins([Moment(i, 1, 'death') for i in range(5000)], 5000)
+        self.assertTrue(all(b.x - a.x >= 10 for a, b in zip(dense, dense[1:])))
+        self.assertEqual(sum(m.count for m in dense), 5000)
+
     def test_death_and_manual_retry_use_last_playable_tick_not_load_or_health(self):
         a = Track()
         segment(a, 2, [pose(1, life=0), pose(1, 6), pose(1, flags=RETRY | DIED), pose(2, flags=LOADED),
@@ -104,7 +116,7 @@ class HighlightTests(unittest.TestCase):
         segment(a, 3, [pose(1, flags=RETRY), pose(2)])
         data = Highlights(a)
         self.assertEqual([(m.level, m.tick, m.kind) for m in data.moments],
-                         [(2, 10, 'death'), (2, 25, 'retry'), (3, 31, 'retry'), (3, 40, 'finish')])
+                         [(2, 10, 'death'), (2, 25, 'retry'), (3, 31, 'retry'), (3, 41, 'finish')])
 
     def test_personal_records_and_largest_changes_use_only_this_players_prior_ranked_times(self):
         earlier = finish('JOÃO')
@@ -129,7 +141,7 @@ class HighlightTests(unittest.TestCase):
         a.campaign.levels[6].ticks += 50
         for row, filtered in ((a, False), (b, True)):
             data = Highlights(course(row), row, history=[a, b], hall=self.hall, uninterrupted=filtered)
-            self.assertEqual(data.moments, (Moment(row.ticks - 1, 14, 'finish'),))
+            self.assertEqual(data.moments, (Moment(row.ticks, 14, 'finish'),))
         data = Highlights(course(b), b, history=[a, b], hall=self.hall)
         best, gain, _ = data.moments
         self.assertEqual((best.levels, best.tick, best.amount), ('6-7', 419, 120))
@@ -240,6 +252,28 @@ class HighlightPlayerTests(unittest.TestCase):
         self.assertEqual(v.tick, v.seek_tick(18))
         self.assertTrue(v.dragging)
         self.assertIsNone(v.reel)
+
+    def test_preview_and_selected_gain_use_the_same_alignment_without_moving_the_playing_run(self):
+        from PIL import Image
+
+        v = self.viewer(compare=True)
+        initial = v.comparison
+        gain = next(p for p in v.highlights.pins if p.moment.kind == 'gain')
+        with patch('pop2.ghost_preview.thumbnail', return_value=Image.new('RGB', (1, 1))):
+            v.hover(gain.x, marker=True)
+            shown = v.preview.reader.comparison
+            self.assertEqual((shown.sync, shown.highlight), ('mark', gain.moment.span))
+            self.assertEqual(v.preview.target.caption, gain.caption)
+            self.assertEqual(v.preview.target.tick, gain.moment.tick)
+            self.assertEqual((v.comparison, v.position, v.playing), (initial, 0, True))
+            v.hover(gain.x)
+            self.assertIs(v.preview.reader.comparison, initial)
+            self.assertEqual(v.preview.target.caption, '')
+            v.watch_highlights()
+            v.show_moment(gain.moment)
+            self.assertEqual(v.comparison, shown)
+            self.assertEqual(v.position, gain.moment.tick)
+            self.assertFalse(v.reel or v.playing or v.preview.target)
 
     def test_comparison_aligns_the_moment_and_marks_follow_the_correct_camera(self):
         v = self.viewer(compare=True)

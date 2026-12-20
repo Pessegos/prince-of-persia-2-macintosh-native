@@ -166,7 +166,10 @@ class SpeedrunPage:
 
     def turn_page(self, delta):
         if self.view == 'watch':
-            self.ghost.viewer.jump(delta)
+            viewer = self.ghost.viewer
+            if viewer.panel:
+                return viewer.panel.turn(self, delta)
+            viewer.jump(delta)
             return True
         if self.view not in ('targets', 'splits', 'ghost_runs') or not 0 <= self.page + delta < self.pages:
             return False
@@ -211,8 +214,12 @@ class SpeedrunPage:
         if key == 'Escape':
             return self.back()
         if self.view == 'watch':
+            if self.ghost.viewer.panel:
+                return self.ghost.viewer.panel.key(self, key, backwards)
             self.ghost.viewer.preview.hide()
-            if self.ghost.watch_key(key):
+            if self.ghost.watch_key(self, key):
+                if self.focus == 'full' and not self.ghost.viewer.reel:
+                    self.focus = 'play'
                 return 'changed'
         if self.view == 'ghost' and key in ('Left', 'Right') and self.focus in (
                 'mode', 'practice_mode', 'style', 'opacity', 'lead'):

@@ -13,6 +13,7 @@ POTION_COLORS = {'mac': 'Macintosh', 'dos': 'DOS'}
 DISPLAY_FILTERS = {'original': 'Original', 'sharp': 'Sharp', 'crt_mac': 'CRT Macintosh',
                    'crt_arcade': 'CRT Arcade'}
 DISCORD_MODES = {'off': 'Off', 'basic': 'Basic', 'detailed': 'Detailed'}
+REPLAY_MARKERS = {'auto': 'Auto', 'always': 'Always', 'off': 'Off'}
 
 
 @dataclass(frozen=True)
@@ -52,6 +53,7 @@ class Preferences:
     ghost_style: str = 'original'
     ghost_lead: int = 1
     ghost_opacity: int = 55
+    replay_markers: str = 'auto'
 
 
 def _saved():
@@ -75,7 +77,7 @@ def load_preferences():
     kept = {item.name: data[item.name] for item in fields(Preferences)
             if isinstance(data.get(item.name), type(default(item)))}
     for name, choices in (('potion_colors', POTION_COLORS), ('discord_presence', DISCORD_MODES),
-                          ('display_filter', DISPLAY_FILTERS),
+                          ('display_filter', DISPLAY_FILTERS), ('replay_markers', REPLAY_MARKERS),
                           ('ghost_mode', MODES), ('ghost_practice', PRACTICE), ('ghost_style', STYLES),
                           ('ghost_lead', LEADS), ('ghost_opacity', OPACITIES)):
         if kept.get(name) not in choices:

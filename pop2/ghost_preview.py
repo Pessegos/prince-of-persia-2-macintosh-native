@@ -24,6 +24,8 @@ class Point(NamedTuple):
     level: int
     room: int
     sample: int
+    caption: str = ''
+    paired: bool = False
 
 
 class Thumbnail:
@@ -79,20 +81,20 @@ class SeekPreview:
         self.worker = self.job = self.reader = None
         self.cache.clear()
 
-    def move(self, x, tick):
+    def move(self, x, tick, *, caption='', paired=False):
         # The end of the bar shows the last pose with the full elapsed time.
         at = min(tick, self.reader.total - 1)
         part = self.reader.track.section_at(at)
         local = at - part.start
         # A six-tick combat sample can contain two different rival poses.
         sample = at if self.reader.comparison else part.start + part.ends[bisect_right(part.ends, local)]
-        point = Point(round(x), tick, part.number, part.visit_at(local).room, sample)
+        point = Point(round(x), tick, part.number, part.visit_at(local).room, sample, caption, paired)
         if point == self.target:
             return False
         # A jump to a different part of the bar should show its time immediately.
-        if self.shown and abs(point.x - self.shown.x) > SWEEP_DISTANCE:
+        if self.shown and (point.caption != self.shown.caption or abs(point.x - self.shown.x) > SWEEP_DISTANCE):
             self.shown = None
-        if self.reading and abs(point.x - self.reading.x) > SWEEP_DISTANCE:
+        if self.reading and (point.caption != self.reading.caption or abs(point.x - self.reading.x) > SWEEP_DISTANCE):
             self.reading = None
         self.target = point
         self.dirty = True
@@ -150,8 +152,8 @@ class SeekPreview:
         # both cropped edges of the playfield, even at the ends of the run.
         left = max(6, min(self.target.x - width // 2, 506 - width))
         right = left + width
-        bottom = 351
-        top = bottom - 19 - (height + 1 if picture is not None else 0)
+        bottom = 342 if point.caption else 351
+        top = bottom - (36 if point.caption else 19) - (height + 1 if picture is not None else 0)
         draw.rectangle((left - 3, top - 3, right + 2, bottom + 1), fill='black')
         draw.rectangle((left - 2, top - 2, right + 1, bottom), fill=c('#1c1c1c'), outline=gold)
         if picture is not None:
@@ -159,8 +161,10 @@ class SeekPreview:
             # The window and Shift+F8 crop the side gutters before scaling.
             box = (left - ROOM_ORIGIN_X, top, right - ROOM_ORIGIN_X, top + height)
             image.info['replay_preview'] = box, picture
-        text(f'Level {point.level}', left + 38, bottom - 10, white, 72)
+        if point.caption:
+            text(point.caption, left + width // 2, bottom - 27, gold, width - 8)
+        text('Level 6-7' if point.paired else f'Level {point.level}', left + 38, bottom - 10, white, 72)
         text(format_time(point.tick), right - 46, bottom - 10, gold, 88)
         base = max(8, min(503, point.x))
-        draw.polygon(((base - 5, 352), (base + 5, 352), (point.x, 359)), fill='black')
-        draw.polygon(((base - 3, 352), (base + 3, 352), (point.x, 357)), fill=gold)
+        draw.polygon(((base - 5, bottom + 1), (base + 5, bottom + 1), (point.x, bottom + 8)), fill='black')
+        draw.polygon(((base - 3, bottom + 1), (base + 3, bottom + 1), (point.x, bottom + 6)), fill=gold)

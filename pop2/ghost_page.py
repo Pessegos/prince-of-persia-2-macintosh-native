@@ -64,6 +64,7 @@ class GhostPage:
         """Return to the invoking screen, including a Hall row outside Speedrun."""
         from pop2.ghost_highlights import Highlights
         from pop2.ghost_viewer import RouteViewer
+        from pop2.preferences import load_preferences
 
         if comparison:
             finish = page.reviewing
@@ -74,6 +75,7 @@ class GhostPage:
             other = comparison.target
             timelines[other] = Highlights(other, page.comparison.finish, pair=comparison.swap(), **options)
         self.viewer = RouteViewer(track, self.resources, comparison=comparison, timelines=timelines)
+        self.viewer.markers = load_preferences().replay_markers
         if start:
             self.viewer.seek(start)
         if highlights:
@@ -129,7 +131,23 @@ class GhostPage:
     def activate(self, page, *, x=None):
         key = page.focus
         if page.view == 'watch':
-            self.viewer.activate(key, x=x)
+            if self.viewer.panel:
+                return self.viewer.panel.activate(page)
+            if key == 'highlights':
+                self.open_highlights(page)
+            elif key == 'marker':
+                pin = self.viewer.pin_at(x)
+                if pin and pin.count > 1:
+                    self.open_highlights(page)
+                    self.viewer.panel.locate(page, pin.moment)
+                else:
+                    if pin:
+                        self.viewer.show_moment(pin.moment)
+                    page.focus = 'play'
+            else:
+                self.viewer.activate(key, x=x)
+                if key == 'full':
+                    page.focus = 'play'
         elif page.view == 'ghost_runs':
             if isinstance(key, int):
                 self.preview(page.visible[key])
@@ -157,6 +175,8 @@ class GhostPage:
 
     def back(self, page):
         if page.view == 'watch':
+            if self.viewer.panel:
+                return self.viewer.panel.close(page)
             self.viewer.close()
             self.viewer = None
             page.view, page.focus = self.watch_return
@@ -168,9 +188,34 @@ class GhostPage:
             page.view, page.focus = self.origin, 'ghost'
         return 'changed'
 
-    def watch_key(self, key):
+    def open_highlights(self, page):
+        from pop2.ghost_highlight_menu import HighlightMenu
+
+        self.viewer.panel = HighlightMenu(self.viewer)
+        page.focus = 'reel'
+
+    def watch_hover(self, page, target, x, y):
         view = self.viewer
-        if key == 'space':
+        if view.panel:
+            return view.panel.focus(page, target)
+        near = x is not None and y is not None and 1 <= x < 511 and 319 <= y < 384
+        changed = view.hover(x if target in ('seek', 'marker') else None, marker=target == 'marker', near=near)
+        if target == 'marker':
+            target = 'seek'
+        if target is None and page.focus == 'highlights':
+            target = 'play'
+        if target is not None and target != page.focus:
+            page.focus = target
+            return True
+        return changed
+
+    def watch_key(self, page, key):
+        view = self.viewer
+        if key.lower() == 'h':
+            self.open_highlights(page)
+        elif key.lower() == 'b':
+            view.bookmark()
+        elif key == 'space':
             view.activate('play')
         elif key in ('Left', 'Right'):
             view.seek(view.position + (300 if key == 'Right' else -300))

@@ -2,12 +2,14 @@
 
 from bisect import bisect_right
 from dataclasses import dataclass, replace
+import time
 
 from PIL import Image, ImageDraw
 
 from pop2.campaign_timer import TICKS_PER_SECOND, format_time
 from pop2.ghost_comparison import Comparison
 from pop2.ghost_highlights import Clip, Highlights
+from pop2.ghost_markers import INK, draw_pins, symbol
 from pop2.ghost_pictures import VIEW_ERRORS, ReplayPictures
 from pop2.ghost_preview import SeekPreview
 from pop2.menu_theme import c
@@ -18,7 +20,8 @@ from pop2.speedrun_hud import timer_text
 
 CONTROLS = {
     'previous': (58, 366, 81, 383), 'play': (83, 366, 146, 383), 'next': (148, 366, 171, 383),
-    'rate': (175, 366, 230, 383), 'seek': (1, 357, 511, 366), 'back': (1, 366, 54, 383),
+    'rate': (175, 366, 216, 383), 'highlights': (220, 366, 244, 383),
+    'seek': (1, 357, 511, 366), 'back': (1, 366, 54, 383),
 }
 DUAL_CONTROLS = {**CONTROLS, 'swap': (69, 1, 125, 21), 'sync': (393, 1, 509, 21)}
 RATES = (1, 2, 4, .5)
@@ -52,6 +55,11 @@ class RouteViewer(ReplayPictures):
         self.preview = SeekPreview(track, resources, comparison=comparison)
         self.timelines = timelines or {track: Highlights(track, pair=comparison)}
         self.reel = None
+        self.panel = None
+        self.markers = 'auto'
+        self.near_bar = False
+        self.notice = ''
+        self.notice_until = 0
 
     @property
     def highlights(self):
@@ -78,16 +86,50 @@ class RouteViewer(ReplayPictures):
         clip = reel.clip
         # A gain or loss is most informative with the two passages aligned.
         # Other clips follow the clock selected before the reel started.
-        pair = reel.original
-        if clip.moment.span:
-            pair = replace(pair, sync='mark', highlight=clip.moment.span)
-        self.align(pair)
+        self.align(self.alignment(clip.moment))
         self.reposition(clip.start)
+
+    def alignment(self, moment=None):
+        pair = self.reel.original if self.reel else self.comparison
+        if moment and moment.span:
+            return replace(pair, sync='mark', highlight=moment.span)
+        return pair
 
     def stop_highlights(self):
         if self.reel:
             self.align(self.reel.original)
             self.reel = None
+
+    def bookmark(self):
+        self.preview.hide()
+        tick = self.tick
+        if self.highlights.toggle(tick):
+            added = tick in self.highlights.bookmarks.points
+            self.notice = ('Bookmark added' if added else 'Bookmark removed') + '   ' + format_time(tick)
+        else:
+            self.notice = self.highlights.bookmarks.error
+        self.notice_until = time.monotonic() + 2
+
+    def pin_at(self, x):
+        if self.markers != 'off' and not self.panel and not self.dragging:
+            return next((pin for pin in self.highlights.pins if pin.x - 5 <= x < pin.x + 5), None)
+
+    @property
+    def show_markers(self):
+        return self.markers == 'always' or self.markers == 'auto' and (not self.playing or self.near_bar)
+
+    def show_moment(self, moment):
+        self.preview.hide()
+        self.playing = False
+        self.align(self.alignment(moment))
+        self.reel = None
+        self.reposition(moment.tick)
+
+    def preview_moment(self, x, moment, caption):
+        pair = self.alignment(moment)
+        if pair != self.preview.reader.comparison:
+            self.preview.reset(self.track, self.resources, pair)
+        return self.preview.move(x, moment.tick, caption=caption, paired=moment.paired)
 
     def index_jumps(self):
         self.levels = [s.start for s in self.track.levels.values()]
@@ -95,7 +137,13 @@ class RouteViewer(ReplayPictures):
 
     @property
     def controls(self):
-        return DUAL_CONTROLS if self.comparison else CONTROLS
+        if self.panel:
+            return self.panel.controls
+        items = DUAL_CONTROLS if self.comparison else CONTROLS
+        if self.reel:
+            y = 24 if self.comparison else 1
+            return {**items, 'full': (393, y, 509, y + 20)}
+        return items
 
     def swap(self):
         """Follow the other recording and its sound at the same instant."""
@@ -176,6 +224,7 @@ class RouteViewer(ReplayPictures):
 
     def reposition(self, tick):
         self.swap_back = None
+        self.notice = ''
         self.sync_sound(stop=True)
         self.position = max(0, min(self.total, tick))
         if self.position == self.total:
@@ -225,9 +274,15 @@ class RouteViewer(ReplayPictures):
     def seek_tick(self, x):
         return round((max(1, min(510, x)) - 1) / 509 * self.total)
 
-    def hover(self, x):
+    def hover(self, x, *, marker=False, near=False):
+        before = self.show_markers
+        self.near_bar = near or x is not None
         if x is None or self.dragging:
-            return self.preview.hide()
+            return self.preview.hide() or self.show_markers != before
+        if marker and (pin := self.pin_at(x)):
+            return self.preview_moment(pin.x, pin.moment, pin.caption)
+        if self.preview.reader.comparison != self.alignment():
+            self.preview.reset(self.track, self.resources, self.alignment())
         return self.preview.move(max(1, min(510, x)), self.seek_tick(x))
 
     def activate(self, key, *, x=None):
@@ -244,6 +299,8 @@ class RouteViewer(ReplayPictures):
         elif key == 'rate':
             self.rate = RATES[(RATES.index(self.rate) + 1) % len(RATES)]
             self.last = None
+        elif key == 'full':
+            self.stop_highlights()
         elif self.comparison and key == 'swap':
             self.swap()
         elif self.comparison and key == 'sync':
@@ -296,9 +353,37 @@ class RouteViewer(ReplayPictures):
             for x in (left, right):
                 draw.line((x, 354, x, 360), fill=shade)
 
+    def draw_highlights(self, image, draw, text, focus, gold, white):
+        if self.reel:
+            reel = self.reel
+            left, y, right, bottom = self.controls['full']
+            image.alpha_composite(Image.new('RGBA', (510, 23), (0, 0, 0, 207)), (1, y - 1))
+            mark = reel.clip.moment
+            image.alpha_composite(symbol(mark.kind), (11, y + 6))
+            text(f'Highlights  {reel.index + 1}/{len(reel.clips)}', 102, y + 10, gold, 153)
+            draw.line((190, y + 3, 190, y + 17), fill=c('#626262'))
+            text(mark.label, 291, y + 10, INK.get(mark.kind, white), 184)
+            chosen = focus == 'full'
+            draw.rectangle((left, y, right, bottom), fill=c('#303030' if chosen else '#1c1c1c'),
+                           outline=gold if chosen else c('#626262'))
+            text('Full replay', 451, y + 10, gold if chosen else white, 111)
+            progress = (self.position - reel.clip.start) / (reel.clip.stop - reel.clip.start)
+            draw.line((1, bottom + 1, 1 + round(389 * progress), bottom + 1), fill=gold)
+        if self.show_markers:
+            point = self.preview.target
+            hovered = self.pin_at(point.x) if point and point.caption else None
+            draw_pins(image, draw, self.highlights.pins, hovered)
+        if not self.preview.target:
+            message = self.notice if self.notice and time.monotonic() < self.notice_until else ''
+            if not message and focus == 'highlights':
+                message = 'H  Highlights     B  Bookmark'
+            if message:
+                draw.rectangle((91, 321, 421, 343), fill=c('#1c1c1c'), outline=gold)
+                text(message, 256, 332, white, 318)
+
     def draw(self, font, focus):
         image = Image.new('RGBA', (VIEWPORT_WIDTH, VIEWPORT_HEIGHT), 'black')
-        image.info['screenshot_notice_y'] = 26 if self.comparison else 4
+        image.info['screenshot_notice_y'] = 4 + 23 * (int(bool(self.comparison)) + int(bool(self.reel)))
         draw = ImageDraw.Draw(image)
         gold, white = c('#f4d873'), c('#eeeeee')
 
@@ -311,7 +396,7 @@ class RouteViewer(ReplayPictures):
         try:
             frame, level, _ = self.picture()
             image.alpha_composite(frame, (ROOM_ORIGIN_X, 0))
-            text(f'Level {level}', 272, 374, white, 75)
+            text(f'Level {level}', 279, 374, white, 63)
             self.error = False
         except VIEW_ERRORS:
             self.playing, self.error = False, True
@@ -328,15 +413,18 @@ class RouteViewer(ReplayPictures):
         if self.comparison:
             self.draw_comparison(image, draw, text, focus, gold, white)
         draw.rectangle((max(1, x - 1), 359, min(510, x + 1), 365), fill=white)
+        self.draw_highlights(image, draw, text, focus, gold, white)
         self.preview.draw(image, draw, text, gold, white)
         action = 'Pause' if self.playing else 'Replay' if self.position == self.total else 'Play'
         labels = {'play': action, 'back': 'Back', 'rate': f'{self.rate:g}x'}
-        for key in ('back', 'previous', 'play', 'next', 'rate'):
+        for key in ('back', 'previous', 'play', 'next', 'rate', 'highlights'):
             left, top, right, bottom = CONTROLS[key]
             colour = gold if focus == key else white
             draw.rectangle((left, top, right, bottom), fill=c('#303030' if focus == key else '#1c1c1c'))
             cx = (left + right) // 2
-            if key in labels:
+            if key == 'highlights':
+                image.alpha_composite(symbol('star', focus == key), (cx - 7, 368))
+            elif key in labels:
                 text(labels[key], cx, 374, colour, right - left - 3)
             else:
                 dx = 1 if key == 'next' else -1

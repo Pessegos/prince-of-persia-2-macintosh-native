@@ -238,6 +238,83 @@ class HallPageTests(unittest.TestCase):
         self.click('compare')
         return page, rows
 
+    def test_bookmarks_follow_the_camera_and_survive_reopening_a_finish_without_touching_scores(self):
+        page, rows = self.recorded_comparison()
+        speed = page.speed
+        files = [self.path, self.history, *ghost_files.directory(self.path).glob('*.p2r')]
+        before = [f.read_bytes() for f in files], speed.clock.target, speed.ghost.settings.choices()
+        self.click('best')
+        self.click('both')
+        viewer = speed.ghost.viewer
+        self.press('space', 'b', 'x')
+        self.assertFalse(viewer.playing)
+        self.assertEqual(viewer.highlights.bookmarks.points, ())
+        self.assertEqual(viewer.highlights.bookmarks.path.stem, rows[1].victory.id + '.bookmarks')
+        self.press('Right', 'h')
+        self.click('bookmark')
+        self.assertEqual(viewer.highlights.bookmarks.points, (300,))
+        self.click('favorites')
+        self.assertEqual([m.tick for m in viewer.panel.visible], [300])
+        self.click(0)
+        self.assertFalse(viewer.playing)
+        self.press('x')
+        self.assertEqual(viewer.highlights.bookmarks.points, (0,))
+        self.press('Escape', 'Escape', 'Escape', 'Escape')
+        self.assertEqual(page.detail, rows[0])
+        self.click('highlights')
+        viewer = speed.ghost.viewer
+        self.assertTrue(viewer.reel and viewer.playing)
+        self.assertEqual(viewer.highlights.bookmarks.points, (0,))
+        self.click('highlights')
+        self.assertFalse(viewer.playing)
+        self.press('h')
+        self.assertTrue(viewer.playing)
+        self.click('full')
+        self.assertIsNone(viewer.reel)
+        self.press('b', 'Escape')
+        self.assertEqual((speed.view, page.focus), ('', 'highlights'))
+        self.click('replay')
+        self.assertEqual(speed.ghost.viewer.highlights.bookmarks.points, ())
+        self.press('Escape')
+        self.assertEqual(before, ([f.read_bytes() for f in files], speed.clock.target, speed.ghost.settings.choices()))
+
+    def test_auto_markers_respond_to_the_pointer_and_pause_and_remember_the_explicit_setting(self):
+        from pop2.preferences import load_preferences
+
+        pref = self.path.with_name('preferences.json')
+        pref.write_text('{"replay_markers":"unknown","master_percent":62}')
+        with patch('pop2.preferences.PREFERENCES_PATH', pref):
+            page, _ = self.recorded_comparison()
+            self.click('best')
+            self.click('both')
+            v = page.speed.ghost.viewer
+            self.assertEqual(v.markers, 'auto')
+            self.assertFalse(v.show_markers)
+            self.menu.hover(233, 327)
+            self.assertTrue(v.show_markers)
+            self.menu.hover(233, 280)
+            self.assertFalse(v.show_markers)
+            self.press('space')
+            self.assertTrue(v.show_markers)
+            self.press('h')
+            self.click('markers')
+            self.assertEqual(load_preferences().replay_markers, 'always')
+            self.press('Escape', 'space')
+            self.assertTrue(v.playing and v.show_markers)
+            self.press('h')
+            self.click('markers')
+            self.assertEqual(load_preferences().replay_markers, 'off')
+            self.press('Escape', 'Escape', 'Return', 'space')
+            v = page.speed.ghost.viewer
+            self.assertFalse(v.playing or v.show_markers)
+            self.assertEqual(v.markers, 'off')
+            self.assertIsNone(self.menu.hit(v.highlights.pins[0].x, 353))
+            self.click('highlights')
+            self.click('markers')
+            self.assertEqual(load_preferences().replay_markers, 'auto')
+            self.assertEqual(load_preferences().master_percent, 62)
+            self.press('Escape', 'Escape')
+
     def test_compare_two_by_id_and_return_to_the_same_analysis_without_changing_the_race(self):
         page, rows = self.recorded_comparison()
         speed = page.speed
@@ -397,6 +474,7 @@ class HallPageTests(unittest.TestCase):
         self.assertEqual(self.click('replay'), 'changed')
         self.assertEqual(page.detail, page.visible[1])
         self.assertNotIn('replay', page.controls)
+        self.assertNotIn('highlights', page.controls)
         self.assertEqual(page.focus, 'back')
         self.assertFalse(page.speed.view)
         self.assertIsNone(page.speed.ghost.viewer)
