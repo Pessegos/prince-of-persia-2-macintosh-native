@@ -151,6 +151,7 @@ class RouteViewer(ReplayPictures):
 
     def draw(self, font, focus):
         image = Image.new('RGBA', (VIEWPORT_WIDTH, VIEWPORT_HEIGHT), 'black')
+        image.info['screenshot_notice_y'] = 4  # Keep the time and seek bar readable.
         draw = ImageDraw.Draw(image)
         gold, white = c('#f4d873'), c('#eeeeee')
 
@@ -161,9 +162,9 @@ class RouteViewer(ReplayPictures):
             image.alpha_composite(label, (x - label.width // 2, y - 6))
 
         try:
-            frame, level, room = self.picture()
+            frame, level, _ = self.picture()
             image.alpha_composite(frame, (ROOM_ORIGIN_X, 0))
-            text(f'L{level} R{room + 1}', 272, 374, white, 75)
+            text(f'Level {level}', 272, 374, white, 75)
             self.error = False
         except VIEW_ERRORS:
             self.playing, self.error = False, True

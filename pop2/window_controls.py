@@ -99,6 +99,29 @@ def nearest_axes(source_size, size):
     return axis(source_size[0], size[0]), axis(source_size[1], size[1])
 
 
+def nearest_box(columns, rows, left, top, right, bottom):
+    """The output pixels covered by a native rectangle, including fractional scales."""
+    left, right = (int(edge) for edge in numpy.searchsorted(columns, (left, right)))
+    top, bottom = (int(edge) for edge in numpy.searchsorted(rows, (top, bottom)))
+    return left, top, right, bottom
+
+
+def replay_patch(scene, source, size, previous=None):
+    """Fit the recorded room directly inside the scaled border. Keep only the
+    displayed patch at window resolution while the replay plays underneath."""
+    detail = source.info.get('replay_preview')
+    if detail is None:
+        return None
+    if previous is not None and detail == previous.source.info.get('replay_preview'):
+        return previous.preview
+    box, picture = detail
+    x, y, right, bottom = nearest_box(*nearest_axes(source.size, size), *box)
+    if right <= x or bottom <= y:
+        return None
+    patch = picture.fit((right - x, bottom - y))
+    return display_page(scene, patch, (x, y), size[1]), x, y
+
+
 def packed_pixels(image):
     """An RGBA picture's pixels as one 32-bit number each, by rows and columns: compared
     and gathered several times faster than their four channels."""
@@ -129,7 +152,7 @@ def mask_bands(changed, gap=8):
     return bands
 
 
-def changed_boxes(before, after, gap=8):
+def changed_boxes(before, after, gap=8, *, restore=None):
     """changed_bands, each band cut where more than ``gap`` columns change nothing, each piece
     fitted to its own rows: what changes at once far apart in the same rows (the Controls
     page's pad held: a stick on the left, a lit label on the right) is then a few small boxes
@@ -137,6 +160,9 @@ def changed_boxes(before, after, gap=8):
     changed = before != after
     if changed.ndim == 3:
         changed = changed.any(axis=2)
+    if restore is not None:
+        left, top, right, bottom = restore
+        changed[top:bottom, left:right] = True
     boxes = []
     for left, top, right, bottom in mask_bands(changed, gap):
         band = changed[top:bottom, left:right]
@@ -147,6 +173,24 @@ def changed_boxes(before, after, gap=8):
             rows = numpy.flatnonzero(band[:, first:last + 1].any(axis=1))
             boxes.append((left + int(first), top + int(rows[0]), left + int(last) + 1, top + int(rows[-1]) + 1))
     return boxes
+
+
+def outside_box(boxes, cover):
+    """Keep the parts of each update that are visible around an opaque picture."""
+    x0, y0, x1, y1 = cover
+    for left, top, right, bottom in boxes:
+        first, last = max(top, y0), min(bottom, y1)
+        if first >= last or left >= x1 or right <= x0:
+            yield left, top, right, bottom
+            continue
+        if top < first:
+            yield left, top, right, first
+        if bottom > last:
+            yield left, last, right, bottom
+        if left < x0:
+            yield left, first, x0, last
+        if right > x1:
+            yield x1, first, right, last
 
 
 def changed_parts(before, after, gap=8):
@@ -208,6 +252,7 @@ class NativePageShown(NamedTuple):
     profile: str
     pixels: numpy.ndarray | None = None
     background: Image.Image | None = None
+    preview: tuple[Image.Image, int, int] | None = None
 
 
 class SavePageShown(NamedTuple):
@@ -975,11 +1020,15 @@ class WindowControls(InputRouting):
                 background = display_frame(self, self.screenshot_viewport.crop(VISIBLE_VIEWPORT), size, profile)
                 viewport = display_tools(self, viewport.crop(VISIBLE_VIEWPORT), background, profile)
                 framed_ui = True
-            elif profile != 'original':
+            elif profile != 'original' or (include_ui and 'replay_preview' in viewport.info):
                 # F8 keeps the clean pixels. Shift+F8 samples the effect at the
                 # requested PNG resolution, independent of the window and bars.
                 size = tuple(v * self.screenshot_settings.scale for v in VISIBLE_SIZE)
-                viewport = display_frame(self, viewport.crop(VISIBLE_VIEWPORT), size, profile)
+                source = viewport.crop(VISIBLE_VIEWPORT)
+                viewport = display_frame(self, source, size, profile)
+                preview = replay_patch(self, source, size)
+                if preview is not None:
+                    viewport.paste(preview[0], preview[1:])
                 framed_ui = True
             path = (save_screenshot(viewport, self.screenshot_settings, framed_ui=True) if framed_ui
                     else save_screenshot(viewport, self.screenshot_settings))
@@ -3726,12 +3775,17 @@ class WindowControls(InputRouting):
                 return
         else:
             self.dev_map_frame = None
+        if native_menu is source:
+            preview = replay_patch(self, source, size)
+            if preview is not None:
+                frame.paste(preview[0], preview[1:])
         if getattr(game_menu, 'page', None) == 'saves' or menu is not None and menu.preview_enabled:
             self.show_photo(display_page(self, frame), position)
         else:
             self.show_photo(frame, position)
         if native_menu is source:
-            self.native_menu_frame = NativePageShown(self.image_ref, source, size, profile, background=background)
+            self.native_menu_frame = NativePageShown(self.image_ref, source, size, profile,
+                                                      background=background, preview=preview)
         if getattr(game_menu, 'page', None) == 'saves':
             self.save_menu_frame = (game_menu, frame, self.image_ref, state, listing, browser)
         if menu is not None and menu.preview_enabled:
@@ -3933,18 +3987,26 @@ class WindowControls(InputRouting):
         # each, the whole page takes a fifth of the time of finding its changed box.
         before = packed_pixels(previous.source) if previous.pixels is None else previous.pixels
         pixels = packed_pixels(source)
-        bands = changed_boxes(before, pixels)
+        old = previous.source.info.get('replay_preview')
+        current = source.info.get('replay_preview')
+        # Even identical small pixels can hide different full-size detail.
+        restore = old[0] if old and (not current or old[0] != current[0]) else None
+        bands = changed_boxes(before, pixels, restore=restore)
+        preview = replay_patch(self, source, size, previous)
         if bands:
             columns, rows = nearest_axes(source.size, size)
+            if filtered is not None:
+                # Sample the finished image so the grille phase never shifts.
+                # Four scatter passes reach 1+1+2+4, the beam two more.
+                reach = 1 if profile == 'sharp' else 10
+                bands = [(l - reach, t - reach, r + reach, b + reach) for l, t, r, b in bands]
+            if preview is not None:
+                bands = outside_box(bands, current[0])
             for left, top, right, bottom in bands:
-                if filtered is not None:
-                    # Sample the finished image so the grille phase never shifts.
-                    # Four scatter passes reach 1+1+2+4, the beam two more.
-                    reach = 1 if profile == 'sharp' else 10
-                    left, top, right, bottom = left - reach, top - reach, right + reach, bottom + reach
                 # The window's columns and rows that show the changed ones.
-                left, right = (int(edge) for edge in numpy.searchsorted(columns, (left, right)))
-                top, bottom = (int(edge) for edge in numpy.searchsorted(rows, (top, bottom)))
+                left, top, right, bottom = nearest_box(columns, rows, left, top, right, bottom)
+                if left >= right or top >= bottom:
+                    continue
                 if filtered is not None:
                     put_patch(self.image_ref, filtered.crop((left, top, right, bottom)), left, top)
                     continue
@@ -3958,7 +4020,9 @@ class WindowControls(InputRouting):
                     base = background.crop((left, top, right, bottom))
                     patch = Image.alpha_composite(base, Image.fromarray(patch))
                 put_patch(self.image_ref, patch, left, top)
-        self.native_menu_frame = NativePageShown(self.image_ref, source, size, profile, pixels, background)
+        if preview is not None and preview is not previous.preview:
+            put_patch(self.image_ref, *preview)
+        self.native_menu_frame = NativePageShown(self.image_ref, source, size, profile, pixels, background, preview)
         self.keep_photo_at(position)
         return True
 

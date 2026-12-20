@@ -240,6 +240,24 @@ class PresentationTests(unittest.TestCase):
             covered[top:bottom, left:right] = True
         self.assertTrue(covered[after != before].all())
 
+    def test_only_the_exposed_part_of_a_moving_replay_preview_needs_restoring(self):
+        import numpy
+        from pop2.window_controls import changed_boxes, outside_box
+
+        # Two high-resolution pictures may look identical in the native buffer.
+        native = numpy.zeros((18, 30), numpy.uint32)
+        old = 4, 3, 25, 16
+        bands = changed_boxes(native, native, restore=old)
+        for box in (old, (6, 3, 27, 16), (12, 9, 20, 12), (0, 0, 12, 9), (25, 0, 30, 18)):
+            expected = numpy.zeros_like(native)
+            expected[3:16, 4:25] = 1
+            x, y, end, bottom = box
+            expected[y:bottom, x:end] = 0
+            actual = numpy.zeros_like(native)
+            for left, top, right, bottom in outside_box(bands, box):
+                actual[top:bottom, left:right] += 1
+            numpy.testing.assert_array_equal(actual, expected)
+
 
 class SaveRenamePointerTests(unittest.TestCase):
     def test_name_hover_uses_hand_cursor_and_clears_tooltip_on_window_leave(self):

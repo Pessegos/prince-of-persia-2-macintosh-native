@@ -383,7 +383,7 @@ detail. The hint on
 | Action | Controls |
 | --- | --- |
 | Play or pause | Space or the centre play button. Play again at the end to restart. |
-| Preview | Hover over the bar to see the picture, level, room and time. This also works while paused. Move off the bar to dismiss it. |
+| Preview | Hover over the bar to see the picture, level and time. This also works while paused. Move off the bar to dismiss it. |
 | Seek | Click or drag the bar. Left and Right move five seconds. Home and End go to the ends. |
 | Change room | Click the previous or next button beside Play, or turn the mouse wheel. |
 | Change level | Page Up/Down or the shoulder buttons. In a one-level recording these change rooms. |
@@ -417,8 +417,12 @@ The [bar preview](../pop2/ghost_preview.py) has its own silent
 [picture reader](../pop2/ghost_pictures.py). It uses the same time as
 a click and leaves playback and sound alone. While the pointer moves,
 each picture keeps its own time until the next one is ready. If a
-room cannot be drawn, the level, room and time are still available.
-The viewer keeps up to 48 thumbnails in memory and releases them on exit.
+room cannot be drawn, the level and time are still available.
+
+The window and Shift+F8 fit the original 510 × 365 picture directly
+inside the preview border at the output resolution. The native menu
+also has a 170 × 122 copy. The viewer keeps up to 12 pairs in memory
+and releases them on exit. F8 still captures the game without menus.
 
 The [sound track](../pop2/ghost_sound.py) stores numeric cues selected
 by the game mixer, including loop renewals, releases and music offsets.

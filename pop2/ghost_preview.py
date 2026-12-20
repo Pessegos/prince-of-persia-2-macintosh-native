@@ -10,10 +10,11 @@ from PIL import Image
 from pop2.campaign_timer import format_time
 from pop2.ghost_pictures import VIEW_ERRORS, ReplayPictures
 from pop2.menu_theme import c
+from pop2.render_opening import ROOM_ORIGIN_X
 
 
 SIZE = (170, 122)
-CACHE_SIZE = 48  # Less than 4 MiB of RGBA thumbnails, independent of run length.
+CACHE_SIZE = 12  # Full rooms plus their native-size thumbnails stay below 10 MiB.
 SWEEP_DISTANCE = SIZE[0] // 4
 
 
@@ -25,10 +26,27 @@ class Point(NamedTuple):
     sample: int
 
 
+class Thumbnail:
+    """Keep the original pixels for windows larger than the native UI."""
+
+    def __init__(self, frame):
+        self.frame = frame
+        self.small = frame.resize(SIZE, Image.Resampling.LANCZOS)
+
+    def fit(self, size):
+        if size == SIZE:
+            return self.small
+        # A 3x window fits the whole 510-column room. Rounding the height
+        # of the card to native pixels should not blur every row.
+        if size[0] % self.frame.width == 0:
+            return self.frame.resize(size, Image.Resampling.NEAREST)
+        return self.frame.resize(size, Image.Resampling.LANCZOS)
+
+
 def thumbnail(reader, tick):
     reader.position = tick
     frame, _, _ = reader.picture()
-    return frame.resize(SIZE, Image.Resampling.LANCZOS)
+    return Thumbnail(frame)
 
 
 class SeekPreview:
@@ -93,7 +111,7 @@ class SeekPreview:
                 try:
                     picture = job.result()
                 except VIEW_ERRORS + (MemoryError,):
-                    picture = None  # The time and room are still available.
+                    picture = None  # The time and level are still available.
                 self.show(self.reading, picture)
                 self.reading = None
         if self.target is None:
@@ -129,8 +147,11 @@ class SeekPreview:
         draw.rectangle((left - 3, top - 3, right + 2, bottom + 1), fill='black')
         draw.rectangle((left - 2, top - 2, right + 1, bottom), fill=c('#1c1c1c'), outline=gold)
         if picture is not None:
-            image.alpha_composite(picture, (left, top))
-        text(f'L{point.level} R{point.room + 1}', left + 38, bottom - 10, white, 72)
+            image.alpha_composite(picture.small, (left, top))
+            # The window and Shift+F8 crop the side gutters before scaling.
+            box = (left - ROOM_ORIGIN_X, top, right - ROOM_ORIGIN_X, top + height)
+            image.info['replay_preview'] = box, picture
+        text(f'Level {point.level}', left + 38, bottom - 10, white, 72)
         text(format_time(point.tick), right - 46, bottom - 10, gold, 88)
         base = max(8, min(503, point.x))
         draw.polygon(((base - 5, 352), (base + 5, 352), (point.x, 359)), fill='black')

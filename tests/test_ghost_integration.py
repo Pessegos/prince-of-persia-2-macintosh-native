@@ -124,15 +124,13 @@ class WatchRoomTests(HallWindow, unittest.TestCase):
         preview.poll()
         self.assertEqual((preview.shown.room, preview.shown.tick), (5, viewer.total))
         self.assertIsNot(preview.reader.projection, viewer.projection)
-        self.assertEqual(preview.cache[preview.shown.sample].tobytes(),
-                         expected.resize(SIZE, Image.Resampling.LANCZOS).tobytes())
+        thumbnail = preview.cache[preview.shown.sample]
+        self.assertEqual(thumbnail.frame.tobytes(), expected.tobytes())
+        self.assertEqual(thumbnail.small.tobytes(), expected.resize(SIZE, Image.Resampling.LANCZOS).tobytes())
         self.assertIs(viewer.picture(), picture)
         self.assertEqual(before, (random.getstate(), scene.combat.world_frame, self.frame()))
 
     def test_preview_and_seek_prime_matching_ruins_wind_and_desert_sand(self):
-        from PIL import Image
-        from pop2.ghost_preview import SIZE
-
         scene = self.scene
         scene.cave_ambience_enabled = True
         scene.load_level(9)
@@ -151,7 +149,7 @@ class WatchRoomTests(HallWindow, unittest.TestCase):
             picture = preview.cache[preview.shown.sample]
             viewer.seek(viewer.seek_tick(x))
             frame = viewer.picture()[0]
-            self.assertEqual(frame.resize(SIZE, Image.Resampling.LANCZOS).tobytes(), picture.tobytes())
+            self.assertEqual(frame.tobytes(), picture.frame.tobytes())
             for effect, stream in ((wind, 'rng'), ('ambience', 'bat_rng'), ('sky_bats', 'rng')):
                 shown = getattr(getattr(viewer.projection.level_renderer, effect), stream)
                 small = getattr(getattr(preview.reader.projection.level_renderer, effect), stream)
@@ -342,6 +340,70 @@ class GhostWindowTests(HallWindow, unittest.TestCase):
         self.assertFalse(timers)
         self.assertFalse(viewer.pending or preview.target or preview.worker or preview.cache)
         self.assertEqual((page.speed.view, page.focus), ('', 'replay'))
+
+    def test_seek_card_uses_the_full_picture_at_window_and_screenshot_scale(self):
+        from PIL import Image, ImageChops, ImageTk
+        from pop2.game_ui import VISIBLE_VIEWPORT
+        from pop2.screenshots import ScreenshotSettings
+        from pop2.speedrun_hud import timer_text
+
+        scene = self.scene
+        page = self.run_and_win()
+        self.key('Return')
+        self.key('Return')
+        self.click('replay')
+        self.key('space')
+        viewer = page.speed.ghost.viewer
+        self.addCleanup(viewer.close)
+        scene.display_filter = 'original'
+        scene.screenshot_settings = ScreenshotSettings(self.path.parent, scale=3)
+
+        def expected(size, frame, left):
+            native = scene.native_viewport.crop(VISIBLE_VIEWPORT)
+            result = native.resize(size, Image.Resampling.NEAREST)
+            # Locate the border as a whole-page resize would, independently of
+            # how the presenter rounds the edges of a partial update.
+            mask = Image.new('L', native.size)
+            mask.paste(255, (left, 209, left + 170, 331))
+            box = mask.resize(size, Image.Resampling.NEAREST).getbbox()
+            target = box[2] - box[0], box[3] - box[1]
+            method = Image.Resampling.NEAREST if target[0] == ROOM_WIDTH else Image.Resampling.LANCZOS
+            patch = frame.resize(target, method)
+            self.assertNotEqual(patch.tobytes(), result.crop(box).tobytes())
+            result.paste(patch, box)
+            return result.convert('RGB')
+
+        def photo():
+            return ImageTk.getimage(scene.image_ref).convert('RGB')
+
+        scene.integer_scaling = False
+        with patch.object(scene.canvas, 'winfo_width', return_value=1440), \
+                patch.object(scene.canvas, 'winfo_height', return_value=901):
+            for x, left, level in ((1, 5, 1), (510, 335, 14)):
+                viewer.hover(x)
+                viewer.preview.job.result(timeout=10)
+                viewer.preview.poll()
+                frame = viewer.preview.reader.picture()[0]
+                with patch('pop2.ghost_viewer.timer_text', wraps=timer_text) as labels:
+                    scene.redraw_menu()
+                values = [call.args[1] for call in labels.call_args_list]
+                self.assertEqual(values[:2], ['Level 1', f'Level {level}'])
+                shown = photo()
+                self.assertIsNone(ImageChops.difference(shown, expected(shown.size, frame, left)).getbbox())
+            with patch.object(scene, 'show_screenshot_toast'):
+                path = scene.capture_screenshot(include_ui=True)
+            with Image.open(path) as png:
+                self.assertEqual(png.size, (1530, 1152))
+                self.assertIsNone(ImageChops.difference(png, expected(png.size, frame, left)).getbbox())
+            with patch.object(scene, 'screenshot_toast', 'Saved', create=True):
+                scene.redraw_menu()
+                self.assertLess(ImageChops.difference(photo(), shown).getbbox()[3], shown.height // 2)
+            viewer.hover(None)
+            scene.redraw_menu()
+            native = scene.native_viewport.crop(VISIBLE_VIEWPORT).convert('RGB')
+            clean = native.resize(shown.size, Image.Resampling.NEAREST)
+            self.assertIsNone(ImageChops.difference(photo(), clean).getbbox())
+        self.key('Escape')
 
     def test_watch_directly_then_return_to_the_paused_victory_table_or_details(self):
         scene = self.scene

@@ -4524,11 +4524,11 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
 
         if showing_toast:
             plate_height = text.height + 8
-            plate_top = ROOM_HEIGHT - 2 - plate_height
+            plate_top = viewport.info.get('screenshot_notice_y', ROOM_HEIGHT - 2 - plate_height)
             y = plate_top + (plate_height - text.height) // 2
             plate = Image.new("RGBA", viewport.size, (0, 0, 0, 0))
             ImageDraw.Draw(plate).rectangle(
-                (*point(x - 4, plate_top), *point(x + text.width + 4, ROOM_HEIGHT - 3)),
+                (*point(x - 4, plate_top), *point(x + text.width + 4, plate_top + plate_height - 1)),
                 fill=(0, 0, 0, 128),
             )
             if viewport.info.get('filter_coverage'):
