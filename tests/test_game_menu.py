@@ -213,7 +213,7 @@ class GameMenuModelTests(unittest.TestCase):
         self.assertEqual(tops[1] - tops[0], menu.ROW_HEIGHT)
 
     def test_new_selectors_fit_and_only_apply_on_confirmation(self):
-        menu = GameMenu(page='options')
+        menu = GameMenu(page='options', discord_presence='off')
         for action, index, value in (('potion_colors', 1, 'dos'), ('discord_presence', 2, 'detailed')):
             row = next(i for i, item in enumerate(menu.items) if item.action == action)
             menu.focus = row
@@ -2224,9 +2224,10 @@ class GameMenuSceneTests(unittest.TestCase):
         self.keep_preferences_here()
         self.press("p", 0x20000)
         menu = self.scene.game_menu
-        for action in ('potion_colors', 'discord_presence'):
+        self.assertEqual(menu.discord_presence, 'detailed')
+        for action, step in (('potion_colors', 'Down'), ('discord_presence', 'Up')):
             menu.focus = next(i for i, item in enumerate(menu.items) if item.action == action)
-            for key in ('Return', 'Down', 'Return'):
+            for key in ('Return', step, 'Return'):
                 self.press(key)
         settings = load_preferences()
         self.assertEqual((settings.potion_colors, settings.discord_presence), ('dos', 'basic'))

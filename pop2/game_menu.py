@@ -8,7 +8,7 @@ from pop2.game_ui import DevelopmentMenu, VISIBLE_SIZE, centered_panel
 from pop2 import hall_view, menu_theme
 from pop2.dropdown import Dropdown, selector_arrow
 from pop2.menu_theme import c
-from pop2.preferences import DISCORD_MODES, DISPLAY_FILTERS, POTION_COLORS
+from pop2.preferences import DEFAULT_DISCORD_PRESENCE, DISCORD_MODES, DISPLAY_FILTERS, POTION_COLORS
 
 
 # The author's peach beside the About credit: their own pixel art, in the
@@ -82,7 +82,7 @@ class GameMenu:
     cave_ambience: bool = False
     menu_sounds: bool = True
     potion_colors: str = 'mac'
-    discord_presence: str = 'off'
+    discord_presence: str = DEFAULT_DISCORD_PRESENCE
     discord_status: str = ''
     # The music's source (pop2.audio.MUSIC_SOURCES) and those prepared.
     music_source: str = 'mac'

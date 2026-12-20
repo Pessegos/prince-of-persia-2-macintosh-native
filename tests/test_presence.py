@@ -653,6 +653,28 @@ class CardTests(unittest.TestCase):
 
 class LifecycleTests(unittest.TestCase):
     @patch('pop2.discord_ipc.DiscordIPC')
+    @patch('pop2.discord_ipc.application_id', return_value='123456789012345678')
+    def test_only_running_the_game_starts_default_sharing(self, get_id, driver):
+        from pop2.game_menu import GameMenu
+        from pop2.preferences import Preferences
+        from pop2.window_controls import WindowControls
+
+        scene = live_scene()
+        scene.discord_presence = Preferences().discord_presence
+        self.assertEqual(scene.discord_presence, 'detailed')
+        self.assertEqual(GameMenu(page='options').discord_presence, scene.discord_presence)
+        scene.presence = presence.Presence(scene)
+        self.addCleanup(scene.presence.stop)
+        get_id.assert_not_called()
+        scene.root.after.assert_not_called()
+        WindowControls.run(scene)
+        scene.root.mainloop.assert_called_once_with()
+        driver.return_value.start.assert_called_once()
+        card = driver.return_value.start.call_args.args[0]
+        self.assertEqual(card['details'], 'Level 1 - The Palace')
+        self.assertEqual(card['assets']['large_image'], 'palace')
+
+    @patch('pop2.discord_ipc.DiscordIPC')
     def test_leaving_pause_and_combat_restores_the_current_exploration_badge(self, driver):
         scene = live_scene()
         scene.discord_presence = 'detailed'
@@ -662,6 +684,7 @@ class LifecycleTests(unittest.TestCase):
         scene.game.combat = Record(player=player, guard=target)
         with patch('pop2.discord_ipc.application_id', return_value='123456789012345678'):
             instance = presence.Presence(scene)
+            instance.configure()
         self.addCleanup(instance.stop)
 
         def check(badge, text):
@@ -693,9 +716,10 @@ class LifecycleTests(unittest.TestCase):
 
     @patch('pop2.discord_ipc.DiscordIPC')
     @patch('pop2.discord_ipc.application_id', return_value='123456789012345678')
-    def test_opt_in_coalescing_privacy_and_teardown(self, get_id, driver):
+    def test_off_coalescing_privacy_and_teardown(self, get_id, driver):
         scene = live_scene()
         instance = presence.Presence(scene)
+        instance.configure()
         scene.root.after.assert_not_called()
         get_id.assert_not_called()
         scene.discord_presence = 'basic'
