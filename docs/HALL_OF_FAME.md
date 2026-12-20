@@ -4,6 +4,8 @@ Press **Alt+H** to see the fastest complete games. Select **History** for
 every timed finish or **Classic** for the original minutes table.
 Click **▶** beside a name to [watch that replay](#watch-route) immediately.
 You can also choose **Watch replay** in the result after saving a victory.
+Choose [Watch highlights](#phase-51--replay-highlights) there for a
+shorter version. The gold star in the player opens the list of moments.
 The [Hall guide](#reading-the-hall) explains the rankings and controls.
 Choose [Speedrun](#speedrun) beside the title or press **S** on a table
 to try the optional clock, race a recorded finish or practise a level.
@@ -131,6 +133,7 @@ of accented letters match. An old Classic row cannot supply a previous time.
 | Select a row or button | Up/Down, Tab, Shift+Tab or point at it | Up/Down on the D-pad or left stick |
 | Open a result | Enter, Space or click the row or its details hint | Lower face button, shown as A on Xbox, Cross on PlayStation or B on Nintendo |
 | Watch a recording | Click **▶** or open the result and select **Watch replay** | Open the result, select **Watch replay** and press the lower face button |
+| Watch a selection | Choose **Watch highlights** in the result or press **H** during a replay | Select **Watch highlights** in the result or the gold star in the player |
 | Go back | Esc or click Back | Right face button |
 | Browse History | Mouse wheel, page buttons or Page Up/Down. Home/End jump to the first/last page. | Shoulder buttons |
 | Enter a name | Type, click to place the caret, double-click or Ctrl+A to select all, Ctrl+V to paste. Choose Letters or press Insert for the on-screen keyboard. | The lower face button on an empty field opens the keyboard. Choose Letters to replace a suggested name. The lower button picks a key, the left button deletes, Start or Done asks for confirmation. |
@@ -391,6 +394,7 @@ detail. The hint on
 | Change level | Page Up/Down or the shoulder buttons. In a one-level recording these change rooms. |
 | Inspect one pose | Comma steps back and period steps forward. Both pause playback. |
 | Change speed | Select the speed button to cycle through 1×, 2×, 4× and ½×. |
+| [Highlights and bookmarks](#phase-51--replay-highlights) | **H** or the star opens the list. **B** adds or removes a bookmark at the current picture. |
 | Return | Esc, Back or the right face button. |
 
 ### Local files and limits
@@ -535,6 +539,78 @@ and then one waits, playback starts near the wait. The amount is still
 measured across the whole stretch. It cannot identify the precise cause
 of the difference inside that stretch.
 
+## Phase 5.1 — Replay highlights
+
+Select **Watch highlights** on a recorded victory to play a short
+selection immediately. During **Watch replay**, **Watch route** or
+**Watch both**, choose the **gold star** beside the speed button or
+press **H**. The player pauses while you browse. Hover over a row or
+select it with the keyboard or controller to preview that moment.
+Open it to pause there. **Back** returns to the point where you opened
+the list, keeping the previous play or pause state.
+
+### Reading the bar
+
+**Markers Auto** shows symbols when you pause or move the pointer near
+the bar. Select that button in the list to cycle through **Always**,
+**Off** and **Auto**. The game remembers your choice. The star and the
+list are available in all three modes.
+
+Point at a symbol for the picture, reason, level and time. Click to
+pause on that picture. A small dot and a count in the preview indicate
+nearby moments. Clicking this group opens the list at the highlighted
+row. The bar below the symbols still accepts clicks and drags anywhere.
+
+| Symbol | What it marks |
+| --- | --- |
+| Gold star | A bookmark you added to this recording |
+| Skull or curved arrow | The last recorded picture before a retry after death or a manual restart. The clock stops before the death animation. |
+| Trophy | A new personal best for a level at the time of this victory |
+| Green or red arrow | Time gained or lost from the current perspective |
+| Chequered flag | The final time, with the last picture of the run |
+
+Solo records use earlier ranked wins under the same name and respect
+the **No loads** filter. The arrows show the biggest level gain and loss
+against the player's previous fastest game. Levels 6 and 7 count together
+because a score alone cannot identify the exit. In **Watch both**, arrows
+use the [shared passages](#where-time-changed) for each level. The preview
+and the selected moment line up both recordings **At mark**.
+
+### Saving a moment
+
+Pause on a picture and choose **Add bookmark** in the list, or press
+**B** on the keyboard while watching. Choose **Bookmarks** to filter
+the list. To remove one, open it and press **B** again or select
+**Remove bookmark**. In a comparison, the bookmark belongs to the solid
+Prince's recording. **Swap** shows the other recording's bookmarks.
+
+Up to 128 [bookmarks](../pop2/ghost_bookmarks.py) fit in a separate
+`replays/<victory ID>.bookmarks.json` beside each recording. Moving the
+recording with this file keeps them together. A missing or unreadable
+bookmark file leaves both the replay and its score available. Bookmarks
+on a practice attempt last only until you leave the viewer.
+
+### Watching the selection
+
+**Watch highlights** shows its length at normal speed. The
+[selection](../pop2/ghost_highlights.py) plays up to 18 clips of at most
+nine seconds each, in order, and always includes the finish. Close events
+can share footage. Quiet levels can show a sword, a life upgrade, a close
+call or the exit. A first victory needs no previous score. The lower
+clock always shows the original elapsed play time.
+
+In **Watch both**, each gain or loss lines up at its own mark. Other
+clips keep your clock alignment if the Princes meet in the lead-up or
+at the moment itself. When they are apart, the player tries **Each
+level** if it brings them together. **Full replay** restores the clock
+alignment you had before the selection.
+
+The arrows beside Play and the mouse wheel move between clips. **Full
+replay** continues from the current picture. Seeking, stepping through
+poses, swapping cameras or changing clock alignment also leaves the
+selection. Changing bookmarks takes effect the next time you start the
+selection. At the end, press Play to watch it again.
+
 ## Verification
 
 With imported assets, run from the project root in PowerShell.
@@ -543,7 +619,7 @@ With imported assets, run from the project root in PowerShell.
 $env:POP2_SHARED_DESKTOP = '1'
 .venv\Scripts\python.exe -m unittest -q tests.test_hall_history tests.test_hall_page tests.test_hall_integration
 .venv\Scripts\python.exe -m unittest -q tests.test_speedrun tests.test_practice tests.test_audio.PolyphonicCueTests
-.venv\Scripts\python.exe -m unittest -q tests.test_ghost_track tests.test_ghost_race tests.test_ghost_sound tests.test_ghost_comparison tests.test_ghost_integration
+.venv\Scripts\python.exe -m unittest -q tests.test_ghost_track tests.test_ghost_race tests.test_ghost_sound tests.test_ghost_comparison tests.test_ghost_highlights tests.test_ghost_integration
 .venv\Scripts\python.exe -m tools.check_ghost_inputs
 .venv\Scripts\python.exe -m unittest -q tests.test_campaign_timer tests.test_story_runtime tests.test_save_slots tests.test_temple_altar tests.test_final_whole_route tests.test_happy_ending
 ```
@@ -722,3 +798,23 @@ the level 81 ticks ahead. The two cues appeared at `0:12.55` and
 every tick in all three clock modes. In a separate SDL check, ten changes
 of camera selected the corresponding music, stopped the old sound and
 returned the mixer channels on closing.
+
+
+### Phase 5.1 checks
+
+The [highlight tests](../tests/test_ghost_highlights.py) cover retries,
+loads, past personal bests, both routes through the ruins, crowded
+markers, simultaneous bookmark edits, damaged files and sound at cuts.
+The [window tests](../tests/test_ghost_integration.py) exercise a hidden
+victory screen with synthetic controller, mouse and keyboard input. They
+check the preview against the full recorded picture, return to the same
+paused result and leave the underlying clock and scores alone.
+
+A local playback check used three scripted test campaigns with supplied
+health and seeds. One recording included a death and a manual restart
+before the ship. Its 41-minute, 59-second game yielded 17 clips totalling
+2 minutes, 33 seconds. Across two solo selections and two comparisons
+in both directions, the viewer rendered 11,330 camera samples in 97
+clips. All 102 checked previews matched the pictures opened from them.
+This checks playback of the recorded port states, including cuts and
+different camera alignments.
