@@ -98,6 +98,11 @@ without changing the target. During practice, **Alt+R** starts another
 attempt and **Alt+N** returns to the suspended campaign. Save and load
 are available again after leaving practice.
 
+In a [Hall replay](HALL_OF_FAME.md#watch-route), click a symbol above
+the timeline to start playing that highlight. Use **H** or the star
+button to inspect a still. **Space** pauses or resumes the run. During
+a story scene **Space** skips it and **Esc** pauses or resumes it.
+
 With God mode enabled in F3 Developer Tools, `+` and `-` add or remove one
 minute from the story countdown after it starts. `Alt+Shift+T` adds one health
 point, increasing the maximum capacity when the meter is full (up to 12).

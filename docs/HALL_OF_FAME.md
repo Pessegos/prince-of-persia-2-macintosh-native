@@ -373,8 +373,20 @@ weapons, impacts and spells, and the moving scenery. The
 [replay painter](../pop2/ghost_projection.py) draws them with the same
 local artwork, layering and clipping as the game, including the port's
 lava, torches, collapsing bridge and harbour. No enemy AI runs during
-playback. The picture stops at the limits of timed play. Story scenes,
-menus and untimed waits are outside the recording.
+playback. Menus and untimed waits are outside the recording.
+
+**Watch replay**, **Watch route** on a victory and **Watch both** play
+the story from the first level through the epilogue. **Space** skips
+the current cutscene. **Esc** or a click pauses and resumes the film.
+It fills the game picture at normal speed, with its own sound. Both
+race clocks stay still. Watching to the end or skipping returns to the
+same tick, camera and speed. After the epilogue the player holds the
+final time. During gameplay **Space** is Play/Pause again.
+
+In **Watch both**, only the solid Prince's story plays. A manual seek
+goes straight to its destination. Rewind to just before a scene and
+play through the transition to see it again. **Watch highlights** and
+practice recordings stay focused on the action.
 
 At **0.5×, 1×, 2× and 4×** you hear the music and game effects through
 your current sound settings. Music, cries, footsteps and impacts
@@ -415,7 +427,8 @@ detail. The hint on
 
 | Action | Controls |
 | --- | --- |
-| Play or pause | Space or the centre play button. Play again at the end to restart. |
+| Play or pause the run | Space or the centre play button. Play again at the end to restart. |
+| During a cutscene | Space or the right face button skips. Esc, a click or the lower face button pauses or resumes. |
 | Preview | Hover over the bar to see the picture, level and time. This also works while paused. Move off the bar to dismiss it. |
 | Seek | Click or drag the bar. Left and Right move five seconds. Home and End go to the ends. |
 | Change room | Click the previous or next button beside Play, or turn the mouse wheel. |
@@ -482,6 +495,22 @@ The viewer uses a separate set of mixer channels and the local sound
 library. No screenshots, recorded audio samples, device identifiers or
 resource paths are stored in the replay. A different soundtrack can
 change the duration or arrangement of a piece.
+
+The [story transitions](../pop2/ghost_story.py) use the existing level
+entrances, restarts and poses. The [Cutscene Viewer](CUTSCENE_VIEWER.md)
+plays the local scene programs on private channels without unlocking
+chapters. This also works for older wins, including scenes skipped in
+the original game. The run stores no footage or skip times. If a
+program is unavailable the player reports it and continues the run.
+Where available, the carpet and throne music carry into their scenes
+at the recorded offset. The vision uses the recorded Prince's position
+and facing.
+
+The first warning follows the first restart of level 4, or its exit
+if there was none. For later reminders the next level's recorded story
+stage takes precedence at an exit. At a retry the viewer estimates the
+stage from the entrance clock and the number of timed updates. Manual
+changes to the countdown or missing diagnostics can affect that estimate.
 
 At 1× the mixer plays the original samples. At the other speeds the
 [replay audio player](../pop2/ghost_tempo.py) joins short, waveform-matched
@@ -851,6 +880,12 @@ unequal finishes, reversible swaps and stale preview jobs. The
 finish IDs and a damaged recording. The [window tests](../tests/test_ghost_integration.py)
 also compare actual actor pixels and return from a dual replay to the
 paused victory screen with the original race and files intact.
+
+The [story tests](../tests/test_ghost_story.py) cover crossings at all
+four speeds, branch and clock evidence, both cameras, the last frame
+before a cut and the first sound after it. Window tests also exercise
+skipping from pause, held Space, missing programs, film completion,
+menu teardown and the final time.
 
 Both Phase 4.1 test campaigns were played back as the primary recording.
 All 57,837 primary samples rendered with their recorded actors. The

@@ -290,6 +290,12 @@ wait at the start of a standalone replay. Chapter thumbnails are silent,
 private excerpts; the opening uses its animated title rather than the publisher
 card. The original campaign's music carry and transitions are unchanged.
 
+[Hall victory replays](HALL_OF_FAME.md#watch-route) also use this player.
+While a film runs, the recording and its comparison clock are suspended.
+Space skips back into the run. The Hall can supply the recorded playhead
+for the carpet and throne songs and the Prince's pose for the vision.
+Watching a victory leaves the collection and its reveal state unchanged.
+
 ## Validation
 
 `tests.test_cutscene_viewer` exercises persistence, legacy-save admission,

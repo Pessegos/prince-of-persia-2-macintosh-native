@@ -47,10 +47,12 @@ def hint(view):
         if panel.track and panel.track.cue_count:
             label = 'Sound at 0.5x, 1x, 2x and 4x.'
         elif panel.track and panel.track.stage_bytes:
-            label = 'This recording has no sound.'
+            label = 'No gameplay sound recorded.'
         else:
             label = 'Prince only. No sound recorded.'
-        return label, 'Left and right seek. Space pauses.'
+        if panel.trial:
+            return label, 'Left and right seek. Space pauses.'
+        return label, 'Space pauses play or skips a cutscene.'
     if key == 'recording':
         return 'Choose a recorded finish.', 'Looking at a run keeps your current target.'
     if key == 'mode':
