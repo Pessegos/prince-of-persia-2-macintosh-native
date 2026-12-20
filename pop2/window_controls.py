@@ -1463,7 +1463,7 @@ class WindowControls(InputRouting):
                 self.game_menu.filter_unavailable = renderer is not None and renderer.unavailable
                 w, h = self.canvas.winfo_width(), self.canvas.winfo_height()
                 size, _ = fit_viewport(w, h, integer=self.game_menu.integer_scaling)
-                self.game_menu.display_size = f"{size[0]} x {size[1]}" if min(w, h) > 1 else ""
+                self.game_menu.set_display_size(size if min(w, h) > 1 else None)
             self.game_menu.discord_presence = getattr(self, 'discord_presence', 'off')
             self.game_menu.discord_status = getattr(getattr(self, 'presence', None), 'status', '')
 

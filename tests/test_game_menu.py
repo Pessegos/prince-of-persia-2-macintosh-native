@@ -50,6 +50,45 @@ class GameMenuModelTests(unittest.TestCase):
         self.assertEqual(fit_viewport(320, 200, integer=True), fit_viewport(320, 200))
         self.assertEqual(fit_viewport(1920, 1080), ((1434, 1080), (243, 0)))
 
+    def test_display_help_follows_keyboard_and_hover_before_the_choice_is_saved(self):
+        menu = GameMenu(page='display')
+        menu.set_display_size((1434, 1080))
+        original = menu.display_help()
+        menu.key('Return')
+        menu.key('Down')
+        self.assertIn('uneven', menu.display_help()[0])
+        hints = set()
+        for i in range(4):
+            left, top, _, _ = menu.option_rect(i)
+            menu.hover(left + 3, top + 5)
+            hints.add(menu.display_help())
+            self.assertEqual(menu.display_filter, 'original')
+        self.assertEqual(len(hints), 4)
+        self.assertLess(menu.option_rect(3)[3], menu.row_rect(3)[1] - menu.HELP_HEIGHT)
+        menu.key('Escape')
+        self.assertEqual(menu.display_help(), original)
+        menu.hover(128, menu.row_rect(1)[1] + 5)
+        self.assertIn('black borders', menu.display_help()[1])
+        menu.key('Down')
+        self.assertIn('Left and Right', menu.display_help()[0])
+
+    def test_display_scale_reports_whole_and_fractional_sizes_even_near_a_whole_step(self):
+        menu = GameMenu(page='display', display_filter='sharp')
+        for window, integer, label, size in [
+                ((1920, 1080), False, '2.81x', '1434 x 1080'),
+                ((1920, 1080), True, '2x', '1020 x 768'),
+                ((3840, 2160), True, '5x', '2550 x 1920'),
+                ((1020, 768), False, '2x', '1020 x 768'),
+                ((1020, 767), False, '1.997x', '1018 x 767'),
+                ((765, 900), False, '1.50x', '765 x 576'),
+                ((255, 192), True, '0.50x', '255 x 192')]:
+            with self.subTest(window=window, integer=integer):
+                menu.set_display_size(fit_viewport(*window, integer=integer)[0])
+                self.assertEqual((menu.scale_label, menu.display_size), (label, size))
+                self.assertEqual('Original' in menu.display_help()[1], '.' not in label)
+        menu.set_display_size(None)
+        self.assertEqual((menu.scale_label, menu.display_size), ('', ''))
+
     def test_display_dropdown_and_preview_clicks_do_not_leak_to_hidden_rows(self):
         menu = GameMenu(page='options', return_to_menu=False)
         row = next(i for i, item in enumerate(menu.items) if item.action == 'display_page')
@@ -58,7 +97,13 @@ class GameMenuModelTests(unittest.TestCase):
         menu.activate()
         self.assertEqual(list(menu.dropdown_choices.values()), ['Original', 'Sharp', 'CRT Macintosh', 'CRT Arcade'])
         self.assertLess(menu.option_rect(3)[3], menu.DISPLAY_PANEL[3])
-        menu.click(128, menu.option_rect(2)[1] + 5)
+        # The compact list leaves Preview visible. Clicking it dismisses
+        # the list without applying the filter or starting a preview.
+        menu.click(128, menu.row_rect(2)[1] + 5)
+        self.assertEqual((menu.dropdown, menu.display_filter, menu.preview_filter), (False, 'original', ''))
+        menu.activate()
+        x, y, *_ = menu.option_rect(2)
+        menu.click(x + 5, y + 5)
         self.assertEqual(menu.display_filter, 'crt_mac')
         menu.click(100, menu.row_rect(2)[1] + 4)
         self.assertFalse(menu.hover(100, menu.row_rect(1)[1] + 3))
@@ -187,6 +232,34 @@ class GameMenuModelTests(unittest.TestCase):
             self.assertFalse(menu.dropdown)
             self.assertEqual(getattr(menu, action), value)
 
+    def test_dropdown_hits_exclude_borders_shadow_and_exposed_controls(self):
+        for page in GameMenu.SETTING_PAGES:
+            menu = GameMenu(page=page)
+            for index, item in enumerate(menu.items):
+                if item.action not in menu.CHOICES:
+                    continue
+                menu.focus = index
+                menu.activate()
+                left, top, right, bottom = menu.dropdown_layout().box
+                if item.action != 'discord_presence':
+                    self.assertGreater(left, menu.row_rect(index)[0])
+                for i in range(len(menu.dropdown_choices)):
+                    x, y, end, low = menu.option_rect(i)
+                    self.assertEqual(menu.hit(x, y), i)
+                    self.assertEqual(menu.hit(end - 0.1, low - 0.1), i)
+                for point in [(left, top), (right, bottom), (right + 1, top + 8), (left - 1, bottom - 5)]:
+                    self.assertIsNone(menu.hit(*point))
+                menu.key('Escape')
+        sound = GameMenu(page='sound', music_sources=tuple(GameMenu.MUSIC_SOURCE_LABELS))
+        sound.focus = next(i for i, item in enumerate(sound.items) if item.action == 'music_source')
+        sound.activate()
+        rows = [sound.option_rect(i) for i in range(len(sound.dropdown_choices))]
+        sound.dos_progress = 0.37
+        self.assertEqual(rows, [sound.option_rect(i) for i in range(len(sound.dropdown_choices))])
+        # Over Ambient music, immediately to the left of the popup.
+        sound.click(110, sound.row_rect(sound.focus + 1)[1] + 8)
+        self.assertEqual((sound.dropdown, sound.music, sound.music_source), (False, True, 'mac'))
+
     def test_invalid_options_cannot_opt_a_player_in(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / 'preferences.json'
@@ -295,7 +368,8 @@ class GameMenuModelTests(unittest.TestCase):
         left, top, right, bottom = menu.CAPTURE_CONTROLS[0]
         menu.click(left + 8, top + 8)
         self.assertTrue(menu.dropdown)
-        menu.click(left + 8, bottom + 3 * menu.ROW_HEIGHT + 8)
+        self.assertIsNone(menu.hit(left + 8, bottom))
+        menu.click(left + 8, menu.option_rect(3)[1] + 8)
         self.assertEqual(menu.screenshot_scale, 4)
         self.assertFalse(menu.dropdown)
 
@@ -2130,6 +2204,34 @@ class GameMenuSceneTests(unittest.TestCase):
         self.assertEqual(menu.menu_scroll, 0)
         self.assertEqual(menu.hit(90, menu.row_rect(last)[1] + 8), last)
 
+    def test_display_help_fits_the_original_font_and_stays_clear_of_the_list_and_back(self):
+        font = self.scene.ui_font
+        menu = GameMenu(page='display')
+        menu.set_display_size((1434, 1080))
+        viewport = self.scene.native_viewport
+        menu.activate()
+        for i in range(4):
+            menu.option_index = i
+            lines = menu.display_help()
+            self.assertEqual(len(lines), 2)
+            for value in lines:
+                self.assertLessEqual(font.text(value).width, 352)
+            image = menu.draw(viewport, font)
+            with patch.object(menu, 'display_help', return_value=()):
+                blank = menu.draw(viewport, font)
+            left, top, right, bottom = ImageChops.difference(
+                image.convert('RGB'), blank.convert('RGB')).getbbox()
+            self.assertGreater(top, menu.option_rect(3)[3])
+            self.assertLess(bottom, menu.row_rect(3)[1])
+            self.assertTrue(80 <= left < right <= 432)
+        menu.key('Escape')
+        for width, height in ((1434, 1080), (2868, 2160), (2550, 1920)):
+            menu.set_display_size((width, height))
+            label = menu.display_items[1].label
+            used = sum(font.text(s).width for s in (label, menu.scale_label, menu.display_size))
+            # Checkbox, margins, gap and dot take another 66 pixels.
+            self.assertLessEqual(used + 66, 352)
+
     def test_display_preview_scales_the_real_picture_and_only_saves_on_apply(self):
         self.keep_preferences_here()
         scene = self.scene
@@ -2140,6 +2242,7 @@ class GameMenuSceneTests(unittest.TestCase):
             menu.focus = next(i for i, item in enumerate(menu.items) if item.action == 'display_page')
             self.press('Return')
             self.assertEqual(menu.display_size, '1434 x 1080')
+            self.assertEqual(menu.scale_label, '2.81x')
             menu.focus = 2
             self.press('Return')
             self.press('Up')
@@ -2159,6 +2262,13 @@ class GameMenuSceneTests(unittest.TestCase):
             self.assertEqual((load_preferences().display_filter, load_preferences().integer_scaling),
                              ('sharp', True))
             self.assertEqual(menu.display_size, '1020 x 768')
+            self.assertEqual(menu.scale_label, '2x')
+            with patch.object(scene.canvas, 'winfo_width', return_value=3840), \
+                    patch.object(scene.canvas, 'winfo_height', return_value=2160):
+                scene.resize_viewport(None)
+                self.assertEqual((menu.scale_label, menu.display_size), ('5x', '2550 x 1920'))
+            scene.resize_viewport(None)
+            self.assertEqual(menu.scale_label, '2x')
             self.press('p', 0x20000)
             self.assertIsNone(scene.game_menu)
             expected = scene.native_viewport.crop(VISIBLE_VIEWPORT).convert('RGB').resize(
@@ -2503,6 +2613,42 @@ class GameMenuSceneTests(unittest.TestCase):
                                          else (64, 64, 64, 255))
                     else:
                         self.assertNotEqual(corner, (24, 24, 24, 255))
+
+    def test_open_fields_keep_the_full_value_clear_of_the_frame_arrow_and_tick(self):
+        font = self.scene.ui_font
+        viewport = self.scene.native_viewport
+        for page in GameMenu.SETTING_PAGES:
+            menu = GameMenu(page=page, music_sources=tuple(GameMenu.MUSIC_SOURCE_LABELS))
+            for index, item in enumerate(menu.items):
+                if item.action not in menu.CHOICES:
+                    continue
+                menu.focus = index
+                for key, label in menu.CHOICES[item.action].items():
+                    with self.subTest(field=item.action, value=label):
+                        setattr(menu, item.action, key)
+                        menu.activate()
+                        saved = menu.option_index
+                        menu.key("Down")
+                        popup = menu.dropdown_layout()
+                        left, top, right, bottom = popup.field
+                        image = menu.draw(viewport, font)
+                        # Sound Blaster used to touch the left border on reopening.
+                        ink = font.text(label).getbbox()
+                        self.assertGreaterEqual(right - 21 - font.text(label).width + ink[0] - left, 7)
+                        self.assertGreaterEqual(left - (90 + font.text(item.label).width), 8)
+                        self.assertLessEqual(19 + ink[2] + 7, popup.box[2] - popup.box[0])
+                        field = image.crop((left + 1, top + 1, right - 16, bottom))
+                        ground = Image.new("RGBA", field.size, field.getpixel((0, 0)))
+                        bounds = ImageChops.difference(field.convert('RGB'), ground.convert('RGB')).getbbox()
+                        self.assertEqual(bounds[2] - bounds[0], ink[2] - ink[0])
+                        self.assertGreaterEqual(bounds[0], 6)
+                        self.assertGreaterEqual(field.width - bounds[2], 5)
+                        # The saved tick stays in its own row as the highlight moves.
+                        x, y, _, low = popup.row(saved)
+                        tick = image.crop((x, y, x + 13, low))
+                        self.assertIn((244, 216, 115, 255), {v for _, v in tick.getcolors()})
+                        self.assertEqual(getattr(menu, item.action), key)
+                        menu.key('Escape')
 
     def test_the_discord_choices_and_hints_fit_the_bitmap_font(self):
         font = self.scene.ui_font

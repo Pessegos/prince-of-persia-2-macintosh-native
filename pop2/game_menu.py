@@ -6,6 +6,7 @@ from PIL import Image, ImageColor, ImageDraw
 
 from pop2.game_ui import DevelopmentMenu, VISIBLE_SIZE, centered_panel
 from pop2 import hall_view, menu_theme
+from pop2.dropdown import Dropdown, selector_arrow
 from pop2.menu_theme import c
 from pop2.preferences import DISCORD_MODES, DISPLAY_FILTERS, POTION_COLORS
 
@@ -124,6 +125,7 @@ class GameMenu:
     display_filter: str = "original"
     integer_scaling: bool = False
     display_size: str = ""
+    display_scale: float = 0.0
     filter_unavailable: bool = False
     preview_filter: str = ""
     preview_integer: bool = False
@@ -141,13 +143,27 @@ class GameMenu:
     HEADING_HEIGHT = 24
     BACK_GAP = 10
     OPTIONS_PANEL = centered_panel(384, 36 + 3 * HEADING_HEIGHT + 9 * ROW_HEIGHT + BACK_GAP + 14)
-    DISPLAY_PANEL = centered_panel(384, 36 + HEADING_HEIGHT + 4 * ROW_HEIGHT + BACK_GAP + 18)
+    HELP_HEIGHT = 44
+    # Two profiles sit over the lower settings. Leave room for the other two
+    # above the filter's help, without moving the field or Back when opening it.
+    FILTER_SPACE = 40
+    DISPLAY_PANEL = centered_panel(384, 36 + HEADING_HEIGHT + 4 * ROW_HEIGHT
+                                   + FILTER_SPACE + HELP_HEIGHT + BACK_GAP + 18)
+    FILTER_HELP = {
+        "original": ("Shows the original pixel edges", "without smoothing or glow."),
+        "sharp": ("Softens uneven pixel edges", "while keeping fine details sharp."),
+        "crt_mac": ("Fine scanlines and a subtle glow", "around bright details."),
+        "crt_arcade": ("Bolder scanlines, richer colors", "and a stronger glow."),
+    }
     PREVIEW_CONTROLS = ((88, "Left"), (176, "Right"), (282, "Up"), (408, "Return"), (511, "Escape"))
     SOUND_PANEL = centered_panel(384, 36 + 2 * HEADING_HEIGHT + 8 * ROW_HEIGHT + BACK_GAP + 14)
     MUSIC_SOURCE_LABELS = {'mac': 'Macintosh', 'dos-sb': 'Sound Blaster', 'dos-mt32': 'Roland MT-32',
                            'dos-speaker': 'PC Speaker'}
     CHOICES = {'music_source': MUSIC_SOURCE_LABELS, 'potion_colors': POTION_COLORS,
                'discord_presence': DISCORD_MODES, 'display_filter': DISPLAY_FILTERS}
+    # The longest value in NFNT 23331 plus the arrow and its margins. The
+    # same room below the value holds the tick and the unsqueezed labels.
+    FIELD_WIDTHS = {'music_source': 151, 'potion_colors': 116, 'discord_presence': 104, 'display_filter': 154}
     DISCORD_HINTS = {'off': 'No sharing', 'basic': 'Game and session time',
                      'detailed': 'Also level and activity'}
     DOS_CHOICES = {'dos_folder': 'Choose folder...', 'dos_file': 'Choose file...', 'dos_back': 'Back'}
@@ -224,6 +240,41 @@ class GameMenu:
             MenuItem("display_preview", "Preview", ""),
             MenuItem("display_back", "Back", ""),
         )
+
+    def set_display_size(self, size):
+        """Report the actual picture, excluding the borders. On a fractional
+        fit the limiting dimension is exact and the other is rounded down."""
+        if size is None:
+            self.display_size, self.display_scale = "", 0.0
+            return
+        self.display_size = f"{size[0]} x {size[1]}"
+        self.display_scale = max(length / native for length, native in zip(size, VISIBLE_SIZE))
+
+    @property
+    def scale_label(self):
+        scale = self.display_scale
+        if not scale:
+            return ""
+        if scale.is_integer():
+            return f"{int(scale)}x"
+        # A window one pixel short of 2x must not claim to be exactly 2x.
+        decimals = 3 if round(scale, 2).is_integer() else 2
+        return f"{scale:.{decimals}f}x"
+
+    def display_help(self):
+        action = self.display_items[self.focus].action
+        if action == "display_filter":
+            profile = tuple(DISPLAY_FILTERS)[self.option_index] if self.dropdown else self.display_filter
+            if self.filter_unavailable and profile != "original":
+                return ("This filter needs OpenGL 3.3.", "Using Original for now.")
+            if profile == "sharp" and self.display_scale and self.display_scale.is_integer():
+                return ("Softens uneven pixel edges.", "Looks like Original at this size.")
+            return self.FILTER_HELP[profile]
+        if action == "integer_scaling":
+            return ("Keeps every pixel the same size.", "May leave larger black borders.")
+        if action == "display_preview":
+            return ("Switch filters with Left and Right.", "Up or Down changes the scale.")
+        return ("Changes are saved automatically.",)
 
     @property
     def sound_items(self):
@@ -429,14 +480,25 @@ class GameMenu:
         setattr(self, action, value)
         return action
 
-    def dropdown_row(self, index):
+    def dropdown_layout(self):
+        if self.page == 'screenshots':
+            return Dropdown(self.CAPTURE_CONTROLS[0], len(self.CAPTURE_SIZES), height=19)
         left, top, right, bottom = self.row_rect(self.focus)
-        # Open the last option upwards to keep the list inside the frame.
-        first = bottom + 1
-        if self.items[self.focus].action == 'discord_presence':
-            first = top - len(self.dropdown_choices) * self.ROW_HEIGHT
-        top = first + index * self.ROW_HEIGHT
-        return (left, top, right, top + self.ROW_HEIGHT - 1)
+        action = self.items[self.focus].action
+        field = (right - self.FIELD_WIDTHS[action], top, right, bottom)
+        count = len(self.dropdown_choices)
+        if self.dos_request:
+            return Dropdown(field, count + 1, list_left=left)
+        if action == 'discord_presence':
+            # Cover whole rows above Misc and keep all three descriptions.
+            return Dropdown(field, count, height=self.ROW_HEIGHT, upwards=True, list_left=left)
+        if action == 'music_source' and self.dos_progress is not None:
+            # Frame the whole progress bar without moving the choices under the pointer.
+            return Dropdown((self.VALUE_LEFT - 10, top, right, bottom), count, list_left=field[0])
+        return Dropdown(field, count)
+
+    def dropdown_row(self, index):
+        return self.dropdown_layout().row(index)
 
     def option_rect(self, index):
         # The DOS picker uses the first row for its title and requested soundtrack.
@@ -569,6 +631,8 @@ class GameMenu:
                    + self.HEADING_HEIGHT * sum(1 for first in self.headings if first <= index))
             if index == len(self.items) - 1:
                 top += self.BACK_GAP
+                if self.page == "display":
+                    top += self.FILTER_SPACE + self.HELP_HEIGHT
                 return (190, top, 322, top + self.ROW_HEIGHT + 2)
             return (80, top, 432, top + self.ROW_HEIGHT - 2)
         top = self.ROW_TOP + (index - self.menu_scroll) * self.ROW_HEIGHT
@@ -609,17 +673,14 @@ class GameMenu:
             return self.screenshot_gallery.hit(x, y)
         if self.page == 'saves':
             return self.save_browser.hit(x, y)
+        if self.dropdown and self.page in ("screenshots", *self.SETTING_PAGES):
+            index = self.dropdown_layout().hit(x, y)
+            if self.dos_request and self.page == "sound":
+                return index - 1 if index else None  # the first row is a heading
+            return index
         if self.page == "screenshots":
-            if self.dropdown:
-                left, _top, right, bottom = self.CAPTURE_CONTROLS[0]
-                if left <= x < right and bottom <= y < bottom + 4 * self.ROW_HEIGHT:
-                    return int((y - bottom) // self.ROW_HEIGHT)
-                return None
             return next((i for i, rect in enumerate(self.CAPTURE_CONTROLS)
                          if DevelopmentMenu.contains(rect, x, y)), None)
-        if self.page in self.SETTING_PAGES and self.dropdown:
-            return next((i for i in range(len(self.dropdown_choices))
-                         if DevelopmentMenu.contains(self.option_rect(i), x, y)), None)
         if self.page in self.LIST_PAGES:
             return next((i for i in self.visible_indices()
                          if DevelopmentMenu.contains(self.row_rect(i), x, y)), None)
@@ -819,21 +880,29 @@ class GameMenu:
                 slider(index, item.level, selected, heard)
                 text(f"{item.level * 100 // self.VOLUME_LEVELS}%", right, y, white if heard else muted, "right")
                 return
-            if item.action == "music_source" and self.dos_progress is not None:
-                # Being prepared: a volume's groove, inlaid as far as it has gone.
-                fraction = max(0.0, min(1.0, self.dos_progress))
-                groove(index, self.volume_x(round(fraction * self.VOLUME_LEVELS)), gold)
-                text(f"{int(fraction * 100)}%", right - 18, y, color, "right")
-                draw.polygon(((right - 9, y + 3), (right + 1, y + 3), (right - 4, y + 9)),
-                             fill=gold if selected else white, outline=c("#0c0c0c"))
-                return
             if item.action in self.CHOICES:
-                text(item.shortcut, right - 18, y, color, "right")
-                draw.polygon(((right - 9, y + 3), (right + 1, y + 3), (right - 4, y + 9)),
-                             fill=gold if selected else white, outline=c("#0c0c0c"))
+                value = item.shortcut
+                if item.action == "music_source" and self.dos_progress is not None:
+                    # Being prepared: a volume's groove, inlaid as far as it has gone.
+                    fraction = max(0.0, min(1.0, self.dos_progress))
+                    groove(index, self.volume_x(round(fraction * self.VOLUME_LEVELS)), gold)
+                    value = f"{int(fraction * 100)}%"
+                text(value, right - 11, y, color, "right")
+                selector_arrow(draw, rect, selected, self.dropdown and index == self.focus,
+                               upwards=item.action == 'discord_presence')
                 return
             if item.action in ("sound_page", "display_page", "display_preview"):
                 arrow(right, y, 1, gold if selected else white)
+                return
+            if item.action == "integer_scaling" and self.dropdown:
+                return  # The open filter list would cut the scale in half.
+            if item.action == "integer_scaling" and self.display_scale:
+                # The Macintosh font has no middle dot. Draw the separator
+                # between the scale and resolution in the current theme.
+                divider = right - font.text(item.shortcut, color).width - 9
+                text(item.shortcut, right, y, color, "right")
+                draw.rectangle((divider - 1, y + 4, divider + 1, y + 6), fill=muted)
+                text(self.scale_label, divider - 9, y, gold, "right", divider - label_end - 17)
                 return
             # The game's NFNT replaces '+' with a trademark glyph. The shortcut
             # has the room the label leaves: squeezed, a glyph loses columns.
@@ -845,37 +914,28 @@ class GameMenu:
             text("Screenshots", 256, panel_top + 18, gold, "center")
             text("PNG size", 100, panel_top + 52)
             left, top, right, bottom = self.CAPTURE_CONTROLS[0]
-            draw.rectangle((left, top, right, bottom), fill=c("#303030") if self.focus == 0 else c("#222222"),
+            draw.rectangle((left, top, right, bottom),
+                           fill=c("#303030") if self.focus == 0 and not self.dropdown else c("#222222"),
                            outline=gold if self.focus == 0 else c("#626262"))
             text(self.CAPTURE_SIZES[self.screenshot_scale - 1], left + 10, top + 9, max_width=right - left - 34)
-            draw.polygon(((right - 15, top + 12), (right - 7, top + 12),
-                          (right - 11, top + 16)), fill=white)
-            button(self.CAPTURE_CONTROLS[1], "Choose folder...", self.focus == 1)
-            encoded = self.screenshot_folder.replace("\\", "/").encode("mac_roman", errors="replace")
-            encoded = bytes(code if code in font.glyphs else 63 for code in encoded)
-            widths = [font.glyphs[code][2] for code in encoded]
-            width, start = sum(widths), 0
-            if width > 312:
-                limit = 312 - font.text("...").width
-                while width > limit and start < len(widths):
-                    width -= widths[start]
-                    start += 1
-            text(("..." if start else "") + encoded[start:].decode("mac_roman"), 100, panel_top + 126, muted)
+            selector_arrow(draw, self.CAPTURE_CONTROLS[0], self.focus == 0, self.dropdown)
+            if not self.dropdown:
+                button(self.CAPTURE_CONTROLS[1], "Choose folder...", self.focus == 1)
+                encoded = self.screenshot_folder.replace("\\", "/").encode("mac_roman", errors="replace")
+                encoded = bytes(code if code in font.glyphs else 63 for code in encoded)
+                widths = [font.glyphs[code][2] for code in encoded]
+                width, start = sum(widths), 0
+                if width > 312:
+                    limit = 312 - font.text("...").width
+                    while width > limit and start < len(widths):
+                        width -= widths[start]
+                        start += 1
+                text(("..." if start else "") + encoded[start:].decode("mac_roman"), 100, panel_top + 126, muted)
             button(self.CAPTURE_CONTROLS[2], "Save PNG", self.focus == 2)
             button(self.CAPTURE_CONTROLS[3], "Back" if self.return_to_menu else "Close", self.focus == 3)
             if self.error or self.screenshot_status:
                 text(self.error or self.screenshot_status, 100, panel_top + 202,
                      c("#ff9b9b") if self.error else gold, max_width=312)
-            if self.dropdown:
-                left, _top, right, bottom = self.CAPTURE_CONTROLS[0]
-                draw.rectangle((left, bottom, right, bottom + 4 * self.ROW_HEIGHT),
-                               fill=c("#222222"), outline=gold)
-                for index, label in enumerate(self.CAPTURE_SIZES):
-                    y = bottom + index * self.ROW_HEIGHT
-                    if index == self.option_index:
-                        draw.rectangle((left + 1, y + 1, right - 1, y + self.ROW_HEIGHT - 1), fill=c("#454545"))
-                    text(label, left + 8, y + 6,
-                         gold if index == self.screenshot_scale - 1 else white, max_width=right - left - 16)
         elif self.page == "confirm":
             text("New game?", 256, panel_top + 20, gold, "center")
             text("Restart the game?", 256, panel_top + 57, align="center")
@@ -908,45 +968,29 @@ class GameMenu:
                     text(hint, self.VALUE_RIGHT, heading_y, muted, "right")
                 if heading == "Misc" and selected.action == "discord_presence" and self.discord_status:
                     text(self.discord_status, self.VALUE_RIGHT, heading_y, muted, "right")
-                if self.page == "sound" and heading == "Playback" and self.soundtrack_status:
-                    kind, status = self.soundtrack_status
-                    text(status, self.VALUE_RIGHT, heading_y, c(self.STATUS_COLORS.get(kind, "#999999")), "right")
-                elif (self.page == "sound" and heading == "Playback" and selected.action == "music_source"
-                        and len(self.music_sources) > 1):
-                    # The port's key for the same choice, heard anywhere (WindowControls.next_music_source).
-                    text(self.SOUNDTRACK_HINT, self.VALUE_RIGHT, heading_y, muted, "right")
+                if self.page == "sound" and heading == "Playback":
+                    # The long setup instructions fit beside Playback, clear of the compact list.
+                    need = ""
+                    if self.dropdown and not self.dos_request:
+                        need = self.music_source_need(tuple(self.MUSIC_SOURCE_LABELS)[self.option_index])
+                    if need:
+                        text(need, self.VALUE_RIGHT, heading_y, gold, "right")
+                    elif self.soundtrack_status:
+                        kind, status = self.soundtrack_status
+                        text(status, self.VALUE_RIGHT, heading_y, c(self.STATUS_COLORS.get(kind, "#999999")), "right")
+                    elif selected.action == "music_source" and len(self.music_sources) > 1:
+                        text(self.SOUNDTRACK_HINT, self.VALUE_RIGHT, heading_y, muted, "right")
             back_rect = self.row_rect(len(items) - 1)
+            if self.page == "display":
+                lines = self.display_help()
+                center = back_rect[1] - (self.HELP_HEIGHT + self.BACK_GAP) // 2
+                if not self.dropdown:
+                    center -= self.FILTER_SPACE // 2
+                hint_color = mix(muted, white, 0.3)
+                for line, value in enumerate(lines):
+                    y = center + 18 * line - 9 * (len(lines) - 1)
+                    text(value, 256, y, hint_color, "center", center_y=True)
             button(back_rect, items[-1].label, self.focus == len(items) - 1)
-            if self.dropdown:
-                action = selected.action
-                if self.dos_request:
-                    rect = self.dropdown_row(0)
-                    draw.rectangle(rect, fill=c("#181818"), outline=c("#404040"))
-                    text("Choose DOS game", rect[0] + 10, rect[1] + 5, gold)
-                    text(self.MUSIC_SOURCE_LABELS[self.dos_request], rect[2] - 10, rect[1] + 5, white, "right")
-                for i, (source, label) in enumerate(self.dropdown_choices.items()):
-                    rect = self.option_rect(i)
-                    active = i == self.option_index
-                    draw.rectangle(rect, fill=c("#303030") if active else c("#222222"),
-                                   outline=gold if active else c("#404040"))
-                    if self.dos_request:
-                        text(label, rect[0] + 10, rect[1] + 5, white)
-                        if source == 'dos_folder':
-                            text("Installed game", rect[2] - 10, rect[1] + 5, muted, "right")
-                        elif source == 'dos_file':
-                            text("ZIP, ISO or game file", rect[2] - 10, rect[1] + 5, muted, "right")
-                        continue
-                    color = gold if source == getattr(self, action) else white
-                    if action == "music_source" and source not in self.music_sources:
-                        color = muted
-                    text(label, rect[0] + 10, rect[1] + 5, color)
-                    if action == "discord_presence":
-                        text(self.DISCORD_HINTS[source], rect[2] - 10, rect[1] + 5,
-                             white if active else muted, "right")
-                    elif action == "music_source" and active:
-                        need = self.music_source_need(source)
-                        if need:
-                            text(need, rect[2] - 10, rect[1] + 5, muted, "right")
         else:
             text("Game Menu", 256, panel_top + 14, gold, "center")
             for i in self.visible_indices():
@@ -962,7 +1006,52 @@ class GameMenu:
                 text("Save unavailable right now" if self.items[self.focus].action == 'save'
                      else "Not implemented yet", 256, panel[3] + 5, muted, "center")
         menu_theme.watermark(image, panel)
+        if self.dropdown and self.page in ("screenshots", *self.SETTING_PAGES):
+            self.draw_dropdown(image, draw, text)
         if self.page == "about":
             # After the theme's sign, which only recolours bare panel pixels.
             image.alpha_composite(peach_mark(), (400, panel_top + 155))
         return image
+
+    def draw_dropdown(self, image, draw, text):
+        """Draw above the page and its watermark so the list reads as a separate layer."""
+        popup = self.dropdown_layout()
+        if self.page == "screenshots":
+            popup.draw(draw, self.option_index, self.screenshot_scale - 1)
+            for i, label in enumerate(self.CAPTURE_SIZES):
+                text(label, *popup.label_position(i))
+            return
+
+        items = self.items
+        for i in range(len(items)):
+            if i != self.focus:
+                popup.dim(image, self.row_rect(i))
+        gold, white, muted = c("#f4d873"), c("#eeeeee"), c("#999999")
+        left, _, right, _ = popup.box
+        choices = self.dropdown_choices
+        if self.dos_request:
+            # These are commands, so the first row is a heading and there is no tick.
+            popup.draw(draw, self.option_index + 1)
+            y = popup.row(0)[1] + 5
+            text("Choose DOS game", left + 10, y, gold)
+            text(self.MUSIC_SOURCE_LABELS[self.dos_request], right - 10, y, white, "right")
+            hints = {'dos_folder': 'Installed game', 'dos_file': 'ZIP, ISO or game file'}
+            for i, (source, label) in enumerate(choices.items()):
+                y = popup.row(i + 1)[1] + 5
+                text(label, left + 10, y)
+                if source in hints:
+                    text(hints[source], right - 10, y, white if i == self.option_index else muted, "right")
+            return
+
+        action = items[self.focus].action
+        saved = getattr(self, action)
+        popup.draw(draw, self.option_index, tuple(choices).index(saved) if saved in choices else None)
+        for i, (source, label) in enumerate(choices.items()):
+            x, y = popup.label_position(i)
+            active = i == self.option_index
+            color = white
+            if action == "music_source" and source not in self.music_sources:
+                color = mix(muted, white, 0.6) if active else muted
+            text(label, x, y, color)
+            if action == "discord_presence":
+                text(self.DISCORD_HINTS[source], right - 10, y, white if active else muted, "right")
