@@ -147,6 +147,13 @@ class ComparisonPlayerTests(unittest.TestCase):
         self.assertEqual(pair.interval(15), (15, 18))
         self.assertEqual(pair.interval(17), (15, 18))
 
+    def test_step_reaches_the_other_finish_even_if_the_rival_was_out_of_view(self):
+        a, b = track(pose(1, 6), 1), track(2)
+        pair = Comparison(a, b)
+        self.assertEqual(pair.interval(4), (0, 5))
+        self.assertEqual(pair.interval(5), (5, 6))
+        self.assertEqual(pair.read(a.levels[1], 5, pair.analyse(1)).status, 'Finished')
+
     def test_swap_retains_speed_pause_and_source_including_an_already_finished_target(self):
         v = self.view
         v.seek(18)
@@ -186,6 +193,35 @@ class ComparisonPlayerTests(unittest.TestCase):
         v.close()
         bank.close.assert_called_once_with()
         self.assertIsNone(v.sound)
+
+    def test_swap_stops_the_old_cues_and_keeps_one_private_mixer_bank(self):
+        from pop2.ghost_sound import MIXED, START
+        v = self.view
+        source = Mock(music_source='mac', music_enabled=True, sound_enabled=True, volume_levels={})
+        bank = source.practice_audio.return_value
+        bank.speaker = False
+        for sound, part in ((10, self.a.levels[1]), (11, self.b.levels[1])):
+            part.stage.sounds = [(0, ((START, sound, MIXED),))]
+        v.listen(source)
+        v.advance(1)
+        bank.playback.play_effect.assert_called_once_with(10)
+        v.activate('play')
+        v.activate('swap')
+        source.sound_enabled = False
+        v.advance(2)
+        bank.reset.assert_called_once_with()
+        bank.copy_settings.assert_called_once_with(source)
+        self.assertEqual(bank.playback.play_effect.call_count, 1)
+        source.sound_enabled = True
+        v.activate('play')
+        self.assertEqual([c.args[0] for c in bank.playback.play_effect.call_args_list], [10, 11])
+        v.activate('swap')
+        v.advance(3)
+        self.assertEqual([c.args[0] for c in bank.playback.play_effect.call_args_list], [10, 11, 10])
+        source.practice_audio.assert_called_once_with()
+        bank.close.assert_not_called()
+        v.close()
+        bank.close.assert_called_once_with()
 
     def test_an_old_thumbnail_cannot_replace_the_new_angle_and_worker_is_reused(self):
         from concurrent.futures import Future

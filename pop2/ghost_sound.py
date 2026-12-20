@@ -73,18 +73,23 @@ class Soundtrack:
     """Indexed events and a private mixer bank for a single visit to Watch route."""
 
     def __init__(self, track, engine, source=None):
-        from pop2.audio import SURF_CUE
-
         self.engine = engine
         self.source = source
         self.settings = self.preferences() if source is not None else None
+        self.last = None
+        self.paused = False
+        self.select(track)
+
+    def select(self, track):
+        """Replace only the cue index. Keep this viewer's private mixer and samples."""
+        from pop2.audio import SURF_CUE
+
+        self.stop()
         self.starts = []
         self.ticks = []
         self.events = []
         self.music = []
         self.surf = []
-        self.last = None
-        self.paused = False
         for part in track.levels.values():
             self.starts.extend(part.start + v.tick for v in part.visits
                                if v.tick == 0 or part.pose_at(v.tick).flags & BRANCH)

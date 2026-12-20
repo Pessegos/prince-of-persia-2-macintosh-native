@@ -173,7 +173,19 @@ class Comparison:
         start, end = pose_interval(part, tick)
         offset = self.offset(part)
         other = self.target.levels[part.number]
-        if not compatible(part, other):
+        same = compatible(part, other)
+        # Even with no rival sprite, stepping must reach the exact instant
+        # the other clock starts, finishes or switches to a different route.
+        origin = other.start - offset
+        edges = [-offset, self.target.ticks - offset]
+        if self.sync == 'level' or not same:
+            edges.extend((origin, origin + other.ticks))
+        for edge in edges:
+            if tick < edge:
+                end = min(end, edge)
+            else:
+                start = max(start, edge)
+        if not same:
             return start, end
         visit = part.visit_at(tick - part.start)
         arrival = other.time_for(visit)
@@ -181,7 +193,6 @@ class Comparison:
             return start, end
         i = bisect_right(other.starts, arrival)
         departure = other.starts[i] if i < len(other.starts) else other.ticks
-        origin = other.start - offset
         if tick < origin + arrival:
             return start, min(end, origin + arrival)
         if tick >= origin + departure:

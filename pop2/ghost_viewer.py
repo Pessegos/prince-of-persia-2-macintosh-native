@@ -52,7 +52,6 @@ class RouteViewer(ReplayPictures):
         if self.swap_back and self.swap_back[0] == old:
             at = self.swap_back[1]
         other = self.comparison.swap()
-        self.close_sound()
         self.bind(other.run, other)
         self.index_jumps()
         self.preview.reset(self.track, self.resources, other)
@@ -60,7 +59,10 @@ class RouteViewer(ReplayPictures):
         # A finished or not-yet-started run has no corresponding frame.
         # Swapping straight back while paused must still be reversible.
         self.swap_back = at, old
-        self.listen(self.audio_source)
+        if self.sound is None:
+            self.listen(self.audio_source)
+        else:
+            self.sound.select(self.track)
 
     def listen(self, audio):
         """Allocate a private bank only for recordings with game sounds."""
