@@ -2,10 +2,12 @@
 
 from dataclasses import replace
 import unittest
+from unittest.mock import Mock, patch
 
 from pop2.ghost_comparison import Comparison, Crossing, Stretch, shared_passages
 from pop2.ghost_pose import LOADED, RETRY
 from pop2.ghost_track import Track
+from pop2.ghost_viewer import RouteViewer
 from tests.test_ghost_track import pose, segment
 
 
@@ -104,3 +106,92 @@ class ComparisonClockTests(unittest.TestCase):
         self.assertEqual(marked.read(a.levels[1], 230, analysis), (pose(3), 'Together', 5))
         self.assertEqual(marked.swap().highlight.change, -5)
         self.assertEqual(marked.cycle().cycle().cycle(), marked)
+
+
+class ComparisonPlayerTests(unittest.TestCase):
+    def setUp(self):
+        self.a = track(pose(1, 6), 1, 2, 2)
+        self.b = track(1, 1, 2)
+        self.view = RouteViewer(self.a, None, comparison=Comparison(self.a, self.b))
+        self.addCleanup(self.view.close)
+
+    def test_step_forward_and_back_includes_the_other_players_intermediate_poses(self):
+        v = self.view
+        for expected in [5, 6, 10, 11, 15, 16, 21]:
+            v.step(1)
+            self.assertEqual(v.position, expected)
+            self.assertFalse(v.playing)
+        for expected in [15, 11, 10, 6, 5, 0, 0]:
+            v.step(-1)
+            self.assertEqual(v.position, expected)
+
+    def test_swap_retains_speed_pause_and_source_including_an_already_finished_target(self):
+        v = self.view
+        v.seek(18)
+        v.activate('play')
+        v.activate('rate')
+        v.activate('swap')
+        self.assertIs(v.track, self.b)
+        self.assertEqual((v.position, v.total, v.rate, v.playing), (15, 15, 2, False))
+        self.assertEqual(v.visits, [0, 10])
+        self.assertIs(v.preview.reader.track, self.b)
+        v.activate('swap')
+        self.assertEqual((v.position, v.total, v.visits), (18, 21, [0, 11]))
+        v.seek(8.25)
+        v.activate('play')
+        v.activate('swap')
+        self.assertEqual((v.position, v.playing, v.rate), (8.25, True, 2))
+        self.assertIs(v.comparison.target, self.a)
+
+    def test_disabled_audio_silent_prefix_and_switching_to_a_recording_with_sound(self):
+        from pop2.ghost_sound import MIXED, START
+        v = self.view
+        source = Mock(music_source='mac', music_enabled=True, sound_enabled=True, volume_levels={})
+        bank = source.practice_audio.return_value
+        bank.speaker = False
+        self.b.levels[1].stage.sounds = [(0, ((START, 10, MIXED),))]
+        v.listen(source)
+        v.advance(1)
+        source.practice_audio.assert_not_called()
+        v.activate('swap')
+        v.advance(2)
+        source.practice_audio.assert_called_once_with()
+        bank.playback.play_effect.assert_called_once_with(10)
+        v.activate('sync')
+        v.advance(2.01)
+        bank.close.assert_not_called()
+        v.activate('swap')
+        v.close()
+        bank.close.assert_called_once_with()
+        self.assertIsNone(v.sound)
+
+    def test_an_old_thumbnail_cannot_replace_the_new_angle_and_worker_is_reused(self):
+        from concurrent.futures import Future
+        v = self.view
+        preview = v.preview
+        with patch('pop2.ghost_preview.ThreadPoolExecutor') as pool:
+            submit = pool.return_value.submit
+            submit.side_effect = lambda *args: Future()
+            v.hover(98)
+            old = preview.reader
+            job = preview.job
+            v.hover(122)
+            # Same primary pose, but now a different rival pose.
+            self.assertEqual(preview.target.tick, 5)
+            self.assertNotEqual(preview.reading.sample, preview.target.sample)
+            v.activate('swap')
+            v.hover(1)
+            self.assertIsNot(old, preview.reader)
+            self.assertIs(preview.reader.track, self.b)
+            job.set_result(object())
+            preview.poll()
+            self.assertFalse(preview.cache)
+            self.assertIsNone(preview.shown)
+            self.assertEqual(submit.call_count, 2)
+            self.assertEqual(pool.call_count, 1)
+            preview.job.set_result(object())
+            preview.poll()
+            self.assertTrue(preview.cache)
+            v.activate('sync')
+            self.assertFalse(preview.cache)
+            self.assertEqual(preview.reader.comparison.sync, 'level')

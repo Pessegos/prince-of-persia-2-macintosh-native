@@ -76,6 +76,12 @@ def compatible(a, b):
     return (a.number, a.entry, a.layout) == (b.number, b.entry, b.layout)
 
 
+def pose_interval(part, tick):
+    """Half-open interval of a pose, in campaign ticks."""
+    i = bisect_right(part.ends, tick - part.start)
+    return part.start + (part.ends[i - 1] if i else 0), part.start + part.ends[i]
+
+
 def analyse(run, target, level):
     """When the exits differ, measure the detour through the end of seven."""
     a, b = run.levels, target.levels
@@ -141,6 +147,19 @@ class Comparison:
             other = self.target.levels[part.number]
             at = min(at, other.start + other.ticks - 1)
         return max(0, min(self.target.ticks, at))
+
+    def interval(self, tick):
+        """Step whenever either pose changes, even with 5 vs 6 tick combat."""
+        part = self.run.section_at(tick)
+        start, end = pose_interval(part, tick)
+        offset = self.offset(part)
+        other = self.target.levels[part.number]
+        if tick + offset < other.start:
+            return start, min(end, other.start - offset)
+        if tick + offset >= other.start + other.ticks:
+            return max(start, other.start + other.ticks - offset), end
+        left, right = pose_interval(other, tick + offset)
+        return max(start, left - offset), min(end, right - offset)
 
     def read(self, part, tick, analysis):
         other = self.target.levels[part.number]

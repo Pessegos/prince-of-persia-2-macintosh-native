@@ -130,6 +130,52 @@ class WatchRoomTests(HallWindow, unittest.TestCase):
         self.assertIs(viewer.picture(), picture)
         self.assertEqual(before, (random.getstate(), scene.combat.world_frame, self.frame()))
 
+    def test_change_rival_poses_without_repainting_the_primary_room(self):
+        from PIL import ImageChops
+        from pop2.ghost_comparison import Comparison
+
+        scene = self.scene
+        scene.load_level(3)
+
+        def capture(xs, duration):
+            scene.recording = Track()
+            for x in xs:
+                scene.jump_to_room(5, row=2, x=x, facing=0)
+                scene.render()
+                scene.recording.record(scene, duration)
+            return self.reopen().track
+
+        a = capture([211, 211], 6)
+        b = capture([211, 355, 410], 5)
+        before = (random.getstate(), scene.room_id, scene.combat.world_frame, self.frame())
+        v = RouteViewer(a, scene.resources, comparison=Comparison(a, b, style='ice'))
+        self.addCleanup(v.close)
+        with patch.object(v, 'primary', wraps=v.primary) as paint:
+            original = v.picture()[0]
+            self.assertTrue(v.projection.combat.guards)
+            self.assertEqual(original.tobytes(), v.frame.tobytes())
+            v.step(1)
+            shown = v.picture()[0]
+            self.assertEqual(paint.call_count, 1)
+            self.assertEqual(v.position, 5)
+            changed = ImageChops.difference(original, shown).convert('RGB')
+            self.assertIsNotNone(changed.getbbox())
+            for *_, actor in v.masks[-1]:
+                self.assertIsNone(ImageChops.multiply(changed.convert('L'), actor.getchannel('A')).getbbox())
+            self.assertEqual(original.tobytes(), v.frame.tobytes())
+        v.hover(213)
+        self.assertEqual(v.preview.target.tick, 5)
+        v.preview.job.result(timeout=10)
+        v.preview.poll()
+        thumb = v.preview.cache[v.preview.shown.sample]
+        self.assertEqual(thumb.frame.tobytes(), shown.tobytes())
+        v.activate('swap')
+        self.assertEqual(v.position, 5)
+        self.assertNotEqual(v.picture()[0].tobytes(), shown.tobytes())
+        v.activate('swap')
+        self.assertEqual(v.picture()[0].tobytes(), shown.tobytes())
+        self.assertEqual(before, (random.getstate(), scene.room_id, scene.combat.world_frame, self.frame()))
+
     def test_preview_and_seek_prime_matching_ruins_wind_and_desert_sand(self):
         scene = self.scene
         scene.cave_ambience_enabled = True

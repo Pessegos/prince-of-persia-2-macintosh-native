@@ -148,7 +148,8 @@ class GhostArt:
         layer.putalpha(alpha.point(lambda value: round(value * scale)))
         return layer
 
-    def overlay(self, viewport, pose, room, terrain, player, actors, style, opacity, flipped):
+    def overlay(self, viewport, pose, room, terrain, player, actors, style, opacity, flipped,
+                *, origin=ROOM_ORIGIN_X):
         layer = self.layer(pose, room, terrain, style=style, opacity=opacity, player=player)
         box = layer.getbbox() if layer is not None else None
         if not box:
@@ -161,4 +162,4 @@ class GhostArt:
             alpha = ImageChops.subtract(alpha, actor.crop(box).getchannel('A'))
         patch.putalpha(alpha)
         y = ROOM_HEIGHT - box[3] if flipped else box[1]
-        viewport.alpha_composite(ImageOps.flip(patch) if flipped else patch, (ROOM_ORIGIN_X + box[0], y))
+        viewport.alpha_composite(ImageOps.flip(patch) if flipped else patch, (origin + box[0], y))

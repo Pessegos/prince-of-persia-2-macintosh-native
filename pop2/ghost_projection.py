@@ -183,7 +183,7 @@ def draw_state(renderer, key, groups, pose):
 class Projection(ScenePrototype):
     """Use only the drawing methods of ScenePrototype, with private artwork."""
 
-    def __init__(self, resources, part):
+    def __init__(self, resources, part, *, comparing=False):
         self.resources = resources
         self.load_actor_sheets()
         level = resources.level(part.number).with_ruins_entry(part.entry)
@@ -194,6 +194,7 @@ class Projection(ScenePrototype):
         self.level_map = LevelMap(level.data)
         self.room_cache = self.level_renderer.rooms
         self.part = part
+        self.comparing = comparing
         self.heads = None
         self.visit = self.index = None
         self.cut_drawing = None
@@ -315,7 +316,12 @@ class Projection(ScenePrototype):
             environment.drawn_player = lambda _: (chosen, height, sprite)
         if self.cave_ambience_enabled:
             self.advance_air(environment, groups)
-        frame = self.draw_playfield(environment)[0]
+        frame, bounds, actors, _ = self.draw_playfield(environment)
+        if self.comparing and not backdrop:
+            # Keep the masks for a second pose that may change between two
+            # primary samples. Do not advance this scene a second time.
+            self.masks = ((self.room_cache[pose.room], self.level_map, bounds, actors)
+                          if flash < 0 else None)
         if flash >= 0:
             from pop2.caverns import flash_viewport
 

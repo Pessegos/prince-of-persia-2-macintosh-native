@@ -43,15 +43,22 @@ class DrawingMap(LevelMap):
 class ReplayPictures:
     """Keep the current room, actors and last picture private to each reader."""
 
-    def __init__(self, track, resources):
-        self.track = track
+    def __init__(self, track, resources, *, comparison=None):
         self.resources = resources
+        self.bind(track, comparison)
+
+    def bind(self, track, comparison):
+        self.track = track
+        self.comparison = comparison
+        self.analysis = self.reading = self.ghost_art = None
         self.total = track.ticks
         self.position = 0
         self.scene_key = None
         self.section = None
         self.projection = None
-        self.shown = None
+        self.renderer = self.room = self.terrain = self.art = None
+        self.frame = self.result = None
+        self.shown = self.sample = self.masks = None
 
     @property
     def tick(self):
@@ -63,9 +70,40 @@ class ReplayPictures:
         part = self.track.section_at(tick)
         local = tick - part.start
         index = bisect_right(part.ends, local)
-        if self.shown == (part, index):
+        rival = None
+        if self.comparison:
+            if self.analysis is None or part.number not in self.analysis.levels:
+                self.analysis = self.comparison.analyse(part.number)
+            self.reading = self.comparison.read(part, tick, self.analysis)
+            rival = self.reading.pose
+        key = part, index, rival
+        if self.shown == key:
             return self.result
         pose = part.pose_at(local)
+        if self.sample != (part, index):
+            self.frame = self.primary(part, index, pose, local)
+            self.sample = part, index
+        frame = self.frame
+        if rival and self.masks and rival != pose:
+            try:
+                frame = self.overlay(part, pose, rival)
+            except VIEW_ERRORS:
+                # Optional artwork must never stop the main recording.
+                pass
+        self.result = frame, part.number, pose.room
+        self.shown = key
+        return self.result
+
+    def overlay(self, part, pose, rival):
+        style, opacity = self.comparison.style, self.comparison.opacity
+        if self.ghost_art is None or self.ghost_art[0] is not part:
+            self.ghost_art = part, GhostArt(self.resources, self.resources.level(part.number).kind)
+        frame = self.frame.copy()
+        self.ghost_art[1].overlay(frame, rival, *self.masks, style, opacity,
+                                  bool(pose.flags & UPSIDE_DOWN), origin=0)
+        return frame
+
+    def primary(self, part, index, pose, local):
         drawing = part.scenery.at(local)
         groups = part.stage.at(index)
         if groups:
@@ -73,17 +111,15 @@ class ReplayPictures:
 
             try:
                 if self.projection is None or self.projection.part is not part:
-                    self.projection = Projection(self.resources, part)
+                    self.projection = Projection(self.resources, part, comparing=self.comparison is not None)
                 frame = self.projection.picture(index, pose, groups, drawing)
+                if self.comparison:
+                    self.masks = self.projection.masks
+                return frame
             except VIEW_ERRORS:
                 # Missing optional art must not hide an otherwise usable route.
                 self.projection = None
-                frame = self.solo(part, pose, drawing)
-        else:
-            frame = self.solo(part, pose, drawing)
-        self.result = frame, part.number, pose.room
-        self.shown = part, index
-        return self.result
+        return self.solo(part, pose, drawing)
 
     def solo(self, part, pose, drawing):
         """Earlier recordings contain no opponents. Keep their original route."""
@@ -107,6 +143,8 @@ class ReplayPictures:
         layer = self.art.layer(pose, self.room, self.terrain, style='solid', opacity=100)
         if layer is not None:
             frame.alpha_composite(layer)
+        if self.comparison:
+            self.masks = self.room, self.terrain, layer.getbbox() if layer else None, [(layer,)] if layer else []
         if harbor is not None:
             frame = self.renderer.animated_layer(frame, pose.room, harbor, front=True)
         return ImageOps.flip(frame) if pose.flags & UPSIDE_DOWN else frame

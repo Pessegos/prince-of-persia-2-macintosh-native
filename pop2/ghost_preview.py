@@ -52,8 +52,8 @@ def thumbnail(reader, tick):
 class SeekPreview:
     """Keep the live pointer, the single outstanding read and the last displayed pose separate."""
 
-    def __init__(self, track, resources):
-        self.reader = ReplayPictures(track, resources)
+    def __init__(self, track, resources, *, comparison=None):
+        self.reader = ReplayPictures(track, resources, comparison=comparison)
         self.worker = self.job = None
         self.cache = OrderedDict()
         self.target = self.reading = self.shown = None
@@ -64,6 +64,13 @@ class SeekPreview:
         self.target = self.reading = self.shown = None
         self.dirty = False
         return changed
+
+    def reset(self, track, resources, comparison):
+        """Discard the old perspective, including any result still in flight."""
+        self.hide()
+        self.cache.clear()
+        # A running job keeps its original reader and occupies the one worker.
+        self.reader = ReplayPictures(track, resources, comparison=comparison)
 
     def close(self):
         self.hide()
@@ -77,7 +84,8 @@ class SeekPreview:
         at = min(tick, self.reader.total - 1)
         part = self.reader.track.section_at(at)
         local = at - part.start
-        sample = part.start + part.ends[bisect_right(part.ends, local)]
+        # A six-tick combat sample can contain two different rival poses.
+        sample = at if self.reader.comparison else part.start + part.ends[bisect_right(part.ends, local)]
         point = Point(round(x), tick, part.number, part.visit_at(local).room, sample)
         if point == self.target:
             return False

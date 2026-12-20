@@ -21,23 +21,46 @@ AUDIO_ERRORS = (OSError, LookupError, TypeError, ValueError, RuntimeError, Overf
 
 
 class RouteViewer(ReplayPictures):
-    def __init__(self, track, resources):
-        super().__init__(track, resources)
-        self.levels = [s.start for s in track.levels.values()]
-        self.visits = [s.start + v.tick for s in track.levels.values() for v in s.visits]
+    def __init__(self, track, resources, *, comparison=None):
+        super().__init__(track, resources, comparison=comparison)
+        self.index_jumps()
         self.rate = 1
         self.playing = True
         self.dragging = False
         self.pending = None  # Cancel the scheduled picture without owning a window.
         self.last = None
         self.error = False
-        self.sound = None
-        self.preview = SeekPreview(track, resources)
+        self.sound = self.audio_source = None
+        self.swap_back = None
+        self.preview = SeekPreview(track, resources, comparison=comparison)
+
+    def index_jumps(self):
+        self.levels = [s.start for s in self.track.levels.values()]
+        self.visits = [s.start + v.tick for s in self.track.levels.values() for v in s.visits]
+
+    def swap(self):
+        """Follow the other recording and its sound at the same instant."""
+        old = self.position
+        part = self.track.section_at(self.tick)
+        at = self.comparison.position(part, old)
+        if self.swap_back and self.swap_back[0] == old:
+            at = self.swap_back[1]
+        other = self.comparison.swap()
+        self.close_sound()
+        self.bind(other.run, other)
+        self.index_jumps()
+        self.preview.reset(self.track, self.resources, other)
+        self.seek(at)
+        # A finished or not-yet-started run has no corresponding frame.
+        # Swapping straight back while paused must still be reversible.
+        self.swap_back = at, old
+        self.listen(self.audio_source)
 
     def listen(self, audio):
         """Allocate a private bank only for recordings with game sounds."""
         from pop2.ghost_sound import LOG, Soundtrack
 
+        self.audio_source = audio
         if (self.sound is not None or not hasattr(audio, 'practice_audio')
                 or not any(p.stage.sounds for p in self.track.levels.values())):
             return
@@ -71,6 +94,7 @@ class RouteViewer(ReplayPictures):
             cancel()
         self.preview.close()
         self.close_sound()
+        self.audio_source = None
 
     def close_sound(self):
         if self.sound is not None:
@@ -83,6 +107,7 @@ class RouteViewer(ReplayPictures):
                 LOG.warning('Route audio device unavailable: %s', error)
 
     def seek(self, tick):
+        self.swap_back = None
         self.sync_sound(stop=True)
         self.position = max(0, min(self.total, tick))
         if self.position == self.total:
@@ -103,6 +128,13 @@ class RouteViewer(ReplayPictures):
     def step(self, direction):
         """One stored pose, including when a combat interval is six ticks."""
         self.playing = False
+        if self.comparison:
+            start, end = self.comparison.interval(self.tick)
+            if direction < 0:
+                self.seek(self.comparison.interval(start - 1)[0] if start else 0)
+            else:
+                self.seek(end)
+            return
         part = self.track.section_at(self.tick)
         index = bisect_right(part.ends, self.tick - part.start)
         if direction > 0:
@@ -134,6 +166,12 @@ class RouteViewer(ReplayPictures):
         elif key == 'rate':
             self.rate = RATES[(RATES.index(self.rate) + 1) % len(RATES)]
             self.last = None
+        elif self.comparison and key == 'swap':
+            self.swap()
+        elif self.comparison and key == 'sync':
+            self.comparison = self.comparison.cycle()
+            self.preview.reset(self.track, self.resources, self.comparison)
+            self.swap_back = self.shown = None
         elif key == 'seek' and x is not None:
             self.seek(self.seek_tick(x))
         elif key in ('previous', 'next', 'seek'):
