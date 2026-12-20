@@ -276,21 +276,7 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
         room = self.level_renderer.room(self.room_id)
         self.background = room.background
         self.foreground = room.foreground
-        roof = load_resource_file("Rooftops.rsrc")
-        roof_palette = decode_ctbl(roof["CTBL"][3500]["data"])
-        self.curtain_sprites = [
-            decode_shap(roof["SHAP"][3588 + index]["data"], roof_palette)
-            for index in range(9)
-        ]
-        self.glass_sprites = [
-            decode_shap(roof["SHAP"][3597 + index]["data"], roof_palette)
-            for index in range(len(GLASS_POSITIONS) + 1)
-        ]
-
-        self.kid = self.resources.kid
-        self.first_shape_id = self.resources.first_shape_id
-        self.frames = self.resources.frames
-        self.ordinary_attachment_frames = self.resources.attachment_frames
+        self.load_actor_sheets()
         prince = self.resources.prince
         self.ui_font = MacintoshFont(prince["NFNT"][23331]["data"], plain_percent=True)
         # DrawRestartMessage uses palette index 6; match its displayed RGB.
@@ -298,10 +284,6 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
         self.pause_text = self.ui_font.text("Game Paused", hud_text_color)
         self.cutscene_pause_text = self.ui_font.text("Cutscene Paused", hud_text_color)
         self.restart_text = self.ui_font.text("Press key to continue", hud_text_color)
-        self.sword_shapes = prince["SHAP"]
-        self.first_sword_shape_id = int.from_bytes(
-            prince["SHPL"][1000]["data"][:2], "big"
-        )
         self.sequences = self.resources.sequences
         self.bind_level(self.game, self.level_renderer)
         self.held_directions = []
@@ -406,6 +388,39 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
         )
         self.presence = Presence(self)
 
+    def load_actor_sheets(self):
+        self.kid = self.resources.kid
+        self.first_shape_id = self.resources.first_shape_id
+        self.frames = self.resources.frames
+        self.ordinary_attachment_frames = self.resources.attachment_frames
+        prince = self.resources.prince
+        self.sword_shapes = prince["SHAP"]
+        self.first_sword_shape_id = int.from_bytes(prince["SHPL"][1000]["data"][:2], "big")
+        roof = load_resource_file("Rooftops.rsrc")
+        roof_palette = decode_ctbl(roof["CTBL"][3500]["data"])
+        self.curtain_sprites = [
+            decode_shap(roof["SHAP"][3588 + index]["data"], roof_palette)
+            for index in range(9)
+        ]
+        self.glass_sprites = [
+            decode_shap(roof["SHAP"][3597 + index]["data"], roof_palette)
+            for index in range(len(GLASS_POSITIONS) + 1)
+        ]
+
+    def load_actor_colours(self, level, *, opponents, heads):
+        """Only local artwork. Shared by live play and the windowless replay."""
+        self.palette = kid_palette_for_level(self.kid, level.kind)
+        self.sword_palette = sword_palette_for_level(self.resources.prince, level.kind)
+        self.guard_art = self.health_art = self.hit_art = None
+        if opponents:
+            self.guard_art = opponent_artwork(level, self.sword_shapes, self.first_sword_shape_id,
+                                              self.sword_palette, "Head.rsrc" if heads else None)
+            self.health_art = HealthArtwork(self.kid, self.palette, self.first_shape_id)
+            self.hit_art = HitArtwork(self.kid, self.palette, self.first_shape_id,
+                                      self.frames, _CurrentFrames(self.guard_art),
+                                      serpent_art=self.guard_art.default if heads else None)
+        self.sprite_cache, self.sword_sprite_cache = {}, {}
+
     def bind_level(self, game, renderer, initialize_world=True):
         # Native LoadSwordSet caches the loaded art separately from the
         # logical sword word. The throne vision changes only that word.
@@ -416,19 +431,11 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
             self.prepare_story_scene('temple.json')
         if self.audio is not None and hasattr(self.audio, 'configure_level'):
             self.audio.configure_level(game.level.data)
-        palette = kid_palette_for_level(self.kid, game.level.kind)
-        sword_palette = sword_palette_for_level(self.resources.prince, game.level.kind)
-        guard_art = health_art = hit_art = None
+        self.load_actor_colours(game.level, opponents=game.combat is not None,
+                                heads=getattr(game.combat, 'ruins', None) is not None)
         if game.combat is not None:
-            artwork = "Head.rsrc" if getattr(game.combat, 'ruins', None) is not None else None
-            guard_art = opponent_artwork(game.level, self.sword_shapes, self.first_sword_shape_id,
-                                         sword_palette, artwork)
-            guard_art.select_room(game.combat.guards)
-            health_art = HealthArtwork(self.kid, palette, self.first_shape_id)
-            hit_art = HitArtwork(self.kid, palette, self.first_shape_id,
-                                 self.frames, _CurrentFrames(guard_art),
-                                 serpent_art=guard_art.default if artwork == 'Head.rsrc' else None)
-            game.combat.guard_art = guard_art
+            self.guard_art.select_room(game.combat.guards)
+            game.combat.guard_art = self.guard_art
         if game.caverns is not None and initialize_world:
             game.caverns.configure_level_entry(renderer.cavern_program, game)
             game.caverns.configure_torches(renderer.cavern_program.get('torches', {}))
@@ -439,8 +446,6 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
             # them in the checkpoint. Keep that initialized baseline for retries.
             game.checkpoint.caverns = deepcopy(game.caverns)
         self.game, self.level_renderer = game, renderer
-        self.palette, self.sword_palette = palette, sword_palette
-        self.guard_art, self.health_art, self.hit_art = guard_art, health_art, hit_art
         self.checkpoints = game.level.checkpoints
         self.level_map, self.physics = game.level_map, game.physics
         self.room_cache = renderer.rooms
@@ -449,7 +454,6 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
         self.right_platform_edge_x = game.level.right_platform_edge()
         self.sequence_runtime, self.sequence_state = game.runtime, game.runtime.state
         self.action, self.player_x = self.sequence_state.action, self.sequence_state.target_x
-        self.sprite_cache, self.sword_sprite_cache = {}, {}
 
     def can_save_game(self):
         return (self.practice is None and self.combat is not None and self.combat.player.alive
@@ -4573,6 +4577,11 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
             self.present_viewport()
             return
         environment = environment_for(self)
+        frame, drawn_bounds, actors, hide_guards = self.draw_playfield(environment)
+        self.present_playfield(frame, drawn_bounds, actors, hide_guards, environment)
+
+    def draw_playfield(self, environment):
+        """Paint the room before the HUD, ghost, menus and display filters."""
         palace = getattr(environment, 'final_tower', False) and self.room_id in (6, 7)
         if not palace:
             self.palace_front_state = (None, None, (), ())
@@ -4773,6 +4782,10 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
         if self.world_flipped():
             # 2:5952-59de draws the game area (365 rows) upside down.
             frame = ImageOps.flip(frame)
+        return frame, drawn_bounds, actors, hide_guards
+
+    def present_playfield(self, frame, drawn_bounds, actors, hide_guards, environment):
+        combat = getattr(self, "combat", None)
         viewport = Image.new("RGBA", (VIEWPORT_WIDTH, VIEWPORT_HEIGHT), (0, 0, 0, 255))
         viewport.paste(frame, (ROOM_ORIGIN_X, 0))
         if combat is not None and not self.death.prompt_visible:
