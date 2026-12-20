@@ -612,6 +612,45 @@ class PolyphonicCueTests(unittest.TestCase):
         self.audio.pause(False)
         self.assertTrue(self.audio.sound_playing(61))
 
+    def test_replay_seek_stops_only_its_bank_and_returns_the_paused_game_intact(self):
+        from pop2.ghost_sound import MIXED, MUSIC, START
+        from pop2.ghost_track import Track
+        from pop2.ghost_viewer import RouteViewer
+        from tests.test_ghost_track import pose, segment
+
+        self.audio.add_sound(61)
+        self.audio.flush()
+        self.audio.pause(True)
+        channel = self.playback.effects[61]
+        sample = channel.get_sound()
+        base = self.playback.mixer.get_num_channels()
+        track = Track()
+        part = segment(track, 1, [pose(1)] * 10)
+        part.stage.sounds = [(0, ((START, 10, MIXED), (MUSIC, 40, 0)))]
+        viewer = RouteViewer(track, None)
+        self.addCleanup(viewer.close)
+        viewer.listen(self.audio)
+        viewer.advance(10)
+        bank = viewer.sound.engine.playback
+        self.assertIn(10, bank.playing_effects())
+        self.assertTrue(bank.busy('music'))
+        self.assertGreater(self.playback.mixer.get_num_channels(), base)
+        viewer.activate('seek', x=100)
+        self.assertFalse(bank.playing_effects())
+        self.assertFalse(bank.busy('music'))
+        viewer.dragging = False
+        viewer.advance(11)
+        self.assertTrue(bank.busy('music'))
+        self.assertFalse(bank.playing_effects())
+        viewer.activate('rate')
+        self.assertFalse(bank.busy('music'))
+        viewer.close()
+        self.assertTrue(self.audio.paused)
+        self.assertEqual(self.playback.mixer.get_num_channels(), base)
+        self.assertIs(channel.get_sound(), sample)
+        self.audio.pause(False)
+        self.assertTrue(self.audio.sound_playing(61))
+
     def test_distinct_effects_mix_regardless_of_priority_or_request_order(self):
         for cues in ((61, 294, 7), (7, 294, 61)):
             with self.subTest(cues=cues):

@@ -309,7 +309,16 @@ class GameMenu:
         return {"options": self.OPTION_HEADINGS, "sound": self.SOUND_HEADINGS,
                 "display": {0: "Picture"}}.get(self.page, {})
 
+    def stop_route_viewer(self):
+        ghost = getattr(getattr(self.hall_page, 'speed', None), 'ghost', None)
+        if ghost is not None and ghost.viewer is not None:
+            ghost.viewer.close()
+
     def show_page(self, page):
+        if self.page == 'hall' and page != 'hall':
+            # Direct shortcuts to saves, controls and cutscenes bypass Back.
+            self.stop_route_viewer()
+            self.hall_page = None
         self.preview_filter = ""
         self.return_to_menu = self.page == "menu"
         self.page = page

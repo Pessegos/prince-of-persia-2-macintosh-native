@@ -226,6 +226,7 @@ class LevelRenderer:
     def restart_ambience(self):
         """Reset the room and level effects while keeping the cached room readings."""
         self.ambience = None
+        self.ambience_input = None
         self.drawn_ambience = None
         self.beach_world = None
         self.ruins_wind = None
@@ -248,6 +249,10 @@ class LevelRenderer:
         if kind is None:
             self.ambience = None
             return
+        # Already-consumed, immutable drawing inputs. A replay must never
+        # drain the game's loose-floor or door events a second time.
+        thuds, shakes = tuple(thuds), tuple(shakes)
+        self.ambience_input = room_id, footing, thuds, shakes
         room_air, ambience = kind
         if self.level.number == 9 and room_id in DESERT_ROOMS and self.desert_wind is None:
             self.prepare_desert_wind(room_air)

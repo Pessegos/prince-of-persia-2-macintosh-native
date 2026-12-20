@@ -13,18 +13,21 @@ import zlib
 from pop2.campaign_timer import CAMPAIGN_LEVELS
 from pop2.ghost_pose import Entrance, LOADED, Pose
 from pop2.ghost_scenery import MAX_MARKS, MAX_SCENERY
+from pop2.ghost_sound import MAX_CUES
+from pop2.ghost_stage import MAX_STAGE, LENGTH
 from pop2.ghost_track import FRAME, MAX_FRAMES, Track
 
 
-MAGIC = b'POP2G\x03'
+SOLO = b'POP2G\x03'
+MAGIC = b'POP2G\x04'
 # Bump for incompatible changes to the port's pose or timing conventions.
 GAME_REVISION = 1
 HEADER = Struct('<6sH32sIIB')
 SECTION = Struct('<BBIIIB')
 ENTRY = Struct('<IiHHbhhbBbbBi')
-LIMIT = (HEADER.size + (SECTION.size + ENTRY.size + 255) * len(CAMPAIGN_LEVELS)
-         + MAX_FRAMES * FRAME.size + MAX_SCENERY)
-FILE_LIMIT = LIMIT + 8192
+LIMIT = (HEADER.size + (SECTION.size + ENTRY.size + 255 + LENGTH.size) * len(CAMPAIGN_LEVELS)
+         + MAX_FRAMES * FRAME.size + MAX_SCENERY + MAX_STAGE)
+FILE_LIMIT = LIMIT + 65536
 FINISH_ID = re.compile('[0-9a-f]{32}')
 FILE_ERRORS = (OSError, ValueError, LookupError, TypeError, StructError, zlib.error, OverflowError)
 
@@ -76,6 +79,7 @@ def encode(track, key, resources):
         data.extend(part.opening)
         data.extend(part.data)
         part.scenery.write(data)
+        part.stage.write(data)
     if not track.count or track.stopped or len(data) > LIMIT:
         raise ValueError('Incomplete replay')
     return zlib.compress(data, level=3)
@@ -89,7 +93,7 @@ def decode(raw, key, resources):
     if not stream.eof or stream.unused_data or len(data) > LIMIT or len(data) < HEADER.size:
         raise ValueError('Invalid replay stream')
     magic, revision, recorded, frames, build, levels = HEADER.unpack_from(data)
-    if ((magic, revision, recorded, frames) != (MAGIC, GAME_REVISION, key, frames_id(resources))
+    if (magic not in (SOLO, MAGIC) or (revision, recorded, frames) != (GAME_REVISION, key, frames_id(resources))
             or not 1 <= levels <= len(CAMPAIGN_LEVELS)):
         raise ValueError('Incompatible replay')
     track = Track()
@@ -128,6 +132,10 @@ def decode(raw, key, resources):
         track.scenery_bytes += offset - end
         if track.scenery_bytes > MAX_SCENERY:
             raise ValueError('Scenery too large')
+        if magic == MAGIC:
+            offset = part.stage.read(data, offset, count, MAX_STAGE - track.stage_bytes, MAX_CUES - track.cue_count)
+            track.stage_bytes += len(part.stage.data)
+            track.cue_count += part.stage.cue_count
     if offset != len(data):
         raise ValueError('Trailing replay data')
     return track

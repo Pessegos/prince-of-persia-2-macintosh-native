@@ -3,6 +3,7 @@
 from dataclasses import dataclass, field, replace
 
 from pop2.campaign_timer import LevelStats, format_time
+from pop2.ghost_stage import MAX_STAGE
 from pop2.ghost_track import MAX_FRAMES, Track
 from pop2.speedrun import Target
 
@@ -94,7 +95,8 @@ class PracticeLog:
         self.tracks[key] = track
         # A long session can visit hundreds of combinations of level, life
         # and route. Evict only their pictures, never their times.
-        while sum(t.count for t in self.tracks.values()) > MAX_FRAMES:
+        while (sum(t.count for t in self.tracks.values()) > MAX_FRAMES
+               or sum(t.stage_bytes for t in self.tracks.values()) > MAX_STAGE):
             del self.tracks[next(iter(self.tracks))]
 
     def recording_for(self, options):

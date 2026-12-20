@@ -1,4 +1,4 @@
-"""Scrubbable route replay over local scenery. No simulation or audio."""
+"""Scrubbable route replay. The playfield is painted without simulation."""
 
 from bisect import bisect_right
 from dataclasses import replace
@@ -21,6 +21,8 @@ CONTROLS = {
     'rate': (175, 366, 230, 383), 'seek': (1, 357, 510, 365), 'back': (1, 366, 54, 383),
 }
 RATES = (1, 2, 4, .5)
+VIEW_ERRORS = DRAWING_ERRORS + (AttributeError, ArithmeticError, RuntimeError)
+AUDIO_ERRORS = (OSError, LookupError, TypeError, ValueError, RuntimeError, OverflowError)
 
 
 class DrawingMap(LevelMap):
@@ -61,15 +63,60 @@ class RouteViewer:
         self.dragging = False
         self.pending = False
         self.last = None
-        self.scene_key = self.picture_key = None
+        self.scene_key = None
         self.section = None
+        self.projection = None
+        self.shown = None
         self.error = False
+        self.sound = None
+
+    def listen(self, audio):
+        """Allocate a private bank only for recordings with game sounds."""
+        from pop2.ghost_sound import LOG, Soundtrack
+
+        if (self.sound is not None or not hasattr(audio, 'practice_audio')
+                or not any(p.stage.sounds for p in self.track.levels.values())):
+            return
+        private = None
+        try:
+            private = audio.practice_audio()
+            if private is not None:
+                self.sound = Soundtrack(self.track, private, audio)
+        except AUDIO_ERRORS as error:
+            if private is not None:
+                private.close()
+            LOG.warning('Route audio unavailable: %s', error)
+
+    def sync_sound(self, *, stop=False):
+        if self.sound is None:
+            return
+        try:
+            if stop:
+                self.sound.stop()
+            else:
+                self.sound.follow(self)
+        except AUDIO_ERRORS as error:
+            from pop2.ghost_sound import LOG
+
+            LOG.warning('Route audio stopped: %s', error)
+            self.close()
+
+    def close(self):
+        if self.sound is not None:
+            sound, self.sound = self.sound, None
+            try:
+                sound.close()
+            except AUDIO_ERRORS as error:
+                from pop2.ghost_sound import LOG
+
+                LOG.warning('Route audio device unavailable: %s', error)
 
     @property
     def tick(self):
         return min(int(self.position), self.total - 1)
 
     def seek(self, tick):
+        self.sync_sound(stop=True)
         self.position = max(0, min(self.total, tick))
         if self.position == self.total:
             self.playing = False
@@ -115,6 +162,8 @@ class RouteViewer:
             self.seek(round((x - 1) / 509 * self.total))
         elif key in ('previous', 'next', 'seek'):
             self.jump(-1 if key == 'previous' else 1)
+        if key in ('play', 'rate'):
+            self.sync_sound()
 
     def advance(self, now):
         if self.playing and not self.dragging and self.last is not None:
@@ -122,19 +171,44 @@ class RouteViewer:
             if self.position >= self.total:
                 self.seek(self.total)
         self.last = now
+        self.sync_sound()
 
     def picture(self):
         """Cache each room only in the viewer. Keep the paused game untouched."""
         tick = self.tick
         part = self.track.section_at(tick)
-        pose = part.pose_at(tick - part.start)
+        local = tick - part.start
+        index = bisect_right(part.ends, local)
+        if self.shown == (part, index):
+            return self.result
+        pose = part.pose_at(local)
+        drawing = part.scenery.at(local)
+        groups = part.stage.at(index)
+        if groups:
+            from pop2.ghost_projection import Projection
+
+            try:
+                if self.projection is None or self.projection.part is not part:
+                    self.projection = Projection(self.resources, part)
+                frame = self.projection.picture(index, pose, groups, drawing)
+            except VIEW_ERRORS:
+                # Missing optional art must not hide an otherwise usable route.
+                self.projection = None
+                frame = self.solo(part, pose, drawing)
+        else:
+            frame = self.solo(part, pose, drawing)
+        self.result = frame, part.number, pose.room
+        self.shown = part, index
+        return self.result
+
+    def solo(self, part, pose, drawing):
+        """Earlier recordings contain no opponents. Keep their original route."""
         if self.section is not part:
             level = self.resources.level(part.number).with_ruins_entry(part.entry)
             self.renderer = LevelRenderer(level, preload_room=False)
             self.terrain = DrawingMap(level.data)
             self.art = GhostArt(self.resources, level.kind)
             self.section = part
-        drawing = part.scenery.at(tick - part.start)
         if self.scene_key != (part, pose.room, drawing):
             if drawing and drawing[0] == pose.room:
                 key = unpack_room(drawing)
@@ -143,17 +217,54 @@ class RouteViewer:
             else:
                 self.terrain.changes = {}
                 self.room = self.renderer.room(pose.room)
-            self.background = self.room.flattened()
             self.scene_key = part, pose.room, drawing
-            self.picture_key = None
-        if self.picture_key != (part, pose):
-            frame = self.background.copy()
-            layer = self.art.layer(pose, self.room, self.terrain, style='solid', opacity=100)
-            if layer is not None:
-                frame.alpha_composite(layer)
-            self.frame = ImageOps.flip(frame) if pose.flags & UPSIDE_DOWN else frame
-            self.picture_key = part, pose
-        return self.frame, part.number, pose.room
+        harbor = self.solo_harbor(part, pose) if part.number == 1 else None
+        frame = self.solo_background(part, pose, harbor)
+        layer = self.art.layer(pose, self.room, self.terrain, style='solid', opacity=100)
+        if layer is not None:
+            frame.alpha_composite(layer)
+        if harbor is not None:
+            frame = self.renderer.animated_layer(frame, pose.room, harbor, front=True)
+        return ImageOps.flip(frame) if pose.flags & UPSIDE_DOWN else frame
+
+    def solo_harbor(self, part, pose):
+        """Earlier tracks have no ship bank. Anchor the crossing to the visit."""
+        from pop2.harbor import Harbor, SHIP_ROOM
+
+        tick = self.tick - part.start
+        harbor = Harbor(wave_frame=bisect_right(part.ends, tick) % 4)
+        if pose.room == SHIP_ROOM:
+            entry = part.pose_at(part.visit_at(tick).tick)
+            harbor.enter_room(SHIP_ROOM, entry.action)
+            elapsed = max(0, pose.world_frame - entry.world_frame)
+            harbor.ship_frame = min(99, harbor.ship_frame + elapsed)
+        return harbor
+
+    def solo_background(self, part, pose, harbor):
+        """Rebuild decorative loops absent from the first format, without RNG."""
+        from pop2.cavern_state import CavernState
+        from pop2.caverns import draw_cavern_lava, draw_cavern_torches
+
+        frame = self.room.background.copy()
+        program = self.renderer.cavern_program
+        room, phase = pose.room, pose.world_frame
+        if program:
+            state = CavernState()
+            for item in program.get('torches', {}).get(str(room), ()):
+                key = item['room'], item['cell']
+                state.torches[key] = (item['foreground'] & ~15) | ((phase + key[1]) % item.get('frame_count', 9))
+            draw_cavern_torches(frame, room, state, level_number=part.number, occlusion=self.room.torch_occlusion)
+            lava = program.get('lava') or {}
+            pools = lava.get('rooms', {}).get(str(room), ())
+            if pools:
+                state.configure_lava(lava)
+                state.lava.enter_room(room, pools)
+                for _ in range(22 + phase % 22):
+                    state.lava.advance()
+                draw_cavern_lava(frame, room, state, level_number=part.number)
+        elif part.number in (1, 2):
+            frame = self.renderer.animated_layer(frame, room, harbor, frame_number=phase)
+        return Image.alpha_composite(frame, self.room.foreground)
 
     def draw(self, font, focus):
         image = Image.new('RGBA', (VIEWPORT_WIDTH, VIEWPORT_HEIGHT), 'black')
@@ -171,8 +282,9 @@ class RouteViewer:
             image.alpha_composite(frame, (ROOM_ORIGIN_X, 0))
             text(f'L{level} R{room + 1}', 272, 374, white, 75)
             self.error = False
-        except DRAWING_ERRORS:
+        except VIEW_ERRORS:
             self.playing, self.error = False, True
+            self.sync_sound(stop=True)
             text('Room unavailable', 256, 182, white, 440)
             text('Skip ahead or go back.', 256, 206, gold, 440)
         draw.rectangle((0, 360, 511, 365), fill='black')

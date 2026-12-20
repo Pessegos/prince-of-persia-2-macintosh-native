@@ -135,6 +135,7 @@ class GhostPage:
 
     def back(self, page):
         if page.view == 'watch':
+            self.viewer.close()
             self.viewer = None
             page.view, page.focus = 'ghost', 'watch'
         elif page.view == 'ghost_runs':

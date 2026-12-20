@@ -144,6 +144,7 @@ class PracticeControls:
 
     def leave_practice(self, *, result=None):
         """Put the paused world back before showing a result or resuming play."""
+        self.stop_route_viewer()
         self.set_paused(True, render=False)
         self.clear_keys(None)
         self.dismiss_hud_notice()

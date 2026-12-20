@@ -1,0 +1,202 @@
+"""Playback decisions, never PCM, device settings, UI sounds or microphone input."""
+
+from bisect import bisect_right
+from collections import deque
+import logging
+import time
+
+from pop2.campaign_timer import TICKS_PER_SECOND
+from pop2.ghost_pose import BRANCH
+
+
+LOG = logging.getLogger(__name__)
+
+# Cue arguments are numeric IDs in the local game bank. The third word is
+# a bus, a music offset in ticks or a pan in thousandths, never a path.
+START, HOLD, STOP, RELEASE, BAT, MUSIC, SILENCE, AMBIENT = range(8)
+BUSES = ('effect', 'mechanism', 'closing', 'mixed')
+MIXED = 3
+MAX_CUES = 262_144
+
+
+def valid_event(kind, cue, arg):
+    if kind in (START, HOLD):
+        return arg in range(len(BUSES))
+    if kind == STOP:
+        return arg == 0
+    if kind == BAT:
+        return cue == 0 and -1000 <= arg <= 1000
+    if kind == RELEASE:
+        return cue == 0 and arg in (1, 2)
+    if kind in (MUSIC, AMBIENT):
+        return -TICKS_PER_SECOND <= arg <= 24 * 3600 * TICKS_PER_SECOND
+    return kind == SILENCE and cue == arg == 0
+
+
+class Played:
+    """One bounded frame of accepted effects from AudioEngine.flush."""
+
+    def __init__(self):
+        self.pending = deque(maxlen=32)
+        self.ready = ()
+        self.song = None
+        self.surf = False
+
+    def finish(self):
+        self.ready = tuple(self.pending)
+        self.pending.clear()
+
+    def take(self, engine, *, first):
+        from pop2.audio import SURF_CUE
+
+        events = list(self.ready)
+        self.ready = ()
+        # The surf can begin during the untimed get-up on the shore.
+        if first and self.surf and not any(cue == SURF_CUE for _, cue, _ in events):
+            events.insert(0, (START, SURF_CUE, MIXED))
+        # Two starts of the same piece have separate playheads.
+        song = engine.playing_song
+        if first or self.song is not song:
+            self.song = song
+            if song and not engine.scene_managed and isinstance(song[0], int):
+                start, offset = engine.music_clock
+                if first and start is not None:
+                    offset += max(0, time.monotonic() - start)
+                kind = AMBIENT if engine.current_music_ambient else MUSIC
+                events.append((kind, song[0], round(offset * TICKS_PER_SECOND)))
+            elif not first:
+                events.append((SILENCE, 0, 0))
+        return events
+
+
+class Soundtrack:
+    """Indexed events and a private mixer bank for a single visit to Watch route."""
+
+    def __init__(self, track, engine, source=None):
+        from pop2.audio import SURF_CUE
+
+        self.engine = engine
+        self.source = source
+        self.settings = self.preferences() if source is not None else None
+        self.starts = []
+        self.ticks = []
+        self.events = []
+        self.music = []
+        self.surf = []
+        self.last = None
+        self.paused = False
+        for part in track.levels.values():
+            self.starts.extend(part.start + v.tick for v in part.visits
+                               if v.tick == 0 or part.pose_at(v.tick).flags & BRANCH)
+            for i, events in part.stage.sounds:
+                tick = part.start + (part.ends[i - 1] if i else 0)
+                self.ticks.append(tick)
+                self.events.append(events)
+                for kind, cue, arg in events:
+                    if kind in (MUSIC, SILENCE, AMBIENT):
+                        self.music.append((tick, kind, cue, arg))
+                    if cue == SURF_CUE and kind in (START, STOP):
+                        self.surf.append((tick, kind, cue, arg))
+
+    def preferences(self):
+        source = self.source
+        return (source.music_source, source.music_enabled, source.sound_enabled, tuple(source.volume_levels.items()))
+
+    def stop(self):
+        if self.last is not None:
+            self.engine.reset()
+        self.last = None
+        if self.paused:
+            self.engine.pause(False)
+            self.paused = False
+
+    def close(self):
+        self.engine.close()
+
+    def follow(self, viewer):
+        if self.source is not None and (settings := self.preferences()) != self.settings:
+            if settings[:2] != self.settings[:2]:
+                self.stop()
+            self.engine.copy_settings(self.source)
+            self.settings = settings
+        if viewer.dragging or viewer.rate != 1 or viewer.position == viewer.total or viewer.error:
+            self.stop()
+            return
+        paused = not viewer.playing
+        if self.paused != paused:
+            self.paused = paused
+            self.engine.pause(self.paused)
+        if not viewer.playing:
+            return
+
+        tick = viewer.tick
+        # A retry/load starts another sound world, even inside the same room.
+        start = self.starts[bisect_right(self.starts, tick) - 1]
+        if self.last is None or not 0 <= tick - self.last <= TICKS_PER_SECOND:
+            self.stop()
+            # Restore continuous sounds, but never dump the intervening
+            # sword blows, footsteps and door impacts onto the destination.
+            for history in (self.music, self.surf):
+                pos = bisect_right(history, tick - 1, key=lambda row: row[0])
+                if pos:
+                    at, kind, cue, arg = history[pos - 1]
+                    if at >= start and kind in (MUSIC, AMBIENT, START):
+                        self.play(kind, cue, arg, tick - at)
+            self.last = tick - 1
+        elif self.last < start:
+            # A normal refresh may land a tick or two past the cut. Don't
+            # skip the new room's opening strike while retiring the old mix.
+            self.stop()
+            self.last = start - 1
+        if tick == self.last:
+            return
+        if self.engine.speaker:
+            self.engine.playback.expire_speaker_loop()
+        first = bisect_right(self.ticks, self.last)
+        for j in range(first, bisect_right(self.ticks, tick)):
+            for kind, cue, arg in self.events[j]:
+                self.play(kind, cue, arg, tick - self.ticks[j])
+        self.last = tick
+
+    def play(self, kind, cue, arg, elapsed):
+        from pop2.audio import GATE_LOOP_CUES, SURF_CUE
+
+        engine = self.engine
+        mixer = engine.playback
+        if kind == BAT:
+            engine.play_ambient('bat', arg / 1000)
+        elif kind == SILENCE:
+            mixer.stop('music')
+        elif kind == RELEASE:
+            if arg in (1, 2) and BUSES[arg] in engine.effect_buses:
+                mixer.release_gate(BUSES[arg])
+        elif not engine.available(cue):
+            return
+        elif kind in (MUSIC, AMBIENT):
+            if kind == AMBIENT and not engine.music_enabled:
+                mixer.stop('music')
+            elif -TICKS_PER_SECOND <= arg <= 24 * 3600 * TICKS_PER_SECOND:
+                mixer.play('music', cue, offset=(arg + elapsed) / TICKS_PER_SECOND)
+        elif kind == STOP:
+            if cue == SURF_CUE:
+                mixer.release_surf()
+            else:
+                engine.stop_sound(cue)
+            engine.stopped_effects.clear()
+        elif kind in (START, HOLD) and arg in range(len(BUSES)):
+            bus = BUSES[arg]
+            if arg == MIXED and engine.mix_effects and not engine.speaker:
+                if kind == HOLD and cue in mixer.playing_effects():
+                    mixer.sustain_effect(cue)
+                else:
+                    if kind == START:
+                        mixer.stop_effect(cue)
+                    mixer.play_effect(cue)
+            else:
+                if bus not in engine.effect_buses or engine.speaker:
+                    bus = 'effect'
+                if kind == HOLD and cue in GATE_LOOP_CUES and mixer.busy(bus):
+                    mixer.sustain_gate(bus)
+                else:
+                    mixer.play(bus, cue)
+                    setattr(engine, 'current_' + bus, cue)
