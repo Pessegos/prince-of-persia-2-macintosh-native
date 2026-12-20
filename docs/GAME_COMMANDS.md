@@ -14,7 +14,9 @@ describes the color cues. The red shades are chosen for the port. The
 choice leaves the bottles, animation timing, effects and saved games alone. The game remembers your choice.
 
 In **Misc**, next to Copy protection, choose [Discord Rich Presence](DISCORD.md).
-Sharing starts off. The game remembers Off, Basic or Detailed in `preferences.json`.
+Sharing defaults to **Detailed**, which shows the current level and activity.
+Choose **Basic** for the game and session time or **Off** to stop sharing.
+The game remembers your choice in `preferences.json`.
 
 Screenshots are a port-only feature, not a recovered Macintosh command.
 F8 saves the current clean game framebuffer as PNG without altering playback or

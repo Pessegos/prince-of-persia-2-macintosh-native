@@ -22,7 +22,7 @@ from pop2.game_menu import GameMenu
 from pop2.input_routing import InputRouting, physical_keysym
 from pop2.game_ui import (DevelopmentMenu, VISIBLE_SIZE, VISIBLE_VIEWPORT, fit_viewport,
                           viewport_point, fit_menu_viewport, menu_viewport_point)
-from pop2.preferences import load_preferences, remember
+from pop2.preferences import DEFAULT_DISCORD_PRESENCE, load_preferences, remember
 from pop2.screenshots import ScreenshotSettings, save_screenshot
 from pop2.tk_photo import put_pixels
 from pop2.tk_pointer import refresh_pointer
@@ -1584,7 +1584,7 @@ class WindowControls(InputRouting):
                 w, h = self.canvas.winfo_width(), self.canvas.winfo_height()
                 size, _ = fit_viewport(w, h, integer=self.game_menu.integer_scaling)
                 self.game_menu.set_display_size(size if min(w, h) > 1 else None)
-            self.game_menu.discord_presence = getattr(self, 'discord_presence', 'off')
+            self.game_menu.discord_presence = getattr(self, 'discord_presence', DEFAULT_DISCORD_PRESENCE)
             self.game_menu.discord_status = getattr(getattr(self, 'presence', None), 'status', '')
 
     def open_game_menu(self, page="menu", render=True):
@@ -4184,4 +4184,6 @@ class WindowControls(InputRouting):
             self.bitmap_presenter = None
 
     def run(self):
+        # Hidden replays and artwork exports also construct scenes, but never run the game.
+        self.presence.configure()
         self.root.mainloop()

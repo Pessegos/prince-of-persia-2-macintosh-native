@@ -44,6 +44,22 @@ class PreferencesTests(unittest.TestCase):
     def test_the_first_session_has_the_defaults(self):
         self.assertEqual(load_preferences(), Preferences())
         self.assertFalse(load_preferences().cave_ambience)
+        self.assertEqual(load_preferences().discord_presence, 'detailed')
+
+    def test_discord_defaults_to_detailed_only_when_no_mode_was_saved(self):
+        self.write('{"potion_colors": "dos"}')
+        self.assertEqual(load_preferences().discord_presence, 'detailed')
+        for mode in ('off', 'basic', 'detailed'):
+            with self.subTest(mode=mode):
+                remember(discord_presence=mode)
+                remember(fullscreen=True)
+                self.assertEqual(load_preferences().discord_presence, mode)
+                self.assertEqual(load_preferences().potion_colors, 'dos')
+
+    def test_unrecognized_discord_choices_do_not_enable_sharing(self):
+        for value in ('"unknown"', 'null', 'true', '1', '[]', '{}'):
+            self.write('{"discord_presence": ' + value + ', "fullscreen": true}')
+            self.assertEqual(load_preferences(), Preferences(fullscreen=True, discord_presence='off'), value)
 
     def test_replay_cutscenes_default_on_and_ignore_damaged_values(self):
         for data in ('{}', '{"replay_cutscenes": 0}', '{"replay_cutscenes": "off"}'):
@@ -64,8 +80,15 @@ class PreferencesTests(unittest.TestCase):
         remember(cave_ambience=True)
         self.assertEqual([path.name for path in self.path.parent.iterdir()], ['preferences.json'])
 
-    def test_a_damaged_file_means_the_defaults(self):
-        for text in ('{"cave_ambience": tr', '[true]', '', '{"cave_ambience": "yes"}', '{"cave_ambience": 1}'):
+    def test_an_unreadable_file_keeps_sharing_off_and_other_defaults(self):
+        for text in ('{"cave_ambience": tr', '[true]', ''):
+            self.write(text)
+            self.assertEqual(load_preferences(), Preferences(discord_presence='off'), text)
+        with patch.object(Path, 'read_text', side_effect=PermissionError()):
+            self.assertEqual(load_preferences(), Preferences(discord_presence='off'))
+
+    def test_a_damaged_choice_means_its_default(self):
+        for text in ('{"cave_ambience": "yes"}', '{"cave_ambience": 1}'):
             self.write(text)
             self.assertEqual(load_preferences(), Preferences(), text)
 

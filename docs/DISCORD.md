@@ -1,14 +1,18 @@
 # Discord Rich Presence
 
+The game starts in **Detailed** on first launch or when upgrading from a
+version without a Discord setting. It keeps any saved choice, including
+**Off**. If the file is unreadable or the saved mode is invalid, sharing stays off.
+
 Open **F1 → Options → Misc → Discord Rich Presence**. Select a row with
 the mouse, keyboard or controller. Escape dismisses the list without a
 change. The status by Misc describes the connection when this row has focus.
 
 | Mode | What the port sends |
 | --- | --- |
-| Off (default) | Nothing. Switching off clears the port's activity and closes the connection. |
+| Off | Nothing. Switching off clears the port's activity and closes the connection. |
 | Basic | The game, the running Prince against the Macintosh sky, elapsed session time and the two project links. |
-| Detailed | Also the area, level and current activity, with a picture of the area and a badge when applicable. |
+| Detailed (default) | Also the area, level and current activity, with a picture of the area and a badge when applicable. |
 
 Discord's own activity sharing settings still apply. The desktop app can
 detect running games independently. Closing Discord leaves play unaffected.
@@ -56,8 +60,8 @@ profile.
 
 ## Setting up a build
 
-The port includes its public application ID. Players only need to choose
-a mode in Options. The
+The port includes its public application ID. Players can change the
+sharing mode in Options. The
 [Discord guide](https://docs.discord.com/developers/discord-social-sdk/development-guides/setting-rich-presence)
 covers direct Rich Presence, image URLs and the two buttons.
 

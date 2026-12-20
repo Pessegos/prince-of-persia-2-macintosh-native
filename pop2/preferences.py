@@ -13,6 +13,7 @@ POTION_COLORS = {'mac': 'Macintosh', 'dos': 'DOS'}
 DISPLAY_FILTERS = {'original': 'Original', 'sharp': 'Sharp', 'crt_mac': 'CRT Macintosh',
                    'crt_arcade': 'CRT Arcade'}
 DISCORD_MODES = {'off': 'Off', 'basic': 'Basic', 'detailed': 'Detailed'}
+DEFAULT_DISCORD_PRESENCE = 'detailed'
 REPLAY_MARKERS = {'auto': 'Auto', 'always': 'Always', 'off': 'Off'}
 
 
@@ -42,7 +43,7 @@ class Preferences:
     music_percent: int = 100
     sound_percent: int = 100
     potion_colors: str = 'mac'
-    discord_presence: str = 'off'
+    discord_presence: str = DEFAULT_DISCORD_PRESENCE
     speedrun_timer: bool = False
     speedrun_target: str = 'best'
     speedrun_no_loads: bool = False
@@ -61,26 +62,32 @@ class Preferences:
 
 
 def _saved():
-    """The file's contents: {} when missing or damaged."""
+    """A missing file is a first launch. None means a saved choice may be unreadable."""
     try:
         data = json.loads(PREFERENCES_PATH.read_text(encoding='utf-8'))
-    except (OSError, ValueError):
+    except FileNotFoundError:
         return {}
-    return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
 
 
 def load_preferences():
-    """What was chosen last time. A missing or damaged file means the defaults."""
+    """Use the defaults for missing settings, but never start sharing on a read error."""
     from pop2.ghost_race import LEADS, MODES, OPACITIES, PRACTICE, STYLES
 
     data = _saved()
+    if data is None:
+        return Preferences(discord_presence='off')
 
     def default(item):
         return item.default_factory() if item.default is MISSING else item.default
 
     kept = {item.name: data[item.name] for item in fields(Preferences)
             if isinstance(data.get(item.name), type(default(item)))}
-    for name, choices in (('potion_colors', POTION_COLORS), ('discord_presence', DISCORD_MODES),
+    if 'discord_presence' in data and kept.get('discord_presence') not in DISCORD_MODES:
+        kept['discord_presence'] = 'off'
+    for name, choices in (('potion_colors', POTION_COLORS),
                           ('display_filter', DISPLAY_FILTERS), ('replay_markers', REPLAY_MARKERS),
                           ('ghost_mode', MODES), ('ghost_practice', PRACTICE), ('ghost_style', STYLES),
                           ('ghost_last_mode', MODES.keys() - {'off'}),
@@ -98,7 +105,7 @@ def remember(**choices):
     """Keep a change. The game carries on if the disk will not take it. Choices
     this version does not know (a later version's) stay in the file."""
     preferences = replace(load_preferences(), **choices)
-    content = {**_saved(), **asdict(preferences)}
+    content = {**(_saved() or {}), **asdict(preferences)}
     temporary = PREFERENCES_PATH.with_suffix('.tmp')
     try:
         PREFERENCES_PATH.parent.mkdir(parents=True, exist_ok=True)
