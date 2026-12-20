@@ -331,11 +331,15 @@ class LevelRenderer:
         ahead = self.ambience_ahead.get(room_id)
         return ahead[1] if ahead is not None else None
 
+    def wind_rng(self):
+        """Live wind systems start with independent random streams."""
+        return random.Random()
+
     def attach_ruins_wind(self):
         from pop2.ruins_ambience import RuinsWind
 
         if self.ruins_wind is None:
-            self.ruins_wind = RuinsWind()
+            self.ruins_wind = RuinsWind(rng=self.wind_rng())
             self.ruins_wind.prime()
         self.ambience.wind = self.ruins_wind
 
@@ -367,7 +371,8 @@ class LevelRenderer:
                 if room not in self.ambience_air:  # Unless he walked in meanwhile.
                     self.ambience_air[room] = room_air(9, room, art)
                     yield
-        wind = DesertWind(Dunes.join([self.ambience_air[room].dunes for room in DESERT_ROOMS]))
+        dunes = Dunes.join([self.ambience_air[room].dunes for room in DESERT_ROOMS])
+        wind = DesertWind(dunes, rng=self.wind_rng())
         yield from wind.priming()
         self.desert_wind = wind
 

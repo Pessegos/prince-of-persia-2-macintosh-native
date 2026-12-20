@@ -383,6 +383,7 @@ detail. The hint on
 | Action | Controls |
 | --- | --- |
 | Play or pause | Space or the centre play button. Play again at the end to restart. |
+| Preview | Hover over the bar to see the picture, level, room and time. This also works while paused. Move off the bar to dismiss it. |
 | Seek | Click or drag the bar. Left and Right move five seconds. Home and End go to the ends. |
 | Change room | Click the previous or next button beside Play, or turn the mouse wheel. |
 | Change level | Page Up/Down or the shoulder buttons. In a one-level recording these change rooms. |
@@ -408,8 +409,16 @@ previously displayed picture separate from the input diagnostics.
 Seeking restores the room directly. Where the original room cut left
 holes in both layers, the viewer looks back through up to eight cuts
 for the exposed scenery. Optional atmosphere uses recorded foot and
-impact events with private particle systems. Sand, mist, bats and
-other particles can differ, especially after a seek.
+impact events with private particle systems. The thumbnail and the
+viewer start the ruins and desert winds from the same layout seed.
+Particles can still differ from the original play session.
+
+The [bar preview](../pop2/ghost_preview.py) has its own silent
+[picture reader](../pop2/ghost_pictures.py). It uses the same time as
+a click and leaves playback and sound alone. While the pointer moves,
+each picture keeps its own time until the next one is ready. If a
+room cannot be drawn, the level, room and time are still available.
+The viewer keeps up to 48 thumbnails in memory and releases them on exit.
 
 The [sound track](../pop2/ghost_sound.py) stores numeric cues selected
 by the game mixer, including loop renewals, releases and music offsets.

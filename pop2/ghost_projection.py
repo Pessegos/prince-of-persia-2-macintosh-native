@@ -79,6 +79,10 @@ class Cast:
 
 
 class RecordedRooms(LevelRenderer):
+    def wind_rng(self):
+        # A seek and its thumbnail prime separate winds from the same recorded layout.
+        return random.Random(self.beach_seed)
+
     def ambience_kind(self):
         kind = super().ambience_kind()
         if kind is None or self.level.kind == 1:

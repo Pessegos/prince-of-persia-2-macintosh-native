@@ -129,6 +129,34 @@ class WatchRoomTests(HallWindow, unittest.TestCase):
         self.assertIs(viewer.picture(), picture)
         self.assertEqual(before, (random.getstate(), scene.combat.world_frame, self.frame()))
 
+    def test_preview_and_seek_prime_matching_ruins_wind_and_desert_sand(self):
+        from PIL import Image
+        from pop2.ghost_preview import SIZE
+
+        scene = self.scene
+        scene.cave_ambience_enabled = True
+        scene.load_level(9)
+        scene.recording = Track()
+        for room in (7, 14):
+            scene.jump_to_room(room, row=2, x=211, facing=0)
+            scene.render()
+            scene.recording.record(scene, 5)
+        viewer = self.reopen()
+        self.addCleanup(viewer.close)
+        for x, wind in ((1, 'ruins_wind'), (510, 'desert_wind')):
+            viewer.hover(x)
+            preview = viewer.preview
+            preview.job.result(timeout=10)
+            preview.poll()
+            picture = preview.cache[preview.shown.sample]
+            viewer.seek(viewer.seek_tick(x))
+            frame = viewer.picture()[0]
+            self.assertEqual(frame.resize(SIZE, Image.Resampling.LANCZOS).tobytes(), picture.tobytes())
+            shown = getattr(viewer.projection.level_renderer, wind)
+            small = getattr(preview.reader.projection.level_renderer, wind)
+            self.assertIsNot(shown, small)
+            self.assertEqual(shown.rng.getstate(), small.rng.getstate())
+
     def test_shadow_flame_uses_displayed_life_before_a_cast_spends_it(self):
         from pop2.final_magic import FinalMagic
 
