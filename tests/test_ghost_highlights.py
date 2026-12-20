@@ -1,0 +1,176 @@
+"""Passive replay markers, personal bests and bookmarks, without game files."""
+
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from pop2.ghost_bookmarks import Bookmarks, FILE_LIMIT, MAX_BOOKMARKS
+from pop2.ghost_comparison import Comparison
+from pop2.ghost_highlights import CLIP_TICKS, MAX_CLIPS, Highlights, Moment, montage
+from pop2.ghost_pose import DIED, LOADED, RETRY
+from pop2.ghost_track import Track
+from tests.test_ghost_track import pose, segment
+from tests.test_hall_history import finish
+
+
+def course(row):
+    track = Track()
+    for n, part in row.campaign.levels.items():
+        segment(track, n, [pose(1)] * (part.ticks // 5))
+    return track
+
+
+class BookmarkTests(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.hall = Path(folder.name) / 'hall.json'
+        self.row = finish()
+
+    def open(self):
+        return Bookmarks(self.row.ticks, self.row, self.hall)
+
+    def test_exact_points_per_victory_opening_writes_nothing_and_two_writers_keep_both_edits(self):
+        a, b = self.open(), self.open()
+        self.assertFalse(a.path.parent.exists())
+        self.assertTrue(a.change(5901))
+        self.assertTrue(b.change(5))
+        self.assertEqual(self.open().points, (5, 5901))
+        a.change(5901)
+        self.assertEqual(self.open().points, (5,))
+        b.change(5901)  # Both asked to remove it. Never add it back.
+        self.assertEqual(self.open().points, (5,))
+        self.assertEqual(Bookmarks(self.row.ticks, finish(), self.hall).points, ())
+        self.assertFalse(self.hall.exists())
+        self.assertFalse(list(a.path.parent.glob('*.p2r')))
+        self.assertFalse(list(a.path.parent.glob('.pop2-hall-*')))
+
+    def test_bad_future_mismatched_and_excessive_bookmarks_survive_playback_and_edits(self):
+        a = self.open()
+        a.change(300)
+        good = json.loads(a.path.read_text())
+        changes = [dict(schema=True), dict(schema=2), dict(id='wrong'), dict(total=10),
+                   dict(other=0), dict(points=True), dict(points=[0.0]), dict(points=[True]),
+                   dict(points=[-1]), dict(points=[a.total]), dict(points=[1, 0]),
+                   dict(points=[5, 5]), dict(points=list(range(MAX_BOOKMARKS + 1)))]
+        for raw in [b'\xff', b'[', b'x' * (FILE_LIMIT + 1),
+                    *(json.dumps({**good, **c}).encode() for c in changes)]:
+            a.path.write_bytes(raw)
+            b = self.open()
+            self.assertTrue(b.error)
+            self.assertEqual(b.points, ())
+            self.assertFalse(b.change(0))
+            self.assertEqual(a.path.read_bytes(), raw)
+
+    def test_failed_write_preserves_points_and_limit_allows_removal(self):
+        a = self.open()
+        a.change(52)
+        with patch('pop2.ghost_bookmarks.write_json', side_effect=OSError):
+            self.assertFalse(a.change(44))
+        self.assertTrue(a.error)
+        self.assertEqual(a.points, (52,))
+        self.assertEqual(self.open().points, (52,))
+        a.path.write_text(json.dumps({**json.loads(a.path.read_text()), 'points': list(range(MAX_BOOKMARKS))}))
+        self.assertFalse(a.change(MAX_BOOKMARKS))
+        self.assertTrue(a.change(52))
+        self.assertTrue(a.change(MAX_BOOKMARKS))
+        self.assertFalse(a.error)
+        self.assertEqual(a.points, self.open().points)
+
+    def test_practice_only_in_memory_and_strict_bounds(self):
+        a = Bookmarks(10)
+        self.assertTrue(a.change(0))
+        self.assertTrue(a.change(9))
+        self.assertEqual(a.points, (0, 9))
+        for bad in (-1, 10, True, 0.1):
+            with self.assertRaises(ValueError):
+                a.change(bad)
+        self.assertIsNone(a.path)
+        self.assertEqual(Bookmarks(10).points, ())
+
+
+class HighlightTests(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.hall = Path(folder.name) / 'hall.json'
+
+    def test_death_and_manual_retry_use_last_playable_tick_not_load_or_health(self):
+        a = Track()
+        segment(a, 2, [pose(1, life=0), pose(1, 6), pose(1, flags=RETRY | DIED), pose(2, flags=LOADED),
+                       pose(3), pose(3, flags=RETRY)])
+        segment(a, 3, [pose(1, flags=RETRY), pose(2)])
+        data = Highlights(a)
+        self.assertEqual([(m.level, m.tick, m.kind) for m in data.moments],
+                         [(2, 10, 'death'), (2, 25, 'retry'), (3, 31, 'retry'), (3, 40, 'finish')])
+
+    def test_personal_records_and_largest_changes_use_only_this_players_prior_ranked_times(self):
+        earlier = finish('JOÃO')
+        earlier.campaign.levels[3].ticks = 45
+        earlier.campaign.levels[4].ticks = 50
+        earlier.campaign.levels[6].ticks = 95
+        earlier.campaign.levels[7].ticks = 25  # The pair ties, no individual best.
+        earlier.campaign.levels[8].ticks = 85
+        recent = finish('João')
+        later = finish('João', 900)
+        history = [finish('Other', 800), finish('João', 800, assisted=True),
+                   finish('João', 800, partial=True), earlier, recent, later]
+        data = Highlights(course(recent), recent, history=history, hall=self.hall)
+        self.assertEqual([(m.level, m.kind, m.amount) for m in data.moments],
+                         [(3, 'loss', 15), (8, 'best', 60), (8, 'gain', 25), (14, 'finish', 0)])
+        self.assertEqual(data.moments[0].tick, 179)
+        self.assertEqual(data.moments[1].label, 'New best 0:01.00')
+        self.assertFalse(self.hall.exists())
+
+    def test_no_loads_continuous_pair_and_first_win(self):
+        a, b = finish(loads=1), finish()
+        a.campaign.levels[6].ticks += 50
+        for row, filtered in ((a, False), (b, True)):
+            data = Highlights(course(row), row, history=[a, b], hall=self.hall, uninterrupted=filtered)
+            self.assertEqual(data.moments, (Moment(row.ticks - 1, 14, 'finish'),))
+        data = Highlights(course(b), b, history=[a, b], hall=self.hall)
+        best, gain, _ = data.moments
+        self.assertEqual((best.levels, best.tick, best.amount), ('6-7', 419, 120))
+        self.assertEqual((gain.levels, gain.amount, gain.kind), ('6-7', 50, 'gain'))
+
+    def test_both_perspectives_reuse_trimmed_gain_and_loss_stretches_and_pair_the_fork_once(self):
+        a, b = Track(), Track()
+        segment(a, 6, [pose(1), pose(1, action=2), pose(1), pose(2)])
+        segment(b, 6, [pose(1), pose(1), pose(2)])
+        segment(a, 7, [pose(1)])
+        segment(b, 7, [pose(1), pose(2), pose(3)], entry=2)
+        pair = Comparison(a, b)
+        for p in (pair, pair.swap()):
+            marks = Highlights(p.run, pair=p).moments[:-1]
+            self.assertEqual(len(marks), 2)
+            self.assertEqual(set(m.span for m in marks), set(p.cue(s) for s in p.analyse(6).highlights))
+            self.assertEqual(marks[0].tick, 5)
+            self.assertTrue(all(m.paired for m in marks))
+            self.assertEqual([m.kind for m in marks], ['gain', 'loss'] if p.swapped else ['loss', 'gain'])
+
+    def test_first_clean_run_has_a_short_chronological_reel_not_fourteen_false_personal_bests(self):
+        row = finish()
+        for level in row.campaign.levels.values():
+            level.ticks = 2000
+        data = Highlights(course(row), row, history=[row], hall=self.hall)
+        self.assertEqual(len(data.clips), 14)
+        self.assertEqual(len(data.moments), 1)
+        for i, clip in enumerate(data.clips, 1):
+            self.assertEqual((clip.start, clip.stop), (i * 2000 - CLIP_TICKS, i * 2000))
+        self.assertEqual(data.clips[-1].moment.kind, 'finish')
+
+    def test_dense_retries_cannot_exclude_the_finish_or_repeat_footage(self):
+        a = Track()
+        segment(a, 1, [pose(1)] * 16000)
+        events = [Moment(t, 1, 'death') for t in range(0, a.ticks, 120)]
+        events.extend([Moment(a.ticks - 640, 1, 'bookmark'), Moment(22006, 1, 'bookmark'),
+                       Moment(13800, 1, 'loss', 12), Moment(a.ticks - 1, 1, 'finish')])
+        clips = montage(a, events)
+        self.assertEqual(len(clips), MAX_CLIPS)
+        self.assertTrue(all(c.start <= c.moment.tick < c.stop for c in clips))
+        self.assertTrue(all(left.stop <= right.start for left, right in zip(clips, clips[1:])))
+        self.assertEqual(clips[-1].stop, a.ticks)
+        self.assertEqual({c.moment.kind for c in clips}, {'death', 'bookmark', 'loss', 'finish'})
+        self.assertLessEqual(sum(c.stop - c.start for c in clips), 180 * 60)

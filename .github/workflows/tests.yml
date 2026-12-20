@@ -74,7 +74,7 @@ jobs:
         run: python -m unittest -q tests.test_save_slots
       - run: python -m unittest -q tests.test_audio_release tests.test_audio_loop tests.test_story_progress tests.test_campaign_timer.CampaignTimerTests
       - name: Hall of Fame rankings, local history and Classic
-        run: python -m unittest -q tests.test_hall_history tests.test_hall_page tests.test_speedrun tests.test_ghost_track tests.test_ghost_comparison tests.test_ghost_race tests.test_ghost_sound tests.test_happy_ending.HallOfFameTableTests tests.test_happy_ending.HallOfFameMenuTests
+        run: python -m unittest -q tests.test_hall_history tests.test_hall_page tests.test_speedrun tests.test_ghost_track tests.test_ghost_comparison tests.test_ghost_highlights tests.test_ghost_race tests.test_ghost_sound tests.test_happy_ending.HallOfFameTableTests tests.test_happy_ending.HallOfFameMenuTests
       - name: Opposite gate motions and debris impact mixing
         run: python -m unittest -q tests.test_audio_duck tests.test_gate_audio tests.test_debris_audio
       - name: Throne gate and special ambient music
