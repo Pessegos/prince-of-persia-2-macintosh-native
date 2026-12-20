@@ -163,10 +163,15 @@ class SoundtrackTests(unittest.TestCase):
 
     def test_mixer_failure_leaves_the_viewer_running_silently(self):
         self.mixer.play.side_effect = OSError('device lost')
+        self.viewer.pending = cancel = Mock()
         with self.assertLogs('pop2.ghost_sound', 'WARNING'):
             self.viewer.advance(10)
         self.assertIsNone(self.viewer.sound)
         self.assertTrue(self.viewer.playing)
+        cancel.assert_not_called()
+        self.viewer.close()
+        self.viewer.close()
+        cancel.assert_called_once_with()
         self.audio.close.assert_called_once_with()
 
     def test_direct_page_shortcuts_leave_no_viewer_or_audio_running(self):

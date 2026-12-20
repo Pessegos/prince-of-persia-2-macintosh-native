@@ -61,7 +61,7 @@ class RouteViewer:
         self.rate = 1
         self.playing = True
         self.dragging = False
-        self.pending = False
+        self.pending = None  # Cancel the scheduled picture without owning a window.
         self.last = None
         self.scene_key = None
         self.section = None
@@ -99,9 +99,15 @@ class RouteViewer:
             from pop2.ghost_sound import LOG
 
             LOG.warning('Route audio stopped: %s', error)
-            self.close()
+            self.close_sound()
 
     def close(self):
+        if self.pending is not None:
+            cancel, self.pending = self.pending, None
+            cancel()
+        self.close_sound()
+
+    def close_sound(self):
         if self.sound is not None:
             sound, self.sound = self.sound, None
             try:

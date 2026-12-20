@@ -1812,14 +1812,14 @@ class WindowControls(InputRouting):
             menu.stop_route_viewer()
 
     def schedule_route_viewer(self, viewer):
-        """Only this paused Hall may advance its route. Drop stale Tk callbacks."""
+        """Only this paused Hall may advance its route. Cancel the timer on exit."""
         if not viewer.playing or viewer.pending or viewer.dragging:
             return
         if viewer.last is None:
             viewer.advance(time.perf_counter())
 
         def next_picture():
-            viewer.pending = False
+            viewer.pending = None
             page = getattr(self.game_menu, 'hall_page', None)
             if (page is None or self.game_menu.page != 'hall' or page.speed.view != 'watch'
                     or page.speed.ghost.viewer is not viewer or not viewer.playing or viewer.dragging):
@@ -1828,8 +1828,8 @@ class WindowControls(InputRouting):
             self.redraw_menu()
             self.schedule_route_viewer(viewer)
 
-        viewer.pending = True
-        self.root.after(33, next_picture)
+        timer = self.root.after(33, next_picture)
+        viewer.pending = functools.partial(self.root.after_cancel, timer)
 
     def hall_details_key(self):
         if getattr(self, 'last_input_device', None) != 'pad':

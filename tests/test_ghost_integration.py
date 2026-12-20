@@ -207,10 +207,16 @@ class GhostWindowTests(HallWindow, unittest.TestCase):
         self.assertIs(page.detail, win)
         self.assertIs(scene.intro, intro)
         self.click('browse')
+        timers = set(scene.root.tk.call('after', 'info'))
         self.click(ReplayRow(0))
         self.assertEqual(page.speed.view, 'watch')
         self.assertIsNone(page.detail)
+        viewer = page.speed.ghost.viewer
+        pending = set(scene.root.tk.call('after', 'info')) - timers
+        self.assertTrue(pending and viewer.pending)
         self.key('Escape')
+        self.assertFalse(viewer.pending)
+        self.assertTrue(pending.isdisjoint(scene.root.tk.call('after', 'info')))
         self.assertEqual((page.speed.view, page.tab, page.focus), ('', 'best', 0))
         self.click(0)
         self.key('Tab')
