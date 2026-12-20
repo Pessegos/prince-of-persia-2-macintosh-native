@@ -378,7 +378,8 @@ class InputRouting:
                 return 'BackSpace'
             if name == 'start':
                 return 'KP_Enter'
-            if name == 'a' and not hall.keyboard and hall.focus == 'name' and not hall.draft:
+            if (name == 'a' and not hall.keyboard and hall.focus == 'name'
+                    and (not hall.draft or hall.library.view == 'rename')):
                 return 'Insert'
         page = self.controls_page() if context == 'menu' else None
         if page is not None and page.pad_shown and (

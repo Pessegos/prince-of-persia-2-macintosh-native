@@ -28,6 +28,7 @@ from pop2.hall_history import (
     ranking, read_history, recent, updating, write_json,
 )
 from pop2.paths import USER_DATA_DIR
+from pop2.replay_library import FavoriteRow, ReplayLibrary
 from pop2.speedrun_page import SpeedrunPage
 
 
@@ -124,7 +125,7 @@ class HallOfFamePage:
     draft: str = ''
     caret: int = 0
     confirming: bool = False
-    focus: str | int | ReplayRow = 'close'
+    focus: str | int | ReplayRow | FavoriteRow = 'close'
     saved: bool = False
     path: Path | None = None
     victory: Victory | None = None
@@ -146,6 +147,7 @@ class HallOfFamePage:
     replay_error: str = ''
     details_key: str | None = 'Enter'  # None when pointing with the mouse
     speed: SpeedrunPage = field(default_factory=SpeedrunPage)
+    library: ReplayLibrary = field(default_factory=ReplayLibrary)
     last_cycle_click: str | None = None
 
     TABS = ('best', 'history', 'classic')
@@ -156,6 +158,7 @@ class HallOfFamePage:
         from pop2.replay_files import imported
 
         self.speed.imports = imported(self.path)
+        self.library.load(self)
         self.index_history()
         if self.position is not None:
             self.focus = 'name'
@@ -179,7 +182,7 @@ class HallOfFamePage:
 
     @property
     def focused_row(self):
-        if isinstance(self.focus, ReplayRow):
+        if isinstance(self.focus, (ReplayRow, FavoriteRow)):
             return self.focus.index
         if isinstance(self.focus, int):
             return self.focus
@@ -190,7 +193,10 @@ class HallOfFamePage:
         track = ghost.recording(finish)
         if track is None:
             # The file can disappear or fail validation after indexing the Hall.
-            ghost.ids.discard(finish.victory.id)
+            ghost.ids.discard(finish.key)
+            if self.library.view:
+                return self.library.message('Recording unavailable. Try importing again.' if finish.shared
+                                            else 'Recording unavailable. Your time is safe.', failed=True)
             self.replay_error = finish.victory.id
             if self.detail:
                 self.focus = 'continue' if self.celebrating else 'back'
@@ -282,6 +288,8 @@ class HallOfFamePage:
     def turn_page(self, delta):
         if self.speed.view:
             return self.speed.turn_page(delta)
+        if self.library.view:
+            return self.library.turn_page(self, delta)
         target = self.page + delta
         if (self.tab != 'history' or self.detail or self.editing or self.confirming
                 or not 0 <= target < self.pages):
@@ -306,6 +314,9 @@ class HallOfFamePage:
     def back(self):
         if self.speed.view:
             return self.speed.back()
+        if self.library.view:
+            return self.library.back(self)
+        self.library.message()
         if self.levels:
             self.levels, self.focus = False, 'levels'
         elif self.detail is not None and not self.celebrating:
@@ -316,7 +327,7 @@ class HallOfFamePage:
 
     @property
     def filtered(self):
-        return self.tab == 'best' and self.uninterrupted
+        return not self.library.view and self.tab == 'best' and self.uninterrupted
 
     @property
     def from_victory(self):
@@ -324,7 +335,7 @@ class HallOfFamePage:
 
     @property
     def editing(self):
-        return self.position is not None and not self.confirming and not self.saved
+        return self.library.view == 'rename' or self.position is not None and not self.confirming and not self.saved
 
     def rows(self):
         """(name, minutes, being named) for each row on show."""
@@ -360,6 +371,10 @@ class HallOfFamePage:
 
     @property
     def can_compare(self):
+        if self.library.view:
+            finish = self.library.selected
+            return bool(finish and finish.ranked and (any(f.key != finish.key for f in self.best)
+                        or any(f.ranked and f.key != finish.key for f in self.speed.imports)))
         pool = self.continuous if self.filtered else self.best
         return bool(self.detail and self.detail.ranked and (len(pool) > 1 or any(
             f.ranked and not (self.filtered and f.campaign.loads) for f in self.speed.imports)))
@@ -368,10 +383,13 @@ class HallOfFamePage:
     def controls(self):
         if self.speed.view:
             return self.speed.controls
+        if self.library.view and not self.editing:
+            return self.library.controls(self)
         if self.levels:
             return ['compare', 'back'] if self.can_compare else ['back']
         if self.detail:
-            extra = ['replay', 'highlights', 'ghost'] if self.has_recording else []
+            # Keep Right from Continue/Back on Watch replay, then highlights.
+            extra = ['replay', 'highlights', 'ghost', 'export'] if self.has_recording else []
             if self.celebrating:
                 return [*extra, 'levels', 'browse', 'continue']
             return [*extra, 'levels', 'race', 'back'] if self.detail.ranked else [*extra, 'levels', 'back']
@@ -385,10 +403,13 @@ class HallOfFamePage:
                 controls.append('prev')
             if self.page + 1 < self.pages:
                 controls.append('next')
-        return ['speedrun', *controls, 'close']
+        # A single direction from the initial selection has always reached
+        # Speedrun. Up from the first result, Down from Close on an empty tab.
+        header = ['replays', 'speedrun'] if self.visible else ['speedrun', 'replays']
+        return [*header, *controls, 'close']
 
     def move(self, step):
-        if isinstance(self.focus, ReplayRow):
+        if isinstance(self.focus, (ReplayRow, FavoriteRow)):
             self.focus = self.focus.index
         controls = self.controls
         if self.focus not in controls:
@@ -411,6 +432,14 @@ class HallOfFamePage:
             return 'changed'
         if self.editing:
             return self.name_key(key, char, backwards)
+        if self.library.view:
+            return self.library.key(self, key, backwards)
+        if key.lower() == 'r' and not self.detail:
+            self.focus = 'replays'
+            return self.activate()
+        if key.lower() == 'e' and self.has_recording and not self.levels:
+            self.focus = 'export'
+            return self.activate()
         if key.lower() == 's' and not self.detail:
             self.focus = 'speedrun'
             return self.activate()
@@ -448,7 +477,7 @@ class HallOfFamePage:
             else:
                 self.edit_text(key, char)
         elif key == 'Escape':
-            return 'hall_close'
+            return self.back() if self.library.view else 'hall_close'
         elif key == 'Tab':
             self.move(-1 if backwards else 1)
         elif key in ('Up', 'Down') or key in ('Left', 'Right') and self.focus != 'name':
@@ -485,6 +514,8 @@ class HallOfFamePage:
         return self.LETTERS.lower() if self.lowercase else self.LETTERS
 
     def ask(self):
+        if self.library.view == 'rename':
+            return self.library.finish_name(self, save=True)
         if not self.draft.strip():
             if self.keyboard or self.victory is not None:
                 self.error = 'Enter a name to save.'
@@ -499,6 +530,9 @@ class HallOfFamePage:
     def activate(self):
         if self.speed.view:
             return self.speed.activate()
+        if self.library.view and not self.editing:
+            return self.library.activate(self)
+        self.library.message()
         target = self.focus
         if self.confirming:
             self.confirming, self.focus = False, 'name'
@@ -521,7 +555,7 @@ class HallOfFamePage:
                 else:
                     self.edit_text('', ' ' if target == 'space' else self.letters[target])
             elif target == 'skip':
-                return 'hall_close'
+                return self.back() if self.library.view else 'hall_close'
             elif target == 'letters':
                 self.open_keyboard()
             else:
@@ -532,6 +566,10 @@ class HallOfFamePage:
             return self.back()
         elif target == 'speedrun':
             return self.speed.open(self.history)
+        elif target == 'replays':
+            return self.library.open(self)
+        elif target == 'export' and self.has_recording:
+            return 'replay_export'
         elif isinstance(target, ReplayRow):
             self.focus = target.index
             return self.watch_finish(self.visible[target.index])
@@ -568,13 +606,15 @@ class HallOfFamePage:
                 return True
             return False
         if target is None:
-            if isinstance(self.focus, ReplayRow):
+            if isinstance(self.focus, (ReplayRow, FavoriteRow)):
                 self.focus = self.focus.index
                 return True
             return False
         # Moving onto the already selected time still reveals the mouse hint.
         timed_row = isinstance(target, int) and not self.editing and not self.confirming
         changed = target != self.focus or (timed_row and self.details_key is not None)
+        if target != self.focus and self.library.view and not self.editing:
+            self.library.message()
         self.focus, self.details_key = target, None
         return changed
 
@@ -594,7 +634,7 @@ class HallOfFamePage:
                 self.last_cycle_click = target
             self.speed.focus = target
             return self.speed.activate(x=x)
-        if double and self.confirming:
+        if double and (self.confirming or self.library.view and not self.editing):
             # A second click on Done can land on Yes in the new dialog.
             return 'changed'
         self.focus, self.details_key = target, None

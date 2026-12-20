@@ -121,7 +121,7 @@ class SpeedrunView(HallView):
             return 'Best time'
         if self.clock.choice == 'sum':
             return 'Sum of best'
-        return self.clock.target.finish.name
+        return self.hall.library.name(self.clock.target.finish)
 
     def home(self):
         self.ghost_title('Speedrun')
@@ -221,7 +221,7 @@ class SpeedrunView(HallView):
                 part = settings.reference.levels.get(opts.level) if settings.reference else None
                 if part and (opts.level != 7 or part.entry == opts.entry):
                     target = self.page.clock.target
-                    name = target.finish.name if target and target.finish else 'Selected run'
+                    name = self.hall.library.name(target.finish) if target and target.finish else 'Selected run'
                     more = 'Ghost   /   ' + name
                 elif part:
                     more = 'Ghost needs the other entry.'
@@ -323,14 +323,14 @@ class SpeedrunView(HallView):
             self.text(rank, 76, y, self.muted, width=38)
             if not review and row.key == self.clock.choice:
                 self.diamond(102, y, self.gold, 3)
-            self.text(row.name, 112, y, self.white, 'left', 134, shorten=True)
+            self.text(self.hall.library.name(row), 112, y, self.white, 'left', 134, shorten=True)
             self.text(date_label(row, short=True), 258, y, self.muted, 'left', 71)
             self.text(format_time(row.ticks), 454, y, self.gold if i == focus else self.white, 'right', 114)
         if isinstance(focus, int):
             self.row_info(self.page.visible[focus], details=False)
         elif review:
             self.text('Run', 54, 275, self.muted, 'left')
-            self.text(review.name, 110, 275, self.white, 'left', 212, shorten=True)
+            self.text(self.hall.library.name(review), 110, 275, self.white, 'left', 212, shorten=True)
             self.text(format_time(review.ticks), 454, 275, self.gold, 'right', 120)
         else:
             hint = {'best': 'Follow the fastest ranked finish.', 'sum': 'Theoretical pace from several levels.',
@@ -353,7 +353,7 @@ class SpeedrunView(HallView):
 
     def comparison_row(self, label, finish, ticks, y, ink):
         self.text(label, 54, y, self.muted, 'left')
-        self.text(finish.name if finish else 'Sum of best', 134, y, ink, 'left', 134, shorten=True)
+        self.text(self.hall.library.name(finish) if finish else 'Sum of best', 134, y, ink, 'left', 134, shorten=True)
         if finish:
             self.text(date_label(finish, short=True), 333, y, self.muted, 'right', 62)
         self.text(format_time(ticks), 454, y, ink, 'right', 113)

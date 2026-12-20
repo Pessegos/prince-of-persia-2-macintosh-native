@@ -91,7 +91,7 @@ def draw_ghost(view):
         view.text(f'{result.options.label}    Attempt {result.attempt}', 62, 81, view.white, 'left', 246)
         view.text(format_time(result.stats.ticks), 450, 81, view.gold, 'right', 133)
     elif panel.selected:
-        view.text(panel.selected.name, 62, 81, view.white, 'left', 164, shorten=True)
+        view.text(view.hall.library.name(panel.selected), 62, 81, view.white, 'left', 164, shorten=True)
         view.text(format_time(panel.selected.ticks), 352, 81, view.gold, 'right', 117)
     else:
         view.text('No ranked recordings' if panel.ids else 'No recorded wins yet',

@@ -9,6 +9,7 @@ from dataclasses import replace
 import hashlib
 import json
 from pathlib import Path
+import re
 from struct import Struct
 
 from pop2 import ghost_files as files
@@ -30,6 +31,14 @@ class ProtectedPath(ValueError):
 
 def _result(finish):
     return json.dumps(finish.to_record(), sort_keys=True, separators=(',', ':')).encode('ascii')
+
+
+def suggested_name(finish):
+    """Keep the original player and time, never a local alias or path."""
+    from pop2.campaign_timer import format_time
+
+    name = re.sub(r'[^\w -]+', '_', finish.name).strip()
+    return 'PoP2 - ' + name + ' - ' + format_time(finish.ticks).replace(':', '-') + '.p2r'
 
 
 def _digest(result, data):

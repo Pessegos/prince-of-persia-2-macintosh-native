@@ -518,7 +518,7 @@ class WindowControls(InputRouting):
 
     def pause_if_unfocused(self):
         self.focus_pause_after_id = None
-        if getattr(self, "screenshot_dialog_active", False):
+        if getattr(self, "screenshot_dialog_active", False) or getattr(self, 'replay_dialog_active', False):
             return
         if (getattr(self, "copy_challenge", None) is not None
                 and getattr(self, 'cutscene_replay', None) is None
@@ -1902,6 +1902,8 @@ class WindowControls(InputRouting):
             self.save_hall_of_fame()
         elif action == 'hall_close':
             self.close_hall_of_fame()
+        elif action in ('replay_import', 'replay_export'):
+            self.share_hall_replay(menu.hall_page, exporting=action == 'replay_export')
         elif action in ('speedrun_update', 'ghost_retry'):
             speed = menu.hall_page.speed
             clock = speed.clock
@@ -1927,6 +1929,42 @@ class WindowControls(InputRouting):
                 self.redraw_menu()
             else:
                 self.render()
+
+    def share_hall_replay(self, hall, *, exporting):
+        """Use a native picker. Focus transfer must not pause the game on return."""
+        from tkinter import filedialog
+        from pop2.replay_files import suggested_name
+
+        if getattr(self, 'replay_dialog_active', False):
+            return
+        library = hall.library
+        directory = getattr(self, 'replay_folder', Path.home() / 'Downloads')
+        options = dict(parent=self.root, defaultextension='.p2r',
+                       initialdir=str(directory if directory.is_dir() else Path.home()),
+                       filetypes=[('PoP2 replay', '*.p2r')])
+        self.replay_dialog_active = True
+        try:
+            if exporting:
+                name = suggested_name(library.selected or hall.detail)
+                chosen = filedialog.asksaveasfilename(title='Export replay', initialfile=name, **options)
+            else:
+                chosen = filedialog.askopenfilename(title='Import replay', **options)
+            if chosen and getattr(self.game_menu, 'hall_page', None) is hall:
+                self.replay_folder = Path(chosen).parent
+                library.message('Exporting replay...' if exporting else 'Checking replay...')
+                self.redraw_menu()
+                self.root.update_idletasks()
+                if exporting:
+                    library.send(hall, chosen)
+                else:
+                    library.receive(hall, chosen)
+        except (OSError, tk.TclError):
+            library.message('Cannot open the file picker.', failed=True)
+        finally:
+            self.replay_dialog_active = False
+            self.pause_resume_keys.update(self.window_keys_down)
+        if getattr(self.game_menu, 'hall_page', None) is hall:
+            self.redraw_menu()
 
     def stop_route_viewer(self, event=None):
         if event is not None and event.widget is not self.root:
@@ -2433,7 +2471,8 @@ class WindowControls(InputRouting):
             target = hall.focus if point is None else menu.hit(*point)
             if target is None:
                 return None
-            return id(menu), menu.page, hall.tab, hall.page, hall.confirming, hall.keyboard, target
+            return (id(menu), menu.page, hall.tab, hall.page, hall.confirming, hall.keyboard,
+                    hall.library.view, hall.library.tab, hall.library.page, target)
         page = getattr(menu, 'controls_page', None) if menu.page == 'controls' else None
         if page is not None:
             index = page.focus if point is None else page.hit(*point)
@@ -2702,6 +2741,7 @@ class WindowControls(InputRouting):
             # Holding C to dismiss a film must not switch it back on when
             # the keyboard focus returns to the underlying replay.
             if repeated and (event.keysym in ("Return", "KP_Enter", "space")
+                             or hall is not None and not hall.speed.view and event.keysym.lower() in ('e', 'f', 'n')
                              or hall is not None and hall.speed.view == 'watch' and event.keysym.lower() == 'c'):
                 return "break"
             page = self.game_menu.page

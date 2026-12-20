@@ -62,12 +62,17 @@ def controls(page):
             yield 'letters', (48, 294, 179, 325)
             yield 'skip', CONTINUE
             yield 'save', (333, 294, 464, 325)
-    elif page.levels:
+    elif page.library.view and page.library.view != 'levels':
+        from pop2.replay_view import library_controls
+
+        yield from library_controls(page)
+    elif page.levels or page.library.view == 'levels':
         if page.can_compare:
             yield 'compare', (244, 294, 337, 325)
         yield 'back', CLOSE
     elif page.detail:
         if page.has_recording:
+            yield 'export', (365, 33, 464, 59)
             yield 'replay', (48, 256, 184, 285)
             yield 'highlights', (193, 256, 381, 285)
             yield 'ghost', (390, 256, 464, 285)
@@ -80,6 +85,7 @@ def controls(page):
                 yield 'race', CONTINUE
             yield 'back', CLOSE
     else:
+        yield 'replays', (48, 33, 158, 59)
         yield 'speedrun', (354, 33, 464, 59)
         for index, key in enumerate(page.TABS):
             yield key, tab_rect(index)
@@ -266,8 +272,12 @@ class HallView:
         page = self.page
         if page.editing or page.confirming:
             self.name_entry()
-        elif page.levels:
+        elif page.levels or page.library.view == 'levels':
             self.breakdown()
+        elif page.library.view:
+            from pop2.replay_view import draw_library
+
+            draw_library(self)
         elif page.detail:
             self.summary()
         else:
@@ -279,15 +289,32 @@ class HallView:
 
     def board(self):
         page = self.page
-        self.title('Hall of Fame', center=194, radius=135)
+        self.title('Hall of Fame', radius=88)
+        self.button('replays', 'Replays')
         self.button('speedrun', 'Speedrun')
-        for index, (key, label) in enumerate(zip(page.TABS, TABS)):
+        self.tabs(page.TABS, TABS, page.tab)
+        self.table()
+        self.board_footer()
+
+    def tabs(self, keys, labels, selected):
+        for key, label in zip(keys, labels):
             left, top, right, bottom = self.boxes[key]
-            current = key == page.tab
+            current = key == selected
             self.draw.rectangle((left, top, right, bottom), fill=c('#303030' if current else '#222222'))
-            if current or page.focus == key:
+            if current or self.page.focus == key:
                 self.draw.rectangle((left, bottom - 1, right, bottom), fill=self.gold)
             self.text(label, (left + right) // 2, 80, self.gold if current else self.white)
+
+    def play_mark(self, play, y):
+        left, _, right, _ = self.boxes[play]
+        x = (left + right) // 2
+        if self.page.focus == play:
+            self.draw.rectangle((x - 8, y - 8, x + 8, y + 8), fill=c('#222222'), outline=self.gold)
+        self.draw.polygon(((x - 3, y - 4), (x - 3, y + 4), (x + 3, y)), fill=self.gold)
+        return left - 2
+
+    def table(self):
+        page = self.page
         classic = page.tab == 'classic'
         history = page.tab == 'history'
         if history:
@@ -320,13 +347,7 @@ class HallView:
             play = ReplayRow(i)
             name_x, name_end = (130, 254) if history else (88, 244)
             if play in self.boxes:
-                left, _, right, _ = self.boxes[play]
-                x = (left + right) // 2
-                if page.focus == play:
-                    # Square frame inside the taller hit area. Keep the glyph still on hover.
-                    self.draw.rectangle((x - 8, y - 8, x + 8, y + 8), fill=c('#222222'), outline=self.gold)
-                name_end = left - 2
-                self.draw.polygon(((x - 3, y - 4), (x - 3, y + 4), (x + 3, y)), fill=self.gold)
+                name_end = self.play_mark(play, y)
             self.text(item.name, name_x, y, self.white, 'left', name_end - name_x, shorten=True)
             if history:
                 secondary = self.white if chosen else self.muted
@@ -336,7 +357,6 @@ class HallView:
                 self.text(item.victory.minutes, 454, y, self.white, 'right')
             self.text(format_time(item.ticks), 454 if history else 356, y,
                       self.gold if chosen or not history and not i else self.white, 'right', 101)
-        self.board_footer()
 
     def empty_table(self):
         page = self.page
@@ -407,7 +427,9 @@ class HallView:
                 self.text(f'{page.page + 1}/{page.pages}', 113, 309, width=60)
         else:
             hint = 'Ranked by minutes remaining' if page.entries else ''
-        if page.focus == 'speedrun':
+        if page.focus == 'replays':
+            self.text('Watch, favorite or share a recording', 256, 275, self.muted, width=404)
+        elif page.focus == 'speedrun':
             self.text('Timer, splits and level practice', 256, 275, self.muted)
         elif page.focused_row is not None:
             self.row_info(page.visible[page.focused_row])
@@ -440,15 +462,12 @@ class HallView:
         page, finish = self.page, self.page.detail
         run, comparison = finish.campaign, page.comparison
         recording = page.has_recording
-        self.title(finish.name)
         if recording:
-            from pop2.ghost_markers import symbol
-
-            self.button('replay', 'Watch replay')
-            self.button('highlights', '')
-            self.image.alpha_composite(symbol('star'), (200, 264))
-            self.text('Watch highlights', 296, 270, self.gold if page.focus == 'highlights' else self.white, width=155)
-            self.button('ghost', 'Ghost')
+            self.title(finish.name, center=202, radius=144)
+            self.button('export', 'Export')
+            self.watch_buttons()
+        else:
+            self.title(finish.name)
         self.hero(run, finish.victory.minutes, date_label(finish), compact=recording)
         title, message = best_message(finish, comparison, uninterrupted=page.filtered)
         y = 123 if recording else 144
@@ -464,7 +483,9 @@ class HallView:
         self.text(message, 256, 165 if recording else 195, self.white, width=404)
         self.statistics(run, 202 if recording else 238)
         y = 241 if recording else 278
-        if page.replay_error == finish.victory.id:
+        if page.library.notice:
+            self.text(page.library.notice, 256, y, c('#ff9b9b') if page.library.failed else self.gold, width=408)
+        elif page.replay_error == finish.victory.id:
             self.text('Replay unavailable. Time saved.', 256, y, c('#ff9b9b'))
         elif page.celebrating and page.speed.ghost.save_error:
             label = 'Saved in History. Classic and replay failed.' if page.classic_error else 'Time saved. Replay unavailable.'
@@ -486,10 +507,24 @@ class HallView:
                 self.button('race', 'Set target')
             self.button('back', 'Back')
 
+    def watch_buttons(self):
+        from pop2.ghost_markers import symbol
+
+        self.button('replay', 'Watch replay')
+        self.button('highlights', '')
+        l, top, r, bottom = self.boxes['highlights']
+        y = (top + bottom) // 2
+        self.image.alpha_composite(symbol('star'), (l + 7, y - 6))
+        self.text('Watch highlights', (l + r) // 2 + 9, y,
+                  self.gold if self.page.focus == 'highlights' else self.white, width=r - l - 33)
+        if 'ghost' in self.boxes:
+            self.button('ghost', 'Ghost')
+
     def breakdown(self):
-        finish = self.page.detail
+        finish = self.page.library.selected or self.page.detail
         self.title('Level times')
-        self.text(finish.name, 256, 73, self.white, width=400)
+        label = self.page.library.name(finish) if self.page.library.view else finish.name
+        self.text(label, 256, 73, self.white, width=400)
         self.draw.line((256, 92, 256, 277), fill=c('#626262'))
         for side in range(2):
             x = 48 + side * 216
@@ -516,16 +551,28 @@ class HallView:
 
     def name_entry(self):
         page = self.page
+        rename = page.library.view == 'rename'
         if page.keyboard:
             # A first-time controller player lands here directly after the ending.
-            self.title('Victory    ' + format_time(page.victory.campaign.total.ticks)
+            self.title('Replay name' if rename else 'Victory    ' + format_time(page.victory.campaign.total.ticks)
                        if page.victory else 'Enter your name')
             for index, key in enumerate(page.letters):
                 self.button(index, key)
             for key, label in zip(page.SPECIAL, ('ABC' if page.lowercase else 'abc', 'Space', 'Delete', 'Done')):
                 self.button(key, label)
-            self.text(page.error or 'Enter your name, then select Done', 256, 302,
+            self.text(page.error or ('Choose a name, then select Done' if rename else 'Enter your name, then select Done'), 256, 302,
                       c('#ff9b9b') if page.error else self.muted)
+        elif rename:
+            finish = page.library.selected
+            self.title('Rename replay')
+            self.hero(finish.campaign, finish.victory.minutes, date_label(finish))
+            self.text('Player    ' + finish.name, 256, 143, self.white, width=396)
+            self.text('Local name', 256, 195, self.muted)
+            self.text(page.error or 'Leave blank to use the player name.', 256, 266,
+                      c('#ff9b9b') if page.error else self.muted, width=402)
+            self.button('letters', 'Letters')
+            self.button('skip', 'Cancel')
+            self.button('save', 'Save')
         else:
             self.title('Victory')
             if page.victory:
