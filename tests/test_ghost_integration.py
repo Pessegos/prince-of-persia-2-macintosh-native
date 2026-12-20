@@ -909,8 +909,9 @@ class GhostWindowTests(HallWindow, unittest.TestCase):
                 self.assertIsNone(viewer.panel)
                 self.assertTrue(viewer.playing)
                 self.assertEqual(viewer.position, 0)
-        self.assertFalse(viewer.playing)
-        self.assertEqual(viewer.position, viewer.total)
+        self.assertTrue(viewer.playing and viewer.pending)
+        self.assertEqual(viewer.position, max(viewer.total - 180, viewer.track.levels[14].start))
+        self.assertLess(viewer.position, viewer.total)
         self.key('Escape')
 
     def test_alt_a_while_paused_and_in_highlights_stays_inside_this_viewer(self):

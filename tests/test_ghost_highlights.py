@@ -258,6 +258,25 @@ class HighlightPlayerTests(unittest.TestCase):
         self.assertTrue(v.playing)
         self.assertEqual((v.position, v.elapsed), (0, 0))
 
+    def test_timeline_plays_the_action_before_a_retry_split_or_finish_at_the_selected_speed(self):
+        view = self.viewer()
+        view.rate = 2
+        part = view.track.levels[2]
+        for kind, lead in (('death', 360), ('retry', 300), ('best', 180), ('gain', 180),
+                           ('loss', 180), ('bookmark', 0), ('finish', 180)):
+            with self.subTest(kind=kind):
+                mark = Moment(view.total if kind == 'finish' else view.total - 1, 2, kind)
+                view.show_moment(mark)
+                self.assertEqual(view.position, mark.tick)
+                self.assertFalse(view.playing)
+                view.show_moment(mark, play=True)
+                self.assertEqual(view.position, mark.tick - lead)
+                self.assertEqual(view.rate, 2)
+                self.assertTrue(view.playing)
+                self.assertIsNone(view.selected)
+        view.show_moment(Moment(part.start + 9, 2, 'death'), play=True)
+        self.assertEqual(view.position, part.start)
+
     def test_automatic_seeks_skip_unheard_cues_and_finish_without_a_live_timer(self):
         from unittest.mock import Mock, call
         from pop2.ghost_sound import MIXED, START, Soundtrack

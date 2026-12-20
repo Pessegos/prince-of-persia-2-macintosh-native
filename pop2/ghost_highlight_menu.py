@@ -168,7 +168,7 @@ def hint(viewer, focus):
             return 'Compared with your previous best run.'
         if mark.kind == 'best':
             return 'Your fastest time here up to this victory.'
-        return 'Play from this moment.' if viewer.panel.autoplay else 'Jump to this moment and pause.'
+        return 'Play this highlight.' if viewer.panel.autoplay else 'Jump to this moment and pause.'
     if data.bookmarks.error:
         return data.bookmarks.error
     if focus == 'bookmark':

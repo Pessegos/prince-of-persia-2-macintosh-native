@@ -192,8 +192,10 @@ class RouteViewer(ReplayPictures):
         self.playing, self.dragging = play, False
         self.align(self.alignment(moment))
         self.reel = None
-        self.reposition(moment.tick)
-        if not play:
+        if play:
+            self.reposition(moment.play_from(self.track.levels[moment.level], self.stories.get(self.track, ())))
+        else:
+            self.reposition(moment.tick)
             self.selected = moment
 
     def preview_moment(self, x, moment, caption):

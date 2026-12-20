@@ -174,6 +174,15 @@ class StoryPlayerTests(unittest.TestCase):
         self.assertTrue(view.playing)
         self.assertEqual(view.position, 0)
 
+    def test_clicking_finish_in_a_short_level_starts_after_the_spell_and_keeps_the_ending(self):
+        view = self.viewer()
+        view.seek(view.total)
+        view.show_moment(view.highlights.moments[-1], play=True)
+        self.assertTrue(view.playing)
+        self.assertEqual(view.position, 580)
+        view.advance(10)
+        self.assertEqual(view.advance(11).key, 'happy')
+
     def test_follow_the_solid_camera_only_and_ignore_cuts_in_the_reel_or_practice(self):
         view = self.viewer(comparison=True)
         view.advance(1)

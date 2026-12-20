@@ -37,6 +37,23 @@ class Moment:
         exit_time = self.kind in ('best', 'end') or self.kind in ('gain', 'loss') and not self.span
         return self.tick + 1 if exit_time else self.tick
 
+    @property
+    def lead_ticks(self):
+        """Time to see the action that produced this event."""
+        return {'death': 6, 'retry': 5, 'bookmark': 4}.get(self.kind, 3) * TICKS_PER_SECOND
+
+    def play_from(self, part, scenes):
+        # A bookmark or shared split is already a starting point. Other
+        # timeline symbols often mark the very last tick of the action.
+        if self.kind == 'bookmark' or self.span:
+            return self.tick
+        start = max(part.start, self.tick - self.lead_ticks)
+        for at, _ in reversed(scenes):
+            if at < self.elapsed:
+                # Don't interrupt a short run-up with an earlier film.
+                return max(start, at)
+        return start
+
 
 def attempts(track):
     # A branch always starts a visit, even on a retry in the same room.
@@ -138,8 +155,7 @@ MAX_CLIPS = 18
 def clip_for(moment, part):
     """An exit needs a run-up. At a split leave time to see the paths diverge."""
     end = part.start + part.ticks
-    before = {'death': 6, 'retry': 5, 'bookmark': 4}.get(moment.kind, 3)
-    start = max(part.start, moment.tick - before * TICKS_PER_SECOND)
+    start = max(part.start, moment.tick - moment.lead_ticks)
     stop = min(end, start + CLIP_TICKS)
     return Clip(max(part.start, stop - CLIP_TICKS), stop, moment)
 

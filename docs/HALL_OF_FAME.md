@@ -614,8 +614,13 @@ the bar. Select that button in the list to cycle through **Always**,
 list are available in all three modes.
 
 Point at a symbol for the picture, reason, level and time. Click to
-play the full replay from that moment at the selected speed, even when
-paused. A small dot and a count in the preview indicate nearby moments.
+play at the selected speed, even when paused. Bookmarks and shared
+comparison points start exactly there. Deaths include up to six seconds
+of the action beforehand, manual restarts five, and level results and
+the finish three. This lead-in stays within the level and starts after
+any earlier story scene. The full replay continues from there.
+
+A small dot and a count in the preview indicate nearby moments.
 Click this group and choose a row to start playing. Back cancels the
 choice. Open the list with the star or **H** to inspect a still picture.
 The bar below the symbols still accepts clicks and drags anywhere.
