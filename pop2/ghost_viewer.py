@@ -6,6 +6,7 @@ from PIL import Image, ImageDraw
 
 from pop2.campaign_timer import TICKS_PER_SECOND, format_time
 from pop2.ghost_pictures import VIEW_ERRORS, ReplayPictures
+from pop2.ghost_preview import SeekPreview
 from pop2.menu_theme import c
 from pop2.render_opening import ROOM_ORIGIN_X, VIEWPORT_HEIGHT, VIEWPORT_WIDTH
 from pop2.speedrun_hud import timer_text
@@ -13,7 +14,7 @@ from pop2.speedrun_hud import timer_text
 
 CONTROLS = {
     'previous': (58, 366, 81, 383), 'play': (83, 366, 146, 383), 'next': (148, 366, 171, 383),
-    'rate': (175, 366, 230, 383), 'seek': (1, 357, 510, 365), 'back': (1, 366, 54, 383),
+    'rate': (175, 366, 230, 383), 'seek': (1, 357, 511, 366), 'back': (1, 366, 54, 383),
 }
 RATES = (1, 2, 4, .5)
 AUDIO_ERRORS = (OSError, LookupError, TypeError, ValueError, RuntimeError, OverflowError)
@@ -31,6 +32,7 @@ class RouteViewer(ReplayPictures):
         self.last = None
         self.error = False
         self.sound = None
+        self.preview = SeekPreview(track, resources)
 
     def listen(self, audio):
         """Allocate a private bank only for recordings with game sounds."""
@@ -67,6 +69,7 @@ class RouteViewer(ReplayPictures):
         if self.pending is not None:
             cancel, self.pending = self.pending, None
             cancel()
+        self.preview.close()
         self.close_sound()
 
     def close_sound(self):
@@ -112,7 +115,16 @@ class RouteViewer(ReplayPictures):
         else:
             self.seek(0)
 
+    def seek_tick(self, x):
+        return round((max(1, min(510, x)) - 1) / 509 * self.total)
+
+    def hover(self, x):
+        if x is None or self.dragging:
+            return self.preview.hide()
+        return self.preview.move(max(1, min(510, x)), self.seek_tick(x))
+
     def activate(self, key, *, x=None):
+        self.preview.hide()
         self.dragging = key == 'seek' and x is not None
         if key == 'play':
             if self.position == self.total:
@@ -123,7 +135,7 @@ class RouteViewer(ReplayPictures):
             self.rate = RATES[(RATES.index(self.rate) + 1) % len(RATES)]
             self.last = None
         elif key == 'seek' and x is not None:
-            self.seek(round((x - 1) / 509 * self.total))
+            self.seek(self.seek_tick(x))
         elif key in ('previous', 'next', 'seek'):
             self.jump(-1 if key == 'previous' else 1)
         if key in ('play', 'rate'):
@@ -166,6 +178,7 @@ class RouteViewer(ReplayPictures):
             at = 1 + round(509 * start / self.total)
             draw.line((at, 361, at, 364), fill='black')
         draw.rectangle((max(1, x - 1), 359, min(510, x + 1), 365), fill=white)
+        self.preview.draw(image, draw, text, gold, white)
         action = 'Pause' if self.playing else 'Replay' if self.position == self.total else 'Play'
         labels = {'play': action, 'back': 'Back', 'rate': f'{self.rate:g}x'}
         for key in ('back', 'previous', 'play', 'next', 'rate'):

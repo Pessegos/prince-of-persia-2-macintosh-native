@@ -1812,23 +1812,28 @@ class WindowControls(InputRouting):
             menu.stop_route_viewer()
 
     def schedule_route_viewer(self, viewer):
-        """Only this paused Hall may advance its route. Cancel the timer on exit."""
-        if not viewer.playing or viewer.pending or viewer.dragging:
+        """One timer for playback and hover, including previews while paused."""
+        preview = viewer.preview
+        if viewer.pending or viewer.dragging or not (viewer.playing or preview.waiting or preview.dirty):
             return
-        if viewer.last is None:
+        if viewer.playing and viewer.last is None:
             viewer.advance(time.perf_counter())
 
         def next_picture():
             viewer.pending = None
             page = getattr(self.game_menu, 'hall_page', None)
             if (page is None or self.game_menu.page != 'hall' or page.speed.view != 'watch'
-                    or page.speed.ghost.viewer is not viewer or not viewer.playing or viewer.dragging):
+                    or page.speed.ghost.viewer is not viewer or viewer.dragging):
                 return
-            viewer.advance(time.perf_counter())
-            self.redraw_menu()
+            preview.poll()
+            playing = viewer.playing
+            if playing:
+                viewer.advance(time.perf_counter())
+            if playing or preview.dirty:
+                self.redraw_menu()
             self.schedule_route_viewer(viewer)
 
-        timer = self.root.after(33, next_picture)
+        timer = self.root.after(33 if viewer.playing else 16, next_picture)
         viewer.pending = functools.partial(self.root.after_cancel, timer)
 
     def hall_details_key(self):
@@ -2978,6 +2983,9 @@ class WindowControls(InputRouting):
             if menu.hover(*(point if point is not None else (-1, -1))):
                 if menu is self.dev_menu:
                     self.redraw_dev_menu()
+                elif hall and hall.speed.view == 'watch' and hall.speed.ghost.viewer.preview.target:
+                    # Coalesce mouse motion with playback rather than redrawing for every pixel.
+                    self.schedule_route_viewer(hall.speed.ghost.viewer)
                 elif menu.page == 'saves':
                     self.redraw_save_menu()
                 elif menu.page == 'screenshots' and menu.screenshot_gallery is not None:
@@ -3158,6 +3166,9 @@ class WindowControls(InputRouting):
 
     def dev_pointer_leave(self, _event):
         self.release_replay_seek()
+        hall = getattr(self.game_menu, 'hall_page', None)
+        if hall and hall.speed.view == 'watch' and hall.hover(None):
+            self.redraw_menu()
         page = self.controls_page()
         if page is not None and page.scroll_grab is not None and page.release_scroll():
             self.redraw_menu()

@@ -101,6 +101,34 @@ class WatchRoomTests(HallWindow, unittest.TestCase):
             viewer.picture()
             self.assertTrue(lava.call_args.args[2].lava.enhanced)
 
+    def test_preview_reads_the_recorded_guard_room_independently_of_playback(self):
+        from PIL import Image
+        from pop2.ghost_preview import SIZE
+
+        scene = self.scene
+        scene.load_level(3)
+        scene.recording = Track()
+        for room in (12, 5):
+            scene.jump_to_room(room, row=2, x=211, facing=0)
+            scene.render()
+            scene.recording.record(scene, 5)
+        expected = Image.frombytes('RGBA', (ROOM_WIDTH, ROOM_HEIGHT), self.frame())
+        viewer = self.reopen()
+        self.addCleanup(viewer.close)
+        picture = viewer.picture()
+        before = (random.getstate(), scene.combat.world_frame, self.frame())
+        self.assertEqual(picture[2], 12)
+        viewer.hover(510)
+        preview = viewer.preview
+        preview.job.result(timeout=10)
+        preview.poll()
+        self.assertEqual((preview.shown.room, preview.shown.tick), (5, viewer.total))
+        self.assertIsNot(preview.reader.projection, viewer.projection)
+        self.assertEqual(preview.cache[preview.shown.sample].tobytes(),
+                         expected.resize(SIZE, Image.Resampling.LANCZOS).tobytes())
+        self.assertIs(viewer.picture(), picture)
+        self.assertEqual(before, (random.getstate(), scene.combat.world_frame, self.frame()))
+
     def test_shadow_flame_uses_displayed_life_before_a_cast_spends_it(self):
         from pop2.final_magic import FinalMagic
 
@@ -219,6 +247,72 @@ class GhostWindowTests(HallWindow, unittest.TestCase):
                 background = Image.new('RGB', icon.size, icon.getpixel((0, 0)))
                 x0, y0, x1, y1 = ImageChops.difference(icon, background).getbbox()
                 self.assertEqual((x0 + x1, y0 + y1), icon.size)
+
+    def test_paused_hover_updates_inside_the_bar_and_clears_on_leave_click_and_exit(self):
+        scene = self.scene
+        page = self.run_and_win()
+        self.key('Return')
+        self.key('Return')
+        # Drive one viewer timer at a time without pumping any other game's Tk events.
+        timers = {}
+
+        def after(delay, callback):
+            token = object()
+            timers[token] = callback
+            return token
+
+        clock = patch.multiple(scene.root, after=after, after_cancel=timers.pop)
+        clock.start()
+        self.addCleanup(clock.stop)
+        self.click('replay')
+        self.key('space')
+        viewer = page.speed.ghost.viewer
+        preview = viewer.preview
+        initial = viewer.picture()
+
+        def move(x, y=362):
+            with patch.object(scene, 'dev_pointer', return_value=(x, y)):
+                scene.dev_hover(SimpleNamespace(state=0))
+
+        def settle():
+            if preview.job:
+                preview.job.result(timeout=10)
+            self.assertEqual(len(timers), 1)
+            timers.popitem()[1]()
+            self.assertIsNone(viewer.pending)
+            self.assertFalse(viewer.playing or preview.waiting or preview.dirty)
+            self.assertEqual(preview.shown, preview.target)
+
+        self.assertIsNone(preview.worker)
+        for x, level in ((1, 1), (255.25, 7), (510.9, 14)):
+            move(x, 365)
+            settle()
+            self.assertEqual(preview.shown.level, level)
+            self.assertIsNotNone(preview.cache[preview.shown.sample])
+            self.assertIs(viewer.picture(), initial)
+            self.assertEqual(viewer.position, 0)
+        with_preview = scene.native_viewport.tobytes()
+        scene.dev_pointer_leave(None)
+        self.assertIsNone(preview.target)
+        self.assertNotEqual(scene.native_viewport.tobytes(), with_preview)
+        move(255.25)
+        move(255.25, 240)
+        self.assertIsNone(preview.target)
+        move(255.25)
+        settle()
+        tick = preview.shown.tick
+        with patch.object(scene, 'dev_pointer', return_value=(255.25, 362)):
+            scene.dev_click(SimpleNamespace(num=1))
+            self.assertTrue(viewer.dragging)
+            self.assertIsNone(preview.target)
+            scene.dev_release(SimpleNamespace(num=1))
+        self.assertEqual(viewer.tick, tick)
+        move(1)
+        self.assertTrue(viewer.pending)
+        self.key('Escape')
+        self.assertFalse(timers)
+        self.assertFalse(viewer.pending or preview.target or preview.worker or preview.cache)
+        self.assertEqual((page.speed.view, page.focus), ('', 'replay'))
 
     def test_watch_directly_then_return_to_the_paused_victory_table_or_details(self):
         scene = self.scene

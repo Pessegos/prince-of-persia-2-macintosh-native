@@ -692,7 +692,7 @@ class GameMenu:
         if self.preview_filter:
             return False
         if self.page == 'hall' and self.hall_page is not None:
-            return self.hall_page.hover(self.hit(x, y))
+            return self.hall_page.hover(self.hit(x, y), x=x)
         if self.page == 'controls' and self.controls_page is not None:
             return self.controls_page.hover(x, y)
         if self.page == 'cutscenes':

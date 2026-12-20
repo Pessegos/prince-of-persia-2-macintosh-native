@@ -149,8 +149,10 @@ class SpeedrunPage:
     def key(self, key, backwards=False):
         if key == 'Escape':
             return self.back()
-        if self.view == 'watch' and self.ghost.watch_key(key):
-            return 'changed'
+        if self.view == 'watch':
+            self.ghost.viewer.preview.hide()
+            if self.ghost.watch_key(key):
+                return 'changed'
         if self.view == 'ghost' and key in ('Left', 'Right') and self.focus in (
                 'mode', 'practice_mode', 'style', 'opacity', 'lead'):
             return self.ghost.change(self, self.focus, -1 if key == 'Left' else 1)

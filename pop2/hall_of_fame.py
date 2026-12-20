@@ -551,16 +551,20 @@ class HallOfFamePage:
             self.open_detail(self.visible[target])
         return 'changed'
 
-    def hover(self, target):
+    def hover(self, target, *, x=None):
+        if self.speed.view:
+            changed = False
+            if self.speed.view == 'watch':
+                changed = self.speed.ghost.viewer.hover(x if target == 'seek' else None)
+            if target is not None and target != self.speed.focus:
+                self.speed.focus = target
+                return True
+            return changed
         if target is None:
-            if not self.speed.view and isinstance(self.focus, ReplayRow):
+            if isinstance(self.focus, ReplayRow):
                 self.focus = self.focus.index
                 return True
             return False
-        if self.speed.view:
-            changed = target != self.speed.focus
-            self.speed.focus = target
-            return changed
         # Moving onto the already selected time still reveals the mouse hint.
         timed_row = isinstance(target, int) and not self.editing and not self.confirming
         changed = target != self.focus or (timed_row and self.details_key is not None)
@@ -568,6 +572,8 @@ class HallOfFamePage:
         return changed
 
     def click(self, target, *, caret=None, double=False, x=None):
+        if self.speed.view == 'watch':
+            self.speed.ghost.viewer.preview.hide()
         if target is None:
             return 'changed'
         if self.speed.view:

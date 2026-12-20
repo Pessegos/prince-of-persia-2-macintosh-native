@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import zlib
 
 from pop2.campaign_timer import CampaignTimer, LevelStats, Victory
@@ -251,6 +251,78 @@ class TrackTests(unittest.TestCase):
         view.activate('play')
         self.assertEqual(view.tick, 0)
         self.assertTrue(view.playing)
+
+    def test_bar_preview_uses_the_click_time_and_caches_poses_not_pixels(self):
+        from concurrent.futures import Future
+        from pop2.ghost_viewer import RouteViewer
+
+        view = RouteViewer(self.track, self.resources)
+        self.addCleanup(view.close)
+        preview = view.preview
+        view.advance(10)
+        view.advance(10.15)
+        playing = view.position, view.playing, view.rate, view.last
+        view.sound = Mock()
+        with patch('pop2.ghost_preview.ThreadPoolExecutor') as pool, patch('pop2.ghost_preview.CACHE_SIZE', 2):
+            submit = pool.return_value.submit
+            submit.side_effect = lambda *args: Future()
+            for x, tick, level, room in ((1, 0, 6, 5), (181.9, 11, 6, 9), (428, 26, 7, 3), (510.9, 31, 7, 3)):
+                self.assertTrue(view.hover(x))
+                self.assertEqual(preview.target[1:4], (tick, level, room))
+                self.assertEqual(view.seek_tick(x), tick)
+                self.assertFalse(view.hover(x))
+                if preview.waiting:
+                    preview.job.set_result(object())
+                    preview.poll()
+                self.assertEqual(preview.shown, preview.target)
+                self.assertLessEqual(len(preview.cache), 2)
+            # The entire second level is one stored picture, including the endpoint.
+            self.assertEqual(submit.call_count, 3)
+            self.assertEqual((view.position, view.playing, view.rate, view.last), playing)
+            self.assertFalse(view.sound.mock_calls)
+            view.activate('seek', x=510.9)
+            view.sound.stop.assert_called_once_with()
+            self.assertIsNone(preview.target)
+            self.assertEqual((view.position, view.tick, view.playing), (31, 30, False))
+            self.assertFalse(view.hover(1))
+
+    def test_bar_sweep_bounds_work_and_ignores_late_results_after_leave(self):
+        from concurrent.futures import Future
+        from pop2.ghost_viewer import RouteViewer
+
+        view = RouteViewer(self.track, self.resources)
+        self.addCleanup(view.close)
+        preview = view.preview
+        with patch('pop2.ghost_preview.ThreadPoolExecutor') as pool:
+            submit = pool.return_value.submit
+            submit.side_effect = lambda *args: Future()
+            view.hover(72)
+            first = preview.target
+            for x in range(73, 100):
+                view.hover(x)
+            self.assertEqual(submit.call_count, 1)
+            preview.job.set_result(object())
+            preview.poll()
+            self.assertEqual(preview.shown, first)
+            self.assertEqual(submit.call_count, 2)
+            self.assertEqual(submit.call_args.args[-1], view.seek_tick(99))
+            view.hover(None)
+            preview.job.set_result(object())
+            preview.poll()
+            self.assertFalse(preview.shown or preview.waiting or preview.dirty)
+            view.hover(240)
+            view.hover(498)
+            preview.job.set_result(object())
+            preview.poll()
+            self.assertIsNone(preview.shown)
+            self.assertTrue(preview.waiting)
+            preview.job.set_exception(OSError('room unavailable'))
+            preview.poll()
+            self.assertIsNone(preview.cache[preview.target.sample])
+            self.assertFalse(preview.waiting or view.error)
+            self.assertTrue(view.playing)
+            view.close()
+            pool.return_value.shutdown.assert_called_once_with(wait=False, cancel_futures=True)
 
     def test_previous_moves_between_visits_while_the_viewer_keeps_playing(self):
         from pop2.ghost_viewer import RouteViewer
