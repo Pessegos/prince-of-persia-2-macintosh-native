@@ -570,7 +570,7 @@ class MixerPlayback:
             self.gate_duck.release(voice.effect_channel)
         self.gate_release.start(voice.effect_channel)
 
-    def play(self, bus, cue, offset=0, *, fade_in=0, fade_out=0):
+    def play(self, bus, cue, offset=0, *, fade_in=0, fade_out=0, tempo=1):
         if cue in getattr(self, 'absent', ()):
             return
         if bus == 'music':
@@ -593,7 +593,8 @@ class MixerPlayback:
             return
         if bus == 'music':
             self.music_sounding = True
-        if getattr(self, 'single_voice', False):
+        single = getattr(self, 'single_voice', False)
+        if single:
             if bus == 'music':
                 for channel in self._speaker_effect_buses():
                     channel.stop()
@@ -604,14 +605,29 @@ class MixerPlayback:
                 for channel in self._speaker_effect_buses(keep=self.channels[bus]):
                     channel.stop()
                 self.effects.clear()
+        sound = self.sounds[cue]
+        if bus == 'music' and tempo != 1:
+            # Only the replay's private channel plays at a different tempo.
+            # Keep the regular soundtrack selection and speaker arbitration.
+            from pop2.ghost_tempo import MusicStream
+
+            return MusicStream(self.mixer, self.channels[bus], sound, tempo, offset)
+        if tempo != 1 and cue in GATE_SLAM_CUES:
+            # _Sounds._prepare delays the slam until the gate hits the
+            # floor. Retime just that silence, keeping the impact intact.
+            rate, bits, channels = self.mixer.get_init()
+            frame = abs(bits) // 8 * channels
+            original = round(rate * GATE_SLAM_DELAY) * frame
+            delay = round(rate * GATE_SLAM_DELAY / tempo) * frame
+            sound = self.mixer.Sound(buffer=bytes(delay) + sound.get_raw()[original:])
+        if single:
             channel = self.channels[bus]
             if cue in self.speaker_loops and not offset:
-                channel.play(self.sounds[cue], loops=-1)
+                channel.play(sound, loops=-1)
                 self.speaker_loop = channel, cue, time.monotonic() + self._speaker_loop_lifetime(cue)
             else:
-                channel.play(self._from(self.sounds[cue], offset) if offset else self.sounds[cue])
+                channel.play(self._from(sound, offset) if offset else sound)
             return
-        sound = self.sounds[cue]
         voice = self._gate_voice(bus)
         if bus == 'music' and offset < 0:
             # The next ambient phrase was selected during the last game
