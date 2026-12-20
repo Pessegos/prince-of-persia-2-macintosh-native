@@ -164,11 +164,13 @@ class MenuModelTests(unittest.TestCase):
         left, top, right, bottom = menu.popup_rect()
         self.assertIsNone(menu.hit(left, top))
         self.assertIsNone(menu.hit(right - 1, bottom - 1))
+        self.assertLess(bottom, menu.panel_rect[3])
         x, y = left + 10, top + 2
+        height = menu.popup_layout().height
         self.assertEqual(menu.hit(x, y), 20)
-        self.assertEqual(menu.hit(x, y + menu.OPTION_HEIGHT - 0.1), 20)
-        self.assertEqual(menu.hit(x, y + menu.OPTION_HEIGHT), 21)
-        menu.click(x, y + 10 * menu.OPTION_HEIGHT - 1)
+        self.assertEqual(menu.hit(x, y + height - 0.1), 20)
+        self.assertEqual(menu.hit(x, y + height), 21)
+        menu.click(x, y + 10 * height - 1)
         self.assertEqual(menu.screen_index, 29)
 
     def test_native_pointer_coordinates_survive_resize_and_letterboxing(self):
@@ -315,7 +317,7 @@ class MenuSceneTests(unittest.TestCase):
         scene.dev_menu.open_dropdown()
         menu = scene.dev_menu
         # The outline and one pixel of padding precede the first selectable row.
-        row = (214 - menu.control_rect(0)[3] - 2) // menu.OPTION_HEIGHT
+        row = (214 - menu.control_rect(0)[3] - 2) // menu.popup_layout().height
         with patch.object(scene, "dev_pointer", return_value=(220, 214)):
             for _ in range(20):
                 self.assertEqual(scene.dev_scroll(event), "break")

@@ -18,7 +18,7 @@ def selector_arrow(draw, rect, focused, opened, *, upwards=False):
 
 @dataclass(frozen=True)
 class Dropdown:
-    """The field and list share an edge. A list with explanations can extend to the left."""
+    """The field and list share a right edge. Either can extend further to the left."""
 
     field: tuple
     count: int
@@ -50,6 +50,11 @@ class Dropdown:
             return int((y - top) // self.height)
         return None
 
+    def label_position(self, index):
+        """Allow for a tick and centre the ten-pixel capitals in the row."""
+        left, top, _, _ = self.row(index)
+        return left + 17, top + (self.height - 10) // 2
+
     def dim(self, image, rect):
         """Keep the other controls visible behind the list, but inactive."""
         left, top, right, bottom = rect
@@ -73,5 +78,5 @@ class Dropdown:
             x, y, end, low = self.row(active)
             draw.rectangle((x, y, end - 1, low - 1), fill=c("#303030"))
         if selected is not None and 0 <= selected < self.count:
-            x, y = left + 5, self.row(selected)[1] + (self.height - 10) // 2
+            x, y = left + 5, self.label_position(selected)[1]
             draw.line(((x, y + 5), (x + 2, y + 8), (x + 7, y + 1)), fill=gold, width=2)

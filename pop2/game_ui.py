@@ -248,11 +248,16 @@ class DevelopmentMenu:
 
     @property
     def popup_count(self):
-        bottom = self.control_rect(self.dropdown_control)[3]
-        return min(10, len(self.options), (374 - bottom) // self.OPTION_HEIGHT)
+        return self.popup_layout().count
 
     def popup_layout(self):
-        return Dropdown(self.control_rect(self.dropdown_control), self.popup_count, self.OPTION_HEIGHT)
+        field = self.control_rect(self.dropdown_control)
+        # The map has room for ten full rows. In the smaller dialog allow
+        # tighter spacing, without shrinking any glyphs or covering the frame.
+        space = self.panel_rect[3] - field[3] - 12
+        count = min(10, len(self.options), space // 17)
+        height = min(self.OPTION_HEIGHT, space // max(1, count))
+        return Dropdown(field, count, height)
 
     @property
     def controls(self):
@@ -493,7 +498,7 @@ class DevelopmentMenu:
 
         if self.map_enabled:
             self.draw_map(image, draw, font, text)
-            self.draw_popup(image, draw, text)
+            self.draw_popup(draw, text)
             return image
         text('Developer Tools', 256, 87 + offset, gold, centered=True)
         if self.page == 'tools' and (self.map_available or not self.level_available):
@@ -501,18 +506,25 @@ class DevelopmentMenu:
             menu_theme.watermark(image, self.panel_rect)
             return image
         text("Level" if self.level_options else "Screen", 120, 147 + offset)
-        if self.level_options:
+        # The legacy dialog's buttons and messages straddle the left edge
+        # of the list. Leave whole labels visible, never fragments of words.
+        fields = (0, 4) if self.level_options and not (self.dropdown and self.dropdown_control == 0) else (0,)
+        if 4 in fields:
             text("Screen", 120, 188 + offset)
-        for i in self.controls:
+        for i in fields if self.dropdown else self.controls:
             rect = self.control_rect(i)
             draw.rectangle(rect, fill=c("#303030") if i == self.focus and not self.dropdown else c("#222222"),
                            outline=gold if i == self.focus else c("#626262"))
-        for control in ((0, 4) if self.level_options else (0,)):
+        for control in fields:
             left, top, right, _bottom = self.control_rect(control)
             text(self.field_options(control)[self.field_selected_index(control)],
                  left + 10, top + 9, max_width=right - left - 34)
             selector_arrow(draw, self.control_rect(control), control == self.focus,
                            self.dropdown and self.dropdown_control == control)
+        if self.dropdown:
+            menu_theme.watermark(image, self.panel_rect)
+            self.draw_popup(draw, text)
+            return image
         text("Go to screen", 186, self.control_rect(2)[1] + 11, centered=True, max_width=118)
         checkbox_y = self.control_rect(1)[1] + (8 if self.level_options else 9)
         draw.rectangle((130, checkbox_y, 141, checkbox_y + 11), fill=c("#121212"), outline=muted)
@@ -537,7 +549,6 @@ class DevelopmentMenu:
             for i, line in enumerate(lines[:line_limit]):
                 text(line, 120, error_y + i * 14, c("#ff9b9b"), max_width=272)
         menu_theme.watermark(image, self.panel_rect)
-        self.draw_popup(image, draw, text)
         return image
 
     def draw_game_tools(self, draw, text):
@@ -891,19 +902,15 @@ class DevelopmentMenu:
             frame.paste(overlay, overlay_rect[:2])
         return frame
 
-    def draw_popup(self, image, draw, text):
+    def draw_popup(self, draw, text):
         if not self.dropdown:
             return
         popup = self.popup_layout()
-        if not self.map_enabled:
-            for control in self.controls:
-                if control != self.dropdown_control:
-                    popup.dim(image, self.control_rect(control))
         start, options = self.popup_start, self.options
         popup.draw(draw, self.option_index - start, self.selected_index - start)
         left, top, right, bottom = popup.box
         for i, label in enumerate(options[start:start + popup.count]):
-            text(label, left + 19, popup.row(i)[1] + 4, max_width=right - left - 29)
+            text(label, *popup.label_position(i), max_width=right - left - 29)
         if len(options) > popup.count:
             track = bottom - top - 3
             thumb = max(8, track * popup.count // len(options))
