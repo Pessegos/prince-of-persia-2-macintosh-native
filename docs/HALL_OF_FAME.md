@@ -221,6 +221,19 @@ the gap reads **−** for ahead, **+** for behind and `0:00.00` for a tie.
 Pause, story messages, the retry prompt and notices have priority. Clean
 screenshots keep the clock out of the picture.
 
+Press **Alt+G** while playing or select **F1 → Options → Timer & Ghost**.
+If either display is on, this hides both. Switch them back on to see the
+timer and race in your last ghost mode. If you have never chosen a mode,
+the campaign uses **From start**. The target, **No loads** filter, lead,
+colour and opacity stay as you set them. Timing and recording continue
+even with both displays hidden.
+
+Highlight the row in Options to see which displays are active. You will
+see **Timer only** if the recording is missing or incompatible, or if you
+chose **Clock only** or **Sum of best**. The game keeps your target.
+When you use the shortcut during play, the recording loads in the
+background. The ghost joins at your current time once it is ready.
+
 | Choice | How it works |
 | --- | --- |
 | Target → Best time | Follow the fastest eligible finish. The victory page compares against the target in effect at the finish, even if the new time takes first place. |
@@ -290,8 +303,12 @@ scenes. End practice before quitting the game to save the campaign.
 The [practice log](../pop2/practice.py) lasts until the game closes.
 It keeps best play times by level or pair, starting health, scene setting
 and route where relevant. The setup page shows matching bests and any
-applicable segment from the enabled target. A trial always shows its own
-timer. The campaign timer switch keeps its previous setting.
+applicable segment from the enabled target. The practice timer starts on.
+During a trial **Alt+G** and **Timer & Ghost** in Options affect practice
+alone. Switching back on restores the last practice ghost mode, initially
+**Session best**. The first attempt can run with just the timer. Hiding
+both leaves your attempt and session bests intact. The game remembers
+the practice settings separately across retries and launches.
 
 ## Phase 4 — Ghost and replays
 
@@ -375,13 +392,20 @@ local artwork, layering and clipping as the game, including the port's
 lava, torches, collapsing bridge and harbour. No enemy AI runs during
 playback. Menus and untimed waits are outside the recording.
 
-**Watch replay**, **Watch route** on a victory and **Watch both** play
+By default **Watch replay**, **Watch route** on a victory and **Watch both** play
 the story from the first level through the epilogue. **Space** skips
 the current cutscene. **Esc** or a click pauses and resumes the film.
 It fills the game picture at normal speed, with its own sound. Both
 race clocks stay still. Watching to the end or skipping returns to the
 same tick, camera and speed. After the epilogue the player holds the
 final time. During gameplay **Space** is Play/Pause again.
+
+Press **C** to turn the story on or off for all victory replays. You can
+also open the star menu and choose **Cutscenes** beside **Markers**.
+The game remembers the setting between sessions. Pressing **C** during
+a film skips it and disables the following scenes, including the ending.
+Turn the setting on again to see the next scene you reach. This leaves
+the campaign, practice setup and standalone Cutscene Viewer unchanged.
 
 In **Watch both**, only the solid Prince's story plays. A manual seek
 goes straight to its destination. Rewind to just before a scene and
@@ -429,6 +453,7 @@ detail. The hint on
 | --- | --- |
 | Play or pause the run | Space or the centre play button. Play again at the end to restart. |
 | During a cutscene | Space or the right face button skips. Esc, a click or the lower face button pauses or resumes. |
+| Show or skip story scenes | **C** or **H → Cutscenes**. Press **C** during a film to skip this one and the rest. |
 | Preview | Hover over the bar to see the picture, level and time. This also works while paused. Move off the bar to dismiss it. |
 | Seek | Click or drag the bar. Left and Right move five seconds. Home and End go to the ends. |
 | Change room | Click the previous or next button beside Play, or turn the mouse wheel. |
@@ -439,9 +464,10 @@ detail. The hint on
 | [Highlights and bookmarks](#phase-51--replay-highlights) | **H** or the star opens the list. **B** adds or removes a bookmark at the current picture. |
 | Return | Esc, Back or the right face button. |
 
-The speed button, the sync button in **Watch both** and **Markers**
-in Highlights work in both directions. Left-click or Enter advances.
-Right-click or Shift+Enter goes back. From 1×, right-click once for ½×.
+The speed button, the sync button in **Watch both** and the **Markers**
+and **Cutscenes** settings in Highlights work in both directions.
+Left-click or Enter advances. Right-click or Shift+Enter goes back.
+From 1×, right-click once for ½×.
 Two quick clicks on the same setting count as two steps.
 
 ### Local files and limits
@@ -635,6 +661,10 @@ select it with the keyboard or controller to preview that moment.
 Open it to pause there. **Back** returns to the point where you opened
 the list, keeping the previous play or pause state.
 
+Victory recordings also have a [Cutscenes switch](#watch-route) beside
+**Markers**. It applies to full playback. Highlight clips always skip
+the story.
+
 ### Reading the bar
 
 **Markers Auto** shows symbols when you pause or move the pointer near
@@ -712,7 +742,8 @@ With imported assets, run from the project root in PowerShell.
 $env:POP2_SHARED_DESKTOP = '1'
 .venv\Scripts\python.exe -m unittest -q tests.test_hall_history tests.test_hall_page tests.test_hall_integration
 .venv\Scripts\python.exe -m unittest -q tests.test_speedrun tests.test_practice tests.test_audio.PolyphonicCueTests
-.venv\Scripts\python.exe -m unittest -q tests.test_ghost_track tests.test_ghost_race tests.test_ghost_sound tests.test_ghost_tempo tests.test_ghost_comparison tests.test_ghost_highlights tests.test_ghost_integration
+.venv\Scripts\python.exe -m unittest -q tests.test_ghost_track tests.test_ghost_race tests.test_ghost_sound tests.test_ghost_tempo tests.test_ghost_comparison tests.test_ghost_highlights tests.test_ghost_story tests.test_ghost_integration
+.venv\Scripts\python.exe -m unittest -q tests.test_preferences tests.test_game_menu tests.test_menu_theme tests.test_cutscene_viewer
 .venv\Scripts\python.exe -m tools.check_ghost_inputs
 .venv\Scripts\python.exe -m unittest -q tests.test_campaign_timer tests.test_story_runtime tests.test_save_slots tests.test_temple_altar tests.test_final_whole_route tests.test_happy_ending
 ```

@@ -98,10 +98,19 @@ without changing the target. During practice, **Alt+R** starts another
 attempt and **Alt+N** returns to the suspended campaign. Save and load
 are available again after leaving practice.
 
+Press **Alt+G** in play or choose **F1 → Options → Timer & Ghost**.
+When either display is on, this hides both. Switch back on to see the
+timer and race your chosen target in the last ghost mode you used.
+The timer works on its own if the recording is unavailable. Practice
+has a separate setting. The game remembers both choices.
+
 In a [Hall replay](HALL_OF_FAME.md#watch-route), click a symbol above
 the timeline to start playing that highlight. Use **H** or the star
 button to inspect a still. **Space** pauses or resumes the run. During
 a story scene **Space** skips it and **Esc** pauses or resumes it.
+Press **C** to turn replay cutscenes on or off. During a film this
+skips the current one and switches off the rest. Find the same setting
+in the star menu beside **Markers**.
 
 With God mode enabled in F3 Developer Tools, `+` and `-` add or remove one
 minute from the story countdown after it starts. `Alt+Shift+T` adds one health

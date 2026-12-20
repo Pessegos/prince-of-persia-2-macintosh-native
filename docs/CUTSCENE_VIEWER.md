@@ -292,8 +292,12 @@ card. The original campaign's music carry and transitions are unchanged.
 
 [Hall victory replays](HALL_OF_FAME.md#watch-route) also use this player.
 While a film runs, the recording and its comparison clock are suspended.
-Space skips back into the run. The Hall can supply the recorded playhead
-for the carpet and throne songs and the Prince's pose for the vision.
+Space skips back into the run. During a Hall film **C** also returns
+to the run and turns off future replay scenes. Enable them again with
+**C** in the replay or **Cutscenes** in its star menu. This preference
+has no effect in the standalone viewer or campaign.
+The Hall can supply the recorded playhead for the carpet and throne
+songs and the Prince's pose for the vision.
 Watching a victory leaves the collection and its reveal state unchanged.
 
 ## Validation
