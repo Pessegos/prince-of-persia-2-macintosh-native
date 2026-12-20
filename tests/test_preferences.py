@@ -45,6 +45,14 @@ class PreferencesTests(unittest.TestCase):
         self.assertEqual(load_preferences(), Preferences())
         self.assertFalse(load_preferences().cave_ambience)
 
+    def test_replay_cutscenes_default_on_and_ignore_damaged_values(self):
+        for data in ('{}', '{"replay_cutscenes": 0}', '{"replay_cutscenes": "off"}'):
+            self.write(data)
+            self.assertTrue(load_preferences().replay_cutscenes)
+        remember(replay_cutscenes=False)
+        remember(replay_markers='always')
+        self.assertEqual(load_preferences(), Preferences(replay_cutscenes=False, replay_markers='always'))
+
     def test_a_choice_is_there_in_the_next_session(self):
         remember(cave_ambience=True, copy_protection=False, fullscreen=True)
         self.assertEqual(load_preferences(), Preferences(cave_ambience=True,

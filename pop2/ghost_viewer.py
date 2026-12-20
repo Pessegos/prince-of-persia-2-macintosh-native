@@ -57,6 +57,7 @@ class RouteViewer(ReplayPictures):
         self.swap_back = None
         self.preview = SeekPreview(track, resources, comparison=comparison)
         self.timelines = timelines or {track: Highlights(track, pair=comparison)}
+        self.cutscenes = story
         self.stories = {}
         if story:
             self.stories[track] = story_cues(track)
@@ -89,6 +90,17 @@ class RouteViewer(ReplayPictures):
 
     def scene_options(self, chapter):
         return scene_options(self, chapter)
+
+    def toggle_cutscenes(self):
+        """Change the full replay without seeking or restarting its sound."""
+        from pop2.preferences import remember
+
+        if not self.stories:
+            return
+        self.cutscenes = not self.cutscenes
+        remember(replay_cutscenes=self.cutscenes)
+        self.notice = 'Cutscenes   ' + ('On' if self.cutscenes else 'Off')
+        self.notice_until = time.monotonic() + 2
 
     def cycle_ambience(self):
         """Change only this viewing session. Keep the clock and mixer running."""
@@ -397,7 +409,7 @@ class RouteViewer(ReplayPictures):
             if self.reel:
                 if self.position >= self.reel.clip.stop:
                     self.select_clip(self.reel.index + 1)
-            elif cue := crossed(self.stories.get(self.track, ()), previous, self.position):
+            elif self.cutscenes and (cue := crossed(self.stories[self.track], previous, self.position)):
                 # Stop before paying for any of the next room, including
                 # its first sound. The film owns a separate clock.
                 at, chapter = cue

@@ -194,6 +194,31 @@ class StoryPlayerTests(unittest.TestCase):
         self.assertTrue(view.playing)
         self.assertEqual(view.position, 0)
 
+    def test_cutscenes_off_keeps_both_clocks_moving_without_replaying_skipped_scenes(self):
+        view = self.viewer(comparison=True)
+        view.cutscenes = False
+        view.rate = 4
+        view.advance(10)
+        self.assertIsNone(view.advance(11.5))
+        self.assertEqual(view.position, 360)
+        view.cutscenes = True
+        self.assertIsNone(view.advance(11.75))
+        self.assertEqual(view.position, 420)
+        self.assertEqual(view.advance(13).key, 'spell')
+        view.cutscenes = False
+        view.activate('swap')
+        view.activate('play')
+        view.seek(0)
+        view.advance(14)
+        self.assertIsNone(view.advance(17))
+        self.assertEqual(view.position, view.total)
+        self.assertFalse(view.playing)
+        view.cutscenes = True
+        view.activate('play')
+        view.advance(20)
+        self.assertEqual(view.advance(21).key, 'voyage')
+        self.assertEqual(view.position, 150)
+
     def test_clicking_finish_in_a_short_level_starts_after_the_spell_and_keeps_the_ending(self):
         view = self.viewer()
         view.seek(view.total)
@@ -204,6 +229,8 @@ class StoryPlayerTests(unittest.TestCase):
         self.assertEqual(view.advance(11).key, 'happy')
 
     def test_follow_the_solid_camera_only_and_ignore_cuts_in_the_reel_or_practice(self):
+        from pop2.ghost_highlight_menu import HighlightMenu
+
         view = self.viewer(comparison=True)
         view.advance(1)
         self.assertIsNone(view.advance(4))
@@ -218,6 +245,10 @@ class StoryPlayerTests(unittest.TestCase):
         self.assertFalse(view.playing)
         self.assertEqual(view.position, view.total)
         trial = self.viewer(story=False)
+        trial.toggle_cutscenes()
+        self.assertFalse(trial.cutscenes)
+        self.assertNotIn('cutscenes', HighlightMenu(trial).controls)
+        trial.playing = True
         trial.advance(1)
         self.assertIsNone(trial.advance(20))
         self.assertEqual(trial.position, trial.total)

@@ -21,6 +21,7 @@ class HighlightMenu:
     def __init__(self, viewer):
         self.resume = viewer.playing
         self.autoplay = False
+        self.has_story = bool(viewer.stories)
         viewer.playing = viewer.dragging = False
         viewer.near_bar = False
         viewer.last = None
@@ -70,7 +71,9 @@ class HighlightMenu:
             items['next'] = NEXT
         if self.has_bookmarks:
             items['favorites'] = (189, 294, 337, 325)
-        items['markers'] = (309, 33, 464, 59)
+        if self.has_story:
+            items['cutscenes'] = (158, 33, 299, 59)
+        items['markers'] = (306, 33, 464, 59)
         items['back'] = CLOSE
         return items
 
@@ -141,6 +144,8 @@ class HighlightMenu:
         elif key == 'bookmark':
             viewer.bookmark()
             self.refresh(viewer)
+        elif key == 'cutscenes':
+            viewer.toggle_cutscenes()
         elif key == 'markers':
             modes = tuple(REPLAY_MARKERS)
             viewer.markers = modes[(modes.index(viewer.markers) + step) % len(modes)]
@@ -173,6 +178,8 @@ def hint(viewer, focus):
         return data.bookmarks.error
     if focus == 'bookmark':
         return ('Saved beside this replay.' if data.bookmarks.path else 'Kept only while watching this attempt.')
+    if focus == 'cutscenes':
+        return 'C turns scenes on or off in full replays.'
     if focus == 'markers':
         return {'auto': 'Show when paused or near the bar.',
                 'always': 'Keep symbols visible during playback.',
@@ -191,7 +198,11 @@ def draw_highlights(menu, font):
     panel, data = viewer.panel, viewer.highlights
     view = HallView(menu, panel.background, font)
     view.page = page
-    view.title('Highlights', center=172, radius=124)
+    if panel.has_story:
+        view.title('Highlights', center=99, radius=53)
+        view.button('cutscenes', 'Cutscenes  ' + ('On' if viewer.cutscenes else 'Off'))
+    else:
+        view.title('Highlights', center=172, radius=124)
     view.button('markers', 'Markers  ' + REPLAY_MARKERS[viewer.markers])
     view.button('reel', '')
     duration = sum(clip.stop - clip.start for clip in data.clips)

@@ -217,7 +217,7 @@ class SpeedrunPage:
         if self.view == 'ghost':
             choices = GHOST_CYCLES
         elif self.view == 'watch' and not self.ghost.viewer.dragging:
-            choices = ('rate', 'sync', 'markers')
+            choices = ('rate', 'sync', 'markers', 'cutscenes')
         else:
             return False
         return target in choices and target in self.controls
@@ -236,6 +236,9 @@ class SpeedrunPage:
             if action is not None:
                 return action
         if self.view == 'watch':
+            if key.lower() == 'c':
+                self.ghost.viewer.toggle_cutscenes()
+                return 'changed'
             if self.ghost.viewer.panel:
                 return self.ghost.viewer.panel.key(self, key, backwards)
             self.ghost.viewer.preview.hide()

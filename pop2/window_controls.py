@@ -2632,7 +2632,10 @@ class WindowControls(InputRouting):
                 return self.escape_key(event)
             if alt or event.state & (0x4 | 0x40):
                 return "break"
-            if repeated and event.keysym in ("Return", "KP_Enter", "space"):
+            # Holding C to dismiss a film must not switch it back on when
+            # the keyboard focus returns to the underlying replay.
+            if repeated and (event.keysym in ("Return", "KP_Enter", "space")
+                             or hall is not None and hall.speed.view == 'watch' and event.keysym.lower() == 'c'):
                 return "break"
             page = self.game_menu.page
             self.apply_game_action(self.menu_key_action(self.game_menu, event))

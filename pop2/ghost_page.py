@@ -76,7 +76,9 @@ class GhostPage:
             timelines[other] = Highlights(other, page.comparison.finish, pair=comparison.swap(), **options)
         self.viewer = RouteViewer(track, self.resources, comparison=comparison, timelines=timelines,
                                   story=finish is not None)
-        self.viewer.markers = load_preferences().replay_markers
+        preferences = load_preferences()
+        self.viewer.markers = preferences.replay_markers
+        self.viewer.cutscenes = finish is not None and preferences.replay_cutscenes
         if start:
             self.viewer.seek(start)
         if highlights:

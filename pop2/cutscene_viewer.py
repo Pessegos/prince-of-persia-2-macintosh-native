@@ -692,6 +692,10 @@ class CutsceneControls:
         if not repeated:
             if event.keysym == 'Return' and alt:
                 self.toggle_fullscreen()
+            elif (event.keysym.lower() == 'c' and self.cutscene_replay.route
+                  and not alt and not event.state & (0x4 | 0x40)):
+                self.cutscene_replay.route.toggle_cutscenes()
+                self.stop_cutscene_replay()
             elif alt and event.keysym.lower() == 'a' and self.cutscene_replay.route:
                 route = self.cutscene_replay.route
                 route.cycle_ambience()

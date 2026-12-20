@@ -54,6 +54,7 @@ class Preferences:
     ghost_lead: int = 1
     ghost_opacity: int = 55
     replay_markers: str = 'auto'
+    replay_cutscenes: bool = True
 
 
 def _saved():
