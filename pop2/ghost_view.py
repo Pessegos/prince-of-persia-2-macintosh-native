@@ -44,7 +44,13 @@ def hint(view):
     if panel.selected and not panel.track and key in ('recording', 'practice_mode'):
         return 'Recording unavailable for this run.', 'Its time is still in the Hall.'
     if key == 'watch':
-        return 'Watch the Prince on his own.', 'Left and right seek. Space pauses.'
+        if panel.track and panel.track.cue_count:
+            label = 'Replay sound plays at 1x speed.'
+        elif panel.track and panel.track.stage_bytes:
+            label = 'This recording has no sound.'
+        else:
+            label = 'Prince only. No sound recorded.'
+        return label, 'Left and right seek. Space pauses.'
     if key == 'recording':
         return 'Choose a recorded finish.', 'Looking at a run keeps your current target.'
     if key == 'mode':

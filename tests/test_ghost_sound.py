@@ -138,6 +138,16 @@ class SoundtrackTests(unittest.TestCase):
         view.advance(13)
         self.assertFalse(self.mixer.mock_calls)
 
+    def test_normal_play_crossing_a_load_keeps_the_first_impact(self):
+        view = self.viewer
+        view.seek(30)
+        view.advance(10)
+        self.mixer.reset_mock()
+        view.advance(10.04)  # Tick 32. The load and strike were at 31.
+        self.mixer.play_effect.assert_called_once_with(11)
+        self.mixer.play.assert_not_called()
+        self.audio.reset.assert_called_once_with()
+
     def test_private_bank_follows_user_preferences_and_releases_only_once(self):
         source = Mock(music_source='mac', music_enabled=True, sound_enabled=True, volume_levels={'master': 10})
         source.practice_audio.return_value = self.audio
@@ -157,4 +167,16 @@ class SoundtrackTests(unittest.TestCase):
             self.viewer.advance(10)
         self.assertIsNone(self.viewer.sound)
         self.assertTrue(self.viewer.playing)
+        self.audio.close.assert_called_once_with()
+
+    def test_direct_page_shortcuts_leave_no_viewer_or_audio_running(self):
+        from pop2.game_menu import GameMenu
+
+        menu = GameMenu(page='hall')
+        menu.hall_page = Mock()
+        menu.hall_page.speed.ghost.viewer = self.viewer
+        self.viewer.advance(10)
+        menu.show_page('controls')
+        self.assertIsNone(self.viewer.sound)
+        self.assertIsNone(menu.hall_page)
         self.audio.close.assert_called_once_with()

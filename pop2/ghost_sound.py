@@ -132,7 +132,7 @@ class Soundtrack:
         tick = viewer.tick
         # A retry/load starts another sound world, even inside the same room.
         start = self.starts[bisect_right(self.starts, tick) - 1]
-        if self.last is None or self.last < start or not 0 <= tick - self.last <= TICKS_PER_SECOND:
+        if self.last is None or not 0 <= tick - self.last <= TICKS_PER_SECOND:
             self.stop()
             # Restore continuous sounds, but never dump the intervening
             # sword blows, footsteps and door impacts onto the destination.
@@ -143,6 +143,11 @@ class Soundtrack:
                     if at >= start and kind in (MUSIC, AMBIENT, START):
                         self.play(kind, cue, arg, tick - at)
             self.last = tick - 1
+        elif self.last < start:
+            # A normal refresh may land a tick or two past the cut. Don't
+            # skip the new room's opening strike while retiring the old mix.
+            self.stop()
+            self.last = start - 1
         if tick == self.last:
             return
         if self.engine.speaker:
@@ -180,7 +185,7 @@ class Soundtrack:
             engine.stopped_effects.clear()
         elif kind in (START, HOLD) and arg in range(len(BUSES)):
             bus = BUSES[arg]
-            if arg == MIXED and not engine.speaker:
+            if arg == MIXED and engine.mix_effects and not engine.speaker:
                 if kind == HOLD and cue in mixer.playing_effects():
                     mixer.sustain_effect(cue)
                 else:

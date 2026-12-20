@@ -21,6 +21,8 @@ CONTROLS = {
     'rate': (175, 366, 230, 383), 'seek': (1, 357, 510, 365), 'back': (1, 366, 54, 383),
 }
 RATES = (1, 2, 4, .5)
+VIEW_ERRORS = DRAWING_ERRORS + (AttributeError, ArithmeticError, RuntimeError)
+AUDIO_ERRORS = (OSError, LookupError, TypeError, ValueError, RuntimeError, OverflowError)
 
 
 class DrawingMap(LevelMap):
@@ -80,7 +82,7 @@ class RouteViewer:
             private = audio.practice_audio()
             if private is not None:
                 self.sound = Soundtrack(self.track, private, audio)
-        except (OSError, KeyError, ValueError, RuntimeError) as error:
+        except AUDIO_ERRORS as error:
             if private is not None:
                 private.close()
             LOG.warning('Route audio unavailable: %s', error)
@@ -93,7 +95,7 @@ class RouteViewer:
                 self.sound.stop()
             else:
                 self.sound.follow(self)
-        except (OSError, LookupError, ValueError, RuntimeError, OverflowError) as error:
+        except AUDIO_ERRORS as error:
             from pop2.ghost_sound import LOG
 
             LOG.warning('Route audio stopped: %s', error)
@@ -102,7 +104,12 @@ class RouteViewer:
     def close(self):
         if self.sound is not None:
             sound, self.sound = self.sound, None
-            sound.close()
+            try:
+                sound.close()
+            except AUDIO_ERRORS as error:
+                from pop2.ghost_sound import LOG
+
+                LOG.warning('Route audio device unavailable: %s', error)
 
     @property
     def tick(self):
@@ -184,7 +191,7 @@ class RouteViewer:
                 if self.projection is None or self.projection.part is not part:
                     self.projection = Projection(self.resources, part)
                 frame = self.projection.picture(index, pose, groups, drawing)
-            except DRAWING_ERRORS:
+            except VIEW_ERRORS:
                 # Missing optional art must not hide an otherwise usable route.
                 self.projection = None
                 frame = self.solo(part, pose, drawing)
@@ -211,13 +218,29 @@ class RouteViewer:
                 self.terrain.changes = {}
                 self.room = self.renderer.room(pose.room)
             self.scene_key = part, pose.room, drawing
-        frame = self.solo_background(part, pose)
+        harbor = self.solo_harbor(part, pose) if part.number == 1 else None
+        frame = self.solo_background(part, pose, harbor)
         layer = self.art.layer(pose, self.room, self.terrain, style='solid', opacity=100)
         if layer is not None:
             frame.alpha_composite(layer)
+        if harbor is not None:
+            frame = self.renderer.animated_layer(frame, pose.room, harbor, front=True)
         return ImageOps.flip(frame) if pose.flags & UPSIDE_DOWN else frame
 
-    def solo_background(self, part, pose):
+    def solo_harbor(self, part, pose):
+        """Earlier tracks have no ship bank. Anchor the crossing to the visit."""
+        from pop2.harbor import Harbor, SHIP_ROOM
+
+        tick = self.tick - part.start
+        harbor = Harbor(wave_frame=bisect_right(part.ends, tick) % 4)
+        if pose.room == SHIP_ROOM:
+            entry = part.pose_at(part.visit_at(tick).tick)
+            harbor.enter_room(SHIP_ROOM, entry.action)
+            elapsed = max(0, pose.world_frame - entry.world_frame)
+            harbor.ship_frame = min(99, harbor.ship_frame + elapsed)
+        return harbor
+
+    def solo_background(self, part, pose, harbor):
         """Rebuild decorative loops absent from the first format, without RNG."""
         from pop2.cavern_state import CavernState
         from pop2.caverns import draw_cavern_lava, draw_cavern_torches
@@ -231,7 +254,7 @@ class RouteViewer:
                 key = item['room'], item['cell']
                 state.torches[key] = (item['foreground'] & ~15) | ((phase + key[1]) % item.get('frame_count', 9))
             draw_cavern_torches(frame, room, state, level_number=part.number, occlusion=self.room.torch_occlusion)
-            lava = program.get('lava', {})
+            lava = program.get('lava') or {}
             pools = lava.get('rooms', {}).get(str(room), ())
             if pools:
                 state.configure_lava(lava)
@@ -239,8 +262,8 @@ class RouteViewer:
                 for _ in range(22 + phase % 22):
                     state.lava.advance()
                 draw_cavern_lava(frame, room, state, level_number=part.number)
-        elif part.number == 2:
-            frame = self.renderer.animated_layer(frame, room, None, frame_number=phase)
+        elif part.number in (1, 2):
+            frame = self.renderer.animated_layer(frame, room, harbor, frame_number=phase)
         return Image.alpha_composite(frame, self.room.foreground)
 
     def draw(self, font, focus):
@@ -259,7 +282,7 @@ class RouteViewer:
             image.alpha_composite(frame, (ROOM_ORIGIN_X, 0))
             text(f'L{level} R{room + 1}', 272, 374, white, 75)
             self.error = False
-        except DRAWING_ERRORS:
+        except VIEW_ERRORS:
             self.playing, self.error = False, True
             self.sync_sound(stop=True)
             text('Room unavailable', 256, 182, white, 440)

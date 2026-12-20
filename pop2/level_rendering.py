@@ -251,7 +251,8 @@ class LevelRenderer:
             return
         # Already-consumed, immutable drawing inputs. A replay must never
         # drain the game's loose-floor or door events a second time.
-        self.ambience_input = room_id, footing, tuple(thuds), tuple(shakes)
+        thuds, shakes = tuple(thuds), tuple(shakes)
+        self.ambience_input = room_id, footing, thuds, shakes
         room_air, ambience = kind
         if self.level.number == 9 and room_id in DESERT_ROOMS and self.desert_wind is None:
             self.prepare_desert_wind(room_air)

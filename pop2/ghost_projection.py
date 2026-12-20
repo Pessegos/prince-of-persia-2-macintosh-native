@@ -263,7 +263,8 @@ class Projection(ScenePrototype):
         feet = Footing(*groups['footing'][0]) if 'footing' in groups else None
         if self.game.desert is not None:
             self.level_renderer.advance_ambience(self.room_id, self.level_map, feet)
-        elif self.game.caverns is not None:
+        elif self.game.caverns is not None and self.level_renderer.ambience_kind() is not None:
+            # The palace also has a cavern bank, but no cave particles.
             environment.prince_footing = lambda: feet
             environment.thuds = lambda: [Thud(*t[:4], puffs()[t[4]], *t[5:]) for t in groups.get('thud', ())]
             environment.ambience_shakes = [(room, 'stamp' if stamp else 'bump', row)

@@ -81,6 +81,31 @@ class StageTests(unittest.TestCase):
         self.assertIsNone(extended.levels[1].stage.at(2))
         self.assertEqual(extended.levels[1].stage.at(3)['player'], [self.player])
 
+    def test_watch_hint_describes_what_is_in_this_recording(self):
+        from pop2.ghost_page import GhostPage
+        from pop2.ghost_view import hint
+
+        view = SimpleNamespace(page=SimpleNamespace(ghost=GhostPage(track=self.track), focus='watch'))
+        self.assertIn('Prince only', hint(view)[0])
+        self.track.stage_bytes = 40
+        self.assertIn('no sound', hint(view)[0])
+        self.track.cue_count = 1
+        self.assertIn('1x', hint(view)[0])
+
+    def test_solo_ship_uses_the_room_entrance_even_after_a_seek(self):
+        from pop2.ghost_viewer import RouteViewer
+        from pop2.harbor import SHIP_ROOM
+
+        track = Track()
+        part = segment(track, 1, [pose(15, world_frame=100), pose(SHIP_ROOM, action=37, world_frame=101),
+                                  pose(SHIP_ROOM, action=80, world_frame=131)])
+        view = RouteViewer(track, self.resources)
+        view.seek(10)
+        ship = view.solo_harbor(part, part.pose_at(10))
+        self.assertEqual((ship.ship_frame, ship.wave_frame), (36, 2))
+        view.seek(5)
+        self.assertEqual(view.solo_harbor(part, part.pose_at(5)).ship_frame, 6)
+
     def test_limits_and_malformed_packets_never_allocate_partial_frames(self):
         stage = self.part.stage
         self.assertFalse(stage.append(0, {'player': [self.player]}, 1))

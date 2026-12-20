@@ -107,6 +107,7 @@ class WatchRoomTests(HallWindow, unittest.TestCase):
         scene = self.scene
         scene.load_level(14)
         scene.jump_to_room(7, row=2, x=223, facing=0)
+        scene.cave_ambience_enabled = True
         scene.recording = Track()
         scene.game.caverns.final_magic = FinalMagic(shadow=True, palette=2001)
         scene.combat.player.life = 4
@@ -120,6 +121,7 @@ class WatchRoomTests(HallWindow, unittest.TestCase):
         viewer = self.reopen()
         self.assertEqual(viewer.track.levels[14].pose_at(0).life, 2)
         self.assertEqual(viewer.picture()[0].tobytes(), shown)
+        self.assertIsNotNone(viewer.projection)
 
     def test_missing_optional_picture_and_full_stage_keep_the_race(self):
         scene = self.scene
