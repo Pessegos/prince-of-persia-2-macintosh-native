@@ -157,6 +157,20 @@ class MenuModelTests(unittest.TestCase):
         self.assertEqual((menu.option_index, menu.popup_start), (0, 0))
         self.assertEqual(menu.screen_index, start)
 
+    def test_popup_border_shadow_and_last_pixel_after_scrolling(self):
+        menu = DevelopmentMenu(tuple(f"Room {i}" for i in range(30)), 15, False)
+        menu.open_dropdown()
+        menu.scroll(100)
+        left, top, right, bottom = menu.popup_rect()
+        self.assertIsNone(menu.hit(left, top))
+        self.assertIsNone(menu.hit(right - 1, bottom - 1))
+        x, y = left + 10, top + 2
+        self.assertEqual(menu.hit(x, y), 20)
+        self.assertEqual(menu.hit(x, y + menu.OPTION_HEIGHT - 0.1), 20)
+        self.assertEqual(menu.hit(x, y + menu.OPTION_HEIGHT), 21)
+        menu.click(x, y + 10 * menu.OPTION_HEIGHT - 1)
+        self.assertEqual(menu.screen_index, 29)
+
     def test_native_pointer_coordinates_survive_resize_and_letterboxing(self):
         for dimensions in ((512, 384), (800, 900), (1920, 1080), (2560, 1440)):
             with self.subTest(dimensions=dimensions):
@@ -300,7 +314,8 @@ class MenuSceneTests(unittest.TestCase):
         scene.dev_menu.focus = 0
         scene.dev_menu.open_dropdown()
         menu = scene.dev_menu
-        row = int((214 - menu.control_rect(0)[3]) // menu.OPTION_HEIGHT)
+        # The outline and one pixel of padding precede the first selectable row.
+        row = (214 - menu.control_rect(0)[3] - 2) // menu.OPTION_HEIGHT
         with patch.object(scene, "dev_pointer", return_value=(220, 214)):
             for _ in range(20):
                 self.assertEqual(scene.dev_scroll(event), "break")

@@ -5,6 +5,7 @@ from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
 
 from pop2 import menu_theme
 from pop2.campaign_timer import CampaignTimer, LevelStats, format_time
+from pop2.dropdown import Dropdown, selector_arrow
 from pop2.menu_theme import c
 
 
@@ -250,6 +251,9 @@ class DevelopmentMenu:
         bottom = self.control_rect(self.dropdown_control)[3]
         return min(10, len(self.options), (374 - bottom) // self.OPTION_HEIGHT)
 
+    def popup_layout(self):
+        return Dropdown(self.control_rect(self.dropdown_control), self.popup_count, self.OPTION_HEIGHT)
+
     @property
     def controls(self):
         if self.map_enabled:
@@ -307,9 +311,10 @@ class DevelopmentMenu:
         return (self.popup_start, self.option_index) != before
 
     def popup_rect(self):
-        """The open list's box in menu coordinates, its outline included."""
-        x1, _y1, x2, y2 = self.control_rect(self.dropdown_control)
-        return x1, y2, x2 + 1, y2 + self.popup_count * self.OPTION_HEIGHT + 1
+        """Preserve the outline and shadow when replacing the underlying map at HD size."""
+        popup = self.popup_layout()
+        left, top, right, bottom = popup.box
+        return left, top, right + 1 + popup.SHADOW, bottom + 1 + popup.SHADOW
 
     def map_area(self, width=510):
         """The map's box on a map page ``width`` units across."""
@@ -424,11 +429,8 @@ class DevelopmentMenu:
 
     def hit(self, x, y):
         if self.dropdown:
-            left, _top, right, bottom = self.control_rect(self.dropdown_control)
-            popup = (left, bottom, right, bottom + self.popup_count * self.OPTION_HEIGHT)
-            if self.contains(popup, x, y):
-                return self.popup_start + int((y - bottom) // self.OPTION_HEIGHT)
-            return None
+            row = self.popup_layout().hit(x, y)
+            return self.popup_start + row if row is not None else None
         return next((i for i in self.controls if self.contains(self.control_rect(i), x, y)), None)
 
     def hover(self, x, y):
@@ -491,7 +493,7 @@ class DevelopmentMenu:
 
         if self.map_enabled:
             self.draw_map(image, draw, font, text)
-            self.draw_popup(draw, text)
+            self.draw_popup(image, draw, text)
             return image
         text('Developer Tools', 256, 87 + offset, gold, centered=True)
         if self.page == 'tools' and (self.map_available or not self.level_available):
@@ -503,14 +505,14 @@ class DevelopmentMenu:
             text("Screen", 120, 188 + offset)
         for i in self.controls:
             rect = self.control_rect(i)
-            draw.rectangle(rect, fill=c("#303030") if i == self.focus else c("#222222"),
+            draw.rectangle(rect, fill=c("#303030") if i == self.focus and not self.dropdown else c("#222222"),
                            outline=gold if i == self.focus else c("#626262"))
         for control in ((0, 4) if self.level_options else (0,)):
             left, top, right, _bottom = self.control_rect(control)
             text(self.field_options(control)[self.field_selected_index(control)],
                  left + 10, top + 9, max_width=right - left - 34)
-            draw.polygon(((right - 15, top + 12), (right - 7, top + 12),
-                          (right - 11, top + 16)), fill=white)
+            selector_arrow(draw, self.control_rect(control), control == self.focus,
+                           self.dropdown and self.dropdown_control == control)
         text("Go to screen", 186, self.control_rect(2)[1] + 11, centered=True, max_width=118)
         checkbox_y = self.control_rect(1)[1] + (8 if self.level_options else 9)
         draw.rectangle((130, checkbox_y, 141, checkbox_y + 11), fill=c("#121212"), outline=muted)
@@ -535,7 +537,7 @@ class DevelopmentMenu:
             for i, line in enumerate(lines[:line_limit]):
                 text(line, 120, error_y + i * 14, c("#ff9b9b"), max_width=272)
         menu_theme.watermark(image, self.panel_rect)
-        self.draw_popup(draw, text)
+        self.draw_popup(image, draw, text)
         return image
 
     def draw_game_tools(self, draw, text):
@@ -589,13 +591,12 @@ class DevelopmentMenu:
             if control not in self.controls and control != 1:
                 continue
             rect = self.control_rect(control)
-            draw.rectangle(rect, fill=c('#303030') if self.focus == control else c('#222222'),
+            draw.rectangle(rect, fill=c('#303030') if self.focus == control and not self.dropdown else c('#222222'),
                            outline=gold if self.focus == control else c('#626262'))
         left, top, right, _bottom = self.control_rect(0)
         text(self.field_options(0)[self.level_index], 250 + extra // 2, top + 8,
              centered=True, max_width=right - left - 34)
-        draw.polygon(((right - 15, top + 10), (right - 7, top + 10),
-                      (right - 11, top + 14)), fill=white)
+        selector_arrow(draw, self.control_rect(0), self.focus == 0, self.dropdown)
         left, top, right, bottom = self.control_rect(4)
         image.paste(self.map_layer(font), (left, top))
         for control in (5, 6, 7, 9):
@@ -890,27 +891,25 @@ class DevelopmentMenu:
             frame.paste(overlay, overlay_rect[:2])
         return frame
 
-    def draw_popup(self, draw, text):
-        gold, white, muted = c('#f4d873'), c('#eeeeee'), c('#b9b9b9')
-        if self.dropdown:
-            left, _top, right, bottom = self.control_rect(self.dropdown_control)
-            count = self.popup_count
-            draw.rectangle((left, bottom, right, bottom + count * self.OPTION_HEIGHT),
-                           fill=c("#222222"), outline=gold)
-            for i in range(self.popup_start, self.popup_start + count):
-                label = self.options[i]
-                y = bottom + (i - self.popup_start) * self.OPTION_HEIGHT
-                if i == self.option_index:
-                    draw.rectangle((left + 1, y + 1, right - 1, y + self.OPTION_HEIGHT - 1),
-                                   fill=c("#454545"))
-                text(label, left + 10, y + 5, gold if i == self.selected_index else white,
-                     max_width=right - left - 20)
-            if len(self.options) > count:
-                track = count * self.OPTION_HEIGHT - 4
-                thumb = max(8, track * count // len(self.options))
-                top = bottom + 2 + (track - thumb) * self.popup_start // (len(self.options) - count)
-                draw.rectangle((right - 5, bottom + 2, right - 3, bottom + track + 1), fill=c("#454545"))
-                draw.rectangle((right - 5, top, right - 3, top + thumb - 1), fill=muted)
+    def draw_popup(self, image, draw, text):
+        if not self.dropdown:
+            return
+        popup = self.popup_layout()
+        if not self.map_enabled:
+            for control in self.controls:
+                if control != self.dropdown_control:
+                    popup.dim(image, self.control_rect(control))
+        start, options = self.popup_start, self.options
+        popup.draw(draw, self.option_index - start, self.selected_index - start)
+        left, top, right, bottom = popup.box
+        for i, label in enumerate(options[start:start + popup.count]):
+            text(label, left + 19, popup.row(i)[1] + 4, max_width=right - left - 29)
+        if len(options) > popup.count:
+            track = bottom - top - 3
+            thumb = max(8, track * popup.count // len(options))
+            y = top + 2 + (track - thumb) * start // (len(options) - popup.count)
+            draw.rectangle((right - 5, top + 2, right - 3, bottom - 2), fill=c("#454545"))
+            draw.rectangle((right - 5, y, right - 3, y + thumb - 1), fill=c("#b9b9b9"))
 
 
 class MacintoshFont:
