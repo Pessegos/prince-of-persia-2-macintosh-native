@@ -558,6 +558,15 @@ class CardTests(unittest.TestCase):
         card = presence.scene_card(self.scene)
         self.assertEqual((card.details, card.badge), ('Viewing the Hall of Fame', 'crown'))
 
+    def test_a_film_inside_a_run_keeps_the_hall_card_without_disclosing_the_chapter(self):
+        for from_victory in (False, True):
+            self.scene.game_menu = Record(page='hall', hall_page=Record(from_victory=from_victory))
+            self.scene.cutscene_replay = None
+            hall = presence.scene_card(self.scene)
+            for paused in (False, True):
+                self.scene.cutscene_replay = Record(chapter=Record(key='vision'), route=object(), paused=paused)
+                self.assertEqual(presence.scene_card(self.scene), hall)
+
     def test_only_live_combat_and_registered_death(self):
         target = Record(room=0, row=1, alive=True, death_registered=False, state=Record(actor_type=4))
         self.game.combat = Record(player=Record(sword_drawn=True, row=1), guard=target)

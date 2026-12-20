@@ -577,6 +577,26 @@ class GhostWindowTests(HallWindow, unittest.TestCase):
         self.key('Escape')
         self.assertTrue(page.celebrating)
 
+    def test_controller_skip_returns_to_the_run_without_leaving_the_player(self):
+        scene = self.scene
+        page = self.run_and_win()
+        self.key('Return')
+        self.key('Return')
+        self.click('replay')
+        viewer = page.speed.ghost.viewer
+        self.addCleanup(viewer.close)
+        tick = viewer.track.levels[2].start
+        self.cross_scene(viewer, tick)
+        self.pad('a')
+        self.assertTrue(scene.cutscene_replay.paused)
+        self.pad('b')
+        self.assertIsNone(scene.cutscene_replay)
+        self.assertTrue(viewer.pending and viewer.playing)
+        self.assertEqual((page.speed.view, viewer.position), ('watch', tick))
+        self.pad('b')
+        self.assertTrue(page.celebrating)
+        self.assertIsNone(viewer.pending)
+
     def test_missing_or_damaged_film_never_strands_the_player_or_reopens_the_gallery(self):
         scene = self.scene
         page = self.run_and_win()

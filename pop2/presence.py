@@ -141,7 +141,8 @@ def cutscene(scene):
 
 def scene_card(scene):
     replay = scene.cutscene_replay
-    if replay is not None:
+    # Watching a run keeps the existing Hall card throughout its films.
+    if replay is not None and getattr(replay, 'route', None) is None:
         chapter = replay.chapter.key
         title = CHAPTER_TITLES.get(chapter, 'a chapter') if chapter not in ('spell', 'happy') else 'a chapter'
         return Card('Cutscene Viewer', 'Paused' if replay.paused else f'Watching {title}',
