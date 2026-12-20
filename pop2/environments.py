@@ -8,7 +8,7 @@ frame phases (pop2.frame_phases); the classes hold no state of their own.
 Hooks, in the order ScenePrototype calls them during a frame: frame_start,
 controls, room_crossed/entered_room/player_died (terrain), frame_hook
 (environment phase), harbor_phase, level_events, queue_songs/ambient_audio,
-then the drawing hooks in render order (scenery_layer, draw_sag,
+then the drawing hooks in render order (scenery_layer, draw_sag, draw_ambient_guard,
 drawn_player, after_actors, display_life). While the exit song plays:
 exit_scenery, then finish_exit. A new environment (the temple, 10:27ba)
 subclasses Environment and is selected in environment_for.
@@ -28,7 +28,7 @@ from pop2.carpet import (
 from pop2.control_mapping import IDLE_SEQUENCE, STANDING_TURN_SEQUENCE
 from pop2.coordinates import native_x, scene_x
 from pop2.crevices import CREVICE_TILE
-from pop2.harbor import DOCK_ROW, SHIP_CLIMB_SEQUENCE, SHIP_ROOM
+from pop2.harbor import DOCK_GUARD_POSITIONS, DOCK_ROW, SHIP_CLIMB_SEQUENCE, SHIP_ROOM
 from pop2.loose_floors import crush_sequence, floor_hits_actor, floor_hits_body
 from pop2.music_cues import INSCRIPTION_SONG
 from pop2.opponent_generation import character_column
@@ -218,6 +218,10 @@ class Environment:
     def draw_sag(self, actor):
         """Pixels an actor is drawn lower than its floor."""
         return 0
+
+    def draw_ambient_guard(self, layer, guard, bounds):
+        """Sword bounds if the ambience drew this guard, else use the normal pose."""
+        return None
 
     def drawn_player(self, state):
         """Drawing state, optional height and optional replacement sprite."""
@@ -1080,10 +1084,150 @@ class Rooftops(Environment):
             return depth
         return 0
 
+    @staticmethod
+    def dock_stance(guard):
+        state = guard.state
+        return (guard.row == DOCK_ROW and state.actor_type == 2
+                and state.action == 166 and not state.facing and state.current_y == 0)
+
+    def watching_ship(self, guard):
+        return (guard.room == SHIP_ROOM and self.dock_stance(guard)
+                and guard.alive and not guard.sword_drawn and self.scene.combat.rooftop_escape)
+
+    def draw_ambient_guard(self, layer, guard, bounds):
+        scene = self.scene
+        if scene.room_id != SHIP_ROOM or not self.watching_ship(guard):
+            return None
+        return self.draw_dock_guard(layer, guard, bounds, id(guard.terrain_motion))
+
+    def draw_dock_guard(self, layer, guard, bounds, key):
+        scene = self.scene
+        drawn = scene.level_renderer.drawn_ambience
+        if drawn is None or drawn.room != SHIP_ROOM:
+            return None
+        from pop2.harbor_watch import draw_watcher
+
+        x = guard.state.target_x
+        age = drawn.watch_ticks.get((key, x), 0)
+        for lane, (stop, _) in enumerate(DOCK_GUARD_POSITIONS):
+            if x == stop:
+                return draw_watcher(layer, scene.guard_art.default, guard, bounds, lane, age)
+        return None
+
     def exit_scenery(self):
         self.scene.harbor.advance()
         if not self.scene.peaceful and self.scene.combat.rooftop_escape:
             self.scene.combat.finish_dock_arrivals()
+        self.advance_ambience()
+
+    def level_events(self):
+        self.advance_ambience()
+        return False
+
+    def after_actors(self, frame, player_bounds):
+        scene = self.scene
+        if getattr(scene, 'cave_ambience_enabled', False):
+            # The optional ambience's birds on a rail nearer than the Prince.
+            frame = scene.level_renderer.rooftop_over_actors(frame, scene.room_id, player_bounds)
+        return frame
+
+    def advance_ambience(self):
+        """Level one's optional ambience (pop2.rooftop_ambience): one tick, pixels only."""
+        scene = self.scene
+        if getattr(scene, 'cave_ambience_enabled', False) and getattr(scene, 'level_renderer', None) is not None:
+            scene.level_renderer.advance_ambience(scene.room_id, getattr(scene, 'level_map', None),
+                                                  prince_footing(scene), events=self.ambience_events())
+
+    def plaster_contact(self, row, left, top):
+        """The sole or fingers on the tick a jump can dislodge plaster."""
+        scene = self.scene
+        state = scene.sequence_state
+        pose = state.sequence_id, state.action
+        outward = 0
+        if scene.ledge_climbing:
+            return None
+        if scene.ledge_hanging:
+            if state.source_sequence_id != 15 or state.action != 80:
+                return None
+            kind, row = 'catch', row - 1
+            outward = -1 if state.facing else 1
+        elif pose in ((3, 23), (4, 39), (14, 77), (28, 77)):
+            kind = 'push'
+        elif pose in ((3, 26), (4, 44), (11, 82)) or state.sequence_id in (17, 20, 63):
+            kind = 'land'
+        else:
+            return None
+        return self.contact_mask(scene.player_sprite(state.action), state.facing, kind, row, left, top, outward)
+
+    @staticmethod
+    def contact_mask(sprite, facing, kind, row, left, top, outward=0):
+        from PIL import ImageOps
+        from pop2.rooftop_ambience import PlasterContact
+
+        if sprite is None:
+            return None
+        start, end = (0, min(8, sprite.height)) if kind == 'catch' else (max(0, sprite.height - 3), sprite.height)
+        mask = sprite.crop((0, start, sprite.width, end)).getchannel('A')
+        if facing:
+            mask = ImageOps.mirror(mask)
+        return PlasterContact(kind, row, left, top + start, mask, outward)
+
+    def guard_step(self, guard):
+        """Read a pursuer's pose. Only crop the boot on possible contact frames."""
+        # Projected side-room views are copies. Their motion stays with the
+        # same guard even if the visible list is reordered.
+        motion = guard.terrain_motion
+        return self.drawn_step(guard, id(motion), guard.room,
+                               guard.state.vertical_velocity if motion.falling else None,
+                               not motion.falling and self.watching_ship(guard))
+
+    def drawn_step(self, guard, key, room, fall_speed, watching):
+        from pop2.rooftop_ambience import DUSTY_FLOORS, WOODEN_FLOORS, GuardStep
+
+        state = guard.state
+        floor = floor_y(guard.row) + self.draw_sag(guard)
+        pose = state.sequence_id, state.action
+        contact = None
+        if fall_speed is None and state.current_y == 0:
+            kind = None
+            if pose == (100, 207):
+                kind = 'push'
+            elif pose == (100, 212):
+                kind = 'land'
+            elif state.sequence_id in (187, 63):
+                kind = 'fall'
+            elif pose == (208, 195) and (room in DUSTY_FLOORS or room in WOODEN_FLOORS):
+                kind = 'run'
+            if kind is not None:
+                art = self.scene.guard_art
+                left, top, _, _ = art.bounds(state, floor)
+                contact = self.contact_mask(art.body(state, guard.palette_variant), state.facing,
+                                            kind, guard.row, left, top)
+        return GuardStep(key, state.target_x, floor, pose, fall_speed, contact, watching=watching)
+
+    def ambience_events(self):
+        """What the ambience is told of the game this tick. Only read."""
+        from pop2.rooftop_ambience import RooftopEvents
+
+        scene = self.scene
+        opening = getattr(scene, 'opening', None)
+        contact = prince = None
+        motion = getattr(scene, 'terrain_motion', None)
+        if motion is not None:
+            left, top, right, bottom = scene.player_bounds()
+            prince = ((left + right) / 2, (top + bottom) / 2)
+            contact = self.plaster_contact(motion.row, left, top)
+        guards, steps, fighting = (), (), False
+        combat = getattr(scene, 'combat', None)
+        if combat is not None and not getattr(scene, 'peaceful', False):
+            visible = [g for g in combat.visible_guards() if g.terrain_motion is None or not g.terrain_motion.dead]
+            guards = tuple((g.state.target_x, floor_y(g.row)) for g in visible)
+            steps = tuple(self.guard_step(g) for g in visible
+                          if g.terrain_motion is not None and g.alive and g.state.actor_type == 2
+                          and 0 <= g.state.target_x < 10 * TILE_WIDTH)
+            fighting = bool(combat.opponent_to_fight(native_alive=True))
+        return RooftopEvents(opening.phase if opening is not None else None,
+                             opening.tick if opening is not None else 0, prince, contact, guards, fighting, steps)
 
     def frame_start(self):
         harbor = getattr(self.scene, 'harbor', None)

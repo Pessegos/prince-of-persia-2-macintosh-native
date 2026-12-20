@@ -27,6 +27,36 @@ from tests.test_hall_history import finish
 
 @unittest.skipUnless((ASSET_DIR / 'intro.json').is_file(), 'Imported game resources required')
 class GhostInputTests(unittest.TestCase):
+    def test_rooftop_air_retains_cast_at_window_and_dock_after_a_seek(self):
+        from pop2.game_session import GameResources
+        from pop2.ghost_projection import Projection
+        from pop2.ghost_stage import AMBIENCE
+        from tools.check_ghost_inputs import example
+
+        # Older recordings can have the effects switch but no rooftop contacts.
+        part = example().levels[1]
+        projection = Projection(GameResources.load(), part)
+        renderer = projection.level_renderer
+
+        def picture(index):
+            tick = part.ends[index] - 1
+            groups = part.stage.at(index)
+            player = groups['player'][0]
+            groups['player'] = [(*player[:-1], player[-1] | AMBIENCE)]
+            return projection.picture(index, part.pose_at(tick), groups, part.scenery.at(tick))
+
+        first = picture(0)
+        self.assertTrue(renderer.rooftop_world.burst)
+        self.assertIsNotNone(renderer.rooftop_world.takeoff)
+        self.assertTrue(projection.combat.guards)
+        picture(1)
+        self.assertEqual(renderer.rooftop_world.tick, len(part.opening) + 1)
+        for i in range(len(part.ends) - 8, len(part.ends)):
+            picture(i)
+        self.assertTrue(projection.combat.guards)
+        self.assertGreaterEqual(max(renderer.drawn_ambience.watch_ticks.values()), 5)
+        self.assertEqual(first.tobytes(), picture(0).tobytes())
+
     def test_replay_opening_inputs_and_report_divergence_at_the_first_bad_check(self):
         from pop2.game_session import GameResources
         from tools.check_ghost_inputs import check, example

@@ -37,8 +37,11 @@ class LevelRenderer:
         self.cavern_map = None
         # Rooms next door drawn ahead (draw_room_ahead), once each.
         self.drawn_ahead = set()
-        # The beach keeps its opening seed across restarts.
+        # The beach and rooftops keep their opening seeds across restarts.
         self.beach_seed = None
+        self.rooftop_seed = None
+        self.rooftop_attempt = 0
+        self.dove_take = 0
         self.ambience_air = {}
         # Rooms read before the Prince comes in: {room: ((drawing key, tiles), air)}.
         self.ambience_ahead = {}
@@ -187,11 +190,14 @@ class LevelRenderer:
 
     def ambience_kind(self):
         """(how a room is read, the ambience made of what is read) for this level, or
-        None: the caves', the ruins' and the beach's are different effects."""
+        None when this level has no optional effects."""
         from pop2.beach_ambience import BEACH_LEVELS, beach_air
         from pop2.cavern_ambience import AMBIENCE_LEVELS, CavernAmbience, room_air
+        from pop2.rooftop_ambience import ROOFTOP_LEVELS, rooftop_air
         from pop2.ruins_ambience import RUINS_LEVELS, RuinsAmbience, ruins_air
 
+        if self.level.number in ROOFTOP_LEVELS:
+            return rooftop_air, self.rooftop_room
         if self.level.number in AMBIENCE_LEVELS:
             return room_air, CavernAmbience
         if self.level.number in RUINS_LEVELS:
@@ -223,10 +229,37 @@ class LevelRenderer:
             self.beach_world = BeachWorld(strip, random.Random(self.beach_seed))
         return self.beach_world.enter(room_id, air)
 
+    def rooftop_room(self, room_id, air):
+        """A room of level one, as he left it: its rooms are one place (pop2.rooftop_ambience),
+        whose birds, kites and clouds go on in the rooms he is not in."""
+        from pop2.rooftop_ambience import RooftopWorld
+
+        if self.rooftop_world is None:
+            if self.rooftop_seed is None:
+                self.rooftop_seed = self.effect_rng('rooftops').random()
+            # Vary just the occasional running scuffs on a new attempt.
+            self.rooftop_world = RooftopWorld(self.rooftop_layout(), random.Random(self.rooftop_seed),
+                                               attempt=self.rooftop_attempt, dove_take=self.dove_take)
+            self.rooftop_attempt += 1
+        return self.rooftop_world.enter(room_id, air)
+
+    def rooftop_layout(self):
+        """{room: (x, y)} of level one's rooms on its map, the start room at 0, 0."""
+        from pop2.rooftop_ambience import level_layout
+
+        terrain, _shapes, _pieces = rooftop_scene_data(self.level.resource_id)
+        return level_layout(terrain, self.level.start_room, set(self.supported_rooms_cache()))
+
     def restart_ambience(self):
         """Reset the room and level effects while keeping the cached room readings."""
         self.ambience = None
         self.ambience_input = None
+        # Only an attempt that reached the window counts towards the
+        # next flight. Room preparation and repeated resets consume none.
+        if getattr(self, 'rooftop_world', None) is not None and self.rooftop_world.window_room is not None:
+            self.dove_take += 1
+        self.rooftop_world = None
+        self.ship_frame = None
         self.drawn_ambience = None
         self.beach_world = None
         self.ruins_wind = None
@@ -238,8 +271,8 @@ class LevelRenderer:
         self.desert_reading = None
         self.ambience_reading = None
 
-    def advance_ambience(self, room_id, terrain, footing=None, thuds=(), shakes=(), *, water_contact=None):
-        """One game tick of the optional cave or ruins ambience; pixels only."""
+    def advance_ambience(self, room_id, terrain, footing=None, thuds=(), shakes=(), *, water_contact=None, events=None):
+        """Advance the optional effects once. RooftopEvents describes the window and ledge contacts."""
         from pop2.cavern_ambience import CavernAmbience
         from pop2.ruins_ambience import (
             DESERT_ROOMS, HORSE_ROOM, HORSE_STAR_DELAY_TICKS, WIDTH, RuinsAmbience, horse_shooting_star,
@@ -268,7 +301,8 @@ class LevelRenderer:
                     # Read beforehand from this very drawing of the room.
                     self.ambience_air[room_id] = ahead[1]
                 else:
-                    self.ambience_air[room_id] = room_air(self.level.number, room_id, self.rooms[room_id], terrain,
+                    art = self.rooms[room_id] if room_id in self.rooms else self.room(room_id)
+                    self.ambience_air[room_id] = room_air(self.level.number, room_id, art, terrain,
                                                           lambda: self.room_with_gates_up(room_id))
             self.ambience = ambience(room_id, self.ambience_air[room_id])
             if isinstance(self.ambience, RuinsAmbience):
@@ -294,6 +328,8 @@ class LevelRenderer:
             self.ambience.grit_floor = self.rooms[room_id].grit_floor
         if isinstance(self.ambience, CavernAmbience):
             self.ambience.advance(terrain, footing, thuds, shakes, water_contact=water_contact)
+        elif events is not None:
+            self.ambience.advance(terrain, footing, thuds, shakes, events=events)
         else:
             self.ambience.advance(terrain, footing, thuds, shakes)
         if self.horse_star is not None:
@@ -520,14 +556,24 @@ class LevelRenderer:
         if self.ambience is None and room_id in self.ambience_air and room_id in self.beach_strip():
             # A level's first frame, its room read beforehand (pop2.level_preparation).
             self.ambience = self.beach_room(room_id, self.ambience_air[room_id])
+        rooftops = self.ambience_kind() if self.level.kind == 5 else None
+        if rooftops is not None and (self.rooftop_world is None or room_id not in self.rooftop_world.rooms):
+            # Level one's first frame (or a restart's): the room read now.
+            if room_id not in self.ambience_air:
+                self.ambience_air[room_id] = rooftops[0](self.level.number, room_id, self.rooms[room_id])
+            self.rooftop_room(room_id, self.ambience_air[room_id])
         ambience = self.ambience
-        if self.beach_world is not None and (ambience is None or ambience.room != room_id):
-            # The beach keeps every room it has read: the frame a restart draws, before
-            # the tick that moves the ambience to his room, shows that room as it is.
-            ambience = self.beach_world.rooms.get(room_id, ambience)
+        world = self.beach_world or self.rooftop_world
+        if world is not None and (ambience is None or ambience.room != room_id):
+            # The beach (and level one) keeps every room it has read: the frame a restart
+            # draws, before the tick that moves the ambience to his room, shows that room
+            # as it is.
+            ambience = world.rooms.get(room_id, ambience)
         self.drawn_ambience = None
         if ambience is not None and ambience.room == room_id:
             ambience.see_gates(self.rooms[room_id])
+            if self.rooftop_world is not None:
+                ambience.ship_frame = self.ship_frame
             frame = ambience.draw(frame)
             self.drawn_ambience = ambience
         if self.level.number == 9:
@@ -547,6 +593,61 @@ class LevelRenderer:
         if drawn is None or drawn.room != room_id or self.beach_world is None:
             return frame
         return drawn.over_actors(frame, player_bounds)
+
+    def rooftop_over_actors(self, frame, room_id, player_bounds=None):
+        """What level one's ambience drew this frame that is nearer than the Prince (the
+        birds on a rail in front of him), drawn again over the characters."""
+        drawn = self.drawn_ambience
+        if drawn is None or drawn.room != room_id or self.rooftop_world is None:
+            return frame
+        return drawn.over_actors(frame, player_bounds)
+
+    def draw_window(self, frame, room_id, opening, sprites):
+        """Draw the optional escape, then hand the hanging cloth to the wind and guard."""
+        from pop2.render_opening import draw_opening_curtain
+        from pop2.rooftop_ambience import CURTAIN_EDIT_BOX, curtain_edits, escape_curtain_tick
+
+        world = self.rooftop_world
+        ambience = world.rooms.get(room_id) if world is not None else None
+        index = opening.curtain_frame
+        tick = escape_curtain_tick(opening, world.window if world is not None else None)
+        edit = curtain_edits().get(tick) if tick is not None else None
+        if edit is not None:
+            ink, changed = edit
+            cloth = frame.crop(CURTAIN_EDIT_BOX)
+            cloth.paste(ink, (0, 0), ink)
+            draw_opening_curtain(frame, sprites, index)
+            frame.paste(cloth, CURTAIN_EDIT_BOX, changed)
+        else:
+            resting = None
+            if ambience is not None:
+                frame = ambience.draw_guard(frame)
+                resting = ambience.curtain(index, sprites[index])
+            draw_opening_curtain(frame, sprites, index, resting=resting)
+        return frame
+
+    def read_rooftops_ahead(self, room_id):
+        """Read one room of level one the Prince is not in, nearest first, a step at a
+        time while the game waits for its next frame: its drawing, its reading, then it
+        joins the rooftops, so that its birds are there when he comes in. Returns whether
+        a step was taken."""
+        kind = self.ambience_kind() if self.level.kind == 5 else None
+        if kind is None or self.rooftop_world is None:
+            return False
+        layout = self.rooftop_world.layout
+        here = layout.get(room_id, (0, 0))
+        for near in sorted((room for room in layout if room != room_id),
+                           key=lambda room: (abs(layout[room][0] - here[0]) + abs(layout[room][1] - here[1]), room)):
+            if near not in self.rooms:
+                self.room(near)
+                return True
+            if near not in self.ambience_air:
+                self.ambience_air[near] = kind[0](self.level.number, near, self.rooms[near])
+                return True
+            if near not in self.rooftop_world.rooms:
+                self.rooftop_room(near, self.ambience_air[near])
+                return True
+        return False
 
     def beach_takes_the_sinking(self, room_id):
         """Whether the beach's ambience draws the quicksand about him in this room this
@@ -620,8 +721,21 @@ class LevelRenderer:
             return self.desert_rooms[room_id].draw(frame, frame_number, desert, front)
         if harbor is None:
             return frame
-        return draw_harbor(frame, room_id, harbor, front=front,
-                           level_resource_id=self.level.resource_id)
+        if not front:
+            # Forget the previous frame even when ambient effects were
+            # just switched off and ambient_layer will not run this time.
+            self.drawn_ambience = None
+            self.ship_frame = harbor.ship_frame
+        drawn = self.drawn_ambience
+        wash, reflections, ripples = (), (), ()
+        if front and self.rooftop_world and drawn and drawn.room == room_id and drawn.sea is not None:
+            from pop2.harbor_water import entry_ripples
+
+            ripples = entry_ripples(room_id, harbor.water)
+            wash = drawn.near_wash
+            reflections = drawn.sea.reflections(drawn.world.tick, near=True)
+        return draw_harbor(frame, room_id, harbor, front=front, level_resource_id=self.level.resource_id,
+                           near_wash=wash, near_reflections=reflections, ripples=ripples)
 
     def supported_rooms(self):
         if self.level.kind == 1:

@@ -21,12 +21,13 @@ from pop2.ghost_pose import BRANCH, SECOND_SWORD, UPSIDE_DOWN
 from pop2.ghost_scenery import unpack_room
 from pop2.ghost_stage import (AMBIENCE, ARMED, DOS_INK, FALLING, HEADS, NO_NECK, NO_PIECE,
                               ON_LEDGE, SERPENT, WALL_SLIP, puffs)
-from pop2.harbor import Harbor, WaterEntry
+from pop2.harbor import DOCK_GUARD_POSITIONS, SHIP_ROOM, Harbor, WaterEntry
 from pop2.level_rendering import LevelRenderer
 from pop2.loose_floors import FallingFloor
+from pop2.render_opening import ROOM_WIDTH
 from pop2.scene_prototype import ScenePrototype
 from pop2.sequence_runtime import SequenceState
-from pop2.terrain import LevelMap, TerrainMotion
+from pop2.terrain import LevelMap, TerrainMotion, floor_y
 
 
 def actor(kind, row):
@@ -83,9 +84,14 @@ class RecordedRooms(LevelRenderer):
         # A seek and its thumbnail start each effect from the same recorded layout.
         return random.Random(f'{self.beach_seed}:{effect}')
 
+    def restart_ambience(self):
+        super().restart_ambience()
+        # Seeking in a recording is never a new attempt.
+        self.dove_take = self.rooftop_attempt = 0
+
     def ambience_kind(self):
         kind = super().ambience_kind()
-        if kind is None or self.level.kind == 1:
+        if kind is None or self.level.kind in (1, 5):
             return kind
         read, make = kind
 
@@ -207,7 +213,8 @@ class Projection(ScenePrototype):
             ship, wave, curtain, glass = groups['roof'][0]
             self.harbor = Harbor(ship_frame=ship, wave_frame=wave)
             self.harbor.water = {i: WaterEntry(*row) for i, row in enumerate(groups.get('splash', ()))}
-            self.opening = SimpleNamespace(curtain_frame=curtain, glass_frame=glass - 1 if glass else None)
+            self.opening = SimpleNamespace(curtain_frame=curtain, glass_frame=glass - 1 if glass else None,
+                                           active=bool(glass), tick=max(0, glass - 1))
         elif level.kind == 1:
             symbol, marked, gate, phase, *stones = groups['desert'][0]
             self.game.desert = DesertState(symbol=symbol, marked_stone=marked, gate=gate,
@@ -266,12 +273,50 @@ class Projection(ScenePrototype):
         self.visit, self.index = visit, index
         return frame
 
+    def rooftop_air(self, environment, feet):
+        """Use displayed poses and floor depths. Recorded guards have no live motion or AI."""
+        from pop2.rooftop_ambience import RooftopEvents
+
+        room, renderer = self.room_id, self.level_renderer
+        # Timing usually starts just after the escape. Let the flock clear
+        # the window during those recorded inputs, without running a controller.
+        if (room == self.level_map.start_room and renderer.rooftop_world is None
+                and not self.opening.active and self.part.opening):
+            for tick in range(1, len(self.part.opening)):
+                renderer.advance_ambience(room, self.level_map, events=RooftopEvents('fall', tick))
+
+        guards, steps = [], []
+        for slot, guard in enumerate(self.combat.guards):
+            x = guard.state.target_x
+            guards.append((x, floor_y(guard.row)))
+            # The fixed stops identify the three watchers across a change in draw order.
+            watching = (room == SHIP_ROOM and environment.dock_stance(guard)
+                        and (x, guard.sag) in DOCK_GUARD_POSITIONS)
+            guard.step_key = x if watching else -1 - slot
+            if guard.state.actor_type == 2 and 0 <= x < ROOM_WIDTH:
+                steps.append(environment.drawn_step(guard, guard.step_key, room, None, watching))
+
+        def draw_guard(layer, guard, bounds):
+            if guard.step_key >= 0:
+                return environment.draw_dock_guard(layer, guard, bounds, guard.step_key)
+            return None
+
+        environment.draw_ambient_guard = draw_guard
+        left, top, right, bottom = self.player_bounds()
+        events = RooftopEvents('fall' if self.opening.active else 'done', self.opening.tick,
+                               ((left + right) / 2, (top + bottom) / 2),
+                               environment.plaster_contact(self.terrain_motion.row, left, top),
+                               tuple(guards), steps=tuple(steps))
+        renderer.advance_ambience(room, self.level_map, feet, events=events)
+
     def advance_air(self, environment, groups):
         """Use the same particle systems without touching the live world or its sound."""
         from pop2.cavern_ambience import Footing, Thud
 
         feet = Footing(*groups['footing'][0]) if 'footing' in groups else None
-        if self.game.desert is not None:
+        if self.game.harbor is not None:
+            self.rooftop_air(environment, feet)
+        elif self.game.desert is not None:
             self.level_renderer.advance_ambience(self.room_id, self.level_map, feet)
         elif self.game.caverns is not None and self.level_renderer.ambience_kind() is not None:
             # The palace also has a cavern bank, but no cave particles.

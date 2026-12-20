@@ -59,11 +59,13 @@ CLIMB_FOREGROUND_RECTS = (
 )
 
 
-def draw_opening_curtain(frame, sprites, index):
+def draw_opening_curtain(frame, sprites, index, *, resting=None):
     def paste_sprite(target, cel, origin_x=0, origin_y=0):
-        sprite = sprites[cel]
+        # The wind or guard can move the resting cloth. Keep the original
+        # sprites and partial redraw throughout the window escape.
+        sprite, extra = resting if resting is not None and index == initial else (sprites[cel], 0)
         dx, dy = ROOF_GLASS_OFFSETS[cel]
-        x = 5 * TILE_WIDTH + dx - origin_x
+        x = 5 * TILE_WIDTH + dx - origin_x - extra
         y = TILE_HEIGHT + SCENERY_Y_OFFSET + dy - sprite.height - origin_y
         target.paste(sprite, (x, y), sprite)
 
@@ -781,7 +783,8 @@ def build_opening_room(include_curtain=True, room_id=None, level_resource_id=200
                        ceiling_covers=ceilings)
 
 
-def draw_harbor(frame, room_id, harbor, front=False, level_resource_id=2000):
+def draw_harbor(frame, room_id, harbor, front=False, level_resource_id=2000, *,
+                near_wash=(), near_reflections=(), ripples=()):
     if room_id not in HARBOR_ROOMS:
         return frame
     level_map, shapes, pieces = rooftop_scene_data(level_resource_id)
@@ -836,6 +839,18 @@ def draw_harbor(frame, room_id, harbor, front=False, level_resource_id=2000):
                       column * TILE_WIDTH + 52, (row + 1) * TILE_HEIGHT + 5 + 13,
                       (x + 52, y + 75, x + 82, y + 167))
     if front:
+        # The reflected timber sits under the lip of the wave. Keep
+        # the original entry splash on top of both.
+        for x, y, patch in near_reflections:
+            layer.paste(Image.fromarray(patch), (x, y))
+        for x, y, colour in near_wash:
+            layer.putpixel((x, y), (*colour, 255))
+        # Rings obey the same post order as the six original impact
+        # shapes. Draw them first so the bright jets always stay intact.
+        for x, y, tumble, colour in ripples:
+            if 0 <= x < layer.width and 0 <= y < layer.height:
+                if tumble or splash_occlusion is None or not splash_occlusion.getpixel((x, y)):
+                    layer.putpixel((x, y), (*colour, 255))
         offsets = (5, 4, 5, 7, 1, 0)
         for entry in harbor.water.values():
             if entry.room == room_id and entry.age < 6:

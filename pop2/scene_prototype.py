@@ -2108,6 +2108,11 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
                 self.sequence_state.sound_events.append(296)
             self.action = self.sequence_state.action
             self.player_x = self.sequence_state.target_x
+            # Level one's optional ambience sees the escape (pixels only): the escape's
+            # phases have no level events to move it.
+            advance_ambience = getattr(environment_for(self), 'advance_ambience', None)
+            if advance_ambience is not None:
+                advance_ambience()
             self.run_world_phases('opening', old_x, old_bounds, generation_player)
             return
         self.update_airborne_controls()
@@ -3787,6 +3792,11 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
         self.clear_keys(None)
         footsteps = self.game.runtime.footsteps if not play_sound else None
         previous_steps = footsteps.count if footsteps is not None else None
+        # New Game and the end of the intro can replay the escape without
+        # going through restart_level_now. Drop the previous guard and flock.
+        renderer = getattr(self, 'level_renderer', None)
+        if getattr(renderer, 'rooftop_world', None) is not None:
+            renderer.restart_ambience()
         self.game.restart()
         if footsteps is not None:
             footsteps.count = previous_steps
@@ -4088,6 +4098,8 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
         if (caverns is not None and terrain is not None
                 and self.level_renderer.draw_room_ahead(self.room_id, caverns, terrain)):
             return
+        if ambience and self.level_renderer.read_rooftops_ahead(self.room_id):
+            return
         self.ready_next_level()
 
     def ready_next_level(self):
@@ -4331,9 +4343,13 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
                 if room is not None and row is not None else self.foreground.getchannel("A"))
         if floor_exclusion is not None:
             mask = room.contact_floor_mask(mask, floor_exclusion)
-        layer.putalpha(ImageChops.multiply(layer.getchannel("A"), ImageChops.invert(mask)))
         level = getattr(getattr(self, 'game', None), 'level', None)
         level_kind = getattr(state, 'level_kind', getattr(level, 'kind', None))
+        if level_kind == 5 and self.room_id == 14 and getattr(self, 'cave_ambience_enabled', False):
+            drawn = self.level_renderer.drawn_ambience
+            if drawn is not None and drawn.room == self.room_id:
+                mask = drawn.market_mask(mask)
+        layer.putalpha(ImageChops.multiply(layer.getchannel("A"), ImageChops.invert(mask)))
         # ClipChar's recrop 4:4230-43de has no environment test: the temple
         # (2) takes it too.
         if level_kind in (2, 3, 4, 6) and state is not None and bounds is not None and row is not None:
@@ -4602,15 +4618,19 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
         opening = getattr(self, "opening", None)
         show_opening = opening is not None and (
             getattr(self, "level_map", None) is None or self.room_id == self.level_map.start_room)
+        ambience = getattr(self, 'cave_ambience_enabled', False)
         if show_opening:
-            draw_opening_curtain(frame, self.curtain_sprites, opening.curtain_frame)
+            if ambience:
+                frame = self.level_renderer.draw_window(frame, self.room_id, opening, self.curtain_sprites)
+            else:
+                draw_opening_curtain(frame, self.curtain_sprites, opening.curtain_frame)
         combat = getattr(self, "combat", None)
         motion = getattr(self, "terrain_motion", None)
         if motion is not None:
             frame = environment.scenery_layer(frame, motion)
         frame = Image.alpha_composite(frame, self.foreground)
         self.level_renderer.remember_scenery(frame)
-        if getattr(self, 'cave_ambience_enabled', False):
+        if ambience:
             frame = self.level_renderer.ambient_layer(frame, self.room_id)
         if show_opening and opening.glass_frame is not None:
             index = opening.glass_frame
@@ -4624,6 +4644,10 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
             glass = glass.crop((0, clipped_top, min(glass.width, clip_width), glass.height))
             layer = Image.new("RGBA", frame.size)
             layer.paste(glass, (glass_x, glass_top + clipped_top), glass)
+            if ambience:
+                from pop2.rooftop_ambience import flying_glass
+
+                flying_glass(layer, index, self.glass_sprites[index], glass_x, glass_top)
             # DrawObjGlass is MOB kind 13, with priority 200. It is
             # drawn behind the characters and under the roof foreground.
             frame = self.composite_actor(frame, layer)
@@ -4671,7 +4695,9 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
                         attachments.append(DrawObject(point_x, bottom, 5, state.action,
                                                       ('burn_flame', (burn_layer, burn_bounds))))
                 else:
-                    sword = self.guard_art.draw(layer, state, ground, guard.palette_variant, piece=piece)
+                    sword = environment.draw_ambient_guard(layer, guard, bounds) if ambience else None
+                    if sword is None:
+                        sword = self.guard_art.draw(layer, state, ground, guard.palette_variant, piece=piece)
                     if sword is not None:
                         self.attachment_rects[id(layer)] = sword
                 actors.append((state, record, bounds, guard.row, layer))
@@ -4757,6 +4783,11 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
             frame = self.composite_actor(frame, player_layer)
         if motion is not None:
             frame = environment.after_actors(frame, player_bounds)
+        if ambience and show_opening and opening.glass_frame == 0:
+            from pop2.rooftop_ambience import near_glass
+
+            chips = near_glass()
+            frame.paste(chips, (271, 66), chips)
         if flame_layer is not None:
             frame = self.composite_actor(frame, flame_layer, motion.row if motion is not None else None,
                                          player_bounds[3] if player_bounds is not None else None,

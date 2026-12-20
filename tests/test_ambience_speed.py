@@ -705,6 +705,192 @@ class BeachSeamTests(unittest.TestCase):
 
 
 
+ROOFTOPS_INSTALLED = (ASSET_DIR / 'Prince.rsrc').is_file() and (ASSET_DIR / 'Rooftops.rsrc').is_file()
+
+
+@unittest.skipUnless(ROOFTOPS_INSTALLED, 'Imported rooftop resources required')
+class RooftopSeamTests(unittest.TestCase):
+    """Level one's ambience (pop2.rooftop_ambience) shows no seam either: from the first
+    frame of the window escape, walking into its other rooms, after a restart."""
+
+    setUp = NextDoorEntryTests.setUp
+    frame_ms = NextDoorEntryTests.frame_ms
+    drawn = BeachSeamTests.drawn
+
+    def test_the_first_frame_of_the_escape_has_the_doves(self):
+        scene = self.scene
+        scene.cave_ambience_enabled = True
+        scene.load_level(1)
+        self.assertTrue(scene.opening.active)
+        self.assertTrue(self.drawn())
+        world = scene.level_renderer.rooftop_world
+        self.assertTrue(any(bird.kind == 'dove' for bird in world.flock.birds))
+        self.frame_ms()
+        self.assertTrue(world.burst)
+
+    def test_only_the_first_pose_has_glass_across_the_arm_and_vest(self):
+        scene = self.scene
+        scene.cave_ambience_enabled = True
+        scene.load_level(1)
+
+        def highlights():
+            picture = scene.screenshot_viewport
+            return [picture.getpixel(point)[:3] for point in ((277, 80), (285, 69))]
+
+        chips = [(116, 174, 255), (255, 255, 231)]
+        self.assertEqual(highlights(), chips)
+        # The drape hasn't lifted yet. Only the two chips in front of the
+        # Prince change inside this part of the window.
+        area = (273, 66, 287, 84)
+        impact = numpy.asarray(scene.screenshot_viewport.crop(area))
+        scene.cave_ambience_enabled = False
+        scene.render()
+        self.assertEqual(highlights(), [(220, 128, 48), (249, 18, 6)])
+        native = numpy.asarray(scene.screenshot_viewport.crop(area))
+        self.assertEqual(numpy.count_nonzero((impact != native).any(axis=2)), 40)
+        scene.cave_ambience_enabled = True
+        scene.render()
+        self.assertEqual(highlights(), chips)
+        self.frame_ms()
+        self.assertNotEqual(highlights(), chips)
+        scene.restart_level()
+        self.assertEqual(highlights(), chips)
+
+    def test_flying_glass_stays_in_view_until_it_clears_the_doves(self):
+        from pop2.rooftop_ambience import LATTICE_BAR
+
+        scene = self.scene
+        scene.cave_ambience_enabled = True
+        scene.load_level(1)
+        # A pane turns through the sky. The native clip loses it on 5
+        # and 9. On 8 the rail used to cut across the flock instead.
+        def wood_pixels(box):
+            rgb = numpy.asarray(scene.screenshot_viewport.crop(box))[:, :, :3]
+            return numpy.count_nonzero((rgb == LATTICE_BAR).all(axis=2))
+
+        pane = {5: (325, 22, 355, 47), 8: (373, 78, 398, 104), 9: (390, 118, 417, 143)}
+        for tick in range(1, 10):
+            self.frame_ms()
+            if tick in pane:
+                self.assertGreater(wood_pixels(pane[tick]), 20, tick)
+            if tick == 8:
+                self.assertEqual(wood_pixels((460, 190, 494, 216)), 0)
+
+    def test_the_hem_keeps_moving_after_the_prince_stands(self):
+        scene = self.scene
+        scene.cave_ambience_enabled = True
+        scene.load_level(1)
+        window = scene.level_renderer.rooftop_world.window
+        hems = []
+        for tick in range(26):
+            if tick == 1:
+                # The free edge already clears the opening on the first update.
+                self.assertEqual(scene.screenshot_viewport.getpixel((306, 91))[:3], (222, 214, 189))
+            if tick >= 17:
+                self.assertIsNone(window.guard)
+                hems.append(scene.screenshot_viewport.crop((267, 85, 282, 105)).tobytes())
+            self.frame_ms()
+        self.assertEqual(scene.opening.tick, 20)
+        self.assertEqual(len(set(hems)), len(hems))
+
+    def test_glass_continues_after_the_source_frame_and_the_guard_waits_for_the_rise(self):
+        scene = self.scene
+        scene.cave_ambience_enabled = True
+        scene.load_level(1)
+        world = scene.level_renderer.rooftop_world
+        window = world.window
+        for tick in range(44):
+            self.assertEqual(world.tick, tick)
+            self.assertEqual(scene.opening.tick, min(tick, 20))
+            self.assertEqual(scene.opening.active, tick < 20)
+            if tick <= 4:
+                self.assertEqual(scene.opening.glass_frame, tick)
+                self.assertIsNone(window.falling_pixels(tick))
+            if tick == 5:
+                self.assertIsNotNone(window.falling_pixels(tick))
+            if tick < 26:
+                self.assertIsNone(window.guard)
+            self.frame_ms()
+        self.assertEqual(window.guard, 'watch')
+        self.assertIsNotNone(window.curtain_aside())
+
+    def test_its_other_rooms_are_ready_before_he_walks_in(self):
+        from pop2.scene_prototype import ANIMATION_INTERVAL_MS
+
+        scene = self.scene
+        scene.cave_ambience_enabled = True
+        scene.load_level(1)
+        # The tower can hide the entire sky effect at entry. Use a skyline with
+        # visible pixels in all three rooms so the first-frame check is meaningful.
+        scene.level_renderer.rooftop_seed = 0
+        scene.level_renderer.restart_ambience()
+        scene.render()
+        for _ in range(4):
+            self.frame_ms()
+        renderer = scene.level_renderer
+        for _ in range(60):
+            scene.next_animation_at = time.perf_counter() + 1
+            scene.use_spare_time()
+        world = renderer.rooftop_world
+        self.assertEqual(set(world.rooms), set(world.layout))
+        entries = []
+        for room in (2, 0, 9):
+            scene.jump_to_room(room, 1, 470, 0)
+            entries.append(self.frame_ms())
+            self.assertTrue(self.drawn())
+        self.assertLess(sorted(entries)[1], ANIMATION_INTERVAL_MS / 2, entries)
+
+    def test_a_restart_takes_it_back_to_the_levels_start(self):
+        scene = self.scene
+        scene.cave_ambience_enabled = True
+        scene.load_level(1)
+        renderer = scene.level_renderer
+        first = renderer.rooftop_world
+        began = sorted((bird.kind, bird.x, bird.y) for bird in first.flock.birds)
+        for _ in range(40):
+            self.frame_ms()
+        self.assertNotEqual(sorted((bird.kind, bird.x, bird.y) for bird in first.flock.birds), began)
+        scene.restart_level()
+        self.assertTrue(self.drawn())
+        world = renderer.rooftop_world
+        self.assertIsNot(world, first)
+        self.assertEqual(world.dove_take, first.dove_take + 1)
+        self.assertEqual(sorted((bird.kind, bird.x, bird.y) for bird in world.flock.birds
+                                if bird.perch[0] == scene.room_id), [item for item in began])
+
+    def test_new_game_in_level_one_replays_the_escape_without_the_previous_guard(self):
+        scene = self.scene
+        scene.cave_ambience_enabled = True
+        scene.load_level(1)
+        renderer = scene.level_renderer
+        for _ in range(44):
+            self.frame_ms()
+        first = renderer.rooftop_world
+        self.assertEqual(first.window.guard, 'watch')
+        scene.new_game()
+        world = renderer.rooftop_world
+        self.assertIsNot(world, first)
+        self.assertEqual(world.tick, 0)
+        self.assertFalse(world.burst)
+        self.assertIsNone(world.window.guard)
+        self.assertTrue(world.flock.birds)
+        self.frame_ms()
+        self.assertTrue(world.burst)
+        self.assertNotEqual(world.takeoff, first.takeoff)
+
+    def test_nothing_is_read_without_the_ambience(self):
+        scene = self.scene
+        scene.cave_ambience_enabled = False
+        scene.load_level(1)
+        for _ in range(4):
+            self.frame_ms()
+            scene.next_animation_at = time.perf_counter() + 1
+            scene.use_spare_time()
+        renderer = scene.level_renderer
+        self.assertIsNone(renderer.rooftop_world)
+        self.assertEqual(renderer.ambience_air, {})
+
+
 @unittest.skipUnless(DESERT_INSTALLED, 'Imported desert resources required')
 class QuicksandTests(unittest.TestCase):
     """With the ambience the quicksand churns up about him as the game sinks him, in
