@@ -709,6 +709,162 @@ class GhostWindowTests(HallWindow, unittest.TestCase):
         self.key('e')
         return scene.game_menu.hall_page
 
+    def share_victory(self):
+        page = self.run_and_win()
+        self.key('Return')
+        self.key('Return')
+        path = self.path.parent / 'friend.p2r'
+        with patch('tkinter.filedialog.asksaveasfilename', return_value=str(path)) as choose:
+            self.click('export')
+        self.assertTrue(path.is_file())
+        self.assertTrue(choose.call_args.kwargs['initialfile'].endswith('.p2r'))
+        self.assertTrue(page.celebrating and self.scene.paused)
+        self.assertIn('Replay exported.', self.labels())
+        self.click('browse')
+        self.click('replays')
+        with patch('tkinter.filedialog.askopenfilename', return_value=str(path)):
+            self.click('import')
+        self.assertFalse(page.library.failed)
+        self.assertEqual(page.library.selected.to_record(), page.history[0].to_record())
+        return page, path
+
+    def test_shared_library_watch_compare_bookmark_and_return_without_writing_a_score(self):
+        from pop2.ghost_bookmarks import Bookmarks
+        from pop2.hall_view import row_name
+        from pop2.replay_library import FavoriteRow
+
+        page, path = self.share_victory()
+        lib = page.library
+        guest, own = lib.selected, page.history[0]
+        before = self.history.read_bytes(), self.path.read_bytes(), path.read_bytes(), load_preferences()
+        self.assertIn('Imported. Your scores are unchanged.', self.labels())
+        self.click('rename')
+        self.assertEqual(self.scene.input_context(), 'text')
+        self.pad('a', 'a', 'dpright', 'a')
+        self.assertTrue(page.keyboard)
+        self.assertEqual(page.draft, 'AB')
+        self.pad('start')
+        self.assertEqual(lib.name(guest), 'AB')
+        self.assertIn('Player    ' + own.name, self.labels())
+        self.pad('b')
+        self.click(FavoriteRow(0))
+        self.click('favorites')
+        self.click(ReplayRow(0))
+        self.key('space')
+        self.key('b')
+        self.key('Escape')
+        self.assertEqual((lib.view, lib.tab, page.focus), ('list', 'favorites', 0))
+        self.assertTrue(Bookmarks(guest.ticks, guest).points)
+        self.assertFalse(Bookmarks(own.ticks, own).points)
+        self.click(0)
+        self.click('levels')
+        self.click('compare')
+        self.click(0)
+        self.assertEqual((page.speed.reviewing, page.speed.comparison.finish), (own, guest))
+        with patch('pop2.hall_view.row_name', wraps=row_name) as names:
+            self.scene.redraw_menu()
+        self.assertEqual([call.args[1] for call in names.call_args_list], [own.name, 'AB'])
+        self.click('both')
+        self.key('space')
+        self.key('x')
+        self.assertTrue(page.speed.ghost.viewer.comparison.swapped)
+        self.pad('b', 'b', 'b', 'b')
+        self.assertEqual((lib.view, page.focus), ('detail', 'levels'))
+        self.assertTrue(self.scene.paused)
+        self.assertEqual(before, (self.history.read_bytes(), self.path.read_bytes(), path.read_bytes(),
+                                  load_preferences()))
+
+    def test_imported_race_survives_restart_and_can_be_removed_without_a_substitute(self):
+        from pop2.replay_files import imported
+
+        scene = self.scene
+        page, path = self.share_victory()
+        guest = page.library.selected
+        self.click('ghost')
+        self.secondary_click('mode')
+        self.assertEqual(scene.ghost.source, guest.key)
+        self.assertEqual(scene.ghost.mode, 'level')
+        self.assertEqual(load_preferences().speedrun_target, guest.key)
+        scene.close_game_menu(resume=True)
+        scene.load_level(5)
+        self.key('g', 0x20000)
+        self.assertFalse(scene.speedrun.enabled)
+        prefs = load_preferences()
+        scene.speedrun = clock = Speedrun.from_preferences(prefs)
+        scene.ghost = ghost = Ghost.from_preferences(prefs, clock, scene.resources)
+        self.assertIsNone(clock.target)
+        self.key('g', 0x20000)
+        self.assertEqual(clock.target.finish, guest)
+        if ghost.loading:  # A short recording may be ready at the first poll.
+            ghost.loading.thread.join(5)
+            scene.cancel_ghost_poll()
+            scene.follow_ghost(scene.audio_notice_text)
+        self.assertEqual(ghost.source, guest.key)
+        self.assertTrue(ghost.available(scene))
+        scene.open_hall_of_fame()
+        self.key('r')
+        self.pad('dpright', 'a')
+        self.click('remove')
+        self.assertIn('Your timer will switch to Clock only.', self.labels())
+        self.pad('b')
+        self.assertEqual(imported(), [guest])
+        self.click('remove')
+        self.click('confirm')
+        self.assertEqual(imported(), [])
+        self.assertTrue(path.exists())
+        self.assertTrue(clock.enabled)
+        self.assertIsNone(clock.target)
+        self.assertIsNone(ghost.reference)
+        self.assertEqual(load_preferences().speedrun_target, 'clock')
+        self.assertEqual(ghost_files.available(), {page.history[0].key})
+
+    def test_imported_practice_uses_the_recorded_route_and_keeps_the_campaign_hidden(self):
+        scene = self.scene
+        page, _ = self.share_victory()
+        self.click('ghost')
+        self.secondary_click('practice_mode')
+        self.assertEqual(scene.ghost.practice, 'run')
+        self.assertFalse(scene.speedrun.enabled)
+        self.assertEqual(scene.ghost.source, page.library.selected.key)
+        self.click('train')
+        self.click(7)
+        self.assertEqual(page.speed.practice_times, [('Target', 150)])
+        self.click('entry')
+        self.assertEqual(page.speed.practice_times, [])
+        self.click('entry')
+        self.click('start')
+        scene.advance_animation()
+        self.assertTrue(scene.ghost.available(scene))
+        self.key('g', 0x20000)
+        self.assertIsNone(scene.ghost.track_for(scene))
+        self.key('g', 0x20000)
+        self.assertTrue(scene.ghost.available(scene))
+        self.assertFalse(scene.speedrun.enabled)
+        scene.level_complete = True
+        scene.game.exit = LevelExit(None, 0)
+        scene.advance_animation()
+        self.assertEqual(scene.game_menu.hall_page.speed.result.target, 150)
+
+    def test_cancelled_or_failed_file_picker_keeps_the_paused_game_and_focus(self):
+        import tkinter as tk
+
+        page, path = self.share_victory()
+        before = self.history.read_bytes(), self.path.read_bytes(), path.read_bytes()
+        with patch('tkinter.filedialog.asksaveasfilename', return_value=''):
+            self.key('e')
+        self.assertEqual((page.library.view, page.focus), ('detail', 'export'))
+        self.click('back')
+        with patch('tkinter.filedialog.askopenfilename', side_effect=tk.TclError):
+            self.click('import')
+        self.assertTrue(page.library.failed)
+        self.assertFalse(self.scene.replay_dialog_active)
+        self.assertTrue(self.scene.paused)
+        with patch('tkinter.filedialog.askopenfilename', return_value=''):
+            self.click('import')
+        self.assertEqual((page.library.view, page.focus), ('list', 'import'))
+        self.assertFalse(page.library.failed)
+        self.assertEqual(before, (self.history.read_bytes(), self.path.read_bytes(), path.read_bytes()))
+
     def test_play_marker_stays_centred_in_a_square_inside_the_larger_target(self):
         from PIL import Image, ImageChops
         from pop2.hall_view import replay_rect

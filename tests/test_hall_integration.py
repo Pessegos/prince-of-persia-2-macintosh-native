@@ -25,6 +25,8 @@ class HallWindow:
         self.path = Path(directory.name) / 'hall.json'
         self.history = history_path(self.path)
         for context in (patch('pop2.hall_of_fame.HALL_PATH', self.path),
+                        patch('tkinter.filedialog.asksaveasfilename', side_effect=AssertionError('Unexpected export')),
+                        patch('tkinter.filedialog.askopenfilename', side_effect=AssertionError('Unexpected import')),
                         patch.dict(os.environ, POP2_MENU_THEME='palace')):
             context.start()
             self.addCleanup(context.stop)
