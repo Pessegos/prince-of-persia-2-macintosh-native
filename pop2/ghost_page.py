@@ -128,11 +128,11 @@ class GhostPage:
         self.settings.source = self.selected.victory.id
         self.settings.reference = self.track
 
-    def activate(self, page, *, x=None):
+    def activate(self, page, *, x=None, step=1):
         key = page.focus
         if page.view == 'watch':
             if self.viewer.panel:
-                return self.viewer.panel.activate(page)
+                return self.viewer.panel.activate(page, step=step)
             if key == 'highlights':
                 self.open_highlights(page)
             elif key == 'marker':
@@ -145,7 +145,7 @@ class GhostPage:
                         self.viewer.show_moment(pin.moment)
                     page.focus = 'play'
             else:
-                self.viewer.activate(key, x=x)
+                self.viewer.activate(key, x=x, step=step)
                 if key == 'full':
                     page.focus = 'play'
         elif page.view == 'ghost_runs':
@@ -170,7 +170,7 @@ class GhostPage:
                 return 'ghost_retry'
             page.show_practice()
         else:
-            return self.change(page, key, 1)
+            return self.change(page, key, step)
         return 'changed'
 
     def back(self, page):

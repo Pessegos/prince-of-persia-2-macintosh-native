@@ -315,6 +315,30 @@ class HallPageTests(unittest.TestCase):
             self.assertEqual(load_preferences().master_percent, 62)
             self.press('Escape', 'Escape')
 
+    def test_reverse_cycle_only_accepts_current_choices_in_the_frontmost_view(self):
+        page, _ = self.recorded_comparison()
+        self.click('best')
+        self.click('both')
+        speed = page.speed
+        v = speed.ghost.viewer
+        self.addCleanup(v.close)
+        self.assertIsNone(speed.reverse_cycle('markers'))
+        self.assertEqual(speed.reverse_cycle('rate'), 'changed')
+        self.assertEqual(v.rate, .5)
+        self.menu.key('Return', backwards=True)
+        self.assertEqual(v.rate, 4)
+        self.press('h')
+        focus = speed.focus
+        for key in ('rate', 'sync', 'back', 'bookmark', 0, None):
+            self.assertIsNone(speed.reverse_cycle(key))
+            self.assertEqual(speed.focus, focus)
+        self.press('Escape')
+        v.dragging = True
+        self.assertIsNone(speed.reverse_cycle('rate'))
+        self.assertTrue(v.dragging)
+        self.assertEqual(v.rate, 4)
+        self.press('Escape')
+
     def test_compare_two_by_id_and_return_to_the_same_analysis_without_changing_the_race(self):
         page, rows = self.recorded_comparison()
         speed = page.speed

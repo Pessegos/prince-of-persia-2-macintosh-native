@@ -348,6 +348,14 @@ class WatchRoomTests(HallWindow, unittest.TestCase):
 
 
 class GhostWindowTests(HallWindow, unittest.TestCase):
+    def secondary_click(self, target, button=3):
+        from pop2.hall_view import controls
+
+        page = self.scene.game_menu.hall_page
+        x0, y0, x1, y1 = dict(controls(page))[target]
+        with patch.object(self.scene, 'dev_pointer', return_value=((x0 + x1) // 2, (y0 + y1) // 2)):
+            self.scene.dev_click(SimpleNamespace(num=button))
+
     def run_and_win(self):
         scene = self.scene
         scene.recording = track = Track()
@@ -397,6 +405,58 @@ class GhostWindowTests(HallWindow, unittest.TestCase):
                 background = Image.new('RGB', icon.size, icon.getpixel((0, 0)))
                 x0, y0, x1, y1 = ImageChops.difference(icon, background).getbbox()
                 self.assertEqual((x0 + x1, y0 + y1), icon.size)
+
+    def test_reverse_ghost_choices_and_replay_buttons_without_activating_commands(self):
+        page = self.run_and_win()
+        self.key('Return')
+        self.key('Return')
+        speed = page.speed
+        self.secondary_click('replay')
+        self.assertEqual(speed.view, '')
+        self.click('ghost')
+        for key, field, previous in (('style', 'style', 'gold'), ('opacity', 'opacity', 45),
+                                     ('lead', 'lead', 0), ('mode', 'mode', 'level'),
+                                     ('practice_mode', 'practice', 'run')):
+            with self.subTest(key=key):
+                initial = getattr(self.scene.ghost, field)
+                self.secondary_click(key)
+                self.assertEqual((speed.focus, getattr(self.scene.ghost, field)), (key, previous))
+                self.key('Return', 1)
+                self.assertNotEqual(getattr(self.scene.ghost, field), previous)
+                self.key('Return')
+                self.assertEqual(getattr(self.scene.ghost, field), previous)
+                self.click(key)
+                self.assertEqual(getattr(self.scene.ghost, field), initial)
+        self.click('watch')
+        self.key('space')
+        v = speed.ghost.viewer
+        self.addCleanup(v.close)
+        tick = v.tick
+        for key in ('back', 'seek', 'play', 'highlights', 'previous', 'next'):
+            self.secondary_click(key)
+        self.secondary_click('rate', button=2)
+        self.assertEqual((speed.view, speed.focus, v.rate, v.tick), ('watch', 'play', 1, tick))
+        self.assertFalse(v.playing or v.dragging or v.panel)
+        self.secondary_click('rate')
+        self.assertEqual((speed.focus, v.rate), ('rate', .5))
+        self.key('Return', 1)
+        self.assertEqual(v.rate, 4)
+        self.key('KP_Enter', 1)
+        self.assertEqual(v.rate, 2)
+        self.key('Return')
+        self.assertEqual(v.rate, 4)
+        self.assertFalse(v.playing)
+        self.assertEqual(v.tick, tick)
+        self.click('highlights')
+        self.secondary_click('bookmark')
+        self.assertFalse(v.highlights.bookmarks.points)
+        self.secondary_click('markers')
+        self.assertEqual((v.markers, load_preferences().replay_markers), ('off', 'off'))
+        self.key('Return', 1)
+        self.assertEqual(v.markers, 'always')
+        self.key('Return')
+        self.click('markers')
+        self.assertEqual((v.markers, load_preferences().replay_markers), ('auto', 'auto'))
 
     def test_paused_hover_updates_inside_the_bar_and_clears_on_leave_click_and_exit(self):
         scene = self.scene
@@ -748,6 +808,12 @@ class GhostWindowTests(HallWindow, unittest.TestCase):
         self.assertEqual(v.comparison.highlight.change, -90)
         self.click('sync')
         self.assertEqual(v.comparison.sync, 'race')
+        self.secondary_click('sync')
+        self.assertEqual(v.comparison.sync, 'mark')
+        self.key('Return', 1)
+        self.assertEqual(v.comparison.sync, 'level')
+        self.assertTrue(v.comparison.swapped)
+        self.assertFalse(v.playing)
         self.pad('b', 'b')
         self.assertIsNone(v.preview.reader)
         self.assertEqual((speed.view, speed.focus), ('splits', 1))

@@ -345,7 +345,7 @@ class RouteViewer(ReplayPictures):
             self.reset_preview(self.alignment())
         return self.preview.move(max(1, min(510, x)), self.seek_tick(x))
 
-    def activate(self, key, *, x=None):
+    def activate(self, key, *, x=None, step=1):
         self.preview.hide()
         self.dragging = key == 'seek' and x is not None
         if key == 'play':
@@ -360,7 +360,7 @@ class RouteViewer(ReplayPictures):
             self.playing = not self.playing
             self.last = None
         elif key == 'rate':
-            self.rate = RATES[(RATES.index(self.rate) + 1) % len(RATES)]
+            self.rate = RATES[(RATES.index(self.rate) + step) % len(RATES)]
             self.last = None
         elif key == 'full':
             self.stop_highlights()
@@ -368,7 +368,7 @@ class RouteViewer(ReplayPictures):
             self.swap()
         elif self.comparison and key == 'sync':
             self.reel = None
-            self.align(self.comparison.cycle())
+            self.align(self.comparison.cycle(step))
         elif key == 'seek' and x is not None:
             self.seek(self.seek_tick(x))
         elif key in ('previous', 'next', 'seek'):

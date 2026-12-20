@@ -142,9 +142,9 @@ class Comparison:
             point = max(point, self.highlight.start.run - 3 * TICKS_PER_SECOND)
         return point
 
-    def cycle(self):
+    def cycle(self, step=1):
         choices = ('race', 'level', 'mark') if self.highlight else ('race', 'level')
-        return replace(self, sync=choices[(choices.index(self.sync) + 1) % len(choices)])
+        return replace(self, sync=choices[(choices.index(self.sync) + step) % len(choices)])
 
     def swap(self):
         span = self.highlight

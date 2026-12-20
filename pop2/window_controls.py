@@ -2811,7 +2811,17 @@ class WindowControls(InputRouting):
             return 'break'
         if not self.modal_open():
             return "break" if self.paused else None
-        if getattr(event, "num", 1) != 1:
+        button = getattr(event, "num", 1)
+        if button != 1:
+            menu = self.game_menu
+            if button == 3 and menu is not None and menu.page == 'hall' and menu.hall_page is not None:
+                point = self.dev_pointer(event)
+                if point is not None:
+                    action = menu.hall_page.speed.reverse_cycle(menu.hit(*point))
+                    if action is not None:
+                        self.play_menu_sound('click')
+                        self.apply_game_action(action)
+                        self.pause_resume_keys.update(self.window_keys_down)
             return "break"
         point = self.dev_pointer(event)
         if point is not None:

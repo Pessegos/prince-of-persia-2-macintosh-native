@@ -127,7 +127,7 @@ class HighlightMenu:
             self.focus(page, items[(items.index(page.focus) + step) % len(items)])
         return 'changed'
 
-    def activate(self, page):
+    def activate(self, page, *, step=1):
         key = page.focus
         viewer = page.ghost.viewer
         viewer.preview.hide()
@@ -141,7 +141,7 @@ class HighlightMenu:
             self.refresh(viewer)
         elif key == 'markers':
             modes = tuple(REPLAY_MARKERS)
-            viewer.markers = modes[(modes.index(viewer.markers) + 1) % len(modes)]
+            viewer.markers = modes[(modes.index(viewer.markers) + step) % len(modes)]
             remember(replay_markers=viewer.markers)
         elif key == 'favorites':
             self.only_bookmarks = not self.only_bookmarks

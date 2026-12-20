@@ -10,6 +10,9 @@ from pop2.practice import PracticeLog, PracticeOptions, PracticeResult
 from pop2.speedrun import Records, Speedrun, Target, splits
 
 
+GHOST_CYCLES = ('mode', 'practice_mode', 'style', 'opacity', 'lead')
+
+
 @dataclass
 class SpeedrunPage:
     clock: Speedrun = field(default_factory=Speedrun)
@@ -210,9 +213,25 @@ class SpeedrunPage:
         self.view = '' if self.view == 'home' else 'home'
         return 'changed'
 
+    def reverse_cycle(self, target):
+        """Only cycle a visible choice. Never activate a neighbouring command."""
+        if self.view == 'ghost':
+            choices = GHOST_CYCLES
+        elif self.view == 'watch' and not self.ghost.viewer.dragging:
+            choices = ('rate', 'sync', 'markers')
+        else:
+            return
+        if target in choices and target in self.controls:
+            self.focus = target
+            return self.ghost.activate(self, step=-1)
+
     def key(self, key, backwards=False):
         if key == 'Escape':
             return self.back()
+        if backwards and key in ('Return', 'KP_Enter'):
+            action = self.reverse_cycle(self.focus)
+            if action is not None:
+                return action
         if self.view == 'watch':
             if self.ghost.viewer.panel:
                 return self.ghost.viewer.panel.key(self, key, backwards)
@@ -221,8 +240,7 @@ class SpeedrunPage:
                 if self.focus == 'full' and not self.ghost.viewer.reel:
                     self.focus = 'play'
                 return 'changed'
-        if self.view == 'ghost' and key in ('Left', 'Right') and self.focus in (
-                'mode', 'practice_mode', 'style', 'opacity', 'lead'):
+        if self.view == 'ghost' and key in ('Left', 'Right') and self.focus in GHOST_CYCLES:
             return self.ghost.change(self, self.focus, -1 if key == 'Left' else 1)
         if key.lower() == 'g' and self.view in ('home', 'result') and 'ghost' in self.controls:
             return self.ghost.open(self)

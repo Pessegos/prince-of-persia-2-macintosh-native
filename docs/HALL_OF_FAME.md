@@ -335,7 +335,11 @@ older game. A theoretical total has no single route to draw.
 | Ghost lead | Show the picture 0, 1, 2, 3 or 5 seconds ahead. The default is 1 second so two identical starts separate. Every comparison uses the unshifted clock. |
 | Colour and Opacity | Original uses the Prince's colours at 55% opacity by default. Ice and Gold tint the same pixels without an extra outline. Try 35, 45, 55, 65 or 75% over the rooftop preview. |
 
-Click a setting or use Left and Right. **Pick level** opens the practice
+For Campaign, Practice ghost, Lead, Colour and Opacity, **left-click**
+or **Enter** advances one choice. **Right-click** or **Shift+Enter**
+goes back one choice. Left and Right also work here.
+
+**Pick level** opens the practice
 setup. For a recorded Hall run the setup knows the entrance to level 7.
 It can show a target for that entrance, and the level 6 result can compare
 against a matching exit. Times without a replay still need the paired
@@ -409,6 +413,10 @@ detail. The hint on
 | Ambient Effects | Alt+A cycles through As recorded, On and Off, even while paused. |
 | [Highlights and bookmarks](#phase-51--replay-highlights) | **H** or the star opens the list. **B** adds or removes a bookmark at the current picture. |
 | Return | Esc, Back or the right face button. |
+
+The speed button, the sync button in **Watch both** and **Markers**
+in Highlights work in both directions. Left-click or Enter advances.
+Right-click or Shift+Enter goes back. From 1×, right-click once for ½×.
 
 ### Local files and limits
 
