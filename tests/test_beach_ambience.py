@@ -727,6 +727,99 @@ class PerchTests(unittest.TestCase):
             self.assertGreaterEqual(max(body) - min(dy for _dx, dy, _ink in up), PERCH_SIZES[size] * 0.8)
             self.assertGreater(max(dy for _dx, dy, _ink in down), max(body))
 
+    def test_braking_and_folding_keep_the_head_with_the_body(self):
+        for base in (165, 193, 330):
+            gull = PerchGull(random.Random(4), [(120, 160, base)])
+            eyes = []
+            touched = None
+            for tick in range(1, 300):
+                gull.advance(tick, None)
+                if gull.state == 'away':
+                    continue
+                pose = gull.pose(tick)
+                if gull.state == 'standing' and touched is None:
+                    touched = tick
+                if gull.born + gull.flight - tick <= 5:
+                    eye = next(y for _, y, ink in PERCH_GULLS[gull.size()][pose] if ink == 'k')
+                    eyes.append(round(gull.y) + eye)
+                if touched is not None and pose == 'stand':
+                    break
+            self.assertIsNotNone(touched)
+            self.assertEqual(pose, 'stand')
+            self.assertEqual((gull.x, gull.y), (120, 160))
+            self.assertLessEqual(max(abs(y - x) for x, y in zip(eyes, eyes[1:])), 2, eyes)
+
+    def test_approach_levels_out_with_flight_and_glide_poses(self):
+        gull = PerchGull(random.Random(8), [(365, 242, 328)])
+        start = gull.until
+        gull.advance(start, None)
+        poses = set()
+        for age in range(1, gull.flight):
+            gull.advance(start + age, None)
+            poses.add(gull.pose(start + age))
+            if age == gull.flight // 2:
+                x, y = gull.start
+                along = (gull.x - x) / (365 - x)
+                descent = (gull.y - y) / (242 - y)
+                self.assertGreater(along, descent + 0.1)
+            self.assertLess(round(gull.y), 242)
+        self.assertTrue({'up', 'down', 'glide', 'flare', 'land'} <= poses)
+
+    def test_flee_from_either_side_then_level_out_without_accelerating_off_screen(self):
+        for side in (-1, 1):
+            gull, tick = standing_gull(wooded_air())
+            gull.extent = 3 * WIDTH
+            gull.x = 700
+            gull.perch = (700, 199, 230)
+            gull.facing = side
+            gull.advance(tick + 1, prince(700 + 50 * side, 199))
+            self.assertEqual((gull.state, gull.facing), ('leaving', -side))
+            poses = set()
+            for age in range(2, 55):
+                x, y = gull.x, gull.y
+                gull.advance(tick + age, None)
+                poses.add(gull.pose(tick + age))
+                self.assertLessEqual(gull.y, y)
+                self.assertLessEqual(abs(gull.x - x), 6)
+                self.assertLessEqual((gull.x - x) * side, 0)
+            self.assertIn('glide', poses)
+            self.assertLess(gull.y, 150)
+
+    def test_aborted_approach_has_no_landing_or_turn_in_midair(self):
+        gull = PerchGull(random.Random(5), [(120, 199, 230)])
+        tick = gull.until
+        gull.advance(tick, None)
+        alarm = tick + gull.flight - 9
+        for now in range(tick + 1, alarm):
+            gull.advance(now, None)
+        self.assertTrue(gull.pixels(alarm - 1))
+        way = gull.facing
+        gull.advance(alarm, prince(120, 199))
+        self.assertEqual((gull.state, gull.facing), ('leaving', way))
+        for now in range(alarm, alarm + 5):
+            self.assertNotIn(gull.pose(now), ('land', 'settle', 'spring', 'turn'))
+            self.assertNotIn('L', {ink for _, _, ink in PERCH_GULLS['big'][gull.pose(now)]})
+            gull.advance(now + 1, None)
+
+    def test_small_gestures_keep_feet_planted_and_drawing_consumes_no_random_numbers(self):
+        gull, tick = standing_gull(wooded_air())
+        poses = set()
+        for age in range(6, 162):
+            now = tick + age
+            state = gull.rng.getstate()
+            poses.add(gull.pose(now))
+            gull.pixels(now)
+            self.assertEqual(gull.rng.getstate(), state)
+        self.assertTrue({'stand', 'look', 'preen'} <= poses)
+        for size, art in PERCH_GULLS.items():
+            def legs(name):
+                return {(x, y) for x, y, ink in art[name] if ink == 'L'}
+
+            for pose in poses:
+                self.assertEqual(legs(pose), legs('stand'), (size, pose))
+            for drawing in art.values():
+                self.assertTrue({ink for _, _, ink in drawing} <= PERCH_INKS.keys())
+
     def test_it_flies_in_from_out_of_sight_of_his_room(self):
         # Its perch in the room next door, or in his: it never shows up in the middle of his.
         for seed in range(30):
