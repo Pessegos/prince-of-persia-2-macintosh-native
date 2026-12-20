@@ -101,11 +101,107 @@ class SoundtrackTests(unittest.TestCase):
         self.assertEqual(self.mixer.play_effect.call_args_list, [call(SURF_CUE), call(10)])
         self.mixer.release_surf.assert_called_once_with()
         view.activate('rate')
-        self.audio.reset.assert_called_once_with()
+        self.assertEqual(view.rate, 2)
+        self.audio.reset.assert_not_called()
+        self.mixer.play.assert_called_with('music', 41, offset=(60 + view.tick) / 60, tempo=2)
+        self.assertEqual(self.mixer.play_effect.call_count, 2)
         view.advance(15.2)
         view.advance(17)
         self.assertFalse(view.playing)
+        self.audio.reset.assert_called_once_with()
         self.assertEqual(self.mixer.play_effect.call_count, 2)
+
+    def test_change_speed_on_an_impact_and_cycle_through_silent_fast_forward(self):
+        view = self.viewer
+        view.seek(5)
+        view.advance(10)
+        self.assertEqual(self.mixer.play_effect.call_args_list, [call(SURF_CUE), call(10)])
+        view.activate('rate')
+        stream = self.mixer.play.return_value
+        stream.feed.assert_called_once_with(65 / 60)
+        view.activate('rate')
+        self.assertEqual(view.rate, 4)
+        self.audio.reset.assert_called_once_with()
+        view.advance(11)
+        self.assertEqual(self.mixer.play.call_count, 2)
+        view.activate('rate')
+        self.assertEqual(view.rate, .5)
+        self.mixer.play.assert_called_with('music', 41, offset=65 / 60, tempo=.5)
+        self.assertEqual(self.mixer.play_effect.call_args_list, [call(SURF_CUE), call(10), call(SURF_CUE)])
+        view.advance(12)
+        view.advance(12.25)
+        self.mixer.release_surf.assert_called_once_with()
+        view.activate('rate')
+        self.assertEqual(view.rate, 1)
+        self.mixer.play.assert_called_with('music', 41, offset=72 / 60)
+        self.assertEqual(self.mixer.play_effect.call_count, 3)
+
+    def test_paused_rate_changes_take_effect_on_resume_without_repeating_the_blow(self):
+        view = self.viewer
+        view.seek(5)
+        view.advance(10)
+        view.activate('play')
+        for _ in range(3):
+            view.activate('rate')
+            view.advance(11)
+        self.mixer.play.assert_called_once_with('music', 41, offset=65 / 60)
+        view.activate('play')
+        self.mixer.play.assert_called_with('music', 41, offset=65 / 60, tempo=.5)
+        self.assertEqual(self.mixer.play_effect.call_args_list, [call(SURF_CUE), call(10)])
+
+    def test_fast_forward_skips_attacks_and_resumes_the_new_song_after_a_retry(self):
+        view = self.viewer
+        view.advance(10)
+        for _ in range(2):
+            view.activate('rate')
+        self.mixer.reset_mock()
+        view.advance(11)
+        view.advance(11.125)
+        self.assertFalse(self.mixer.mock_calls)
+        view.activate('rate')
+        self.mixer.play.assert_called_once_with('music', 32, offset=14 / 60, tempo=.5)
+        self.mixer.play_effect.assert_not_called()
+
+    def test_finished_music_is_not_restarted_by_changing_speed(self):
+        view = self.viewer
+        view.advance(10)
+        self.mixer.busy.return_value = False
+        view.activate('rate')
+        self.mixer.play.assert_called_once_with('music', 41, offset=1)
+
+    def test_gate_delay_follows_the_rate_and_only_music_is_streamed(self):
+        view = self.viewer
+        view.track.levels[2].stage.sounds = [(0, ((MUSIC, 41, -6), (START, 275, 2))),
+                                             (1, ((SILENCE, 0, 0), (START, 20, 1)))]
+        view.sound.select(view.track)
+        self.audio.effect_buses = ('effect', 'mechanism', 'closing')
+        view.rate = .5
+        view.advance(10)
+        self.assertEqual(self.mixer.play.call_args_list,
+                         [call('music', 41, offset=-.1, tempo=.5), call('closing', 275, tempo=.5)])
+        self.mixer.play.return_value.feed.assert_called_once_with(-.1)
+        view.advance(10.2)
+        self.mixer.stop.assert_called_once_with('music')
+        self.mixer.play.assert_called_with('mechanism', 20, tempo=.5)
+        self.assertIsNone(view.sound.stream)
+        self.assertEqual(self.mixer.play.return_value.feed.call_count, 1)
+
+    def test_seek_discards_the_queued_song_and_restores_only_the_destination(self):
+        view = self.viewer
+        view.rate = 2
+        view.advance(10)
+        first = self.mixer.play.return_value
+        self.mixer.play.return_value = second = Mock()
+        view.activate('seek', x=130)
+        self.assertIsNone(view.sound.stream)
+        view.advance(11)
+        view.dragging = False
+        view.seek(25)
+        view.advance(12)
+        self.mixer.play.assert_called_with('music', 32, offset=9 / 60, tempo=2)
+        first.feed.assert_called_once_with(1)
+        second.feed.assert_called_once_with(9 / 60)
+        self.mixer.play_effect.assert_called_once_with(SURF_CUE)
 
     def test_scrubbing_and_stepping_are_silent_then_seek_resumes_at_music_offset(self):
         view = self.viewer

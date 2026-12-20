@@ -642,8 +642,15 @@ class PolyphonicCueTests(unittest.TestCase):
         viewer.advance(11)
         self.assertTrue(bank.busy('music'))
         self.assertFalse(bank.playing_effects())
-        viewer.activate('rate')
-        self.assertFalse(bank.busy('music'))
+        music = bank.channels['music']
+        for rate in (2, 4, .5, 1, 2):
+            with self.subTest(rate=rate):
+                viewer.activate('rate')
+                self.assertEqual(viewer.rate, rate)
+                self.assertEqual(bank.busy('music'), rate != 4)
+                self.assertEqual(music.get_queue() is not None, rate in (.5, 2))
+                self.assertFalse(bank.playing_effects())
+                self.assertIs(channel.get_sound(), sample)
         viewer.close()
         self.assertTrue(self.audio.paused)
         self.assertEqual(self.playback.mixer.get_num_channels(), base)

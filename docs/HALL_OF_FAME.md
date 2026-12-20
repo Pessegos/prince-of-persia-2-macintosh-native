@@ -372,11 +372,17 @@ lava, torches, collapsing bridge and harbour. No enemy AI runs during
 playback. The picture stops at the limits of timed play. Story scenes,
 menus and untimed waits are outside the recording.
 
-At **1×** you hear the recorded music and game effects through your
-current sound settings. Pause also pauses the sound. Dragging, stepping
-and other speeds are silent. Returning to 1× resumes the music where
-you landed without playing every skipped footstep or sword strike.
-Racing a ghost in a live game adds no sound.
+At **0.5×, 1× and 2×** you hear the music and game effects through
+your current sound settings. The music follows the replay speed and
+keeps its pitch. Each footstep, sword strike and other effect starts
+at its recorded moment and plays at its natural speed. In **Watch
+both**, you hear the run you are following. **Swap** switches its
+picture and sound together. Highlights use the same controls.
+
+Pause also pauses the sound. Dragging, stepping and **4×** fast-forward
+are silent. When sound returns, the music resumes where you landed
+without playing the skipped effects. Racing a ghost in a live game
+adds no sound.
 
 An older recording can still be watched or raced. Its solo view
 approximates the motion of the ship, waves, lava and torches but has
@@ -436,6 +442,14 @@ The viewer uses a separate set of mixer channels and the local sound
 library. No screenshots, recorded audio samples, device identifiers or
 resource paths are stored in the replay. A different soundtrack can
 change the duration or arrangement of a piece.
+
+At 1× the mixer plays the original samples. At half and double speed
+the [replay music player](../pop2/ghost_tempo.py) joins short,
+waveform-matched sections of the selected song. It uses the same cuts
+on both stereo channels and queues one block ahead. A seek or change
+of speed takes its position from the recording clock. The delay before
+a gate hits the floor also follows that clock. The cached sounds and
+the paused game's channels stay untouched.
 
 The game records locally in memory even when the ghost is off. Confirming
 a name writes the score first, then an optional
@@ -619,7 +633,7 @@ With imported assets, run from the project root in PowerShell.
 $env:POP2_SHARED_DESKTOP = '1'
 .venv\Scripts\python.exe -m unittest -q tests.test_hall_history tests.test_hall_page tests.test_hall_integration
 .venv\Scripts\python.exe -m unittest -q tests.test_speedrun tests.test_practice tests.test_audio.PolyphonicCueTests
-.venv\Scripts\python.exe -m unittest -q tests.test_ghost_track tests.test_ghost_race tests.test_ghost_sound tests.test_ghost_comparison tests.test_ghost_highlights tests.test_ghost_integration
+.venv\Scripts\python.exe -m unittest -q tests.test_ghost_track tests.test_ghost_race tests.test_ghost_sound tests.test_ghost_tempo tests.test_ghost_comparison tests.test_ghost_highlights tests.test_ghost_integration
 .venv\Scripts\python.exe -m tools.check_ghost_inputs
 .venv\Scripts\python.exe -m unittest -q tests.test_campaign_timer tests.test_story_runtime tests.test_save_slots tests.test_temple_altar tests.test_final_whole_route tests.test_happy_ending
 ```
@@ -769,7 +783,10 @@ The [room tests](../tests/test_ghost_integration.py) exercise the
 displayed shadow flame before a cast, live guards, torches, lava,
 atmosphere contacts, missing art and storage limits. The
 [sound tests](../tests/test_ghost_sound.py) cover mixing, seeking,
-loads and shortcuts. A real-time level 1 run separately exercised SDL
+rate changes, loads and shortcuts. The [tempo tests](../tests/test_ghost_tempo.py)
+check pitch, duration, stereo phase, silence before an impact and
+continuity across queued blocks at the SDL mixer output.
+A real-time level 1 run separately exercised SDL
 with a dummy output device. Both the live game and the replay produced
 PCM and closing the viewer restored the paused game's mixer channels.
 The recordings keep cue decisions, so the two waveforms need not match.

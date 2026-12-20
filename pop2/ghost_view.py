@@ -45,7 +45,7 @@ def hint(view):
         return 'Recording unavailable for this run.', 'Its time is still in the Hall.'
     if key == 'watch':
         if panel.track and panel.track.cue_count:
-            label = 'Replay sound plays at 1x speed.'
+            label = 'Sound at 0.5x, 1x and 2x.'
         elif panel.track and panel.track.stage_bytes:
             label = 'This recording has no sound.'
         else:
