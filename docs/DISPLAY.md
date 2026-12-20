@@ -52,8 +52,9 @@ sharpness under the CRT pattern. Sharp leaves those 1:1 pixels unchanged.
 In **F2**, **Capture PNG** uses two independent options. **With menus**
 includes the gallery in the picture. **With filter** applies the current
 display filter to the PNG. Select just **With filter** to capture the game
-with CRT and leave the gallery out. Both options start off and keep their
-settings until you quit the game.
+with CRT and leave the gallery out. Both options are off by default.
+The game remembers each choice the next time you play, along with your
+PNG size and folder.
 
 The keyboard shortcuts always work the same way, even with F2 open.
 **F8** saves the clean game picture. **Shift+F8** includes the interface

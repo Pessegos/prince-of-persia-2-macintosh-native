@@ -946,7 +946,8 @@ class GameMenuSceneTests(unittest.TestCase):
         self.addCleanup(scene.root.update_idletasks)
         self.addCleanup(scene.close_game_menu)
         scene.display_filter, scene.integer_scaling = 'crt_arcade', True
-        with TemporaryDirectory() as directory, patch.object(scene.canvas, 'winfo_width', return_value=1400), \
+        with TemporaryDirectory() as directory, patch.object(ScreenshotSettings, 'save'), \
+                patch.object(scene.canvas, 'winfo_width', return_value=1400), \
                 patch.object(scene.canvas, 'winfo_height', return_value=800):
             scene.screenshot_settings = ScreenshotSettings(Path(directory), 2)
             self.press('F2')
