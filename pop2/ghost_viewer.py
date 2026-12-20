@@ -89,10 +89,30 @@ class RouteViewer(ReplayPictures):
             return
         reel.index = max(0, index)
         clip = reel.clip
-        # A gain or loss is most informative with the two passages aligned.
-        # Other clips follow the clock selected before the reel started.
-        self.align(self.alignment(clip.moment))
+        self.align(self.clip_alignment(clip))
         self.reposition(clip.start)
+
+    def clip_alignment(self, clip):
+        """Keep a visible rival. After a long detour try the two level starts."""
+        pair = self.alignment(clip.moment)
+        if not pair or clip.moment.span or pair.sync == 'level':
+            return pair
+        part = self.track.levels[clip.moment.level]
+        if pair.offset(part) == pair.target.levels[part.number].start - part.start:
+            return pair
+        analysis = pair.analyse(part.number)
+        # A rival who left a fraction before an exit may still have been
+        # visible through the run-up. Avoid erasing that real lead.
+        times = clip.start, (clip.start + clip.stop) // 2, min(clip.moment.tick, clip.stop - 1)
+
+        def together(clock):
+            return any(clock.read(part, tick, analysis).pose is not None for tick in times)
+
+        if not together(pair):
+            entrances = replace(pair, sync='level', highlight=None)
+            if together(entrances):
+                return entrances
+        return pair
 
     def alignment(self, moment=None):
         pair = self.reel.original if self.reel else self.comparison

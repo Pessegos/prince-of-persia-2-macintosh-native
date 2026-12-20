@@ -310,6 +310,33 @@ class HighlightPlayerTests(unittest.TestCase):
         self.assertTrue(v.dragging)
         self.assertIsNone(v.reel)
 
+    def test_neighbouring_bookmarks_with_the_same_caption_never_share_stale_pictures(self):
+        from concurrent.futures import Future
+
+        v = self.viewer()
+        for tick in (300, 360, 420):
+            v.highlights.toggle(tick)
+        a, b, c = v.highlights.pins[:3]
+        preview = v.preview
+        with patch('pop2.ghost_preview.ThreadPoolExecutor') as pool:
+            pool.return_value.submit.side_effect = lambda *args: Future()
+            v.hover(a.x, marker=True)
+            preview.job.set_result(object())
+            preview.poll()
+            self.assertEqual(preview.shown.tick, 300)
+            v.hover(b.x, marker=True)
+            self.assertIsNone(preview.shown)
+            previous = preview.job
+            v.hover(c.x, marker=True)
+            previous.set_result(object())
+            preview.poll()
+            self.assertIsNone(preview.shown)
+            self.assertEqual(preview.target.tick, 420)
+            preview.job.set_result(object())
+            preview.poll()
+            self.assertEqual(preview.shown.tick, 420)
+            self.assertEqual(pool.call_count, 1)
+
     def test_preview_and_selected_gain_use_the_same_alignment_without_moving_the_playing_run(self):
         from PIL import Image
 
@@ -331,6 +358,27 @@ class HighlightPlayerTests(unittest.TestCase):
             self.assertEqual(v.comparison, shown)
             self.assertEqual(v.position, gain.moment.tick)
             self.assertFalse(v.reel or v.playing or v.preview.target)
+
+    def test_only_realign_a_separated_clip_when_level_starts_can_reunite_the_pair(self):
+        from contextlib import closing
+        from pop2.ghost_viewer import RouteViewer
+
+        a, b = Track(), Track()
+        segment(a, 1, [pose(1)] * 100)
+        segment(b, 1, [pose(1)] * 400)
+        for track in (a, b):
+            segment(track, 2, [pose(1)] * 180)
+        pair = Comparison(a, b)
+        with closing(RouteViewer(a, None, comparison=pair)) as v:
+            v.watch_highlights()
+            v.activate('next')
+            self.assertEqual(v.comparison.sync, 'level')
+            self.assertEqual(v.comparison.position(a.levels[2], v.position), v.position + 1500)
+            self.assertEqual(v.position, v.reel.clip.start)
+            self.assertIs(v.preview.reader.comparison, v.comparison)
+            v.activate('full')
+            self.assertIs(v.comparison, pair)
+            self.assertIs(v.preview.reader.comparison, pair)
 
     def test_comparison_aligns_the_moment_and_marks_follow_the_correct_camera(self):
         v = self.viewer(compare=True)

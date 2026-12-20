@@ -28,6 +28,12 @@ class Point(NamedTuple):
     caption: str = ''
     moment: Moment | None = None
 
+    def follows(self, other):
+        # A smooth pointer sweep can keep its last thumbnail. Two adjacent
+        # bookmarks have the same label but refer to distinct pictures.
+        return (self.moment == other.moment and self.caption == other.caption
+                and abs(self.x - other.x) <= SWEEP_DISTANCE)
+
 
 class Thumbnail:
     """Keep the original pixels for windows larger than the native UI."""
@@ -93,9 +99,9 @@ class SeekPreview:
         if point == self.target:
             return False
         # A jump to a different part of the bar should show its time immediately.
-        if self.shown and (point.caption != self.shown.caption or abs(point.x - self.shown.x) > SWEEP_DISTANCE):
+        if self.shown and not point.follows(self.shown):
             self.shown = None
-        if self.reading and (point.caption != self.reading.caption or abs(point.x - self.reading.x) > SWEEP_DISTANCE):
+        if self.reading and not point.follows(self.reading):
             self.reading = None
         self.target = point
         self.dirty = True
