@@ -4671,6 +4671,10 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
         actors.extend(environment.extra_actors(frame.size))
         player_layer = Image.new("RGBA", frame.size)
         draw_state, draw_height, sprite = environment.drawn_player(self.sequence_state)
+        recording = getattr(self, 'recording', None)
+        if (isinstance(recording, Track) and combat is not None and motion is not None
+                and getattr(self, 'demo', None) is None):
+            recording.observe_display(self, (draw_state, draw_height, sprite))
         draw_action = self.action if draw_height is None else draw_state.action
         if sprite is None:
             player_palette = getattr(environment, 'player_palette', None)

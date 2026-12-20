@@ -9,6 +9,8 @@ from zlib import crc32
 from pop2.campaign_timer import CAMPAIGN_LEVELS
 from pop2.ghost_pose import BRANCH, Entrance, Pose, entrance, input_mask, sample
 from pop2.ghost_scenery import Scenery, MAX_MARKS, MAX_SCENERY
+from pop2.ghost_sound import MAX_CUES, Played
+from pop2.ghost_stage import MAX_STAGE, Stage
 
 
 # In Pose order. Keep the packed bytes in memory as well as on disk. A
@@ -42,6 +44,7 @@ class Section:
         self.starts = array('I')
         self.by_room = {}
         self.scenery = Scenery()
+        self.stage = Stage()
 
     @property
     def ticks(self):
@@ -89,6 +92,10 @@ class Track:
         self.opening = bytearray()
         self.count = 0
         self.marks = self.scenery_bytes = 0
+        self.stage_bytes = 0
+        self.cue_count = 0
+        self.stage_full = False
+        self.displayed = None
         self.branch = 0
         self.stopped = False
 
@@ -165,10 +172,50 @@ class Track:
                     return
             part.append(pose)
             self.count += 1
+            self.record_stage(scene, part, pose)
         except CAPTURE_ERRORS:
             # A missing picture in a custom level must not stop play or
             # shorten a run. Keep the clock and discard the incomplete track.
             self.stopped = True
+
+    def observe_display(self, scene, drawn):
+        """A key may start a move or change the final battle before the next
+        timed update. Save what the player saw, separately from the race pose.
+        """
+        if self.stopped or self.stage_full:
+            return
+        from pop2.ghost_capture import capture
+
+        try:
+            key = id(scene.game), scene.combat.world_frame, scene.room_id
+            self.displayed = key, capture(scene, drawn)
+        except CAPTURE_ERRORS:
+            self.displayed = None
+
+    def record_stage(self, scene, part, pose):
+        """A missing actor or unsupported drawing must not break the race."""
+        if self.stage_full:
+            return
+        from pop2.ghost_capture import capture
+
+        try:
+            shown, self.displayed = self.displayed, None
+            key = id(scene.game), pose.world_frame, pose.room
+            groups = shown[1] if shown and shown[0] == key else capture(scene)
+            played = getattr(getattr(scene, 'audio', None), 'played', None)
+            if isinstance(played, Played):
+                events = played.take(scene.audio, first=len(part.ends) == 1 or bool(pose.flags & BRANCH))
+                if self.cue_count + len(events) <= MAX_CUES:
+                    groups['sound'] = events
+            size = part.stage.append(len(part.ends) - 1, groups, MAX_STAGE - self.stage_bytes)
+            if size:
+                self.stage_bytes += size
+                self.cue_count += len(groups.get('sound', ()))
+            else:
+                self.stage_full = True
+        except CAPTURE_ERRORS:
+            # Use the original solo picture for this sample only.
+            return
 
     def first_difference(self, other):
         """First differing timed observation, including inputs, seeds and checks."""

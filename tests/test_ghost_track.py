@@ -11,6 +11,8 @@ from pop2.campaign_timer import CampaignTimer, LevelStats, Victory
 from pop2 import ghost_files as files
 from pop2.ghost_pose import LOADED, RETRY, Pose
 from pop2.ghost_scenery import Scenery, pack_room, unpack_room
+from pop2.ghost_sound import MIXED, START
+from pop2.ghost_stage import GROUP, LENGTH, MAX_STAGE, PACKET, Stage, TAGS
 from pop2.ghost_track import Track
 from pop2.hall_history import Finish
 
@@ -38,6 +40,78 @@ class TestResources:
 
     def level(self, number):
         return SimpleNamespace(with_ruins_entry=lambda entry: SimpleNamespace(data=bytes([number, entry])))
+
+
+class StageTests(unittest.TestCase):
+    player = (1, 15, 102, -2, 0, 0, 0, 0, 0, 15, 102, 3, 1, 0, -1, 0)
+    key = bytes(32)
+
+    def setUp(self):
+        self.track = Track()
+        self.part = segment(self.track, 1, [pose(3), pose(3), pose(3)])
+        self.resources = TestResources()
+
+    def test_seek_over_an_old_prefix_to_an_independent_picture_and_cue(self):
+        groups = {'player': [self.player], 'roof': [(8, 1, 8, 0)],
+                  'sound': [(START, 31, MIXED)]}
+        self.part.stage.append(1, groups, MAX_STAGE)
+        self.part.stage.append(2, {'player': [self.player]}, MAX_STAGE)
+        replay = files.decode(files.encode(self.track, self.key, self.resources), self.key, self.resources)
+        stage = replay.levels[1].stage
+        self.assertEqual(replay.stage_bytes, len(self.part.stage.data))
+        self.assertEqual(replay.cue_count, 1)
+        self.assertEqual(stage.sounds, [(1, ((START, 31, MIXED),))])
+        self.assertEqual(stage.at(2), {'player': [self.player]})
+        self.assertIsNone(stage.at(0))
+        self.assertEqual(stage.at(1), groups)
+        self.assertIsNone(self.track.first_difference(replay))
+
+    def test_read_a_real_version_three_section_without_a_stage_length(self):
+        data = zlib.decompress(files.encode(self.track, self.key, self.resources))
+        old = files.SOLO + data[len(files.MAGIC):-LENGTH.size]
+        replay = files.decode(zlib.compress(old), self.key, self.resources)
+        self.assertIsNone(self.track.first_difference(replay))
+        part = replay.levels[1]
+        self.assertIsNone(part.stage.at(0))
+        self.assertFalse(part.stage.sounds)
+        part.append(pose(4, flags=LOADED))
+        replay.count += 1
+        part.stage.append(3, {'player': [self.player]}, MAX_STAGE)
+        extended = files.decode(files.encode(replay, self.key, self.resources), self.key, self.resources)
+        self.assertIsNone(extended.levels[1].stage.at(2))
+        self.assertEqual(extended.levels[1].stage.at(3)['player'], [self.player])
+
+    def test_limits_and_malformed_packets_never_allocate_partial_frames(self):
+        stage = self.part.stage
+        self.assertFalse(stage.append(0, {'player': [self.player]}, 1))
+        self.assertFalse(stage.samples or stage.data or stage.offsets)
+        stage.append(0, {'player': [self.player], 'sound': [(START, 10, MIXED)]}, MAX_STAGE)
+        data = bytearray()
+        stage.write(data)
+        start = LENGTH.size
+        packet = data[start:]
+        payload = packet[PACKET.size:]
+        size = len(packet)
+
+        def prefixed(body):
+            return LENGTH.pack(len(body)) + body
+
+        def packed(groups):
+            return prefixed(PACKET.pack(0, len(groups)) + groups)
+
+        for bad in (b'', data[:-1], prefixed(packet + packet), prefixed(packet[:3]),
+                    prefixed(PACKET.pack(3, len(payload)) + payload),
+                    packed(payload + payload), packed(payload[:-1]), packed(payload + bytes([255, 1])),
+                    packed(GROUP.pack(TAGS['flame'], 1) + bytes(2)),
+                    packed(payload[:-4] + bytes([255] * 4))):
+            with self.subTest(length=len(bad)), self.assertRaises(ValueError):
+                Stage().read(bad, 0, 3, MAX_STAGE)
+        with self.assertRaises(ValueError):
+            Stage().read(data, 0, 3, size - 1)
+        with self.assertRaises(ValueError):
+            Stage().read(data, 0, 3, MAX_STAGE, cues=0)
+        with self.assertRaises(ValueError):
+            Stage().append(0, {'player': [self.player], 'rock': [(1, 0, 1, 0, 1, 6, 1, -1)]}, MAX_STAGE)
 
 
 class TrackTests(unittest.TestCase):
