@@ -515,9 +515,12 @@ class CardTests(unittest.TestCase):
             for paused in (False, True):
                 with self.subTest(key=chapter.key, paused=paused):
                     self.scene.paused = paused
+                    self.scene.tree_variant = 1 if chapter.key == 'tree1' else None
                     self.scene.cutscene_replay = Record(chapter=chapter, paused=paused)
                     replay = presence.scene_card(self.scene)
                     self.assertEqual(replay.badge, 'pause' if paused else 'film')
+                    if chapter.key == 'tree1' and not paused:
+                        self.assertEqual(replay.state, "Watching The Mother's Warning")
                     self.scene.cutscene_replay = None
                     if chapter.key.startswith('opening'):
                         self.scene.attract_stage = 'intro'

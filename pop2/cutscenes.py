@@ -16,14 +16,15 @@ class CutsceneChapter:
 
 
 # Complete story programs, with the long opening split at natural boundaries.
-# Demo gameplay, credits and
-# the recurring tree reminders are deliberately outside the story collection.
+# Only the first tree has the mother's warning. Later reminders and time
+# expiry stay outside the collection, as do the demo and credits.
 CHAPTERS = (
     CutsceneChapter('opening', 'The Young Lovers', 'intro.json', 5),
     CutsceneChapter('opening_titles', 'The Title Screen', 'intro.json', 6),
     CutsceneChapter('opening_story', 'The Palace Escape', 'intro.json', 8),
     CutsceneChapter('voyage', 'The Voyage', 'ending.json', 5, 1),
     CutsceneChapter('discovery', 'The Sleeping Princess', 'discovery.json', 10, 3),
+    CutsceneChapter('tree1', "The Mother's Warning", 'tree-1.json', 4.5, 4),
     CutsceneChapter('carpet', 'The Magic Carpet', 'carpet.json', 5, 5),
     CutsceneChapter('vision', "The Mother's Vision", 'throne.json', 20, 8),
     CutsceneChapter('horse', 'The Statue Awakens', 'temple.json', 5, 9),
@@ -57,9 +58,22 @@ class CutsceneCollection:
     revealed: set = field(default_factory=set, compare=False)
 
     @classmethod
-    def from_saved(cls, keys):
+    def from_saved(cls, keys, *, clock_started=False):
         # A campaign is saved in play, after its introduction.
-        return cls(ordered_seen(set(keys) | OPENING_KEYS))
+        seen = set(keys) | OPENING_KEYS
+        # Older lists went straight from discovery to the carpet. Fill this
+        # one gap before enforcing the prefix, including after a victory
+        # when the clock has reset but the collection has been kept.
+        if clock_started or 'carpet' in seen:
+            seen.add('tree1')
+        return cls(ordered_seen(seen))
+
+    def saved_keys(self, *, clock_started):
+        # Older builds reject unknown chapter keys. Omit the redundant key
+        # whenever the clock or carpet already records the warning.
+        if clock_started or 'carpet' in self.seen:
+            return sorted(self.seen - {'tree1'})
+        return sorted(self.seen)
 
     def unlock(self, *keys):
         self.seen = ordered_seen(self.seen | CHAPTER_KEYS.intersection(keys))
@@ -85,6 +99,8 @@ class CutsceneCollection:
         keys = [chapter.key for chapter in CHAPTERS   # the introduction came first
                 if chapter.key in OPENING_KEYS
                 or (chapter.after_level is not None and level > chapter.after_level)]
+        if level == 4 and game.story.clock_started:
+            keys.append('tree1')
         if level == 8 and (getattr(game.caverns, 'throne_seen', False)
                            or getattr(game.caverns, 'throne_done', False)):
             keys.append('vision')

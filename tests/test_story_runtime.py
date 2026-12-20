@@ -76,8 +76,10 @@ class StoryHostTests(unittest.TestCase):
     def test_first_level_four_restart_plays_tree_one_once_and_starts_the_clock(self):
         scene = self.scene
         self.assertFalse(scene.game.story.clock_started)
+        self.assertNotIn('tree1', scene.cutscene_collection.seen)
         scene.restart_level()
         self.assertEqual((scene.attract_stage, scene.tree_variant), ('tree', 1))
+        self.assertIn('tree1', scene.cutscene_collection.seen)
         self.assertEqual(scene.game.story.tree_stage, 0)
         self.finish_tree()
         self.assertIsNone(scene.intro)
@@ -140,6 +142,7 @@ class StoryHostTests(unittest.TestCase):
         scene = self.scene
         self.complete_level()
         self.assertEqual((scene.attract_stage, scene.tree_variant), ('tree', 1))
+        self.assertIn('tree1', scene.cutscene_collection.seen)
         self.assertEqual(scene.game.story.tree_stage, 0)
         max_life = scene.combat.player.max_life
         self.finish_tree()

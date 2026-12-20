@@ -18,12 +18,13 @@ from pop2.paths import ASSET_DIR
 
 
 class CollectionTests(unittest.TestCase):
-    def test_whole_story_catalog_includes_recent_films_and_excludes_tree_and_gameplay(self):
+    def test_whole_story_catalog_includes_only_the_first_tree_scene(self):
         self.assertEqual([chapter.program for chapter in CHAPTERS],
-                         ['intro.json', 'intro.json', 'intro.json', 'ending.json', 'discovery.json', 'carpet.json',
-                          'throne.json', 'temple.json', 'tower.json', 'final_spell.json', 'happy.json'])
+                         ['intro.json', 'intro.json', 'intro.json', 'ending.json', 'discovery.json', 'tree-1.json',
+                          'carpet.json', 'throne.json', 'temple.json', 'tower.json', 'final_spell.json', 'happy.json'])
+        self.assertEqual(CHAPTERS[5].title, "The Mother's Warning")
         self.assertEqual(len(CHAPTER_KEYS), len(CHAPTERS))
-        self.assertEqual(len({chapter.program for chapter in CHAPTERS}), 9)
+        self.assertEqual(len({chapter.program for chapter in CHAPTERS}), 10)
 
     def test_collections_keep_independent_chronological_progress(self):
         first, second = CutsceneCollection(), CutsceneCollection()
@@ -31,11 +32,11 @@ class CollectionTests(unittest.TestCase):
         first.unlock('voyage')
         self.assertEqual(first.seen, set())                  # not before the introduction has played
         first.unlock(*OPENING_KEYS, 'voyage', 'unknown')
-        second.unlock(*OPENING_KEYS, 'discovery', 'carpet')
+        second.unlock(*OPENING_KEYS, 'discovery', 'tree1', 'carpet')
         self.assertEqual(first.seen, OPENING_KEYS | {'voyage'})
         self.assertEqual(second.seen, set(OPENING_KEYS))
-        second.unlock('voyage', 'discovery', 'carpet')
-        self.assertEqual(second.seen, OPENING_KEYS | {'voyage', 'discovery', 'carpet'})
+        second.unlock('voyage', 'discovery', 'tree1', 'carpet')
+        self.assertEqual(second.seen, OPENING_KEYS | {'voyage', 'discovery', 'tree1', 'carpet'})
         self.assertEqual(first.seen, OPENING_KEYS | {'voyage'})
 
     def test_isolated_horse_record_is_locked_again(self):
@@ -43,19 +44,36 @@ class CollectionTests(unittest.TestCase):
         self.assertEqual(collection.seen, OPENING_KEYS)
         collection.unlock('horse')
         self.assertNotIn('horse', collection.seen)
-        collection.unlock('voyage', 'discovery', 'carpet', 'vision', 'horse')
+        collection.unlock('voyage', 'discovery', 'tree1', 'carpet', 'vision', 'horse')
         self.assertEqual(collection.seen, OPENING_KEYS | {
-            'voyage', 'discovery', 'carpet', 'vision', 'horse'})
+            'voyage', 'discovery', 'tree1', 'carpet', 'vision', 'horse'})
         keys = [chapter.key for chapter in CHAPTERS]
         self.assertLess(keys.index('vision'), keys.index('horse'))
         self.assertLess(keys.index('horse'), keys.index('tower'))
+
+    def test_old_chapter_lists_bridge_only_the_new_gap_before_the_carpet(self):
+        through_discovery = OPENING_KEYS | {'voyage', 'discovery'}
+        self.assertEqual(CutsceneCollection.from_saved(through_discovery).seen, through_discovery)
+        self.assertEqual(CutsceneCollection.from_saved(through_discovery | {'horse'}).seen, through_discovery)
+        self.assertEqual(CutsceneCollection.from_saved({'carpet'}).seen, OPENING_KEYS)
+        self.assertEqual(CutsceneCollection.from_saved(CHAPTER_KEYS - {'tree1'}).seen, CHAPTER_KEYS)
+
+    def test_saving_the_warning_keeps_the_old_list_whenever_it_can_be_reconstructed(self):
+        # A legacy level-five save may have neither a story clock nor a carpet.
+        for last, started in (('tree1', False), ('tree1', True), ('happy', False), ('happy', True)):
+            with self.subTest(last=last, started=started):
+                collection = CutsceneCollection()
+                collection.unlock_through(last)
+                keys = collection.saved_keys(clock_started=started)
+                self.assertEqual('tree1' in keys, last == 'tree1' and not started)
+                self.assertEqual(CutsceneCollection.from_saved(keys, clock_started=started).seen, collection.seen)
 
     def test_legacy_saves_admit_only_preceding_mandatory_chapters(self):
         collection = CutsceneCollection()
         game = SimpleNamespace(level=SimpleNamespace(number=8),
                                caverns=SimpleNamespace(throne_seen=False, throne_done=False))
         collection.admit_saved_progress(game)
-        self.assertEqual(collection.seen, OPENING_KEYS | {'voyage', 'discovery', 'carpet'})
+        self.assertEqual(collection.seen, OPENING_KEYS | {'voyage', 'discovery', 'tree1', 'carpet'})
         game.caverns.throne_seen = True
         collection.admit_saved_progress(game)
         self.assertIn('vision', collection.seen)
@@ -118,11 +136,11 @@ class GalleryTests(unittest.TestCase):
         gallery.key('Right')
         self.assertEqual(gallery.key('Return'), 'changed')
         gallery.key('End')
-        self.assertEqual(gallery.index, 10)
+        self.assertEqual(gallery.index, 11)
         gallery.advance(1)
-        self.assertEqual(list(gallery.visible), [6, 7, 8, 9, 10])
+        self.assertEqual(list(gallery.visible), [6, 7, 8, 9, 10, 11])
         gallery.key('Right')
-        self.assertEqual(gallery.index, 10)
+        self.assertEqual(gallery.index, 11)
         gallery.key('Home')
         gallery.key('Tab')
         self.assertEqual(gallery.index, 1)
@@ -581,7 +599,7 @@ class GalleryTests(unittest.TestCase):
         gallery.advance(1)
         gallery.draw(Image.new('RGBA', (1020, 768)), font, visible=True)
         self.assertLessEqual(gallery.scroll, gallery.max_scroll)
-        self.assertEqual(gallery.index, 10)
+        self.assertEqual(gallery.index, 11)
 
     def test_scroll_frames_do_not_load_redraw_fonts_or_resample_images(self):
         gallery, font = self.gallery(), CaptionFont()
@@ -934,7 +952,7 @@ class ViewerSceneTests(unittest.TestCase):
 
     def test_the_viewer_opens_on_the_furthest_unlocked_chapter_after_its_reveal(self):
         scene = self.scene
-        scene.cutscene_collection.unlock('voyage', 'discovery', 'carpet')
+        scene.cutscene_collection.unlock('voyage', 'discovery', 'tree1', 'carpet')
         latest = next(i for i, chapter in enumerate(CHAPTERS) if chapter.key == 'carpet')
         gallery = self.open_viewer()
         # It always opened on the first chapter, unless one was being revealed.
@@ -1717,6 +1735,82 @@ class ViewerSceneTests(unittest.TestCase):
         self.assertTrue(scene.paused)
         self.assertEqual(self.snapshot(), before)
 
+    def test_tree_reminders_and_expiry_do_not_unlock_the_warning(self):
+        scene = self.scene
+        scene.cutscene_collection.unlock('voyage', 'discovery')
+        for variant in range(2, 10):
+            with self.subTest(variant=variant):
+                scene.start_tree(variant)
+                self.assertNotIn('tree1', scene.cutscene_collection.seen)
+                self.assertFalse(scene.cutscene_fresh)
+
+    def test_developer_replay_of_the_warning_cannot_start_the_clock_or_unlock_chapters(self):
+        scene = self.scene
+        scene.open_cutscene_viewer(developer=True)
+        scene.game_menu.cutscene_viewer.index = 5
+        scene.start_cutscene_replay()
+        self.assertEqual(scene.cutscene_replay.chapter.key, 'tree1')
+        scene.cutscene_replay.player.advance(60)
+        scene.advance_cutscene_replay()
+        self.assertIsNone(scene.cutscene_replay)
+        self.assertFalse(scene.game.story.clock_started)
+        self.assertEqual(scene.cutscene_collection.seen, OPENING_KEYS)
+        self.assertFalse(scene.cutscene_fresh)
+
+    def test_warning_replay_preserves_the_interrupted_scene_and_the_pending_level_change(self):
+        from dataclasses import replace
+
+        scene = self.scene
+        scene.load_level(4)
+        scene.cutscene_collection.unlock('voyage', 'discovery')
+        scene.finish_level_four()
+        scene.intro.advance(1)
+        original, clock = scene.intro, replace(scene.game.story)
+        self.assertTrue(clock.clock_started)
+        self.assertEqual(scene.cutscene_fresh, {'tree1'})
+        gallery = self.open_viewer()
+        self.assertEqual((gallery.index, set(gallery.reveal)), (5, {5}))
+        scene.start_cutscene_replay()
+        player = scene.cutscene_replay.player
+        self.assertIsNot(player, original)
+        self.assertEqual(player.operations, original.operations)
+        player.advance(60)
+        scene.advance_cutscene_replay()
+        self.assertIsNone(scene.cutscene_replay)
+        self.assertIs(scene.intro, original)
+        self.assertEqual(original.time, 1)
+        self.assertEqual((scene.game.level.number, scene.next_level_after_tree, scene.game.story), (4, 5, clock))
+        self.assertFalse(scene.cutscene_fresh)
+        scene.close_game_menu()
+        scene.intro.advance(60)
+        scene.finish_attract_stage()
+        self.assertEqual((scene.game.level.number, scene.game.story), (5, clock))
+
+    def test_level_four_saves_recognise_the_warning_only_after_the_clock_starts(self):
+        from pop2.save_game import capture, read_document, write_save
+
+        scene = self.scene
+        scene.load_level(4)
+        through_discovery = OPENING_KEYS | {'voyage', 'discovery'}
+        path = Path(self.directory.name) / 'tree.pop2save'
+        for started in (False, True):
+            if started:
+                scene.game.story.select_scene(4, 4)
+            expected = through_discovery | ({'tree1'} if started else set())
+            for legacy in (False, True):
+                with self.subTest(started=started, legacy=legacy):
+                    document = capture(scene.game)
+                    if not legacy:
+                        document['cutscenes'] = sorted(through_discovery)
+                    write_save(path, document)
+                    scene.load_game_from(path)
+                    self.assertEqual(scene.cutscene_collection.seen, expected)
+                    self.assertFalse(scene.cutscene_fresh)
+            scene.save_game_to(path)
+            self.assertEqual(read_document(path)['cutscenes'], sorted(through_discovery))
+            scene.load_game_from(path)
+            self.assertEqual(scene.cutscene_collection.seen, expected)
+
     def test_loading_an_older_save_backfills_chapters_but_warping_and_saving_do_not(self):
         from pop2.save_game import capture, write_save
 
@@ -1727,7 +1821,7 @@ class ViewerSceneTests(unittest.TestCase):
         write_save(path, capture(scene.game))
         self.assertEqual(scene.cutscene_collection.seen, set(OPENING_KEYS))
         scene.load_game_from(path)
-        self.assertEqual(scene.cutscene_collection.seen, OPENING_KEYS | {'voyage', 'discovery', 'carpet'})
+        self.assertEqual(scene.cutscene_collection.seen, OPENING_KEYS | {'voyage', 'discovery', 'tree1', 'carpet'})
 
     def test_each_save_restores_its_own_cutscenes_and_new_game_starts_fresh(self):
         from pop2.save_game import read_document
@@ -1755,14 +1849,14 @@ class ViewerSceneTests(unittest.TestCase):
 
         scene = self.scene
         scene.load_level(9)
-        seen = OPENING_KEYS | {'voyage', 'discovery', 'carpet', 'vision'}
+        seen = OPENING_KEYS | {'voyage', 'discovery', 'tree1', 'carpet', 'vision'}
         document = capture(scene.game)
         for legacy in (False, True):
             with self.subTest(legacy=legacy):
                 path = Path(self.directory.name) / f'level-nine-{legacy}.pop2save'
                 saved = document.copy()
                 if not legacy:
-                    saved['cutscenes'] = sorted(seen)
+                    saved['cutscenes'] = sorted(seen - {'tree1'})  # before the warning joined the viewer
                 write_save(path, saved)
 
                 scene.new_game()
@@ -1808,7 +1902,7 @@ class ViewerSceneTests(unittest.TestCase):
         self.assertTrue(scene.cutscene_campaign_active)
         self.assertEqual(scene.cutscene_collection.seen, set(OPENING_KEYS))
         scene.start_temple_ride(lambda: None)
-        earlier = {'voyage', 'discovery', 'carpet', 'vision', 'horse'}
+        earlier = {'voyage', 'discovery', 'tree1', 'carpet', 'vision', 'horse'}
         self.assertEqual(scene.cutscene_collection.seen, OPENING_KEYS | earlier)
         self.assertTrue(earlier <= scene.cutscene_fresh)                  # all of them are revealed
         self.assertNotIn('tower', scene.cutscene_collection.seen)
@@ -1824,6 +1918,7 @@ class ViewerSceneTests(unittest.TestCase):
     def test_natural_story_starts_unlock_each_chapter_and_new_game_resets_the_collection(self):
         scene = self.scene
         for start, expected in ((scene.start_ending, 'voyage'), (scene.start_discovery, 'discovery'),
+                                (lambda: scene.start_tree(1), 'tree1'),
                                 (scene.start_carpet, 'carpet'), (lambda: scene.start_vision(lambda: None), 'vision'),
                                 (lambda: scene.start_temple_ride(lambda: None), 'horse'),
                                 (lambda: scene.start_tower_flight(lambda: None), 'tower')):

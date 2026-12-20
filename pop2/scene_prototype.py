@@ -471,7 +471,7 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
         document['preview'] = encode_preview(self.resume_preview(document))
         document['preview_at_resume'] = True
         document['preview_version'] = 2
-        document['cutscenes'] = sorted(self.cutscene_collection.seen)
+        document['cutscenes'] = self.cutscene_collection.saved_keys(clock_started=self.game.story.clock_started)
         write_save(path, document)
         save_slot(path, document, getattr(self, 'recording', None), self.game.campaign, self.resources)
         self.active_save_path = Path(path).absolute()
@@ -617,7 +617,8 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
         self.reset_cutscene_tracking()
         from pop2.cutscenes import CutsceneCollection
 
-        self.cutscene_collection = CutsceneCollection.from_saved(saved['cutscenes'])
+        self.cutscene_collection = CutsceneCollection.from_saved(
+            saved['cutscenes'], clock_started=game.story.clock_started)
         if saved['cutscenes_legacy']:
             self.cutscene_collection.admit_saved_progress(game)
         self.status.set(f'Game loaded: {path}')
@@ -3497,6 +3498,8 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
         self.intro = IntroPlayer(cache[variant], self.audio)
         self.last_intro_at = time.perf_counter()
         self.status.set('Tree')
+        if variant == 1:
+            self.watch_cutscene('tree1')
 
     def start_carpet(self):
         # NISCarpet (15:1630): the flight from level five's caverns to the

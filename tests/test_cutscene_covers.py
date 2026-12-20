@@ -91,8 +91,8 @@ class CoverWarmupTests(unittest.TestCase):
 @unittest.skipUnless(all((ASSET_DIR / c.program).is_file() for c in CHAPTERS),
                      'Imported story programs required')
 class ImportedSelectedCoverTests(unittest.TestCase):
-    def test_covers_match_the_users_eleven_supplied_crops(self):
-        # RGB hashes of the independently supplied PNGs fitted into 1024x576,
+    def test_covers_match_the_users_chosen_crops(self):
+        # RGB hashes of the chosen PNGs (including the exported tree crop) fitted into 1024x576,
         # without an additional crop. No game artwork is stored in tests.
         expected = {
             'opening': '8c2a1c8e0451f0a255ce330f96ccaa47f60733a31fb28d19e01dbe51bb60cf54',
@@ -100,6 +100,7 @@ class ImportedSelectedCoverTests(unittest.TestCase):
             'opening_story': 'cb521138e947aaa4091bf525709d52767154d94bbcd366007cbc21874ebe6beb',
             'voyage': '47838e11ac0e73ad3398ff816e1c262ef4cf36f1db23112b85501976bc66d7bb',
             'discovery': '7a809b06ca73a7b7b2651915364c5b583260068df2b3af3c34bbc5bc57351df4',
+            'tree1': '05ca1b97b4bd30b554efcfa9b31e7a6ee855d94998d74a33960182da5eae53c3',
             'carpet': 'dd0640e6b4bc449f69d4fa8671f23e453c312d107f33dd596f0e13d79e30cda6',
             'vision': '1e9d3b5622f8ab3ef2e6cef761bee08f3aa38fe5cefd607c257d9f2595762c13',
             'horse': '819555f6e2869d00d8e056c8561de5d499d47695d7d14f08999cb3f5fd9190b0',

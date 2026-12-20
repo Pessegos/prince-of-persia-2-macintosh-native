@@ -82,15 +82,20 @@ The page takes the level's menu theme (docs/MENU_THEMES.md).
 
 The catalog in `pop2/cutscenes.py` includes The Young Lovers, The Title Screen and The Palace
 Escape from the opening, voyage after level 1,
-discovery after level 3, carpet flight after level 5, The Mother's Vision in
+discovery after level 3, The Mother's Warning in level 4,
+carpet flight after level 5, The Mother's Vision in
 level 8, the horse ride after level 9, the flight after level 13, The Final
 Battle (Jaffar's spell, NIS 5, in level 14) and Happily Ever After? (NIS 11 after
-Jaffar falls). These are port chapter labels. All eleven covers are the
-user's chosen crops (`pop2/cutscene_covers.py`). The vision is the mother's; its persistent collection key
-remains `vision`. Recurring tree scenes, the gameplay demo and attract
-credits are not part of the collection. Adding an implemented story program
-to the catalog gives it a card and a replay automatically; scenes started
-through `start_story_scene` also consult that catalog when unlocking.
+Jaffar falls). These are port chapter labels. All twelve covers use the
+user's chosen crops (`pop2/cutscene_covers.py`).
+
+Chapter 6 unlocks when the first tree scene begins
+(`tree-1.json`). This happens on the first restart of level 4 or on the
+way to level 5 if the Prince made it through without restarting. The cover
+shows the whole garden at 4.5 seconds, with the leaves falling. Replaying
+the warning leaves the campaign clock and any pending level change alone.
+Later tree reminders, time expiry, the gameplay demo and attract credits
+stay outside the collection.
 
 ## Collection and existing saves
 
@@ -101,14 +106,13 @@ finished campaign's chapters (a port New Game+); a reveal not yet shown waits
 for the next Alt+C. New Game or loading another save leaves that collection,
 and a pending reveal it does not contain is dropped.
 
-All three opening chapters are available immediately. Other
-chapters unlock when the game actually starts their scene. Finishing or
+Chapters unlock when the game actually starts their scene. Finishing or
 watching every frame is not required. Every chapter is a mandatory scene, so a
 scene seen in play also unlocks the chapters before it: in a normal campaign
 they are already there, and the collection stays one story in order. Collection
 reads retain a chronological prefix; an isolated saved key such as the horse
-without the earlier chapters is ignored. New Game starts with the three
-opening chapters again.
+without the earlier chapters is ignored. New Game starts with all chapters
+locked until the introduction plays or is skipped.
 
 An F3 room/level warp unlocks nothing by itself, but a scene played after it
 counts (the user asked for progress to work with the Dev Tools too): warping
@@ -127,9 +131,17 @@ its chapters cannot reliably be attributed to any one save. The existing
 atomic save writer protects the updated file.
 
 Campaign save version 2 adds an optional, validated `cutscenes` field. Loading
-a validated older save without it admits
+a save with a chapter list restores the warning before checking the chapter
+order if the story clock has started or the list includes the carpet. This
+preserves later chapters in older saves, even after victory resets the clock.
+In those cases the writer omits the redundant `tree1` key so earlier builds
+can still read the list. An explicit key preserves the warning when neither
+clue is present.
+
+Loading a validated older save without a list admits
 earlier mandatory chapters according to the catalog's completed-level
-thresholds. A level 8 save can also admit the vision from its existing throne
+thresholds. A level 4 save also admits the warning if its clock has started.
+A level 8 save can also admit the vision from its existing throne
 flags. A level 13 save does not imply the subsequent tower flight was seen.
 A developer warp alone is not used as evidence of campaign progress.
 
@@ -143,22 +155,24 @@ retain a minimum 510:384 UI aspect. Windows' proportional sizing constraint is
 suspended while browsing this page, so it can also be resized horizontally.
 Other menus retain their existing layouts during this local design review.
 
-Chapter covers use the nine user-selected images in a 16:9 area. Their exact
-scene moments and crop rectangles are recorded in `pop2/cutscene_covers.py`,
+Chapter covers use a 16:9 area. Their exact scene moments and crop
+rectangles are recorded in `pop2/cutscene_covers.py`,
 so imported original resources reconstruct the covers without shipping original
 artwork or depending on private PNG paths. The updated title crop also fills
 the 16:9 image area. An exact 8x intermediate retains the
 fractional native-pixel boundaries of the supplied crops; the source preview is
 then cached at 1024x576. No generated detail or changes to story playback are
-introduced. Locked covers are never requested. The separate cover-cache namespace
-prevents reuse of the earlier temporary screenshots. The covers are kept in
+introduced. Locked cards use these same covers under the mosaic. The
+separate cover-cache namespace prevents reuse of the earlier temporary
+screenshots. The covers are kept in
 `assets/.developer-cache/cutscene-covers-v1-N.zip` under the same content
 fingerprint as the F3 maps (imported resources/programs and Python code, or the
 build's identity in a release), so every update or import makes them stale.
-Drawing all eleven again took 2-3 s on the viewer's first opening at 3440x1440;
-the low-priority process the game starts at launch (`start_map_warmup`,
-`warm_preview_caches`) now draws the stale covers first (about 1.7 s), then the
-maps. `pop2/cutscene_covers.py` holds the covers' provider and does not import
+With the earlier eleven chapters, drawing all covers again took 2-3 s on
+the viewer's first opening at 3440x1440. The low-priority process the game
+starts at launch (`start_map_warmup`, `warm_preview_caches`) now draws
+the stale covers first, then the maps. `pop2/cutscene_covers.py` holds
+the covers' provider and does not import
 Tk, which the release's signed worker Python lacks. A viewer opened before that
 process has finished draws the missing covers itself, as before. The story
 programs share NIS.rsrc's decoded shapes (`pop2.intro.story_shape`), so each
@@ -280,15 +294,15 @@ card. The original campaign's music carry and transitions are unchanged.
 
 `tests.test_cutscene_viewer` exercises persistence, legacy-save admission,
 locked-card spoilers, horizontal navigation, private audio channels, actual SDL
-channel preservation, input/focus/error cleanup and all seven real scene
+channel preservation, input/focus/error cleanup and all ten real scene
 programs. The full world snapshot is identical before and after each complete
 replay, including all three opening chapters. Device presentation, continuous
 wheel motion, drag-vs-click behavior, clipping and the Alt+C route are covered. Existing low-level navigation/thumbnail tests retain direct access to
 their model, while the public F3 activation regression now checks the isolated
 chapter viewer and rejects its former destructive seek behavior.
 
-`tests.test_cutscene_covers` compares all nine reconstructed images with RGB
-hashes independently obtained from the supplied crops, verifies the updated
+`tests.test_cutscene_covers` compares all twelve reconstructed images with RGB
+hashes of the chosen crops, verifies the updated
 16:9 title and checks reuse of the cover cache. `tests.test_menu_animation`
 checks elapsed-time motion and frame deadlines. Gallery regressions cover edge
 bounce, elastic drag, reverse input, exact retained-display pixels and child

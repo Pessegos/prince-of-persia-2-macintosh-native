@@ -28,7 +28,7 @@ Level 14 opens with the golden horse at the top of the Tower. The other
 four pictures show the Prince facing the spider, running towards the
 chess queen, meeting his double among the crystals and separating from
 his shadow on the stairs. Each picture follows the room, so the stairs
-show the separation even before it happens. The eleven chapters use the
+show the separation even before it happens. The twelve chapters use the
 same stills in the campaign and the Cutscene Viewer. Screens without
 dedicated artwork use the same icon as Basic.
 
@@ -41,7 +41,8 @@ tree wither”. Pausing keeps the picture and changes the badge. When play
 resumes the area picture returns with the small tree. The film and tree
 badges show the remaining campaign time on hover during this sequence.
 Time expiry has a ninth picture, a separate message and a skull.
-These scenes stay outside the Cutscene Viewer.
+The Cutscene Viewer includes the first tree scene as *The Mother's Warning*.
+Its replay uses the same tree picture with the chapter title and no live timer.
 A duel or pause shows its own badge. When play
 resumes, the badge disappears or the current tree returns. The crown marks
 level completion, the happy epilogue and the Hall of Fame. Very short
@@ -86,10 +87,10 @@ covers direct Rich Presence, image URLs and the two buttons.
    `gallery` and `tree0` through `tree7`. These files are copies of the
    active [status illustrations](discord/).
 5. Register the 19 PNGs from `rendered/discord-art/story/` with their
-   filename stems. The ten new chapter pictures reuse the chapter keys
-   with a `story_` prefix. The remaining chapter, `story_horse`, is already
-   in the level set. The nine tree pictures run from `story_tree1` through
-   `story_tree9`. The three sets total 55 assets. Upload only missing keys.
+   filename stems. These include ten chapter pictures and nine tree pictures
+   from `story_tree1` through `story_tree9`. The warning reuses `story_tree1`
+   and `story_horse` is already in the level set. The three sets total 55 assets.
+   Upload only missing keys.
    After a rate limit, wait and reload the list before trying again.
    This is a one-time application setup. Players do not need the PNGs.
 6. Check Basic and Detailed with a second account viewing the profile.
@@ -101,7 +102,8 @@ covers direct Rich Presence, image URLs and the two buttons.
 After a Macintosh import, `python -m tools.build_discord_art` exports
 1024 × 1024 PNGs for levels 1–14, status icons and story scenes to
 `rendered/discord-art/`. The square chapter crops use the viewer's still
-times except for the title, where the second title fits the square.
+times except for the title, where the second title fits the square, and
+the warning, which uses the existing first tree picture.
 The lovers and the ship sit further left to leave space for the badge.
 The ship keeps its original scale by reflecting 28 pixels of sky and
 sea at the right edge. Each tree scene uses its own frame at 2.5 seconds.

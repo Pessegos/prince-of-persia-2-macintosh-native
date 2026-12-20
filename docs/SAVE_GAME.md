@@ -30,8 +30,10 @@ it. The association is session-only and does not imply that a save was loaded
 when starting the application. Missing files never mark an unrelated save current.
 
 Each save also records the Cutscene Viewer's unlocked chapters. New Game resets
-the viewer to the opening; loading a save restores its own chapters. An older
-save without this field infers earlier mandatory scenes from its validated level.
+the collection and loading a save restores its own chapters. The viewer can
+restore [The Mother's Warning](CUTSCENE_VIEWER.md#collection-and-existing-saves)
+from a running story clock or an unlocked carpet. An older save without a
+chapter list uses its validated level and story progress.
 Newly viewed chapters remain in memory until the next Save.
 
 Importing save support and testing progress-only slots does not load original

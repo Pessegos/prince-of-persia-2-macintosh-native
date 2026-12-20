@@ -27,7 +27,7 @@ from pop2.temple_shadow import FLAME_PALETTE
 LEVEL_ONE_SELECTION = {'palace': 'leap', 'harbor': 'push'}
 
 # Native (left, top, side) at the gallery's chapter times. The horse
-# already has a picture in the level nine export.
+# and the first tree already have pictures in their respective exports.
 CHAPTER_CROPS = {
     'opening': (184, 62, 230), 'opening_titles': (63, 0, 384),
     'opening_story': (96, 62, 230), 'voyage': (246, 62, 230),
@@ -164,7 +164,7 @@ def build_story_pictures(directory=OUTPUT_DIR / 'discord-art'):
     folder = directory / 'story'
     for chapter in CHAPTERS:
         key = chapter.key
-        if key == 'horse':
+        if key in ('horse', 'tree1'):
             continue
         player = chapter_player(chapter, IntroAssets(program_name=chapter.program))
         # The second title fits in a square without clipping the lettering.
