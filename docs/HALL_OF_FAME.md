@@ -7,6 +7,8 @@ You can also choose **Watch replay** in the result after saving a victory.
 Choose [Watch highlights](#phase-51--replay-highlights) there for a
 shorter version. The gold star in the player opens the list of moments.
 The [Hall guide](#reading-the-hall) explains the rankings and controls.
+Choose [Replays](#phase-6--sharing-replays) or press **R** on a table
+to import a friend's run, mark favorites or export a recording.
 Choose [Speedrun](#speedrun) beside the title or press **S** on a table
 to try the optional clock, race a recorded finish or practise a level.
 Choose [Ghost](#phase-4--ghost-and-replays) or press **G** in Speedrun
@@ -251,7 +253,9 @@ If the history is missing or unreadable, the timer still works.
 
 To compare **two recorded games**, open one and choose **Level times →
 Compare**. Pick a second game, the fastest other finish or the theoretical
-time. The first is **Run** and the second is **Target**. This view uses
+time. The first is **Run** and the second is **Target** for two local
+games. When comparing with an imported replay, your own game is always
+**Run** at first. This view uses
 the Hall filter of the first game and leaves the live target and timer
 alone. It is available when at least two eligible finishes are visible
 to that filter. Going back returns to the same selection.
@@ -734,6 +738,86 @@ poses, swapping cameras or changing clock alignment also leaves the
 selection. Changing bookmarks takes effect the next time you start the
 selection. At the end, press Play to watch it again.
 
+## Phase 6 — Sharing replays
+
+Open **Hall of Fame → Replays** or press **R** on a Hall table.
+The library has three views. **Mine** shows your recorded finishes,
+**Imported** holds copies you have opened, and **Favorites** brings
+the starred games from both lists together. A row in Favorites says
+**Mine** or **Guest**. The personal Hall tables are unchanged.
+
+### Sending and receiving a game
+
+1. Select **Export** on a recorded victory or open its row in the
+   library and choose **Export**. Pick a filename ending in `.p2r`
+   outside the game's own replay folder.
+2. Share that one file yourself. It includes the recording, original
+   player name, date, clocks and level results. Local titles, favorites
+   and personal bookmarks stay on your computer. The game has no upload
+   step. The recipient needs a compatible installation and game assets.
+3. On the other computer, choose **Replays → Import** and open the
+   file. Its details appear immediately. Choose **Watch replay** or
+   **Watch highlights**. Import works even before your first win.
+
+Use **Export** on the source computer even if you have found a local
+`.p2r` with the same extension. The private file beside a score or save
+needs its owner. Only an export includes the result. Scores without
+recordings and practice attempts kept in memory cannot be exported.
+
+### Racing a friend
+
+In the imported recording, choose **Ghost**, then set **Campaign**
+to **From start** or **Each level**. You can also use **Practice ghost
+→ This run** and **Pick level**. As with your own recordings, the two
+entrances to level 7 must match. **Alt+G** can hide and restore the
+chosen ghost. To follow only the times, select **Speedrun → Target →
+Imported** with the campaign ghost off.
+
+Select **Compare**, choose a run and press **Watch both**. Picking
+a level instead opens the gains and losses for that section. In a
+mixed comparison the local player starts in front of the camera even
+if you opened the guest first. A negative gap means you are ahead.
+Use **Swap** or **X** to watch the other perspective. Browsing or
+comparing leaves the live race settings alone.
+
+The target, recording and comparison lists separate **Mine** and
+**Imported** when both are available. Only full unassisted finishes
+can supply a target. The **No loads** filter applies to guest times
+as well. Partial and assisted recordings can still be watched in the
+library. Importing never adds a score to History, Classic or Best times,
+changes a best level or supplies a segment for Sum of best.
+
+### Organizing replays
+
+| Action | Controls |
+| --- | --- |
+| Browse | Click a tab or press Left/Right. Use the wheel, Page Up/Down, shoulder buttons or page buttons to turn pages. |
+| Watch immediately | Click **▶**. Selecting the name opens details. |
+| Favorite | Click the star beside the name, choose **Favorite** in details or press **F** on a row or in details. Gold stars are saved. The star inside the player still opens highlights. |
+| Rename locally | Choose **Rename** or press **N** in library details. Use the same text controls as for a victory. Save a blank name to restore the original player name. |
+| Share | Press **E** or choose **Export** on the victory or in library details. File selection uses the operating system's file picker. |
+| Remove a copy | Choose **Remove** on an imported replay and confirm. Cancel is selected first. The original shared file stays where it was. Removing the active target selects **Clock only**. |
+
+### Storage and compatibility
+
+The [portable format](../pop2/replay_files.py) wraps one validated
+version 3 or 4 recording and at most 8 KiB of result data. It preserves
+the original inputs, poses, drawing and sound cues. An older solo replay
+still has the limits of that recording. The importer checks lengths,
+the file digest, score association, frame table, level layouts and
+per-level times before installing a copy. A digest can identify duplicate
+files and accidental damage. It cannot certify who played or verify a run
+for a leaderboard.
+
+Copies live under `replays/imported/`. The identifier comes from
+the contents, independent of the supplied filename and local victory
+IDs. Reimporting the same file selects the existing copy and can repair
+a damaged copy. [Local names and favorites](../pop2/replay_notes.py)
+live in `replays/library.json`. Bookmarks use the separate import
+identifier as well. Removing a copy preserves these private notes
+for a later reimport. A damaged notes file leaves playback available
+and the game refuses to overwrite the unreadable file.
+
 ## Verification
 
 With imported assets, run from the project root in PowerShell.
@@ -741,6 +825,7 @@ With imported assets, run from the project root in PowerShell.
 ```powershell
 $env:POP2_SHARED_DESKTOP = '1'
 .venv\Scripts\python.exe -m unittest -q tests.test_hall_history tests.test_hall_page tests.test_hall_integration
+.venv\Scripts\python.exe -m unittest -q tests.test_replay_files tests.test_replay_library
 .venv\Scripts\python.exe -m unittest -q tests.test_speedrun tests.test_practice tests.test_audio.PolyphonicCueTests
 .venv\Scripts\python.exe -m unittest -q tests.test_ghost_track tests.test_ghost_race tests.test_ghost_sound tests.test_ghost_tempo tests.test_ghost_comparison tests.test_ghost_highlights tests.test_ghost_story tests.test_ghost_integration
 .venv\Scripts\python.exe -m unittest -q tests.test_preferences tests.test_game_menu tests.test_menu_theme tests.test_cutscene_viewer
@@ -952,3 +1037,25 @@ in both directions, the viewer rendered 11,330 camera samples in 97
 clips. All 102 checked previews matched the pictures opened from them.
 This checks playback of the recorded port states, including cuts and
 different camera alignments.
+
+### Phase 6 checks
+
+The [file tests](../tests/test_replay_files.py) exchange recordings
+between temporary profiles, including two copies with the same victory
+ID. They check interrupted writes, a damaged copy, mismatched splits,
+incompatible resources and an older solo recording. The
+[library tests](../tests/test_replay_library.py) cover pagination,
+overlapping edits, removal and unreadable notes. The
+[hidden-window tests](../tests/test_ghost_integration.py) supply paths
+in place of native dialogs and drive the game through import, a mixed
+comparison, controller text entry, practice and a restarted campaign.
+
+The three scripted Phase 5.1 recordings were exported and imported into
+an empty test profile. The 87,246 recorded poses, display packets,
+18,321 sound events and story cues matched. Four pictures per level
+per game matched pixel for pixel across all 168 comparisons. The
+receiving profile had no personal scores. In a separate rooftop test,
+20 switches during each of **From start** and **Each level** with an
+imported ghost preserved all 799 timed samples and the same 4,227 ticks.
+These checks compare playback with the supplied recordings. They do
+not establish the origin of a shared score.
