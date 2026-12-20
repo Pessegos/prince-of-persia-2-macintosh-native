@@ -13,7 +13,7 @@ from pop2.ghost_markers import INK, draw_pins, symbol
 from pop2.ghost_pictures import VIEW_ERRORS, ReplayPictures
 from pop2.ghost_preview import SeekPreview
 from pop2.ghost_stage import valid_meters
-from pop2.ghost_story import crossed, story_cues
+from pop2.ghost_story import crossed, scene_options, story_cues
 from pop2.menu_theme import c
 from pop2.render_opening import ROOM_ORIGIN_X, VIEWPORT_HEIGHT, VIEWPORT_WIDTH
 from pop2.speedrun import signed_time
@@ -86,6 +86,9 @@ class RouteViewer(ReplayPictures):
 
     def reset_preview(self, comparison):
         self.preview.reset(self.track, self.resources, comparison, ambience=self.ambience)
+
+    def scene_options(self, chapter):
+        return scene_options(self, chapter)
 
     def cycle_ambience(self):
         """Change only this viewing session. Keep the clock and mixer running."""

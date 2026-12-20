@@ -3,13 +3,13 @@
 from bisect import bisect_right
 from operator import itemgetter
 
-from pop2.cutscenes import CHAPTERS, CutsceneChapter
-from pop2.ghost_pose import BRANCH, RETRY
+from pop2.cutscenes import CHAPTER_BY_KEY, CHAPTERS, CutsceneChapter
+from pop2.ghost_pose import BRANCH, MIRROR, RETRY
+from pop2.ghost_stage import AMBIENCE
 from pop2.ghost_track import FRAME, Pose
 from pop2.story_progress import FRAMES_PER_MINUTE, MAX_STORY_MINUTES, StoryProgress
 
 
-CHAPTER = {chapter.key: chapter for chapter in CHAPTERS}
 # The warning can precede a restart, and the vision occurs inside level 8.
 EXITS = {chapter.after_level: chapter for chapter in CHAPTERS
          if chapter.after_level and chapter.key not in ('tree1', 'vision')}
@@ -17,7 +17,7 @@ EXITS = {chapter.after_level: chapter for chapter in CHAPTERS
 
 def tree(stage):
     if stage == 0:
-        return CHAPTER['tree1']
+        return CHAPTER_BY_KEY['tree1']
     # Later reminders are not chapters in the collection. Only the seven
     # fixed variants can follow a restart or exit, never the time-up film.
     return CutsceneChapter(f'tree{stage + 1}', 'The Tree', f'tree-{stage + 1}.json')
@@ -65,7 +65,7 @@ def visions(part):
         if (last and last.room == pose.room == THRONE_ROOM and last.action == 185
                 and last.sequence == THRONE_COLLAPSE_SEQUENCE and pose.sequence == THRONE_WAKE_SEQUENCE
                 and not pose.flags & BRANCH):
-            yield part.start + part.ends[index - 1], CHAPTER['vision']
+            yield part.start + part.ends[index - 1], CHAPTER_BY_KEY['vision']
         last = pose
 
 
@@ -87,8 +87,8 @@ def story_cues(track):
                 if previous.room == 1 and visit.room == 3:
                     pose = part.pose_at(visit.tick)
                     if pose.sequence == 55 and not pose.flags & BRANCH:
-                        cues.append((part.start + visit.tick, CHAPTER['spell']))
-            cues.append((track.ticks, CHAPTER['happy']))
+                        cues.append((part.start + visit.tick, CHAPTER_BY_KEY['spell']))
+            cues.append((track.ticks, CHAPTER_BY_KEY['happy']))
     return sorted(cues, key=lambda row: row[0])
 
 
@@ -97,3 +97,48 @@ def crossed(cues, previous, current):
     i = bisect_right(cues, previous, key=itemgetter(0))
     if i < len(cues) and cues[i][0] <= current:
         return cues[i]
+
+
+def recorded_air(part, index):
+    groups = part.stage.at(index)
+    return bool(groups and groups['player'][0][-1] & AMBIENCE)
+
+
+def saw_meteor(part, override):
+    """The horse can be reached on foot or by leaping past the shooting star."""
+    from pop2.ruins_ambience import HORSE_ROOM, HORSE_STAR_DELAY_TICKS
+
+    end = len(part.ends)
+    for visit in reversed(part.visits):
+        start = bisect_right(part.ends, visit.tick)
+        if visit.room == HORSE_ROOM and end - start > HORSE_STAR_DELAY_TICKS:
+            if override is True:
+                return True
+            seen = 0
+            for i in range(start, end):
+                seen = seen + 1 if recorded_air(part, i) else 0
+                if seen > HORSE_STAR_DELAY_TICKS:
+                    return True
+        if part.pose_at(visit.tick).flags & BRANCH:
+            break
+        end = start
+    return False
+
+
+def scene_options(viewer, chapter):
+    """Use the last recorded pose before the break, even at a level exit."""
+    tick = int(viewer.position) - 1
+    part = viewer.track.section_at(tick)
+    local = tick - part.start
+    recorded = recorded_air(part, bisect_right(part.ends, local))
+    options = {'ambience': lambda: recorded if viewer.ambience is None else viewer.ambience}
+    if chapter.key == 'vision':
+        from pop2.coordinates import native_x
+        from pop2.terrain import floor_y
+
+        pose = part.pose_at(local)
+        options.update(variant=0 if pose.flags & MIRROR else -1,
+                       prince=(native_x(pose.target_x), floor_y(pose.row) + pose.current_y))
+    elif chapter.key == 'horse':
+        options['horse_meteor'] = not saw_meteor(part, viewer.ambience)
+    return options

@@ -74,7 +74,8 @@ class GhostPage:
         if comparison:
             other = comparison.target
             timelines[other] = Highlights(other, page.comparison.finish, pair=comparison.swap(), **options)
-        self.viewer = RouteViewer(track, self.resources, comparison=comparison, timelines=timelines)
+        self.viewer = RouteViewer(track, self.resources, comparison=comparison, timelines=timelines,
+                                  story=finish is not None)
         self.viewer.markers = load_preferences().replay_markers
         if start:
             self.viewer.seek(start)

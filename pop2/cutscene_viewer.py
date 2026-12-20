@@ -1,6 +1,7 @@
 """Isolated story replay: private players and audio channels over a paused game."""
 
 from dataclasses import dataclass
+from functools import partial
 import logging
 import math
 import time
@@ -10,12 +11,13 @@ from PIL import Image
 
 from pop2.audio import DOS_SPEAKER_MUSIC, scene_sound_key
 from pop2.cutscene_covers import chapter_player, cover_provider
-from pop2.cutscenes import CHAPTERS, CutsceneCollection, chapter_available, chapter_range
+from pop2.cutscenes import CHAPTER_BY_KEY, CHAPTERS, CutsceneCollection, chapter_available, chapter_range
 from pop2.display_filters import TUBES
 from pop2.scene_music import crossfade_music
 
 
 LOG = logging.getLogger(__name__)
+FILM_ERRORS = (OSError, ValueError, LookupError, RuntimeError, TypeError, StopIteration, OverflowError)
 
 
 class ReplayAudio:
@@ -144,10 +146,11 @@ class CutsceneReplay:
     last_at: float
     paused: bool = False
     started_at: float = 0.0
+    route: object = None
+    backdrop: object = None
 
 
 OPENING_ORDER = ('opening', 'opening_titles', 'opening_story')
-CHAPTER_BY_KEY = {chapter.key: chapter for chapter in CHAPTERS}
 
 
 class CutsceneControls:
@@ -554,12 +557,14 @@ class CutsceneControls:
         return self.cutscene_preview_provider().group((index,))[index]
 
     def start_cutscene_replay(self):
+        gallery = self.game_menu.cutscene_viewer
+        if gallery.unlocked:
+            self.play_chapter(gallery.chapter)
+
+    def play_chapter(self, chapter, *, route=None):
+        """Borrow the same private film player for the gallery and Hall victories."""
         from pop2.intro import IntroAssets
 
-        gallery = self.game_menu.cutscene_viewer
-        if not gallery.unlocked:
-            return
-        chapter = gallery.chapter
         audio = None
         try:
             provider = self.cutscene_preview_provider()
@@ -567,21 +572,30 @@ class CutsceneControls:
             if stage not in provider.assets:
                 provider.assets[stage] = IntroAssets(program_name=chapter.program)
             audio = ReplayAudio(self.audio, getattr(self, 'sound_enabled', True))
-            player = chapter_player(chapter, provider.assets[stage], audio,
-                                    ambience=lambda: getattr(self, 'cave_ambience_enabled', False))
-        except (OSError, ValueError, KeyError, RuntimeError):
+            options = route.scene_options(chapter) if route else {
+                'ambience': lambda: getattr(self, 'cave_ambience_enabled', False)}
+            player = chapter_player(chapter, provider.assets[stage], audio, **options)
+        except FILM_ERRORS:
             if audio is not None:
                 audio.close()
             LOG.exception('Could not open cutscene %s', chapter.key)
-            gallery.error = 'Could not play this cutscene. Try importing the game again.'
-            self.render()
+            self.return_from_chapter(route, 'Could not play this cutscene. Try importing the game again.')
             return
         self.cancel_cutscene_gallery_tick()
         now = time.perf_counter()
-        self.cutscene_replay = CutsceneReplay(chapter, player, audio, now, started_at=now)
+        self.cutscene_replay = CutsceneReplay(chapter, player, audio, now, started_at=now, route=route,
+                                             backdrop=self.screenshot_viewport if route else None)
+        if route:
+            # Closing the viewer must first release the two film channels
+            # above its own mixer bank, even during root destruction.
+            route.pending = partial(self.stop_cutscene_replay, render=False)
         self.pause_resume_keys.update(self.window_keys_down)
-        self.render()
-        self.schedule_cutscene_replay()
+        try:
+            self.render()
+            self.schedule_cutscene_replay()
+        except FILM_ERRORS:
+            LOG.exception('Could not display cutscene %s', chapter.key)
+            self.stop_cutscene_replay(error='Could not display this cutscene. Try importing the game again.')
 
     def schedule_cutscene_replay(self):
         replay = getattr(self, 'cutscene_replay', None)
@@ -599,16 +613,15 @@ class CutsceneControls:
         try:
             replay.player.advance(max(0, now - replay.last_at))
             replay.last_at = now
-            if replay.player.done:
-                self.stop_cutscene_replay()
+            if not replay.player.done:
+                self.render()
+                self.schedule_cutscene_replay()
                 return
-            self.render()
-            self.schedule_cutscene_replay()
-        except (OSError, ValueError, KeyError, RuntimeError):
+        except FILM_ERRORS:
             LOG.exception('Could not finish cutscene %s', replay.chapter.key)
-            self.stop_cutscene_replay()
-            self.game_menu.cutscene_viewer.error = 'Could not finish this cutscene. Try importing the game again.'
-            self.render()
+            self.stop_cutscene_replay(error='Could not finish this cutscene. Try importing the game again.')
+            return
+        self.stop_cutscene_replay()
 
     def cancel_cutscene_tick(self):
         pending = getattr(self, 'cutscene_after_id', None)
@@ -633,11 +646,27 @@ class CutsceneControls:
             self.schedule_cutscene_replay()
         self.render()
 
-    def stop_cutscene_replay(self, render=True):
+    def return_from_chapter(self, route, error):
+        if route is None:
+            if error:
+                self.game_menu.cutscene_viewer.error = error
+            self.render()
+            return
+        if error:
+            route.notice = 'Cutscene unavailable'
+            route.notice_until = time.monotonic() + 2
+        route.playing = route.position < route.total
+        self.redraw_menu()
+        self.schedule_route_viewer(route)
+
+    def stop_cutscene_replay(self, render=True, *, error=''):
         replay = getattr(self, 'cutscene_replay', None)
         self.cancel_cutscene_tick()
         self.cutscene_replay = None
         if replay is not None:
+            if replay.route:
+                replay.route.pending = None
+                self.screenshot_viewport = replay.backdrop
             replay.audio.close()
             source = replay.audio.music_source
             if (source is not None and source != self.audio.music_source
@@ -646,7 +675,7 @@ class CutsceneControls:
                 self.intro.change_soundtrack(paused=True)
         self.pause_resume_keys.update(self.window_keys_down)
         if render:
-            self.render()
+            self.return_from_chapter(replay.route if replay else None, error)
 
     def destroy_cutscene_viewer(self, event):
         if event.widget is self.root:
@@ -660,6 +689,11 @@ class CutsceneControls:
         if not repeated:
             if event.keysym == 'Return' and alt:
                 self.toggle_fullscreen()
+            elif alt and event.keysym.lower() == 'a' and self.cutscene_replay.route:
+                route = self.cutscene_replay.route
+                route.cycle_ambience()
+                message, route.notice = route.notice, ''
+                self.show_hud_notice(message, seconds=2, cutscene=True)
             elif event.keysym == 'Escape':
                 self.pause_cutscene_replay(not self.cutscene_replay.paused)
             elif event.keysym in ('space', 'BackSpace', 'F1'):

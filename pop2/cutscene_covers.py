@@ -46,7 +46,7 @@ def selected_cover(player, key):
     return result
 
 
-def chapter_player(chapter, assets, audio=None, *, ambience=None):
+def chapter_player(chapter, assets, audio=None, *, ambience=None, variant=None, prince=None, horse_meteor=False):
     from pop2.intro import IntroPlayer, game_song
 
     music = None
@@ -64,7 +64,10 @@ def chapter_player(chapter, assets, audio=None, *, ambience=None):
         if audio is not None:
             audio.play_intro(OPEN_SONG, 0, offset=elapsed)
     start, end = chapter_range(chapter, assets.program)
-    player = IntroPlayer(assets, None if start else audio, music, ambience=ambience)
+    if variant is not None and str(variant) not in (assets.program.get('variants') or {}):
+        variant = None  # Older imports can have only the default operations.
+    player = IntroPlayer(assets, None if start else audio, music, variant=variant, prince=prince,
+                         ambience=ambience, horse_meteor=horse_meteor)
     if start:
         # Reconstruct palette/animation and cue clocks silently; resume only
         # sounds still active at this chapter boundary, on private channels.

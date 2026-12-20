@@ -458,6 +458,139 @@ class WatchRoomTests(HallWindow, unittest.TestCase):
 
 
 class GhostWindowTests(HallWindow, unittest.TestCase):
+    def cross_scene(self, viewer, tick):
+        """Drive the same scheduled callback as the window without a real-time wait."""
+        scene = self.scene
+        if viewer.pending:
+            viewer.pending()
+            viewer.pending = None
+        viewer.playing = True
+        viewer.seek(tick - 1)
+        viewer.advance(0)
+        with patch.object(scene.root, 'after') as schedule:
+            scene.schedule_route_viewer(viewer)
+            schedule.assert_called_once()
+            _, refresh = schedule.call_args.args
+        refresh()
+
+    def test_story_skip_while_paused_returns_to_the_first_tick_and_ignores_space_repeat(self):
+        scene = self.scene
+        page = self.run_and_win()
+        self.key('Return')
+        self.key('Return')
+        self.click('replay')
+        viewer = page.speed.ghost.viewer
+        self.addCleanup(viewer.close)
+        self.click('rate')
+        self.click('rate')
+        start = viewer.track.levels[2].start
+        backdrop = scene.screenshot_viewport
+        original = scene.intro
+
+        def state():
+            return (original.time, original.position, scene.combat.world_frame, scene.game.story.minutes,
+                    set(scene.cutscene_collection.seen), set(scene.cutscene_fresh), load_preferences(),
+                    self.path.read_bytes(), self.history.read_bytes(), scene.game.campaign.to_record())
+
+        before = state()
+        self.cross_scene(viewer, start)
+        film = scene.cutscene_replay
+        self.assertEqual(film.chapter.key, 'voyage')
+        self.assertFalse(viewer.playing)
+        self.assertIsNotNone(scene.cutscene_after_id)
+        film.player.advance(5)
+        scene.render()
+        self.assertEqual(scene.native_viewport.crop((1, 0, 511, 384)).convert('RGB').tobytes(),
+                         film.player.frame().crop((0, 0, 510, 384)).convert('RGB').tobytes())
+        self.key('Escape')
+        self.assertTrue(film.paused)
+        self.assertIsNone(scene.cutscene_after_id)
+        self.key('a', 0x20000)
+        self.assertTrue(film.player.ambience())
+        with patch.object(scene, 'dev_pointer', return_value=(200, 200)):
+            scene.dev_scroll(SimpleNamespace(delta=-120))
+        self.assertEqual(viewer.position, start)
+        event = SimpleNamespace(keysym='space', state=0, char=' ')
+        scene.dev_key_press(event)
+        scene.dev_key_press(event)
+        scene.dev_key_release(event)
+        self.assertIsNone(scene.cutscene_replay)
+        self.assertIsNone(scene.cutscene_after_id)
+        self.assertIs(scene.screenshot_viewport, backdrop)
+        self.assertTrue(viewer.pending and viewer.playing and viewer.ambience)
+        self.assertEqual((viewer.position, viewer.rate), (start, 4))
+        self.assertEqual(viewer.picture()[1], 2)
+        self.key('space')
+        self.assertFalse(viewer.playing)
+        self.assertIs(scene.intro, original)
+        self.assertTrue(scene.paused and page.celebrating)
+        self.assertEqual(state(), before)
+        self.key('Escape')
+        self.assertIsNone(viewer.pending)
+
+    def test_cutscenes_finish_back_in_the_replay_and_the_epilogue_stays_at_the_end(self):
+        scene = self.scene
+        page = self.run_and_win()
+        self.key('Return')
+        self.key('Return')
+        self.click('replay')
+        viewer = page.speed.ghost.viewer
+        self.addCleanup(viewer.close)
+        original = scene.intro
+        for at, expected in ((viewer.track.levels[4].start, 'discovery'), (viewer.total, 'happy')):
+            self.cross_scene(viewer, at)
+            self.assertEqual(scene.cutscene_replay.chapter.key, expected)
+            scene.cancel_cutscene_tick()
+            scene.cutscene_replay.player.advance(1200)
+            self.assertTrue(scene.cutscene_replay.player.done)
+            scene.advance_cutscene_replay()
+            self.assertIsNone(scene.cutscene_replay)
+            self.assertIs(scene.intro, original)
+            self.assertEqual(page.speed.view, 'watch')
+            self.assertEqual(viewer.position, at)
+            self.assertEqual(viewer.playing, at != viewer.total)
+            self.assertEqual(bool(viewer.pending), viewer.playing)
+        self.key('space')
+        self.assertEqual(viewer.position, 0)
+        self.assertTrue(viewer.playing)
+        self.key('Escape')
+        self.assertTrue(page.celebrating)
+
+    def test_missing_or_damaged_film_never_strands_the_player_or_reopens_the_gallery(self):
+        scene = self.scene
+        page = self.run_and_win()
+        self.key('Return')
+        self.key('Return')
+        self.click('replay')
+        viewer = page.speed.ghost.viewer
+        self.addCleanup(viewer.close)
+        provider = scene.cutscene_preview_provider()
+        provider.assets.clear()
+        start = viewer.track.levels[2].start
+        with patch('pop2.intro.IntroAssets', side_effect=OSError('Missing program')), \
+                self.assertLogs('pop2.cutscene_viewer', level='ERROR'):
+            self.cross_scene(viewer, start)
+        self.assertIsNone(scene.cutscene_replay)
+        self.assertTrue(viewer.playing and viewer.pending)
+        self.assertEqual((viewer.position, viewer.notice), (start, 'Cutscene unavailable'))
+        self.cross_scene(viewer, start)
+        film = scene.cutscene_replay
+        with patch.object(film.player, 'advance', side_effect=ValueError('Broken scene')), \
+                self.assertLogs('pop2.cutscene_viewer', level='ERROR'):
+            scene.cancel_cutscene_tick()
+            scene.advance_cutscene_replay()
+        self.assertIsNone(scene.cutscene_replay)
+        self.assertIsNone(scene.cutscene_after_id)
+        self.assertTrue(viewer.playing and viewer.pending)
+        self.assertEqual(viewer.position, start)
+        self.assertEqual(page.speed.view, 'watch')
+        self.cross_scene(viewer, start)
+        self.assertIsNotNone(scene.cutscene_after_id)
+        scene.close_game_menu()
+        self.assertIsNone(scene.cutscene_replay)
+        self.assertIsNone(scene.cutscene_after_id)
+        self.assertFalse(viewer.pending or viewer.sound or viewer.preview.reader)
+
     def secondary_click(self, target, button=3):
         from pop2.hall_view import controls
 

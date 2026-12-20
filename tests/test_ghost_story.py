@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import Mock, call
 
 from pop2.ghost_comparison import Comparison
-from pop2.ghost_pose import DIED, LOADED, RETRY, Entrance
+from pop2.ghost_pose import DIED, LOADED, MIRROR, RETRY, Entrance
 from pop2.ghost_sound import MIXED, START, Soundtrack
 from pop2.ghost_story import story_cues
 from pop2.ghost_track import Track
@@ -62,6 +62,38 @@ class StoryCuesTests(unittest.TestCase):
                             pose(1, 6), en_garde])
         self.assertEqual(cues(track), [(10, 'throne.json'), (35, 'throne.json'),
                                       (76, 'final_spell.json'), (81, 'happy.json')])
+
+    def test_vision_uses_the_collapse_facing_and_anchor_instead_of_the_wake_pose(self):
+        for flags, variant in ((0, -1), (MIRROR, 0)):
+            with self.subTest(flags=flags):
+                run = Track()
+                segment(run, 8, [pose(8, action=185, sequence=237, flags=flags, target_x=277,
+                                      row=2, current_y=-3), pose(8, sequence=231, flags=flags ^ MIRROR)])
+                view = RouteViewer(run, None, story=True)
+                self.addCleanup(view.close)
+                view.advance(0)
+                chapter = view.advance(1)
+                self.assertEqual(chapter.key, 'vision')
+                options = view.scene_options(chapter)
+                self.assertEqual((options['variant'], options['prince']), (variant, (484, 343)))
+                self.assertFalse(options['ambience']())
+                view.cycle_ambience()
+                self.assertTrue(options['ambience']())
+
+    def test_meteor_does_not_repeat_if_already_seen_on_foot_during_this_attempt(self):
+        for visit, meteor in (([], True), ([pose(1)] * 12, True), ([pose(1)] * 13, False),
+                              ([pose(1)] * 13 + [pose(2, flags=RETRY)], True)):
+            with self.subTest(samples=len(visit)):
+                run = Track()
+                segment(run, 9, [pose(0), *visit, pose(2)])
+                segment(run, 10, [pose(0)])
+                view = RouteViewer(run, None, story=True)
+                self.addCleanup(view.close)
+                view.cycle_ambience()
+                view.advance(0)
+                chapter = view.advance(2)
+                self.assertEqual(chapter.key, 'horse')
+                self.assertEqual(view.scene_options(chapter)['horse_meteor'], meteor)
 
 
 class StoryPlayerTests(unittest.TestCase):

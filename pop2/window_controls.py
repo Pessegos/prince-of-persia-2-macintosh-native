@@ -1888,7 +1888,10 @@ class WindowControls(InputRouting):
             preview.poll()
             playing = viewer.playing
             if playing:
-                viewer.advance(time.perf_counter())
+                chapter = viewer.advance(time.perf_counter())
+                if chapter is not None:
+                    self.play_chapter(chapter, route=viewer)
+                    return
             expired = viewer.expire_notice()
             if playing or preview.dirty or expired:
                 self.redraw_menu()
@@ -3271,6 +3274,8 @@ class WindowControls(InputRouting):
             self.set_window_cursor('')
 
     def dev_scroll(self, event):
+        if getattr(self, 'cutscene_replay', None) is not None:
+            return 'break'
         menu = getattr(self, 'game_menu', None)
         if menu is not None and menu.page == 'hall' and menu.hall_page is not None:
             point = self.dev_pointer(event)

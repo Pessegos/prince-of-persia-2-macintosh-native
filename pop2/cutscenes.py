@@ -34,7 +34,8 @@ CHAPTERS = (
     CutsceneChapter('happy', 'Happily Ever After?', 'happy.json', 38),  # the epilogue's cliffhanger
 )
 OPENING_KEYS = frozenset(('opening', 'opening_titles', 'opening_story'))
-CHAPTER_KEYS = frozenset(chapter.key for chapter in CHAPTERS)
+CHAPTER_BY_KEY = {chapter.key: chapter for chapter in CHAPTERS}
+CHAPTER_KEYS = frozenset(CHAPTER_BY_KEY)
 
 
 def ordered_seen(keys):
