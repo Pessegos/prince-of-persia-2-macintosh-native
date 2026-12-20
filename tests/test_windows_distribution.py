@@ -215,7 +215,7 @@ class WindowsDistributionTests(unittest.TestCase):
                 path.touch()
             validate_bundle(bundle)
             for name in ('Prince.rsrc', 'disk.HFS', 'test.pop2save', '_internal/assets/data.json',
-                         'rendered/prefs.json', '_internal/saves/state.json'):
+                         'rendered/prefs.json', '_internal/saves/state.json', 'portable/preferences.json'):
                 with self.subTest(name=name):
                     path = bundle / name
                     path.parent.mkdir(parents=True, exist_ok=True)

@@ -71,6 +71,17 @@ assets, diagnostics and the default user data live beside the executables in
 `assets/` and `rendered/`. Extract the ZIP to a writable folder. Source-mode
 paths and the `POP2_USER_DATA` override keep their previous behavior.
 
+Saves, preferences and the Hall of Fame are in `Saved Games/PoP2 Macintosh
+Native` unless the player creates a `portable` folder beside `PoP2Mac.exe`
+(or in a source checkout). Then that folder holds them, laid out like Saved
+Games, plus the screenshot settings and default screenshot folder
+(`pop2.paths.user_data_dir`; `POP2_USER_DATA` still comes first). Files and
+folders the player chooses inside the game folder (disk image, MT-32 ROMs,
+screenshot folder) are then stored relative to it (`pop2.paths.stored`), so
+the folder can change drive letter or PC. The bundle audit rejects any
+`portable` folder, and `recomplauncher.json` lists it as a second save
+location for backups and as the Saves button's folder when it exists.
+
 ## Verify the ZIP
 
 ```powershell

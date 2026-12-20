@@ -15,6 +15,7 @@ from pop2.campaign_timer import format_time
 from pop2.ghost_files import game_build
 from pop2.ghost_pose import BRANCH, Pose
 from pop2.ghost_track import FRAME, Track
+from pop2.paths import USER_DATA_DIR
 
 
 def simulate(buttons, seed, *, start=None):
@@ -103,7 +104,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--finish', help='Victory ID. Defaults to the included rooftop input tape.')
     args = parser.parse_args()
-    folder = Path(os.environ.get('POP2_USER_DATA') or Path.home() / 'Saved Games' / 'PoP2 Macintosh Native')
+    # The player's Hall (POP2_USER_DATA, a portable folder or Saved Games), read before the scratch one.
+    folder = USER_DATA_DIR or Path.home() / 'Saved Games' / 'PoP2 Macintosh Native'
     with TemporaryDirectory(prefix='pop2-check-ghost-') as scratch, patch.dict(
             os.environ, POP2_USER_DATA=scratch, POP2_SHARED_DESKTOP='1', POP2_NO_GAMEPAD='1',
             SDL_AUDIODRIVER='dummy'):

@@ -4,7 +4,7 @@ from dataclasses import MISSING, asdict, dataclass, field, fields, replace
 import json
 from pathlib import Path
 
-from pop2.paths import USER_DATA_DIR
+from pop2.paths import USER_DATA_DIR, restored, stored
 
 PREFERENCES_PATH = (USER_DATA_DIR if USER_DATA_DIR is not None else
                     Path.home() / 'Saved Games' / 'PoP2 Macintosh Native') / 'preferences.json'
@@ -15,6 +15,8 @@ DISPLAY_FILTERS = {'original': 'Original', 'sharp': 'Sharp', 'crt_mac': 'CRT Mac
 DISCORD_MODES = {'off': 'Off', 'basic': 'Basic', 'detailed': 'Detailed'}
 DEFAULT_DISCORD_PRESENCE = 'detailed'
 REPLAY_MARKERS = {'auto': 'Auto', 'always': 'Always', 'off': 'Off'}
+# Files and folders the player chose, kept relative in a portable game (pop2.paths.stored).
+PATHS = ('game_image', 'mt32_roms')
 
 
 @dataclass(frozen=True)
@@ -98,6 +100,9 @@ def load_preferences():
     for name in ('ghost_lead', 'ghost_opacity'):
         if type(kept.get(name)) is not int:
             kept.pop(name, None)
+    for name in PATHS:
+        if kept.get(name):
+            kept[name] = str(restored(kept[name]))
     return Preferences(**kept)
 
 
@@ -106,6 +111,9 @@ def remember(**choices):
     this version does not know (a later version's) stay in the file."""
     preferences = replace(load_preferences(), **choices)
     content = {**(_saved() or {}), **asdict(preferences)}
+    for name in PATHS:
+        if content[name]:
+            content[name] = stored(content[name])
     temporary = PREFERENCES_PATH.with_suffix('.tmp')
     try:
         PREFERENCES_PATH.parent.mkdir(parents=True, exist_ok=True)

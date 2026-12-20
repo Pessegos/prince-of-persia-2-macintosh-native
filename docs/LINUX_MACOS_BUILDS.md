@@ -79,7 +79,9 @@ xattr -dr com.apple.quarantine /Applications/PoP2Mac.app
 Inside an app bundle, imported files and diagnostics are kept in
 `~/Library/Application Support/PoP2Mac` (`pop2.paths.frozen_project_dir`),
 because a downloaded app may run from a read-only location. Saves and settings
-are in `~/Saved Games/PoP2 Macintosh Native`, as on the other systems. A proper signed and
+are in `~/Saved Games/PoP2 Macintosh Native`, as on the other systems (the app has
+no portable mode; on Linux a `portable` folder beside the program works as on
+Windows, see [WINDOWS_BUILDS.md](WINDOWS_BUILDS.md)). A proper signed and
 notarized release would need an Apple Developer account (99 USD/year).
 
 ## RecompLauncher

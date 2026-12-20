@@ -38,6 +38,15 @@ Saves and updates
   Keep your old folder as a backup, including any screenshots and ROMs.
   If the new build asks for a disk image, select it again.
 
+Portable mode
+  To keep your saves and settings with the game instead, create a folder
+  called portable next to PoP2Mac.exe. The game then keeps its saves,
+  settings, Hall of Fame and screenshots there, so you can move the whole
+  game folder to another drive or PC. To bring your existing saves, close
+  the game and copy everything in the Saved Games folder above into
+  portable. When you update, copy the portable folder into the new game
+  folder too. Without a portable folder the game uses Saved Games again.
+
 All levels are playable from start to finish. This is a development build.
 For current limitations and more detailed setup instructions, see
 https://github.com/Pessegos/prince-of-persia-2-macintosh-native

@@ -165,8 +165,12 @@ class LauncherManifestTests(unittest.TestCase):
 
     def test_saves_and_logs_are_where_the_game_writes_them(self):
         saves = '{home}/Saved Games/PoP2 Macintosh Native'
-        self.assertEqual(self.manifest['saves'], [saves])
-        self.assertEqual(self.manifest['folders']['saves'], [{'path': saves}])
+        # A portable folder (pop2.paths.user_data_dir) is backed up too, after
+        # Saved Games: the launcher matches backed-up saves by position. Its
+        # Saves button opens the first folder whose `if` exists.
+        self.assertEqual(self.manifest['saves'], [saves, '{install}/portable'])
+        self.assertEqual(self.manifest['folders']['saves'],
+                         [{'path': '{install}/portable', 'if': '{install}/portable'}, {'path': saves}])
         # Windows and Linux log beside the program; the macOS app logs in the
         # launcher's data folder (RECOMPLAUNCHER_DATA, see pop2.paths).
         self.assertEqual(self.manifest['folders']['logs'],

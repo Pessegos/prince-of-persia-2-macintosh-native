@@ -38,7 +38,7 @@ def validate_bundle(directory):
             continue
         relative = path.relative_to(directory)
         if (path.suffix.lower() in FORBIDDEN_SUFFIXES
-                or any(part.lower() in ('assets', 'rendered', '.venv', 'saves') for part in relative.parts)):
+                or any(part.lower() in ('assets', 'rendered', '.venv', 'saves', 'portable') for part in relative.parts)):
             raise ValueError(f'Private/imported data must not be distributed: {relative}')
     for name in ('PoP2Mac.exe', '_internal/python/python.exe', '_internal/python/pythonw.exe',
                  '_internal/worker/worker_entry.py', '_internal/worker/portable-worker.json',

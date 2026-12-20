@@ -2,7 +2,8 @@
 
 The Save/Load commands in F1, or Alt+S / Alt+O / Alt+L, open an in-game save browser,
 not a native file picker.
-Only existing `.pop2save` files in `~/Saved Games/PoP2 Macintosh Native` appear
+Only existing `.pop2save` files in `~/Saved Games/PoP2 Macintosh Native` (or in
+the `portable` folder beside the game, when the player made one) appear
 in the library, newest first. Save mode adds a separate `New save` footer button,
 beside `Overwrite`; no empty or action-only rows occupy the list. `New save`
 is the primary action; overwriting the selected file still requires confirmation.

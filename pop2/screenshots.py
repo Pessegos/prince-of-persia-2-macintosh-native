@@ -8,7 +8,7 @@ from pathlib import Path
 from PIL import Image
 
 from pop2.game_ui import VISIBLE_SIZE, VISIBLE_VIEWPORT
-from pop2.paths import OUTPUT_DIR, USER_DATA_DIR
+from pop2.paths import OUTPUT_DIR, USER_DATA_DIR, restored, stored
 
 
 USER_OUTPUT_DIR = USER_DATA_DIR if USER_DATA_DIR is not None else OUTPUT_DIR
@@ -30,8 +30,8 @@ class ScreenshotSettings:
             if not isinstance(data, dict):
                 return settings
             folder = data.get("folder")
-            if isinstance(folder, str) and folder and Path(folder).is_absolute():
-                settings.folder = Path(folder)
+            if isinstance(folder, str) and folder and restored(folder).is_absolute():
+                settings.folder = restored(folder)
             scale = data.get("scale")
             if type(scale) is int and 1 <= scale <= 4:
                 settings.scale = scale
@@ -45,7 +45,7 @@ class ScreenshotSettings:
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
         temporary = path.with_suffix(".tmp")
-        temporary.write_text(json.dumps({"folder": str(self.folder.resolve()),
+        temporary.write_text(json.dumps({"folder": stored(self.folder.resolve()),
                                          "scale": self.scale,
                                          "include_ui": self.include_ui,
                                          "include_filter": self.include_filter}, indent=2), encoding="utf-8")

@@ -18,7 +18,7 @@ from PIL import Image
 
 from pop2.cavern_state import CavernState
 from pop2.campaign_timer import CAMPAIGN_LEVELS, CampaignTimer
-from pop2.paths import USER_DATA_DIR
+from pop2.paths import PORTABLE, USER_DATA_DIR
 from pop2.bridge import Bridge
 from pop2.carpet import Carpet
 from pop2.darts import Dart, Darts
@@ -53,7 +53,9 @@ VERSION = 2
 # Levels 10-13 (the temple) are reached after the ride from level nine.
 SAVED_LEVELS = CAMPAIGN_LEVELS
 MAX_BYTES = 2 * 1024 * 1024
-SAVE_DIRECTORY = (USER_DATA_DIR / 'saves' if USER_DATA_DIR is not None
+# A portable folder is laid out like Saved Games (beside the settings and Hall),
+# so the player can copy either one's contents into the other.
+SAVE_DIRECTORY = (USER_DATA_DIR if PORTABLE else USER_DATA_DIR / 'saves' if USER_DATA_DIR is not None
                   else Path.home() / 'Saved Games' / 'PoP2 Macintosh Native')
 CLASSES = {cls.__name__: cls for cls in (
     Bridge, Carpet, CavernState, Dart, Darts, DesertState, Stone, GateCrush, Harbor,

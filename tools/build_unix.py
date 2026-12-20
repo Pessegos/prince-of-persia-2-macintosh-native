@@ -49,7 +49,7 @@ def validate_bundle(directory, executable):
             continue
         relative = path.relative_to(directory)
         if (path.suffix.lower() in FORBIDDEN_SUFFIXES
-                or any(part.lower() in ('assets', 'rendered', '.venv', 'saves') for part in relative.parts)):
+                or any(part.lower() in ('assets', 'rendered', '.venv', 'saves', 'portable') for part in relative.parts)):
             raise ValueError(f'Private/imported data must not be distributed: {relative}')
         if path.suffix.lower() in ('.exe', '.dll'):
             raise ValueError(f'Windows binary in a Linux/macOS build: {relative}')

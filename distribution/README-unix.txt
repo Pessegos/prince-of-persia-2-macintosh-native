@@ -57,6 +57,13 @@ Saves and screenshots
   folder with F2. The rendered folder is next to the executable on Linux
   and in the game's data folder on macOS.
 
+  Portable mode (Linux and Steam Deck): create a folder called portable
+  next to the PoP2Mac executable to keep saves, settings, Hall of Fame and
+  screenshots there instead, so the whole game folder can move to another
+  drive or computer. To bring your existing saves, close the game and copy
+  everything in ~/Saved Games/PoP2 Macintosh Native into portable. The
+  macOS app has no portable mode.
+
 RecompLauncher
   The game can also be installed from RecompLauncher (recomplauncher.com) on
   Windows, Linux, Steam Deck and macOS: pick your disk image there and the

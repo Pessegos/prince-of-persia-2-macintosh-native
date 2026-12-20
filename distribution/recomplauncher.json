@@ -20,9 +20,9 @@
     "label": "Pictures, music and scenes from your disk image",
     "timeout": 900
   },
-  "saves": ["{home}/Saved Games/PoP2 Macintosh Native"],
+  "saves": ["{home}/Saved Games/PoP2 Macintosh Native", "{install}/portable"],
   "folders": {
-    "saves": [{ "path": "{home}/Saved Games/PoP2 Macintosh Native" }],
+    "saves": [{ "path": "{install}/portable", "if": "{install}/portable" }, { "path": "{home}/Saved Games/PoP2 Macintosh Native" }],
     "logs": [{ "path": "{install}/rendered" }, { "path": "{data}/rendered" }]
   },
   "actions": [

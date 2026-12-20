@@ -36,6 +36,42 @@ PROJECT_DIR = (frozen_project_dir(sys.executable) if getattr(sys, 'frozen', Fals
                else CODE_DIR.parent.parent if BUNDLED_WORKER else CODE_DIR)
 ASSET_DIR = PROJECT_DIR / "assets"
 OUTPUT_DIR = PROJECT_DIR / "rendered"
-# POP2_USER_DATA redirects the player's saves and screenshot preferences (the
-# test suite sets it so tests never touch the real ones).
-USER_DATA_DIR = Path(os.environ["POP2_USER_DATA"]) if os.environ.get("POP2_USER_DATA") else None
+
+
+def user_data_dir(project_dir, environ=os.environ):
+    """The folder for the player's saves, settings, Hall of Fame and screenshot
+    preferences, or None for the home folder's Saved Games.
+
+    POP2_USER_DATA comes first (the test suite sets it so tests never touch
+    the real ones). Otherwise a `portable` folder the player made in the
+    game's folder holds them, so they move with the game to another drive or
+    PC. (The macOS app's game folder is in Application Support, not beside
+    the app: see frozen_project_dir.)
+    """
+    if environ.get("POP2_USER_DATA"):
+        return Path(environ["POP2_USER_DATA"])
+    portable = project_dir / "portable"
+    return portable if portable.is_dir() else None
+
+
+USER_DATA_DIR = user_data_dir(PROJECT_DIR)
+PORTABLE = USER_DATA_DIR == PROJECT_DIR / "portable"
+
+
+def stored(path):
+    """A file or folder the player chose, as the settings keep it. A portable
+    game keeps one inside its folder relative to that folder, so the settings
+    still find it after the folder moves to another drive letter or PC."""
+    if PORTABLE and str(path):
+        try:
+            return Path(path).resolve().relative_to(PROJECT_DIR.resolve()).as_posix()
+        except (OSError, ValueError):
+            pass
+    return str(path)
+
+
+def restored(text):
+    """The path `stored` kept. Only a portable game reads relative ones from
+    its folder; elsewhere they stay as they are."""
+    path = Path(text)
+    return PROJECT_DIR / path if PORTABLE and not path.is_absolute() else path
