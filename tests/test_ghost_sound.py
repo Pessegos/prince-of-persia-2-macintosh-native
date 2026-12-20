@@ -1,0 +1,160 @@
+"""Audio for Watch route, using synthetic cue metadata and isolated clocks."""
+
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import Mock, call, patch
+
+from pop2.audio import AudioEngine, SURF_CUE
+from pop2.ghost_pose import LOADED, RETRY
+from pop2.ghost_sound import AMBIENT, BAT, HOLD, MIXED, MUSIC, RELEASE, SILENCE, START, STOP, Soundtrack
+from pop2.ghost_track import Track
+from pop2.ghost_viewer import RouteViewer
+from tests.test_audio import TimedPlayback
+from tests.test_ghost_track import pose, segment
+
+
+class PlayedTests(unittest.TestCase):
+    def setUp(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        cues = {n: dict(mode=1, priority=80, duration=1, file=f'{n}.wav', kind='pcm')
+                for n in (10, 11, 17, 26, 31, 41, 65, SURF_CUE)}
+        cues[41]['kind'] = 'midi'
+        manifest = dict(schema=1, cues=cues, death_cues=[], level_one={'bank': 0, 'groups': [0] * 960}, ambient=[])
+        Path(directory.name, 'manifest.json').write_text(json.dumps(manifest))
+        self.audio = AudioEngine(directory.name, TimedPlayback(cues))
+
+    def test_only_the_sounds_that_survive_mixing_are_recorded(self):
+        engine = self.audio
+        engine.playback.play_ambient = Mock()
+        engine.play_ambient('bat', -.625)
+        for cue in (11, 10, 10, 26, 65):
+            engine.add_sound(cue)
+        engine.flush()
+        self.assertEqual(engine.played.take(engine, first=True),
+                         [(BAT, 0, -625), (START, 10, MIXED), (START, 26, MIXED)])
+        self.assertFalse(engine.played.take(engine, first=False))
+        engine.stop_sound(10)
+        engine.flush()
+        self.assertEqual(engine.played.take(engine, first=False), [(STOP, 10, 0)])
+        engine.play_ambient('bat', -.4)
+        engine.reset()
+        engine.flush()
+        self.assertFalse(engine.played.take(engine, first=True))
+
+    def test_entry_remembers_music_position_and_surf_but_no_old_steps(self):
+        engine = self.audio
+        with patch('pop2.audio.time.monotonic', return_value=100):
+            engine.add_sound(SURF_CUE)
+            engine.add_song(41, ambient=True)
+            engine.flush()
+        engine.flush()
+        with patch('pop2.ghost_sound.time.monotonic', return_value=101.5):
+            self.assertEqual(engine.played.take(engine, first=True),
+                             [(START, SURF_CUE, MIXED), (AMBIENT, 41, 90)])
+        engine.set_music_enabled(False)
+        self.assertEqual(engine.played.take(engine, first=False), [(SILENCE, 0, 0)])
+
+    def test_moving_gate_is_started_then_sustained_and_released(self):
+        engine = self.audio
+        engine.playback.sustain_gate = Mock()
+        engine.playback.release_gate = Mock()
+        for kind in (START, HOLD):
+            engine.add_sound(17)
+            engine.flush()
+            self.assertEqual(engine.played.take(engine, first=False), [(kind, 17, 1)])
+        engine.drain(Mock(sound_events=[]), gate_events=())
+        engine.flush()
+        self.assertEqual(engine.played.take(engine, first=False), [(RELEASE, 0, 1)])
+
+
+class SoundtrackTests(unittest.TestCase):
+    def setUp(self):
+        track = Track()
+        section = segment(track, 2, [pose(1), pose(1, 6), pose(2), pose(1, flags=RETRY),
+                                     pose(1), pose(2), pose(2, flags=LOADED), pose(3)])
+        section.stage.sounds = [(0, ((AMBIENT, 41, 60), (START, SURF_CUE, MIXED))),
+                                (1, ((START, 10, MIXED),)), (2, ((STOP, SURF_CUE, 0),)),
+                                (3, ((MUSIC, 32, 0),)), (6, ((START, 11, MIXED),))]
+        segment(track, 3, [pose(0), pose(1)])
+        self.audio = Mock(speaker=False, music_enabled=True)
+        self.audio.available.return_value = True
+        self.mixer = self.audio.playback
+        self.viewer = RouteViewer(track, None)
+        self.viewer.sound = Soundtrack(track, self.audio)
+        self.addCleanup(self.viewer.close)
+
+    def test_pause_resume_skipped_ticks_and_holds_do_not_duplicate_attacks(self):
+        view = self.viewer
+        view.advance(10)
+        view.advance(10.02)
+        self.mixer.play.assert_called_once_with('music', 41, offset=1)
+        self.mixer.play_effect.assert_called_once_with(SURF_CUE)
+        view.activate('play')
+        view.advance(12)
+        view.activate('play')
+        view.advance(15)
+        self.assertEqual(self.audio.pause.call_args_list, [call(True), call(False)])
+        view.advance(15.2)
+        self.assertEqual(self.mixer.play_effect.call_args_list, [call(SURF_CUE), call(10)])
+        self.mixer.release_surf.assert_called_once_with()
+        view.activate('rate')
+        self.audio.reset.assert_called_once_with()
+        view.advance(15.2)
+        view.advance(17)
+        self.assertFalse(view.playing)
+        self.assertEqual(self.mixer.play_effect.call_count, 2)
+
+    def test_scrubbing_and_stepping_are_silent_then_seek_resumes_at_music_offset(self):
+        view = self.viewer
+        view.advance(10)
+        self.mixer.reset_mock()
+        view.activate('seek', x=130)
+        view.advance(11)
+        self.assertFalse(self.mixer.mock_calls)
+        view.dragging = False
+        view.step(1)
+        view.seek(14)
+        view.advance(12)
+        self.assertFalse(self.mixer.mock_calls)
+        view.activate('play')
+        self.mixer.play.assert_called_once_with('music', 41, offset=74 / 60)
+        self.mixer.play_effect.assert_not_called()
+        view.seek(9)
+        view.advance(15)
+        self.mixer.play_effect.assert_called_once_with(SURF_CUE)
+
+    def test_seek_past_a_load_and_room_cut_never_restarts_the_abandoned_song(self):
+        view = self.viewer
+        view.seek(27)
+        view.advance(10)
+        self.mixer.play.assert_called_once_with('music', 32, offset=11 / 60)
+        self.mixer.reset_mock()
+        view.seek(38)
+        view.advance(12)
+        view.seek(42)
+        view.advance(13)
+        self.assertFalse(self.mixer.mock_calls)
+
+    def test_private_bank_follows_user_preferences_and_releases_only_once(self):
+        source = Mock(music_source='mac', music_enabled=True, sound_enabled=True, volume_levels={'master': 10})
+        source.practice_audio.return_value = self.audio
+        view = RouteViewer(self.viewer.track, None)
+        view.listen(source)
+        view.advance(10)
+        source.sound_enabled = False
+        view.advance(10.02)
+        self.audio.copy_settings.assert_called_once_with(source)
+        view.close()
+        view.close()
+        self.audio.close.assert_called_once_with()
+
+    def test_mixer_failure_leaves_the_viewer_running_silently(self):
+        self.mixer.play.side_effect = OSError('device lost')
+        with self.assertLogs('pop2.ghost_sound', 'WARNING'):
+            self.viewer.advance(10)
+        self.assertIsNone(self.viewer.sound)
+        self.assertTrue(self.viewer.playing)
+        self.audio.close.assert_called_once_with()

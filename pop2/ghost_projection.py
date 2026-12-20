@@ -1,0 +1,313 @@
+"""Project a recorded room through the port's own playfield painter.
+
+No GameSession, fighter, sequence runtime, window or AI is created. The
+painter reads only the displayed poses and its private scenery caches.
+"""
+
+from bisect import bisect_right
+from dataclasses import replace
+import random
+from types import SimpleNamespace
+
+from PIL import ImageChops
+
+from pop2.cavern_state import CavernState
+from pop2.darts import Dart
+from pop2.desert_state import DesertState, Stone
+from pop2.environments import environment_for
+from pop2.final_magic import Body, FinalMagic, Fireball
+from pop2.final_scenery import CRYSTAL_ROOM
+from pop2.ghost_pose import BRANCH, SECOND_SWORD, UPSIDE_DOWN
+from pop2.ghost_scenery import unpack_room
+from pop2.ghost_stage import (AMBIENCE, ARMED, DOS_INK, FALLING, HEADS, NO_NECK, NO_PIECE,
+                              ON_LEDGE, SERPENT, WALL_SLIP, puffs)
+from pop2.harbor import Harbor, WaterEntry
+from pop2.level_rendering import LevelRenderer
+from pop2.loose_floors import FallingFloor
+from pop2.scene_prototype import ScenePrototype
+from pop2.sequence_runtime import SequenceState
+from pop2.terrain import LevelMap, TerrainMotion
+
+
+def actor(kind, row):
+    seq, action, x, y, facing, animation, who, mode, spark = row[:9]
+    return SequenceState(seq, action=action, current_x=x, target_x=x, current_y=y, facing=facing,
+                         animation_state=animation, actor_type=who, level_kind=kind,
+                         sequence_mode=mode, hit_flash=spark)
+
+
+class Cast:
+    """The already projected opponents, including those crossing a room edge."""
+
+    def __init__(self):
+        # Keep identity equality: the palace compares the previous view with this one.
+        self.guards = []
+
+    def show(self, groups, kind, pose, player, sag, flags):
+        # Casting a fireball spends life before the next timed input. The
+        # shadow's flame still belongs to the last displayed life total.
+        life = groups['magic'][0][3] if 'magic' in groups else pose.life
+        self.player = SimpleNamespace(state=player, life=life, sag=sag)
+        self.world_frame = pose.world_frame
+        self.guards = []
+        for record in groups.get('guard', ()):
+            row, depth, piece, x, y, palette = record[9:]
+            guard = SimpleNamespace(state=actor(kind, record), row=row, palette_variant=palette,
+                                    sag=depth, ruins=None, flame_sword=None)
+            if piece != NO_PIECE:
+                guard.flame_sword = SimpleNamespace(piece=piece)
+            if x != NO_NECK:
+                guard.ruins = SimpleNamespace(neck=(x, y))
+            self.guards.append(guard)
+        self.exit_guards = []
+        if 'exit_y' in groups:
+            state = SimpleNamespace(current_y=groups['exit_y'][0][0])
+            self.exit_guards.append(SimpleNamespace(state=state))
+        self.serpent = next((g for g in self.guards if g.state.actor_type == 11), None) if flags & SERPENT else None
+
+    def active_guards(self):
+        return self.exit_guards
+
+    def visible_guards(self):
+        return self.guards
+
+    def visible_ruins(self):
+        return ()
+
+    def ruins_opponent(self):
+        return self.serpent
+
+
+class RecordedRooms(LevelRenderer):
+    def ambience_kind(self):
+        kind = super().ambience_kind()
+        if kind is None or self.level.kind == 1:
+            return kind
+        read, make = kind
+
+        def seeded(room, air):
+            return make(room, air, rng=random.Random(self.beach_seed + room))
+
+        return read, seeded
+
+    def room(self, room_id, caverns=None):
+        # The key includes presentation-only gate and scythe phases. Do not
+        # rederive it from the subset of mechanisms needed for the moving art.
+        if caverns is not None:
+            return self.rooms[room_id]
+        return super().room(room_id)
+
+    def set_room(self, key):
+        room_id = key[0]
+        self.cavern_keys[room_id] = key
+        self.rooms[room_id] = self.cached_room(key)
+
+
+def words(groups, name):
+    return {(r, c): value for r, c, value in groups.get(name, ())}
+
+
+def tiles(groups, name):
+    return {(r, c): (kind, value) for r, c, kind, value in groups.get(name, ())}
+
+
+def magic(state, room, kind, groups):
+    if 'magic' in groups:
+        shadow, flash, palette, _life = groups['magic'][0]
+        m = state.final_magic = FinalMagic(shadow=shadow, flash=flash, palette=palette)
+        for tag, field in (('body', 'body'), ('crushed', 'rock_crush_body')):
+            if tag in groups:
+                record = groups[tag][0]
+                setattr(m, field, Body(actor(kind, record), TerrainMotion(room, record[9])))
+        if 'fireball' in groups:
+            x, y, row, phase, burst = groups['fireball'][0]
+            m.fireball = Fireball(room, x, y, row, 0, phase, burst)
+    if 'shadow' in groups:
+        record = groups['shadow'][0]
+        state.shadow = SimpleNamespace(state=actor(kind, record), motion=TerrainMotion(room, record[9]),
+                                       palette=record[10])
+    if 'jinnee' in groups:
+        record = groups['jinnee'][0]
+        state.jinnee = SimpleNamespace(state=actor(kind, record), motion=TerrainMotion(room, record[9]))
+
+
+def draw_state(renderer, key, groups, pose):
+    room = pose.room
+    state = CavernState()
+    state.potions.flip_timer = int(bool(pose.flags & UPSIDE_DOWN))
+    state.bridge.pieces = dict.fromkeys(key[4], 1)
+    state.torches = words(groups, 'torch')
+    state.potions.phases = words(groups, 'potion')
+    state.potions.tiles = tiles(groups, 'item')
+    state.loose.tiles = tiles(groups, 'loose')
+    state.loose.active = words(groups, 'contact')
+    state.loose.falling = [FallingFloor(*row) for row in groups.get('falling', ())]
+    state.plates.foreground = words(groups, 'gate')
+    state.spikes.foreground = words(groups, 'spike')
+    state.scythes.foreground = words(groups, 'scythe')
+    state.plates.darts.projectiles = [Dart(*row) for row in groups.get('dart', ())]
+    metadata = renderer.cavern_program.get('lava')
+    if metadata:
+        state.configure_lava(metadata)
+        state.lava.enter_room(room, metadata.get('rooms', {}).get(str(room), ()))
+        pools = state.lava.pools
+        for r, c, flags in groups.get('pool', ()):
+            pool = pools[r, c]
+            pool.flags, pool.bubbles = flags, []
+        for r, c, *values in groups.get('bubble', ()):
+            pools[r, c].bubbles.append((1, *values))
+    state.bridge.planks = groups.get('plank', ())
+    if 'carpet' in groups:
+        state.carpet.counter, state.carpet.crashed = groups['carpet'][0]
+    state.rocks.bank = groups.get('rock', ())
+    state.trapdoors.drawn = groups.get('trapdoor', ())
+    if 'flame' in groups:
+        state.flame = groups['flame'][0][0]
+    if room == CRYSTAL_ROOM:
+        state.final_scenery = words(groups, 'palace')
+    else:
+        state.final_scenery_drawn = words(groups, 'palace')
+    magic(state, room, renderer.level.kind, groups)
+    return state
+
+
+class Projection(ScenePrototype):
+    """Use only the drawing methods of ScenePrototype, with private artwork."""
+
+    def __init__(self, resources, part):
+        self.resources = resources
+        self.load_actor_sheets()
+        level = resources.level(part.number).with_ruins_entry(part.entry)
+        self.game = SimpleNamespace(level=level, combat=Cast(), opening=None, harbor=None,
+                                    desert=None, caverns=None, death=None)
+        self.level_renderer = RecordedRooms(level, preload_room=False)
+        self.level_renderer.beach_seed = part.layout
+        self.level_map = LevelMap(level.data)
+        self.room_cache = self.level_renderer.rooms
+        self.part = part
+        self.heads = None
+        self.visit = self.index = None
+        self.cut_drawing = None
+
+    def scenery(self, groups, pose, drawing):
+        level, room = self.game.level, pose.room
+        self.room_id = room
+        renderer = self.level_renderer
+        if level.kind == 5:
+            ship, wave, curtain, glass = groups['roof'][0]
+            self.harbor = Harbor(ship_frame=ship, wave_frame=wave)
+            self.harbor.water = {i: WaterEntry(*row) for i, row in enumerate(groups.get('splash', ()))}
+            self.opening = SimpleNamespace(curtain_frame=curtain, glass_frame=glass - 1 if glass else None)
+        elif level.kind == 1:
+            symbol, marked, gate, phase, *stones = groups['desert'][0]
+            self.game.desert = DesertState(symbol=symbol, marked_stone=marked, gate=gate,
+                                           palette_phase=phase, stones=[Stone(x) for x in stones])
+            self.level_map.desert = self.game.desert
+        else:
+            key = unpack_room(drawing)
+            if key[0] != room:
+                raise ValueError('Replay room mismatch')
+            renderer.set_room(key)
+            self.level_map.caverns = self.game.caverns = draw_state(renderer, key, groups, pose)
+        room_art = renderer.enter_room(room, self.game.caverns)
+        self.background, self.foreground = room_art.background, room_art.foreground
+
+    def restore_underlay(self, visit, drawing):
+        """A cut leaves the old scenery under holes in both new layers.
+
+        For a seek, follow only the holes that survive each previous cut.
+        Bound the work even on a route with thousands of room changes.
+        """
+        renderer, part = self.level_renderer, self.part
+        renderer.cavern_display = renderer.cavern_scenery = renderer.cavern_underlay = None
+        mask = renderer.cached_room(unpack_room(drawing)).retained_mask
+        needed = []
+        for _ in range(8):
+            if mask is None or not mask.getbbox() or not visit.tick or part.pose_at(visit.tick).flags & BRANCH:
+                break
+            tick = visit.tick - 1
+            pose = part.pose_at(tick)
+            groups = part.stage.at(bisect_right(part.ends, tick))
+            drawing = part.scenery.at(tick)
+            if not drawing or not groups:
+                break
+            needed.append((pose, groups, drawing))
+            visit = part.visit_at(tick)
+            old = renderer.cached_room(unpack_room(drawing)).retained_mask
+            mask = ImageChops.multiply(mask, old) if old is not None else None
+        for pose, groups, drawing in reversed(needed):
+            self.paint(pose, groups, drawing, backdrop=True)
+
+    def picture(self, index, pose, groups, drawing):
+        visit = self.part.visit_at(self.part.ends[index] - 1)
+        if self.index is not None and (not 0 < index - self.index <= 8 or pose.flags & BRANCH):
+            self.level_renderer.restart_ambience()
+        if self.level_renderer.cavern_program:
+            if visit != self.visit:
+                self.cut_drawing = None
+                if self.index != index - 1 or pose.flags & BRANCH:
+                    self.restore_underlay(visit, drawing)
+                    self.cut_drawing = drawing
+            elif self.cut_drawing is not None and drawing != self.cut_drawing:
+                # Falling floors can expose a different part of a previous room.
+                self.restore_underlay(visit, drawing)
+                self.cut_drawing = drawing
+        frame = self.paint(pose, groups, drawing)
+        self.visit, self.index = visit, index
+        return frame
+
+    def advance_air(self, environment, groups):
+        """Use the same particle systems without touching the live world or its sound."""
+        from pop2.cavern_ambience import Footing, Thud
+
+        feet = Footing(*groups['footing'][0]) if 'footing' in groups else None
+        if self.game.desert is not None:
+            self.level_renderer.advance_ambience(self.room_id, self.level_map, feet)
+        elif self.game.caverns is not None:
+            environment.prince_footing = lambda: feet
+            environment.thuds = lambda: [Thud(*t[:4], puffs()[t[4]], *t[5:]) for t in groups.get('thud', ())]
+            environment.ambience_shakes = [(room, 'stamp' if stamp else 'bump', row)
+                                           for room, stamp, row in groups.get('shake', ())]
+            environment.advance_ambience()
+
+    def paint(self, pose, groups, drawing, *, backdrop=False):
+        values = groups['player'][0]
+        self.action, self.player_x, area, row, sag, flash, flags = values[9:]
+        level = self.game.level
+        heads = bool(flags & HEADS)
+        if heads != self.heads:
+            self.load_actor_colours(level, opponents=True, heads=heads)
+            self.heads = heads
+        self.sequence_state = state = actor(level.kind, values)
+        self.terrain_motion = TerrainMotion(area, row, falling=bool(flags & FALLING))
+        self.ledge_climbing, self.ledge_hanging = False, bool(flags & ON_LEDGE)
+        self.sword_drawn = bool(flags & ARMED)
+        self.loaded_sword_type = 2 if pose.flags & SECOND_SWORD else 1
+        self.potion_colors = 'dos' if flags & DOS_INK else 'mac'
+        self.cave_ambience_enabled = bool(flags & AMBIENCE) and not backdrop
+        self.combat.show(groups, level.kind, pose, state, sag, flags)
+        self.guard_art.select_room(self.combat.guards)
+        self.scenery(groups, pose, drawing)
+        self.palace_front_state = ((self.combat, pose.room), pose.world_frame, (), tuple(groups.get('marks', ())))
+        environment = environment_for(self)
+        # Sag and corrections were resolved by the original port on this
+        # update. They do not require live actor support or collision tests.
+        environment.draw_sag = lambda who: who.sag
+        environment.drawn_player = lambda _: (state, None, None)
+        if 'adjusted' in groups:
+            action, x, y, height = groups['adjusted'][0]
+            chosen = replace(state, action=action, target_x=x, current_y=y)
+            sprite = None
+            if flags & WALL_SLIP:
+                from pop2.jump_descent import wall_slip_sprite
+
+                sprite = wall_slip_sprite(state.action, self.player_sprite)
+            environment.drawn_player = lambda _: (chosen, height, sprite)
+        if self.cave_ambience_enabled:
+            self.advance_air(environment, groups)
+        frame = self.draw_playfield(environment)[0]
+        if flash >= 0:
+            from pop2.caverns import flash_viewport
+
+            frame = flash_viewport(frame, flash, (0, 0, frame.width, frame.height))
+        return frame

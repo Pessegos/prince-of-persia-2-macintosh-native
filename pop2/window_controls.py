@@ -410,6 +410,7 @@ class WindowControls(InputRouting):
         self.focus_pause_after_id = None
         self.root.bind("<FocusOut>", self.focus_out)
         self.root.bind("<Destroy>", self.cancel_focus_pause)
+        self.root.bind("<Destroy>", self.stop_route_viewer, add="+")
         self.root.bind("<Destroy>", self.cancel_audio_notice, add="+")
         self.root.bind("<Destroy>", self.destroy_screenshot_gallery, add="+")
         if hasattr(self, 'destroy_cutscene_viewer'):
@@ -640,6 +641,7 @@ class WindowControls(InputRouting):
             self.cancel_cutscene_gallery_tick()
             self.dispose_cutscene_strip()
         self.dispose_screenshot_gallery()
+        self.stop_route_viewer()
         self.game_menu = None
         self.ui_hover_target = None
         if (self.level_navigation_available() and self.combat is not None
@@ -1469,6 +1471,7 @@ class WindowControls(InputRouting):
         # render=False: the caller opens another page at once and draws only that one.
         if self.game_menu is not None:
             if self.game_menu.page == 'hall':
+                self.stop_route_viewer()
                 self.game_menu.hall_page = None
             if self.game_menu.page != "confirm":
                 if page == "menu":
@@ -1555,6 +1558,7 @@ class WindowControls(InputRouting):
     def close_game_menu(self, resume=False):
         if self.game_menu is None:
             return
+        self.stop_route_viewer()
         self.stop_volume_sample()
         if getattr(self, 'menu_warmup_after_id', None) is not None:
             from pop2.menu_warmup import cancel_menu_warmup
@@ -1737,8 +1741,11 @@ class WindowControls(InputRouting):
                 self.redraw_menu()
         elif action == 'watch_route' or (action == 'changed' and menu and menu.page == 'hall'
                                          and menu.hall_page and menu.hall_page.speed.view == 'watch'):
+            viewer = menu.hall_page.speed.ghost.viewer
+            if action == 'watch_route':
+                viewer.listen(getattr(self, 'audio', None))
             self.redraw_menu()
-            self.schedule_route_viewer(menu.hall_page.speed.ghost.viewer)
+            self.schedule_route_viewer(viewer)
         else:
             self.schedule_save_scroll()
             if self.game_menu is not None and self.game_menu.page == 'saves':
@@ -1747,6 +1754,13 @@ class WindowControls(InputRouting):
                 self.redraw_menu()
             else:
                 self.render()
+
+    def stop_route_viewer(self, event=None):
+        if event is not None and event.widget is not self.root:
+            return
+        menu = getattr(self, 'game_menu', None)
+        if isinstance(menu, GameMenu):
+            menu.stop_route_viewer()
 
     def schedule_route_viewer(self, viewer):
         """Only this paused Hall may advance its route. Drop stale Tk callbacks."""
@@ -1792,6 +1806,7 @@ class WindowControls(InputRouting):
         menu = self.game_menu
         if menu.page != 'hall':
             return
+        self.stop_route_viewer()
         if minutes is None:
             menu.hall_page = HallOfFamePage.browse()
         else:
@@ -1853,6 +1868,7 @@ class WindowControls(InputRouting):
         menu = self.game_menu
         if menu is None:
             return
+        self.stop_route_viewer()
         victory = menu.hall_page is not None and menu.hall_page.from_victory
         menu.hall_page = None
         if victory or menu.back() == 'close':

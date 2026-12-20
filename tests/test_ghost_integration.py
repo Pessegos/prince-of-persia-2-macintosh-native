@@ -11,11 +11,13 @@ from pop2.campaign_timer import CampaignTimer, LevelStats
 from pop2.ghost_pose import DIED, LOADED, RETRY
 from pop2.ghost_race import Ghost
 from pop2.ghost_track import FRAME, Track
+from pop2.ghost_viewer import RouteViewer
 from pop2.hall_history import read_history
 from pop2.hall_of_fame import record_finish
 from pop2.level_transition import LevelExit
 from pop2.paths import ASSET_DIR
 from pop2.preferences import load_preferences
+from pop2.render_opening import ROOM_HEIGHT, ROOM_ORIGIN_X, ROOM_WIDTH
 from pop2.save_game import read_document, write_save
 from pop2.speedrun import Speedrun
 from tests.test_ghost_track import pose
@@ -48,6 +50,121 @@ class GhostInputTests(unittest.TestCase):
         replay.build ^= 1
         with self.assertRaisesRegex(ValueError, 'build'):
             check(replay)
+
+
+class WatchRoomTests(HallWindow, unittest.TestCase):
+    def setUp(self):
+        super().setUp()
+        self.scene.with_intro = False
+        self.scene.cave_ambience_enabled = self.scene.peaceful = False
+
+    def frame(self):
+        return self.scene.screenshot_viewport.crop(
+            (ROOM_ORIGIN_X, 0, ROOM_ORIGIN_X + ROOM_WIDTH, ROOM_HEIGHT)).tobytes()
+
+    def reopen(self):
+        scene = self.scene
+        data = ghost_files.encode(scene.recording, bytes(32), scene.resources)
+        replay = ghost_files.decode(data, bytes(32), scene.resources)
+        self.assertIsNone(scene.recording.first_difference(replay))
+        return RouteViewer(replay, scene.resources)
+
+    def test_seek_to_live_guards_torch_and_port_lava_without_advancing_the_game(self):
+        scene = self.scene
+        scene.load_level(3)
+        scene.recording = track = Track()
+        expected = {}
+        for room in (5, 9, 12):
+            scene.jump_to_room(room, row=2, x=211, facing=0)
+            for _ in range(3):
+                scene.render()
+                expected[track.ticks] = self.frame()
+                track.record(scene, 5)
+                for _ in range(6):
+                    scene.game.caverns.lava.advance()
+        viewer = self.reopen()
+        stage = viewer.track.levels[3].stage
+        self.assertEqual(len(stage.samples), 9)
+        self.assertEqual(len(stage.at(0)['guard']), 2)
+        self.assertTrue(stage.at(6)['torch'])
+        self.assertNotEqual(stage.at(3).get('bubble'), stage.at(5).get('bubble'))
+        before = (random.getstate(), scene.room_id, scene.combat.world_frame, self.frame())
+        with patch.object(scene.combat, 'visible_guards', side_effect=AssertionError('live combat')):
+            for tick in (40, 0, 20, 10, 25, 30, 5, 15, 35):
+                viewer.seek(tick)
+                self.assertEqual(viewer.picture()[0].tobytes(), expected[tick], f'tick {tick}')
+                self.assertTrue(viewer.projection.game.caverns.lava.enhanced)
+        self.assertEqual(before, (random.getstate(), scene.room_id, scene.combat.world_frame, self.frame()))
+        # A pre-upgrade prefix has no actors but decorative lava still uses the port's bank.
+        with patch.object(stage, 'at', return_value=None), patch('pop2.caverns.draw_cavern_lava') as lava:
+            viewer.seek(15)
+            viewer.picture()
+            self.assertTrue(lava.call_args.args[2].lava.enhanced)
+
+    def test_shadow_flame_uses_displayed_life_before_a_cast_spends_it(self):
+        from pop2.final_magic import FinalMagic
+
+        scene = self.scene
+        scene.load_level(14)
+        scene.jump_to_room(7, row=2, x=223, facing=0)
+        scene.recording = Track()
+        scene.game.caverns.final_magic = FinalMagic(shadow=True, palette=2001)
+        scene.combat.player.life = 4
+        scene.sequence_state.actor_type = 1
+        scene.render()
+        shown = self.frame()
+        scene.combat.player.life = 2
+        scene.recording.record(scene, 5)
+        scene.render()
+        self.assertNotEqual(shown, self.frame())
+        viewer = self.reopen()
+        self.assertEqual(viewer.track.levels[14].pose_at(0).life, 2)
+        self.assertEqual(viewer.picture()[0].tobytes(), shown)
+
+    def test_missing_optional_picture_and_full_stage_keep_the_race(self):
+        scene = self.scene
+        scene.jump_to_room(3, row=2, x=211, facing=0)
+        scene.recording = track = Track()
+        with patch('pop2.ghost_capture.capture', side_effect=KeyError('unavailable actor')):
+            scene.render()
+            track.record(scene, 5)
+        scene.render()
+        track.record(scene, 6)
+        with patch('pop2.ghost_track.MAX_STAGE', track.stage_bytes):
+            scene.render()
+            track.record(scene, 5)
+        self.assertFalse(track.stopped)
+        self.assertTrue(track.stage_full)
+        viewer = self.reopen()
+        self.assertEqual(viewer.total, 16)
+        self.assertEqual(list(viewer.track.levels[1].stage.samples), [1])
+        self.assertEqual(viewer.picture()[1:], (1, 3))
+        viewer.seek(5)
+        with patch('pop2.ghost_projection.Projection.picture', side_effect=KeyError('unavailable art')):
+            self.assertEqual(viewer.picture()[1:], (1, 3))
+        self.assertIsNone(viewer.projection)
+
+    def test_optional_air_reuses_contacts_without_reading_or_consuming_live_events(self):
+        from pop2.cavern_ambience import Footing, tile_landing
+
+        scene = self.scene
+        scene.load_level(3)
+        scene.jump_to_room(12, row=2, x=211, facing=0)
+        scene.recording = Track()
+        scene.cave_ambience_enabled = True
+        foot = Footing(211, 207, 345, True, False, action=15)
+        scene.level_renderer.advance_ambience(12, scene.level_map, foot, [tile_landing(24)], [(12, 'stamp', 2)])
+        scene.game.caverns.loose.landed.append((12, 24))
+        scene.render()
+        scene.recording.record(scene, 5)
+        viewer = self.reopen()
+        before = random.getstate()
+        viewer.picture()
+        renderer = viewer.projection.level_renderer
+        self.assertIsNot(renderer.ambience, scene.level_renderer.ambience)
+        self.assertEqual(renderer.ambience_input, scene.level_renderer.ambience_input)
+        self.assertEqual(scene.game.caverns.loose.landed, [(12, 24)])
+        self.assertEqual(random.getstate(), before)
 
 
 class GhostWindowTests(HallWindow, unittest.TestCase):

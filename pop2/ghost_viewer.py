@@ -1,4 +1,4 @@
-"""Scrubbable route replay over local scenery. No simulation or audio."""
+"""Scrubbable route replay. The playfield is painted without simulation."""
 
 from bisect import bisect_right
 from dataclasses import replace
@@ -61,15 +61,55 @@ class RouteViewer:
         self.dragging = False
         self.pending = False
         self.last = None
-        self.scene_key = self.picture_key = None
+        self.scene_key = None
         self.section = None
+        self.projection = None
+        self.shown = None
         self.error = False
+        self.sound = None
+
+    def listen(self, audio):
+        """Allocate a private bank only for recordings with game sounds."""
+        from pop2.ghost_sound import LOG, Soundtrack
+
+        if (self.sound is not None or not hasattr(audio, 'practice_audio')
+                or not any(p.stage.sounds for p in self.track.levels.values())):
+            return
+        private = None
+        try:
+            private = audio.practice_audio()
+            if private is not None:
+                self.sound = Soundtrack(self.track, private, audio)
+        except (OSError, KeyError, ValueError, RuntimeError) as error:
+            if private is not None:
+                private.close()
+            LOG.warning('Route audio unavailable: %s', error)
+
+    def sync_sound(self, *, stop=False):
+        if self.sound is None:
+            return
+        try:
+            if stop:
+                self.sound.stop()
+            else:
+                self.sound.follow(self)
+        except (OSError, LookupError, ValueError, RuntimeError, OverflowError) as error:
+            from pop2.ghost_sound import LOG
+
+            LOG.warning('Route audio stopped: %s', error)
+            self.close()
+
+    def close(self):
+        if self.sound is not None:
+            sound, self.sound = self.sound, None
+            sound.close()
 
     @property
     def tick(self):
         return min(int(self.position), self.total - 1)
 
     def seek(self, tick):
+        self.sync_sound(stop=True)
         self.position = max(0, min(self.total, tick))
         if self.position == self.total:
             self.playing = False
@@ -115,6 +155,8 @@ class RouteViewer:
             self.seek(round((x - 1) / 509 * self.total))
         elif key in ('previous', 'next', 'seek'):
             self.jump(-1 if key == 'previous' else 1)
+        if key in ('play', 'rate'):
+            self.sync_sound()
 
     def advance(self, now):
         if self.playing and not self.dragging and self.last is not None:
@@ -122,19 +164,44 @@ class RouteViewer:
             if self.position >= self.total:
                 self.seek(self.total)
         self.last = now
+        self.sync_sound()
 
     def picture(self):
         """Cache each room only in the viewer. Keep the paused game untouched."""
         tick = self.tick
         part = self.track.section_at(tick)
-        pose = part.pose_at(tick - part.start)
+        local = tick - part.start
+        index = bisect_right(part.ends, local)
+        if self.shown == (part, index):
+            return self.result
+        pose = part.pose_at(local)
+        drawing = part.scenery.at(local)
+        groups = part.stage.at(index)
+        if groups:
+            from pop2.ghost_projection import Projection
+
+            try:
+                if self.projection is None or self.projection.part is not part:
+                    self.projection = Projection(self.resources, part)
+                frame = self.projection.picture(index, pose, groups, drawing)
+            except DRAWING_ERRORS:
+                # Missing optional art must not hide an otherwise usable route.
+                self.projection = None
+                frame = self.solo(part, pose, drawing)
+        else:
+            frame = self.solo(part, pose, drawing)
+        self.result = frame, part.number, pose.room
+        self.shown = part, index
+        return self.result
+
+    def solo(self, part, pose, drawing):
+        """Earlier recordings contain no opponents. Keep their original route."""
         if self.section is not part:
             level = self.resources.level(part.number).with_ruins_entry(part.entry)
             self.renderer = LevelRenderer(level, preload_room=False)
             self.terrain = DrawingMap(level.data)
             self.art = GhostArt(self.resources, level.kind)
             self.section = part
-        drawing = part.scenery.at(tick - part.start)
         if self.scene_key != (part, pose.room, drawing):
             if drawing and drawing[0] == pose.room:
                 key = unpack_room(drawing)
@@ -143,17 +210,38 @@ class RouteViewer:
             else:
                 self.terrain.changes = {}
                 self.room = self.renderer.room(pose.room)
-            self.background = self.room.flattened()
             self.scene_key = part, pose.room, drawing
-            self.picture_key = None
-        if self.picture_key != (part, pose):
-            frame = self.background.copy()
-            layer = self.art.layer(pose, self.room, self.terrain, style='solid', opacity=100)
-            if layer is not None:
-                frame.alpha_composite(layer)
-            self.frame = ImageOps.flip(frame) if pose.flags & UPSIDE_DOWN else frame
-            self.picture_key = part, pose
-        return self.frame, part.number, pose.room
+        frame = self.solo_background(part, pose)
+        layer = self.art.layer(pose, self.room, self.terrain, style='solid', opacity=100)
+        if layer is not None:
+            frame.alpha_composite(layer)
+        return ImageOps.flip(frame) if pose.flags & UPSIDE_DOWN else frame
+
+    def solo_background(self, part, pose):
+        """Rebuild decorative loops absent from the first format, without RNG."""
+        from pop2.cavern_state import CavernState
+        from pop2.caverns import draw_cavern_lava, draw_cavern_torches
+
+        frame = self.room.background.copy()
+        program = self.renderer.cavern_program
+        room, phase = pose.room, pose.world_frame
+        if program:
+            state = CavernState()
+            for item in program.get('torches', {}).get(str(room), ()):
+                key = item['room'], item['cell']
+                state.torches[key] = (item['foreground'] & ~15) | ((phase + key[1]) % item.get('frame_count', 9))
+            draw_cavern_torches(frame, room, state, level_number=part.number, occlusion=self.room.torch_occlusion)
+            lava = program.get('lava', {})
+            pools = lava.get('rooms', {}).get(str(room), ())
+            if pools:
+                state.configure_lava(lava)
+                state.lava.enter_room(room, pools)
+                for _ in range(22 + phase % 22):
+                    state.lava.advance()
+                draw_cavern_lava(frame, room, state, level_number=part.number)
+        elif part.number == 2:
+            frame = self.renderer.animated_layer(frame, room, None, frame_number=phase)
+        return Image.alpha_composite(frame, self.room.foreground)
 
     def draw(self, font, focus):
         image = Image.new('RGBA', (VIEWPORT_WIDTH, VIEWPORT_HEIGHT), 'black')
@@ -173,6 +261,7 @@ class RouteViewer:
             self.error = False
         except DRAWING_ERRORS:
             self.playing, self.error = False, True
+            self.sync_sound(stop=True)
             text('Room unavailable', 256, 182, white, 440)
             text('Skip ahead or go back.', 256, 206, gold, 440)
         draw.rectangle((0, 360, 511, 365), fill='black')
