@@ -6,7 +6,8 @@ from pop2.campaign_timer import TICKS_PER_SECOND, format_time
 from pop2.ghost_bookmarks import Bookmarks
 from pop2.ghost_comparison import Stretch
 from pop2.ghost_markers import pins
-from pop2.ghost_pose import DIED, RETRY
+from pop2.ghost_pose import BRANCH, DIED, HIDDEN, RETRY, SECOND_SWORD, SHADOW, Pose
+from pop2.ghost_track import FRAME
 
 
 @dataclass(frozen=True)
@@ -22,12 +23,19 @@ class Moment:
     def label(self):
         title = {'death': 'Death', 'retry': 'Restart', 'bookmark': 'Bookmark',
                  'best': 'New best', 'gain': 'Gain', 'loss': 'Loss',
+                 'danger': '1 HP left', 'sword': 'New sword', 'life': 'Life upgrade',
                  'end': f'Level {self.level} end', 'finish': 'Finish'}[self.kind]
         return f'{title} {format_time(self.amount)}' if self.amount else title
 
     @property
     def levels(self):
         return '6-7' if self.paired else str(self.level)
+
+    @property
+    def elapsed(self):
+        """A split is timed at the exit but pictured on its last playable tick."""
+        exit_time = self.kind in ('best', 'end') or self.kind in ('gain', 'loss') and not self.span
+        return self.tick + 1 if exit_time else self.tick
 
 
 def attempts(track):
@@ -93,6 +101,29 @@ def differences(pair):
                              abs(span.change), span, len(analysis.levels) == 2)
 
 
+def chapter(part):
+    """Pick a visible event for a quiet level, once per recording.
+
+    Only call a pickup when the recorded pose is the corresponding pickup
+    sequence and the equipment or capacity actually changes. Health alone
+    never implies a death. A checkpoint can change all three at once.
+    """
+    previous = danger = None
+    for stop, values in zip(part.ends, FRAME.iter_unpack(part.data)):
+        pose = Pose(*values)
+        if previous and not (pose.flags & BRANCH or (pose.flags | previous.flags) & (HIDDEN | SHADOW)):
+            tick = part.start + stop - pose.duration
+            if pose.sequence == 91 and (pose.flags ^ previous.flags) & SECOND_SWORD:
+                return Moment(tick, part.number, 'sword')
+            if pose.sequence == 78 and 1 < pose.capacity == previous.capacity + 1 <= 12:
+                return Moment(tick, part.number, 'life')
+            if (not danger and pose.life == 1 < previous.life <= previous.capacity
+                    and pose.capacity == previous.capacity):
+                danger = Moment(tick, part.number, 'danger')
+        previous = pose
+    return danger
+
+
 @dataclass(frozen=True)
 class Clip:
     start: int
@@ -113,16 +144,28 @@ def clip_for(moment, part):
     return Clip(max(part.start, stop - CLIP_TICKS), stop, moment)
 
 
-def montage(track, moments):
+def montage(track, moments, chapters=None):
     """A bounded chronological selection. Dense events share the same footage."""
     last = next(reversed(track.levels))
     clips = []
 
     def include(moment):
         candidate = clip_for(moment, track.levels[moment.level])
-        if any(c.stop > candidate.start and c.start < candidate.stop for c in clips):
-            return
-        clips.append(candidate)
+        start, stop = candidate.start, candidate.stop
+        # A slight overlap between two run-ups should not discard an entire
+        # highlight. Trim against the clips already chosen, never the event.
+        for clip in clips:
+            if start >= clip.stop or stop <= clip.start:
+                continue
+            if clip.start <= moment.tick < clip.stop:
+                return
+            if moment.tick < clip.start:
+                stop = clip.start
+            else:
+                start = clip.stop
+            if stop - start < 4 * TICKS_PER_SECOND:
+                return
+        clips.append(Clip(start, stop, moment))
 
     # Keep the finish and give distinct kinds of event a turn before filling
     # spare places. A long series of retries should never consume the reel.
@@ -132,20 +175,37 @@ def montage(track, moments):
     for kind in ('gain', 'loss'):
         if kind in groups:
             groups[kind].sort(key=lambda m: -m.amount)
+    repeats = []
+    seen = set()
     for index in range(max(map(len, groups.values()), default=0)):
         for kind in ('finish', 'bookmark', 'best', 'gain', 'loss', 'death', 'retry'):
             rows = groups.get(kind)
             if rows and index < len(rows):
-                include(rows[index])
+                mark = rows[index]
+                if kind in ('death', 'retry') and (mark.level, kind) in seen:
+                    repeats.append(mark)
+                    continue
+                seen.add((mark.level, kind))
+                include(mark)
                 if len(clips) == MAX_CLIPS:
                     return tuple(sorted(clips, key=lambda c: c.start))
-    # A clean first victory can have no other markers. Show how each level
-    # ended without pretending that every exit set a new personal record.
+    # A clean first victory can have no other markers. Vary the selection
+    # without pretending that every exit set a new personal record.
+    danger_count = 0
     for n, part in track.levels.items():
         if n != last and not any(c.moment.level == n for c in clips):
-            include(Moment(part.start + part.ticks - 1, n, 'end'))
+            choice = chapters.get(n) if chapters else None
+            if choice and choice.kind == 'danger':
+                danger_count += 1
+                if danger_count > 2:
+                    choice = None
+            include(choice or Moment(part.start + part.ticks - 1, n, 'end'))
             if len(clips) == MAX_CLIPS:
                 break
+    for mark in repeats:
+        if len(clips) == MAX_CLIPS:
+            break
+        include(mark)
     return tuple(sorted(clips, key=lambda c: c.start))
 
 
@@ -160,13 +220,16 @@ class Highlights:
         self.events.extend(personal(track, previous, solo=pair is None))
         if pair:
             self.events.extend(differences(pair))
-        self.events.append(Moment(track.ticks, next(reversed(track.levels)), 'finish'))
+        last = next(reversed(track.levels))
+        self.events.append(Moment(track.ticks, last, 'finish'))
+        covered = {m.level for m in self.events}
+        self.chapters = {n: chapter(part) for n, part in track.levels.items() if n not in covered}
         self.refresh()
 
     def refresh(self):
         stars = [Moment(t, self.track.section_at(t).number, 'bookmark') for t in self.bookmarks.points]
         self.moments = tuple(sorted(stars + self.events, key=lambda m: m.tick))
-        self.clips = montage(self.track, self.moments)
+        self.clips = montage(self.track, self.moments, self.chapters)
         self.pins = pins(self.moments, self.track.ticks)
 
     def toggle(self, tick):

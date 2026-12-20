@@ -39,11 +39,12 @@ class HighlightMenu:
             self.only_bookmarks = False
         if self.only_bookmarks:
             self.rows = [m for m in data.moments if m.kind == 'bookmark']
-        elif len(data.events) == 1:  # Clean run without a previous time to beat.
-            self.rows = sorted([*data.moments, *(c.moment for c in data.clips if c.moment.kind == 'end')],
-                               key=lambda m: m.tick)
         else:
-            self.rows = data.moments
+            # Keep the ship, pickups and close calls reachable in a quiet
+            # first run. Level exits need no extra icons on the bar.
+            chapters = [c.moment for c in data.clips if c.moment.kind in ('life', 'sword', 'danger')
+                        or c.moment.kind == 'end' and len(data.events) == 1]
+            self.rows = sorted([*data.moments, *chapters], key=lambda m: m.tick)
         self.pages = (len(self.rows) + ROWS - 1) // ROWS
         index = bisect_left(self.rows, viewer.tick, key=lambda mark: mark.tick)
         self.page = min(index // ROWS, self.pages - 1)
@@ -199,17 +200,17 @@ def draw_highlights(menu, font):
                             outline=view.gold if chosen else None)
         y = (top + bottom) // 2
         view.image.alpha_composite(symbol(mark.kind), (left + 7, y - 4))
-        view.text(format_time(mark.tick), left + 22, y, view.gold if chosen else view.muted, 'left', 77)
+        view.text(format_time(mark.elapsed), left + 22, y, view.gold if chosen else view.muted, 'left', 77)
         view.text(mark.label, right - 7, y, view.white, 'right', 125)
 
     preview = viewer.preview
     preview.dirty = False
     if isinstance(page.focus, int):
         mark = panel.visible[page.focus]
-        levels, tick = mark.levels, mark.tick
+        levels, tick = mark.levels, mark.elapsed
         picture = preview.cache.get(preview.target.sample) if preview.target else None
     else:
-        levels, tick = str(viewer.track.section_at(viewer.tick).number), int(viewer.position)
+        levels, tick = str(viewer.track.section_at(viewer.tick).number), viewer.elapsed
         picture = panel.current
     x, y = 292, 108
     rect = (x, y, x + 170, y + 122)

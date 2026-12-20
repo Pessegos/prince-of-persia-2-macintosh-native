@@ -525,6 +525,35 @@ class GhostWindowTests(HallWindow, unittest.TestCase):
         self.assertEqual(viewer.position, viewer.total)
         self.key('Escape')
 
+    def test_paused_bookmark_feedback_clears_and_releases_the_single_viewer_timer(self):
+        scene = self.scene
+        page = self.run_and_win()
+        self.key('Return')
+        self.key('Return')
+        jobs = {}
+
+        def after(delay, callback):
+            token = object()
+            jobs[token] = callback
+            return token
+
+        with patch.multiple(scene.root, after=after, after_cancel=jobs.pop):
+            self.click('replay')
+            self.key('space')
+            viewer = page.speed.ghost.viewer
+            jobs.popitem()[1]()
+            self.assertFalse(jobs)
+            self.key('b')
+            self.assertIn('Bookmark added', viewer.notice)
+            self.assertEqual(len(jobs), 1)
+            viewer.notice_until = 0
+            jobs.popitem()[1]()
+            self.assertFalse(viewer.notice or viewer.playing or viewer.pending or jobs)
+            self.assertEqual(viewer.tick, 0)
+            self.key('b')
+            self.key('Escape')
+            self.assertFalse(viewer.pending or jobs)
+
     def test_seek_card_uses_the_full_picture_at_window_and_screenshot_scale(self):
         from PIL import Image, ImageChops, ImageTk
         from pop2.game_ui import VISIBLE_VIEWPORT

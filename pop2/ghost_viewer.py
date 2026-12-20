@@ -55,6 +55,7 @@ class RouteViewer(ReplayPictures):
         self.preview = SeekPreview(track, resources, comparison=comparison)
         self.timelines = timelines or {track: Highlights(track, pair=comparison)}
         self.reel = None
+        self.selected = None
         self.panel = None
         self.markers = 'auto'
         self.near_bar = False
@@ -64,6 +65,10 @@ class RouteViewer(ReplayPictures):
     @property
     def highlights(self):
         return self.timelines[self.track]
+
+    @property
+    def elapsed(self):
+        return self.selected.elapsed if self.selected else int(self.position)
 
     def align(self, comparison):
         if comparison != self.comparison:
@@ -110,6 +115,12 @@ class RouteViewer(ReplayPictures):
             self.notice = self.highlights.bookmarks.error
         self.notice_until = time.monotonic() + 2
 
+    def expire_notice(self):
+        if self.notice and time.monotonic() >= self.notice_until:
+            self.notice = ''
+            return True
+        return False
+
     def pin_at(self, x):
         if self.markers != 'off' and not self.panel and not self.dragging:
             return next((pin for pin in self.highlights.pins if pin.x - 5 <= x < pin.x + 5), None)
@@ -124,12 +135,13 @@ class RouteViewer(ReplayPictures):
         self.align(self.alignment(moment))
         self.reel = None
         self.reposition(moment.tick)
+        self.selected = moment
 
     def preview_moment(self, x, moment, caption):
         pair = self.alignment(moment)
         if pair != self.preview.reader.comparison:
             self.preview.reset(self.track, self.resources, pair)
-        return self.preview.move(x, moment.tick, caption=caption, paired=moment.paired)
+        return self.preview.move(x, moment.tick, caption=caption, moment=moment)
 
     def index_jumps(self):
         self.levels = [s.start for s in self.track.levels.values()]
@@ -224,6 +236,7 @@ class RouteViewer(ReplayPictures):
 
     def reposition(self, tick):
         self.swap_back = None
+        self.selected = None
         self.notice = ''
         self.sync_sound(stop=True)
         self.position = max(0, min(self.total, tick))
@@ -289,6 +302,9 @@ class RouteViewer(ReplayPictures):
         self.preview.hide()
         self.dragging = key == 'seek' and x is not None
         if key == 'play':
+            if self.selected:
+                self.position = self.elapsed
+                self.selected = None
             if self.position == self.total:
                 if self.reel:
                     self.select_clip(0)
@@ -374,7 +390,7 @@ class RouteViewer(ReplayPictures):
             hovered = self.pin_at(point.x) if point and point.caption else None
             draw_pins(image, draw, self.highlights.pins, hovered)
         if not self.preview.target:
-            message = self.notice if self.notice and time.monotonic() < self.notice_until else ''
+            message = self.notice
             if not message and focus == 'highlights':
                 message = 'H  Highlights     B  Bookmark'
             if message:
@@ -430,5 +446,5 @@ class RouteViewer(ReplayPictures):
                 dx = 1 if key == 'next' else -1
                 draw.polygon(((cx - dx * 4, 370), (cx + dx * 3, 374), (cx - dx * 4, 378)), fill=colour)
                 draw.line((cx + dx * 5, 370, cx + dx * 5, 378), fill=colour)
-        text(f'{format_time(int(self.position))} / {format_time(self.total)}', 411, 374, gold, 195)
+        text(f'{format_time(self.elapsed)} / {format_time(self.total)}', 411, 374, gold, 195)
         return image

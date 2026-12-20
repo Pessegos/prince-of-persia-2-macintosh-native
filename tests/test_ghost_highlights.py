@@ -10,7 +10,7 @@ from pop2.ghost_bookmarks import Bookmarks, FILE_LIMIT, MAX_BOOKMARKS
 from pop2.ghost_comparison import Comparison
 from pop2.ghost_highlights import CLIP_TICKS, MAX_CLIPS, Highlights, Moment, montage
 from pop2.ghost_markers import pins
-from pop2.ghost_pose import DIED, LOADED, RETRY
+from pop2.ghost_pose import DIED, HIDDEN, LOADED, RETRY, SECOND_SWORD, SHADOW
 from pop2.ghost_track import Track
 from tests.test_ghost_track import pose, segment
 from tests.test_hall_history import finish
@@ -173,6 +173,44 @@ class HighlightTests(unittest.TestCase):
             self.assertEqual((clip.start, clip.stop), (i * 2000 - CLIP_TICKS, i * 2000))
         self.assertEqual(data.clips[-1].moment.kind, 'finish')
 
+    def test_quiet_levels_show_recorded_pickups_and_close_calls_but_not_across_loads(self):
+        a = Track()
+        segment(a, 1, [pose(1), pose(1, life=1)])
+        segment(a, 2, [pose(1), pose(1, flags=LOADED | SECOND_SWORD, sequence=91, life=1)])
+        segment(a, 3, [pose(1), pose(1, life=1), pose(1, sequence=91, flags=SECOND_SWORD)])
+        segment(a, 4, [pose(1), pose(1, sequence=78, life=4, capacity=4)])
+        segment(a, 5, [pose(1), pose(1, flags=SHADOW, life=1)])
+        segment(a, 6, [pose(1, flags=HIDDEN), pose(1, life=1)])
+        segment(a, 7, [pose(1), pose(1, sequence=91), pose(1, sequence=78)])
+        segment(a, 8, [pose(1), pose(1, life=1)])
+        segment(a, 9, [pose(1), pose(1, life=1)])
+        segment(a, 10, [pose(1), pose(1, life=1)])
+        data = Highlights(a)
+        self.assertEqual([c.moment.kind for c in data.clips],
+                         ['danger', 'end', 'sword', 'life', 'end', 'end', 'end', 'danger', 'end', 'finish'])
+        self.assertEqual([m.kind for m in data.moments], ['finish'])
+        self.assertEqual(data.clips[2].moment.tick, a.levels[3].start + 10)
+        with patch('pop2.ghost_highlights.chapter', side_effect=AssertionError):
+            self.assertTrue(data.toggle(1))
+            self.assertEqual(data.clips[0].moment.kind, 'bookmark')
+            self.assertTrue(data.toggle(1))
+            self.assertEqual(data.clips[0].moment.kind, 'danger')
+
+    def test_trim_a_short_overlap_and_reserve_space_for_other_levels_after_repeated_deaths(self):
+        a = Track()
+        segment(a, 1, [pose(1)] * 6000)
+        segment(a, 2, [pose(1)] * 200)
+        segment(a, 3, [pose(1)] * 200)
+        events = [Moment(300, 1, 'gain', 55), Moment(891, 1, 'bookmark')]
+        events.extend(Moment(t, 1, 'death') for t in range(1800, 29800, 700))
+        events.append(Moment(a.ticks, 3, 'finish'))
+        clips = montage(a, events)
+        self.assertEqual(len(clips), MAX_CLIPS)
+        self.assertEqual([c.moment for c in clips[:2]], events[:2])
+        self.assertEqual(clips[0].stop, clips[1].start)
+        self.assertEqual([c.moment.kind for c in clips[-2:]], ['end', 'finish'])
+        self.assertTrue(all(left.stop <= right.start for left, right in zip(clips, clips[1:])))
+
     def test_dense_retries_cannot_exclude_the_finish_or_repeat_footage(self):
         a = Track()
         segment(a, 1, [pose(1)] * 16000)
@@ -200,6 +238,25 @@ class HighlightPlayerTests(unittest.TestCase):
         v = RouteViewer(a, None, comparison=Comparison(a, b) if compare else None)
         self.addCleanup(v.close)
         return v
+
+    def test_exits_hold_the_last_picture_with_the_official_split_then_resume_in_the_next_level(self):
+        v = self.viewer()
+        part = v.track.levels[1]
+        for kind in ('end', 'best', 'gain', 'loss'):
+            mark = Moment(part.ticks - 1, 1, kind)
+            self.assertEqual(mark.elapsed, part.ticks)
+            v.show_moment(mark)
+            self.assertEqual((v.elapsed, v.tick), (part.ticks, part.ticks - 1))
+            self.assertIs(v.track.section_at(v.tick), part)
+            v.activate('play')
+            self.assertTrue(v.playing)
+            self.assertEqual((v.elapsed, v.tick), (part.ticks, part.ticks))
+            self.assertEqual(v.track.section_at(v.tick).number, 2)
+        v.show_moment(v.highlights.moments[-1])
+        self.assertEqual((v.position, v.elapsed), (v.total, v.total))
+        v.activate('play')
+        self.assertTrue(v.playing)
+        self.assertEqual((v.position, v.elapsed), (0, 0))
 
     def test_automatic_seeks_skip_unheard_cues_and_finish_without_a_live_timer(self):
         from unittest.mock import Mock, call

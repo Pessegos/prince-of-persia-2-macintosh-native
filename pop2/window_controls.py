@@ -1870,7 +1870,7 @@ class WindowControls(InputRouting):
     def schedule_route_viewer(self, viewer):
         """One timer for playback and hover, including previews while paused."""
         preview = viewer.preview
-        if viewer.pending or viewer.dragging or not (viewer.playing or preview.waiting or preview.dirty):
+        if viewer.pending or viewer.dragging or not (viewer.playing or preview.waiting or preview.dirty or viewer.notice):
             return
         if viewer.playing and viewer.last is None:
             viewer.advance(time.perf_counter())
@@ -1885,11 +1885,15 @@ class WindowControls(InputRouting):
             playing = viewer.playing
             if playing:
                 viewer.advance(time.perf_counter())
-            if playing or preview.dirty:
+            expired = viewer.expire_notice()
+            if playing or preview.dirty or expired:
                 self.redraw_menu()
             self.schedule_route_viewer(viewer)
 
-        timer = self.root.after(33 if viewer.playing else 16, next_picture)
+        # A bookmark made while paused needs just one final redraw. Keep
+        # the same timer responsive to a new preview or a return to play.
+        delay = 33 if viewer.playing else 16 if preview.waiting or preview.dirty else 66
+        timer = self.root.after(delay, next_picture)
         viewer.pending = functools.partial(self.root.after_cancel, timer)
 
     def hall_details_key(self):

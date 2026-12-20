@@ -28,7 +28,7 @@ def pins(moments, total):
     """Make room for adjacent icons. Group dense events, keeping bookmarks first."""
     result = []
     for moment in moments:
-        at = min(505, 1 + round(509 * moment.tick / total))
+        at = min(505, 1 + round(509 * moment.elapsed / total))
         x = max(6, at, result[-1].x + 10 if result else 0)
         if result and (x > 505 or x - at > 6):
             prev = result[-1]
@@ -61,7 +61,7 @@ INK = {'bookmark': (255, 215, 83, 255), 'death': (255, 137, 130, 255),
 
 @lru_cache(maxsize=32)
 def symbol(kind, active=False):
-    rows = ART[kind]
+    rows = ART.get(kind, ART['end'])
     mask = Image.new('L', (len(rows[0]) + 2, len(rows) + 2))
     for y, row in enumerate(rows):
         for x, pixel in enumerate(row):
