@@ -356,7 +356,8 @@ class MenuThemeTest(unittest.TestCase):
         # Options and Sound use the compact gap before Back.
         self.assertEqual(menu_theme.frame_rect(GameMenu.OPTIONS_PANEL, CAVERNS, True), (55, 12, 457, 354))
         # Display reserves two lines of help between Preview and Back.
-        self.assertEqual(menu_theme.frame_rect(GameMenu.DISPLAY_PANEL, CAVERNS, True), (55, 67, 457, 299))
+        # Two more filter rows fit above the help, 20 pixels either side of centre.
+        self.assertEqual(menu_theme.frame_rect(GameMenu.DISPLAY_PANEL, CAVERNS, True), (55, 47, 457, 319))
         self.assertEqual(menu_theme.frame_rect(GameMenu.SOUND_PANEL, CAVERNS, True), (55, 35, 457, 331))
         self.assertEqual(menu_theme.frame_rect((0, 0, 511, 383), CAVERNS), (1, 0, 510, 364))
         # Controls: its labels reach the panel's sides, so the frame stands outside them.
@@ -549,6 +550,24 @@ class MenuThemeTest(unittest.TestCase):
         colours = {colour for _count, colour in image.getcolors(1 << 20)}
         allowed = {menu_theme._rgb(colour) + (255,) for band in PALACE.bands for colour in band}
         self.assertLessEqual(colours, allowed | {(9, 9, 9, 255), (0x00, 0x18, 0x31, 255)})
+
+    def test_the_popup_sits_above_the_marks_on_the_underlying_page(self):
+        self.addCleanup(menu_theme.use, None)
+        viewport = Image.new("RGBA", (512, 384))
+        menu = GameMenu(page="sound", music_sources=("mac", "dos-sb"))
+        menu.focus = next(i for i, item in enumerate(menu.items) if item.action == "music_source")
+        menu.activate()
+        menu.key("Down")
+        left, top, right, bottom = menu.dropdown_layout().box
+        x, y, end, _ = menu.option_rect(1)
+        for theme in (RUINS, SPIDER):
+            with self.subTest(theme=theme.name):
+                menu_theme.use(theme)
+                image = menu.draw(viewport, FakeFont())
+                self.assertEqual(image.getpixel((left, bottom))[:3], menu_theme._rgb(theme.colour("accent")))
+                self.assertEqual(image.getpixel((right, top))[:3], menu_theme._rgb(theme.colour("accent")))
+                stripe = image.crop((x, y, end, y + 1))
+                self.assertEqual(stripe.getcolors(), [(end - x, menu_theme._rgb(theme.colour("selected")) + (255,))])
 
     def test_game_menu_takes_the_theme(self):
         viewport = Image.new('RGBA', (512, 384), (200, 200, 200, 255))

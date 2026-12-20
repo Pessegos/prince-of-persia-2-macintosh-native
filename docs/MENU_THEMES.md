@@ -269,6 +269,25 @@ The map picture is built on neutral grey and kept on disk, so it cannot hold a
 theme's colour. Under a theme, `DevelopmentMenu.map_layer` copies the rooms
 onto the theme's backdrop colour instead.
 
+## Dropdowns
+
+The settings, PNG size and F3 selectors use `pop2/dropdown.py`. The open
+field and list share an accent outline. A tick marks the saved choice while
+the selection colour follows the pointer or keyboard. Draw the list after
+the page watermark. Its shadow must also survive the F3 map's high-resolution
+redraw.
+
+The settings fields fit the longest value in the bitmap font, including
+space for the arrow above and the tick below. When adding choices, check
+`GameMenu.FIELD_WIDTHS` with the field open. The Discord and DOS lists
+extend left to fit their descriptions. Soundtrack setup hints appear beside
+Playback and filter help stays below the list.
+
+`Dropdown.row` and `hit` use exclusive right and bottom bounds. The outline,
+padding and shadow are outside the clickable rows. The DOS chooser reserves
+one row for its heading. Scrolling the F3 list changes the first visible
+index, leaving the row under the pointer in place.
+
 ## Pixel-perfect text
 
 Menu text keeps the font's own pixels: every font pixel covers the same
