@@ -174,3 +174,94 @@ class HighlightTests(unittest.TestCase):
         self.assertEqual(clips[-1].stop, a.ticks)
         self.assertEqual({c.moment.kind for c in clips}, {'death', 'bookmark', 'loss', 'finish'})
         self.assertLessEqual(sum(c.stop - c.start for c in clips), 180 * 60)
+
+
+class HighlightPlayerTests(unittest.TestCase):
+    def viewer(self, *, compare=False):
+        from pop2.ghost_viewer import RouteViewer
+
+        a, b = Track(), Track()
+        segment(a, 1, [pose(1)] * 125 + [pose(2)] * 210)
+        segment(b, 1, [pose(1)] * 120 + [pose(2)] * 220)
+        for t in (a, b):
+            segment(t, 2, [pose(1)] * 200)
+        v = RouteViewer(a, None, comparison=Comparison(a, b) if compare else None)
+        self.addCleanup(v.close)
+        return v
+
+    def test_automatic_seeks_skip_unheard_cues_and_finish_without_a_live_timer(self):
+        from unittest.mock import Mock, call
+        from pop2.ghost_sound import MIXED, START, Soundtrack
+
+        view = self.viewer()
+        first, last = view.track.levels.values()
+        first.stage.sounds = [(227, ((START, 1, MIXED),)), (330, ((START, 2, MIXED),))]
+        last.stage.sounds = [(10, ((START, 3, MIXED),)), (92, ((START, 4, MIXED),))]
+        engine = Mock(speaker=False)
+        view.sound = Soundtrack(view.track, engine)
+        view.watch_highlights()
+        self.assertEqual(view.tick, first.ticks - CLIP_TICKS)
+        view.advance(10)
+        view.advance(19)
+        self.assertEqual(view.reel.index, 1)
+        self.assertEqual(view.tick, view.total - CLIP_TICKS)
+        self.assertEqual(engine.playback.play_effect.call_args_list, [call(1), call(4)])
+        engine.reset.assert_called_once_with()
+        view.advance(28)
+        self.assertFalse(view.playing)
+        self.assertEqual(view.position, view.total)
+        view.activate('play')
+        self.assertEqual((view.reel.index, view.playing), (0, True))
+        self.assertEqual(view.tick, first.ticks - CLIP_TICKS)
+        view.activate('next')
+        self.assertEqual(view.reel.index, 1)
+        view.activate('next')
+        self.assertEqual(view.position, view.total)
+        view.activate('previous')
+        self.assertEqual(view.tick, view.total - CLIP_TICKS)
+        self.assertFalse(view.playing)
+
+    def test_pause_resume_speed_bookmark_and_manual_scrubbing(self):
+        v = self.viewer()
+        v.watch_highlights()
+        v.advance(1)
+        v.activate('play')
+        v.advance(25)
+        self.assertEqual(v.tick, v.reel.clip.start)
+        v.activate('rate')
+        v.activate('play')
+        v.advance(26)
+        v.advance(27)
+        self.assertEqual(v.tick, v.reel.clip.start + 120)
+        original = v.reel.clips
+        v.highlights.toggle(v.tick)
+        self.assertIs(v.reel.clips, original)
+        v.activate('seek', x=18)
+        self.assertEqual(v.tick, v.seek_tick(18))
+        self.assertTrue(v.dragging)
+        self.assertIsNone(v.reel)
+
+    def test_comparison_aligns_the_moment_and_marks_follow_the_correct_camera(self):
+        v = self.viewer(compare=True)
+        a = v.comparison
+        v.watch_highlights()
+        self.assertEqual(v.comparison.sync, 'mark')
+        self.assertIs(v.comparison.highlight, v.reel.clip.moment.span)
+        self.assertIs(v.preview.reader.comparison, v.comparison)
+        v.activate('next')
+        self.assertEqual((v.reel.clip.moment.kind, v.comparison.sync), ('gain', 'mark'))
+        self.assertEqual(v.comparison.highlight.start, (1670, 1645))
+        v.activate('next')
+        self.assertIs(v.comparison, a)
+        v.activate('previous')
+        v.seek(100)
+        self.assertIs(v.comparison, a)
+        self.assertIsNone(v.reel)
+        v.highlights.toggle(100)
+        v.watch_highlights()
+        v.activate('swap')
+        self.assertIsNone(v.reel)
+        self.assertTrue(v.comparison.swapped)
+        self.assertEqual(v.highlights.bookmarks.points, ())
+        v.activate('swap')
+        self.assertEqual(v.highlights.bookmarks.points, (100,))

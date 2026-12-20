@@ -60,13 +60,24 @@ class GhostPage:
         if finish and self.resources is not None:
             return ghost_files.read_finish(finish, self.resources, self.path)
 
-    def watch(self, page, track, *, comparison=None, start=0):
+    def watch(self, page, track, *, comparison=None, start=0, finish=None, uninterrupted=False, highlights=False):
         """Return to the invoking screen, including a Hall row outside Speedrun."""
+        from pop2.ghost_highlights import Highlights
         from pop2.ghost_viewer import RouteViewer
 
-        self.viewer = RouteViewer(track, self.resources, comparison=comparison)
+        if comparison:
+            finish = page.reviewing
+            uninterrupted = page.review_uninterrupted
+        options = dict(history=page.history, hall=self.path, uninterrupted=uninterrupted)
+        timelines = {track: Highlights(track, finish, pair=comparison, **options)}
+        if comparison:
+            other = comparison.target
+            timelines[other] = Highlights(other, page.comparison.finish, pair=comparison.swap(), **options)
+        self.viewer = RouteViewer(track, self.resources, comparison=comparison, timelines=timelines)
         if start:
             self.viewer.seek(start)
+        if highlights:
+            self.viewer.watch_highlights()
         self.watch_return = page.view, page.focus
         page.view, page.focus = 'watch', 'play'
         return 'watch_route'
@@ -132,7 +143,7 @@ class GhostPage:
             page.page, page.focus = divmod(index, MAX_ENTRIES)
             page.view = 'ghost_runs'
         elif key == 'watch':
-            return self.watch(page, self.track)
+            return self.watch(page, self.track, finish=self.selected, uninterrupted=page.clock.uninterrupted)
         elif key == 'train':
             if self.trial:
                 self.settings.practice = 'best'

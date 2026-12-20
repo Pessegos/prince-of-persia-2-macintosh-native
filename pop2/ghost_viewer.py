@@ -1,10 +1,13 @@
 """Scrubbable route replay. The playfield is painted without simulation."""
 
 from bisect import bisect_right
+from dataclasses import dataclass, replace
 
 from PIL import Image, ImageDraw
 
 from pop2.campaign_timer import TICKS_PER_SECOND, format_time
+from pop2.ghost_comparison import Comparison
+from pop2.ghost_highlights import Clip, Highlights
 from pop2.ghost_pictures import VIEW_ERRORS, ReplayPictures
 from pop2.ghost_preview import SeekPreview
 from pop2.menu_theme import c
@@ -22,8 +25,20 @@ RATES = (1, 2, 4, .5)
 AUDIO_ERRORS = (OSError, LookupError, TypeError, ValueError, RuntimeError, OverflowError)
 
 
+@dataclass
+class Reel:
+    """Keep the selection stable if the player adds a bookmark during playback."""
+    clips: tuple[Clip, ...]
+    original: Comparison | None
+    index: int = 0
+
+    @property
+    def clip(self):
+        return self.clips[self.index]
+
+
 class RouteViewer(ReplayPictures):
-    def __init__(self, track, resources, *, comparison=None):
+    def __init__(self, track, resources, *, comparison=None, timelines=None):
         super().__init__(track, resources, comparison=comparison)
         self.index_jumps()
         self.rate = 1
@@ -35,6 +50,44 @@ class RouteViewer(ReplayPictures):
         self.sound = self.audio_source = None
         self.swap_back = None
         self.preview = SeekPreview(track, resources, comparison=comparison)
+        self.timelines = timelines or {track: Highlights(track, pair=comparison)}
+        self.reel = None
+
+    @property
+    def highlights(self):
+        return self.timelines[self.track]
+
+    def align(self, comparison):
+        if comparison != self.comparison:
+            self.comparison = comparison
+            self.preview.reset(self.track, self.resources, comparison)
+            self.swap_back = self.shown = None
+
+    def watch_highlights(self):
+        self.stop_highlights()
+        self.reel = Reel(self.highlights.clips, self.comparison)
+        self.playing = True
+        self.select_clip(0)
+
+    def select_clip(self, index):
+        reel = self.reel
+        if index >= len(reel.clips):
+            self.reposition(self.total)
+            return
+        reel.index = max(0, index)
+        clip = reel.clip
+        # A gain or loss is most informative with the two passages aligned.
+        # Other clips follow the clock selected before the reel started.
+        pair = reel.original
+        if clip.moment.span:
+            pair = replace(pair, sync='mark', highlight=clip.moment.span)
+        self.align(pair)
+        self.reposition(clip.start)
+
+    def stop_highlights(self):
+        if self.reel:
+            self.align(self.reel.original)
+            self.reel = None
 
     def index_jumps(self):
         self.levels = [s.start for s in self.track.levels.values()]
@@ -46,6 +99,7 @@ class RouteViewer(ReplayPictures):
 
     def swap(self):
         """Follow the other recording and its sound at the same instant."""
+        self.reel = None
         old = self.position
         part = self.track.section_at(self.tick)
         at = self.comparison.position(part, old)
@@ -53,6 +107,8 @@ class RouteViewer(ReplayPictures):
             at = self.swap_back[1]
         other = self.comparison.swap()
         self.bind(other.run, other)
+        if self.track not in self.timelines:
+            self.timelines[self.track] = Highlights(self.track, pair=other)
         self.index_jumps()
         self.preview.reset(self.track, self.resources, other)
         self.seek(at)
@@ -115,6 +171,10 @@ class RouteViewer(ReplayPictures):
                 LOG.warning('Route audio device unavailable: %s', error)
 
     def seek(self, tick):
+        self.stop_highlights()
+        self.reposition(tick)
+
+    def reposition(self, tick):
         self.swap_back = None
         self.sync_sound(stop=True)
         self.position = max(0, min(self.total, tick))
@@ -123,6 +183,12 @@ class RouteViewer(ReplayPictures):
         self.last = None
 
     def jump(self, direction, *, levels=False):
+        if self.reel and not levels:
+            index = self.reel.index + direction
+            if self.position == self.total and direction < 0:
+                index = len(self.reel.clips) - 1
+            self.select_clip(index)
+            return
         points = self.levels if levels and len(self.levels) > 1 else self.visits
         if direction > 0:
             i = bisect_right(points, self.tick)
@@ -136,6 +202,7 @@ class RouteViewer(ReplayPictures):
     def step(self, direction):
         """One stored pose, including when a combat interval is six ticks."""
         self.playing = False
+        self.stop_highlights()
         if self.comparison:
             start, end = self.comparison.interval(self.tick)
             if direction < 0:
@@ -168,7 +235,10 @@ class RouteViewer(ReplayPictures):
         self.dragging = key == 'seek' and x is not None
         if key == 'play':
             if self.position == self.total:
-                self.seek(0)
+                if self.reel:
+                    self.select_clip(0)
+                else:
+                    self.seek(0)
             self.playing = not self.playing
             self.last = None
         elif key == 'rate':
@@ -177,9 +247,8 @@ class RouteViewer(ReplayPictures):
         elif self.comparison and key == 'swap':
             self.swap()
         elif self.comparison and key == 'sync':
-            self.comparison = self.comparison.cycle()
-            self.preview.reset(self.track, self.resources, self.comparison)
-            self.swap_back = self.shown = None
+            self.reel = None
+            self.align(self.comparison.cycle())
         elif key == 'seek' and x is not None:
             self.seek(self.seek_tick(x))
         elif key in ('previous', 'next', 'seek'):
@@ -190,7 +259,9 @@ class RouteViewer(ReplayPictures):
     def advance(self, now):
         if self.playing and not self.dragging and self.last is not None:
             self.position += max(0, now - self.last) * self.rate * TICKS_PER_SECOND
-            if self.position >= self.total:
+            if self.reel and self.position >= self.reel.clip.stop:
+                self.select_clip(self.reel.index + 1)
+            elif self.position >= self.total:
                 self.seek(self.total)
         self.last = now
         self.sync_sound()

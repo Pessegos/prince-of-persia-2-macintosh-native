@@ -27,6 +27,8 @@ class SpeedrunPage:
     result: PracticeResult | None = None
     error: str = ''
     reviewing: Finish | None = None
+    history: list = field(default_factory=list)
+    review_uninterrupted: bool = False
     comparison: Target | None = None
     pair: Comparison | None = None
     analysis: Analysis | None = None
@@ -55,6 +57,8 @@ class SpeedrunPage:
     def compare(self, finish, history, *, uninterrupted=False):
         """Browse another finish without changing the race in progress."""
         self.reviewing = finish
+        self.history = history
+        self.review_uninterrupted = uninterrupted
         self.analysis = self.comparison = self.pair = None
         self.highlights.clear()
         self.records = Records(history, uninterrupted=uninterrupted)

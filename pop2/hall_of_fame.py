@@ -164,6 +164,7 @@ class HallOfFamePage:
         self.newest = recent(self.history)
         self.best = ranking(self.history)[:MAX_ENTRIES]
         self.continuous = ranking(self.history, uninterrupted=True)[:MAX_ENTRIES]
+        self.speed.history = self.history
         self.speed.ghost.path = self.path
         self.speed.ghost.ids = available(self.path) if self.history else set()
 
@@ -178,7 +179,7 @@ class HallOfFamePage:
         if isinstance(self.focus, int):
             return self.focus
 
-    def watch_finish(self, finish):
+    def watch_finish(self, finish, *, highlights=False):
         """Read only this recording, independently of race targets and filters."""
         ghost = self.speed.ghost
         track = ghost.recording(finish)
@@ -189,7 +190,7 @@ class HallOfFamePage:
             if self.detail:
                 self.focus = 'continue' if self.celebrating else 'back'
             return 'changed'
-        return ghost.watch(self.speed, track)
+        return ghost.watch(self.speed, track, finish=finish, uninterrupted=self.filtered, highlights=highlights)
 
     @classmethod
     def browse(cls, path=None):
