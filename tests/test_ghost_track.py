@@ -90,7 +90,8 @@ class StageTests(unittest.TestCase):
         self.track.stage_bytes = 40
         self.assertIn('no sound', hint(view)[0])
         self.track.cue_count = 1
-        self.assertIn('1x', hint(view)[0])
+        for rate in ('0.5x', '1x', '2x', '4x'):
+            self.assertIn(rate, hint(view)[0])
 
     def test_solo_ship_uses_the_room_entrance_even_after_a_seek(self):
         from pop2.ghost_viewer import RouteViewer
