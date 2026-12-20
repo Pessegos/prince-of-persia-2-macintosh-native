@@ -112,13 +112,20 @@ def replay_patch(scene, source, size, previous=None):
     detail = source.info.get('replay_preview')
     if detail is None:
         return None
-    if previous is not None and detail == previous.source.info.get('replay_preview'):
+    old = previous.source.info.get('replay_preview') if previous is not None else None
+    if detail == old:
         return previous.preview
     box, picture = detail
     x, y, right, bottom = nearest_box(*nearest_axes(source.size, size), *box)
     if right <= x or bottom <= y:
         return None
-    patch = picture.fit((right - x, bottom - y))
+    target = right - x, bottom - y
+    # A slow read can leave the same picture following the pointer for several
+    # frames. Only a CRT pattern depends on its position within the window.
+    if (old and old[1] is picture and previous.preview is not None
+            and previous.profile not in TUBES and previous.preview[0].size == target):
+        return previous.preview[0], x, y
+    patch = picture.fit(target)
     return display_page(scene, patch, (x, y), size[1]), x, y
 
 
@@ -3999,7 +4006,8 @@ class WindowControls(InputRouting):
                 # Sample the finished image so the grille phase never shifts.
                 # Four scatter passes reach 1+1+2+4, the beam two more.
                 reach = 1 if profile == 'sharp' else 10
-                bands = [(l - reach, t - reach, r + reach, b + reach) for l, t, r, b in bands]
+                bands = [(left - reach, top - reach, right + reach, bottom + reach)
+                         for left, top, right, bottom in bands]
             if preview is not None:
                 bands = outside_box(bands, current[0])
             for left, top, right, bottom in bands:

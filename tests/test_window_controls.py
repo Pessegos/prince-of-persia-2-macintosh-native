@@ -258,6 +258,29 @@ class PresentationTests(unittest.TestCase):
                 actual[top:bottom, left:right] += 1
             numpy.testing.assert_array_equal(actual, expected)
 
+    def test_preview_can_move_without_resampling_but_crt_pattern_follows_the_screen(self):
+        from pop2.window_controls import NativePageShown, replay_patch
+
+        picture = Mock()
+        picture.fit.side_effect = lambda size: Image.new('RGBA', size)
+        size = 1020, 768
+        scene = SimpleNamespace(display_filter='original')
+        first = Image.new('RGBA', (510, 384))
+        first.info['replay_preview'] = (5, 209, 175, 331), picture
+        moved = first.copy()
+        moved.info['replay_preview'] = (12, 209, 182, 331), picture
+        patch = replay_patch(scene, first, size)
+        previous = NativePageShown(None, first, size, 'original', preview=patch)
+        pixels, x, y = replay_patch(scene, moved, size, previous)
+        picture.fit.assert_called_once_with((340, 244))
+        self.assertIs(pixels, patch[0])
+        self.assertEqual((x, y), (24, 418))
+        scene.display_filter = 'crt_mac'
+        scene.display_renderer = Mock(unavailable=False)
+        previous = previous._replace(profile='crt_mac')
+        replay_patch(scene, moved, size, previous)
+        scene.display_renderer.interface.assert_called_once_with(unittest.mock.ANY, 'crt_mac', (24, 418), 768)
+
 
 class SaveRenamePointerTests(unittest.TestCase):
     def test_name_hover_uses_hand_cursor_and_clears_tooltip_on_window_leave(self):
