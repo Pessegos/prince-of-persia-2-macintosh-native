@@ -1813,6 +1813,8 @@ class GameMenuSceneTests(unittest.TestCase):
 
     def test_filtered_menu_patches_match_fresh_frames_across_profile_changes(self):
         scene = self.scene
+        self.addCleanup(scene.root.update_idletasks)
+        self.addCleanup(scene.close_game_menu)
         with patch.object(scene.canvas, 'winfo_width', return_value=1440), \
                 patch.object(scene.canvas, 'winfo_height', return_value=901):
             scene.open_game_menu('options')
@@ -2206,6 +2208,8 @@ class GameMenuSceneTests(unittest.TestCase):
 
     def test_browsers_keep_the_filtered_game_at_its_original_position_under_unfiltered_controls(self):
         scene = self.scene
+        self.addCleanup(scene.root.update_idletasks)
+        self.addCleanup(scene.close_game_menu)
         scene.display_filter, scene.integer_scaling = 'crt_arcade', True
         with patch.object(scene.canvas, 'winfo_width', return_value=1400), \
                 patch.object(scene.canvas, 'winfo_height', return_value=800):
@@ -2243,6 +2247,8 @@ class GameMenuSceneTests(unittest.TestCase):
 
     def test_display_changes_invalidate_prepared_pages_even_if_the_pause_picture_is_unchanged(self):
         scene = self.scene
+        self.addCleanup(scene.root.update_idletasks)
+        self.addCleanup(scene.close_game_menu)
         scene.open_game_menu()
         size = (1400, 800)
         old_save = scene.save_page_source(*size)[3]
@@ -2261,6 +2267,8 @@ class GameMenuSceneTests(unittest.TestCase):
 
     def test_f3_only_filters_the_background_including_on_focus_changes_and_png_capture(self):
         scene = self.scene
+        self.addCleanup(scene.root.update_idletasks)
+        self.addCleanup(scene.close_dev_mode)
         scene.integer_scaling, scene.display_filter = True, 'crt_mac'
         with patch.object(scene.canvas, 'winfo_width', return_value=1400), \
                 patch.object(scene.canvas, 'winfo_height', return_value=800), \
