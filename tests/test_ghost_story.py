@@ -140,6 +140,24 @@ class StoryPlayerTests(unittest.TestCase):
                                  [call(1, **tempo), call(2, **tempo)])
                 self.assertEqual(view.rate, rate)
 
+    def test_cutscenes_off_still_plays_the_opening_sound_exactly_once_at_each_rate(self):
+        for rate in (.5, 1, 2, 4):
+            with self.subTest(rate=rate):
+                view = self.viewer()
+                view.cutscenes = False
+                view.rate = rate
+                view.track.levels[2].stage.sounds = [(0, ((START, 2, MIXED),))]
+                engine = Mock(speaker=False)
+                view.sound = Soundtrack(view.track, engine, scenes=view.stories[view.track])
+                view.seek(295)
+                view.advance(30)
+                self.assertIsNone(view.advance(30.25))
+                self.assertGreater(view.position, 300)
+                self.assertIsNone(view.advance(30.3))
+                tempo = {} if rate == 1 else {'tempo': rate}
+                engine.playback.play_effect.assert_called_once_with(2, **tempo)
+                self.assertTrue(view.playing)
+
     def test_manual_navigation_is_direct_and_rewinding_lets_the_same_film_play_again(self):
         view = self.viewer()
         view.advance(1)

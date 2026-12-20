@@ -1680,6 +1680,12 @@ class ViewerSceneTests(unittest.TestCase):
         gallery = self.open_viewer()
         scene.start_cutscene_replay()
         replay = scene.cutscene_replay
+        # C controls only story scenes embedded in a Hall recording.
+        event = SimpleNamespace(keysym='c', state=0)
+        scene.dev_key_press(event)
+        scene.dev_key_release(event)
+        self.assertIs(scene.cutscene_replay, replay)
+        self.assertFalse(replay.paused)
         event = SimpleNamespace(keysym='Escape', state=0)
         for paused in (True, False):
             scene.dev_key_press(event)
