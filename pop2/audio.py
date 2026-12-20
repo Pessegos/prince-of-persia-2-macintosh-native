@@ -14,6 +14,7 @@ import time
 import numpy as np
 
 from pop2.paths import ASSET_DIR
+from pop2 import ghost_sound
 from pop2.audio_duck import PcmGateDuck
 from pop2.audio_release import AmbientTail, PcmRelease, VictoryClock, seamless_loop
 from pop2.audio_loop import (
@@ -1092,6 +1093,7 @@ class AudioEngine:
         self.gate_events = None
         self.pending_effects = {}
         self.stopped_effects = set()
+        self.played = ghost_sound.Played()
         self.effect_buses = ("effect", "mechanism") if mix_mechanisms else ("effect",)
         if self.split_mechanisms:
             self.effect_buses += ('closing',)
@@ -1412,6 +1414,8 @@ class AudioEngine:
         play = getattr(self.playback, 'play_ambient', None)
         if play is not None:
             play(kind, pan)
+            if kind == 'bat':
+                self.played.pending.append((ghost_sound.BAT, 0, round(pan * 1000)))
 
     def play_ui(self, kind):
         if not self.sound_enabled:
@@ -1663,6 +1667,9 @@ class AudioEngine:
         self.add_song(cues[method] if method < len(cues) else LATE_DEATH_CUES[method], death=True)
 
     def stop_sound(self, cue):
+        if cue == SURF_CUE:
+            self.played.surf = False
+        self.played.pending.append((ghost_sound.STOP, cue, 0))
         self.stopped_effects.add(cue)
         self.pending_effects.pop(cue, None)
         if self.mix_effects:
@@ -1707,6 +1714,7 @@ class AudioEngine:
                 if cue in playing:
                     if cue in EFFECT_LOOPS and hasattr(self.playback, 'sustain_effect'):
                         self.playback.sustain_effect(cue)
+                        self.played.pending.append((ghost_sound.HOLD, cue, ghost_sound.MIXED))
                         continue
                     # The original restarts sword clashes, debris impacts and
                     # desert stone rises before the preceding tail ends.
@@ -1714,6 +1722,9 @@ class AudioEngine:
                         continue
                     self.playback.stop_effect(cue)
                 self.playback.play_effect(cue)
+                self.played.pending.append((ghost_sound.START, cue, ghost_sound.MIXED))
+                if cue == SURF_CUE:
+                    self.played.surf = True
             self.pending_effects.clear()
         for bus in self.effect_buses:
             cue = getattr(self, f"pending_{bus}")
@@ -1728,11 +1739,13 @@ class AudioEngine:
                              and self.cues[cue]["priority"] <= rule["priority"])
             if interrupt:
                 self.playback.play(bus, cue)
+                self.played.pending.append((ghost_sound.START, cue, ghost_sound.BUSES.index(bus)))
                 setattr(self, f"current_{bus}", cue)
             elif cue == current and cue in GATE_LOOP_CUES:
                 sustain = getattr(self.playback, "sustain_gate", None)
                 if sustain is not None:
                     sustain(bus) if bus == 'closing' else sustain()
+                    self.played.pending.append((ghost_sound.HOLD, cue, ghost_sound.BUSES.index(bus)))
         if self.pending_song is not None:
             fade_in = 0
             horse_start = None
@@ -1782,6 +1795,7 @@ class AudioEngine:
             self.scene_timing = {}
             self._track_song(self.current_music, entry, offset, horse_start=horse_start)
         self.stopped_effects.clear()
+        self.played.finish()
 
     def _prepare_gate_events(self):
         # Keep the native cue list untouched. Attribute before coalescing so
@@ -1801,6 +1815,7 @@ class AudioEngine:
             # ends with 273/274 or, if those are lost, the sustain's expiry.
             if cue is None and getattr(self, f'current_{bus}') == 17:
                 if self.playback.busy(bus):
+                    self.played.pending.append((ghost_sound.RELEASE, 0, ghost_sound.BUSES.index(bus)))
                     release = getattr(self.playback, 'release_gate', None)
                     if release is not None:
                         release(bus)
@@ -1904,6 +1919,7 @@ class AudioEngine:
 
     def reset(self, keep_music=False):
         """Stop every sound; with `keep_music`, the playing song continues."""
+        self.played = ghost_sound.Played()
         self.scene_managed = False
         self.room_song_scope = None
         self.room_song_requested = False
