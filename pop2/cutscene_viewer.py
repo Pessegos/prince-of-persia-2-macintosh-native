@@ -375,24 +375,19 @@ class CutsceneControls:
                 setattr(gallery, name, getattr(gallery, name).copy())
             gallery.grid_in_place = False   # the live viewer's shelf is not its to draw over
         frame = self.draw_screenshot_notice(gallery.draw(self.cutscene_gallery_source(size, keep=not capture),
-            self.ui_font, visible=True, background_key=id(self.screenshot_viewport)), visible=True, uniform=True)
+            self.ui_font, visible=True, background_key=self.menu_picture_key()), visible=True, uniform=True)
         return frame if frame.mode == 'RGB' else frame.convert('RGB')
 
     def cutscene_gallery_source(self, size, keep=True):
         """The picture the viewer's page is drawn over: the game's, as the window shows it,
         in a window-sized black picture."""
-        from pop2.game_ui import fit_viewport
+        from pop2.game_ui import fit_menu_viewport
 
-        cached = getattr(self, '_cutscene_gallery_source', None)
-        if cached is not None and cached[0] is self.screenshot_viewport and cached[1] == size:
-            return cached[2]
-        source = Image.new('RGBA', size, '#080808')
-        fitted, origin = fit_viewport(*size)
-        source.paste(self.screenshot_viewport.crop((1, 0, 511, 384)).resize(
-            fitted, Image.Resampling.NEAREST), origin)
-        if keep:
-            self._cutscene_gallery_source = self.screenshot_viewport, size, source
-        return source
+        window = self.canvas.winfo_width(), self.canvas.winfo_height()
+        fitted, position = fit_menu_viewport(*window)
+        if size != fitted:  # PNG export or a page prepared at another resolution
+            window, position = size, (0, 0)
+        return self.menu_picture('_cutscene_gallery_source', size, position, window, keep=keep)
 
     def present_cutscene_gallery(self, size, position):
         from PIL import ImageTk
@@ -409,7 +404,7 @@ class CutsceneControls:
         previous = getattr(self, '_cutscene_gallery_frame', None)
 
         def appearance():
-            return (id(self.screenshot_viewport), id(self.ui_font), gallery.index, gallery.focus,
+            return (self.menu_picture_key(), id(self.ui_font), gallery.index, gallery.focus,
                     gallery.error, gallery.collection.error, frozenset(gallery.collection.seen),
                     gallery.developer, gallery.chapters, getattr(self, 'screenshot_toast', None))
 
@@ -428,7 +423,7 @@ class CutsceneControls:
             # left, and so is its photo below, and the page's photo only where its message
             # changed. Under the strip, the page's photo is not seen (as while it scrolls).
             gallery.prepare(self.cutscene_gallery_source(size), self.ui_font, visible=True,
-                            background_key=id(self.screenshot_viewport))
+                            background_key=self.menu_picture_key())
             redrawn = gallery.ground_redrawn
             if previous[3][0] == gallery.background_cache[0]:
                 fast = True

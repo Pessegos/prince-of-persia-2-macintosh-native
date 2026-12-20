@@ -95,7 +95,7 @@ def warm_steps(scene):
         source = scene.save_page_source(width, height)[3]
         yield
         SaveBrowser((), ground_cache=scene.save_page_grounds()).draw(
-            source, font, visible=True, background_key=id(scene.screenshot_viewport))
+            source, font, visible=True, background_key=scene.menu_picture_key())
         yield
     saves = scene.prepare_save_page(width, height) if hasattr(scene, 'prepare_save_page') else None
     yield
@@ -154,7 +154,7 @@ def cutscene_steps(scene, size, font, theme, done):
         yield from card_steps(scene, viewer, size, font)
     scene.take_cutscene_shelf(viewer)
     page = viewer.draw(scene.cutscene_gallery_source(size), font, visible=True,
-                       background_key=id(scene.screenshot_viewport))
+                       background_key=scene.menu_picture_key())
     scene.cutscene_viewer_ground = scene.screenshot_viewport, viewer.background_cache
     scene.keep_cutscene_shelf(viewer)
     done.add(('cutscenes', theme.name, size))

@@ -43,15 +43,15 @@ SHORTCUT_PAGES = {'confirm_new': 'confirm', 'save': 'saves', 'open': 'saves', 'o
                   'controls': 'controls', 'cutscenes': 'cutscenes', 'hall': 'hall', 'about': 'about'}
 
 
-def game_display(scene):
-    """Only native pages use the game's scaling. Wide browsers and the development
-    map have their own layout, hit testing and full-resolution text."""
+def game_display(scene, *, background=False):
+    """The game picture keeps its display settings underneath a separate UI.
+    The UI itself has its own layout, hit testing and full-resolution text."""
     menu = getattr(scene, 'game_menu', None)
-    if (getattr(scene, 'dev_menu', None) is not None
+    if not background and (getattr(scene, 'dev_menu', None) is not None
             or (getattr(menu, 'page', None) in ('screenshots', 'saves', 'cutscenes')
                 and getattr(scene, 'cutscene_replay', None) is None)):
         return 'original', False
-    if getattr(menu, 'preview_filter', ''):
+    if not background and getattr(menu, 'preview_filter', ''):
         profile, integer = menu.preview_filter, menu.preview_integer
     else:
         profile = getattr(scene, 'display_filter', 'original')
@@ -189,6 +189,7 @@ class NativePageShown(NamedTuple):
     size: tuple[int, int]
     profile: str
     pixels: numpy.ndarray | None = None
+    background: Image.Image | None = None
 
 
 class SavePageShown(NamedTuple):
@@ -892,6 +893,16 @@ class WindowControls(InputRouting):
         self.redraw_screenshot_gallery()
         self.schedule_screenshot_gallery()
 
+    def capture_menu_background(self, scale):
+        """The galleries expect the composition buffer's two padding columns.
+        Sample the game at PNG resolution before putting the interface over it."""
+        size = (512 * scale, 384 * scale)
+        profile, _ = game_display(self, background=True)
+        if profile == 'original':
+            return self.screenshot_viewport.resize(size, Image.Resampling.NEAREST)
+        return self.menu_backdrop(self.screenshot_viewport, size, (510 * scale, 384 * scale),
+                                  (scale, 0), profile)
+
     def capture_screenshot(self, *, include_ui=False):
         menu = self.game_menu if self.game_menu is not None and self.game_menu.page == "screenshots" else None
         profile = game_display(self)[0] if include_ui else 'original'
@@ -902,9 +913,9 @@ class WindowControls(InputRouting):
                 raise ValueError("No game frame is available yet")
             if include_ui and self.game_menu is not None and self.game_menu.page == 'saves':
                 scale = self.screenshot_settings.scale
-                source = self.screenshot_viewport.resize((512 * scale, 384 * scale), Image.Resampling.NEAREST)
+                source = self.capture_menu_background(scale)
                 viewport = self.draw_screenshot_notice(self.game_menu.save_browser.draw(
-                    source, self.ui_font, background_key=id(self.screenshot_viewport)))
+                    source, self.ui_font, background_key=self.menu_picture_key()))
             elif (include_ui and self.game_menu is not None and self.game_menu.page == 'cutscenes'
                     and getattr(self, 'cutscene_replay', None) is None):
                 scale = self.screenshot_settings.scale
@@ -914,7 +925,7 @@ class WindowControls(InputRouting):
                 framed_ui = True
             elif include_ui and menu is not None and menu.screenshot_gallery is not None:
                 scale = self.screenshot_settings.scale
-                source = self.screenshot_viewport.resize((512 * scale, 384 * scale), Image.Resampling.NEAREST)
+                source = self.capture_menu_background(scale)
                 viewport = self.draw_screenshot_notice(menu.screenshot_gallery.draw(source, self.ui_font))
             elif include_ui and self.dev_menu is not None and self.dev_menu.preview_enabled:
                 # The map page as the window shows it: a wide window's page is as wide (map_width).
@@ -924,6 +935,11 @@ class WindowControls(InputRouting):
                 visible = source.crop((scale, 0, (width + 1) * scale, 384 * scale))
                 viewport = self.dev_menu.present_map(visible, self.ui_font)
                 framed_ui = True
+            elif include_ui and self.dev_menu is not None and getattr(self, 'dev_layered', False):
+                scale = self.screenshot_settings.scale
+                background = self.capture_menu_background(scale)
+                overlay = viewport.resize(background.size, Image.Resampling.NEAREST)
+                viewport = Image.alpha_composite(background, overlay)
             elif profile != 'original':
                 # F8 keeps the clean pixels. Shift+F8 samples the effect at the
                 # requested PNG resolution, independent of the window and bars.
@@ -2941,13 +2957,10 @@ class WindowControls(InputRouting):
             refresh_pointer(root)   # on the screen now, not when the pointer next moves
 
     def screenshot_gallery_placement(self, gallery, width, height):
-        """Where the screenshots page goes in a window: the game's picture (size, position),
-        then the page's, which is wider in a wide window."""
-        size, position = fit_viewport(width, height)
+        """The page fits the window independently of the picture behind it."""
         if gallery.wide_layout(width, height)[0]:
-            # The wide page fills the window; the game's picture stays centred behind it.
-            return size, position, *fit_menu_viewport(width, height)
-        return size, position, size, position
+            return fit_menu_viewport(width, height)
+        return fit_viewport(width, height)
 
     def show_screenshot_held(self, gallery, size, position):
         """Show the picture being dragged in a canvas item of its own over the page,
@@ -3038,18 +3051,27 @@ class WindowControls(InputRouting):
         width, height = self.canvas.winfo_width(), self.canvas.winfo_height()
         if width <= 1 or height <= 1:
             width, height = VISIBLE_SIZE[0] * 2, VISIBLE_SIZE[1] * 2
-        size, position = self.screenshot_gallery_placement(gallery, width, height)[2:]
+        size, position = self.screenshot_gallery_placement(gallery, width, height)
         if (size, position) != presented[5]:
             return False
         self.show_screenshot_held(gallery, size, position)
         return True
+
+    def draw_dev_page(self, viewport):
+        # The map fills its page. Only the tools panel lets the game show
+        # through, including the translucent veil and edges of its frame.
+        self.dev_layered = (not self.dev_menu.map_enabled
+                            and game_display(self, background=True) != ('original', False))
+        if self.dev_layered:
+            viewport = Image.new('RGBA', viewport.size)
+        return self.dev_menu.draw(viewport, self.ui_font)
 
     def redraw_dev_menu(self):
         # F3 pauses the world; pointer changes only need the frozen picture under the menu.
         underlay = self.kept_menu_underlay()
         menu_theme.forget_drawn_frame()
         self.native_viewport = self.draw_screenshot_notice(
-            self.dev_menu.draw(self.screenshot_viewport if underlay is None else underlay, self.ui_font))
+            self.draw_dev_page(self.screenshot_viewport if underlay is None else underlay))
         self.menu_frame = menu_theme.drawn_frame()
         self.present_viewport()
 
@@ -3347,7 +3369,10 @@ class WindowControls(InputRouting):
         profile, integer = game_display(self)
         size, position = fit_viewport(width, height, integer=integer)
         dev = getattr(self, 'dev_menu', None)
+        background = None
         visible = VISIBLE_VIEWPORT
+        if dev is None or dev.map_enabled:
+            self.dev_menu_source = None
         if dev is not None and dev.map_enabled:
             units, map_size, map_position = self.dev_map_placement(width, height)
             if dev.page_width != units:
@@ -3356,11 +3381,14 @@ class WindowControls(InputRouting):
                 underlay = self.kept_menu_underlay()
                 menu_theme.forget_drawn_frame()
                 self.native_viewport = self.draw_screenshot_notice(
-                    dev.draw(self.screenshot_viewport if underlay is None else underlay, self.ui_font))
+                    self.draw_dev_page(self.screenshot_viewport if underlay is None else underlay))
                 self.menu_frame = menu_theme.drawn_frame()
             if dev.map_width != 510:
                 size, position = map_size, map_position
                 visible = (1, 0, 1 + dev.map_width, VISIBLE_SIZE[1])
+        elif dev is not None and getattr(self, 'dev_layered', False):
+            background = self.menu_picture('dev_menu_source', size, position, (width, height),
+                                           viewport=self.kept_menu_underlay())
         # Kept only while the window shows menus drawn at the game's resolution (see patch_native_menu).
         native_menu, self.native_menu_frame = getattr(self, 'native_menu_frame', None), None
         # What the photo shown holds, should another take its place (show_photo keeps it).
@@ -3405,14 +3433,9 @@ class WindowControls(InputRouting):
         game_menu = getattr(self, 'game_menu', None)
         gallery = getattr(game_menu, 'screenshot_gallery', None) if getattr(game_menu, 'page', None) == 'screenshots' else None
         if gallery is not None:
-            fitted, origin, size, position = self.screenshot_gallery_placement(gallery, width, height)
+            size, position = self.screenshot_gallery_placement(gallery, width, height)
             spread, shift = gallery.wide_layout(width, height)
-            cached = getattr(self, 'screenshot_gallery_source', None)
-            if cached is None or cached[0] is not self.screenshot_viewport or cached[1] != size:
-                source = self.menu_backdrop(fitted, origin, size, position)
-                self.screenshot_gallery_source = self.screenshot_viewport, size, source
-            else:
-                source = cached[2]
+            source = self.menu_picture('screenshot_gallery_source', size, position, (width, height))
             # A dragged picture is shown over the page by itself (show_screenshot_held). The page
             # stays RGBA: Tk is given only the parts that changed, their alpha ignored. It is
             # drawn in place: the page shown, drawn over again where it changed.
@@ -3420,7 +3443,7 @@ class WindowControls(InputRouting):
             redrawn = gallery.redrawn
             frame = self.draw_screenshot_notice(page, visible=True, uniform=bool(spread), inset=shift)
             previous = getattr(self, 'screenshot_gallery_frame', None)
-            state = id(self.screenshot_viewport), id(self.ui_font), gallery.surface_state, gallery.overlay_active
+            state = self.menu_picture_key(), id(self.ui_font), gallery.surface_state, gallery.overlay_active
             lava = self.screenshot_lava_region(gallery, size)
             refresh_lava = True
             if previous is not None and previous[0] is gallery and previous[1].size == size and previous[2] is self.image_ref:
@@ -3590,10 +3613,12 @@ class WindowControls(InputRouting):
                 self.frame_place = 'native', size, position, visible
                 if native_menu is None:
                     native_menu = self.menu_photo_back(size, position, profile)
-                if self.patch_native_menu(native_menu, source, size, position, profile, filtered):
+                if self.patch_native_menu(native_menu, source, size, position, profile, filtered, background):
                     return
                 native_menu = source   # remembered below, with the photo made from it
             frame = filtered if filtered is not None else source.resize(size, Image.Resampling.NEAREST)
+            if background is not None:
+                frame = Image.alpha_composite(background, frame)
         menu = getattr(self, 'dev_menu', None)
         if menu is not None and menu.preview_enabled:
             # RGB: an RGBA difference's bounding box would only see alpha.
@@ -3624,7 +3649,7 @@ class WindowControls(InputRouting):
             self.dev_map_frame = None
         self.show_photo(frame, position)
         if native_menu is source:
-            self.native_menu_frame = NativePageShown(self.image_ref, source, size, profile)
+            self.native_menu_frame = NativePageShown(self.image_ref, source, size, profile, background=background)
         if getattr(game_menu, 'page', None) == 'saves':
             self.save_menu_frame = (game_menu, frame, self.image_ref, state, listing, browser)
         if menu is not None and menu.preview_enabled:
@@ -3722,21 +3747,17 @@ class WindowControls(InputRouting):
         return shown
 
     def save_page_source(self, width, height):
-        """The picture the saves page is drawn over in a window of this size: (the game's
-        picture's size, the page's size, its place, the picture). It is kept while the menu
-        is open: the saves pages it opens, and F1's warm-up, draw over the same one."""
+        """The classic and actual page sizes, placement and frozen game picture.
+        The saves pages and F1's warm-up draw over the same picture."""
         from pop2.save_slots import SaveBrowser
 
-        size, position = fit_viewport(width, height)
-        fitted, origin = size, position
+        fitted, position = fit_viewport(width, height)
+        size = fitted
         if SaveBrowser.wide_layout(width, height)[0]:
             # The wide page fills the window; the game's picture stays centred behind it.
             size, position = fit_menu_viewport(width, height)
-        kept = getattr(self, 'save_menu_source', None)
-        if kept is None or kept[0] is not self.screenshot_viewport or kept[1] != size:
-            kept = self.save_menu_source = (self.screenshot_viewport, size,
-                                            self.menu_backdrop(fitted, origin, size, position))
-        return fitted, size, position, kept[2]
+        source = self.menu_picture('save_menu_source', size, position, (width, height))
+        return fitted, size, position, source
 
     def save_page_grounds(self):
         """The saves pages' grounds over the picture under the menu (SaveBrowser.ground_cache),
@@ -3754,10 +3775,10 @@ class WindowControls(InputRouting):
         fitted, size, position, source = self.save_page_source(width, height)
         # The page stays RGBA: Tk is given only the parts that changed, their alpha ignored.
         # Drawn in place: the page shown, drawn over again where the focus or the scroll moved.
-        page = browser.draw(source, self.ui_font, visible=True, background_key=id(self.screenshot_viewport),
-                            in_place=True)
+        picture_key = self.menu_picture_key()
+        page = browser.draw(source, self.ui_font, visible=True, background_key=picture_key, in_place=True)
         frame = self.draw_screenshot_notice(page, visible=True, uniform=size != fitted)
-        state = (id(self.screenshot_viewport), id(self.ui_font), browser.mode, browser.selected,
+        state = (picture_key, id(self.ui_font), browser.mode, browser.selected,
                  id(browser.slots), id(browser.current), browser.error, browser.status,
                  browser.save_available, browser.editing, browser.confirmation,
                  getattr(self, 'screenshot_toast', None), browser.active_path)
@@ -3816,13 +3837,14 @@ class WindowControls(InputRouting):
         put_patch(spare[0], picture, 0, 0)
         spares[picture.size] = spare[0], spare[1], shown._replace(photo=spare[0])
 
-    def patch_native_menu(self, previous, source, size, position, profile, filtered):
+    def patch_native_menu(self, previous, source, size, position, profile, filtered, background):
         """Show again a menu drawn at the game's resolution (the game menu, its options
         and controls, the tools): only the pixels that changed go into the window's photo,
         enlarged as the whole page is. A new photo of the whole window for each option the
         pointer passed, which Tk then painted again in full, took about 30 ms at 3440x1440."""
         if (previous is None or previous.photo is not self.image_ref or previous.size != size
                 or previous.profile != profile or previous.source.size != source.size
+                or previous.background is not background
                 or previous.source.mode != 'RGBA' or source.mode != 'RGBA'):
             return False
         # The shown page's packed pixels, kept once they were needed: compared as one number
@@ -3849,8 +3871,12 @@ class WindowControls(InputRouting):
                 shown_columns, shown_rows = columns[left:right], rows[top:bottom]
                 part = pixels[shown_rows[0]:shown_rows[-1] + 1, shown_columns[0]:shown_columns[-1] + 1]
                 part = part.take(shown_columns - shown_columns[0], 1).take(shown_rows - shown_rows[0], 0)
-                put_patch(self.image_ref, part.view(numpy.uint8).reshape(*part.shape, 4), left, top)
-        self.native_menu_frame = NativePageShown(self.image_ref, source, size, profile, pixels)
+                patch = part.view(numpy.uint8).reshape(*part.shape, 4)
+                if background is not None:
+                    base = background.crop((left, top, right, bottom))
+                    patch = Image.alpha_composite(base, Image.fromarray(patch))
+                put_patch(self.image_ref, patch, left, top)
+        self.native_menu_frame = NativePageShown(self.image_ref, source, size, profile, pixels, background)
         self.keep_photo_at(position)
         return True
 
@@ -3862,17 +3888,37 @@ class WindowControls(InputRouting):
         if tuple(self.canvas.coords(item)) != tuple(map(float, position)):
             self.canvas.coords(item, *position)
 
-    def menu_backdrop(self, fitted, origin, size, position):
-        """The game's picture behind a menu page drawn at the window's resolution.
+    def menu_picture_key(self):
+        # F1 can prepare a page before the player changes the display settings.
+        profile, integer = game_display(self, background=True)
+        # With integer scaling, a one-pixel resize can move the game inside
+        # the same size page because the two are centred independently.
+        window = (self.canvas.winfo_width(), self.canvas.winfo_height()) if integer else None
+        return id(self.screenshot_viewport), profile, integer, window
 
-        A wide page (``size`` differs from the ``fitted`` 4:3 picture) covers
-        the whole window; the picture then stays where the game shows it.
-        """
-        source = self.screenshot_viewport.crop(VISIBLE_VIEWPORT).resize(fitted, Image.Resampling.NEAREST)
-        if size != fitted:
-            picture, source = source, Image.new('RGBA', size, '#080808')
-            source.paste(picture, (origin[0] - position[0], origin[1] - position[1]))
-        return source
+    def menu_picture(self, slot, size, position, window, *, viewport=None, keep=True):
+        """Cache the frozen game at its own scale, in the coordinates of the UI."""
+        if viewport is None:
+            viewport = self.screenshot_viewport
+        profile, integer = game_display(self, background=True)
+        fitted, origin = fit_viewport(*window, integer=integer)
+        offset = origin[0] - position[0], origin[1] - position[1]
+        key = profile, fitted, offset
+        cached = getattr(self, slot, None)
+        if cached is not None and cached[0] is viewport and cached[1] == size and cached[3] == key:
+            return cached[2]
+        picture = self.menu_backdrop(viewport, size, fitted, offset, profile)
+        if keep:
+            setattr(self, slot, (viewport, size, picture, key))
+        return picture
+
+    def menu_backdrop(self, viewport, size, fitted, offset, profile):
+        picture = display_frame(self, viewport.crop(VISIBLE_VIEWPORT), fitted, profile)
+        if size == fitted:
+            return picture
+        background = Image.new('RGBA', size, '#080808')
+        background.paste(picture, offset)
+        return background
 
     def expose_viewport(self, _event=None):
         if self.bitmap_presenter is not None:

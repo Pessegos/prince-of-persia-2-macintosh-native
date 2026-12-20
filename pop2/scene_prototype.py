@@ -4858,7 +4858,7 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
         # over them (show_frame_motion).
         menu_theme.forget_drawn_frame()
         if self.dev_menu is not None:
-            drawn = self.dev_menu.draw(drawn, self.ui_font)
+            drawn = self.draw_dev_page(drawn)
         if self.game_menu is not None:
             self.refresh_game_menu()
             drawn = self.game_menu.draw(drawn, self.ui_font)

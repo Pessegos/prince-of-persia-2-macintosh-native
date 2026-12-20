@@ -26,11 +26,30 @@ class PresentationTests(unittest.TestCase):
         for page in ('saves', 'screenshots', 'cutscenes'):
             host.game_menu = GameMenu(page=page)
             self.assertEqual(game_display(host), ('original', False))
+            self.assertEqual(game_display(host, background=True), ('crt_mac', True))
         host.cutscene_replay = object()
         self.assertEqual(game_display(host), ('crt_mac', True))
         host.game_menu = host.cutscene_replay = None
         host.dev_menu = object()
         self.assertEqual(game_display(host), ('original', False))
+        self.assertEqual(game_display(host, background=True), ('crt_mac', True))
+
+    def test_integer_backdrop_uses_window_coordinates_even_when_the_ui_is_odd_sized(self):
+        host = WindowControls()
+        host.screenshot_viewport = Image.new('RGBA', (512, 384), 'red')
+        host.screenshot_viewport.paste('blue', VISIBLE_VIEWPORT)
+        host.integer_scaling = True
+        # An odd-width UI moves relative to the even-width game on a one-pixel resize.
+        for width, height in ((1920, 1080), (1400, 801), (1401, 801), (801, 913), (401, 312)):
+            with self.subTest(window=(width, height)):
+                ui, pos = fit_viewport(width, height)
+                size, origin = fit_viewport(width, height, integer=True)
+                frame = host.menu_picture('dev_menu_source', ui, pos, (width, height))
+                x, y = origin[0] - pos[0], origin[1] - pos[1]
+                self.assertEqual(frame.size, ui)
+                self.assertEqual(frame.getchannel('B').point(lambda v: 255 if v == 255 else 0).getbbox(),
+                                 (x, y, x + size[0], y + size[1]))
+                self.assertLess(frame.getchannel('R').getextrema()[1], 255)
 
     def test_fullscreen_intro_and_gameplay_reuse_bitmap_then_windowed_restores_tk(self):
         host = WindowControls()
