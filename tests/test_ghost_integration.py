@@ -608,12 +608,13 @@ class GhostWindowTests(HallWindow, unittest.TestCase):
         provider = scene.cutscene_preview_provider()
         provider.assets.clear()
         start = viewer.track.levels[2].start
-        with patch('pop2.intro.IntroAssets', side_effect=OSError('Missing program')), \
-                self.assertLogs('pop2.cutscene_viewer', level='ERROR'):
-            self.cross_scene(viewer, start)
-        self.assertIsNone(scene.cutscene_replay)
-        self.assertTrue(viewer.playing and viewer.pending)
-        self.assertEqual((viewer.position, viewer.notice), (start, 'Cutscene unavailable'))
+        for fault in (patch('pop2.intro.IntroAssets', side_effect=OSError('Missing program')),
+                      patch('pop2.intro.read_program', return_value=[])):
+            with fault, self.assertLogs('pop2.cutscene_viewer', level='ERROR'):
+                self.cross_scene(viewer, start)
+            self.assertIsNone(scene.cutscene_replay)
+            self.assertTrue(viewer.playing and viewer.pending)
+            self.assertEqual((viewer.position, viewer.notice), (start, 'Cutscene unavailable'))
         self.cross_scene(viewer, start)
         film = scene.cutscene_replay
         with patch.object(film.player, 'advance', side_effect=ValueError('Broken scene')), \

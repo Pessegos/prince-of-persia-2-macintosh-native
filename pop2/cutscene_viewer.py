@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from functools import partial
 import logging
 import math
+from struct import error as StructError
 import time
 from tkinter import TclError
 
@@ -17,7 +18,7 @@ from pop2.scene_music import crossfade_music
 
 
 LOG = logging.getLogger(__name__)
-FILM_ERRORS = (OSError, ValueError, LookupError, RuntimeError, TypeError, StopIteration, OverflowError)
+FILM_ERRORS = (OSError, ValueError, LookupError, RuntimeError, TypeError, StopIteration, ArithmeticError, StructError)
 
 
 class ReplayAudio:
@@ -575,7 +576,9 @@ class CutsceneControls:
             options = route.scene_options(chapter) if route else {
                 'ambience': lambda: getattr(self, 'cave_ambience_enabled', False)}
             player = chapter_player(chapter, provider.assets[stage], audio, **options)
-        except FILM_ERRORS:
+        except FILM_ERRORS + (AttributeError,):
+            # Invalid JSON structures can also fail while reading nested
+            # dictionaries in an imported program.
             if audio is not None:
                 audio.close()
             LOG.exception('Could not open cutscene %s', chapter.key)
