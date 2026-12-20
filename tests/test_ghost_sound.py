@@ -111,7 +111,7 @@ class SoundtrackTests(unittest.TestCase):
         self.audio.reset.assert_called_once_with()
         self.assertEqual(self.mixer.play_effect.call_count, 2)
 
-    def test_change_speed_on_an_impact_and_cycle_through_silent_fast_forward(self):
+    def test_change_speed_on_an_impact_and_keep_the_surf_through_every_speed(self):
         view = self.viewer
         view.seek(5)
         view.advance(10)
@@ -121,20 +121,21 @@ class SoundtrackTests(unittest.TestCase):
         stream.feed.assert_called_once_with(65 / 60)
         view.activate('rate')
         self.assertEqual(view.rate, 4)
-        self.audio.reset.assert_called_once_with()
+        self.audio.reset.assert_not_called()
+        self.mixer.play.assert_called_with('music', 41, offset=65 / 60, tempo=4)
         view.advance(11)
-        self.assertEqual(self.mixer.play.call_count, 2)
+        self.assertEqual(self.mixer.play.call_count, 3)
         view.activate('rate')
         self.assertEqual(view.rate, .5)
         self.mixer.play.assert_called_with('music', 41, offset=65 / 60, tempo=.5)
-        self.assertEqual(self.mixer.play_effect.call_args_list, [call(SURF_CUE), call(10), call(SURF_CUE)])
+        self.assertEqual(self.mixer.play_effect.call_args_list, [call(SURF_CUE), call(10)])
         view.advance(12)
         view.advance(12.25)
         self.mixer.release_surf.assert_called_once_with()
         view.activate('rate')
         self.assertEqual(view.rate, 1)
         self.mixer.play.assert_called_with('music', 41, offset=72 / 60)
-        self.assertEqual(self.mixer.play_effect.call_count, 3)
+        self.assertEqual(self.mixer.play_effect.call_count, 2)
 
     def test_paused_rate_changes_take_effect_on_resume_without_repeating_the_blow(self):
         view = self.viewer
@@ -149,7 +150,7 @@ class SoundtrackTests(unittest.TestCase):
         self.mixer.play.assert_called_with('music', 41, offset=65 / 60, tempo=.5)
         self.assertEqual(self.mixer.play_effect.call_args_list, [call(SURF_CUE), call(10)])
 
-    def test_fast_forward_skips_attacks_and_resumes_the_new_song_after_a_retry(self):
+    def test_fast_forward_only_plays_the_new_song_after_crossing_a_retry(self):
         view = self.viewer
         view.advance(10)
         for _ in range(2):
@@ -157,10 +158,29 @@ class SoundtrackTests(unittest.TestCase):
         self.mixer.reset_mock()
         view.advance(11)
         view.advance(11.125)
-        self.assertFalse(self.mixer.mock_calls)
+        self.mixer.play.assert_called_once_with('music', 32, offset=14 / 60, tempo=4)
+        self.mixer.play_effect.assert_not_called()
+        self.mixer.reset_mock()
         view.activate('rate')
         self.mixer.play.assert_called_once_with('music', 32, offset=14 / 60, tempo=.5)
         self.mixer.play_effect.assert_not_called()
+
+    def test_every_effect_bus_and_bat_use_the_rate_at_their_attack(self):
+        view = self.viewer
+        view.track.levels[2].stage.sounds = [(0, ((START, 10, MIXED), (BAT, 0, -250),
+                                                 (START, 11, 0), (START, 20, 1)))]
+        view.sound.select(view.track)
+        self.audio.effect_buses = ('effect', 'mechanism', 'closing')
+        for rate in (.5, 2, 4):
+            view.seek(0)
+            self.audio.reset_mock()
+            view.rate = rate
+            view.advance(10)
+            view.advance(10.01)
+            self.mixer.play_effect.assert_called_once_with(10, tempo=rate)
+            self.audio.play_ambient.assert_called_once_with('bat', -.25, tempo=rate)
+            self.assertEqual(self.mixer.play.call_args_list,
+                             [call('effect', 11, tempo=rate), call('mechanism', 20, tempo=rate)])
 
     def test_finished_music_is_not_restarted_by_changing_speed(self):
         view = self.viewer

@@ -647,8 +647,13 @@ class PolyphonicCueTests(unittest.TestCase):
             with self.subTest(rate=rate):
                 viewer.activate('rate')
                 self.assertEqual(viewer.rate, rate)
-                self.assertEqual(bank.busy('music'), rate != 4)
+                self.assertTrue(bank.busy('music'))
+                # The remainder of this one-second fixture fits in one
+                # 341 ms block at 4x. Longer songs queue at 4x too.
                 self.assertEqual(music.get_queue() is not None, rate in (.5, 2))
+                if rate == 4:
+                    remaining = bank.sounds[40].get_length() - viewer.tick / 60
+                    self.assertAlmostEqual(music.get_sound().get_length(), remaining / 4, delta=1 / 48000)
                 self.assertFalse(bank.playing_effects())
                 self.assertIs(channel.get_sound(), sample)
         viewer.close()

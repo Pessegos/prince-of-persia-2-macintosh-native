@@ -316,6 +316,7 @@ class MixerPlayback:
         from pygame import mixer
 
         self.mixer = mixer
+        self.replay_effects = None
         # A practice session borrows the open device above every channel of
         # the paused game, including its dynamic effects and music tails.
         self.channel_base = channel_base
@@ -570,6 +571,14 @@ class MixerPlayback:
             self.gate_duck.release(voice.effect_channel)
         self.gate_release.start(voice.effect_channel)
 
+    def _replay_effect(self, sound, tempo, cue=None):
+        if self.replay_effects is None:
+            from pop2.ghost_tempo import effect_cache
+
+            self.replay_effects = effect_cache(self.mixer)
+        delay = GATE_SLAM_DELAY if cue in GATE_SLAM_CUES else 0
+        return self.replay_effects(sound, tempo, delay)
+
     def play(self, bus, cue, offset=0, *, fade_in=0, fade_out=0, tempo=1):
         if cue in getattr(self, 'absent', ()):
             return
@@ -589,7 +598,7 @@ class MixerPlayback:
         else:
             self._end_effect_fade(self.channels[bus])
         if cue in getattr(self, 'silent', {}):
-            self._play_silence(bus, cue, offset)
+            self._play_silence(bus, cue, offset, tempo)
             return
         if bus == 'music':
             self.music_sounding = True
@@ -612,14 +621,10 @@ class MixerPlayback:
             from pop2.ghost_tempo import MusicStream
 
             return MusicStream(self.mixer, self.channels[bus], sound, tempo, offset)
-        if tempo != 1 and cue in GATE_SLAM_CUES:
-            # _Sounds._prepare delays the slam until the gate hits the
-            # floor. Retime just that silence, keeping the impact intact.
-            rate, bits, channels = self.mixer.get_init()
-            frame = abs(bits) // 8 * channels
-            original = round(rate * GATE_SLAM_DELAY) * frame
-            delay = round(rate * GATE_SLAM_DELAY / tempo) * frame
-            sound = self.mixer.Sound(buffer=bytes(delay) + sound.get_raw()[original:])
+        # Loop processors use frame offsets and identify the original
+        # sample by identity. The recording times their start and release.
+        if tempo != 1 and cue not in GATE_LOOP_CUES and cue != SURF_CUE:
+            sound = self._replay_effect(sound, tempo, cue)
         if single:
             channel = self.channels[bus]
             if cue in self.speaker_loops and not offset:
@@ -694,12 +699,12 @@ class MixerPlayback:
         start = int(max(0, offset) * rate) * (abs(bits) // 8 * channels)
         return self.mixer.Sound(buffer=sound.get_raw()[start:] or bytes(abs(bits) // 8 * channels))
 
-    def _play_silence(self, bus, cue, offset):
+    def _play_silence(self, bus, cue, offset, tempo):
         """A silent song or sound: its file's silence again and again for its
         length, so the game counts it playing as long; an effect of none
         stops the one playing, as the speaker's empty sounds do."""
         channel = self.channels[bus]
-        remaining = self.silent[cue] - max(0, offset)
+        remaining = (self.silent[cue] - max(0, offset)) / tempo
         if bus == 'music':
             self.music_sounding = False
         elif getattr(self, 'single_voice', False):
@@ -809,12 +814,12 @@ class MixerPlayback:
                     self.effects[TRAP_MOTION] = self.effects.pop(TRAP_OPEN)
         return tuple(self.effects)
 
-    def play_effect(self, cue):
+    def play_effect(self, cue, *, tempo=1):
         self.playing_effects()
         if cue in self.effects:
             return
         if cue in getattr(self, 'silent', {}) or getattr(self, 'single_voice', False):
-            self.play('effect', cue)   # the speaker's one sound
+            self.play('effect', cue, tempo=tempo)   # the speaker's one sound
             return
         if cue == SURF_CUE:
             self._stop_ambient_tail('effect')
@@ -845,7 +850,8 @@ class MixerPlayback:
         if cue == SURF_CUE or loop is not None:
             channel.play(self.sounds[cue], loops=-1)
         else:
-            channel.play(self.sounds[cue])
+            sound = self.sounds[cue]
+            channel.play(sound if tempo == 1 else self._replay_effect(sound, tempo, cue))
         self.effects[cue] = channel
         if loop is not None:
             loop.renew(index)
@@ -1002,7 +1008,7 @@ class MixerPlayback:
             if not volume:
                 voice.gate_tail.stop()
 
-    def play_ambient(self, kind, pan=0.0):
+    def play_ambient(self, kind, pan=0.0, *, tempo=1):
         """One of the ambience's sounds, from pan -1 (left) to 1 (right), gently."""
         sounds = self.ambient_sounds
         if self.single_voice:
@@ -1025,7 +1031,8 @@ class MixerPlayback:
         self.ambient_pan = (min(1.0, math.cos(angle) * math.sqrt(2)),
                             min(1.0, math.sin(angle) * math.sqrt(2)))
         self._apply_ambient_volume()
-        self.ambient_channel.play(sounds[kind])
+        sound = sounds[kind]
+        self.ambient_channel.play(sound if tempo == 1 else self._replay_effect(sound, tempo))
 
     def _apply_ambient_volume(self):
         # A paused squeak can outlive a change of master or effects volume.
@@ -1054,6 +1061,7 @@ class MixerPlayback:
 
     def close(self):
         self.stop_ui()
+        self.replay_effects = None
         if self.victory_clock is not None:
             self.victory_clock.cancel(self.victory_clock.channel)
         for tail in self.ambient_tails.values():
@@ -1423,13 +1431,16 @@ class AudioEngine:
         self._track_song(cue, entry, offset, scene=True)
         return True
 
-    def play_ambient(self, kind, pan=0.0):
+    def play_ambient(self, kind, pan=0.0, *, tempo=1):
         """A sound of the optional ambience, such as the ruins' bat waking."""
         if not self.sound_enabled or self.paused:
             return
         play = getattr(self.playback, 'play_ambient', None)
         if play is not None:
-            play(kind, pan)
+            if tempo == 1:
+                play(kind, pan)
+            else:
+                play(kind, pan, tempo=tempo)
             if kind == 'bat':
                 self.played.pending.append((ghost_sound.BAT, 0, round(pan * 1000)))
 

@@ -25,10 +25,10 @@ def tone(length):
 
 
 class TempoTests(unittest.TestCase):
-    def test_pitch_duration_and_opposite_stereo_phase_survive_both_speeds(self):
+    def test_pitch_duration_and_opposite_stereo_phase_survive_all_speeds(self):
         song = tone(RATE * 2)
         original = song.copy()
-        for speed in (.5, 2):
+        for speed in (.5, 2, 4):
             with self.subTest(speed=speed):
                 chunks = list(blocks(song, RATE, speed))
                 self.assertTrue(all(len(chunk) % 512 == 0 for chunk in chunks[:-1]))
@@ -43,7 +43,7 @@ class TempoTests(unittest.TestCase):
 
     def test_offsets_are_in_score_time_and_do_not_move_later_samples(self):
         song = tone(49001)
-        for speed in (.5, 2):
+        for speed in (.5, 2, 4):
             with self.subTest(speed=speed):
                 delayed = np.concatenate(list(blocks(song, RATE, speed, -.875)))
                 lead = int(.875 * RATE / speed)
@@ -56,19 +56,28 @@ class TempoTests(unittest.TestCase):
                 self.assertEqual(len(seek), np.ceil((len(song) - RATE // 2) / speed))
                 self.assertFalse(list(blocks(song, RATE, speed, 2)))
 
+    def test_fast_forward_matches_two_passes_across_block_boundaries(self):
+        # A transient or a short final block must survive the streaming
+        # overlap exactly as it would in a full offline rendering.
+        song = np.random.default_rng(42).integers(-30000, 30000, (190001, 2), dtype=np.int16)
+        doubled = np.concatenate(list(blocks(song, RATE, 2)))
+        expected = np.concatenate(list(blocks(doubled, RATE, 2)))
+        np.testing.assert_array_equal(np.concatenate(list(blocks(song, RATE, 4))), expected)
+
 
 class ReplayMixerTests(unittest.TestCase):
     def setUp(self):
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        data = tone(2 * RATE)
+        data = tone(3 * RATE)
         with wave.open(str(Path(directory.name) / 'note.wav'), 'wb') as wav:
             wav.setparams((2, 2, RATE, len(data), 'NONE', 'uncompressed'))
             wav.writeframes(data.tobytes())
         env = patch.dict(os.environ, {'SDL_AUDIODRIVER': 'dummy'})
         env.start()
         self.addCleanup(env.stop)
-        cues = {41: {'file': 'note.wav', 'kind': 'midi'}, 20: {'file': 'note.wav'}}
+        cues = {41: {'file': 'note.wav', 'kind': 'midi'}, 20: {'file': 'note.wav'},
+                10: {'file': 'note.wav'}, 51: {'file': 'note.wav'}}
         self.playback = MixerPlayback(directory.name, cues, mix_mechanisms=True, split_mechanisms=True)
         self.addCleanup(self.playback.close)
 
@@ -76,7 +85,7 @@ class ReplayMixerTests(unittest.TestCase):
         playback = self.playback
         channel = playback.channels['music']
         source = np.frombuffer(playback.sounds[41], np.int16).reshape(-1, 2)
-        for speed in (.5, 2):
+        for speed in (.5, 2, 4):
             with self.subTest(speed=speed), closing(MixClock(keep_blocks=True)) as tap:
                 reader = blocks(source, RATE, speed)
                 first, second = next(reader), next(reader)
@@ -107,14 +116,53 @@ class ReplayMixerTests(unittest.TestCase):
         self.assertEqual(channel.get_sound().get_raw(), expected.tobytes())
         self.assertIsNone(channel.get_queue())
 
-    def test_delay_changes_but_the_gate_impact_and_cached_sound_are_untouched(self):
+    def test_gate_delay_and_impact_scale_separately_and_leave_the_original_untouched(self):
         playback = self.playback
         channel = playback.channels['closing']
         original = playback.sounds[20].get_raw()
         impact = original[round(RATE * GATE_SLAM_DELAY) * 4:]
-        for speed in (.5, 2, 1):
+        for speed in (.5, 2, 4, 1):
             with self.subTest(speed=speed):
                 playback.play('closing', 20, tempo=speed)
-                expected = bytes(round(RATE * GATE_SLAM_DELAY / speed) * 4) + impact
-                self.assertEqual(channel.get_sound().get_raw(), expected)
+                played = channel.get_sound().get_raw()
+                delay = round(RATE * GATE_SLAM_DELAY / speed) * 4
+                self.assertEqual(played[:delay], bytes(delay))
+                self.assertEqual(played[delay:delay + 4096], impact[:4096])
+                self.assertEqual(len(played) - delay, len(impact) / speed)
+                if speed == 1:
+                    self.assertEqual(played, original)
         self.assertEqual(playback.sounds[20].get_raw(), original)
+
+    def test_mixed_and_single_effects_keep_pitch_and_reuse_only_the_same_source(self):
+        playback = self.playback
+        original = playback.sounds[10]
+        raw = original.get_raw()
+        for speed in (.5, 2, 4, 1):
+            with self.subTest(speed=speed):
+                playback.play_effect(10, tempo=speed)
+                effect = playback.effects[10].get_sound()
+                pcm = np.frombuffer(effect, np.int16).reshape(-1, 2)
+                self.assertEqual(len(pcm), 3 * RATE / speed)
+                np.testing.assert_array_equal(pcm[:, 0], -pcm[:, 1])
+                hz = np.argmax(abs(np.fft.rfft(pcm[:, 0] * np.hanning(len(pcm))))) * RATE / len(pcm)
+                self.assertAlmostEqual(hz, 440, delta=1)
+                self.assertEqual(effect is original, speed == 1)
+                playback.stop_effect(10)
+                playback.play('effect', 10, tempo=speed)
+                self.assertIs(playback.channels['effect'].get_sound(), effect)
+                self.assertEqual(original.get_raw(), raw)
+        playback.sounds[10] = playback.mixer.Sound(buffer=raw[:4000])
+        playback.play_effect(10, tempo=2)
+        self.assertEqual(len(playback.effects[10].get_sound().get_raw()), 2000)
+
+    def test_surf_keeps_its_loop_and_the_panned_bat_uses_replay_tempo(self):
+        playback = self.playback
+        playback.play_effect(51, tempo=.5)
+        self.assertIs(playback.effects[51].get_sound(), playback.sounds[51])
+        playback.play_ambient('bat', -.5)
+        bat = playback.ambient_channel.get_sound()
+        pan = playback.ambient_pan
+        playback.play_ambient('bat', -.5, tempo=4)
+        self.assertEqual(playback.ambient_pan, pan)
+        shortened = playback.ambient_channel.get_sound()
+        self.assertEqual(len(shortened.get_raw()) // 4, np.ceil(len(bat.get_raw()) / 16))

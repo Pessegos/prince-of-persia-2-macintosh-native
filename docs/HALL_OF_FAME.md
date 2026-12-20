@@ -372,15 +372,15 @@ lava, torches, collapsing bridge and harbour. No enemy AI runs during
 playback. The picture stops at the limits of timed play. Story scenes,
 menus and untimed waits are outside the recording.
 
-At **0.5×, 1× and 2×** you hear the music and game effects through
-your current sound settings. The music follows the replay speed and
-keeps its pitch. Each footstep, sword strike and other effect starts
-at its recorded moment and plays at its natural speed. In **Watch
-both**, you hear the run you are following. **Swap** switches its
-picture and sound together. Highlights use the same controls.
+At **0.5×, 1×, 2× and 4×** you hear the music and game effects through
+your current sound settings. Music, cries, footsteps and impacts
+follow the replay speed while keeping their pitch. A change of speed
+updates the music immediately and applies to effects as they start.
+In **Watch both**, you hear the run you are following. **Swap** switches
+its picture and sound together. Highlights use the same controls.
 
-Pause also pauses the sound. Dragging, stepping and **4×** fast-forward
-are silent. When sound returns, the music resumes where you landed
+Pause also pauses the sound. Dragging and stepping are silent.
+When sound returns, the music resumes where you landed
 without playing the skipped effects. Racing a ghost in a live game
 adds no sound.
 
@@ -455,13 +455,16 @@ library. No screenshots, recorded audio samples, device identifiers or
 resource paths are stored in the replay. A different soundtrack can
 change the duration or arrangement of a piece.
 
-At 1× the mixer plays the original samples. At half and double speed
-the [replay music player](../pop2/ghost_tempo.py) joins short,
-waveform-matched sections of the selected song. It uses the same cuts
-on both stereo channels and queues one block ahead. A seek or change
-of speed takes its position from the recording clock. The delay before
-a gate hits the floor also follows that clock. The cached sounds and
-the paused game's channels stay untouched.
+At 1× the mixer plays the original samples. At the other speeds the
+[replay audio player](../pop2/ghost_tempo.py) joins short, waveform-matched
+sections using the same cuts on both stereo channels. At 4× it streams
+two consecutive 2× passes. The music queues one block ahead and follows
+the recording clock after a seek or change of speed. A private cache
+holds up to 32 converted effects. A gate slam scales the silence before
+impact separately from the impact itself. Continuous loops such as surf
+and moving gates keep their original samples and follow recorded start,
+hold and release events. The paused game's channels and samples stay
+untouched.
 
 The game records locally in memory even when the ghost is off. Confirming
 a name writes the score first, then an optional
@@ -796,8 +799,9 @@ displayed shadow flame before a cast, live guards, torches, lava,
 atmosphere contacts, missing art and storage limits. The
 [sound tests](../tests/test_ghost_sound.py) cover mixing, seeking,
 rate changes, loads and shortcuts. The [tempo tests](../tests/test_ghost_tempo.py)
-check pitch, duration, stereo phase, silence before an impact and
-continuity across queued blocks at the SDL mixer output.
+check pitch, duration, stereo phase, the 4× stream against two offline
+passes, silence before an impact, reuse of effects and continuity
+across queued blocks at the SDL mixer output.
 A real-time level 1 run separately exercised SDL
 with a dummy output device. Both the live game and the replay produced
 PCM and closing the viewer restored the paused game's mixer channels.

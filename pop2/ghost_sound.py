@@ -109,8 +109,7 @@ class Soundtrack:
         source = self.source
         return (source.music_source, source.music_enabled, source.sound_enabled, tuple(source.volume_levels.items()))
 
-    def stop(self, *, remember=False):
-        self.muted_at = self.last if remember else None
+    def stop(self):
         self.stream = None
         if self.last is not None:
             self.engine.reset()
@@ -144,20 +143,13 @@ class Soundtrack:
                 self.paused = True
                 self.engine.pause(True)
             return
-        if viewer.rate not in (.5, 1, 2):
-            if self.last is not None or self.paused:
-                self.stop(remember=True)
-            return
-
         tick = viewer.tick
         changed = self.rate != viewer.rate
         self.rate = viewer.rate
         # A retry/load starts another sound world, even inside the same room.
         start = self.starts[bisect_right(self.starts, tick) - 1]
         if self.last is None or not 0 <= tick - self.last <= TICKS_PER_SECOND:
-            # Cycling through silent fast-forward can come back to sound
-            # on the very same frame. Its attacks have already played.
-            through = tick if tick == self.muted_at else tick - 1
+            through = tick - 1
             self.stop()
             # Restore continuous sounds, but never dump the intervening
             # sword blows, footsteps and door impacts onto the destination.
@@ -170,8 +162,8 @@ class Soundtrack:
             self.stop()
             self.last = start - 1
         elif changed and (self.stream is not None or self.engine.playback.busy('music')):
-            # Keep the attack and decay of each effect. Only the song
-            # changes tempo, starting at its current position in the score.
+            # Rejoin the song at its score position. Apply the new speed
+            # to future effects without repeating an attack already heard.
             self.restore(self.music, start, self.last, tick)
         if self.paused:
             self.paused = False
@@ -190,12 +182,13 @@ class Soundtrack:
             self.stream = None
 
     def play(self, kind, cue, arg, at, tick):
-        from pop2.audio import GATE_LOOP_CUES, GATE_SLAM_CUES, SURF_CUE
+        from pop2.audio import GATE_LOOP_CUES, SURF_CUE
 
         engine = self.engine
         mixer = engine.playback
+        tempo = {'tempo': self.rate} if self.rate != 1 and cue != SURF_CUE else {}
         if kind == BAT:
-            engine.play_ambient('bat', arg / 1000)
+            engine.play_ambient('bat', arg / 1000, **tempo)
         elif kind == SILENCE:
             self.stream = None
             mixer.stop('music')
@@ -231,15 +224,12 @@ class Soundtrack:
                 else:
                     if kind == START:
                         mixer.stop_effect(cue)
-                    mixer.play_effect(cue)
+                    mixer.play_effect(cue, **tempo)
             else:
                 if bus not in engine.effect_buses or engine.speaker:
                     bus = 'effect'
                 if kind == HOLD and cue in GATE_LOOP_CUES and mixer.busy(bus):
                     mixer.sustain_gate(bus)
                 else:
-                    if self.rate != 1 and cue in GATE_SLAM_CUES:
-                        mixer.play(bus, cue, tempo=self.rate)
-                    else:
-                        mixer.play(bus, cue)
+                    mixer.play(bus, cue, **tempo)
                     setattr(engine, 'current_' + bus, cue)
