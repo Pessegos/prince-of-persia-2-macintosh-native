@@ -39,10 +39,26 @@ class DisplayRenderer:
         except Exception:
             # Never keep retrying a failed driver on each game tick. Full software
             # CRT processing alone can take longer than several game updates.
-            LOG.warning("Display filter unavailable, using Original", exc_info=True)
-            self.unavailable = True
-            self.close()
+            self._failed()
             return source.resize(size, Image.Resampling.NEAREST)
+
+    def interface(self, image, profile, origin, height):
+        """A finished page or patch, with filter coverage in the alpha channel.
+        At 1:1 Sharp has no fractional source edges to resample."""
+        if not self.unavailable and profile in TUBES:
+            try:
+                if self.gpu is None:
+                    from pop2.display_gl import FilterContext
+                    self.gpu = FilterContext((510, 384))
+                return self.gpu.interface(image, TUBES[profile], profile == 'crt_arcade', origin, height)
+            except Exception:
+                self._failed()
+        return image.convert('RGB') if image.info.get('filter_coverage') else image
+
+    def _failed(self):
+        LOG.warning("Display filter unavailable, using Original", exc_info=True)
+        self.unavailable = True
+        self.close()
 
     def close(self):
         gpu, self.gpu = self.gpu, None

@@ -55,10 +55,45 @@ void main() {
 }
 """
 
-OUTPUT = COMMON + """
-uniform vec2 pixel, sigma;
+PHOSPHORS = """
 uniform float lines, mask, saturation;
-uniform bool arcade, sharp;
+uniform bool arcade;
+vec3 phosphors(vec3 c, vec2 screen, float step_y) {
+    float luma = dot(c, vec3(0.23,0.69,0.08));
+    float intensity = luma*luma;
+    float pitch = 3.14159265 * step_y;
+    float phase = -lines * sin(pitch)/pitch * cos(screen.y * 2.0*pitch);
+    c = mix(vec3(luma),c,saturation) * (1.0 + phase*(1.0-0.66*intensity));
+    ivec2 pos = ivec2(screen);
+    if (arcade) {
+        pos.x += (pos.y/3)%2;
+        c *= (pos.y%3 == 2) ? 0.963 : 1.0185;
+    }
+    vec3 grille = vec3(-0.5);
+    grille[pos.x%3] = 1.0;
+    return c * (1.0 + grille*mask*(1.0-0.56*intensity));
+}
+"""
+
+# Text, cards and map details are already drawn at output resolution. Keep
+# their pixel centres and apply the tube's screen pattern in page coordinates
+# so a patch has exactly the same pixels as part of a complete redraw.
+INTERFACE = COMMON + PHOSPHORS + """
+uniform vec2 origin;
+uniform float step_y;
+void main() {
+    vec4 c = texelFetch(picture, ivec2(gl_FragCoord.xy), 0);
+    vec2 screen = gl_FragCoord.xy + origin;
+    // Padded PNG pages and dragged thumbnails can start left of the page.
+    screen.x = mod(screen.x, 3.0);
+    vec3 lit = phosphors(c.rgb, screen, step_y);
+    color = vec4(mix(c.rgb, lit, c.a), 1.0);
+}
+"""
+
+OUTPUT = COMMON + PHOSPHORS + """
+uniform vec2 pixel, sigma;
+uniform bool sharp;
 uniform int dib_height;
 
 vec4 weights(float pos, float radius, float step_size) {
@@ -82,20 +117,7 @@ vec3 sample_picture(vec2 screen) {
     for (int y=0; y<4; ++y)
         for (int x=0; x<4; ++x)
             c += wx[x]*wy[y]*read_at(p + ivec2(x-1,y-1));
-    c = pow(c, vec3(1.0/1.85));
-    float luma = dot(c, vec3(0.23,0.69,0.08));
-    float intensity = luma*luma;
-    float pitch = 3.14159265 * pixel.y;
-    float phase = -lines * sin(pitch)/pitch * cos(screen.y * 2.0*pitch);
-    c = mix(vec3(luma),c,saturation) * (1.0 + phase*(1.0-0.66*intensity));
-    ivec2 pos = ivec2(screen);
-    if (arcade) {
-        pos.x += (pos.y/3)%2;
-        c *= (pos.y%3 == 2) ? 0.963 : 1.0185;
-    }
-    vec3 grille = vec3(-0.5);
-    grille[pos.x%3] = 1.0;
-    return c * (1.0 + grille*mask*(1.0-0.56*intensity));
+    return phosphors(pow(c, vec3(1.0/1.85)), screen, pixel.y);
 }
 
 void main() {
@@ -115,7 +137,7 @@ class FilterContext:
                 self.source = self.ctx.texture(size, 4)
                 self.output = None
                 self.passes = []
-                for fragment in (SCATTER, LIGHT, OUTPUT):
+                for fragment in (SCATTER, LIGHT, OUTPUT, INTERFACE):
                     program = self.ctx.program(vertex_shader=VERTEX, fragment_shader=fragment)
                     program['picture'] = 0
                     self.passes.append(self.ctx.vertex_array(program, []))
@@ -142,7 +164,7 @@ class FilterContext:
                 self.output = self.ctx.framebuffer(self.ctx.texture(size, 4))
             self.source.write(source.tobytes() if source.mode == 'RGBA' else source.convert('RGBA').tobytes())
             picture = self.source
-            blur, light, output = self.passes
+            blur, light, output, _ = self.passes
             sx, sy, lines, mask, scatter, saturation = tube or (0, 0, 0, 0, 0, 1)
             if tube:
                 scratch, near, far = self.buffers
@@ -163,6 +185,24 @@ class FilterContext:
                 return DibFrame(size, self.output.read(components=3, alignment=4))
             rgba = self.output.read(components=4, alignment=4)
             return Image.frombuffer('RGBA', size, rgba, 'raw', 'RGBA', 0, 1)
+
+    def interface(self, image, tube, arcade, origin, height):
+        # A patch can be any size. Leave the game's source, scatter buffers
+        # and output intact for the next game frame.
+        with self.ctx:
+            data = image.tobytes() if image.mode == 'RGBA' else image.convert('RGBA').tobytes()
+            source = self.ctx.texture(image.size, 4, data)
+            target = self.ctx.framebuffer(self.ctx.texture(image.size, 4))
+            try:
+                _, _, lines, mask, _, saturation = tube
+                self._draw(self.passes[3], source, target, origin=origin, step_y=384 / height,
+                           lines=lines, mask=mask, saturation=saturation, arcade=arcade)
+                rgba = target.read(components=4, alignment=4)
+                return Image.frombuffer('RGBA', image.size, rgba, 'raw', 'RGBA', 0, 1)
+            finally:
+                target.color_attachments[0].release()
+                target.release()
+                source.release()
 
     def close(self):
         self.ctx.release()

@@ -108,6 +108,25 @@ class FilterTests(unittest.TestCase):
             create.assert_called_once()
             self.assertTrue(self.renderer.unavailable)
 
+    def test_interface_uses_page_coordinates_and_respects_coverage_without_resampling(self):
+        from pop2.display_gl import gl
+        try:
+            context = gl.create_standalone_context(require=330)
+        except Exception as exc:
+            self.skipTest(f'No OpenGL 3.3 context: {exc}')
+        context.release()
+        page = self.image.copy()
+        page.paste((72, 131, 203, 0), (11, 5, 37, 21))
+        box = (7, 3, 54, 40)
+        for profile in ('crt_mac', 'crt_arcade'):
+            whole = self.renderer.interface(page, profile, (0, 0), 901)
+            part = self.renderer.interface(page.crop(box), profile, box[:2], 901)
+            self.assertFalse(self.renderer.unavailable)
+            self.assertEqual(whole.crop(box).tobytes(), part.tobytes())
+            self.assertEqual(whole.crop((11, 5, 37, 21)).getcolors(), [(26 * 16, (72, 131, 203, 255))])
+            self.assertNotEqual(whole.crop((0, 0, 10, 48)).tobytes(), page.crop((0, 0, 10, 48)).tobytes())
+        self.assertIs(self.renderer.interface(self.image, 'sharp', (0, 0), 901), self.image)
+
     def test_gpu_matches_reference_through_resize_and_profile_changes(self):
         from pop2.display_gl import gl
         try:
