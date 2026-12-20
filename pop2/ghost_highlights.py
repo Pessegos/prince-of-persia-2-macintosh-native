@@ -68,7 +68,7 @@ def attempts(track):
 
 
 def previous_wins(finish, history, uninterrupted):
-    if not finish or not finish.ranked or uninterrupted and finish.campaign.loads:
+    if not finish or finish.shared or not finish.ranked or uninterrupted and finish.campaign.loads:
         return
     player = finish.player
     for other in history:

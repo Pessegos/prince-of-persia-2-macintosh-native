@@ -2,7 +2,7 @@
 
 import json
 
-from pop2.ghost_files import FINISH_ID, directory
+from pop2.ghost_files import FINISH_ID, SHARED_ID, directory
 from pop2.hall_history import updating, write_json
 
 
@@ -19,8 +19,9 @@ class Bookmarks:
         self.points = ()
         self.error = ''
         if finish:
-            self.ident = finish.victory.id
-            if not FINISH_ID.fullmatch(self.ident) or total != finish.ticks:
+            self.ident = finish.key
+            pattern = SHARED_ID if finish.shared else FINISH_ID
+            if not pattern.fullmatch(self.ident) or total != finish.ticks:
                 raise ValueError('Mismatched recording')
             self.path = directory(hall) / (self.ident + '.bookmarks.json')
             try:

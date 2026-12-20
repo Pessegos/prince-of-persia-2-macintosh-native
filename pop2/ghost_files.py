@@ -31,6 +31,7 @@ LIMIT = (HEADER.size + (SECTION.size + ENTRY.size + 255 + LENGTH.size) * len(CAM
          + MAX_FRAMES * FRAME.size + MAX_SCENERY + MAX_STAGE)
 FILE_LIMIT = LIMIT + 65536
 FINISH_ID = re.compile('[0-9a-f]{32}')
+SHARED_ID = re.compile('import-[0-9a-f]{64}')
 FILE_ERRORS = (OSError, ValueError, LookupError, TypeError, StructError, zlib.error, OverflowError)
 
 
@@ -146,26 +147,32 @@ def decode(raw, key, resources, *, cooperate=None):
     return track
 
 
-def write(path, track, key, resources):
+def write_bytes(path, *chunks):
+    """Make one complete file visible, including when a library import fails."""
     temporary = None
     try:
-        data = encode(track, key, resources)
         path.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(dir=path.parent, prefix='.pop2-ghost-', delete=False) as stream:
             temporary = Path(stream.name)
-            stream.write(data)
+            for data in chunks:
+                stream.write(data)
             stream.flush()
             os.fsync(stream.fileno())
         temporary.replace(path)
-        return True
-    except FILE_ERRORS:
-        return False
     finally:
         if temporary is not None:
             try:
                 temporary.unlink(missing_ok=True)
             except OSError:
                 pass
+
+
+def write(path, track, key, resources):
+    try:
+        write_bytes(path, encode(track, key, resources))
+        return True
+    except FILE_ERRORS:
+        return False
 
 
 def read(path, key, run, resources, *, cooperate=None):
@@ -181,12 +188,19 @@ def read(path, key, run, resources, *, cooperate=None):
 
 def save_finish(finish, track, resources, path=None):
     name = finish.victory.id
-    if not FINISH_ID.fullmatch(name) or not track.matches(finish.campaign):
+    if finish.shared or not FINISH_ID.fullmatch(name) or not track.matches(finish.campaign):
         return False
     return write(directory(path) / (name + '.p2r'), track, owner(finish.to_record()), resources)
 
 
 def read_finish(finish, resources, path=None, *, cooperate=None):
+    if finish.shared:
+        from pop2.replay_files import read_import
+
+        try:
+            return read_import(finish, resources, path, cooperate=cooperate)
+        except FILE_ERRORS:
+            return None
     name = finish.victory.id
     if not FINISH_ID.fullmatch(name):
         return None

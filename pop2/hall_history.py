@@ -30,6 +30,12 @@ def clean_name(name):
 class Finish:
     name: str
     victory: Victory
+    # Local library identity only. Never part of a score or a shared result.
+    shared: str = ''
+
+    @property
+    def key(self):
+        return 'import-' + self.shared if self.shared else self.victory.id
 
     @property
     def player(self):
@@ -86,7 +92,8 @@ def recent(finishes):
 
 def ranking(finishes, *, uninterrupted=False):
     """Full ranking, including the place of a finish outside the top five."""
-    eligible = (f for f in recent(finishes) if f.ranked and not (uninterrupted and f.campaign.loads))
+    eligible = (f for f in recent(finishes) if not f.shared and f.ranked
+                and not (uninterrupted and f.campaign.loads))
     return sorted(eligible, key=lambda f: f.ticks)
 
 
@@ -175,6 +182,8 @@ def updating(path):
 
 def append_finish(path, finish):
     """Under updating(), re-read the file and accept at most one name per victory."""
+    if finish.shared:
+        raise ValueError('Imported replays cannot enter History')
     history = read_history(path)
     existing = next((item for item in history if item.victory.id == finish.victory.id), None)
     if existing is not None:
