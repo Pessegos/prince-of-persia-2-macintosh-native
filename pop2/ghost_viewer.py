@@ -73,8 +73,35 @@ class RouteViewer(ReplayPictures):
     def align(self, comparison):
         if comparison != self.comparison:
             self.comparison = comparison
-            self.preview.reset(self.track, self.resources, comparison)
+            self.reset_preview(comparison)
             self.swap_back = self.shown = None
+
+    def reset_preview(self, comparison):
+        self.preview.reset(self.track, self.resources, comparison, ambience=self.ambience)
+
+    def cycle_ambience(self):
+        """Change only this viewing session. Keep the clock and mixer running."""
+        self.ambience, label = {None: (True, 'On'), True: (False, 'Off'),
+                                False: (None, 'As recorded')}[self.ambience]
+        scene = self.projection
+        if scene is not None:
+            enabled = scene.recorded_ambience if self.ambience is None else self.ambience
+            if enabled != scene.cave_ambience_enabled:
+                # Redraw even when paused. Retain the particles when the
+                # new setting already matches the picture on screen.
+                self.shown = self.sample = self.result = None
+        target = self.preview.target
+        self.reset_preview(self.preview.reader.comparison)
+        if target:
+            self.preview.move(target.x, target.tick, caption=target.caption, moment=target.moment)
+        if self.panel and self.result is None:
+            try:
+                self.picture()
+            except VIEW_ERRORS:
+                pass
+            self.panel.update_picture(self)
+        self.notice = 'Ambient Effects   ' + label
+        self.notice_until = time.monotonic() + 2
 
     def watch_highlights(self):
         self.stop_highlights()
@@ -160,7 +187,7 @@ class RouteViewer(ReplayPictures):
     def preview_moment(self, x, moment, caption):
         pair = self.alignment(moment)
         if pair != self.preview.reader.comparison:
-            self.preview.reset(self.track, self.resources, pair)
+            self.reset_preview(pair)
         return self.preview.move(x, moment.tick, caption=caption, moment=moment)
 
     def index_jumps(self):
@@ -190,7 +217,7 @@ class RouteViewer(ReplayPictures):
         if self.track not in self.timelines:
             self.timelines[self.track] = Highlights(self.track, pair=other)
         self.index_jumps()
-        self.preview.reset(self.track, self.resources, other)
+        self.reset_preview(other)
         self.seek(at)
         # A finished or not-yet-started run has no corresponding frame.
         # Swapping straight back while paused must still be reversible.
@@ -315,7 +342,7 @@ class RouteViewer(ReplayPictures):
         if marker and (pin := self.pin_at(x)):
             return self.preview_moment(pin.x, pin.moment, pin.caption)
         if self.preview.reader.comparison != self.alignment():
-            self.preview.reset(self.track, self.resources, self.alignment())
+            self.reset_preview(self.alignment())
         return self.preview.move(max(1, min(510, x)), self.seek_tick(x))
 
     def activate(self, key, *, x=None):
@@ -409,13 +436,13 @@ class RouteViewer(ReplayPictures):
             point = self.preview.target
             hovered = self.pin_at(point.x) if point and point.caption else None
             draw_pins(image, draw, self.highlights.pins, hovered)
-        if not self.preview.target:
-            message = self.notice
-            if not message and focus == 'highlights':
-                message = 'H  Highlights     B  Bookmark'
-            if message:
-                draw.rectangle((91, 321, 421, 343), fill=c('#1c1c1c'), outline=gold)
-                text(message, 256, 332, white, 318)
+        message = self.notice
+        if not message and not self.preview.target and focus == 'highlights':
+            message = 'H  Highlights     B  Bookmark'
+        if message:
+            y = 66 if self.preview.target else 332
+            draw.rectangle((91, y - 11, 421, y + 11), fill=c('#1c1c1c'), outline=gold)
+            text(message, 256, y, white, 318)
 
     def draw(self, font, focus):
         image = Image.new('RGBA', (VIEWPORT_WIDTH, VIEWPORT_HEIGHT), 'black')

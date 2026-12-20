@@ -244,6 +244,24 @@ class SoundtrackTests(unittest.TestCase):
         self.mixer.play.assert_not_called()
         self.audio.reset.assert_called_once_with()
 
+    def test_hiding_ambient_effects_mutes_only_the_recorded_bat(self):
+        view = self.viewer
+        view.track.levels[2].stage.sounds = [(0, ((AMBIENT, 41, 0), (BAT, 0, 300), (START, 10, MIXED)))]
+        view.sound.select(view.track)
+        for enabled in (None, True, False, None):
+            view.seek(0)
+            self.audio.reset_mock()
+            view.advance(10)
+            self.assertIs(view.ambience, enabled)
+            self.mixer.play.assert_called_once_with('music', 41, offset=0)
+            self.mixer.play_effect.assert_called_once_with(10)
+            if enabled is False:
+                self.audio.play_ambient.assert_not_called()
+            else:
+                self.audio.play_ambient.assert_called_once_with('bat', .3)
+            view.cycle_ambience()
+            self.audio.reset.assert_not_called()
+
     def test_private_bank_follows_user_preferences_and_releases_only_once(self):
         source = Mock(music_source='mac', music_enabled=True, sound_enabled=True, volume_levels={'master': 10})
         source.practice_audio.return_value = self.audio

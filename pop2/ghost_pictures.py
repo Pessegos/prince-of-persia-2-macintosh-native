@@ -43,8 +43,9 @@ class DrawingMap(LevelMap):
 class ReplayPictures:
     """Keep the current room, actors and last picture private to each reader."""
 
-    def __init__(self, track, resources, *, comparison=None):
+    def __init__(self, track, resources, *, comparison=None, ambience=None):
         self.resources = resources
+        self.ambience = ambience  # None follows each sample, including changes within a level.
         self.bind(track, comparison)
 
     def bind(self, track, comparison):
@@ -112,7 +113,7 @@ class ReplayPictures:
             try:
                 if self.projection is None or self.projection.part is not part:
                     self.projection = Projection(self.resources, part, comparing=self.comparison is not None)
-                frame = self.projection.picture(index, pose, groups, drawing)
+                frame = self.projection.picture(index, pose, groups, drawing, ambience=self.ambience)
                 if self.comparison:
                     self.masks = self.projection.masks
                 return frame

@@ -298,6 +298,53 @@ class WatchRoomTests(HallWindow, unittest.TestCase):
         self.assertEqual(renderer.ambience_input, scene.level_renderer.ambience_input)
         self.assertEqual(scene.game.caverns.loose.landed, [(12, 24)])
         self.assertEqual(random.getstate(), before)
+        # As recorded -> On already matches this scene. Avoid restarting
+        # the particles or stepping the world again on this held pose.
+        original = viewer.picture()
+        viewer.cycle_ambience()
+        self.assertIs(viewer.picture(), original)
+        viewer.cycle_ambience()
+        viewer.picture()
+        self.assertFalse(viewer.projection.cave_ambience_enabled)
+        viewer.cycle_ambience()
+        viewer.picture()
+        self.assertTrue(viewer.projection.cave_ambience_enabled)
+        self.assertEqual(renderer.ambience_input, scene.level_renderer.ambience_input)
+        self.assertEqual(scene.game.caverns.loose.landed, [(12, 24)])
+        self.assertEqual(random.getstate(), before)
+
+    def test_forced_beach_uses_the_pose_without_writing_contacts_into_the_recording(self):
+        from pop2.environments import prince_footing
+
+        scene = self.scene
+        scene.load_level(2)
+        scene.recording = Track()
+        scene.render()
+        expected = prince_footing(scene)
+        scene.recording.record(scene, 5)
+        viewer = self.reopen()
+        self.addCleanup(viewer.close)
+        viewer.playing = False
+        original = viewer.picture()[0].tobytes()
+        stage = viewer.track.levels[2].stage
+        self.assertNotIn('footing', stage.at(0))
+        before = bytes(stage.data)
+        rng = random.getstate()
+        viewer.cycle_ambience()
+        forced = viewer.picture()[0].tobytes()
+        self.assertIsNotNone(viewer.projection)
+        self.assertTrue(viewer.projection.cave_ambience_enabled)
+        self.assertNotEqual(forced, original)
+        self.assertIsNotNone(expected)
+        self.assertEqual(viewer.projection.level_renderer.ambience_input[1], expected)
+        viewer.cycle_ambience()
+        self.assertEqual(viewer.picture()[0].tobytes(), original)
+        viewer.cycle_ambience()
+        self.assertEqual(viewer.picture()[0].tobytes(), original)
+        self.assertFalse(viewer.projection.cave_ambience_enabled)
+        self.assertFalse(scene.cave_ambience_enabled)
+        self.assertEqual(random.getstate(), rng)
+        self.assertEqual(bytes(stage.data), before)
 
 
 class GhostWindowTests(HallWindow, unittest.TestCase):
@@ -524,6 +571,41 @@ class GhostWindowTests(HallWindow, unittest.TestCase):
         self.assertFalse(viewer.playing)
         self.assertEqual(viewer.position, viewer.total)
         self.key('Escape')
+
+    def test_alt_a_while_paused_and_in_highlights_stays_inside_this_viewer(self):
+        scene = self.scene
+        page = self.run_and_win()
+        self.key('Return')
+        self.key('Return')
+        self.click('replay')
+        self.key('space')
+        v = page.speed.ghost.viewer
+        saved = load_preferences().cave_ambience
+        active = scene.cave_ambience_enabled
+        with patch('pop2.window_controls.remember') as save:
+            for expected, label in ((True, 'On'), (False, 'Off'), (None, 'As recorded')):
+                self.key('a', 0x20000)
+                self.assertIs(v.ambience, expected)
+                self.assertTrue(v.notice.endswith(label))
+                self.assertFalse(v.playing)
+                self.assertEqual(v.position, 0)
+                self.assertIsNotNone(v.pending)
+            self.key('h')
+            self.key('a', 0x20000)
+            self.assertIsNotNone(v.panel)
+            self.assertIs(v.ambience, True)
+            self.key('Escape')
+            self.assertIs(v.ambience, True)
+            self.assertIs(scene.cave_ambience_enabled, active)
+            save.assert_not_called()
+            self.assertIs(load_preferences().cave_ambience, saved)
+            self.key('Escape')
+            self.click('replay')
+            self.assertIsNone(page.speed.ghost.viewer.ambience)
+            self.key('Escape')
+            self.key('a', 0x20000)
+            save.assert_called_once_with(cave_ambience=not active)
+            self.assertIs(scene.cave_ambience_enabled, not active)
 
     def test_paused_bookmark_feedback_clears_and_releases_the_single_viewer_timer(self):
         scene = self.scene

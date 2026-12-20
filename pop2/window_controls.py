@@ -1691,6 +1691,10 @@ class WindowControls(InputRouting):
 
     def apply_game_action(self, action, *, preserve_controls=False):
         menu = self.game_menu
+        if (action == 'ambience' and menu and menu.page == 'hall' and menu.hall_page
+                and menu.hall_page.speed.view == 'watch'):
+            menu.hall_page.speed.ghost.viewer.cycle_ambience()
+            action = 'changed'
         trial = getattr(self, 'practice', None)
         if trial is not None:
             if action in ('confirm_new', 'new_game', 'end_practice'):

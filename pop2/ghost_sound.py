@@ -182,6 +182,8 @@ class Soundtrack:
             first = bisect_right(self.ticks, self.last)
             for j in range(first, bisect_right(self.ticks, tick)):
                 for kind, cue, arg in self.events[j]:
+                    if kind == BAT and viewer.ambience is False:
+                        continue
                     self.play(kind, cue, arg, self.ticks[j], tick)
         self.last = tick
         if self.stream is not None and not self.stream.feed((tick - self.song_start) / TICKS_PER_SECOND):

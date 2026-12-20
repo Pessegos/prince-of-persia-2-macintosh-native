@@ -25,13 +25,16 @@ class HighlightMenu:
         viewer.last = None
         viewer.preview.hide()
         viewer.sync_sound()
+        self.update_picture(viewer)
+        self.only_bookmarks = False
+        self.refresh(viewer)
+
+    def update_picture(self, viewer):
         self.background = Image.new('RGBA', (VIEWPORT_WIDTH, VIEWPORT_HEIGHT), 'black')
         self.current = None
         if viewer.result and not viewer.error:
             self.background.alpha_composite(viewer.result[0], (ROOM_ORIGIN_X, 0))
             self.current = Thumbnail(viewer.result[0])
-        self.only_bookmarks = False
-        self.refresh(viewer)
 
     def refresh(self, viewer):
         data = viewer.highlights
@@ -153,6 +156,8 @@ class HighlightMenu:
 
 def hint(viewer, focus):
     data = viewer.highlights
+    if viewer.notice:
+        return viewer.notice
     if isinstance(focus, int):
         mark = viewer.panel.visible[focus]
         if mark.span:
@@ -165,8 +170,6 @@ def hint(viewer, focus):
     if data.bookmarks.error:
         return data.bookmarks.error
     if focus == 'bookmark':
-        if viewer.notice:
-            return viewer.notice
         return ('Saved beside this replay.' if data.bookmarks.path else 'Kept only while watching this attempt.')
     if focus == 'markers':
         return {'auto': 'Show when paused or near the bar.',

@@ -74,12 +74,12 @@ class SeekPreview:
         self.dirty = False
         return changed
 
-    def reset(self, track, resources, comparison):
+    def reset(self, track, resources, comparison, *, ambience=None):
         """Discard the old perspective, including any result still in flight."""
         self.hide()
         self.cache.clear()
         # A running job keeps its original reader and occupies the one worker.
-        self.reader = ReplayPictures(track, resources, comparison=comparison)
+        self.reader = ReplayPictures(track, resources, comparison=comparison, ambience=ambience)
 
     def close(self):
         self.hide()

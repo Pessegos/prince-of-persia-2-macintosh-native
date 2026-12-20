@@ -384,6 +384,12 @@ are silent. When sound returns, the music resumes where you landed
 without playing the skipped effects. Racing a ghost in a live game
 adds no sound.
 
+**Alt+A** cycles **As recorded → On → Off** for Ambient Effects while
+watching. The first mode follows changes made during the original run.
+The choice follows **Swap**, previews and highlights until you close
+the viewer. Each new replay starts in **As recorded**. Your gameplay
+preference stays the same.
+
 An older recording can still be watched or raced. Its solo view
 approximates the motion of the ship, waves, lava and torches but has
 no recorded enemies or sound. Loading an older slot with a matching
@@ -400,6 +406,7 @@ detail. The hint on
 | Change level | Page Up/Down or the shoulder buttons. In a one-level recording these change rooms. |
 | Inspect one pose | Comma steps back and period steps forward. Both pause playback. |
 | Change speed | Select the speed button to cycle through 1×, 2×, 4× and ½×. |
+| Ambient Effects | Alt+A cycles through As recorded, On and Off, even while paused. |
 | [Highlights and bookmarks](#phase-51--replay-highlights) | **H** or the star opens the list. **B** adds or removes a bookmark at the current picture. |
 | Return | Esc, Back or the right face button. |
 
@@ -424,6 +431,11 @@ for the exposed scenery. Optional atmosphere uses recorded foot and
 impact events with private particle systems. The thumbnail and the
 viewer start the ruins wind, desert sand and bats from the same recorded
 layout. These effects can still differ from the original play session.
+When the recording has scene data but effects were off, **On** can
+reconstruct footsteps from the displayed pose and terrain. Missing
+impact and shake events can change the dust and spray. **Off** also
+silences recorded bat calls. Music and other game sounds keep their
+own settings. Older sections without scene data keep their simple view.
 
 The [bar preview](../pop2/ghost_preview.py) has its own silent
 [picture reader](../pop2/ghost_pictures.py). It uses the same time as

@@ -14,7 +14,7 @@ from PIL import ImageChops
 from pop2.cavern_state import CavernState
 from pop2.darts import Dart
 from pop2.desert_state import DesertState, Stone
-from pop2.environments import environment_for
+from pop2.environments import environment_for, prince_footing
 from pop2.final_magic import Body, FinalMagic, Fireball
 from pop2.final_scenery import CRYSTAL_ROOM
 from pop2.ghost_pose import BRANCH, SECOND_SWORD, UPSIDE_DOWN
@@ -255,7 +255,7 @@ class Projection(ScenePrototype):
         for pose, groups, drawing in reversed(needed):
             self.paint(pose, groups, drawing, backdrop=True)
 
-    def picture(self, index, pose, groups, drawing):
+    def picture(self, index, pose, groups, drawing, *, ambience=None):
         visit = self.part.visit_at(self.part.ends[index] - 1)
         if self.index is not None and (not 0 < index - self.index <= 8 or pose.flags & BRANCH):
             self.level_renderer.restart_ambience()
@@ -269,7 +269,7 @@ class Projection(ScenePrototype):
                 # Falling floors can expose a different part of a previous room.
                 self.restore_underlay(visit, drawing)
                 self.cut_drawing = drawing
-        frame = self.paint(pose, groups, drawing)
+        frame = self.paint(pose, groups, drawing, ambience=ambience)
         self.visit, self.index = visit, index
         return frame
 
@@ -314,6 +314,11 @@ class Projection(ScenePrototype):
         from pop2.cavern_ambience import Footing, Thud
 
         feet = Footing(*groups['footing'][0]) if 'footing' in groups else None
+        if not self.recorded_ambience and feet is None:
+            # With effects off, the recorder didn't collect foot contacts.
+            # Use the displayed pose and terrain. A missing contact in a
+            # recording with effects on (e.g. a ledge catch) is deliberate.
+            feet = prince_footing(self)
         if self.game.harbor is not None:
             self.rooftop_air(environment, feet)
         elif self.game.desert is not None:
@@ -326,7 +331,7 @@ class Projection(ScenePrototype):
                                            for room, stamp, row in groups.get('shake', ())]
             environment.advance_ambience()
 
-    def paint(self, pose, groups, drawing, *, backdrop=False):
+    def paint(self, pose, groups, drawing, *, backdrop=False, ambience=None):
         values = groups['player'][0]
         self.action, self.player_x, area, row, sag, flash, flags = values[9:]
         level = self.game.level
@@ -340,7 +345,9 @@ class Projection(ScenePrototype):
         self.sword_drawn = bool(flags & ARMED)
         self.loaded_sword_type = 2 if pose.flags & SECOND_SWORD else 1
         self.potion_colors = 'dos' if flags & DOS_INK else 'mac'
-        self.cave_ambience_enabled = bool(flags & AMBIENCE) and not backdrop
+        self.recorded_ambience = bool(flags & AMBIENCE)
+        enabled = self.recorded_ambience if ambience is None else ambience
+        self.cave_ambience_enabled = enabled and not backdrop
         self.combat.show(groups, level.kind, pose, state, sag, flags)
         self.guard_art.select_room(self.combat.guards)
         self.scenery(groups, pose, drawing)

@@ -223,6 +223,49 @@ class ComparisonPlayerTests(unittest.TestCase):
         v.close()
         bank.close.assert_called_once_with()
 
+    def test_ambient_override_follows_the_angle_and_discards_a_late_thumbnail(self):
+        from concurrent.futures import Future
+
+        v = self.view
+        v.activate('rate')
+        v.advance(1)
+        v.advance(1.05)
+        clock = v.position, v.last, v.playing, v.rate
+        v.sound = Mock()
+        preview = v.preview
+        with patch('pop2.ghost_preview.ThreadPoolExecutor') as pool:
+            submit = pool.return_value.submit
+            submit.side_effect = lambda *args: Future()
+            v.hover(98)
+            reader, target, job = preview.reader, preview.target, preview.job
+            self.assertIsNone(reader.ambience)
+            v.cycle_ambience()
+            self.assertIs(v.ambience, True)
+            self.assertIs(preview.reader.ambience, True)
+            self.assertIsNone(reader.ambience)
+            self.assertEqual(preview.target, target)
+            self.assertEqual((v.position, v.last, v.playing, v.rate), clock)
+            self.assertFalse(v.sound.mock_calls)
+            job.set_result(object())
+            preview.poll()
+            self.assertFalse(preview.cache)
+            self.assertEqual(submit.call_count, 2)
+            preview.job.set_result(object())
+            preview.poll()
+            self.assertIs(preview.shown, preview.target)
+            v.activate('swap')
+            self.assertIs(preview.reader.ambience, True)
+            v.activate('sync')
+            self.assertIs(preview.reader.ambience, True)
+            v.cycle_ambience()
+            self.assertIs(preview.reader.ambience, False)
+            v.activate('swap')
+            self.assertIs(v.ambience, False)
+            v.cycle_ambience()
+            self.assertIsNone(v.ambience)
+            self.assertIsNone(preview.reader.ambience)
+            self.assertEqual(pool.call_count, 1)
+
     def test_an_old_thumbnail_cannot_replace_the_new_angle_and_worker_is_reused(self):
         from concurrent.futures import Future
         v = self.view
