@@ -23,12 +23,12 @@ import json, sys
 sys.frozen = True
 sys.executable = sys.argv[1]
 from pathlib import Path
-from pop2 import ghost_files, hall_of_fame, paths, preferences, save_game, screenshots
+from pop2 import game_menu, ghost_files, hall_of_fame, paths, preferences, save_game, screenshots
 game = Path(sys.executable).parent
 if sys.argv[2] == 'write':
     preferences.remember(mt32_roms=str(game / 'mt32-roms'), game_image=sys.argv[3])
     screenshots.ScreenshotSettings().save()
-named = dict(portable=paths.PORTABLE, preferences=str(preferences.PREFERENCES_PATH),
+named = dict(portable=paths.PORTABLE, menu=game_menu.GameMenu().portable, preferences=str(preferences.PREFERENCES_PATH),
              saves=str(save_game.SAVE_DIRECTORY), hall=str(hall_of_fame.HALL_PATH),
              replays=str(ghost_files.directory()), screenshot_settings=str(screenshots.SETTINGS_PATH))
 if sys.argv[2] != 'paths':
@@ -79,7 +79,7 @@ class PortableFolderTests(unittest.TestCase):
         named = packaged(game / 'PoP2Mac.exe', 'paths')
         # Laid out like Saved Games, saves beside the settings, so either copies into the other.
         self.assertEqual(named, dict(
-            portable=True, preferences=str(portable / 'preferences.json'), saves=str(portable),
+            portable=True, menu=True, preferences=str(portable / 'preferences.json'), saves=str(portable),
             hall=str(portable / 'hall_of_fame.json'), replays=str(portable / 'replays'),
             screenshot_settings=str(portable / 'screenshot-settings.json')))
 
@@ -88,7 +88,7 @@ class PortableFolderTests(unittest.TestCase):
         saved_games = Path.home() / 'Saved Games' / 'PoP2 Macintosh Native'
         named = packaged(game / 'PoP2Mac.exe', 'paths')
         self.assertEqual(named, dict(
-            portable=False, preferences=str(saved_games / 'preferences.json'), saves=str(saved_games),
+            portable=False, menu=False, preferences=str(saved_games / 'preferences.json'), saves=str(saved_games),
             hall=str(saved_games / 'hall_of_fame.json'), replays=str(saved_games / 'replays'),
             screenshot_settings=str(game / 'rendered' / 'screenshot-settings.json')))
 

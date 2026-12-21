@@ -2234,6 +2234,32 @@ class GameMenuSceneTests(unittest.TestCase):
         self.assertEqual((menu.potion_colors, menu.discord_presence), ('dos', 'basic'))
         self.assertEqual(menu.discord_status, 'Discord setup needed')
 
+    def test_options_names_portable_mode_beside_misc_unless_the_row_has_a_status(self):
+        scene = self.scene
+
+        def change(action, page='options', **state):
+            """Where the page differs in a portable game."""
+            pictures = []
+            for portable in (False, True):
+                menu = GameMenu(page=page, portable=portable, **state)
+                menu.focus = next(i for i, item in enumerate(menu.items) if item.action == action)
+                pictures.append(menu.draw(scene.screenshot_viewport, scene.ui_font).convert('RGB'))
+            return ImageChops.difference(*pictures).getbbox()
+
+        menu = GameMenu(page='options')
+        self.assertFalse(menu.portable)                 # the tests' folder is not a portable one
+        misc = next(i for i, name in menu.headings.items() if name == 'Misc')
+        above, below = menu.row_rect(misc - 1)[3], menu.row_rect(misc)[1]
+        for action in (item.action for item in menu.items if item.action != 'timer_ghost'):
+            with self.subTest(action=action):
+                left, top, right, bottom = change(action)
+                self.assertGreater(left, 256)
+                self.assertLessEqual(right, menu.VALUE_RIGHT)
+                self.assertTrue(above < top < bottom <= below)
+        self.assertIsNone(change('discord_presence', discord_status='Connected'))
+        self.assertIsNone(change('timer_ghost'))
+        self.assertIsNone(change('display_filter', page='display'))
+
     def test_copy_protection_and_fullscreen_are_remembered(self):
         self.keep_preferences_here()
         scene = self.scene

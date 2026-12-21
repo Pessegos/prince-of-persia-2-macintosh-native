@@ -71,7 +71,7 @@ jobs:
       - name: Native terminal animation pose and reload semantics
         run: python -m unittest -q tests.test_sequence_holds tests.test_sequence_noise tests.test_opponent_records tests.test_guard_rooms tests.test_opponent_selection
       - name: Checkpoint saves and integrated save-slot browser
-        run: python -m unittest -q tests.test_save_slots
+        run: python -m unittest -q tests.test_save_slots tests.test_portable_mode
       - run: python -m unittest -q tests.test_audio_release tests.test_audio_loop tests.test_story_progress tests.test_campaign_timer.CampaignTimerTests
       - name: Hall of Fame rankings, local history and Classic
         run: >-

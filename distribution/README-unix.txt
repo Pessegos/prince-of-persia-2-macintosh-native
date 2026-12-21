@@ -61,8 +61,9 @@ Saves and screenshots
   next to the PoP2Mac executable to keep saves, settings, Hall of Fame and
   screenshots there instead, so the whole game folder can move to another
   drive or computer. To bring your existing saves, close the game and copy
-  everything in ~/Saved Games/PoP2 Macintosh Native into portable. The
-  macOS app has no portable mode.
+  everything in ~/Saved Games/PoP2 Macintosh Native into portable.
+  F1 > Options shows "Portable mode" beside Misc while it is active.
+  The macOS app has no portable mode.
 
 RecompLauncher
   The game can also be installed from RecompLauncher (recomplauncher.com) on

@@ -46,6 +46,7 @@ Portable mode
   the game and copy everything in the Saved Games folder above into
   portable. When you update, copy the portable folder into the new game
   folder too. Without a portable folder the game uses Saved Games again.
+  F1 > Options shows "Portable mode" beside Misc while it is active.
 
 All levels are playable from start to finish. This is a development build.
 For current limitations and more detailed setup instructions, see

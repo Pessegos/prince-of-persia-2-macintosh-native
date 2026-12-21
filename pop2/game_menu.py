@@ -8,6 +8,7 @@ from pop2.game_ui import DevelopmentMenu, VISIBLE_SIZE, centered_panel
 from pop2 import hall_view, menu_theme
 from pop2.dropdown import Dropdown, selector_arrow
 from pop2.menu_theme import c
+from pop2.paths import PORTABLE
 from pop2.preferences import DEFAULT_DISCORD_PRESENCE, DISCORD_MODES, DISPLAY_FILTERS, POTION_COLORS
 
 
@@ -131,6 +132,8 @@ class GameMenu:
     preview_integer: bool = False
     timer_ghost: bool = False
     timer_ghost_status: str = "Off"
+    # Saves and settings are in the `portable` folder beside the game (pop2.paths).
+    portable: bool = PORTABLE
 
     ROW_HEIGHT = 22
     VISIBLE_ROWS = 11
@@ -971,11 +974,16 @@ class GameMenu:
                 if i == 0 and selected.volume:
                     hint = "Left/Right 5%   Shift 1%" if self.sound else "Muted   Alt-T for sound"
                     text(hint, self.VALUE_RIGHT, heading_y, muted, "right")
-                if heading == "Misc" and selected.action == "discord_presence" and self.discord_status:
-                    text(self.discord_status, self.VALUE_RIGHT, heading_y, muted, "right")
-                if heading == "Misc" and selected.action == "timer_ghost":
-                    context = "Practice" if self.practicing else "Campaign"
-                    text(f"{context}   {self.timer_ghost_status}", self.VALUE_RIGHT, heading_y, muted, "right")
+                if heading == "Misc":
+                    # The chosen row's own status comes before the portable mode's.
+                    status = "Portable mode" if self.portable else ""
+                    if selected.action == "discord_presence" and self.discord_status:
+                        status = self.discord_status
+                    elif selected.action == "timer_ghost":
+                        context = "Practice" if self.practicing else "Campaign"
+                        status = f"{context}   {self.timer_ghost_status}"
+                    if status:
+                        text(status, self.VALUE_RIGHT, heading_y, muted, "right")
                 if self.page == "sound" and heading == "Playback":
                     # The long setup instructions fit beside Playback, clear of the compact list.
                     need = ""
