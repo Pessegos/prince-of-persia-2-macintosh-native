@@ -228,6 +228,38 @@ class CurrentWindowTests(HallWindow, unittest.TestCase):
         self.assertEqual(len(unfinished.saved(self.path)), 2)
         self.assertFalse(self.history.exists() or self.path.exists())
 
+    def test_diamond_and_click_target_follow_the_prompt_and_shoulder_label(self):
+        self.fall()
+        scene = self.scene
+        clean = scene.screenshot_viewport.tobytes()
+        gold = (255, 183, 93, 255)
+        black = (0, 0, 0, 255)
+        # Native pixels in the approved design, including the 14 px click
+        # margin on each side of the action. The diamond is not a button.
+        for style, key, left, right in ((None, 'R', 311, 437), ('xbox', 'LB', 306, 442),
+                                        ('playstation', 'L1', 308, 439), ('nintendo', 'L', 312, 436)):
+            with self.subTest(key=key), patch.object(scene, 'dev_pointer') as pointer:
+                scene.last_input_device = 'pad' if style else 'keyboard'
+                scene.pad_known = {1: SimpleNamespace(buttons={'leftshoulder'}, axes={}, style=style)} if style else {}
+                scene.render()
+                normal = scene.native_viewport
+                self.assertEqual(normal.getpixel((left - 10, 373)), (175, 32, 20, 255))
+                self.assertEqual(normal.getpixel((left, 374)), black)
+                self.assertEqual(normal.getpixel((right - 1, 374)), black)
+                for x, y, hit in ((left - 1, 374, False), (left, 365, True), (right - 1, 383, True),
+                                  (right, 374, False), (left + 20, 364, False), (270, 374, False)):
+                    pointer.return_value = (x, y)
+                    self.assertEqual(scene.hit_retry_replay(None), hit, (x, y))
+                pointer.return_value = (left + 20, 374)
+                scene.dev_hover(SimpleNamespace())
+                hot = scene.native_viewport
+                self.assertEqual(hot.getpixel((left + 20, 383)), gold)
+                prompt = (0, 365, left, 384)
+                self.assertEqual(normal.crop(prompt).tobytes(), hot.crop(prompt).tobytes())
+                self.assertEqual(scene.screenshot_viewport.tobytes(), clean)
+                scene.dev_pointer_leave(None)
+                self.assertEqual(scene.native_viewport.tobytes(), normal.tobytes())
+
     def test_watch_and_leave_the_same_prompt_by_keyboard_mouse_and_controller(self):
         self.fall()
         scene = self.scene

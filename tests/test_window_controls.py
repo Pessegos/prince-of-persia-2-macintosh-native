@@ -325,6 +325,27 @@ class FakeRoot:
 
 
 class WindowCursorTests(unittest.TestCase):
+    def test_only_the_visible_replay_label_keeps_the_pointer_in_fullscreen(self):
+        host = WindowControls()
+        host.fullscreen = True
+        host.game_menu = host.dev_menu = host.copy_challenge = None
+        host.root = FakeRoot('none')
+        host.dev_pointer = Mock(return_value=(308, 375))
+        host.render = Mock()
+        with patch('pop2.window_controls.refresh_pointer'):
+            host.set_retry_replay_bounds((311, 365, 437, 384))  # R
+            self.assertEqual(host.root.cursor, '')
+            host.dev_hover(None)
+            self.assertFalse(host.retry_replay_hovered)
+            host.set_retry_replay_bounds((306, 365, 442, 384))  # LB
+            host.dev_hover(None)
+            self.assertEqual(host.root.cursor, 'hand2')
+            self.assertTrue(host.retry_replay_hovered)
+            host.set_retry_replay_bounds(None)
+            self.assertEqual(host.root.cursor, 'none')
+            self.assertFalse(host.retry_replay_hovered)
+            self.assertFalse(host.hit_retry_replay(None))
+
     def test_the_cursor_is_the_toplevels_and_the_canvas_is_never_configured(self):
         # Configuring the canvas, even with the cursor it had, made Tk paint all of it
         # again: about 8 ms at 3440x1440 for each option where the cursor changed.

@@ -20,8 +20,8 @@ To [compare two replays](#phase-5--watch-both), open a finish and choose
 
 You can [watch your own game before your first win](#replays-before-your-first-win).
 During play, press **Alt+H**, **R**, then **C** for **Current run**.
-At **Press key to continue**, click **Watch last death** or press
-**R** or the left shoulder button. **Space** still retries from the prompt.
+At **Press key to continue**, click **R to replay** beside the diamond
+or press **R** or the left shoulder button. **Space** still retries from the prompt.
 
 Point at an option or select it with the keyboard or controller to read
 the hint above the buttons. You can also practise any level, use
@@ -785,9 +785,11 @@ Unavailable rows are skipped when moving the selection. During
 practice the page follows that attempt, including both levels of
 paired 6–7 practice. Leaving practice restores the campaign recording.
 
-At the retry prompt, **Watch last death** opens the same short clip
-directly. Click it, press **R** or use **LB** on Xbox, **L1** on
-PlayStation or **L** on Nintendo. The clip skips films and stops on
+When a clip is available, the retry prompt shows **R to replay** beside
+a small red and gold diamond. Point at the text to highlight it, then
+click to watch the same clip as **Watch last death**. You can also press
+**R** or the button shown for your controller (**LB** on Xbox, **L1** on
+PlayStation or **L** on Nintendo). The clip skips films and stops on
 the final picture. **Space** in the player pauses, resumes or plays
 again. **Back**, **Esc** or the right face button returns to the
 same prompt. Press **Space** there to retry. Watching a death again

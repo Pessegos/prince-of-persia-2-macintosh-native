@@ -5,26 +5,34 @@ from PIL import Image, ImageDraw
 from pop2.speedrun import signed_time
 
 
-RETRY_REPLAY = (265, 365, 466, 384)
-
-
-def draw_retry(viewport, font, prompt, key, hovered):
-    """Keep the original retry text and the replay shortcut in the bottom strip."""
-    left, top, right, bottom = RETRY_REPLAY
+def draw_retry(viewport, font, top, prompt, key, hovered, color):
+    """Centre both actions on the original baseline. Only the replay is clickable."""
     gold = (255, 183, 93, 255)
-    dark = (33, 38, 51, 255)
-    paper, ink = (gold, dark) if hovered else (dark, gold)
+    shortcut = font.text(key, (255, 251, 213, 255) if hovered else gold)
+    label = font.text(' to replay', gold if hovered else color)
+    gap = 46
+    left = (viewport.width - prompt.width - gap - shortcut.width - label.width) // 2
+    start = left + prompt.width + gap
+    end = start + shortcut.width + label.width
+    ink = prompt.getbbox()
+    y = top + (viewport.height - top - (ink[3] - ink[1])) // 2 - ink[1]
+    viewport.alpha_composite(prompt, (left, y))
+    viewport.alpha_composite(shortcut, (start, y))
+    viewport.alpha_composite(label, (start + shortcut.width, y))
+
+    # A two-tone ruby with a gold rim and a glint on the upper facet.
     draw = ImageDraw.Draw(viewport)
-    draw.rectangle((left, top + 1, right - 1, bottom - 2), fill=paper)
-    draw.rectangle((left + 3, top + 2, left + 30, bottom - 3), fill=ink)
-
-    def center(image, x):
-        x0, y0, x1, y1 = image.getbbox()
-        viewport.alpha_composite(image, (x - (x0 + x1) // 2, (top + bottom - y0 - y1) // 2))
-
-    center(prompt, viewport.width - right + prompt.width // 2)
-    center(font.text(key, paper), left + 17)
-    center(font.text('Watch last death', ink), (left + 31 + right) // 2)
+    cx, cy = start - gap // 2 - 1, y + 6
+    for dy in range(-4, 5):
+        half = 4 - abs(dy)
+        draw.line((cx - half, cy + dy, cx + half, cy + dy), fill=color if dy < 0 else gold)
+        if half:
+            draw.line((cx - half + 1, cy + dy, cx + half - 1, cy + dy),
+                      fill=(250, 109, 40, 255) if dy < 0 else (175, 32, 20, 255))
+    draw.point(((cx - 1, cy - 1), (cx - 1, cy - 2), (cx, cy - 2)), fill=color)
+    if hovered:
+        draw.line((start + 1, viewport.height - 1, end - 2, viewport.height - 1), fill=gold)
+    return start - 14, top, end + 14, viewport.height
 
 
 def timer_text(font, label, color):

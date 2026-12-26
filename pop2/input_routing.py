@@ -162,7 +162,12 @@ class InputRouting:
         menu = getattr(self, 'game_menu', None)
         return getattr(menu, 'controls_page', None) if getattr(menu, 'page', None) == 'controls' else None
 
-    retry_replay_visible = retry_replay_hovered = False
+    retry_replay_bounds = None
+    retry_replay_hovered = False
+
+    @property
+    def retry_replay_visible(self):
+        return self.retry_replay_bounds is not None
 
     def input_context(self):
         if getattr(self, 'cutscene_replay', None) is not None:

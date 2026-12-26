@@ -4612,7 +4612,7 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
         self.update_cutscene_watch()
         if (getattr(self, 'retry_replay_visible', False)
                 and (self.paused or self.intro is not None or self.modal_open() or not self.death.prompt_visible)):
-            self.show_retry_replay(False)
+            self.set_retry_replay_bounds(None)
         if self.render_cutscene_replay():
             return
         challenge = getattr(self, "copy_challenge", None)
@@ -4907,11 +4907,7 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
                     self.pause_text if self.paused else
                     self.restart_text if self.death.prompt_visible else
                     self.ui_font.text(message, self.hud_text_color) if message else None)
-        if self.death.prompt_visible or self.retry_replay_visible:
-            self.show_retry_replay(bool(self.death.prompt_visible and self.death.can_restart
-                                        and isinstance(recording, Track) and recording.dying and not recording.stopped
-                                        and notice is None and not self.paused and not self.modal_open()
-                                        and self.demo is None))
+        replay_bounds = None
         if flash is not None and notice is None and not self.paused and hud_text is not None:
             hud_text = flash_viewport(hud_text, flash)
         demo_paused = self.paused and getattr(self, "demo", None) is not None
@@ -4927,9 +4923,12 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
             viewport.paste(label, (x, top), label)
             viewport.paste((72, 72, 72, 255), (x, y, x + label.width, y + 2))
             viewport.paste(self.hud_text_color, (x, y, x + round(label.width * restart_progress), y + 2))
-        elif self.retry_replay_visible:
+        elif (self.death.prompt_visible and self.death.can_restart
+              and isinstance(recording, Track) and recording.dying and not recording.stopped
+              and notice is None and not self.paused and not self.modal_open() and self.demo is None):
             key = self.pad_label('leftshoulder') if getattr(self, 'last_input_device', None) == 'pad' else 'R'
-            draw_retry(viewport, self.ui_font, hud_text, key, self.retry_replay_hovered)
+            replay_bounds = draw_retry(viewport, self.ui_font, ROOM_HEIGHT, hud_text, key,
+                                       self.retry_replay_hovered, self.hud_text_color)
         elif (hud_text is not None and not demo_paused
                 and self.dev_menu is None and self.game_menu is None):
             ink = (self.pause_text if notice is not None else hud_text).getbbox()
@@ -4945,6 +4944,8 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
             if ghost_gap and (not reading or self.practice or not reading[0].startswith('L')):
                 reading = ghost_gap
             draw_timer(viewport, self.ui_font, ROOM_HEIGHT, reading, self.hud_text_color)
+        if replay_bounds is not None or self.retry_replay_visible:
+            self.set_retry_replay_bounds(replay_bounds)
         if (self.level_complete and self.game.exit is None
                 and notice is None
                 and self.dev_menu is None and self.game_menu is None):

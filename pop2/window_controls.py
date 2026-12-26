@@ -1522,17 +1522,18 @@ class WindowControls(InputRouting):
         visible = not self.fullscreen or self.modal_open() or self.retry_replay_visible
         self.set_window_cursor("" if visible else "none")
 
-    def show_retry_replay(self, visible):
-        if self.retry_replay_visible != visible:
-            self.retry_replay_visible = visible
+    def set_retry_replay_bounds(self, bounds):
+        was_visible = self.retry_replay_visible
+        self.retry_replay_bounds = bounds
+        if self.retry_replay_visible != was_visible:
             self.retry_replay_hovered = False
             self.update_cursor_visibility()
 
     def hit_retry_replay(self, event):
-        from pop2.speedrun_hud import RETRY_REPLAY
-
+        if not self.retry_replay_visible:
+            return False
         point = self.dev_pointer(event)
-        return point is not None and DevelopmentMenu.contains(RETRY_REPLAY, *point)
+        return point is not None and DevelopmentMenu.contains(self.retry_replay_bounds, *point)
 
     def watch_last_death(self):
         """A direct visit to the viewer. Back returns to the pending retry."""
