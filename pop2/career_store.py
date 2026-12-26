@@ -132,6 +132,15 @@ class CareerStore:
 
         return read_profile(self.path, live, self.retry.totals if self.retry else None)
 
+    def death_snapshot(self, mode, level=None):
+        """Only copy locations when asked, on the same queue as the counters."""
+        return self.worker.submit(self._locations, mode, level, self.batch.deaths.copy())
+
+    def _locations(self, mode, level, live):
+        from pop2.death_report import read_deaths
+
+        return read_deaths(self.path, mode, level, live, self.retry.deaths if self.retry else None)
+
     def flush(self):
         if not self.batch.totals:
             return

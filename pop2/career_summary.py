@@ -3,7 +3,7 @@ have different lifetimes and must never be added together.
 """
 
 from collections import Counter
-from contextlib import closing
+from contextlib import closing, contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -61,13 +61,14 @@ class Profile:
         return profile
 
 
-def _read_database(path, sqlite3):
+@contextmanager
+def reader(path, sqlite3, table):
     """A missing file is a new player. Never create, repair or migrate it."""
-    data = Batch()
     try:
         path.stat()
     except FileNotFoundError:
-        return data
+        yield None
+        return
     uri = path.resolve().as_uri() + '?mode=ro'
     with closing(sqlite3.connect(uri, uri=True, timeout=0.1)) as db:
         db.execute('PRAGMA trusted_schema = OFF')
@@ -77,10 +78,17 @@ def _read_database(path, sqlite3):
         version, = db.execute('PRAGMA user_version').fetchone()
         if app != APPLICATION or version != SCHEMA:
             raise ValueError('Unknown statistics format')
-        # Only the small counter table is needed here, even with years
-        # of distinct heatmap positions. Never execute a substituted view.
-        if db.execute("SELECT type FROM sqlite_master WHERE name='totals'").fetchone() != ('table',):
-            raise ValueError('Missing counters')
+        # Never execute a substituted view.
+        if db.execute('SELECT type FROM sqlite_master WHERE name=?', (table,)).fetchone() != ('table',):
+            raise ValueError('Missing table')
+        yield db
+
+
+def _read_database(path, sqlite3):
+    data = Batch()
+    with reader(path, sqlite3, 'totals') as db:
+        if db is None:
+            return data
         for mode, level, stat, value in db.execute('SELECT mode, level, stat, value FROM totals LIMIT 8193'):
             if (mode not in MODES or type(level) is not int or level not in CAMPAIGN_LEVELS
                     or not isinstance(stat, str) or not 1 <= len(stat) <= 64
