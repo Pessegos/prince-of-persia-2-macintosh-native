@@ -423,7 +423,7 @@ class HarbourTests(unittest.TestCase):
             bed.loading.result(timeout=5)
             orbit = Orbit(True)
             self.assertTrue(orbit.switch(0))
-            for t, balance in ((0, (50, 0)), (3.3, (0, 50))):
+            for t, balance in ((0, (100, 0)), (3.3, (0, 100))):
                 bed.follow(orbit, t)
                 for _ in range(5):
                     bed.last -= 0.15
@@ -432,7 +432,7 @@ class HarbourTests(unittest.TestCase):
             night.play.assert_called_once_with(bed.clip, -1)
             day.play.assert_called_once_with(bed.day_clip, -1)
             night.get_volume.return_value = 0
-            day.get_volume.return_value = 50 / 128
+            day.get_volume.return_value = 100 / 128
             bed.fade()
             night.stop.assert_called_once()
             day.fadeout.assert_called_once_with(215)
@@ -677,7 +677,7 @@ class HiddenLauncherTests(unittest.TestCase):
         self.enable_music_controls()
         self.window.repaint()
         box = self.desk.hits["volume"]
-        self.assertEqual(self.window.bed.level, 50)
+        self.assertEqual(self.window.bed.level, 100)
         self.click(panels.music_x(box, 23), (box[1] + box[3]) // 2)
         self.assertEqual(preferences.load_preferences().launcher_music_percent, 23)
         self.key("Right", 1)
@@ -711,7 +711,7 @@ class HiddenLauncherTests(unittest.TestCase):
 
         with patch.object(self.window, "now", return_value=1):
             self.click(439, 9)
-        self.assertEqual(self.window.bed.level, 50)
+        self.assertEqual(self.window.bed.level, 100)
         self.assertEqual(mark(1 + MUTE_STEP), frames[-2])
         reverse_at = 1 + 2 * MUTE_STEP
         self.assertEqual(mark(reverse_at), frames[-3])
@@ -774,7 +774,7 @@ class HiddenLauncherTests(unittest.TestCase):
         self.click(439, 9)
         self.assertIsNone(self.desk.menu)
         self.assertTrue(self.desk.minimized)
-        self.assertEqual(self.window.bed.level, 50)
+        self.assertEqual(self.window.bed.level, 100)
 
     def test_keyboard_toggle_keeps_selection_and_held_enter_only_acts_once(self):
         self.window.action("settings")

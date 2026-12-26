@@ -34,8 +34,8 @@ class Preferences:
     game_image: str = ''
     launcher_theme: str = ''
     launcher_sounds: bool = True
-    launcher_music_percent: int = 50
-    launcher_music_resume_percent: int = 50
+    launcher_music_percent: int = 100
+    launcher_music_resume_percent: int = 100
     launcher_icon_positions: dict = field(default_factory=dict)
     # The F3 map's room numbers (its toolbar's # button).
     map_room_numbers: bool = False
