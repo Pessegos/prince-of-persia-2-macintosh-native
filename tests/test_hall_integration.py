@@ -71,6 +71,39 @@ class HallWindow:
 
 
 class HallIntegrationTests(HallWindow, unittest.TestCase):
+    def test_first_visit_suggests_useful_actions_before_saving_anything(self):
+        self.key('h', 0x20000)
+        self.assertIn('Practise any level in Speedrun.', self.labels())
+        self.pad('dpdown')
+        self.assertIn('Timer, splits, ghosts and practice.', self.labels())
+        self.pad('dpdown')
+        self.assertIn('Explore death maps and win trends.', self.labels())
+        self.pad('dpdown')
+        self.assertIn('Import a replay to watch or race.', self.labels())
+        self.click('classic')
+        self.assertIn('More time left means a higher rank.', self.labels())
+        self.click('speedrun')
+        self.click('target')
+        self.assertIn('Use Clock only to time a run now.', self.labels())
+        self.assertFalse(self.history.exists() or self.path.exists())
+
+    def test_first_win_is_scoped_to_the_name_and_compare_is_discoverable(self):
+        for result in (finish('First', day=1), finish('New', day=2),
+                       finish('Late', day=3, partial=True)):
+            record_finish(result, self.path)
+        self.scene.open_hall_of_fame()
+        self.click('history')
+        self.click(0)
+        self.assertIn('First win under this name', self.labels())
+        self.assertNotIn('Open Level times to compare runs.', self.labels())
+        self.click('back')
+        self.click(1)
+        self.assertTrue({'First win under this name', 'Open Level times to compare runs.'} <= self.labels())
+        self.assertNotIn('First victory', self.labels())
+        self.click('back')
+        self.click(2)
+        self.assertIn('First victory', self.labels())
+
     def test_compare_from_the_victory_page_and_return_to_the_waiting_intro(self):
         from pop2.preferences import load_preferences
 

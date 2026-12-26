@@ -54,6 +54,50 @@ class UltimateWindowTests(HallWindow, unittest.TestCase):
         self.assertFalse(panel.error)
         return panel
 
+    def test_inspect_and_watch_a_chart_win_while_racing_ultimate(self):
+        scene = self.scene
+        earlier = self.result('First', {1: 30})
+        self.result('Second', {2: 25}, x=151)
+        self.result('Resumed', {3: 20}, loads=1)
+        scene.open_hall_of_fame()
+        hall = scene.game_menu.hall_page
+        self.click('speedrun')
+        self.click('ultimate')
+        plan = self.preview().plan
+        self.click('race')
+        self.pad('b')
+        self.assertIs(scene.ghost.reference, plan)
+        before = self.history.read_bytes(), self.path.read_bytes(), load_preferences(), scene.game.campaign.to_record()
+        self.key('t')
+        self.wait(lambda: hall.stats.pending is None)
+        self.click('wins')
+        self.click('recorded')
+        self.click('no_loads')
+        self.click('progress')
+        self.click('metric')
+        self.pad('dpleft', 'a')
+        self.assertEqual(hall.detail, earlier)
+        self.assertIn('Return to this win on the graph.', self.labels())
+        self.click('replay')
+        self.assertEqual(hall.speed.view, 'watch')
+        self.assertTrue(hall.speed.ghost.viewer.playing)
+        self.pad('b')
+        self.assertEqual((hall.detail, hall.focus), (earlier, 'replay'))
+        self.click('levels')
+        self.click('compare')
+        self.pad('a')
+        self.click('both')
+        self.assertEqual(hall.speed.view, 'watch')
+        self.assertIsNotNone(hall.speed.ghost.viewer.comparison)
+        self.pad('b', 'b', 'b', 'b', 'b')
+        self.assertTrue(hall.stats.panel.deaths and hall.stats.uninterrupted)
+        self.assertEqual(hall.stats.panel.index, 0)
+        self.assertIn('Win 1 of 2', self.labels())
+        self.assertIs(scene.ghost.reference, plan)
+        self.assertFalse(scene.speedrun.uninterrupted)
+        self.assertEqual(before, (self.history.read_bytes(), self.path.read_bytes(), load_preferences(),
+                                  scene.game.campaign.to_record()))
+
     def test_watch_the_correct_source_and_race_without_changing_live_state_or_the_clean_picture(self):
         scene = self.scene
         a = self.result('First', {1: 30, 7: 35})

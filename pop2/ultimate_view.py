@@ -165,9 +165,10 @@ def draw_ultimate(view):
     elif panel.error:
         title, hint = panel.error, 'Your target is unchanged.'
         view.button('retry', 'Check again')
-    elif view.hall.history_error:
+    elif view.hall.history_error and panel.source == PERSONAL:
         title, hint = 'History unavailable', 'Your file has been left untouched.'
-    elif view.clock.uninterrupted:
+    elif view.clock.uninterrupted and (view.hall.best or panel.source == COMMUNITY and
+                                      any(f.ranked and f.campaign.loads for f in view.page.imports)):
         title, hint = 'No matching times', 'Clear No loads in Speedrun.'
     elif panel.source == PERSONAL:
         title, hint = 'No ranked wins yet', 'Finish a full game without assists.'
@@ -176,5 +177,8 @@ def draw_ultimate(view):
     view.text(title, 256, 157, view.gold, width=405)
     view.text(hint, 256, 186, view.muted, width=405)
     if not panel.pending:
-        view.text('Community adds imported runs.' if panel.source == COMMUNITY else 'Personal uses only your wins.',
-                  256, 269, view.muted, width=408)
+        if view.page.focus == COMMUNITY or view.page.focus == 'back' and panel.source == COMMUNITY:
+            hint = 'Add shared runs in Replays with Import.'
+        else:
+            hint = 'Personal uses only your wins.'
+        view.text(hint, 256, 269, view.muted, width=408)

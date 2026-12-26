@@ -177,7 +177,7 @@ class SpeedrunView(HallView):
             self.draw.line(((68, 308), (72, 313), (77, 305)), fill=self.gold, width=2)
         hint, more = {
             'ultimate': ('Race the fastest recorded segments.', 'Use your runs or include imported replays.'),
-            'ghost': ('Race a recorded run or your practice best.', 'Watch the route and choose its look.'),
+            'ghost': ('Race a recording or your practice best.', 'Choose the colour and opacity.'),
             'timer': ('Show time and splits in the lower bar.', 'Alt-G toggles the timer and ghost in play.'),
             'target': ('Choose a finish or the sum of best segments.', 'Selecting a target turns the timer on.'),
             'splits': ('Compare cumulative times at each exit.', 'A minus sign means you are ahead.'),
@@ -187,6 +187,8 @@ class SpeedrunView(HallView):
             'no_loads': ('Use only targets and records without loads.', 'Deaths and restarts are allowed.'),
             'back': ('Return to the Hall of Fame.', 'Your timer settings are kept.'),
         }[focus]
+        if focus == 'target' and not self.page.records.choices:
+            hint, more = 'Choose Clock only to time a run.', 'You can start without a saved win.'
         if (focus in ('target', 'no_loads') and self.clock.uninterrupted and target is None
                 and not (self.clock.composite and self.page.ghost.settings.loading)
                 and self.clock.choice != 'clock' and self.hall.best and not self.hall.history_error):
@@ -337,10 +339,14 @@ class SpeedrunView(HallView):
         self.draw.line((48, 121, 464, 121), fill=c('#626262'))
         focus = self.page.focus
         if not self.page.candidates:
-            self.text('History unavailable' if self.hall.history_error else 'No matching times', 256, 176, self.gold)
-            message = ('Clear No loads to see resumed runs.' if self.clock.uninterrupted else
-                       'Finish a full game without assists.')
-            self.text('The timer still works.' if self.hall.history_error else message, 256, 205, self.muted)
+            if self.hall.history_error:
+                title, message = 'History unavailable', 'The timer still works.'
+            elif self.clock.uninterrupted and self.hall.best:
+                title, message = 'No matching times', 'Clear No loads to see resumed runs.'
+            else:
+                title, message = 'No ranked times yet', 'Finish a full game without assists.'
+            self.text(title, 256, 176, self.gold)
+            self.text(message, 256, 205, self.muted)
         for i, row in enumerate(self.page.visible):
             left, top, right, bottom = self.boxes[i]
             y = top + 12
@@ -365,6 +371,8 @@ class SpeedrunView(HallView):
             self.text('Run', 54, 275, self.muted, 'left')
             self.text(self.hall.library.name(review), 110, 275, self.white, 'left', 212, shorten=True)
             self.text(format_time(review.ticks), 454, 275, self.gold, 'right', 120)
+        elif not self.page.candidates and focus in ('best', 'sum', 'clock'):
+            self.text('Use Clock only to time a run now.', 256, 275, self.muted)
         else:
             hint = {'best': 'Follow the fastest ranked finish.', 'sum': 'Theoretical pace from several levels.',
                     'clock': 'Show elapsed time without a comparison.',

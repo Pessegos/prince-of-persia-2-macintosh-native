@@ -132,6 +132,8 @@ class StatisticsView(HallView):
                 self.message('No play tracked yet', 'Start a game or practise a level.')
                 if page.wins:
                     self.hint('Earlier Hall times are in Wins.')
+                else:
+                    self.hint('Find level practice in Speedrun.')
         elif page.detail == 'level':
             self.level()
         elif page.detail == 'attempts':
@@ -160,8 +162,20 @@ class StatisticsView(HallView):
     def hint(self, value):
         if self.page.profile.unsaved and self.page.detail not in ('recorded', 'progress'):
             self.text('Some activity is not yet saved.', 256, 276, c('#ff9b9b'))
-        else:
-            self.text(value, 256, 276, self.muted, width=412)
+            return
+        focus = self.page.focus
+        if focus == 'mode':
+            value = SCOPE[self.page.mode]
+        elif focus == 'guide':
+            value = 'See how attempts and streaks work.'
+        elif focus == 'sort':
+            value = 'Sort by level, play time or deaths.'
+        elif focus == 'progress':
+            value = 'View trends and open individual wins.'
+        elif focus == 'no_loads' and self.page.detail == 'recorded':
+            value = ('Clear to include resumed runs.' if self.page.uninterrupted else
+                     'Hide runs that loaded a save.')
+        self.text(value, 256, 276, self.muted, width=412)
 
     def cycle_button(self, key, label):
         self.button(key, '')
@@ -237,7 +251,7 @@ class StatisticsView(HallView):
              ('Best streak', data['max_streak'])),
         ))
         if self.page.focus == 'deaths':
-            self.hint('See where and why you died.')
+            self.hint('See death maps and causes by level.')
         elif self.page.focus == 'career_wins':
             self.hint('See your wins and finish times.')
         elif self.page.profile.since is not None:
@@ -290,6 +304,15 @@ class StatisticsView(HallView):
         self.arrow_button('next', 1)
         self.highlights((('Play time', played(data['ticks'])), ('Attempts', data['attempts']),
                          ('Deaths', data['deaths'])), 67)
+        if self.page.focus == 'deaths':
+            if not data['deaths'] and not self.hall.speed.practicing:
+                self.hint('Open the map to set up practice.')
+            else:
+                self.hint('Open the map to see where you died.')
+        elif self.page.focus == 'activity':
+            self.hint('See combat, potions and attempts.')
+        elif data:
+            self.hint('Includes retries and time before a load.')
         if not data:
             self.message('No attempts yet', 'Play this level to see your statistics.')
             return
@@ -297,16 +320,12 @@ class StatisticsView(HallView):
         pct = data.deathless_percent
         self.pair('Deathless clears', '-' if pct is None else f"{data['deathless_clears']:,}   ({pct}%)",
                   159, shade=True)
-        if self.page.focus == 'deaths':
-            self.hint('Brighter spots mean more deaths.')
         if not data['clears']:
             self.text('Clear this level to record a time.', 256, 221, self.muted)
             return
         self.pair('Fastest clear', timed(data, 'min_clear_ticks'), 192)
         self.pair('Average clear', mean_time(data.get('clear_ticks'), data['clears']), 217, shade=True)
         self.pair('Slowest clear', timed(data, 'max_clear_ticks'), 242)
-        if self.page.focus != 'deaths':
-            self.hint('Includes retries and time before a load.')
 
     def activity(self):
         if self.page.level:
@@ -328,7 +347,11 @@ class StatisticsView(HallView):
             (('Life upgrades', data['life_upgrades']), ('Parries', data['parries'])),
             (('Revivals', data['revivals']), ('Spells', data['spells'])),
         ))
-        self.hint('Distance in screen widths (approx.)')
+        self.hint({
+            'opponents': 'See how many of each enemy you defeated.',
+            'potions': 'See the potions you used by type.',
+            'attempts': 'See retries, restarts and loads.',
+        }.get(self.page.focus, 'Distance in screen widths (approx.)'))
 
     def attempts(self):
         data = self.data
@@ -363,7 +386,7 @@ class StatisticsView(HallView):
             self.pair(label, n, 174 - step * (len(items) - 1) // 2 + i * step, shade=i % 2 == 0)
 
     def no_wins(self):
-        hint = 'See Recorded wins for earlier times.' if self.page.wins else 'Finish level 14 to earn a win.'
+        hint = 'See Recorded wins for earlier times.' if self.hall.best else 'Finish level 14 to earn a win.'
         self.message('No tracked wins yet', hint)
 
     def wins(self):
@@ -388,8 +411,10 @@ class StatisticsView(HallView):
         if self.hall.history_error:
             self.message('History unavailable', 'Your file has been left untouched.')
         elif not wins:
-            self.message('No matching times' if self.page.uninterrupted else 'No ranked wins yet',
-                         'Only complete games without assists.')
+            if self.page.uninterrupted and self.hall.best:
+                self.message('No matching times', 'Clear No loads to see resumed runs.')
+            else:
+                self.message('No ranked wins yet', 'Finish a full game without assists.')
         elif len(wins) == 1:
             win = wins[0]
             self.text('First ranked win', 256, 91, self.gold)

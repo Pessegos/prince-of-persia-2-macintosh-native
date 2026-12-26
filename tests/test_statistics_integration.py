@@ -322,6 +322,10 @@ class StatisticsWindowTests(HallWindow, unittest.TestCase):
         self.click('wins')
         self.click('recorded')
         self.assertIn('History unavailable', self.labels())
+        self.pad('b', 'b')
+        self.click('replays')
+        self.assertIn('History unavailable', self.labels())
+        self.assertNotIn('No recordings yet', self.labels())
         self.assertEqual((self.history.read_bytes(), profile_path().read_bytes()), (b'broken', before))
 
     def test_older_wins_still_show_progress_without_a_career_or_replays(self):

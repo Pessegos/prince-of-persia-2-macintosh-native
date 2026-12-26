@@ -84,8 +84,12 @@ def listing(view):
         title, hint = {
             'mine': ('No recordings yet', 'Save a victory to keep its replay.'),
             'imported': ('No imported replays', 'Choose Import to open a shared .p2r file.'),
-            'favorites': ('No favorites yet', 'Select the star beside a replay to keep it here.'),
+            'favorites': ('No favorites yet', 'Star a replay to keep it here.'),
         }[library.tab]
+        if library.tab == 'mine' and hall.history_error:
+            title, hint = 'History unavailable', 'Your file has been left untouched.'
+        elif library.tab == 'mine' and hall.history:
+            title, hint = 'No recordings found', 'Your results are still in History.'
         view.text(title, 256, 179, view.gold)
         view.text(hint, 256, 207, view.muted, width=404)
     for i, finish in enumerate(library.visible):
@@ -117,7 +121,7 @@ def listing(view):
         elif library.note(finish).title:
             hint = 'Player    ' + finish.name
         else:
-            hint = 'Select a replay to watch or share it.'
+            hint = 'Open a replay to watch, rename or share it.'
     elif hall.focus == 'import':
         hint = 'Imported runs stay out of your scores.'
     else:
@@ -150,8 +154,8 @@ def detail(view):
         'rename': 'Only you see this name.',
         'favorite': 'Remove from Favorites' if library.note(finish).favorite else 'Add to Favorites',
         'ghost': 'Race this run or practice a level.',
-        'compare': 'Compare times and watch both replays.',
-        'export': 'Share the original result and replay.',
+        'compare': 'Watch both needs two ranked replays.',
+        'export': 'Share the run without your bookmarks.',
         'remove': 'Remove the copy in this library.',
         'highlights': 'Watch key moments and your bookmarks.',
     }

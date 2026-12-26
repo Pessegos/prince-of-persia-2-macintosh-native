@@ -178,14 +178,14 @@ def category(finish):
     return 'Resumed' if finish.campaign.loads else 'No loads'
 
 
-def best_message(finish, comparison, *, uninterrupted=False):
+def best_message(finish, comparison, *, uninterrupted=False, first='First victory'):
     if not finish.ranked:
         status = 'Partial and assisted' if finish.partial and finish.campaign.assisted else category(finish)
         return status, 'Excluded from Best times'
     if comparison.previous_best is None:
         if uninterrupted and not comparison.first:
             return 'First win with no loads', ''
-        return 'First victory' if comparison.first else 'First ranked victory', ''
+        return first if comparison.first else 'First ranked victory', ''
     delta = finish.ticks - comparison.previous_best
     if delta < 0:
         return 'Personal best!', 'Improved by ' + format_time(-delta)
@@ -377,7 +377,7 @@ class HallView:
         page = self.page
         if page.tab == 'classic':
             title = 'Classic unavailable' if page.classic_error else 'No names yet'
-            hint = ''
+            hint = 'Your file has been left untouched.' if page.classic_error else 'More time left means a higher rank.'
         elif page.history_error:
             title, hint = 'History unavailable', 'Your file has been left untouched.'
         elif page.tab == 'best' and page.uninterrupted and page.best:
@@ -431,8 +431,10 @@ class HallView:
                 hint = 'No saves loaded. Deaths and restarts allowed.'
             elif page.uninterrupted:
                 hint = 'Complete games without assists or loads'
+            elif not page.history and not page.history_error:
+                hint = 'Practise any level in Speedrun.'
         elif page.tab == 'history':
-            hint = ''
+            hint = '' if page.history_error else 'Partial and assisted runs count here.'
             if page.history:
                 hint = f'{len(page.history)} recorded ' + ('victory' if len(page.history) == 1 else 'victories')
             if page.pages > 1:
@@ -442,15 +444,19 @@ class HallView:
                 self.text(f'{page.page + 1}/{page.pages}', 113, 309, width=60)
         else:
             hint = 'Ranked by minutes remaining' if page.entries else ''
-        if page.focus == 'replays':
-            self.text('Watch, favorite or share a recording', 256, 275, self.muted, width=404)
-        elif page.focus == 'statistics':
-            self.text('Your career, levels, activity and wins', 256, 275, self.muted, width=404)
-        elif page.focus == 'speedrun':
-            self.text('Timer, splits and level practice', 256, 275, self.muted)
-        elif page.focused_row is not None:
+        if page.focused_row is not None:
             self.row_info(page.visible[page.focused_row])
         else:
+            if page.focus != page.tab:
+                hint = {
+                    'best': 'Your five fastest full runs without assists.',
+                    'history': 'Every saved victory, newest first.',
+                    'classic': 'Ranked by minutes remaining.',
+                    'replays': ('Watch, compare or share replays.' if page.speed.ghost.ids else
+                                'Import a replay to watch or race.'),
+                    'statistics': 'Explore death maps and win trends.',
+                    'speedrun': 'Timer, splits, ghosts and practice.',
+                }.get(page.focus, hint)
             self.text(hint, 256, 275, self.muted, width=406)
         self.button('close', 'Continue' if page.saved else 'Back' if self.menu.return_to_menu else 'Close')
 
@@ -486,7 +492,10 @@ class HallView:
         else:
             self.title(finish.name)
         self.hero(run, finish.victory.minutes, date_label(finish), compact=recording)
-        title, message = best_message(finish, comparison, uninterrupted=page.filtered)
+        # Personal comparisons restart with each name, including unranked runs.
+        first = ('First win under this name' if page.history and page.history[0].key != finish.key
+                 else 'First victory')
+        title, message = best_message(finish, comparison, uninterrupted=page.filtered, first=first)
         y = 123 if recording else 144
         if comparison.rank:
             place = f'Filtered rank {comparison.rank}' if page.filtered else f'Rank {comparison.rank}'
@@ -494,7 +503,7 @@ class HallView:
             self.diamond(256, y, self.gold, 3)
             self.text(category(finish), 273, y, self.white, 'left')
         else:
-            self.text('First victory' if comparison.first else 'Unranked', 256, y, self.white)
+            self.text(first if comparison.first else 'Unranked', 256, y, self.white)
         y = 145 if recording else 172
         self.text(title, 256, y if message else y + 8, self.gold, width=404)
         self.text(message, 256, 165 if recording else 195, self.white, width=404)
@@ -515,6 +524,8 @@ class HallView:
             if gap:
                 label = format_time(abs(gap)) + (' ahead of target' if gap < 0 else ' behind target')
             self.text(label, 256, y, self.gold, width=408)
+        else:
+            self.text(self.result_hint(), 256, y, self.muted, width=408)
         self.button('levels', 'Level times')
         if page.celebrating:
             self.button('browse', 'Hall of Fame')
@@ -523,6 +534,24 @@ class HallView:
             if finish.ranked:
                 self.button('race', 'Set target')
             self.button('back', 'Back')
+
+    def result_hint(self):
+        page = self.page
+        if page.focus == 'back' and page.statistics:
+            return 'Return to this win on the graph.'
+        if page.focus in ('levels', 'back', 'continue') and page.can_compare:
+            return 'Open Level times to compare runs.'
+        if page.focus == 'ghost' and not page.detail.ranked:
+            return 'Watch this run or set up practice.'
+        return {
+            'levels': 'See times, deaths and restarts by level.',
+            'race': 'Use this target and turn on the timer.',
+            'replay': 'Watch the full run from the start.',
+            'highlights': 'Watch key moments and your bookmarks.',
+            'ghost': 'Race this replay or adjust the ghost.',
+            'export': 'Share the run without your bookmarks.',
+            'browse': 'See the rankings and your other runs.',
+        }.get(page.focus, '')
 
     def watch_buttons(self):
         from pop2.ghost_markers import symbol

@@ -164,11 +164,15 @@ class ProgressTests(unittest.TestCase):
         self.click('no_loads')
         self.hall.key('Escape')
         self.assertEqual(self.stats.focus, 'no_loads')
+        self.assertIn('Clear No loads to see resumed runs.', self.labels())
         self.click('no_loads')
         self.assertIn('progress', self.stats.controls)
         self.open([win(0, 6400, 1, assisted=True)])
         self.assertNotIn('progress', self.stats.controls)
         self.assertIn('No ranked wins yet', self.labels())
+        self.click('no_loads')
+        self.assertIn('No ranked wins yet', self.labels())
+        self.assertNotIn('Clear No loads to see resumed runs.', self.labels())
 
     def test_equal_values_stay_at_centre_and_averages_use_fractional_ticks(self):
         panel = ProgressPage([win(i, 6100, 0) for i in range(6)])
