@@ -7,6 +7,7 @@ from pop2 import ghost_files
 from pop2.ghost_race import Ghost, LEADS, MODES, OPACITIES, PRACTICE, STYLES
 from pop2.ghost_track import Track
 from pop2.hall_history import Finish
+from pop2.ultimate import Ultimate
 
 
 def cycle(values, value, step):
@@ -23,6 +24,7 @@ class GhostPage:
     origin: str = 'home'
     selected: Finish | None = None
     track: Track | None = None
+    ultimate: Ultimate | None = None
     viewer: object = None
     watch_return: tuple = ('', 'timer')
     runs: list = field(default_factory=list)
@@ -34,16 +36,22 @@ class GhostPage:
 
     @property
     def eligible(self):
-        return bool(self.track and self.selected and self.selected.ranked)
+        return bool(self.ultimate or self.track and self.selected and self.selected.ranked)
 
     def active(self, clock):
+        if self.ultimate:
+            return self.ultimate is clock.ultimate
         return bool(self.eligible and clock.target and clock.target.finish == self.selected)
 
     def open(self, page, finish=None):
         self.origin = '' if finish else page.view
         self.runs = [f for f in page.records.choices if f.key in self.ids]
+        self.ultimate = None
         if self.trial:
             self.selected, self.track = None, page.result.recording
+        elif not finish and page.clock.ultimate and page.clock.ultimate.levels:
+            self.ultimate = page.clock.ultimate
+            self.selected = self.track = None
         else:
             if not finish and page.clock.target and page.clock.target.finish in self.runs:
                 finish = page.clock.target.finish
@@ -53,6 +61,7 @@ class GhostPage:
         return 'changed'
 
     def preview(self, finish):
+        self.ultimate = None
         self.selected = finish
         self.track = self.recording(finish)
 
@@ -125,6 +134,8 @@ class GhostPage:
         return 'speedrun_update'
 
     def select_target(self, page):
+        if self.ultimate:
+            return  # Keep the composite target while changing how to race it.
         if self.selected.campaign.loads and page.clock.uninterrupted:
             page.clock.uninterrupted = False
             page.refresh()
@@ -187,7 +198,7 @@ class GhostPage:
             page.candidates = page.records.runs
             page.view, page.focus = 'ghost', 'recording'
         else:
-            self.track = self.selected = None
+            self.track = self.selected = self.ultimate = None
             page.view, page.focus = self.origin, 'ghost'
         return 'changed'
 

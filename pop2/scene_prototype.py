@@ -365,6 +365,7 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
                            else "Prince of Persia 2 Macintosh Native - Animation Preview (WIP)",
                            scale=SCALE)
         self.root.bind('<Destroy>', self.destroy_practice, add='+')
+        self.follow_pending_ghost()
         windowed_geometry = centered_window_geometry(
             self.root, VISIBLE_SIZE[0] * SCALE, VISIBLE_SIZE[1] * SCALE)
         if preferences.fullscreen:

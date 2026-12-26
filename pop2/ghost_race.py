@@ -7,6 +7,7 @@ from pop2.campaign_timer import TICKS_PER_SECOND, format_time
 from pop2.ghost_files import LiveRead, read_finish
 from pop2.ghost_pose import Pose
 from pop2.ghost_track import Track
+from pop2.ultimate import Ultimate, UltimateRead
 
 
 MODES = {'off': 'Off', 'race': 'From start', 'level': 'Each level'}
@@ -73,10 +74,10 @@ class Ghost:
     style: str = 'original'
     opacity: int = 55
     source: str = ''
-    reference: Track | None = None
+    reference: Track | Ultimate | None = None
     last_mode: str = 'race'
     last_practice: str = 'best'
-    loading: LiveRead | None = field(default=None, init=False, repr=False, compare=False)
+    loading: LiveRead | UltimateRead | None = field(default=None, init=False, repr=False, compare=False)
 
     def __post_init__(self):
         # A player with older preferences already has a mode to return to.
@@ -128,9 +129,21 @@ class Ghost:
         if self.loading is not None:
             if background and finish and self.source == finish.key:
                 return  # A second press can reuse the same read.
+            if (background and isinstance(self.loading, UltimateRead) and clock.ultimate is None
+                    and self.loading.source == clock.choice and self.loading.uninterrupted == clock.uninterrupted):
+                return
             self.loading.cancel()
             self.loading = None
-        if not finish or self.mode == 'off' and self.practice != 'run':
+        if clock.composite:
+            self.reference, self.source = None, ''
+            if clock.ultimate is not None:
+                self.use_ultimate(clock.ultimate)
+            elif clock.enabled or self.mode != 'off' or self.practice == 'run':
+                try:
+                    self.loading = UltimateRead(clock.choice, clock.uninterrupted, resources, path)
+                except (OSError, RuntimeError, MemoryError):
+                    pass  # The elapsed clock still works.
+        elif not finish or self.mode == 'off' and self.practice != 'run':
             self.reference, self.source = None, ''
         elif self.source != finish.key or self.reference is None:
             self.source = finish.key
@@ -143,10 +156,24 @@ class Ghost:
             except (OSError, RuntimeError, MemoryError):
                 pass  # The timer still works.
 
-    def poll(self):
+    def use_ultimate(self, plan):
+        if plan.levels and (self.mode != 'off' or self.practice == 'run'):
+            self.reference, self.source = plan, plan.source
+        else:
+            self.reference, self.source = None, ''
+
+    def poll(self, clock=None):
         if self.loading is None or not self.loading.done():
             return False
-        self.reference, self.loading = self.loading.track, None
+        read, self.loading = self.loading, None
+        if isinstance(read, UltimateRead):
+            plan = read.result()
+            if (clock and plan and clock.choice == plan.source and clock.uninterrupted == plan.uninterrupted
+                    and clock.ultimate is None):
+                clock.use_ultimate(plan)
+                self.use_ultimate(plan)
+        else:
+            self.reference = read.track
         return True
 
     def track_for(self, scene):

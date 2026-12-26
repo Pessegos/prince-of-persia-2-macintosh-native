@@ -59,7 +59,8 @@ class SpeedrunPage:
     def refresh(self):
         self.records = Records(self.history, uninterrupted=self.clock.uninterrupted, imports=self.imports)
         self.candidates = self.records.runs
-        self.clock.select(self.records, self.clock.choice)
+        if not self.clock.composite:
+            self.clock.select(self.records, self.clock.choice)
 
     def compare(self, finish, history, *, uninterrupted=False, prefer_imports=False):
         """Browse another finish without changing the race in progress."""
@@ -415,6 +416,8 @@ class SpeedrunPage:
             return 'speedrun_update'
         elif key == 'no_loads':
             self.clock.uninterrupted = not self.clock.uninterrupted
+            if self.clock.composite:
+                self.clock.refresh(self.history)
             self.refresh()
             return 'speedrun_update'
         elif key == 'target':

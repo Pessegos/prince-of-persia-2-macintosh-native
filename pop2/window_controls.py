@@ -1725,6 +1725,7 @@ class WindowControls(InputRouting):
         if self.game_menu is not None:
             # A quick change in Options supersedes the last shortcut notice.
             self.dismiss_hud_notice()
+            self.follow_pending_ghost()
             self.redraw_menu()
         elif enabled and ghost.loading:
             self.show_hud_notice('Timer on', seconds=1.5)
@@ -1744,15 +1745,20 @@ class WindowControls(InputRouting):
         if event is not None and getattr(self, 'ghost', None) and self.ghost.loading:
             self.ghost.loading.cancel()
 
+    def follow_pending_ghost(self):
+        """Restore a chosen composite in the background without an Alt-G notice."""
+        if self.ghost.loading and self.ghost_after_id is None:
+            self.follow_ghost(None)
+
     def follow_ghost(self, notice):
         self.ghost_after_id = None
         if not self.ghost.loading:
             return
-        if not self.ghost.poll():
+        if not self.ghost.poll(self.speedrun):
             self.ghost_after_id = self.root.after(25, lambda: self.follow_ghost(notice))
-        elif self.game_menu is not None and self.game_menu.page == 'options':
+        elif self.game_menu is not None and self.game_menu.page in ('options', 'hall'):
             self.redraw_menu()
-        elif self.audio_notice_text is notice and self.gameplay_controls_available():
+        elif notice is not None and self.audio_notice_text is notice and self.gameplay_controls_available():
             # A second press, a restart or another notice takes priority.
             message = 'Timer & Ghost On' if self.ghost.available(self) else 'Timer only - no replay'
             self.show_hud_notice(message, seconds=1.5)
@@ -1914,12 +1920,14 @@ class WindowControls(InputRouting):
             self.root.after(16, self.poll_statistics, stats, True, stats.pending)
         elif action in ('replay_import', 'replay_export'):
             self.share_hall_replay(menu.hall_page, exporting=action == 'replay_export')
-        elif action in ('speedrun_update', 'ghost_retry'):
+        elif action in ('speedrun_update', 'ghost_retry', 'refresh_ultimate'):
             speed = menu.hall_page.speed
             clock = speed.clock
             ghost = speed.ghost
             ghost.settings.bind(clock, ghost.resources, ghost.path)
-            remember(**clock.choices(), **ghost.settings.choices())
+            self.follow_pending_ghost()
+            if action != 'refresh_ultimate':
+                remember(**clock.choices(), **ghost.settings.choices())
             if action == 'ghost_retry':
                 self.start_practice(speed.options)
             else:
@@ -1979,8 +1987,8 @@ class WindowControls(InputRouting):
                 self.root.update_idletasks()
                 if exporting:
                     library.send(hall, chosen)
-                else:
-                    library.receive(hall, chosen)
+                elif library.receive(hall, chosen) == 'refresh_ultimate':
+                    self.apply_game_action('refresh_ultimate')
         except (OSError, tk.TclError):
             library.message('Cannot open the file picker.', failed=True)
         finally:
@@ -2108,6 +2116,7 @@ class WindowControls(InputRouting):
                     ghost.save_error = True
             page.speed.clock.refresh(page.history, ghost.path)
             ghost.settings.bind(page.speed.clock, ghost.resources, ghost.path)
+            self.follow_pending_ghost()
         # The Macintosh waits up to 900 ticks (2:2034-203a). Here the
         # introduction stays paused until the player leaves the result.
         self.redraw_menu()

@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from pop2 import ghost_files, replay_files
 from pop2.hall_history import MAX_ENTRIES, Finish, recent
 from pop2.replay_notes import Note, change_note, read_notes
+from pop2.speedrun import COMMUNITY
 
 
 @dataclass(frozen=True)
@@ -159,7 +160,15 @@ class ReplayLibrary:
         hall.speed.ghost.ids.add(finish.key)
         self.show(hall, 'imported', hall.speed.imports.index(finish))
         self.detail(hall, finish)
-        return self.message('Imported. Your scores are unchanged.' if new else 'Already in your library.')
+        self.message('Imported. Your scores are unchanged.' if new else 'Already in your library.')
+        return self.refresh_community(hall)
+
+    @staticmethod
+    def refresh_community(hall):
+        if hall.speed.clock.choice == COMMUNITY:
+            hall.speed.clock.refresh(hall.history)
+            return 'refresh_ultimate'
+        return 'changed'
 
     def send(self, hall, path):
         try:
@@ -186,7 +195,8 @@ class ReplayLibrary:
             speed.clock.choice, speed.clock.target = 'clock', None
             self.message('Copy removed. Target set to Clock only.')
             return 'speedrun_update'
-        return self.message('Library copy removed.')
+        self.message('Library copy removed.')
+        return self.refresh_community(hall)
 
     def key(self, hall, key, backwards):
         if key == 'Escape':

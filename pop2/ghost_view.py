@@ -90,6 +90,9 @@ def draw_ghost(view):
         result = page.result
         view.text(f'{result.options.label}    Attempt {result.attempt}', 62, 81, view.white, 'left', 246)
         view.text(format_time(result.stats.ticks), 450, 81, view.gold, 'right', 133)
+    elif panel.ultimate:
+        view.text(panel.ultimate.name, 62, 81, view.white, 'left', 184)
+        view.text(format_time(panel.ultimate.target.ticks), 352, 81, view.gold, 'right', 101)
     elif panel.selected:
         view.text(view.hall.library.name(panel.selected), 62, 81, view.white, 'left', 164, shorten=True)
         view.text(format_time(panel.selected.ticks), 352, 81, view.gold, 'right', 117)
@@ -101,8 +104,10 @@ def draw_ghost(view):
     if not panel.eligible:
         mode = 'Practice only' if panel.trial else 'Needs a ranked replay'
     lead = 'None' if not ghost.lead else '1 second' if ghost.lead == 1 else f'{ghost.lead} seconds'
+    practice = panel.practice_mode(page.clock)
+    practice_name = 'Ultimate' if panel.ultimate and practice == 'run' else PRACTICE[practice]
     for key, label, value in (
-            ('mode', 'Campaign', mode), ('practice_mode', 'Practice ghost', PRACTICE[panel.practice_mode(page.clock)]),
+            ('mode', 'Campaign', mode), ('practice_mode', 'Practice ghost', practice_name),
             ('lead', 'Ghost lead', lead), ('style', 'Colour', STYLES[ghost.style]),
             ('opacity', 'Opacity', f'{ghost.opacity}%')):
         left, top, right, bottom = ROWS[key]

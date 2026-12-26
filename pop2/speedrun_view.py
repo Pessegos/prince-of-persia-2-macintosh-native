@@ -8,7 +8,7 @@ from pop2.hall_history import MAX_ENTRIES
 from pop2.hall_view import (CLOSE, FILTER, NEXT, PANEL, PREV, HallView, category, date_label,
                             row_rect, tab_rect)
 from pop2.menu_theme import c
-from pop2.speedrun import signed_time
+from pop2.speedrun import ULTIMATES, signed_time
 from pop2.speedrun_hud import timer_text
 
 
@@ -111,6 +111,8 @@ class SpeedrunView(HallView):
     def target_name(self):
         if self.clock.choice == 'clock':
             return 'Clock only'
+        if self.clock.composite:
+            return ULTIMATES[self.clock.choice] + ' Ultimate'
         if self.clock.target is None:
             if self.hall.history_error:
                 return 'History unavailable'
@@ -134,7 +136,17 @@ class SpeedrunView(HallView):
         self.text('Target', 63, 119, self.gold if focus == 'target' else self.muted, 'left')
         target = self.clock.target
         self.text(self.target_name(), 63, 140, self.white, 'left', 243, shorten=True)
-        if target:
+        if self.clock.composite:
+            plan = self.clock.ultimate
+            if self.page.ghost.settings.loading:
+                status = 'Checking replays...'
+            elif not target:
+                status = 'No matching times'
+            else:
+                status = 'Recorded segments' if plan.levels else 'Times only'
+                self.text(format_time(target.ticks), 449, 140, self.gold, 'right', 134)
+            self.text(status, 449, 119, self.muted, 'right', 255)
+        elif target:
             self.text(format_time(target.ticks), 449, 140, self.gold, 'right', 134)
             if target.finish:
                 name = ('Imported' if target.finish.shared else

@@ -4,11 +4,15 @@ All calculations use the original integer ticks. The Hall stores durations,
 not the level-six exit. Both routes meet at the start of level eight.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from itertools import accumulate
+from typing import TYPE_CHECKING
 
 from pop2.campaign_timer import CAMPAIGN_LEVELS, TICKS_PER_SECOND, format_time
 from pop2.hall_history import Finish, ranking
+
+if TYPE_CHECKING:
+    from pop2.ultimate import Ultimate
 
 
 PERSONAL = 'ultimate-personal'
@@ -125,6 +129,11 @@ class Speedrun:
     uninterrupted: bool = False
     target: Target | None = None
     practice_timer: bool = True
+    ultimate: 'Ultimate | None' = field(default=None, repr=False, compare=False)
+
+    @property
+    def composite(self):
+        return self.choice in ULTIMATES
 
     @classmethod
     def from_preferences(cls, preferences):
@@ -143,7 +152,9 @@ class Speedrun:
         from pop2.hall_history import read_history
         from pop2.hall_of_fame import history_path
 
-        if self.target is None and self.choice != 'clock':
+        # An Ultimate pace needs the exact same compatibility checks as the
+        # drawing. Ghost.bind restores the two together on a worker.
+        if self.target is None and self.choice != 'clock' and not self.composite:
             try:
                 self.refresh([] if self.choice.startswith('import-') else read_history(history_path()))
             except (OSError, ValueError):
@@ -152,13 +163,20 @@ class Speedrun:
     def refresh(self, history, path=None):
         from pop2.replay_files import lookup
 
+        if self.composite:
+            self.ultimate = self.target = None
+            return
         guest = lookup(self.choice, path) if self.choice.startswith('import-') else None
         self.target = Records(history, uninterrupted=self.uninterrupted,
                               imports=[guest] if guest else ()).target(self.choice)
 
     def select(self, records, choice):
+        self.ultimate = None
         self.choice = choice
         self.target = records.target(choice)
+
+    def use_ultimate(self, plan):
+        self.choice, self.ultimate, self.target = plan.source, plan, plan.target
 
     def hud(self, run, level, complete=False):
         """Return a short label and signed difference for the lower status bar."""

@@ -35,10 +35,10 @@ class PracticeOptions:
         if self.paired:
             return target.split(7) - target.split(5)
         # A visual replay knows the branch, unlike an older Hall time.
-        if self.level in (6, 7) and target_entry is not None and target.finish:
+        if self.level in (6, 7) and target_entry is not None:
             entry = exit_taken if self.level == 6 else self.entry
             if entry == target_entry:
-                return target.finish.campaign.levels[self.level].ticks
+                return target.duration(self.level)
         return target.segment(self.level)
 
     def category(self, entry):

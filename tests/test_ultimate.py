@@ -8,11 +8,13 @@ from unittest.mock import patch
 
 from pop2 import ghost_files, replay_files
 from pop2.campaign_timer import CampaignTimer
-from pop2.ghost_race import locate
+from pop2.ghost_race import Ghost, locate
 from pop2.ghost_track import Track
 from pop2.hall_history import Finish, ranking
-from pop2.hall_of_fame import record_finish
-from pop2.speedrun import COMMUNITY, PERSONAL, Records
+from pop2.hall_of_fame import HallOfFamePage, record_finish
+from pop2.practice import PracticeOptions
+from pop2.preferences import Preferences
+from pop2.speedrun import COMMUNITY, PERSONAL, Records, Speedrun
 from pop2.ultimate import SEGMENTS, UltimateRead, assemble
 from tests.test_ghost_track import TestResources, pose, run_for, segment
 from tests.test_hall_history import finish
@@ -193,3 +195,106 @@ class UltimateTests(Library, unittest.TestCase):
         read.cancel()
         self.assertIsNone(read.result())
         self.assertEqual(locate(read.future.result(), Track(), CampaignTimer(), 1, 3, 1), (None, None))
+
+
+class ActiveUltimateTests(Library, unittest.TestCase):
+    def restore(self, **kw):
+        prefs = Preferences(**(dict(speedrun_timer=True, speedrun_target=PERSONAL, ghost_mode='level') | kw))
+        with patch('pop2.hall_of_fame.HALL_PATH', self.path):
+            self.clock = Speedrun.from_preferences(prefs)
+            self.ghost = Ghost.from_preferences(prefs, self.clock, self.resources)
+            if self.ghost.loading:
+                self.ready()
+
+    def ready(self):
+        self.ghost.loading.future.result(timeout=5)
+        self.assertTrue(self.ghost.poll(self.clock))
+        self.assertIsNone(self.ghost.loading)
+
+    def test_restore_filters_and_alt_g_only_save_the_source_and_preferences(self):
+        local = self.result('Own')
+        self.result('Loaded', {3: 1}, loads=1)
+        guest = self.result('Visitor', {2: 3}, share=True)
+        before = self.files()
+        self.restore(speedrun_target=COMMUNITY, speedrun_no_loads=True, ghost_opacity=75, ghost_style='gold')
+        clock, ghost = self.clock, self.ghost
+        self.assertEqual(ghost.source, COMMUNITY)
+        self.assertEqual(clock.ultimate.segments[2].recording, guest)
+        self.assertEqual(clock.ultimate.segments[3].recording, local)
+        self.assertIs(clock.ultimate, ghost.reference)
+        self.assertIs(clock.target, ghost.reference.target)
+        self.assertEqual(clock.choices(), dict(speedrun_timer=True, speedrun_target=COMMUNITY,
+                                                speedrun_no_loads=True, practice_timer=True))
+        old = clock.target
+        self.assertFalse(ghost.toggle(clock, practicing=False))
+        self.assertTrue(ghost.toggle(clock, practicing=False))
+        ghost.bind(clock, self.resources, self.path, background=True)
+        self.assertIsNone(ghost.loading)
+        self.assertIs(clock.target, old)
+        self.assertEqual((ghost.mode, ghost.style, ghost.opacity), ('level', 'gold', 75))
+        self.assertEqual(self.files(), before)
+
+    def test_hidden_source_is_idle_and_new_target_wins_a_race_with_pending_read(self):
+        a = self.result('A')
+        self.restore(speedrun_timer=False, ghost_mode='off')
+        clock, ghost = self.clock, self.ghost
+        self.assertIsNone(clock.ultimate)
+        self.assertIsNone(ghost.loading)
+        ghost.toggle(clock, practicing=False)
+        clock.ensure_target()
+        ghost.bind(clock, self.resources, self.path, background=True)
+        first = ghost.loading
+        ghost.bind(clock, self.resources, self.path, background=True)
+        self.assertIs(ghost.loading, first)
+        clock.select(self.records(), a.key)
+        ghost.bind(clock, self.resources, self.path)
+        self.assertTrue(first.cancelled.is_set())
+        self.assertIsNone(clock.ultimate)
+        self.assertEqual(ghost.source, a.key)
+        self.assertEqual(clock.target.finish, a)
+        self.assertFalse(ghost.poll(clock))
+
+    def test_clock_only_still_uses_recorded_pace_and_absent_recordings_use_local_times(self):
+        self.result('Fast', {1: 1}, save=False)
+        replay = self.result('Recorded')
+        self.restore(ghost_mode='off')
+        self.assertEqual(self.clock.target.ticks, replay.ticks)
+        self.assertIsNone(self.ghost.reference)
+        self.private(replay).unlink()
+        self.restore()
+        self.assertEqual(self.clock.target.ticks, self.records().theoretical.ticks)
+        self.assertIsNone(self.ghost.reference)
+        self.assertFalse(self.clock.ultimate.levels)
+
+    def test_ghost_settings_and_practice_use_the_same_verified_branch(self):
+        self.result('Branch', {6: 4, 7: 3}, entry=2)
+        self.restore()
+        speed = HallOfFamePage.browse(self.path).speed
+        speed.clock, speed.ghost.settings = self.clock, self.ghost
+        speed.ghost.resources = self.resources
+        target = self.clock.target
+        speed.open(self.history)
+        speed.ghost.open(speed)
+        self.assertTrue(speed.ghost.active(speed.clock))
+        self.assertNotIn('watch', speed.controls)
+        self.assertIn('mode', speed.controls)
+        for key in ('style', 'opacity', 'practice_mode', 'practice_mode'):
+            speed.focus = key
+            self.assertEqual(speed.activate(), 'speedrun_update')
+            self.ghost.bind(self.clock, self.resources, self.path)
+        self.assertIs(self.clock.target, target)
+        self.assertEqual((self.ghost.mode, self.ghost.practice), ('level', 'run'))
+        trial = self.ghost.practice_target(self.clock)
+        self.assertEqual(PracticeOptions(6, paired=True).reference(*trial), 35)
+        self.assertIsNone(PracticeOptions(6).reference(*trial, exit_taken=1))
+        self.assertEqual(PracticeOptions(6).reference(*trial, exit_taken=2), 20)
+        self.assertIsNone(PracticeOptions(7).reference(*trial))
+        self.assertEqual(PracticeOptions(7, entry=2).reference(*trial), 15)
+        speed.back()
+        speed.focus = 'no_loads'
+        self.assertEqual(speed.activate(), 'speedrun_update')
+        self.assertIsNone(self.clock.target)
+        self.ghost.bind(self.clock, self.resources, self.path)
+        self.ready()
+        self.assertTrue(self.clock.ultimate.uninterrupted)
+        self.assertIs(self.ghost.reference, self.clock.ultimate)
