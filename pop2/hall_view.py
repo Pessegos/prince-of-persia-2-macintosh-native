@@ -43,7 +43,11 @@ def replay_rect(index, history):
 
 def controls(page):
     """The visible controls and their hit boxes, in native coordinates."""
-    if page.speed.view:
+    if page.stats:
+        from pop2.statistics_view import statistics_controls
+
+        yield from statistics_controls(page.stats)
+    elif page.speed.view:
         from pop2.speedrun_view import speed_controls
 
         yield from speed_controls(page.speed)
@@ -85,8 +89,9 @@ def controls(page):
                 yield 'race', CONTINUE
             yield 'back', CLOSE
     else:
-        yield 'replays', (48, 33, 158, 59)
-        yield 'speedrun', (354, 33, 464, 59)
+        yield 'replays', (178, 33, 260, 59)
+        yield 'statistics', (265, 33, 361, 59)
+        yield 'speedrun', (366, 33, 464, 59)
         for index, key in enumerate(page.TABS):
             yield key, tab_rect(index)
         for index, finish in enumerate(page.visible):
@@ -192,6 +197,10 @@ def draw_hall(menu, viewport, font):
     if menu.hall_page.from_victory:
         menu_theme.use(menu_theme.TEMPLE)
     try:
+        if menu.hall_page.stats:
+            from pop2.statistics_view import StatisticsView
+
+            return StatisticsView(menu, viewport, font).render()
         if menu.hall_page.speed.view == 'watch':
             speed = menu.hall_page.speed
             if speed.ghost.viewer.panel:
@@ -289,8 +298,10 @@ class HallView:
 
     def board(self):
         page = self.page
-        self.title('Hall of Fame', radius=88)
+        self.text('Hall of Fame', 48, 46, self.gold, 'left')
+        self.diamond(167, 46, self.gold, 3)
         self.button('replays', 'Replays')
+        self.button('statistics', 'Statistics')
         self.button('speedrun', 'Speedrun')
         self.tabs(page.TABS, TABS, page.tab)
         self.table()
@@ -429,6 +440,8 @@ class HallView:
             hint = 'Ranked by minutes remaining' if page.entries else ''
         if page.focus == 'replays':
             self.text('Watch, favorite or share a recording', 256, 275, self.muted, width=404)
+        elif page.focus == 'statistics':
+            self.text('Your career, levels, activity and wins', 256, 275, self.muted, width=404)
         elif page.focus == 'speedrun':
             self.text('Timer, splits and level practice', 256, 275, self.muted)
         elif page.focused_row is not None:

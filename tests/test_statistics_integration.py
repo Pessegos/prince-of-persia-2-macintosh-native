@@ -1,0 +1,143 @@
+"""Statistics in the paused game and victory Hall, using hidden windows."""
+
+from threading import Event
+from time import monotonic
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+from pop2 import menu_theme
+from pop2.career import Career, profile_path
+from pop2.hall_of_fame import record_finish
+from pop2.hall_view import controls
+from pop2.preferences import load_preferences
+from tests.test_hall_history import finish
+from tests.test_hall_integration import HallWindow
+from tests.test_statistics_page import example_profile
+
+
+class StatisticsWindowTests(HallWindow, unittest.TestCase):
+    def setUp(self):
+        super().setUp()
+        self.scene.career = Career()
+        self.addCleanup(self.scene.career.close)
+
+    def wait_for_statistics(self):
+        stats = self.scene.game_menu.hall_page.stats
+        deadline = monotonic() + 5
+        while stats.pending is not None and monotonic() < deadline:
+            self.scene.root.update()
+        self.assertIsNone(stats.pending)
+        return stats
+
+    def test_live_play_and_pause_do_not_change_the_clock_or_count_an_attempt_twice(self):
+        from tests.test_terrain import RooftopSceneTests
+
+        scene = self.scene
+        scene.jump_to_room(14, row=0, x=277, facing=0)
+        RooftopSceneTests.tick(self, 7)
+        clock = scene.game.campaign
+        before = clock.to_record(), load_preferences()
+        self.assertGreater(clock.total.ticks, 0)
+        self.key('h', 0x20000)
+        self.key('t')
+        stats = self.wait_for_statistics()
+        self.assertTrue(scene.paused)
+        self.assertEqual(stats.counts['ticks'], clock.total.ticks)
+        self.assertEqual(stats.counts['attempts'], 1)
+        self.assertIn('Play time', self.labels())
+        self.pad('dpright', 'rightshoulder', 'a', 'dpleft')
+        self.assertEqual((stats.detail, stats.level), ('level', 7))
+        self.assertIn('No attempts yet', self.labels())
+        self.pad('b', 'b')
+        self.assertIsNone(scene.game_menu.hall_page.stats)
+        self.click('statistics')
+        self.assertEqual(self.wait_for_statistics().counts, stats.counts)
+        RooftopSceneTests.tick(self, 3)
+        self.pad('b', 'b')
+        self.assertIsNone(scene.game_menu)
+        self.assertEqual(before, (clock.to_record(), load_preferences()))
+
+    def test_pending_read_can_be_left_without_changing_the_reopened_hall(self):
+        scene = self.scene
+        release = Event()
+        self.addCleanup(release.set)
+        scene.career.store.worker.submit(release.wait, 15)
+        self.key('h', 0x20000)
+        self.key('t')
+        first = scene.game_menu.hall_page.stats
+        self.assertFalse(first.pending.done())
+        self.assertIn('Reading statistics...', self.labels())
+        self.key('Escape')
+        self.key('Escape')
+        self.assertIsNone(scene.game_menu)
+        example_profile(profile_path())
+        self.key('h', 0x20000)
+        self.click('statistics')
+        self.click('levels')
+        release.set()
+        current = self.wait_for_statistics()
+        self.assertIsNot(first, current)
+        self.assertEqual((current.tab, current.focus), ('levels', 1))
+        self.assertEqual(current.counts['ticks'], 25200)
+        self.assertTrue(first.pending.done())
+        with patch.object(scene, 'redraw_menu') as redraw:
+            scene.poll_statistics(first)
+            redraw.assert_not_called()
+
+    def test_mouse_reverse_and_keyboard_reverse_only_change_the_display(self):
+        example_profile(profile_path())
+        before = profile_path().read_bytes()
+        scene = self.scene
+        self.key('h', 0x20000)
+        self.pad('dpdown', 'dpdown', 'a')
+        stats = self.wait_for_statistics()
+        self.click('activity')
+        hall = scene.game_menu.hall_page
+        x, y, right, bottom = dict(controls(hall))['mode']
+        with patch.object(scene, 'dev_pointer', return_value=((x + right) // 2, (y + bottom) // 2)):
+            scene.dev_click(SimpleNamespace(num=3))
+        self.assertEqual(stats.mode, 'practice')
+        self.key('Return', 1)
+        self.assertEqual(stats.mode, 'assisted')
+        self.click('attempts')
+        self.assertIn('Map jumps', self.labels())
+        self.pad('b', 'b', 'b')
+        self.assertIsNone(scene.practice)
+        self.assertFalse(scene.game.campaign.assisted)
+        self.assertEqual(profile_path().read_bytes(), before)
+
+    def test_victory_statistics_keep_the_victory_theme_and_wait_for_the_player(self):
+        record_finish(finish(ticks=6900), self.path)
+        hall = self.win()
+        self.key('K')
+        self.key('Return')
+        self.key('Return')
+        self.click('browse')
+        self.click('statistics')
+        stats = self.wait_for_statistics()
+        self.assertEqual(self.scene.menu_frame[0], 'temple')
+        self.pad('dpleft', 'a')
+        self.assertEqual(stats.detail, 'recorded')
+        self.assertIn('Ranked wins', self.labels())
+        self.assertEqual(len(stats.wins), 2)
+        self.pad('b', 'b')
+        self.assertIsNone(hall.stats)
+        self.assertTrue(self.scene.paused)
+        self.assertEqual(self.scene.menu_frame[0], 'temple')
+        self.pad('b')
+        self.assertEqual(menu_theme.current().name, 'palace')
+        self.assertIsNone(self.scene.game_menu)
+
+    def test_history_error_leaves_career_available_and_both_files_untouched(self):
+        example_profile(profile_path())
+        self.history.write_bytes(b'broken')
+        before = profile_path().read_bytes()
+        self.scene.open_hall_of_fame()
+        self.key('t')
+        stats = self.wait_for_statistics()
+        self.assertEqual(stats.counts['ticks'], 25200)
+        self.click('wins')
+        self.click('recorded')
+        self.assertIn('History unavailable', self.labels())
+        self.assertEqual((self.history.read_bytes(), profile_path().read_bytes()), (b'broken', before))

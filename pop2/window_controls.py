@@ -1908,6 +1908,9 @@ class WindowControls(InputRouting):
             self.save_hall_of_fame()
         elif action == 'hall_close':
             self.close_hall_of_fame()
+        elif action == 'read_statistics':
+            # Give a fast read one frame before showing the wait message.
+            self.root.after(16, self.poll_statistics, menu.hall_page.stats, True)
         elif action in ('replay_import', 'replay_export'):
             self.share_hall_replay(menu.hall_page, exporting=action == 'replay_export')
         elif action in ('speedrun_update', 'ghost_retry'):
@@ -1935,6 +1938,18 @@ class WindowControls(InputRouting):
                 self.redraw_menu()
             else:
                 self.render()
+
+    def poll_statistics(self, stats, show_wait=False):
+        """Only paint a result if the player is still looking at that page."""
+        hall = getattr(self.game_menu, 'hall_page', None)
+        if hall is None or hall.stats is not stats or stats.pending is None:
+            return
+        if stats.ready():
+            self.redraw_menu()
+        else:
+            if show_wait:
+                self.redraw_menu()
+            self.root.after(50, self.poll_statistics, stats)
 
     def share_hall_replay(self, hall, *, exporting):
         """Use a native picker. Focus transfer must not pause the game on return."""
@@ -2045,6 +2060,8 @@ class WindowControls(InputRouting):
                     and menu.hall_page.editing and not menu.hall_page.draft):
                 menu.hall_page.open_keyboard()
         menu.hall_page.details_key = self.hall_details_key()
+        if self.career is not None:
+            menu.hall_page.career_store = self.career.store
         speed = menu.hall_page.speed
         if hasattr(self, 'speedrun'):
             speed.clock = self.speedrun
@@ -2469,6 +2486,12 @@ class WindowControls(InputRouting):
     def menu_sound_target(self, menu, point=None):
         if menu.page == 'hall' and menu.hall_page is not None:
             hall = menu.hall_page
+            if hall.stats:
+                stats = hall.stats
+                target = stats.focus if point is None else menu.hit(*point)
+                if target is not None:
+                    return id(menu), menu.page, stats.tab, stats.detail, stats.level, target
+                return None
             if hall.speed.view:
                 target = hall.speed.focus if point is None else menu.hit(*point)
                 if target is None:
@@ -2936,7 +2959,8 @@ class WindowControls(InputRouting):
             if button == 3 and menu is not None and menu.page == 'hall' and menu.hall_page is not None:
                 point = self.dev_pointer(event)
                 if point is not None:
-                    action = menu.hall_page.speed.reverse_cycle(menu.hit(*point))
+                    active = menu.hall_page.stats or menu.hall_page.speed
+                    action = active.reverse_cycle(menu.hit(*point))
                     if action is not None:
                         self.play_menu_sound('click')
                         self.apply_game_action(action)

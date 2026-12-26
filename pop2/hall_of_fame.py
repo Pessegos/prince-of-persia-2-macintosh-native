@@ -30,6 +30,7 @@ from pop2.hall_history import (
 from pop2.paths import USER_DATA_DIR
 from pop2.replay_library import FavoriteRow, ReplayLibrary
 from pop2.speedrun_page import SpeedrunPage
+from pop2.statistics_page import StatisticsPage
 
 
 HALL_PATH = (USER_DATA_DIR if USER_DATA_DIR is not None else
@@ -149,6 +150,8 @@ class HallOfFamePage:
     speed: SpeedrunPage = field(default_factory=SpeedrunPage)
     library: ReplayLibrary = field(default_factory=ReplayLibrary)
     last_cycle_click: str | None = None
+    career_store: object = None
+    stats: StatisticsPage | None = None
 
     TABS = ('best', 'history', 'classic')
     LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
@@ -286,6 +289,8 @@ class HallOfFamePage:
         self.show_tab(self.TABS[index])
 
     def turn_page(self, delta):
+        if self.stats:
+            return self.stats.turn_page(delta)
         if self.speed.view:
             return self.speed.turn_page(delta)
         if self.library.view:
@@ -312,6 +317,8 @@ class HallOfFamePage:
             self.show_tab('history', page, row)
 
     def back(self):
+        if self.stats:
+            return self.stats.back(self)
         if self.speed.view:
             return self.speed.back()
         if self.library.view:
@@ -381,6 +388,8 @@ class HallOfFamePage:
 
     @property
     def controls(self):
+        if self.stats:
+            return self.stats.controls
         if self.speed.view:
             return self.speed.controls
         if self.library.view and not self.editing:
@@ -405,7 +414,7 @@ class HallOfFamePage:
                 controls.append('next')
         # A single direction from the initial selection has always reached
         # Speedrun. Up from the first result, Down from Close on an empty tab.
-        header = ['replays', 'speedrun'] if self.visible else ['speedrun', 'replays']
+        header = ['replays', 'statistics', 'speedrun'] if self.visible else ['speedrun', 'statistics', 'replays']
         return [*header, *controls, 'close']
 
     def move(self, step):
@@ -420,6 +429,8 @@ class HallOfFamePage:
     def key(self, key, char='', backwards=False):
         """Delegate activation and cancellation to the innermost open view."""
         self.last_cycle_click = None
+        if self.stats:
+            return self.stats.key(self, key, backwards)
         if self.speed.view:
             return self.speed.key(key, backwards)
         if self.confirming:
@@ -437,6 +448,8 @@ class HallOfFamePage:
         if key.lower() == 'r' and not self.detail:
             self.focus = 'replays'
             return self.activate()
+        if key.lower() == 't' and not self.detail:
+            return self.open_statistics()
         if key.lower() == 'e' and self.has_recording and not self.levels:
             self.focus = 'export'
             return self.activate()
@@ -527,7 +540,16 @@ class HallOfFamePage:
         self.confirming, self.keyboard, self.focus = True, False, 1
         return 'changed'
 
+    def open_statistics(self):
+        from pop2.career import category
+
+        # Keep the board selection intact when using the keyboard shortcut.
+        self.stats = StatisticsPage(mode=category(self.speed.run, self.speed.practicing))
+        return self.stats.open(self)
+
     def activate(self):
+        if self.stats:
+            return self.stats.activate(self)
         if self.speed.view:
             return self.speed.activate()
         if self.library.view and not self.editing:
@@ -566,6 +588,8 @@ class HallOfFamePage:
             return self.back()
         elif target == 'speedrun':
             return self.speed.open(self.history)
+        elif target == 'statistics':
+            return self.open_statistics()
         elif target == 'replays':
             return self.library.open(self)
         elif target == 'export' and self.has_recording:
@@ -598,6 +622,11 @@ class HallOfFamePage:
         return 'changed'
 
     def hover(self, target, *, x=None, y=None):
+        if self.stats:
+            if target is not None and target != self.stats.focus:
+                self.stats.focus = target
+                return True
+            return False
         if self.speed.view:
             if self.speed.view == 'watch':
                 return self.speed.ghost.watch_hover(self.speed, target, x, y)
@@ -624,18 +653,19 @@ class HallOfFamePage:
             self.speed.ghost.viewer.preview.hide()
         if target is None:
             return 'changed'
-        if self.speed.view:
+        if self.speed.view or self.stats:
             # Tk calls the second quick press a double click. Count it
             # only on the same cycle, never on a newly opened page.
-            cycling = self.speed.is_cycle(target)
+            active = self.stats or self.speed
+            cycling = active.is_cycle(target)
             if double and (not cycling or previous != target):
                 return 'changed'
             if cycling:
                 self.last_cycle_click = target
-            self.speed.focus = target
-            return self.speed.activate(x=x)
-        if double and (self.confirming or self.library.view and not self.editing):
-            # A second click on Done can land on Yes in the new dialog.
+            active.focus = target
+            return self.stats.activate(self) if self.stats else self.speed.activate(x=x)
+        if double and (target == 'close' or self.confirming or self.library.view and not self.editing):
+            # A second click on Done can land on Yes, or Back on Close.
             return 'changed'
         self.focus, self.details_key = target, None
         if self.editing and target == 'name':
