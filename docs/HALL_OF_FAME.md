@@ -21,8 +21,9 @@ level, deaths and restarts. After a victory, F3 in the introduction, demo
 or credits shows the last finish for this session. The story clock still
 controls the HUD, time limit and ending.
 
-For proposed work after Phase 6, see the [Phase 7 plan](HALL_OF_FAME_PHASE_7.md)
-on player statistics, the death heatmap and Ultimate Ghost.
+[Career statistics](#phase-61--local-career-statistics) start accumulating
+locally as you play. The [Phase 7 plan](HALL_OF_FAME_PHASE_7.md) covers
+the future statistics screens, death heatmap and Ultimate Ghost.
 
 ## Why two clocks
 
@@ -821,6 +822,88 @@ identifier as well. Removing a copy preserves these private notes
 for a later reimport. A damaged notes file leaves playback available
 and the game refuses to overwrite the unreadable file.
 
+## Phase 6.1 — Local career statistics
+
+The game now keeps a private career for each player folder. You can leave
+the timer and ghost off, quit before winning or skip entering a Hall name.
+Your play still counts. The statistics screen and death map are planned for
+[Phase 7](HALL_OF_FAME_PHASE_7.md). Older saves, scores and recordings
+continue to work. They cannot reconstruct past attempts or death locations.
+
+The file is **`career.sqlite3`**, beside `hall_of_fame.json` in
+`Saved Games/PoP2 Macintosh Native` or the game's `portable` folder.
+Close the game before copying it to a new installation. Everyone using
+that folder contributes to the same career. No names, controls, screenshots
+or replay files go into it. Career data stays on this computer. Saves, Hall
+results and shared `.p2r` files carry no career data.
+
+### What counts
+
+The [observer](../pop2/career.py) uses the same [active updates](#phase-1--elapsed-play-time)
+as the campaign timer. Loading a save restores the run clock and keeps
+all career totals. For example, play 20 seconds, save, play 10 more,
+load and play another 5. The run now shows 25 seconds. The career gained
+35 seconds, including the abandoned branch. Watching the replay or
+racing a ghost adds nothing for the recorded Prince.
+
+The [store](../pop2/career_store.py) groups `totals` by mode, level and
+statistic. A missing counter means zero events. A missing minimum or
+maximum means no observation yet. Times use 60 ticks per second. Dates
+use Unix seconds. Keep extrema when combining rows.
+
+| Counters | Meaning |
+| --- | --- |
+| `ticks`, `starts`, `min_tracked_at` | Active play, fresh runs reaching a playable update, and the earliest tracked start or resumption. A load adds no start. |
+| `attempts`, `loads`, `warps` | An attempt starts on the first playable update of a level or after a retry, restart, load or map jump. Count successful loads and jumps separately. |
+| `deaths`, `retries`, `restarts`, `revivals` | Registered deaths, retries after death, voluntary restarts and automatic temple revivals. |
+| `clears`, `deathless_clears`, `max_streak` | Completed levels, clears with zero deaths on the run clock and longest consecutive such streak ending on this level. A death, load, warp or mode change breaks a streak. |
+| `clear_ticks`, `min_clear_ticks`, `max_clear_ticks` | Sum, fastest and slowest level times at completion. Divide the sum by clears for the average. Like the Hall, these include retries and any saved prefix. Use `ticks` for actual time spent. |
+| `wins`, `min_win_ticks`, `max_win_ticks`, `min_win_at`, `max_win_at` | Level 14 victories before the epilogue, fastest and slowest run times, first and last finish dates. Practice can clear the level without winning a campaign. |
+| `jumps`, `strikes`, `blocks`, `parries`, `spells` | Actions started, with successful parries separate from block attempts. Holding a key does not count once per frame. |
+| `defeated_*` | Direct takedowns by opponent type, including skeleton collapses, a flaming sword's last parry and the final spell. A revived opponent can fall again. Environmental casualties and debug commands give no credit. |
+| `potion_1` through `potion_6`, `life_upgrades` | Consumed flasks by kind (health, life upgrade, slow fall, inversion, poison, Jinnee). Only an actual increase in capacity adds an upgrade. |
+| `distance_mpx` | Estimated path length in thousandths of an unscaled scene pixel, sampled between playable poses. Correct for room transitions and discard discontinuities larger than two tiles horizontally or one row vertically. |
+
+Use the mode at the time of each event. The run clock distinguishes
+`campaign`, `partial`, `assisted` and `partial_assisted`. Enabling an
+assist marks subsequent activity and the result, leaving earlier activity
+in its original group. `practice` has independent attempts and never
+restarts the suspended campaign. Menus, demos, cutscenes, replay playback,
+save previews, imports and hidden analysis tools contribute no play.
+
+### Death locations
+
+For each registered death, the `deaths` table stores mode, level, cause,
+native method (`-1` when absent), room, X and Y. Matching locations and
+origins share a count. Native death methods alone can be ambiguous. Lava
+and a scythe both use method 5, so the hazard supplies its own cause. Keep `unknown`
+when no specific cause is available. The location is the Prince's
+unscaled anchor at contact, before a death animation can move him.
+Rooms are zero-based, X is relative to the room, and Y is the row floor
+plus the current vertical offset. Keep coordinates outside the picture.
+
+Falls, water, quicksand, spikes and lava also retain the last grounded
+sample as `origin_room`, `origin_x` and `origin_y` when available.
+`origin_room = -1` means no sample. A future map can show either end
+of a fall across rooms. Each death contributes just once. Sum `count`
+across locations, including any off the visible map, to reconcile the
+result with the matching mode and level in `totals`.
+
+A death counts even if the player loads or quits at the prompt. In the
+level 13 altar room the game waits for a retry, abandonment or revival.
+Rejoining the body counts only a revival. The existing run clock still
+counts a death on retry, so its total may differ from the career.
+
+### Durability
+
+SQLite schema 1 uses application ID `P2CS`. A background writer commits
+totals and locations together at the start of play, every 15 active
+seconds and on events including death, retry, save, load, pause and level
+completion. Normal exit drains pending writes. A crash can lose unflushed
+activity. Failed batches stay in memory for another attempt. If the
+folder remains unwritable, new data cannot persist. The game leaves
+unreadable, unrelated or newer databases alone.
+
 ## Verification
 
 With imported assets, run from the project root in PowerShell.
@@ -829,6 +912,7 @@ With imported assets, run from the project root in PowerShell.
 $env:POP2_SHARED_DESKTOP = '1'
 .venv\Scripts\python.exe -m unittest -q tests.test_hall_history tests.test_hall_page tests.test_hall_integration
 .venv\Scripts\python.exe -m unittest -q tests.test_replay_files tests.test_replay_library
+.venv\Scripts\python.exe -m unittest -q tests.test_career tests.test_career_store tests.test_career_integration tests.test_portable_mode
 .venv\Scripts\python.exe -m unittest -q tests.test_speedrun tests.test_practice tests.test_audio.PolyphonicCueTests
 .venv\Scripts\python.exe -m unittest -q tests.test_ghost_track tests.test_ghost_race tests.test_ghost_sound tests.test_ghost_tempo tests.test_ghost_comparison tests.test_ghost_highlights tests.test_ghost_story tests.test_ghost_integration
 .venv\Scripts\python.exe -m unittest -q tests.test_preferences tests.test_game_menu tests.test_menu_theme tests.test_cutscene_viewer
@@ -1062,3 +1146,26 @@ receiving profile had no personal scores. In a separate rooftop test,
 imported ghost preserved all 799 timed samples and the same 4,227 ticks.
 These checks compare playback with the supplied recordings. They do
 not establish the origin of a shared score.
+
+### Phase 6.1 checks
+
+The [accounting tests](../tests/test_career.py) cover branching saves,
+mode changes, death sites, room offsets, streaks and wins. The
+[storage tests](../tests/test_career_store.py) check concurrent writers,
+rollback, retries and incompatible files. The [window and route tests](../tests/test_career_integration.py)
+exercise live controls, consumables, guard and hazard deaths, the altar,
+practice, replay playback and a finish without a Hall entry.
+
+For a reproducible map example, use the level 4 ledge in
+`test_running_off_a_ledge_keeps_both_rooms_even_after_the_corpse_moves`.
+With one life left, the Prince leaves room index 15 at (132, 346) and
+lands in room index 16 at (181, 226). The body moves to X 187. In two
+hidden game launches, quitting at the prompt then loading the same save
+and repeating the fall produced one location with count two. The saved
+opening contributed to career time once.
+
+Both scripted routes from level 1 to the entrance of level 10 matched
+the preceding port revision (`981cec86`) across 65,593 updates with fixed
+seeds. Individual scripts for levels 10–14 matched another 14,879 samples. Career ticks
+agreed with the active run clock on each level. These comparisons use
+the port as the baseline and cover the supplied routes only.
