@@ -9,6 +9,7 @@ from pop2.current_run import CurrentRun
 from pop2.ghost_files import decode, encode
 from pop2.ghost_viewer import RouteViewer
 from pop2.hall_of_fame import ReplayRow
+from pop2.paths import ASSET_DIR
 from pop2.practice import PracticeOptions
 from tests.test_hall_integration import HallWindow
 
@@ -305,6 +306,7 @@ class CurrentWindowTests(HallWindow, unittest.TestCase):
         self.key('space')
         self.assertEqual(scene.game.campaign.total.deaths, 1)
 
+    @unittest.skipUnless((ASSET_DIR / 'audio' / 'manifest.json').is_file(), 'Original audio has not been imported')
     def test_impact_sound_is_retained_without_waiting_for_the_end_of_the_death_song(self):
         from pop2.audio import AudioEngine
         from pop2.ghost_sound import MIXED, START
