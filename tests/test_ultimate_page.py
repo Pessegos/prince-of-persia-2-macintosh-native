@@ -1,0 +1,211 @@
+"""Controller-equivalent navigation and synthetic mouse input without game art."""
+
+from threading import Event
+import unittest
+from unittest.mock import patch
+
+from PIL import Image
+
+from pop2 import ghost_files
+from pop2.game_menu import GameMenu
+from pop2.hall_of_fame import HallOfFamePage
+from pop2.hall_view import HallView, controls, draw_hall
+from pop2.speedrun import COMMUNITY, PERSONAL
+from tests.test_ultimate import Library
+
+
+class UltimatePageTests(Library, unittest.TestCase):
+    def open(self):
+        self.hall = HallOfFamePage.browse(self.path)
+        self.menu = GameMenu(page='hall', hall_page=self.hall)
+        self.speed = self.hall.speed
+        self.clock = self.speed.clock
+        self.ghost = self.speed.ghost.settings
+        self.speed.ghost.resources = self.resources
+        self.click('speedrun')
+        self.addCleanup(self.menu.stop_route_viewer)
+
+    def labels(self):
+        with patch.object(HallView, 'text', return_value=8) as text:
+            draw_hall(self.menu, Image.new('RGBA', (512, 384)), None)
+        return {str(call.args[0]) for call in text.call_args_list}
+
+    def check_controls(self):
+        boxes = dict(controls(self.hall))
+        self.assertEqual(set(self.speed.controls), boxes.keys())
+        self.assertIn(self.speed.focus, boxes)
+        for key, (x, y, r, b) in boxes.items():
+            for point in ((x, y), (r - 1, b - 1), (r - 1, y), (x, b - 1)):
+                self.assertEqual(self.menu.hit(*point), key, point)
+
+    def click(self, key, *, wait=True):
+        x, y, r, b = dict(controls(self.hall))[key]
+        point = ((x + r) // 2, (y + b) // 2)
+        self.assertEqual(self.menu.hit(*point), key)
+        self.menu.hover(*point)
+        action = self.menu.click(*point)
+        if wait and action == 'read_ultimate':
+            action = self.ready()
+        if action in ('changed', 'speedrun_update'):
+            self.check_controls()
+        return action
+
+    def ready(self):
+        panel = self.speed.ultimate
+        request = panel.pending
+        self.check_controls()
+        self.labels()
+        if isinstance(request, ghost_files.LiveRead):
+            request.thread.join(5)
+        else:
+            request.future.result(timeout=5)
+        self.assertTrue(request.done())
+        return panel.ready(self.speed)
+
+    def test_preview_including_an_import_does_not_change_the_race_or_decode_local_files_twice(self):
+        mine = self.result('Own')
+        visitor = self.result('Guest', {2: 2, 6: 4, 7: 3}, share=True, entry=2)
+        self.open()
+        old = self.clock.target, self.clock.choices(), self.ghost.choices(), self.files()
+        self.assertEqual(self.hall.key('u'), 'read_ultimate')
+        self.ready()
+        panel = self.speed.ultimate
+        personal = panel.plan
+        self.assertEqual((self.speed.focus, panel.source), (1, PERSONAL))
+        self.assertIn('Own', self.labels())
+        self.assertEqual(personal.levels[3].start, 60)
+        with patch.object(ghost_files, 'read_finish', wraps=ghost_files.read_finish) as read:
+            self.click(COMMUNITY)
+            self.assertEqual([call.args[0] for call in read.call_args_list], [visitor])
+            community = panel.plan
+            self.assertEqual(community.segments[1].recording, mine)
+            self.assertEqual(community.segments[2].recording, visitor)
+            self.assertEqual(community.levels[3].start, 40)
+            self.click(PERSONAL)
+            self.assertIs(personal, panel.plan)
+            self.assertEqual(personal.levels[3].start, 60)
+            self.click(COMMUNITY)
+            self.assertIs(community, panel.plan)
+            self.assertEqual(read.call_count, 1)
+        self.click(6)
+        self.assertTrue({'Levels 6 and 7', 'Both levels use the right exit.', 'Watch from here'} <= self.labels())
+        with patch.object(self.speed.ghost, 'watch', return_value='watch_route') as watch:
+            self.assertEqual(self.click('watch'), 'watch_route')
+        self.assertEqual(watch.call_args.kwargs['finish'], visitor)
+        self.assertEqual(watch.call_args.kwargs['start'], sum(visitor.campaign.levels[n].ticks for n in range(1, 6)))
+        self.assertEqual(self.speed.focus, 'watch')
+        self.hall.key('Escape')
+        self.assertEqual(self.speed.focus, 6)
+        self.hall.key('Escape')
+        self.assertEqual((self.speed.view, self.speed.focus), ('home', 'ultimate'))
+        self.assertEqual((self.clock.target, self.clock.choices(), self.ghost.choices(), self.files()), old)
+
+    def test_keyboard_sheets_details_and_explicit_race_keep_the_last_ghost_mode(self):
+        self.result('Local', {2: 1})
+        self.result('Visitor', {1: 2}, share=True)
+        self.open()
+        self.ghost.last_mode = 'level'
+        self.ghost.style, self.ghost.opacity, self.ghost.lead = 'ice', 65, 3
+        self.click('ultimate')
+        panel = self.speed.ultimate
+        self.hall.key('Right')
+        self.assertEqual((panel.sheet, self.speed.focus), (1, 8))
+        self.check_controls()
+        self.hall.key('End')
+        self.hall.key('Return')
+        self.assertEqual(panel.detail, 14)
+        self.assertIn('Level 14', self.labels())
+        self.hall.key('Right')
+        self.assertEqual((panel.detail, panel.sheet), (1, 0))
+        self.assertTrue(self.hall.turn_page(-1))
+        self.assertEqual(panel.detail, 14)
+        self.hall.key('Escape')
+        self.assertEqual((panel.sheet, self.speed.focus), (1, 14))
+        self.click('prev')
+        self.hall.key('Up')
+        self.assertEqual(self.speed.focus, COMMUNITY)
+        self.assertEqual(self.hall.key('Return'), 'read_ultimate')
+        self.ready()
+        self.assertEqual(panel.source, COMMUNITY)
+        self.assertFalse(self.clock.enabled)
+        self.assertEqual(self.click('race'), 'speedrun_update')
+        self.ghost.bind(self.clock, self.resources, self.path)
+        self.assertIsNone(self.speed.ultimate)
+        self.assertEqual(self.speed.view, 'home')
+        self.assertTrue(self.clock.enabled)
+        self.assertEqual(self.clock.choice, COMMUNITY)
+        self.assertIs(self.ghost.reference, self.clock.ultimate)
+        self.assertEqual((self.ghost.mode, self.ghost.style, self.ghost.opacity, self.ghost.lead),
+                         ('level', 'ice', 65, 3))
+        self.assertIn('Community Ultimate', self.labels())
+        self.click('splits')
+        self.assertIn('Community Ultimate', self.labels())
+        self.click('back')
+        self.click('target')
+        self.click('sum')
+        self.ghost.bind(self.clock, self.resources, self.path)
+        self.assertIsNone(self.ghost.reference)
+        self.assertIsNone(self.clock.ultimate)
+        self.assertEqual(self.clock.target, self.records().theoretical)
+
+    def test_no_history_no_loads_and_clock_only(self):
+        self.result('Only time', save=False, loads=1)
+        self.open()
+        self.click('no_loads')
+        self.click('ultimate')
+        self.assertNotIn('race', self.speed.controls)
+        self.assertFalse(self.hall.turn_page(1))
+        self.assertIn('No matching times', self.labels())
+        self.click('back')
+        self.click('no_loads')
+        self.click('ultimate')
+        self.assertIn('Use clock', self.labels())
+        self.click(1)
+        self.assertNotIn('watch', self.speed.controls)
+        self.assertIn('No compatible recording', self.labels())
+        self.click('back')
+        self.click('race')
+        self.assertTrue(self.clock.enabled)
+        self.assertEqual(self.ghost.mode, 'off')
+        self.assertEqual(self.clock.target, self.records().theoretical)
+        self.assertIn('Times only', self.labels())
+
+    def test_gone_recording_is_rechecked_before_enabling_a_clock_only_race(self):
+        result = self.result('Only')
+        self.open()
+        self.click('ultimate')
+        self.click(2)
+        self.private(result).unlink()
+        self.click('watch')
+        self.assertIn('Replay unavailable. Check again.', self.labels())
+        self.click('retry')
+        self.assertIn('Use clock', self.labels())
+        self.assertFalse(self.speed.ultimate.plan.levels)
+        self.assertFalse(self.clock.enabled)
+
+    def test_cancel_a_slow_read_when_leaving_or_switching_tabs(self):
+        self.result('Slow')
+        self.open()
+        release, reading = Event(), Event()
+        self.addCleanup(release.set)
+        original = ghost_files.read_finish
+
+        def slow(*args, **kwargs):
+            reading.set()
+            release.wait(5)
+            return original(*args, **kwargs)
+
+        with patch.object(ghost_files, 'read_finish', side_effect=slow):
+            self.click('ultimate', wait=False)
+            first = self.speed.ultimate.pending
+            self.assertTrue(reading.wait(5))
+            self.click(COMMUNITY, wait=False)
+            second = self.speed.ultimate.pending
+            self.assertTrue(first.cancelled.is_set())
+            self.menu.show_page('menu')
+            self.assertTrue(second.cancelled.is_set())
+            release.set()
+            first.future.result(timeout=5)
+        self.assertIsNone(first.result())
+        self.assertIsNone(self.menu.hall_page)
+        self.assertFalse(self.clock.enabled)

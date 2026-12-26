@@ -7,7 +7,8 @@ from pop2.ghost_comparison import Analysis, Comparison
 from pop2.ghost_page import GhostPage
 from pop2.hall_history import MAX_ENTRIES, Finish
 from pop2.practice import PracticeLog, PracticeOptions, PracticeResult
-from pop2.speedrun import Records, Speedrun, Target, splits
+from pop2.speedrun import PERSONAL, Records, Speedrun, Target, splits
+from pop2.ultimate_page import UltimatePage
 
 
 GHOST_CYCLES = ('mode', 'practice_mode', 'style', 'opacity', 'lead')
@@ -42,6 +43,7 @@ class SpeedrunPage:
     highlights: dict = field(default_factory=dict)
     selected_level: int = 1
     ghost: GhostPage = field(default_factory=GhostPage)
+    ultimate: UltimatePage | None = None
     practice_origin: str = 'home'
 
     def open(self, history, *, selected=None):
@@ -183,7 +185,9 @@ class SpeedrunPage:
     @property
     def controls(self):
         if self.view == 'home':
-            return ['ghost', 'timer', 'target', 'splits', 'bests', 'practice', 'no_loads', 'back']
+            return ['ultimate', 'ghost', 'timer', 'target', 'splits', 'bests', 'practice', 'no_loads', 'back']
+        if self.view == 'ultimate':
+            return self.ultimate.controls
         if self.view == 'ghost':
             return self.ghost.controls(self)
         if self.view == 'watch':
@@ -208,6 +212,8 @@ class SpeedrunPage:
         return ['back']
 
     def turn_page(self, delta):
+        if self.view == 'ultimate':
+            return self.ultimate.turn(self, delta)
         if self.view == 'watch':
             viewer = self.ghost.viewer
             if viewer.panel:
@@ -226,6 +232,8 @@ class SpeedrunPage:
         return True
 
     def back(self):
+        if self.view == 'ultimate':
+            return self.ultimate.back(self)
         if self.view in ('watch', 'ghost', 'ghost_runs'):
             return self.ghost.back(self)
         if self.reviewing:
@@ -271,6 +279,10 @@ class SpeedrunPage:
     def key(self, key, backwards=False):
         if key == 'Escape':
             return self.back()
+        if self.view == 'ultimate':
+            return self.ultimate.key(self, key, backwards)
+        if key.lower() == 'u' and self.view == 'home':
+            return self.open_ultimate()
         if backwards and key in ('Return', 'KP_Enter'):
             action = self.reverse_cycle(self.focus)
             if action is not None:
@@ -378,10 +390,18 @@ class SpeedrunPage:
         self.view, self.focus = 'practice', self.options.level
         self.error = ''
 
+    def open_ultimate(self):
+        self.ultimate = UltimatePage()
+        return self.ultimate.choose(self, self.clock.choice if self.clock.composite else PERSONAL)
+
     def activate(self, *, x=None):
         key = self.focus
         if key == 'back':
             return self.back()
+        if self.view == 'ultimate':
+            return self.ultimate.activate(self)
+        if key == 'ultimate':
+            return self.open_ultimate()
         if self.view in ('targets', 'ghost_runs') and key in self.groups:
             self.show_group(key == 'imported')
             return 'changed'

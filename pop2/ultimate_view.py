@@ -1,0 +1,178 @@
+"""Source and timing details for an Ultimate race, in the native Hall panel."""
+
+from pop2.campaign_timer import format_time
+from pop2.hall_view import DETAILS, NEXT, PREV, category, date_label
+from pop2.menu_theme import c
+from pop2.speedrun import COMMUNITY, PERSONAL, ULTIMATES
+from pop2.ultimate_page import PAGES
+
+
+def ultimate_controls(panel):
+    for key in panel.controls:
+        if key == PERSONAL:
+            yield key, (48, 33, 166, 59)
+        elif key == COMMUNITY:
+            yield key, (346, 33, 464, 59)
+        elif key in ('prev', 'next'):
+            if panel.detail:
+                x = 48 if key == 'prev' else 433
+                yield key, (x, 33, x + 31, 59)
+            else:
+                yield key, PREV if key == 'prev' else NEXT
+        elif key in ('race', 'retry'):
+            yield key, DETAILS
+        elif key == 'watch':
+            yield key, (48, 294, 335, 325)
+        elif isinstance(key, int):
+            y = 125 + PAGES[panel.sheet].index(key) * (21 if panel.sheet else 25)
+            yield key, (48, y - 10, 464, y + 10)
+
+
+def source(view, finish, y):
+    if finish is None:
+        view.text('No compatible recording', 59, y, view.muted, 'left', 375)
+        return
+    view.text(view.hall.library.name(finish), 59, y, view.white, 'left', 252, shorten=True)
+    view.text(date_label(finish), 453, y, view.muted, 'right', 127)
+    label = ('Imported' if finish.shared else 'Mine') + '    /    ' + category(finish)
+    view.text(label, 59, y + 23, view.muted, 'left', 240)
+    view.text('Run   ' + format_time(finish.ticks), 453, y + 23, view.muted, 'right', 142)
+
+
+def detail(view, panel):
+    row = panel.selected
+    view.title('Levels 6 and 7' if row.number == 6 else f'Level {row.number}', radius=156)
+    same = row.recording == row.fastest
+    for y, label, win, ticks in ((81, 'Fastest replay', row.recording, row.recorded),
+                                 (181, 'Best time', row.fastest, row.best)):
+        if same and y == 181:
+            break
+        view.draw.rectangle((48, y - 14, 464, y + 14), fill=c('#1c1c1c'))
+        view.text(label, 59, y, view.gold, 'left')
+        view.text(format_time(ticks) if ticks else '-', 453, y, view.gold, 'right', 210)
+        source(view, win, y + 31)
+    if same:
+        times = row.recording.campaign.levels
+        start = sum(times[n].ticks for n in range(1, row.number))
+        lines = [('Replay starts at', format_time(start))]
+        if row.number == 6:
+            lines.extend((f'Level {n}', format_time(times[n].ticks)) for n in (6, 7))
+        else:
+            lines.extend([('Deaths', times[row.number].deaths), ('Restarts', times[row.number].restarts)])
+        for i, (label, value) in enumerate(lines):
+            y = 178 + i * 28
+            if not i % 2:
+                view.draw.rectangle((48, y - 13, 464, y + 13), fill=c('#1c1c1c'))
+            view.text(label, 59, y, view.muted, 'left')
+            view.text(value, 453, y, view.white, 'right', 210)
+    if panel.pending:
+        hint = 'Opening the source replay...'
+    elif panel.error:
+        hint = panel.error
+        view.button('retry', 'Check again')
+    else:
+        view.arrow_button('prev', -1)
+        view.arrow_button('next', 1)
+        if row.recording:
+            view.button('watch', 'Watch from here')
+            if row.best != row.recorded:
+                hint = 'Replay is ' + format_time(row.recorded - row.best) + ' slower than best.'
+            elif row.number == 6:
+                route = 'left' if panel.plan.levels[7].entry == 1 else 'right'
+                hint = f'Both levels use the {route} exit.'
+            else:
+                hint = 'The replay matches the best time.'
+        else:
+            hint = 'Only the time is available.'
+    view.text(hint, 256, 273, view.muted, width=412)
+
+
+def rows(view, panel):
+    plan = panel.plan
+    focus = view.page.focus
+    for label, x, align in (('Lvl', 71, 'center'), ('Source', 102, 'left'),
+                            ('Replay', 342, 'right'), ('Best', 454, 'right')):
+        view.text(label, x, 76, view.muted, align)
+    view.draw.rectangle((48, 89, 464, 112), fill=c('#1c1c1c'))
+    view.text('Total', 54, 100, view.gold, 'left')
+    view.text('No loads' if plan.uninterrupted else 'All ranked', 116, 100, view.muted, 'left', 111)
+    view.text(format_time(plan.target.ticks) if plan.levels else '-', 342, 100, view.gold, 'right', 105)
+    view.text(format_time(plan.theoretical.ticks), 454, 100, view.gold, 'right', 105)
+    for i, n in enumerate(PAGES[panel.sheet]):
+        row = plan.segments[n]
+        box = view.boxes[n]
+        y = box[1] + 10
+        ink = view.gold if focus == n else view.white
+        win = row.recording or row.fastest
+        if n == focus or i % 2:
+            view.draw.rectangle(box, fill=c('#303030' if n == focus else '#1c1c1c'))
+        if n == focus:
+            view.draw.rectangle((48, y - 10, 50, y + 10), fill=view.gold)
+        view.text('6-7' if n == 6 else n, 71, y, view.gold if n == focus else view.muted)
+        if win.shared:
+            view.diamond(93, y, view.gold, 3)
+        view.text(view.hall.library.name(win), 102, y, ink, 'left', 129, shorten=True)
+        view.text(format_time(row.recorded) if row.recorded else '-', 342, y, ink, 'right', 105)
+        view.text(format_time(row.best), 454, y, ink, 'right', 105)
+    if isinstance(focus, int):
+        row = plan.segments[focus]
+        if not row.recording:
+            hint = 'No replay. Select for the original time.'
+        elif focus == 6:
+            hint = 'One route for both levels. Select to watch.'
+        else:
+            origin = 'Imported' if row.recording.shared else 'Mine'
+            hint = origin + '    ' + date_label(row.recording) + '    Select for details'
+    elif focus == COMMUNITY and panel.source == PERSONAL:
+        hint = 'Include compatible imported replays.'
+    elif focus == PERSONAL:
+        hint = 'Only your own ranked wins.'
+    elif not plan.levels:
+        hint = 'No compatible replays. Times only.'
+    elif focus == 'race':
+        hint = 'Use the recorded pace and turn on the ghost.'
+    elif focus == 'back':
+        hint = 'Return without changing your target.'
+    elif plan.source == COMMUNITY:
+        hint = 'Diamonds mark imported replays.'
+    else:
+        hint = 'Only your own ranked wins.'
+    view.text(hint, 256, 276, view.muted, width=412)
+    view.arrow_button('prev' if panel.sheet else 'next', -1 if panel.sheet else 1)
+    view.text(f'{panel.sheet + 1}/2', 113, 309, width=60)
+    view.button('race', 'Race' if plan.levels else 'Use clock')
+
+
+def draw_ultimate(view):
+    panel = view.page.ultimate
+    if panel.detail:
+        detail(view, panel)
+        return
+    view.title('Ultimate', radius=81)
+    for key, label in ULTIMATES.items():
+        view.button(key, label)
+        if key == panel.source:
+            left, _, right, y = view.boxes[key]
+            view.draw.rectangle((left, y - 1, right, y), fill=view.gold)
+    if panel.plan and panel.plan.target:
+        rows(view, panel)
+        return
+    if panel.pending:
+        title = 'Checking replays...'
+        hint = f'{panel.pending.checked} checked'
+    elif panel.error:
+        title, hint = panel.error, 'Your target is unchanged.'
+        view.button('retry', 'Check again')
+    elif view.hall.history_error:
+        title, hint = 'History unavailable', 'Your file has been left untouched.'
+    elif view.clock.uninterrupted:
+        title, hint = 'No matching times', 'Clear No loads in Speedrun.'
+    elif panel.source == PERSONAL:
+        title, hint = 'No ranked wins yet', 'Finish a full game without assists.'
+    else:
+        title, hint = 'No compatible runs', 'Import a ranked replay or finish a game.'
+    view.text(title, 256, 157, view.gold, width=405)
+    view.text(hint, 256, 186, view.muted, width=405)
+    if not panel.pending:
+        view.text('Community adds imported runs.' if panel.source == COMMUNITY else 'Personal uses only your wins.',
+                  256, 269, view.muted, width=408)

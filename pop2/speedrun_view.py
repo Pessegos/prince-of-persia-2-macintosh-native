@@ -14,6 +14,7 @@ from pop2.speedrun_hud import timer_text
 
 def speed_controls(page):
     if page.view == 'home':
+        yield 'ultimate', (48, 33, 158, 59)
         yield 'ghost', (354, 33, 464, 59)
         yield 'timer', (48, 66, 464, 97)
         yield 'target', (48, 104, 464, 155)
@@ -21,6 +22,10 @@ def speed_controls(page):
         yield 'bests', (261, 162, 464, 193)
         yield 'practice', (48, 200, 464, 231)
         yield 'no_loads', FILTER
+    elif page.view == 'ultimate':
+        from pop2.ultimate_view import ultimate_controls
+
+        yield from ultimate_controls(page.ultimate)
     elif page.view == 'practice':
         for i in range(14):
             row, col = divmod(i, 7)
@@ -92,6 +97,10 @@ class SpeedrunView(HallView):
             self.result()
         elif self.page.view == 'home':
             self.home()
+        elif self.page.view == 'ultimate':
+            from pop2.ultimate_view import draw_ultimate
+
+            draw_ultimate(self)
         elif self.page.view == 'ghost':
             from pop2.ghost_view import draw_ghost
 
@@ -126,7 +135,9 @@ class SpeedrunView(HallView):
         return self.hall.library.name(self.clock.target.finish)
 
     def home(self):
-        self.ghost_title('Speedrun')
+        self.title('Speedrun', radius=86)
+        self.button('ultimate', 'Ultimate')
+        self.button('ghost', 'Ghost')
         focus = self.page.focus
         self.button('timer', '')
         self.text('In-game timer', 63, 81, self.gold if focus == 'timer' else self.white, 'left')
@@ -164,6 +175,7 @@ class SpeedrunView(HallView):
         if self.clock.uninterrupted:
             self.draw.line(((68, 308), (72, 313), (77, 305)), fill=self.gold, width=2)
         hint, more = {
+            'ultimate': ('Race the fastest recorded segments.', 'Use your runs or include imported replays.'),
             'ghost': ('Race a recorded run or your practice best.', 'Watch the route and choose its look.'),
             'timer': ('Show time and splits in the lower bar.', 'Alt-G toggles the timer and ghost in play.'),
             'target': ('Choose a finish or the sum of best segments.', 'Selecting a target turns the timer on.'),

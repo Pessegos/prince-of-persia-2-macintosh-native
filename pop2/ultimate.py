@@ -55,7 +55,7 @@ class Ultimate:
         return ULTIMATES[self.source] + ' Ultimate'
 
 
-def assemble(records, resources, path=None, source=PERSONAL, *, cooperate=None, checked=None):
+def assemble(records, resources, path=None, source=PERSONAL, *, cooperate=None, checked=None, personal=None):
     """Select the fastest *compatible* recording for each common checkpoint.
 
     Old local times are valid even without images. A guest has no independent
@@ -66,11 +66,21 @@ def assemble(records, resources, path=None, source=PERSONAL, *, cooperate=None, 
     if source not in ULTIMATES:
         raise ValueError('Unknown Ultimate source')
     local = records.runs
-    files = ghost_files.available(path) if local else set()
-    eligible = [win for win in local if win.key in files]
+    picks, parts = {}, {}
+    if personal is not None:
+        # A player inspecting both tabs in one visit already paid for the
+        # local decode. Rebase private copies, never the first tab's clock.
+        if source != COMMUNITY or personal.source != PERSONAL or personal.uninterrupted != records.uninterrupted:
+            raise ValueError('Mismatched Ultimate preview')
+        picks = {n: row.recording for n, row in personal.segments.items() if row.recording}
+        parts = {n: part.for_race() for n, part in personal.levels.items()}
+        eligible = []
+    else:
+        files = ghost_files.available(path) if local else set()
+        eligible = [win for win in local if win.key in files]
     if source == COMMUNITY:
         eligible.extend(records.visitors)
-    order = {f.key: i for i, f in enumerate(eligible)}
+    order = {f.key: i for i, f in enumerate(records.choices)}
     # Read the likely winners first. With intact clips we only decompress
     # those winners. A missing or incompatible one admits the next candidate.
     priority = Counter()
@@ -78,7 +88,6 @@ def assemble(records, resources, path=None, source=PERSONAL, *, cooperate=None, 
         for n in SEGMENTS:
             fastest = min(eligible, key=lambda f: duration(f, n))
             priority[fastest.key] += 1
-    picks, parts = {}, {}
     for finish in sorted(eligible, key=lambda f: -priority[f.key]):
         def beats(n):
             other = picks.get(n)
@@ -127,13 +136,13 @@ _DECODER = ThreadPoolExecutor(max_workers=1, thread_name_prefix='Ultimate')
 
 
 class UltimateRead:
-    def __init__(self, source, uninterrupted, resources, path=None, *, records=None):
+    def __init__(self, source, uninterrupted, resources, path=None, *, records=None, personal=None):
         self.source, self.uninterrupted = source, uninterrupted
         self.cancelled = Event()
         self.checked = 0
-        self.future = _DECODER.submit(self._load, records, resources, path)
+        self.future = _DECODER.submit(self._load, records, resources, path, personal)
 
-    def _load(self, records, resources, path):
+    def _load(self, records, resources, path, personal):
         from pop2.hall_of_fame import history_path
         from pop2.replay_files import imported
 
@@ -142,7 +151,8 @@ class UltimateRead:
                 guests = imported(path) if self.source == COMMUNITY else ()
                 records = Records(read_history(history_path(path)), uninterrupted=self.uninterrupted, imports=guests)
             self._yield()
-            return assemble(records, resources, path, self.source, cooperate=self._yield, checked=self._checked)
+            return assemble(records, resources, path, self.source, cooperate=self._yield, checked=self._checked,
+                            personal=personal)
         except (OSError, ValueError, MemoryError):
             return None
 

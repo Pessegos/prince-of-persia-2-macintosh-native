@@ -1918,6 +1918,9 @@ class WindowControls(InputRouting):
             # Give a fast read one frame before showing the wait message.
             stats = menu.hall_page.stats
             self.root.after(16, self.poll_statistics, stats, True, stats.pending)
+        elif action == 'read_ultimate':
+            panel = menu.hall_page.speed.ultimate
+            self.root.after(16, self.poll_ultimate, panel, panel.pending)
         elif action in ('replay_import', 'replay_export'):
             self.share_hall_replay(menu.hall_page, exporting=action == 'replay_export')
         elif action in ('speedrun_update', 'ghost_retry', 'refresh_ultimate'):
@@ -1947,6 +1950,19 @@ class WindowControls(InputRouting):
                 self.redraw_menu()
             else:
                 self.render()
+
+    def poll_ultimate(self, panel, request, shown=None):
+        hall = getattr(self.game_menu, 'hall_page', None)
+        if (hall is None or hall.speed.view != 'ultimate' or hall.speed.ultimate is not panel
+                or panel.pending is not request):
+            return
+        if request.done():
+            self.apply_game_action(panel.ready(hall.speed))
+        else:
+            checked = getattr(request, 'checked', 0)
+            if checked != shown:
+                self.redraw_menu()
+            self.root.after(50, self.poll_ultimate, panel, request, checked)
 
     def poll_statistics(self, stats, show_wait=False, request=None):
         """Only paint a result if the player is still looking at that page."""

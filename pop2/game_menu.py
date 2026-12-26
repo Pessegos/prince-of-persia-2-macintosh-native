@@ -318,7 +318,10 @@ class GameMenu:
                 "display": {0: "Picture"}}.get(self.page, {})
 
     def stop_route_viewer(self):
-        ghost = getattr(getattr(self.hall_page, 'speed', None), 'ghost', None)
+        speed = getattr(self.hall_page, 'speed', None)
+        if getattr(speed, 'ultimate', None):
+            speed.ultimate.cancel()
+        ghost = getattr(speed, 'ghost', None)
         if ghost is not None and ghost.viewer is not None:
             ghost.viewer.close()
 
