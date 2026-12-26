@@ -1,0 +1,223 @@
+"""Resume the picture seen in a replay, retaining the actual paused campaign."""
+
+from dataclasses import replace
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from PIL import ImageChops
+
+from pop2 import ghost_files, practice_points, unfinished
+from pop2.current_run import CurrentRun
+from pop2.ghost_track import Track
+from pop2.level_transition import LevelExit
+from pop2.practice_points import companion, select
+from tests.test_ghost_track import TestResources, pose, run_for, segment
+from tests.test_hall_integration import HallWindow
+
+
+class PointFilesTests(unittest.TestCase):
+    def setUp(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.slot = Path(directory.name) / 'slot'
+        self.track = Track()
+        self.part = segment(self.track, 4, [pose(2)] * 70)
+        for i in range(70):
+            if i != 5:
+                self.part.points.append(i, str(i).encode())
+        self.run = run_for(self.track)
+        self.resources = TestResources()
+
+    def test_only_local_copies_have_points_and_reloading_can_extend_an_incomplete_block(self):
+        data = ghost_files.encode(self.track, bytes(32), self.resources)
+        self.assertIsNone(select(ghost_files.decode(data, bytes(32), self.resources), 0))
+        self.assertTrue(ghost_files.save_slot(self.slot, {}, self.track, self.run, self.resources))
+        loaded = ghost_files.restore_slot(self.slot, {}, self.run, self.resources)
+        for tick in (0, 159, 160, 320, 349, 350):
+            self.assertEqual(select(loaded, tick).raw, str(min(69, tick // 5)).encode())
+        self.assertIsNone(select(loaded, 25))
+        level = loaded.levels[4]
+        level.append(pose(3))
+        level.points.append(70, b'new')
+        loaded.count += 1
+        self.assertTrue(ghost_files.save_slot(self.slot, {}, loaded, run_for(loaded), self.resources))
+        again = ghost_files.restore_slot(self.slot, {}, run_for(loaded), self.resources)
+        self.assertEqual(select(again, 350).raw, b'new')
+        self.assertEqual(select(again, 345).raw, b'69')
+        ghost_files.forget_slot(self.slot)
+        self.assertFalse(companion(ghost_files.slot_path(self.slot)).exists())
+
+    def test_missing_damaged_or_unrelated_companion_never_breaks_the_movie(self):
+        self.assertTrue(ghost_files.save_slot(self.slot, {}, self.track, self.run, self.resources))
+        path = companion(ghost_files.slot_path(self.slot))
+        raw = path.read_bytes()
+        for change in (None, raw[:-1], raw[:8] + bytes(32) + raw[40:], b'broken'):
+            if change is not None:
+                path.write_bytes(change)
+            else:
+                path.unlink()
+            loaded = ghost_files.restore_slot(self.slot, {}, self.run, self.resources)
+            self.assertEqual(loaded.ticks, self.track.ticks)
+            self.assertIsNone(select(loaded, 0))
+
+    def test_an_expansion_limit_and_invalid_compressed_data_are_local_failures(self):
+        import zlib
+
+        for data in (b'bad', zlib.compress(b'a' * (practice_points.BLOCK_LIMIT + 50))):
+            self.part.points.blocks[0] = data
+            self.assertIsNone(select(self.track, 0))
+            self.assertEqual(select(self.track, 160).raw, b'32')
+
+
+class PracticePointWindowTests(HallWindow, unittest.TestCase):
+    def tick(self, count=1):
+        from tests.test_terrain import RooftopSceneTests
+
+        RooftopSceneTests.tick(self, count)
+
+    def fall(self, wait=0):
+        scene = self.scene
+        scene.advance_animation_now = lambda: None
+        scene.load_level(4)
+        scene.jump_to_room(15, row=2, x=85, facing=1)
+        scene.combat.player.life = 1
+        self.tick(wait + 1)
+        scene.horizontal_key(None, 1, True)
+        self.tick(38)
+        self.assertTrue(scene.death.prompt_visible)
+        return scene
+
+    def viewer(self, tick):
+        self.key('r')
+        scene = self.scene
+        viewer = scene.game_menu.hall_page.speed.ghost.viewer
+        viewer.seek(tick)
+        scene.redraw_menu()
+        return viewer
+
+    def test_selected_falling_picture_and_following_frames_retry_and_exact_campaign_return(self):
+        scene = self.fall()
+        game, recording = scene.game, scene.recording
+        before = game.campaign.to_record()
+        viewer = self.viewer(50)
+        image = viewer.result[0]
+        self.key('p')
+        self.assertIsNone(scene.game_menu)
+        self.assertTrue(scene.paused)
+        self.assertEqual(scene.practice.point.tick, 50)
+        self.assertEqual(scene.game.campaign.total.ticks, 0)
+        self.assertFalse(scene.can_save_game())
+        self.assertIsNone(scene.ghost.track_for(scene))
+        frame = scene.native_viewport.crop((1, 0, 511, 365))
+        self.assertIsNone(ImageChops.difference(frame.convert('RGB'), image.convert('RGB')).getbbox())
+        self.key('space')
+        scene.horizontal_key(None, 1, True)
+        self.tick(38)
+        self.assertTrue(scene.death.prompt_visible)
+        for tick in range(0, 35, 5):
+            expected = recording.levels[4].pose_at(50 + tick)
+            actual = scene.recording.levels[4].pose_at(tick)
+            self.assertEqual(expected._replace(check=0), actual._replace(check=0))
+        first = scene.game
+        self.key('space')
+        self.assertFalse(scene.paused)
+        self.assertIsNot(first, scene.game)
+        self.assertEqual(scene.practice.number, 2)
+        self.assertEqual(scene.game.campaign.total.ticks, 0)
+        self.assertEqual(scene.action, recording.levels[4].pose_at(50).action)
+        self.key('n', 0x20000)
+        self.assertIs(scene.game, game)
+        self.assertIs(scene.recording, recording)
+        self.assertEqual(scene.game.campaign.to_record(), before)
+        self.assertTrue(scene.death.prompt_visible)
+        self.assertFalse(scene.paused or scene.practice)
+
+    def test_menu_short_clip_rebases_and_partial_finish_never_sets_a_best(self):
+        scene = self.fall(120)
+        viewer = self.viewer(15)
+        self.assertGreater(viewer.track.levels[4].point_offset, 0)
+        self.key('h')
+        self.click('tools')
+        self.assertIn('Practice from here', self.labels())
+        self.pad('b')
+        self.assertEqual(scene.game_menu.hall_page.speed.focus, 'tools')
+        self.click('tools')
+        self.pad('a')
+        self.assertTrue(scene.paused)
+        self.key('space')
+        self.tick(2)
+        scene.level_complete = True
+        scene.game.exit = LevelExit(None, 0)
+        scene.advance_animation()
+        self.assertFalse(scene.practice_log.attempts or scene.practice_log.best or scene.practice_log.personal)
+        self.assertFalse(scene.practice_log.records.path.exists())
+        self.assertFalse(self.history.exists())
+        self.assertIn('Partial practice leaves bests unchanged.', self.labels())
+        self.click('retry')
+        self.assertEqual(scene.practice.point.tick, 15)
+        self.assertTrue(scene.paused)
+
+    def test_saved_impact_is_watchable_after_rename_and_deletion_cleans_up(self):
+        scene = self.fall()
+        current = CurrentRun.paused(scene.recording, scene.game.campaign, 3)
+        info, created = unfinished.save(current, scene.resources, self.path)
+        self.assertTrue(created)
+        path = companion(unfinished.path_for(info.key, self.path))
+        self.assertTrue(path.exists())
+        updated = unfinished.change_note(info, self.path, favorite=True)
+        track = unfinished.read(updated, scene.resources, self.path)
+        self.assertIsNotNone(track.point_source)
+        point = select(track, track.ticks)
+        self.assertEqual(point.tick, scene.recording.ticks - 5)
+        self.assertEqual(point.room, 16)
+        self.assertIsNone(track.point_source)
+        self.assertTrue(unfinished.remove(updated, self.path))
+        self.assertFalse(path.exists())
+
+    def test_playable_shadow_retains_the_detached_body_and_fireball(self):
+        from dataclasses import replace
+        from pop2.final_magic import Body, FinalMagic, Fireball
+        from pop2.practice_state import restore_point
+
+        scene = self.scene
+        scene.load_level(14)
+        scene.jump_to_room(7, row=2, x=223, facing=0)
+        scene.recording = Track()
+        body = Body(replace(scene.sequence_state), replace(scene.terrain_motion))
+        magic = FinalMagic(shadow=True, palette=2001, body=body, fireball=Fireball(7, 380, 50, 0, 27))
+        scene.game.caverns.final_magic = magic
+        scene.combat.player.life = scene.combat.player.max_life = 4
+        scene.sequence_state.actor_type = 1
+        scene.render()
+        scene.combat.player.life = 2
+        scene.recording.record(scene, 5)
+        game, _ = restore_point(select(scene.recording, 0), scene.resources)
+        self.assertEqual(game.combat.player.life, 4)
+        self.assertEqual(game.runtime.state.actor_type, 1)
+        self.assertEqual(game.caverns.final_magic, magic)
+        self.assertIsNot(game.caverns.final_magic.body, body)
+
+    def test_failed_restore_and_old_watch_only_recordings_keep_the_original_viewer(self):
+        scene = self.fall()
+        game = scene.game
+        viewer = self.viewer(20)
+        bad = replace(select(viewer.track, 20), raw=b'{}')
+        with patch('pop2.practice_points.select', return_value=bad):
+            self.key('p')
+        self.assertIs(scene.game, game)
+        self.assertIsNone(scene.practice)
+        self.assertIn('unavailable', viewer.notice)
+        viewer.track.levels[4].points = practice_points.Points()
+        self.key('p')
+        self.assertIn('No practice data', viewer.notice)
+        self.key('h')
+        self.click('tools')
+        self.assertNotIn('practice_here', viewer.controls)
+        self.assertIn('export_clip', viewer.controls)
+        self.key('Escape')
+        self.key('Escape')
+        self.key('Escape')
+        self.assertIsNone(scene.game_menu)
+        self.assertTrue(scene.death.prompt_visible)
