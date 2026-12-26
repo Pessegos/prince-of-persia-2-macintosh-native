@@ -213,9 +213,13 @@ class WindowsDistributionTests(unittest.TestCase):
                 path = bundle / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.touch()
+            with self.assertRaisesRegex(ValueError, 'PoP2-Mac.lss'):
+                validate_bundle(bundle)
+            (bundle / 'PoP2-Mac.lss').touch()
             validate_bundle(bundle)
             for name in ('Prince.rsrc', 'disk.HFS', 'test.pop2save', '_internal/assets/data.json',
-                         'career.sqlite3', '_internal/career.sqlite3-journal',
+                         'career.sqlite3', '_internal/career.sqlite3-journal', 'practice.sqlite3',
+                         'replays/own.p2r', 'replays/own.p2r.practice', 'slot.P2R.PRACTICE',
                          'rendered/prefs.json', '_internal/saves/state.json', 'portable/preferences.json'):
                 with self.subTest(name=name):
                     path = bundle / name

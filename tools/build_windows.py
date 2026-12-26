@@ -23,7 +23,7 @@ SUPPORT_FILES = ('pop2/cavern_retouch.json', 'pop2/cavern_retouch.png', 'pop2/de
                  'pop2/rooftop_curtain.png', 'pop2/save_quill.png', 'pop2/screenshot_lava.png',
                  'pop2/icons/prince.ico', 'pop2/icons/prince.png')
 DEPENDENCIES = ('Pillow', 'pygame', 'mido', 'numpy', 'unicorn', 'moderngl', 'glcontext')
-FORBIDDEN_SUFFIXES = {'.rsrc', '.hfs', '.hfv', '.dsk', '.img', '.rom', '.pop2save',
+FORBIDDEN_SUFFIXES = {'.rsrc', '.hfs', '.hfv', '.dsk', '.img', '.rom', '.pop2save', '.p2r', '.practice',
                       '.sqlite3', '.sqlite3-journal', '.sqlite3-wal', '.sqlite3-shm'}
 
 
@@ -43,7 +43,7 @@ def validate_bundle(directory):
             raise ValueError(f'Private/imported data must not be distributed: {relative}')
     for name in ('PoP2Mac.exe', '_internal/python/python.exe', '_internal/python/pythonw.exe',
                  '_internal/worker/worker_entry.py', '_internal/worker/portable-worker.json',
-                 'LICENSE', 'BUILD-INFO.json', 'README.txt', 'recomplauncher.json'):
+                 'LICENSE', 'BUILD-INFO.json', 'README.txt', 'recomplauncher.json', 'PoP2-Mac.lss'):
         if not (directory / name).is_file():
             raise ValueError(f'Incomplete portable build: {name}')
     for name in ('PoP2Mac-tools.exe', 'PoP2Mac-worker.exe'):
@@ -58,7 +58,7 @@ def git(*args):
 def build_info(version):
     digest = hashlib.sha256()
     names = set(git('ls-files', 'pop2', 'tools', 'run_game.py', 'distribution', 'vendor').splitlines())
-    names.update(('requirements-import.txt', 'requirements-build.txt'))
+    names.update(('requirements-import.txt', 'requirements-build.txt', 'docs/PoP2-Mac.lss'))
     for folder in ('pop2', 'tools', 'distribution'):
         names.update(str(path.relative_to(ROOT)).replace('\\', '/') for path in (ROOT / folder).rglob('*.py'))
     for name in sorted(names):
