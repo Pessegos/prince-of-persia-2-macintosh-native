@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 from zipfile import ZipFile, ZIP_DEFLATED
+from tools import build_ffmpeg
 from tools.prepare_windows_bootloader import cfg_enabled
 from tools.prepare_windows_runtime import validate_runtime, signatures, trim_runtime
 
@@ -55,6 +56,7 @@ def validate_bundle(directory):
     for name in ('PoP2Mac-tools.exe', 'PoP2Mac-worker.exe'):
         if (directory / name).exists():
             raise ValueError(f'Obsolete custom import executable: {name}')
+    build_ffmpeg.validate(directory / '_internal/vendor/ffmpeg/ffmpeg.exe', directory)
 
 
 def git(*args):
@@ -152,6 +154,8 @@ def build(version, output):
     runtime_info = trim_runtime(packaged_runtime)
     signatures(packaged_runtime)
     info = build_info(version)
+    encoder = build_ffmpeg.prepare(work, output, version)
+    info['ffmpeg'] = encoder.info
     info['import_runtime'] = {key: value for key, value in runtime_info.items() if key != 'files'}
     info_file = work / 'build-info.json'
     info_file.write_text(json.dumps(info, indent=2) + '\n', encoding='utf-8')
@@ -184,6 +188,10 @@ COLLECT(gui, a.binaries, a.datas, upx=False, name='PoP2Mac')
     shutil.copy2(ROOT / 'distribution/recomplauncher.json', bundle / 'recomplauncher.json')
     shutil.copy2(info_file, bundle / 'BUILD-INFO.json')
     copy_notices(bundle)
+    encoder.install_notices(bundle)
+    helper = bundle / '_internal/vendor/ffmpeg'
+    helper.mkdir(parents=True)
+    shutil.copy2(encoder.binary, helper / 'ffmpeg.exe')
     shutil.copytree(packaged_runtime, bundle / '_internal/python')
     copy_worker_code(bundle, info_file)
     validate_runtime(bundle / '_internal/python')
@@ -196,6 +204,7 @@ COLLECT(gui, a.binaries, a.datas, upx=False, name='PoP2Mac')
             if path.is_file():
                 target.write(path, Path('PoP2Mac') / path.relative_to(bundle))
     checksum = hashlib.sha256(archive.read_bytes()).hexdigest()
+    build_ffmpeg.check_source(archive, info['ffmpeg'])
     archive.with_suffix('.zip.sha256').write_text(f'{checksum}  {archive.name}\n', encoding='ascii')
     print(json.dumps(dict(archive=str(archive), sha256=checksum, bundle=str(bundle))), flush=True)
     return archive

@@ -5,6 +5,36 @@ from pathlib import Path
 import sys
 
 
+def smoke_clip(directory):
+    """Encode two synthetic frames and a click using only the packaged helper."""
+    from PIL import Image
+    from pop2.clip_audio import RATE
+    from pop2.clip_video import _encode, encoder, mp4_profiles
+    from pop2.paths import CODE_DIR
+    from pop2.render_opening import VIEWPORT_HEIGHT, VIEWPORT_WIDTH
+
+    binary = encoder()
+    if not binary or Path(binary).parent != CODE_DIR / 'vendor/ffmpeg':
+        raise RuntimeError('The packaged clip encoder is unavailable')
+    pcm = b'\x00\x40' * 16 + bytes(4 * RATE // 5 - 32)
+    frames = [(Image.new('RGB', (VIEWPORT_WIDTH, VIEWPORT_HEIGHT), colour), 1)
+              for colour in ('navy', 'gold')]
+    report = {}
+    for profile in mp4_profiles():
+        path = Path(directory) / f'{profile}.mp4'
+        if not _encode(binary, path, frames, 10, pcm, profile):
+            if profile == 'vp9':
+                raise RuntimeError('Portable MP4 encoding failed')
+            report[profile] = 'unavailable'
+            continue
+        data = path.read_bytes()
+        codecs = (b'vp09', b'Opus') if profile == 'vp9' else (b'avc1', b'mp4a')
+        if data[4:8] != b'ftyp' or not all(tag in data for tag in (b'moov', b'mdat', *codecs)):
+            raise RuntimeError(f'Incomplete {profile} MP4')
+        report[profile] = len(data)
+    return report
+
+
 def smoke_test():
     """Exercise bundled libraries/support art, then gameplay when imported."""
     from tempfile import TemporaryDirectory
@@ -19,6 +49,7 @@ def smoke_test():
     if errors:
         raise RuntimeError('\n'.join(errors))
     with TemporaryDirectory() as folder:
+        clip = smoke_clip(folder)
         batch = Batch()
         batch.add('campaign', 1, 'ticks', 5)
         if not write_batch(Path(folder) / 'career.sqlite3', batch):
@@ -106,7 +137,7 @@ def smoke_test():
             audio.close()
         if root is not None:
             root.destroy()
-    print(json.dumps(dict(dependencies=True, support_art=True, tk=True, levels=levels,
+    print(json.dumps(dict(dependencies=True, support_art=True, tk=True, levels=levels, mp4=clip,
                           project=str(PROJECT_DIR))), flush=True)
 
 

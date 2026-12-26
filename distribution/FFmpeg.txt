@@ -1,0 +1,59 @@
+FFmpeg for replay clips
+=======================
+
+This game runs FFmpeg 9.1 as a separate program when saving MP4 clips.
+FFmpeg is copyright (c) 2000-2026 the FFmpeg developers, distributed
+under the GNU Lesser General Public License, version 2.1 or later.
+FFmpeg is a trademark of Fabrice Bellard. See https://ffmpeg.org/.
+
+The executable includes libvpx 1.17.0 from the WebM Project and
+libopus 1.6.1 from Xiph.Org and contributors, both under three-clause
+BSD licenses. The Windows and macOS builds can ask the operating system
+to encode H.264 and AAC. No x264 or external AAC library is included.
+The game does not link to FFmpeg. Its own MIT license does not apply to
+FFmpeg, its dependencies or any original game content.
+
+The license texts, additional notices, credits, libvpx patent grant and
+build script are in licenses/FFmpeg in the game download. FFmpeg comes
+without warranty. You may modify and rebuild it, and reverse engineer it
+to debug your modifications. Keep these notices with any redistribution.
+
+Corresponding source
+--------------------
+
+Download the FFmpeg source ZIP next to the game on the same release page.
+See licenses/FFmpeg/SOURCE.txt for its exact name and SHA-256 digest.
+It contains the complete unmodified upstream archives, a checksum list,
+these instructions and the same build script for all platforms. The MIT
+license at the top of that ZIP applies to our script and instructions.
+The upstream licenses and copyright notices are in the source archives.
+
+Redistributors must keep the matching sources and script available with
+the binaries. For online distribution, offer them at the same download
+location with equivalent access. For offline copies include the source ZIP.
+
+Rebuilding without the game
+----------------------------
+
+Extract the source ZIP into a new writable directory without spaces.
+Use a POSIX shell, a C and C++ compiler, GNU make, pkg-config, Perl, tar
+with xz and gzip, and the usual shell tools. On Windows use the UCRT64
+or MINGW64 shell from MSYS2 with GCC and pkgconf for that environment,
+plus diffutils, make, perl, tar, gzip and xz. On macOS use Apple's command
+line tools and pkg-config. On Linux use GCC or Clang.
+
+In the extracted FFmpeg-source directory check SHA256SUMS, then run
+
+    sh build_ffmpeg.sh
+
+The script builds the static libraries in a private prefix, then builds
+ffmpeg-9.1/ffmpeg (ffmpeg.exe on Windows). No installation, original game
+files, network connection or administrator permissions are needed for
+this build once the tools are installed. To change the sources, extract
+the three archives first, make your edits and omit the three extraction
+commands in the script.
+
+To replace the helper use _internal/vendor/ffmpeg in the extracted game,
+or Contents/Frameworks/vendor/ffmpeg inside PoP2Mac.app. A modified macOS
+app may require signing again. The game expects the same command line
+options as the original helper. See the script for the exact configuration.

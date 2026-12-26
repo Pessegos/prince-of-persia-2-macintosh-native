@@ -19,20 +19,26 @@ from pop2.clip_audio import MAX_TICKS, RATE, mix_effects
 from pop2.clip_avi import write_avi
 from pop2.ghost_pictures import ReplayPictures, VIEW_ERRORS
 from pop2.ghost_stage import valid_meters
+from pop2.paths import BUNDLED, BUNDLED_WORKER, CODE_DIR
 from pop2.render_opening import ROOM_ORIGIN_X, VIEWPORT_HEIGHT, VIEWPORT_WIDTH
 
 
 def encoder():
-    """Only an installed FFmpeg on PATH, never a download or a replay path."""
+    """Portable installs use only their own helper. Source runs use PATH."""
+    name = 'ffmpeg.exe' if os.name == 'nt' else 'ffmpeg'
+    if BUNDLED:
+        root = CODE_DIR.parent if BUNDLED_WORKER else CODE_DIR
+        binary = root / 'vendor' / 'ffmpeg' / name
+        return str(binary) if binary.is_file() and os.access(binary, os.X_OK) else None
     for folder in os.get_exec_path():
         if os.path.isabs(folder):
-            binary = shutil.which(os.path.join(folder, 'ffmpeg.exe' if os.name == 'nt' else 'ffmpeg'))
+            binary = shutil.which(os.path.join(folder, name))
             if binary:
                 return binary
 
 
 def encoder_environment():
-    """Keep PyInstaller's private libraries out of the system FFmpeg process."""
+    """Keep PyInstaller's private libraries out of the FFmpeg process."""
     env = worker_environment()
     if getattr(sys, 'frozen', False) and sys.platform.startswith('linux'):
         original = env.pop('LD_LIBRARY_PATH_ORIG', None)
@@ -68,30 +74,77 @@ def clean_frame(reader, tick):
     return image
 
 
-def _mp4(binary, path, frames, fps, pcm):
+def mp4_profiles():
+    if not BUNDLED:
+        return ('x264',)
+    if sys.platform == 'win32':
+        return ('mediafoundation', 'vp9')
+    if sys.platform == 'darwin':
+        return ('videotoolbox', 'vp9')
+    return ('vp9',)
+
+
+def encoding_options(profile, pcm):
+    if profile == 'mediafoundation':
+        # Media Foundation can discard the very first transient. Prime with
+        # one silent AAC packet, skip it in the MP4 edit list and trim the
+        # final packet to the exact game tick instead of rounding up.
+        end = 1024 + len(pcm) // 4
+        return (['-c:v', 'h264_mf', '-rate_control', 'quality', '-quality', '100', '-g', '120',
+                 '-pix_fmt', 'nv12', '-c:a', 'aac_mf', '-movie_timescale', str(RATE),
+                 '-bsf:a', f"setts=ts=TS-1024:duration='min(1024,{end}-PTS)'"], bytes(4096) + pcm)
+    if profile == 'videotoolbox':
+        return (['-c:v', 'h264_videotoolbox', '-allow_sw', '1', '-b:v', '8M', '-pix_fmt', 'nv12',
+                 '-c:a', 'aac_at', '-movie_timescale', str(RATE)], pcm)
+    if profile == 'vp9':
+        return (['-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '6', '-crf', '13',
+                 '-b:v', '0', '-row-mt', '1', '-tile-columns', '1', '-g', '120', '-pix_fmt', 'yuv420p',
+                 '-c:a', 'libopus', '-ar', '48000', '-movie_timescale', '48000'], pcm)
+    if profile == 'x264':
+        return (['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '15', '-pix_fmt', 'yuv420p',
+                 '-c:a', 'aac'], pcm)
+    raise ValueError('Unknown MP4 encoder')
+
+
+def _encode(binary, path, frames, fps, pcm, profile):
     # Feed only our own RGB pictures and the already mixed PCM. The encoder
     # sees no player names, source media, game data or user-supplied arguments.
+    options, pcm = encoding_options(profile, pcm)
     audio = path.with_suffix('.pcm')
     audio.write_bytes(pcm)
-    command = [binary, '-nostdin', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24',
+    command = [binary, '-nostdin', '-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24',
                '-s', f'{VIEWPORT_WIDTH}x{VIEWPORT_HEIGHT}', '-framerate', str(fps), '-i', 'pipe:0',
                '-f', 's16le', '-ar', str(RATE), '-ac', '2', '-i', str(audio),
-               '-filter_threads', '1', '-vf', 'scale=iw*2:ih*2:flags=neighbor', '-c:v', 'libx264',
-               '-preset', 'veryfast', '-threads', '2', '-crf', '15', '-pix_fmt', 'yuv420p',
-               '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', str(path)]
+               '-filter_threads', '1', '-vf', 'scale=iw*2:ih*2:flags=neighbor', *options,
+               '-threads', '2', '-b:a', '160k', '-movflags', '+faststart', str(path)]
     with subprocess.Popen(command, env=encoder_environment(), stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                           stderr=subprocess.DEVNULL, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0)) as process:
         try:
             for image, copies in frames:
                 data = image.tobytes()
                 for _ in range(copies):
-                    process.stdin.write(data)
-            process.stdin.close()
-            if process.wait(timeout=30):
-                raise OSError('MP4 encoder failed')
+                    try:
+                        process.stdin.write(data)
+                    except BrokenPipeError:
+                        return False
+            try:
+                process.stdin.close()
+            except BrokenPipeError:
+                return False
+            return process.wait(timeout=30) == 0 and path.is_file() and bool(path.stat().st_size)
         finally:
             if process.poll() is None:
                 process.kill()
+
+
+def _mp4(binary, path, frames, fps, pcm):
+    # Windows N without the media pack and Macs without an available system
+    # encoder can still save an MP4. Only retry an encoder failure, never a
+    # cancelled render, a missing frame or an unwritable destination.
+    for profile in mp4_profiles():
+        if _encode(binary, path, frames(), fps, pcm, profile):
+            return profile
+    raise OSError('MP4 encoder failed')
 
 
 class Cancelled(Exception):
@@ -131,7 +184,7 @@ class Clip:
         with TemporaryDirectory(prefix='.pop2-clip-', dir=path.parent) as temp:
             encoded = Path(temp) / ('clip' + extension)
             if binary:
-                _mp4(binary, encoded, frames(), fps, pcm)
+                _mp4(binary, encoded, frames, fps, pcm)
             else:
                 write_avi(encoded, frames(), fps, pcm)
             if not encoded.stat().st_size:

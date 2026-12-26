@@ -33,6 +33,11 @@ already behind `sys.platform` checks and falls back to the portable Tk path.
 
 ## Building locally
 
+The package builder also compiles a small [FFmpeg helper](CLIP_ENCODER.md).
+In addition to the renderer toolchain it needs pkg-config, Perl, tar, xz and
+gzip. On macOS, install pkg-config if missing. The first build fetches
+verified upstream sources. Players do not need any of these tools.
+
 ```sh
 python3.12 -m venv rendered/build-venv
 rendered/build-venv/bin/python -m pip install -r requirements-build.txt
@@ -48,7 +53,9 @@ The `Linux and macOS builds` workflow does the same for Linux x86_64 (built on
 Ubuntu 22.04, renderer built in the manylinux_2_28 image, so glibc 2.35 or
 newer is needed), macOS arm64 and macOS Intel, then tests each archive outside
 the checkout. It runs on tags, manually, and on pull requests that touch the
-packaging.
+packaging. Each artifact includes the same corresponding-source ZIP under
+`source/`. [Publish one copy](CLIP_ENCODER.md#release-checklist) with the
+game downloads for that version.
 
 ## Steam Deck
 

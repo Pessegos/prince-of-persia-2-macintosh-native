@@ -14,6 +14,10 @@ on:
   pull_request:
     paths:
       - 'tools/build_unix.py'
+      - 'tools/build_ffmpeg.py'
+      - 'tools/build_ffmpeg.sh'
+      - 'pop2/clip_video.py'
+      - 'tests/test_clip_encoder.py'
       - 'tools/build_smssynth.sh'
       - 'tools/build_opl.py'
       - 'vendor/nuked-opl3/**'
@@ -68,7 +72,7 @@ jobs:
           Xvfb :99 -screen 0 1600x1000x24 &
           echo "DISPLAY=:99" >> "$GITHUB_ENV"
       - name: Packaging contracts without original game files
-        run: python -m unittest -q tests.test_windows_distribution tests.test_project_layout tests.test_native_renderer
+        run: python -m unittest -q tests.test_windows_distribution tests.test_clip_encoder tests.test_project_layout tests.test_native_renderer
       - name: Package Linux tar.gz
         run: python -m tools.build_unix --version "$BUILD_VERSION"
       - name: Test the archive outside the checkout
@@ -80,6 +84,7 @@ jobs:
           path: |
             rendered/linux/*.tar.gz
             rendered/linux/*.tar.gz.sha256
+            rendered/linux/source/*.zip
             rendered/linux/smoke-report.json
 
   macos:
@@ -109,7 +114,7 @@ jobs:
         run: sh tools/build_smssynth.sh
       - run: python -m pip install -r requirements-build.txt
       - name: Packaging contracts without original game files
-        run: python -m unittest -q tests.test_windows_distribution tests.test_project_layout tests.test_native_renderer
+        run: python -m unittest -q tests.test_windows_distribution tests.test_clip_encoder tests.test_project_layout tests.test_native_renderer
       - name: Package macOS app ZIP (ad-hoc signed, not notarized)
         run: python -m tools.build_unix --version "$BUILD_VERSION"
       - name: Test the archive outside the checkout
@@ -121,4 +126,5 @@ jobs:
           path: |
             rendered/macos/*.zip
             rendered/macos/*.zip.sha256
+            rendered/macos/source/*.zip
             rendered/macos/smoke-report.json

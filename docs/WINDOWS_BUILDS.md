@@ -14,6 +14,17 @@ launcher continues to support Python 3.10+, but Python 3.10.0 has a bytecode
 inspection bug that breaks PyInstaller analysis. Do not patch the user's
 global Python installation to work around it.
 
+For the [replay encoder](CLIP_ENCODER.md), install MSYS2 on the build PC.
+In its UCRT64 shell run
+
+```sh
+pacman -S --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-pkgconf diffutils make perl tar gzip xz
+```
+
+An existing MINGW64 environment with the equivalent packages also works.
+Set `POP2_MSYS2` to the MSYS2 root when it is outside `C:\msys64`.
+Players need neither MSYS2 nor a separate FFmpeg installation.
+
 ```powershell
 py -3.12 -m venv rendered/build-venv
 rendered/build-venv/Scripts/python.exe -m pip install -r requirements-build.txt
@@ -31,7 +42,7 @@ checked commit; local dirty builds are identified as such.
 The game uses Python 3.12 and PyInstaller's stock CFG-enabled, one-folder
 launcher. The import/cache helpers use the unmodified official Python 3.13.17
 embeddable distribution from python.org, with pinned CPython 3.13 wheels in
-`requirements-import.txt`. No compiler or custom import bootloader is needed.
+`requirements-import.txt`. This interpreter needs no custom import bootloader.
 Preparation checks the official archive's pinned SHA-256 and the valid Python
 Software Foundation Authenticode signatures on both interpreters and their
 Python DLLs. The runtime manifest records every file checksum; packaging checks
@@ -100,7 +111,8 @@ rendered/build-venv/Scripts/python.exe -m tools.smoke_windows rendered/windows/P
 This extracts to a temporary folder containing spaces, removes Python and
 dependency directories from PATH and checks the launcher, signed runtime, native libraries,
 hidden Tk startup, bundled support art, multiprocessing and a native M68k
-callback/stop. No imported game data is needed for those checks.
+callback/stop. It also writes temporary MP4 clips and reports which encoders
+worked. No imported game data is needed for those checks.
 It does not prove compatibility with every Windows machine; test the release
 on another PC or clean Windows VM as well.
 
@@ -145,7 +157,7 @@ game update when preparing its release notes.
 
 The **Windows portable build** workflow runs manually from Actions, or for a
 `v*` tag. It builds and checks a ZIP without original game files, then uploads
-the ZIP, checksum and smoke report as an Actions artifact. It does not run for
+the ZIP, checksum, encoder source ZIP and smoke report as an Actions artifact. It does not run for
 every ordinary commit and does not publish a release or request write access.
 
 When a milestone is ready:
@@ -153,8 +165,10 @@ When a milestone is ready:
 1. Test the exact clean commit, including the packaged first-run import locally.
 2. Create the version tag and let the workflow build/check that commit.
 3. Download the artifact and playtest that ZIP. Actions' outer artifact ZIP
-   contains the actual portable ZIP and its checksum.
-4. Create a draft GitHub prerelease, attach the portable ZIP and write notes
+   contains the actual portable ZIP, its checksum and a `source/` folder.
+4. Create a draft GitHub prerelease and attach the portable ZIP. Also attach
+   **one** [matching FFmpeg source ZIP](CLIP_ENCODER.md#release-checklist)
+   from `source/` alongside the game packages. Write notes
    describing playable changes and known limitations. GitHub shows each
    asset's SHA-256 digest, so the `.sha256` file is not attached (from v0.5);
    use it to check that the downloaded ZIP is the build that was tested.
