@@ -162,6 +162,8 @@ class InputRouting:
         menu = getattr(self, 'game_menu', None)
         return getattr(menu, 'controls_page', None) if getattr(menu, 'page', None) == 'controls' else None
 
+    retry_replay_visible = retry_replay_hovered = False
+
     def input_context(self):
         if getattr(self, 'cutscene_replay', None) is not None:
             return 'replay'
@@ -195,6 +197,10 @@ class InputRouting:
         keysym = event.keysym
         if context in ('text', 'dev', 'listening') or self.alt_held(event):
             return keysym, False
+        if (context == 'gameplay' and self.retry_replay_visible and keysym.lower() == 'r'
+                and not getattr(event, 'state', 0) & (0x4 | 0x40)
+                and not {'R', 'r'}.intersection(self.window_keys_down)):
+            return 'WatchDeath', True
         action = self.keyboard_bindings.action_for(key_token(physical_keysym(event)))
         if action is not None and (context == 'gameplay' or action in COMMAND_ACTIONS):
             definition = ACTION_BY_NAME[action]
@@ -403,6 +409,8 @@ class InputRouting:
             return PAD_INTRO_KEYS.get(name)
         if context == 'replay':
             return PAD_REPLAY_KEYS.get(name)
+        if name == 'leftshoulder' and self.retry_replay_visible:
+            return 'WatchDeath'
         if name in PAD_DIRECTIONS:
             return PAD_DIRECTIONS[name]
         action = self.controller_bindings.action_for(name)

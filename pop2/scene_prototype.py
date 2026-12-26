@@ -22,7 +22,7 @@ from pop2.ghost_track import Track
 from pop2.practice import PracticeLog
 from pop2.practice_controls import PracticeControls
 from pop2.speedrun import Speedrun
-from pop2.speedrun_hud import draw_timer
+from pop2.speedrun_hud import draw_retry, draw_timer
 from pop2.combat import (
     PLAYER_COMBAT_TURN_SEQUENCE, contact_allowed, strike_pose,
 )
@@ -4606,6 +4606,8 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
 
     def render(self):
         self.update_cutscene_watch()
+        if self.retry_replay_visible and (self.paused or not self.death.prompt_visible or self.intro is not None):
+            self.show_retry_replay(False)
         if self.render_cutscene_replay():
             return
         challenge = getattr(self, "copy_challenge", None)
@@ -4900,6 +4902,9 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
                     self.pause_text if self.paused else
                     self.restart_text if self.death.prompt_visible else
                     self.ui_font.text(message, self.hud_text_color) if message else None)
+        self.show_retry_replay(bool(hud_text is self.restart_text and self.death.can_restart
+                                    and isinstance(recording, Track) and recording.dying and not recording.stopped
+                                    and not self.modal_open() and not self.paused and self.demo is None))
         if flash is not None and notice is None and not self.paused and hud_text is not None:
             hud_text = flash_viewport(hud_text, flash)
         demo_paused = self.paused and getattr(self, "demo", None) is not None
@@ -4915,6 +4920,9 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
             viewport.paste(label, (x, top), label)
             viewport.paste((72, 72, 72, 255), (x, y, x + label.width, y + 2))
             viewport.paste(self.hud_text_color, (x, y, x + round(label.width * restart_progress), y + 2))
+        elif self.retry_replay_visible:
+            key = self.pad_label('leftshoulder') if getattr(self, 'last_input_device', None) == 'pad' else 'R'
+            draw_retry(viewport, self.ui_font, hud_text, key, self.retry_replay_hovered)
         elif (hud_text is not None and not demo_paused
                 and self.dev_menu is None and self.game_menu is None):
             ink = (self.pause_text if notice is not None else hud_text).getbbox()
