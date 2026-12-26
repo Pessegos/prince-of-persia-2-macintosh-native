@@ -125,3 +125,30 @@ class CurrentTests(unittest.TestCase):
             scene.death.can_restart = True
             self.track.record_death(scene, 1000 / 12)
             self.assertIsNone(self.track.dying)
+
+    def test_clip_controls_highlights_and_films_never_invent_a_victory(self):
+        from pop2.ghost_markers import INK
+        from pop2.speedrun_page import SpeedrunPage
+
+        page = SpeedrunPage()
+        segment(self.track, 14, [pose(1), pose(3, sequence=55)])
+        cases = [('recording', 'Replay end'), ('end', 'Level 14 end'), ('death', 'Death')]
+        for ending, label in cases:
+            with self.subTest(ending=ending):
+                self.assertEqual(page.ghost.watch(page, self.track, ending=ending), 'watch_route')
+                viewer = page.ghost.viewer
+                timeline = viewer.highlights
+                self.assertIsNone(timeline.bookmarks.path)
+                self.assertTrue(timeline.clips)
+                self.assertEqual(timeline.events[-1].elapsed, self.track.ticks)
+                self.assertEqual(timeline.events[-1].label, label)
+                self.assertIn(ending, INK)
+                if ending == 'death':
+                    self.assertFalse(viewer.stories)
+                else:
+                    self.assertEqual([film.key for _, film in viewer.stories[self.track]], ['spell'])
+                viewer.watch_highlights()
+                viewer.select_clip(len(timeline.clips))
+                self.assertFalse(viewer.playing)
+                self.assertEqual(viewer.position, viewer.total)
+                self.assertEqual(page.back(), 'changed')

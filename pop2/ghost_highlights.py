@@ -24,7 +24,7 @@ class Moment:
         title = {'death': 'Death', 'retry': 'Restart', 'bookmark': 'Bookmark',
                  'best': 'New best', 'gain': 'Gain', 'loss': 'Loss',
                  'danger': '1 HP left', 'sword': 'New sword', 'life': 'Life upgrade',
-                 'end': f'Level {self.level} end', 'finish': 'Finish'}[self.kind]
+                 'end': f'Level {self.level} end', 'finish': 'Finish', 'recording': 'Replay end'}[self.kind]
         return f'{title} {format_time(self.amount)}' if self.amount else title
 
     @property
@@ -194,7 +194,7 @@ def montage(track, moments, chapters=None):
     repeats = []
     seen = set()
     for index in range(max(map(len, groups.values()), default=0)):
-        for kind in ('finish', 'bookmark', 'best', 'gain', 'loss', 'death', 'retry'):
+        for kind in ('finish', 'recording', 'end', 'bookmark', 'best', 'gain', 'loss', 'death', 'retry'):
             rows = groups.get(kind)
             if rows and index < len(rows):
                 mark = rows[index]
@@ -228,7 +228,8 @@ def montage(track, moments, chapters=None):
 class Highlights:
     """One perspective. Keep the two players' personal bookmarks independent."""
 
-    def __init__(self, track, finish=None, *, history=(), uninterrupted=False, hall=None, pair=None):
+    def __init__(self, track, finish=None, *, history=(), uninterrupted=False, hall=None, pair=None,
+                 ending='finish'):
         self.track = track
         self.bookmarks = Bookmarks(track.ticks, finish, hall)
         previous = list(previous_wins(finish, history, uninterrupted))
@@ -237,7 +238,7 @@ class Highlights:
         if pair:
             self.events.extend(differences(pair))
         last = next(reversed(track.levels))
-        self.events.append(Moment(track.ticks, last, 'finish'))
+        self.events.append(Moment(track.ticks - int(ending == 'end'), last, ending))
         covered = {m.level for m in self.events}
         self.chapters = {n: chapter(part) for n, part in track.levels.items() if n not in covered}
         self.refresh()

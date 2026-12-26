@@ -44,7 +44,7 @@ class Reel:
 
 
 class RouteViewer(ReplayPictures):
-    def __init__(self, track, resources, *, comparison=None, timelines=None, story=False):
+    def __init__(self, track, resources, *, comparison=None, timelines=None, story=False, victory=True):
         super().__init__(track, resources, comparison=comparison)
         self.index_jumps()
         self.rate = 1
@@ -60,7 +60,7 @@ class RouteViewer(ReplayPictures):
         self.cutscenes = story
         self.stories = {}
         if story:
-            self.stories[track] = story_cues(track)
+            self.stories[track] = story_cues(track, victory=victory)
             if comparison:
                 self.stories[comparison.target] = story_cues(comparison.target)
         self.reel = None
