@@ -112,10 +112,13 @@ def death_clip(track, death):
     clip = Track()
     clip.build = track.build
     section = clip.start_level(part.number, part.entry, part.layout)
+    section.points = part.points
+    section.point_offset = first
     if not first:
         section.opening, section.entrance = part.opening, part.entrance
     _append(clip, part, first, death.stop, _carry(part, attempt, first))
     if extra := _extra(death):
+        section.impact = len(section.ends)
         _append(clip, extra)
     return clip
 
@@ -125,6 +128,7 @@ def _with_impact(track, extra):
     view = copy(track)
     view.levels = track.levels.copy()
     view.levels[extra.number] = deepcopy(track.levels[extra.number])
+    view.levels[extra.number].impact = len(view.levels[extra.number].ends)
     view.dying = view.last_death = view.displayed = None
     try:
         _append(view, extra)

@@ -1,7 +1,8 @@
 """Versioned, resource-free native-port saves; never deserialize executable objects."""
 
-from dataclasses import MISSING, fields, is_dataclass
+from dataclasses import MISSING, fields, is_dataclass, replace
 from datetime import datetime, timezone
+from functools import lru_cache
 import base64
 import hashlib
 from io import BytesIO
@@ -28,7 +29,7 @@ from pop2.gate_crush import GateCrush
 from pop2.harbor import Harbor, WaterEntry
 from pop2.lava import Lava, LavaPool
 from pop2.loose_floors import FallingFloor, LooseFloors
-from pop2.opponent_generation import OpponentGenerationPoint
+from pop2.opponent_generation import OpponentGenerationPoint, opponent_row_cell
 from pop2.opponent_records import GuardRoomRecord
 from pop2.potions import Potions
 from pop2.pressure_plates import PressurePlates
@@ -83,21 +84,33 @@ class SaveGameError(ValueError):
     pass
 
 
-def _pack(value):
+@lru_cache(maxsize=None)
+def record_fields(cls):
+    names = tuple(f.name for f in fields(cls) if f.name not in OMIT.get(cls, ()))
+    signature = hashlib.sha256(','.join(names).encode()).hexdigest()[:16]
+    return names, signature
+
+
+def _pack(value, compact=False):
     if value is None or type(value) in (bool, int, float, str):
         return value
     if isinstance(value, SequenceRuntime):
-        return {'runtime': _pack(value.state)}
+        return {'runtime': _pack(value.state, compact)}
     if is_dataclass(value) and (type(value).__name__ in CLASSES or type(value).__name__ == 'Fighter'):
-        return {'record': type(value).__name__, 'fields': {
-            field.name: _pack(getattr(value, field.name)) for field in fields(value)
-            if field.name not in OMIT.get(type(value), ())}}
+        names, signature = record_fields(type(value))
+        if compact:
+            # Private practice frames repeat the same schema thousands of
+            # times. Pin its order, then expand before ordinary validation.
+            return {'@': [type(value).__name__, signature,
+                          *(_pack(getattr(value, name), True) for name in names)]}
+        return {'record': type(value).__name__,
+                'fields': {name: _pack(getattr(value, name)) for name in names}}
     if isinstance(value, dict):
-        return {'map': [[_pack(key), _pack(item)] for key, item in value.items()]}
+        return {'map': [[_pack(key, compact), _pack(item, compact)] for key, item in value.items()]}
     if isinstance(value, (tuple, set)):
-        return {'tuple' if isinstance(value, tuple) else 'set': [_pack(item) for item in value]}
+        return {'tuple' if isinstance(value, tuple) else 'set': [_pack(item, compact) for item in value]}
     if isinstance(value, list):
-        return [_pack(item) for item in value]
+        return [_pack(item, compact) for item in value]
     raise SaveGameError(f'Unsupported save value: {type(value).__name__}')
 
 
@@ -233,13 +246,19 @@ def _unpack(value, resources, lava_tables, depth=0):
     return decoded
 
 
-def _fighter_valid(actor, resources):
+def _fighter_valid(actor, resources, *, allow_shadow=False, practice_guard=False):
     from pop2.combat import Fighter
 
     if not isinstance(actor, Fighter) or not isinstance(actor.runtime, SequenceRuntime):
         raise SaveGameError('Invalid saved actor')
     state = actor.state
-    if (type(actor.room) is not int or not 0 <= actor.room < 32 or not -2 <= actor.row <= 8
+    if allow_shadow and state.actor_type == 1:
+        # A playable final shadow uses the Prince's frames, not a guard bank.
+        state = replace(state, actor_type=0)
+    # A temple guard can enter from the room above on row -3. Its stored
+    # row offset (-21) outlives that pose as it falls into the current room.
+    overhead = practice_guard and state.actor_type == 2
+    if (type(actor.room) is not int or not 0 <= actor.room < 32 or not (-3 if overhead else -2) <= actor.row <= 8
             or actor.bank_room is not None and not 0 <= actor.bank_room < 32
               or not 0 <= actor.bank_slot < 5 or not -1 <= actor.death_song_frames <= 6
             or not 0 <= actor.life <= actor.max_life <= 120 or not 0 <= actor.skill < 12
@@ -266,11 +285,14 @@ def _fighter_valid(actor, resources):
             or record.cell is not None and not -19 <= record.cell < 90):
         raise SaveGameError('Saved skeleton room record is out of range')
     record = actor.guard_record
+    # At zero cursor the room loader takes the fighter's maximum, not
+    # the record's unused life word (90 for the five-life level 11 guard).
     if record is not None and (
             actor.state.actor_type not in (2, 6) or record.sequence not in resources.sequences
             or not 0 <= record.cursor < len(resources.sequences[record.sequence])
-            or not 0 <= record.life <= actor.max_life
-            or record.cell is not None and not -19 <= record.cell < 90
+            or not 0 <= record.life <= (120 if practice_guard and not record.cursor else actor.max_life)
+            or (record.cell is not None and not -19 <= record.cell < 90
+                and not (overhead and record.cell == opponent_row_cell(-3)))
             or abs(record.height) > 10000):
         raise SaveGameError('Saved guard room record is out of range')
 
@@ -297,8 +319,8 @@ def _ruins_rooms_valid(rooms, resources):
                 raise SaveGameError('Saved ruins actor is out of range')
 
 
-def capture_snapshot(game, controls=None, copy_verified=False):
-    """Version-one fixture/compatibility encoder; new saves use capture()."""
+def capture_snapshot(game, controls=None, copy_verified=False, *, practice=False):
+    """Full world for compatibility fixtures and local practice. Saves use capture()."""
     from pop2.enemy_profiles import QuickDrawRandom
 
     if (game.combat is None or not game.combat.player.alive or game.exit is not None
@@ -320,12 +342,23 @@ def capture_snapshot(game, controls=None, copy_verified=False):
                              if actor is getattr(combat, 'target_cache', combat.guard)), None),
              'clock': {name: getattr(combat, name)
                        for name in ('world_frame', 'parry_timer', 'advance_pause', 'attack_pause')},
-             'rng': rng, 'random': random.getstate(), 'opening': opening,
+             'rng': rng, 'random': None if practice else random.getstate(), 'opening': opening,
              'npc_ids': {id(actor): (room, index) for room, (actors, _points) in combat.room_encounters.items()
                          for index, actor in enumerate(actors)},
              'controls': controls or {}, 'copy_verified': copy_verified}
+    if practice:
+        # A local practice point needs neither process addresses nor the
+        # application's global random stream. Rebase water contacts by slot.
+        ids = state['npc_ids']
+        state['npc_ids'] = {}
+        if game.harbor is not None and game.harbor.water:
+            numbers = {actor: i for i, actor in enumerate(ids, 1)}
+            state['npc_ids'] = {numbers[actor]: slot for actor, slot in ids.items()}
+            water = {numbers.get(actor, 0): entry for actor, entry in game.harbor.water.items()
+                     if not actor or actor in ids}
+            state['game']['harbor'] = replace(game.harbor, water=water)
     document = {'format': FORMAT, 'version': 1, 'level': game.level.number,
-                'level_sha256': hashlib.sha256(game.level.data).hexdigest(), 'state': _pack(state)}
+                'level_sha256': hashlib.sha256(game.level.data).hexdigest(), 'state': _pack(state, practice)}
     _put_sword(document, game)
     return document
 
@@ -384,13 +417,32 @@ def write_save(path, data):
 
 
 def read_snapshot(path, resources):
-    random_before = random.getstate()
     try:
         with Path(path).open('rb') as stream:
             raw = stream.read(MAX_BYTES + 1)
         if len(raw) > MAX_BYTES:
             raise SaveGameError('Save exceeds the size limit')
         document = json.loads(raw)
+    except (ValueError, RecursionError) as error:
+        raise SaveGameError(f'Invalid or incompatible save: {error}') from error
+    return restore_snapshot(document, resources)
+
+
+def _pending_scythe(level_map, key):
+    # TriggerScythe adds the right half to active. On the first activation
+    # neither half has a foreground override until the next AnimScythe.
+    if (not isinstance(key, tuple) or len(key) != 2 or any(type(i) is not int for i in key)
+            or not 0 <= key[0] < 32 or not 0 <= key[1] < 30):
+        return False
+    room, cell = key
+    tile = level_map.tile(room, cell % 10, cell // 10)
+    return tile.kind == 13 and tile.foreground & 255 == 0
+
+
+def restore_snapshot(document, resources, *, practice=False):
+    """Rebuild a validated world without changing the running game's RNG."""
+    random_before = random.getstate()
+    try:
         if (not isinstance(document, dict) or document.get('format') != FORMAT
                 or type(document.get('version')) is not int or document['version'] != 1
                 or type(document.get('level')) is not int or document['level'] not in SAVED_LEVELS):
@@ -420,8 +472,10 @@ def read_snapshot(path, resources):
             raise SaveGameError('Invalid saved world')
         combat = game.combat
         combat.player = saved['player']
-        _fighter_valid(combat.player, resources)
-        if not combat.player.alive or combat.player.state.actor_type != 0 or game.complete:
+        allow_shadow = practice and game.level.number == 14
+        _fighter_valid(combat.player, resources, allow_shadow=allow_shadow)
+        if (not combat.player.alive or game.complete
+                or combat.player.state.actor_type not in ((0, 1) if allow_shadow else (0,))):
             raise SaveGameError('Save does not contain a playable Prince')
         if not isinstance(saved['rooms'], dict) or len(saved['rooms']) > 32:
             raise SaveGameError('Invalid saved rooms')
@@ -433,7 +487,7 @@ def read_snapshot(path, resources):
             if not isinstance(actors, list) or not isinstance(points, list) or len(actors) > 5 or len(points) > 3:
                 raise SaveGameError('Invalid room actors')
             for actor in actors:
-                _fighter_valid(actor, resources)
+                _fighter_valid(actor, resources, practice_guard=practice)
                 if actor.room != room or actor.state.actor_type not in (2, 4, 6, 10):
                     raise SaveGameError('Invalid enemy room')
             if any(not isinstance(point, OpponentGenerationPoint) for point in points):
@@ -460,9 +514,12 @@ def read_snapshot(path, resources):
             combat.rng.setstate(rng)
         else:
             raise SaveGameError('Invalid enemy random state')
-        random.Random().setstate(saved['random'])
+        if not practice:
+            random.Random().setstate(saved['random'])
         combat.player.runtime.footsteps = game.runtime.footsteps
         game.runtime = combat.player.runtime
+        if practice:
+            combat.player_runtime = game.runtime
         combat.bind_opponent_footsteps()
         game.motion = combat.player.terrain_motion
         if not isinstance(game.motion, TerrainMotion) or game.motion.room != game.room_id:
@@ -495,7 +552,8 @@ def read_snapshot(path, resources):
                 any(not (isinstance(key, tuple) and len(key) == 2 and 0 <= key[0] < 32 and 0 <= key[1] < 30
                          and type(value) is int and value in SCYTHE_STATES)
                     for key, value in scythes.foreground.items())
-                or any(key not in scythes.foreground for key in scythes.active)):
+                or any(key not in scythes.foreground and not (practice and _pending_scythe(game.level_map, key))
+                       for key in scythes.active)):
             raise SaveGameError('Invalid scythe state')
         if game.opening is not None:
             opening = saved['opening']

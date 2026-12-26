@@ -106,15 +106,17 @@ def nearest_box(columns, rows, left, top, right, bottom):
     return left, top, right, bottom
 
 
-def replay_patch(scene, source, size, previous=None):
+def replay_patch(scene, source, size, previous=None, *, second=False):
     """Fit the recorded room directly inside the scaled border. Keep only the
     displayed patch at window resolution while the replay plays underneath."""
-    detail = source.info.get('replay_preview')
+    key = 'replay_preview_end' if second else 'replay_preview'
+    detail = source.info.get(key)
     if detail is None:
         return None
-    old = previous.source.info.get('replay_preview') if previous is not None else None
+    old = previous.source.info.get(key) if previous is not None else None
+    cached = (previous.end_preview if second else previous.preview) if old else None
     if detail == old:
-        return previous.preview
+        return cached
     box, picture = detail
     x, y, right, bottom = nearest_box(*nearest_axes(source.size, size), *box)
     if right <= x or bottom <= y:
@@ -122,11 +124,20 @@ def replay_patch(scene, source, size, previous=None):
     target = right - x, bottom - y
     # A slow read can leave the same picture following the pointer for several
     # frames. Only a CRT pattern depends on its position within the window.
-    if (old and old[1] is picture and previous.preview is not None
-            and previous.profile not in TUBES and previous.preview[0].size == target):
-        return previous.preview[0], x, y
+    if (old and old[1] is picture and cached is not None
+            and previous.profile not in TUBES and cached[0].size == target):
+        return cached[0], x, y
     patch = picture.fit(target)
     return display_page(scene, patch, (x, y), size[1]), x, y
+
+
+def paste_replay_previews(scene, source, frame):
+    preview = replay_patch(scene, source, frame.size)
+    end = replay_patch(scene, source, frame.size, second=True)
+    for patch in (preview, end):
+        if patch is not None:
+            frame.paste(patch[0], patch[1:])
+    return preview, end
 
 
 def packed_pixels(image):
@@ -260,6 +271,7 @@ class NativePageShown(NamedTuple):
     pixels: numpy.ndarray | None = None
     background: Image.Image | None = None
     preview: tuple[Image.Image, int, int] | None = None
+    end_preview: tuple[Image.Image, int, int] | None = None
 
 
 class SavePageShown(NamedTuple):
@@ -1104,9 +1116,7 @@ class WindowControls(InputRouting):
                 size = tuple(v * self.screenshot_settings.scale for v in VISIBLE_SIZE)
                 source = viewport.crop(VISIBLE_VIEWPORT)
                 viewport = display_frame(self, source, size, profile)
-                preview = replay_patch(self, source, size)
-                if preview is not None:
-                    viewport.paste(preview[0], preview[1:])
+                paste_replay_previews(self, source, viewport)
                 framed_ui = True
             path = (save_screenshot(viewport, self.screenshot_settings, framed_ui=True) if framed_ui
                     else save_screenshot(viewport, self.screenshot_settings))
@@ -1633,7 +1643,7 @@ class WindowControls(InputRouting):
                 menu.timer_ghost = self.ghost.displays_enabled(self.speedrun, practicing=menu.practicing)
                 timer = self.speedrun.practice_timer if menu.practicing else self.speedrun.enabled
                 mode = self.ghost.practice if menu.practicing else self.ghost.mode
-                if self.ghost.loading and mode not in ('off', 'best'):
+                if self.ghost.loading and mode not in ('off', 'best', 'personal'):
                     menu.timer_ghost_status = 'Loading ghost'
                 elif self.ghost.available(self):
                     menu.timer_ghost_status = 'Both on' if timer else 'Ghost only'
@@ -1771,7 +1781,7 @@ class WindowControls(InputRouting):
         else:
             self.close_game_menu()
 
-    def close_game_menu(self, resume=False):
+    def close_game_menu(self, resume=False, *, render=True):
         if self.game_menu is None:
             return
         self.stop_route_viewer()
@@ -1798,7 +1808,8 @@ class WindowControls(InputRouting):
         # Drawn once, below (see close_dev_mode).
         self.set_paused(False if resume else self.game_was_paused, render=False)
         self.pause_resume_keys.update(self.window_keys_down)
-        self.render()
+        if render:
+            self.render()
 
     def toggle_timer_ghost(self):
         from pop2.hall_of_fame import HALL_PATH
@@ -1872,10 +1883,15 @@ class WindowControls(InputRouting):
                 return
             if action == 'restart':
                 self.set_paused(True, render=False)
-                self.start_practice(trial.options)
+                self.start_practice(trial.options, point=getattr(trial, 'point', None))
                 return
+        if action == 'practice_here':
+            self.start_practice(point=menu.hall_page.speed.ghost.viewer.practice_point)
+            return
         if action == 'start_practice':
-            self.start_practice(menu.hall_page.speed.options)
+            speed = menu.hall_page.speed
+            point = speed.result.point if speed.view == 'result' else None
+            self.start_practice(speed.options, point=point)
             return
         if action == 'timer_ghost':
             self.toggle_timer_ghost()
@@ -2014,8 +2030,13 @@ class WindowControls(InputRouting):
         elif action == 'read_ultimate':
             panel = menu.hall_page.speed.ultimate
             self.root.after(16, self.poll_ultimate, panel, panel.pending)
+        elif action == 'save_clip':
+            self.export_replay_clip(menu.hall_page.speed)
         elif action in ('replay_import', 'replay_export'):
             self.share_hall_replay(menu.hall_page, exporting=action == 'replay_export')
+        elif action == 'livesplit_update':
+            remember(livesplit=self.livesplit.enabled)
+            self.redraw_menu()
         elif action in ('speedrun_update', 'ghost_retry', 'refresh_ultimate'):
             speed = menu.hall_page.speed
             clock = speed.clock
@@ -2070,6 +2091,42 @@ class WindowControls(InputRouting):
                 self.redraw_menu()
             self.root.after(50, self.poll_statistics, stats, False, stats.pending)
 
+    def export_replay_clip(self, page):
+        from tkinter import filedialog
+        from pop2.clip_video import encoder
+
+        viewer = page.ghost.viewer
+        panel = viewer.panel
+        if getattr(self, 'replay_dialog_active', False) or panel.job:
+            return
+        self.replay_dialog_active = True
+        try:
+            types = [('AVI video', '*.avi')]
+            if encoder():
+                types.insert(0, ('MP4 video', '*.mp4'))
+            extension = types[0][1][1:]
+            directory = getattr(self, 'clip_folder', Path.home() / 'Videos')
+            level = viewer.track.section_at(panel.start).number
+            name = f'PoP2 - Level {level} - {panel.start // 60}s'
+            chosen = filedialog.asksaveasfilename(
+                title='Export clip', parent=self.root, initialfile=name, defaultextension=extension,
+                initialdir=str(directory if directory.is_dir() else Path.home()), filetypes=types)
+            if chosen and viewer.panel is panel:
+                path = Path(chosen)
+                if path.suffix.lower() not in {pattern[1:] for _, pattern in types}:
+                    panel.message = 'Choose a video format from the list.'
+                else:
+                    self.clip_folder = path.parent
+                    panel.export(page, path)
+        except (OSError, tk.TclError):
+            panel.message = 'Cannot open the file picker.'
+        finally:
+            self.replay_dialog_active = False
+            self.pause_resume_keys.update(self.window_keys_down)
+        if viewer.panel is panel:
+            self.redraw_menu()
+            self.schedule_route_viewer(viewer)
+
     def share_hall_replay(self, hall, *, exporting):
         """Use a native picker. Focus transfer must not pause the game on return."""
         from tkinter import filedialog
@@ -2116,7 +2173,9 @@ class WindowControls(InputRouting):
     def schedule_route_viewer(self, viewer):
         """One timer for playback and hover, including previews while paused."""
         preview = viewer.preview
-        if viewer.pending or viewer.dragging or not (viewer.playing or preview.waiting or preview.dirty or viewer.notice):
+        tool = getattr(viewer.panel, 'waiting', False)
+        if viewer.pending or (viewer.dragging and not tool) or not (
+                viewer.playing or preview.waiting or preview.dirty or viewer.notice or tool):
             return
         if viewer.playing and viewer.last is None:
             viewer.advance(time.perf_counter())
@@ -2125,9 +2184,10 @@ class WindowControls(InputRouting):
             viewer.pending = None
             page = getattr(self.game_menu, 'hall_page', None)
             if (page is None or self.game_menu.page != 'hall' or page.speed.view != 'watch'
-                    or page.speed.ghost.viewer is not viewer or viewer.dragging):
+                    or page.speed.ghost.viewer is not viewer or (viewer.dragging and viewer.panel is None)):
                 return
             preview.poll()
+            tool_changed = getattr(viewer.panel, 'waiting', False) and viewer.panel.poll(page.speed)
             playing = viewer.playing
             if playing:
                 chapter = viewer.advance(time.perf_counter())
@@ -2135,13 +2195,13 @@ class WindowControls(InputRouting):
                     self.play_chapter(chapter, route=viewer)
                     return
             expired = viewer.expire_notice()
-            if playing or preview.dirty or expired:
+            if playing or preview.dirty or expired or tool_changed:
                 self.redraw_menu()
             self.schedule_route_viewer(viewer)
 
         # A bookmark made while paused needs just one final redraw. Keep
         # the same timer responsive to a new preview or a return to play.
-        delay = 33 if viewer.playing else 16 if preview.waiting or preview.dirty else 66
+        delay = 33 if viewer.playing or tool else 16 if preview.waiting or preview.dirty else 66
         timer = self.root.after(delay, next_picture)
         viewer.pending = functools.partial(self.root.after_cancel, timer)
 
@@ -2186,6 +2246,8 @@ class WindowControls(InputRouting):
         speed = menu.hall_page.speed
         if hasattr(self, 'speedrun'):
             speed.clock = self.speedrun
+            if getattr(self, 'livesplit', None):
+                speed.livesplit = self.livesplit
             speed.ghost.resources = self.resources
             speed.ghost.settings = self.ghost
             speed.log = self.practice_log
@@ -3294,7 +3356,14 @@ class WindowControls(InputRouting):
             else:
                 point = self.dev_pointer(event)
                 if point:
-                    hall.speed.ghost.viewer.activate('seek', x=point[0])
+                    viewer = hall.speed.ghost.viewer
+                    if hasattr(viewer.panel, 'drag'):
+                        viewer.panel.drag(point[0])
+                        # A trim read can finish after the pointer stops but
+                        # before the mouse button comes up.
+                        self.schedule_route_viewer(viewer)
+                    else:
+                        viewer.activate('seek', x=point[0])
                     self.redraw_menu()
             return 'break'
         if getattr(menu, 'volume_drag', None) is not None and not getattr(event, 'state', 0x100) & 0x100:
@@ -4093,16 +4162,14 @@ class WindowControls(InputRouting):
         else:
             self.dev_map_frame = None
         if native_menu is source:
-            preview = replay_patch(self, source, size)
-            if preview is not None:
-                frame.paste(preview[0], preview[1:])
+            preview, end_preview = paste_replay_previews(self, source, frame)
         if getattr(game_menu, 'page', None) == 'saves' or menu is not None and menu.preview_enabled:
             self.show_photo(display_page(self, frame), position)
         else:
             self.show_photo(frame, position)
         if native_menu is source:
             self.native_menu_frame = NativePageShown(self.image_ref, source, size, profile,
-                                                      background=background, preview=preview)
+                                                      background=background, preview=preview, end_preview=end_preview)
         if getattr(game_menu, 'page', None) == 'saves':
             self.save_menu_frame = (game_menu, frame, self.image_ref, state, listing, browser)
         if menu is not None and menu.preview_enabled:
@@ -4310,6 +4377,11 @@ class WindowControls(InputRouting):
         restore = old[0] if old and (not current or old[0] != current[0]) else None
         bands = changed_boxes(before, pixels, restore=restore)
         preview = replay_patch(self, source, size, previous)
+        old_end = previous.source.info.get('replay_preview_end')
+        current_end = source.info.get('replay_preview_end')
+        end_preview = replay_patch(self, source, size, previous, second=True)
+        if old_end and (not current_end or old_end[0] != current_end[0]):
+            bands.append(old_end[0])
         if bands:
             columns, rows = nearest_axes(source.size, size)
             if filtered is not None:
@@ -4320,6 +4392,8 @@ class WindowControls(InputRouting):
                          for left, top, right, bottom in bands]
             if preview is not None:
                 bands = outside_box(bands, current[0])
+            if end_preview is not None:
+                bands = outside_box(bands, current_end[0])
             for left, top, right, bottom in bands:
                 # The window's columns and rows that show the changed ones.
                 left, top, right, bottom = nearest_box(columns, rows, left, top, right, bottom)
@@ -4340,7 +4414,10 @@ class WindowControls(InputRouting):
                 put_patch(self.image_ref, patch, left, top)
         if preview is not None and preview is not previous.preview:
             put_patch(self.image_ref, *preview)
-        self.native_menu_frame = NativePageShown(self.image_ref, source, size, profile, pixels, background, preview)
+        if end_preview is not None and end_preview is not previous.end_preview:
+            put_patch(self.image_ref, *end_preview)
+        self.native_menu_frame = NativePageShown(self.image_ref, source, size, profile, pixels,
+                                                  background, preview, end_preview)
         self.keep_photo_at(position)
         return True
 

@@ -66,6 +66,7 @@ class RouteViewer(ReplayPictures):
         self.reel = None
         self.selected = None
         self.panel = None
+        self.practice_point = None
         self.markers = 'auto'
         self.near_bar = False
         self.notice = ''
@@ -117,11 +118,14 @@ class RouteViewer(ReplayPictures):
         self.reset_preview(self.preview.reader.comparison)
         if target:
             self.preview.move(target.x, target.tick, caption=target.caption, moment=target.moment)
-        if self.panel and self.result is None:
-            try:
-                self.picture()
-            except VIEW_ERRORS:
-                pass
+        if self.panel:
+            if self.result is None:
+                try:
+                    self.picture()
+                except VIEW_ERRORS:
+                    pass
+            # The clip endpoints can be in different rooms with different
+            # ambient effects even if this particular pose is unchanged.
             self.panel.update_picture(self)
         self.notice = 'Ambient Effects   ' + label
         self.notice_until = time.monotonic() + 2
@@ -286,6 +290,8 @@ class RouteViewer(ReplayPictures):
             self.close_sound()
 
     def close(self):
+        if hasattr(self.panel, 'dispose'):
+            self.panel.dispose()
         if self.pending is not None:
             cancel, self.pending = self.pending, None
             cancel()
@@ -486,13 +492,9 @@ class RouteViewer(ReplayPictures):
         frame, life, capacity, halves = self.meters
         if not capacity or not valid_meters(life, capacity, halves):
             return
-        if self.projection is not None and self.projection.part is self.sample[0]:
-            art = self.projection.health_art
-        else:
-            try:
-                art = self.art.health_art
-            except VIEW_ERRORS:
-                return  # Missing optional shapes must not hide a legacy replay.
+        art = self.meter_art()
+        if art is None:
+            return
         art.draw_bottles(image, frame, life, 1 if capacity > 5 else capacity, 2 if halves > 10 else halves)
         if capacity > 5:
             label = font.text(f'{life}/{capacity}', white)

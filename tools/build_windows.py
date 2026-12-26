@@ -23,7 +23,7 @@ SUPPORT_FILES = ('pop2/cavern_retouch.json', 'pop2/cavern_retouch.png', 'pop2/de
                  'pop2/rooftop_curtain.png', 'pop2/save_quill.png', 'pop2/screenshot_lava.png',
                  'pop2/icons/prince.ico', 'pop2/icons/prince.png', 'pop2/launcher/harbour.npz')
 DEPENDENCIES = ('Pillow', 'pygame', 'mido', 'numpy', 'unicorn', 'moderngl', 'glcontext')
-FORBIDDEN_SUFFIXES = {'.rsrc', '.hfs', '.hfv', '.dsk', '.img', '.rom', '.pop2save',
+FORBIDDEN_SUFFIXES = {'.rsrc', '.hfs', '.hfv', '.dsk', '.img', '.rom', '.pop2save', '.p2r', '.practice',
                       '.sqlite3', '.sqlite3-journal', '.sqlite3-wal', '.sqlite3-shm'}
 
 
@@ -44,7 +44,7 @@ def validate_bundle(directory):
     for name in ('PoP2Mac.exe', 'PoP2 Launcher.exe', '_internal/pop2/launcher/harbour.npz',
                  '_internal/python/python.exe', '_internal/python/pythonw.exe',
                  '_internal/worker/worker_entry.py', '_internal/worker/portable-worker.json',
-                 'LICENSE', 'BUILD-INFO.json', 'README.txt', 'recomplauncher.json'):
+                 'LICENSE', 'BUILD-INFO.json', 'README.txt', 'recomplauncher.json', 'PoP2-Mac.lss'):
         if not (directory / name).is_file():
             raise ValueError(f'Incomplete portable build: {name}')
     for name in ('PoP2Mac-tools.exe', 'PoP2Mac-worker.exe'):
@@ -59,7 +59,7 @@ def git(*args):
 def build_info(version):
     digest = hashlib.sha256()
     names = set(git('ls-files', 'pop2', 'tools', 'run_game.py', 'distribution', 'vendor').splitlines())
-    names.update(('requirements-import.txt', 'requirements-build.txt'))
+    names.update(('requirements-import.txt', 'requirements-build.txt', 'docs/PoP2-Mac.lss'))
     for folder in ('pop2', 'tools', 'distribution'):
         names.update(str(path.relative_to(ROOT)).replace('\\', '/') for path in (ROOT / folder).rglob('*.py'))
     for name in sorted(names):
@@ -174,6 +174,7 @@ COLLECT(gui, a.binaries, a.datas, upx=False, name='PoP2Mac')
     shutil.copy2(bundle / 'PoP2Mac.exe', bundle / 'PoP2 Launcher.exe')
     shutil.copy2(ROOT / 'LICENSE', bundle / 'LICENSE')
     shutil.copy2(ROOT / 'distribution/README.txt', bundle / 'README.txt')
+    shutil.copy2(ROOT / 'docs/PoP2-Mac.lss', bundle / 'PoP2-Mac.lss')
     # RecompLauncher reads it beside the program (the ZIP's one top folder is unwrapped).
     shutil.copy2(ROOT / 'distribution/recomplauncher.json', bundle / 'recomplauncher.json')
     shutil.copy2(info_file, bundle / 'BUILD-INFO.json')

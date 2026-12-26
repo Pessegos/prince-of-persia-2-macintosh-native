@@ -4,6 +4,7 @@ from array import array
 from bisect import bisect_right
 from struct import Struct, error as StructError
 from typing import NamedTuple
+import zlib
 from zlib import crc32
 
 from pop2.campaign_timer import CAMPAIGN_LEVELS, TICKS_PER_SECOND
@@ -11,6 +12,7 @@ from pop2.ghost_pose import BRANCH, DIED, Entrance, Pose, entrance, input_mask, 
 from pop2.ghost_scenery import Scenery, MAX_MARKS, MAX_SCENERY
 from pop2.ghost_sound import MAX_CUES, Played
 from pop2.ghost_stage import MAX_STAGE, Stage, valid_meters
+from pop2.practice_points import LIMIT as POINT_LIMIT, Points
 
 
 # In Pose order. Keep the packed bytes in memory as well as on disk. A
@@ -52,6 +54,9 @@ class Section:
         self.by_room = {}
         self.scenery = Scenery()
         self.stage = Stage()
+        self.points = Points()
+        self.point_offset = 0
+        self.impact = None
 
     @property
     def ticks(self):
@@ -118,6 +123,9 @@ class Track:
         self.stopped = False
         self.dying = self.last_death = None
         self.completed = None
+        self.point_source = None
+        self.point_bytes = 0
+        self.point_pending = None
 
     @property
     def ticks(self):
@@ -136,6 +144,8 @@ class Track:
         if (number not in CAMPAIGN_LEVELS or number <= max(self.levels, default=0)
                 or entry != 1 and (entry != 2 or number != 7)):
             raise ValueError('Invalid replay level or entrance')
+        if self.levels:
+            self.point_bytes += next(reversed(self.levels.values())).points.seal()
         self.levels[number] = Section(number, entry, layout, self.ticks)
         if self.pending_level == number:
             self.levels[number].entrance = self.pending_start
@@ -199,6 +209,8 @@ class Track:
             part.append(pose)
             self.count += 1
             self.record_stage(scene, part, pose, continuation=continuation)
+            if not continuation and self.point_bytes < POINT_LIMIT:
+                self.record_point(scene, part, pose)
         except CAPTURE_ERRORS:
             # A missing picture in a custom level must not stop play or
             # shorten a run. Keep the clock and discard the incomplete track.
@@ -231,11 +243,30 @@ class Track:
             return
         from pop2.ghost_capture import capture
 
+        self.point_pending = None
         try:
             key = id(scene.game), scene.combat.world_frame, scene.room_id
             self.displayed = key, capture(scene, drawn)
         except CAPTURE_ERRORS:
             self.displayed = None
+            return
+        if (self.point_bytes < POINT_LIMIT and not getattr(scene, 'paused', False)
+                and getattr(scene, 'recording', None) is self):
+            from pop2.practice_state import capture_point
+
+            self.point_pending = key, capture_point(scene)
+
+    def record_point(self, scene, part, pose):
+        from pop2.practice_state import capture_point
+
+        pending, self.point_pending = self.point_pending, None
+        key = id(scene.game), pose.world_frame, pose.room
+        raw = pending[1] if pending and pending[0] == key else capture_point(scene)
+        try:
+            self.point_bytes += part.points.append(len(part.ends) - 1, raw)
+        except (ValueError, zlib.error):
+            # Damaged private history must never invalidate a visual replay.
+            self.point_bytes = POINT_LIMIT
 
     def observe_meters(self, scene, meters):
         """Attach the HUD to the same picture without selecting an opponent again."""

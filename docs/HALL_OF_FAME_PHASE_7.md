@@ -116,13 +116,19 @@ relative pose and visit times and gets a new cumulative start.
 The [verification notes](HALL_OF_FAME.md#phase-7-checks) cover the
 level 4 fall, chart navigation and the active race across both routes.
 
+## After phase 7
+
+The [replay tools](HALL_OF_FAME.md#practice-from-here) now let you
+practise a recorded situation and [save a video](HALL_OF_FAME.md#export-clip).
+[Practice](HALL_OF_FAME.md#practice-a-level) keeps personal records and
+ghosts across launches. [LiveSplit](HALL_OF_FAME.md#livesplit) is optional.
+
 ## Ideas to revisit separately
 
 Future **Achievements** could reuse the same counters. Revisit
 Challenges alongside them to avoid duplicating goals such as a
 damage-free clear, a pacifist run or beating a time limit. Other ideas
-include tracking wins, losses and time gaps against friends' ghosts,
-keeping practice records and ghosts between sessions, and optional
-LiveSplit support. An online leaderboard with downloadable rivals
+include tracking wins, losses and time gaps against friends' ghosts.
+An online leaderboard with downloadable rivals
 would need its own hosting and verification plan.
 The local heatmap and Ultimate Ghost can both work offline.

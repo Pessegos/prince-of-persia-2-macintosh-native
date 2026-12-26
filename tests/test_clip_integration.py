@@ -1,0 +1,266 @@
+"""Exercise the clip panel with actual local pictures and synthetic input."""
+
+from pathlib import Path
+import shutil
+import subprocess
+from threading import Event
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+from PIL import ImageChops
+
+from pop2.clip_video import Clip, clean_frame, encoder
+from pop2.ghost_pictures import ReplayPictures
+from pop2.paths import ASSET_DIR
+from tests.test_hall_integration import HallWindow
+
+
+class ClipWindowTests(HallWindow, unittest.TestCase):
+    def open(self):
+        from tests.test_terrain import RooftopSceneTests
+
+        scene = self.scene
+        scene.load_level(4)
+        scene.jump_to_room(15, row=2, x=85, facing=1)
+        scene.combat.player.life = 1
+        RooftopSceneTests.tick(self)
+        scene.horizontal_key(None, 1, True)
+        RooftopSceneTests.tick(self, 38)
+        self.key('r')
+        page = scene.game_menu.hall_page.speed
+        viewer = page.ghost.viewer
+        self.addCleanup(viewer.close)
+        viewer.seek(23)
+        scene.redraw_menu()
+        return page, viewer
+
+    def test_drag_preview_both_handles_and_cancel_return_to_the_same_position(self):
+        page, viewer = self.open()
+        self.key('space')
+        self.key('e')
+        panel = viewer.panel
+        self.assertEqual((panel.start, panel.stop), (0, viewer.total))
+        for preview in panel.previews.values():
+            if preview.job:
+                preview.job.result(timeout=10)
+        panel.poll(page)
+        self.scene.redraw_menu()
+        from pop2.window_controls import VISIBLE_VIEWPORT, paste_replay_previews
+
+        source = self.scene.native_viewport.crop(VISIBLE_VIEWPORT)
+        enlarged = source.resize((1530, 1152))
+        with patch.object(self.scene, 'display_filter', 'original'):
+            patches = paste_replay_previews(self.scene, source, enlarged)
+        for key, (picture, x, y) in zip(('replay_preview', 'replay_preview_end'), patches):
+            rect, thumbnail = source.info[key]
+            self.assertEqual(picture.size, (510, 366))
+            self.assertEqual((x, y), (3 * rect[0], 3 * rect[1]))
+            actual = enlarged.crop(tuple(3 * edge for edge in rect))
+            expected = thumbnail.fit(picture.size)
+            self.assertEqual(actual.tobytes(), expected.tobytes())
+        self.assertIn('Export clip', self.labels())
+        for begin, end, edge in ((48, 152, 'start'), (464, 360, 'stop')):
+            event = SimpleNamespace(num=1, state=0x100)
+            with patch.object(self.scene, 'dev_pointer', return_value=(begin, 243)):
+                self.scene.dev_click(event)
+            self.assertTrue(viewer.dragging)
+            with patch.object(self.scene, 'dev_pointer', return_value=(end, 243)):
+                self.scene.dev_hover(event)
+            self.scene.dev_release(event)
+            self.assertFalse(viewer.dragging)
+            self.assertEqual(panel.edge, edge)
+        self.assertEqual((panel.start, panel.stop), (viewer.total // 4, round(viewer.total * .75)))
+        self.click('preview_clip')
+        self.assertTrue(panel.play)
+        self.assertFalse(viewer.playing)
+        self.key('Escape')
+        self.assertIsNone(panel.play)
+        self.click('reset_trim')
+        self.assertEqual((panel.start, panel.stop), (0, viewer.total))
+        with patch('tkinter.filedialog.asksaveasfilename', return_value=''):
+            self.click('save_clip')
+        self.assertIsNone(panel.job)
+        self.key('Escape')
+        self.assertIsNone(viewer.panel)
+        self.assertFalse(viewer.playing)
+        self.assertEqual(viewer.position, 23)
+        self.key('Escape')
+        self.assertTrue(self.scene.death.prompt_visible)
+
+    def test_held_handle_finishes_loading_before_release_and_escape_cancels_the_drag(self):
+        page, viewer = self.open()
+        self.key('e')
+        panel = viewer.panel
+        for preview in panel.previews.values():
+            if preview.job:
+                preview.job.result(timeout=10)
+        panel.poll(page)
+        self.scene.redraw_menu()
+        if viewer.pending:
+            viewer.pending()
+            viewer.pending = None
+        panel.drag(48, begin=True)
+        with patch.object(self.scene.root, 'after') as schedule:
+            with patch.object(self.scene, 'dev_pointer', return_value=(137, 243)):
+                self.scene.dev_hover(SimpleNamespace(num=1, state=0x100))
+            callback = next(call.args[1] for call in schedule.call_args_list
+                            if getattr(call.args[1], '__name__', '') == 'next_picture')
+        preview = panel.previews['start']
+        if preview.job:
+            preview.job.result(timeout=10)
+        callback()
+        self.assertTrue(viewer.dragging)
+        self.assertEqual(preview.shown.tick, panel.start)
+        self.assertIsNotNone(preview.cache[preview.shown.sample])
+        self.key('Escape')
+        self.assertFalse(viewer.dragging)
+        self.assertIsNone(viewer.panel)
+        self.assertTrue(viewer.playing)
+
+    def test_slow_initial_render_does_not_consume_the_preview(self):
+        page, viewer = self.open()
+        self.key('e')
+        panel = viewer.panel
+        panel.start_preview(page)
+        self.assertIsNone(panel.play.started)
+        self.assertTrue(panel.poll(page))
+        self.assertEqual(panel.play.reader.tick, panel.start)
+        self.scene.redraw_menu()
+        with patch('pop2.clip_menu.time.perf_counter', return_value=panel.play.started + .25):
+            self.assertTrue(panel.poll(page))
+        self.assertEqual(panel.play.reader.tick, panel.start + 15)
+        with patch('pop2.clip_menu.time.perf_counter', return_value=panel.play.started + viewer.total / 60 + 1):
+            self.assertTrue(panel.poll(page))
+        self.assertIsNone(panel.play)
+        self.assertEqual(page.focus, 'preview_clip')
+        self.assertEqual(viewer.position, 23)
+
+    def test_controller_only_tools_and_export_without_ffmpeg(self):
+        page, viewer = self.open()
+        self.click('highlights')
+        self.pad('dpdown', 'dpdown', 'a', 'dpdown', 'a')
+        panel = viewer.panel
+        self.assertEqual(page.focus, 'preview_clip')
+        self.pad('dpdown', 'dpdown', 'dpdown', 'dpright')
+        self.assertEqual((page.focus, panel.start), ('start', 5))
+        self.pad('dpdown', 'dpleft')
+        self.assertEqual(panel.stop, viewer.total - 5)
+        self.pad('dpdown', 'dpdown', 'dpdown')
+        self.assertEqual(page.focus, 'save_clip')
+        path = self.path.with_name('clip.avi')
+        with patch('pop2.clip_video.encoder', return_value=None), \
+                patch('tkinter.filedialog.asksaveasfilename', return_value=str(path)) as choose:
+            self.pad('a')
+        self.assertEqual(choose.call_args.kwargs['defaultextension'], '.avi')
+        panel.job.worker.join(15)
+        self.assertTrue(panel.poll(page))
+        self.assertEqual(panel.message, 'Clip saved.')
+        with path.open('rb') as stream:
+            self.assertEqual(stream.read(4), b'RIFF')
+        self.pad('b', 'b', 'b')
+        self.assertIsNone(viewer.panel)
+        self.assertTrue(viewer.playing)
+        self.assertEqual(viewer.position, 23)
+
+    def test_cancel_during_export_and_reject_nonvideo_destination(self):
+        page, viewer = self.open()
+        self.key('e')
+        panel = viewer.panel
+        path = self.path.with_suffix('.sav')
+        with patch('tkinter.filedialog.asksaveasfilename', return_value=str(path)):
+            self.click('save_clip')
+        self.assertFalse(path.exists())
+        self.assertIsNone(panel.job)
+        gate, entered = Event(), Event()
+
+        def wait(clip, path, *, progress):
+            entered.set()
+            gate.wait(5)
+            progress(.5)
+
+        with patch('tkinter.filedialog.asksaveasfilename', return_value=str(path.with_suffix('.avi'))), \
+                patch.object(Clip, 'export', wait):
+            self.click('save_clip')
+            self.assertTrue(entered.wait(5))
+            self.key('Escape')
+            gate.set()
+            panel.job.worker.join(5)
+        self.assertTrue(panel.poll(page))
+        self.assertIn('cancelled', panel.message)
+        self.assertIs(viewer.panel, panel)
+
+    def test_uncovered_picture_and_real_health_strip(self):
+        page, viewer = self.open()
+        reader = ReplayPictures(viewer.track, viewer.resources)
+        frame = clean_frame(reader, 20)
+        self.assertEqual(frame.size, (512, 384))
+        field = frame.crop((1, 0, 511, 365))
+        self.assertIsNone(ImageChops.difference(field, reader.result[0].convert('RGB')).getbbox())
+        self.assertIsNotNone(frame.crop((0, 365, 65, 384)).getbbox())
+        self.assertIsNone(frame.crop((65, 365, 447, 384)).getbbox())
+
+    @unittest.skipUnless((ASSET_DIR / 'audio/manifest.json').is_file(), 'Imported game audio required')
+    def test_clip_bank_covers_the_playable_digitised_effects_and_omits_songs(self):
+        from pop2.audio import AudioEngine
+        from pop2.clip_audio import Effects
+
+        engine = AudioEngine(playback=object())
+        bank = Effects(engine.directory)
+        cues = [cue for cue in engine.mac_effects if type(cue) is int]
+        self.assertIn(23, cues)
+        self.assertIn(281, cues)
+        for cue in cues:
+            sample = bank.get(cue)
+            self.assertIsNotNone(sample, cue)
+            if sample.loop:
+                first, last = sample.loop
+                self.assertTrue(0 <= first < last <= len(sample.frames), cue)
+        self.assertFalse(bank.missing)
+        with patch('pop2.clip_audio.wave.open', side_effect=AssertionError('unexpected song')):
+            for cue in engine.mac_music:
+                if type(cue) is int:
+                    self.assertIsNone(bank.get(cue))
+
+    @unittest.skipUnless((ASSET_DIR / 'audio/manifest.json').is_file(), 'Imported game audio required')
+    @unittest.skipUnless(encoder() and shutil.which('ffprobe'), 'MP4 encoder and probe required')
+    def test_mp4_has_game_ticks_and_an_effect_at_the_impact(self):
+        from pop2.audio import AudioEngine
+        from pop2.clip_audio import SAMPLES
+        from pop2.ghost_sound import MIXED, START
+        from tests.test_audio import TimedPlayback
+        from tests.test_rebirth import RebirthSceneTests
+
+        scene = self.scene
+        scene.audio = AudioEngine(playback=object())
+        scene.audio.playback = TimedPlayback(scene.audio.cues)
+        scene.load_level(4)
+        scene.jump_to_room(15, row=2, x=85, facing=1)
+        scene.combat.player.life = 1
+        RebirthSceneTests.tick(self)
+        scene.horizontal_key(None, 1, True)
+        for _ in range(250):
+            if scene.death.prompt_visible:
+                break
+            RebirthSceneTests.tick(self)
+        self.key('r')
+        viewer = scene.game_menu.hall_page.speed.ghost.viewer
+        self.addCleanup(viewer.close)
+        path = Path(self.path).with_name('impact.mp4')
+        self.assertFalse(Clip(viewer.track, scene.resources, 0, viewer.total).export(path))
+        details = subprocess.check_output(['ffprobe', '-v', 'error', '-show_entries',
+                                           'stream=codec_name,duration', '-of', 'csv=p=0', str(path)],
+                                          text=True, timeout=20)
+        streams = dict(line.split(',') for line in details.splitlines() if ',' in line)
+        self.assertEqual(set(streams), {'h264', 'aac'})
+        for length in streams.values():
+            self.assertAlmostEqual(float(length), viewer.total / 60, delta=.002)
+        samples = subprocess.check_output([encoder(), '-loglevel', 'error', '-i', str(path), '-f', 's16le',
+                                           '-ac', '1', '-ar', '44100', '-'], timeout=20)
+        # The pose can settle in silence for more than half a second after
+        # impact. Check the actual impact interval, not the end of the file.
+        part = viewer.track.levels[4]
+        index = next(i for i, events in part.stage.sounds if (START, 13, MIXED) in events)
+        first = part.ends[index - 1] * SAMPLES * 2
+        impact = samples[first:first + SAMPLES * 12]
+        self.assertGreater(max(abs(i) for i in memoryview(impact).cast('h')), 100)

@@ -8,6 +8,8 @@ from pop2.cutscenes import CutsceneCollection
 from pop2.game_session import GameSession
 from pop2.ghost_track import Track
 from pop2.level_rendering import LevelRenderer
+from pop2.practice import Attempt, PracticeOptions
+from pop2.practice_state import ERRORS, restore_point
 
 
 # The live GameSession owns the actors, RNG, checkpoints and both clocks.
@@ -25,6 +27,8 @@ _MOTION = (
     'run_cycle_boundary_pending', 'sword_drawn', 'step_cautious', 'shift_turn_direction',
     'sword_sheathing', 'ledge_hanging', 'ledge_climbing', 'ledge_climb_requested',
     'ledge_action_consumed', 'native_ledge', 'ledge_grip_delay', 'down_sheathe_consumed',
+    'pending_potion_pickup', 'waiting_step_direction', 'fall_pending_up', 'step_warning_direction',
+    'running_jump_controls_cleared', 'ledge_test_active',
 )
 _LOCAL = (
     'bridge_last_room', 'cave_crush_seen', 'slab_crush_poses', 'final_music_room', 'final_saved_prince',
@@ -70,18 +74,28 @@ class PausedCampaign:
 class PracticeControls:
     practice = None
 
-    def start_practice(self, options):
+    def start_practice(self, options=None, *, point=None, retry=False):
         """Enter from a paused Hall, the result, or Restart during practice."""
         try:
-            prepared = self.prepare_practice(options)
+            if point:
+                game, motion = restore_point(point, self.resources)
+                options = PracticeOptions(point.number, entry=game.ruins_entry, life=game.combat.player.max_life)
+                prepared = self.prepare_world(game, initialize=False, underlay=point.underlay)
+            else:
+                prepared = self.prepare_practice(options)
             if self.practice is None:
                 audio = self.audio.practice_audio() if hasattr(self.audio, 'practice_audio') else None
                 self.suspended_campaign = PausedCampaign.hold(self)
                 self.audio = audio
-        except (OSError, KeyError, ValueError, RuntimeError) as error:
+        except ERRORS + (OSError, RuntimeError) as error:
             self.status.set(f'Practice unavailable: {error}')
             page = getattr(self.game_menu, 'hall_page', None)
-            if page is not None and page.speed.view in ('practice', 'result'):
+            if page is not None and page.speed.view == 'watch':
+                viewer = page.speed.ghost.viewer
+                viewer.notice = 'This practice point is unavailable.'
+                viewer.notice_until = time.monotonic() + 3
+                self.redraw_menu()
+            elif page is not None and page.speed.view in ('practice', 'result'):
                 page.speed.error = 'Could not start this level.'
                 self.redraw_menu()
             else:
@@ -99,7 +113,11 @@ class PracticeControls:
         if self.audio is not None:
             self.audio.reset()
             self.audio.configure_level(self.game.level.data)
-        self.practice = self.practice_log.begin(options, *self.ghost.practice_target(self.speedrun))
+        if point:
+            number = self.practice.number + 1 if getattr(self.practice, 'point', None) is point else 1
+            self.practice = Attempt(options, None, number, point=point)
+        else:
+            self.practice = self.practice_log.begin(options, *self.ghost.practice_target(self.speedrun))
         self.recording = Track()
         self.terrain_enabled = True
         self.god_mode = self.peaceful = self.copy_verified = False
@@ -112,9 +130,25 @@ class PracticeControls:
         self.time_message, self.time_message_frames, self.palette_flash = None, 0, None
         self.pause_started_at = time.perf_counter()
         self.status.set(f'Practice / {options.label}')
-        if self.audio is not None and self.game.level.window_escape:
+        if self.audio is not None and self.game.level.window_escape and not point:
             self.audio.add_sound(36)
             self.advance_audio()
+        if point:
+            # Closing the menu clears held keys. Apply the saved motion after
+            # that, so a held direction from the viewer cannot enter the game.
+            self.dev_menu = None
+            self.game_was_paused = True
+            if self.game_menu is not None:
+                self.close_game_menu(render=False)
+            self.set_paused(True, render=False)
+            vars(self).update(motion)
+            if self.run_active:
+                self.run_stop_requested = True
+            self.pause_resume_keys.update(self.window_keys_down)
+            if retry:
+                self.set_paused(False, render=False)
+            self.render()
+            return
         if self.game_menu is not None:
             self.close_game_menu(resume=True)
         else:
@@ -132,10 +166,15 @@ class PracticeControls:
         if options.level == 14:
             # Normal handoff from the temple carries the sacred flame.
             game.runtime.state.sequence_mode = 13
+        return self.prepare_world(game, initialize=True)
+
+    def prepare_world(self, game, *, initialize, underlay=None):
         prepared = copy(self)
         prepared.audio = None
         prepared.career = None
-        prepared.bind_level(game, LevelRenderer(game.level))
+        renderer = LevelRenderer(game.level)
+        renderer.cavern_scenery = underlay
+        prepared.bind_level(game, renderer, initialize_world=initialize)
         return prepared
 
     def finish_practice(self, now, *, expired=False):

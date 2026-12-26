@@ -193,6 +193,9 @@ class Career:
         self.flush()
 
     def clear(self, scene):
+        if getattr(scene.practice, 'point', None) is not None:
+            # Keep activity and deaths in Practice, but no partial clear times.
+            return
         run = self._run(scene)
         if run.cleared or not run.attempting:
             return
