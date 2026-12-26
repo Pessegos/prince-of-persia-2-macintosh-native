@@ -80,7 +80,7 @@ class PracticeControls:
             if point:
                 game, motion = restore_point(point, self.resources)
                 options = PracticeOptions(point.number, entry=game.ruins_entry, life=game.combat.player.max_life)
-                prepared = self.prepare_world(game, initialize=False)
+                prepared = self.prepare_world(game, initialize=False, underlay=point.underlay)
             else:
                 prepared = self.prepare_practice(options)
             if self.practice is None:
@@ -168,11 +168,13 @@ class PracticeControls:
             game.runtime.state.sequence_mode = 13
         return self.prepare_world(game, initialize=True)
 
-    def prepare_world(self, game, *, initialize):
+    def prepare_world(self, game, *, initialize, underlay=None):
         prepared = copy(self)
         prepared.audio = None
         prepared.career = None
-        prepared.bind_level(game, LevelRenderer(game.level), initialize_world=initialize)
+        renderer = LevelRenderer(game.level)
+        renderer.cavern_scenery = underlay
+        prepared.bind_level(game, renderer, initialize_world=initialize)
         return prepared
 
     def finish_practice(self, now, *, expired=False):

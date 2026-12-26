@@ -1,15 +1,43 @@
 """Tools on the active replay. Leave playback, overlays and sound reversible."""
 
+from bisect import bisect_right
+from dataclasses import replace
 import time
 
 from PIL import Image
 
 from pop2 import menu_theme, practice_points
 from pop2.campaign_timer import format_time
+from pop2.ghost_pictures import ReplayPictures, VIEW_ERRORS
 from pop2.ghost_preview import Thumbnail
 from pop2.hall_view import CLOSE, PANEL, HallView
 from pop2.menu_theme import c
 from pop2.render_opening import ROOM_ORIGIN_X, VIEWPORT_HEIGHT, VIEWPORT_WIDTH
+
+
+def playable_picture(viewer, tick):
+    point = practice_points.select(viewer.track, tick)
+    if not point or point.number < 3:
+        return point
+    # Cave cuts can retain a small piece of the previous room. Carry only
+    # the painter's scenery, never a sprite, HUD or comparison overlay.
+    part = viewer.track.levels[point.number]
+    index = bisect_right(part.ends, point.tick - part.start)
+    try:
+        reader = viewer
+        if viewer.sample != (part, index):
+            # A focused highlight or the last playable pose before impact
+            # may differ from the current picture. Leave playback untouched.
+            reader = ReplayPictures(viewer.track, viewer.resources)
+            reader.position = point.tick
+            reader.picture()
+        if reader.projection is not None:
+            renderer = reader.projection.level_renderer
+            if renderer.cavern_underlay is not None and renderer.rooms[point.room].retained_mask is not None:
+                return replace(point, underlay=renderer.cavern_underlay.copy())
+    except VIEW_ERRORS:
+        pass  # An optional backdrop cannot prevent playing a valid state.
+    return point
 
 
 def open_tool(page, key):
@@ -18,7 +46,7 @@ def open_tool(page, key):
     # seeking the player. Its shortcuts act on the highlighted moment.
     mark = viewer.panel.visible[page.focus] if viewer.panel and isinstance(page.focus, int) else None
     if key == 'p':
-        viewer.practice_point = practice_points.select(viewer.track, mark.tick if mark else viewer.tick)
+        viewer.practice_point = playable_picture(viewer, mark.tick if mark else viewer.tick)
         if viewer.practice_point:
             return 'practice_here'
         viewer.notice = 'No practice data at this point.'

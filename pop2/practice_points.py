@@ -5,7 +5,7 @@ is tied to the exact compressed replay, including the resource checks.
 """
 
 from bisect import bisect_right
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import hashlib
 from struct import Struct, error as StructError
 import zlib
@@ -91,6 +91,9 @@ class Point:
     tick: int
     room: int
     frame: int
+    # Optional scenery from the local replay painter, for this attempt and
+    # its retries only. The companion files never store pixels.
+    underlay: object = field(default=None, compare=False, repr=False)
 
 
 def select(track, tick):

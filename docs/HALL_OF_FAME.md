@@ -1313,7 +1313,10 @@ temporary slot and opened it again. All **28,579** timed pictures
 restored the recorded level, room and world frame with a living Prince.
 The compressed practice files took about 7 MiB per route. A loopback
 test server received the nine matching splits on each route. The route
-harness omitted sound.
+harness omitted sound. In 83 additional starts across the two routes
+the paused playfield matched the replay pixel for pixel, including
+small gaps that keep the previous room visible after a cut. That
+backdrop comes from the local replay painter and stays in memory.
 
 Separate [temple](../tests/test_temple_routes.py) and
 [final level](../tests/test_final_whole_route.py) scripts reached their

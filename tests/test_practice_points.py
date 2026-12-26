@@ -261,6 +261,38 @@ class PracticePointWindowTests(HallWindow, unittest.TestCase):
         self.assertTrue(unfinished.remove(updated, self.path))
         self.assertFalse(path.exists())
 
+    def test_cave_cut_keeps_the_previous_rooms_scenery_on_pause_and_retry(self):
+        from pop2.ghost_tools import playable_picture
+        from pop2.ghost_viewer import RouteViewer
+
+        scene = self.scene
+        scene.load_level(4)
+        track = scene.recording = Track()
+        for room in (25, 26):
+            scene.jump_to_room(room, row=2, x=130, facing=1)
+            scene.render()
+            track.record(scene, 5)
+        viewer = RouteViewer(track, scene.resources)
+        self.addCleanup(viewer.close)
+        viewer.seek(5)
+        expected = viewer.picture()[0].convert('RGB')
+        shown = playable_picture(viewer, 5)
+        self.assertIsNotNone(shown.underlay)
+        # A highlighted picture can be ahead of the paused viewer.
+        viewer.seek(0)
+        viewer.picture()
+        point = playable_picture(viewer, 5)
+        self.assertEqual(viewer.tick, 0)
+        self.assertEqual(point.underlay.tobytes(), shown.underlay.tobytes())
+        scene.open_hall_of_fame()
+        scene.start_practice(point=point)
+        self.assertTrue(scene.paused)
+        for retry in (False, True):
+            if retry:
+                scene.restart_level()
+            frame = scene.native_viewport.crop((1, 0, 511, 365)).convert('RGB')
+            self.assertIsNone(ImageChops.difference(frame, expected).getbbox())
+
     def test_first_scythe_trigger_restarts_before_either_half_moves_or_sounds(self):
         from pop2.practice_points import Point
         from pop2.practice_state import capture_point, restore_point
