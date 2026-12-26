@@ -14,6 +14,7 @@ rendered/
 .ruff_cache/
 /notas.txt
 *.pop2save
+career.sqlite3*
 /assets/*
 !/assets/README.md
 /CLAUDE.local.md

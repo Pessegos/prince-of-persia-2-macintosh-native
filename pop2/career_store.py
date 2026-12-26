@@ -82,13 +82,14 @@ def write_batch(path, batch):
             if not _prepare(db):
                 return False
             db.executemany('''INSERT INTO totals VALUES (?, ?, ?, ?)
-                ON CONFLICT DO UPDATE SET value = CASE
+                ON CONFLICT(mode, level, stat) DO UPDATE SET value = CASE
                     WHEN substr(stat, 1, 4) = 'min_' THEN min(value, excluded.value)
                     WHEN substr(stat, 1, 4) = 'max_' THEN max(value, excluded.value)
                     ELSE value + excluded.value END''',
                            ((*key, value) for key, value in batch.totals.items()))
             db.executemany('''INSERT INTO deaths VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT DO UPDATE SET count = count + excluded.count''',
+                ON CONFLICT(mode, level, cause, method, room, x, y, origin_room, origin_x, origin_y)
+                DO UPDATE SET count = count + excluded.count''',
                            ((*site, count) for site, count in batch.deaths.items()))
             db.commit()
         return True

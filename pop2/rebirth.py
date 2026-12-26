@@ -111,10 +111,14 @@ class DeathState:
     prompt_visible: bool = False
     music_method: int | None = None
 
-    def begin(self, method):
+    def begin(self, method, *, scene=None, cause='unknown', point=None):
         if self.counter < 0:
             self.counter = 0
             self.method = method
+            # One registration, before a death animation or room cut moves
+            # the body. Several hazards share the same native music method.
+            if getattr(scene, 'career', None) is not None:
+                scene.career.died(scene, cause, method, point)
 
     @property
     def can_restart(self):
