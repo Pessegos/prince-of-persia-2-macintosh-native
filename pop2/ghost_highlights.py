@@ -24,7 +24,7 @@ class Moment:
         title = {'death': 'Death', 'retry': 'Restart', 'bookmark': 'Bookmark',
                  'best': 'New best', 'gain': 'Gain', 'loss': 'Loss',
                  'danger': '1 HP left', 'sword': 'New sword', 'life': 'Life upgrade',
-                 'end': f'Level {self.level} end', 'finish': 'Finish'}[self.kind]
+                 'end': f'Level {self.level} end', 'finish': 'Finish', 'recording': 'Replay end'}[self.kind]
         return f'{title} {format_time(self.amount)}' if self.amount else title
 
     @property
@@ -188,13 +188,18 @@ def montage(track, moments, chapters=None):
     groups = {}
     for mark in moments:
         groups.setdefault(mark.kind, []).append(mark)
+    if 'death' in groups and groups['death'][-1].tick == track.ticks:
+        # An unfinished recording can end on the impact itself. Keep that
+        # moment just as we keep a finish, even after many retries.
+        deaths = groups['death']
+        include(deaths.pop())
     for kind in ('gain', 'loss'):
         if kind in groups:
             groups[kind].sort(key=lambda m: -m.amount)
     repeats = []
     seen = set()
     for index in range(max(map(len, groups.values()), default=0)):
-        for kind in ('finish', 'bookmark', 'best', 'gain', 'loss', 'death', 'retry'):
+        for kind in ('finish', 'recording', 'end', 'bookmark', 'best', 'gain', 'loss', 'death', 'retry'):
             rows = groups.get(kind)
             if rows and index < len(rows):
                 mark = rows[index]
@@ -228,16 +233,18 @@ def montage(track, moments, chapters=None):
 class Highlights:
     """One perspective. Keep the two players' personal bookmarks independent."""
 
-    def __init__(self, track, finish=None, *, history=(), uninterrupted=False, hall=None, pair=None):
+    def __init__(self, track, finish=None, *, history=(), uninterrupted=False, hall=None, pair=None,
+                 ending='finish', saved=None):
         self.track = track
-        self.bookmarks = Bookmarks(track.ticks, finish, hall)
+        self.bookmarks = Bookmarks(track.ticks, saved or finish, hall)
         previous = list(previous_wins(finish, history, uninterrupted))
         self.events = list(attempts(track))
         self.events.extend(personal(track, previous, solo=pair is None))
         if pair:
             self.events.extend(differences(pair))
         last = next(reversed(track.levels))
-        self.events.append(Moment(track.ticks, last, 'finish'))
+        kind = 'death' if ending == 'impact' else ending
+        self.events.append(Moment(track.ticks - int(kind == 'end'), last, kind))
         covered = {m.level for m in self.events}
         self.chapters = {n: chapter(part) for n, part in track.levels.items() if n not in covered}
         self.refresh()

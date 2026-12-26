@@ -5,6 +5,28 @@ from PIL import Image, ImageDraw
 from pop2.speedrun import signed_time
 
 
+RETRY_REPLAY = (265, 365, 466, 384)
+
+
+def draw_retry(viewport, font, prompt, key, hovered):
+    """Keep the original retry text and the replay shortcut in the bottom strip."""
+    left, top, right, bottom = RETRY_REPLAY
+    gold = (255, 183, 93, 255)
+    dark = (33, 38, 51, 255)
+    paper, ink = (gold, dark) if hovered else (dark, gold)
+    draw = ImageDraw.Draw(viewport)
+    draw.rectangle((left, top + 1, right - 1, bottom - 2), fill=paper)
+    draw.rectangle((left + 3, top + 2, left + 30, bottom - 3), fill=ink)
+
+    def center(image, x):
+        x0, y0, x1, y1 = image.getbbox()
+        viewport.alpha_composite(image, (x - (x0 + x1) // 2, (top + bottom - y0 - y1) // 2))
+
+    center(prompt, viewport.width - right + prompt.width // 2)
+    center(font.text(key, paper), left + 17)
+    center(font.text('Watch last death', ink), (left + 31 + right) // 2)
+
+
 def timer_text(font, label, color):
     """Fixed digit cells prevent jitter. NFNT 23331 uses '+' for a trademark."""
     digits = font.text('0', color).width

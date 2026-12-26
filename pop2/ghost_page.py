@@ -27,7 +27,7 @@ class GhostPage:
     ultimate: Ultimate | None = None
     waiting: bool = False
     viewer: object = None
-    watch_return: tuple = ('', 'timer')
+    watch_return: tuple | None = ('', 'timer')
     runs: list = field(default_factory=list)
     filtered_recordings: bool = False
     save_error: bool = False
@@ -81,7 +81,8 @@ class GhostPage:
         if finish and self.resources is not None:
             return ghost_files.read_finish(finish, self.resources, self.path)
 
-    def watch(self, page, track, *, comparison=None, start=0, finish=None, uninterrupted=False, highlights=False):
+    def watch(self, page, track, *, comparison=None, start=0, finish=None, uninterrupted=False, highlights=False,
+              ending='finish', direct=False, saved=None):
         """Return to the invoking screen, including a Hall row outside Speedrun."""
         from pop2.ghost_highlights import Highlights
         from pop2.ghost_viewer import RouteViewer
@@ -90,21 +91,24 @@ class GhostPage:
         if comparison:
             finish = page.reviewing
             uninterrupted = page.review_uninterrupted
+        if saved:
+            ending = saved.ending
         options = dict(history=page.history, hall=self.path, uninterrupted=uninterrupted)
-        timelines = {track: Highlights(track, finish, pair=comparison, **options)}
+        timelines = {track: Highlights(track, finish, pair=comparison, ending=ending, saved=saved, **options)}
         if comparison:
             other = comparison.target
             timelines[other] = Highlights(other, page.comparison.finish, pair=comparison.swap(), **options)
+        story = finish is not None or ending in ('recording', 'end', 'impact')
         self.viewer = RouteViewer(track, self.resources, comparison=comparison, timelines=timelines,
-                                  story=finish is not None)
+                                  story=story, victory=finish is not None)
         preferences = load_preferences()
         self.viewer.markers = preferences.replay_markers
-        self.viewer.cutscenes = finish is not None and preferences.replay_cutscenes
+        self.viewer.cutscenes = story and preferences.replay_cutscenes
         if start:
             self.viewer.seek(start)
         if highlights:
             self.viewer.watch_highlights()
-        self.watch_return = page.view, page.focus
+        self.watch_return = None if direct else (page.view, page.focus)
         page.view, page.focus = 'watch', 'play'
         return 'watch_route'
 
@@ -207,6 +211,9 @@ class GhostPage:
                 return self.viewer.panel.close(page)
             self.viewer.close()
             self.viewer = None
+            if self.watch_return is None:
+                page.view = ''
+                return 'hall_close'
             page.view, page.focus = self.watch_return
         elif page.view == 'ghost_runs':
             page.candidates = page.records.runs

@@ -476,6 +476,19 @@ class RebirthSceneTests(unittest.TestCase):
         before.paste((0, 0, 0, 255), (0, ROOM_HEIGHT, 512, 384))
         scene.death.prompt_visible = True
         scene.render()
+        # With a recorded attempt the two actions are centred together.
+        # Clean captures and deaths without footage retain the original ink.
+        self.assertTrue(scene.retry_replay_visible)
+        strip = ImageChops.difference(before.convert('RGB'), scene.native_viewport.convert('RGB')).getbbox()
+        self.assertIsNotNone(strip)
+        self.assertLessEqual(abs((strip[0] + strip[2]) / 2 - 256), 1)
+        self.assertGreaterEqual(strip[1], ROOM_HEIGHT)
+        self.assertGreater(strip[2] - strip[0], scene.restart_text.width)
+        clean = scene.screenshot_viewport.crop((0, ROOM_HEIGHT, 512, 384))
+        scene.recording = None
+        scene.render()
+        self.assertFalse(scene.retry_replay_visible)
+        self.assertEqual(clean.tobytes(), scene.native_viewport.crop((0, ROOM_HEIGHT, 512, 384)).tobytes())
         difference = ImageChops.difference(before.convert("RGB"),
                                            scene.native_viewport.convert("RGB"))
         box = difference.getbbox()

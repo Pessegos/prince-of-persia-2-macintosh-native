@@ -1519,8 +1519,34 @@ class WindowControls(InputRouting):
                 or getattr(self, "copy_challenge", None) is not None)
 
     def update_cursor_visibility(self):
-        visible = not self.fullscreen or self.modal_open()
+        visible = not self.fullscreen or self.modal_open() or self.retry_replay_visible
         self.set_window_cursor("" if visible else "none")
+
+    def show_retry_replay(self, visible):
+        if self.retry_replay_visible != visible:
+            self.retry_replay_visible = visible
+            self.retry_replay_hovered = False
+            self.update_cursor_visibility()
+
+    def hit_retry_replay(self, event):
+        from pop2.speedrun_hud import RETRY_REPLAY
+
+        point = self.dev_pointer(event)
+        return point is not None and DevelopmentMenu.contains(RETRY_REPLAY, *point)
+
+    def watch_last_death(self):
+        """A direct visit to the viewer. Back returns to the pending retry."""
+        from pop2.current_run import death_clip
+        from pop2.hall_of_fame import HallOfFamePage
+
+        if (not self.retry_replay_visible or self.paused or self.modal_open()
+                or not self.death.prompt_visible or not self.recording.dying):
+            return
+        clip = death_clip(self.recording, self.recording.dying)
+        self.open_game_menu('hall', render=False)
+        page = self.game_menu.hall_page = HallOfFamePage(direct_replay=True)
+        page.speed.ghost.resources = self.resources
+        self.apply_game_action(page.speed.ghost.watch(page.speed, clip, ending='death', direct=True))
 
     def development_available(self):
         return self.level_map is not None and getattr(self, "copy_challenge", None) is None
@@ -2058,15 +2084,17 @@ class WindowControls(InputRouting):
     def hall_details_key(self):
         if getattr(self, 'last_input_device', None) != 'pad':
             return 'Enter'
+        return self.pad_label('a')
+
+    def pad_label(self, button):
         from pop2.input_bindings import pad_name
 
-        # Menu confirmation is always the lower face button. Prefer the
-        # controller being used if several are connected.
+        # Prefer the controller being used if several are connected.
         def activity(pad):
             return bool(pad.buttons), max(abs(pad.axes.get(axis, 0)) for axis in ('leftx', 'lefty'))
 
         active = max(getattr(self, 'pad_known', {}).values(), key=activity, default=None)
-        return pad_name('a', active.style if active else 'xbox')
+        return pad_name(button, active.style if active else 'xbox')
 
     def open_hall_of_fame(self, minutes=None, *, practice_result=None):
         """The menu's Hall of Fame (ShowHallOfFame 2:28c2), or, with the
@@ -2107,6 +2135,12 @@ class WindowControls(InputRouting):
         elif getattr(self, 'game', None) is not None:
             speed.run = self.game.campaign
             speed.through = self.game.level.number - 1 + int(self.game.complete)
+            if (minutes is None and getattr(self, 'demo', None) is None
+                    and getattr(self, 'attract_stage', None) not in ('intro', 'demo', 'credits')):
+                from pop2.current_run import CurrentRun
+
+                menu.hall_page.library.current = CurrentRun.paused(
+                    getattr(self, 'recording', None), speed.run, speed.through, practice=speed.practicing)
         if practice_result:
             speed.open(menu.hall_page.history)
             speed.result, speed.options = practice_result, practice_result.options
@@ -2630,6 +2664,10 @@ class WindowControls(InputRouting):
         repeated = event.keysym in self.window_keys_down or (
             len(event.keysym) == 1 and event.keysym.swapcase() in self.window_keys_down)
         self.window_keys_down.add(event.keysym)
+        if event.keysym == 'WatchDeath':
+            if not repeated:
+                self.watch_last_death()
+            return 'break'
         if getattr(self, 'pending_save_load', None) is not None:
             if event.keysym not in self.pause_resume_keys and (
                     not repeated or event.keysym in ('Left', 'Right', 'Up', 'Down')):
@@ -2972,6 +3010,10 @@ class WindowControls(InputRouting):
         return viewport_point(event.x, event.y, width, height, integer=game_display(self)[1])
 
     def dev_click(self, event, *, double=False):
+        if (self.retry_replay_visible and getattr(event, 'num', 1) == 1
+                and self.hit_retry_replay(event)):
+            self.watch_last_death()
+            return 'break'
         if getattr(self, 'cutscene_replay', None) is not None:
             # One click on a card starts its film. The second press of a
             # double click made out of habit must not pause it at once.
@@ -3133,6 +3175,13 @@ class WindowControls(InputRouting):
         return False
 
     def dev_hover(self, event):
+        if self.retry_replay_visible:
+            hovered = self.hit_retry_replay(event)
+            if self.retry_replay_hovered != hovered:
+                self.retry_replay_hovered = hovered
+                self.set_window_cursor('hand2' if hovered else '')
+                self.render()
+            return 'break'
         page = self.controls_page()
         if page is not None and page.scroll_grab is not None:
             if not getattr(event, 'state', 0x100) & 0x100:
@@ -3412,6 +3461,10 @@ class WindowControls(InputRouting):
         self.present_viewport()
 
     def dev_pointer_leave(self, _event):
+        if self.retry_replay_hovered:
+            self.retry_replay_hovered = False
+            self.update_cursor_visibility()
+            self.render()
         self.release_replay_seek()
         hall = getattr(self.game_menu, 'hall_page', None)
         if hall and hall.speed.view == 'watch' and hall.hover(None):

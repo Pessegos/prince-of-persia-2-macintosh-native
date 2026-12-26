@@ -69,7 +69,7 @@ def visions(part):
         last = pose
 
 
-def story_cues(track):
+def story_cues(track, *, victory=True):
     """Return each scene with the first tick *after* it. No simulation or I/O."""
     cues = []
     for n, part in track.levels.items():
@@ -88,7 +88,8 @@ def story_cues(track):
                     pose = part.pose_at(visit.tick)
                     if pose.sequence == 55 and not pose.flags & BRANCH:
                         cues.append((part.start + visit.tick, CHAPTER_BY_KEY['spell']))
-            cues.append((track.ticks, CHAPTER_BY_KEY['happy']))
+            if victory:
+                cues.append((track.ticks, CHAPTER_BY_KEY['happy']))
     return sorted(cues, key=lambda row: row[0])
 
 

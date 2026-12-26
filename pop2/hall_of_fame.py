@@ -152,6 +152,7 @@ class HallOfFamePage:
     last_cycle_click: str | None = None
     career_store: object = None
     statistics: StatisticsPage | None = None
+    direct_replay: bool = False
 
     TABS = ('best', 'history', 'classic')
     LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
@@ -160,6 +161,9 @@ class HallOfFamePage:
     def __post_init__(self):
         from pop2.replay_files import imported
 
+        if self.direct_replay:
+            # The retry shortcut needs no results, imports or library scan.
+            return
         self.speed.imports = imported(self.path)
         self.library.load(self)
         self.index_history()

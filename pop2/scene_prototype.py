@@ -22,7 +22,7 @@ from pop2.ghost_track import Track
 from pop2.practice import PracticeLog
 from pop2.practice_controls import PracticeControls
 from pop2.speedrun import Speedrun
-from pop2.speedrun_hud import draw_timer
+from pop2.speedrun_hud import draw_retry, draw_timer
 from pop2.combat import (
     PLAYER_COMBAT_TURN_SEQUENCE, contact_allowed, strike_pose,
 )
@@ -1989,6 +1989,10 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
             self.schedule_next_animation()
             return
         if getattr(self, "level_complete", False):
+            # A story scene clears game.complete before the next level loads.
+            # Keep its last exit available while that scene is paused.
+            if isinstance(getattr(self, 'recording', None), Track):
+                self.recording.completed = self.game.level.number
             if self.practice is not None and self.game.level.number == self.practice.options.last:
                 self.in_animation_tick = False
                 self.finish_practice(time.perf_counter())
@@ -2078,9 +2082,12 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
         if self.combat is not None and not self.combat.player.alive:
             if not self.temple_fall_pending():
                 self.death.begin(0, scene=self)
+            interval = self.current_animation_interval_ms()
+            if self.death.counter >= 0 and isinstance(getattr(self, 'recording', None), Track):
+                self.recording.record_death(self, interval)
             # PlayerCtrl runs before AnimChar: count the previous dead pose,
             # not the first dead pose that this frame may be about to produce.
-            self.death.advance(self.action, self.current_animation_interval_ms() / 1000,
+            self.death.advance(self.action, interval / 1000,
                                getattr(self, "audio", None), dead_pose=self.carpet_dead_pose())
         self.sample_keyboard()
         if (self.combat is not None and self.game.level.number == 12 and not self.peaceful
@@ -4603,6 +4610,9 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
 
     def render(self):
         self.update_cutscene_watch()
+        if (getattr(self, 'retry_replay_visible', False)
+                and (self.paused or self.intro is not None or self.modal_open() or not self.death.prompt_visible)):
+            self.show_retry_replay(False)
         if self.render_cutscene_replay():
             return
         challenge = getattr(self, "copy_challenge", None)
@@ -4897,6 +4907,11 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
                     self.pause_text if self.paused else
                     self.restart_text if self.death.prompt_visible else
                     self.ui_font.text(message, self.hud_text_color) if message else None)
+        if self.death.prompt_visible or self.retry_replay_visible:
+            self.show_retry_replay(bool(self.death.prompt_visible and self.death.can_restart
+                                        and isinstance(recording, Track) and recording.dying and not recording.stopped
+                                        and notice is None and not self.paused and not self.modal_open()
+                                        and self.demo is None))
         if flash is not None and notice is None and not self.paused and hud_text is not None:
             hud_text = flash_viewport(hud_text, flash)
         demo_paused = self.paused and getattr(self, "demo", None) is not None
@@ -4912,6 +4927,9 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
             viewport.paste(label, (x, top), label)
             viewport.paste((72, 72, 72, 255), (x, y, x + label.width, y + 2))
             viewport.paste(self.hud_text_color, (x, y, x + round(label.width * restart_progress), y + 2))
+        elif self.retry_replay_visible:
+            key = self.pad_label('leftshoulder') if getattr(self, 'last_input_device', None) == 'pad' else 'R'
+            draw_retry(viewport, self.ui_font, hud_text, key, self.retry_replay_hovered)
         elif (hud_text is not None and not demo_paused
                 and self.dev_menu is None and self.game_menu is None):
             ink = (self.pause_text if notice is not None else hud_text).getbbox()

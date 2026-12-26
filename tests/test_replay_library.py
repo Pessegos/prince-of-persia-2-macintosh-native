@@ -6,7 +6,9 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from pop2 import ghost_files, replay_files
+from pop2 import ghost_files, replay_files, unfinished
+from pop2.current_run import CurrentRun
+from pop2.ghost_pose import DIED, RETRY
 from pop2.ghost_track import Track
 from pop2.hall_history import Finish, read_history
 from pop2.hall_of_fame import HallOfFamePage, ReplayRow, history_path, record_finish
@@ -84,6 +86,134 @@ class LibraryTests(unittest.TestCase):
         self.open()
         self.click('replays')
         self.assertEqual((self.lib.tab, self.lib.visible), ('imported', [guest]))
+
+    def pause(self):
+        track = Track()
+        segment(track, 1, [pose(2), pose(3), pose(3, flags=RETRY | DIED), pose(1)])
+        segment(track, 2, [pose(4), pose(4, duration=6)])
+        self.lib.current = CurrentRun.paused(track, run_for(track), 1)
+        self.hall.key('r')
+
+    def test_watch_the_active_run_last_completed_level_and_last_death_with_no_win(self):
+        self.pause()
+        self.assertEqual(self.hall.focus, 'current')
+        self.hall.key('Return')
+        self.assertEqual(self.lib.view, 'current')
+        self.assertEqual(self.hall.controls, ['watch_current', 'last_level', 'last_death', 'save_replay', 'back'])
+        for key, levels, ticks, marker in (('watch_current', [1, 2], 31, 'recording'),
+                                            ('last_level', [1], 20, 'end'), ('last_death', [1], 10, 'death')):
+            with self.subTest(key=key):
+                self.assertEqual(self.click(key), 'watch_route')
+                viewer = self.hall.speed.ghost.viewer
+                self.assertEqual(list(viewer.track.levels), levels)
+                self.assertEqual(viewer.total, ticks)
+                self.assertEqual(viewer.highlights.events[-1].kind, marker)
+                self.assertTrue(viewer.playing)
+                viewer.jump(1, levels=True)
+                viewer.seek(ticks + 100)
+                self.assertEqual(viewer.position, ticks)
+                self.assertFalse(viewer.playing)
+                viewer.seek(-100)
+                self.assertEqual(viewer.position, 0)
+                self.hall.key('b')
+                self.assertEqual(viewer.highlights.bookmarks.points, (0,))
+                self.click('back')
+                self.assertEqual((self.lib.view, self.hall.focus), ('current', key))
+        self.click('back')
+        self.assertEqual((self.lib.view, self.hall.focus), ('list', 'current'))
+        self.hall.key('c')
+        self.assertEqual(self.lib.view, 'current')
+        self.assertFalse(self.history_exists())
+        self.assertFalse(self.folder.exists())
+
+    def history_exists(self):
+        return self.path.exists() or history_path(self.path).exists()
+
+    def test_unfinished_replay_returns_to_favorites_and_never_appears_as_a_score_or_target(self):
+        self.pause()
+        self.click('current')
+        self.click('save_replay')
+        self.assertEqual((self.lib.tab, self.lib.view), ('unfinished', 'detail'))
+        self.assertEqual(self.hall.controls, ['rename', 'favorite', 'replay', 'highlights', 'remove', 'back'])
+        self.assertFalse(self.hall.can_compare)
+        self.assertEqual(self.hall.key('e'), 'changed')
+        self.assertEqual(self.hall.key('g'), 'changed')
+        self.assertFalse(self.hall.speed.view)
+        self.click('rename')
+        self.hall.key('x', 'The fall')
+        self.click('save')
+        self.click('favorite')
+        info = self.lib.selected
+        self.assertEqual(self.lib.note(info), Note('The fall', True))
+        self.click('replay')
+        self.hall.key('b')
+        self.hall.key('Escape')
+        self.assertFalse(self.history_exists())
+        self.open()
+        self.click('replays')
+        self.assertNotIn('current', self.hall.controls)
+        self.assertEqual(self.lib.tab, 'unfinished')
+        self.assertFalse(self.hall.speed.ghost.ids)
+        self.assertFalse(self.hall.history or self.hall.best or self.hall.speed.imports)
+        self.click('favorites')
+        self.assertEqual(self.lib.visible, [info])
+        self.assertEqual(self.lib.name(self.lib.visible[0]), 'The fall')
+        self.click(ReplayRow(0))
+        viewer = self.hall.speed.ghost.viewer
+        self.assertEqual(viewer.highlights.bookmarks.points, (0,))
+        self.assertEqual(viewer.highlights.events[-1].kind, 'recording')
+        self.hall.key('Escape')
+        self.click(0)
+        self.click('highlights')
+        self.assertTrue(self.hall.speed.ghost.viewer.reel)
+        self.hall.key('Escape')
+        self.click('remove')
+        self.assertEqual(self.hall.focus, 'cancel')
+        self.hall.key('Return')
+        self.assertEqual(unfinished.saved(self.path), [info])
+        self.click('remove')
+        self.click('confirm', double=True)
+        self.assertEqual(self.lib.view, 'remove')
+        self.assertEqual(unfinished.saved(self.path), [info])
+        self.hall.key('Escape')
+        self.click('remove')
+        self.click('confirm')
+        self.assertFalse(unfinished.saved(self.path))
+        self.assertFalse(self.lib.rows)
+        self.assertFalse(self.history_exists())
+
+    def test_empty_actions_are_not_focusable_and_a_save_failure_is_recoverable(self):
+        track = Track()
+        segment(track, 1, [pose(0)])
+        self.lib.current = CurrentRun.paused(track, run_for(track), 0)
+        self.click('replays')
+        self.click('current')
+        self.assertEqual(self.hall.controls, ['watch_current', 'save_replay', 'back'])
+        self.assertEqual(set(dict(controls(self.hall))), set(self.hall.controls))
+        self.hall.key('Down')
+        self.assertEqual(self.hall.focus, 'save_replay')
+        with patch.object(ghost_files, 'write_bytes', side_effect=PermissionError):
+            self.hall.key('Return')
+        self.assertTrue(self.lib.failed)
+        self.assertEqual(self.lib.view, 'current')
+        self.hall.key('Return')
+        self.assertEqual(self.lib.view, 'detail')
+        self.assertFalse(self.lib.failed)
+        info = self.lib.selected
+        self.click('back')
+        self.click('current')
+        self.click('save_replay')
+        self.assertEqual(self.lib.selected, info)
+        self.assertIn('Already', self.lib.notice)
+        unfinished.path_for(info.key, self.path).unlink()
+        self.click('replay')
+        self.assertTrue(self.lib.failed)
+        self.assertFalse(self.hall.speed.view)
+        self.click('remove')
+        self.click('confirm')
+        self.assertTrue(self.lib.failed)
+        self.assertEqual(self.lib.view, 'detail')
+        self.assertFalse(self.history_exists())
 
     def test_only_recorded_wins_and_their_own_names_are_shared(self):
         original = self.create('André')
