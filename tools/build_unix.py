@@ -19,6 +19,7 @@ import sys
 import tarfile
 import tempfile
 
+from tools import build_ffmpeg
 from tools.build_windows import (DEPENDENCIES, FORBIDDEN_SUFFIXES, ROOT, SUPPORT_FILES, build_info,
                                  copy_notices, validate_version)
 
@@ -43,7 +44,7 @@ def target_name(version):
     return f'PoP2Mac-{version}-{system}-{machine}'
 
 
-def validate_bundle(directory, executable):
+def validate_bundle(directory, executable, extras=None):
     for path in directory.rglob('*'):
         if not path.is_file() or path.is_symlink():
             continue
@@ -64,6 +65,8 @@ def validate_bundle(directory, executable):
     for path in (executable, *renderers):
         if not (path.is_file() and path.stat().st_mode & 0o111):
             raise ValueError(f'Missing or non-executable program: {path.relative_to(directory)}')
+    code = directory / ('Contents/Frameworks' if extras else '_internal')
+    build_ffmpeg.validate(code / 'vendor/ffmpeg/ffmpeg', extras or directory)
 
 
 def build(version, output):
@@ -80,6 +83,8 @@ def build(version, output):
     output.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix='build-', dir=output))
     info = build_info(version)
+    encoder = build_ffmpeg.prepare(work, output, version)
+    info['ffmpeg'] = encoder.info
     info['renderer_sha256'] = hashlib.sha256(RENDERER.read_bytes()).hexdigest()
     info['opl_sha256'] = hashlib.sha256(OPL_LIBRARY.read_bytes()).hexdigest()
     info['mt32_sha256'] = hashlib.sha256(MT32_LIBRARY.read_bytes()).hexdigest()
@@ -95,6 +100,7 @@ data = {data!r}
 for name in {DEPENDENCIES!r}:
     data += copy_metadata(name, recursive=True)
 binaries = collect_dynamic_libs('unicorn', search_patterns=['*.so', '*.so.*', '*.dylib']) + [({str(RENDERER)!r}, 'vendor/smssynth'), ({str(OPL_LIBRARY)!r}, 'vendor/nuked-opl3'), ({str(MT32_LIBRARY)!r}, 'vendor/munt')]
+binaries.append(({str(encoder.binary)!r}, 'vendor/ffmpeg'))
 a = Analysis([{str(ROOT / 'distribution/desktop_entry.py')!r}], pathex=[{str(ROOT)!r}],
              datas=data, binaries=binaries, hiddenimports={HIDDEN_IMPORTS!r},
              excludes=['pytest', 'IPython'])
@@ -123,6 +129,7 @@ if {mac!r}:
     # program (the folder around everything is unwrapped).
     shutil.copy2(ROOT / 'distribution/recomplauncher.json', extras / 'recomplauncher.json')
     copy_notices(extras)
+    encoder.install_notices(extras)
     renderer_notices = extras / 'licenses/smssynth'
     renderer_notices.mkdir(parents=True)
     for name in RENDERER_NOTICES:
@@ -138,7 +145,7 @@ if {mac!r}:
     name = target_name(version)
     if mac:
         app = work / 'dist/PoP2Mac.app'
-        validate_bundle(app, app / 'Contents/MacOS/PoP2Mac')
+        validate_bundle(app, app / 'Contents/MacOS/PoP2Mac', extras)
         staging = work / 'zip/PoP2Mac'
         staging.mkdir(parents=True)
         # ditto keeps the app's symlinks, permissions and signature intact.
@@ -160,6 +167,7 @@ if {mac!r}:
             target.add(folder, arcname='PoP2Mac')
         bundle = folder
     checksum = hashlib.sha256(archive.read_bytes()).hexdigest()
+    build_ffmpeg.check_source(archive, info['ffmpeg'])
     Path(f'{archive}.sha256').write_text(f'{checksum}  {archive.name}\n', encoding='ascii')
     print(json.dumps(dict(archive=str(archive), sha256=checksum, bundle=str(bundle))), flush=True)
     return archive

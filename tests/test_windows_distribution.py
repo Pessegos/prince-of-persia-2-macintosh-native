@@ -217,6 +217,20 @@ class WindowsDistributionTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'PoP2-Mac.lss'):
                 validate_bundle(bundle)
             (bundle / 'PoP2-Mac.lss').touch()
+            with self.assertRaisesRegex(ValueError, 'bundled FFmpeg'):
+                validate_bundle(bundle)
+            from tools.build_ffmpeg import NOTICES
+
+            helper = bundle / '_internal/vendor/ffmpeg/ffmpeg.exe'
+            helper.parent.mkdir(parents=True)
+            helper.write_bytes(b'helper')
+            helper.chmod(0o755)
+            with self.assertRaisesRegex(ValueError, 'FFmpeg notice'):
+                validate_bundle(bundle)
+            for name in NOTICES:
+                path = bundle / 'licenses/FFmpeg' / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b'notice')
             validate_bundle(bundle)
             for name in ('Prince.rsrc', 'disk.HFS', 'test.pop2save', '_internal/assets/data.json',
                          'career.sqlite3', '_internal/career.sqlite3-journal', 'practice.sqlite3',

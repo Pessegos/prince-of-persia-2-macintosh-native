@@ -110,7 +110,7 @@ def smoke(archive, image=None, defender=False, reference=None):
             protection['after'] = check(bundle, scan=True)
         info = json.loads((bundle / 'BUILD-INFO.json').read_text())
     return dict(archive=Path(archive).name, sha256=hashlib.sha256(Path(archive).read_bytes()).hexdigest(),
-                build=info, checks=checks, fresh_import=bool(image),
+                build=info, checks=checks, mp4=fresh['mp4'], fresh_import=bool(image),
                 defender=protection, matching_exports=matching_exports,
                 elapsed_seconds=round(monotonic() - started, 2))
 
