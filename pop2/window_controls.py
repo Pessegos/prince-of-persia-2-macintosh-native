@@ -1910,7 +1910,8 @@ class WindowControls(InputRouting):
             self.close_hall_of_fame()
         elif action == 'read_statistics':
             # Give a fast read one frame before showing the wait message.
-            self.root.after(16, self.poll_statistics, menu.hall_page.stats, True)
+            stats = menu.hall_page.stats
+            self.root.after(16, self.poll_statistics, stats, True, stats.pending)
         elif action in ('replay_import', 'replay_export'):
             self.share_hall_replay(menu.hall_page, exporting=action == 'replay_export')
         elif action in ('speedrun_update', 'ghost_retry'):
@@ -1939,17 +1940,18 @@ class WindowControls(InputRouting):
             else:
                 self.render()
 
-    def poll_statistics(self, stats, show_wait=False):
+    def poll_statistics(self, stats, show_wait=False, request=None):
         """Only paint a result if the player is still looking at that page."""
         hall = getattr(self.game_menu, 'hall_page', None)
-        if hall is None or hall.stats is not stats or stats.pending is None:
+        if (hall is None or hall.stats is not stats or stats.pending is None
+                or request is not None and stats.pending is not request):
             return
         if stats.ready():
             self.redraw_menu()
         else:
             if show_wait:
                 self.redraw_menu()
-            self.root.after(50, self.poll_statistics, stats)
+            self.root.after(50, self.poll_statistics, stats, False, stats.pending)
 
     def share_hall_replay(self, hall, *, exporting):
         """Use a native picker. Focus transfer must not pause the game on return."""

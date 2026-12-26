@@ -11,6 +11,7 @@ from pop2.career import Career, profile_path
 from pop2.hall_of_fame import record_finish
 from pop2.hall_view import controls
 from pop2.preferences import load_preferences
+from tests.test_death_report import examples
 from tests.test_hall_history import finish
 from tests.test_hall_integration import HallWindow
 from tests.test_statistics_page import example_profile
@@ -116,6 +117,59 @@ class StatisticsWindowTests(HallWindow, unittest.TestCase):
         self.assertEqual(scene.game.campaign.to_record(), trial)
         scene.leave_practice()
         self.assertEqual(scene.game.campaign.to_record(), original)
+
+    def test_map_reads_pending_events_and_controller_switches_the_real_rooms(self):
+        scene = self.scene
+        before = scene.game.campaign.to_record(), load_preferences()
+        self.key('h', 0x20000)
+        # Opening the Hall pauses and flushes activity. Inject this delta
+        # after that boundary to test a genuinely in-memory snapshot.
+        scene.career.store.batch = examples()
+        self.click('statistics')
+        stats = self.wait_for_statistics()
+        self.click('deaths')
+        self.wait_for_statistics()
+        self.pad('a')
+        self.wait_for_statistics()
+        self.assertIn('12 deaths    /    9 mapped', self.labels())
+        panel = stats.panel
+        self.assertEqual(panel.selected.room, 15)
+        self.pad('rightshoulder', 'leftshoulder', 'a')
+        self.assertEqual(panel.screen, 'close')
+        self.assertTrue({'At this spot', '5', 'Falls', '4', 'Guards', '1'} <= self.labels())
+        self.click('origin')
+        self.assertEqual((stats.origins, panel.selected.room), (False, 16))
+        self.assertNotIn('Guards', self.labels())
+        self.pad('b', 'b', 'b', 'b', 'b')
+        self.assertIsNone(scene.game_menu)
+        self.assertEqual(before, (scene.game.campaign.to_record(), load_preferences()))
+        self.assertFalse(profile_path().exists())
+
+    def test_cancel_map_and_reopen_another_level_before_the_callback(self):
+        scene = self.scene
+        scene.career.store.batch = examples()
+        self.key('h', 0x20000)
+        self.key('t')
+        stats = self.wait_for_statistics()
+        self.click('deaths')
+        self.wait_for_statistics()
+        release = Event()
+        self.addCleanup(release.set)
+        scene.career.store.worker.submit(release.wait, 15)
+        self.click(4)
+        abandoned = stats.pending
+        self.assertIn('Preparing the map...', self.labels())
+        self.key('Escape')
+        self.assertEqual((stats.panel.screen, stats.focus), ('levels', 4))
+        self.click(13)
+        self.assertIsNot(stats.pending, abandoned)
+        with patch.object(scene.root, 'after') as schedule:
+            scene.poll_statistics(stats, True, abandoned)
+            schedule.assert_not_called()
+        release.set()
+        self.wait_for_statistics()
+        self.assertEqual((stats.panel.level, stats.panel.total), (13, 2))
+        self.assertIn('No positions on the visible map.', self.labels())
 
     def test_mouse_reverse_and_keyboard_reverse_only_change_the_display(self):
         example_profile(profile_path())

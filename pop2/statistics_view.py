@@ -32,6 +32,11 @@ POTIONS = ('Health', 'Extra life', 'Slow fall', 'Upside down', 'Poison', 'Jinnee
 
 
 def statistics_controls(page):
+    if page.panel:
+        from pop2.death_view import death_controls
+
+        yield from death_controls(page)
+        return
     if not page.detail:
         for i, key in enumerate(page.TABS):
             x = 48 + 105 * i
@@ -47,6 +52,8 @@ def statistics_controls(page):
         elif key in ('previous', 'next'):
             x = 48 if key == 'previous' else 433
             yield key, (x, 33, x + 31, 59)
+        elif key == 'deaths':
+            yield key, (327, 67, 464, 113) if page.level else (187, 104, 325, 150)
         elif key in ('mode', 'no_loads'):
             yield key, MODE
         else:
@@ -96,7 +103,11 @@ class StatisticsView(HallView):
         if not page.detail:
             self.title('Statistics')
             self.tabs(page.TABS, ('Career', 'Levels', 'Activity', 'Wins'), page.tab)
-        if page.pending is not None:
+        if page.panel:
+            from pop2.death_view import draw_deaths
+
+            draw_deaths(self, page.panel)
+        elif page.pending is not None:
             self.message('Reading statistics...')
         elif page.detail == 'guide':
             self.guide()
@@ -125,7 +136,10 @@ class StatisticsView(HallView):
             self.levels()
         elif page.tab == 'wins':
             self.wins()
-        self.footer()
+        if not page.panel:
+            self.footer()
+        else:
+            self.button('back', 'Back')
         menu_theme.watermark(self.image, PANEL)
         return self.image
 
@@ -176,6 +190,11 @@ class StatisticsView(HallView):
         for x in (186, 326):
             self.draw.line((x, top + 7, x, top + 39), fill=c('#626262'))
         for (label, value), x in zip(items, (116, 256, 396)):
+            if label == 'Deaths' and 'deaths' in self.boxes:
+                self.button('deaths', '')
+                right = self.boxes['deaths'][2]
+                self.draw.polygon(((right - 14, top + 18), (right - 9, top + 23),
+                                   (right - 14, top + 28)), fill=self.gold)
             self.text(label, x, top + 12, self.muted, width=126)
             self.text(f'{value:,}' if isinstance(value, int) else value, x, top + 34, self.gold, width=127)
 
@@ -204,7 +223,9 @@ class StatisticsView(HallView):
             (('Map jumps', data['warps']) if trial else ('Loads', data['loads']),
              ('Best streak', data['max_streak'])),
         ))
-        if self.page.profile.since is not None:
+        if self.page.focus == 'deaths':
+            self.hint('See where and why you died.')
+        elif self.page.profile.since is not None:
             self.hint('Tracked since ' + date_text(self.page.profile.since))
         else:
             self.hint('Active play across saved games')
@@ -261,13 +282,16 @@ class StatisticsView(HallView):
         pct = data.deathless_percent
         self.pair('Deathless clears', '-' if pct is None else f"{data['deathless_clears']:,}   ({pct}%)",
                   159, shade=True)
+        if self.page.focus == 'deaths':
+            self.hint('Brighter spots mean more deaths.')
         if not data['clears']:
             self.text('Clear this level to record a time.', 256, 221, self.muted)
             return
         self.pair('Fastest clear', timed(data, 'min_clear_ticks'), 192)
         self.pair('Average clear', mean_time(data.get('clear_ticks'), data['clears']), 217, shade=True)
         self.pair('Slowest clear', timed(data, 'max_clear_ticks'), 242)
-        self.hint('Includes retries and time before a load.')
+        if self.page.focus != 'deaths':
+            self.hint('Includes retries and time before a load.')
 
     def activity(self):
         if self.page.level:

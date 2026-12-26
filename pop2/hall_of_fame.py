@@ -623,10 +623,7 @@ class HallOfFamePage:
 
     def hover(self, target, *, x=None, y=None):
         if self.stats:
-            if target is not None and target != self.stats.focus:
-                self.stats.focus = target
-                return True
-            return False
+            return self.stats.hover(target, x, y)
         if self.speed.view:
             if self.speed.view == 'watch':
                 return self.speed.ghost.watch_hover(self.speed, target, x, y)
@@ -647,7 +644,7 @@ class HallOfFamePage:
         self.focus, self.details_key = target, None
         return changed
 
-    def click(self, target, *, caret=None, double=False, x=None):
+    def click(self, target, *, caret=None, double=False, x=None, y=None):
         previous, self.last_cycle_click = self.last_cycle_click, None
         if self.speed.view == 'watch' and not self.speed.ghost.viewer.panel:
             self.speed.ghost.viewer.preview.hide()
@@ -663,7 +660,7 @@ class HallOfFamePage:
             if cycling:
                 self.last_cycle_click = target
             active.focus = target
-            return self.stats.activate(self) if self.stats else self.speed.activate(x=x)
+            return self.stats.activate(self, x, y) if self.stats else self.speed.activate(x=x)
         if double and (target == 'close' or self.confirming or self.library.view and not self.editing):
             # A second click on Done can land on Yes, or Back on Close.
             return 'changed'

@@ -722,7 +722,7 @@ class GameMenu:
         if self.page == 'hall' and self.hall_page is not None:
             target = self.hit(x, y)
             caret = hall_view.caret_at(self.hall_page, font, x) if target == 'name' and font else None
-            return self.hall_page.click(target, caret=caret, double=double, x=x)
+            return self.hall_page.click(target, caret=caret, double=double, x=x, y=y)
         if self.page == 'controls' and self.controls_page is not None:
             return self.controls_page.click(x, y)
         if self.page == 'cutscenes':

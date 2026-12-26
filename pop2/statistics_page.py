@@ -2,6 +2,7 @@
 
 from concurrent.futures import Future
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from pop2.campaign_timer import CAMPAIGN_LEVELS
 from pop2.career_summary import Profile, read_profile, recorded_wins
@@ -12,7 +13,7 @@ from pop2.hall_history import Finish
 @dataclass
 class StatisticsPage:
     profile: Profile = field(default_factory=Profile)
-    pending: Future[Profile] | None = None
+    pending: Future | None = None
     mode: str = 'campaign'
     tab: str = 'career'
     detail: str = ''
@@ -21,15 +22,20 @@ class StatisticsPage:
     level: int | None = None
     wins: list[Finish] = field(default_factory=list)
     uninterrupted: bool = False
+    panel: object = None
+    origins: bool = True
 
     TABS = ('career', 'levels', 'activity', 'wins')
     ORDERS = ('level', 'ticks', 'deaths')
     ACTIVITY = ('opponents', 'potions', 'attempts')
 
-    def open(self, hall):
-        from pathlib import Path
+    @staticmethod
+    def path(hall):
         from pop2.hall_of_fame import HALL_PATH
 
+        return Path(hall.path or HALL_PATH).with_name('career.sqlite3')
+
+    def open(self, hall):
         self.wins = recorded_wins(hall.history, uninterrupted=self.uninterrupted)
         if hall.career_store is not None:
             try:
@@ -38,7 +44,7 @@ class StatisticsPage:
                 self.loaded(Profile(error='Statistics unavailable'))
                 return 'changed'
             return 'read_statistics'
-        self.loaded(read_profile(Path(hall.path or HALL_PATH).with_name('career.sqlite3')))
+        self.loaded(read_profile(self.path(hall)))
         return 'changed'
 
     def loaded(self, profile):
@@ -51,7 +57,15 @@ class StatisticsPage:
     def ready(self):
         if not self.pending.done():
             return False
-        if self.pending.cancelled():
+        if self.detail == 'deaths':
+            from pop2.death_report import DeathReport
+
+            request, self.pending = self.pending, None
+            if request.cancelled():
+                self.panel.loaded(self, DeathReport(self.mode, self.panel.level, error='Locations unavailable'), None)
+            else:
+                self.panel.loaded(self, *request.result())
+        elif self.pending.cancelled():
             self.loaded(Profile(error='Statistics unavailable'))
         else:
             self.loaded(self.pending.result())
@@ -76,9 +90,11 @@ class StatisticsPage:
     def controls(self):
         if self.pending is not None:
             return ['back']
+        if self.panel:
+            return self.panel.controls
         if self.detail:
             if self.detail == 'level':
-                return ['previous', 'next', 'activity', 'back']
+                return ['previous', 'next', 'deaths', 'activity', 'back']
             if self.detail == 'level_activity':
                 return [*self.ACTIVITY, 'back']
             if self.detail == 'recorded':
@@ -86,7 +102,9 @@ class StatisticsPage:
             return ['back']
         items = []
         if self.profile.modes:
-            if self.tab == 'levels':
+            if self.tab == 'career':
+                items.append('deaths')
+            elif self.tab == 'levels':
                 items.extend(self.levels)
             elif self.tab == 'activity':
                 items.extend(('opponents', 'potions'))
@@ -115,7 +133,16 @@ class StatisticsPage:
             self.focus = self.controls[0]
 
     def back(self, hall):
-        if self.detail in self.ACTIVITY:
+        if self.pending is not None:
+            self.pending.cancel()
+            if self.panel:
+                self.pending = None
+        if self.panel:
+            if not self.panel.back(self):
+                self.panel = None
+                self.focus = self.detail
+                self.detail = 'level' if self.level else ''
+        elif self.detail in self.ACTIVITY:
             self.focus = self.detail
             self.detail = 'level_activity' if self.level else ''
         elif self.detail == 'level_activity':
@@ -129,6 +156,10 @@ class StatisticsPage:
         return 'changed'
 
     def turn_page(self, step):
+        if self.pending is not None:
+            return False
+        if self.panel:
+            return self.panel.turn(self, step)
         if self.detail == 'level':
             self.level = cycle(self.levels, self.level, step)
         elif not self.detail and self.tab == 'levels' and self.profile.modes:
@@ -140,7 +171,7 @@ class StatisticsPage:
         return True
 
     def is_cycle(self, target):
-        return target in ('mode', 'sort') and target in self.controls
+        return target in ('mode', 'sort', 'origin') and target in self.controls
 
     def reverse_cycle(self, target):
         if self.is_cycle(target):
@@ -148,16 +179,29 @@ class StatisticsPage:
             return self.change(-1)
 
     def change(self, step):
-        if self.focus == 'mode':
+        if self.focus == 'origin':
+            self.panel.origin(self)
+        elif self.focus == 'mode':
             self.mode = cycle(self.profile.modes, self.mode, step)
         else:
             self.order = cycle(self.ORDERS, self.order, step)
         return 'changed'
 
-    def activate(self, hall):
+    def hover(self, target, x, y):
+        if target is None:
+            return False
+        changed = self.panel and self.pending is None and self.panel.hover(target, x, y)
+        if changed or target != self.focus:
+            self.focus = target
+            return True
+        return False
+
+    def activate(self, hall, x=None, y=None):
         item = self.focus
         if item == 'back':
             return self.back(hall)
+        if self.panel and item in self.controls:
+            return self.panel.activate(self, hall, x, y)
         if item in self.TABS and not self.detail:
             self.show_tab(item)
         elif item not in self.controls:
@@ -174,6 +218,11 @@ class StatisticsPage:
             self.wins = recorded_wins(hall.history, uninterrupted=self.uninterrupted)
         elif item == 'activity':
             self.detail, self.focus = 'level_activity', 'opponents'
+        elif item == 'deaths':
+            from pop2.death_page import DeathPage
+
+            self.detail, self.panel = 'deaths', DeathPage()
+            return self.panel.load(self, hall, self.level)
         elif isinstance(item, int):
             self.level, self.detail, self.focus = item, 'level', 'back'
         else:
@@ -187,7 +236,11 @@ class StatisticsPage:
             if backwards and self.is_cycle(self.focus):
                 return self.change(-1)
             return self.activate(hall)
-        if key in ('Left', 'Right') and not self.detail:
+        if self.panel and self.pending is None and key in ('Home', 'End'):
+            self.panel.end(self, key == 'End')
+        elif self.panel and key in ('Left', 'Right'):
+            self.turn_page(-1 if key == 'Left' else 1)
+        elif key in ('Left', 'Right') and not self.detail:
             self.show_tab(cycle(self.TABS, self.tab, -1 if key == 'Left' else 1))
         elif key in ('Next', 'Prior') or key in ('Left', 'Right') and self.detail == 'level':
             self.turn_page(-1 if key in ('Prior', 'Left') else 1)

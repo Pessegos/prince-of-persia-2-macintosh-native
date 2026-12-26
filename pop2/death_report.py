@@ -37,6 +37,7 @@ def placed(room, x, y):
 class Spot:
     room: int
     counts: Counter = field(default_factory=Counter)
+    links: Counter = field(default_factory=Counter)
     total: int = 0
     sum_x: int = 0
     sum_y: int = 0
@@ -48,6 +49,10 @@ class Spot:
     @property
     def y(self):
         return self.sum_y // self.total
+
+    @property
+    def cell(self):
+        return self.room, self.x // TILE_WIDTH, self.y // TILE_HEIGHT
 
     def add(self, cause, n, x, y):
         self.counts[cause] += n
@@ -100,7 +105,9 @@ class DeathReport:
             raise ValueError('Invalid coordinates')
         # Retain both alternatives. Visits to a particular map select
         # exactly one of them, including when both positions coincide.
-        for first, point in ((True, origin if placed(*origin) else impact), (False, impact)):
+        if not placed(*origin):
+            origin = impact
+        for first, point, other in ((True, origin, impact), (False, impact, origin)):
             if placed(*point):
                 room, x, y = point
                 key = first, room, x // TILE_WIDTH, y // TILE_HEIGHT, cause
@@ -108,6 +115,9 @@ class DeathReport:
                 if bucket is None:
                     self.bins[key] = bucket = Spot(room)
                 bucket.add(cause, n, x, y)
+                if placed(*other):
+                    target, tx, ty = other
+                    bucket.links[target, tx // TILE_WIDTH, ty // TILE_HEIGHT] += n
 
     def hotspots(self, rooms, *, origins=True, cause=None):
         """One count-weighted centre per occupied tile on the visible map."""
@@ -117,6 +127,7 @@ class DeathReport:
                 continue
             spot = spots.setdefault((room, col, row), Spot(room))
             spot.counts.update(bin_.counts)
+            spot.links.update(bin_.links)
             spot.total += bin_.total
             spot.sum_x += bin_.sum_x
             spot.sum_y += bin_.sum_y
