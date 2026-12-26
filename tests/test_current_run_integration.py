@@ -336,6 +336,37 @@ class CurrentWindowTests(HallWindow, unittest.TestCase):
         self.assertTrue(scene.death.prompt_visible)
         self.assertTrue(track.matches(scene.game.campaign))
 
+    def test_return_to_the_shadow_at_the_altar_and_drop_the_provisional_death_on_revival(self):
+        from pop2.coordinates import scene_x
+
+        scene = self.scene
+        scene.load_level(13)
+        scene.jump_to_room(3, row=1, x=scene_x(600), facing=0)
+        self.tick(2)
+        before = scene.game.campaign.total
+        scene.combat.player.life = 0
+        scene.terrain_motion.dead = True
+        scene.sequence_state.select(213)
+        scene.death.begin(1)
+        shadow = None
+        for _ in range(300):
+            self.tick()
+            if shadow is None and scene.game.caverns.shadow is not None:
+                shadow = scene.game.caverns.shadow
+                self.assertTrue(scene.retry_replay_visible)
+                self.key('r')
+                self.key('End')
+                self.assertFalse(scene.game_menu.hall_page.speed.ghost.viewer.error)
+                self.key('Escape')
+                self.assertIs(scene.game.caverns.shadow, shadow)
+            if shadow is not None and scene.game.caverns.shadow is None:
+                break
+        self.assertIsNotNone(shadow)
+        self.assertTrue(scene.combat.player.alive)
+        self.assertFalse(scene.retry_replay_visible)
+        self.assertEqual(scene.game.campaign.total, before)
+        self.assertNotIn('last_death', self.open_current().controls)
+
     def test_record_the_landing_in_the_next_room_without_billing_or_replaying_a_retry(self):
         self.fall()
         scene = self.scene

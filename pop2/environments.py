@@ -3195,6 +3195,10 @@ class Temple(PlayerShadow, Caverns):
         player.life = player.max_life
         if getattr(scene, 'career', None) is not None:
             scene.career.revived(scene)
+        if getattr(scene, 'recording', None) is not None:
+            # The Hall can open before the next timed pose. Keep only the
+            # previous actual retry once the shadow has revived the Prince.
+            scene.recording.dying = None
         scene.death = DeathState()
         scene.sword_drawn = False
         scene.game.caverns.shadow = None

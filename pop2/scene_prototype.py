@@ -4907,9 +4907,11 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
                     self.pause_text if self.paused else
                     self.restart_text if self.death.prompt_visible else
                     self.ui_font.text(message, self.hud_text_color) if message else None)
-        self.show_retry_replay(bool(hud_text is self.restart_text and self.death.can_restart
-                                    and isinstance(recording, Track) and recording.dying and not recording.stopped
-                                    and not self.modal_open() and not self.paused and self.demo is None))
+        if self.death.prompt_visible or self.retry_replay_visible:
+            self.show_retry_replay(bool(self.death.prompt_visible and self.death.can_restart
+                                        and isinstance(recording, Track) and recording.dying and not recording.stopped
+                                        and notice is None and not self.paused and not self.modal_open()
+                                        and self.demo is None))
         if flash is not None and notice is None and not self.paused and hud_text is not None:
             hud_text = flash_viewport(hud_text, flash)
         demo_paused = self.paused and getattr(self, "demo", None) is not None
