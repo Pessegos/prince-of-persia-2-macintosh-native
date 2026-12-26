@@ -587,14 +587,18 @@ class HiddenLauncherTests(unittest.TestCase):
         self.assertEqual(self.window.page, "progress")
         self.assertFalse(self.window.stopping)
 
+    def enable_music_controls(self):
+        # This temporary project has no WAVs. Keep the controls available
+        # even if a repaint happens after the normal mixer startup delay.
+        self.window.bed.start = float("inf")
+        self.window.bed.available = True
+
     def test_music_slider_saves_drag_and_pending_keyboard_choice_on_close(self):
         self.window.action("settings")
         self.window.repaint()
         self.assertNotIn("volume", self.desk.hits)
         self.assertNotIn("mute", self.desk.hits)
-        # Exercise the controls without opening the real mixer.
-        self.window.bed.start += 60
-        self.window.bed.available = True
+        self.enable_music_controls()
         self.window.repaint()
         box = self.desk.hits["volume"]
         self.assertEqual(self.window.bed.level, 50)
@@ -607,8 +611,7 @@ class HiddenLauncherTests(unittest.TestCase):
         self.assertEqual(preferences.load_preferences().launcher_music_percent, 0)
 
     def test_music_waves_retrace_on_a_second_click_and_leave_the_bar_alone(self):
-        self.window.bed.start += 60
-        self.window.bed.available = True
+        self.enable_music_controls()
 
         on = np.asarray(self.window.frame(0).crop((856, 0, 900, 36)))
         # Only the 5x9 logical pixels to the right of the speaker may change.
@@ -643,8 +646,7 @@ class HiddenLauncherTests(unittest.TestCase):
         self.assertEqual(mark(reverse_at + 2 * MUTE_STEP), frames[-1])
 
     def test_bar_mute_restores_the_slider_without_ringing_or_changing_theme(self):
-        self.window.bed.start += 60
-        self.window.bed.available = True
+        self.enable_music_controls()
         self.window.action("settings")
         self.window.repaint()
         box = self.desk.hits["volume"]
@@ -667,8 +669,7 @@ class HiddenLauncherTests(unittest.TestCase):
         self.root.withdraw()
         self.window = app.Launcher(self.project, root=self.root)
         self.desk = self.window.desk
-        self.window.bed.start += 60
-        self.window.bed.available = True
+        self.enable_music_controls()
         self.window.repaint()
         self.assertEqual(self.window.bed.level, 0)
         self.key("Tab", 1)
@@ -681,8 +682,7 @@ class HiddenLauncherTests(unittest.TestCase):
         self.assertEqual(preferences.load_preferences().launcher_music_percent, 38)
 
     def test_bar_mute_on_collapsed_launcher_and_during_theme_transition(self):
-        self.window.bed.start += 60
-        self.window.bed.available = True
+        self.enable_music_controls()
         self.window.repaint()
         self.click(465, 9)
         self.assertFalse(self.desk.orbit.night)
@@ -892,7 +892,7 @@ class HiddenLauncherTests(unittest.TestCase):
 
     def test_scenery_from_a_moved_icon_preserves_its_position_and_mute(self):
         w, d = self.window, self.desk
-        w.bed.available = True
+        self.enable_music_controls()
         w.bed.level = 50
         d.icon_positions = {"launcher": [50, 90]}
         d.minimized = True
