@@ -148,3 +148,17 @@ class DeathReportTests(unittest.TestCase):
         report = read_deaths(self.path, 'campaign', 4)
         report.reconcile(profile)
         self.assertIn('Reopen', report.error)
+
+    def test_a_valid_site_cannot_hide_a_broken_count_for_the_same_cause(self):
+        self.assertTrue(write_batch(self.path, examples()))
+        for value in (0, -1, 'bad'):
+            with self.subTest(value=value):
+                with closing(sqlite3.connect(self.path)) as db, db:
+                    db.execute("UPDATE deaths SET count=? WHERE mode='campaign' AND room=9", (value,))
+                before = self.path.read_bytes()
+                for level in (None, 4):
+                    report = read_deaths(self.path, 'campaign', level)
+                    self.assertTrue(report.error)
+                    self.assertFalse(report.totals)
+                self.assertEqual(read_deaths(self.path, 'practice').totals, {'unknown': 5})
+                self.assertEqual(self.path.read_bytes(), before)

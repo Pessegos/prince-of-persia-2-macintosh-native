@@ -144,8 +144,12 @@ def read_deaths(path, mode, level=None, live=None, retry=None):
     try:
         with reader(Path(path), sqlite3, 'deaths') as db:
             if db is not None and level is None:
-                for row in db.execute('''SELECT level, cause, SUM(count) FROM deaths
-                                         WHERE mode=? GROUP BY level, cause''', (mode,)):
+                # SUM alone can mask an invalid site behind positive counts
+                # at another site. Reject the same rows as the level query.
+                for row in db.execute('''SELECT level, cause,
+                                           CASE WHEN MIN(typeof(count)='integer' AND count>0)
+                                                THEN SUM(count) END
+                                         FROM deaths WHERE mode=? GROUP BY level, cause''', (mode,)):
                     report.add(*row)
             elif db is not None:
                 for cause, n, room, x, y, start, sx, sy in db.execute(
