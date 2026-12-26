@@ -15,6 +15,7 @@ from pop2.animation_data import (
 )
 from pop2.audio import VOLUME_KINDS
 from pop2.campaign_timer import CampaignTimer, Victory
+from pop2.career import impact, opponent as career_opponent
 from pop2.ghost_pose import DIED, RETRY
 from pop2.ghost_race import Ghost
 from pop2.ghost_track import Track
@@ -474,6 +475,8 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
         document['cutscenes'] = self.cutscene_collection.saved_keys(clock_started=self.game.story.clock_started)
         write_save(path, document)
         save_slot(path, document, getattr(self, 'recording', None), self.game.campaign, self.resources)
+        if self.career is not None:
+            self.career.flush()
         self.active_save_path = Path(path).absolute()
         self.status.set(f'Game saved: {path}')
 
@@ -495,6 +498,7 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
                 game, _saved = restore_progress(document, self.resources)
                 preview = copy(self)
                 preview.audio = None
+                preview.career = None
                 preview.game = game
                 preview.intro = preview.demo = preview.attract_stage = None
                 preview.game_menu = preview.dev_menu = preview.copy_challenge = None
@@ -605,6 +609,8 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
         game.campaign.loads += 1
         if self.peaceful or self.god_mode:
             game.campaign.assisted = True
+        if self.career is not None:
+            self.career.loaded(self)
         self.god_mode_added_hearts = 0
         self.terrain_enabled = True
         self.pause_resume_keys.update(self.window_keys_down)
@@ -926,6 +932,8 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
         self.run_stop_requested = False
         self.run_direction = 0
         self.start_sequence(SWORD_SEQUENCES[kind] if sequence_id is None else sequence_id)
+        if self.career is not None and kind in ('sword_attack', 'sword_block'):
+            self.career.count(self, 'strikes' if kind == 'sword_attack' else 'blocks')
         if kind == "sword_sheathe":
             self.begin_sheathe_controls()
         if fast_block:
@@ -1552,6 +1560,8 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
         return self.update_waiting_controls()
 
     def start_sequence(self, sequence_id):
+        if self.career is not None and (sequence_id in AIRBORNE_TAKEOFF_SEQUENCES or sequence_id in (16, 24)):
+            self.career.count(self, 'jumps')
         self.turn_jump_direction = 0
         if sequence_id not in (61, SWORD_BLOCK_SEQUENCE):
             self.parry_counter_queued = False
@@ -2054,6 +2064,8 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
             if self.practice is not None and self.practice.started is None:
                 self.practice.started = time.perf_counter()
             ticks = self.game.campaign.advance(self.game.level.number, self.current_animation_interval_ms())
+            if self.career is not None:
+                self.career.play(self, ticks)
             if getattr(self, 'recording', None) is not None:
                 self.recording.record(self, ticks)
         environment_for(self).frame_start()
@@ -2064,7 +2076,7 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
             return
         if self.combat is not None and not self.combat.player.alive:
             if not self.temple_fall_pending():
-                self.death.begin(0)
+                self.death.begin(0, scene=self)
             # PlayerCtrl runs before AnimChar: count the previous dead pose,
             # not the first dead pose that this frame may be about to produce.
             self.death.advance(self.action, self.current_animation_interval_ms() / 1000,
@@ -2295,6 +2307,8 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
                 self.advance_terrain(old_x, old_bounds, defer_entry='combat' in WORLD_PHASES[mode])
                 if self.level_complete and self.game.level.number == 9 and self.game.exit is not None:
                     # The horse leap is continuous with NIS 2's falling Kid.
+                    if self.career is not None:
+                        self.career.clear(self)
                     # Do not hold the last jump pose for another gameplay
                     # tick or wait for a footstep/jump effect to finish.
                     if self.practice is None:
@@ -2337,6 +2351,8 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
         self.finish_room_entry()
         self.retire_waiting_controls()
         self.in_animation_tick = False
+        if self.career is not None and self.level_complete:
+            self.career.clear(self)
         if (self.practice is not None and self.level_complete
                 and self.game.level.number == self.practice.options.last):
             self.finish_practice(time.perf_counter())
@@ -2737,10 +2753,12 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
                 if event.kind != "wall":
                     self.jump_started_for_press = False
             if event.kind == "death":
+                point = impact(self)
                 environment_for(self).player_died()
                 self.combat.player.life = 0
                 self.death.begin(event.death_method if event.death_method is not None
-                                 else 3 if not motion.falling else 0)
+                                 else 3 if not motion.falling else 0, scene=self, point=point,
+                                 cause={0: 'gate', 8: 'quicksand'}.get(event.death_method, 'fall'))
                 self.status.set("Defeated")
             elif event.damage and not getattr(self, 'god_mode', False):
                 self.combat.player.life = max(0, self.combat.player.life - event.damage)
@@ -2750,7 +2768,7 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
                         # all HP, but the fall continues at half speed.
                         continue
                     motion.dead = True
-                    self.death.begin(3)
+                    self.death.begin(3, scene=self, cause='fall')
                     self.physics.select(self.sequence_runtime, 22)
             elif event.kind == "land" and self.sword_drawn:
                 self.combat.player.recovering = True
@@ -2833,6 +2851,8 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
         self.pause_resume_keys.update(self.window_keys_down)
         if challenge.accepted:
             max_life = self.combat.player.max_life
+            if self.career is not None:
+                self.career.clear(self)
             self.load_level(3)
             self.combat.player.life = self.combat.player.max_life = max_life
 
@@ -2910,6 +2930,8 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
                     if self.sequence_state.level_kind == 4 else None)
         if interval is None:
             interval = self.current_animation_interval_ms() / 1000
+        # A fatal hit may rebase the victim over a ledge or onto the floor.
+        point = impact(self)
         pending = getattr(self, 'pending_room_entry', None)
         if pending is not None and pending[1] == self.room_id:
             # The crossing frame's opponent pass belongs to the room left
@@ -2918,7 +2940,7 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
                 events = self._combat_pass(combat, old_x, generation_player, interval)
         else:
             events = self._combat_pass(combat, old_x, generation_player, interval)
-        self._combat_events(combat, events)
+        self._combat_events(combat, events, point)
 
     def _combat_pass(self, combat, old_x, generation_player, interval):
         motion = getattr(self, 'terrain_motion', None)
@@ -2948,7 +2970,7 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
                 state.callback_flag = 1
         return combat.step(time.perf_counter(), interval, generation_player)
 
-    def _combat_events(self, combat, events):
+    def _combat_events(self, combat, events, point=None):
         songs = getattr(combat, 'final_songs', None)
         if songs:
             if getattr(self, 'audio', None) is not None:
@@ -2956,6 +2978,8 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
                     self.audio.add_song(song)
             songs.clear()
         for event in events:
+            if self.career is not None:
+                self.career.combat(self, event)
             if event.kind == "disarm":
                 # 9:177e-17bc: the final Jaffar takes the drawn sword.
                 self.sword_drawn = self.sword_sheathing = False
@@ -2982,7 +3006,8 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
                     self.terrain_motion.falling = False
                 if event.kind == "death":
                     self.clear_keys(None)
-                    self.death.begin(event.death_method)
+                    self.death.begin(event.death_method, scene=self, point=point,
+                                     cause=career_opponent(self.game.level.number, event.fatal_opponent))
             self.status.set({"hit": "Hit", "death": "Defeated", "parry": "Parried"}[event.kind])
         self.action = self.sequence_state.action
         if not self._opening_active():
@@ -3023,7 +3048,7 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
             return
         if not self.combat.player.alive:
             if not self.temple_fall_pending():
-                self.death.begin(0)
+                self.death.begin(0, scene=self)
             return
         state = self.sequence_state
         if state.actor_type == 1:  # SaveRebirthPt 2:6b8c–6b94
@@ -3137,6 +3162,8 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
 
     def restart_level(self):
         level = self.game.level.number
+        if self.career is not None:
+            self.career.restart(self, died=self.death.counter >= 0)
         self.game.campaign.restart(level, died=self.death.counter >= 0)
         if getattr(self, 'recording', None) is not None:
             self.recording.branch = RETRY | (DIED if self.death.counter >= 0 else 0)
@@ -3377,6 +3404,8 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
     def new_game(self):
         from pop2.cutscenes import CutsceneCollection
 
+        if self.career is not None:
+            self.career.end(practice=False)
         self.god_mode_added_hearts = 0
         self.cutscene_campaign_active = True
         self.active_save_path = None

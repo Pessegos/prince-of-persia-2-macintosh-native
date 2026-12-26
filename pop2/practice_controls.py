@@ -134,6 +134,7 @@ class PracticeControls:
             game.runtime.state.sequence_mode = 13
         prepared = copy(self)
         prepared.audio = None
+        prepared.career = None
         prepared.bind_level(game, LevelRenderer(game.level))
         return prepared
 
@@ -144,6 +145,8 @@ class PracticeControls:
 
     def leave_practice(self, *, result=None):
         """Put the paused world back before showing a result or resuming play."""
+        if getattr(self, 'career', None) is not None:
+            self.career.end(practice=True)
         self.stop_route_viewer()
         self.set_paused(True, render=False)
         self.clear_keys(None)

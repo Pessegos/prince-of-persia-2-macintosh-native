@@ -416,6 +416,8 @@ def is_resume_key(event, held_keys=()):
 class WindowControls(InputRouting):
     """Window callbacks shared by the rooftop scene and animation preview."""
 
+    career = None
+
     def create_window(self, title, scale=2):
         self.screenshot_settings = ScreenshotSettings.load()
         self.screenshot_viewport = None
@@ -608,6 +610,8 @@ class WindowControls(InputRouting):
         if not paused and getattr(getattr(self, 'intro', None), 'pending_soundtrack', False):
             self.intro.change_soundtrack()
         if paused:
+            if self.career is not None:
+                self.career.flush()
             self.cancel_pad_restart()
             self.pause_started_at = now
             if self.animation_after_id is not None:
@@ -789,6 +793,8 @@ class WindowControls(InputRouting):
                 # Scenes played after a warp still count: the player saw them.
                 self.jump_to_screen(destination)
                 self.game.campaign.assisted = True
+                if self.career is not None:
+                    self.career.warped(self)
             except ValueError as exc:
                 self.dev_menu.error = str(exc)
                 self.render()
@@ -4225,5 +4231,13 @@ class WindowControls(InputRouting):
 
     def run(self):
         # Hidden replays and artwork exports also construct scenes, but never run the game.
+        from pop2.career import Career
+
         self.presence.configure()
-        self.root.mainloop()
+        self.career = Career() if getattr(self, 'terrain_enabled', False) else None
+        try:
+            self.root.mainloop()
+        finally:
+            if self.career is not None:
+                self.career.close()
+                self.career = None

@@ -1149,7 +1149,8 @@ class RuinsCreatures:
         self.set_floor(actor)
         actor.state.vertical_velocity = 0
         actor.runtime.next_frame()
-        return CombatEvent('hit' if actor.alive else 'death', 'guard', sound=sound)
+        return CombatEvent('hit' if actor.alive else 'death', 'guard', sound=sound,
+                           fatal_opponent=None if actor.alive else actor.ruins.actor_type)
 
     def stab_prince(self, striker, encounter):
         # CheckStab 6:51f2-5560 and 6:5562 for the Prince.
@@ -1238,7 +1239,7 @@ class RuinsCreatures:
                 player.targetable = False
                 select_sequence(player, 81)
                 player.runtime.next_frame()
-                return CombatEvent('death', 'player', 0, sound=0)
+                return CombatEvent('death', 'player', 0, sound=0, fatal_opponent=striker.state.actor_type)
         if serpent:
             # The death-method table 6:570e sends type 11 to 6:574a (7).
             sequence, method = (98 if crouched else 97), 7
@@ -1253,7 +1254,7 @@ class RuinsCreatures:
         player.runtime.next_frame()
         if sequence == 85 and terrain is not None and frames is not None:
             terrain.align_flat_death(player.room, player.row, state, frames[state.action])
-        return CombatEvent('death', 'player', method, sound=0)
+        return CombatEvent('death', 'player', method, sound=0, fatal_opponent=striker.state.actor_type)
 
     # ---- per frame ------------------------------------------------------
 

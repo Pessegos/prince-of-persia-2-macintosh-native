@@ -20,6 +20,7 @@ from dataclasses import replace
 from types import SimpleNamespace
 
 from pop2.bridge import BRIDGE_ROOM, CREAK_SOUND, bridge_checked, bridge_gate_open, bridge_sag, on_bridge
+from pop2.career import impact
 from pop2.mac_input import DirectionalInput
 from pop2.carpet import (
     CARPET_ROOM, CARPET_TILE, CLOSED_SONG, CRASH_SEQUENCE, OPEN_SONG, RIDE_FRAME, ROOM_SONG, SIT_SEQUENCE,
@@ -54,7 +55,14 @@ def advance_potions(scene, *, animate_flasks=True):
     environment with flasks runs this: the caverns, ruins, temple and the
     final tower."""
     potions = scene.game.caverns.potions
+    observe = getattr(scene, 'career', None) is not None and potions.effect_pending
+    if observe:
+        capacity = scene.combat.player.max_life
     potions.consume_events(scene.sequence_state, scene.combat.player)
+    if observe and not potions.effect_pending:
+        scene.career.count(scene, f'potion_{potions.held_kind}')
+        if scene.combat.player.max_life > capacity:
+            scene.career.count(scene, 'life_upgrades')
     potions.advance_float()
     potions.advance_flip(scene.combat.player.alive)
     scene.sync_flipped_controls()
@@ -68,7 +76,7 @@ def advance_potions(scene, *, animate_flasks=True):
             motion.dead, motion.falling = True, False
         scene.sequence_state.horizontal_velocity = scene.sequence_state.vertical_velocity = 0
         scene.physics.select(scene.sequence_runtime, 71)
-        scene.death.begin(3)
+        scene.death.begin(3, scene=scene, cause='poison')
     if potions.jinnee_prompt:
         from pop2.jinnee import PRINCE_SEQUENCE
 
@@ -267,7 +275,9 @@ class PlayerShadow(Environment):
         scene.combat.player.life = 0
         scene.start_sequence(COLLAPSE_SEQUENCE)
         if self.final_tower or exhausted:
-            scene.death.begin(17 if self.final_tower else 13)
+            scene.death.begin(17 if self.final_tower else 13, scene=scene, cause='transformation')
+        elif getattr(scene, 'career', None) is not None:
+            scene.career.collapsing(scene)
 
     def standing_turn(self):
         """4:1fb2, before a standing turn's JumpSeq(5) (6:1184).
@@ -684,6 +694,8 @@ class Final(PlayerShadow):
         if getattr(scene, 'audio', None) is not None:
             scene.audio.add_song(CAST_SONG)
         scene.start_sequence(CAST_SEQUENCE)
+        if getattr(scene, 'career', None) is not None:
+            scene.career.count(scene, 'spells')
         scene.status.set("Magic fire")
         return True
 
@@ -810,6 +822,8 @@ class Final(PlayerShadow):
                 elif room == right_room and column < 0:
                     magic.burn_view = left_room
             figure.life = 0
+            if getattr(scene, 'career', None) is not None:
+                scene.career.count(scene, 'defeated_jaffar' if figure.final_path else 'defeated_jaffar_figure')
             select_sequence(figure, BURN_SEQUENCE)
             figure.runtime.next_frame()
             figure_state.current_x = figure_state.target_x
@@ -1272,7 +1286,7 @@ class Rooftops(Environment):
             state.sound_events.append(34)
             scene.physics.select(scene.sequence_runtime, 71)
             scene.combat.player.life = 0
-            scene.death.begin(14)
+            scene.death.begin(14, scene=scene, cause='rooftop_exit')
             scene.status.set("Defeated")
         bounds = scene.player_bounds()
         if not motion.dead and not getattr(scene, 'god_mode', False) and scene.harbor.watch_water(
@@ -1286,7 +1300,7 @@ class Rooftops(Environment):
             state.selected_sequence_id = 22
             state.sequence_id, state.cursor = 22, len(scene.sequences[22]) - 1
             scene.combat.player.life = 0
-            scene.death.begin(15)
+            scene.death.begin(15, scene=scene, cause='water')
             scene.status.set("Defeated")
         if not scene.peaceful:
             for guard in scene.combat.active_guards():
@@ -1405,6 +1419,8 @@ class Desert(Environment):
                 scene.pause_resume_keys.update(scene.window_keys_down)
             if entering_cavern and getattr(scene, "copy_challenge", None) is None:
                 max_life = scene.combat.player.max_life
+                if getattr(scene, 'career', None) is not None:
+                    scene.career.clear(scene)
                 scene.load_level(3)
                 scene.combat.player.life = scene.combat.player.max_life = max_life
                 return True
@@ -1527,7 +1543,7 @@ class Caverns(Environment):
             # GetLavaInfoHnd 8:3546-3548 marks the Kid too (IsCharNonViewable).
             state.sequence_mode = 5
             scene.combat.player.life = 0
-            scene.death.begin(5)
+            scene.death.begin(5, scene=scene, cause='lava')
             scene.physics.select(scene.sequence_runtime, sequence)
             scene.death.music_method = state.death_song_method
             state.sound_events.append(cue)
@@ -1932,6 +1948,7 @@ class Caverns(Environment):
                     continue
                 # Crushed 6:28f0: one life for the Prince, fatal for an
                 # ordinary guard; survivors use SEQS:52, not sword recoil.
+                point = impact(scene, actor)
                 actor.life = max(0, actor.life - damage)
                 if special:
                     # Crushed6:2934/2950-2980: SetCharFloor, then146 for
@@ -1956,7 +1973,7 @@ class Caverns(Environment):
                 else:
                     motion.dead = True
                     if actor is scene.combat.player:
-                        scene.death.begin(3)
+                        scene.death.begin(3, scene=scene, cause='slab', point=point)
                 if actor is scene.combat.player:
                     # The crush replaces a climb/descent before its normal
                     # completion can retire the host ledge controller. Leaving
@@ -2022,6 +2039,7 @@ class Caverns(Environment):
         scene = self.scene
         state, motion = actor.state, actor.terrain_motion
         player = actor is scene.combat.player
+        point = impact(scene, actor)
         state.target_x = x
         state.current_x = state.target_x
         state.current_y = state.horizontal_velocity = state.vertical_velocity = 0
@@ -2036,7 +2054,7 @@ class Caverns(Environment):
         if player:
             scene.clear_keys(None)
             scene.native_ledge = scene.ledge_hanging = scene.ledge_climbing = False
-            scene.death.begin(4)
+            scene.death.begin(4, scene=scene, cause='spikes', point=point)
             scene.death.music_method = 4
             scene.action, scene.player_x = state.action, state.target_x
             scene.status.set('Defeated')
@@ -2067,6 +2085,7 @@ class Caverns(Environment):
                       scene.guard_art.collision_bounds(state, floor_y(motion.row), actor.sword_drawn))
             if not scythes.cut(scene.level_map, motion, state, bounds, record):
                 continue
+            point = impact(scene, actor)
             # 5:5942-597e: SEQS 113 and death method 5 for the Prince, SEQS
             # 190 for a guard; DecLifePts(100) and sound 278.
             actor.life = 0
@@ -2082,7 +2101,7 @@ class Caverns(Environment):
                 scene.clear_keys(None)
                 scene.native_ledge = scene.ledge_hanging = scene.ledge_climbing = False
                 scene.run_active = scene.run_stop_requested = scene.run_cycle_boundary_pending = False
-                scene.death.begin(5)
+                scene.death.begin(5, scene=scene, cause='scythe', point=point)
                 scene.action, scene.player_x = state.action, state.target_x
                 scene.status.set('Defeated')
             else:
@@ -2120,6 +2139,7 @@ class Caverns(Environment):
                 continue
             record = (scene.frames[state.action] if player else
                       scene.guard_art.frames[guard_frame_index(state.action)])
+            point = impact(scene, actor)
             sequence, offset = dart_death(scene.level_map, motion, state, record)
             state.target_x += offset
             state.current_x = state.target_x
@@ -2142,7 +2162,7 @@ class Caverns(Environment):
             if player:
                 scene.clear_keys(None)
                 scene.native_ledge = scene.ledge_hanging = scene.ledge_climbing = False
-                scene.death.begin(0)
+                scene.death.begin(0, scene=scene, cause='dart', point=point)
                 scene.death.music_method = 0
                 scene.action, scene.player_x = state.action, state.target_x
                 scene.status.set('Defeated')
@@ -2248,7 +2268,7 @@ class Caverns(Environment):
             if kill and scene.combat.player.alive and not getattr(scene, 'god_mode', False):
                 # 8:1486-1498: DecLifePts(100) and death method 9.
                 scene.combat.player.life = 0
-                scene.death.begin(9)
+                scene.death.begin(9, scene=scene, cause='carpet')
                 scene.status.set("Defeated")
         return False
 
@@ -2850,6 +2870,7 @@ class Temple(PlayerShadow, Caverns):
             if audio is not None:
                 audio.add_song(APPROACH_SONG)
         elif event == 'burn':
+            point = impact(scene)
             # 10:2a7e-2ab4: JumpSeq(230) without AnimChar, X 335,
             # DecLifePts(100), AddSound(249), SetKidDeathMethod(16) and the
             # flame cell's foreground 0x85 (a flare).
@@ -2861,7 +2882,7 @@ class Temple(PlayerShadow, Caverns):
             motion.dead, motion.falling = True, False
             scene.combat.player.life = 0
             state.sound_events.append(BURN_SOUND)
-            scene.death.begin(BURN_DEATH_METHOD)
+            scene.death.begin(BURN_DEATH_METHOD, scene=scene, cause='altar', point=point)
             if returning:
                 scene.death.method = BURN_DEATH_METHOD
             scene.death.music_method = BURN_DEATH_METHOD
@@ -3172,6 +3193,8 @@ class Temple(PlayerShadow, Caverns):
         kid.sequence_mode = IMBUED_MODE
         motion.dead = motion.falling = False
         player.life = player.max_life
+        if getattr(scene, 'career', None) is not None:
+            scene.career.revived(scene)
         scene.death = DeathState()
         scene.sword_drawn = False
         scene.game.caverns.shadow = None
@@ -3240,7 +3263,7 @@ class Temple(PlayerShadow, Caverns):
                 player.life = 0
                 state.action = 185
                 motion.dead = True
-                scene.death.begin(13)
+                scene.death.begin(13, scene=scene, cause='rock')
                 return
             # 10:1c04-1c4c: crushed against the wall (SetKidDeathMethod 13
             # when the rock's face is close enough), sequence mode 4, SEQS 71.
@@ -3249,7 +3272,7 @@ class Temple(PlayerShadow, Caverns):
             motion.dead = True
             if state.actor_type != 1:
                 player.life = 0
-                scene.death.begin(13)
+                scene.death.begin(13, scene=scene, cause='rock')
         elif player.sword_drawn:
             player.sword_drawn = False
             scene.physics.select(player.runtime, 93)

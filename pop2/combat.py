@@ -264,6 +264,9 @@ class CombatEvent:
     death_method: int | None = None
     # None keeps the host's ordinary hit/parry sound; 0 is silent.
     sound: int | None = None
+    # Actor type of the opponent in a lethal exchange. A final parry
+    # defeats a flaming sword even though the event is still a parry.
+    fatal_opponent: int | None = None
 
 
 # Native rooms 7 and 8. The final Jaffar acts only while he is in the
@@ -2455,7 +2458,7 @@ class CombatEncounter:
                     player.sword_drawn = False
                     select_sequence(player, 71)
                     player.runtime.next_frame()
-                    self.final_events.append(CombatEvent('death', 'player', 17))
+                    self.final_events.append(CombatEvent('death', 'player', 17, fatal_opponent=6))
                 elif event[0] == 'dissolve':
                     # 9:177e-17bc: his drawn sword is taken: SEQS 241,
                     # AddSong 264 and armed -1.
@@ -2843,7 +2846,7 @@ class CombatEncounter:
             select_sequence(target, DISSOLVE_SEQUENCE)
             target.runtime.next_frame()
             target.state.current_x = target.state.target_x
-            return CombatEvent("death", name)
+            return CombatEvent("death", name, fatal_opponent=target.state.actor_type)
         if not target.alive and final_figure and name == "player":
             # 6:56a6-56ae: Jaffar's other idle figures shimmer away.
             from pop2.final_tower import SHIMMER_SEQUENCE, shimmer_others
@@ -2870,7 +2873,7 @@ class CombatEncounter:
             if target.skeleton is not None and fall_offset is None:
                 target.skeleton.collapse(target, encounter=self, column=column)
                 target.runtime.next_frame()
-                return CombatEvent("death", name)
+                return CombatEvent("death", name, fatal_opponent=target.state.actor_type)
         elif target.state.facing == attacker.state.facing:
             sequence, offset = 94, 0
         else:
@@ -2926,7 +2929,9 @@ class CombatEncounter:
             death_method = ((14 if self._opponent_set() == 0 else 10) if attacker.state.actor_type == 2 else
                             FLAME_DEATH_METHOD if attacker.state.actor_type == 10 else
                             17 if attacker.state.actor_type == 6 else 2)
-        return CombatEvent("hit" if target.alive else "death", name, death_method)
+        opponent = attacker if name == "player" else target
+        return CombatEvent("hit" if target.alive else "death", name, death_method,
+                           fatal_opponent=None if target.alive else opponent.state.actor_type)
 
     def kill_room_enemies(self, room):
         """Host playtest command, including dormant skeletons in this room only."""
@@ -3022,7 +3027,8 @@ class CombatEncounter:
                 # attacker's pose 167 (scene advance_audio). A parried flaming
                 # sword has no TestStrike sound either (its 239 is the miss).
                 sound = 11 if defender.state.actor_type in (7, 8) else 0
-                events.append(CombatEvent("parry", target_name, sound=sound))
+                fallen = attacker.state.actor_type if flame is not None and not attacker.alive else None
+                events.append(CombatEvent("parry", target_name, sound=sound, fatal_opponent=fallen))
             elif attacker.state.action == strike_pose(attacker.state):
                 attacker.contact_consumed = True
                 low, high = strike_range(attacker, defender)
