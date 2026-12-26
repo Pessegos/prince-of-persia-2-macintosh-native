@@ -21,6 +21,9 @@ level, deaths and restarts. After a victory, F3 in the introduction, demo
 or credits shows the last finish for this session. The story clock still
 controls the HUD, time limit and ending.
 
+For proposed work after Phase 6, see the [Phase 7 plan](HALL_OF_FAME_PHASE_7.md)
+on player statistics, the death heatmap and Ultimate Ghost.
+
 ## Why two clocks
 
 The [Macintosh story clock](LEVEL4_RECOVERY.md#scene-selection) starts at
