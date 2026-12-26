@@ -44,8 +44,12 @@ interpreter. The prepared runtime cache is unchanged. The distributed manifest
 records the trimming policy/count and hashes of every retained file; both
 signature checks and the full packaged import must still pass.
 
-The package contains the windowed `PoP2Mac.exe`, `_internal`, instructions and
-license notices. There are no custom `PoP2Mac-tools.exe`/`PoP2Mac-worker.exe`
+The package contains `PoP2Mac.exe`, `PoP2 Launcher.exe`, `_internal`, instructions
+and license notices. Both executables share the same installation. After
+importing the game, use `PoP2Mac.exe` to play directly or `PoP2 Launcher.exe`
+to return to the launcher when you quit the game.
+
+There are no custom `PoP2Mac-tools.exe`/`PoP2Mac-worker.exe`
 executables. The game starts `_internal/python/python.exe` without a console;
 pool children use the official signed `pythonw.exe`. `_internal/worker` contains
 the ordinary application modules and a fixed portable-root marker. Isolated
@@ -97,9 +101,10 @@ on another PC or clean Windows VM as well.
 
 For a local original-image integration check, add `--image PATH_TO_IMAGE.hfs`.
 That runs the actual hidden first-run UI through cancellation and full import,
-validates the resulting installation, renders the intro and levels 1-13, and
-prepares map caches through the signed helper. It also runs the launcher's
-`--prepare --game=IMAGE` import and checks its progress lines. All generated files and user
+validates the resulting installation, renders the intro and levels 1-14, and
+checks the return to the launcher. It also warms the map cache and runs the
+`--prepare --game=IMAGE` import, checks its progress lines and verifies that
+the second import reused the installed files. All generated files and user
 data stay inside the disposable test directory. Never upload the disk image
 or the imported installation as build artifacts.
 

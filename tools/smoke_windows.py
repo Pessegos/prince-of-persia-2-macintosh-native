@@ -69,7 +69,7 @@ def smoke(archive, image=None, defender=False, reference=None):
         if Path(fresh['project']) != bundle or fresh['levels']:
             raise RuntimeError('Fresh ZIP unexpectedly uses another installation')
         if image:
-            run('PoP2Mac.exe', '--smoke-import', Path(image).resolve(), timeout=900)
+            run('PoP2 Launcher.exe', '--smoke-import', Path(image).resolve(), timeout=900)
             run('PoP2Mac.exe', '--check')
 
             def installed_files():

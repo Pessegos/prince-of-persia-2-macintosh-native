@@ -57,13 +57,19 @@ class WindowsDisplayRefresh:
             return valid_refresh_rate(mode.frequency)
         return 60.0
 
-    def monitor_size(self, hwnd):
-        """The size of the monitor the window is on (most of it), which a fullscreen Tk
-        window covers; None when it cannot be read."""
+    def monitor_info(self, hwnd):
         outer = self.user.GetAncestor(hwnd, 2) or hwnd
         monitor = self.user.MonitorFromWindow(outer, 2)
         info = MonitorInfo(size=ctypes.sizeof(MonitorInfo))
         if monitor and self.user.GetMonitorInfoW(monitor, ctypes.byref(info)):
+            return info
+        return None
+
+    def monitor_size(self, hwnd):
+        """The size of the monitor the window is on (most of it), which a fullscreen Tk
+        window covers; None when it cannot be read."""
+        info = self.monitor_info(hwnd)
+        if info is not None:
             rect = info.monitor
             if rect.right > rect.left and rect.bottom > rect.top:
                 return rect.right - rect.left, rect.bottom - rect.top

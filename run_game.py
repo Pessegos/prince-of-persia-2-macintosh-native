@@ -67,12 +67,23 @@ def dependency_errors(project=PROJECT):
         errors.append(
             "Python needs Tk support. On Windows, include Tcl/Tk in the Python installer."
         )
-    for name in ("pygame.mixer", "mido", "numpy", "unicorn"):
-        try:
-            import_module(name)
-        except ImportError:
-            errors.append(f"Install game dependencies: {install_command}")
-            break
+    # Pygame can load NumPy before the explicit dependency check. On
+    # Windows the launcher and game share that first OpenBLAS instance.
+    # Neither needs a pool of large per-thread work buffers. Honour an
+    # explicit setting and don't pass our default on to other programs.
+    set_threads = sys.platform == "win32" and "OPENBLAS_NUM_THREADS" not in os.environ
+    if set_threads:
+        os.environ["OPENBLAS_NUM_THREADS"] = "1"
+    try:
+        for name in ("pygame.mixer", "mido", "numpy", "unicorn"):
+            try:
+                import_module(name)
+            except ImportError:
+                errors.append(f"Install game dependencies: {install_command}")
+                break
+    finally:
+        if set_threads:
+            del os.environ["OPENBLAS_NUM_THREADS"]
     return errors
 
 
@@ -208,7 +219,7 @@ def installation_errors(project=PROJECT, missing=None):
     return errors
 
 
-def launch_game(peaceful):
+def launch_game(peaceful, root=None, *, return_to_launcher=False):
     from pop2.audio import AudioEngine
     from pop2.scene_prototype import ScenePrototype
 
@@ -221,16 +232,23 @@ def launch_game(peaceful):
 
     audio = AudioEngine(music_source=load_preferences().music_source)
     try:
-        scene = ScenePrototype(peaceful=peaceful, audio=audio, with_intro=True)
+        scene = ScenePrototype(peaceful=peaceful, audio=audio, with_intro=True, root=root)
         # DOS music an older version prepared is prepared again beside the game.
         scene.update_dos_music()
-        scene.run()
+        if return_to_launcher:
+            scene.run_from_launcher()
+        else:
+            scene.run()
     finally:
         audio.close()
 
 
 def setup_game(project, missing=()):
-    """The game-files window; `missing` (missing_assets) says why it opened."""
+    """Return a live launcher root on Play, True for legacy setup, or false on quit."""
+    if sys.platform == 'win32':
+        from pop2.launcher.app import Launcher
+
+        return Launcher(project, missing).run()
     from pop2.setup_game import setup_game as import_game_files
 
     return import_game_files(project, missing)
@@ -238,6 +256,8 @@ def setup_game(project, missing=()):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--launcher", action="store_true",
+                        help="Show the harbour launcher even when the game is installed")
     parser.add_argument(
         "--peaceful", action="store_true", help="Disable guards for terrain testing"
     )
@@ -269,15 +289,40 @@ def main(argv=None):
         return
     # Validating the assets parses every cavern export; do it once when complete.
     missing = missing_assets()
+    if sys.platform == 'win32' and (args.launcher or missing):
+        from pop2.launcher.display import native_pixels
+
+        with native_pixels():
+            return _start(args, parser, missing)
+    return _start(args, parser, missing)
+
+
+def _start(args, parser, missing):
+    if args.launcher:
+        from pop2.launcher.app import run_sessions
+
+        try:
+            run_sessions(PROJECT, missing, lambda root: launch_game(
+                args.peaceful, root=root, return_to_launcher=True))
+        except RuntimeError as error:
+            parser.exit(1, f"Could not start the game: {error}\n")
+        return
+    root = None
     if missing:
-        if not setup_game(PROJECT, missing):
+        result = setup_game(PROJECT, missing)
+        if not result:
             return
+        if result is not True:
+            root = result
         missing = None
     errors = installation_errors(missing=missing)
     if errors:
         parser.exit(1, "\n".join(errors) + "\n")
     try:
-        launch_game(args.peaceful)
+        if root is None:
+            launch_game(args.peaceful)
+        else:
+            launch_game(args.peaceful, root=root)
     except RuntimeError as error:
         parser.exit(1, f"Could not start the game: {error}\n")
 

@@ -16,7 +16,8 @@ import shutil
 from pop2.asset_install import RECEIPT, InstallBusy, RecoveryPending
 from pop2.mac_resources import VOLUME_SEARCH, has_hfs_volume
 
-ISSUES_URL = 'https://github.com/Pessegos/prince-of-persia-2-macintosh-native/issues'
+REPOSITORY_URL = 'https://github.com/Pessegos/prince-of-persia-2-macintosh-native'
+ISSUES_URL = f'{REPOSITORY_URL}/issues'
 # A complete import writes about 510 MB (mostly the prepared music). The
 # files are staged on the same drive before they replace the installed ones.
 REQUIRED_SPACE = 550 * 1024 * 1024

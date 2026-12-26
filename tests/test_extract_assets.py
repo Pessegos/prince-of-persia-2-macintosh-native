@@ -332,6 +332,7 @@ class AssetImportTests(unittest.TestCase):
 
     def test_hybrid_cd_progress_follows_all_versions_and_finishes_after_the_demo(self):
         from threading import Event
+        from pop2.launcher.transfer import states
         from pop2.setup_game import GameSetup
 
         # Use the same progress calculation as the game-files window
@@ -344,7 +345,7 @@ class AssetImportTests(unittest.TestCase):
         def step(key, done, total):
             setup.stages[key] = (done, total)
             rows = tuple(setup.stage_state(name) for name in ('music', 'scenes', 'demo'))
-            events.append((key, setup.overall(), rows))
+            events.append((key, setup.overall(), rows, states(setup.stages)[2:5]))
             if key == 'demo' and done == total:
                 demo_done.set()
 
@@ -366,13 +367,15 @@ class AssetImportTests(unittest.TestCase):
             patch.object(extract_assets, "prepare_all", side_effect=prepare),
         ):
             extract_assets.extract_assets(self.image, self.output, steps=step)
-        rows = [rows for key, _, rows in events if key == 'demo'][-1]
+        rows, launcher_rows = [entry[2:] for entry in events if entry[0] == 'demo'][-1]
         self.assertEqual(rows, ('running', 'done', 'done'))
         self.assertEqual(events[-1][2], ('done', 'done', 'done'))
+        self.assertEqual(launcher_rows, ('active', 'done', 'done'))
+        self.assertEqual(events[-1][3], ('done', 'done', 'done'))
         self.assertEqual(events[-1][0], 'dos_music')
-        shares = [share for _, share, _ in events]
+        shares = [share for _, share, *_ in events]
         self.assertEqual(shares, sorted(shares))
-        self.assertGreater(len({share for key, share, _ in events if key == 'dos_music'}), 3)
+        self.assertGreater(len({share for key, share, *_ in events if key == 'dos_music'}), 3)
 
     def test_missing_optional_music_finishes_its_progress_without_blocking_import(self):
         messages, steps = [], []

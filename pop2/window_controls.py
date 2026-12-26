@@ -418,7 +418,7 @@ class WindowControls(InputRouting):
 
     career = None
 
-    def create_window(self, title, scale=2):
+    def create_window(self, title, scale=2, root=None):
         self.screenshot_settings = ScreenshotSettings.load()
         self.screenshot_viewport = None
         self.screenshot_toast = None
@@ -437,9 +437,13 @@ class WindowControls(InputRouting):
         audio = getattr(self, "audio", None)
         self.sound_enabled = audio.sound_enabled if audio is not None else True
         self.music_enabled = audio.music_enabled if audio is not None else True
-        self.root = create_root()
+        self.root = create_root() if root is None else root
+        self._root_bindings = []
+        self._original_bindtags = self.root.bindtags()
+        self._existing_timers = self._pending_timers()
         self.root.title(title)
-        self.root.resizable(True, True)
+        if not all(self.root.resizable()):
+            self.root.resizable(True, True)
         self.root.minsize(*VISIBLE_SIZE)
         self.canvas = tk.Canvas(
             self.root,
@@ -466,8 +470,11 @@ class WindowControls(InputRouting):
         # Menu input runs before gameplay bindings, without a second window.
         for widget in (self.root, self.canvas):
             widget.bindtags(("DevelopmentInput", *widget.bindtags()))
-        self.root.bind_class("DevelopmentInput", "<KeyPress>", self.dev_key_press)
-        self.root.bind_class("DevelopmentInput", "<KeyRelease>", self.dev_key_release)
+        self._input_bindings = {
+            key: self.root.bind_class("DevelopmentInput", key, callback)
+            for key, callback in (("<KeyPress>", self.dev_key_press),
+                                  ("<KeyRelease>", self.dev_key_release))
+        }
         self.image_ref = None
         self.copy_pointer_held = False
         self.status = tk.StringVar(value="Window escape")
@@ -479,27 +486,83 @@ class WindowControls(InputRouting):
         for keysym in ("Left", "Right", "Up", "Down", "Shift_L", "Shift_R",
                        "Control_L", "Control_R"):
             for pressed, kind in ((True, "KeyPress"), (False, "KeyRelease")):
-                self.root.bind(f"<{kind}-{keysym}>", lambda event, key=keysym, down=pressed:
+                self._bind_game(f"<{kind}-{keysym}>", lambda event, key=keysym, down=pressed:
                                self.run_key_binding(key, down, event))
         self.focus_pause_after_id = None
-        self.root.bind("<FocusOut>", self.focus_out)
-        self.root.bind("<Destroy>", self.cancel_focus_pause)
-        self.root.bind("<Destroy>", self.stop_route_viewer, add="+")
-        self.root.bind("<Destroy>", self.cancel_audio_notice, add="+")
-        self.root.bind("<Destroy>", self.cancel_ghost_poll, add="+")
-        self.root.bind("<Destroy>", self.destroy_screenshot_gallery, add="+")
+        self._bind_game("<FocusOut>", self.focus_out)
+        self._bind_game("<Destroy>", self.cancel_focus_pause)
+        self._bind_game("<Destroy>", self.stop_route_viewer, add="+")
+        self._bind_game("<Destroy>", self.cancel_audio_notice, add="+")
+        self._bind_game("<Destroy>", self.cancel_ghost_poll, add="+")
+        self._bind_game("<Destroy>", self.destroy_screenshot_gallery, add="+")
         if hasattr(self, 'destroy_cutscene_viewer'):
-            self.root.bind("<Destroy>", self.destroy_cutscene_viewer, add="+")
-        self.root.bind("<Destroy>", self.close_bitmap_presenter, add="+")
-        self.root.bind("<Destroy>", self.cancel_dos_preparation, add="+")
-        self.root.bind("<KeyPress-Escape>", lambda event: self.run_key_binding("Escape", True, event))
-        self.root.bind("<KeyRelease-Escape>", lambda event: self.run_key_binding("Escape", False, event))
-        self.root.bind("<Alt-Return>", self.toggle_fullscreen)
-        self.root.bind("<F2>", self.toggle_screenshot_menu)
-        self.root.bind("<F3>", self.open_dev_mode)
+            self._bind_game("<Destroy>", self.destroy_cutscene_viewer, add="+")
+        self._bind_game("<Destroy>", self.close_bitmap_presenter, add="+")
+        self._bind_game("<Destroy>", self.cancel_dos_preparation, add="+")
+        self._bind_game("<KeyPress-Escape>", lambda event: self.run_key_binding("Escape", True, event))
+        self._bind_game("<KeyRelease-Escape>", lambda event: self.run_key_binding("Escape", False, event))
+        self._bind_game("<Alt-Return>", self.toggle_fullscreen)
+        self._bind_game("<F2>", self.toggle_screenshot_menu)
+        self._bind_game("<F3>", self.open_dev_mode)
         from pop2.window_aspect import constrain_window
         self.window_aspect = constrain_window(
             self.root, self.canvas, self.window_aspect_locked)
+
+    def _bind_game(self, sequence, callback, add=None):
+        token = self.root.bind(sequence, callback, add)
+        if hasattr(self, '_root_bindings'):
+            self._root_bindings.append((sequence, token, callback if sequence == '<Destroy>' else None))
+
+    def _pending_timers(self):
+        return set(self.root.tk.splitlist(self.root.tk.call('after', 'info')))
+
+    def exit_game(self):
+        if getattr(self, 'return_to_launcher', False):
+            self.root.quit()
+        else:
+            self.root.destroy()
+
+    def run_from_launcher(self):
+        """Return the borrowed window to the harbour when the game ends."""
+        self.return_to_launcher = True
+        self.root.protocol('WM_DELETE_WINDOW', self.exit_game)
+        command = self.root.protocol('WM_DELETE_WINDOW')
+        try:
+            self.run()
+        finally:
+            self.root.protocol('WM_DELETE_WINDOW', '')
+            self.root.deletecommand(command)
+            self._detach_game()
+
+    def _detach_game(self):
+        root = self.root
+        # Run the game's own teardown hooks without destroying the top level
+        # or delivering a synthetic Destroy event to the rest of Tk.
+        closing = SimpleNamespace(widget=root)
+        for sequence, token, teardown in self._root_bindings:
+            root.unbind(sequence, token)
+            if teardown is not None:
+                teardown(closing)
+        self._root_bindings.clear()
+        root.bindtags(self._original_bindtags)
+        for sequence, token in self._input_bindings.items():
+            root.unbind_class('DevelopmentInput', sequence)
+            root.deletecommand(token)
+        if self.window_aspect is not None:
+            self.window_aspect.close()
+        # Pending animation, polling and menu callbacks belong to this
+        # session. Leave timers already present at handoff alone.
+        for timer in self._pending_timers() - self._existing_timers:
+            root.after_cancel(timer)
+        root.configure(cursor='', bg='black')
+        self.canvas.destroy()
+        self.status_label.destroy()
+        root.aspect('', '', '', '')
+        root.minsize(1, 1)
+        if self.fullscreen:
+            root.attributes('-fullscreen', False)
+        if root.state() == 'zoomed':
+            root.state('normal')
 
     def window_aspect_locked(self):
         gallery = self.active_cutscene_gallery() if hasattr(self, 'active_cutscene_gallery') else None
@@ -1402,7 +1465,7 @@ class WindowControls(InputRouting):
         self.pad_reader = PadReader()
         self.gamepads = SdlGamepads()
         self.pad_poll_after_id = self.root.after(self.PAD_POLL_MS, self.poll_gamepads)
-        self.root.bind('<Destroy>', self.stop_gamepads_on_destroy, add='+')
+        self._bind_game('<Destroy>', self.stop_gamepads_on_destroy, add='+')
 
     def stop_gamepads(self):
         after_id = getattr(self, 'pad_poll_after_id', None)
@@ -1848,7 +1911,7 @@ class WindowControls(InputRouting):
         if action in ("close", "resume"):
             self.close_game_menu(resume=action == "resume")
         elif action == "quit":
-            self.root.destroy()
+            self.exit_game()
         elif action in ("confirm_new", "about", "options"):
             self.open_game_menu("confirm" if action == "confirm_new" else action)
         elif action == "menu_sounds":
@@ -2656,7 +2719,7 @@ class WindowControls(InputRouting):
         alt = alt_pressed(event, self.window_keys_down)
         # Closing the host window must bypass intro, pause and menu filters.
         if event.keysym == "F4" and alt:
-            self.root.destroy()
+            self.exit_game()
             return "break"
         if event.keysym in EXTERNAL_CAPTURE_KEYS:
             # Windows Tk binds F10 to WinMenuKey even without a menu bar.

@@ -73,7 +73,7 @@ class WindowAspect:
             return self.controls.DefSubclassProc(hwnd, message, edge, address)
 
         self.callback = callback
-        root.bind('<Map>', self.mapped, add='+')
+        self.map_binding = root.bind('<Map>', self.mapped, add='+')
         canvas.bind('<Configure>', self.refresh_metrics, add='+')
         if root.winfo_ismapped():
             self.install()
@@ -81,6 +81,13 @@ class WindowAspect:
     def mapped(self, event):
         if event.widget is self.root:
             self.install()
+
+    def close(self):
+        """Stop intercepting resizes before returning the HWND to the launcher."""
+        self.root.unbind('<Map>', self.map_binding)
+        if self.hwnd is not None:
+            self.controls.RemoveWindowSubclass(self.hwnd, self.callback, id(self))
+            self.hwnd = None
 
     def install(self):
         import ctypes

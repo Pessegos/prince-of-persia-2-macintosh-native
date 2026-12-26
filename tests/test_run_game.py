@@ -1,5 +1,6 @@
 from pathlib import Path
 import json
+import os
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -14,6 +15,29 @@ PREPARED_CUES = tuple(map(str, (10019, 24, 32, 46, 47, 48, 49, 50, 297, *CAVERN_
 
 
 class InstallationTests(unittest.TestCase):
+    def test_windows_blas_default_precedes_pygame_and_preserves_the_environment(self):
+        key = "OPENBLAS_NUM_THREADS"
+        for original, fail in ((None, False), ("3", False), (None, True)):
+            seen = {}
+
+            def observe(name):
+                seen[name] = os.environ.get(key)
+                if fail and name == "pygame.mixer":
+                    raise ImportError
+
+            with self.subTest(original=original, fail=fail), patch.dict(os.environ), \
+                    patch.object(run_game.sys, "platform", "win32"), \
+                    patch.object(run_game, "import_module", side_effect=observe):
+                if original is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = original
+                self.assertEqual(bool(run_game.dependency_errors()), fail)
+                self.assertEqual(seen["pygame.mixer"], original or "1")
+                if not fail:
+                    self.assertEqual(seen["numpy"], original or "1")
+                self.assertEqual(os.environ.get(key), original)
+
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -337,7 +361,7 @@ class InstallationTests(unittest.TestCase):
             run_game.main(["--check"])
         launch.assert_not_called()
 
-    def test_unfinished_restore_blocks_startup_and_check_before_asset_checks(self):
+    def test_unfinished_restore_blocks_startup_launcher_and_check_before_asset_checks(self):
         from pop2.asset_install import RecoveryPending
 
         with (
@@ -346,11 +370,11 @@ class InstallationTests(unittest.TestCase):
             patch.object(run_game, "launch_game") as launch,
             patch.object(run_game.sys, "stderr"),
         ):
-            for args in ([], ["--check"]):
+            for args in ([], ["--check"], ["--launcher"]):
                 with self.subTest(args=args), self.assertRaises(SystemExit) as error:
                     run_game.main(args)
                 self.assertEqual(error.exception.code, 1)
-            self.assertEqual(restore.call_count, 2)
+            self.assertEqual(restore.call_count, 3)
             check.assert_not_called()
             launch.assert_not_called()
 

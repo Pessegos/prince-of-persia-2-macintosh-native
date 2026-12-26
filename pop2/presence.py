@@ -209,7 +209,6 @@ class Presence:
         self.client = None
         self.after_id = None
         self.status = ''
-        scene.root.bind('<Destroy>', self.on_destroy, add='+')
 
     def on_destroy(self, event):
         if event.widget is self.scene.root:

@@ -35,14 +35,29 @@ def smoke_test():
     root.withdraw()
     levels = []
     audio = None
-    original = tk.Tk
     try:
-        if not run_game.missing_assets():
+        missing = run_game.missing_assets()
+        if sys.platform == 'win32':
+            from pop2.launcher.app import Launcher
+
+            launcher = Launcher(PROJECT_DIR, missing, root=root)
+            if missing:
+                launcher.quit()
+                launcher.desk.close()
+                if launcher.page != 'setup':
+                    raise RuntimeError('Fresh launcher did not offer import')
+            else:
+                window_id = root.winfo_id()
+                root.after_idle(launcher.action, 'play')
+                timeout = root.after(10000, launcher.quit)
+                if launcher.run() is not root:
+                    raise RuntimeError('Play Game did not transfer its window')
+                root.after_cancel(timeout)
+        if not missing:
             from pop2.audio import AudioEngine
             from pop2.scene_prototype import ScenePrototype
-            tk.Tk = lambda: root
             audio = AudioEngine()
-            scene = ScenePrototype(peaceful=True, audio=audio, with_intro=True)
+            scene = ScenePrototype(peaceful=True, audio=audio, with_intro=True, root=root)
             root.after(300, root.quit)
             root.mainloop()
             if scene.native_viewport.getbbox() is None:
@@ -56,13 +71,83 @@ def smoke_test():
                 if scene.native_viewport.getbbox() is None:
                     raise RuntimeError(f'Level {number} is blank')
                 levels.append(number)
+            if sys.platform == 'win32':
+                # The hidden smoke run must never advertise a game on Discord.
+                scene.discord_presence = 'off'
+                root.after(0, scene.exit_game)
+                scene.run_from_launcher()
+                audio.close()
+                audio = None
+                if scene.presence.scene is not None or scene.career is not None:
+                    raise RuntimeError('Game session still active on return to launcher')
+                if root.winfo_id() != window_id or root.winfo_children():
+                    raise RuntimeError('Game did not release its launcher window')
+                harbour = Launcher(PROJECT_DIR, root=root, returning=True)
+                root.after(1100, harbour.quit)
+                harbour.run()
+                root = None  # Quitting the launcher owns final destruction.
+                if harbour.page != 'home' or harbour.desk.motion:
+                    raise RuntimeError('Game did not return to the launcher')
     finally:
-        tk.Tk = original
         if audio is not None:
             audio.close()
-        root.destroy()
+        if root is not None:
+            root.destroy()
     print(json.dumps(dict(dependencies=True, support_art=True, tk=True, levels=levels,
                           project=str(PROJECT_DIR))), flush=True)
+
+
+def smoke_launcher_import(image):
+    """Cancel during scenery recovery, then use the same window and image."""
+    import tkinter as tk
+    from time import monotonic
+    from pop2.launcher.app import Launcher
+    from pop2.paths import PROJECT_DIR
+    from pop2.preferences import load_preferences
+
+    root = tk.Tk()
+    root.withdraw()
+    launcher = Launcher(PROJECT_DIR, ['Prince.rsrc'], root=root)
+    previous = load_preferences().game_image
+    started = monotonic()
+    launcher.start(Path(image))
+    task = launcher.task
+    cancelled = False
+    times = {}
+
+    def watch():
+        nonlocal cancelled, started, task
+        if launcher.page == 'error' or monotonic() - started > 420:
+            launcher.quit()
+            return
+        if not cancelled and launcher.stages.get('scenery', (0,))[0]:
+            launcher.action('stop')
+            cancelled = True
+        if not launcher.task and launcher.page == 'setup':
+            if (not cancelled or times or task.process is not None
+                    or any((PROJECT_DIR / 'assets').iterdir())
+                    or load_preferences().game_image != previous
+                    or launcher.offered != Path(image) or launcher.desk.default != 'use'):
+                launcher.quit()
+                return
+            times['cancel'] = round(monotonic() - started, 2)
+            started = monotonic()
+            launcher.action('use')
+            task = launcher.task
+        if not launcher.task and launcher.page == 'home':
+            launcher.quit()
+        else:
+            root.after(50, watch)
+
+    root.after(50, watch)
+    launcher.run()
+    if 'cancel' not in times:
+        raise RuntimeError(f'Frozen launcher did not cancel cleanly: {launcher.status}')
+    if (not task or task.process is not None or not launcher.completed or launcher.page != 'home'
+            or load_preferences().game_image != str(Path(image).resolve())):
+        raise RuntimeError(f'Frozen launcher import failed: {launcher.status}')
+    times['complete'] = round(monotonic() - started, 2)
+    print(json.dumps(dict(import_seconds=times)), flush=True)
 
 
 def smoke_import(image):
@@ -158,9 +243,14 @@ def main(argv=None):
     elif argv == ['--smoke-test']:
         smoke_test()
     elif len(argv) == 2 and argv[0] == '--smoke-import':
-        smoke_import(argv[1])
+        if sys.platform == 'win32':
+            smoke_launcher_import(argv[1])
+        else:
+            smoke_import(argv[1])
     else:
         import run_game
+        if sys.platform == 'win32' and Path(sys.executable).stem.casefold() == 'pop2 launcher':
+            argv = ['--launcher', *argv]
         try:
             run_game.main(argv)
         except (Exception, SystemExit) as error:
@@ -168,7 +258,7 @@ def main(argv=None):
                 return
             import traceback
             traceback.print_exc()
-            if Path(sys.executable).stem == 'PoP2Mac' and sys.platform == 'win32':
+            if Path(sys.executable).stem.casefold() in ('pop2mac', 'pop2 launcher') and sys.platform == 'win32':
                 import ctypes
                 ctypes.windll.user32.MessageBoxW(None, f'{error}\n\nDetails: {OUTPUT_DIR / "game.log"}',
                                                 'Prince of Persia 2', 0x10)

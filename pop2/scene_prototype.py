@@ -252,7 +252,8 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
     def level_complete(self, value):
         self.game.complete = value
 
-    def __init__(self, with_guard=True, peaceful=False, audio=None, with_intro=False, level_number=1):
+    def __init__(self, with_guard=True, peaceful=False, audio=None, with_intro=False, level_number=1,
+                 root=None):
         self.with_intro = with_intro
         self.intro = None
         self.intro_assets = None
@@ -363,11 +364,19 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
         self.development_levels()
         self.create_window("Prince of Persia 2 Macintosh Native (WIP)" if with_guard
                            else "Prince of Persia 2 Macintosh Native - Animation Preview (WIP)",
-                           scale=SCALE)
-        self.root.bind('<Destroy>', self.destroy_practice, add='+')
+                           scale=SCALE, root=root)
+        self._bind_game('<Destroy>', self.destroy_practice, add='+')
         self.follow_pending_ghost()
-        windowed_geometry = centered_window_geometry(
-            self.root, VISIBLE_SIZE[0] * SCALE, VISIBLE_SIZE[1] * SCALE)
+        size = VISIBLE_SIZE[0] * SCALE, VISIBLE_SIZE[1] * SCALE
+        if root is not None:
+            from pop2.launcher.display import work_area
+
+            fitted, windowed_geometry = work_area(root).fit(*size)
+            # A large taskbar and title bar can leave less than one native frame.
+            if fitted[1] < VISIBLE_SIZE[1]:
+                self.root.minsize(*fitted)
+        else:
+            windowed_geometry = centered_window_geometry(self.root, *size)
         if preferences.fullscreen:
             self.toggle_fullscreen(windowed_geometry=windowed_geometry, windowed_state="normal")
         else:
@@ -389,6 +398,7 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
             round(interval), self.advance_animation
         )
         self.presence = Presence(self)
+        self._bind_game('<Destroy>', self.presence.on_destroy, add='+')
 
     def load_actor_sheets(self):
         self.kid = self.resources.kid
@@ -2869,7 +2879,7 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
 
         messagebox.showerror('Copy protection', 'Three incorrect answers. Select OK to exit.',
                              parent=self.root)
-        self.root.destroy()
+        self.exit_game()
 
     def resume_combat_turn(self):
         combat = getattr(self, "combat", None)

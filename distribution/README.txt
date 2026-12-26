@@ -1,7 +1,7 @@
 Prince of Persia 2 Macintosh Native - Windows development build
 
 Extract the ENTIRE ZIP to a folder where you can write files, then open
-PoP2Mac.exe. Keep the entire _internal folder beside it.
+PoP2Mac.exe. Keep the entire _internal folder beside both executables.
 You do not need to install Python or the dependencies separately.
 
 First launch
@@ -10,8 +10,16 @@ First launch
   either image directly without mounting it. A DOS-only copy won't work
   on its own. Game files and Roland ROMs are not included.
 
-  You can safely cancel the import. If it gets interrupted, reopen the
-  game so it can restore your previous files.
+  Choose Stop to cancel the import. If it gets interrupted, reopen the
+  game to restore your previous files. Once the files are ready, choose
+  Play Game.
+
+Starting the game
+  PoP2Mac.exe starts the game directly after the first import.
+  PoP2 Launcher.exe always opens the launcher. Use it to replace game
+  files, change themes or open your saves and screenshots folders.
+  If you start a game from the launcher, quitting returns you to it.
+  Both programs use the same installation.
 
 Soundtracks
   Open F1 > Options > Sound settings > Soundtrack. Macintosh is the default.

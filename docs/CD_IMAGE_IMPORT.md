@@ -76,7 +76,7 @@ the files individually so cancellation and rollback preserve existing data.
 
 ## Cancelling and recovering an import
 
-The game-files window and `--prepare` share one import lock. They check
+The launcher and `--prepare` share one import lock. They check
 the new files in a temporary directory before replacing anything. If you
 cancel or a file is locked during replacement, the installer restores
 the previous files. A second import must wait for the first to finish.
@@ -89,7 +89,7 @@ succeeds.
 
 ## Repeat imports
 
-The game-files window and `--prepare` keep a local `rendered/import-receipt.json`
+The launcher and `--prepare` keep a local `rendered/import-receipt.json`
 after a successful installation. It contains relative file names and SHA-256
 checksums. Verification covers the disk contents, the packaged build, the
 renderer and any DOS audio sources and selected MT-32 ROMs. The worker also

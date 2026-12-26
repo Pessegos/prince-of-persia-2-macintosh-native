@@ -32,6 +32,11 @@ class Preferences:
     # The disk image of the last completed import, offered again by the
     # game-files window (also in a new installation folder).
     game_image: str = ''
+    launcher_theme: str = ''
+    launcher_sounds: bool = True
+    launcher_music_percent: int = 50
+    launcher_music_resume_percent: int = 50
+    launcher_icon_positions: dict = field(default_factory=dict)
     # The F3 map's room numbers (its toolbar's # button).
     map_room_numbers: bool = False
     # Where the music comes from: 'mac', 'dos-sb', 'dos-mt32' or 'dos-speaker'
@@ -103,6 +108,21 @@ def load_preferences():
     for name in PATHS:
         if kept.get(name):
             kept[name] = str(restored(kept[name]))
+    kept['launcher_icon_positions'] = {
+        name: point for name, point in kept.get('launcher_icon_positions', {}).items()
+        if name in ('launcher', 'files') and isinstance(point, list)
+        and len(point) == 2 and all(type(axis) is int for axis in point)
+    }
+    resume = kept.get('launcher_music_resume_percent')
+    if type(resume) is not int or not 1 <= resume <= 100:
+        kept.pop('launcher_music_resume_percent', None)
+    # Early launcher previews saved a preset, with -1 for an untouched slider.
+    level = data.get('launcher_music_percent', -1)
+    if type(level) is not int or not 0 <= level <= 100:
+        kept.pop('launcher_music_percent', None)
+        preset = data.get('launcher_music')
+        if level == -1 and type(preset) is int and 0 <= preset <= 3:
+            kept['launcher_music_percent'] = (0, 36, 60, 100)[preset]
     return Preferences(**kept)
 
 
