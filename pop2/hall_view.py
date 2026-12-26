@@ -145,11 +145,14 @@ def caret_at(page, font, x):
 
 
 def date_label(finish, *, short=False):
+    from pop2.replay_library import recorded_at
+
+    when = recorded_at(finish)
     try:
-        local = finish.victory.finished_at.astimezone()
+        local = when.astimezone()
     except (OSError, OverflowError, ValueError):
         # Windows localtime covers a smaller range than ISO dates.
-        local = finish.victory.finished_at
+        local = when
     date = f'{local.day} {MONTHS[local.month - 1]}'
     return date if short else f'{date} {local.year}'
 
@@ -452,7 +455,9 @@ class HallView:
                     'best': 'Your five fastest full runs without assists.',
                     'history': 'Every saved victory, newest first.',
                     'classic': 'Ranked by minutes remaining.',
-                    'replays': ('Watch, compare or share replays.' if page.speed.ghost.ids else
+                    'replays': ('Watch or save your current run.' if page.library.current else
+                                'Watch, compare or share replays.' if page.speed.ghost.ids else
+                                'Watch your saved runs in Unfinished.' if page.library.saved else
                                 'Import a replay to watch or race.'),
                     'statistics': 'Explore death maps and win trends.',
                     'speedrun': 'Timer, splits, ghosts and practice.',
@@ -611,10 +616,16 @@ class HallView:
         elif rename:
             finish = page.library.selected
             self.title('Rename replay')
-            self.hero(finish.campaign, finish.victory.minutes, date_label(finish))
-            self.text('Player    ' + finish.name, 256, 143, self.white, width=396)
+            if page.library.private:
+                self.text(format_time(finish.ticks), 256, 85, self.gold, width=396, scale=2)
+                self.text(date_label(finish), 256, 116, self.muted)
+                self.text(finish.name, 256, 143, self.white, width=396)
+            else:
+                self.hero(finish.campaign, finish.victory.minutes, date_label(finish))
+                self.text('Player    ' + finish.name, 256, 143, self.white, width=396)
             self.text('Local name', 256, 195, self.muted)
-            self.text(page.error or 'Leave blank to use the player name.', 256, 266,
+            blank = 'Leave blank for the level name.' if page.library.private else 'Leave blank to use the player name.'
+            self.text(page.error or blank, 256, 266,
                       c('#ff9b9b') if page.error else self.muted, width=402)
             self.button('letters', 'Letters')
             self.button('skip', 'Cancel')

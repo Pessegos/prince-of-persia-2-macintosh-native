@@ -2,7 +2,8 @@
 
 from dataclasses import dataclass, field
 
-from pop2 import ghost_files, replay_files
+from pop2 import ghost_files, replay_files, unfinished
+from pop2.current_run import CurrentRun
 from pop2.hall_history import MAX_ENTRIES, Finish, recent
 from pop2.replay_notes import Note, change_note, read_notes
 from pop2.speedrun import COMMUNITY
@@ -19,15 +20,22 @@ class ReplayLibrary:
     tab: str = 'mine'
     page: int = 0
     rows: list = field(default_factory=list)
-    selected: Finish | None = None
+    selected: Finish | unfinished.Unfinished | None = None
+    current: CurrentRun | None = None
+    saved: list = field(default_factory=list)
     notes: dict = field(default_factory=dict)
     notes_error: bool = False
     notice: str = ''
     failed: bool = False
 
-    TABS = ('mine', 'imported', 'favorites')
+    TABS = ('mine', 'imported', 'unfinished', 'favorites')
+
+    @property
+    def private(self):
+        return isinstance(self.selected, unfinished.Unfinished)
 
     def load(self, hall):
+        self.saved = unfinished.saved(hall.path)
         try:
             self.notes = read_notes(hall.path)
             self.notes_error = False
@@ -35,6 +43,8 @@ class ReplayLibrary:
             self.notes_error = True
 
     def note(self, finish):
+        if isinstance(finish, unfinished.Unfinished):
+            return finish.note
         return self.notes.get(finish.key, Note())
 
     def name(self, finish):
@@ -59,20 +69,26 @@ class ReplayLibrary:
 
     def open(self, hall):
         self.load(hall)
-        if self.tab == 'mine' and not self.own(hall) and hall.speed.imports:
-            self.tab = 'imported'
+        if self.tab == 'mine' and not self.own(hall):
+            if self.saved:
+                self.tab = 'unfinished'
+            elif hall.speed.imports:
+                self.tab = 'imported'
         return self.show(hall, self.tab)
 
     def show(self, hall, tab, index=0):
         self.view, self.tab, self.selected = 'list', tab, None
         if tab == 'favorites':
-            both = self.own(hall) + hall.speed.imports
-            self.rows = recent([f for f in both if self.note(f).favorite])
+            rows = self.own(hall) + hall.speed.imports + self.saved
+            self.rows = sorted((f for f in reversed(rows) if self.note(f).favorite),
+                               key=recorded_at, reverse=True)
+        elif tab == 'unfinished':
+            self.rows = self.saved
         else:
             self.rows = self.own(hall) if tab == 'mine' else hall.speed.imports
         self.page, hall.focus = divmod(min(index, max(0, len(self.rows) - 1)), MAX_ENTRIES)
         if not self.rows:
-            hall.focus = 'import'
+            hall.focus = 'current' if self.current else 'import'
         return self.message()
 
     def turn_page(self, hall, step):
@@ -89,12 +105,21 @@ class ReplayLibrary:
         return self.message()
 
     def controls(self, hall):
+        if self.view == 'current':
+            items = ['watch_current']
+            if self.current.completed:
+                items.append('last_level')
+            if self.current.death:
+                items.append('last_death')
+            return [*items, 'save_replay', 'back']
         if self.view == 'remove':
             return ['cancel', 'confirm']
         if self.view == 'levels':
             return ['compare', 'back'] if hall.can_compare else ['back']
         if self.view == 'detail':
             items = ['rename', 'favorite', 'replay', 'highlights']
+            if self.private:
+                return [*items, 'remove', 'back']
             if self.selected.ranked:
                 items.append('ghost')
             items.append('levels')
@@ -104,7 +129,8 @@ class ReplayLibrary:
             if self.selected.shared:
                 items.append('remove')
             return [*items, 'back']
-        items = list(range(len(self.visible)))
+        items = ['current'] if self.current else []
+        items.extend(range(len(self.visible)))
         if self.page:
             items.append('prev')
         if self.page + 1 < self.pages:
@@ -113,10 +139,17 @@ class ReplayLibrary:
 
     def change(self, hall, finish, **values):
         try:
+            if isinstance(finish, unfinished.Unfinished):
+                updated = unfinished.change_note(finish, hall.path, **values)
+                self.saved[self.saved.index(finish)] = updated
+                self.rows[self.rows.index(finish)] = updated
+                if self.selected == finish:
+                    self.selected = updated
+                return True
             self.notes = change_note(finish, hall.path, **values)
             self.notes_error = False
             return True
-        except (OSError, ValueError):
+        except ghost_files.FILE_ERRORS:
             self.message('Could not save your library changes.', failed=True)
             return False
 
@@ -140,7 +173,9 @@ class ReplayLibrary:
     def back(self, hall):
         if self.view == 'rename':
             return self.finish_name(hall, save=False)
-        if self.view in ('remove', 'levels'):
+        if self.view == 'current':
+            self.view, hall.focus = 'list', 'current'
+        elif self.view in ('remove', 'levels'):
             hall.focus = 'remove' if self.view == 'remove' else 'levels'
             self.view = 'detail'
         elif self.view == 'detail':
@@ -148,6 +183,36 @@ class ReplayLibrary:
         else:
             self.view, hall.focus = '', 'replays'
         return self.message()
+
+    def watch(self, hall, item, *, highlights=False):
+        if not isinstance(item, unfinished.Unfinished):
+            return hall.watch_finish(item, highlights=highlights)
+        ghost = hall.speed.ghost
+        try:
+            track = unfinished.read(item, ghost.resources, hall.path)
+        except ghost_files.FILE_ERRORS:
+            return self.message('Cannot open this unfinished replay.', failed=True)
+        return ghost.watch(hall.speed, track, saved=item, highlights=highlights)
+
+    def current_action(self, hall, key):
+        live, ghost = self.current, hall.speed.ghost
+        if key == 'save_replay':
+            try:
+                info, new = unfinished.save(live, ghost.resources, hall.path)
+            except ghost_files.FILE_ERRORS:
+                return self.message('Could not save this replay.', failed=True)
+            self.saved = [info, *(f for f in self.saved if f.key != info.key)]
+            self.saved.sort(key=recorded_at, reverse=True)
+            self.show(hall, 'unfinished', self.saved.index(info))
+            self.detail(hall, info)
+            return self.message('Saved in Unfinished.' if new else 'Already in Unfinished.')
+        if key == 'watch_current':
+            return ghost.watch(hall.speed, live.replay, ending=live.ending)
+        if key == 'last_level' and live.completed:
+            return ghost.watch(hall.speed, live.last_level(), ending='end')
+        if key == 'last_death' and live.death:
+            return ghost.watch(hall.speed, live.last_death(), ending='death')
+        return 'changed'
 
     def receive(self, hall, path):
         try:
@@ -182,6 +247,17 @@ class ReplayLibrary:
     def remove(self, hall):
         finish = self.selected
         index = self.rows.index(finish)
+        if self.private:
+            try:
+                complete = unfinished.remove(finish, hall.path)
+            except ghost_files.FILE_ERRORS:
+                self.back(hall)
+                return self.message('Could not delete this replay.', failed=True)
+            self.saved.remove(finish)
+            self.show(hall, self.tab, index)
+            if not complete:
+                return self.message('Replay deleted. Bookmarks remain.', failed=True)
+            return self.message('Replay deleted.')
         try:
             replay_files.remove_import(finish, hall.path)
         except ghost_files.FILE_ERRORS:
@@ -204,6 +280,9 @@ class ReplayLibrary:
         if key in ('Return', 'KP_Enter', 'space'):
             return self.activate(hall)
         if self.view == 'list':
+            if key.lower() == 'c' and self.current:
+                hall.focus = 'current'
+                return self.activate(hall)
             if key in ('Left', 'Right'):
                 i = self.TABS.index(self.tab) + (-1 if key == 'Left' else 1)
                 return self.show(hall, self.TABS[i % len(self.TABS)])
@@ -230,10 +309,14 @@ class ReplayLibrary:
         self.message()
         if key in ('back', 'cancel'):
             return self.back(hall)
+        if self.view == 'current':
+            return self.current_action(hall, key)
         if self.view == 'list':
             if key in self.TABS:
                 return self.show(hall, key)
-            if key in ('prev', 'next'):
+            if key == 'current' and self.current:
+                self.view, hall.focus = 'current', 'watch_current'
+            elif key in ('prev', 'next'):
                 self.turn_page(hall, 1 if key == 'next' else -1)
             elif key == 'import':
                 return 'replay_import'
@@ -244,7 +327,7 @@ class ReplayLibrary:
                 return self.favorite(hall, self.visible[key.index])
             elif isinstance(key, ReplayRow):
                 hall.focus = key.index
-                return hall.watch_finish(self.visible[key.index])
+                return self.watch(hall, self.visible[key.index])
             return 'changed'
         if self.view == 'remove':
             return self.remove(hall) if key == 'confirm' else 'changed'
@@ -268,5 +351,9 @@ class ReplayLibrary:
             hall.speed.open(hall.history)
             return hall.speed.ghost.open(hall.speed, self.selected)
         elif key in ('replay', 'highlights'):
-            return hall.watch_finish(self.selected, highlights=key == 'highlights')
+            return self.watch(hall, self.selected, highlights=key == 'highlights')
         return 'changed'
+
+
+def recorded_at(item):
+    return item.saved_at if isinstance(item, unfinished.Unfinished) else item.victory.finished_at

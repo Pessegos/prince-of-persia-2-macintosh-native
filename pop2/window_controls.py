@@ -2135,6 +2135,12 @@ class WindowControls(InputRouting):
         elif getattr(self, 'game', None) is not None:
             speed.run = self.game.campaign
             speed.through = self.game.level.number - 1 + int(self.game.complete)
+            if (minutes is None and getattr(self, 'demo', None) is None
+                    and getattr(self, 'attract_stage', None) not in ('intro', 'demo', 'credits')):
+                from pop2.current_run import CurrentRun
+
+                menu.hall_page.library.current = CurrentRun.paused(
+                    getattr(self, 'recording', None), speed.run, speed.through, practice=speed.practicing)
         if practice_result:
             speed.open(menu.hall_page.history)
             speed.result, speed.options = practice_result, practice_result.options
