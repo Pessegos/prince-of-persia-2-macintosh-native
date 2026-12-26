@@ -54,6 +54,8 @@ import random
 import numpy
 from PIL import Image
 
+from pop2 import beach_gull
+from pop2.beach_gull import PERCH_GULLS, PERCH_SIZES
 from pop2.stepwise import completed
 
 BEACH_LEVELS = frozenset({2})
@@ -270,7 +272,6 @@ PERCH_ALARM, PERCH_TOO_NEAR = 80, 40
 PERCH_HERE = 3
 PERCH_FROM = (240, 400)
 PERCH_SPEED = (3.5, 5.5)    # pixels a tick flying in, on the whole way
-PERCH_EASE = 1.6            # how it slows coming down (1: not at all)
 PERCH_TURN, PERCH_REST, PERCH_REST_TICKS = 0.012, 0.004, (40, 120)
 PERCH_INKS = dict(W=FOAM, w=(233, 218, 201), G=(144, 140, 135), g=(127, 127, 127), K=(45, 48, 39),
                   Y=(240, 195, 90), y=(205, 140, 61), R=(214, 80, 2), k=(45, 48, 39), L=(240, 155, 136))
@@ -2082,185 +2083,6 @@ class Fish:
         return [(numpy.array(xs), numpy.array(ys), numpy.array(colours))]
 
 
-def perch_sprite(*rows, below=0):
-    """((dx, dy, ink letter), ...) of a picture of rows of letters facing right, from the
-    middle of its feet's row: its last, or this many rows above its last (a wing down)."""
-    bottom, middle = len(rows) - 1 - below, len(rows[0]) // 2
-    return tuple((x - middle, y - bottom, letter) for y, row in enumerate(rows)
-                 for x, letter in enumerate(row) if letter != '.')
-
-
-# Standing, resting on its belly, landing (wings up, legs down) and flying (wings up,
-# level, down), seen from the side facing right, in three sizes: the big one with a red
-# spot on its bill and a darker tip. Flying, its wing is as big as the bird and its body
-# where it is standing (the last rows of a flight picture are its legs' room), so that
-# it neither shrinks nor drops as it takes off.
-PERCH_GULLS = {
-    'big': dict(
-        stand=perch_sprite('...........WWW.....',
-                           '..........WWWWW....',
-                           '..........WWWWkW...',
-                           '..........WWWWWWYYY',
-                           '...........WWWW.Ry.',
-                           '...........wWWW....',
-                           '.......GGGGGWWWW...',
-                           '.....GGGGGGGGWWWW..',
-                           '....GGGGGGGGGGWWWW.',
-                           '...KGGGGGGGGGgWWWW.',
-                           '..KKKgGGGGGGgWWWWw.',
-                           '.KKWKKggggggWWWWw..',
-                           'KKK...wwWWWWWWww...',
-                           '.......wwwwwww.....',
-                           '.........L.L.......',
-                           '.........L.L.......',
-                           '........LL.LL......'),
-        land=perch_sprite('.KK..............KK.',
-                          '..KG............GK..',
-                          '...GG..........GG...',
-                          '....GGG......GGG....',
-                          '.....GGGG..GGGWWW...',
-                          '......GGGGGGWWWWkW..',
-                          '.......WWWWWWWWWWYYY',
-                          '......wWWWWWWWWW.Ry.',
-                          '.......wwWWWWWww....',
-                          '.........L..L.......',
-                          '........LL..LL......'),
-        up=perch_sprite('.KK....................',
-                        '.KKK...................',
-                        '..KWGg.................',
-                        '..KGGGg................',
-                        '...GGGGg...............',
-                        '...WGGGGg..............',
-                        '....WGGGGg.............',
-                        '.....WGGGGg............',
-                        '......WGGGGg...........',
-                        '.......WGGGGg..WWW.....',
-                        '........WGGGGgWWWWW....',
-                        '.W.......GGGGWWWWkW....',
-                        '.WWWWWWGGGGGWWWWWWWYYY.',
-                        '..WWWWWWWWWWWWWWWWW.Ry.',
-                        '...wwWWWWWWWWWWWWw.....',
-                        '......wwwwwwwwwww......',
-                        '.......................',
-                        '.......................',
-                        '.......................'),
-        level=perch_sprite('KK.....................',
-                           '.KKGG..................',
-                           '..WWGGGGg..............',
-                           '....WWGGGGGg...........',
-                           '......WWGGGGGg.WWW.....',
-                           '........WWGGGgWWWWW....',
-                           '.W.......GGGGWWWWkW....',
-                           '.WWWWWWGGGGGWWWWWWWYYY.',
-                           '..WWWWWWWWWWWWWWWWW.Ry.',
-                           '...wwWWWWWWWWWWWWw.....',
-                           '......wwwwwwwwwww......',
-                           '.......................',
-                           '.......................',
-                           '.......................'),
-        down=perch_sprite('...............WWW.....',
-                          '..............WWWWW....',
-                          '.W.......GGGGWWWWkW....',
-                          '.WWWWWWGGGGGWWWWWWWYYY.',
-                          '..WWWWWGGGGGGWWWWW.Ry..',
-                          '...wwWGGGGGGGWWWw......',
-                          '.....wGGGGGGGwww.......',
-                          '......GGGGGG...........',
-                          '.....WGGGGG............',
-                          '.....WGGGG.............',
-                          '.....KKGG..............',
-                          '....KKK................',
-                          '....KK.................', below=3),
-    ),
-    'medium': dict(
-        stand=perch_sprite('.......WW..',
-                           '......WWWW.',
-                           '......WWkYY',
-                           '.......WW..',
-                           '.....wWWW..',
-                           '..GGGGGWWW.',
-                           '.GGGGGGGWWw',
-                           'KKGGGGGGWw.',
-                           '.KKgGGwww..',
-                           '......L.L..'),
-        land=perch_sprite('..K....K...',
-                          '...G..G....',
-                          '....GG..WW.',
-                          '...WWWWWWkY',
-                          '....wWWW...',
-                          '.....L.L...'),
-        up=perch_sprite('...KK..........',
-                        '...KWG.........',
-                        '....WGGg.......',
-                        '.....WGGg......',
-                        '......WGGg.WW..',
-                        '.W.....GGgWWWkY',
-                        '.WWWWWWGGWWWWYY',
-                        '..wwWWWWWWWWw..',
-                        '....wwwwwww....',
-                        '...............'),
-        level=perch_sprite('..KKG..........',
-                           '...WWGGGg......',
-                           '.....WWGGg.WW..',
-                           '.W.....GGgWWWkY',
-                           '.WWWWWWGGWWWWYY',
-                           '..wwWWWWWWWWw..',
-                           '....wwwwwww....',
-                           '...............'),
-        down=perch_sprite('...........WW..',
-                          '.W.....GG.WWWkY',
-                          '.WWWWWWGGWWWWYY',
-                          '..wwWGGGGWWWw..',
-                          '....wGGGGww....',
-                          '....WGGG.......',
-                          '...KKG.........',
-                          '...K...........', below=2),
-    ),
-    'small': dict(
-        stand=perch_sprite('.....WW.',
-                           '....WWkY',
-                           '....wWW.',
-                           '.GGGWWW.',
-                           'KGGGGWw.',
-                           '.KGGww..',
-                           '....L.L.'),
-        land=perch_sprite('.K...K..',
-                          '..G.G.W.',
-                          '..WWWWkY',
-                          '...wWW..',
-                          '...L.L..'),
-        up=perch_sprite('.KK.......',
-                        '..KG......',
-                        '...WGg....',
-                        '....WGgWW.',
-                        '.W...GWWkY',
-                        '..WWWWWWY.',
-                        '...wwww...',
-                        '..........'),
-        level=perch_sprite('.KKG......',
-                           '...WGGgWW.',
-                           '.W...GWWkY',
-                           '..WWWWWWY.',
-                           '...wwww...',
-                           '..........'),
-        down=perch_sprite('.......WW.',
-                          '.W...GWWkY',
-                          '..WWWGGWY.',
-                          '...wGGww..',
-                          '...WGG....',
-                          '..KK......', below=1),
-    ),
-}
-for _gull in PERCH_GULLS.values():
-    # Resting on its belly: standing, its legs folded under it.
-    _legs = {dy for _dx, dy, ink in _gull['stand'] if ink == 'L'}
-    _legs -= {dy for _dx, dy, ink in _gull['stand'] if ink != 'L'}
-    _gull['rest'] = tuple((dx, dy + len(_legs), ink) for dx, dy, ink in _gull['stand'] if ink != 'L')
-# How tall each stands.
-PERCH_SIZES = {size: 1 - min(dy for _dx, dy, _ink in gull['stand']) for size, gull in PERCH_GULLS.items()}
-PERCH_BEAT = ('up', 'level', 'down', 'level')
-
-
 def perch_size(base):
     """The size of a gull on wood resting on row base: the one nearest its height there."""
     tall = PERCH_TALL * (base - HORIZON_Y) / (PERCH_FEET_ROW - HORIZON_Y)
@@ -2285,8 +2107,10 @@ class PerchGull:
     flight: int = 0
     facing: int = 1
     resting: int = 0
-    speed: tuple = (0.0, 0.0)
     beat: int = 0
+    turned: int = -10
+    sat: int = -10
+    launching: str = 'lift'
 
     def __post_init__(self):
         self.until = self.rng.randint(*PERCH_FIRST)
@@ -2324,50 +2148,99 @@ class PerchGull:
             self.x, self.y = self.start
             self.flight = max(24, round(abs(perch[0] - x) / rng.uniform(*PERCH_SPEED)))
             self.state, self.born, self.facing = 'coming', tick, way
+            self.beat = 0
             return
-        self.beat += 1
         if self.state == 'coming':
-            share = min(1.0, (tick - self.born) / self.flight)
-            ease = 1 - (1 - share) ** PERCH_EASE
-            self.x = self.start[0] + (self.perch[0] - self.start[0]) * ease
-            self.y = self.start[1] + (self.perch[1] - self.start[1]) * ease
-            if share >= 1:
+            age = tick - self.born
+            if age >= self.flight:
+                self.x, self.y = self.perch[:2]
                 self.state, self.until, self.resting = 'standing', tick + rng.randint(*PERCH_STAY), 0
-            elif self.alarmed(footing, still):
+                return
+            # Approach on a shallow arc, then flare. Ease the descent
+            # separately so the last few strokes lift the chest above the wood.
+            u = age / self.flight
+            travel = u + 0.36 * u * (1 - u * u)
+            drop = 0.32 * u + 0.68 * u * u * (3 - 2 * u)
+            _, bob = beach_gull.approach(age, self.flight)
+            self.x = self.start[0] + (self.perch[0] - self.start[0]) * travel
+            height = (self.perch[1] - self.start[1]) * (1 - drop)
+            self.y = self.perch[1] - max(1.0, height - bob)
+            if self.alarmed(footing, still):
                 self.leave()
             return
         if self.state == 'standing':
-            if self.alarmed(footing, still) or tick >= self.until:
+            if self.alarmed(footing, still):
+                self.leave(footing.x)
+                return
+            if tick >= self.until:
                 self.leave()
+                return
+            if (tick - self.born - self.flight < len(beach_gull.TOUCH)
+                    or tick - self.turned < len(beach_gull.PIVOT)):
                 return
             if self.resting:
                 self.resting -= 1
             elif rng.random() < PERCH_REST:
+                self.sat = tick
                 self.resting = rng.randint(*PERCH_REST_TICKS)
             elif rng.random() < PERCH_TURN:
+                self.turned = tick
                 self.facing = -self.facing
             return
         if self.state == 'leaving':
-            vx, vy = self.speed
-            self.x, self.y = self.x + vx, self.y + vy
-            self.speed = (vx * 1.06, max(-3.0, vy * 1.04))
+            self.beat += 1
+            # Keep the feet planted for the push. An interrupted glide
+            # goes straight into flight without touching invisible ground.
+            if self.launching == 'air':
+                vx = 5.0
+                vy = 2.0
+            elif self.beat == 1:
+                return
+            else:
+                vx = min(5.8, 2.45 + 0.23 * self.beat)
+                vy = max(0.7, 3.6 - 0.11 * self.beat)
+                if 3 <= self.beat < 3 + 3 * len(beach_gull.BEAT):
+                    phase = (self.beat - 3) % len(beach_gull.BEAT)
+                    vy -= 0.45 * beach_gull.HEAVE[phase]
+            if self.beat > 28:
+                vy = 1.1 if self.pose(tick) in ('push', 'down', 'draw') else 0.45
+            self.x += vx * self.facing
+            self.y -= vy
             if not (-20 <= self.x <= self.extent + 20) or self.y < -20:
                 self.state, self.until, self.perch = 'away', tick + rng.randint(*PERCH_AWAY), None
 
-    def leave(self):
-        way = self.facing if self.rng.random() < 0.7 else -self.facing
-        self.state, self.facing, self.speed, self.resting, self.beat = 'leaving', way, (1.5 * way, -1.6), 0, 0
+    def leave(self, alarm_x=None):
+        if self.state == 'coming':
+            self.launching = 'air'
+        else:
+            if alarm_x is None or alarm_x == self.x:
+                way = self.facing if self.rng.random() < 0.7 else -self.facing
+            else:
+                way = 1 if alarm_x < self.x else -1
+            self.launching = 'turn' if way != self.facing else 'lift'
+            self.facing = way
+        self.state, self.resting, self.beat = 'leaving', 0, 0
 
     def pose(self, tick):
-        if self.state == 'standing':
-            return 'rest' if self.resting else 'stand'
-        if self.state == 'coming' and self.flight - (tick - self.born) <= 4:
-            return 'land'
-        if self.state == 'leaving' and self.beat <= 2:
-            return 'land'
-        if self.state == 'coming' and 0.35 < (tick - self.born) / self.flight < 0.6:
-            return 'level'   # a glide on the way in
-        return PERCH_BEAT[self.beat % len(PERCH_BEAT)]
+        if self.state == 'coming':
+            return beach_gull.approach(tick - self.born, self.flight)[0]
+        if self.state == 'leaving':
+            if self.launching == 'air':
+                return beach_gull.departure(self.beat)
+            if self.beat < 3:
+                if self.launching == 'turn':
+                    return ('front', 'turn', 'spring')[self.beat]
+                return ('lower', 'settle', 'spring')[self.beat]
+            return beach_gull.departure(self.beat - 3)
+        age = tick - self.born - self.flight
+        if 0 <= age < len(beach_gull.TOUCH):
+            return beach_gull.TOUCH[age]
+        if self.resting:
+            return 'sit' if tick == self.sat or self.resting == 1 else 'rest'
+        since_turn = tick - self.turned
+        if 0 <= since_turn < len(beach_gull.PIVOT):
+            return beach_gull.PIVOT[since_turn]
+        return beach_gull.idle(age, self.born)
 
     def pixels(self, tick, origin=0):
         """Its pixels in the room that starts at origin."""
@@ -2375,8 +2248,9 @@ class PerchGull:
             return []
         sprite = PERCH_GULLS[self.size()][self.pose(tick)]
         x, y = int(round(self.x)) - origin, int(round(self.y))
-        drawn = [(x + dx * self.facing, y + dy, PERCH_INKS[ink]) for dx, dy, ink in sprite
-                 if 0 <= x + dx * self.facing < WIDTH and 0 <= y + dy < HEIGHT]
+        facing = -self.facing if self.state == 'standing' and tick == self.turned else self.facing
+        drawn = [(x + dx * facing, y + dy, PERCH_INKS[ink]) for dx, dy, ink in sprite
+                 if 0 <= x + dx * facing < WIDTH and 0 <= y + dy < HEIGHT]
         if not drawn:
             return []
         xs, ys, colours = zip(*drawn)

@@ -173,26 +173,30 @@ fades.
 
 ## A gull resting
 
-By the lagoons (rooms 1 and 2, not by the cave) a gull now and then comes down to
-rest on the painting's wood: the plank on the dune, the wreck's timbers, the log
-and the rocks of the far shore. A perch is a flat top at least six columns wide of
-warm, darker-than-sand colour with twelve rows of open air above it, between rows
-140 and 300, its gull's feet on the row above its middle. One gull comes to the
-whole beach, to any perch of the rooms read so far, one in the room he is in three
-times as likely. Its first comes 3 to 10 seconds after the Prince reaches the beach.
-It flies in from 240 to 400 pixels off, out of sight of his room (from beyond its
-side if that would be in it), at 3.5 to 5.5 pixels a tick on the whole, gliding
-part of the way, slowing as it comes down and landing wings up and legs down for
-four ticks. It stands 20 to 50 seconds, turning about now and then and at times
-sitting on its belly for a few seconds, then takes off the way it faces (now and
-then the other) and flies off climbing. The next comes 30 to 75 seconds later.
+By the lagoons (rooms 1 and 2) a single gull chooses between the plank
+on the dune, the wreck, the log and the rocks of the far shore. Each
+perch is a flat top of warm, dark pixels at least six columns wide with
+twelve rows of air above it, between rows 140 and 300. Perches in the
+current room get three times the weight of others. The first visit
+starts after 3 to 10 seconds. The next starts 30 to 75 seconds after
+the previous gull leaves the beach.
 
-Flying, it is as big as it is standing: the first rounds' flying gull was a thin
-stick, and the user saw it shrink and flatten as it took off. Its wing is as long as
-the bird, raised high, half raised gliding, or hanging below it, grey with a white far
-edge and a black tip, the far wing a darker grey behind it; its body as thick as it
-looks standing, with a round head, and its belly on the row it has standing, so that
-nothing drops as it lifts off.
+The gull starts outside the current room. Its flight time depends on
+distance and a mean speed of 3.5 to 5.5 pixels per game tick. Separate
+curves for forward travel and descent give it a shallow approach and a
+flare over the wood. Each complete stroke uses seven game ticks. The
+bird extends its feet and plants them on the wood. Over four ticks the
+far wing slips behind the neck and the near wing folds back to the tail.
+The drawings in `pop2/beach_gull.py` share a foot anchor. The eye on
+the largest gull moves at most two rows per tick as it settles.
+
+During a stay of 20 to 50 seconds it can glance down, preen its wing,
+turn in steps or rest on its belly. Drawing the poses consumes no random
+numbers. An approaching Prince sends it off away from him. An alarm
+during descent leads directly into a climb in the direction of flight.
+A natural departure usually follows the direction it faces. Horizontal
+speed levels off at 5.8 pixels per tick and the climb eases into a glide.
+The distant flocks have their own drawings and timing.
 
 It is as big as its place in the picture makes it: 17 pixels tall standing on wood
 that rests on the row of the Prince's feet (a gull a fifth of a man), nothing at the
