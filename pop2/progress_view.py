@@ -4,7 +4,7 @@ from pop2.campaign_timer import format_time
 from pop2.hall_view import date_label
 from pop2.menu_theme import c
 from pop2.progress_page import LEFT, RIGHT, TOP, BOTTOM
-from pop2.statistics_view import mean_time, plural
+from pop2.statistics_view import mean_time
 
 
 CHART = (LEFT - 11, TOP - 12, RIGHT + 11, BOTTOM + 12)
