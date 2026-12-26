@@ -18,6 +18,10 @@ to watch a route or race a translucent Prince.
 To [compare two replays](#phase-5--watch-both), open a finish and choose
 **Level times → Compare**, then **Watch both** or a level.
 
+Point at an option or select it with the keyboard or controller to read
+the hint above the buttons. Before your first victory you can already
+practise any level, use **Clock only** or import a friend's replay.
+
 Press **F3** during a game to see elapsed play time, time in the current
 level, deaths and restarts. After a victory, F3 in the introduction, demo
 or credits shows the last finish for this session. The story clock still
@@ -132,7 +136,8 @@ A complete run needs a positive time for all 14 levels and a clear
 places. A resumed run can qualify. Victory and History use the overall
 ranking. Each personal comparison uses the eligible finishes **recorded
 before that win** under the same name. The comparison survives later
-improvements, while the rank updates. Case and equivalent Unicode spellings
+improvements, while the rank updates. **First win under this name** means
+earlier victories used other names. Case and equivalent Unicode spellings
 of accented letters match. An old Classic row cannot supply a previous time.
 
 ### Controls
@@ -920,6 +925,10 @@ tables and returns to the same selection when you leave. After a victory,
 choose **Hall of Fame** to reach the tables. The red and gold theme stays until
 you leave. During play the Hall uses the current level's theme.
 
+Select **Wins** in the Career totals to open that mode's wins. **Back**
+returns to the total. Choosing another tab resumes normal tab navigation.
+Practice shows **Trials** in that position.
+
 | Tab | What to look for |
 | --- | --- |
 | Career | Active play time, deaths, wins, starts, retries, restarts, loads, attempts, clears, deathless clears and the longest streak of deathless levels. **What counts** explains the current mode. **Tracked since** is the earliest start or resumption across the whole profile. |
@@ -992,6 +1001,14 @@ inspect it. Left/Right, Page Up/Down, the mouse wheel and controller
 shoulders step through spots by frequency, even across rooms. Home
 returns to the busiest one. Back closes the close-up first.
 
+Select **Practice** on the map or close-up to set up that level.
+You can change life, scene skipping and, where available, the route.
+**Back** restores the map, filter, origin or impact and selected spot.
+Only **Start** begins a trial, at the beginning of the level. A death
+marker holds a location and count, so it cannot resume play at that
+instant. While a trial is already paused, finish or leave it before
+starting another.
+
 - **Origin** starts with the last known footing for falls and other
   recorded plunges. If the record has no usable starting point, it
   uses the position at death.
@@ -1025,6 +1042,15 @@ Long histories scroll in a window of 21 points with a fixed vertical
 scale. The average covers up to five recent wins. **Latest vs first**
 always compares the endpoints, even as you inspect a different win.
 The chart shares its **No loads** filter with Recorded wins.
+
+Click a point or the selected result above the graph, press Enter or
+use the controller's lower face button to open the full result.
+**Level times** offers **Compare** when there is another eligible run.
+If you have the recording, you can watch it here too. **Back** retraces
+these steps to the same point, graph window, metric and filter.
+Use the **Finish time** or **Deaths** button to change the metric.
+The rank and personal comparison follow the graph's filter. Browsing
+leaves the Best times filter and your active race alone.
 
 ### Ultimate Ghost
 
@@ -1352,7 +1378,9 @@ The [location tests](../tests/test_death_report.py) reconcile cause
 totals with queued, failed and live batches. The [map tests](../tests/test_death_map.py)
 check the two level 4 rooms, omitted scenery, beach labels and the
 game's random sequence. The [navigation tests](../tests/test_death_page.py)
-cover the two ways in, filtering and following a spot across floors.
+cover the two ways in, filtering, following a spot across floors and
+setting up practice. The window tests also cancel setup, simulate a
+failed level load and confirm a trial before restoring the campaign.
 The [chart tests](../tests/test_progress_page.py) include a first win,
 ties, equal dates, missing matches and 63 wins on a scrolling graph.
 
@@ -1363,7 +1391,9 @@ restored settings. The [menu tests](../tests/test_ultimate_page.py)
 exercise cancellation and source switching. The
 [hidden-window tests](../tests/test_ultimate_integration.py) open the
 original recording at level 6, race the opponent, compare clean captures
-and check the active target after importing and removing a replay.
+and check the active target after importing and removing a replay. They
+also follow a graph point through a replay and **Watch both** while an
+Ultimate opponent is active.
 
 The same fixed-seed routes used in [Phase 6.1](#phase-61-checks)
 matched all 80,472 baseline samples with a Community opponent selected.

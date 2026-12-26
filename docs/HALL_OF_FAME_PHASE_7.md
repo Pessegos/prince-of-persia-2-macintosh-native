@@ -1,11 +1,11 @@
 # Hall of Fame, Phase 7 — Player statistics
 
-**Status.** [Phase 6.1](HALL_OF_FAME.md#phase-61--local-career-statistics)
-collects local career totals and death locations for 0.9. The 1.0
-implementation includes [Statistics](HALL_OF_FAME.md#phase-7--statistics),
+**Status.** The 0.9 implementation includes the local career totals and
+death locations from [Phase 6.1](HALL_OF_FAME.md#phase-61--local-career-statistics),
+[Statistics](HALL_OF_FAME.md#phase-7--statistics),
 [death maps](HALL_OF_FAME.md#death-maps), [progress graphs](HALL_OF_FAME.md#progress-graphs)
-and [Ultimate Ghost](HALL_OF_FAME.md#ultimate-ghost). All use existing
-files. No change to a 0.9 save, career database or replay is required.
+and [Ultimate Ghost](HALL_OF_FAME.md#ultimate-ghost). All use the existing
+save, career database and replay formats.
 
 Start with the questions a player can ask after just a few attempts.
 Where do I keep dying? Which level costs me the most time? How much
@@ -22,6 +22,8 @@ faster have I become since my first win?
 **Statistics** sits between Replays and Speedrun in the Hall header.
 Best times, History and Classic retain their three tabs. The four views
 inside Statistics use the level theme or the red and gold victory theme.
+The **Wins** total in Career opens Wins directly. The Hall's existing
+hint lines explain available actions as the selection changes.
 
 | View | Questions and measures |
 | --- | --- |
@@ -54,7 +56,9 @@ most frequent death sites highlighted. The **Deaths** button in a level
 opens its map directly. Pick a hotspot with the mouse,
 keyboard or controller to see the room close up, the exact count and
 the leading causes. Use the actual scenery to identify the spot.
-Leave room numbers out of the player view.
+The view omits room numbers. **Practice** opens setup for the selected
+level. Back keeps the same view and marker. The trial starts at the
+level entrance only after confirmation.
 
 For example, imagine **12 deaths on level 4, 9 mapped**. The brightest
 ledge accounts for five. Select it to see four falls and one guard
@@ -86,7 +90,9 @@ in chronological order. Each new record gets a gold diamond. The
 and computes records over the entire filtered history. The cursor
 shows both exact values for a selected win. The average covers the last
 five eligible wins or all available if fewer, with a comparison between
-the latest and first results. One win sets the baseline.
+the latest and first results. One win sets the baseline. Open a point
+to see that win's times, watch an available replay or compare runs.
+Back returns to the same graph selection.
 
 ## 7.2 — Ultimate Ghost
 
