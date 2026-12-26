@@ -226,6 +226,33 @@ class PracticePointWindowTests(HallWindow, unittest.TestCase):
         self.assertTrue(unfinished.remove(updated, self.path))
         self.assertFalse(path.exists())
 
+    def test_first_scythe_trigger_restarts_before_either_half_moves_or_sounds(self):
+        from pop2.practice_points import Point
+        from pop2.practice_state import capture_point, restore_point
+        from pop2.save_game import SaveGameError
+        from pop2.scythes import START_SOUND
+
+        scene = self.scene
+        scene.load_level(6)
+        scene.jump_to_room(18, row=2, x=346, facing=1)
+        trap = scene.game.caverns.scythes
+        state = scene.sequence_state
+        self.assertTrue(trap.trigger(scene.level_map, scene.terrain_motion, state,
+                                     scene.frames[state.action], supporting_column=6))
+        self.assertEqual(trap.active, {(18, 26)})
+        self.assertFalse(trap.foreground)
+        point = Point(capture_point(scene), 6, 0, 18, scene.combat.world_frame)
+        game, _ = restore_point(point, scene.resources)
+        copy = game.caverns.scythes
+        self.assertEqual(copy, trap)
+        self.assertEqual(copy.advance(game.level_map), (START_SOUND,))
+        self.assertEqual(copy.foreground, {(18, 26): 1, (18, 25): 1})
+        self.assertFalse(trap.foreground)
+        # A left half is not a valid new activation.
+        trap.active = {(18, 25)}
+        with self.assertRaises(SaveGameError):
+            restore_point(replace(point, raw=capture_point(scene)), scene.resources)
+
     def test_playable_shadow_retains_the_detached_body_and_fireball(self):
         from dataclasses import replace
         from pop2.final_magic import Body, FinalMagic, Fireball

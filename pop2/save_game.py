@@ -422,6 +422,17 @@ def read_snapshot(path, resources):
     return restore_snapshot(document, resources)
 
 
+def _pending_scythe(level_map, key):
+    # TriggerScythe adds the right half to active. On the first activation
+    # neither half has a foreground override until the next AnimScythe.
+    if (not isinstance(key, tuple) or len(key) != 2 or any(type(i) is not int for i in key)
+            or not 0 <= key[0] < 32 or not 0 <= key[1] < 30):
+        return False
+    room, cell = key
+    tile = level_map.tile(room, cell % 10, cell // 10)
+    return tile.kind == 13 and tile.foreground & 255 == 0
+
+
 def restore_snapshot(document, resources, *, practice=False):
     """Rebuild a validated world without changing the running game's RNG."""
     random_before = random.getstate()
@@ -535,7 +546,8 @@ def restore_snapshot(document, resources, *, practice=False):
                 any(not (isinstance(key, tuple) and len(key) == 2 and 0 <= key[0] < 32 and 0 <= key[1] < 30
                          and type(value) is int and value in SCYTHE_STATES)
                     for key, value in scythes.foreground.items())
-                or any(key not in scythes.foreground for key in scythes.active)):
+                or any(key not in scythes.foreground and not (practice and _pending_scythe(game.level_map, key))
+                       for key in scythes.active)):
             raise SaveGameError('Invalid scythe state')
         if game.opening is not None:
             opening = saved['opening']
