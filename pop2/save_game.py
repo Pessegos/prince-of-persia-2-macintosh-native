@@ -285,10 +285,12 @@ def _fighter_valid(actor, resources, *, allow_shadow=False, practice_guard=False
             or record.cell is not None and not -19 <= record.cell < 90):
         raise SaveGameError('Saved skeleton room record is out of range')
     record = actor.guard_record
+    # At zero cursor the room loader takes the fighter's maximum, not
+    # the record's unused life word (90 for the five-life level 11 guard).
     if record is not None and (
             actor.state.actor_type not in (2, 6) or record.sequence not in resources.sequences
             or not 0 <= record.cursor < len(resources.sequences[record.sequence])
-            or not 0 <= record.life <= actor.max_life
+            or not 0 <= record.life <= (120 if practice_guard and not record.cursor else actor.max_life)
             or (record.cell is not None and not -19 <= record.cell < 90
                 and not (overhead and record.cell == opponent_row_cell(-3)))
             or abs(record.height) > 10000):

@@ -288,6 +288,26 @@ class PracticePointWindowTests(HallWindow, unittest.TestCase):
         with self.assertRaises(SaveGameError):
             restore_point(replace(point, raw=capture_point(scene)), scene.resources)
 
+    def test_unused_room_life_word_does_not_replace_a_guards_real_life(self):
+        from pop2.practice_points import Point
+        from pop2.practice_state import capture_point, restore_point
+        from pop2.save_game import SaveGameError
+
+        scene = self.scene
+        for level, room, life, unused in ((11, 25, 5, 90), (14, 16, 105, 117)):
+            with self.subTest(level=level):
+                scene.load_level(level)
+                scene.jump_to_room(room, row=1, x=67, facing=1)
+                point = Point(capture_point(scene), level, 0, room, scene.combat.world_frame)
+                game, _ = restore_point(point, scene.resources)
+                guard = game.combat.guards[0]
+                self.assertEqual((guard.life, guard.max_life), (life, life))
+                self.assertEqual((guard.guard_record.cursor, guard.guard_record.life), (0, unused))
+                # With a live cursor the same value would become real life.
+                scene.combat.guards[0].guard_record.cursor = 1
+                with self.assertRaises(SaveGameError):
+                    restore_point(replace(point, raw=capture_point(scene)), scene.resources)
+
     def test_playable_shadow_retains_the_detached_body_and_fireball(self):
         from dataclasses import replace
         from pop2.final_magic import Body, FinalMagic, Fireball
