@@ -257,6 +257,35 @@ narration. A private player reconstructs palette/animation/cue state, resumes
 only currently active cues at their sample offsets, and stops at its chapter's
 operation boundary. Imported operations and natural campaign playback are unchanged.
 
+## Seeking within a chapter
+
+Open a chapter from the gallery (including Dev Tools) and move the mouse
+to show the gold bar. It shows elapsed time on the left and the chapter's
+duration on the right. The bar and pointer hide after two idle seconds of
+playback. Pausing keeps the bar visible.
+
+| Action | Control |
+| --- | --- |
+| Preview a moment without interrupting playback | Hover over the track. The thumbnail shows the picture and time. |
+| Play from a different moment | Click the track or drag along it. During a drag the full picture follows the pointer silently. Release to continue, or stay paused if already paused. |
+| Jump five seconds | Press Left or Right on the keyboard, D-pad or left stick. Each press stays within the current chapter. |
+| Pause or resume | Press Escape or click the picture outside the track. |
+| Return to the covers | Press Space, Backspace or F1. |
+
+The preview sits above the dialogue in chapters with captions at the bottom.
+F8 captures the clean picture. Shift+F8 includes the controls when visible
+and fits the original preview picture to the PNG size. The campaign and
+films embedded in a Hall of Fame recording keep their existing controls.
+
+The three parts of the opening have independent zero points. The private
+interpreter makes a silent pass over one chapter using the selected
+soundtrack's cue markers and lengths. It saves drawing state and clocks
+at intervals along the way. A seek or preview starts from a copy of the
+nearest preceding state. Only the most recent pointer position needs a
+picture. The thumbnail uses the replay viewer's high-resolution display
+path. On release or resume, only sounds active at the chosen moment
+start, each at its own sample offset. Closing the film releases its index.
+
 ## Replay isolation
 
 The underlying game remains paused. A replay constructs its own `IntroPlayer`,
@@ -264,7 +293,7 @@ advances on a separate Tk callback and never calls the campaign's scene-finish
 handlers, loads a level or invokes its stored continuation. The live game,
 original scene, random generators, world clock, opponents and checkpoints
 remain in place. Completion, Space, Backspace or F1 returns to the collection.
-Escape or a click on the film pauses/resumes the replay. This keeps Escape for
+Escape or a click on the picture outside the bar pauses/resumes the replay. This keeps Escape for
 pause and Space for skipping, as in the campaign scenes. Held-key repeats cannot
 toggle pause repeatedly or restart a chapter after skipping;
 losing focus pauses it without automatically resuming on focus return.
@@ -301,6 +330,12 @@ songs and the Prince's pose for the vision.
 Watching a victory leaves the collection and its reveal state unchanged.
 
 ## Validation
+
+`tests.test_cutscene_timeline` checks silent reads, independent dissolves,
+chapter boundaries and the pictures and cues reached in reverse order
+against forward playback of all twelve chapters. `tests.test_cutscene_bar`
+uses a hidden window to check dragging, focus loss, input, captions,
+capture sizes and the samples on both private channels after seeking.
 
 `tests.test_cutscene_viewer` exercises persistence, legacy-save admission,
 locked-card spoilers, horizontal navigation, private audio channels, actual SDL

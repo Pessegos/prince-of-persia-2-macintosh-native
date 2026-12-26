@@ -4573,11 +4573,11 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
         viewport.paste(text, (x, y), text)
         return viewport
 
-    def draw_cutscene_notice(self, viewport):
+    def draw_cutscene_notice(self, viewport, *, top=ROOM_HEIGHT):
         text = getattr(self, 'cutscene_notice', None)
         if text is not None:
             x = (viewport.width - text.width) // 2
-            y = ROOM_HEIGHT + (VIEWPORT_HEIGHT - ROOM_HEIGHT - text.height) // 2
+            y = top + (VIEWPORT_HEIGHT - ROOM_HEIGHT - text.height) // 2
             viewport.paste((0, 0, 0, 255), (x + 1, y + 1, x + 1 + text.width, y + 1 + text.height), text)
             viewport.paste(text, (x, y), text)
 

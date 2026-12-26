@@ -1663,6 +1663,13 @@ class ViewerSceneTests(unittest.TestCase):
         original.started_at -= 1                                      # past the double-click grace
         with patch.object(scene, 'dev_pointer', return_value=(400, 375)):
             scene.dev_click(SimpleNamespace(num=1))
+            self.assertTrue(original.dragging)                         # the new seek bar
+            scene.dev_release(SimpleNamespace(num=1))
+        self.assertFalse(original.paused)
+        self.assertFalse(original.dragging)
+        self.assertGreater(original.bar.timeline.elapsed(original.player), 5)
+        with patch.object(scene, 'dev_pointer', return_value=(400, 300)):
+            scene.dev_click(SimpleNamespace(num=1))                    # outside the bar
         self.assertIs(scene.cutscene_replay, original)
         self.assertTrue(original.paused)
         event = SimpleNamespace(keysym='space', state=0)

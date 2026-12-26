@@ -47,23 +47,25 @@ def selected_cover(player, key):
 
 
 def chapter_player(chapter, assets, audio=None, *, ambience=None, variant=None, prince=None,
-                   horse_meteor=False, carry=None):
+                   horse_meteor=False, carry=None, timing_audio=None):
     from pop2.intro import IntroPlayer, game_song
 
+    # A silent reader still needs the selected arrangement's lengths and markers.
+    timing_audio = timing_audio or audio
     music = None
     if chapter.key == 'carpet':
         # FlyinRug starts in gameplay. Use its recorded playhead in the Hall,
         # or its first film marker when watching the chapter on its own.
         from pop2.carpet import OPEN_SONG
 
-        song = game_song(OPEN_SONG, audio=audio)
+        song = game_song(OPEN_SONG, audio=timing_audio)
         elapsed = song['markers']['a']
         if carry and carry[0] == OPEN_SONG and 0 <= carry[1] < song['duration']:
             elapsed = carry[1]
         music = OPEN_SONG, elapsed, song
     elif chapter.key == 'vision' and carry and carry[0] == 181:
         # As in start_vision, the collapse music finishes over the throne.
-        song = game_song(181, audio=audio)
+        song = game_song(181, audio=timing_audio)
         if 0 <= carry[1] < song['duration']:
             music = 181, carry[1], song
     if music and audio is not None:
@@ -72,20 +74,25 @@ def chapter_player(chapter, assets, audio=None, *, ambience=None, variant=None, 
     if variant is not None and str(variant) not in (assets.program.get('variants') or {}):
         variant = None  # Older imports can have only the default operations.
     player = IntroPlayer(assets, None if start else audio, music, variant=variant, prince=prince,
-                         ambience=ambience, horse_meteor=horse_meteor)
+                         ambience=ambience, horse_meteor=horse_meteor, timing_audio=timing_audio)
     if start:
         # Reconstruct palette/animation and cue clocks silently; resume only
         # sounds still active at this chapter boundary, on private channels.
-        player.seek_operation(start, timing_audio=audio)
+        player.seek_operation(start, timing_audio=timing_audio)
         player.audio = audio
         if audio is not None:
-            for kind, (cue, began, duration) in player.playing.items():
-                elapsed = player.time - began
-                if elapsed < duration:
-                    audio.play_intro(cue, kind, offset=elapsed)
+            resume_chapter_audio(player, audio)
     if end is not None:
         player.operations = player.operations[:end]
     return player
+
+
+def resume_chapter_audio(player, audio):
+    """Only start sounds crossing this instant, including a song carried into the film."""
+    for kind, (cue, began, duration) in player.playing.items():
+        elapsed = player.time - began
+        if 0 <= elapsed < duration:
+            audio.play_intro(cue, kind, offset=elapsed)
 
 
 class ChapterPreviews(PlaybackPreviews):

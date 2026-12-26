@@ -1230,7 +1230,7 @@ class WindowControls(InputRouting):
             replay = getattr(self, 'cutscene_replay', None)
             player = replay.player if replay else getattr(self, 'intro', None)
             if hasattr(player, 'change_soundtrack'):
-                paused = replay.paused if replay else self.paused
+                paused = (replay.paused or replay.dragging) if replay else self.paused
                 last = replay.last_at if replay else self.last_intro_at
                 player.change_soundtrack(paused, max(0, time.perf_counter() - last))
             remember(music_source=source)
@@ -3146,7 +3146,7 @@ class WindowControls(InputRouting):
             fresh = time.perf_counter() - self.cutscene_replay.started_at < 0.5
             if getattr(event, 'num', 1) == 1 and not fresh:
                 point = self.dev_pointer(event)
-                if point is not None:
+                if point is not None and not self.begin_cutscene_seek(point):
                     self.pause_cutscene_replay(not self.cutscene_replay.paused)
             return 'break'
         if not self.modal_open():
@@ -3222,7 +3222,22 @@ class WindowControls(InputRouting):
             self.pause_resume_keys.update(self.window_keys_down)
         return 'break'
 
+    def cutscene_pointer(self, event):
+        point = self.dev_pointer(event)
+        if point is None and self.cutscene_replay.dragging:
+            # A drag started on the track can end in a side gutter or outside
+            # the canvas. Keep its horizontal coordinate until release.
+            size, origin = fit_viewport(self.canvas.winfo_width(), self.canvas.winfo_height(),
+                                        integer=game_display(self)[1])
+            return 1 + (event.x - origin[0]) * VISIBLE_SIZE[0] / size[0], -1
+        return point
+
     def dev_release(self, event):
+        film = getattr(self, 'cutscene_replay', None)
+        if film is not None and film.bar is not None:
+            if film.dragging and getattr(event, 'num', 1) == 1:
+                self.release_cutscene_seek(self.cutscene_pointer(event))
+            return 'break'
         if getattr(event, 'num', 1) == 1 and self.release_replay_seek():
             return 'break'
         page = self.controls_page()
@@ -3326,6 +3341,8 @@ class WindowControls(InputRouting):
                 self.redraw_cutscene_gallery()
             return 'break'
         if getattr(self, 'cutscene_replay', None) is not None:
+            if self.cutscene_replay.bar is not None:
+                self.move_cutscene_pointer(self.cutscene_pointer(event), getattr(event, 'state', 0x100) & 0x100)
             return 'break'
         gallery = getattr(getattr(self, 'game_menu', None), 'screenshot_gallery', None)
         if gallery is not None and gallery.drag_target is not None:
@@ -3594,6 +3611,10 @@ class WindowControls(InputRouting):
         self.present_viewport()
 
     def dev_pointer_leave(self, _event):
+        film = getattr(self, 'cutscene_replay', None)
+        if film is not None and film.bar is not None:
+            self.move_cutscene_pointer(None, getattr(_event, 'state', 0) & 0x100)
+            return
         if self.retry_replay_hovered:
             self.retry_replay_hovered = False
             self.update_cursor_visibility()

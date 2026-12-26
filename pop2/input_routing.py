@@ -413,6 +413,8 @@ class InputRouting:
         if context == 'intro':
             return PAD_INTRO_KEYS.get(name)
         if context == 'replay':
+            if getattr(self.cutscene_replay, 'bar', None) and name in ('dpleft', 'dpright', 'stickleft', 'stickright'):
+                return PAD_DIRECTIONS[name]
             return PAD_REPLAY_KEYS.get(name)
         if name == 'leftshoulder' and self.retry_replay_visible:
             return 'WatchDeath'
