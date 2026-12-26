@@ -1,6 +1,7 @@
 """Opt-in local LiveSplit TCP client. Gameplay never waits for the server."""
 
 from collections import deque
+from select import select
 import socket
 from threading import Condition, Thread
 
@@ -60,10 +61,22 @@ class _Timer:
             raise _Stopped(_CHANGED)
         self.attempt = attempt
 
-    def start(self):
+    def wait_for_idle(self):
         self.send('getcurrenttimerphase')
+        # LiveSplit 1.8 starts its reader before subscribing to messages. A
+        # command sent just after connect can disappear. Retry only the query.
+        # A numeric marker also drains a delayed first answer unambiguously.
+        if not select([self.socket], [], [], 0.1)[0]:
+            self.send('getattemptcount', 'getcurrenttimerphase')
+            marker = self.reply()
+            if marker == 'NotRunning':
+                marker = self.reply()
+            if not marker.isdecimal():
+                raise _Stopped('Reset LiveSplit before a new run.')
         if self.reply() != 'NotRunning':
             raise _Stopped('Reset LiveSplit before a new run.')
+
+    def start(self):
         self.send('starttimer')
         self.check()
         self.send('pausegametime', 'setgametime ' + game_time(0))
@@ -122,6 +135,9 @@ class _Feed:
             self.status = 'LiveSplit server unavailable.'
 
     def _stream(self, timer):
+        timer.wait_for_idle()
+        if self.aborted:
+            return
         timer.start()
         self.status = 'Sending game time to LiveSplit.'
         while True:

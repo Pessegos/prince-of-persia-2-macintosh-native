@@ -654,9 +654,9 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
                                 footsteps=replace(footsteps) if footsteps is not None else None)
         if previous is not None:
             # The campaign clock and tree stage survive level changes (2:5af2).
-            if self.livesplit and self.practice is None and previous.level.number == 2 and number == 3:
+            if previous.level.number == 2 and number == 3:
                 # The beach can load the cavern directly, bypassing LevelExit.
-                self.livesplit.complete(previous.campaign, 2)
+                self.mark_level_exit()
             game.story = previous.story
             game.campaign = previous.campaign
             if previous.caverns is not None and game.caverns is not None:
@@ -1976,6 +1976,13 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
                 return self.queue_sampled_horizontal_action(self.horizontal_input)
         return False
 
+    def mark_level_exit(self):
+        """Remember the split before a story scene can clear game.complete."""
+        if self.livesplit and self.practice is None:
+            self.livesplit.complete(self.game.campaign, self.game.level.number)
+        if isinstance(getattr(self, 'recording', None), Track):
+            self.recording.completed = self.game.level.number
+
     def advance_animation(self):
         self.animation_after_id = None
         if self.paused:
@@ -1999,12 +2006,7 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
             self.schedule_next_animation()
             return
         if getattr(self, "level_complete", False):
-            if self.livesplit and self.practice is None:
-                self.livesplit.complete(self.game.campaign, self.game.level.number)
-            # A story scene clears game.complete before the next level loads.
-            # Keep its last exit available while that scene is paused.
-            if isinstance(getattr(self, 'recording', None), Track):
-                self.recording.completed = self.game.level.number
+            self.mark_level_exit()
             if self.practice is not None and self.game.level.number == self.practice.options.last:
                 self.in_animation_tick = False
                 self.finish_practice(time.perf_counter())
@@ -2334,6 +2336,7 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
                     # Do not hold the last jump pose for another gameplay
                     # tick or wait for a footstep/jump effect to finish.
                     if self.practice is None:
+                        self.mark_level_exit()
                         environment_for(self).finish_exit()
                     self.render()
                     break

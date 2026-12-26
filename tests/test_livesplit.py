@@ -13,7 +13,7 @@ from tests.test_hall_integration import HallWindow
 
 
 class Server:
-    def __init__(self, case, *, phase='NotRunning', count=14):
+    def __init__(self, case, *, phase='NotRunning', count=14, drop_first=False):
         self.socket = socket.socket()
         self.socket.bind(('127.0.0.1', 0))
         self.socket.listen()
@@ -23,6 +23,7 @@ class Server:
         self.splits = []
         self.received = Event()
         self.phase, self.count = phase, count
+        self.drop_first = drop_first
         self.attempt = 1
         self.time = None
         self.worker = Thread(target=self.run, daemon=True)
@@ -33,6 +34,8 @@ class Server:
             for raw in lines:
                 command = raw.strip().decode()
                 self.commands.append(command)
+                if self.drop_first and len(self.commands) == 1:
+                    continue
                 if command.startswith('get'):
                     value = {'getcurrenttimerphase': self.phase, 'getsplitindex': len(self.splits),
                              'getattemptcount': self.attempt}[command]
@@ -118,6 +121,26 @@ class LiveSplitTests(unittest.TestCase):
         self.assertEqual(self.server.commands, ['getcurrenttimerphase'])
         self.assertIn('Reset', self.link.hint[0])
 
+    def test_server_subscribing_late_does_not_lose_the_run_or_start_twice(self):
+        self.connect(drop_first=True)
+        self.assertTrue(self.server.received.wait(3))
+        self.link.stop()
+        self.done()
+        self.assertEqual(self.server.commands.count('starttimer'), 1)
+        self.assertEqual(self.server.time, game_time(5))
+        self.assertEqual(self.server.commands[-1], 'reset')
+
+    def test_slow_first_response_cannot_be_mistaken_for_the_next_answer(self):
+        with patch('pop2.livesplit.select', return_value=([], [], [])):
+            self.connect()
+            self.assertTrue(self.server.received.wait(3))
+        self.link.stop()
+        self.done()
+        self.assertEqual(self.server.commands[:3], ['getcurrenttimerphase', 'getattemptcount',
+                                                    'getcurrenttimerphase'])
+        self.assertEqual(self.server.commands.count('starttimer'), 1)
+        self.assertEqual(self.server.commands[-1], 'reset')
+
     def test_a_manual_restart_even_on_the_same_segment_breaks_ownership(self):
         self.connect()
         self.assertTrue(self.server.received.wait(3))
@@ -153,6 +176,60 @@ class LiveSplitTests(unittest.TestCase):
 
 
 class LiveSplitGameTests(HallWindow, unittest.TestCase):
+    def test_all_scene_handoffs_including_the_immediate_horse_leap(self):
+        from pop2.practice import PracticeOptions
+        from tests.test_terrain import RooftopSceneTests
+
+        scene = self.scene
+        server = Server(self)
+        link = scene.livesplit = LiveSplit(True, port=server.port)
+        self.addCleanup(link.stop)
+        expected = []
+        run = scene.game.campaign
+        for level in range(1, 15):
+            if level not in (1, 10):
+                scene.load_level(level)
+            self.assertEqual(scene.game.level.number, level)
+            if level == 9:
+                # This exit never waits for the next animation callback.
+                scene.jump_to_room(7, 0, 190, 0)
+                scene.in_animation_tick = True
+                scene.horizontal_key(None, -1, True)
+                for step in range(22):
+                    if step == 6:
+                        scene.set_key_state('up', True)
+                    RooftopSceneTests.tick(self)
+                    if scene.intro:
+                        break
+                self.assertEqual(scene.intro.program_kind, 'temple')
+                self.assertEqual(link.through, 9)
+                self.assertEqual(scene.recording.completed, 9)
+                expected.append(game_time(run.total.ticks))
+                scene.finish_tree(skipped=True)
+                continue
+            before = run.total.ticks
+            for _ in range(60):
+                RooftopSceneTests.tick(self)
+                if run.total.ticks > before:
+                    break
+            self.assertGreater(run.total.ticks, before)
+            expected.append(game_time(run.total.ticks))
+            if level == 1:
+                self.key('h', 0x20000)
+                scene.start_practice(PracticeOptions(3))
+                RooftopSceneTests.tick(self, 10)
+                self.assertIs(link.run, run)
+                scene.leave_practice()
+            if level != 2:
+                scene.level_complete = True
+                RooftopSceneTests.tick(self, 2)
+        link.feed.thread.join(3)
+        server.worker.join(3)
+        self.assertEqual(server.splits, expected)
+        self.assertEqual(server.phase, 'Ended')
+        self.assertEqual(server.commands.count('starttimer'), 1)
+        self.assertNotIn('reset', server.commands)
+
     def test_independent_toggle_and_beach_handoff(self):
         scene = self.scene
         self.key('h', 0x20000)
