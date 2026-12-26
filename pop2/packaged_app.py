@@ -42,8 +42,21 @@ def smoke_test():
 
             launcher = Launcher(PROJECT_DIR, missing, root=root)
             if missing:
-                launcher.quit()
-                launcher.desk.close()
+                try:
+                    # Check the frozen SDL decoder and the packaged pair
+                    # before importing anything from the game disk.
+                    bed = launcher.bed
+                    if bed.loading is not None:
+                        bed.loading.result(timeout=10)
+                    bed.start = 0
+                    bed.paint(False)
+                    if (not all(c is not None and c.get_busy() for c in (bed.channel, bed.day_channel))
+                            or bed.clip.get_length() != 108):
+                        raise RuntimeError('Fresh launcher could not play both music mixes')
+                finally:
+                    launcher.quit()
+                    launcher.run()
+                    root = None
                 if launcher.page != 'setup':
                     raise RuntimeError('Fresh launcher did not offer import')
             else:

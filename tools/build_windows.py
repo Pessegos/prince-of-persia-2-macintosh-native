@@ -22,6 +22,10 @@ SUPPORT_FILES = ('pop2/cavern_retouch.json', 'pop2/cavern_retouch.png', 'pop2/de
                  'pop2/desert_retouch.png', 'pop2/lava_recess.json', 'pop2/rooftop_clouds.png',
                  'pop2/rooftop_curtain.png', 'pop2/save_quill.png', 'pop2/screenshot_lava.png',
                  'pop2/icons/prince.ico', 'pop2/icons/prince.png', 'pop2/launcher/harbour.npz')
+# Only the Windows desktop plays this score. Keep it out of the signed
+# import worker and the shared support list used by the Unix packages.
+LAUNCHER_MUSIC = ('pop2/launcher/music/Harbour.flac', 'pop2/launcher/music/Daylight.flac',
+                  'pop2/launcher/music/CREDITS.txt')
 DEPENDENCIES = ('Pillow', 'pygame', 'mido', 'numpy', 'unicorn', 'moderngl', 'glcontext')
 FORBIDDEN_SUFFIXES = {'.rsrc', '.hfs', '.hfv', '.dsk', '.img', '.rom', '.pop2save', '.p2r', '.practice',
                       '.sqlite3', '.sqlite3-journal', '.sqlite3-wal', '.sqlite3-shm'}
@@ -42,6 +46,7 @@ def validate_bundle(directory):
                 or any(part.lower() in ('assets', 'rendered', '.venv', 'saves', 'portable') for part in relative.parts)):
             raise ValueError(f'Private/imported data must not be distributed: {relative}')
     for name in ('PoP2Mac.exe', 'PoP2 Launcher.exe', '_internal/pop2/launcher/harbour.npz',
+                 *(f'_internal/{path}' for path in LAUNCHER_MUSIC),
                  '_internal/python/python.exe', '_internal/python/pythonw.exe',
                  '_internal/worker/worker_entry.py', '_internal/worker/portable-worker.json',
                  'LICENSE', 'BUILD-INFO.json', 'README.txt', 'recomplauncher.json', 'PoP2-Mac.lss'):
@@ -150,7 +155,7 @@ def build(version, output):
     info['import_runtime'] = {key: value for key, value in runtime_info.items() if key != 'files'}
     info_file = work / 'build-info.json'
     info_file.write_text(json.dumps(info, indent=2) + '\n', encoding='utf-8')
-    data = [(str(ROOT / name), str(Path(name).parent)) for name in SUPPORT_FILES]
+    data = [(str(ROOT / name), str(Path(name).parent)) for name in (*SUPPORT_FILES, *LAUNCHER_MUSIC)]
     data.extend([(str(ROOT / 'vendor/smssynth'), 'vendor/smssynth'), (str(info_file), '.')])
     spec = work / 'PoP2Mac.spec'
     spec.write_text(f'''

@@ -388,6 +388,21 @@ class HarbourTests(unittest.TestCase):
             np.testing.assert_allclose(boosted, original * 10 ** (4 / 20), atol=1.3, rtol=0)
             self.assertGreater(np.max(np.abs(boosted)), 1000)
 
+    def test_launcher_uses_the_bundled_pair_even_with_one_stray_preview(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)
+            settings = preferences.Preferences()
+            sound = app.Sounds(path, settings)
+            (path / "Harbour.wav").touch()
+            bed = app.Bed(sound, settings, False)
+            self.assertTrue(bed.available)
+            self.assertEqual(bed.night_path.name, "Harbour.flac")
+            self.assertEqual(bed.day_path.name, "Daylight.flac")
+            self.assertTrue((bed.night_path.parent / "CREDITS.txt").is_file())
+            with patch("pop2.launcher.bed.MUSIC_DIR", path):
+                (path / "Daylight.flac").touch()
+                self.assertFalse(app.Bed(sound, settings, False).available)
+
     def test_background_tracks_start_once_and_follow_the_orbit(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp)
@@ -395,13 +410,17 @@ class HarbourTests(unittest.TestCase):
             sound = app.Sounds(path, settings)
             sound.mixer = Mock()
             (path / "Harbour.wav").touch()
-            self.assertFalse(app.Bed(sound, settings, False).available)
             (path / "Daylight.wav").touch()
             night, day = Mock(), Mock()
             sound.mixer.Sound.return_value.get_length.return_value = 108.0
             sound.mixer.Channel.side_effect = [night, day]
             bed = app.Bed(sound, settings, False)
+            self.assertEqual(
+                (bed.night_path, bed.day_path), (path / "Harbour.wav", path / "Daylight.wav")
+            )
             bed.start -= 4
+            bed.paint(False)
+            bed.loading.result(timeout=5)
             orbit = Orbit(True)
             self.assertTrue(orbit.switch(0))
             for t, balance in ((0, (50, 0)), (3.3, (0, 50))):
@@ -417,6 +436,63 @@ class HarbourTests(unittest.TestCase):
             bed.fade()
             night.stop.assert_called_once()
             day.fadeout.assert_called_once_with(215)
+
+    def test_deferred_music_follows_latest_theme_and_does_not_start_muted(self):
+        settings = preferences.Preferences()
+        sound = app.Sounds(Path("."), settings)
+        sound.mixer = Mock()
+        sound.mixer.Sound.return_value.get_length.return_value = 108.0
+        bed = app.Bed(sound, settings, False)
+        gate = Event()
+        self.addCleanup(bed.stop)
+        self.addCleanup(gate.set)
+
+        def delayed_sound(path):
+            if not gate.wait(5):
+                raise TimeoutError("Music decode blocked the UI")
+            return sound.mixer.Sound.return_value
+
+        sound.mixer.Sound.side_effect = delayed_sound
+        bed.start -= 4
+        bed.paint(False)
+        pending = bed.loading
+        self.assertFalse(pending.done())
+        bed.follow(Orbit(False), 0)
+        bed.paint(False)
+        self.assertIs(bed.loading, pending)
+        bed.level = 0
+        gate.set()
+        pending.result(timeout=5)
+        bed.paint(False)
+        sound.mixer.Channel.assert_not_called()
+        bed.level = 50
+        bed.last -= 0.15
+        bed.paint(False)
+        self.assertEqual(bed.balance[0], 0)
+        self.assertGreater(bed.balance[1], 0)
+        self.assertEqual(sound.mixer.Sound.call_count, 2)
+
+    def test_missing_decoder_and_unequal_lengths_leave_the_launcher_usable(self):
+        settings = preferences.Preferences()
+        for error in (True, False):
+            with self.subTest(error=error):
+                sound = app.Sounds(Path("."), settings)
+                sound.mixer = Mock()
+                if error:
+                    sound.mixer.Sound.side_effect = OSError("Decoder unavailable")
+                else:
+                    night, day = Mock(), Mock()
+                    night.get_length.return_value = 108
+                    day.get_length.return_value = 107
+                    sound.mixer.Sound.side_effect = [night, day]
+                bed = app.Bed(sound, settings, False)
+                bed.start -= 4
+                bed.paint(False)
+                bed.loading.exception(timeout=5)
+                bed.paint(False)
+                self.assertFalse(bed.available)
+                self.assertIsNone(bed.loading)
+                sound.mixer.Channel.assert_not_called()
 
     def test_entry_still_plays_the_whole_desert_stone_cue(self):
         sound = app.Sounds(
@@ -483,6 +559,7 @@ class HiddenLauncherTests(unittest.TestCase):
         self.project = Path(temp.name)
         for p in (
             patch.object(preferences, "PREFERENCES_PATH", self.project / "prefs.json"),
+            patch("pop2.launcher.bed.MUSIC_DIR", self.project / "missing"),
             patch.object(app, "system_theme", return_value="night"),
             patch.object(app.Sounds, "play"),
         ):
@@ -588,9 +665,8 @@ class HiddenLauncherTests(unittest.TestCase):
         self.assertFalse(self.window.stopping)
 
     def enable_music_controls(self):
-        # This temporary project has no WAVs. Keep the controls available
-        # even if a repaint happens after the normal mixer startup delay.
-        self.window.bed.start = float("inf")
+        # Simulate the controls without opening an audio device.
+        self.window.bed.gain = 0
         self.window.bed.available = True
 
     def test_music_slider_saves_drag_and_pending_keyboard_choice_on_close(self):

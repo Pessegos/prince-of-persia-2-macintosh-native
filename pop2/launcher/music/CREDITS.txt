@@ -1,0 +1,77 @@
+Ecos
+Music for the Prince of Persia 2 Macintosh native port launcher
+
+Harbour.flac (night) and Daylight.flac (day) play in sync. The launcher
+fades between them as the sky changes. Each mix lasts 1 minute 48 seconds.
+
+Musical reference
+
+The setar and ney revisit a short motif from the caverns in Prince of
+Persia 2: The Shadow and the Flame, published by Brøderbund. The game
+credits Jonelle Adkisson for its music. The Macintosh version identifies
+the cue as LvCav.mmf (cue 32).
+
+Instrument sources and changes
+
+Setar
+“Setar,Alireza Farrokhzadi.mp3” by sonsbcnintercultural, Freesound (2014).
+https://freesound.org/people/sonsbcnintercultural/sounds/256120/
+CC BY 3.0 Unported — https://creativecommons.org/licenses/by/3.0/
+Individual attacks from the MP3 preview were isolated, converted to mono,
+filtered and tuned. Harmonics were extended by synthesis. The notes were
+replayed and placed in stereo.
+
+Tombak
+“Tombak, Alireza.mp3” by sonsbcnintercultural, Freesound (2014).
+Improvisation by Iman Hadjar, Sons de la Barcelona Intercultural.
+https://freesound.org/people/sonsbcnintercultural/sounds/256123/
+CC BY 3.0 Unported — https://creativecommons.org/licenses/by/3.0/
+Individual hits from the MP3 preview were trimmed, converted to mono,
+retuned, filtered and placed in stereo. Contact noise and resonance were
+synthesised. A new percussion part was written for this piece.
+
+Persian ney
+Persian Classical Music Instrument Recognition (PCMIR) Database,
+version 1 (2020). Seyed Muhammad Hossein Mousavi, V. B. Surya Prasath
+and Seyed Muhammad Hassan Mousavi.
+https://data.mendeley.com/datasets/bpyxwkv9wj/1
+https://doi.org/10.17632/bpyxwkv9wj.1
+CC BY 4.0 International — https://creativecommons.org/licenses/by/4.0/
+IranHarmonia selected sustained excerpts, mixed them down to mono,
+normalised them and applied short fades.
+https://iranharmonia.com/sample-credits.html
+https://iranharmonia.com/samples/ney/provenance.json
+Harmonics from nine sustained notes were analysed and resynthesised
+with changes to pitch, phase, dynamics and stereo placement.
+Suggested citation from the dataset
+Mousavi and Prasath, “Persian Classical Music Instrument Recognition
+(PCMIR) Using a Novel Persian Music Database,” ICCKE 2019, pp. 122–130.
+https://doi.org/10.1109/ICCKE48569.2019.8965166
+
+Santur
+“Santur Phrase I” and “Santur Phrase II” by nsmusic, Freesound.
+https://freesound.org/people/nsmusic/sounds/258090/
+https://freesound.org/people/nsmusic/sounds/258079/
+CC0 1.0 — https://creativecommons.org/publicdomain/zero/1.0/
+Isolated strikes from the MP3 previews were filtered and tuned.
+Synthesis extended the resonance before the notes were replayed in stereo.
+
+Kamancheh and background strings
+“spike one.wav” by mrsjones, Freesound.
+https://freesound.org/people/mrsjones/sounds/365184/
+CC0 1.0 — https://creativecommons.org/publicdomain/zero/1.0/
+The motion of sustained tones in the MP3 preview informed the bowed
+part and a resynthesised layer of strings. Changes include new phrasing,
+tuning, vibrato, transitions and stereo placement.
+
+Daf
+“binaire lent 70.wav” by ajneye, Freesound (2006).
+https://freesound.org/people/ajneye/sounds/17888/
+CC0 1.0 — https://creativecommons.org/publicdomain/zero/1.0/
+Isolated hits from the MP3 preview were edited, filtered, varied in pitch,
+speed and dynamics, and resequenced. Synthesis reinforced the membrane.
+
+The lute is synthesised. These instrument credits apply to the recordings
+identified above. No endorsement is implied.
+The MIT licence for the port's code does not cover these recordings
+or the original game composition.

@@ -49,6 +49,11 @@ and license notices. Both executables share the same installation. After
 importing the game, use `PoP2Mac.exe` to play directly or `PoP2 Launcher.exe`
 to return to the launcher when you quit the game.
 
+The launcher plays two synchronized, lossless mixes of *Ecos* on first
+launch and after import. They share a single volume control. Both mixes
+and their [credits](../pop2/launcher/music/CREDITS.txt) are bundled once
+in `_internal/pop2/launcher/music/`. No audio decoder download is required.
+
 There are no custom `PoP2Mac-tools.exe`/`PoP2Mac-worker.exe`
 executables. The game starts `_internal/python/python.exe` without a console;
 pool children use the official signed `pythonw.exe`. `_internal/worker` contains

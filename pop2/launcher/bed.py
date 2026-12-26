@@ -1,9 +1,18 @@
-"""Synchronize the two optional launcher mixes to the sky animation."""
+"""Synchronize the two launcher mixes to the sky animation."""
 
+from concurrent.futures import ThreadPoolExecutor, wait
 from math import exp, sqrt
+from pathlib import Path
 from time import perf_counter
 
 from .harbour import HALF_TURN
+
+
+MUSIC_DIR = Path(__file__).with_name("music")
+
+
+def _decode(mixer, night, day):
+    return mixer.Sound(str(night)), mixer.Sound(str(day))
 
 
 class Bed:
@@ -11,7 +20,13 @@ class Bed:
         self.sounds = sounds
         self.night_path = sounds.project / "Harbour.wav"
         self.day_path = sounds.project / "Daylight.wav"
+        # Keep a complete local preview pair usable. Never mix a preview
+        # with a bundled recording, even when their lengths happen to match.
+        if not (self.night_path.is_file() and self.day_path.is_file()):
+            self.night_path = MUSIC_DIR / "Harbour.flac"
+            self.day_path = MUSIC_DIR / "Daylight.flac"
         self.available = self.night_path.is_file() and self.day_path.is_file()
+        self.loading = None
         self.level = prefs.launcher_music_percent
         self.gain = sounds.volume * min(100, max(0, prefs.music_percent)) / 100
         self.clip = self.channel = None
@@ -35,20 +50,33 @@ class Bed:
                     channel.fadeout(215)
 
     def stop(self):
+        if self.loading is not None:
+            # A quick exit can reach mixer.quit() during FLAC decoding.
+            wait((self.loading,))
+            self.loading = None
         if self.channel is not None and self.sounds.mixer:
             self.channel.stop()
             self.day_channel.stop()
         self.channel = self.clip = self.day_clip = self.day_channel = None
         self.balance = None
 
-    def _open(self):
+    def _prepare(self):
         if self.sounds.mixer is None:
             self.sounds._start()
-        mixer = self.sounds.mixer
-        night = mixer.Sound(str(self.night_path))
-        day = mixer.Sound(str(self.day_path))
+        # Decode during the opening animation. Retire the worker as soon
+        # as the pair is ready, even if the user muted during the load.
+        worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="Launcher music")
+        self.loading = worker.submit(
+            _decode, self.sounds.mixer, self.night_path, self.day_path
+        )
+        worker.shutdown(wait=False)
+
+    def _open(self):
+        night, day = self.loading.result()
+        self.loading = None
         if not night.get_length() or day.get_length() != night.get_length():
             raise ValueError("Both scores must have the same number of frames")
+        mixer = self.sounds.mixer
         self.clip, self.day_clip = night, day
         self.channel, self.day_channel = mixer.Channel(7), mixer.Channel(6)
         self.channel.set_volume(0)
@@ -78,12 +106,19 @@ class Bed:
         dt = max(0.0, min(0.15, now - self.last))
         self.last = now
         target = 0 if minimized else self.level
-        if now < self.start or not (target or self.shown):
+        if not (target or self.shown):
             return
         import pygame
 
         try:
+            if self.clip is None and self.loading is None:
+                self._prepare()
+                return
+            if now < self.start:
+                return
             if self.clip is None:
+                if not self.loading.done():
+                    return
                 self._open()
             target *= self.gain
             # A mute click should respond even during the opening fade.

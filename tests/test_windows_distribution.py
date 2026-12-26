@@ -214,6 +214,12 @@ class WindowsDistributionTests(unittest.TestCase):
                 path = bundle / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.touch()
+            music = bundle / '_internal/pop2/launcher/music'
+            music.mkdir()
+            for name in ('Harbour.flac', 'Daylight.flac', 'CREDITS.txt'):
+                with self.assertRaisesRegex(ValueError, name):
+                    validate_bundle(bundle)
+                (music / name).touch()
             with self.assertRaisesRegex(ValueError, 'PoP2-Mac.lss'):
                 validate_bundle(bundle)
             (bundle / 'PoP2-Mac.lss').touch()

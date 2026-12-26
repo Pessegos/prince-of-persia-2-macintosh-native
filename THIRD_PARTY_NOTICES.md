@@ -7,6 +7,13 @@ implementation, tools, tests and documentation. Contributors license only
 material they have the right to license. It does not relicense original game
 content or third-party software.
 
+## Launcher Music
+
+The Windows launcher plays two mixes of *Ecos*. The
+[music credits](pop2/launcher/music/CREDITS.txt) identify the musical
+reference, instrument recordings, changes and licenses. The same credits
+ship alongside both FLAC files in the Windows ZIP.
+
 ## Original Game Content
 
 The reference for this project is the Macintosh release of Prince of Persia 2.
