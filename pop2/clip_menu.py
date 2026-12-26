@@ -118,6 +118,7 @@ class ClipMenu(ToolPage):
         return any(p.dirty for p in self.previews.values())
 
     def start_preview(self, page):
+        self.viewer.dragging = False
         self.viewer.sync_sound(stop=True)
         first = self.play.reader.tick if self.play else self.start
         self.stop_sound()
@@ -137,6 +138,7 @@ class ClipMenu(ToolPage):
         page.focus = 'preview_clip'
 
     def export(self, page, destination):
+        self.viewer.dragging = False
         clip = Clip(self.track, self.viewer.resources, self.start, self.stop, self.viewer.ambience)
         try:
             self.job = Export(clip, Path(destination))
@@ -147,6 +149,7 @@ class ClipMenu(ToolPage):
         page.focus = 'back'
 
     def dispose(self):
+        self.viewer.dragging = False
         self.stop_sound()
         if self.job:
             self.job.cancelled.set()

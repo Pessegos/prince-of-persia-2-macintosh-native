@@ -88,6 +88,36 @@ class ClipWindowTests(HallWindow, unittest.TestCase):
         self.key('Escape')
         self.assertTrue(self.scene.death.prompt_visible)
 
+    def test_held_handle_finishes_loading_before_release_and_escape_cancels_the_drag(self):
+        page, viewer = self.open()
+        self.key('e')
+        panel = viewer.panel
+        for preview in panel.previews.values():
+            if preview.job:
+                preview.job.result(timeout=10)
+        panel.poll(page)
+        self.scene.redraw_menu()
+        if viewer.pending:
+            viewer.pending()
+            viewer.pending = None
+        panel.drag(48, begin=True)
+        with patch.object(self.scene.root, 'after') as schedule:
+            with patch.object(self.scene, 'dev_pointer', return_value=(137, 243)):
+                self.scene.dev_hover(SimpleNamespace(num=1, state=0x100))
+            callback = next(call.args[1] for call in schedule.call_args_list
+                            if getattr(call.args[1], '__name__', '') == 'next_picture')
+        preview = panel.previews['start']
+        if preview.job:
+            preview.job.result(timeout=10)
+        callback()
+        self.assertTrue(viewer.dragging)
+        self.assertEqual(preview.shown.tick, panel.start)
+        self.assertIsNotNone(preview.cache[preview.shown.sample])
+        self.key('Escape')
+        self.assertFalse(viewer.dragging)
+        self.assertIsNone(viewer.panel)
+        self.assertTrue(viewer.playing)
+
     def test_slow_initial_render_does_not_consume_the_preview(self):
         page, viewer = self.open()
         self.key('e')

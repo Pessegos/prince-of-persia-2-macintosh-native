@@ -118,11 +118,14 @@ class RouteViewer(ReplayPictures):
         self.reset_preview(self.preview.reader.comparison)
         if target:
             self.preview.move(target.x, target.tick, caption=target.caption, moment=target.moment)
-        if self.panel and self.result is None:
-            try:
-                self.picture()
-            except VIEW_ERRORS:
-                pass
+        if self.panel:
+            if self.result is None:
+                try:
+                    self.picture()
+                except VIEW_ERRORS:
+                    pass
+            # The clip endpoints can be in different rooms with different
+            # ambient effects even if this particular pose is unchanged.
             self.panel.update_picture(self)
         self.notice = 'Ambient Effects   ' + label
         self.notice_until = time.monotonic() + 2

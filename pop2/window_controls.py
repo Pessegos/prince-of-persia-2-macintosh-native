@@ -2111,7 +2111,7 @@ class WindowControls(InputRouting):
         """One timer for playback and hover, including previews while paused."""
         preview = viewer.preview
         tool = getattr(viewer.panel, 'waiting', False)
-        if viewer.pending or viewer.dragging or not (
+        if viewer.pending or (viewer.dragging and not tool) or not (
                 viewer.playing or preview.waiting or preview.dirty or viewer.notice or tool):
             return
         if viewer.playing and viewer.last is None:
@@ -2121,7 +2121,7 @@ class WindowControls(InputRouting):
             viewer.pending = None
             page = getattr(self.game_menu, 'hall_page', None)
             if (page is None or self.game_menu.page != 'hall' or page.speed.view != 'watch'
-                    or page.speed.ghost.viewer is not viewer or viewer.dragging):
+                    or page.speed.ghost.viewer is not viewer or (viewer.dragging and viewer.panel is None)):
                 return
             preview.poll()
             tool_changed = getattr(viewer.panel, 'waiting', False) and viewer.panel.poll(page.speed)
@@ -3296,6 +3296,9 @@ class WindowControls(InputRouting):
                     viewer = hall.speed.ghost.viewer
                     if hasattr(viewer.panel, 'drag'):
                         viewer.panel.drag(point[0])
+                        # A trim read can finish after the pointer stops but
+                        # before the mouse button comes up.
+                        self.schedule_route_viewer(viewer)
                     else:
                         viewer.activate('seek', x=point[0])
                     self.redraw_menu()
