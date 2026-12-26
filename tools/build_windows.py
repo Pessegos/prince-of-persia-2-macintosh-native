@@ -169,6 +169,7 @@ COLLECT(gui, a.binaries, a.datas, upx=False, name='PoP2Mac')
     bundle = work / 'dist/PoP2Mac'
     shutil.copy2(ROOT / 'LICENSE', bundle / 'LICENSE')
     shutil.copy2(ROOT / 'distribution/README.txt', bundle / 'README.txt')
+    shutil.copy2(ROOT / 'docs/PoP2-Mac.lss', bundle / 'PoP2-Mac.lss')
     # RecompLauncher reads it beside the program (the ZIP's one top folder is unwrapped).
     shutil.copy2(ROOT / 'distribution/recomplauncher.json', bundle / 'recomplauncher.json')
     shutil.copy2(info_file, bundle / 'BUILD-INFO.json')

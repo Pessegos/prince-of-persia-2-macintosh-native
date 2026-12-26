@@ -117,6 +117,7 @@ if {mac!r}:
     extras.mkdir()
     shutil.copy2(ROOT / 'LICENSE', extras / 'LICENSE')
     shutil.copy2(ROOT / 'distribution/README-unix.txt', extras / 'README.txt')
+    shutil.copy2(ROOT / 'docs/PoP2-Mac.lss', extras / 'PoP2-Mac.lss')
     shutil.copy2(info_file, extras / 'BUILD-INFO.json')
     # RecompLauncher reads the manifest at the top of the release, beside the
     # program (the folder around everything is unwrapped).
