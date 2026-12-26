@@ -50,12 +50,18 @@ class ChapterTimeline:
         self.duration = reader.time - self.start
         if self.duration <= 0:
             raise ValueError('Empty cutscene')
+        # The cliff's fixed star mask is relatively expensive. Share the
+        # same immutable points across seeks, including ones before the cliff.
+        if reader.carpet_cliff and reader.ambience and reader.ambience():
+            stars = reader.opening_star_indices()
+            for checkpoint in self.checkpoints:
+                checkpoint.carpet_stars = stars
 
     def at(self, seconds):
         seconds = max(0, min(seconds, self.duration))
         index = bisect_right(self.times, seconds) - 1
         player = silent_copy(self.checkpoints[index])
-        player.advance(seconds - self.times[index])
+        player.advance(max(0, self.start + seconds - player.time))
         return player
 
     def elapsed(self, player):

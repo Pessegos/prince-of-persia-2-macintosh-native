@@ -11,7 +11,9 @@ from tkinter import TclError
 from PIL import Image
 
 from pop2.audio import DOS_SPEAKER_MUSIC, scene_sound_key
-from pop2.cutscene_covers import chapter_player, cover_provider
+from pop2.cutscene_bar import ChapterBar, HIDE_DELAY
+from pop2.cutscene_covers import chapter_player, cover_provider, resume_chapter_audio
+from pop2.cutscene_timeline import ChapterTimeline
 from pop2.cutscenes import CHAPTER_BY_KEY, CHAPTERS, CutsceneCollection, chapter_available, chapter_range
 from pop2.display_filters import TUBES
 from pop2.scene_music import crossfade_music
@@ -104,7 +106,7 @@ class ReplayAudio:
         if offset:
             rate, bits, channels = self.mixer.get_init()
             start = int(max(0, offset) * rate) * (abs(bits) // 8) * channels
-            remaining = sound.get_raw()[start:]
+            remaining = memoryview(sound).cast('B')[start:]
             if not remaining:
                 self.stop('music' if kind == 0 else 'effect')
                 return
@@ -149,6 +151,45 @@ class CutsceneReplay:
     started_at: float = 0.0
     route: object = None
     backdrop: object = None
+    bar: ChapterBar | None = None
+    queued_audio: bool = False
+
+    @property
+    def dragging(self):
+        return self.bar is not None and self.bar.dragging
+
+    def timeline(self):
+        # A soundtrack hotkey can change the length of this chapter or its
+        # start within the opening. Leave the playing interpreter untouched.
+        bar = self.bar
+        if bar.timeline.source != self.audio.music_source:
+            reader = chapter_player(self.chapter, self.player.assets, timing_audio=self.audio,
+                                    ambience=self.player.ambience)
+            bar.timeline = ChapterTimeline(reader)
+            bar.picture = None
+        return bar.timeline
+
+    def seek(self, seconds):
+        if not self.queued_audio:
+            self.audio.stop('music')
+            self.audio.stop('effect')
+        self.queued_audio = True
+        self.player = self.timeline().at(seconds)
+        self.player.audio = self.audio
+
+    def resume_audio(self):
+        if self.queued_audio:
+            if self.player.pending_soundtrack:
+                # The player was parked silently at a seek point. There is
+                # no running channel to crossfade when resuming this picture.
+                self.seek(self.timeline().elapsed(self.player))
+            if not self.player.done:
+                resume_chapter_audio(self.player, self.audio)
+            self.queued_audio = False
+        else:
+            self.audio.pause(False)
+            if self.player.pending_soundtrack:
+                self.player.change_soundtrack()
 
 
 OPENING_ORDER = ('opening', 'opening_titles', 'opening_story')
@@ -573,9 +614,17 @@ class CutsceneControls:
             if stage not in provider.assets:
                 provider.assets[stage] = IntroAssets(program_name=chapter.program)
             audio = ReplayAudio(self.audio, getattr(self, 'sound_enabled', True))
-            options = route.scene_options(chapter) if route else {
-                'ambience': lambda: getattr(self, 'cave_ambience_enabled', False)}
-            player = chapter_player(chapter, provider.assets[stage], audio, **options)
+            assets = provider.assets[stage]
+            bar = None
+            if route:
+                player = chapter_player(chapter, assets, audio, **route.scene_options(chapter))
+            else:
+                player = chapter_player(chapter, assets, timing_audio=audio,
+                                        ambience=lambda: getattr(self, 'cave_ambience_enabled', False))
+                # Finish the silent pass before starting either channel.
+                bar = ChapterBar(player)
+                player.audio = audio
+                resume_chapter_audio(player, audio)
         except FILM_ERRORS + (AttributeError,):
             # Invalid JSON structures can also fail while reading nested
             # dictionaries in an imported program.
@@ -587,7 +636,7 @@ class CutsceneControls:
         self.cancel_cutscene_gallery_tick()
         now = time.perf_counter()
         self.cutscene_replay = CutsceneReplay(chapter, player, audio, now, started_at=now, route=route,
-                                             backdrop=self.screenshot_viewport if route else None)
+                                             backdrop=self.screenshot_viewport if route else None, bar=bar)
         if route:
             # Closing the viewer must first release the two film channels
             # above its own mixer bank, even during root destruction.
@@ -602,15 +651,19 @@ class CutsceneControls:
 
     def schedule_cutscene_replay(self):
         replay = getattr(self, 'cutscene_replay', None)
-        if replay is None or replay.paused or self.cutscene_after_id is not None:
+        if replay is None or replay.paused or replay.dragging or self.cutscene_after_id is not None:
             return
-        delay = max(1, min(50, math.ceil(replay.player.next_update_delay() * 1000)))
+        delay = min(0.05, replay.player.next_update_delay())
+        if replay.bar and replay.bar.pointer is not None:
+            # A thumbnail read is already part of this frame's time budget.
+            delay = min(delay, 1 / 60) - (time.perf_counter() - replay.last_at)
+        delay = max(1, math.ceil(delay * 1000))
         self.cutscene_after_id = self.root.after(delay, self.advance_cutscene_replay)
 
     def advance_cutscene_replay(self):
         self.cutscene_after_id = None
         replay = self.cutscene_replay
-        if replay is None or replay.paused:
+        if replay is None or replay.paused or replay.dragging:
             return
         now = time.perf_counter()
         try:
@@ -637,17 +690,92 @@ class CutsceneControls:
 
     def pause_cutscene_replay(self, paused):
         replay = getattr(self, 'cutscene_replay', None)
-        if replay is None or replay.paused == paused:
+        if replay is None or (replay.paused == paused and not replay.dragging):
+            return
+        if replay.dragging:
+            # Focus can leave while the newest drag event still awaits paint.
+            replay.paused = True
+            self.release_cutscene_seek(None)
             return
         replay.paused = paused
-        replay.audio.pause(paused)
         self.cancel_cutscene_tick()
-        if not paused:
-            if replay.player.pending_soundtrack:
-                replay.player.change_soundtrack()
+        if paused:
+            replay.audio.pause(True)
+        else:
+            if replay.bar:
+                replay.bar.until = time.perf_counter() + HIDE_DELAY
+            self.resume_cutscene_clock()
+        if self.cutscene_replay is not None:
+            self.render()
+
+    def resume_cutscene_clock(self):
+        replay = self.cutscene_replay
+        try:
+            replay.resume_audio()
             replay.last_at = time.perf_counter()
             self.schedule_cutscene_replay()
-        self.render()
+        except FILM_ERRORS:
+            LOG.exception('Could not resume cutscene %s', replay.chapter.key)
+            self.stop_cutscene_replay(error='Could not resume this cutscene. Try importing the game again.')
+
+    def move_cutscene_pointer(self, point, held=True):
+        replay = self.cutscene_replay
+        bar = replay.bar
+        if bar.dragging and not held:
+            # The button came up elsewhere. Keep the last held position.
+            self.release_cutscene_seek(None)
+            return
+        if bar.dragging and point is None:
+            return
+        changed = bar.move(point, time.perf_counter())
+        # Live playback will paint the latest request on the next film tick.
+        # Coalesce motion events while paused or dragging, too.
+        if changed and (replay.paused or bar.dragging) and self.cutscene_after_id is None:
+            self.cutscene_after_id = self.root.after_idle(self.refresh_cutscene_bar)
+
+    def refresh_cutscene_bar(self):
+        self.cutscene_after_id = None
+        replay = self.cutscene_replay
+        if replay is None or replay.bar is None:
+            return
+        if replay.dragging:
+            self.seek_cutscene(replay.bar.target())
+        else:
+            self.render_cutscene_replay()
+
+    def begin_cutscene_seek(self, point):
+        replay = self.cutscene_replay
+        bar = replay.bar
+        now = time.perf_counter()
+        if bar is None or not bar.visible(now, replay.paused) or not bar.hit(point):
+            return False
+        bar.dragging = True
+        bar.move(point, now)
+        self.seek_cutscene(bar.target())
+        return True
+
+    def release_cutscene_seek(self, point):
+        bar = self.cutscene_replay.bar
+        now = time.perf_counter()
+        if point is not None:
+            bar.move(point, now)
+        seconds = bar.target()
+        bar.dragging = False
+        bar.move(point, now)
+        self.seek_cutscene(seconds)
+
+    def seek_cutscene(self, seconds):
+        replay = self.cutscene_replay
+        self.cancel_cutscene_tick()
+        try:
+            replay.seek(seconds)
+            if not replay.paused and not replay.dragging:
+                self.resume_cutscene_clock()
+            if self.cutscene_replay is not None:
+                self.render_cutscene_replay()
+        except FILM_ERRORS:
+            LOG.exception('Could not seek cutscene %s', replay.chapter.key)
+            self.stop_cutscene_replay(error='Could not seek this cutscene. Try importing the game again.')
 
     def return_from_chapter(self, route, error):
         if route is None:
@@ -678,6 +806,8 @@ class CutsceneControls:
                 self.intro.change_soundtrack(paused=True)
         self.pause_resume_keys.update(self.window_keys_down)
         if render:
+            if replay is not None and replay.bar:
+                self.set_window_cursor('')
             self.return_from_chapter(replay.route if replay else None, error)
 
     def destroy_cutscene_viewer(self, event):
@@ -687,11 +817,17 @@ class CutsceneControls:
             self.stop_cutscene_replay(render=False)
 
     def cutscene_replay_key(self, event, repeated, alt):
-        if getattr(self, 'cutscene_replay', None) is None:
+        replay = getattr(self, 'cutscene_replay', None)
+        if replay is None:
             return False
         if not repeated:
             if event.keysym == 'Return' and alt:
                 self.toggle_fullscreen()
+            elif (replay.bar and not replay.dragging and event.keysym in ('Left', 'Right')
+                  and not alt and not event.state & (0x4 | 0x40)):
+                replay.bar.move(None, time.perf_counter())
+                elapsed = replay.timeline().elapsed(replay.player)
+                self.seek_cutscene(elapsed + (5 if event.keysym == 'Right' else -5))
             elif (event.keysym.lower() == 'c' and self.cutscene_replay.route
                   and not alt and not event.state & (0x4 | 0x40)):
                 self.cutscene_replay.route.toggle_cutscenes()
@@ -714,9 +850,27 @@ class CutsceneControls:
         viewport = Image.new('RGBA', (512, 384), 'black')
         viewport.paste(replay.player.frame().crop((0, 0, 510, 384)), (1, 0))
         self.screenshot_viewport = viewport.copy()
-        if replay.paused:
+        if replay.paused and not replay.dragging:
             viewport = self.draw_cutscene_pause(viewport)
-        self.draw_cutscene_notice(viewport)
+        bar = replay.bar
+        if bar and bar.visible(time.perf_counter(), replay.paused):
+            self.set_window_cursor('hand2' if bar.pointer is not None else '')
+            replay.timeline()
+            if bar.pointer is not None and not bar.dragging and bar.picture is None:
+                try:
+                    bar.preview()
+                except FILM_ERRORS + (MemoryError,):
+                    # A failed thumbnail must not interrupt the film.
+                    LOG.exception('Could not preview cutscene %s', replay.chapter.key)
+                    bar.pointer = None
+            bar.draw(viewport, self.ui_font, replay.player)
+            viewport.info['screenshot_notice_y'] = 26 if getattr(self, 'cutscene_notice', None) is not None else 4
+            self.draw_cutscene_notice(viewport, top=0)
+        else:
+            if bar:
+                bar.pointer = bar.picture = None
+                self.set_window_cursor('none')
+            self.draw_cutscene_notice(viewport)
         self.native_viewport = self.draw_screenshot_notice(viewport)
         self.present_viewport()
         return True

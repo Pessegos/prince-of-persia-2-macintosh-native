@@ -38,12 +38,12 @@ class Point(NamedTuple):
 class Thumbnail:
     """Keep the original pixels for windows larger than the native UI."""
 
-    def __init__(self, frame):
+    def __init__(self, frame, size=SIZE):
         self.frame = frame
-        self.small = frame.resize(SIZE, Image.Resampling.LANCZOS)
+        self.small = frame.resize(size, Image.Resampling.LANCZOS)
 
     def fit(self, size):
-        if size == SIZE:
+        if size == self.small.size:
             return self.small
         # A 3x window fits the whole 510-column room. Rounding the height
         # of the card to native pixels should not blur every row.

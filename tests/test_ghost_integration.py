@@ -526,6 +526,10 @@ class GhostWindowTests(HallWindow, unittest.TestCase):
         self.key('Escape')
         self.assertTrue(film.paused)
         self.assertIsNone(scene.cutscene_after_id)
+        self.assertIsNone(film.bar)
+        self.key('Right')
+        self.assertEqual(film.player.time, 5)
+        self.assertIsNone(scene.pad_key('dpleft', 'replay'))
         self.key('a', 0x20000)
         self.assertTrue(film.player.ambience())
         with patch.object(scene, 'dev_pointer', return_value=(200, 200)):
