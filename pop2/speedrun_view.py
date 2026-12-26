@@ -116,17 +116,22 @@ class SpeedrunView(HallView):
         menu_theme.watermark(self.image, PANEL)
         return self.image
 
+    def empty_times(self, *, imports=False):
+        if self.page.hidden_by_no_loads(imports=imports):
+            return 'No matching times', 'Clear No loads to see resumed runs.'
+        if self.hall.history_error:
+            return 'History unavailable', 'The timer still works.'
+        return 'No ranked times yet', 'Finish a full game without assists.'
+
     def target_name(self):
         if self.clock.choice == 'clock':
             return 'Clock only'
         if self.clock.composite:
             return ULTIMATES[self.clock.choice] + ' Ultimate'
         if self.clock.target is None:
-            if self.hall.history_error:
-                return 'History unavailable'
-            if self.clock.choice not in ('best', 'sum'):
+            if self.clock.choice not in ('best', 'sum') and not self.hall.history_error:
                 return 'Target unavailable'
-            return 'No matching times' if self.clock.uninterrupted else 'No ranked times yet'
+            return self.empty_times()[0]
         if self.clock.choice == 'best':
             return 'Best time'
         if self.clock.choice == 'sum':
@@ -189,10 +194,10 @@ class SpeedrunView(HallView):
         }[focus]
         if focus == 'target' and not self.page.records.choices:
             hint, more = 'Choose Clock only to time a run.', 'You can start without a saved win.'
-        if (focus in ('target', 'no_loads') and self.clock.uninterrupted and target is None
+        if (focus in ('target', 'no_loads') and target is None
                 and not (self.clock.composite and self.page.ghost.settings.loading)
-                and self.clock.choice != 'clock' and self.hall.best and not self.hall.history_error):
-            hint, more = 'This target is unavailable with No loads.', 'Clear the filter or choose another target.'
+                and self.clock.choice != 'clock' and self.page.hidden_by_no_loads(imports=True)):
+            hint, more = 'No loads hides resumed runs.', 'Clear the filter or choose another target.'
         self.text(hint, 256, 251, self.white, width=408)
         self.text(more, 256, 274, self.muted, width=408)
 
@@ -339,12 +344,7 @@ class SpeedrunView(HallView):
         self.draw.line((48, 121, 464, 121), fill=c('#626262'))
         focus = self.page.focus
         if not self.page.candidates:
-            if self.hall.history_error:
-                title, message = 'History unavailable', 'The timer still works.'
-            elif self.clock.uninterrupted and self.hall.best:
-                title, message = 'No matching times', 'Clear No loads to see resumed runs.'
-            else:
-                title, message = 'No ranked times yet', 'Finish a full game without assists.'
+            title, message = self.empty_times(imports=not self.page.visitors)
             self.text(title, 256, 176, self.gold)
             self.text(message, 256, 205, self.muted)
         for i, row in enumerate(self.page.visible):
@@ -495,9 +495,9 @@ class SpeedrunView(HallView):
         self.title('Best levels')
         records = self.page.records
         if not records.best:
-            self.text('No ranked times available', 256, 164, self.gold)
-            self.text('Complete a game without assists.' if not self.clock.uninterrupted else
-                      'Clear No loads to see resumed runs.', 256, 194, self.muted)
+            title, message = self.empty_times()
+            self.text(title, 256, 164, self.gold)
+            self.text(message, 256, 194, self.muted)
             return
         self.draw.line((256, 67, 256, 233), fill=c('#626262'))
         for side in range(2):

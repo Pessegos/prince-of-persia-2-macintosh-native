@@ -68,8 +68,8 @@ def hint(view):
     if key == 'train' and panel.trial:
         return 'Retry against your session best.', 'This turns on the practice ghost.'
     if key in ('practice_mode', 'train'):
-        if not panel.runs and page.clock.uninterrupted and panel.ids and not panel.trial:
-            return 'No matching recordings.', 'Clear No loads to see resumed runs.'
+        if panel.filtered_recordings:
+            return 'No loads hides resumed runs.', 'Clear it in Speedrun to see them.'
         if panel.practice_mode(page.clock) == 'run':
             return 'Meet at the level entrance in practice.', 'Level 7 needs the same entrance.'
         if not panel.eligible and not panel.trial:
@@ -100,8 +100,12 @@ def draw_ghost(view):
         view.text(view.hall.library.name(panel.selected), 62, 81, view.white, 'left', 164, shorten=True)
         view.text(format_time(panel.selected.ticks), 352, 81, view.gold, 'right', 117)
     else:
-        view.text('No ranked recordings' if panel.ids else 'No recorded wins yet',
-                  256, 81, view.gold, width=398)
+        title = 'No ranked recordings' if panel.ids else 'No recorded wins yet'
+        if panel.filtered_recordings:
+            title = 'No matching recordings'
+        elif view.hall.history_error:
+            title = 'History unavailable'
+        view.text(title, 256, 81, view.gold, width=398)
     active = panel.active(page.clock)
     mode = MODES[ghost.mode] if active else 'Off'
     if not panel.eligible:

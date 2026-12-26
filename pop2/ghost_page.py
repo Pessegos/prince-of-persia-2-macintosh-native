@@ -29,6 +29,7 @@ class GhostPage:
     viewer: object = None
     watch_return: tuple = ('', 'timer')
     runs: list = field(default_factory=list)
+    filtered_recordings: bool = False
     save_error: bool = False
 
     @property
@@ -65,6 +66,8 @@ class GhostPage:
             if not finish and page.clock.target and page.clock.target.finish in self.runs:
                 finish = page.clock.target.finish
             self.preview(finish or next(iter(self.runs), None))
+        self.filtered_recordings = (not (self.selected or self.trial or self.ultimate or self.runs)
+                                    and page.hidden_by_no_loads(imports=True, recordings=True))
         page.view = 'ghost'
         page.focus = 'mode' if self.eligible else 'watch' if self.track else 'practice_mode'
         return 'changed'

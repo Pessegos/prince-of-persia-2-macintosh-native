@@ -149,6 +149,41 @@ class UltimatePageTests(Library, unittest.TestCase):
         self.assertIsNone(self.clock.ultimate)
         self.assertEqual(self.clock.target, self.records().theoretical)
 
+    def test_no_loads_does_not_promise_runs_before_the_first_ranked_win(self):
+        self.result('Assisted', assisted=True, loads=1)
+        self.open()
+        self.click('no_loads')
+        for key in ('target', 'bests', 'ultimate', 'ghost'):
+            self.click(key)
+            with patch('pop2.ghost_view.preview', side_effect=OSError):
+                labels = self.labels()
+            self.assertFalse(any('Clear No loads' in line or 'No matching' in line for line in labels), labels)
+            self.click('back')
+
+    def test_a_filtered_guest_can_race_but_cannot_supply_a_personal_best(self):
+        self.result('Visitor', share=True, loads=1)
+        self.open()
+        self.click('no_loads')
+        self.click('target')
+        self.assertIn('Clear No loads to see resumed runs.', self.labels())
+        self.click('back')
+        self.click('bests')
+        self.assertIn('No ranked times yet', self.labels())
+        self.click('back')
+        self.click('ghost')
+        with patch('pop2.ghost_view.preview', side_effect=OSError):
+            self.assertIn('No matching recordings', self.labels())
+        self.click('back')
+        self.click('ultimate')
+        self.assertIn('No ranked wins yet', self.labels())
+        self.click(COMMUNITY)
+        self.assertIn('Clear No loads in Speedrun.', self.labels())
+        self.click('back')
+        self.click('no_loads')
+        self.click('ghost')
+        self.assertEqual(self.speed.ghost.selected.name, 'Visitor')
+        self.assertFalse(self.speed.ghost.filtered_recordings)
+
     def test_no_history_no_loads_and_clock_only(self):
         self.result('Only time', save=False, loads=1)
         self.open()

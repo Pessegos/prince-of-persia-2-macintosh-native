@@ -167,8 +167,7 @@ def draw_ultimate(view):
         view.button('retry', 'Check again')
     elif view.hall.history_error and panel.source == PERSONAL:
         title, hint = 'History unavailable', 'Your file has been left untouched.'
-    elif view.clock.uninterrupted and (view.hall.best or panel.source == COMMUNITY and
-                                      any(f.ranked and f.campaign.loads for f in view.page.imports)):
+    elif view.page.hidden_by_no_loads(imports=panel.source == COMMUNITY):
         title, hint = 'No matching times', 'Clear No loads in Speedrun.'
     elif panel.source == PERSONAL:
         title, hint = 'No ranked wins yet', 'Finish a full game without assists.'

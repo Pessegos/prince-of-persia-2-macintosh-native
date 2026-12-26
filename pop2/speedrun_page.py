@@ -66,6 +66,14 @@ class SpeedrunPage:
         if not self.clock.composite:
             self.clock.select(self.records, self.clock.choice)
 
+    def hidden_by_no_loads(self, *, imports=False, recordings=False):
+        """Only suggest clearing the filter if it hides an eligible result here."""
+        if not self.clock.uninterrupted:
+            return False
+        sources = (self.history, self.imports) if imports else (self.history,)
+        return any(f.campaign.loads and (not recordings or f.key in self.ghost.ids) and f.ranked
+                   for rows in sources for f in rows)
+
     def compare(self, finish, history, *, uninterrupted=False, prefer_imports=False):
         """Browse another finish without changing the race in progress."""
         self.reviewing = finish
