@@ -66,15 +66,21 @@ def hint(view):
     if key in ('style', 'opacity'):
         return 'Click or use Left and Right to change.', 'The ghost fades when you cross paths.'
     if key == 'train' and panel.trial:
+        if panel.settings.practice == 'personal':
+            return 'Retry against your personal best.', 'This turns on the practice ghost.'
         return 'Retry against your session best.', 'This turns on the practice ghost.'
     if key in ('practice_mode', 'train'):
+        if panel.settings.practice == 'personal':
+            return 'Race your best with the same setup.', 'Personal bests stay on this device.'
+        if panel.settings.practice == 'best':
+            return 'Race your best with the same setup.', 'Session bests reset when you quit.'
         if panel.filtered_recordings:
             return 'No loads hides resumed runs.', 'Clear it in Speedrun to see them.'
         if panel.practice_mode(page.clock) == 'run':
             return 'Meet at the level entrance in practice.', 'Level 7 needs the same entrance.'
         if not panel.eligible and not panel.trial:
-            return 'Finish a level in practice to record it.', 'Choose Session best to race it next time.'
-        return 'Race your best with the same setup.', 'Practice times last until you quit.'
+            return 'Finish a level in practice to record it.', 'Choose Personal best to race it later.'
+        return 'Race your best with the same setup.', 'Choose Session best or Personal best.'
     return 'Return without starting a new game.', 'Your ghost settings are kept.'
 
 

@@ -209,6 +209,18 @@ class SpeedrunView(HallView):
     def practice(self):
         opts = self.page.options
         times = self.page.practice_times
+        log = self.page.log
+        extra = []
+        if opts.level == 6 and not opts.paired and log.personal:
+            personal = [(side + ' best', log.personal[opts.category(i)]) for i, side in ((1, 'Left'), (2, 'Right'))
+                        if opts.category(i) in log.personal]
+            if personal:
+                extra = [('Session ' + name.split()[0].lower(), ticks) for name, ticks in times]
+                times = personal
+        elif opts in log.personal:
+            times = [('Personal', log.personal[opts]), *times]
+            if len(times) == 3:
+                extra = [times.pop(1)]  # Keep both bests together, then show the target.
         self.title('Level practice')
         for n in range(1, 15):
             self.button(n, n)
@@ -243,15 +255,23 @@ class SpeedrunView(HallView):
         elif self.page.focus in ('less', 'more'):
             hint, more = 'Choose your starting health.', 'Each setting has its own practice best.'
         elif opts.level in (6, 7) and times:
-            self.practice_times(times, 239)
+            self.practice_times(times, 230 if extra else 239)
             hint, more = '', 'No saves, scores or scene unlocks.'
+        elif extra:
+            self.practice_times(extra, 239)
+            hint, more = '', 'Your campaign stays paused.'
         else:
             hint, more = 'Your campaign stays paused.', 'No saves, scores or scene unlocks.'
         if self.page.focus == 'start' and not self.page.error:
             settings = self.page.ghost.settings
-            if settings.practice == 'best':
-                track = self.page.log.recording_for(opts)
-                more = 'Ghost   /   Session best' if track else 'Finish once to record a practice ghost.'
+            if settings.practice in ('best', 'personal'):
+                personal = settings.practice == 'personal'
+                track = log.recording_for(opts, personal=personal)
+                name = 'Personal best' if personal else 'Session best'
+                key = log.race_key(opts, personal=personal)
+                if opts.level == 6 and not opts.paired:
+                    name += '   /   ' + ('Left' if key.entry == 1 else 'Right')
+                more = 'Ghost   /   ' + name if track else 'No matching ghost for this setup.'
             elif settings.practice == 'run':
                 part = settings.reference.levels.get(opts.level) if settings.reference else None
                 if part and (opts.level != 7 or part.entry == opts.entry):
@@ -267,8 +287,12 @@ class SpeedrunView(HallView):
                     more = 'Checking replays...'
                 else:
                     more = 'No recording for this target.'
-        self.text(hint, 256, 239, self.white, width=406)
-        self.text(more, 256, 265, self.muted, width=406)
+        if not hint and extra and opts.level in (6, 7):
+            self.practice_times(extra, 251)
+            self.text(more, 256, 275, self.muted, width=406)
+        else:
+            self.text(hint, 256, 239, self.white, width=406)
+            self.text(more, 256, 265, self.muted, width=406)
         self.button('start', 'Start ' + opts.label.lower())
 
     def result(self):
@@ -278,28 +302,29 @@ class SpeedrunView(HallView):
         self.text(format_time(stats.ticks), 256, 82, self.gold, width=394, scale=2)
         info = [result.options.label, result.route, f'Life {result.options.life}']
         self.text('   /   '.join(x for x in info if x), 256, 112, self.muted, width=402)
-        if result.expired:
-            label = 'Practice incomplete'
-        elif result.previous is None:
-            label = 'First practice finish'
-        elif stats.ticks < result.previous:
-            label = 'New practice best!'
-        else:
-            label = 'Practice best   ' + format_time(result.previous)
-        self.text(label, 256, 142, self.gold)
-        if result.expired:
-            line = 'Your practice best is unchanged.'
+        key = result.options.category(result.entry)
+        log = self.page.log
+        times = [(label, scores[key]) for label, scores in (('Personal', log.personal), ('Session', log.best))
+                 if key in scores]
+        self.practice_times(times, 142)
+        if not result.saved:
+            line = 'Could not save your personal best.'
+        elif result.expired:
+            line = 'Your practice bests are unchanged.'
         elif result.target is not None:
             delta = stats.ticks - result.target
             line = (format_time(abs(delta)) + (' ahead of target' if delta < 0 else ' behind target')
                     if delta else 'Tied with target')
+        elif key in log.personal and stats.ticks == log.personal[key] and (
+                result.previous_personal is None or stats.ticks < result.previous_personal):
+            line = 'New personal best!'
         elif result.previous is not None and stats.ticks < result.previous:
-            line = 'Previous best   ' + format_time(result.previous)
+            line = 'New session best!'
         elif result.previous is not None:
             diff = stats.ticks - result.previous
-            line = format_time(diff) + ' behind practice best' if diff else 'Matched your practice best'
+            line = format_time(diff) + ' behind session best' if diff else 'Matched your session best'
         else:
-            line = 'Practice times stay in this session.'
+            line = 'First finish this session.'
         self.text(line, 256, 168, self.white, width=402)
         self.draw.rectangle((48, 190, 464, 241), fill=c('#1c1c1c'))
         for x in (186, 326):

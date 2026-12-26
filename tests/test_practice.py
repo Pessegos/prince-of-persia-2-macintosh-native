@@ -7,7 +7,7 @@ from unittest.mock import patch
 from pop2.hall_of_fame import record_finish
 from pop2.level_transition import LevelExit
 from pop2.paths import ASSET_DIR
-from pop2.practice import PracticeOptions
+from pop2.practice import PracticeLog, PracticeOptions
 from pop2.save_game import SaveGameError
 from tests.test_hall_integration import HallWindow
 from tests.test_hall_history import finish
@@ -185,6 +185,40 @@ class PracticeWindowTests(HallWindow, unittest.TestCase):
         self.click(6)
         self.assertIn('Target   6:58.03', self.labels())
         self.assertFalse(any(' best ' in text for text in self.labels()))
+
+    def test_personal_ghost_after_reopening_and_session_ghost_from_the_result(self):
+        scene = self.scene
+        self.setup_page()
+        self.click(4)
+        self.click('start')
+        for _ in range(4):
+            scene.advance_animation()
+        first = self.finish()
+        self.assertIn('New personal best!', self.labels())
+        self.click('back')
+        scene.practice_log = PracticeLog.local(scene.resources)
+        self.key('h', 0x20000)
+        self.click('speedrun')
+        self.click('ghost')
+        self.click('practice_mode')
+        self.click('practice_mode')
+        self.assertEqual(scene.ghost.practice, 'personal')
+        self.click('train')
+        self.click(4)
+        self.assertIn('Ghost   /   Personal best', self.labels())
+        self.click('start')
+        self.assertEqual(scene.ghost.track_for(scene).ticks, first.stats.ticks)
+        for _ in range(9):
+            scene.advance_animation()
+        second = self.finish()
+        self.assertGreater(second.stats.ticks, first.stats.ticks)
+        self.assertIsNone(second.previous)
+        self.click('ghost')
+        self.click('train')
+        self.assertEqual(scene.ghost.track_for(scene).ticks, first.stats.ticks)
+        scene.ghost.set_mode('best', practicing=True)
+        self.assertEqual(scene.ghost.track_for(scene).ticks, second.stats.ticks)
+        self.assertFalse(self.history.exists())
 
     def test_controller_only_practice_and_preexisting_pause(self):
         scene = self.scene

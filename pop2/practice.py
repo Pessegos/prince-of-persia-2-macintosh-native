@@ -5,6 +5,7 @@ from dataclasses import dataclass, field, replace
 from pop2.campaign_timer import LevelStats, format_time
 from pop2.ghost_stage import MAX_STAGE
 from pop2.ghost_track import MAX_FRAMES, Track
+from pop2.practice_records import PracticeRecords
 from pop2.speedrun import Target
 
 
@@ -60,6 +61,8 @@ class PracticeResult:
     attempt: int
     expired: bool = False
     recording: Track | None = None
+    saved: bool = True
+    previous_personal: int | None = None
 
     @property
     def wall_time(self):
@@ -77,12 +80,21 @@ class PracticeResult:
 
 @dataclass
 class PracticeLog:
-    """Best active times live only for this launch of the game."""
+    """Track this launch separately from private personal records."""
     best: dict[PracticeOptions, int] = field(default_factory=dict)
     attempts: dict[PracticeOptions, int] = field(default_factory=dict)
     last: PracticeOptions | None = None
     tracks: dict[PracticeOptions, Track] = field(default_factory=dict)
     last_exits: dict[PracticeOptions, int] = field(default_factory=dict)
+    records: PracticeRecords | None = None
+
+    @classmethod
+    def local(cls, resources, path=None):
+        return cls(records=PracticeRecords(resources, path))
+
+    @property
+    def personal(self):
+        return self.records.times if self.records else {}
 
     def keep(self, result, track):
         opts = result.options
@@ -99,9 +111,19 @@ class PracticeLog:
                or sum(t.stage_bytes for t in self.tracks.values()) > MAX_STAGE):
             del self.tracks[next(iter(self.tracks))]
 
-    def recording_for(self, options):
-        route = self.last_exits.get(options.category(1), 1)
-        return self.tracks.get(options.category(route))
+    def race_key(self, options, *, personal=False):
+        route = self.last_exits.get(options.category(1))
+        if route is None and personal and options.level == 6 and not options.paired:
+            # Before the first attempt prefer the fastest recorded exit.
+            exits = [options.category(n) for n in (1, 2)]
+            return min(exits, key=lambda opt: self.personal.get(opt, float('inf')))
+        return options.category(route or 1)
+
+    def recording_for(self, options, *, personal=False):
+        key = self.race_key(options, personal=personal)
+        if personal:
+            return self.records.recording(key) if self.records else None
+        return self.tracks.get(key)
 
     def begin(self, options, target, target_entry=None):
         self.last = options
@@ -132,8 +154,12 @@ class Attempt:
         elapsed = max(0, now - self.started) if self.started is not None else 0
         valid = not expired and recording is not None and recording.matches(game.campaign)
         target = self.options.reference(self.target, self.target_entry, exit_taken=game.ruins_entry)
+        personal = log.personal.get(key)
+        saved = True
+        if log.records and not expired and stats.ticks > 0:
+            saved = log.records.submit(key, stats.ticks, recording if valid else None)
         result = PracticeResult(self.options, stats, game.ruins_entry, elapsed, previous,
-                                target, self.number, expired, recording if valid else None)
+                                target, self.number, expired, recording if valid else None, saved, personal)
         if valid:
             log.keep(result, recording)
         return result

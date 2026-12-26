@@ -123,7 +123,8 @@ class GhostPage:
         items.extend(('practice_mode', 'lead', 'style', 'opacity'))
         if self.track:
             items.append('watch')
-        if not page.practicing and (not self.trial or page.log.recording_for(page.result.options)):
+        if not page.practicing and (not self.trial or page.log.recording_for(
+                page.result.options, personal=self.settings.practice == 'personal')):
             items.append('train')
         return [*items, 'back']
 
@@ -140,7 +141,9 @@ class GhostPage:
                 self.select_target(page)
                 page.clock.enabled = True
         elif key == 'practice_mode':
-            choices = PRACTICE if self.eligible else ('off', 'best')
+            choices = [mode for mode in PRACTICE
+                       if (mode != 'run' or self.eligible)
+                       and (mode != 'personal' or page.log.personal or ghost.practice == mode)]
             ghost.set_mode(cycle(choices, self.practice_mode(page.clock), step), practicing=True)
             if ghost.practice != 'off':
                 page.clock.practice_timer = True
@@ -195,7 +198,8 @@ class GhostPage:
             return self.watch(page, self.track, finish=self.selected, uninterrupted=page.clock.uninterrupted)
         elif key == 'train':
             if self.trial:
-                self.settings.set_mode('best', practicing=True)
+                mode = 'personal' if self.settings.practice == 'personal' else 'best'
+                self.settings.set_mode(mode, practicing=True)
                 page.clock.practice_timer = True
                 page.options = page.result.options
                 page.view, page.focus = 'result', 'retry'

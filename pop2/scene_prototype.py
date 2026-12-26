@@ -338,7 +338,7 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
         preferences = load_preferences()
         self.speedrun = Speedrun.from_preferences(preferences)
         self.ghost = Ghost.from_preferences(preferences, self.speedrun, self.resources)
-        self.practice_log = PracticeLog()
+        self.practice_log = PracticeLog.local(self.resources)
         self.copy_protection_enabled = preferences.copy_protection
         self.potion_colors = preferences.potion_colors
         self.display_filter = preferences.display_filter

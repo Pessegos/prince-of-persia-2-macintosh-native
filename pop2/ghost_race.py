@@ -11,7 +11,7 @@ from pop2.ultimate import Ultimate, UltimateRead
 
 
 MODES = {'off': 'Off', 'race': 'From start', 'level': 'Each level'}
-PRACTICE = {'off': 'Off', 'best': 'Session best', 'run': 'This run'}
+PRACTICE = {'off': 'Off', 'best': 'Session best', 'personal': 'Personal best', 'run': 'This run'}
 STYLES = {'original': 'Original', 'ice': 'Ice', 'gold': 'Gold'}
 LEADS = (0, 1, 2, 3, 5)
 OPACITIES = (35, 45, 55, 65, 75)
@@ -179,8 +179,8 @@ class Ghost:
     def track_for(self, scene):
         if scene.practice is None:
             return self.reference if self.mode != 'off' else None
-        if self.practice == 'best':
-            return scene.practice_log.recording_for(scene.practice.options)
+        if self.practice in ('best', 'personal'):
+            return scene.practice_log.recording_for(scene.practice.options, personal=self.practice == 'personal')
         return self.reference if self.practice == 'run' else None
 
     def available(self, scene):
@@ -195,7 +195,7 @@ class Ghost:
 
     def practice_target(self, clock):
         """Return the chosen pace and the recorded ruins route, if known."""
-        if self.practice == 'best':
+        if self.practice in ('best', 'personal'):
             return None, None
         if self.practice == 'run' and self.reference is not None:
             ruins = self.reference.levels.get(7)
