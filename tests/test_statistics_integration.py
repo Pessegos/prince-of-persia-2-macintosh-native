@@ -85,6 +85,38 @@ class StatisticsWindowTests(HallWindow, unittest.TestCase):
             scene.poll_statistics(first)
             redraw.assert_not_called()
 
+    def test_practice_defaults_to_the_trial_and_can_inspect_the_suspended_campaign(self):
+        from pop2.practice import PracticeOptions
+        from tests.test_terrain import RooftopSceneTests
+
+        scene = self.scene
+        scene.jump_to_room(14, row=0, x=277, facing=0)
+        RooftopSceneTests.tick(self, 3)
+        campaign = scene.game.campaign
+        original = campaign.to_record()
+        scene.open_hall_of_fame()
+        scene.start_practice(PracticeOptions.at_level(2))
+        for _ in range(100):
+            if not scene.game.entry_active:
+                break
+            RooftopSceneTests.tick(self)
+        scene.jump_to_room(0, x=90)
+        RooftopSceneTests.tick(self, 7)
+        trial = scene.game.campaign.to_record()
+        self.key('h', 0x20000)
+        self.key('t')
+        stats = self.wait_for_statistics()
+        self.assertEqual(stats.mode, 'practice')
+        self.assertEqual(stats.counts['ticks'], trial['levels']['2']['ticks'])
+        self.click('mode')
+        self.assertEqual(stats.mode, 'campaign')
+        self.assertEqual(stats.counts['ticks'], original['levels']['1']['ticks'])
+        self.pad('b', 'b')
+        self.assertIsNotNone(scene.practice)
+        self.assertEqual(scene.game.campaign.to_record(), trial)
+        scene.leave_practice()
+        self.assertEqual(scene.game.campaign.to_record(), original)
+
     def test_mouse_reverse_and_keyboard_reverse_only_change_the_display(self):
         example_profile(profile_path())
         before = profile_path().read_bytes()
@@ -141,3 +173,16 @@ class StatisticsWindowTests(HallWindow, unittest.TestCase):
         self.click('recorded')
         self.assertIn('History unavailable', self.labels())
         self.assertEqual((self.history.read_bytes(), profile_path().read_bytes()), (b'broken', before))
+
+    def test_older_wins_still_show_progress_without_a_career_or_replays(self):
+        for day in (5, 1, 0, 4, 3, 2):
+            record_finish(finish(ticks=7200 - day * 60, day=day, loads=int(day > 0)), self.path)
+        self.scene.open_hall_of_fame()
+        self.key('t')
+        self.wait_for_statistics()
+        self.assertIn('No play tracked yet', self.labels())
+        self.pad('dpleft', 'a')
+        self.assertTrue({'Last 5 average', '1:57.00', '0:05.00 faster than the first win'} <= self.labels())
+        self.click('no_loads')
+        self.assertTrue({'First ranked win', '2:00.00', 'Kid'} <= self.labels())
+        self.assertFalse(profile_path().exists())
