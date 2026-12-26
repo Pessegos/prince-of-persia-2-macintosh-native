@@ -1757,6 +1757,9 @@ class WindowControls(InputRouting):
         if not self.ghost.poll(self.speedrun):
             self.ghost_after_id = self.root.after(25, lambda: self.follow_ghost(notice))
         elif self.game_menu is not None and self.game_menu.page in ('options', 'hall'):
+            hall = self.game_menu.hall_page
+            if hall and hall.speed.view == 'ghost' and hall.speed.ghost.waiting:
+                hall.speed.ghost.open(hall.speed)
             self.redraw_menu()
         elif notice is not None and self.audio_notice_text is notice and self.gameplay_controls_available():
             # A second press, a restart or another notice takes priority.
@@ -1927,7 +1930,7 @@ class WindowControls(InputRouting):
             speed = menu.hall_page.speed
             clock = speed.clock
             ghost = speed.ghost
-            ghost.settings.bind(clock, ghost.resources, ghost.path)
+            ghost.settings.bind(clock, ghost.resources, ghost.path, inspecting=speed.view in ('home', 'ghost'))
             self.follow_pending_ghost()
             if action != 'refresh_ultimate':
                 remember(**clock.choices(), **ghost.settings.choices())

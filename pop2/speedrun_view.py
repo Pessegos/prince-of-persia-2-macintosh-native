@@ -151,6 +151,8 @@ class SpeedrunView(HallView):
             plan = self.clock.ultimate
             if self.page.ghost.settings.loading:
                 status = 'Checking replays...'
+            elif plan is None:
+                status = 'History unavailable' if self.hall.history_error else 'Replay check failed'
             elif not target:
                 status = 'No matching times'
             else:
@@ -187,6 +189,7 @@ class SpeedrunView(HallView):
             'back': ('Return to the Hall of Fame.', 'Your timer settings are kept.'),
         }[focus]
         if (focus in ('target', 'no_loads') and self.clock.uninterrupted and target is None
+                and not (self.clock.composite and self.page.ghost.settings.loading)
                 and self.clock.choice != 'clock' and self.hall.best and not self.hall.history_error):
             hint, more = 'This target is unavailable with No loads.', 'Clear the filter or choose another target.'
         self.text(hint, 256, 251, self.white, width=408)
@@ -245,10 +248,15 @@ class SpeedrunView(HallView):
                 part = settings.reference.levels.get(opts.level) if settings.reference else None
                 if part and (opts.level != 7 or part.entry == opts.entry):
                     target = self.page.clock.target
-                    name = self.hall.library.name(target.finish) if target and target.finish else 'Selected run'
+                    if self.clock.ultimate:
+                        name = self.clock.ultimate.name
+                    else:
+                        name = self.hall.library.name(target.finish) if target and target.finish else 'Selected run'
                     more = 'Ghost   /   ' + name
                 elif part:
                     more = 'Ghost needs the other entry.'
+                elif settings.loading:
+                    more = 'Checking replays...'
                 else:
                     more = 'No recording for this target.'
         self.text(hint, 256, 239, self.white, width=406)

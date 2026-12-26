@@ -203,3 +203,55 @@ class UltimateWindowTests(HallWindow, unittest.TestCase):
         self.assertEqual(scene.game_menu.hall_page.speed.view, 'bests')
         self.assertIs(scene.ghost.reference, clock.ultimate)
         self.assertEqual(load_preferences(), prefs)
+
+    def test_open_speedrun_with_a_hidden_saved_ultimate_then_ghost_during_verification(self):
+        own = self.result('Own', {2: 30})
+        scene = self.scene
+        prefs = replace(load_preferences(), speedrun_target=PERSONAL, speedrun_timer=False, ghost_mode='off')
+        scene.speedrun = clock = Speedrun.from_preferences(prefs)
+        scene.ghost = Ghost.from_preferences(prefs, clock, scene.resources)
+        self.assertIsNone(scene.ghost.loading)
+        self.assertIsNone(clock.target)
+        scene.open_hall_of_fame()
+        speed = scene.game_menu.hall_page.speed
+        release = Event()
+        self.addCleanup(release.set)
+        original = ghost_files.read_finish
+
+        def delayed(*args, **kwargs):
+            release.wait(5)
+            return original(*args, **kwargs)
+
+        with patch.object(ghost_files, 'read_finish', side_effect=delayed):
+            self.click('speedrun')
+            self.assertIn('Checking replays...', self.labels())
+            self.click('ghost')
+            self.assertEqual(speed.controls, ['back'])
+            self.assertIn('Checking replays...', self.labels())
+            release.set()
+            self.wait(lambda: scene.ghost.loading is None)
+        self.assertIn('Personal Ultimate', self.labels())
+        self.assertIsNone(speed.ghost.selected)
+        self.assertEqual(clock.target.ticks, own.ticks)
+        self.assertIsNone(scene.ghost.reference)
+        self.assertFalse(clock.enabled)
+        self.assertEqual(scene.ghost.mode, 'off')
+        self.pad('b')
+        self.assertEqual(speed.view, 'home')
+        self.click('no_loads')
+        self.wait(lambda: scene.ghost.loading is None)
+        self.assertEqual(clock.target.ticks, own.ticks)
+        self.assertTrue(clock.ultimate.uninterrupted)
+        self.assertIsNone(scene.ghost.reference)
+        self.assertFalse(clock.enabled)
+        self.click('ghost')
+        self.click('practice_mode')
+        self.click('practice_mode')
+        self.click('train')
+        self.click(7)
+        self.assertIn('Ghost   /   Personal Ultimate', self.labels())
+        self.click('entry')
+        speed.focus = 'start'
+        self.assertIn('Ghost needs the other entry.', self.labels())
+        self.assertEqual(scene.ghost.mode, 'off')
+        self.assertFalse(clock.enabled)

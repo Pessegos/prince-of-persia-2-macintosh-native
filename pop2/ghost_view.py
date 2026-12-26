@@ -83,6 +83,9 @@ def draw_ghost(view):
     panel = page.ghost
     ghost = panel.settings
     view.title('Ghost   /   Imported' if panel.selected and panel.selected.shared else 'Ghost')
+    if panel.waiting:
+        view.text('Checking replays...', 256, 169, view.gold)
+        return
     if 'recording' in view.boxes:
         view.button('recording', '')
         view.text('Choose', 450, 81, view.gold if page.focus == 'recording' else view.muted, 'right', 79)

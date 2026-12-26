@@ -25,6 +25,7 @@ class GhostPage:
     selected: Finish | None = None
     track: Track | None = None
     ultimate: Ultimate | None = None
+    waiting: bool = False
     viewer: object = None
     watch_return: tuple = ('', 'timer')
     runs: list = field(default_factory=list)
@@ -44,9 +45,17 @@ class GhostPage:
         return bool(self.eligible and clock.target and clock.target.finish == self.selected)
 
     def open(self, page, finish=None):
-        self.origin = '' if finish else page.view
+        if page.view != 'ghost':
+            self.origin = '' if finish else page.view
         self.runs = [f for f in page.records.choices if f.key in self.ids]
         self.ultimate = None
+        self.waiting = bool(not self.trial and not finish and page.clock.composite
+                            and page.clock.ultimate is None and self.settings.loading)
+        if self.waiting:
+            # Do not present an arbitrary single finish as the active ghost.
+            self.selected = self.track = None
+            page.view, page.focus = 'ghost', 'back'
+            return 'changed'
         if self.trial:
             self.selected, self.track = None, page.result.recording
         elif not finish and page.clock.ultimate and page.clock.ultimate.levels:
@@ -97,6 +106,8 @@ class GhostPage:
         return 'watch_route'
 
     def controls(self, page):
+        if self.waiting:
+            return ['back']
         items = []
         if not self.trial and self.runs:
             items.append('recording')
@@ -199,6 +210,7 @@ class GhostPage:
             page.view, page.focus = 'ghost', 'recording'
         else:
             self.track = self.selected = self.ultimate = None
+            self.waiting = False
             page.view, page.focus = self.origin, 'ghost'
         return 'changed'
 

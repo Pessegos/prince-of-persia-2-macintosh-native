@@ -123,7 +123,7 @@ class Ghost:
             self.set_mode(self.last_mode if enable else 'off')
         return enable
 
-    def bind(self, clock, resources, path=None, *, background=False):
+    def bind(self, clock, resources, path=None, *, background=False, inspecting=False):
         """Only the chosen time can supply a picture. Never silently substitute."""
         finish = clock.target.finish if clock.target else None
         if self.loading is not None:
@@ -138,7 +138,7 @@ class Ghost:
             self.reference, self.source = None, ''
             if clock.ultimate is not None:
                 self.use_ultimate(clock.ultimate)
-            elif clock.enabled or self.mode != 'off' or self.practice == 'run':
+            elif inspecting or clock.enabled or self.mode != 'off' or self.practice == 'run':
                 try:
                     self.loading = UltimateRead(clock.choice, clock.uninterrupted, resources, path)
                 except (OSError, RuntimeError, MemoryError):

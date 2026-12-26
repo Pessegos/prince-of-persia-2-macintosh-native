@@ -56,6 +56,8 @@ class SpeedrunPage:
         self.refresh()
         if selected:
             return self.choose(selected.key)
+        if self.clock.composite and self.clock.ultimate is None and not self.ghost.settings.loading:
+            return 'refresh_ultimate'  # A hidden target was not needed at startup.
         return 'changed'
 
     def refresh(self):
