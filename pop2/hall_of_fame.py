@@ -151,7 +151,7 @@ class HallOfFamePage:
     library: ReplayLibrary = field(default_factory=ReplayLibrary)
     last_cycle_click: str | None = None
     career_store: object = None
-    stats: StatisticsPage | None = None
+    statistics: StatisticsPage | None = None
 
     TABS = ('best', 'history', 'classic')
     LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
@@ -310,7 +310,10 @@ class HallOfFamePage:
     def show_finish(self):
         finish = self.detail
         self.detail, self.celebrating = None, False
-        if self.tab == 'best' and finish in self.visible:
+        if self.statistics:
+            self.focus = self.board_focus
+            self.comparison = None
+        elif self.tab == 'best' and finish in self.visible:
             self.focus = self.visible.index(finish)
         else:
             page, row = divmod(self.newest.index(finish), MAX_ENTRIES)
@@ -334,6 +337,8 @@ class HallOfFamePage:
 
     @property
     def filtered(self):
+        if self.statistics and self.detail:
+            return self.statistics.uninterrupted
         return not self.library.view and self.tab == 'best' and self.uninterrupted
 
     @property
@@ -540,12 +545,19 @@ class HallOfFamePage:
         self.confirming, self.keyboard, self.focus = True, False, 1
         return 'changed'
 
+    @property
+    def stats(self):
+        """Only the front page takes input. Keep the chart or map intact underneath."""
+        if not self.detail and not self.speed.view:
+            return self.statistics
+
     def open_statistics(self):
         from pop2.career import category
 
         # Keep the board selection intact when using the keyboard shortcut.
-        self.stats = StatisticsPage(mode=category(self.speed.run, self.speed.practicing))
-        return self.stats.open(self)
+        self.board_focus = self.focus
+        self.statistics = StatisticsPage(mode=category(self.speed.run, self.speed.practicing))
+        return self.statistics.open(self)
 
     def activate(self):
         if self.stats:

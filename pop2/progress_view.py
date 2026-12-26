@@ -3,11 +3,11 @@
 from pop2.campaign_timer import format_time
 from pop2.hall_view import date_label
 from pop2.menu_theme import c
-from pop2.progress_page import LEFT, RIGHT, TOP, BOTTOM
+from pop2.progress_page import LEFT, RIGHT, TOP, BOTTOM, PLOT_TOP
 from pop2.statistics_view import mean_time
 
 
-CHART = (LEFT - 11, TOP - 12, RIGHT + 11, BOTTOM + 12)
+CHART = (48, 62, 464, 197)
 
 
 def difference(delta, deaths):
@@ -30,7 +30,7 @@ def plot(view, panel):
     low, high = panel.low, panel.high
     points = list(panel.points())
     draw = view.draw
-    draw.rectangle((48, 89, 464, 197), fill=c('#1c1c1c'))
+    draw.rectangle((48, PLOT_TOP, 464, 197), fill=c('#1c1c1c'))
     scale = ((high, TOP), (low, BOTTOM)) if low < high else ((low, (TOP + BOTTOM) // 2),)
     for value, y in scale:
         label = f'{value:,}' if panel.deaths else format_time(value)
@@ -64,9 +64,11 @@ def draw_progress(view, panel):
         view.arrow_button('next', 1)
     win = panel.wins[panel.index]
     n = len(panel.wins)
-    view.text(f'Win {panel.index + 1} of {n}', 49, 72, view.gold, 'left', 125)
-    view.text(win.name, 256, 72, view.white, width=155, shorten=True)
-    view.text(date_label(win), 463, 72, view.muted, 'right', 122)
+    view.button('chart', '', (48, 62, 464, 85))
+    view.text(f'Win {panel.index + 1} of {n}', 55, 73, view.gold, 'left', 121)
+    view.text(win.name, 249, 73, view.white, width=135, shorten=True)
+    view.text(date_label(win), 441, 73, view.muted, 'right', 118)
+    view.draw.polygon(((450, 68), (455, 73), (450, 78)), fill=view.gold)
     plot(view, panel)
     # Both exact values stay visible as the focus moves or the metric changes.
     view.text('Time', 57, 214, view.muted, 'left')

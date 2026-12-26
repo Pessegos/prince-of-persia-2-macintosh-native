@@ -1,4 +1,4 @@
-"""Navigation inside Statistics. No selection affects a run, replay or ranking."""
+"""Statistics navigation and shortcuts to recorded results and practice setup."""
 
 from concurrent.futures import Future
 from dataclasses import dataclass, field
@@ -24,6 +24,7 @@ class StatisticsPage:
     uninterrupted: bool = False
     panel: object = None
     origins: bool = True
+    from_career: bool = False
 
     TABS = ('career', 'levels', 'activity', 'wins')
     ORDERS = ('level', 'ticks', 'deaths')
@@ -104,6 +105,8 @@ class StatisticsPage:
         if self.profile.modes:
             if self.tab == 'career':
                 items.append('deaths')
+                if self.mode != 'practice':
+                    items.append('career_wins')
             elif self.tab == 'levels':
                 items.extend(self.levels)
             elif self.tab == 'activity':
@@ -124,6 +127,7 @@ class StatisticsPage:
         return items
 
     def show_tab(self, tab):
+        self.from_career = False
         self.tab, self.level, self.detail = tab, None, ''
         if tab == 'career' or self.pending is not None:
             self.focus = 'back'
@@ -156,8 +160,11 @@ class StatisticsPage:
             self.detail, self.focus, self.level = '', self.level, None
         elif self.detail:
             self.focus, self.detail = self.detail, ''
+        elif self.from_career:
+            self.show_tab('career')
+            self.focus = 'career_wins' if self.mode != 'practice' else 'mode'
         else:
-            hall.stats = None
+            hall.statistics = None
         return 'changed'
 
     def turn_page(self, step):
@@ -226,6 +233,9 @@ class StatisticsPage:
             self.turn_page(-1 if item == 'previous' else 1)
         elif item == 'no_loads':
             self.filter_wins(hall)
+        elif item == 'career_wins':
+            self.show_tab('wins')
+            self.from_career = True
         elif item == 'progress':
             from pop2.progress_page import ProgressPage
 

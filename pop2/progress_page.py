@@ -8,6 +8,7 @@ from pop2.hall_history import Finish
 # Leave at least 15 pixels between points at the game's native resolution.
 LEFT, RIGHT = 144, 450
 TOP, BOTTOM = 103, 183
+PLOT_TOP = 89
 WINDOW = 21
 
 
@@ -78,8 +79,15 @@ class ProgressPage:
                 y = TOP + round((hi - self.values[i]) * (BOTTOM - TOP) / (hi - lo))
             yield i, self.x(i), y
 
+    @staticmethod
+    def hit(x, y):
+        # The scale at the left of the plot is just a label.
+        return y < PLOT_TOP or x >= LEFT - 11
+
     def hover(self, target, x, y):
-        if target == 'chart' and x is not None and self.wins:
+        # The result strip above the graph opens the current selection.
+        # Crossing it on the way to the name must not select another win.
+        if target == 'chart' and self.wins and x is not None and y is not None and y >= PLOT_TOP:
             index = min(self.visible, key=lambda i: abs(self.x(i) - x))
             if index != self.index:
                 self.select(index)
@@ -105,9 +113,10 @@ class ProgressPage:
         elif key == 'no_loads':
             page.filter_wins(hall)
             self.refresh(page.wins)
-        elif key == 'chart' and x is not None:
+        elif key == 'chart' and self.wins:
             self.hover(key, x, y)
-        elif key in ('metric', 'chart'):
+            hall.open_detail(self.wins[self.index])
+        elif key == 'metric':
             self.metric()
         return 'changed'
 

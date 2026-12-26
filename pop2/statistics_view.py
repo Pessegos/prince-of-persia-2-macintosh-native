@@ -58,6 +58,8 @@ def statistics_controls(page):
             yield key, CHART
         elif key == 'deaths':
             yield key, (327, 67, 464, 113) if page.level else (187, 104, 325, 150)
+        elif key == 'career_wins':
+            yield key, (327, 104, 464, 150)
         elif key in ('mode', 'no_loads'):
             yield key, MODE
         else:
@@ -200,9 +202,10 @@ class StatisticsView(HallView):
         for x in (186, 326):
             self.draw.line((x, top + 7, x, top + 39), fill=c('#626262'))
         for (label, value), x in zip(items, (116, 256, 396)):
-            if label == 'Deaths' and 'deaths' in self.boxes:
-                self.button('deaths', '')
-                right = self.boxes['deaths'][2]
+            key = {'Deaths': 'deaths', 'Wins': 'career_wins'}.get(label)
+            if key in self.boxes:
+                self.button(key, '')
+                right = self.boxes[key][2]
                 self.draw.polygon(((right - 14, top + 18), (right - 9, top + 23),
                                    (right - 14, top + 28)), fill=self.gold)
             self.text(label, x, top + 12, self.muted, width=126)
@@ -235,6 +238,8 @@ class StatisticsView(HallView):
         ))
         if self.page.focus == 'deaths':
             self.hint('See where and why you died.')
+        elif self.page.focus == 'career_wins':
+            self.hint('See your wins and finish times.')
         elif self.page.profile.since is not None:
             self.hint('Tracked since ' + date_text(self.page.profile.since))
         else:

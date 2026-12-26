@@ -114,6 +114,29 @@ class StatisticsPageTests(unittest.TestCase):
         self.assertIsNone(page.stats)
         self.assertEqual(page.draft, 'tT')
 
+    def test_career_win_total_is_a_round_trip_and_trial_count_is_not_a_win(self):
+        example_profile(self.profile)
+        self.browse()
+        self.press('t', 'Down', 'Down')
+        stats = self.hall.stats
+        self.assertEqual(stats.focus, 'career_wins')
+        self.press('Return', 'Return')
+        self.assertEqual((stats.tab, stats.detail), ('wins', 'recorded'))
+        self.press('Escape', 'Escape')
+        self.assertEqual((stats.tab, stats.focus), ('career', 'career_wins'))
+        self.click('career_wins')
+        self.click('mode')
+        self.click('mode')
+        self.click('back')
+        self.assertEqual((stats.tab, stats.mode, stats.focus), ('career', 'practice', 'mode'))
+        self.assertNotIn('career_wins', dict(controls(self.hall)))
+        self.click('mode')
+        self.click('career_wins')
+        self.click('activity')
+        self.click('wins')
+        self.press('Escape')
+        self.assertIsNone(self.hall.stats)
+
     def test_shortcut_preserves_history_row_and_independent_no_loads_filters(self):
         for i in range(10):
             record_finish(finish(str(i), day=i, assisted=i == 9, partial=i == 8, loads=i % 2), self.path)

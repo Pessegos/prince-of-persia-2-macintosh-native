@@ -119,6 +119,8 @@ def hit(page, buttons, x, y):
     target = next((key for key, rect in targets if DevelopmentMenu.contains(rect, x, y)), None)
     if target == 'spot' and page.stats and page.stats.panel.nearby(x, y) is None:
         return None
+    if target == 'chart' and page.stats and not page.stats.panel.hit(x, y):
+        return None
     # The hint is another way to open the highlighted row. Moving there
     # must keep that row selected and its statistics visible.
     return page.focused_row if target == 'details' else target
