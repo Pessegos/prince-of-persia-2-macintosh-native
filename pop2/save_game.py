@@ -29,7 +29,7 @@ from pop2.gate_crush import GateCrush
 from pop2.harbor import Harbor, WaterEntry
 from pop2.lava import Lava, LavaPool
 from pop2.loose_floors import FallingFloor, LooseFloors
-from pop2.opponent_generation import OpponentGenerationPoint
+from pop2.opponent_generation import OpponentGenerationPoint, opponent_row_cell
 from pop2.opponent_records import GuardRoomRecord
 from pop2.potions import Potions
 from pop2.pressure_plates import PressurePlates
@@ -246,7 +246,7 @@ def _unpack(value, resources, lava_tables, depth=0):
     return decoded
 
 
-def _fighter_valid(actor, resources, *, allow_shadow=False):
+def _fighter_valid(actor, resources, *, allow_shadow=False, practice_guard=False):
     from pop2.combat import Fighter
 
     if not isinstance(actor, Fighter) or not isinstance(actor.runtime, SequenceRuntime):
@@ -255,7 +255,10 @@ def _fighter_valid(actor, resources, *, allow_shadow=False):
     if allow_shadow and state.actor_type == 1:
         # A playable final shadow uses the Prince's frames, not a guard bank.
         state = replace(state, actor_type=0)
-    if (type(actor.room) is not int or not 0 <= actor.room < 32 or not -2 <= actor.row <= 8
+    # A temple guard can enter from the room above on row -3. Its stored
+    # row offset (-21) outlives that pose as it falls into the current room.
+    overhead = practice_guard and state.actor_type == 2
+    if (type(actor.room) is not int or not 0 <= actor.room < 32 or not (-3 if overhead else -2) <= actor.row <= 8
             or actor.bank_room is not None and not 0 <= actor.bank_room < 32
               or not 0 <= actor.bank_slot < 5 or not -1 <= actor.death_song_frames <= 6
             or not 0 <= actor.life <= actor.max_life <= 120 or not 0 <= actor.skill < 12
@@ -286,7 +289,8 @@ def _fighter_valid(actor, resources, *, allow_shadow=False):
             actor.state.actor_type not in (2, 6) or record.sequence not in resources.sequences
             or not 0 <= record.cursor < len(resources.sequences[record.sequence])
             or not 0 <= record.life <= actor.max_life
-            or record.cell is not None and not -19 <= record.cell < 90
+            or (record.cell is not None and not -19 <= record.cell < 90
+                and not (overhead and record.cell == opponent_row_cell(-3)))
             or abs(record.height) > 10000):
         raise SaveGameError('Saved guard room record is out of range')
 
@@ -481,7 +485,7 @@ def restore_snapshot(document, resources, *, practice=False):
             if not isinstance(actors, list) or not isinstance(points, list) or len(actors) > 5 or len(points) > 3:
                 raise SaveGameError('Invalid room actors')
             for actor in actors:
-                _fighter_valid(actor, resources)
+                _fighter_valid(actor, resources, practice_guard=practice)
                 if actor.room != room or actor.state.actor_type not in (2, 4, 6, 10):
                     raise SaveGameError('Invalid enemy room')
             if any(not isinstance(point, OpponentGenerationPoint) for point in points):

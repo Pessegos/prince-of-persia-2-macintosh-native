@@ -12,6 +12,7 @@ from pop2 import ghost_files, practice_points, unfinished
 from pop2.current_run import CurrentRun
 from pop2.ghost_track import Track
 from pop2.level_transition import LevelExit
+from pop2.paths import ASSET_DIR
 from pop2.practice_points import companion, select
 from tests.test_ghost_track import TestResources, pose, run_for, segment
 from tests.test_hall_integration import HallWindow
@@ -95,6 +96,40 @@ class PointFilesTests(unittest.TestCase):
             self.assertEqual(loaded.ticks, self.track.ticks)
             self.assertEqual(select(loaded, 155).raw, b'31')
             self.assertIsNone(select(loaded, 160))
+
+
+@unittest.skipUnless((ASSET_DIR / 'intro.json').is_file(), 'Imported game resources required')
+class TemplePointTests(unittest.TestCase):
+    def test_guard_dropping_from_above_keeps_its_room_offset(self):
+        from pop2.enemy_profiles import QuickDrawRandom
+        from pop2.practice_state import restore_point
+        from tests.test_temple_routes import LEVEL_13_HOSTILE
+        from tools.audit_temple_routes import Harness, MACROS, play, release_all, settle
+
+        h = Harness(13, draw=False, peaceful=False)
+        self.addCleanup(h.close)
+        h.number = 13
+        scene = h.scene
+        scene.combat.rng = QuickDrawRandom(1300601360)
+        scene.combat.player.life = scene.combat.player.max_life = 12
+        track = scene.recording = Track()
+        self.assertTrue(settle(h, 300))
+        for move in LEVEL_13_HOSTILE[:6]:
+            play(h, MACROS[move])
+            release_all(h)
+            settle(h)
+        # Entering room 16 from above gives the guard row -3, then -2.
+        # The original room record still holds GetRowOffset(-3) in both.
+        part = track.levels[13]
+        rows = set()
+        for end in part.ends:
+            if part.pose_at(end - 1).room != 15:
+                continue
+            game, _ = restore_point(select(track, end - 1), scene.resources)
+            for guard in game.combat.guards:
+                if guard.guard_record and guard.guard_record.cell == -21:
+                    rows.add(guard.row)
+        self.assertTrue({-3, -2} <= rows, rows)
 
 
 class PracticePointWindowTests(HallWindow, unittest.TestCase):
