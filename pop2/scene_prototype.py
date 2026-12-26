@@ -2078,9 +2078,12 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
         if self.combat is not None and not self.combat.player.alive:
             if not self.temple_fall_pending():
                 self.death.begin(0, scene=self)
+            interval = self.current_animation_interval_ms()
+            if self.death.counter >= 0 and isinstance(getattr(self, 'recording', None), Track):
+                self.recording.record_death(self, interval)
             # PlayerCtrl runs before AnimChar: count the previous dead pose,
             # not the first dead pose that this frame may be about to produce.
-            self.death.advance(self.action, self.current_animation_interval_ms() / 1000,
+            self.death.advance(self.action, interval / 1000,
                                getattr(self, "audio", None), dead_pose=self.carpet_dead_pose())
         self.sample_keyboard()
         if (self.combat is not None and self.game.level.number == 12 and not self.peaceful

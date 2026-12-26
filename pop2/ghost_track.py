@@ -6,8 +6,8 @@ from struct import Struct, error as StructError
 from typing import NamedTuple
 from zlib import crc32
 
-from pop2.campaign_timer import CAMPAIGN_LEVELS
-from pop2.ghost_pose import BRANCH, Entrance, Pose, entrance, input_mask, sample
+from pop2.campaign_timer import CAMPAIGN_LEVELS, TICKS_PER_SECOND
+from pop2.ghost_pose import BRANCH, DIED, Entrance, Pose, entrance, input_mask, sample
 from pop2.ghost_scenery import Scenery, MAX_MARKS, MAX_SCENERY
 from pop2.ghost_sound import MAX_CUES, Played
 from pop2.ghost_stage import MAX_STAGE, Stage, valid_meters
@@ -26,6 +26,13 @@ class Visit(NamedTuple):
     room: int
     number: int
     tick: int
+
+
+class Death(NamedTuple):
+    """Where the race clock stopped, followed by untimed pictures of the impact."""
+    number: int
+    stop: int
+    extra: 'Track | None' = None
 
 
 class Section:
@@ -109,6 +116,7 @@ class Track:
         self.displayed = None
         self.branch = 0
         self.stopped = False
+        self.dying = self.last_death = None
 
     @property
     def ticks(self):
@@ -152,13 +160,17 @@ class Track:
             self.pending_start = Entrance()
             self.opening.clear()
 
-    def record(self, scene, duration):
+    def record(self, scene, duration, *, continuation=False):
         if self.stopped:
             return
         if self.count >= MAX_FRAMES:
             self.stopped = True
             return
         try:
+            if self.branch & DIED:
+                self.last_death = self.dying
+            # A revival at the altar can resume play without a retry.
+            self.dying = None
             game = scene.game
             number = game.level.number
             entry = game.ruins_entry if number == 7 else 1
@@ -183,11 +195,30 @@ class Track:
                     return
             part.append(pose)
             self.count += 1
-            self.record_stage(scene, part, pose)
+            self.record_stage(scene, part, pose, continuation=continuation)
         except CAPTURE_ERRORS:
             # A missing picture in a custom level must not stop play or
             # shorten a run. Keep the clock and discard the incomplete track.
             self.stopped = True
+
+    def record_death(self, scene, interval_ms):
+        """Retain the animation separately. Never advance the race or its ghost.
+
+        The final pose can wait for audio, then for input indefinitely. Take
+        only the action and its short settling time, even if audio gets stuck.
+        """
+        if self.stopped or self.branch or not self.count or scene.death.can_restart:
+            return
+        number = scene.game.level.number
+        if number not in self.levels:
+            return
+        if self.dying is None:
+            self.dying = Death(number, self.levels[number].ticks, Track())
+        extra = self.dying.extra
+        if extra.ticks >= 4 * TICKS_PER_SECOND:
+            return
+        extra.displayed, self.displayed = self.displayed, None
+        extra.record(scene, round(interval_ms * TICKS_PER_SECOND / 1000), continuation=True)
 
     def observe_display(self, scene, drawn):
         """A key may start a move or change the final battle before the next
@@ -209,7 +240,7 @@ class Track:
                 and meters and valid_meters(*meters)):
             self.displayed[1]['meters'] = [meters]
 
-    def record_stage(self, scene, part, pose):
+    def record_stage(self, scene, part, pose, *, continuation=False):
         """A missing actor or unsupported drawing must not break the race."""
         if self.stage_full:
             return
@@ -224,7 +255,8 @@ class Track:
                 del groups['meters']
             played = getattr(getattr(scene, 'audio', None), 'played', None)
             if isinstance(played, Played):
-                events = played.take(scene.audio, first=len(part.ends) == 1 or bool(pose.flags & BRANCH))
+                first = not continuation and (len(part.ends) == 1 or bool(pose.flags & BRANCH))
+                events = played.take(scene.audio, first=first)
                 if self.cue_count + len(events) <= MAX_CUES:
                     groups['sound'] = events
             size = part.stage.append(len(part.ends) - 1, groups, MAX_STAGE - self.stage_bytes)
