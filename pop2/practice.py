@@ -6,6 +6,7 @@ from pop2.campaign_timer import LevelStats, format_time
 from pop2.ghost_stage import MAX_STAGE
 from pop2.ghost_track import MAX_FRAMES, Track
 from pop2.practice_records import PracticeRecords
+from pop2.practice_points import Point
 from pop2.speedrun import Target
 
 
@@ -63,6 +64,7 @@ class PracticeResult:
     recording: Track | None = None
     saved: bool = True
     previous_personal: int | None = None
+    point: Point | None = None
 
     @property
     def wall_time(self):
@@ -138,12 +140,17 @@ class Attempt:
     number: int
     started: float | None = None
     target_entry: int | None = None
+    point: Point | None = None
 
     def hud(self, run, level):
         return f'Practice L{level}  {format_time(run.total.ticks)}', None
 
     def finish(self, game, log, now, *, expired=False, recording=None):
         stats = game.campaign.total
+        elapsed = max(0, now - self.started) if self.started is not None else 0
+        if self.point is not None:
+            return PracticeResult(self.options, stats, game.ruins_entry, elapsed, None, None,
+                                  self.number, expired, point=self.point)
         key = self.options.category(game.ruins_entry)
         previous = log.best.get(key)
         if not expired and stats.ticks and (previous is None or stats.ticks < previous):
@@ -151,7 +158,6 @@ class Attempt:
             # A faster attempt with an incomplete recording invalidates the
             # old picture. Never label the slower one as the session best.
             log.tracks.pop(key, None)
-        elapsed = max(0, now - self.started) if self.started is not None else 0
         valid = not expired and recording is not None and recording.matches(game.campaign)
         target = self.options.reference(self.target, self.target_entry, exit_taken=game.ruins_entry)
         personal = log.personal.get(key)

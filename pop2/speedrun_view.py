@@ -312,8 +312,13 @@ class SpeedrunView(HallView):
         log = self.page.log
         times = [(label, scores[key]) for label, scores in (('Personal', log.personal), ('Session', log.best))
                  if key in scores]
-        self.practice_times(times, 142)
-        if not result.saved:
+        if result.point:
+            self.text('From replay   /   ' + format_time(result.point.tick), 256, 142, self.gold)
+        else:
+            self.practice_times(times, 142)
+        if result.point:
+            line = 'Partial practice leaves bests unchanged.'
+        elif not result.saved:
             line = 'Could not save your personal best.'
         elif result.expired:
             line = 'Your practice bests are unchanged.'

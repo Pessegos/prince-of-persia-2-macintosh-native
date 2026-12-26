@@ -179,6 +179,8 @@ class Ghost:
     def track_for(self, scene):
         if scene.practice is None:
             return self.reference if self.mode != 'off' else None
+        if getattr(scene.practice, 'point', None) is not None:
+            return None  # A partial level has no common starting line.
         if self.practice in ('best', 'personal'):
             return scene.practice_log.recording_for(scene.practice.options, personal=self.practice == 'personal')
         return self.reference if self.practice == 'run' else None

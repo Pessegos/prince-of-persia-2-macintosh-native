@@ -3183,6 +3183,11 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
         return True
 
     def restart_level(self):
+        if getattr(self.practice, 'point', None):
+            if self.career is not None:
+                self.career.restart(self, died=self.death.counter >= 0)
+            self.start_practice(point=self.practice.point, retry=True)
+            return
         level = self.game.level.number
         if self.career is not None:
             self.career.restart(self, died=self.death.counter >= 0)
@@ -4927,6 +4932,9 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
                     self.pause_text if self.paused else
                     self.restart_text if self.death.prompt_visible else
                     self.ui_font.text(message, self.hud_text_color) if message else None)
+        if self.paused and not notice and getattr(self.practice, 'point', None):
+            play = self.pad_label('a') if getattr(self, 'last_input_device', None) == 'pad' else 'Space'
+            hud_text = self.ui_font.text(f'{play} to play   /   Alt+N to exit', self.hud_text_color)
         replay_bounds = None
         if flash is not None and notice is None and not self.paused and hud_text is not None:
             hud_text = flash_viewport(hud_text, flash)
