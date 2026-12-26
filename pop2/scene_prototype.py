@@ -4610,7 +4610,8 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
 
     def render(self):
         self.update_cutscene_watch()
-        if self.retry_replay_visible and (self.paused or not self.death.prompt_visible or self.intro is not None):
+        if (getattr(self, 'retry_replay_visible', False)
+                and (self.paused or self.intro is not None or self.modal_open() or not self.death.prompt_visible)):
             self.show_retry_replay(False)
         if self.render_cutscene_replay():
             return
