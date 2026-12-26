@@ -57,11 +57,14 @@ class StoreTests(unittest.TestCase):
     def test_busy_or_failed_disk_never_blocks_play_or_loses_a_delta_on_retry(self):
         started = threading.Event()
         release = threading.Event()
+        seen = []
 
         def blocked(_path, batch):
+            seen.append(batch)
+            if len(seen) > 1:
+                return write_batch(self.path, batch)
             started.set()
             release.wait(5)
-            self.assertEqual(batch, sample(6))
             return False
 
         store = CareerStore(self.path)
@@ -69,12 +72,17 @@ class StoreTests(unittest.TestCase):
             store.batch.merge(sample(6))
             store.flush()
             self.assertTrue(started.wait(5))
-            store.batch.merge(sample(10))
-            store.flush()
+            for value in (10, 7):
+                store.batch.merge(sample(value))
+                store.flush()
             release.set()
+            store.worker.submit(lambda: None).result(timeout=5)
+        self.assertEqual(len(seen), 2)
+        self.assertEqual(seen[0], sample(6))
+        self.verify(6, 10, 7)
         store.close()
         store.close()
-        self.verify(6, 10)
+        self.verify(6, 10, 7)
 
     def test_failed_second_table_rolls_back_totals(self):
         self.assertTrue(write_batch(self.path, sample(5)))
@@ -104,9 +112,9 @@ class StoreTests(unittest.TestCase):
         store = CareerStore(self.path)
         store.batch.merge(sample(12))
         store.flush()
-        store.pending[1].result(timeout=5)
+        store.worker.submit(lambda: None).result(timeout=5)
         self.path.parent.unlink()
-        store.flush()
         store.batch.merge(sample(4))
+        store.flush()
         store.close()
         self.verify(12, 4)

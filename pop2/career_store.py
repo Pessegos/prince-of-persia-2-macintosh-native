@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from dataclasses import dataclass, field
 from pathlib import Path
+from threading import Lock
 from typing import NamedTuple
 
 
@@ -96,37 +97,47 @@ def write_batch(path, batch):
 
 
 class CareerStore:
-    """At most one pending write. Keep playing into a new batch during I/O."""
+    """Keep playing into a new batch while the previous one reaches disk.
+
+    The producer never waits for I/O. If a level ends during a write, queue
+    the next flush immediately, even if there will be no further game ticks.
+    """
 
     def __init__(self, path):
         self.path = Path(path)
         self.batch = Batch()
         self.worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix='Career')
-        self.pending = None
+        self.lock = Lock()
+        self.queued = None
+        self.retry = None
 
-    def _collect(self):
-        batch, future = self.pending
-        self.pending = None
-        if not future.result():
-            self.batch.merge(batch)
+    def _write(self):
+        with self.lock:
+            batch, self.queued = self.queued, None
+        # Only the single writer and shutdown access the failed batch.
+        if self.retry is not None:
+            batch.merge(self.retry)
+        self.retry = None if write_batch(self.path, batch) else batch
 
     def flush(self):
-        if self.pending is not None:
-            if not self.pending[1].done():
-                return
-            self._collect()
-        if self.batch.totals:
-            batch = self.batch
-            try:
-                self.pending = batch, self.worker.submit(write_batch, self.path, batch)
-            except RuntimeError:
-                # Thread creation unavailable. Try again on the next flush.
-                return
+        if not self.batch.totals:
+            return
+        with self.lock:
+            if self.queued is None:
+                try:
+                    self.worker.submit(self._write)
+                except RuntimeError:
+                    # Thread creation unavailable. Keep the unflushed totals.
+                    return
+                self.queued = self.batch
+            else:
+                self.queued.merge(self.batch)
             self.batch = Batch()
 
     def close(self):
         self.worker.shutdown(wait=True)
-        if self.pending is not None:
-            self._collect()
+        if self.retry is not None:
+            self.batch.merge(self.retry)
+            self.retry = None
         if self.batch.totals and write_batch(self.path, self.batch):
             self.batch = Batch()
