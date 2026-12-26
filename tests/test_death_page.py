@@ -148,6 +148,48 @@ class DeathPageTests(unittest.TestCase):
         self.hall.key('Right')
         self.assertEqual(self.stats.focus, self.stats.panel.levels[7])
 
+    def test_return_from_a_shared_landing_keeps_the_chosen_ledge(self):
+        batch = examples()
+        batch.add('campaign', 4, 'deaths')
+        batch.deaths[Site('campaign', 4, 'fall', 3, 16, 181, 226, 15, 254, 226)] = 1
+        self.start(batch)
+        for key in ('deaths', 4, 'cause', 'fall'):
+            self.click(key)
+        panel = self.stats.panel
+        self.hall.key('End')
+        self.hall.key('Return')
+        self.assertEqual((panel.selected.x, panel.selected.total), (254, 1))
+        self.click('origin')
+        self.assertEqual((panel.selected.x, panel.selected.total), (181, 5))
+        self.click('origin')
+        self.assertEqual((panel.selected.x, panel.selected.total), (254, 1))
+        self.click('origin')
+        self.hall.key('Home')  # A new selection starts a new pair.
+        self.click('origin')
+        self.assertEqual((panel.selected.x, panel.selected.total), (132, 4))
+
+    def test_an_unmapped_impact_does_not_point_at_an_unrelated_landing(self):
+        batch = examples()
+        batch.add('campaign', 4, 'deaths')
+        batch.deaths[Site('campaign', 4, 'fall', 3, 16, 165, 720, 15, 254, 226)] = 1
+        self.start(batch)
+        for key in ('deaths', 4, 'cause', 'fall'):
+            self.click(key)
+        panel = self.stats.panel
+        self.hall.key('End')
+        self.hall.key('Return')
+        self.click('origin')
+        self.assertIn('No linked impact on this map.', self.labels())
+        self.assertEqual(panel.screen, 'map')
+        self.click('origin')
+        self.assertEqual((panel.screen, panel.selected.x), ('close', 254))
+        self.click('origin')
+        self.hall.key('Right')
+        self.assertEqual(panel.selected.x, 181)
+        self.assertNotIn('No linked impact on this map.', self.labels())
+        self.click('origin')
+        self.assertEqual((panel.screen, panel.selected.x), ('map', 132))
+
     def test_practice_filter_and_no_artwork_still_expose_causes(self):
         self.start()
         self.draw.side_effect = OSError

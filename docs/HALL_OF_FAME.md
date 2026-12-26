@@ -996,8 +996,9 @@ returns to the busiest one. Back closes the close-up first.
   recorded plunges. If the record has no usable starting point, it
   uses the position at death.
 - **Impact** shows where the death registered. Switching views follows
-  the largest group of deaths shared with the selected spot. A single
-  ledge may lead to several landings.
+  the largest group of deaths shared with the selected spot. Switch
+  back to return to the same ledge, even if other ledges lead to that
+  landing. An off-map impact has no matching marker.
 - **Mapped** counts the deaths with a position on the visible map.
   Deaths outside the level picture or without coordinates still count
   in the totals. A location can have an **Unknown** cause.

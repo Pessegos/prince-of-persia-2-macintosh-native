@@ -145,6 +145,43 @@ class StatisticsWindowTests(HallWindow, unittest.TestCase):
         self.assertEqual(before, (scene.game.campaign.to_record(), load_preferences()))
         self.assertFalse(profile_path().exists())
 
+    def test_fall_recorded_by_the_game_survives_quitting_at_the_prompt_and_reopening_the_map(self):
+        from tests.test_terrain import RooftopSceneTests
+
+        scene = self.scene
+        scene.load_level(4)
+        scene.jump_to_room(15, row=2, x=85, facing=1)
+        scene.combat.player.life = 1
+        with patch.object(scene, 'render'):
+            RooftopSceneTests.tick(self)
+            scene.horizontal_key(None, 1, True)
+            for _ in range(120):
+                RooftopSceneTests.tick(self)
+                if scene.death.prompt_visible:
+                    break
+        self.assertTrue(scene.death.prompt_visible)
+        self.assertEqual(scene.game.campaign.total.deaths, 0)
+        scene.career.close()
+        before = profile_path().read_bytes()
+        scene.career = Career()
+        self.addCleanup(scene.career.close)
+        scene.new_game()
+        scene.open_hall_of_fame()
+        self.key('t')
+        stats = self.wait_for_statistics()
+        self.click('levels')
+        self.click(4)
+        self.click('deaths')
+        self.wait_for_statistics()
+        self.assertIn('1 death    /    1 mapped', self.labels())
+        self.key('Return')
+        for expected in ((15, 132, 346), (16, 181, 226), (15, 132, 346)):
+            spot = stats.panel.selected
+            self.assertEqual((spot.room, spot.x, spot.y), expected)
+            self.assertEqual(spot.counts, {'fall': 1})
+            self.click('origin')
+        self.assertEqual(profile_path().read_bytes(), before)
+
     def test_cancel_map_and_reopen_another_level_before_the_callback(self):
         scene = self.scene
         scene.career.store.batch = examples()

@@ -150,10 +150,13 @@ def overview(view, panel):
         panel.layer = layer
     view.image.paste(panel.layer, (MAP_X, MAP_Y))
     selected = panel.selected
-    if selected:
+    missing = panel.unlinked and view.page.focus != 'spot'
+    if selected and not missing:
         x, y = panel.art.position(selected)
         cursor(view, MAP_X + x, MAP_Y + y, 6)
-    if not panel.total:
+    if missing:
+        view.hint('No linked origin on this map.' if view.page.origins else 'No linked impact on this map.')
+    elif not panel.total:
         view.hint('No matching deaths on this level.')
     elif not selected:
         view.hint('No positions on the visible map.')

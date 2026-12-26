@@ -41,6 +41,8 @@ class DeathPage:
     offset: int = 0
     spots: list = field(default_factory=list)
     index: int = 0
+    return_spot: tuple[int, str] | None = None
+    unlinked: bool = False
 
     def load(self, page, hall, level):
         self.level = level
@@ -119,24 +121,36 @@ class DeathPage:
                 items.extend(('previous', 'next'))
         return [*items, 'origin', 'cause', 'back']
 
+    def select(self, index):
+        self.index = index
+        self.return_spot = None
+        self.unlinked = False
+
     def refresh(self, page):
         self.layer = None
         self.spots = (self.report.hotspots(self.art.rooms, origins=page.origins, cause=self.cause)
                       if self.art else [])
-        self.index = 0
+        self.select(0)
         page.focus = 'spot' if self.spots else 'cause'
         if not self.spots:
             self.screen = 'map'
 
     def origin(self, page):
-        old = self.selected
+        old, position = self.selected, (self.index, self.screen)
+        previous, missing = self.return_spot, self.unlinked
         page.origins = not page.origins
         self.refresh(page)
-        if old and self.spots:
-            # A ledge may feed several landings. Follow the most deaths in
-            # common, even if a different site now leads the whole level.
-            self.index = max(range(len(self.spots)), key=lambda i: old.links[self.spots[i].cell])
-            if not old.links[self.selected.cell]:
+        if previous is not None:
+            # Several ledges can share one landing. A second press goes
+            # back to the exact spot until the player selects another.
+            self.index = previous[0]
+            if missing:
+                self.screen = previous[1]
+        elif old:
+            self.return_spot = position
+            self.index = max(range(len(self.spots)), key=lambda i: old.links[self.spots[i].cell], default=0)
+            if not self.selected or not old.links[self.selected.cell]:
+                self.unlinked = True
                 self.screen = 'map'
         page.focus = 'origin'
 
@@ -157,8 +171,8 @@ class DeathPage:
     def hover(self, target, x, y):
         if target == 'spot' and x is not None and y is not None:
             index = self.nearby(x, y)
-            if index is not None and index != self.index:
-                self.index = index
+            if index is not None and (index != self.index or self.unlinked):
+                self.select(index)
                 return True
         return False
 
@@ -173,7 +187,7 @@ class DeathPage:
             self.offset = max(0, min(last, self.offset + step * PER_PAGE))
             page.focus = self.causes[self.offset]
         elif self.spots:
-            self.index = (self.index + step) % len(self.spots)
+            self.select((self.index + step) % len(self.spots))
             if self.screen == 'map':
                 page.focus = 'spot'
         else:
@@ -189,7 +203,7 @@ class DeathPage:
             self.offset = (len(self.causes) - 1) // PER_PAGE * PER_PAGE if last else 0
             page.focus = self.causes[-1 if last else 0]
         elif self.spots:
-            self.index = len(self.spots) - 1 if last else 0
+            self.select(len(self.spots) - 1 if last else 0)
 
     def activate(self, page, hall, x=None, y=None):
         key = page.focus
@@ -220,7 +234,10 @@ class DeathPage:
                 index = self.nearby(x, y)
                 if index is None:
                     return 'changed'
-                self.index = index
+                if index != self.index or self.unlinked:
+                    self.select(index)
+            elif self.unlinked:
+                self.select(self.index)
             if self.screen == 'map':
                 self.screen, page.focus = 'close', 'back'
             elif x is None:
