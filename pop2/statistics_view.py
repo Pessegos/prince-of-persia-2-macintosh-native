@@ -166,7 +166,8 @@ class StatisticsView(HallView):
             self.cycle_button('sort', SORTS[page.order])
         for key, label in (('guide', 'What counts'), ('retry', 'Try again'), ('attempts', 'Attempts'),
                            ('recorded', 'Recorded wins'), ('activity', 'Activity')):
-            if key in self.boxes:
+            # Activity is also a tab. Only draw its level shortcut here.
+            if self.boxes.get(key) == MIDDLE:
                 self.button(key, label)
         self.button('back', 'Back')
 
@@ -213,7 +214,7 @@ class StatisticsView(HallView):
         mode = self.page.mode
         rows = ((MODES[mode], SCOPE[mode]),
                 ('Play time', 'Loading keeps all time already played.'),
-                ('Attempts', 'Play after a start, retry, restart, load or warp.'),
+                ('Attempts', 'A new level, retry, restart, load or warp.'),
                 ('Deaths', 'Count even if you quit before retrying.'),
                 ('Best streak', 'Consecutive levels cleared without dying.'))
         for i, (label, hint) in enumerate(rows):

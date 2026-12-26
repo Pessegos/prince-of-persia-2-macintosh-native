@@ -4,13 +4,16 @@ from concurrent.futures import Future
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
+from PIL import Image, ImageColor
+
+from pop2 import menu_theme
 from pop2.career_store import Batch, write_batch
 from pop2.game_menu import GameMenu
 from pop2.hall_of_fame import Entry, HallOfFamePage, history_path, record_finish, save_hall
-from pop2.hall_view import controls
-from pop2.statistics_view import date_text, mean_time, played
+from pop2.hall_view import HallView, controls, draw_hall
+from pop2.statistics_view import date_text, mean_time, played, timed
 from tests.test_hall_history import finish
 
 
@@ -64,7 +67,26 @@ class StatisticsPageTests(unittest.TestCase):
         self.assertEqual(mean_time(7801, 3), '0:43.33')
         self.assertEqual(mean_time(11, 2), '0:00.09')
         self.assertEqual(mean_time(0, 0), '-')
+        self.assertEqual(mean_time(None, 1), '-')
+        self.assertEqual(timed({}, 'min_clear_ticks'), '-')
+        self.assertEqual(timed({'min_clear_ticks': 1}, 'min_clear_ticks'), '0:00.01')
         self.assertEqual(date_text(2**62), '-')
+
+    def test_selected_tab_keeps_its_underline_when_a_level_button_has_the_same_name(self):
+        example_profile(self.profile)
+        self.browse()
+        self.press('t')
+        self.addCleanup(menu_theme.use, menu_theme.current())
+        menu_theme.use(menu_theme.PALACE)
+        gold = ImageColor.getrgb(menu_theme.c('#f4d873'))
+        viewport = Image.new('RGBA', (512, 384))
+        # Exercise the actual panel and control painting without a game font.
+        with patch.object(HallView, 'text', return_value=8):
+            for tab in self.hall.stats.TABS:
+                self.click(tab)
+                frame = draw_hall(self.menu, viewport, None)
+                left, _, _, bottom = dict(controls(self.hall))[tab]
+                self.assertEqual(frame.getpixel((left + 6, bottom))[:3], gold, tab)
 
     def test_empty_classic_and_new_name_do_not_acquire_statistics(self):
         self.browse()
