@@ -20,6 +20,7 @@ from pop2.ghost_pose import DIED, RETRY
 from pop2.ghost_race import Ghost
 from pop2.ghost_track import Track
 from pop2.practice import PracticeLog
+from pop2.livesplit import LiveSplit
 from pop2.practice_controls import PracticeControls
 from pop2.speedrun import Speedrun
 from pop2.speedrun_hud import draw_retry, draw_timer
@@ -188,6 +189,8 @@ def next_animation_deadline(previous_deadline, now, interval_ms=ANIMATION_INTERV
 
 
 class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedControls, LowControls):
+    livesplit = None
+
     @property
     def room_id(self):
         return self.game.room_id
@@ -337,6 +340,7 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
         self.native_viewport = None
         preferences = load_preferences()
         self.speedrun = Speedrun.from_preferences(preferences)
+        self.livesplit = LiveSplit(preferences.livesplit)
         self.ghost = Ghost.from_preferences(preferences, self.speedrun, self.resources)
         self.practice_log = PracticeLog.local(self.resources)
         self.copy_protection_enabled = preferences.copy_protection
@@ -365,6 +369,7 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
                            else "Prince of Persia 2 Macintosh Native - Animation Preview (WIP)",
                            scale=SCALE)
         self.root.bind('<Destroy>', self.destroy_practice, add='+')
+        self.root.bind('<Destroy>', self.close_livesplit, add='+')
         self.follow_pending_ghost()
         windowed_geometry = centered_window_geometry(
             self.root, VISIBLE_SIZE[0] * SCALE, VISIBLE_SIZE[1] * SCALE)
@@ -596,6 +601,8 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
         self.install_loaded_game(path, game, saved, renderer)
 
     def install_loaded_game(self, path, game, saved, renderer):
+        if self.livesplit:
+            self.livesplit.stop()
         if self.animation_after_id is not None:
             self.root.after_cancel(self.animation_after_id)
             self.animation_after_id = None
@@ -647,6 +654,9 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
                                 footsteps=replace(footsteps) if footsteps is not None else None)
         if previous is not None:
             # The campaign clock and tree stage survive level changes (2:5af2).
+            if self.livesplit and self.practice is None and previous.level.number == 2 and number == 3:
+                # The beach can load the cavern directly, bypassing LevelExit.
+                self.livesplit.complete(previous.campaign, 2)
             game.story = previous.story
             game.campaign = previous.campaign
             if previous.caverns is not None and game.caverns is not None:
@@ -1989,6 +1999,8 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
             self.schedule_next_animation()
             return
         if getattr(self, "level_complete", False):
+            if self.livesplit and self.practice is None:
+                self.livesplit.complete(self.game.campaign, self.game.level.number)
             # A story scene clears game.complete before the next level loads.
             # Keep its last exit available while that scene is paused.
             if isinstance(getattr(self, 'recording', None), Track):
@@ -2069,6 +2081,8 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
             if self.practice is not None and self.practice.started is None:
                 self.practice.started = time.perf_counter()
             ticks = self.game.campaign.advance(self.game.level.number, self.current_animation_interval_ms())
+            if self.livesplit and self.practice is None and self.demo is None:
+                self.livesplit.play(self.game.campaign, self.game.level.number, ticks)
             if self.career is not None:
                 self.career.play(self, ticks)
             if getattr(self, 'recording', None) is not None:
@@ -3409,9 +3423,15 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
         self.last_intro_at = time.perf_counter()
         self.status.set("Credits")
 
+    def close_livesplit(self, event):
+        if event.widget is self.root:
+            self.livesplit.stop()
+
     def new_game(self):
         from pop2.cutscenes import CutsceneCollection
 
+        if self.livesplit:
+            self.livesplit.stop()
         if self.career is not None:
             self.career.end(practice=False)
         self.god_mode_added_hearts = 0

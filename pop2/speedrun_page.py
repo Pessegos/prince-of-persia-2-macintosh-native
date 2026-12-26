@@ -6,6 +6,7 @@ from pop2.campaign_timer import CAMPAIGN_LEVELS, CampaignTimer
 from pop2.ghost_comparison import Analysis, Comparison
 from pop2.ghost_page import GhostPage
 from pop2.hall_history import MAX_ENTRIES, Finish
+from pop2.livesplit import LiveSplit
 from pop2.practice import PracticeLog, PracticeOptions, PracticeResult
 from pop2.speedrun import PERSONAL, Records, Speedrun, Target, splits
 from pop2.ultimate_page import UltimatePage
@@ -45,6 +46,7 @@ class SpeedrunPage:
     ghost: GhostPage = field(default_factory=GhostPage)
     ultimate: UltimatePage | None = None
     practice_origin: str = 'home'
+    livesplit: LiveSplit = field(default_factory=LiveSplit)
 
     def open(self, history, *, selected=None):
         self.history = history
@@ -195,7 +197,8 @@ class SpeedrunPage:
     @property
     def controls(self):
         if self.view == 'home':
-            return ['ultimate', 'ghost', 'timer', 'target', 'splits', 'bests', 'practice', 'no_loads', 'back']
+            return ['ultimate', 'ghost', 'timer', 'livesplit', 'target', 'splits', 'bests',
+                    'practice', 'no_loads', 'back']
         if self.view == 'ultimate':
             return self.ultimate.controls
         if self.view == 'ghost':
@@ -293,6 +296,10 @@ class SpeedrunPage:
             return self.ultimate.key(self, key, backwards)
         if key.lower() == 'u' and self.view == 'home':
             return self.open_ultimate()
+        if self.view == 'home' and (self.focus, key) in (('timer', 'Down'), ('target', 'Up')):
+            # The two timer switches share a row. Right or Tab reaches LiveSplit.
+            self.focus = 'target' if key == 'Down' else 'timer'
+            return 'changed'
         if backwards and key in ('Return', 'KP_Enter'):
             action = self.reverse_cycle(self.focus)
             if action is not None:
@@ -447,6 +454,9 @@ class SpeedrunPage:
         elif key == 'timer':
             self.clock.enabled = not self.clock.enabled
             return 'speedrun_update'
+        elif key == 'livesplit':
+            self.livesplit.toggle()
+            return 'livesplit_update'
         elif key == 'no_loads':
             self.clock.uninterrupted = not self.clock.uninterrupted
             if self.clock.composite:

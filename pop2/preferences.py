@@ -61,6 +61,7 @@ class Preferences:
     practice_timer: bool = True
     ghost_last_mode: str = 'race'
     ghost_last_practice: str = 'best'
+    livesplit: bool = False
 
 
 def _saved():

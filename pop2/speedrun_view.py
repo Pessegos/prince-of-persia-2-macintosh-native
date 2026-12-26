@@ -16,7 +16,8 @@ def speed_controls(page):
     if page.view == 'home':
         yield 'ultimate', (48, 33, 158, 59)
         yield 'ghost', (354, 33, 464, 59)
-        yield 'timer', (48, 66, 464, 97)
+        yield 'timer', (48, 66, 265, 97)
+        yield 'livesplit', (275, 66, 464, 97)
         yield 'target', (48, 104, 464, 155)
         yield 'splits', (48, 162, 251, 193)
         yield 'bests', (261, 162, 464, 193)
@@ -145,8 +146,12 @@ class SpeedrunView(HallView):
         focus = self.page.focus
         self.button('timer', '')
         self.text('In-game timer', 63, 81, self.gold if focus == 'timer' else self.white, 'left')
-        self.text('On' if self.clock.enabled else 'Off', 449, 81,
+        self.text('On' if self.clock.enabled else 'Off', 250, 81,
                   self.gold if self.clock.enabled else self.muted, 'right')
+        self.button('livesplit', '')
+        self.text('LiveSplit', 289, 81, self.gold if focus == 'livesplit' else self.white, 'left')
+        link = self.page.livesplit
+        self.text('On' if link.enabled else 'Off', 449, 81, self.gold if link.enabled else self.muted, 'right')
         self.button('target', '')
         self.text('Target', 63, 119, self.gold if focus == 'target' else self.muted, 'left')
         target = self.clock.target
@@ -184,6 +189,7 @@ class SpeedrunView(HallView):
             'ultimate': ('Race the fastest recorded segments.', 'Use your runs or include imported replays.'),
             'ghost': ('Race a recording or your practice best.', 'Choose the colour and opacity.'),
             'timer': ('Show time and splits in the lower bar.', 'Alt-G toggles the timer and ghost in play.'),
+            'livesplit': link.hint,
             'target': ('Choose a finish or the sum of best segments.', 'Selecting a target turns the timer on.'),
             'splits': ('Compare cumulative times at each exit.', 'A minus sign means you are ahead.'),
             'bests': ('Fastest individual levels in ranked games.', 'Includes finishes outside the top five.'),

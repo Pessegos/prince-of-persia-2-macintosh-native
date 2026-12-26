@@ -1953,6 +1953,9 @@ class WindowControls(InputRouting):
             self.root.after(16, self.poll_ultimate, panel, panel.pending)
         elif action in ('replay_import', 'replay_export'):
             self.share_hall_replay(menu.hall_page, exporting=action == 'replay_export')
+        elif action == 'livesplit_update':
+            remember(livesplit=self.livesplit.enabled)
+            self.redraw_menu()
         elif action in ('speedrun_update', 'ghost_retry', 'refresh_ultimate'):
             speed = menu.hall_page.speed
             clock = speed.clock
@@ -2123,6 +2126,8 @@ class WindowControls(InputRouting):
         speed = menu.hall_page.speed
         if hasattr(self, 'speedrun'):
             speed.clock = self.speedrun
+            if getattr(self, 'livesplit', None):
+                speed.livesplit = self.livesplit
             speed.ghost.resources = self.resources
             speed.ghost.settings = self.ghost
             speed.log = self.practice_log
