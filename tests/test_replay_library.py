@@ -129,6 +129,25 @@ class LibraryTests(unittest.TestCase):
     def history_exists(self):
         return self.path.exists() or history_path(self.path).exists()
 
+    def test_only_the_library_reads_all_unfinished_headers_and_picks_up_new_snapshots(self):
+        live = CurrentRun.paused(self.track, run_for(self.track), 13)
+        first, _ = unfinished.save(live, self.resources, self.path)
+        self.track.levels[14].append(pose(2))
+        self.track.count += 1
+        second, _ = unfinished.save(CurrentRun.paused(self.track, run_for(self.track), 13),
+                                    self.resources, self.path)
+        with patch.object(unfinished, '_header', wraps=unfinished._header) as header:
+            self.open()
+            self.assertTrue(self.lib.saved)
+            self.assertEqual(header.call_count, 1)
+            self.click('replays')
+            self.assertCountEqual(self.lib.rows, [first, second])
+            self.assertEqual(header.call_count, 3)
+        self.click('back')
+        unfinished.remove(first, self.path)
+        self.click('replays')
+        self.assertEqual(self.lib.rows, [second])
+
     def test_unfinished_replay_returns_to_favorites_and_never_appears_as_a_score_or_target(self):
         self.pause()
         self.click('current')

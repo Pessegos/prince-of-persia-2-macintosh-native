@@ -165,7 +165,7 @@ class HallOfFamePage:
             # The retry shortcut needs no results, imports or library scan.
             return
         self.speed.imports = imported(self.path)
-        self.library.load(self)
+        self.library.load(self, preview=True)
         self.index_history()
         if self.position is not None:
             self.focus = 'name'

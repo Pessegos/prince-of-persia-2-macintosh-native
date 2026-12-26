@@ -34,8 +34,9 @@ class ReplayLibrary:
     def private(self):
         return isinstance(self.selected, unfinished.Unfinished)
 
-    def load(self, hall):
-        self.saved = unfinished.saved(hall.path)
+    def load(self, hall, *, preview=False):
+        # Only the library needs the full list. Refresh it on every visit.
+        self.saved = unfinished.saved(hall.path, first_only=preview)
         try:
             self.notes = read_notes(hall.path)
             self.notes_error = False

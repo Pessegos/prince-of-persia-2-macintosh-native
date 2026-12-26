@@ -92,8 +92,8 @@ def _header(stream):
     return info, size
 
 
-def saved(hall=None):
-    """Browse small headers only. One bad file cannot hide the other runs."""
+def saved(hall=None, *, first_only=False):
+    """Browse small headers only. The Hall hint just needs one valid entry."""
     rows = []
     try:
         for path in directory(hall).glob('run-*.p2r'):
@@ -104,6 +104,8 @@ def saved(hall=None):
                     info, size = _header(stream)
                     if info.key == path.stem and path.stat().st_size == stream.tell() + size:
                         rows.append(info)
+                        if first_only:
+                            return rows
             except files.FILE_ERRORS:
                 continue
     except OSError:
