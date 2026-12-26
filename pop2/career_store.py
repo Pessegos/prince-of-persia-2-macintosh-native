@@ -120,6 +120,18 @@ class CareerStore:
             batch.merge(self.retry)
         self.retry = None if write_batch(self.path, batch) else batch
 
+    def snapshot(self):
+        """Called on opening Statistics while play is paused. Queue behind
+        prior writes so each is either on disk or in retry, never both.
+        The reader never submits a write or inspects a live batch.
+        """
+        return self.worker.submit(self._snapshot, self.batch.totals.copy())
+
+    def _snapshot(self, live):
+        from pop2.career_summary import read_profile
+
+        return read_profile(self.path, live, self.retry.totals if self.retry else None)
+
     def flush(self):
         if not self.batch.totals:
             return
