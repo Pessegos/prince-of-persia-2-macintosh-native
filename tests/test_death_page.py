@@ -14,6 +14,7 @@ from pop2.death_page import MAP_X, MAP_Y, ROOM_X, ROOM_Y
 from pop2.game_menu import GameMenu
 from pop2.hall_of_fame import HallOfFamePage
 from pop2.hall_view import HallView, controls, draw_hall
+from pop2.practice import PracticeOptions
 from tests.test_death_report import examples
 
 
@@ -45,6 +46,34 @@ class DeathPageTests(unittest.TestCase):
     def check_unchanged(self):
         self.assertEqual(self.profile.read_bytes(), self.before)
         self.assertFalse(self.path.exists())
+
+    def test_setup_shortcut_preserves_settings_for_the_selected_level_only(self):
+        self.start()
+        speed = self.hall.speed
+        speed.log.last = PracticeOptions(6, paired=True, life=8, skip=False)
+        self.click('deaths')
+        self.assertNotIn('practice', self.stats.controls)
+        for n in (6, 7, 14):
+            self.click(n)
+            self.assertIn('practice', self.stats.controls)
+            self.assertEqual(self.hall.click('practice'), 'changed')
+            self.assertEqual(speed.options, PracticeOptions(6, life=8, skip=False) if n == 6 else
+                             PracticeOptions.at_level(n, skip=False))
+            self.assertEqual(self.hall.key('Escape'), 'changed')
+            self.assertEqual((self.stats.panel.level, self.stats.focus), (n, 'practice'))
+            self.click('back')
+        self.assertTrue(speed.log.last.paired)
+        self.assertEqual(speed.log.attempts, {})
+
+    def test_a_paused_trial_cannot_open_another_trial_from_any_map(self):
+        self.start()
+        self.hall.speed.practicing = True
+        self.click('deaths')
+        self.click(4)
+        self.assertNotIn('practice', dict(controls(self.hall)))
+        self.hall.key('Return')
+        self.assertEqual(self.stats.panel.screen, 'close')
+        self.assertNotIn('practice', self.stats.controls)
 
     def click(self, key, *, double=False):
         x, y, right, bottom = dict(controls(self.hall))[key]

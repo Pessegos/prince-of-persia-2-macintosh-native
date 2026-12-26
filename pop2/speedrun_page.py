@@ -256,7 +256,7 @@ class SpeedrunPage:
             return 'hall_close'
         if self.view == 'practice':
             self.view = self.practice_origin
-            self.focus = {'result': 'levels', 'home': 'practice', 'ghost': 'train'}[self.view]
+            self.focus = {'result': 'levels', 'home': 'practice', 'ghost': 'train', '': 'timer'}[self.view]
             self.error = ''
             return 'changed'
         self.focus = {'targets': 'target', 'splits': 'splits', 'bests': 'bests'}.get(self.view, 'timer')
@@ -381,13 +381,16 @@ class SpeedrunPage:
         elif key in ('skip', 'paired'):
             self.options = replace(self.options, **{key: not getattr(self.options, key)})
 
-    def show_practice(self):
+    def show_practice(self, *, level=None):
         self.practice_origin = self.view
-        if self.log.last:
-            self.options = self.log.last
+        last = self.log.last
+        if last and level is None:
+            self.options = last
+        elif last and level == last.level:
+            self.options = replace(last, paired=False)
         else:
-            self.options = PracticeOptions.at_level(self.level)
-            if self.level == 7:
+            self.options = PracticeOptions.at_level(level or self.level, skip=last.skip if last else True)
+            if self.options.level == self.level == 7:
                 self.options = replace(self.options, entry=self.entry)
         self.view, self.focus = 'practice', self.options.level
         self.error = ''

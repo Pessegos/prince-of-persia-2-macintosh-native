@@ -22,6 +22,8 @@ def death_controls(page):
             yield key, (x, 33, x + 31, 59)
         elif key == 'origin':
             yield key, MODE
+        elif key == 'practice':
+            yield key, (315, 33, 423, 59)
         elif key in ('cause', 'retry'):
             yield key, MIDDLE
         elif key == 'spot':
@@ -136,11 +138,17 @@ def cursor(view, x, y, radius):
     view.draw.line(diamond, fill='#fff5ab')
 
 
+def practice_hint(view, panel):
+    view.hint(f'Practise from the start of level {panel.level}.')
+
+
 def overview(view, panel):
     mapped = sum(s.total for s in panel.spots)
     view.text(plural(panel.total, 'death') + f'    /    {mapped:,} mapped', 256, 71, view.gold, width=408)
     if not panel.art:
         view.message('Scenery unavailable', 'You can still browse causes.')
+        if view.page.focus == 'practice':
+            practice_hint(view, panel)
         return
     if panel.layer is None:
         layer = panel.art.overview.convert('RGBA')
@@ -154,7 +162,9 @@ def overview(view, panel):
     if selected and not missing:
         x, y = panel.art.position(selected)
         cursor(view, MAP_X + x, MAP_Y + y, 6)
-    if missing:
+    if view.page.focus == 'practice':
+        practice_hint(view, panel)
+    elif missing:
         view.hint('No linked origin on this map.' if view.page.origins else 'No linked impact on this map.')
     elif not panel.total:
         view.hint('No matching deaths on this level.')
@@ -199,7 +209,10 @@ def closeup(view, panel):
         width = view.text(f'{n:,}', 460, y, view.white, 'right', 48)
         view.text(name, 343, y, view.muted, 'left', 111 - width)
     view.text(f'Spot {panel.index + 1} of {len(panel.spots)}', 402, 251, view.muted, width=122)
-    view.hint('Last footing when known.' if view.page.origins else 'Position at the moment of death.')
+    if view.page.focus == 'practice':
+        practice_hint(view, panel)
+    else:
+        view.hint('Last footing when known.' if view.page.origins else 'Position at the moment of death.')
 
 
 def draw_deaths(view, panel):
@@ -217,7 +230,11 @@ def draw_deaths(view, panel):
     elif panel.screen == 'causes':
         causes(view, panel)
     else:
-        view.title(f'Level {panel.level}    /    Deaths', radius=160)
+        if 'practice' in view.boxes:
+            view.title(f'Level {panel.level}  /  Deaths', center=197, radius=112)
+            view.button('practice', 'Practice')
+        else:
+            view.title(f'Level {panel.level}    /    Deaths', radius=160)
         if panel.screen == 'map':
             overview(view, panel)
         else:

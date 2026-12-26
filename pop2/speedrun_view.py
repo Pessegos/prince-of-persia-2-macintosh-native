@@ -90,7 +90,6 @@ class SpeedrunView(HallView):
         self.hall = self.page
         self.page = self.hall.speed
         self.clock = self.page.clock
-        self.records = self.page.records
         if self.page.view == 'practice':
             self.practice()
         elif self.page.view == 'result':
@@ -226,6 +225,8 @@ class SpeedrunView(HallView):
         self.button('skip', 'Skip scenes   ' + ('On' if opts.skip else 'Off'))
         if self.page.error:
             hint, more = self.page.error, 'Your game is still paused.'
+        elif self.page.focus == 'back' and not self.page.practice_origin:
+            hint, more = 'Return to the death map.', 'Your campaign stays paused.'
         elif self.page.focus == 'paired':
             hint, more = 'Choose level 6 alone or both levels.', 'Both exits lead to level 7.'
         elif self.page.focus == 'entry':
@@ -349,8 +350,8 @@ class SpeedrunView(HallView):
                 self.draw.rectangle((left, top, left + 2, bottom), fill=self.gold)
             rank = self.page.page * MAX_ENTRIES + i + 1
             if recorded and not visiting:
-                rank = self.records.runs.index(row) + 1
-            if review and not visiting and self.records.runs[rank - 1] is not row:
+                rank = self.page.records.runs.index(row) + 1
+            if review and not visiting and self.page.records.runs[rank - 1] is not row:
                 rank += 1
             self.text(rank, 76, y, self.muted, width=38)
             if not review and row.key == self.clock.choice:
@@ -484,7 +485,8 @@ class SpeedrunView(HallView):
 
     def bests(self):
         self.title('Best levels')
-        if not self.records.best:
+        records = self.page.records
+        if not records.best:
             self.text('No ranked times available', 256, 164, self.gold)
             self.text('Complete a game without assists.' if not self.clock.uninterrupted else
                       'Clear No loads to see resumed runs.', 256, 194, self.muted)
@@ -500,9 +502,9 @@ class SpeedrunView(HallView):
                 if i % 2 == 0:
                     self.draw.rectangle((x, y - 9, x + 200, y + 9), fill=c('#1c1c1c'))
                 self.text(n, x + 36, y, self.gold if n in (6, 7) else self.muted)
-                self.text(format_time(self.records.best[n]), x + 183, y, self.white, 'right', 114)
+                self.text(format_time(records.best[n]), x + 183, y, self.white, 'right', 114)
         self.text('Levels 6 and 7 from one run', 54, 251, self.gold, 'left')
-        self.text(format_time(self.records.pair), 454, 251, self.gold, 'right', 135)
+        self.text(format_time(records.pair), 454, 251, self.gold, 'right', 135)
         self.text('Theoretical time across ranked games', 256, 276, self.muted, width=400)
         self.text('Sum of best', 54, 309, self.white, 'left')
-        self.text(format_time(self.records.theoretical.ticks), 316, 309, self.gold, 'right', 137)
+        self.text(format_time(records.theoretical.ticks), 316, 309, self.gold, 'right', 137)

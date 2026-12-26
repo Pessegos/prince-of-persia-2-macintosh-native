@@ -43,9 +43,11 @@ class DeathPage:
     index: int = 0
     return_spot: tuple[int, str] | None = None
     unlinked: bool = False
+    can_practise: bool = False
 
     def load(self, page, hall, level):
         self.level = level
+        self.can_practise = not hall.speed.practicing
         self.screen = 'map' if level else 'levels'
         self.art, self.spots, self.index = None, [], 0
         page.focus = 'back'
@@ -119,6 +121,8 @@ class DeathPage:
             items.append('spot')
             if len(self.spots) > 1:
                 items.extend(('previous', 'next'))
+        if self.can_practise:
+            items.append('practice')
         return [*items, 'origin', 'cause', 'back']
 
     def select(self, index):
@@ -211,6 +215,8 @@ class DeathPage:
             return self.load(page, hall, self.level)
         if key in ('previous', 'next'):
             self.turn(page, -1 if key == 'previous' else 1)
+        elif key == 'practice':
+            hall.speed.show_practice(level=self.level)
         elif key == 'origin':
             self.origin(page)
         elif key == 'cause':
