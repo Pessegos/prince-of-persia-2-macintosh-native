@@ -1,9 +1,10 @@
 # Hall of Fame, Phase 7 — Player statistics
 
-**Planning note.** [Phase 6.1](HALL_OF_FAME.md#phase-61--local-career-statistics)
-collects local career totals and death locations for 0.9. The next step
-is to show that data in the Hall. The screens below are ideas for 1.0.
-Release targets and layouts are open for review.
+**Status.** [Phase 6.1](HALL_OF_FAME.md#phase-61--local-career-statistics)
+collects local career totals and death locations for 0.9.
+[Statistics](HALL_OF_FAME.md#phase-7--statistics) is implemented for 1.0
+and reads the existing 0.9 data. The map, graphs and Ultimate Ghost
+below are proposals for later phases.
 
 Start with the questions a player can ask after just a few attempts.
 Where do I keep dying? Which level costs me the most time? How much
@@ -11,30 +12,24 @@ faster have I become since my first win?
 
 | Step | What the player gets |
 | --- | --- |
-| 7 | Career and level statistics from the player's local profile, alongside recorded wins. |
+| 7.0 | Career, Levels, Activity and Wins from the player's local profile and recorded finishes. |
 | 7.1 | A death heatmap, a breakdown by cause and graphs of personal progress. |
 | 7.2 | Ultimate Ghost, a rival assembled from the quickest compatible recorded segments. |
 
 ## 7 — Career and levels
 
-Try a **Statistics** entry inside the Hall. Keep Best times, History and
-Classic in place. Sketch the entry and the four views before choosing
-the layout. Check them at 4:3 in the current level theme and in the
-red and gold victory theme.
+**Statistics** sits between Replays and Speedrun in the Hall header.
+Best times, History and Classic retain their three tabs. The four views
+inside Statistics use the level theme or the red and gold victory theme.
 
 | View | Questions and measures |
 | --- | --- |
-| Career | Active play time, campaigns started and completed, deaths, restarts, longest streak of levels cleared without dying, first and latest win dates, fastest and slowest finishes. |
+| Career | Active play time, starts, victories, attempts, deaths, restarts, retries, loads and longest streak of levels cleared without dying. |
 | Levels | Time spent on each level, attempts, deaths, clears, percentage of clears with no deaths, best, average and slowest clear times. Compare levels by time spent or deaths. |
-| Deaths | What killed me most often? Where did it happen? Select a cause to see its distribution on the map. |
-| Progress | How have my finish times and deaths per completed game changed? Which runs set a personal best? |
+| Activity | Opponents and potions by kind, upgrades, distance, jumps, strikes, blocks, parries, spells and an attempt breakdown. Available across a mode or within one level. |
+| Wins | First and latest tracked win dates, fastest and slowest tracked finishes. Recorded wins compares the first and latest eligible times, including older results. |
 
-The [career counters](HALL_OF_FAME.md#what-counts) also cover opponents
-defeated, potions drunk, life upgrades, estimated distance, jumps, sword
-strikes, blocks, parries and spells. Try grouping them by activity so
-players can find a favourite statistic quickly.
-
-### What we can already show
+### Sources for the next views
 
 - [Timed local finishes](../pop2/hall_history.py) have a victory ID,
   name, date and [campaign counters](../pop2/campaign_timer.py) for
@@ -103,15 +98,14 @@ If the fastest result has no playable recording, show the fastest
 available recorded time separately from the theoretical best. Fall
 back to the clock where no segment is available.
 
-## First task when work resumes
+## Next steps for 7.1
 
-1. Build a read-only summary from test careers and local finishes.
-   Include a missing profile, a career with no victories, a Classic
-   entry, a repeat victory ID, a shared save, an assisted win and an
-   imported replay. Check the latest live data as well as disk totals.
-2. Prototype one hotspot on a recognisable ledge. Compare the origin
-   with the landing for a fall across rooms. Check totals after a
-   retry, a reload, a relaunch, a manual restart and a temple revival.
+1. Keep the [summary](../pop2/career_summary.py) lightweight. Read death
+   locations on demand for the chosen mode and level. Reconcile counts
+   with the summary, including pending data and unmapped deaths.
+2. Prototype a hotspot using the [level 4 fall](HALL_OF_FAME.md#phase-61-checks).
+   Compare the origin with the landing for a fall across rooms. Check
+   totals after a retry, a reload, a relaunch, a restart and a revival.
 3. Review the mock-ups and counting labels before committing to a
    layout. Keep the existing private file separate from shared replays.
 

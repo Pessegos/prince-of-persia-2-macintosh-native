@@ -9,6 +9,8 @@ shorter version. The gold star in the player opens the list of moments.
 The [Hall guide](#reading-the-hall) explains the rankings and controls.
 Choose [Replays](#phase-6--sharing-replays) or press **R** on a table
 to import a friend's run, mark favorites or export a recording.
+Choose [Statistics](#phase-7--statistics) or press **T** on a table
+to find the level that cost you the most time or compare your wins.
 Choose [Speedrun](#speedrun) beside the title or press **S** on a table
 to try the optional clock, race a recorded finish or practise a level.
 Choose [Ghost](#phase-4--ghost-and-replays) or press **G** in Speedrun
@@ -23,7 +25,7 @@ controls the HUD, time limit and ending.
 
 [Career statistics](#phase-61--local-career-statistics) start accumulating
 locally as you play. The [Phase 7 plan](HALL_OF_FAME_PHASE_7.md) covers
-the future statistics screens, death heatmap and Ultimate Ghost.
+the statistics screens and ideas for a death heatmap and Ultimate Ghost.
 
 ## Why two clocks
 
@@ -826,8 +828,8 @@ and the game refuses to overwrite the unreadable file.
 
 The game now keeps a private career for each player folder. You can leave
 the timer and ghost off, quit before winning or skip entering a Hall name.
-Your play still counts. The statistics screen and death map are planned for
-[Phase 7](HALL_OF_FAME_PHASE_7.md). Older saves, scores and recordings
+Your play still counts. [Statistics](#phase-7--statistics) reads these
+counters directly. Older saves, scores and recordings
 continue to work. They cannot reconstruct past attempts or death locations.
 
 The file is **`career.sqlite3`**, beside `hall_of_fame.json` in
@@ -904,6 +906,72 @@ activity. Failed batches stay in memory for another attempt. If the
 folder remains unwritable, new data cannot persist. The game leaves
 unreadable, unrelated or newer databases alone.
 
+## Phase 7 — Statistics
+
+Open the Hall with **Alt+H** and choose **Statistics** between **Replays**
+and **Speedrun**. The **T** shortcut opens it from any of the three Hall
+tables and returns to the same selection when you leave. After a victory,
+choose **Hall of Fame** to reach the tables. The red and gold theme stays until
+you leave. During play the Hall uses the current level's theme.
+
+| Tab | What to look for |
+| --- | --- |
+| Career | Active play time, deaths, wins, starts, retries, restarts, loads, attempts, clears, deathless clears and the longest streak of deathless levels. **What counts** explains the current mode. **Tracked since** is the earliest start or resumption across the whole profile. |
+| Levels | All 14 levels, with time spent and deaths. Switch **By level** to **By time** or **By deaths** to bring the costliest levels to the top left. Levels with no activity come last. Open one to see attempts, clears, the number and percentage cleared without dying, and fastest, average and slowest clear times. |
+| Activity | Open **Enemies defeated** or **Potions used** to see counts by type. The other totals include jumps, life upgrades, revivals, combat and spells. Distance is an estimate in screen widths. **Attempts** separates retries after death, voluntary restarts, loads, map jumps and temple revivals. Choose **Activity** inside a level for the same breakdown on that level alone. |
+| Wins | Tracked victories in this mode, the first and latest dates and the fastest and slowest times. A win counts even if you leave the name blank. Practice can clear a level but cannot win the campaign. **Recorded wins** compares named results from the local Hall. |
+
+Use Left and Right to switch tabs, Up and Down to select a control and
+Enter to open it. The [usual Hall controls](#controls) also work. In
+**Levels**, Page Up/Down, the mouse wheel or a controller shoulder button
+switch columns. In a level's detail view those controls and Left/Right
+step through levels in the chosen order. Home and End go to the first
+and last. Back returns to the same level in the list.
+
+When more than one mode has data, use the lower left button to cycle
+through **Campaign**, **Assisted**, **Partial**, **Partial (help)** and
+**Practice**. Only modes with data appear. Click or press Enter to go
+forward, right-click or press Shift+Enter to go back. The sort button
+works the same way. These choices only affect this visit to Statistics.
+The [counting rules](#what-counts) explain how a run can contribute to
+more than one mode.
+
+### Reading the times
+
+**Play time** uses hours, minutes and seconds. **Clear** and **finish**
+times use minutes, seconds and hundredths. A level time includes retries
+and any opening restored from a save. Career time counts each stretch
+of actual play once. A dash means there is no measurement yet.
+
+**Recorded wins** uses the full local [History](#reading-the-hall)
+across all names, including results from before career tracking began.
+It accepts complete, unassisted runs with a time on every level, with
+or without a replay. Imported replays and Classic minutes do not qualify.
+Its **No loads** checkbox is independent of Best times and Speedrun.
+
+With one qualifying win you see its name, date, time, deaths and loads.
+With two or more, compare the latest time against the first and see
+the best, average and slowest times. Up to five results, the summary
+includes the fewest deaths. From six onwards it shows the average of
+the latest five alongside the overall average. Averages use the original
+ticks and keep fractional ticks until the final display.
+
+For example, two named wins before tracking and a third win without a
+name afterwards give **2 recorded wins** and **1 tracked win**. Neither
+source is added to the other.
+
+### Compatibility with 0.9 profiles
+
+The [reader](../pop2/career_summary.py) opens the existing 0.9 profile
+read-only, without creating or migrating a file. It reads only the totals
+table. Death locations remain available for the
+[planned map](HALL_OF_FAME_PHASE_7.md#71--where-did-i-die).
+The game queues the read behind earlier writes and includes any remaining
+in-memory counters once. You can leave while it loads. If a previous
+write failed, the figures can include activity still waiting to be saved.
+If the database cannot be read, use **Try again** on Career. Recorded
+wins remain available from the separate Hall history.
+
 ## Verification
 
 With imported assets, run from the project root in PowerShell.
@@ -913,6 +981,7 @@ $env:POP2_SHARED_DESKTOP = '1'
 .venv\Scripts\python.exe -m unittest -q tests.test_hall_history tests.test_hall_page tests.test_hall_integration
 .venv\Scripts\python.exe -m unittest -q tests.test_replay_files tests.test_replay_library
 .venv\Scripts\python.exe -m unittest -q tests.test_career tests.test_career_store tests.test_career_integration tests.test_portable_mode
+.venv\Scripts\python.exe -m unittest -q tests.test_career_summary tests.test_statistics_page tests.test_statistics_integration
 .venv\Scripts\python.exe -m unittest -q tests.test_speedrun tests.test_practice tests.test_audio.PolyphonicCueTests
 .venv\Scripts\python.exe -m unittest -q tests.test_ghost_track tests.test_ghost_race tests.test_ghost_sound tests.test_ghost_tempo tests.test_ghost_comparison tests.test_ghost_highlights tests.test_ghost_story tests.test_ghost_integration
 .venv\Scripts\python.exe -m unittest -q tests.test_preferences tests.test_game_menu tests.test_menu_theme tests.test_cutscene_viewer
@@ -1169,3 +1238,15 @@ the preceding port revision (`981cec86`) across 65,593 updates with fixed
 seeds. Individual scripts for levels 10–14 matched another 14,879 samples. Career ticks
 agreed with the active run clock on each level. These comparisons use
 the port as the baseline and cover the supplied routes only.
+
+### Phase 7 checks
+
+The [summary tests](../tests/test_career_summary.py) check read-only
+access, queued writes, failed writes, mode boundaries, empty and
+incompatible files, result identity and chronology. The
+[navigation tests](../tests/test_statistics_page.py) run without game
+resources, including the selected tab indicator, button hit areas,
+level sorting and independent filters. The
+[window tests](../tests/test_statistics_integration.py) exercise a live
+clock, a deliberately delayed read, controller and mouse input, victory
+colours and damaged history in hidden windows with temporary player data.
