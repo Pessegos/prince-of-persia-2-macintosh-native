@@ -70,6 +70,15 @@ class PointFilesTests(unittest.TestCase):
             self.assertIsNone(select(self.track, 0))
             self.assertEqual(select(self.track, 160).raw, b'32')
 
+    def test_limit_keeps_earlier_playable_blocks_and_the_entire_visual_track(self):
+        size = practice_points.HEADER.size + practice_points.BLOCK.size + len(self.part.points.blocks[0])
+        with patch.object(practice_points, 'LIMIT', size):
+            self.assertTrue(ghost_files.save_slot(self.slot, {}, self.track, self.run, self.resources))
+            loaded = ghost_files.restore_slot(self.slot, {}, self.run, self.resources)
+            self.assertEqual(loaded.ticks, self.track.ticks)
+            self.assertEqual(select(loaded, 155).raw, b'31')
+            self.assertIsNone(select(loaded, 160))
+
 
 class PracticePointWindowTests(HallWindow, unittest.TestCase):
     def tick(self, count=1):

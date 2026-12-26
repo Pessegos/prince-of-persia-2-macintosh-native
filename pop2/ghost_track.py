@@ -243,16 +243,18 @@ class Track:
             return
         from pop2.ghost_capture import capture
 
+        self.point_pending = None
         try:
             key = id(scene.game), scene.combat.world_frame, scene.room_id
             self.displayed = key, capture(scene, drawn)
         except CAPTURE_ERRORS:
             self.displayed = None
+            return
         if (self.point_bytes < POINT_LIMIT and not getattr(scene, 'paused', False)
                 and getattr(scene, 'recording', None) is self):
             from pop2.practice_state import capture_point
 
-            self.point_pending = (id(scene.game), scene.combat.world_frame, scene.room_id), capture_point(scene)
+            self.point_pending = key, capture_point(scene)
 
     def record_point(self, scene, part, pose):
         from pop2.practice_state import capture_point

@@ -3,7 +3,6 @@
 import json
 
 from pop2 import save_game
-from pop2.enemy_profiles import QuickDrawRandom
 from pop2.save_game import SaveGameError
 from pop2.sequence_runtime import SequenceState
 
@@ -65,6 +64,10 @@ def _restore_magic(data, resources):
 
 def _capture(scene):
     game, combat = scene.game, scene.combat
+    # Import the local profiles only for an actual game. Visual-only replay
+    # tools and fixtures also work on machines without the game resources.
+    from pop2.enemy_profiles import QuickDrawRandom
+
     if (game.death.counter >= 0 or game.complete or not combat.player.alive
             or not isinstance(combat.rng, QuickDrawRandom)):
         return None
@@ -92,7 +95,7 @@ def _capture(scene):
 def capture_point(scene):
     try:
         return _capture(scene)
-    except ERRORS:
+    except ERRORS + (OSError,):
         # A custom level or fixture with unsupported state remains watchable.
         return None
 

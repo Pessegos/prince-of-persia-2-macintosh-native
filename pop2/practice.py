@@ -6,7 +6,7 @@ from pop2.campaign_timer import LevelStats, format_time
 from pop2.ghost_stage import MAX_STAGE
 from pop2.ghost_track import MAX_FRAMES, Track
 from pop2.practice_records import PracticeRecords
-from pop2.practice_points import Point
+from pop2.practice_points import LIMIT as POINT_LIMIT, Point
 from pop2.speedrun import Target
 
 
@@ -109,8 +109,10 @@ class PracticeLog:
         self.tracks[key] = track
         # A long session can visit hundreds of combinations of level, life
         # and route. Evict only their pictures, never their times.
-        while (sum(t.count for t in self.tracks.values()) > MAX_FRAMES
-               or sum(t.stage_bytes for t in self.tracks.values()) > MAX_STAGE):
+        while len(self.tracks) > 1 and (
+                sum(t.count for t in self.tracks.values()) > MAX_FRAMES
+                or sum(t.stage_bytes for t in self.tracks.values()) > MAX_STAGE
+                or sum(p.points.size for t in self.tracks.values() for p in t.levels.values()) > POINT_LIMIT):
             del self.tracks[next(iter(self.tracks))]
 
     def race_key(self, options, *, personal=False):

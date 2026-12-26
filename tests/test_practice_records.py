@@ -5,6 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 from pop2.ghost_race import Ghost
 from pop2.ghost_track import Track
@@ -101,6 +102,16 @@ class PracticeRecordsTests(unittest.TestCase):
         self.finish(3)
         self.assertEqual(first.personal[self.options], 10)
         self.assertEqual(self.open().recording_for(self.options, personal=True).ticks, 10)
+
+    def test_session_memory_limit_includes_unsealed_points_but_keeps_both_times(self):
+        first = self.finish(10)
+        first.recording.levels[1].points.append(0, b'first')
+        other = replace(self.options, life=6)
+        with patch('pop2.practice.POINT_LIMIT', 4):
+            self.finish(9, other)
+        self.assertEqual(self.log.best, {self.options: 50, other: 45})
+        self.assertEqual(list(self.log.tracks), [other])
+        self.assertEqual(self.log.recording_for(self.options, personal=True).ticks, 50)
 
     def test_unavailable_records_keep_the_session_race(self):
         path = self.log.records.path

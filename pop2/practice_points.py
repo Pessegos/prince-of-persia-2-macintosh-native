@@ -42,6 +42,10 @@ class Points:
         # The death view only appends untimed pictures, never playable ones.
         return self
 
+    @property
+    def size(self):
+        return sum(map(len, self.blocks.values())) + sum(map(len, self.tail))
+
     def seal(self):
         if not self.tail:
             return 0
@@ -133,13 +137,15 @@ def save(path, track, recording):
         size = HEADER.size
         for part in track.levels.values():
             track.point_bytes += part.points.seal()
-            if part.impact is not None:
+            if part.impact is not None and size + BLOCK.size <= LIMIT:
                 chunks.append(BLOCK.pack(part.number, part.impact, 0))
                 size += BLOCK.size
             for start, data in part.points.blocks.items():
+                if size + BLOCK.size + len(data) > LIMIT:
+                    # Preserve the earlier points even when the last sealed
+                    # block and index cross the on-disk limit.
+                    break
                 size += BLOCK.size + len(data)
-                if size > LIMIT:
-                    raise ValueError('Practice file too large')
                 chunks.extend((BLOCK.pack(part.number, start, len(data)), data))
         if len(chunks) > 1:
             write_bytes(companion(path), *chunks)
@@ -169,10 +175,12 @@ def load(track):
             while header := stream.read(BLOCK.size):
                 n, start, length = BLOCK.unpack(header)
                 size += BLOCK.size + length
+                if size > LIMIT:
+                    return
                 if not length and 0 < start < len(track.levels[n].ends) and n not in impacts:
                     impacts[n] = start
                     continue
-                if (size > LIMIT or not 0 < length <= BLOCK_LIMIT + 4096 or start % FRAMES
+                if (not 0 < length <= BLOCK_LIMIT + 4096 or start % FRAMES
                         or start >= len(track.levels[n].ends) or (n, start) in blocks):
                     return
                 data = stream.read(length)
