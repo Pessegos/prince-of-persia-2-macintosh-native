@@ -24,8 +24,10 @@ or credits shows the last finish for this session. The story clock still
 controls the HUD, time limit and ending.
 
 [Career statistics](#phase-61--local-career-statistics) start accumulating
-locally as you play. The [Phase 7 plan](HALL_OF_FAME_PHASE_7.md) covers
-the statistics screens and ideas for a death heatmap and Ultimate Ghost.
+locally as you play. In Statistics, open [Deaths](#death-maps) to see
+where you keep falling, or [Progress](#progress-graphs) to follow your
+finishing times. Select [Ultimate](#ultimate-ghost) or press **U** in
+Speedrun to race the fastest recorded segments.
 
 ## Why two clocks
 
@@ -248,6 +250,7 @@ background. The ghost joins at your current time once it is ready.
 | Target → a row | Pin a particular finish by its ID. All ranked games are available, five per page. **Set target** in a ranked result does the same. |
 | Target → Sum of best | Use the fastest compatible segments across all eligible games. This theoretical time never occupies a place on the board. |
 | Target → Clock only | See elapsed time without a gap. This works even before the first finish. |
+| Ultimate | Race the fastest compatible recorded segments. Inspect their source runs and see how close the ghost comes to the best possible time. |
 | Splits | See elapsed time, target and gap at each completed exit. Left/Right switch between levels 1–7 and 8–14. Future exits and missing data have dashes. Partial runs have no cumulative comparison. |
 | Best levels | See each level's fastest time, the best combined 6–7 and the theoretical total. |
 | No loads | Filter the targets and level records independently of the Best times checkbox. A filtered-out target stays selected and has no gap. Clear the filter to restore it. Setting a resumed run as a target clears this filter. |
@@ -792,6 +795,9 @@ can supply a target. The **No loads** filter applies to guest times
 as well. Partial and assisted recordings can still be watched in the
 library. Importing never adds a score to History, Classic or Best times,
 changes a best level or supplies a segment for Sum of best.
+Choose **Community** inside [Ultimate](#ultimate-ghost) to include
+compatible imports in that opponent. Removing a recording from the
+library recalculates an active Community opponent.
 
 ### Organizing replays
 
@@ -886,7 +892,7 @@ plus the current vertical offset. Keep coordinates outside the picture.
 
 Falls, water, quicksand, spikes and lava also retain the last grounded
 sample as `origin_room`, `origin_x` and `origin_y` when available.
-`origin_room = -1` means no sample. A future map can show either end
+`origin_room = -1` means no sample. The [map](#death-maps) can show either end
 of a fall across rooms. Each death contributes just once. Sum `count`
 across locations, including any off the visible map, to reconcile the
 result with the matching mode and level in `totals`.
@@ -963,14 +969,102 @@ source is added to the other.
 ### Compatibility with 0.9 profiles
 
 The [reader](../pop2/career_summary.py) opens the existing 0.9 profile
-read-only, without creating or migrating a file. It reads only the totals
-table. Death locations remain available for the
-[planned map](HALL_OF_FAME_PHASE_7.md#71--where-did-i-die).
+read-only, without creating or migrating a file. Opening Statistics
+reads only the totals table. The [death report](../pop2/death_report.py)
+reads cause counts on demand and positions for one selected level at a time.
 The game queues the read behind earlier writes and includes any remaining
 in-memory counters once. You can leave while it loads. If a previous
 write failed, the figures can include activity still waiting to be saved.
 If the database cannot be read, use **Try again** on Career. Recorded
 wins remain available from the separate Hall history.
+
+### Death maps
+
+Open **Career → Deaths** to see levels in order of deaths. **Share**
+gives each level's percentage of the current selection. Choose **All
+causes** to see the breakdown, then select a cause to filter the list.
+The map also opens directly from **Levels → a level → Deaths**.
+
+Brighter spots mark more deaths. Hover over a spot to see its count
+and leading cause. Click or press Enter for a close view of the room
+and a breakdown at that spot. Click another spot in the same room to
+inspect it. Left/Right, Page Up/Down, the mouse wheel and controller
+shoulders step through spots by frequency, even across rooms. Home
+returns to the busiest one. Back closes the close-up first.
+
+- **Origin** starts with the last known footing for falls and other
+  recorded plunges. If the record has no usable starting point, it
+  uses the position at death.
+- **Impact** shows where the death registered. Switching views follows
+  the largest group of deaths shared with the selected spot. A single
+  ledge may lead to several landings.
+- **Mapped** counts the deaths with a position on the visible map.
+  Deaths outside the level picture or without coordinates still count
+  in the totals. A location can have an **Unknown** cause.
+
+The [pictures](../pop2/death_map.py) use the F3 layout and the level's
+scenery. They show separate floors and group nearby points within each
+tile. They do not reconstruct the exact state of moving traps or enemies.
+The [career rules](#death-locations) still apply when you quit or reload
+at a retry prompt. Only your local profile supplies these locations.
+
+### Progress graphs
+
+Open **Wins → Recorded wins → Progress** after your first ranked win.
+Switch between **Finish time** and **Deaths**. Each point represents a
+win, in order from earliest to latest. A gold diamond marks the first
+result or a new low among the eligible wins across all local names.
+A tie keeps the earlier record. Deaths here come from the run clock,
+which counts a death when you retry.
+
+Move the pointer across the line or use Left/Right to read a win's
+name, date, exact time and deaths. The wheel, shoulder buttons and
+Page Up/Down also work. Home and End go to the first and last win.
+Long histories scroll in a window of 21 points with a fixed vertical
+scale. The average covers up to five recent wins. **Latest vs first**
+always compares the endpoints, even as you inspect a different win.
+The chart shares its **No loads** filter with Recorded wins.
+
+### Ultimate Ghost
+
+Open **Speedrun → Ultimate** or press **U** on the Speedrun screen.
+**Personal** uses your own ranked wins. **Community** adds compatible
+recordings already imported through Replays. A diamond marks an
+imported segment. Both choices work offline and follow Speedrun's
+**No loads** filter. They leave the Hall rankings, individual records
+and **Sum of best** unchanged.
+
+| Column | Meaning |
+| --- | --- |
+| Source | The recording that supplies this segment, or the timed result if there is no replay. |
+| Replay | The fastest compatible recording the game can play for this segment. This is the pace you race. |
+| Best | The fastest eligible time, including local finishes without usable recordings. |
+
+Use the arrows, wheel or shoulder buttons to switch between the two
+pages. Select a row to compare sources. **Watch from here** plays the
+original recording from the start of the segment. Back returns to its
+details. The [two routes through the ruins](#two-routes-through-the-ruins)
+make levels 6–7 one segment. Both levels always come from the same run.
+
+**Race** selects the displayed opponent, turns on the timer and restores
+your last campaign ghost mode. You can change the mode, lead, colour
+and opacity under **Ghost**. Choose **Ultimate** for the practice ghost
+there to follow the same opponent in training. In level 7 the drawing
+requires the same entrance. **Alt+G** still toggles the two displays.
+
+If a faster time has no playable replay, the next fastest compatible
+recording supplies both the picture and the comparison time. With only
+times available, **Use clock** follows the best possible pace without
+a picture. When there are no eligible results, you can still use the
+regular timer. Browsing, watching and switching sources leave your
+current target in place until you choose Race or Use clock.
+
+The game remembers your choice of source. It checks files again in the
+background after launch, a new finish or a Speedrun filter change.
+Until the target is ready the timer shows elapsed time. The
+[opponent](../pop2/ultimate.py) has its own level start times and uses
+the recorded poses and room visits. It cannot be saved as a victory or
+exported as a new recording.
 
 ## Verification
 
@@ -982,6 +1076,8 @@ $env:POP2_SHARED_DESKTOP = '1'
 .venv\Scripts\python.exe -m unittest -q tests.test_replay_files tests.test_replay_library
 .venv\Scripts\python.exe -m unittest -q tests.test_career tests.test_career_store tests.test_career_integration tests.test_portable_mode
 .venv\Scripts\python.exe -m unittest -q tests.test_career_summary tests.test_statistics_page tests.test_statistics_integration
+.venv\Scripts\python.exe -m unittest -q tests.test_death_report tests.test_death_map tests.test_death_page tests.test_progress_page
+.venv\Scripts\python.exe -m unittest -q tests.test_ultimate tests.test_ultimate_page tests.test_ultimate_integration
 .venv\Scripts\python.exe -m unittest -q tests.test_speedrun tests.test_practice tests.test_audio.PolyphonicCueTests
 .venv\Scripts\python.exe -m unittest -q tests.test_ghost_track tests.test_ghost_race tests.test_ghost_sound tests.test_ghost_tempo tests.test_ghost_comparison tests.test_ghost_highlights tests.test_ghost_story tests.test_ghost_integration
 .venv\Scripts\python.exe -m unittest -q tests.test_preferences tests.test_game_menu tests.test_menu_theme tests.test_cutscene_viewer
@@ -1250,3 +1346,28 @@ level sorting and independent filters. The
 [window tests](../tests/test_statistics_integration.py) exercise a live
 clock, a deliberately delayed read, controller and mouse input, victory
 colours and damaged history in hidden windows with temporary player data.
+
+The [location tests](../tests/test_death_report.py) reconcile cause
+totals with queued, failed and live batches. The [map tests](../tests/test_death_map.py)
+check the two level 4 rooms, omitted scenery, beach labels and the
+game's random sequence. The [navigation tests](../tests/test_death_page.py)
+cover the two ways in, filtering and following a spot across floors.
+The [chart tests](../tests/test_progress_page.py) include a first win,
+ties, equal dates, missing matches and 63 wins on a scrolling graph.
+
+The [Ultimate tests](../tests/test_ultimate.py) build temporary files,
+including invalid, missing and imported recordings. They check the
+selected source, level starts, branch, visits, splits, practice and
+restored settings. The [menu tests](../tests/test_ultimate_page.py)
+exercise cancellation and source switching. The
+[hidden-window tests](../tests/test_ultimate_integration.py) open the
+original recording at level 6, race the opponent, compare clean captures
+and check the active target after importing and removing a replay.
+
+The same fixed-seed routes used in [Phase 6.1](#phase-61-checks)
+matched all 80,472 baseline samples with a Community opponent selected.
+The check queried the timer and matching ghost pose on each playable
+update, opening the map and progress views 42 times along the routes.
+The alternative level 7 entrance suppressed the drawing for all 3,152
+timed samples of that branch. These route checks exercise matching
+and game state. The separate window tests cover drawing.
