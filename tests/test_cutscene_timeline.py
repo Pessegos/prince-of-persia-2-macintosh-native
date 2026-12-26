@@ -4,6 +4,9 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock
 
+from PIL import Image
+
+from pop2.cutscene_bar import ChapterBar, LEFT, RIGHT
 from pop2.cutscene_covers import chapter_player, resume_chapter_audio
 from pop2.cutscene_timeline import ChapterTimeline
 from pop2.cutscenes import CHAPTERS
@@ -61,7 +64,37 @@ class TimelineTests(unittest.TestCase):
         self.assertEqual(timeline.at(8).playing[0], (1, 0, 9))
         audio.play_intro.assert_not_called()
 
-    @unittest.skipUnless(all((ASSET_DIR / c.program).is_file() for c in CHAPTERS), 'Imported chapters required')
+    def test_hover_and_drag_use_the_same_chapter_clock_and_clip_both_ends(self):
+        from tests.test_cutscene_viewer import CaptionFont
+
+        assets = SimpleNamespace(program={
+            'audio': {'1': {'duration': 16}},
+            'operations': [{'op': 'sound', 'args': [1, 0]}, {'op': 'wait_current', 'args': [0]}]})
+        player = IntroPlayer(assets)
+        bar = ChapterBar(player)
+        self.assertFalse(bar.visible(0, False))
+        for x, elapsed in [(LEFT, 0), ((LEFT + RIGHT) / 2, 8), (RIGHT, 16)]:
+            bar.move((x, 374), 10)
+            self.assertEqual(bar.target(), elapsed)
+            bar.preview()
+            image = Image.new('RGBA', (512, 384), 'black')
+            bar.draw(image, CaptionFont(), player)
+            (left, top, right, bottom), picture = image.info['replay_preview']
+            self.assertTrue(0 < left < right < 510 and 0 < top < bottom < 365)
+            self.assertEqual(picture.small.size, (right - left, bottom - top))
+            self.assertEqual(player.time, 0)
+        self.assertFalse(bar.visible(12, False))
+        self.assertTrue(bar.visible(12, True))
+        bar.dragging = True
+        bar.move((-50, 180), 12)
+        self.assertEqual(bar.target(), 0)
+        bar.move((610, 180), 12)
+        self.assertEqual(bar.target(), 16)
+        self.assertTrue(bar.visible(16, False))
+
+
+@unittest.skipUnless(all((ASSET_DIR / c.program).is_file() for c in CHAPTERS), 'Imported chapters required')
+class ImportedTimelineTests(unittest.TestCase):
     def test_each_chapter_in_reverse_order_matches_its_forward_frames_and_active_cues(self):
         for chapter in CHAPTERS:
             with self.subTest(chapter=chapter.key):
