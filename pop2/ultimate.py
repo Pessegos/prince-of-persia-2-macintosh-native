@@ -149,7 +149,15 @@ class UltimateRead:
         try:
             if records is None:
                 guests = imported(path) if self.source == COMMUNITY else ()
-                records = Records(read_history(history_path(path)), uninterrupted=self.uninterrupted, imports=guests)
+                try:
+                    history = read_history(history_path(path))
+                except (OSError, ValueError):
+                    # Match the Hall preview. Imports have independent results
+                    # and can still be verified without a readable history.
+                    if not guests:
+                        raise
+                    history = []
+                records = Records(history, uninterrupted=self.uninterrupted, imports=guests)
             self._yield()
             return assemble(records, resources, path, self.source, cooperate=self._yield, checked=self._checked,
                             personal=personal)

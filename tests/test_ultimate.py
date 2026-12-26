@@ -11,7 +11,7 @@ from pop2.campaign_timer import CampaignTimer
 from pop2.ghost_race import Ghost, locate
 from pop2.ghost_track import Track
 from pop2.hall_history import Finish, ranking
-from pop2.hall_of_fame import HallOfFamePage, record_finish
+from pop2.hall_of_fame import HallOfFamePage, history_path, record_finish
 from pop2.practice import PracticeOptions
 from pop2.preferences import Preferences
 from pop2.speedrun import COMMUNITY, PERSONAL, Records, Speedrun
@@ -253,6 +253,24 @@ class ActiveUltimateTests(Library, unittest.TestCase):
         self.assertEqual(ghost.source, a.key)
         self.assertEqual(clock.target.finish, a)
         self.assertFalse(ghost.poll(clock))
+
+    def test_community_can_restore_an_import_even_if_local_history_is_unreadable(self):
+        self.result('Own')
+        guest = self.result('Guest', {3: 2}, share=True)
+        history_path(self.path).write_bytes(b'{"schema":999}')
+        before = self.files()
+        hall = HallOfFamePage.browse(self.path)
+        self.assertTrue(hall.history_error)
+        records = Records(hall.history, imports=hall.speed.imports)
+        preview = assemble(records, self.resources, self.path, COMMUNITY)
+        self.assertEqual(preview.segments[3].recording, guest)
+        self.restore(speedrun_target=COMMUNITY)
+        self.assertEqual(self.clock.target, preview.target)
+        self.assertIsNotNone(self.ghost.reference)
+        self.restore(speedrun_target=PERSONAL)
+        self.assertIsNone(self.clock.target)
+        self.assertIsNone(self.ghost.reference)
+        self.assertEqual(self.files(), before)
 
     def test_clock_only_still_uses_recorded_pace_and_absent_recordings_use_local_times(self):
         self.result('Fast', {1: 1}, save=False)
