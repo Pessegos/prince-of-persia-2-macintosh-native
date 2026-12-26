@@ -19,7 +19,9 @@ HIDE_DELAY = 2
 
 
 def clock(seconds):
-    minutes, rest = divmod(int(seconds), 60)
+    # Subtracting the chapter origin or mapping through the pointer can
+    # put a whole second a few ulps below its mark. Match the film clock.
+    minutes, rest = divmod(int(seconds + 1e-9), 60)
     return f'{minutes}:{rest:02}'
 
 

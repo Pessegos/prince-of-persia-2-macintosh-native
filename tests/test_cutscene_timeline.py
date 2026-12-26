@@ -6,7 +6,7 @@ from unittest.mock import Mock
 
 from PIL import Image
 
-from pop2.cutscene_bar import ChapterBar, LEFT, RIGHT
+from pop2.cutscene_bar import ChapterBar, LEFT, RIGHT, clock
 from pop2.cutscene_covers import chapter_player, resume_chapter_audio
 from pop2.cutscene_timeline import ChapterTimeline
 from pop2.cutscenes import CHAPTERS
@@ -15,6 +15,11 @@ from pop2.paths import ASSET_DIR
 
 
 class TimelineTests(unittest.TestCase):
+    def test_time_labels_keep_whole_seconds_after_a_fractional_pointer_round_trip(self):
+        self.assertEqual(clock(4.999999999999998), '0:05')
+        self.assertEqual(clock(59.99999999999999), '1:00')
+        self.assertEqual(clock(4.999), '0:04')
+
     def test_preview_forks_the_dissolve_and_clocks_and_cannot_replay_earlier_sounds(self):
         assets = SimpleNamespace(program={
             'audio': {'1': {'duration': 20}, '2': {'duration': 2}, '3': {'duration': 10}},
