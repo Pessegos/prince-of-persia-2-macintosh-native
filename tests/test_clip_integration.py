@@ -201,6 +201,28 @@ class ClipWindowTests(HallWindow, unittest.TestCase):
         self.assertIsNone(frame.crop((65, 365, 447, 384)).getbbox())
 
     @unittest.skipUnless((ASSET_DIR / 'audio/manifest.json').is_file(), 'Imported game audio required')
+    def test_clip_bank_covers_the_playable_digitised_effects_and_omits_songs(self):
+        from pop2.audio import AudioEngine
+        from pop2.clip_audio import Effects
+
+        engine = AudioEngine(playback=object())
+        bank = Effects(engine.directory)
+        cues = [cue for cue in engine.mac_effects if type(cue) is int]
+        self.assertIn(23, cues)
+        self.assertIn(281, cues)
+        for cue in cues:
+            sample = bank.get(cue)
+            self.assertIsNotNone(sample, cue)
+            if sample.loop:
+                first, last = sample.loop
+                self.assertTrue(0 <= first < last <= len(sample.frames), cue)
+        self.assertFalse(bank.missing)
+        with patch('pop2.clip_audio.wave.open', side_effect=AssertionError('unexpected song')):
+            for cue in engine.mac_music:
+                if type(cue) is int:
+                    self.assertIsNone(bank.get(cue))
+
+    @unittest.skipUnless((ASSET_DIR / 'audio/manifest.json').is_file(), 'Imported game audio required')
     @unittest.skipUnless(encoder() and shutil.which('ffprobe'), 'MP4 encoder and probe required')
     def test_mp4_has_game_ticks_and_an_effect_at_the_impact(self):
         from pop2.audio import AudioEngine

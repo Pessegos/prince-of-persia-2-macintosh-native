@@ -57,7 +57,9 @@ def read_effect(directory, meta, cue):
 
     # Cue numbers in a replay are untrusted. Resolve only imported digitised
     # effects. In particular a START event cannot redirect us to a MIDI WAV.
-    if meta.get('kind') != 'pcm' or meta.get('mode') not in (1, 2):
+    # Match AudioEngine.mac_effects by kind. Cues 23 and 281 are both
+    # digitised effects with mode 0, also used by many of the songs.
+    if meta.get('kind') != 'pcm':
         return None
     name = meta.get('file')
     if not name or Path(name).name != name or not name.lower().endswith('.wav'):

@@ -78,6 +78,7 @@ class ClipTests(unittest.TestCase):
     def write_bank(self):
         manifest = {'cues': {
             '7': {'kind': 'pcm', 'mode': 1, 'file': 'cue-7.wav'},
+            '23': {'kind': 'pcm', 'mode': 0, 'file': 'cue-7.wav'},
             '150': {'kind': 'midi', 'mode': 0, 'file': 'forbidden.wav'},
             '19': {'kind': 'pcm', 'mode': 1, 'file': '../outside.wav'}}}
         (self.directory / 'manifest.json').write_text(json.dumps(manifest))
@@ -124,6 +125,13 @@ class ClipTests(unittest.TestCase):
             self.assertEqual(samples, expected)
             self.assertTrue(any(samples[:8 * SAMPLES * 4]))
             self.assertFalse(any(samples[8 * SAMPLES * 4:]))
+
+    def test_mode_zero_digital_effect_is_a_sound_and_a_midi_cue_never_is(self):
+        self.write_bank()
+        self.part.stage.sounds = [(0, [(MUSIC, 150, 0), (START, 23, MIXED)])]
+        pcm, missing = mix_effects(self.track, 0, 60, self.directory)
+        self.assertFalse(missing)
+        self.assertTrue((np.frombuffer(pcm, '<i2') == 1200).all())
 
     def test_effect_ambience_follows_local_viewer_and_does_not_change_the_recording(self):
         self.part.stage.sounds = [(0, [(BAT, 0, -900)])]
