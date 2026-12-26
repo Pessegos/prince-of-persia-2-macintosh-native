@@ -101,7 +101,7 @@ def select(track, tick):
     part = track.section_at(tick)
     if not part:
         return None
-    index = bisect_right(part.ends, tick)
+    index = bisect_right(part.ends, tick - part.start)
     try:
         # Only back up through the untimed death animation. Never cross a retry.
         raw = part.points.at(index + part.point_offset)

@@ -70,6 +70,23 @@ class PointFilesTests(unittest.TestCase):
             self.assertIsNone(select(self.track, 0))
             self.assertEqual(select(self.track, 160).raw, b'32')
 
+    def test_select_uses_local_frames_and_returns_the_full_run_clock_after_a_split(self):
+        second = segment(self.track, 5, [pose(4, duration=6), pose(5), pose(7)])
+        for i, raw in enumerate((b'entry', b'next', b'last')):
+            second.points.append(i, raw)
+        run = run_for(self.track)
+        self.assertTrue(ghost_files.save_slot(self.slot, {}, self.track, run, self.resources))
+        loaded = ghost_files.restore_slot(self.slot, {}, run, self.resources)
+        for track in (self.track, loaded):
+            self.assertEqual(select(track, 349).number, 4)
+            for tick, raw, start in ((350, b'entry', 350), (355, b'entry', 350),
+                                     (356, b'next', 356), (366, b'last', 361)):
+                point = select(track, tick)
+                self.assertEqual((point.raw, point.number, point.tick), (raw, 5, start))
+            last = CurrentRun.paused(track, run, 5).last_level()
+            self.assertEqual(select(last, 7).raw, b'next')
+            self.assertEqual(select(last, 7).tick, 6)
+
     def test_limit_keeps_earlier_playable_blocks_and_the_entire_visual_track(self):
         size = practice_points.HEADER.size + practice_points.BLOCK.size + len(self.part.points.blocks[0])
         with patch.object(practice_points, 'LIMIT', size):
