@@ -18,9 +18,14 @@ to watch a route or race a translucent Prince.
 To [compare two replays](#phase-5--watch-both), open a finish and choose
 **Level times → Compare**, then **Watch both** or a level.
 
+You can [watch your own game before your first win](#replays-before-your-first-win).
+During play, press **Alt+H**, **R**, then **C** for **Current run**.
+At **Press key to continue**, click **Watch last death** or press
+**R** or the left shoulder button. **Space** still retries from the prompt.
+
 Point at an option or select it with the keyboard or controller to read
-the hint above the buttons. Before your first victory you can already
-practise any level, use **Clock only** or import a friend's replay.
+the hint above the buttons. You can also practise any level, use
+**Clock only** or import a friend's replay before finishing the game.
 
 Press **F3** during a game to see elapsed play time, time in the current
 level, deaths and restarts. After a victory, F3 in the introduction, demo
@@ -418,7 +423,7 @@ race clocks stay still. Watching to the end or skipping returns to the
 same tick, camera and speed. After the epilogue the player holds the
 final time. During gameplay **Space** is Play/Pause again.
 
-Press **C** to turn the story on or off for all victory replays. You can
+Press **C** in the player to turn the story on or off. You can
 also open the star menu and choose **Cutscenes** beside **Markers**.
 The game remembers the setting between sessions. Pressing **C** during
 a film skips it and disables the following scenes, including the ending.
@@ -427,8 +432,9 @@ the campaign, practice setup and standalone Cutscene Viewer unchanged.
 
 In **Watch both**, only the solid Prince's story plays. A manual seek
 goes straight to its destination. Rewind to just before a scene and
-play through the transition to see it again. **Watch highlights** and
-practice recordings stay focused on the action.
+play through the transition to see it again. **Watch highlights**,
+**Watch last death** and replays opened from practice results stay
+focused on the action.
 
 At **0.5×, 1×, 2× and 4×** you hear the music and game effects through
 your current sound settings. Music, cries, footsteps and impacts
@@ -729,14 +735,15 @@ Up to 128 [bookmarks](../pop2/ghost_bookmarks.py) fit in a separate
 `replays/<victory ID>.bookmarks.json` beside each recording. Moving the
 recording with this file keeps them together. A missing or unreadable
 bookmark file leaves both the replay and its score available. Bookmarks
-on a practice attempt last only until you leave the viewer.
+on a live run or a practice result last until you leave the viewer.
+For lasting bookmarks, use **Save replay** and watch the saved copy.
 
 ### Watching the selection
 
 **Watch highlights** shows its length at normal speed. The
 [selection](../pop2/ghost_highlights.py) plays up to 18 clips of at most
-nine seconds each, in order, and always includes the finish. Close events
-can share footage. Quiet levels can show a sword, a life upgrade, a close
+nine seconds each, in order, including the finish or the end of the
+recording. Close events can share footage. Quiet levels can show a sword, a life upgrade, a close
 call or the exit. A first victory needs no previous score. The lower
 clock always shows the original elapsed play time.
 
@@ -755,10 +762,60 @@ selection. At the end, press Play to watch it again.
 ## Phase 6 — Sharing replays
 
 Open **Hall of Fame → Replays** or press **R** on a Hall table.
-The library has three views. **Mine** shows your recorded finishes,
-**Imported** holds copies you have opened, and **Favorites** brings
-the starred games from both lists together. A row in Favorites says
-**Mine** or **Guest**. The personal Hall tables are unchanged.
+**Mine** shows your recorded finishes. **Imported** holds shared runs
+you have opened. **Unfinished** holds recordings you chose to keep
+during play. **Favorites** brings stars from all three lists together.
+Its Source column reads **Mine**, **Guest** or **Saved**, respectively.
+
+### Replays before your first win
+
+Once play begins, choose **Current run** at the top of the library
+or press **C** on any library tab. You can leave both the timer and
+the ghost off. The game stays paused while you watch.
+
+| Action | What you get |
+| --- | --- |
+| **Watch current run** | Play from the first recorded moment up to the pause. The player stops at the end of the footage. |
+| **Watch last level** | Watch the last level you completed, including its attempts, with the playback clock starting at zero. |
+| **Watch last death** | See up to eight seconds of the latest attempt before death, followed by the impact. A short attempt starts at its own beginning. |
+| **Save replay** | Keep the current recording in **Unfinished** and open its details. Rename it, star it, watch it or add bookmarks. |
+
+**None yet** means there is no completed level or death to show.
+Unavailable rows are skipped when moving the selection. During
+practice the page follows that attempt, including both levels of
+paired 6–7 practice. Leaving practice restores the campaign recording.
+
+At the retry prompt, **Watch last death** opens the same short clip
+directly. Click it, press **R** or use **LB** on Xbox, **L1** on
+PlayStation or **L** on Nintendo. The clip skips films and stops on
+the final picture. **Space** in the player pauses, resumes or plays
+again. **Back**, **Esc** or the right face button returns to the
+same prompt. Press **Space** there to retry. Watching a death again
+leaves the attempt count and the game clock alone.
+
+The [current recording](../pop2/current_run.py) keeps the final
+animation separately from timed gameplay. Waiting for the death music
+or leaving the prompt open adds no footage. A replay saved at the
+prompt can therefore run slightly longer than the race clock. After
+retrying you can still review the last impact from **Current run**.
+Earlier retries in the full run use the usual timed pictures. Revival
+at the altar replaces the provisional impact when play resumes.
+
+Loading a game restores the recording that goes with that save.
+Without matching footage, **Partial run** shows only what was recorded
+afterwards. A restored recording can show the moments before a retry
+even when the untimed impact is unavailable. Starting a new game
+replaces the in-memory recording. Choose **Save replay** first to
+keep a copy. A bookmark on a live replay lasts for that viewing.
+
+Each [unfinished replay](../pop2/unfinished.py) is a local snapshot
+under `replays/unfinished/` with its own name, star and bookmarks.
+Saving the same footage twice reopens the existing copy. A later
+snapshot keeps the earlier one. Choose **Delete** and confirm to
+remove a copy and its bookmarks. **Cancel** is selected first.
+These replays are for viewing only. They are separate from progress
+saves, victories, career statistics, exports, comparisons and ghost
+targets, including Ultimate.
 
 ### Sending and receiving a game
 
@@ -811,9 +868,10 @@ library recalculates an active Community opponent.
 | Browse | Click a tab or press Left/Right. Use the wheel, Page Up/Down, shoulder buttons or page buttons to turn pages. |
 | Watch immediately | Click **▶**. Selecting the name opens details. |
 | Favorite | Click the star beside the name, choose **Favorite** in details or press **F** on a row or in details. Gold stars are saved. The star inside the player still opens highlights. |
-| Rename locally | Choose **Rename** or press **N** in library details. Use the same text controls as for a victory. Save a blank name to restore the original player name. |
+| Rename locally | Choose **Rename** or press **N** in library details. Use the same text controls as for a victory. Save a blank name to restore the player name or the default level label. |
 | Share | Press **E** or choose **Export** on the victory or in library details. File selection uses the operating system's file picker. |
 | Remove a copy | Choose **Remove** on an imported replay and confirm. Cancel is selected first. The original shared file stays where it was. Removing the active target selects **Clock only**. |
+| Delete an unfinished replay | Choose **Delete** in its details and confirm. Its bookmarks are deleted with it. |
 
 ### Storage and compatibility
 
@@ -830,8 +888,8 @@ Copies live under `replays/imported/`. The identifier comes from
 the contents, independent of the supplied filename and local victory
 IDs. Reimporting the same file selects the existing copy and can repair
 a damaged copy. [Local names and favorites](../pop2/replay_notes.py)
-live in `replays/library.json`. Bookmarks use the separate import
-identifier as well. Removing a copy preserves these private notes
+for recorded wins and imports live in `replays/library.json`. Bookmarks
+use the separate import identifier as well. Removing a copy preserves these private notes
 for a later reimport. A damaged notes file leaves playback available
 and the game refuses to overwrite the unreadable file.
 
@@ -1101,6 +1159,7 @@ With imported assets, run from the project root in PowerShell.
 $env:POP2_SHARED_DESKTOP = '1'
 .venv\Scripts\python.exe -m unittest -q tests.test_hall_history tests.test_hall_page tests.test_hall_integration
 .venv\Scripts\python.exe -m unittest -q tests.test_replay_files tests.test_replay_library
+.venv\Scripts\python.exe -m unittest -q tests.test_current_run tests.test_current_run_integration tests.test_unfinished
 .venv\Scripts\python.exe -m unittest -q tests.test_career tests.test_career_store tests.test_career_integration tests.test_portable_mode
 .venv\Scripts\python.exe -m unittest -q tests.test_career_summary tests.test_statistics_page tests.test_statistics_integration
 .venv\Scripts\python.exe -m unittest -q tests.test_death_report tests.test_death_map tests.test_death_page tests.test_progress_page
@@ -1338,6 +1397,31 @@ receiving profile had no personal scores. In a separate rooftop test,
 imported ghost preserved all 799 timed samples and the same 4,227 ticks.
 These checks compare playback with the supplied recordings. They do
 not establish the origin of a shared score.
+
+### Replays during play
+
+The [clip tests](../tests/test_current_run.py) check boundaries, room
+changes, an impact at the recording limit, sound cues and highlights.
+The [window tests](../tests/test_current_run_integration.py) exercise
+keyboard, pointer and controller input in a hidden window. They follow
+a fall across two rooms, keep its impact sound, revisit it after retry
+and check the world, clock and random seed on return. They also pause
+the tree scene after level 4, try both entrances in paired practice and
+restore saves with and without their companion recording.
+
+The [snapshot tests](../tests/test_unfinished.py) check duplicate saves,
+independent edits, invalid data, write failures, deletion and isolation
+from scores. In a separate temporary profile the previous build read
+the original wins and imports after a snapshot was saved, renamed,
+starred and bookmarked. The nine existing files kept their contents
+and modification times throughout, including after deletion.
+
+Two scripted campaigns through level 9 and individual level 10–14
+routes matched the reference traces across 80,472 observed updates.
+The checks opened **Watch current run** 42 times and **Watch last
+level** 27 times. They also saved, reopened and removed 23 snapshots.
+The last picture of each reopened replay matched the in-memory view.
+These routes check the port against its earlier behaviour.
 
 ### Phase 6.1 checks
 
