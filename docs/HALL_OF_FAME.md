@@ -22,6 +22,10 @@ You can [watch your own game before your first win](#replays-before-your-first-w
 During play, press **Alt+H**, **R**, then **C** for **Current run**.
 At **Press key to continue**, click **R to replay** beside the diamond
 or press **R** or the left shoulder button. **Space** still retries from the prompt.
+In the player, open **★ → Tools**. Press **P** to
+[practise a moment](#practice-from-here) or **E** to
+[save a video](#export-clip). With a row selected in **★**, both keys
+use that highlight. For automatic splits, see [LiveSplit](#livesplit).
 
 Point at an option or select it with the keyboard or controller to read
 the hint above the buttons. You can also practise any level, use
@@ -296,6 +300,33 @@ The right exit wins level 6 alone. Through both levels the left route is
 40.05 seconds faster. The combined time comes from the original ticks,
 so adding the displayed hundredths can lose a hundredth.
 
+### LiveSplit
+
+The **LiveSplit** button next to **In-game timer** starts off. It works
+even with the in-game clock hidden.
+
+1. Open [PoP2-Mac.lss](PoP2-Mac.lss) in LiveSplit. Desktop packages
+   include a copy with the game. Save your own copy for your records.
+2. Select **Compare Against → Game Time** and **Control → Start TCP
+   Server** in [LiveSplit](https://github.com/LiveSplit/LiveSplit#the-livesplit-server).
+   Check that the server is running each time you open LiveSplit.
+   Leave the timer reset. Disable any other automatic splitter for this run.
+3. In **Alt+H → Speedrun**, switch **LiveSplit** on. Start a **new game**
+   from level 1. Highlight the button again to check the connection status.
+
+The [client](../pop2/livesplit.py) talks only to `127.0.0.1:16834`.
+It starts on the first timed update and sends cumulative Hall play time
+and one split per level, including the beach transition and horse leap. Pauses, story
+scenes and practice leave game time still. Deaths and retries keep the
+elapsed time. The game sends timer commands without names or recordings.
+
+Enabling it mid-run takes effect on the next new game. An interrupted,
+loaded or assisted run, or switching the option off, asks LiveSplit to
+reset only if the active attempt and split still match. An already running
+timer is left alone. A manual split, a disconnected server or a different
+split count can stop synchronisation. Check the setup and reset LiveSplit
+before the next game. The Hall continues timing independently.
+
 ### Practice a level
 
 Choose **Speedrun → Practice a level**, select 1–14 and choose **Start**.
@@ -323,10 +354,20 @@ scenes. End practice before quitting the game to save the campaign.
   through the finish, including intervening waits, menus and scenes.
   It appears only on this result. Expiry cannot set a best.
 
-The [practice log](../pop2/practice.py) lasts until the game closes.
-It keeps best play times by level or pair, starting health, scene setting
-and route where relevant. The setup page shows matching bests and any
-applicable segment from the enabled target. The practice timer starts on.
+The [practice log](../pop2/practice.py) compares **Session best** for this
+launch and **Personal best** across launches. Times are grouped by level
+or pair, starting health, scene setting and route where relevant. The setup
+page shows matching bests and any applicable segment from the enabled target.
+Open **Ghost → Practice ghost** to choose which best to race.
+
+[Personal records](../pop2/practice_records.py) are local to the player
+folder. The first qualifying result creates `practice.sqlite3` in the
+replay folder. Each setup keeps its fastest time and, if available, the
+corresponding ghost. A faster time without a complete recording removes
+the slower ghost. Equalling the time can restore a missing ghost. The
+session still works if the folder is read-only.
+
+The practice timer starts on.
 During a trial **Alt+G** and **Timer & Ghost** in Options affect practice
 alone. Switching back on restores the last practice ghost mode, initially
 **Session best**. The first attempt can run with just the timer. Hiding
@@ -371,6 +412,7 @@ older game. A theoretical total has no single route to draw.
 | Campaign → Each level | Meet at each entrance. Compare rooms within the level. The ordinary exit splits still compare total play time. |
 | Practice ghost → Off | Default. Practice keeps its own timer and bests. |
 | Practice ghost → Session best | Follow the best recorded attempt at the same level, life and scene settings. Choose the same entrance in level 7. A single level 6 trial follows the most recent exit used with this setup. |
+| Practice ghost → Personal best | Follow your fastest matching attempt across launches. When practising level 6 alone, the faster recorded exit is used until you take an exit this session. |
 | Practice ghost → This run | Follow the chosen victory from the level entrance, even if the campaign timer is hidden. Practising levels 6–7 together keeps the difference through the two levels. |
 | Ghost lead | Show the picture 0, 1, 2, 3 or 5 seconds ahead. The default is 1 second so two identical starts separate. Every comparison uses the unshifted clock. |
 | Colour and Opacity | Original uses the Prince's colours at 55% opacity by default. Ice and Gold tint the same pixels without an extra outline. Try 35, 45, 55, 65 or 75% over the rooftop preview. |
@@ -383,10 +425,11 @@ goes back one choice. Left and Right also work here.
 setup. For a recorded Hall run the setup knows the entrance to level 7.
 It can show a target for that entrance, and the level 6 result can compare
 against a matching exit. Times without a replay still need the paired
-trial for a fair comparison. **Race best** switches practice to Session
-best and retries immediately. The campaign, its recording and the previous
-pause state return when practice ends. Practice tracks last for this
-launch only.
+trial for a fair comparison. **Race best** retries immediately against
+**Personal best** if selected, otherwise **Session best**. The campaign,
+its recording and the previous pause state return when practice ends.
+The complete practice replay is temporary. Its personal best ghost can
+still be raced after a relaunch.
 
 ### When the two routes separate
 
@@ -593,7 +636,7 @@ of scenery. Version 4 adds up to 32 MiB of
 with at most 8 KiB per picture and 262,144 sound events per recording.
 If that extra space fills, recording the race continues. A missing
 display snapshot falls back to the solo view. Session bests share the
-120,000-sample and 32 MiB display budgets. Older pictures can expire
+120,000-sample, 32 MiB display and 48 MiB practice budgets. Older pictures can expire
 while their best times remain available.
 
 For local diagnostics the track includes the build, entrance state,
@@ -815,9 +858,56 @@ under `replays/unfinished/` with its own name, star and bookmarks.
 Saving the same footage twice reopens the existing copy. A later
 snapshot keeps the earlier one. Choose **Delete** and confirm to
 remove a copy and its bookmarks. **Cancel** is selected first.
-These replays are for viewing only. They are separate from progress
-saves, victories, career statistics, exports, comparisons and ghost
-targets, including Ultimate.
+Unfinished recordings can be watched, trimmed into video and, where
+playable points exist, used for practice. They stay separate from
+progress saves, victories, career statistics, shareable victory files,
+comparisons and ghost targets, including Ultimate.
+
+### Practice from here
+
+In the replay player, seek to a picture and press **P** or choose
+**★ → Tools → Practice from here**. Try **R** after a death, rewind to
+the approach to the jump, then press **P**. The practice starts paused.
+**Space** starts play. After dying, **Space** retries that point.
+**Alt+N** or **F1 → End practice** returns to the suspended game. A trial
+from a replay cannot replace a full-level record or unlock a scene.
+Its activity belongs to Practice in Statistics.
+
+In **Watch both**, switch to the Prince you want to control first.
+The untimed death animation uses the last available playable picture
+before impact. An earlier picture usually gives you more time to react.
+Held keys from the replay are released. You decide the next inputs.
+
+[Playable points](../pop2/practice_points.py) use a private, compressed
+`.practice` companion file beside new local recordings and save-slot
+replays. The file is matched to the recording and capped at 48 MiB.
+Points beyond the limit, old recordings, imports and incompatible
+[world states](../pop2/practice_state.py) can still be watched and
+trimmed. Sharing a replay never sends these states. Deleting a saved
+unfinished recording also deletes its companion.
+
+### Export clip
+
+Press **E** during playback or open **★ → Tools → Export clip**.
+The initial selection follows the highlight, short death or current
+position. Adjust **Start** and **End** by dragging the handles. The
+pictures show the first and last included frames. Select an endpoint
+and use **Left/Right** for a frame, or **Page Up/Down** for a second.
+**Reset** or **R** restores the suggestion. **Preview** or **Space**
+plays the selection. **Back** returns to the original replay position.
+
+Choose **Export** and a destination. **Cancel** stops an export in progress.
+The [video](../pop2/clip_video.py) lasts up to 30 seconds at normal
+speed, using the active perspective, available life meters and
+[recorded sound effects](../pop2/clip_audio.py). The clip omits music,
+cutscenes, the second ghost, the player controls and desktop sound.
+Older replays can lack enemy health or sound cues.
+
+**AVI** (512 × 384, Motion JPEG and stereo PCM) works with the game alone.
+With FFmpeg on the system path, **MP4** (1024 × 768, H.264 and AAC) is
+the first choice. If that encoder lacks H.264, choose AVI instead.
+Neither format needs a network connection. A video can be watched
+outside the game. Only a victory export can be imported as a rival.
 
 ### Sending and receiving a game
 
@@ -835,7 +925,8 @@ targets, including Ultimate.
 Use **Export** on the source computer even if you have found a local
 `.p2r` with the same extension. The private file beside a score or save
 needs its owner. Only an export includes the result. Scores without
-recordings and practice attempts kept in memory cannot be exported.
+recordings and practice attempts kept in memory cannot be exported as
+shareable `.p2r` victories.
 
 ### Racing a friend
 
@@ -1167,6 +1258,8 @@ $env:POP2_SHARED_DESKTOP = '1'
 .venv\Scripts\python.exe -m unittest -q tests.test_death_report tests.test_death_map tests.test_death_page tests.test_progress_page
 .venv\Scripts\python.exe -m unittest -q tests.test_ultimate tests.test_ultimate_page tests.test_ultimate_integration
 .venv\Scripts\python.exe -m unittest -q tests.test_speedrun tests.test_practice tests.test_audio.PolyphonicCueTests
+.venv\Scripts\python.exe -m unittest -q tests.test_practice_points tests.test_practice_records tests.test_livesplit
+.venv\Scripts\python.exe -m unittest -q tests.test_clips tests.test_clip_integration
 .venv\Scripts\python.exe -m unittest -q tests.test_ghost_track tests.test_ghost_race tests.test_ghost_sound tests.test_ghost_tempo tests.test_ghost_comparison tests.test_ghost_highlights tests.test_ghost_story tests.test_ghost_integration
 .venv\Scripts\python.exe -m unittest -q tests.test_preferences tests.test_game_menu tests.test_menu_theme tests.test_cutscene_viewer
 .venv\Scripts\python.exe -m tools.check_ghost_inputs
@@ -1185,6 +1278,26 @@ The practice tests drive both 6–7 routes and the throne vision in level 8.
 Skipping that vision removes 3,758 presentation updates at 60 Hz. Both
 paths record 8,216 ticks of play. A final-level test casts the spell in
 practice and returns to the original game before the epilogue.
+
+The [practice point tests](../tests/test_practice_points.py) compare the
+selected cavern frame and the next seven poses with the original fall.
+They retry, restore the paused campaign, check the last playable moment
+of a saved impact and exercise the final shadow and detached body.
+[Personal record tests](../tests/test_practice_records.py) reopen the
+local store and check both level 6 exits, level 7 entrances and the pair.
+
+The [clip tests](../tests/test_clips.py) trim across different frame rates,
+compare the preview with the isolated effects mix and check the AVI index.
+[Window tests](../tests/test_clip_integration.py) exercise both handles,
+cancellation, controller navigation and an MP4 impact when FFmpeg and
+ffprobe are available. The [LiveSplit tests](../tests/test_livesplit.py)
+use a loopback server and a hidden game. Most level exits are supplied.
+Level 9 uses movement and the horse leap, which enters its scene without
+waiting for another timed update. In a separate local check, the official
+[1.8.37](https://github.com/LiveSplit/LiveSplit/releases/tag/1.8.37) core
+read the supplied file, accepted all 14 times through its TCP command
+handler and returned the expected game time for every split. That check
+used a private listener without the desktop application or a real race.
 
 In the [early campaign replay](research/early-campaign-audit.md), the two
 level 6 routes reached level 10 with **60 minutes left** in both cases.
