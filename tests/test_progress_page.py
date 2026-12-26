@@ -1,0 +1,144 @@
+"""Finish order, record markers and value inspection without installed art."""
+
+from dataclasses import replace
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from PIL import Image
+
+from pop2.game_menu import GameMenu
+from pop2.hall_of_fame import HallOfFamePage
+from pop2.hall_view import HallView, controls, draw_hall
+from pop2.progress_page import LEFT, RIGHT, TOP, BOTTOM, WINDOW, ProgressPage
+from pop2.progress_view import average, difference
+from tests.test_hall_history import finish
+
+
+def win(day, ticks, deaths, **kw):
+    result = finish(f'Win {day}', ticks, day=day, **kw)
+    result.campaign.levels[14].deaths = deaths
+    return result
+
+
+class ProgressTests(unittest.TestCase):
+    def open(self, history):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.hall = HallOfFamePage(path=Path(folder.name) / 'hall.json', history=history)
+        self.menu = GameMenu(page='hall', hall_page=self.hall)
+        self.hall.key('t')
+        self.stats = self.hall.stats
+        self.click('wins')
+        self.click('recorded')
+
+    def click(self, name, **kwargs):
+        l, t, r, b = dict(controls(self.hall))[name]
+        for x, y in ((l, t), (r - 1, b - 1)):
+            self.assertEqual(self.menu.hit(x, y), name)
+        self.menu.click((l + r) // 2, (t + b) // 2, **kwargs)
+        self.assertIn(self.stats.focus, self.stats.controls)
+
+    def labels(self):
+        with patch.object(HallView, 'text', return_value=8) as text:
+            draw_hall(self.menu, Image.new('RGBA', (512, 384)), None)
+        return {str(call.args[0]) for call in text.call_args_list}
+
+    def test_graph_uses_ranked_local_wins_once_in_same_date_insertion_order(self):
+        first = win(0, 7200, 6)
+        second = win(0, 6000, 4)
+        later = win(2, 6000, 3, loads=1)
+        latest = win(3, 6300, 8)
+        self.open([later, first, second, win(6, 3000, 0, assisted=True),
+                   win(5, 8000, 8, partial=True), replace(win(7, 9500, 1), shared='external'), latest, first])
+        self.click('progress')
+        chart = self.stats.panel
+        self.assertEqual(chart.wins, [first, second, later, latest])
+        self.assertEqual((chart.index, chart.records), (3, {0, 1}))
+        self.assertEqual(chart.values, [7200, 6000, 6000, 6300])
+        self.assertTrue({'Win 4 of 4', 'Win 3', '1:45.00', '8', 'Last 4 average', '1:46.25', '0:15.00 faster'}
+                        <= self.labels())
+        self.click('metric')
+        self.assertEqual((chart.index, chart.records), (3, {0, 1, 2}))
+        self.assertEqual(chart.values, [6, 4, 3, 8])
+        self.assertTrue({'2 more', '5.25'} <= self.labels())
+        self.click('metric', double=True)
+        self.assertFalse(chart.deaths)
+        self.stats.reverse_cycle('metric')
+        self.assertTrue(chart.deaths)
+        self.hall.key('Return', backwards=True)
+        self.assertFalse(chart.deaths)
+        self.hall.key('Left')
+        self.assertEqual(chart.index, 2)
+        self.click('no_loads')
+        self.assertEqual((chart.wins, chart.index), ([first, second, latest], 2))
+        self.hall.key('Left')
+        self.click('no_loads')
+        self.assertEqual(chart.index, 1)
+        self.assertFalse(self.hall.uninterrupted)
+        self.assertFalse(self.hall.speed.clock.uninterrupted)
+        self.hall.key('Escape')
+        self.assertEqual((self.stats.detail, self.stats.focus), ('recorded', 'progress'))
+
+    def test_mouse_hit_and_keyboard_window_keep_global_scale_and_records(self):
+        self.open([win(i, 6000 + i * 60, i % 4) for i in range(63)])
+        self.click('progress')
+        panel = self.stats.panel
+        self.assertEqual(list(panel.visible), list(range(63 - WINDOW, 63)))
+        self.assertEqual(panel.records, {0})
+        self.assertEqual(list(panel.points())[-1], (62, RIGHT, TOP))
+        self.assertTrue(self.menu.hover(LEFT, BOTTOM))
+        self.assertEqual(panel.index, 42)
+        self.assertTrue({'Win 43 of 63', 'Win 42', '2:22.00', '2:40.00', '1:02.00 slower'} <= self.labels())
+        self.assertFalse(self.menu.hover(LEFT + 1, TOP))
+        self.menu.click(RIGHT, TOP)
+        self.assertEqual(panel.index, 62)
+        self.hall.key('Home')
+        self.assertEqual(list(panel.points())[0], (0, LEFT, BOTTOM))
+        self.click('next')
+        self.assertEqual(panel.index, 1)
+        self.hall.key('End')
+        self.assertEqual(panel.index, 62)
+        self.click('previous')
+        self.assertEqual(panel.index, 61)
+        for _ in range(61):
+            self.assertTrue(self.hall.turn_page(-1))
+        self.assertEqual((panel.start, panel.index), (0, 0))
+        self.hall.key('Return')
+        self.assertTrue(panel.deaths)
+        self.assertEqual(len(panel.records), 1)
+        self.assertEqual((panel.low, panel.high), (0, 3))
+
+    def test_single_baseline_empty_filter_and_no_ranked_results(self):
+        self.open([win(0, 6300, 0, loads=1)])
+        self.click('progress')
+        self.assertIn('Your first win sets the baseline.', self.labels())
+        self.assertNotIn('next', self.stats.controls)
+        self.assertEqual(list(self.stats.panel.points()), [(0, (LEFT + RIGHT) // 2, (TOP + BOTTOM) // 2)])
+        self.click('no_loads')
+        self.assertNotIn('chart', self.stats.controls)
+        self.assertIn('No wins without loads', self.labels())
+        self.click('metric')
+        self.hall.key('Right')
+        self.hall.key('Home')
+        self.click('no_loads')
+        self.assertEqual(self.stats.panel.values, [0])
+        self.click('no_loads')
+        self.hall.key('Escape')
+        self.assertEqual(self.stats.focus, 'no_loads')
+        self.click('no_loads')
+        self.assertIn('progress', self.stats.controls)
+        self.open([win(0, 6400, 1, assisted=True)])
+        self.assertNotIn('progress', self.stats.controls)
+        self.assertIn('No ranked wins yet', self.labels())
+
+    def test_equal_values_stay_at_centre_and_averages_use_fractional_ticks(self):
+        panel = ProgressPage([win(i, 6100, 0) for i in range(6)])
+        self.assertEqual(panel.records, {0})
+        self.assertEqual({y for _, _, y in panel.points()}, {(TOP + BOTTOM) // 2})
+        self.assertEqual(average([7801, 7802, 7802, 7800, 7800], False), '2:10.01')
+        self.assertEqual(average([1, 0, 2, 0, 0], True), '0.6')
+        self.assertEqual(difference(-2, True), '2 fewer')
+        self.assertEqual(difference(0, True), 'Same count')
+        self.assertEqual(difference(0, False), 'Same time')

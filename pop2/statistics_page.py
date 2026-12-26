@@ -98,7 +98,7 @@ class StatisticsPage:
             if self.detail == 'level_activity':
                 return [*self.ACTIVITY, 'back']
             if self.detail == 'recorded':
-                return ['no_loads', 'back']
+                return ['no_loads', 'progress', 'back'] if self.wins else ['no_loads', 'back']
             return ['back']
         items = []
         if self.profile.modes:
@@ -141,7 +141,12 @@ class StatisticsPage:
             if not self.panel.back(self):
                 self.panel = None
                 self.focus = self.detail
-                self.detail = 'level' if self.level else ''
+                if self.detail == 'progress':
+                    self.detail = 'recorded'
+                    if not self.wins:
+                        self.focus = 'no_loads'
+                else:
+                    self.detail = 'level' if self.level else ''
         elif self.detail in self.ACTIVITY:
             self.focus = self.detail
             self.detail = 'level_activity' if self.level else ''
@@ -171,7 +176,7 @@ class StatisticsPage:
         return True
 
     def is_cycle(self, target):
-        return target in ('mode', 'sort', 'origin') and target in self.controls
+        return target in ('mode', 'sort', 'origin', 'metric') and target in self.controls
 
     def reverse_cycle(self, target):
         if self.is_cycle(target):
@@ -181,6 +186,8 @@ class StatisticsPage:
     def change(self, step):
         if self.focus == 'origin':
             self.panel.origin(self)
+        elif self.focus == 'metric':
+            self.panel.metric()
         elif self.focus == 'mode':
             self.mode = cycle(self.profile.modes, self.mode, step)
         else:
@@ -195,6 +202,10 @@ class StatisticsPage:
             self.focus = target
             return True
         return False
+
+    def filter_wins(self, hall):
+        self.uninterrupted = not self.uninterrupted
+        self.wins = recorded_wins(hall.history, uninterrupted=self.uninterrupted)
 
     def activate(self, hall, x=None, y=None):
         item = self.focus
@@ -214,8 +225,11 @@ class StatisticsPage:
         elif item in ('previous', 'next'):
             self.turn_page(-1 if item == 'previous' else 1)
         elif item == 'no_loads':
-            self.uninterrupted = not self.uninterrupted
-            self.wins = recorded_wins(hall.history, uninterrupted=self.uninterrupted)
+            self.filter_wins(hall)
+        elif item == 'progress':
+            from pop2.progress_page import ProgressPage
+
+            self.detail, self.panel, self.focus = 'progress', ProgressPage(self.wins), 'chart'
         elif item == 'activity':
             self.detail, self.focus = 'level_activity', 'opponents'
         elif item == 'deaths':

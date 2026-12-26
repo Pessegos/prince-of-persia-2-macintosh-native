@@ -32,7 +32,7 @@ POTIONS = ('Health', 'Extra life', 'Slow fall', 'Upside down', 'Poison', 'Jinnee
 
 
 def statistics_controls(page):
-    if page.panel:
+    if page.detail == 'deaths':
         from pop2.death_view import death_controls
 
         yield from death_controls(page)
@@ -52,6 +52,10 @@ def statistics_controls(page):
         elif key in ('previous', 'next'):
             x = 48 if key == 'previous' else 433
             yield key, (x, 33, x + 31, 59)
+        elif key == 'chart':
+            from pop2.progress_view import CHART
+
+            yield key, CHART
         elif key == 'deaths':
             yield key, (327, 67, 464, 113) if page.level else (187, 104, 325, 150)
         elif key in ('mode', 'no_loads'):
@@ -103,10 +107,14 @@ class StatisticsView(HallView):
         if not page.detail:
             self.title('Statistics')
             self.tabs(page.TABS, ('Career', 'Levels', 'Activity', 'Wins'), page.tab)
-        if page.panel:
+        if page.detail == 'deaths':
             from pop2.death_view import draw_deaths
 
             draw_deaths(self, page.panel)
+        elif page.detail == 'progress':
+            from pop2.progress_view import draw_progress
+
+            draw_progress(self, page.panel)
         elif page.pending is not None:
             self.message('Reading statistics...')
         elif page.detail == 'guide':
@@ -136,7 +144,7 @@ class StatisticsView(HallView):
             self.levels()
         elif page.tab == 'wins':
             self.wins()
-        if not page.panel:
+        if page.detail != 'deaths':
             self.footer()
         else:
             self.button('back', 'Back')
@@ -148,7 +156,7 @@ class StatisticsView(HallView):
         self.text(caption, 256, 204, self.muted, width=408)
 
     def hint(self, value):
-        if self.page.profile.unsaved and self.page.detail != 'recorded':
+        if self.page.profile.unsaved and self.page.detail not in ('recorded', 'progress'):
             self.text('Some activity is not yet saved.', 256, 276, c('#ff9b9b'))
         else:
             self.text(value, 256, 276, self.muted, width=412)
@@ -178,8 +186,10 @@ class StatisticsView(HallView):
             self.text(MODES[page.mode], 71, 309, self.muted, 'left', 131)
         if 'sort' in self.boxes:
             self.cycle_button('sort', SORTS[page.order])
+        elif 'metric' in self.boxes:
+            self.cycle_button('metric', 'Deaths' if page.panel.deaths else 'Finish time')
         for key, label in (('guide', 'What counts'), ('retry', 'Try again'), ('attempts', 'Attempts'),
-                           ('recorded', 'Recorded wins'), ('activity', 'Activity')):
+                           ('recorded', 'Recorded wins'), ('activity', 'Activity'), ('progress', 'Progress')):
             # Activity is also a tab. Only draw its level shortcut here.
             if self.boxes.get(key) == MIDDLE:
                 self.button(key, label)
