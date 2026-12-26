@@ -1308,6 +1308,29 @@ The new timer distinguished them.
 | Left | 12,321 | 1,753 | 72,123 | 20:02.05 |
 | Right | 12,504 | 2,001 | 74,526 | 20:42.10 |
 
+With the replay tools enabled, a local check saved each route to a
+temporary slot and opened it again. All **28,579** timed pictures
+restored the recorded level, room and world frame with a living Prince.
+The compressed practice files took about 7 MiB per route. A loopback
+test server received the nine matching splits on each route. The route
+harness omitted sound.
+
+Separate [temple](../tests/test_temple_routes.py) and
+[final level](../tests/test_final_whole_route.py) scripts reached their
+exits and restored another **14,666** timed pictures. Each started
+with 12 health points. The QuickDraw seed was 1 except at level 13,
+where it was 1300601360.
+Level 11 needed one extra `tapL` after sheathing in room 23, before
+`hopcatchR`, to compensate for the duel ending farther right. The
+checks cover these routes and recorded states. They do not compare
+every pixel or predict the next player input.
+
+An AVI export across the level 8–9 boundary, starting 778 ticks before
+the split, held repeated pictures with empty video chunks. The clip
+took about 61 MB instead of 298 MB for a full JPEG on every tick.
+Windows Media Foundation returned the same 337 picture changes at
+the same times. FFmpeg decoded the same 1,800 pictures at 60 Hz.
+
 Compared with `cbe9e1a6`, all 65,593 sampled states matched, including
 story time. The comparison used the scheduled guard tapes and the same
 seeds on each build, with seed 42 for the manual challenge and 1617 at
