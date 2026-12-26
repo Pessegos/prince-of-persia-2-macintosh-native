@@ -5,14 +5,21 @@ These are queued notes, not a complete description of that release's playable
 scope. Follow [Windows build and release preparation](WINDOWS_BUILDS.md) when
 packaging it.
 
-## Replay clips
+## Replay clips in v0.9
 
-The desktop downloads now export MP4 clips offline with no separate
-installation. Each uses a small build of [FFmpeg](https://ffmpeg.org/)
-under LGPL 2.1 or later.
+### Before publishing
 
-Attach **one** `FFmpeg-9.1-PoP2Mac-<tag>-source.zip` from the build
-artifact's `source/` folder to the same release as the four game downloads.
-Link it from the release notes as the matching FFmpeg, libvpx and Opus
-source and build instructions. Players only need the game for their
-system. Follow the [release checklist](CLIP_ENCODER.md#release-checklist).
+- [ ] Follow the [encoder checklist](CLIP_ENCODER.md#release-checklist) to
+      verify that the source ZIP matches all four game packages.
+- [ ] Attach **one** `FFmpeg-9.1-PoP2Mac-v0.9-source.zip` from the build
+      artifact's `source/` folder alongside the four game downloads.
+- [ ] Paste the note below into the GitHub release description and verify
+      that the download link matches the attached ZIP.
+
+### Text for the v0.9 release description
+
+```markdown
+**You only need the game package for your system.** It already includes [FFmpeg](https://ffmpeg.org/) 9.1 (LGPL 2.1 or later) for offline MP4 replay exports.
+
+We provide the optional [FFmpeg source ZIP](https://github.com/Pessegos/prince-of-persia-2-macintosh-native/releases/download/v0.9/FFmpeg-9.1-PoP2Mac-v0.9-source.zip) for license compliance. It contains the matching FFmpeg, libvpx and Opus source code and build instructions.
+```
