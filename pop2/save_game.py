@@ -246,12 +246,15 @@ def _unpack(value, resources, lava_tables, depth=0):
     return decoded
 
 
-def _fighter_valid(actor, resources):
+def _fighter_valid(actor, resources, *, allow_shadow=False):
     from pop2.combat import Fighter
 
     if not isinstance(actor, Fighter) or not isinstance(actor.runtime, SequenceRuntime):
         raise SaveGameError('Invalid saved actor')
     state = actor.state
+    if allow_shadow and state.actor_type == 1:
+        # A playable final shadow uses the Prince's frames, not a guard bank.
+        state = replace(state, actor_type=0)
     if (type(actor.room) is not int or not 0 <= actor.room < 32 or not -2 <= actor.row <= 8
             or actor.bank_room is not None and not 0 <= actor.bank_room < 32
               or not 0 <= actor.bank_slot < 5 or not -1 <= actor.death_song_frames <= 6
@@ -452,8 +455,10 @@ def restore_snapshot(document, resources, *, practice=False):
             raise SaveGameError('Invalid saved world')
         combat = game.combat
         combat.player = saved['player']
-        _fighter_valid(combat.player, resources)
-        if not combat.player.alive or combat.player.state.actor_type != 0 or game.complete:
+        allow_shadow = practice and game.level.number == 14
+        _fighter_valid(combat.player, resources, allow_shadow=allow_shadow)
+        if (not combat.player.alive or game.complete
+                or combat.player.state.actor_type not in ((0, 1) if allow_shadow else (0,))):
             raise SaveGameError('Save does not contain a playable Prince')
         if not isinstance(saved['rooms'], dict) or len(saved['rooms']) > 32:
             raise SaveGameError('Invalid saved rooms')

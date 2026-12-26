@@ -14,6 +14,8 @@ _SCALARS = ('action', 'player_x', 'loaded_sword_type', 'bridge_last_room', 'turn
 _TRIPLES = ('pending_potion_pickup', 'final_saved_prince')
 _COMBAT = ('automatic_turn', 'rooftop_escape', '_flame_wake_frame', 'ruins_meter_entry_frame')
 _RUINS = ('tension_level', 'tension', 'remainder', 'alerts_ready', 'room_two_song')
+_MAGIC = ('turns', 'flash', 'shadow', 'burn_view', 'palette', 'fresh_turn', 'meter_life')
+_FIRE = ('room', 'x', 'y', 'row', 'speed', 'frame', 'burst', 'active')
 ERRORS = (ValueError, KeyError, TypeError, IndexError, AttributeError, OverflowError, RecursionError)
 
 
@@ -25,6 +27,40 @@ def _actors(combat):
         for room, actors in combat.ruins.rooms.items():
             for i, actor in enumerate(actors):
                 yield (1, room, i), actor
+
+
+def _magic(magic):
+    # The final spell lives outside the regular checkpoint fields.
+    fields = {key: getattr(magic, key) for key in _MAGIC}
+    for key in ('body', 'rock_crush_body'):
+        body = getattr(magic, key)
+        if body:
+            fields[key] = save_game._pack((body.state, body.motion, body.settling), compact=True)
+    if magic.fireball:
+        fields['fireball'] = {key: getattr(magic.fireball, key) for key in _FIRE}
+    return fields
+
+
+def _restore_magic(data, resources):
+    from pop2.final_magic import Body, FinalMagic, Fireball
+    from pop2.terrain import TerrainMotion
+
+    objects = {}
+    if 'fireball' in data:
+        fire = Fireball(**_numbers(data.pop('fireball'), _FIRE))
+        if (fire.room is not None and fire.room not in range(32) or not 0 <= fire.frame <= 32
+                or max(abs(fire.x), abs(fire.y), abs(fire.speed)) > 10000):
+            raise SaveGameError('Invalid practice fireball')
+        objects['fireball'] = fire
+    for key in ('body', 'rock_crush_body'):
+        if key in data:
+            state, motion, settling = save_game._unpack(data.pop(key), resources, None)
+            if (not isinstance(state, SequenceState) or not isinstance(motion, TerrainMotion)
+                    or type(settling) is not bool or not 0 <= state.action < len(resources.frames)
+                    or state.sequence_id not in resources.sequences):
+                raise SaveGameError('Invalid practice body')
+            objects[key] = Body(state, motion, settling)
+    return FinalMagic(**_numbers(data, _MAGIC), **objects)
 
 
 def _capture(scene):
@@ -40,6 +76,8 @@ def _capture(scene):
     doc['motion'] = save_game._pack({key: getattr(scene, key) for key in (*_SCALARS, *_TRIPLES, 'jump_descent_frame')
                                      if hasattr(scene, key)})
     doc['combat'] = {key: getattr(combat, key) for key in _COMBAT}
+    if game.level.number == 14 and (magic := getattr(game.caverns, 'final_magic', None)):
+        doc['magic'] = _magic(magic)
     slots = {id(actor): slot for slot, actor in _actors(combat)}
     doc['targets'] = [slots.get(id(actor)) for actor in (combat.guard, combat.target_cache)]
     ruins = combat.ruins
@@ -99,6 +137,11 @@ def restore_point(point, resources):
             or not 0 <= doc['footsteps'] <= 2**32):
         raise SaveGameError('Mismatched practice frame')
     game.story = save_game._story(doc['story'])
+    if game.level.number == 14:
+        if 'magic' in doc:
+            game.caverns.final_magic = _restore_magic(doc['magic'], resources)
+        if game.runtime.state.actor_type == 1 and not getattr(game.caverns.final_magic, 'shadow', False):
+            raise SaveGameError('Missing shadow state')
     game.runtime.footsteps.count = doc['footsteps']
     motion = save_game._unpack(doc['motion'], resources, None)
     if not isinstance(motion, dict):
