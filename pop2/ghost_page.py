@@ -82,7 +82,7 @@ class GhostPage:
             return ghost_files.read_finish(finish, self.resources, self.path)
 
     def watch(self, page, track, *, comparison=None, start=0, finish=None, uninterrupted=False, highlights=False,
-              ending='finish', direct=False):
+              ending='finish', direct=False, saved=None):
         """Return to the invoking screen, including a Hall row outside Speedrun."""
         from pop2.ghost_highlights import Highlights
         from pop2.ghost_viewer import RouteViewer
@@ -91,12 +91,14 @@ class GhostPage:
         if comparison:
             finish = page.reviewing
             uninterrupted = page.review_uninterrupted
+        if saved:
+            ending = saved.ending
         options = dict(history=page.history, hall=self.path, uninterrupted=uninterrupted)
-        timelines = {track: Highlights(track, finish, pair=comparison, ending=ending, **options)}
+        timelines = {track: Highlights(track, finish, pair=comparison, ending=ending, saved=saved, **options)}
         if comparison:
             other = comparison.target
             timelines[other] = Highlights(other, page.comparison.finish, pair=comparison.swap(), **options)
-        story = finish is not None or ending in ('recording', 'end')
+        story = finish is not None or ending in ('recording', 'end', 'impact')
         self.viewer = RouteViewer(track, self.resources, comparison=comparison, timelines=timelines,
                                   story=story, victory=finish is not None)
         preferences = load_preferences()

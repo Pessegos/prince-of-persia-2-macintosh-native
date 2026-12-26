@@ -11,19 +11,28 @@ FILE_LIMIT = 8192
 
 
 class Bookmarks:
-    """One victory per file. Practice keeps the same actions in memory only."""
+    """One saved replay per file. A temporary view keeps points in memory."""
 
     def __init__(self, total, finish=None, hall=None):
         self.total = total
         self.path = None
+        self.recording = None
         self.points = ()
         self.error = ''
         if finish:
+            from pop2.unfinished import Unfinished, path_for
+
             self.ident = finish.key
-            pattern = SHARED_ID if finish.shared else FINISH_ID
-            if not pattern.fullmatch(self.ident) or total != finish.ticks:
+            if total != finish.ticks:
                 raise ValueError('Mismatched recording')
-            self.path = directory(hall) / (self.ident + '.bookmarks.json')
+            if isinstance(finish, Unfinished):
+                self.recording = path_for(self.ident, hall)
+                self.path = self.recording.with_suffix('.bookmarks.json')
+            else:
+                pattern = SHARED_ID if finish.shared else FINISH_ID
+                if not pattern.fullmatch(self.ident):
+                    raise ValueError('Mismatched recording')
+                self.path = directory(hall) / (self.ident + '.bookmarks.json')
             try:
                 self.points = self.read()
             except (OSError, ValueError, RecursionError):
@@ -65,7 +74,11 @@ class Bookmarks:
             if self.path is None:
                 result = changed(self.points)
             else:
-                with updating(self.path):
+                # Deleting an unfinished run and editing its bookmarks share
+                # a lock. A second window cannot recreate an orphan file.
+                with updating(self.path.parent / 'library.json' if self.recording else self.path):
+                    if self.recording and not self.recording.is_file():
+                        raise ValueError('Recording removed')
                     latest = self.read()
                     result = changed(latest)
                     if result is not None and latest != result:

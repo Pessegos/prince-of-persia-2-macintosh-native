@@ -80,7 +80,7 @@ jobs:
           tests.test_death_report tests.test_death_page
           tests.test_statistics_page tests.test_progress_page
           tests.test_ghost_track tests.test_current_run tests.test_ghost_comparison
-          tests.test_replay_files tests.test_replay_library
+          tests.test_replay_files tests.test_unfinished tests.test_replay_library
           tests.test_ultimate tests.test_ultimate_page
           tests.test_ghost_highlights tests.test_ghost_story tests.test_ghost_race tests.test_ghost_sound
           tests.test_ghost_tempo tests.test_happy_ending.HallOfFameTableTests tests.test_happy_ending.HallOfFameMenuTests

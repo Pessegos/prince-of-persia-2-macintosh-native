@@ -131,16 +131,26 @@ class CurrentRun:
     completed: int | None
     death: Death | None
     missing_start: bool
+    practice: bool = False
 
     @classmethod
-    def paused(cls, track, campaign, through):
+    def paused(cls, track, campaign, through, *, practice=False):
         if not track or track.stopped or not track.count:
             return None
         completed = None
         if through in track.levels and through in campaign.levels:
             if track.levels[through].ticks == campaign.levels[through].ticks:
                 completed = through
-        return cls(track, completed, latest_death(track), not track.matches(campaign))
+        return cls(track, completed, latest_death(track), not track.matches(campaign), practice)
+
+    @property
+    def ending(self):
+        return 'impact' if self.track.dying and not self.track.branch else 'recording'
+
+    @property
+    def ticks(self):
+        extra = _extra(self.track.dying) if self.ending == 'impact' else None
+        return self.track.ticks + (extra.ticks if extra else 0)
 
     def current(self):
         if self.track.dying and not self.track.branch:

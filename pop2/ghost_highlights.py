@@ -229,16 +229,17 @@ class Highlights:
     """One perspective. Keep the two players' personal bookmarks independent."""
 
     def __init__(self, track, finish=None, *, history=(), uninterrupted=False, hall=None, pair=None,
-                 ending='finish'):
+                 ending='finish', saved=None):
         self.track = track
-        self.bookmarks = Bookmarks(track.ticks, finish, hall)
+        self.bookmarks = Bookmarks(track.ticks, saved or finish, hall)
         previous = list(previous_wins(finish, history, uninterrupted))
         self.events = list(attempts(track))
         self.events.extend(personal(track, previous, solo=pair is None))
         if pair:
             self.events.extend(differences(pair))
         last = next(reversed(track.levels))
-        self.events.append(Moment(track.ticks - int(ending == 'end'), last, ending))
+        kind = 'death' if ending == 'impact' else ending
+        self.events.append(Moment(track.ticks - int(kind == 'end'), last, kind))
         covered = {m.level for m in self.events}
         self.chapters = {n: chapter(part) for n, part in track.levels.items() if n not in covered}
         self.refresh()
