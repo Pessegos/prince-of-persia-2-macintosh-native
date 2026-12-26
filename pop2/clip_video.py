@@ -7,12 +7,14 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 from threading import Event, Thread
 
 from PIL import Image
 
 from pop2.campaign_timer import TICKS_PER_SECOND
+from pop2.child_process import worker_environment
 from pop2.clip_audio import MAX_TICKS, RATE, mix_effects
 from pop2.clip_avi import write_avi
 from pop2.ghost_pictures import ReplayPictures, VIEW_ERRORS
@@ -27,6 +29,18 @@ def encoder():
             binary = shutil.which(os.path.join(folder, 'ffmpeg.exe' if os.name == 'nt' else 'ffmpeg'))
             if binary:
                 return binary
+
+
+def encoder_environment():
+    """Keep PyInstaller's private libraries out of the system FFmpeg process."""
+    env = worker_environment()
+    if getattr(sys, 'frozen', False) and sys.platform.startswith('linux'):
+        original = env.pop('LD_LIBRARY_PATH_ORIG', None)
+        if original is None:
+            env.pop('LD_LIBRARY_PATH', None)
+        else:
+            env['LD_LIBRARY_PATH'] = original
+    return env
 
 
 def spans(track, start, stop):
@@ -65,7 +79,7 @@ def _mp4(binary, path, frames, fps, pcm):
                '-filter_threads', '1', '-vf', 'scale=iw*2:ih*2:flags=neighbor', '-c:v', 'libx264',
                '-preset', 'veryfast', '-threads', '2', '-crf', '15', '-pix_fmt', 'yuv420p',
                '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', str(path)]
-    with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+    with subprocess.Popen(command, env=encoder_environment(), stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                           stderr=subprocess.DEVNULL, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0)) as process:
         try:
             for image, copies in frames:

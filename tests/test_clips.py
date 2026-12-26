@@ -13,7 +13,7 @@ from PIL import Image
 
 from pop2.clip_audio import MAX_TICKS, RATE, SAMPLES, mix_effects, preview_sound
 from pop2.clip_menu import ClipMenu, suggestion
-from pop2.clip_video import Cancelled, Clip, spans
+from pop2.clip_video import Cancelled, Clip, encoder_environment, spans
 from pop2.ghost_highlights import Highlights, Moment
 from pop2.ghost_sound import AMBIENT, BAT, HOLD, MIXED, MUSIC, START, STOP
 from pop2.ghost_track import Track
@@ -28,6 +28,19 @@ class ClipTests(unittest.TestCase):
         self.directory = Path(directory.name)
         self.track = Track()
         self.part = segment(self.track, 4, [pose(2)] * 12 + [pose(3, duration=6)] * 10)
+
+    def test_bundled_linux_export_uses_system_libraries_only_in_the_child(self):
+        import os
+        import sys
+
+        with patch.object(sys, 'frozen', True, create=True), patch.object(sys, 'platform', 'linux'), \
+                patch.dict(os.environ, {'LD_LIBRARY_PATH': '/game', '_PYI_TEST': '1'}, clear=True):
+            self.assertNotIn('LD_LIBRARY_PATH', encoder_environment())
+            os.environ['LD_LIBRARY_PATH_ORIG'] = '/local/lib'
+            env = encoder_environment()
+            self.assertEqual(env['LD_LIBRARY_PATH'], '/local/lib')
+            self.assertNotIn('_PYI_TEST', env)
+            self.assertEqual(os.environ['LD_LIBRARY_PATH'], '/game')
 
     def test_exact_timing_even_when_cut_in_a_frame_or_across_levels(self):
         segment(self.track, 5, [pose(4)] * 4)
