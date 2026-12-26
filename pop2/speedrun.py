@@ -11,6 +11,11 @@ from pop2.campaign_timer import CAMPAIGN_LEVELS, TICKS_PER_SECOND, format_time
 from pop2.hall_history import Finish, ranking
 
 
+PERSONAL = 'ultimate-personal'
+COMMUNITY = 'ultimate-community'
+ULTIMATES = {PERSONAL: 'Personal', COMMUNITY: 'Community'}
+
+
 def signed_time(ticks):
     """Negative means ahead, positive means behind."""
     sign = '-' if ticks < 0 else '+' if ticks > 0 else ''
@@ -21,7 +26,7 @@ def signed_time(ticks):
 class Target:
     """A fixed pace for this game, even if a faster finish is recorded."""
     elapsed: tuple[int, ...]
-    finish: Finish | None = None  # None for the theoretical sum of best segments.
+    finish: Finish | None = None  # A composite pace has no single finish.
 
     @classmethod
     def from_finish(cls, finish):
@@ -40,6 +45,10 @@ class Target:
     def segment(self, level):
         if level in (6, 7):
             return None
+        return self.duration(level)
+
+    def duration(self, level):
+        """Only compare individual ruins times when both routes are known."""
         return self.elapsed[level - 1] - (self.elapsed[level - 2] if level > 1 else 0)
 
 
@@ -47,9 +56,10 @@ class Records:
     """All eligible finishes, including those outside the five Hall places."""
 
     def __init__(self, history, *, uninterrupted=False, imports=()):
+        self.uninterrupted = uninterrupted
         self.runs = ranking(history, uninterrupted=uninterrupted)
-        # Visitors are explicit opponents only. They never supply a default,
-        # best level or theoretical segment, even on an empty profile.
+        # Visitors are explicit opponents only. Community opts into this
+        # separate list without changing Best levels or Sum of best.
         self.visitors = [f for f in imports if f.shared and f.ranked
                          and not (uninterrupted and f.campaign.loads)]
         self.choices = self.runs + self.visitors

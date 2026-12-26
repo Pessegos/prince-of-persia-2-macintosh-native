@@ -82,6 +82,17 @@ class Section:
         times = self.by_room.get(visit.room, ())
         return times[visit.number - 1] if visit.number <= len(times) else None
 
+    def for_race(self):
+        """Keep only the passive pose and visit indices of a finished section.
+
+        Ultimate can pick each leg from a different run. Share read-only arrays
+        but give it its own start and release all the playback-only data.
+        """
+        section = Section(self.number, self.entry, self.layout, 0)
+        section.data, section.ends = self.data, self.ends
+        section.visits, section.starts, section.by_room = self.visits, self.starts, self.by_room
+        return section
+
 
 class Track:
     def __init__(self):

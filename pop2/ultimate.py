@@ -1,0 +1,168 @@
+"""An offline race opponent, never a Hall finish or an exportable Track."""
+
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from itertools import accumulate
+from threading import Event
+import time
+
+from pop2 import ghost_files
+from pop2.campaign_timer import CAMPAIGN_LEVELS
+from pop2.ghost_track import Section
+from pop2.hall_history import Finish, read_history
+from pop2.speedrun import COMMUNITY, PERSONAL, ULTIMATES, Records, Target
+
+
+SEGMENTS = tuple(n for n in CAMPAIGN_LEVELS if n != 7)
+
+
+def levels(number):
+    return (6, 7) if number == 6 else (number,)
+
+
+def duration(finish, number):
+    rows = finish.campaign.levels
+    return rows[number].ticks + (rows[7].ticks if number == 6 else 0)
+
+
+@dataclass(frozen=True)
+class Segment:
+    number: int
+    fastest: Finish
+    recording: Finish | None
+
+    @property
+    def best(self):
+        return duration(self.fastest, self.number)
+
+    @property
+    def recorded(self):
+        return duration(self.recording, self.number) if self.recording else None
+
+
+@dataclass(frozen=True)
+class Ultimate:
+    source: str
+    uninterrupted: bool
+    segments: dict[int, Segment]
+    levels: dict[int, Section]
+    theoretical: Target | None
+    target: Target | None
+
+    @property
+    def name(self):
+        return ULTIMATES[self.source] + ' Ultimate'
+
+
+def assemble(records, resources, path=None, source=PERSONAL, *, cooperate=None, checked=None):
+    """Select the fastest *compatible* recording for each common checkpoint.
+
+    Old local times are valid even without images. A guest has no independent
+    Hall result, so only a verified import can contribute to either column.
+    The input lists are already filtered by Records. Their order breaks ties
+    in favour of local runs, then the existing Hall order.
+    """
+    if source not in ULTIMATES:
+        raise ValueError('Unknown Ultimate source')
+    local = records.runs
+    files = ghost_files.available(path) if local else set()
+    eligible = [win for win in local if win.key in files]
+    if source == COMMUNITY:
+        eligible.extend(records.visitors)
+    order = {f.key: i for i, f in enumerate(eligible)}
+    # Read the likely winners first. With intact clips we only decompress
+    # those winners. A missing or incompatible one admits the next candidate.
+    priority = Counter()
+    if eligible:
+        for n in SEGMENTS:
+            fastest = min(eligible, key=lambda f: duration(f, n))
+            priority[fastest.key] += 1
+    picks, parts = {}, {}
+    for finish in sorted(eligible, key=lambda f: -priority[f.key]):
+        def beats(n):
+            other = picks.get(n)
+            return other is None or (duration(finish, n), order[finish.key]) < (duration(other, n), order[other.key])
+
+        improves = [n for n in SEGMENTS if beats(n)]
+        if not improves:
+            continue
+        if cooperate:
+            cooperate()
+        track = ghost_files.read_finish(finish, resources, path, cooperate=cooperate)
+        if checked:
+            checked()
+        if track is None:
+            continue
+        for n in improves:
+            picks[n] = finish
+            for level in levels(n):
+                parts[level] = track.levels[level].for_race()
+        del track
+
+    segments, best, pace = {}, [], []
+    for n in SEGMENTS:
+        recording = picks.get(n)
+        fastest = min(local, key=lambda f: duration(f, n), default=None)
+        if recording and (not fastest or duration(recording, n) < duration(fastest, n)):
+            fastest = recording
+        if fastest is None:
+            continue
+        segments[n] = Segment(n, fastest, recording)
+        for level in levels(n):
+            best.append(fastest.campaign.levels[level].ticks)
+            pace.append((recording or fastest).campaign.levels[level].ticks)
+    theoretical = Target(tuple(accumulate(best))) if best else None
+    target = Target(tuple(accumulate(pace))) if pace else None
+    # Only the private section's start changes. Visits and pose times are
+    # relative to its own level and remain in the source recording's clock.
+    for number, part in parts.items():
+        part.start = target.elapsed[number - 2] if number > 1 else 0
+    return Ultimate(source, records.uninterrupted, segments, parts, theoretical, target)
+
+
+# Share one bounded decoder across menu previews and restoration on launch.
+# The worker returns a complete value, never a partially updated game object.
+_DECODER = ThreadPoolExecutor(max_workers=1, thread_name_prefix='Ultimate')
+
+
+class UltimateRead:
+    def __init__(self, source, uninterrupted, resources, path=None, *, records=None):
+        self.source, self.uninterrupted = source, uninterrupted
+        self.cancelled = Event()
+        self.checked = 0
+        self.future = _DECODER.submit(self._load, records, resources, path)
+
+    def _load(self, records, resources, path):
+        from pop2.hall_of_fame import history_path
+        from pop2.replay_files import imported
+
+        try:
+            if records is None:
+                guests = imported(path) if self.source == COMMUNITY else ()
+                records = Records(read_history(history_path(path)), uninterrupted=self.uninterrupted, imports=guests)
+            self._yield()
+            return assemble(records, resources, path, self.source, cooperate=self._yield, checked=self._checked)
+        except (OSError, ValueError, MemoryError):
+            return None
+
+    def _checked(self):
+        self.checked += 1
+
+    def _yield(self):
+        # The file reader can swallow an InterruptedError as an invalid
+        # replay. Check cancellation between files and before publishing too.
+        if self.cancelled.is_set():
+            raise InterruptedError
+        time.sleep(.001)
+
+    def cancel(self):
+        self.cancelled.set()
+        self.future.cancel()
+
+    def done(self):
+        return self.future.done()
+
+    def result(self):
+        if not self.cancelled.is_set():
+            return self.future.result()
