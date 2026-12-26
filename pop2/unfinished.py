@@ -11,7 +11,7 @@ import json
 import re
 from struct import Struct
 
-from pop2 import ghost_files as files
+from pop2 import ghost_files as files, practice_points
 from pop2.ghost_track import MAX_FRAMES
 from pop2.hall_history import clean_name, updating
 from pop2.replay_notes import Note
@@ -142,6 +142,7 @@ def save(current, resources, hall=None):
         if path.exists():
             return _read(path)[0], False
         _write(path, info, data)
+        practice_points.save(path, track, data)
     return info, True
 
 
@@ -150,6 +151,7 @@ def read(info, resources, hall=None):
     if current != info:
         raise ValueError('Recording changed')
     track = files.decode(data, info.owner(), resources)
+    practice_points.attach(path_for(info.key, hall), track, data)
     if (track.ticks != info.ticks or next(iter(track.levels)) != info.first
             or next(reversed(track.levels)) != info.last):
         raise ValueError('Recording length mismatch')
@@ -175,6 +177,7 @@ def remove(info, hall=None):
             if _header(stream)[0] != info:
                 raise ValueError('Recording changed')
         path.unlink()
+        practice_points.forget(path)
         try:
             path.with_suffix('.bookmarks.json').unlink(missing_ok=True)
         except OSError:

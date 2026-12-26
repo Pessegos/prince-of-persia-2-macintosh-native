@@ -168,18 +168,26 @@ def write_bytes(path, *chunks):
 
 
 def write(path, track, key, resources):
+    from pop2 import practice_points
+
     try:
-        write_bytes(path, encode(track, key, resources))
+        data = encode(track, key, resources)
+        write_bytes(path, data)
+        practice_points.save(path, track, data)
         return True
     except FILE_ERRORS:
         return False
 
 
 def read(path, key, run, resources, *, cooperate=None):
+    from pop2 import practice_points
+
     try:
         with path.open('rb') as stream:
-            track = decode(stream.read(FILE_LIMIT + 1), key, resources, cooperate=cooperate)
+            data = stream.read(FILE_LIMIT + 1)
+            track = decode(data, key, resources, cooperate=cooperate)
         if track.matches(run):
+            practice_points.attach(path, track, data)
             return track
     except FILE_ERRORS:
         pass
@@ -242,8 +250,11 @@ def slot_path(path):
 
 
 def forget_slot(path):
+    from pop2 import practice_points
+
     try:
         slot_path(path).unlink(missing_ok=True)
+        practice_points.forget(slot_path(path))
     except OSError:
         pass
 
@@ -256,7 +267,10 @@ def save_slot(path, document, track, run, resources):
 
 
 def restore_slot(path, document, run, resources):
+    from pop2 import practice_points
+
     track = read(slot_path(path), owner(document), run, resources) if run.levels else None
     track = track or Track()
+    practice_points.load(track)
     track.branch = LOADED
     return track
