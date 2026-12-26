@@ -129,7 +129,7 @@ class CurrentWindowTests(HallWindow, unittest.TestCase):
         self.tick(5)
         self.assertEqual(encode(track, bytes(32), scene.resources), before)
         self.assertIsNone(self.current().last_death().first_difference(clip))
-        paused = self.current().current()
+        paused = self.current().replay
         restored = decode(encode(paused, bytes(32), scene.resources), bytes(32), scene.resources)
         self.assertIsNone(restored.first_difference(clip))
         self.assertTrue(scene.restart_after_death())

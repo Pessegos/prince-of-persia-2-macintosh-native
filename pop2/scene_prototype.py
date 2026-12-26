@@ -1989,6 +1989,10 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
             self.schedule_next_animation()
             return
         if getattr(self, "level_complete", False):
+            # A story scene clears game.complete before the next level loads.
+            # Keep its last exit available while that scene is paused.
+            if isinstance(getattr(self, 'recording', None), Track):
+                self.recording.completed = self.game.level.number
             if self.practice is not None and self.game.level.number == self.practice.options.last:
                 self.in_animation_tick = False
                 self.finish_practice(time.perf_counter())

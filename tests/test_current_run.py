@@ -27,13 +27,13 @@ class CurrentTests(unittest.TestCase):
         live = CurrentRun.paused(self.track, run, 0)
         self.assertIsNone(live.last_level())
         self.assertIsNone(live.last_death())
-        self.assertIs(live.current(), self.track)
+        self.assertIs(live.replay, self.track)
         self.assertFalse(live.missing_start)
         run.advance(1, 100)
         partial = CurrentRun.paused(self.track, run, 1)
         self.assertTrue(partial.missing_start)
         self.assertIsNone(partial.last_level())
-        self.assertIs(partial.current(), self.track)
+        self.assertIs(partial.replay, self.track)
         self.track.stopped = True
         self.assertIsNone(CurrentRun.paused(self.track, run, 1))
 
@@ -96,13 +96,44 @@ class CurrentTests(unittest.TestCase):
         segment(extra, 1, [pose(4, life=0)] * 7)
         self.track.dying = Death(1, self.part.ticks, extra)
         view = CurrentRun.paused(self.track, run, 0)
-        for watch in (view.current, view.last_death, view.current):
-            clip = watch()
+        for clip in (view.replay, view.last_death()):
             self.assertEqual((clip.ticks, clip.count), (45, 9))
             self.assertEqual(clip.levels[1].pose_at(44).life, 0)
+        self.assertIs(view.replay, view.replay)
         self.assertEqual(before, encode(self.track, bytes(32), TestResources()))
         self.assertTrue(self.track.matches(run))
         self.assertEqual(run.total.deaths, 0)
+
+    def test_an_impact_at_the_end_survives_more_retries_than_the_highlights_can_fit(self):
+        from pop2.ghost_highlights import Highlights, MAX_CLIPS
+
+        attempt = [pose(2, flags=RETRY | DIED)] + [pose(2)] * 124
+        segment(self.track, 2, [pose(2)] * 125 + attempt * (MAX_CLIPS + 5))
+        reel = Highlights(self.track, ending='impact')
+        self.assertEqual(len(reel.clips), MAX_CLIPS)
+        self.assertEqual(reel.clips[-1].stop, self.track.ticks)
+        self.assertEqual(reel.clips[-1].moment, reel.events[-1])
+
+    def test_recording_at_capacity_still_has_the_immediate_death_clip(self):
+        extra = Track()
+        segment(extra, 1, [pose(4, life=0)])
+        self.track.dying = Death(1, self.part.ticks, extra)
+        with patch('pop2.current_run.MAX_FRAMES', self.track.count):
+            live = CurrentRun.paused(self.track, run_for(self.track), 0)
+            self.assertIs(live.replay, self.track)
+        self.assertEqual(live.last_death().ticks, 15)
+        self.assertEqual(self.track.ticks, 10)
+
+    def test_carry_never_drops_the_first_picture_to_make_room_for_music(self):
+        part = segment(self.track, 3, [pose(7)] * 97)
+        player = {'player': [test_ghost_track.StageTests.player]}
+        part.stage.append(0, dict(player, sound=[(AMBIENT, 99, 10)]), MAX_STAGE)
+        part.stage.append(1, player, MAX_STAGE)
+        from pop2.ghost_stage import pack
+
+        with patch('pop2.ghost_stage.MAX_PACKET', len(pack(player))):
+            clip = death_clip(self.track, Death(3, part.ticks))
+        self.assertEqual(clip.levels[3].stage.at(0), player)
 
     def test_wait_is_bounded_and_only_a_retry_commits_a_death(self):
         scene = SimpleNamespace(game=SimpleNamespace(level=SimpleNamespace(number=1, data=b'level'), caverns=None),
@@ -125,6 +156,14 @@ class CurrentTests(unittest.TestCase):
             scene.death.can_restart = True
             self.track.record_death(scene, 1000 / 12)
             self.assertIsNone(self.track.dying)
+
+    def test_reentering_a_level_clears_a_previous_exit(self):
+        self.track.completed = 1
+        self.assertEqual(CurrentRun.paused(self.track, run_for(self.track), 0).completed, 1)
+        scene = SimpleNamespace(game=SimpleNamespace(level=SimpleNamespace(number=1), caverns=None))
+        with patch('pop2.ghost_track.sample', return_value=pose(3)), patch.object(Track, 'record_stage'):
+            self.track.record(scene, 5)
+        self.assertIsNone(CurrentRun.paused(self.track, run_for(self.track), 0).completed)
 
     def test_clip_controls_highlights_and_films_never_invent_a_victory(self):
         from pop2.ghost_markers import INK

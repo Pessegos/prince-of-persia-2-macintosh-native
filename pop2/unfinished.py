@@ -40,7 +40,7 @@ class Unfinished:
     @property
     def name(self):
         if self.practice:
-            return f'Practice {self.last}'
+            return f'Practice {self.last}' if self.first == self.last else 'Practice 6-7'
         return f'Level {self.first}' if self.first == self.last else f'Levels {self.first}-{self.last}'
 
     def identity(self):
@@ -54,7 +54,8 @@ class Unfinished:
         if (type(self.first) is not int or type(self.last) is not int or not 1 <= self.first <= self.last <= 14
                 or type(self.ticks) is not int or not 5 <= self.ticks <= MAX_FRAMES * 6
                 or self.ending not in ('recording', 'impact') or type(self.missing_start) is not bool
-                or type(self.practice) is not bool or self.practice and self.first != self.last
+                or type(self.practice) is not bool
+                or self.practice and self.first != self.last and (self.first, self.last) != (6, 7)
                 or self.saved_at.tzinfo != timezone.utc or not 2 <= self.saved_at.year <= 9998
                 or type(self.note.favorite) is not bool or not isinstance(self.note.title, str)
                 or self.note.title != clean_name(self.note.title).strip()):
@@ -129,7 +130,7 @@ def _write(path, info, data):
 
 
 def save(current, resources, hall=None):
-    track = current.current()
+    track = current.replay
     info = Unfinished('', datetime.now(timezone.utc), next(iter(track.levels)), next(reversed(track.levels)),
                       track.ticks, current.ending, current.missing_start, current.practice)
     data = files.encode(track, info.owner(), resources)

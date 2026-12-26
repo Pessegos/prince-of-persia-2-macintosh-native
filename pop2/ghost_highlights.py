@@ -188,6 +188,11 @@ def montage(track, moments, chapters=None):
     groups = {}
     for mark in moments:
         groups.setdefault(mark.kind, []).append(mark)
+    if 'death' in groups and groups['death'][-1].tick == track.ticks:
+        # An unfinished recording can end on the impact itself. Keep that
+        # moment just as we keep a finish, even after many retries.
+        deaths = groups['death']
+        include(deaths.pop())
     for kind in ('gain', 'loss'):
         if kind in groups:
             groups[kind].sort(key=lambda m: -m.amount)

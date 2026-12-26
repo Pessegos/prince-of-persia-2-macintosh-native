@@ -117,6 +117,7 @@ class Track:
         self.branch = 0
         self.stopped = False
         self.dying = self.last_death = None
+        self.completed = None
 
     @property
     def ticks(self):
@@ -171,6 +172,8 @@ class Track:
                 self.last_death = self.dying
             # A revival at the altar can resume play without a retry.
             self.dying = None
+            # The exit override only applies during the story break.
+            self.completed = None
             game = scene.game
             number = game.level.number
             entry = game.ruins_entry if number == 7 else 1

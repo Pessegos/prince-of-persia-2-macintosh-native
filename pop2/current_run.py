@@ -3,11 +3,12 @@
 from bisect import bisect_right
 from copy import copy, deepcopy
 from dataclasses import dataclass
+from functools import cached_property
 
 from pop2.campaign_timer import TICKS_PER_SECOND
 from pop2.ghost_pose import BRANCH, DIED, RETRY
 from pop2.ghost_scenery import MARK, MAX_MARKS, MAX_SCENERY
-from pop2.ghost_sound import AMBIENT, MAX_CUES, MUSIC, SILENCE, START, STOP
+from pop2.ghost_sound import AMBIENT, MAX_CUES, MUSIC, SILENCE, START, STOP, valid_event
 from pop2.ghost_stage import LIMITS, MAX_STAGE
 from pop2.ghost_track import Death, MAX_FRAMES, Track
 
@@ -47,7 +48,7 @@ def _carry(part, attempt, first):
                 music = None
             if cue == SURF_CUE and kind in (START, STOP):
                 surf = (kind, cue, arg) if kind == START else None
-    return [event for event in (music, surf) if event]
+    return [event for event in (music, surf) if event and valid_event(*event)]
 
 
 def _append(target, source, first=0, stop=None, carry=()):
@@ -68,11 +69,21 @@ def _append(target, source, first=0, stop=None, carry=()):
             target.marks += 1
         groups = source.stage.at(index)
         if groups:
+            remaining = MAX_STAGE - target.stage_bytes
+            size = 0
             if carry:
                 events = [*carry, *groups.get('sound', ())]
-                groups['sound'] = events[-LIMITS['sound']:]
+                carried = dict(groups, sound=events[-LIMITS['sound']:])
+                try:
+                    size = part.stage.append(len(part.ends), carried, remaining)
+                    if size:
+                        groups = carried
+                except ValueError:
+                    # A full drawing can fit without the extra ambience.
+                    pass
                 carry = ()
-            size = part.stage.append(len(part.ends), groups, MAX_STAGE - target.stage_bytes)
+            if not size:
+                size = part.stage.append(len(part.ends), groups, remaining)
             if not size:
                 raise ValueError('Replay stage full')
             target.stage_bytes += size
@@ -137,27 +148,23 @@ class CurrentRun:
     def paused(cls, track, campaign, through, *, practice=False):
         if not track or track.stopped or not track.count:
             return None
+        through = max(through, track.completed or 0)
+        missing = not track.matches(campaign) or (campaign.partial and not practice)
         completed = None
         if through in track.levels and through in campaign.levels:
             if track.levels[through].ticks == campaign.levels[through].ticks:
                 completed = through
-        return cls(track, completed, latest_death(track), not track.matches(campaign), practice)
+        return cls(track, completed, latest_death(track), missing, practice)
 
     @property
     def ending(self):
         return 'impact' if self.track.dying and not self.track.branch else 'recording'
 
-    @property
-    def ticks(self):
+    @cached_property
+    def replay(self):
+        # A pause can include many redraws, watches and a save. Extend once.
         extra = _extra(self.track.dying) if self.ending == 'impact' else None
-        return self.track.ticks + (extra.ticks if extra else 0)
-
-    def current(self):
-        if self.track.dying and not self.track.branch:
-            extra = _extra(self.track.dying)
-            if extra:
-                return _with_impact(self.track, extra)
-        return self.track
+        return _with_impact(self.track, extra) if extra else self.track
 
     def last_level(self):
         if self.completed:
