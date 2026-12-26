@@ -49,6 +49,8 @@ class UltimatePage:
             self.pending = None
 
     def choose(self, page, source):
+        if self.pending and self.source == source and not self.detail:
+            return 'changed'  # A held key must not keep restarting a long check.
         self.cancel()
         self.source, self.detail, self.error = source, None, ''
         page.view, page.focus = 'ultimate', source

@@ -76,7 +76,7 @@ class UltimateWindowTests(HallWindow, unittest.TestCase):
         self.assertEqual(speed.focus, 8)
         self.pad('leftshoulder')
         self.click(6)
-        self.assertIn('Both levels use the right exit.', self.labels())
+        self.assertIn('Level 6 right exit   /   Level 7 upper entry', self.labels())
         self.click('watch')
         self.preview()
         self.assertEqual(speed.view, 'watch')

@@ -75,11 +75,13 @@ def detail(view, panel):
         view.arrow_button('next', 1)
         if row.recording:
             view.button('watch', 'Watch from here')
-            if row.best != row.recorded:
+            if row.number == 6:
+                # The verified replay identifies the route even when the
+                # fastest time came from an older result without an image.
+                hint = ('Level 6 left exit   /   Level 7 lower entry' if panel.plan.levels[7].entry == 1
+                        else 'Level 6 right exit   /   Level 7 upper entry')
+            elif row.best != row.recorded:
                 hint = 'Replay is ' + format_time(row.recorded - row.best) + ' slower than best.'
-            elif row.number == 6:
-                route = 'left' if panel.plan.levels[7].entry == 1 else 'right'
-                hint = f'Both levels use the {route} exit.'
             else:
                 hint = 'The replay matches the best time.'
         else:

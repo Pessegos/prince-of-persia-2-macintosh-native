@@ -88,7 +88,8 @@ class UltimatePageTests(Library, unittest.TestCase):
             self.assertIs(community, panel.plan)
             self.assertEqual(read.call_count, 1)
         self.click(6)
-        self.assertTrue({'Levels 6 and 7', 'Both levels use the right exit.', 'Watch from here'} <= self.labels())
+        self.assertTrue({'Levels 6 and 7', 'Level 6 right exit   /   Level 7 upper entry',
+                         'Watch from here'} <= self.labels())
         with patch.object(self.speed.ghost, 'watch', return_value='watch_route') as watch:
             self.assertEqual(self.click('watch'), 'watch_route')
         self.assertEqual(watch.call_args.kwargs['finish'], visitor)
@@ -183,11 +184,18 @@ class UltimatePageTests(Library, unittest.TestCase):
         self.assertFalse(self.speed.ultimate.plan.levels)
         self.assertFalse(self.clock.enabled)
 
+    def test_only_the_replay_can_identify_the_route_when_a_time_only_finish_is_faster(self):
+        self.result('No picture', {6: 2, 7: 1}, save=False)
+        self.result('Recorded', {6: 2, 7: 2}, entry=1)
+        self.open()
+        self.click('ultimate')
+        self.click(6)
+        self.assertTrue({'No picture', 'Recorded', 'Level 6 left exit   /   Level 7 lower entry'} <= self.labels())
+
     def test_cancel_a_slow_read_when_leaving_or_switching_tabs(self):
         self.result('Slow')
         self.open()
         release, reading = Event(), Event()
-        self.addCleanup(release.set)
         original = ghost_files.read_finish
 
         def slow(*args, **kwargs):
@@ -198,7 +206,13 @@ class UltimatePageTests(Library, unittest.TestCase):
         with patch.object(ghost_files, 'read_finish', side_effect=slow):
             self.click('ultimate', wait=False)
             first = self.speed.ultimate.pending
+            self.addCleanup(first.future.result, timeout=5)
+            self.addCleanup(release.set)
             self.assertTrue(reading.wait(5))
+            self.click(PERSONAL, wait=False)
+            self.hall.key('Return')
+            self.assertIs(self.speed.ultimate.pending, first)
+            self.assertFalse(first.cancelled.is_set())
             self.click(COMMUNITY, wait=False)
             second = self.speed.ultimate.pending
             self.assertTrue(first.cancelled.is_set())
