@@ -23,7 +23,8 @@ SUPPORT_FILES = ('pop2/cavern_retouch.json', 'pop2/cavern_retouch.png', 'pop2/de
                  'pop2/rooftop_curtain.png', 'pop2/save_quill.png', 'pop2/screenshot_lava.png',
                  'pop2/icons/prince.ico', 'pop2/icons/prince.png')
 DEPENDENCIES = ('Pillow', 'pygame', 'mido', 'numpy', 'unicorn', 'moderngl', 'glcontext')
-FORBIDDEN_SUFFIXES = {'.rsrc', '.hfs', '.hfv', '.dsk', '.img', '.rom', '.pop2save'}
+FORBIDDEN_SUFFIXES = {'.rsrc', '.hfs', '.hfv', '.dsk', '.img', '.rom', '.pop2save',
+                      '.sqlite3', '.sqlite3-journal', '.sqlite3-wal', '.sqlite3-shm'}
 
 
 def validate_version(value):

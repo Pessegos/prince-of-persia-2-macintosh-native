@@ -23,12 +23,18 @@ import json, sys
 sys.frozen = True
 sys.executable = sys.argv[1]
 from pathlib import Path
-from pop2 import game_menu, ghost_files, hall_of_fame, paths, preferences, save_game, screenshots
+from pop2 import career, game_menu, ghost_files, hall_of_fame, paths, preferences, save_game, screenshots
 game = Path(sys.executable).parent
 if sys.argv[2] == 'write':
+    assert paths.PORTABLE
+    assert career.profile_path().parent == game / 'portable'
+    stats = career.Career()
+    stats.store.batch.add('campaign', 3, 'ticks', 65)
+    stats.close()
     preferences.remember(mt32_roms=str(game / 'mt32-roms'), game_image=sys.argv[3])
     screenshots.ScreenshotSettings().save()
 named = dict(portable=paths.PORTABLE, menu=game_menu.GameMenu().portable, preferences=str(preferences.PREFERENCES_PATH),
+             career=str(career.profile_path()),
              saves=str(save_game.SAVE_DIRECTORY), hall=str(hall_of_fame.HALL_PATH),
              replays=str(ghost_files.directory()), screenshot_settings=str(screenshots.SETTINGS_PATH))
 if sys.argv[2] != 'paths':
@@ -80,6 +86,7 @@ class PortableFolderTests(unittest.TestCase):
         # Laid out like Saved Games, saves beside the settings, so either copies into the other.
         self.assertEqual(named, dict(
             portable=True, menu=True, preferences=str(portable / 'preferences.json'), saves=str(portable),
+            career=str(portable / 'career.sqlite3'),
             hall=str(portable / 'hall_of_fame.json'), replays=str(portable / 'replays'),
             screenshot_settings=str(portable / 'screenshot-settings.json')))
 
@@ -89,6 +96,7 @@ class PortableFolderTests(unittest.TestCase):
         named = packaged(game / 'PoP2Mac.exe', 'paths')
         self.assertEqual(named, dict(
             portable=False, menu=False, preferences=str(saved_games / 'preferences.json'), saves=str(saved_games),
+            career=str(saved_games / 'career.sqlite3'),
             hall=str(saved_games / 'hall_of_fame.json'), replays=str(saved_games / 'replays'),
             screenshot_settings=str(game / 'rendered' / 'screenshot-settings.json')))
 
@@ -107,6 +115,10 @@ class PortableFolderTests(unittest.TestCase):
         moved.parent.mkdir(parents=True)
         shutil.move(str(game), str(moved))
         read = packaged(moved / 'PoP2Mac.exe', 'read')
+        from tests.test_career import totals
+
+        self.assertEqual(Path(read['career']), moved / 'portable' / 'career.sqlite3')
+        self.assertEqual(totals(Path(read['career'])), {('campaign', 3, 'ticks'): 65})
         self.assertEqual(read['mt32_roms'], str(moved / 'mt32-roms'))
         self.assertEqual(read['screenshots'], str(moved / 'portable' / 'screenshots'))
         # Outside the game folder a path cannot move with it, so it stays as it was.

@@ -7,8 +7,10 @@ import sys
 
 def smoke_test():
     """Exercise bundled libraries/support art, then gameplay when imported."""
+    from tempfile import TemporaryDirectory
     import tkinter as tk
     from PIL import Image
+    from pop2.career_store import Batch, write_batch
     from pop2.paths import PROJECT_DIR
     from pop2.app_window import ICON_DIR
     import run_game
@@ -16,6 +18,11 @@ def smoke_test():
     errors = run_game.dependency_errors()
     if errors:
         raise RuntimeError('\n'.join(errors))
+    with TemporaryDirectory() as folder:
+        batch = Batch()
+        batch.add('campaign', 1, 'ticks', 5)
+        if not write_batch(Path(folder) / 'career.sqlite3', batch):
+            raise RuntimeError('Bundled career storage is unavailable')
     support = Path(__file__).parent
     for name in ('cavern_retouch.png', 'desert_retouch.png', 'save_quill.png', 'screenshot_lava.png'):
         with Image.open(support / name) as image:
