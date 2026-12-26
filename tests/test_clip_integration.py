@@ -46,7 +46,19 @@ class ClipWindowTests(HallWindow, unittest.TestCase):
                 preview.job.result(timeout=10)
         panel.poll(page)
         self.scene.redraw_menu()
-        self.assertIn('replay_preview', self.scene.native_viewport.info)
+        from pop2.window_controls import VISIBLE_VIEWPORT, paste_replay_previews
+
+        source = self.scene.native_viewport.crop(VISIBLE_VIEWPORT)
+        enlarged = source.resize((1530, 1152))
+        with patch.object(self.scene, 'display_filter', 'original'):
+            patches = paste_replay_previews(self.scene, source, enlarged)
+        for key, (picture, x, y) in zip(('replay_preview', 'replay_preview_end'), patches):
+            rect, thumbnail = source.info[key]
+            self.assertEqual(picture.size, (510, 366))
+            self.assertEqual((x, y), (3 * rect[0], 3 * rect[1]))
+            actual = enlarged.crop(tuple(3 * edge for edge in rect))
+            expected = thumbnail.fit(picture.size)
+            self.assertEqual(actual.tobytes(), expected.tobytes())
         self.assertIn('Export clip', self.labels())
         for begin, end, edge in ((48, 152, 'start'), (464, 360, 'stop')):
             event = SimpleNamespace(num=1, state=0x100)
@@ -75,6 +87,24 @@ class ClipWindowTests(HallWindow, unittest.TestCase):
         self.assertEqual(viewer.position, 23)
         self.key('Escape')
         self.assertTrue(self.scene.death.prompt_visible)
+
+    def test_slow_initial_render_does_not_consume_the_preview(self):
+        page, viewer = self.open()
+        self.key('e')
+        panel = viewer.panel
+        panel.start_preview(page)
+        self.assertIsNone(panel.play.started)
+        self.assertTrue(panel.poll(page))
+        self.assertEqual(panel.play.reader.tick, panel.start)
+        self.scene.redraw_menu()
+        with patch('pop2.clip_menu.time.perf_counter', return_value=panel.play.started + .25):
+            self.assertTrue(panel.poll(page))
+        self.assertEqual(panel.play.reader.tick, panel.start + 15)
+        with patch('pop2.clip_menu.time.perf_counter', return_value=panel.play.started + viewer.total / 60 + 1):
+            self.assertTrue(panel.poll(page))
+        self.assertIsNone(panel.play)
+        self.assertEqual(page.focus, 'preview_clip')
+        self.assertEqual(viewer.position, 23)
 
     def test_controller_only_tools_and_export_without_ffmpeg(self):
         page, viewer = self.open()

@@ -106,6 +106,30 @@ class PracticePointWindowTests(HallWindow, unittest.TestCase):
         scene.redraw_menu()
         return viewer
 
+    def test_star_shortcuts_follow_the_highlighted_thumbnail_and_restore_focus(self):
+        scene = self.fall(120)
+        viewer = self.viewer(55)
+        viewer.bookmark()
+        viewer.seek(380)
+        scene.redraw_menu()
+        self.key('h')
+        page = scene.game_menu.hall_page.speed
+        stars = viewer.panel
+        index = next(i for i, m in enumerate(stars.visible) if m.kind == 'bookmark')
+        stars.focus(page, index)
+        self.assertEqual(viewer.preview.target.tick, 55)
+        self.key('e')
+        self.assertEqual(viewer.panel.start, 0)
+        self.assertEqual(viewer.panel.stop, min(viewer.total, 540))
+        self.key('Escape')
+        self.assertIs(viewer.panel, stars)
+        self.assertEqual((page.focus, viewer.tick, viewer.preview.target.tick), (index, 380, 55))
+        self.key('p')
+        self.assertTrue(scene.paused)
+        self.assertEqual(scene.practice.point.tick, 55)
+        self.pad('a')
+        self.assertFalse(scene.paused)
+
     def test_selected_falling_picture_and_following_frames_retry_and_exact_campaign_return(self):
         scene = self.fall()
         game, recording = scene.game, scene.recording

@@ -1,6 +1,7 @@
 """Mix recorded gameplay effects offline. Never open a song or a mixer device."""
 
 from dataclasses import dataclass
+from io import BytesIO
 import json
 import math
 from pathlib import Path
@@ -18,6 +19,29 @@ RATE = 44100
 SAMPLES = RATE // TICKS_PER_SECOND
 MAX_SECONDS = 30
 MAX_TICKS = MAX_SECONDS * TICKS_PER_SECOND
+
+
+def preview_sound(track, start, stop, soundtrack, ambience):
+    """Use the export mix, including the tail of an effect before Start.
+
+    SDL converts the WAV to the actual device rate. Playback belongs to the
+    replay's private effects channel, so this cannot steal a live game voice.
+    """
+    engine = soundtrack.engine
+    playback = engine.playback
+    if not getattr(playback, 'mixer', None):
+        return None
+    pcm, _ = mix_effects(track, start, stop, engine.directory, ambience=ambience)
+    buffer = BytesIO()
+    with wave.open(buffer, 'wb') as sound:
+        sound.setparams((2, 2, RATE, 0, 'NONE', ''))
+        sound.writeframes(pcm)
+    buffer.seek(0)
+    sample = playback.mixer.Sound(file=buffer)
+    channel = playback.channels['effect']
+    channel.set_volume(engine.bus_volume('effect'))
+    channel.play(sample)
+    return channel
 
 
 @dataclass

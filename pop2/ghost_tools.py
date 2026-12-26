@@ -14,8 +14,11 @@ from pop2.render_opening import ROOM_ORIGIN_X, VIEWPORT_HEIGHT, VIEWPORT_WIDTH
 
 def open_tool(page, key):
     viewer = page.ghost.viewer
+    # A numbered row in the star menu previews a different picture without
+    # seeking the player. Its shortcuts act on the highlighted moment.
+    mark = viewer.panel.visible[page.focus] if viewer.panel and isinstance(page.focus, int) else None
     if key == 'p':
-        viewer.practice_point = practice_points.select(viewer.track, viewer.tick)
+        viewer.practice_point = practice_points.select(viewer.track, mark.tick if mark else viewer.tick)
         if viewer.practice_point:
             return 'practice_here'
         viewer.notice = 'No practice data at this point.'
@@ -23,7 +26,7 @@ def open_tool(page, key):
     elif key == 'e':
         from pop2.clip_menu import ClipMenu
 
-        viewer.panel = ClipMenu(page)
+        viewer.panel = ClipMenu(page, mark=mark)
     else:
         viewer.panel = ToolsMenu(page)
     return 'changed'

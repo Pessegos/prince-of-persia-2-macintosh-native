@@ -5,13 +5,13 @@ from pathlib import Path
 from struct import unpack_from
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import wave
 
 import numpy as np
 from PIL import Image
 
-from pop2.clip_audio import MAX_TICKS, RATE, SAMPLES, mix_effects
+from pop2.clip_audio import MAX_TICKS, RATE, SAMPLES, mix_effects, preview_sound
 from pop2.clip_menu import ClipMenu, suggestion
 from pop2.clip_video import Cancelled, Clip, spans
 from pop2.ghost_highlights import Highlights, Moment
@@ -103,6 +103,27 @@ class ClipTests(unittest.TestCase):
             silent, missing = mix_effects(self.track, 0, 120, self.directory)
         self.assertTrue(missing)
         self.assertFalse(any(silent))
+
+    def test_preview_plays_the_export_mix_on_a_private_channel_even_when_trimmed_mid_effect(self):
+        self.write_bank()
+        self.part.stage.sounds = [(0, [(MUSIC, 150, 0), (START, 7, MIXED)]), (4, [(STOP, 7, 0)])]
+        soundtrack = Mock()
+        engine = soundtrack.engine
+        engine.directory = self.directory
+        engine.bus_volume.return_value = .25
+        channel = Mock()
+        engine.playback.channels = {'effect': channel}
+        result = preview_sound(self.track, 12, 31, soundtrack, False)
+        self.assertIs(result, channel)
+        channel.set_volume.assert_called_once_with(.25)
+        channel.play.assert_called_once_with(engine.playback.mixer.Sound.return_value)
+        with wave.open(engine.playback.mixer.Sound.call_args.kwargs['file'], 'rb') as sound:
+            samples = sound.readframes(sound.getnframes())
+            expected, missing = mix_effects(self.track, 12, 31, self.directory)
+            self.assertFalse(missing)
+            self.assertEqual(samples, expected)
+            self.assertTrue(any(samples[:8 * SAMPLES * 4]))
+            self.assertFalse(any(samples[8 * SAMPLES * 4:]))
 
     def test_effect_ambience_follows_local_viewer_and_does_not_change_the_recording(self):
         self.part.stage.sounds = [(0, [(BAT, 0, -900)])]

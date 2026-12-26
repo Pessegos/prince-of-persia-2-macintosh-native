@@ -272,14 +272,12 @@ class RouteViewer(ReplayPictures):
                 private.close()
             LOG.warning('Route audio unavailable: %s', error)
 
-    def sync_sound(self, *, stop=False, preview=None):
+    def sync_sound(self, *, stop=False):
         if self.sound is None:
             return
         try:
             if stop:
                 self.sound.stop()
-            elif preview is not None:
-                self.sound.follow(preview, effects_only=True)
             else:
                 self.sound.follow(self)
         except AUDIO_ERRORS as error:

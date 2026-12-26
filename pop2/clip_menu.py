@@ -7,7 +7,7 @@ import time
 
 from pop2 import menu_theme
 from pop2.campaign_timer import TICKS_PER_SECOND, format_time
-from pop2.clip_audio import MAX_SECONDS, MAX_TICKS
+from pop2.clip_audio import MAX_SECONDS, MAX_TICKS, preview_sound
 from pop2.clip_video import Clip, Export, clean_frame
 from pop2.ghost_highlights import clip_for
 from pop2.ghost_pictures import ReplayPictures, VIEW_ERRORS
@@ -28,9 +28,12 @@ _EDGES = {'start_less': (48, 196, 74, 224), 'start_more': (224, 196, 250, 224),
           'stop_less': (262, 196, 288, 224), 'stop_more': (438, 196, 464, 224)}
 
 
-def suggestion(viewer):
+def suggestion(viewer, mark=None):
     """The reel owns its exact range. Keep a short death, including its impact."""
     track, tick = viewer.track, viewer.tick
+    if mark:
+        clip = clip_for(mark, track.levels[mark.level])
+        return clip.start, clip.stop
     if viewer.reel:
         clip = viewer.reel.clip
         return clip.start, clip.stop
@@ -49,13 +52,13 @@ def suggestion(viewer):
 
 
 class ClipMenu(ToolPage):
-    def __init__(self, page):
+    def __init__(self, page, *, mark=None):
         self.viewer = page.ghost.viewer
         self.track = self.viewer.track
         self.job = self.play = None
         self.message = ''
         self.previews = {edge: SeekPreview(self.track, self.viewer.resources) for edge in ('start', 'stop')}
-        self.original = suggestion(self.viewer)
+        self.original = suggestion(self.viewer, mark)
         self.start, self.stop = self.original
         self.edge = 'start'
         self.percent = 0
@@ -102,34 +105,35 @@ class ClipMenu(ToolPage):
             previous, self.percent = self.percent, self.job.progress
             return previous != self.percent
         if self.play:
-            tick = self.start + int((time.perf_counter() - self.play.started) * TICKS_PER_SECOND)
+            if self.play.started is None:
+                return True
+            tick = self.play.first + int((time.perf_counter() - self.play.started) * TICKS_PER_SECOND)
             if tick >= self.stop:
                 self.stop_preview(page)
             else:
                 self.play.reader.position = tick
-                self.preview_sound(tick)
             return True
         for preview in self.previews.values():
             preview.poll()
         return any(p.dirty for p in self.previews.values())
 
-    def preview_sound(self, tick):
-        if self.viewer.sound:
-            self.viewer.sync_sound(preview=SimpleNamespace(
-                playing=True, dragging=False, error=False, total=self.track.ticks, rate=1,
-                position=tick, tick=tick, ambience=self.viewer.ambience))
-
     def start_preview(self, page):
         self.viewer.sync_sound(stop=True)
+        first = self.play.reader.tick if self.play else self.start
+        self.stop_sound()
         reader = ReplayPictures(self.track, self.viewer.resources, ambience=self.viewer.ambience)
-        reader.position = self.start
-        self.play = SimpleNamespace(reader=reader, started=time.perf_counter())
+        reader.position = first
+        self.play = SimpleNamespace(reader=reader, first=first, started=None, channel=None)
         page.focus = 'back'
-        self.preview_sound(self.start)
+
+    def stop_sound(self):
+        if self.play and self.play.channel is not None:
+            self.play.channel.stop()
+            self.play.channel = None
 
     def stop_preview(self, page):
+        self.stop_sound()
         self.play = None
-        self.viewer.sync_sound(stop=True)
         page.focus = 'preview_clip'
 
     def export(self, page, destination):
@@ -143,6 +147,7 @@ class ClipMenu(ToolPage):
         page.focus = 'back'
 
     def dispose(self):
+        self.stop_sound()
         if self.job:
             self.job.cancelled.set()
         for preview in self.previews.values():
@@ -251,8 +256,20 @@ class ClipMenu(ToolPage):
         page = menu.hall_page.speed
         if self.play:
             try:
+                if self.play.reader.ambience != self.viewer.ambience:
+                    self.start_preview(page)
                 reader = self.play.reader
                 frame = clean_frame(reader, reader.tick).convert('RGBA')
+                if self.play.started is None:
+                    # The first room may take longer to load than a short
+                    # clip lasts. Start sound and clock only once it's ready.
+                    if self.viewer.sound:
+                        try:
+                            self.play.channel = preview_sound(self.track, self.play.first, self.stop,
+                                                              self.viewer.sound, self.viewer.ambience)
+                        except VIEW_ERRORS + (OSError, MemoryError):
+                            self.message = 'Sound preview unavailable.'
+                    self.play.started = time.perf_counter()
                 label = font.text('Stop preview', c('#f4d873'))
                 frame.alpha_composite(label, (256 - label.width // 2, 368))
                 return frame
@@ -277,9 +294,9 @@ class ClipMenu(ToolPage):
             view.draw.rectangle(box, fill='black', outline=view.gold if selected else c('#626262'))
             if picture is not None:
                 view.image.alpha_composite(picture.small, (x, 68))
-                if selected:
-                    rect = (x - ROOM_ORIGIN_X, 68, x - ROOM_ORIGIN_X + 170, 190)
-                    view.image.info['replay_preview'] = rect, picture
+                rect = (x - ROOM_ORIGIN_X, 68, x - ROOM_ORIGIN_X + 170, 190)
+                key = 'replay_preview_end' if 'replay_preview' in view.image.info else 'replay_preview'
+                view.image.info[key] = rect, picture
             else:
                 view.text('...' if preview.waiting else 'No preview', x + 85, 130, view.muted)
             if not self.job:

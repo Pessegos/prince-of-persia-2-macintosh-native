@@ -106,15 +106,17 @@ def nearest_box(columns, rows, left, top, right, bottom):
     return left, top, right, bottom
 
 
-def replay_patch(scene, source, size, previous=None):
+def replay_patch(scene, source, size, previous=None, *, second=False):
     """Fit the recorded room directly inside the scaled border. Keep only the
     displayed patch at window resolution while the replay plays underneath."""
-    detail = source.info.get('replay_preview')
+    key = 'replay_preview_end' if second else 'replay_preview'
+    detail = source.info.get(key)
     if detail is None:
         return None
-    old = previous.source.info.get('replay_preview') if previous is not None else None
+    old = previous.source.info.get(key) if previous is not None else None
+    cached = (previous.end_preview if second else previous.preview) if old else None
     if detail == old:
-        return previous.preview
+        return cached
     box, picture = detail
     x, y, right, bottom = nearest_box(*nearest_axes(source.size, size), *box)
     if right <= x or bottom <= y:
@@ -122,11 +124,20 @@ def replay_patch(scene, source, size, previous=None):
     target = right - x, bottom - y
     # A slow read can leave the same picture following the pointer for several
     # frames. Only a CRT pattern depends on its position within the window.
-    if (old and old[1] is picture and previous.preview is not None
-            and previous.profile not in TUBES and previous.preview[0].size == target):
-        return previous.preview[0], x, y
+    if (old and old[1] is picture and cached is not None
+            and previous.profile not in TUBES and cached[0].size == target):
+        return cached[0], x, y
     patch = picture.fit(target)
     return display_page(scene, patch, (x, y), size[1]), x, y
+
+
+def paste_replay_previews(scene, source, frame):
+    preview = replay_patch(scene, source, frame.size)
+    end = replay_patch(scene, source, frame.size, second=True)
+    for patch in (preview, end):
+        if patch is not None:
+            frame.paste(patch[0], patch[1:])
+    return preview, end
 
 
 def packed_pixels(image):
@@ -260,6 +271,7 @@ class NativePageShown(NamedTuple):
     pixels: numpy.ndarray | None = None
     background: Image.Image | None = None
     preview: tuple[Image.Image, int, int] | None = None
+    end_preview: tuple[Image.Image, int, int] | None = None
 
 
 class SavePageShown(NamedTuple):
@@ -1041,9 +1053,7 @@ class WindowControls(InputRouting):
                 size = tuple(v * self.screenshot_settings.scale for v in VISIBLE_SIZE)
                 source = viewport.crop(VISIBLE_VIEWPORT)
                 viewport = display_frame(self, source, size, profile)
-                preview = replay_patch(self, source, size)
-                if preview is not None:
-                    viewport.paste(preview[0], preview[1:])
+                paste_replay_previews(self, source, viewport)
                 framed_ui = True
             path = (save_screenshot(viewport, self.screenshot_settings, framed_ui=True) if framed_ui
                     else save_screenshot(viewport, self.screenshot_settings))
@@ -4086,16 +4096,14 @@ class WindowControls(InputRouting):
         else:
             self.dev_map_frame = None
         if native_menu is source:
-            preview = replay_patch(self, source, size)
-            if preview is not None:
-                frame.paste(preview[0], preview[1:])
+            preview, end_preview = paste_replay_previews(self, source, frame)
         if getattr(game_menu, 'page', None) == 'saves' or menu is not None and menu.preview_enabled:
             self.show_photo(display_page(self, frame), position)
         else:
             self.show_photo(frame, position)
         if native_menu is source:
             self.native_menu_frame = NativePageShown(self.image_ref, source, size, profile,
-                                                      background=background, preview=preview)
+                                                      background=background, preview=preview, end_preview=end_preview)
         if getattr(game_menu, 'page', None) == 'saves':
             self.save_menu_frame = (game_menu, frame, self.image_ref, state, listing, browser)
         if menu is not None and menu.preview_enabled:
@@ -4303,6 +4311,11 @@ class WindowControls(InputRouting):
         restore = old[0] if old and (not current or old[0] != current[0]) else None
         bands = changed_boxes(before, pixels, restore=restore)
         preview = replay_patch(self, source, size, previous)
+        old_end = previous.source.info.get('replay_preview_end')
+        current_end = source.info.get('replay_preview_end')
+        end_preview = replay_patch(self, source, size, previous, second=True)
+        if old_end and (not current_end or old_end[0] != current_end[0]):
+            bands.append(old_end[0])
         if bands:
             columns, rows = nearest_axes(source.size, size)
             if filtered is not None:
@@ -4313,6 +4326,8 @@ class WindowControls(InputRouting):
                          for left, top, right, bottom in bands]
             if preview is not None:
                 bands = outside_box(bands, current[0])
+            if end_preview is not None:
+                bands = outside_box(bands, current_end[0])
             for left, top, right, bottom in bands:
                 # The window's columns and rows that show the changed ones.
                 left, top, right, bottom = nearest_box(columns, rows, left, top, right, bottom)
@@ -4333,7 +4348,10 @@ class WindowControls(InputRouting):
                 put_patch(self.image_ref, patch, left, top)
         if preview is not None and preview is not previous.preview:
             put_patch(self.image_ref, *preview)
-        self.native_menu_frame = NativePageShown(self.image_ref, source, size, profile, pixels, background, preview)
+        if end_preview is not None and end_preview is not previous.end_preview:
+            put_patch(self.image_ref, *end_preview)
+        self.native_menu_frame = NativePageShown(self.image_ref, source, size, profile, pixels,
+                                                  background, preview, end_preview)
         self.keep_photo_at(position)
         return True
 

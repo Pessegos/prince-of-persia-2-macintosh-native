@@ -258,6 +258,34 @@ class PresentationTests(unittest.TestCase):
                 actual[top:bottom, left:right] += 1
             numpy.testing.assert_array_equal(actual, expected)
 
+    def test_leaving_two_clip_previews_restores_even_identical_small_pixels(self):
+        from pop2.window_controls import NativePageShown, paste_replay_previews
+
+        host = WindowControls()
+        host.display_filter = 'original'
+        host.image_ref = object()
+        host.keep_photo_at = Mock()
+        source = Image.new('RGBA', (510, 384), 'black')
+        before = source.copy()
+        for key, left in (('replay_preview', 63), ('replay_preview_end', 277)):
+            card = Mock()
+            card.fit.side_effect = lambda size: Image.new('RGBA', size, 'white')
+            before.info[key] = (left, 68, left + 170, 190), card
+        canvas = source.resize((1020, 768))
+        cards = paste_replay_previews(host, before, canvas)
+        previous = NativePageShown(host.image_ref, before, canvas.size, 'original',
+                                   preview=cards[0], end_preview=cards[1])
+        self.assertEqual(canvas.getpixel((700, 180)), (255, 255, 255, 255))
+
+        def draw(photo, image, x, y):
+            if not isinstance(image, Image.Image):
+                image = Image.fromarray(image)
+            canvas.paste(image, (x, y))
+
+        with patch('pop2.window_controls.put_patch', side_effect=draw):
+            self.assertTrue(host.patch_native_menu(previous, source, canvas.size, (0, 0), 'original', None, None))
+        self.assertEqual(canvas.tobytes(), source.resize(canvas.size).tobytes())
+
     def test_preview_can_move_without_resampling_but_crt_pattern_follows_the_screen(self):
         from pop2.window_controls import NativePageShown, replay_patch
 
