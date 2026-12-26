@@ -142,7 +142,7 @@ class Soundtrack:
             if at >= start and kind in (MUSIC, AMBIENT, START):
                 self.play(kind, cue, arg, at, tick)
 
-    def follow(self, viewer):
+    def follow(self, viewer, *, effects_only=False):
         if self.source is not None and (settings := self.preferences()) != self.settings:
             if settings[:2] != self.settings[:2]:
                 self.stop()
@@ -166,7 +166,7 @@ class Soundtrack:
             self.stop()
             # Restore continuous sounds, but never dump the intervening
             # sword blows, footsteps and door impacts onto the destination.
-            for history in (self.music, self.surf):
+            for history in ((self.surf,) if effects_only else (self.music, self.surf)):
                 self.restore(history, start, through, tick)
             self.last = through
         elif self.last < start:
@@ -174,7 +174,7 @@ class Soundtrack:
             # skip the new room's opening strike while retiring the old mix.
             self.stop()
             self.last = start - 1
-        elif changed and (self.stream is not None or self.engine.playback.busy('music')):
+        elif changed and not effects_only and (self.stream is not None or self.engine.playback.busy('music')):
             # Rejoin the song at its score position. Apply the new speed
             # to future effects without repeating an attack already heard.
             self.restore(self.music, start, self.last, tick)
@@ -187,6 +187,11 @@ class Soundtrack:
             first = bisect_right(self.ticks, self.last)
             for j in range(first, bisect_right(self.ticks, tick)):
                 for kind, cue, arg in self.events[j]:
+                    if effects_only:
+                        if kind in (MUSIC, SILENCE, AMBIENT):
+                            continue
+                        if kind in (START, HOLD) and cue not in self.engine.mac_effects:
+                            continue
                     if kind == BAT and viewer.ambience is False:
                         continue
                     self.play(kind, cue, arg, self.ticks[j], tick)

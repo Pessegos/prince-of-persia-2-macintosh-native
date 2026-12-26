@@ -1570,7 +1570,7 @@ class WindowControls(InputRouting):
                 menu.timer_ghost = self.ghost.displays_enabled(self.speedrun, practicing=menu.practicing)
                 timer = self.speedrun.practice_timer if menu.practicing else self.speedrun.enabled
                 mode = self.ghost.practice if menu.practicing else self.ghost.mode
-                if self.ghost.loading and mode not in ('off', 'best'):
+                if self.ghost.loading and mode not in ('off', 'best', 'personal'):
                     menu.timer_ghost_status = 'Loading ghost'
                 elif self.ghost.available(self):
                     menu.timer_ghost_status = 'Both on' if timer else 'Ghost only'
@@ -1708,7 +1708,7 @@ class WindowControls(InputRouting):
         else:
             self.close_game_menu()
 
-    def close_game_menu(self, resume=False):
+    def close_game_menu(self, resume=False, *, render=True):
         if self.game_menu is None:
             return
         self.stop_route_viewer()
@@ -1735,7 +1735,8 @@ class WindowControls(InputRouting):
         # Drawn once, below (see close_dev_mode).
         self.set_paused(False if resume else self.game_was_paused, render=False)
         self.pause_resume_keys.update(self.window_keys_down)
-        self.render()
+        if render:
+            self.render()
 
     def toggle_timer_ghost(self):
         from pop2.hall_of_fame import HALL_PATH
@@ -1809,10 +1810,15 @@ class WindowControls(InputRouting):
                 return
             if action == 'restart':
                 self.set_paused(True, render=False)
-                self.start_practice(trial.options)
+                self.start_practice(trial.options, point=getattr(trial, 'point', None))
                 return
+        if action == 'practice_here':
+            self.start_practice(point=menu.hall_page.speed.ghost.viewer.practice_point)
+            return
         if action == 'start_practice':
-            self.start_practice(menu.hall_page.speed.options)
+            speed = menu.hall_page.speed
+            point = speed.result.point if speed.view == 'result' else None
+            self.start_practice(speed.options, point=point)
             return
         if action == 'timer_ghost':
             self.toggle_timer_ghost()
@@ -1951,6 +1957,8 @@ class WindowControls(InputRouting):
         elif action == 'read_ultimate':
             panel = menu.hall_page.speed.ultimate
             self.root.after(16, self.poll_ultimate, panel, panel.pending)
+        elif action == 'save_clip':
+            self.export_replay_clip(menu.hall_page.speed)
         elif action in ('replay_import', 'replay_export'):
             self.share_hall_replay(menu.hall_page, exporting=action == 'replay_export')
         elif action == 'livesplit_update':
@@ -2010,6 +2018,42 @@ class WindowControls(InputRouting):
                 self.redraw_menu()
             self.root.after(50, self.poll_statistics, stats, False, stats.pending)
 
+    def export_replay_clip(self, page):
+        from tkinter import filedialog
+        from pop2.clip_video import encoder
+
+        viewer = page.ghost.viewer
+        panel = viewer.panel
+        if getattr(self, 'replay_dialog_active', False) or panel.job:
+            return
+        self.replay_dialog_active = True
+        try:
+            types = [('AVI video', '*.avi')]
+            if encoder():
+                types.insert(0, ('MP4 video', '*.mp4'))
+            extension = types[0][1][1:]
+            directory = getattr(self, 'clip_folder', Path.home() / 'Videos')
+            level = viewer.track.section_at(panel.start).number
+            name = f'PoP2 - Level {level} - {panel.start // 60}s'
+            chosen = filedialog.asksaveasfilename(
+                title='Export clip', parent=self.root, initialfile=name, defaultextension=extension,
+                initialdir=str(directory if directory.is_dir() else Path.home()), filetypes=types)
+            if chosen and viewer.panel is panel:
+                path = Path(chosen)
+                if path.suffix.lower() not in {pattern[1:] for _, pattern in types}:
+                    panel.message = 'Choose a video format from the list.'
+                else:
+                    self.clip_folder = path.parent
+                    panel.export(page, path)
+        except (OSError, tk.TclError):
+            panel.message = 'Cannot open the file picker.'
+        finally:
+            self.replay_dialog_active = False
+            self.pause_resume_keys.update(self.window_keys_down)
+        if viewer.panel is panel:
+            self.redraw_menu()
+            self.schedule_route_viewer(viewer)
+
     def share_hall_replay(self, hall, *, exporting):
         """Use a native picker. Focus transfer must not pause the game on return."""
         from tkinter import filedialog
@@ -2056,7 +2100,9 @@ class WindowControls(InputRouting):
     def schedule_route_viewer(self, viewer):
         """One timer for playback and hover, including previews while paused."""
         preview = viewer.preview
-        if viewer.pending or viewer.dragging or not (viewer.playing or preview.waiting or preview.dirty or viewer.notice):
+        tool = getattr(viewer.panel, 'waiting', False)
+        if viewer.pending or viewer.dragging or not (
+                viewer.playing or preview.waiting or preview.dirty or viewer.notice or tool):
             return
         if viewer.playing and viewer.last is None:
             viewer.advance(time.perf_counter())
@@ -2068,6 +2114,7 @@ class WindowControls(InputRouting):
                     or page.speed.ghost.viewer is not viewer or viewer.dragging):
                 return
             preview.poll()
+            tool_changed = getattr(viewer.panel, 'waiting', False) and viewer.panel.poll(page.speed)
             playing = viewer.playing
             if playing:
                 chapter = viewer.advance(time.perf_counter())
@@ -2075,13 +2122,13 @@ class WindowControls(InputRouting):
                     self.play_chapter(chapter, route=viewer)
                     return
             expired = viewer.expire_notice()
-            if playing or preview.dirty or expired:
+            if playing or preview.dirty or expired or tool_changed:
                 self.redraw_menu()
             self.schedule_route_viewer(viewer)
 
         # A bookmark made while paused needs just one final redraw. Keep
         # the same timer responsive to a new preview or a return to play.
-        delay = 33 if viewer.playing else 16 if preview.waiting or preview.dirty else 66
+        delay = 33 if viewer.playing or tool else 16 if preview.waiting or preview.dirty else 66
         timer = self.root.after(delay, next_picture)
         viewer.pending = functools.partial(self.root.after_cancel, timer)
 
@@ -3236,7 +3283,11 @@ class WindowControls(InputRouting):
             else:
                 point = self.dev_pointer(event)
                 if point:
-                    hall.speed.ghost.viewer.activate('seek', x=point[0])
+                    viewer = hall.speed.ghost.viewer
+                    if hasattr(viewer.panel, 'drag'):
+                        viewer.panel.drag(point[0])
+                    else:
+                        viewer.activate('seek', x=point[0])
                     self.redraw_menu()
             return 'break'
         if getattr(menu, 'volume_drag', None) is not None and not getattr(event, 'state', 0x100) & 0x100:

@@ -310,6 +310,8 @@ class SpeedrunPage:
                 return 'changed'
             if self.ghost.viewer.panel:
                 return self.ghost.viewer.panel.key(self, key, backwards)
+            if key.lower() in ('p', 'e'):
+                return self.ghost.tool(self, key.lower())
             self.ghost.viewer.preview.hide()
             if self.ghost.watch_key(self, key):
                 if self.focus == 'full' and not self.ghost.viewer.reel:

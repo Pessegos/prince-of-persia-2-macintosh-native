@@ -61,7 +61,7 @@ class HighlightMenu:
 
     @property
     def controls(self):
-        items = {'reel': (48, 66, 277, 97), 'bookmark': (289, 66, 464, 97)}
+        items = {'reel': (48, 66, 219, 97), 'bookmark': (227, 66, 389, 97), 'tools': (397, 66, 464, 97)}
         for i in range(len(self.visible)):
             y = 106 + i * 30
             items[i] = (48, y, 277, y + 27)
@@ -116,6 +116,8 @@ class HighlightMenu:
         return True
 
     def key(self, page, key, backwards):
+        if key.lower() in ('p', 'e'):
+            return page.ghost.tool(page, key.lower())
         if key.lower() == 'h':
             return self.close(page)
         if key.lower() == 'b':
@@ -132,12 +134,14 @@ class HighlightMenu:
             self.focus(page, items[(items.index(page.focus) + step) % len(items)])
         return 'changed'
 
-    def activate(self, page, *, step=1):
+    def activate(self, page, *, step=1, x=None):
         key = page.focus
         viewer = page.ghost.viewer
         viewer.preview.hide()
         if key == 'back':
             return self.close(page)
+        if key == 'tools':
+            return page.ghost.tool(page, 'tools')
         if key == 'reel':
             self.close(page, resume=False)
             viewer.watch_highlights()
@@ -180,6 +184,8 @@ def hint(viewer, focus):
         return ('Saved beside this replay.' if data.bookmarks.path else 'Kept only while watching this attempt.')
     if focus == 'cutscenes':
         return 'C turns scenes on or off in full replays.'
+    if focus == 'tools':
+        return 'P   Practice from here      E   Export clip'
     if focus == 'markers':
         return {'auto': 'Show when paused or near the bar.',
                 'always': 'Keep symbols visible during playback.',
@@ -189,13 +195,16 @@ def hint(viewer, focus):
     if focus == 'favorites':
         return 'Show all moments.' if viewer.panel.only_bookmarks else 'Show just your bookmarks.'
     clips = f'{len(data.clips)} clips' if len(data.clips) != 1 else '1 clip'
-    return f'{clips} from the full replay.'
+    duration = sum(clip.stop - clip.start for clip in data.clips)
+    return f'{clips} from the full replay   /   {format_time(duration).split(".")[0]}'
 
 
 def draw_highlights(menu, font):
     page = menu.hall_page.speed
     viewer = page.ghost.viewer
     panel, data = viewer.panel, viewer.highlights
+    if hasattr(panel, 'draw'):
+        return panel.draw(menu, font)
     view = HallView(menu, panel.background, font)
     view.page = page
     if panel.has_story:
@@ -204,11 +213,9 @@ def draw_highlights(menu, font):
     else:
         view.title('Highlights', center=172, radius=124)
     view.button('markers', 'Markers  ' + REPLAY_MARKERS[viewer.markers])
-    view.button('reel', '')
-    duration = sum(clip.stop - clip.start for clip in data.clips)
-    view.text('Watch highlights', 59, 81, view.gold if page.focus == 'reel' else view.white, 'left', 151)
-    view.text(format_time(duration).split('.')[0], 267, 81, view.gold, 'right', 50)
+    view.button('reel', 'Watch highlights')
     view.button('bookmark', 'Remove bookmark' if viewer.tick in data.bookmarks.points else 'Add bookmark')
+    view.button('tools', 'Tools')
     for i, mark in enumerate(panel.visible):
         left, top, right, bottom = view.boxes[i]
         chosen = page.focus == i

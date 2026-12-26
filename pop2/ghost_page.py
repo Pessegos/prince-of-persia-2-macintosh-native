@@ -169,7 +169,7 @@ class GhostPage:
         key = page.focus
         if page.view == 'watch':
             if self.viewer.panel:
-                return self.viewer.panel.activate(page, step=step)
+                return self.viewer.panel.activate(page, step=step, x=x)
             if key == 'highlights':
                 self.open_highlights(page)
             elif key == 'marker':
@@ -227,6 +227,11 @@ class GhostPage:
             self.waiting = False
             page.view, page.focus = self.origin, 'ghost'
         return 'changed'
+
+    def tool(self, page, key):
+        from pop2.ghost_tools import open_tool
+
+        return open_tool(page, key)
 
     def open_highlights(self, page):
         from pop2.ghost_highlight_menu import HighlightMenu
