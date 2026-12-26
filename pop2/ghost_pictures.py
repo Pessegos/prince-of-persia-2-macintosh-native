@@ -104,6 +104,14 @@ class ReplayPictures:
         self.shown = key
         return self.result
 
+    def meter_art(self):
+        if self.projection is not None and self.projection.part is self.sample[0]:
+            return self.projection.health_art
+        try:
+            return self.art.health_art
+        except VIEW_ERRORS:
+            return None  # Older solo recordings can lack optional shapes.
+
     def overlay(self, part, pose, rival):
         style, opacity = self.comparison.style, self.comparison.opacity
         if self.ghost_art is None or self.ghost_art[0] is not part:
