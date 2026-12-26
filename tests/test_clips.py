@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+import subprocess
 from struct import unpack_from
 from tempfile import TemporaryDirectory
 import unittest
@@ -13,7 +14,7 @@ from PIL import Image
 
 from pop2.clip_audio import MAX_TICKS, RATE, SAMPLES, mix_effects, preview_sound
 from pop2.clip_menu import ClipMenu, suggestion
-from pop2.clip_video import Cancelled, Clip, encoder_environment, spans
+from pop2.clip_video import Cancelled, Clip, encoder, encoder_environment, spans
 from pop2.ghost_highlights import Highlights, Moment
 from pop2.ghost_sound import AMBIENT, BAT, HOLD, MIXED, MUSIC, START, STOP
 from pop2.ghost_track import Track
@@ -170,12 +171,33 @@ class ClipTests(unittest.TestCase):
         index = data.rindex(b'idx1')
         entries = [unpack_from('<4sIII', data, i) for i in range(index + 8, len(data), 16)]
         self.assertEqual(len(entries), 22 * 2)
-        for tag, flags, offset, size in entries:
+        pictures = []
+        for i, (tag, flags, offset, size) in enumerate(entries):
             self.assertEqual(unpack_from('<4sI', data, first + offset), (tag, size))
+            self.assertEqual(tag, b'01wb' if i % 2 else b'00dc')
             if tag == b'00dc':
-                self.assertEqual(data[first + offset + 8:first + offset + 10], b'\xff\xd8')
+                if size:
+                    self.assertEqual(flags, 0x10)
+                    self.assertEqual(data[first + offset + 8:first + offset + 10], b'\xff\xd8')
+                    pictures.append(i // 2)
+                else:
+                    self.assertEqual(flags, 0)
             else:
                 self.assertEqual((tag, size), (b'01wb', SAMPLES * 4))
+        self.assertEqual(pictures, [0, 5, 10, 16, 20, 21])
+
+    @unittest.skipUnless(encoder(), 'FFmpeg needed to verify playback of the portable AVI')
+    def test_avi_reader_shows_each_pose_for_exactly_its_ticks_including_the_last(self):
+        dest = self.directory / 'mixed.avi'
+        pictures = [Image.new('RGB', (512, 384), (shade,) * 3) for shade in (30, 95, 155, 225)]
+        with patch('pop2.clip_video.clean_frame', side_effect=pictures):
+            Clip(self.track, TestResources(), 50, 72).export(dest)
+        decoded = subprocess.check_output(
+            [encoder(), '-nostdin', '-v', 'error', '-i', str(dest), '-map', '0:v',
+             '-vf', 'fps=60,scale=1:1,format=gray', '-f', 'rawvideo', '-'], timeout=20)
+        self.assertEqual(len(decoded), 22)
+        self.assertEqual([i for i in range(1, len(decoded)) if decoded[i] != decoded[i - 1]], [5, 10, 16])
+        self.assertEqual(sorted(decoded), list(decoded))
 
     def test_cancelled_and_failed_exports_do_not_replace_an_existing_video(self):
         dest = self.directory / 'kept.avi'

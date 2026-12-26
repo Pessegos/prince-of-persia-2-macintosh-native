@@ -39,18 +39,23 @@ def write_avi(path, frames, fps, pcm):
         stream.write(b'movi')
 
         def write(tag, data):
-            index.extend(pack('<4sIII', tag, 0x10, stream.tell() - movi, len(data)))
+            index.extend(pack('<4sIII', tag, 0x10 if data else 0, stream.tell() - movi, len(data)))
             stream.write(_chunk(tag, data))
 
         count = largest = 0
         size = RATE * 4 // fps
+        total = len(pcm) // size
         for image, copies in frames:
             encoded = BytesIO()
             image.save(encoded, 'JPEG', quality=96, subsampling=0)
             data = encoded.getvalue()
             largest = max(largest, len(data))
-            for _ in range(copies):
-                write(b'00dc', data)
+            for i in range(copies):
+                # An empty AVI video chunk holds the previous picture.
+                # Mixing 10 and 12 Hz then needs one JPEG per game frame
+                # instead of 60 per second. Keep both final samples explicit
+                # so readers measuring the last interval end on the right tick.
+                write(b'00dc', data if i == 0 or count >= total - 2 else b'')
                 write(b'01wb', pcm[count * size:(count + 1) * size])
                 count += 1
         length = stream.tell() - movi
