@@ -903,11 +903,17 @@ speed, using the active perspective, available life meters and
 cutscenes, the second ghost, the player controls and desktop sound.
 Older replays can lack enemy health or sound cues.
 
-**AVI** (512 × 384, Motion JPEG and stereo PCM) works with the game alone.
-With FFmpeg on the system path, **MP4** (1024 × 768, H.264 and AAC) is
-the first choice. If that encoder lacks H.264, choose AVI instead.
-Neither format needs a network connection. A video can be watched
-outside the game. Only a victory export can be imported as a rival.
+**MP4** (1024 × 768) is the default in the desktop downloads. The game
+includes a small [FFmpeg](CLIP_ENCODER.md) program. Windows and macOS use
+their H.264 and AAC encoders when available. Linux and Steam Deck use
+VP9 and Opus, which also work as a backup on Windows and macOS. Some
+players only support H.264 and AAC in MP4. **AVI** (512 × 384, Motion JPEG
+and stereo PCM) remains available on every system.
+
+Neither format needs an internet connection. If you play from a source
+checkout, MP4 uses an installed FFmpeg with libx264 and AAC on your system
+path. Without it, choose AVI. A video can be watched outside the game.
+Only a victory export can be imported as a rival.
 
 ### Sending and receiving a game
 
