@@ -178,14 +178,11 @@ def clean_room_frames(renderer, terrain, positions, enemies=None):
         world = CavernState()
         world.configure_entry(renderer.cavern_program.get('entry_exit'), renderer.level.start_room)
         world.configure_lava(renderer.cavern_program.get('lava'))
-        # These two controllers use the legacy global RNG during setup.
-        seed = random.getstate()
-        try:
-            random.seed(17)
-            world.potions.configure(terrain)
-            world.configure_torches(renderer.cavern_program.get('torches', {}))
-        finally:
-            random.setstate(seed)
+        # Statistics can prepare a map while the player resumes the game.
+        # Preserve the F3 sequence without borrowing the live random stream.
+        rng = random.Random(17)
+        world.potions.configure(terrain, rng)
+        world.configure_torches(renderer.cavern_program.get('torches', {}), rng)
     # Level seven's upper entrance is a start too (entered after leaving
     # level six at column >= 6): its room is drawn with that entrance in
     # use, the door open like the other start's (its first closing frame).
@@ -340,6 +337,12 @@ def level_landmarks(level, terrain, labels):
 
 
 def build_development_map(level, include_enemies=True):
+    preview, _ = map_and_labels(level, include_enemies)
+    return preview
+
+
+def map_and_labels(level, include_enemies=True):
+    """Keep the internal room mapping. F3 labels need not match room IDs."""
     renderer = LevelRenderer(level, preload_room=False)
     terrain = LevelMap(level.data)
     entries = renderer.screen_entries()
@@ -373,10 +376,11 @@ def build_development_map(level, include_enemies=True):
     alternate = (renderer.cavern_program or {}).get('alternate_entry')
     if alternate is not None and alternate['room'] in positions:
         starts.add(labels[alternate['room']])
-    return DevelopmentMap(image, rooms, {labels[room]: point for room, point in positions.items()},
-                          frozenset(labels[room] for room, actors in enemies[1].items() if actors)
-                          if enemies is not None else frozenset(), frames, start=start, exits=exits,
-                          starts=frozenset(starts))
+    preview = DevelopmentMap(image, rooms, {labels[room]: point for room, point in positions.items()},
+                             frozenset(labels[room] for room, actors in enemies[1].items() if actors)
+                             if enemies is not None else frozenset(), frames, start=start, exits=exits,
+                             starts=frozenset(starts))
+    return preview, {room: labels[room] for room in positions}
 
 
 def cached_development_map(level, fingerprint, directory=None):

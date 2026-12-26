@@ -76,7 +76,8 @@ class CavernState:
     def configure_lava(self, metadata, enhanced=True):
         self.lava = Lava(metadata, enhanced=enhanced)
 
-    def configure_torches(self, metadata):
+    def configure_torches(self, metadata, rng=None):
+        rng = rng or random
         self.torches.clear()
         for records in metadata.values():
             for record in records:
@@ -85,7 +86,7 @@ class CavernState:
                     # TriggerTorch 5:2050-2072: Rnd(8) in the caverns,
                     # Rnd(5) in the temple. Keep the port's upper flags.
                     last = record.get('frame_count', 9) - 1
-                    self.torches[key] = (record['foreground'] & 0xfff0) | random.randint(0, last)
+                    self.torches[key] = (record['foreground'] & 0xfff0) | rng.randint(0, last)
 
     def advance_torches(self, records):
         for key, record in {(r['room'], r['cell']): r for r in records}.items():
