@@ -12,8 +12,13 @@ your previous choice.
 | --- | --- |
 | Original | Nearest-neighbour scaling with hard pixel edges. |
 | Sharp | Softens only boundaries that fall inside a display pixel. At a whole-number scale it looks identical to Original. |
-| CRT Macintosh | Fine scanlines, a subtle RGB grille and a small glow around highlights. |
-| CRT Arcade | Stronger scanlines, a staggered phosphor pattern, more glow and richer colour. |
+| CRT Macintosh | Crisp sprite edges, fine scanlines and a subtle two-column phosphor pattern. |
+| CRT Arcade | A wider beam, stronger scanlines, staggered phosphor slots and more glow around bright details. |
+
+Both CRT filters are tuned for the Macintosh picture. They soften isolated
+specks in stone and sand while keeping connected strokes such as the edge
+of a sword. Scanlines adapt to the picture size. At smaller sizes they are
+lighter so they interfere less with fine textures and moving highlights.
 
 Use **Preview** to try combinations on the paused picture. Left and Right
 cycle through the filters. Up or Down switches between fitting the window

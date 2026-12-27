@@ -12,6 +12,10 @@ packaging it.
       Stones the Prince steps on now sink reliably even when he jumps while
       braking or takes another step as soon as he lands.
 
+- [ ] Show the two built-in [CRT filters](DISPLAY.md) next to Original at
+      the same picture size. Include a bright beach and a dark room to show
+      the differences in the phosphor patterns, shadows and fine detail.
+
 ## Replay videos in v0.9
 
 ### Before publishing
