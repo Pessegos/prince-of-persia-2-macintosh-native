@@ -134,13 +134,35 @@ def nearest_box(columns, rows, left, top, right, bottom):
     return left, top, right, bottom
 
 
-def viewport_source(viewport, visible):
+def shader_menu_frame(scene, profile):
+    """Keep glints and moving faces attached to a curved native menu."""
+    if profile.startswith('slang:') and getattr(scene, 'game_menu', None) is not None:
+        return getattr(scene, 'menu_frame', None)
+
+
+def viewport_source(viewport, visible, *, animated=None):
     source = viewport.crop(visible)
     fade = source.info.get('replay_preview_fade')
     if fade is not None:
         # Scale the film under the inset once with the rest of the picture.
         # The full-resolution preview will blend over it at display size.
         source.paste(fade[1], source.info['replay_preview'][0])
+    if animated is not None:
+        name, size, whole, limit = animated
+        motion = menu_theme.frame_motion(name, size)
+        if motion is None:
+            return source
+        for part in motion.parts():
+            if part is None:
+                continue
+            dx, dy, image = part
+            x, y = whole[0] + dx, whole[1] + dy
+            left, top = max(x, limit[0], visible[0]), max(y, limit[1], visible[1])
+            right = min(x + image.width, limit[2] + 1, visible[2])
+            bottom = min(y + image.height, limit[3] + 1, visible[3])
+            if left < right and top < bottom:
+                source.alpha_composite(image, (left - visible[0], top - visible[1]),
+                                       (left - x, top - y, right - x, bottom - y))
     return source
 
 
@@ -1194,7 +1216,8 @@ class WindowControls(InputRouting):
                 # F8 keeps the clean pixels. Shift+F8 samples the effect at the
                 # requested PNG resolution, independent of the window and bars.
                 size = tuple(v * self.screenshot_settings.scale for v in VISIBLE_SIZE)
-                source = viewport_source(viewport, VISIBLE_VIEWPORT)
+                source = viewport_source(viewport, VISIBLE_VIEWPORT,
+                                         animated=shader_menu_frame(self, profile) if include_ui else None)
                 viewport = display_frame(self, source, size, profile)
                 paste_replay_previews(self, source, viewport)
                 framed_ui = True
@@ -4027,6 +4050,11 @@ class WindowControls(InputRouting):
             view = self.frame_motion_view = FrameMotionView(self.root, self.canvas)
         profile = game_display(self)[0]
         display = None
+        if place[0] == 'native' and shader_menu_frame(self, profile) is not None:
+            # A local preset may warp coordinates or sample across the page.
+            # The parts are already in the image sent to the shader.
+            view.show(motion, axes, repaint=self.present_viewport)
+            return
         if profile in TUBES:
             height = size[1] if place[0] == 'native' else page_size[1]
             display = self.display_renderer, profile, position, height
@@ -4284,7 +4312,7 @@ class WindowControls(InputRouting):
             if game_menu is None:
                 self.save_menu_source = self.save_grounds = None   # kept while the menu is open
             menu = getattr(self, 'dev_menu', None)
-            source = viewport_source(self.native_viewport, visible)
+            source = viewport_source(self.native_viewport, visible, animated=shader_menu_frame(self, profile))
             filtered = None
             if background is not None and profile != 'original':
                 filtered = display_tools(self, source, background, profile)

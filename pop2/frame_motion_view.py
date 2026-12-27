@@ -5,6 +5,10 @@ moved on at the game's rate, twelve ticks a second, while the page stays as it
 is: drawing the page again for a glint on its frame took a whole page's work
 (tens of milliseconds at 3440x1440) for a few dozen pixels.
 
+For an external shader that can bend the entire picture, the native page
+includes its moving parts before filtering. The same clock requests a repaint
+only on the ticks that change a part.
+
 A part is laid on the window's pixels as the frame under it is: where the page
 shows the frame picture's column c, its part shows its own column c too. The
 window gives, for each axis, the frame picture's column or row under each of
@@ -81,24 +85,28 @@ class FrameMotionView:
     def __init__(self, root, canvas):
         self.root, self.canvas = root, canvas
         self.motion = self.axes = None
-        self.display = None
+        self.display = self.repaint = None
         self.items = {}         # part -> [item, photo, (x, y, picture) shown]
         self.after_id = None
         self.due = None         # when the next tick is due (perf_counter)
 
-    def show(self, motion, axes, display=None):
-        """Show ``motion``'s parts laid by ``axes`` (native_axes, scaled_axes); None
-        takes them away. The same motion laid the same way goes on as it was."""
+    def show(self, motion, axes, display=None, *, repaint=None):
+        """Track the parts laid by axes. A nonlinear filter draws them into
+        the source page instead and only needs notification of a change."""
         if motion is None:
             self.hide()
             return
+        if self.repaint != repaint:
+            self.hide()
+            self.repaint = repaint
         if motion is self.motion and _same_axes(axes, self.axes) and self.display == display:
             return
         self.display = display
         self.motion, self.axes = motion, axes
         for entry in self.items.values():
             entry[2] = None     # laid again where the parts are now
-        self.draw()
+        if self.repaint is None:
+            self.draw()
         if self.after_id is None:
             self.due = None
             self.schedule()
@@ -116,7 +124,7 @@ class FrameMotionView:
             except Exception:
                 pass
         self.items.clear()
-        self.motion = self.axes = self.display = None
+        self.motion = self.axes = self.display = self.repaint = None
 
     def schedule(self):
         now = time.perf_counter()
@@ -130,8 +138,13 @@ class FrameMotionView:
         if self.motion is None:
             return
         if self.motion.step():
-            self.draw()
-        self.schedule()
+            if self.repaint is not None:
+                self.repaint()
+            else:
+                self.draw()
+        # A page redraw can stop the motion or schedule the next frame.
+        if self.motion is not None and self.after_id is None:
+            self.schedule()
 
     def draw(self):
         for index, part in enumerate(self.motion.parts()):

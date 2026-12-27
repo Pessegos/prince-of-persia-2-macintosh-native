@@ -402,6 +402,50 @@ class SessionTests(unittest.TestCase):
                 self.assertFalse(s.shaders.error)
                 self.press('F2')
 
+    def test_external_curve_includes_native_menu_animation_in_photos_and_captures(self):
+        from pop2 import menu_theme
+
+        s = self.scene
+        self.addCleanup(menu_theme.use, menu_theme.NEUTRAL)
+        motions = patch.dict(menu_theme._motions, clear=True)
+        motions.start()
+        self.addCleanup(motions.stop)
+        self.select('royale')
+        for theme in ('escher', 'crystal'):
+            with self.subTest(theme=theme), patch.dict(os.environ, {'POP2_MENU_THEME': theme}), TemporaryDirectory() as d:
+                s.close_game_menu()
+                s.screenshot_settings = ScreenshotSettings(Path(d), 2)
+                self.press('F1')
+                number = s.shaders.number
+                view = s.frame_motion_view
+                name, _, whole, _ = s.menu_frame
+                self.assertEqual(name, theme)
+                raw = s.native_viewport.copy()
+                for _ in range(120):
+                    s.root.after_cancel(view.after_id)
+                    view.tick()
+                    if any(view.motion.parts()):
+                        break
+                self.assertTrue(any(view.motion.parts()))
+                combined = raw.copy()
+                for part in view.motion.parts():
+                    if part:
+                        x, y, image = part
+                        combined.alpha_composite(image, (whole[0] + x, whole[1] + y))
+                source = combined.crop(VISIBLE_VIEWPORT)
+                expected = self.filtered(source, fit_viewport(1400, 800)[0]).convert('RGB')
+                self.assertTrue(test_game_menu.window_photo(s) == expected.tobytes())
+                self.assertFalse(view.items)  # No unfiltered duplicates over the curved image.
+                self.assertTrue(raw.tobytes() == s.native_viewport.tobytes())
+                with Image.open(s.capture_screenshot(include_ui=True)) as png:
+                    self.assertTrue(png.convert('RGB').tobytes() == self.filtered(source, png.size).convert('RGB').tobytes())
+                self.assertEqual(s.shaders.number, number)
+                s.apply_game_action('options')
+                self.assertEqual(window_controls.game_display(s)[0], 'original')
+                self.assertIsNone(view.repaint)
+                s.close_game_menu()
+                self.assertIsNone(view.after_id)
+
     def test_native_pages_tools_map_and_viewer(self):
         s = self.scene
         for name in ('aperture', 'royale'):

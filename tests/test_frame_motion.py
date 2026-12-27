@@ -13,7 +13,7 @@ from PIL import Image, ImageTk
 from pop2 import menu_theme
 from pop2.frame_motion_view import FrameMotionView, native_axes, part_picture, scaled_axes
 from pop2.game_ui import VISIBLE_VIEWPORT, fit_viewport
-from pop2.window_controls import nearest_axes
+from pop2.window_controls import nearest_axes, viewport_source
 
 
 class Waits:
@@ -116,6 +116,24 @@ class FrameMotionTests(unittest.TestCase):
 
 
 class FrameMotionLayingTests(unittest.TestCase):
+    def test_composed_frame_clips_its_moving_parts_to_the_page_and_visible_raster(self):
+        source = noise((30, 20), 8)
+        saved = source.copy()
+        glint = noise((12, 8), 9, clear=0.25)
+        frame = ('example', (22, 16), (2, 1, 23, 16), (4, 1, 19, 13))
+        parts = [None, (0, 0, glint), (13, 9, glint), (0, 22, glint)]
+        motion = mock.Mock()
+        motion.parts.return_value = parts
+        visible = (1, 3, 25, 16)
+        with mock.patch.object(menu_theme, 'frame_motion', return_value=motion):
+            actual = viewport_source(source, visible, animated=frame)
+        expected = source.copy()
+        expected.alpha_composite(glint.crop((2, 0, 12, 8)), (4, 1))
+        expected.alpha_composite(glint.crop((0, 0, 5, 4)), (15, 10))
+        self.assertEqual(actual.tobytes(), expected.crop(visible).tobytes())
+        self.assertEqual(source.tobytes(), saved.tobytes())
+        self.assertEqual(viewport_source(source, visible).tobytes(), saved.crop(visible).tobytes())
+
     def test_a_part_over_a_page_of_the_game_s_size_is_laid_as_the_whole_page_is_enlarged(self):
         page = noise((512, 384), 1)
         whole = (64, 13, 447, 335)                  # where the frame picture lies on the page
@@ -170,6 +188,26 @@ class FrameMotionViewTests(unittest.TestCase):
     def tick(self, view):
         self.root.after_cancel(view.after_id)
         view.tick()
+
+    def test_composed_page_repaints_on_change_and_can_stop_during_the_tick(self):
+        self.addCleanup(self.root.update_idletasks)
+        view = FrameMotionView(self.root, self.canvas)
+        motion = mock.Mock()
+        motion.step.side_effect = [False, True, True]
+        repaint = mock.Mock()
+        axes = ((0, numpy.arange(5)), (0, numpy.arange(4)))
+        view.show(motion, axes, repaint=repaint)
+        self.tick(view)
+        repaint.assert_not_called()
+        self.tick(view)
+        repaint.assert_called_once_with()
+        self.assertFalse(view.items)
+        self.assertIsNotNone(view.after_id)
+        repaint.side_effect = view.hide
+        self.tick(view)
+        self.assertIsNone(view.after_id)
+        self.assertIsNone(view.repaint)
+        motion.parts.assert_not_called()
 
     def test_parts_go_in_items_of_their_own_just_over_the_page(self):
         glint = noise((7, 9), 5, clear=0.3)
