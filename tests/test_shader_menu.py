@@ -1,9 +1,80 @@
 """Menu-only checks. The four original choices work without a shader runtime."""
 
+import os
 import unittest
+from pathlib import Path, PureWindowsPath
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import patch
 
+from pop2 import slang
 from pop2.game_menu import GameMenu
 from pop2.preferences import DISPLAY_FILTERS
+from pop2.slang.session import enable
+
+
+class InstallationTests(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.project = Path(tmp.name).resolve()
+        self.library = self.project / 'shaders' / 'librashader.dll'
+        self.root = self.library.parent / 'shaders_slang'
+        (self.root / 'crt').mkdir(parents=True)
+        for context in (patch.dict(os.environ, POP2_SLANG_ROOT='', POP2_SLANG_RUNTIME=''),
+                        patch.object(slang, 'PROJECT_DIR', self.project),
+                        patch.object(slang.sys, 'platform', 'win32'),
+                        patch.object(slang, 'get_platform', return_value='win-amd64')):
+            context.start()
+            self.addCleanup(context.stop)
+
+    def test_only_the_game_folder_or_explicit_local_paths_enable_the_menu(self):
+        scene = SimpleNamespace()
+        (self.project / self.library.name).touch()
+        enable(scene, {'path': str(self.library)})
+        self.assertFalse(hasattr(scene, 'shaders'))
+        self.library.touch()
+        self.assertEqual(slang.installation(), (self.library, self.root))
+        with patch.dict(os.environ, POP2_SLANG_RUNTIME='shaders/librashader.dll'):
+            self.assertIsNone(slang.installation())
+        with patch.dict(os.environ, POP2_SLANG_RUNTIME=str(self.project / self.library.name),
+                        POP2_SLANG_ROOT=str(self.project / 'absent')):
+            self.assertEqual(slang.installation(), (self.project / self.library.name, None))
+        self.assertFalse(slang.local_path(PureWindowsPath(r'\\server\share\librashader.dll')))
+        self.assertFalse(slang.local_path(self.project / '..' / self.library.name))
+        with patch.object(Path, 'is_file', side_effect=PermissionError):
+            self.assertIsNone(slang.installation())
+
+    def test_only_the_windows_x64_game_can_opt_in(self):
+        self.library.touch()
+        with patch.object(slang.sys, 'platform', 'linux'):
+            self.assertIsNone(slang.installation())
+        with patch.object(slang, 'get_platform', return_value='win-arm64'):
+            self.assertIsNone(slang.installation())
+        with patch.object(slang, 'BUNDLED_WORKER', True):
+            self.assertIsNone(slang.installation())
+        with patch.object(slang.sys, 'frozen', True, create=True):
+            self.assertEqual(slang.installation(), (self.library, self.root))
+
+    def test_only_installed_shortcuts_are_active_and_browsing_always_works(self):
+        self.library.touch()
+        for row in (2, 1, 0):
+            if row != 2:
+                file = ('crt-aperture.slangp', 'crt-royale.slangp')[row]
+                (self.root / 'crt' / file).touch()
+            scene = SimpleNamespace()
+            enable(scene, {})
+            menu = GameMenu(page='display')
+            scene.shaders.sync(menu)
+            menu.focus = 3
+            menu.key('Return')
+            self.assertEqual(menu.focus, row)
+            self.assertEqual(menu.key('Return'), ('shader_aperture', 'shader_royale', 'shader_file')[row])
+            for missing in range(row):
+                menu.focus = missing
+                self.assertIn('missing', menu.display_help()[0])
+                self.assertEqual(menu.key('Return'), 'changed')
+            self.assertIsNone(scene.shaders.loading)
 
 
 class PickerTests(unittest.TestCase):

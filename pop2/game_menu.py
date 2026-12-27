@@ -133,6 +133,7 @@ class GameMenu:
     # Only the Windows playtest opts in. Names are session keys, never
     # additions to the four built-in preference values.
     shader_enabled: bool = False
+    shader_shortcuts: tuple = ("shader_aperture", "shader_royale")
     shader_picker: bool = False
     shader_names: dict = field(default_factory=dict)
     shader_loading: str = ""
@@ -260,9 +261,11 @@ class GameMenu:
     @property
     def display_items(self):
         if self.shader_picker:
+            aperture = "shader_aperture" in self.shader_shortcuts
+            royale = "shader_royale" in self.shader_shortcuts
             return (
-                MenuItem("shader_aperture", "CRT Aperture", "Fine mask"),
-                MenuItem("shader_royale", "CRT Royale", "Soft glow"),
+                MenuItem("shader_aperture", "CRT Aperture", "Fine mask" if aperture else "Missing", enabled=aperture),
+                MenuItem("shader_royale", "CRT Royale", "Soft glow" if royale else "Missing", enabled=royale),
                 MenuItem("shader_file", "Choose file...", ".slangp"),
                 MenuItem("shader_back", "Cancel" if self.shader_loading else "Back", ""),
             )
@@ -304,6 +307,8 @@ class GameMenu:
             return self.shader_error
         if action == "shader_page":
             return ("Preview a local Slang preset.", "Only use files you trust.")
+        if action in ("shader_aperture", "shader_royale") and action not in self.shader_shortcuts:
+            return ("Preset missing from collection.", "Use Choose file to browse.")
         if action == "shader_aperture":
             return ("Clear outlines in a single pass.", "Uses your local CRT Aperture.")
         if action == "shader_royale":
@@ -446,8 +451,8 @@ class GameMenu:
             return self.back()
         if item.action == "shader_page":
             self.shader_picker = True
-            self.focus = next((i for i, row in enumerate(self.display_items)
-                               if row.action == self.shader_selected), 0)
+            choices = [(i, row.action) for i, row in enumerate(self.display_items) if row.enabled]
+            self.focus = next((i for i, action in choices if action == self.shader_selected), choices[0][0])
             self.shader_error = ()
             return "changed"
         if item.action == "display_preview":

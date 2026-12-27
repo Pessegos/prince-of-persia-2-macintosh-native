@@ -2,7 +2,6 @@
 
 import functools
 import math
-import os
 from pathlib import Path
 import sys
 import time
@@ -25,6 +24,7 @@ from pop2.game_ui import (DevelopmentMenu, VISIBLE_SIZE, VISIBLE_VIEWPORT, fit_v
                           viewport_point, fit_menu_viewport, menu_viewport_point)
 from pop2.preferences import DEFAULT_DISCORD_PRESENCE, load_preferences, remember
 from pop2.screenshots import PendingPNG, ScreenshotSettings, save_screenshot
+from pop2.slang import installation as shader_installation
 from pop2.tk_photo import put_pixels
 from pop2.tk_pointer import refresh_pointer
 
@@ -580,7 +580,8 @@ class WindowControls(InputRouting):
         )
         self.canvas.pack(fill="both", expand=True)
         self.bitmap_presenter = None
-        if os.environ.get('POP2_SLANG_RUNTIME'):
+        self.shader_installation = shader_installation()
+        if self.shader_installation:
             from pop2.slang.session import prepare_display
             prepare_display(self)
         self.canvas.bind("<Configure>", self.resize_viewport)
@@ -4241,14 +4242,14 @@ class WindowControls(InputRouting):
         game_menu = getattr(self, 'game_menu', None)
         running = (not getattr(self, 'paused', False) and game_menu is None and dev is None
                    and getattr(self, 'copy_challenge', None) is None)
-        live_trial = getattr(self, 'shaders', None) is not None and self.canvas.winfo_ismapped()
+        live_shaders = getattr(self, 'shaders', None) is not None and self.canvas.winfo_ismapped()
         direct = ((profile.startswith('slang:') or getattr(game_menu, 'preview_filter', ''))
                   and getattr(game_menu, 'page', None) not in ('screenshots', 'saves', 'cutscenes')
                   and not (dev and (dev.map_enabled or background is not None))
                   and 'replay_preview' not in self.native_viewport.info
                   and 'replay_preview_end' not in self.native_viewport.info)
         if sys.platform == "win32" and (running and getattr(self, "fullscreen", False)
-                                        or live_trial and (running or direct)):
+                                        or live_shaders and (running or direct)):
             from pop2.bitmap_presenter import CanvasBitmap
 
             if not running:
@@ -4843,7 +4844,7 @@ class WindowControls(InputRouting):
         # Hidden replays and artwork exports also construct scenes, but never run the game.
         from pop2.career import Career
 
-        if os.environ.get('POP2_SLANG_RUNTIME'):
+        if getattr(self, 'shader_installation', None):
             from pop2.slang.session import enable
             enable(self, load_preferences().external_shader)
         self.presence.configure()

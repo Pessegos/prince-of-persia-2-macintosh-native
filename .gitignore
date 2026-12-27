@@ -11,6 +11,8 @@ rendered/
 *.ROM
 /mt32-roms/
 /portable/
+# Optional local Slang runtime and preset collection
+/shaders/
 .ruff_cache/
 /notas.txt
 *.pop2save

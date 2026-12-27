@@ -1,7 +1,6 @@
 """The Display page's local shader session. No shader runs in the Tk process."""
 
 import logging
-import os
 import re
 import sys
 import tkinter as tk
@@ -10,9 +9,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from pop2.game_ui import VISIBLE_SIZE, VISIBLE_VIEWPORT, fit_viewport
-from pop2.paths import BUNDLED, restored, stored
+from pop2.paths import restored, stored
 from pop2.preferences import DISPLAY_FILTERS, remember
 
+from . import installation, local_path, present
 from .abi import ShaderError
 from .worker import Presenter
 
@@ -21,7 +21,7 @@ PRESETS = {'shader_aperture': ('crt-aperture.slangp', 'CRT Aperture'),
            'shader_royale': ('crt-royale.slangp', 'CRT Royale')}
 RESERVED = {*DISPLAY_FILTERS.values(), *(label for _, label in PRESETS.values())}
 ERRORS = {
-    'runtime': ('Shader runtime unavailable.', 'Check the test installation.'),
+    'runtime': ('Shader runtime unavailable.', 'Check librashader.dll (0.12.0).'),
     'missing': ('Preset or resource missing.', 'Check the selected folder.'),
     'changed': ('The preset files have changed.', 'Preview again before applying.'),
     'preset': ('Unsupported shader preset.', 'Check its files and settings.'),
@@ -37,7 +37,7 @@ ERRORS = {
 
 def prepare_display(scene):
     """Prepare only the game's own GL programs before the first animation deadline."""
-    if sys.platform != 'win32' or BUNDLED or getattr(scene, 'display_renderer', None) is not None:
+    if sys.platform != 'win32' or getattr(scene, 'display_renderer', None) is not None:
         return
     import numpy as np
     from PIL import Image
@@ -53,15 +53,11 @@ def prepare_display(scene):
 
 
 def enable(scene, saved):
-    """Source-only trial. A preset or preferences file cannot supply the DLL."""
-    if sys.platform == 'win32' and not BUNDLED:
-        scene.shaders = ShaderSession(scene, os.environ['POP2_SLANG_RUNTIME'], os.getenv('POP2_SLANG_ROOT'))
+    """A preset or preferences file cannot supply the DLL."""
+    paths = getattr(scene, 'shader_installation', None) or installation()
+    if paths:
+        scene.shaders = ShaderSession(scene, *paths)
         scene.shaders.restore(saved)
-
-
-def local_path(path):
-    return (path.is_absolute() and not path.drive.startswith('\\\\')
-            and '\0' not in str(path) and '..' not in path.parts)
 
 
 def menu_label(name, font, width, suffix=''):
@@ -123,6 +119,8 @@ class ShaderSession:
         self.scene = scene
         self.library = Path(library)
         self.root = Path(root) if root else None
+        self.shortcuts = tuple(tag for tag, (file, _) in PRESETS.items()
+                               if self.root and present(self.root / 'crt' / file))
         self.active = self.candidate = self.loading = None
         self.prepared = []
         self.cleanup = None
@@ -161,6 +159,7 @@ class ShaderSession:
         if menu.page != 'display':
             return
         menu.shader_enabled = True
+        menu.shader_shortcuts = self.shortcuts
         menu.shader_names = {s.key: s.name for s in (self.active, self.candidate) if s}
         menu.shader_selected = self.active.action if self.active else ''
         menu.shader_filename = (menu_label(self.active.path.name, self.scene.ui_font, 322)
