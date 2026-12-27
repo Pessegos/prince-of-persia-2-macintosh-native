@@ -16,7 +16,14 @@ from pop2.bitmap_presenter import CanvasBitmap
 from pop2.game_ui import VISIBLE_VIEWPORT, fit_viewport
 from pop2.preferences import DISPLAY_FILTERS, load_preferences
 from pop2.screenshots import ScreenshotSettings
-from pop2.slang.session import ERRORS, ShaderSession, enable, menu_label, menu_name, prepare_display
+from pop2.slang.session import (
+    ERRORS,
+    ShaderSession,
+    enable,
+    menu_label,
+    menu_name,
+    prepare_display,
+)
 from tests import test_cutscene_viewer, test_game_menu
 from tests.test_slang_worker import DLL, PASS, ROOT, SHADER
 

@@ -931,7 +931,11 @@ class GameMenuSceneTests(unittest.TestCase):
             gallery = self.settle_screenshot_gallery()
             self.assertEqual(gallery.entries, ())
             clean = scene.screenshot_viewport.crop((1, 0, 511, 384)).convert('RGB')
-            self.press('F8')
+            with patch.object(scene, 'render', wraps=scene.render) as render:
+                self.press('F8')
+                self.assertIn('Saved screenshot', scene.screenshot_toast)
+                scene.clear_screenshot_toast()
+                render.assert_not_called()  # F2 shows the new PNG through its own scheduled refresh.
             self.settle_screenshot_gallery()
             self.assertEqual(len(gallery.entries), 1)
             with Image.open(gallery.entry.path) as image:

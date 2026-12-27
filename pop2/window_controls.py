@@ -1338,7 +1338,14 @@ class WindowControls(InputRouting):
     def show_screenshot_toast(self, filename, *, error=False):
         # The interface font has no underscore: the file's name is shown as the
         # Screenshots page shows it, with spaces ("PoP2 2026-11-17 18.15.37.png").
-        self.show_toast(filename if error else f"Saved screenshot as {filename.replace('_', ' ')}")
+        # F2 shows its own status on the pending refresh. Keep the toast
+        # for a return to the game without rendering the hidden message.
+        self.show_toast(filename if error else f"Saved screenshot as {filename.replace('_', ' ')}",
+                        redraw=not self.gallery_hides_toast())
+
+    def gallery_hides_toast(self):
+        menu = getattr(self, 'game_menu', None)
+        return getattr(menu, 'page', None) == 'screenshots' and menu.screenshot_gallery is not None
 
     def cancel_toast(self, event=None):
         if event is not None and event.widget is not self.root:
@@ -1352,15 +1359,17 @@ class WindowControls(InputRouting):
         self.screenshot_toast_after_id = None
         self.screenshot_toast = None
 
-    def show_toast(self, message, *, milliseconds=4000):
+    def show_toast(self, message, *, milliseconds=4000, redraw=True):
         self.cancel_toast()
         self.screenshot_toast = message
         self.screenshot_toast_after_id = self.root.after(milliseconds, self.clear_screenshot_toast)
-        self.render()
+        if redraw:
+            self.render()
 
     def clear_screenshot_toast(self):
         self.cancel_toast()
-        self.render()
+        if not self.gallery_hides_toast():
+            self.render()
 
     def show_audio_notice(self, action, enabled):
         self.cutscene_notice = None
