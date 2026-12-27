@@ -115,3 +115,13 @@ class PresetTests(unittest.TestCase):
         self.shader.write_text('#version 450\n#include "part0.h"\n')
         with self.assertRaisesRegex(ValueError, 'Expanded'), snapshot(self.root, self.preset):
             self.fail()
+
+    def test_feedback_through_a_later_alias_is_history_even_in_a_shared_include(self):
+        self.preset.write_text('shaders = 2\nshader0 = example.slang\nshader1 = example.slang\nalias1 = Glow\n')
+        self.shader.write_text('#include "uniforms.h"\n')
+        header = self.folder / 'uniforms.h'
+        for name, history in [('Glow', False), ('GlowSize', False), ('GlowFeedback', True),
+                              ('GlowFeedbackSize', True), ('OriginalHistory1', True)]:
+            header.write_text(f'uniform sampler2D {name};\n')
+            with self.subTest(name=name), snapshot(self.root, self.preset) as graph:
+                self.assertEqual(graph.temporal, history)

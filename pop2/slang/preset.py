@@ -76,6 +76,7 @@ class _Builder:
         self.generated = {}
         self.paths = {}
         self.temporal = False
+        self.feedback_names = ()
         self.expanded_bytes = self.texture_pixels = self.references = 0
 
     def path(self, parent, value):
@@ -144,7 +145,8 @@ class _Builder:
         self.expanded_bytes += len(data) + 128
         if self.expanded_bytes > 16 * 1024**2:
             raise ValueError('Expanded shader sources exceed 16 MiB')
-        if re.search(rb'OriginalHistory|PassFeedback|Feedback[0-9]|OriginalHistorySize', data):
+        if (re.search(rb'OriginalHistory|PassFeedback|Feedback[0-9]', data)
+                or any(name in data for name in self.feedback_names)):
             self.temporal = True
         lines = []
         for line in data.decode('utf-8-sig').splitlines():
@@ -180,6 +182,10 @@ class _Builder:
         count = int(settings.get('shaders', 0))
         if not 1 <= count <= 16 or str(count) != settings.get('shaders'):
             raise ValueError('Expected 1 to 16 shader passes')
+        # A pass may sample a later pass's previous frame via its alias.
+        # Collect every alias before walking even the first include.
+        self.feedback_names = tuple((name + 'Feedback').encode() for i in range(count)
+                                    if (name := settings.get(f'alias{i}')))
         names = settings['textures'].split(';') if 'textures' in settings else []
         if len(set(names)) != len(names) or len(names) > 16:
             raise ValueError('Invalid texture list')
