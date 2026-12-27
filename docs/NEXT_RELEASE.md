@@ -5,6 +5,13 @@ These are queued notes, not a complete description of that release's playable
 scope. Follow [Windows build and release preparation](WINDOWS_BUILDS.md) when
 packaging it.
 
+## README for v0.9
+
+- [ ] Mention the [Level 2 stones](DESERT_RECOVERY.md#quick-moves-across-the-stones)
+      under [Other Quality of Life Improvements](../README.md#other-quality-of-life-improvements).
+      Stones the Prince steps on now sink reliably even when he jumps while
+      braking or takes another step as soon as he lands.
+
 ## Replay videos in v0.9
 
 ### Before publishing
