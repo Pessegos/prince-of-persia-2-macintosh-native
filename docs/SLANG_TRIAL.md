@@ -33,7 +33,9 @@ $env:POP2_SLANG_ROOT = $env:TEST_SLANG_ROOT
 Open **Alt+P → Display settings → External shader**. Use **Choose file...**
 for a trusted local `.slangp`. The two shortcuts are conveniences. Only the
 Royale shortcut sets `interlace_detect_toggle` to zero, in memory. Loading
-that file manually retains its own parameters.
+that file manually retains its own parameters. **Fine mask** and **Soft
+glow** describe the look of Aperture and Royale. The menu keeps the trusted
+file reminder in context. This remains a local trial.
 
 - **Left/Right** cycle through the four built-ins, the current external
   selection if any, and the candidate. **Up/Down** change the scale.
@@ -83,9 +85,16 @@ resizing the same frame keep the frame counter fixed.
 
 The complete chain processes native F1 menus, including Options and Display,
 and the F3 tools. Moving glints and faces are composited before curvature.
-F3 can have a separate layer when the game uses integer scaling.
+F3 can have a separate layer when the game uses integer scaling. For the
+built-in modes the paused background stays available so that a change in
+focus needs only the changed parts of the tools layer.
 
-The preview bar, F2, Save/Load, F3 map and Cutscene Viewer use the same
+The comparison bar is a fixed reference across all filters. Each preset
+processes the complete game under it. The same unfiltered strip is then
+drawn on top in the photo or Windows bitmap path. Names share a baseline
+so that changing a preset cannot shift, defocus or tint the controls.
+
+F2, Save/Load, F3 map and Cutscene Viewer use the same
 separation as the built-in CRTs. Controls drawn at output resolution get a
 stationary pattern derived from the preset. The worker renders a neutral
 field once per cached height. The game measures its rows and two- or
@@ -95,8 +104,19 @@ the screen texture only. Effects without a measurable stationary pattern
 can leave those controls unchanged. The full preset still draws the game.
 Already filtered backdrops and F2 photographs have zero coverage. This
 includes thumbnails, the large preview and a picture under the pointer.
+F2 mixes neighbouring colours when reducing thumbnails. Fractional previews
+of a strong two- or three-column grille suppress the repeating colour pattern
+before resampling. Exact pixel views and clean native enlargements keep
+nearest-neighbour sampling. The gallery reader prepares both the native
+and visible previews. Changing a selection updates the picture, its caption
+and the affected list cells. These operations never rewrite stored PNGs.
+
 **F8** saves the clean game. **Shift+F8** includes the interface and effect.
-The two F2 switches apply independently to **Capture PNG**.
+During filtered play in the trial, Shift+F8 freezes a private RGB frame and
+starts PNG compression on a worker. Tk writes the completed data and only
+then confirms success. A second capture, window close or launcher handoff
+finishes the pending file first. The two F2 switches apply independently
+to **Capture PNG**. Direct capture calls and menu captures remain synchronous.
 
 Moving between the map toolbar and footer updates separate rectangles.
 Changes over the map still use its HD layer and damage information. A
@@ -125,6 +145,7 @@ runtime. The session tests use imported assets and hidden Tk windows.
 $env:POP2_SHARED_DESKTOP = '1'
 $env:SDL_AUDIODRIVER = 'dummy'
 .venv/Scripts/python.exe -m unittest -q tests.test_shader_menu tests.test_shader_session tests.test_slang_preset tests.test_slang_worker tests.test_display_filters tests.test_display_refresh tests.test_preferences tests.test_bitmap_presenter tests.test_frame_motion
+.venv/Scripts/python.exe -m unittest -q tests.test_game_menu tests.test_menu_theme tests.test_screenshot_gallery tests.test_screenshots tests.test_window_controls
 ```
 
 The trial checked the two shortcuts against 280 earlier renders over four
