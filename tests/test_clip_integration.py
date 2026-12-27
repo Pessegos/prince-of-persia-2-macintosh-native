@@ -1,5 +1,6 @@
 """Exercise the clip panel with actual local pictures and synthetic input."""
 
+import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -253,6 +254,43 @@ class ClipWindowTests(HallWindow, unittest.TestCase):
         with patch('pop2.video_menu.installed_sources', return_value=tuple(LABELS)):
             self.click('save_clip')
             self.assertEqual(viewer.panel.settings, panel.settings)
+
+    @unittest.skipUnless((ASSET_DIR / 'audio/manifest.json').is_file(), 'Imported game audio required')
+    @unittest.skipUnless(encoder() and shutil.which('ffprobe'), 'MP4 encoder and probe required')
+    def test_full_mp4_uses_the_main_track_and_the_entire_open_replay(self):
+        from pop2.clip_settings import Settings
+
+        page, viewer = self.open()
+        self.key('e')
+        trim = viewer.panel
+        trim.set_edge('start', 10)
+        trim.set_edge('stop', viewer.total - 5)
+        self.click('save_clip')
+        self.click('range')
+        self.click('scale')
+        self.click('scale')
+        self.click('encoder')
+        self.click('audio')
+        self.click('main_mac')
+        self.click('back')
+        path = self.path.with_name('uma corrida.mp4')
+        with patch('tkinter.filedialog.asksaveasfilename', return_value=str(path)):
+            self.click('save_video')
+        self.assertEqual(viewer.panel.section, 'exports')
+        self.assertEqual(Settings.read(self.path), Settings(2, 'High', 'CPU', ('mac', 'effects')))
+        self.wait_for_exports()
+        self.assertTrue(viewer.panel.videos.job.saved)
+        streams = json.loads(subprocess.check_output(
+            ['ffprobe', '-v', 'error', '-show_streams', '-of', 'json', str(path)], timeout=25))['streams']
+        self.assertEqual([s['tags']['handler_name'] for s in streams[1:]], ['Macintosh', 'Effects only'])
+        self.assertEqual([s['disposition']['default'] for s in streams[1:]], [1, 0])
+        self.assertEqual(streams[0]['width'], 1024)
+        for stream in streams:
+            self.assertAlmostEqual(float(stream['duration']), viewer.total / 60, delta=.002)
+        self.key('Escape')
+        self.key('Escape')
+        self.assertIs(viewer.panel, trim)
+        self.assertEqual((trim.start, trim.stop), (10, viewer.total - 5))
 
     def test_leave_replay_reopen_in_library_and_resume_while_playing(self):
         scene = self.scene
