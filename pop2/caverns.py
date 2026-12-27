@@ -17,7 +17,7 @@ from pop2.cavern_retouch import (
     retouched_sprite, ruins_wall_tops,
 )
 from pop2.opponent_generation import EMPTY_TILES, character_column
-from pop2.render_opening import (OpeningRoom, add_ceiling_cover, decode_ctbl, decode_shap,
+from pop2.render_opening import (OpeningRoom, add_alpha, add_ceiling_cover, decode_ctbl, decode_shap,
                                  load_resource_file, ledge_surface_clip, native_buffer_cells)
 from pop2.terrain import LevelMap, character_row, floor_contact_x
 
@@ -2204,12 +2204,13 @@ def cavern_room(room_id=0, entry_frame=0, animated=False, loose_key='', pressure
             if 0 <= gate_cell[0] + 1 < 10 and alpha.getbbox() is not None:
                 gate_masks[gate_cell] = merge_positioned_mask(gate_masks.get(gate_cell), alpha, position)
         if layer == 'front':
-            mask = Image.new('L', background.size)
-            mask.paste(sprite.getchannel('A'), position)
+            # A full replay builds many room variants. The alpha maximum
+            # outside this tile is unchanged, even for a clipped sprite.
+            alpha = sprite.getchannel('A')
             if library == 4 and (index, command[2], command[3], command[4]) in custom_records:
-                custom_mask = ImageChops.lighter(custom_mask, mask)
+                add_alpha(custom_mask, alpha, *position)
             if row in masks:
-                masks[row] = ImageChops.lighter(masks[row], mask)
+                add_alpha(masks[row], alpha, *position)
             if cell_masks is not None and len(command) >= 10:
                 cell = (command[8], command[9])
                 cells = [cell]
@@ -2218,7 +2219,7 @@ def cavern_room(room_id=0, entry_frame=0, animated=False, loose_key='', pressure
                     # The right column's dirty redraw repeats this face.
                     cells.append((cell[0] + 1, cell[1]))
                 for cell in cells:
-                    merged = merge_positioned_mask(cell_masks.get(cell), sprite.getchannel('A'), position)
+                    merged = merge_positioned_mask(cell_masks.get(cell), alpha, position)
                     if merged is not None:
                         cell_masks[cell] = merged
     # RedrawTopFast queues the border's back pieces before DrawObjs. Use

@@ -7,9 +7,21 @@ from PIL import Image, ImageChops
 
 from pop2.caverns import cavern_room, custom_foreground_records
 from pop2.paths import ASSET_DIR
+from pop2.render_opening import add_alpha
 
 
 class CustomForegroundTests(unittest.TestCase):
+    def test_tile_alpha_matches_whole_room_merges_at_every_edge(self):
+        tile = Image.frombytes('L', (13, 9), bytes((i * 13 + 19) % 256 for i in range(117)))
+        room = Image.new('L', (28, 20), 22)
+        expected = room.copy()
+        for position in ((-3, -3), (6, 2), (9, 3), (24, 17), (-10, 15), (22, -7), (30, 2)):
+            full = Image.new('L', room.size)
+            full.paste(tile, position)
+            expected = ImageChops.lighter(expected, full)
+            add_alpha(room, tile, *position)
+            self.assertEqual(room.tobytes(), expected.tobytes())
+
     def resources(self):
         records = ((0, 300, 410, 1, 16, 0), (1, 200, 460, 0, 16, 0),
                    (2, 310, 420, 1, 16, -1), (3, 320, 430, 2, 16, 0))
