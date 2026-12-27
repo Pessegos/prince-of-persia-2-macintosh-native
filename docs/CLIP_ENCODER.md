@@ -1,6 +1,7 @@
 # MP4 video in the desktop downloads
 
-Open a [replay](HALL_OF_FAME.md#export-clip) and press **E** to trim a clip.
+Open a [replay](HALL_OF_FAME.md#export-clip) and press **E** to trim a clip
+or choose **Export → Full run** to save the complete recording.
 The Windows, Linux and macOS packages include a small, separate FFmpeg
 executable. No setup or network access is required for export. The game
 never searches the current directory or a replay for executables.
@@ -67,21 +68,35 @@ The upstream inputs are unmodified.
   from the WebM Project mirror. The tag points to
   [6df3ec34 upstream](https://chromium.googlesource.com/webm/libvpx/+/6df3ec34557879fff673706f4a1d9fbd0f3a6f0e).
 - [Opus 1.6.1](https://opus-codec.org/downloads/) from Xiph's release mirrors.
-
 - [NV Codec headers n12.1.14.1](https://github.com/FFmpeg/nv-codec-headers/tree/n12.1.14.1).
 - [AMF headers 1.5.3](https://packages.msys2.org/package/mingw-w64-x86_64-amf-headers) from MSYS2. Only source headers and the license are extracted.
 - [Intel VPL v2.15.0](https://github.com/intel/libvpl/tree/v2.15.0). The Windows build uses its dispatcher.
 
 The game streams timed BGR pictures and signed 16-bit stereo PCM mixes
-in a private Matroska pipe. The helper scales with nearest
-neighbour sampling and writes MP4. Only file and pipe protocols are enabled.
+in a private Matroska pipe. Each pose has a timestamp and a duration on
+the 60 Hz game clock. A nominal 12 Hz rate lets system encoders initialise
+even with a single picture. The helper uses nearest-neighbour scaling and
+tags the same BT.709 matrix it uses for the colour conversion. It writes
+the selected main track first and marks it as the default. Each audio stream
+has both a handler name and a QuickTime title, which mpv uses in its menu.
+Only file and pipe protocols are enabled.
 No player, probe, network protocols, screen recording or game assets are
 included in the helper. Only selected, locally imported audio is mixed.
 It writes into a temporary directory, so an unsuccessful
 export cannot overwrite an existing clip.
 
+**Auto** measures throughput after the first 32 pictures of a short
+synthetic sequence, with the selected resolution and quality. This avoids
+choosing a slower integrated GPU just because its driver starts sooner.
+The local result is cached for up to a week per encoder binary and preset.
+If an encoder becomes unavailable the job can restart with another device
+or the CPU. **CPU** skips hardware probes. **GPU** still tries hardware
+if an earlier automatic check found none. The export worker runs below
+normal priority and yields extra time while the game is active.
+
 The package build checks the executable's reported license, version, protocols
-and encoders. The extracted game's `--smoke-test` writes temporary clips
+and encoders. The extracted game's `--smoke-test` checks the background renderer can load
+the playfield painter and communicate over the pipes. It writes temporary clips
 from generated frames and a click. Its report lists the available system
 encoder and verifies the portable VP9/Opus path. The Windows test removes
 external tools from `PATH`. No original game data is needed.

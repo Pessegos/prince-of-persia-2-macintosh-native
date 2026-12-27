@@ -5,12 +5,15 @@ These are queued notes, not a complete description of that release's playable
 scope. Follow [Windows build and release preparation](WINDOWS_BUILDS.md) when
 packaging it.
 
-## Replay clips in v0.9
+## Replay videos in v0.9
 
 ### Before publishing
 
 - [ ] Follow the [encoder checklist](CLIP_ENCODER.md#release-checklist) to
       verify that the source ZIP matches all four game packages.
+- [ ] Export a full recording and a short clip from a packaged build.
+      Check the main track and the names of all installed soundtracks in
+      a player. Try pausing, leaving the Hall and resuming in **Replays → Exports**.
 - [ ] Attach **one** `FFmpeg-9.1-PoP2Mac-v0.9-source.zip` from the build
       artifact's `source/` folder alongside the four game downloads.
 - [ ] Paste the note below into the GitHub release description and verify
@@ -21,5 +24,5 @@ packaging it.
 ```markdown
 **You only need the game package for your system.** It already includes [FFmpeg](https://ffmpeg.org/) 9.1 (LGPL 2.1 or later) for offline MP4 replay exports.
 
-We provide the optional [FFmpeg source ZIP](https://github.com/Pessegos/prince-of-persia-2-macintosh-native/releases/download/v0.9/FFmpeg-9.1-PoP2Mac-v0.9-source.zip) for license compliance. It contains the matching FFmpeg, libvpx and Opus source code and build instructions.
+We provide the optional [FFmpeg source ZIP](https://github.com/Pessegos/prince-of-persia-2-macintosh-native/releases/download/v0.9/FFmpeg-9.1-PoP2Mac-v0.9-source.zip) for license compliance. It contains the matching FFmpeg, libvpx, Opus and Intel VPL sources, NVIDIA and AMD headers and build instructions.
 ```

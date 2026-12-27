@@ -899,24 +899,58 @@ and use **Left/Right** for a frame, or **Page Up/Down** for a second.
 **Reset** or **R** restores the suggestion. **Preview** or **Space**
 plays the selection. **Back** returns to the original replay position.
 
-Choose **Export** and a destination. **Cancel** stops an export in progress.
-The [video](../pop2/clip_video.py) lasts up to 30 seconds at normal
-speed, using the active perspective, available life meters and
-[recorded sound effects](../pop2/clip_audio.py). The clip omits music,
-cutscenes, the second ghost, the player controls and desktop sound.
-Older replays can lack enemy health or sound cues.
+Choose **Export** to set up a video. **Clip** saves the selected interval
+(up to 30 seconds). **Full run** saves the whole recording open in the
+player, including an unfinished run. If you opened **Watch last death**
+or **Watch last level**, the player only has that excerpt. Open **Watch
+current run** for everything recorded so far.
 
-**MP4** (1024 × 768) is the default in the desktop downloads. The game
-includes a small [FFmpeg](CLIP_ENCODER.md) program. Windows and macOS use
-their H.264 and AAC encoders when available. Linux and Steam Deck use
-VP9 and Opus, which also work as a backup on Windows and macOS. Some
-players only support H.264 and AAC in MP4. **AVI** (512 × 384, Motion JPEG
-and stereo PCM) remains available on every system.
+The [video](../pop2/clip_video.py) uses the active perspective, normal
+speed, life meters and recorded sound effects. It leaves out cutscenes,
+the second ghost, replay controls and desktop sound. Older replays may
+lack enemy health or sound cues. Preview plays just the effects.
 
-Neither format needs an internet connection. If you play from a source
-checkout, MP4 uses an installed FFmpeg with libx264 and AAC on your system
-path. Without it, choose AVI. A video can be watched outside the game.
-Only a victory export can be imported as a rival.
+| Option | What to choose |
+| --- | --- |
+| Resolution | 2× (1024 × 768), 4× (2048 × 1536, default) or 6× (3072 × 2304). All preserve the pixel grid. |
+| Quality | Compact for smaller files, High for everyday use or Maximum for extra detail. Size is an estimate. |
+| Encoder | Auto checks local graphics support. CPU skips graphics acceleration. GPU requests hardware, with a CPU fallback. Speed, size and image quality depend on the encoder. |
+| Audio | Effects only by default. Choose any available combination of Macintosh, DOS Sound Blaster, DOS Roland MT-32, DOS PC Speaker and Effects only. Every track includes game effects. |
+
+Left-click or press **Enter** to cycle a setting. Right-click or
+**Shift+Enter** goes back one choice. In **Audio**, select individual
+tracks or **Select all**, then **Set main** beside the track that should
+play first. **Only main** keeps just that track. **Done** returns to the
+video settings. The game remembers MP4 preferences when you start an
+export. It uses only audio installed locally. To add DOS arrangements,
+see the Sound menu. A player such as mpv can switch between named
+tracks. A service that processes your upload may keep only the first one.
+
+The default **MP4** uses the small [FFmpeg](CLIP_ENCODER.md) included in
+desktop downloads. Choose **AVI** at the top of a clip for 512 × 384
+Motion JPEG with stereo PCM effects. AVI also works without FFmpeg.
+In a source checkout, MP4 uses an installed FFmpeg on the system path.
+Neither format needs an internet connection. Only a shared victory
+recording can be imported as a rival.
+
+#### Exports in progress
+
+Choose **Export** again and pick a destination. A separate process
+renders one video at a time. Leave the menu to keep playing, change
+levels or watch another replay. Revisiting or trimming a replay does
+not change a queued video. Open **Hall → Replays → Exports** or
+**Exports** in the video settings to see progress, the actual encoder
+and an estimate of the time left. Use the arrows or **Page Up/Down**
+for other jobs. **Pause** holds that job until you resume. **Cancel**
+asks before discarding it. A brief notice appears when a job finishes.
+
+**Play video** opens a saved file in your usual player. **Open folder**
+shows its location. The list is for this game session. Videos remain in
+their chosen folders after you leave. When you exit with work pending,
+choose **Yes** to resume and finish all jobs in the background, **No**
+to cancel them or **Cancel** to return to the game. Keep the computer
+running and the game files in place until the videos are ready. The
+exporter checks the destination again before replacing an older file.
 
 ### Sending and receiving a game
 
@@ -1268,7 +1302,7 @@ $env:POP2_SHARED_DESKTOP = '1'
 .venv\Scripts\python.exe -m unittest -q tests.test_ultimate tests.test_ultimate_page tests.test_ultimate_integration
 .venv\Scripts\python.exe -m unittest -q tests.test_speedrun tests.test_practice tests.test_audio.PolyphonicCueTests
 .venv\Scripts\python.exe -m unittest -q tests.test_practice_points tests.test_practice_records tests.test_livesplit
-.venv\Scripts\python.exe -m unittest -q tests.test_clips tests.test_clip_integration
+.venv\Scripts\python.exe -m unittest -q tests.test_clips tests.test_clip_integration tests.test_video_export tests.test_video_jobs
 .venv\Scripts\python.exe -m unittest -q tests.test_ghost_track tests.test_ghost_race tests.test_ghost_sound tests.test_ghost_tempo tests.test_ghost_comparison tests.test_ghost_highlights tests.test_ghost_story tests.test_ghost_integration
 .venv\Scripts\python.exe -m unittest -q tests.test_preferences tests.test_game_menu tests.test_menu_theme tests.test_cutscene_viewer
 .venv\Scripts\python.exe -m tools.check_ghost_inputs
@@ -1298,8 +1332,10 @@ local store and check both level 6 exits, level 7 entrances and the pair.
 The [clip tests](../tests/test_clips.py) trim across different frame rates,
 compare the preview with the isolated effects mix and check the AVI index.
 [Window tests](../tests/test_clip_integration.py) exercise both handles,
-cancellation, controller navigation and an MP4 impact when FFmpeg and
-ffprobe are available. The [LiveSplit tests](../tests/test_livesplit.py)
+controller navigation, background export, closing with work pending and
+an MP4 impact when FFmpeg and ffprobe are available. The [video tests](../tests/test_video_export.py)
+cover soundtrack selection, timing and player metadata. The [queue tests](../tests/test_video_jobs.py)
+check cancellation, failed workers and changed destinations. The [LiveSplit tests](../tests/test_livesplit.py)
 use a loopback server and a hidden game. Most level exits are supplied.
 Level 9 uses movement and the horse leap, which enters its scene without
 waiting for another timed update. In a separate local check, the official
