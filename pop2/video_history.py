@@ -163,6 +163,7 @@ class VideoHistory:
             hint = 'Saved in ' + (job.path.parent.name or str(job.path.parent))
         elif job.finished:
             status = {'cancelled': 'Your files were left untouched.', 'failed': 'Check free space or try CPU.',
+                      'space': 'Free up space or choose another drive.',
                       'conflict': 'The file changed while exporting.'}[job.status]
             hint = 'Choose a new file name.' if job.status == 'conflict' else hint
         elif job.cancelling:

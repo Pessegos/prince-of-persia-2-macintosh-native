@@ -2196,6 +2196,7 @@ class WindowControls(InputRouting):
                 visible = True
         if completed:
             notices = {'saved': 'Video saved', 'partial': 'Video saved with incomplete audio',
+                       'space': 'Not enough space for video',
                        'failed': 'Video export failed', 'conflict': 'Video destination changed',
                        'cancelled': 'Video export cancelled'}
             self.show_toast(notices[completed[-1].status])

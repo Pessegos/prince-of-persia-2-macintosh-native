@@ -1,6 +1,7 @@
 """The game can leave its viewer, continue playing or exit while rendering."""
 
 from dataclasses import replace
+import errno
 import json
 from pathlib import Path
 from queue import Queue
@@ -91,13 +92,14 @@ class VideoJobs(unittest.TestCase):
 
     def test_a_missing_renderer_dependency_must_not_stall_the_next_job(self):
         worker = Renderer()
-        for i in (1, 2):
+        for i in (1, 2, 3):
             worker.receive(dict(op='export', number=i, destination=str(self.root / f'video{i}.mp4')), b'next')
         worker.finish(True)
-        with patch.object(worker, 'export', side_effect=[ImportError('no renderer'), False]), \
+        failures = [ImportError('no renderer'), OSError(errno.ENOSPC, 'full drive'), False]
+        with patch.object(worker, 'export', side_effect=failures), \
                 patch.object(worker, 'send') as send:
             worker.run()
-        self.assertEqual([call.args for call in send.call_args_list], [(1, 'failed'), (2, 'saved')])
+        self.assertEqual([call.args for call in send.call_args_list], [(1, 'failed'), (2, 'space'), (3, 'saved')])
 
     def test_leaving_paused_resumes_if_kept_and_discards_if_cancelled(self):
         for keep in (True, False):

@@ -14,7 +14,7 @@ from pop2.paths import CODE_DIR
 
 
 KEY = bytes(32)
-DONE = ('saved', 'partial', 'cancelled', 'failed', 'conflict')
+DONE = ('saved', 'partial', 'cancelled', 'failed', 'conflict', 'space')
 
 
 def identity(path):
@@ -56,7 +56,8 @@ class Job:
             return 'Paused'
         return {'waiting': 'Queued', 'working': 'Exporting', 'saved': 'Saved',
                 'partial': 'Some sounds missing', 'cancelled': 'Cancelled',
-                'conflict': 'Destination changed', 'failed': 'Export failed'}[self.status]
+                'conflict': 'Destination changed', 'space': 'Not enough space',
+                'failed': 'Export failed'}[self.status]
 
 
 class _Channel:

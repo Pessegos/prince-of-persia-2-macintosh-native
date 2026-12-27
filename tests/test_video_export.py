@@ -1,6 +1,7 @@
 """Short local fixtures for full run timing, soundtrack choices and device fallback."""
 
 from dataclasses import replace
+import errno
 import json
 from pathlib import Path
 import shutil
@@ -183,6 +184,22 @@ class VideoTests(unittest.TestCase):
         self.assertFalse(any(sound[:2 * SAMPLES * 4]))
         self.assertTrue(any(sound[2 * SAMPLES * 4:15 * SAMPLES * 4]))
         self.assertFalse(any(sound[15 * SAMPLES * 4:]))
+
+    def test_full_disk_stops_retries_without_replacing_an_old_video(self):
+        clip = Clip(self.track, TestResources(), 0, self.track.ticks, full=True)
+        path = self.root / 'old.mp4'
+        path.write_bytes(b'old')
+        with patch('pop2.clip_video.encoder', return_value='helper'), \
+                patch('pop2.clip_mp4.candidates', return_value=('nvenc', 'x264')), \
+                patch('pop2.clip_mp4.encode', return_value=False) as run, \
+                patch('pop2.clip_mp4.shutil.disk_usage') as disk:
+            disk.return_value.free = 0
+            with self.assertRaises(OSError) as caught:
+                clip.export(path)
+        self.assertEqual(caught.exception.errno, errno.ENOSPC)
+        self.assertEqual(run.call_count, 1)
+        self.assertEqual(path.read_bytes(), b'old')
+        self.assertEqual(list(self.root.iterdir()), [path])
 
     def test_only_explicit_full_mp4_can_exceed_the_trim_limit(self):
         segment(self.track, 5, [pose(3)] * 470)

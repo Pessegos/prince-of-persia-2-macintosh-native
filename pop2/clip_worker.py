@@ -1,6 +1,7 @@
 """Private export worker. No window, live mixer, input handling or campaign writes."""
 
 from collections import deque
+import errno
 import json
 import os
 from pathlib import Path
@@ -129,6 +130,8 @@ class Renderer:
                 self.send(self.current, 'conflict')
             except Cancelled:
                 self.send(self.current, 'cancelled')
+            except OSError as error:
+                self.send(self.current, 'space' if error.errno == errno.ENOSPC else 'failed')
             except Exception:
                 # This is the boundary of an isolated job. Any error here
                 # (including a missing system library) must unblock the queue.

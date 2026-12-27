@@ -1,8 +1,10 @@
 """Cancellable, one-pass MP4 export. Each recorded image crosses the pipe once."""
 
 from concurrent.futures import ThreadPoolExecutor
+import errno
 import os
 from pathlib import Path
+import shutil
 import subprocess
 from threading import Event, Thread
 import time
@@ -198,4 +200,8 @@ def export_mp4(clip, binary, path, intervals, settings, progress, report):
                 return mixer.missing
         finally:
             pictures.close()
+        # A full volume can make FFmpeg close its pipe just like a
+        # missing driver. Do not retry an entire run on every device.
+        if shutil.disk_usage(path.parent).free < 65536:
+            raise OSError(errno.ENOSPC, 'Not enough space to finish the video')
     raise OSError('MP4 encoder failed')
