@@ -2,6 +2,7 @@
 
 import functools
 import math
+import os
 from pathlib import Path
 import sys
 import time
@@ -51,7 +52,12 @@ def game_display(scene, *, background=False):
     else:
         profile = getattr(scene, 'display_filter', 'original')
         integer = getattr(scene, 'integer_scaling', False)
-    if getattr(getattr(scene, 'display_renderer', None), 'unavailable', False):
+        active = getattr(getattr(scene, 'shaders', None), 'active', None)
+        if active:
+            # Keep the route back to a built-in filter readable even if a
+            # third-party shader draws a black or heavily distorted picture.
+            profile = 'original' if getattr(menu, 'page', None) in ('options', 'display') else active.key
+    if not profile.startswith('slang:') and getattr(getattr(scene, 'display_renderer', None), 'unavailable', False):
         profile = 'original'
     if not background and (getattr(scene, 'dev_menu', None) is not None
             or (getattr(menu, 'page', None) in ('screenshots', 'saves', 'cutscenes')
@@ -61,6 +67,26 @@ def game_display(scene, *, background=False):
 
 
 def display_frame(scene, source, size, profile, *, dib=False):
+    if profile.startswith('slang:'):
+        # A preset operates on the composed native raster. It cannot safely
+        # process a wide map, a replay inset or an independently scaled mask.
+        if source.size != VISIBLE_SIZE:
+            return source.resize(size, Image.Resampling.NEAREST)
+        preview = getattr(scene.game_menu, 'preview_filter', '') == profile
+        base = scene.kept_menu_underlay() if preview else None
+        frame = scene.shaders.render(base.crop(VISIBLE_VIEWPORT) if base is not None else source,
+                                     size, profile, dib=dib)
+        if frame is None:
+            active = scene.shaders.active
+            fallback = active.key if active else scene.display_filter
+            return display_frame(scene, source, size, fallback, dib=dib)
+        if preview and not dib:
+            # Leave the controls independent of shader curvature and bloom.
+            top = round(364 * size[1] / VISIBLE_SIZE[1])
+            if top < size[1]:
+                bar = source.crop((0, 364, *VISIBLE_SIZE))
+                frame.paste(bar.resize((size[0], size[1] - top), Image.Resampling.NEAREST), (0, top))
+        return frame
     if profile == 'original':
         return source.resize(size, Image.Resampling.NEAREST)
     if getattr(scene, 'display_renderer', None) is None:
@@ -81,6 +107,8 @@ def display_page(scene, image, origin=(0, 0), height=None):
 def display_tools(scene, overlay, background, profile):
     """F3 uses the native raster, with its own scale over the paused game."""
     size = background.size
+    if profile.startswith('slang:'):
+        profile = 'original'
     layer = display_frame(scene, overlay, size, profile)
     if profile != 'original':
         layer.putalpha(overlay.getchannel('A').resize(size, Image.Resampling.NEAREST))
@@ -643,7 +671,8 @@ class WindowControls(InputRouting):
 
     def pause_if_unfocused(self):
         self.focus_pause_after_id = None
-        if getattr(self, "screenshot_dialog_active", False) or getattr(self, 'replay_dialog_active', False):
+        if (getattr(self, "screenshot_dialog_active", False) or getattr(self, 'replay_dialog_active', False)
+                or getattr(getattr(self, 'shaders', None), 'choosing', False)):
             return
         if (getattr(self, "copy_challenge", None) is not None
                 and getattr(self, 'cutscene_replay', None) is None
@@ -843,6 +872,8 @@ class WindowControls(InputRouting):
             self.dispose_cutscene_strip()
         self.dispose_screenshot_gallery()
         self.stop_route_viewer()
+        if getattr(self, 'shaders', None):
+            self.shaders.leave()
         self.game_menu = None
         self.ui_hover_target = None
         if (self.level_navigation_available() and self.combat is not None
@@ -1743,6 +1774,8 @@ class WindowControls(InputRouting):
             self.game_menu.potion_colors = getattr(self, 'potion_colors', 'mac')
             self.game_menu.display_filter = getattr(self, 'display_filter', 'original')
             self.game_menu.integer_scaling = getattr(self, 'integer_scaling', False)
+            if getattr(self, 'shaders', None):
+                self.shaders.sync(self.game_menu)
             if self.game_menu.page == 'display':
                 renderer = getattr(self, 'display_renderer', None)
                 self.game_menu.filter_unavailable = renderer is not None and renderer.unavailable
@@ -1857,6 +1890,8 @@ class WindowControls(InputRouting):
             # CanvasBitmap, and the strip (a canvas of its own) stayed over it.
             self.release_cutscene_gallery()
         self.dispose_screenshot_gallery()
+        if getattr(self, 'shaders', None):
+            self.shaders.leave()
         self.game_menu = None
         if getattr(self, 'dos_preparation', None) is None:
             self.soundtrack_status = ()   # what came of it has been seen
@@ -2042,10 +2077,16 @@ class WindowControls(InputRouting):
         elif action == "fullscreen":
             self.toggle_fullscreen()
             self.render()
+        elif action in ('shader_aperture', 'shader_royale', 'shader_file', 'shader_cancel'):
+            self.shaders.choose(action)
         elif action in ("display_filter", "integer_scaling", "display_apply"):
-            self.display_filter = menu.display_filter
-            self.integer_scaling = not menu.integer_scaling if action == "integer_scaling" else menu.integer_scaling
-            remember(display_filter=self.display_filter, integer_scaling=self.integer_scaling)
+            integer = not menu.integer_scaling if action == "integer_scaling" else menu.integer_scaling
+            if getattr(self, 'shaders', None):
+                self.shaders.apply(menu.display_filter, integer)
+            else:
+                self.integer_scaling = integer
+                self.display_filter = menu.display_filter
+                remember(display_filter=self.display_filter, integer_scaling=self.integer_scaling)
             self.redraw_menu()
         elif action == "potion_colors":
             self.potion_colors = menu.potion_colors
@@ -2843,7 +2884,7 @@ class WindowControls(InputRouting):
     def menu_key_action(self, menu, event):
         fields = ('page', 'focus', 'dropdown', 'option_index', 'level_index', 'screen_index',
                   'screenshot_scale', 'music_source', 'potion_colors', 'discord_presence',
-                  'display_filter', 'integer_scaling', 'preview_filter', 'preview_integer',
+                  'display_filter', 'integer_scaling', 'preview_filter', 'preview_integer', 'shader_picker',
                   *(f'{kind}_volume' for kind in VOLUME_KINDS))
         def state():
             if menu.page == 'hall' and menu.hall_page is not None:
@@ -4243,9 +4284,11 @@ class WindowControls(InputRouting):
             filtered = None
             if background is not None and profile != 'original':
                 filtered = display_tools(self, source, background, profile)
-            elif profile != 'original' and not (menu is not None and menu.preview_enabled and profile in TUBES):
+            elif profile != 'original' and not (menu is not None and menu.preview_enabled
+                                                 and (profile in TUBES or profile.startswith('slang:'))):
                 filtered = display_frame(self, source, size, profile)
-                if self.display_renderer.unavailable and getattr(game_menu, 'page', None) == 'display':
+                if (not profile.startswith('slang:') and self.display_renderer.unavailable
+                        and getattr(game_menu, 'page', None) == 'display'):
                     # The driver failed for the first time on this draw. Show the
                     # warning immediately, with subsequent draws using Original.
                     self.redraw_menu()
@@ -4492,7 +4535,9 @@ class WindowControls(InputRouting):
         and controls, the tools): only the pixels that changed go into the window's photo,
         enlarged as the whole page is. A new photo of the whole window for each option the
         pointer passed, which Tk then painted again in full, took about 30 ms at 3440x1440."""
-        if (previous is None or previous.photo is not self.image_ref or previous.size != size
+        # External passes may mix arbitrarily distant pixels. No fixed damage
+        # radius can safely patch just the changed buttons or text.
+        if (profile.startswith('slang:') or previous is None or previous.photo is not self.image_ref or previous.size != size
                 or previous.profile != profile or previous.source.size != source.size
                 or previous.background is not background
                 or previous.source.mode != 'RGBA' or source.mode != 'RGBA'):
@@ -4600,6 +4645,9 @@ class WindowControls(InputRouting):
     def close_bitmap_presenter(self, event):
         if event.widget is not self.root:
             return
+        if getattr(self, 'shaders', None):
+            self.shaders.close()
+            self.shaders = None
         if getattr(self, 'display_renderer', None) is not None:
             self.display_renderer.close()
             self.display_renderer = None
@@ -4611,6 +4659,9 @@ class WindowControls(InputRouting):
         # Hidden replays and artwork exports also construct scenes, but never run the game.
         from pop2.career import Career
 
+        if os.environ.get('POP2_SLANG_RUNTIME'):
+            from pop2.slang.session import enable
+            enable(self, load_preferences().external_shader)
         self.presence.configure()
         if not getattr(self, 'return_to_launcher', False):
             self.root.protocol('WM_DELETE_WINDOW', self.exit_game)

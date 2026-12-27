@@ -1,0 +1,353 @@
+"""Opt-in hidden-window checks at the real Display, Tk and screenshot boundaries."""
+
+import os
+import time
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+import numpy as np
+from PIL import Image, ImageTk
+
+from pop2 import window_controls
+from pop2.bitmap_presenter import CanvasBitmap
+from pop2.game_ui import VISIBLE_VIEWPORT, fit_viewport
+from pop2.preferences import DISPLAY_FILTERS, load_preferences
+from pop2.screenshots import ScreenshotSettings
+from pop2.slang.session import ERRORS, ShaderSession, enable
+from tests import test_cutscene_viewer, test_game_menu
+from tests.test_slang_worker import DLL, PASS, ROOT, SHADER
+
+
+@unittest.skipUnless(ROOT and DLL, 'provide a local Slang collection and runtime for hidden-window tests')
+class SessionTests(unittest.TestCase):
+    press = test_game_menu.GameMenuSceneTests.press
+    event = staticmethod(test_game_menu.GameMenuSceneTests.event)
+    settle_screenshot_gallery = test_game_menu.GameMenuSceneTests.settle_screenshot_gallery
+    displayed_screenshots = test_game_menu.GameMenuSceneTests.displayed_screenshots
+    displayed_gallery = test_cutscene_viewer.ViewerSceneTests.displayed_gallery
+
+    def setUp(self):
+        test_cutscene_viewer.ViewerSceneTests.setUp(self)
+        scene = self.scene
+        with patch.dict(os.environ, {'POP2_SLANG_RUNTIME': DLL, 'POP2_SLANG_ROOT': ROOT}):
+            enable(scene, load_preferences().external_shader)
+        self.assertEqual(scene.root.state(), 'withdrawn')
+        self.faults = []
+        scene.root.report_callback_exception = lambda *exc: self.faults.append(exc[1])
+        self.addCleanup(self.assertEqual, self.faults, [])
+        self.addCleanup(scene.root.update_idletasks)
+        self.addCleanup(scene.close_game_menu)
+        self.addCleanup(scene.close_dev_mode)
+        for obj, attr, value in [(scene.canvas, 'winfo_width', 1400), (scene.canvas, 'winfo_height', 800),
+                                 (scene, 'show_screenshot_toast', None), (ScreenshotSettings, 'save', None)]:
+            p = patch.object(obj, attr, return_value=value)
+            p.start()
+            self.addCleanup(p.stop)
+        scene.render()
+
+    def wait(self):
+        s = self.scene
+        deadline = time.monotonic() + 40
+        while s.shaders.loading and time.monotonic() < deadline:
+            s.root.update()
+            time.sleep(.005)
+        self.assertFalse(s.shaders.loading)
+        self.assertFalse(self.faults)
+
+    def start(self, row, file=None):
+        s = self.scene
+        if not s.game_menu or s.game_menu.page != 'display':
+            s.open_game_menu('display')
+        menu = s.game_menu
+        if not menu.shader_picker:
+            menu.focus = 3
+            self.press('Return')
+        self.assertTrue(menu.shader_picker)
+        menu.focus = row
+        with patch('tkinter.filedialog.askopenfilename', return_value=str(file) if file else '') as picker:
+            self.press('Return')
+        self.assertEqual(picker.called, row == 2)
+        return menu
+
+    def select(self, name):
+        s = self.scene
+        menu = self.start({'aperture': 0, 'royale': 1}[name])
+        self.wait()
+        self.assertTrue(menu.preview_filter, menu.shader_error)
+        self.press('Return')
+        self.assertEqual(s.shaders.active.action, 'shader_' + name)
+        self.assertFalse(menu.preview_filter)
+        s.close_game_menu()
+
+    def filtered(self, raw, size):
+        shaders = self.scene.shaders
+        return shaders.active.worker.render(raw, size, shaders.number)
+
+    def test_compare_without_advancing_or_changing_saved_mode_until_applied(self):
+        s = self.scene
+        self.select('aperture')
+        kept = s.shaders.active
+        number = s.shaders.number
+        before = load_preferences()
+        self.assertEqual(before.display_filter, 'original')
+        self.assertEqual(before.external_shader, kept.saved())
+        menu = self.start(1)
+        self.wait()
+        candidate = s.shaders.candidate
+        self.assertEqual(menu.preview_filter, candidate.key)
+        self.assertEqual(menu.display_choices[candidate.key], 'CRT Royale')
+        self.press('Up')
+        for key in (kept.key, *reversed(DISPLAY_FILTERS), candidate.key):
+            self.press('Left')
+            self.assertEqual(window_controls.game_display(s), (key, True))
+        self.assertEqual(s.shaders.number, number)
+        self.press('Escape')
+        self.assertIsNone(candidate.worker.process)
+        self.assertIs(s.shaders.active, kept)
+        self.assertEqual(load_preferences(), before)
+        self.start(0)
+        self.wait()
+        self.assertEqual(menu.preview_filter, kept.key)
+        self.assertEqual(len(menu.display_choices), 5)
+        self.press('Escape')
+        self.start(1)
+        self.wait()
+        self.press('Up')
+        self.press('Return')
+        self.assertTrue(load_preferences().integer_scaling)
+        self.assertTrue(load_preferences().external_shader['progressive'])
+        self.assertIsNone(kept.worker.process)
+        self.assertEqual(window_controls.game_display(s)[0], 'original')
+        menu.focus = 0
+        self.press('Return')
+        self.press('Down')
+        self.press('Return')
+        self.assertEqual(load_preferences().external_shader, {})
+        self.assertEqual(menu.display_filter, 'original')
+        self.assertIsNone(s.shaders.active)
+        self.assertEqual(menu.display_choices, DISPLAY_FILTERS)
+
+    def test_cancel_file_load_shortcut_and_failed_file_leave_last_working_mode(self):
+        s = self.scene
+        self.select('aperture')
+        kept = s.shaders.active
+        menu = self.start(2)
+        self.assertFalse(menu.shader_loading or menu.shader_error)
+        self.start(1)
+        pending = s.shaders.loading
+        self.press('Escape')
+        self.assertFalse(menu.shader_loading)
+        self.assertIsNone(pending.worker.process)
+        self.start(2, Path(self.directory.name) / 'gone.slangp')
+        self.wait()
+        self.assertEqual(menu.shader_error, ERRORS['missing'])
+        self.assertIs(s.shaders.active, kept)
+        self.assertEqual(load_preferences().external_shader, kept.saved())
+        self.start(1)
+        pending = s.shaders.loading
+        self.press('F1')
+        self.assertIsNone(pending.worker.process)
+        self.assertIs(s.shaders.active, kept)
+        self.assertIsNone(getattr(s, 'display_renderer', None))
+        s.close_game_menu()
+        self.assertEqual(window_controls.game_display(s)[0], kept.key)
+
+    def test_file_preview_restart_and_rejection_of_changed_resources(self):
+        s = self.scene
+        folder = Path(self.directory.name)
+        preset = folder / 'Original.slangp'
+        shader = folder / 'pass.slang'
+        preset.write_text(PASS)
+        shader.write_text(SHADER)
+        menu = self.start(2, preset)
+        self.wait()
+        self.assertNotEqual(menu.display_choices[menu.preview_filter], 'Original')
+        self.assertFalse(load_preferences().external_shader)
+        self.press('Return')
+        saved = load_preferences().external_shader
+        self.assertEqual(Path(saved['path']), preset)
+        self.assertFalse(saved['progressive'])
+
+        def restart():
+            s.shaders.close()
+            s.shaders = ShaderSession(s, DLL, ROOT)
+            s.shaders.restore(saved)
+            s.redraw_menu()
+            self.assertTrue(menu.shader_loading)
+            self.wait()
+
+        restart()
+        self.assertEqual(s.shaders.active.saved(), saved)
+        shader.write_text(SHADER + '\n// changed\n')
+        restart()
+        self.assertIsNone(s.shaders.active)
+        self.assertEqual(menu.shader_error, ERRORS['changed'])
+        self.assertFalse(load_preferences().external_shader)
+        self.assertEqual(menu.display_choices, DISPLAY_FILTERS)
+
+    def test_cancel_restoring_shader_is_not_overridden_later(self):
+        s = self.scene
+        self.select('aperture')
+        saved = s.shaders.active.saved()
+        s.shaders.close()
+        s.shaders.restore(saved)
+        pending = s.shaders.loading
+        s.open_game_menu('display')
+        self.assertTrue(s.game_menu.shader_loading)
+        self.press('Escape')
+        self.assertIsNone(pending.worker.process)
+        self.assertFalse(load_preferences().external_shader)
+        self.assertEqual(s.game_menu.page, 'display')
+        self.assertFalse(s.game_menu.shader_loading)
+
+    def test_lost_worker_before_and_after_apply_never_poisons_builtin_filters(self):
+        s = self.scene
+        s.open_game_menu('display')
+        self.press('Return')
+        self.press('Down')
+        self.press('Return')
+        self.assertEqual(s.display_filter, 'sharp')
+        self.select('aperture')
+        kept = s.shaders.active
+        menu = self.start(1)
+        self.wait()
+
+        def kill(selection):
+            process = selection.worker.process
+            process.terminate()
+            process.join(5)
+            self.assertFalse(process.is_alive())
+
+        self.press('Up')
+        kill(s.shaders.candidate)
+        self.press('Return')
+        self.assertIs(s.shaders.active, kept)
+        self.assertEqual(menu.shader_error, ERRORS['lost'])
+        self.assertFalse(s.integer_scaling)
+        s.close_game_menu()
+        kill(kept)
+        s.render()
+        s.root.update()
+        self.assertIsNone(s.shaders.active)
+        self.assertEqual(window_controls.game_display(s)[0], 'sharp')
+        self.assertFalse(s.display_renderer.unavailable)
+        self.assertFalse(load_preferences().external_shader)
+
+    def test_running_bitmap_resize_and_paused_return_use_the_same_source(self):
+        s = self.scene
+        self.select('aperture')
+        # Exercise the actual Windows DIB copy without changing desktop geometry
+        # or issuing a paint to a physical window.
+        with patch.object(s, 'fullscreen', True), patch.object(CanvasBitmap, 'redraw'):
+            number = s.shaders.number
+            for canvas, integer in [((1280, 900), False), ((1920, 1080), True), ((1400, 800), False)]:
+                s.integer_scaling = integer
+                s.present_viewport(canvas)
+                size, position = fit_viewport(*canvas, integer=integer)
+                bitmap = s.bitmap_presenter.bitmap
+                self.assertEqual((bitmap.size, s.bitmap_presenter.position), (size, position))
+                stride = (size[0] * 3 + 3) & ~3
+                actual = Image.frombytes('RGB', size, bitmap.tobytes(), 'raw', 'BGR', stride, -1)
+                raw = s.native_viewport.crop(VISIBLE_VIEWPORT)
+                self.assertTrue(actual.tobytes() == self.filtered(raw, size).convert('RGB').tobytes())
+                self.assertEqual(s.shaders.number, number)
+            self.press('F1')
+            self.assertIsNone(s.bitmap_presenter)
+            self.assertEqual(s.shaders.number, number)
+
+    def test_missing_runtime_preserves_the_four_installed_choices(self):
+        s = self.scene
+        s.shaders.library = Path(self.directory.name) / 'librashader.dll'
+        menu = self.start(0)
+        self.wait()
+        self.assertEqual(menu.shader_error, ERRORS['runtime'])
+        self.assertIsNone(s.shaders.active)
+        self.press('Escape')
+        self.assertEqual(menu.display_choices, DISPLAY_FILTERS)
+        menu.focus = 2
+        self.press('Return')
+        for key in (*tuple(DISPLAY_FILTERS)[1:], 'original'):
+            self.press('Right')
+            self.assertEqual(window_controls.game_display(s)[0], key)
+        self.assertFalse(s.display_renderer.unavailable)
+
+    def test_gallery_filter_menu_flags_and_both_shortcuts(self):
+        s = self.scene
+        for name in ('aperture', 'royale'):
+            with self.subTest(name=name), TemporaryDirectory() as directory:
+                self.select(name)
+                folder = Path(directory)
+                s.screenshot_settings = ScreenshotSettings(folder, 2)
+                colour = (51, 153, 217)
+                for i in range(8):
+                    Image.new('RGB', (110 + i, 121), colour).save(folder / f'{i}.png')
+                self.press('F2')
+                gallery = self.settle_screenshot_gallery()
+                raw = s.screenshot_viewport.crop(VISIBLE_VIEWPORT)
+                clean = raw.convert('RGB').resize((1020, 768), Image.Resampling.NEAREST)
+                filtered = self.filtered(raw, clean.size).convert('RGB')
+                self.assertNotEqual(clean.tobytes(), filtered.tobytes())
+                shown = np.asarray(self.displayed_screenshots())
+                for area in (gallery.LIST, gallery.PREVIEW):
+                    x, y, right, bottom = gallery.pixel_rect(area, self.displayed_screenshots().size)
+                    self.assertGreater(np.all(shown[y:bottom, x:right] == colour, axis=2).sum(), 1000)
+                for menus, effect, key in [(False, False, False), (False, True, False),
+                                           (True, True, False), (False, False, True),
+                                           (True, False, False), (True, True, True)]:
+                    gallery.focus = 12
+                    if not key:
+                        gallery.include_ui = menus
+                        gallery.include_filter = effect
+                    expected = filtered if effect else clean
+                    if menus:
+                        source = s.capture_menu_background(2, s.shaders.active.key if effect else 'original')
+                        page = s.draw_screenshot_notice(gallery.draw(source, s.ui_font))
+                        expected = page.crop((2, 0, 1022, 768)).convert('RGB')
+                    if key:
+                        self.press('F8', state=int(menus))
+                    else:
+                        s.apply_game_action(gallery.key('Return'))
+                    self.settle_screenshot_gallery()
+                    with Image.open(gallery.entry.path) as png:
+                        self.assertEqual(png.size, clean.size)
+                        self.assertTrue(png.tobytes() == expected.tobytes(), (name, menus, effect, key))
+                self.assertFalse(s.shaders.error)
+                self.press('F2')
+
+    def test_native_pages_tools_map_and_viewer(self):
+        s = self.scene
+        for name in ('aperture', 'royale'):
+            with self.subTest(name=name):
+                self.select(name)
+                self.press('F1')
+                for focus in (1, 4, 7):
+                    s.game_menu.focus = focus
+                    s.redraw_menu()
+                    raw = s.native_viewport.crop(VISIBLE_VIEWPORT)
+                    expected = self.filtered(raw, fit_viewport(1400, 800)[0])
+                    self.assertTrue(test_game_menu.window_photo(s) == expected.convert('RGB').tobytes(),
+                                    (name, focus))
+                s.apply_game_action('cutscenes')
+                viewer = s.game_menu.cutscene_viewer
+                for scroll in (0, 22, 81, 5):
+                    viewer.scroll = viewer.scroll_target = scroll
+                    s.present_viewport()
+                    expected = s.cutscene_gallery_frame(s.image_ref_size, capture=True)
+                    self.assertTrue(self.displayed_gallery().tobytes() == expected.convert('RGB').tobytes())
+                s.close_game_menu()
+                s.open_dev_mode()
+                panel = s.native_viewport.crop(VISIBLE_VIEWPORT)
+                base = s.dev_menu_source[2]
+                expected = Image.alpha_composite(base, panel.resize(base.size, Image.Resampling.NEAREST))
+                self.assertTrue(test_game_menu.window_photo(s) == expected.convert('RGB').tobytes())
+                s.dev_menu.open_map()
+                s.redraw_dev_menu()
+                for focus in (0, 5):
+                    s.dev_menu.focus = focus
+                    s.redraw_dev_menu()
+                    expected = s.dev_map_frame[1].convert('RGB')
+                    self.assertTrue(ImageTk.getimage(s.image_ref).convert('RGB').tobytes() == expected.tobytes())
+                s.close_dev_mode()
+                self.assertFalse(s.shaders.error)

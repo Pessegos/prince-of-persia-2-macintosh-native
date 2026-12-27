@@ -269,7 +269,7 @@ class GameMenu:
             MenuItem("integer_scaling", "Integer scaling", self.display_size, checked=self.integer_scaling),
             MenuItem("display_preview", "Preview", ""),
             *extra,
-            MenuItem("display_back", "Back", ""),
+            MenuItem("display_back", "Cancel" if self.shader_loading else "Back", ""),
         )
 
     def set_display_size(self, size):
@@ -295,7 +295,8 @@ class GameMenu:
     def display_help(self):
         action = self.display_items[self.focus].action
         if self.shader_loading:
-            return ("Loading " + self.shader_loading + "...", "Press Esc to cancel.")
+            hint = "Press Esc to cancel." if self.shader_picker else "Press Esc to turn it off."
+            return ("Loading " + self.shader_loading + "...", hint)
         if self.shader_error and not self.dropdown:
             return self.shader_error
         if action == "shader_page":
@@ -388,9 +389,9 @@ class GameMenu:
         if self.preview_filter:
             self.preview_filter = ""
             return "shader_cancel" if self.shader_picker else "changed"
+        if self.shader_loading:
+            return "shader_cancel"
         if self.shader_picker:
-            if self.shader_loading:
-                return "shader_cancel"
             self.shader_picker = False
             self.shader_error = ()
             self.focus = 3

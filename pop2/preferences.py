@@ -55,6 +55,8 @@ class Preferences:
     speedrun_target: str = 'best'
     speedrun_no_loads: bool = False
     display_filter: str = 'original'
+    # Optional local preview. The standard filter remains the saved fallback.
+    external_shader: dict = field(default_factory=dict)
     integer_scaling: bool = False
     ghost_mode: str = 'off'
     ghost_practice: str = 'off'

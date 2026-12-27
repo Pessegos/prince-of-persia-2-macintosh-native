@@ -1,0 +1,326 @@
+"""The Display page's local shader session. No shader runs in the Tk process."""
+
+import logging
+import os
+import re
+import sys
+import tkinter as tk
+from dataclasses import dataclass
+from pathlib import Path
+
+from pop2.game_ui import VISIBLE_SIZE, VISIBLE_VIEWPORT, fit_viewport
+from pop2.paths import BUNDLED, restored, stored
+from pop2.preferences import DISPLAY_FILTERS, remember
+
+from .abi import ShaderError
+from .worker import Presenter
+
+LOG = logging.getLogger(__name__)
+PRESETS = {'shader_aperture': ('crt-aperture.slangp', 'CRT Aperture'),
+           'shader_royale': ('crt-royale.slangp', 'CRT Royale')}
+ERRORS = {
+    'runtime': ('Shader runtime unavailable.', 'Check the test installation.'),
+    'missing': ('Preset or resource missing.', 'Check the selected folder.'),
+    'changed': ('The preset files have changed.', 'Preview again before applying.'),
+    'preset': ('Unsupported shader preset.', 'Check its files and settings.'),
+    'compile': ('Could not compile this shader.', 'Try another preset.'),
+    'draw': ('Could not draw this shader.', 'Try a smaller window.'),
+    'timeout': ('Shader stopped responding.', 'Try another preset.'),
+    'lost': ('Shader process stopped.', 'Choose the preset to retry.'),
+    'folder': ('Choose a local .slangp file.', 'Only use presets you trust.'),
+}
+
+
+def enable(scene, saved):
+    """Source-only trial. A preset or preferences file cannot supply the DLL."""
+    if sys.platform == 'win32' and not BUNDLED:
+        scene.shaders = ShaderSession(scene, os.environ['POP2_SLANG_RUNTIME'], os.getenv('POP2_SLANG_ROOT'))
+        scene.shaders.restore(saved)
+
+
+def local_path(path):
+    return (path.is_absolute() and not path.drive.startswith('\\\\')
+            and '\0' not in str(path) and '..' not in path.parts)
+
+
+def menu_name(path, font, taken=()):
+    """Bound the name to the original selector and its Macintosh glyph set."""
+    name = path.stem.replace('_', ' ').replace('+', '-').strip() or 'Preset'
+    chars = name.encode('mac_roman', errors='replace')
+    text = bytes(c if c in font.glyphs else 63 for c in chars).decode('mac_roman')
+    def shorten(suffix):
+        if font.text(text + suffix).width <= 125:
+            return text + suffix
+        prefix = text
+        while prefix and font.text(prefix + '...' + suffix).width > 125:
+            prefix = prefix[:-1]
+        return prefix + '...' + suffix
+
+    label = shorten('')
+    return shorten(' (2)') if label in taken else label
+
+
+@dataclass
+class Selection:
+    key: str
+    name: str
+    action: str
+    path: Path
+    worker: Presenter
+
+    def saved(self):
+        return {'path': stored(self.path), 'progressive': self.action == 'shader_royale',
+                'fingerprint': self.worker.fingerprint}
+
+    def close(self):
+        try:
+            self.worker.close()
+        except (OSError, RuntimeError, BufferError):
+            LOG.warning('Could not release the external shader', exc_info=True)
+
+
+class ShaderSession:
+    """Hold the active filter until a complete preview is explicitly accepted."""
+
+    def __init__(self, scene, library, root):
+        self.scene = scene
+        self.library = Path(library)
+        self.root = Path(root) if root else None
+        self.active = self.candidate = self.loading = None
+        self.owner = self.timer = self.notice = None
+        self.last_path = self.previous_frame = None
+        self.number = self.serial = 0
+        self.error = ()
+        self.choosing = False
+
+    def restore(self, saved):
+        """Only reopen previously applied, byte-identical local resources."""
+        if not isinstance(saved, dict):
+            return
+        path, digest = saved.get('path'), saved.get('fingerprint')
+        if not isinstance(path, str) or not path or not isinstance(digest, str):
+            return
+        if not re.fullmatch('[0-9a-f]{64}', digest) or type(saved.get('progressive')) is not bool:
+            return
+        path = restored(path)
+        if not local_path(path) or path.suffix.lower() != '.slangp':
+            return
+        action = 'shader_file'
+        if self.root is not None:
+            for tag, (file, _) in PRESETS.items():
+                if path == self.root / 'crt' / file and saved['progressive'] == (tag == 'shader_royale'):
+                    action = tag
+        if saved['progressive'] and action != 'shader_royale':
+            return
+        self._start(action, path, digest)
+
+    def sync(self, menu):
+        """Send only mode keys and text to the page. Drop abandoned previews."""
+        if self.owner is not None and (menu is not self.owner or menu.page != 'display' or not menu.shader_picker):
+            self.cancel()
+        if menu.page != 'display':
+            return
+        menu.shader_enabled = True
+        menu.shader_names = {s.key: s.name for s in (self.active, self.candidate) if s}
+        menu.shader_selected = self.active.action if self.active else ''
+        menu.shader_loading = self.loading.name if self.loading else ''
+        if self.active:
+            menu.display_filter = self.active.key
+        if self.error:
+            menu.shader_error, self.error = self.error, ()
+
+    def _browse(self):
+        from tkinter import filedialog
+
+        scene = self.scene
+        initial = self.last_path.parent if self.last_path else self.root / 'crt' if self.root else None
+        self.choosing = True
+        try:
+            choice = filedialog.askopenfilename(
+                parent=scene.root, title='Choose a trusted Slang preset',
+                initialdir=str(initial) if initial and initial.is_dir() else str(Path.home()),
+                filetypes=[('Slang presets', '*.slangp')])
+            return Path(choice) if choice else None
+        finally:
+            self.choosing = False
+            scene.pause_resume_keys.update(scene.window_keys_down)
+
+    def choose(self, action):
+        scene = self.scene
+        menu = scene.game_menu
+        if self.choosing or not menu:
+            return
+        if action == 'shader_cancel':
+            if self.loading and self.owner is None:
+                remember(external_shader={})
+            self.cancel()
+            scene.redraw_menu()
+            return
+        if not menu.shader_picker:
+            return
+        self.cancel()
+        try:
+            if action == 'shader_file':
+                path = self._browse()
+            else:
+                path = self.root / 'crt' / PRESETS[action][0] if self.root else None
+                if path is None:
+                    self.error = ERRORS['missing']
+        except (OSError, tk.TclError):
+            path = None
+            self.error = ERRORS['folder']
+        if scene.game_menu is not menu or not menu.shader_picker or scene.shaders is not self:
+            return
+        if path:
+            self.owner = menu
+            self._start(action, path)
+        scene.redraw_menu()
+
+    def _start(self, action, path, expected=''):
+        try:
+            if not local_path(path) or path.suffix.lower() != '.slangp':
+                raise ShaderError('folder')
+            self.last_path = path
+            # A collection may legitimately reference shared folders above crt/.
+            # Otherwise a manually chosen preset gets just its containing directory.
+            root = self.root if self.root and path.is_relative_to(self.root) else next(
+                (p for p in path.parents if p.name.lower() == 'shaders_slang'), path.parent)
+            scene = self.scene
+            name = (PRESETS[action][1] if action in PRESETS else
+                    menu_name(path, scene.ui_font, (*DISPLAY_FILTERS.values(), *(label for _, label in PRESETS.values()))))
+            w, h = scene.canvas.winfo_width(), scene.canvas.winfo_height()
+            size = fit_viewport(w, h, integer=scene.integer_scaling)[0] if min(w, h) > 1 else VISIBLE_SIZE
+            source = scene.screenshot_viewport.crop(VISIBLE_VIEWPORT)
+            worker = Presenter(self.library, root, path, source, size,
+                               progressive=action == 'shader_royale', expected=expected)
+            self.serial += 1
+            self.loading = Selection(f'slang:{self.serial}', name, action, path, worker)
+            self.timer = scene.root.after(16, self.poll)
+        except (OSError, ValueError, RuntimeError) as exc:
+            self._failed(exc, restoring=bool(expected))
+
+    def poll(self):
+        self.timer = None
+        if self.loading is None:
+            return
+        scene, menu = self.scene, self.owner
+        if menu is not None and (scene.game_menu is not menu or menu.page != 'display' or not menu.shader_picker):
+            self.cancel()
+            return
+        try:
+            if not self.loading.worker.ready():
+                self.timer = scene.root.after(16, self.poll)
+                return
+        except (OSError, ValueError, RuntimeError) as exc:
+            self._failed(exc, restoring=menu is None)
+            if menu:
+                scene.redraw_menu()
+            return
+        if menu is None:
+            page = scene.game_menu
+            self.active, self.loading = self.loading, None
+            if page:
+                scene.redraw_menu()
+            else:
+                scene.present_viewport()
+        else:
+            trial, self.loading = self.loading, None
+            if self.active and trial.saved() == self.active.saved():
+                # Reselecting the same unchanged preset needs only one slot
+                # in the comparison and only one live rendering process.
+                trial.close()
+                menu.preview_filter = self.active.key
+            else:
+                if self.active and trial.name == self.active.name:
+                    trial.name = menu_name(trial.path, scene.ui_font, (self.active.name,))
+                self.candidate = trial
+                menu.preview_filter = trial.key
+            menu.preview_integer = scene.integer_scaling
+            scene.redraw_menu()
+
+    def _failed(self, exc, *, restoring=False):
+        reason = str(exc) if isinstance(exc, ShaderError) else 'draw' if isinstance(exc, ValueError) else 'lost'
+        self.error = ERRORS.get(reason, ERRORS['lost'])
+        LOG.warning('External shader unavailable (%s)', reason)
+        self.cancel()
+        if restoring:
+            remember(external_shader={})
+        if self.notice is None:
+            self.notice = self.scene.root.after_idle(self._report)
+
+    def _report(self):
+        self.notice = None
+        if not self.error:
+            return
+        if getattr(self.scene.game_menu, 'page', None) == 'display':
+            self.scene.redraw_menu()
+        elif self.scene.game_menu is None:
+            self.scene.show_toast(self.error[0])
+
+    def apply(self, profile, integer):
+        """Keep the saved built-in choice as the external shader's fallback."""
+        scene = self.scene
+        if self.candidate and profile == self.candidate.key:
+            try:
+                if not self.candidate.worker.ready():
+                    raise ShaderError('lost')
+            except (OSError, ValueError, RuntimeError) as exc:
+                self._failed(exc)
+                return
+            if self.active:
+                self.active.close()
+            self.active, self.candidate = self.candidate, None
+        self.cancel()
+        scene.integer_scaling = integer
+        if profile in DISPLAY_FILTERS:
+            if self.active:
+                self.active.close()
+                self.active = None
+            scene.display_filter = profile
+        remember(display_filter=scene.display_filter, integer_scaling=scene.integer_scaling,
+                 external_shader=self.active.saved() if self.active else {})
+
+    def render(self, source, size, profile, *, dib):
+        choice = next((s for s in (self.candidate, self.active) if s and s.key == profile), None)
+        if not choice:
+            return None
+        # A capture, pause, resize or repeated presentation of the same native
+        # frame must not advance a preset's frame counter.
+        scene = self.scene
+        if not scene.paused and scene.screenshot_viewport is not self.previous_frame:
+            self.number += 1
+            self.previous_frame = scene.screenshot_viewport
+        try:
+            return choice.worker.render(source, size, self.number, dib=dib)
+        except (OSError, ValueError, RuntimeError) as exc:
+            active_lost = choice is self.active
+            if active_lost:
+                self.active.close()
+                self.active = None
+            self._failed(exc, restoring=active_lost)
+            if scene.game_menu:
+                scene.game_menu.preview_filter = ''
+            return None
+
+    def cancel(self):
+        if self.timer is not None:
+            self.scene.root.after_cancel(self.timer)
+            self.timer = None
+        for s in (self.loading, self.candidate):
+            if s:
+                s.close()
+        self.candidate = self.loading = self.owner = None
+
+    def leave(self):
+        if self.owner is not None:
+            self.cancel()
+
+    def close(self):
+        self.cancel()
+        if self.notice is not None:
+            self.scene.root.after_cancel(self.notice)
+            self.notice = None
+        if self.active:
+            self.active.close()
+            self.active = None
+        self.previous_frame = None
