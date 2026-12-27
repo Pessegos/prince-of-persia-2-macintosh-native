@@ -268,17 +268,25 @@ also disappears. Pausing or dragging keeps the bar fully visible.
 | Action | Control |
 | --- | --- |
 | Preview a moment without interrupting playback | Hover over the track. The thumbnail shows the picture and time. |
-| Play from a different moment | Click the track or drag along it. During a drag the full picture follows the pointer silently. Release to continue, or stay paused if already paused. |
+| Play from a different moment | Click the track or drag along it. The full picture follows the pointer. Release to continue, or stay paused if already paused. |
 | Jump five seconds | Press Left or Right on the keyboard, D-pad or left stick. Each press stays within the current chapter. |
 | Pause or resume | Press Escape or click the picture outside the track. |
 | Return to the covers | Press Space, Backspace or F1. |
 
-The preview sits above the dialogue in chapters with captions at the bottom.
+Dragging previews the selected soundtrack, narration and effects, even
+when the film is paused. Slow forward movement plays at normal speed.
+Faster movement speeds the sound up to 4× while preserving pitch. Beyond
+that speed the sound skips ahead in short excerpts to follow the picture.
+Dragging backwards plays short excerpts forwards at successively earlier
+positions. Hold still and the sound fades out. Hovering and single clicks
+play no extra sound. The preview uses the existing volume and mute settings.
+
+The thumbnail sits above the dialogue in chapters with captions at the bottom.
 It fades in over 100 ms on entering the track and out over 140 ms on leaving.
 Moving along the track updates the picture without restarting the fade.
 The preview follows the bar as it disappears. Moving again during a fade
-reverses it from the current opacity. A paused film redraws the preview
-only while it changes, leaving the picture and both audio channels paused.
+reverses it from the current opacity. Hovering over a paused film redraws
+the thumbnail only while it changes and keeps the picture and audio paused.
 F8 captures the clean picture. Shift+F8 includes the controls when visible
 and blends the original preview picture over the film at the PNG size.
 The window uses the same approach at its own scale, even at fractional
@@ -288,8 +296,9 @@ Fame recording keep their existing controls.
 The three parts of the opening have independent zero points. The private
 interpreter makes a silent pass over one chapter using the selected
 soundtrack's cue markers and lengths. It saves drawing state and clocks
-at intervals along the way. A seek or preview starts from a copy of the
-nearest preceding state. Only the most recent pointer position needs a
+at intervals along the way and records when each sound starts, stops or
+is replaced. A seek or preview starts from a copy of the nearest
+preceding state. Only the most recent pointer position needs a
 picture. The thumbnail uses the replay viewer's high-resolution display
 path. On release or resume, only sounds active at the chosen moment
 start, each at its own sample offset. Closing the film releases its index.
@@ -341,7 +350,9 @@ Watching a victory leaves the collection and its reveal state unchanged.
 
 `tests.test_cutscene_timeline` checks silent reads, independent dissolves,
 chapter boundaries and the pictures and cues reached in reverse order
-against forward playback of all twelve chapters. `tests.test_cutscene_bar`
+against forward playback of all twelve chapters. `tests.test_cutscene_scrub`
+checks speed, direction, cue boundaries, pitch and fades with generated
+test signals. `tests.test_cutscene_bar`
 uses a hidden window to check dragging, focus loss, input, captions,
 partial fades in the window and captures, and the samples on both private
 channels after seeking.

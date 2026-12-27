@@ -13,6 +13,7 @@ from PIL import Image
 from pop2.audio import DOS_SPEAKER_MUSIC, scene_sound_key
 from pop2.cutscene_bar import ChapterBar
 from pop2.cutscene_covers import chapter_player, cover_provider, resume_chapter_audio
+from pop2.cutscene_scrub import ChapterScrub
 from pop2.cutscene_timeline import ChapterTimeline
 from pop2.cutscenes import CHAPTER_BY_KEY, CHAPTERS, CutsceneCollection, chapter_available, chapter_range
 from pop2.display_filters import TUBES
@@ -32,6 +33,7 @@ class ReplayAudio:
         self.engine = engine
         self.music_source = getattr(engine, 'music_source', None)
         self.music_tail = None
+        self.scrub = None
         self.alternates = {}
         self.mixer = None
         self.enabled = enabled
@@ -58,6 +60,10 @@ class ReplayAudio:
     def set_music_source(self, source):
         if source == self.music_source or not self.music_source_available(source):
             return False
+        if self.scrub is not None:
+            # Silence the old bank now. Keep the last pointer sample until
+            # the next motion so a single step can preview the new source.
+            self.scrub.stop()
         if source == DOS_SPEAKER_MUSIC:
             self.stop('effect')
         self.music_source = source
@@ -125,7 +131,30 @@ class ReplayAudio:
         if self.music_tail is not None:
             (self.music_tail.pause if paused else self.music_tail.unpause)()
 
+    def scrub_to(self, root, timeline, position, now):
+        if not self.enabled or not self.channels:
+            return
+        if self.scrub is None:
+            device = self.mixer.get_init()
+            if not device or device[1] != -16 or not any(c.get_volume() for c in self.channels.values()):
+                return
+            # Pressing the button establishes the origin. A click alone has
+            # no preview sound, even when it jumps across the whole chapter.
+            self.scrub = ChapterScrub(root, self, timeline, position, now)
+            return
+        if self.scrub.sound.timeline is not timeline:
+            last, previous = self.scrub.motion.samples[-1]
+            fraction = previous / self.scrub.sound.timeline.duration
+            self.scrub = ChapterScrub(root, self, timeline, fraction * timeline.duration, last)
+        self.scrub.move(position, now)
+
+    def stop_scrub(self):
+        if self.scrub is not None:
+            self.scrub.stop()
+            self.scrub = None
+
     def close(self):
+        self.stop_scrub()
         if not self.channels:
             return
         channels = list(self.channels.values())
@@ -769,8 +798,13 @@ class CutsceneControls:
         replay = self.cutscene_replay
         self.cancel_cutscene_tick()
         try:
+            now = time.perf_counter()
+            if not replay.dragging:
+                replay.audio.stop_scrub()
             replay.seek(seconds)
-            if not replay.paused and not replay.dragging:
+            if replay.dragging:
+                replay.audio.scrub_to(self.root, replay.bar.timeline, seconds, now)
+            elif not replay.paused:
                 self.resume_cutscene_clock()
             if self.cutscene_replay is not None:
                 self.render_cutscene_replay()

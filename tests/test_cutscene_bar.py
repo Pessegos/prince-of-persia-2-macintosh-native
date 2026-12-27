@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from PIL import Image, ImageTk
 
@@ -58,6 +58,14 @@ class ChapterBarTests(unittest.TestCase):
         self.assertIsNotNone(self.scene.cutscene_after_id)
         self.scene.cancel_cutscene_tick()
         self.scene.refresh_cutscene_bar()
+
+    def prepare_audio(self):
+        from pop2.audio import AudioEngine
+
+        with patch.dict('os.environ', {'SDL_AUDIODRIVER': 'dummy'}):
+            self.scene.audio = AudioEngine()
+        self.addCleanup(self.scene.audio.close)
+        self.addCleanup(self.scene.stop_cutscene_replay, False)
 
     def test_motion_and_pause_reveal_the_bar_and_idle_restores_the_clean_frame(self):
         scene = self.scene
@@ -342,33 +350,71 @@ class ChapterBarTests(unittest.TestCase):
         self.assertAlmostEqual(replay.timeline().elapsed(replay.player), 5)
 
     @unittest.skipUnless((ASSET_DIR / 'audio/manifest.json').is_file(), 'Prepared sounds required')
-    def test_seek_resumes_both_private_channels_at_the_exact_sample_and_never_plays_during_drag(self):
-        from pop2.audio import AudioEngine
+    def test_drag_previews_both_private_channels_and_resumes_at_the_exact_sample(self):
+        from contextlib import closing
+
+        from tests.mix_clock import MixClock
 
         scene = self.scene
-        with patch.dict('os.environ', {'SDL_AUDIODRIVER': 'dummy'}):
-            scene.audio = AudioEngine()
-        self.addCleanup(scene.audio.close)
+        self.prepare_audio()
         backend = scene.audio.playback
         count = backend.mixer.get_num_channels()
         campaign = backend.mixer.Sound(buffer=bytes(48000 * 4 * 3))
         backend.channels['music'].play(campaign)
         backend.pause(True)
         replay = self.play('opening')
-        self.addCleanup(scene.stop_cutscene_replay, False)
         audio = replay.audio
         channels = audio.channels
         scene.pause_cutscene_replay(True)
-        scene.dev_click(self.event(120))
-        scene.dev_hover(self.event(284, held=True))
-        self.paint_pointer()
-        self.assertFalse(any(channel.get_busy() for channel in channels.values()))
         # At fourteen seconds the first sentence plays over the opening music.
         x = LEFT + 14 * (RIGHT - LEFT) / replay.timeline().duration
+        scene.dev_hover(self.event(x))
+        self.paint_pointer()
+        self.assertIsNone(audio.scrub)
+        # A first block only lasts about 43 ms. Check what reached the
+        # real channels even if a slow redraw outlasts that block.
+        playing = {bus: Mock(wraps=channel) for bus, channel in channels.items()}
+        with patch.object(audio, 'channels', playing), closing(MixClock(keep_blocks=True)) as tap:
+            scene.dev_click(self.event(100))
+            self.assertFalse(any(channel.get_busy() for channel in channels.values()))
+            scene.dev_hover(self.event(x, held=True))
+            self.paint_pointer()
+            for channel in playing.values():
+                channel.play.assert_called_once()
+                self.assertTrue(any(channel.play.call_args.args[0].get_raw()))
+            self.assertEqual(audio.scrub.motion.speed, 4)
+            pending = audio.scrub.pending
+            self.assertIsNotNone(pending)
+            tap.wait(0.03)
+            self.assertTrue(any(block.any() for block in tap.blocks))
         scene.dev_release(self.event(x))
+        self.assertIsNone(audio.scrub)
+        self.assertNotIn(pending, scene.root.tk.call('after', 'info'))
         self.assertFalse(any(channel.get_busy() for channel in channels.values()))
         self.assertTrue(replay.paused)
         self.key('Escape')
+        self.assert_opening_offsets(replay)
+        # A playing chapter resumes at the release point, even when it
+        # differs from the last preview sound and a paint is pending.
+        scene.dev_click(self.event(100))
+        scene.dev_hover(self.event(x + 2, held=True))
+        self.paint_pointer()
+        pending = audio.scrub.pending
+        scene.dev_hover(self.event(x + 3, held=True))
+        scene.dev_release(self.event(x + 1))
+        self.assertNotIn(pending, scene.root.tk.call('after', 'info'))
+        self.assertFalse(replay.paused)
+        self.assertAlmostEqual(replay.timeline().elapsed(replay.player), replay.bar.seconds_at(x + 1))
+        self.assert_opening_offsets(replay)
+        self.key('Left')
+        self.assertTrue(channels['music'].get_busy())
+        self.assertFalse(channels['effect'].get_busy())
+        scene.stop_cutscene_replay()
+        self.assertEqual(backend.mixer.get_num_channels(), count)
+        self.assertIs(backend.channels['music'].get_sound(), campaign)
+
+    def assert_opening_offsets(self, replay):
+        audio = replay.audio
         rate, bits, outputs = audio.mixer.get_init()
         for kind, bus in enumerate(('music', 'effect')):
             cue, began, duration = replay.player.playing[kind]
@@ -377,24 +423,68 @@ class ChapterBarTests(unittest.TestCase):
             self.assertTrue(0 < elapsed < duration)
             sample = audio.sample(audio.sample_key(cue, kind))
             offset = int(elapsed * rate) * (abs(bits) // 8) * outputs
-            self.assertTrue(channels[bus].get_sound().get_raw() == sample.get_raw()[offset:])
-        self.key('Left')
-        self.assertTrue(channels['music'].get_busy())
-        self.assertFalse(channels['effect'].get_busy())
-        scene.stop_cutscene_replay()
-        self.assertEqual(backend.mixer.get_num_channels(), count)
-        self.assertIs(backend.channels['music'].get_sound(), campaign)
+            self.assertTrue(audio.channels[bus].get_sound().get_raw() == sample.get_raw()[offset:])
+            self.assertIsNone(audio.channels[bus].get_queue())
+
+    @unittest.skipUnless((ASSET_DIR / 'audio/manifest.json').is_file(), 'Prepared sounds required')
+    def test_drag_respects_mute_and_close_cancels_the_sound_callback(self):
+        scene = self.scene
+        self.prepare_audio()
+        for enabled, master in ((False, 10), (True, 0), (True, 10)):
+            scene.sound_enabled = enabled
+            scene.audio.set_volume_level('master', master)
+            replay = self.play('opening')
+            scene.pause_cutscene_replay(True)
+            scene.dev_click(self.event(100))
+            scene.dev_hover(self.event(120, held=True))
+            self.paint_pointer()
+            if enabled and master:
+                pending = replay.audio.scrub.pending
+                self.assertIsNotNone(pending)
+            else:
+                self.assertIsNone(replay.audio.scrub)
+                self.assertFalse(any(c.get_busy() for c in replay.audio.channels.values()))
+            self.key('space')
+            self.assertIsNone(scene.cutscene_replay)
+            self.assertIsNone(replay.audio.scrub)
+        self.assertNotIn(pending, scene.root.tk.call('after', 'info'))
+
+    @unittest.skipUnless((ASSET_DIR / 'audio/dos-sb/manifest.json').is_file(), 'Alternative soundtrack required')
+    def test_switch_mid_drag_replaces_the_bank_and_focus_loss_stops_the_new_sound(self):
+        scene = self.scene
+        self.prepare_audio()
+        replay = self.play()
+        scene.dev_hover(self.event(80))
+        scene.dev_click(self.event(80))
+        scene.dev_hover(self.event(140, held=True))
+        self.paint_pointer()
+        old = replay.audio.scrub
+        pending = old.pending
+        self.assertIsNotNone(pending)
+        with patch('pop2.window_controls.remember'):
+            self.assertTrue(scene.change_music_source('dos-sb'))
+        self.assertNotIn(pending, scene.root.tk.call('after', 'info'))
+        self.assertFalse(any(c.get_busy() for c in replay.audio.channels.values()))
+        scene.dev_hover(self.event(150, held=True))
+        self.paint_pointer()
+        new = replay.audio.scrub
+        self.assertIsNot(new, old)
+        self.assertEqual(new.sound.timeline.source, 'dos-sb')
+        self.assertAlmostEqual(new.motion.samples[0][1], replay.bar.seconds_at(140))
+        pending = new.pending
+        self.assertIsNotNone(pending)
+        scene.pause_if_unfocused()
+        self.assertTrue(replay.paused)
+        self.assertFalse(replay.dragging)
+        self.assertIsNone(replay.audio.scrub)
+        self.assertNotIn(pending, scene.root.tk.call('after', 'info'))
+        self.assertFalse(any(c.get_busy() for c in replay.audio.channels.values()))
 
     @unittest.skipUnless((ASSET_DIR / 'audio/dos-sb/manifest.json').is_file(), 'Alternative soundtrack required')
     def test_changed_soundtrack_retimes_a_paused_seek_and_discards_the_old_preview(self):
-        from pop2.audio import AudioEngine
-
         scene = self.scene
-        with patch.dict('os.environ', {'SDL_AUDIODRIVER': 'dummy'}):
-            scene.audio = AudioEngine()
-        self.addCleanup(scene.audio.close)
+        self.prepare_audio()
         replay = self.play()
-        self.addCleanup(scene.stop_cutscene_replay, False)
         scene.pause_cutscene_replay(True)
         scene.dev_click(self.event(82))
         scene.dev_release(self.event(82))
