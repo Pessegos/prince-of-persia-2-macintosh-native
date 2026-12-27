@@ -551,6 +551,55 @@ class ScreenshotGalleryTests(unittest.TestCase):
         self.assertEqual(frame.getpixel((203, 190)), (24, 24, 24, 255))
         self.assertEqual(frame.getpixel((324, 190)), (255, 0, 0, 255))
 
+    def test_gallery_reduces_the_whole_rgb_grille_without_selecting_one_phosphor(self):
+        # A three-pixel grille at the default capture scale used to make
+        # every thumbnail green, and the large preview had coloured beats.
+        path = self.folder / 'grille.png'
+        row = bytes((255, 30, 30, 30, 255, 30, 30, 30, 255)) * 510
+        original = Image.frombytes('RGB', (1530, 1152), row * 1152)
+        original.save(path)
+        before = path.read_bytes()
+        entry, = scan_captures(self.folder)
+        small, size = read_capture(entry, (510, 384))
+        self.assertEqual(size, original.size)
+        self.assertEqual(small.size, (510, 384))
+        big, _ = read_capture(entry)
+        for raw, bounds in ((small, (204, 144)), (big, (810, 558)), (big, (1087, 802)),
+                            (big, (1350, 994)), (big, (1632, 1204))):
+            with self.subTest(bounds=bounds):
+                image = screenshot_gallery.fit_capture(raw, bounds)
+                middle = image.crop((8, 8, image.width - 8, image.height - 8))
+                for low, high in middle.getextrema():
+                    self.assertGreaterEqual(low, 103)
+                    self.assertLessEqual(high, 107)
+        self.assertEqual(screenshot_gallery.fit_capture(big, big.size).tobytes(), original.tobytes())
+        self.assertEqual(path.read_bytes(), before)
+
+    def test_clean_native_enlargements_stay_pixel_sharp_at_fractional_sizes(self):
+        frame = Image.frombytes('RGB', (510, 384), random.Random(72).randbytes(510 * 384 * 3))
+        for k in (1, 2, 3, 4):
+            large = frame.resize((510 * k, 384 * k), Image.Resampling.NEAREST)
+            for bounds in ((1087, 802), (810, 558)):
+                expected = ImageOps.contain(large, bounds, Image.Resampling.NEAREST)
+                fitted = screenshot_gallery.fit_capture(large, bounds)
+                self.assertEqual(fitted.tobytes(), expected.tobytes(), (k, bounds))
+
+    def test_preview_reader_prepares_the_native_and_visible_sizes_even_when_native_draws_first(self):
+        self.png(size=(1530, 1152))
+        gallery = self.gallery()
+        gallery.prepare_preview_size((3440, 1440))
+        target = gallery.preview_bounds
+        native = Image.new('RGBA', (512, 384))
+        font = self.font()
+        gallery.draw(native, font)
+        self.drain(gallery)
+        saved = gallery.reads.cache[gallery.image_key(gallery.entry)].value
+        self.assertEqual(set(saved.fitted), {gallery.NATIVE_PREVIEW, target})
+        with patch.object(screenshot_gallery, 'fit_capture', wraps=screenshot_gallery.fit_capture) as fitted:
+            gallery.draw(native, font)
+            gallery.draw(Image.new('RGBA', (3440, 1440)), font, visible=True)
+        self.assertTrue(all(call.args[0].width <= 510 for call in fitted.call_args_list))
+
     def test_image_cache_budgets_and_obsolete_jobs(self):
         reads = GalleryReads()
         self.addCleanup(reads.close)

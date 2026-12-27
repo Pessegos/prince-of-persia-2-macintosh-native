@@ -11,12 +11,14 @@ from queue import Empty, PriorityQueue, Queue
 from threading import Thread
 import subprocess
 import sys
+from typing import NamedTuple
 
 import numpy
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 
 from pop2.bitmap_labels import crisp, label_text
 from pop2 import menu_theme
+from pop2.game_ui import VISIBLE_SIZE
 from pop2.menu_theme import c
 from pop2.save_slots import remember
 from pop2.screenshots import ScreenshotSettings
@@ -64,8 +66,65 @@ def read_capture(entry, bounds=(2040, 1536)):
         if image.format != 'PNG' or image.width * image.height > 32_000_000:
             raise ValueError('Unsupported image')
         original_size = image.size
-        image.thumbnail(bounds, Image.Resampling.NEAREST)
+        # A 3x capture can have one red, green and blue stripe per native
+        # pixel. Nearest at 1/3 picks *only* the green column. Mix colours
+        # before discarding samples, including for indexed PNGs.
+        if image.mode in ('1', 'P'):
+            image = image.convert('RGB')
+        image.thumbnail(bounds, Image.Resampling.LANCZOS)
         return image.convert('RGB'), original_size
+
+
+def grille_radius(image):
+    """Radius to average one repeat of a strong RGB grille, or zero."""
+    # Measure chroma, not light/dark detail such as windows or columns.
+    # A two-column repeat needs weights 1:2:1, a triad needs 1:1:1.
+    columns = numpy.asarray(image.resize((image.width, 1), Image.Resampling.BOX))[0]
+    for period in (2, 3):
+        stripes = columns[:image.width // period * period].reshape(-1, period, 3).mean(axis=0)
+        chroma = stripes - stripes.mean(axis=1, keepdims=True)
+        if numpy.ptp(chroma, axis=0).max() > 10:
+            return (period - 1) / 2
+    return 0
+
+
+def fit_capture(image, bounds):
+    """Fit the photo independently of the filter now used by the gallery."""
+    scale = min(bounds[0] / image.width, bounds[1] / image.height)
+    if scale.is_integer():
+        return ImageOps.contain(image, bounds, Image.Resampling.NEAREST)
+    # Keep clean F8 pixel art crisp at every window size. A larger clean
+    # capture is exactly a nearest-neighbour enlargement of its native raster.
+    factor = image.height // VISIBLE_SIZE[1]
+    if 1 < factor <= 4 and image.width == VISIBLE_SIZE[0] * factor and image.height == VISIBLE_SIZE[1] * factor:
+        native = image.resize(VISIBLE_SIZE, Image.Resampling.NEAREST)
+        if not ImageChops.difference(image, native.resize(image.size, Image.Resampling.NEAREST)).getbbox():
+            return ImageOps.contain(image, bounds, Image.Resampling.NEAREST)
+    # Near 1:1 even a high quality resize can beat against a stationary
+    # grille. Suppress that carrier only on a fractional, visibly striped
+    # copy. Keep the decoded original available for an exact 1:1 view.
+    if scale > .45 and image.width >= VISIBLE_SIZE[0]:
+        radius = grille_radius(image)
+        if radius:
+            image = image.filter(ImageFilter.BoxBlur((radius, radius)))
+            return ImageOps.contain(image, bounds, Image.Resampling.BICUBIC)
+    return ImageOps.contain(image, bounds, Image.Resampling.LANCZOS if scale < 1 else Image.Resampling.NEAREST)
+
+
+class GalleryPicture(NamedTuple):
+    image: Image.Image
+    dimensions: tuple
+    fitted: dict
+
+
+def read_preview(entry, bounds):
+    # The native page requests the PNG first. Fit both it and the visible
+    # window on the worker, leaving the original available for future resizes.
+    image, dimensions = read_capture(entry)
+    sizes = {ScreenshotGallery.NATIVE_PREVIEW}
+    if bounds is not None and bounds[0] <= 2040 and bounds[1] <= 1536:
+        sizes.add(bounds)
+    return GalleryPicture(image, dimensions, {size: fit_capture(image, size) for size in sizes})
 
 
 def scan_folders(folder):
@@ -337,6 +396,7 @@ class ScreenshotGallery:
     PANEL = (20, 12, 492, 328)
     LIST = (36, 84, 188, 296)
     PREVIEW = (202, 84, 474, 272)
+    NATIVE_PREVIEW = PREVIEW[2] - PREVIEW[0] - 2, PREVIEW[3] - PREVIEW[1] - 2
     SCALES = tuple((70 + i * 33, 48, 101 + i * 33, 70) for i in range(4))
     INCLUDE_UI = (278, 48, 376, 70)
     INCLUDE_FILTER = (382, 48, 474, 70)
@@ -403,6 +463,14 @@ class ScreenshotGallery:
         return (round((rect[0] - 1 + self.shift) * sx), round(rect[1] * sy),
                 round((rect[2] - 1 + self.shift) * sx), round(rect[3] * sy))
 
+    def prepare_preview_size(self, size):
+        layout = self.wide_layout(*size)
+        if layout != (self.spread, self.shift):
+            self.lay_out(*layout)
+        x, y, r, b = self.PREVIEW
+        x, y, r, b = self.pixel_rect((x + 1, y + 1, r - 1, b - 1), size)
+        self.preview_bounds = max(1, r - x), max(1, b - y)
+
     def framed(self, size):
         """The framed panel on top, as draw lays it on a visible picture of this size (a
         dialog's while one is open, centred on a wide page): (its rectangle, the page's
@@ -429,6 +497,7 @@ class ScreenshotGallery:
 
     def __init__(self, folder, scale=3, include_ui=False, include_filter=False):
         self.lay_out()
+        self.preview_bounds = None
         self.folder, self.scale, self.include_ui = Path(folder), scale, include_ui
         self.include_filter = include_filter
         self.entries, self.selected, self.focus = (), 0, 12
@@ -714,7 +783,8 @@ class ScreenshotGallery:
                 key = self.image_key(following)
                 if self.reads.wanted is not None:
                     self.reads.wanted = self.reads.wanted | {key}
-                self.reads.request(key, lambda: read_capture(following, (2040, 1536)), -5)
+                bounds = self.preview_bounds
+                self.reads.request(key, lambda: read_preview(following, bounds), -5)
 
     def begin_drag(self, x, y):
         self.cancel_drag()
@@ -1070,7 +1140,7 @@ class ScreenshotGallery:
         cache, limit = (self.image_cache, 48) if cache is None else (cache, 2)
         fit_key = 'held', entry, size
         if fit_key not in cache:
-            sprite = (ImageOps.contain(raw, size, Image.Resampling.NEAREST).convert('RGBA') if raw is not None
+            sprite = (fit_capture(raw, size).convert('RGBA') if raw is not None
                       else Image.new('RGBA', size, c('#999999')))
             remember(cache, fit_key, sprite, limit)
         return cache[fit_key]
@@ -1130,9 +1200,12 @@ class ScreenshotGallery:
         picture the pointer reached took about 2.5 ms at 3440x1440.
         """
         modal = self.choosing or self.deleting
-        layout = self.wide_layout(*viewport.size, 510 if visible else 512)
-        if layout != (self.spread, self.shift):
-            self.lay_out(*layout)
+        if visible:
+            self.prepare_preview_size(viewport.size)
+        else:
+            layout = self.wide_layout(*viewport.size, 512)
+            if layout != (self.spread, self.shift):
+                self.lay_out(*layout)
         right = self.right
         # How far the wide page's frame may reach, in the page's own units.
         wide = (math.ceil(int(visible) - self.shift), 0,
@@ -1267,8 +1340,14 @@ class ScreenshotGallery:
 
         def picture(entry, rect, thumb=False, outline=c('#626262')):
             key = self.image_key(entry, thumb)
-            result = self.reads.request(key, lambda: read_capture(entry,
-                (510, 384) if thumb else (2040, 1536)), 0 if thumb else -5)
+            left, top = point(rect[0] + 1, rect[1] + 1)
+            right, bottom = point(rect[2] - 1, rect[3] - 1)
+            size = max(1, right - left), max(1, bottom - top)
+            if thumb:
+                result = self.reads.request(key, lambda: read_capture(entry, VISIBLE_SIZE))
+            else:
+                bounds = self.preview_bounds
+                result = self.reads.request(key, lambda: read_preview(entry, bounds), -5)
             if result is None:
                 keep_clear(*point(*rect[:2]), *point(*rect[2:]))   # a slot still waiting for its picture
                 box(rect, c('#222222'), outline)
@@ -1278,12 +1357,13 @@ class ScreenshotGallery:
                 box(rect, c('#222222'), outline)
                 text('Unavailable', rect[0] + 8, (rect[1] + rect[3]) / 2, rect[2] - rect[0] - 16, muted)
                 return None
-            left, top = point(rect[0] + 1, rect[1] + 1)
-            right, bottom = point(rect[2] - 1, rect[3] - 1)
-            size = max(1, right - left), max(1, bottom - top)
             fit_key = key, size, coverage
             if fit_key not in self.image_cache:
-                fitted = ImageOps.contain(result.value[0], size, method=Image.Resampling.NEAREST).convert('RGBA')
+                saved = result.value
+                photo = None if thumb else saved.fitted.get(size)
+                if photo is None:
+                    photo = fit_capture(saved[0], size)
+                fitted = photo.convert('RGBA')
                 if coverage:
                     # The exact pasted pixels bypass the CRT. Clipping, scrolling
                     # and drawing a label or dialog over them work as usual.

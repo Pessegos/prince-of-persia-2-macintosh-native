@@ -1065,7 +1065,10 @@ class WindowControls(InputRouting):
         from pop2.screenshot_gallery import ScreenshotGallery
 
         self.dispose_screenshot_gallery()
-        self.game_menu.screenshot_gallery = ScreenshotGallery.from_settings(self.screenshot_settings)
+        gallery = self.game_menu.screenshot_gallery = ScreenshotGallery.from_settings(self.screenshot_settings)
+        if getattr(self, 'canvas', None) is not None:
+            size, _ = self.screenshot_gallery_placement(gallery, self.canvas.winfo_width(), self.canvas.winfo_height())
+            gallery.prepare_preview_size(size)
         self.schedule_screenshot_gallery()
 
     def dispose_screenshot_gallery(self):
