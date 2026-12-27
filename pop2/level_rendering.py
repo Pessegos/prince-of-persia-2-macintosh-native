@@ -553,8 +553,11 @@ class LevelRenderer:
                 self.ambience_air[room_id] = ruins_air(self.level.number, room_id, self.rooms[room_id])
             self.ambience = RuinsAmbience(room_id, self.ambience_air[room_id])
             self.attach_ruins_wind()
-        if self.ambience is None and room_id in self.ambience_air and room_id in self.beach_strip():
-            # A level's first frame, its room read beforehand (pop2.level_preparation).
+        if self.ambience is None and room_id in self.beach_strip():
+            # A direct start has no room reading prepared by level one.
+            if room_id not in self.ambience_air:
+                read, _ = self.ambience_kind()
+                self.ambience_air[room_id] = read(self.level.number, room_id, self.rooms[room_id])
             self.ambience = self.beach_room(room_id, self.ambience_air[room_id])
         rooftops = self.ambience_kind() if self.level.kind == 5 else None
         if rooftops is not None and (self.rooftop_world is None or room_id not in self.rooftop_world.rooms):

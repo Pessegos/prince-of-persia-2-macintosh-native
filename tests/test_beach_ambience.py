@@ -13,7 +13,7 @@ from PIL import Image
 
 from pop2 import beach_ambience, beach_gull
 from pop2.beach_ambience import (
-    DEEP_GLINT, FIRST_GULLS, GLINT_HOLD, GLINT_STEPS, GULL_INKS, LAGOON_GLINT, OPEN_ROWS, Glints, Gulls, gull_flight,
+    DEEP_GLINT, GLINT_HOLD, GLINT_STEPS, GULL_INKS, LAGOON_GLINT, OPEN_ROWS, Glints, Gulls, gull_flight,
     open_water, sky_band, sky_mask,
     FISH_INKS, FISH_NEAREST_Y, FISH_POSES, RING_TICKS, Fish, fish_size,
     PERCH_ALARM, PERCH_AWAY, PERCH_FEET_ROW, PERCH_GULLS, PERCH_INKS, PERCH_SIZES, PERCH_TOO_NEAR, PerchGull,
@@ -298,20 +298,43 @@ class GullTests(unittest.TestCase):
         self.assertEqual(sky_band(sky), (8, 97))
         self.assertIsNone(sky_band(sky_mask(beach(200))))
 
-    def test_gulls_come_soon_and_show_only_against_the_sky(self):
+    def test_gulls_are_already_flying_and_show_only_against_the_sky(self):
         air = self.air(sky_room())
-        gulls = Gulls(random.Random(8))
-        first, seen = None, 0
+        world = BeachWorld((0, 1, 2), random.Random(8))
+        here = world.enter(1, air)
+        gulls = here.gulls
+        self.assertTrue(gulls.pixels(air, WIDTH))
+        first = list(gulls.gulls)
+        world.enter(0, air)
+        world.enter(2, air)
+        self.assertEqual(gulls.gulls, first)
+        seen = 0
         for tick in range(1, 2000):
-            gulls.advance(tick, air)
-            if gulls.gulls and first is None:
-                first = tick
-            for xs, ys, colours in gulls.pixels(air):
+            gulls.advance(tick, air, WIDTH)
+            for xs, ys, colours in gulls.pixels(air, WIDTH):
                 self.assertTrue(air.sky[ys, xs].all())
                 self.assertTrue({tuple(c) for c in colours.tolist()} <= set(GULL_INKS.values()))
                 seen += 1
-        self.assertLessEqual(first, FIRST_GULLS[1])
         self.assertGreater(seen, 500)
+
+    def test_later_flights_enter_from_outside_even_when_they_wheel(self):
+        rng = random.Random(11)
+        air = self.air(sky_room())
+        wheeling_pair = False
+        for _ in range(32):
+            flight = gull_flight(air.gull_band, 500, rng, WIDTH)
+            self.assertFalse(any(gull.pixels(air.sky, WIDTH) for gull in flight))
+            if not flight[0].wheel_until:
+                continue
+            wheeling_pair |= len(flight) == 2
+            for gull in flight:
+                for tick in range(501, gull.wheel_until + 1):
+                    x, y = gull.x, gull.height()
+                    gull.advance(tick, rng)
+                    self.assertLessEqual(abs(gull.x - x), 3.3)
+                    self.assertLessEqual(abs(gull.height() - y), 1.0)
+                self.assertTrue(WIDTH < gull.x < 2 * WIDTH)
+        self.assertTrue(wheeling_pair)
 
     def test_no_sky_no_gulls(self):
         gulls, air = Gulls(random.Random(1)), self.air(beach(200))
@@ -978,7 +1001,7 @@ class LizardTests(unittest.TestCase):
 
 
 def feet(foot, floor=226, on_floor=True):
-    return SimpleNamespace(x=foot, foot=foot, floor=floor, on_floor=on_floor)
+    return Footing(foot, foot, floor, True, False, grounded=on_floor)
 
 
 # The painter's shades of the sand on the beach: the dunes' shadows and the lit sand.
@@ -998,6 +1021,22 @@ def ramped_air():
 class FootprintTests(unittest.TestCase):
     def setUp(self):
         self.air = ramped_air()
+
+    def test_a_standing_jump_leaves_no_steps_between_takeoff_and_landing(self):
+        # Level 2, starting at x=140. His height is still zero on frames 20-23.
+        prints = Footprints(self.air, random.Random(1))
+        prints.advance(1, feet(138))
+        for action, foot in enumerate((153, 151, 148, 177), 20):
+            prints.advance(action, Footing(foot, foot, 226, False, False, action=action, sequence=3))
+        prints.advance(24, feet(223, on_floor=False))
+        prints.advance(30, feet(304))
+        self.assertEqual([mark.x for mark in prints.prints], [138, 304])
+
+    def test_running_prints_follow_the_same_sole_as_the_dust(self):
+        prints = Footprints(self.air, random.Random(1))
+        for action, foot, down in ((8, 152, True), (9, 170, True), (12, 210, False)):
+            prints.advance(action, Footing(foot, foot, 226, down, False, action=action))
+        self.assertEqual([mark.x for mark in prints.prints], [170, 210])
 
     def test_a_print_where_his_foot_comes_down_on_the_sand(self):
         prints = Footprints(self.air, random.Random(1))

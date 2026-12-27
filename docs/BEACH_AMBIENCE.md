@@ -111,13 +111,15 @@ pass through the palms.
 
 ## Gulls
 
-Far off over the sea, gulls: the first 2 to 6 seconds after the Prince comes to
-the beach, then a flight every 15 to 35 seconds while none is over the room he is
-in, of one, two or three (the ruins' far bats taught that a rarer flight goes
-unseen). A flight comes in at a side of his room and flies on over the next until
-it is past an end of the beach. About a third of the flights wheel over his room's
-shore for 15 to 30 seconds first, a pair on the one round across from each other,
-then fly off the way they were going round. A gull is five pixels across
+One to three distant gulls are already flying above the dunes on the first frame
+of the beach. Once the sky over his room is clear, another flight comes in from
+the side after 15 to 35 seconds. The gulls fly on over the next room until they
+pass an end of the beach.
+
+About a third of the flights wheel over the shore for 15 to 30 seconds before
+flying on. Later flights approach the turn from outside the picture. A pair
+comes in from opposite sides, one joining the top of the oval and the other
+the bottom. Each flies off in the direction it was turning. A gull is five pixels across
 low in the sky, seven higher up: white wings with dark grey tips, beating up,
 level, down, level a tick each in bursts of three to six beats, gliding with its
 wrists up and its tips down between them. It is drawn only on the painting's sky,
@@ -257,8 +259,11 @@ With no wind on the beach a print stays 4 to 7.5 seconds whole (the user found t
 8 to 15 of round 2 too long), then the loose sand slides back in: every sixteen ticks
 the hollow is shallower and shorter (its far wall
 the floor's shade, its floor paler, no lip; then a faint pale smudge), and then it is
-gone. The newest forty stay. A new print only where his foot has moved on six pixels
-from the last, so standing still leaves one. He walks well up the sand from the waves in
+gone. The newest forty stay. A new print needs a planted foot at least six pixels
+from the last. Both the beach and the level 9 desert use the same foot contact as
+the dust (`foot_down`). As he jumps from a stand, the supporting foot moves through
+the air before the game raises his body above the floor. Those frames leave no prints.
+He walks well up the sand from the waves in
 all three rooms, so the foam never reaches his prints and nothing washes them.
 
 None is made on the quicksand by the cave (the user: never there), nor within eight
@@ -338,9 +343,9 @@ while the Prince got up and then came on all at once; none of this may show. Now
   the `BeachWorld`, and the next is made from the seed the first began with, so the
   beach is as it was when the level began, its rooms joining it again from their
   readings in the spare time.
-- `LevelRenderer.ambient_layer` makes the room he wakes in on the very frame a restart
-  draws, from its reading, so the waves are there from that frame and move while he
-  gets up.
+- `LevelRenderer.ambient_layer` uses the prepared room reading on the first frame
+  and on a restart. A direct start in level two reads the room then, so the waves
+  and gulls are there before he begins to get up.
 - In the game's spare time (`ScenePrototype.use_spare_time`) the beach's other rooms
   are readied a step at a time, the nearest first: the room's drawing (the game's own,
   which helps without the ambience too), then its reading, a part at a time
