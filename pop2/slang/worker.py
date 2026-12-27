@@ -169,23 +169,31 @@ class Presenter:
         image.putalpha(255)
         return image
 
-    def close(self):
+    def close(self, *, defer=None):
+        """Detach immediately. An interactive caller may defer the final join."""
         self._thread()
         process = self.process
         if process is None:
             return
         self.process = None
         self._release_rows()
-        try:
-            if process.is_alive() and self.fingerprint:
-                try:
-                    self.pipe.send_bytes(b'')
-                except OSError:
-                    pass
-                process.join(.15)
-            if process.is_alive():
-                process.terminate()
-            process.join()
-            process.close()
-        finally:
-            self.resources.close()
+
+        def finish():
+            try:
+                if process.is_alive() and self.fingerprint:
+                    try:
+                        self.pipe.send_bytes(b'')
+                    except OSError:
+                        pass
+                    process.join(.15)
+                if process.is_alive():
+                    process.terminate()
+                process.join()
+                process.close()
+            finally:
+                self.resources.close()
+
+        if defer is None:
+            finish()
+        else:
+            defer(finish)

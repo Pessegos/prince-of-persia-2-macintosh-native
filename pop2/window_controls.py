@@ -4120,13 +4120,15 @@ class WindowControls(InputRouting):
         game_menu = getattr(self, 'game_menu', None)
         running = (not getattr(self, 'paused', False) and game_menu is None and dev is None
                    and getattr(self, 'copy_challenge', None) is None)
+        comparing = getattr(getattr(self, 'shaders', None), 'prepared', ())
         direct = (profile.startswith('slang:') and self.canvas.winfo_ismapped()
                   and not getattr(game_menu, 'preview_filter', '')
                   and getattr(game_menu, 'page', None) not in ('screenshots', 'saves', 'cutscenes')
                   and not (dev and (dev.map_enabled or background is not None))
                   and 'replay_preview' not in self.native_viewport.info
                   and 'replay_preview_end' not in self.native_viewport.info)
-        if sys.platform == "win32" and (direct or running and getattr(self, "fullscreen", False)):
+        if sys.platform == "win32" and (direct or running and (getattr(self, "fullscreen", False)
+                                                             or comparing and self.canvas.winfo_ismapped())):
             from pop2.bitmap_presenter import CanvasBitmap
 
             if not running:

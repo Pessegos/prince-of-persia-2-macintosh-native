@@ -5,6 +5,7 @@ import os
 import re
 import sys
 import tkinter as tk
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -90,11 +91,12 @@ class Selection:
         return {'path': stored(self.path), 'progressive': self.action == 'shader_royale',
                 'fingerprint': self.worker.fingerprint}
 
-    def close(self):
-        try:
-            self.worker.close()
-        except (OSError, RuntimeError, BufferError):
-            LOG.warning('Could not release the external shader', exc_info=True)
+
+def _finish(cleanup):
+    try:
+        cleanup()
+    except (OSError, RuntimeError, BufferError):
+        LOG.warning('Could not release the external shader', exc_info=True)
 
 
 class ShaderSession:
@@ -106,6 +108,7 @@ class ShaderSession:
         self.root = Path(root) if root else None
         self.active = self.candidate = self.loading = None
         self.prepared = []
+        self.cleanup = None
         self.owner = self.timer = self.notice = None
         self.last_path = self.previous_frame = None
         self.number = self.serial = 0
@@ -250,7 +253,7 @@ class ShaderSession:
             if self.active and trial.saved() == self.active.saved():
                 # Reselecting the same unchanged preset needs only one slot
                 # in the comparison and only one live rendering process.
-                trial.close()
+                self._retire(trial)
                 menu.preview_filter = self.active.key
             else:
                 if self.active and trial.name == self.active.name:
@@ -290,15 +293,22 @@ class ShaderSession:
         self.prepared.append(selection)
         self.active = selection
 
+    def _retire(self, selection):
+        # Stop using the mapping on the Tk thread. Neither the driver's
+        # shutdown nor deletion of the private snapshot should delay input.
+        if self.cleanup is None:
+            self.cleanup = ThreadPoolExecutor(max_workers=2, thread_name_prefix='Slang cleanup')
+        selection.worker.close(defer=lambda finish: self.cleanup.submit(_finish, finish))
+
     def _drop(self, selection):
         self.prepared.remove(selection)
         if self.active is selection:
             self.active = None
-        selection.close()
+        self._retire(selection)
 
     def _clear(self):
         for selection in self.prepared:
-            selection.close()
+            self._retire(selection)
         self.prepared.clear()
         self.active = None
 
@@ -425,7 +435,7 @@ class ShaderSession:
             self.timer = None
         for s in (self.loading, self.candidate):
             if s:
-                s.close()
+                self._retire(s)
         self.candidate = self.loading = self.owner = None
 
     def leave(self):
@@ -438,4 +448,7 @@ class ShaderSession:
             self.scene.root.after_cancel(self.notice)
             self.notice = None
         self._clear()
+        if self.cleanup is not None:
+            self.cleanup.shutdown()
+            self.cleanup = None
         self.previous_frame = None

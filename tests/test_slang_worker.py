@@ -133,6 +133,29 @@ class WorkerTests(unittest.TestCase):
         self.assertFalse(Path(worker.staging).exists())
         worker.close()
 
+    def test_deferred_close_returns_the_rows_before_waiting_for_driver_shutdown(self):
+        worker = Presenter(*self.args)
+        pending = []
+        try:
+            ready(worker)
+            rows = worker.render(self.image, self.image.size, 4, dib=True).pixels
+            worker.close(defer=pending.append)
+            self.assertIsNone(worker.process)
+            self.assertEqual(len(pending), 1)
+            with self.assertRaises(ValueError):
+                len(rows)
+            with self.assertRaises(ShaderError):
+                worker.ready()
+            worker.close(defer=pending.append)
+            self.assertEqual(len(pending), 1)
+            with ThreadPoolExecutor(1) as pool:
+                pool.submit(pending.pop()).result(timeout=5)
+            self.assertFalse(Path(worker.staging).exists())
+        finally:
+            worker.close()
+            for callback in pending:
+                callback()
+
     def test_cancel_during_startup_removes_even_partial_files(self):
         worker = Presenter(*self.args)
         (Path(worker.staging) / 'partial').write_text(PASS)
