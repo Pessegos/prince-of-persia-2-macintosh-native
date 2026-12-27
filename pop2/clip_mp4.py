@@ -1,5 +1,6 @@
 """Cancellable, one-pass MP4 export. Each recorded image crosses the pipe once."""
 
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 import errno
 import os
@@ -50,14 +51,28 @@ def _write(pipe, prime, count, pictures):
     if prime:
         for i in range(count):
             packet(pipe, i + 2, 0, padding, bytes(prime * 4))
-    tick = 0
-    for data, duration, audio in pictures:
-        start = round(tick * 1_000_000 / 60)
-        tick += duration
-        end = round(tick * 1_000_000 / 60)
+    def send(start, end, data, audio):
         packet(pipe, 1, start, end, data)
         for i, pcm in enumerate(audio):
             packet(pipe, i + 2, padding + start, padding + end, pcm)
+
+    # Keep one ordered writer. The painter can work through short stalls
+    # without building a queue of uncompressed rooms or delaying controls.
+    tick = 0
+    pending = deque()
+    with ThreadPoolExecutor(max_workers=1, thread_name_prefix='Replay packets') as writer:
+        for data, duration, audio in pictures:
+            start = round(tick * 1_000_000 / 60)
+            tick += duration
+            end = round(tick * 1_000_000 / 60)
+            if pipe.probe:  # Measure the device, excluding our own buffer.
+                send(start, end, data, audio)
+            else:
+                pending.append(writer.submit(send, start, end, data, audio))
+                if len(pending) >= 4:
+                    pending.popleft().result()
+        for future in pending:
+            future.result()
 
 
 class EncoderInput:

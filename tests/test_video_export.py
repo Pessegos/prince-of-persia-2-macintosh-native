@@ -2,12 +2,14 @@
 
 from dataclasses import replace
 import errno
+from io import BytesIO
 import json
 from pathlib import Path
 import shutil
 import struct
 import subprocess
 from tempfile import TemporaryDirectory
+from threading import Event
 import unittest
 from unittest.mock import patch
 import wave
@@ -17,7 +19,7 @@ from PIL import Image
 
 from pop2.clip_audio import SAMPLES
 from pop2.clip_mix import Mix
-from pop2.clip_mp4 import check_device, command
+from pop2.clip_mp4 import _write, check_device, command
 from pop2.clip_profiles import candidates, video_options
 from pop2.clip_settings import LABELS, Settings, installed_sources
 from pop2.clip_stream import header, name_tracks
@@ -118,6 +120,48 @@ class VideoTests(unittest.TestCase):
         for profile in ('nvenc', 'amf', 'qsv', 'x264', 'mediafoundation', 'videotoolbox', 'vp9'):
             self.assertEqual(len({tuple(video_options(profile, replace(options, quality=quality)))
                                   for quality in ('Compact', 'High', 'Maximum')}), 3)
+
+    def test_pipe_runs_ahead_by_at_most_four_and_preserves_every_byte(self):
+        rendered, writing, release = [], Event(), Event()
+        samples = [(bytes([i]) * 100, d, (bytes([i]) * d,)) for i, d in enumerate([5, 6, 6, 5, 2])]
+
+        class Output(BytesIO):
+            probe = False
+
+            def write(self, data):
+                if data is samples[0][0] and not self.probe:
+                    writing.set()
+                    if not release.wait(3):
+                        raise TimeoutError('The next picture did not overlap the write')
+                return super().write(data)
+
+        def replay():
+            for i, picture in enumerate(samples):
+                if i == 1:
+                    self.assertTrue(writing.wait(3))
+                if i == 3:
+                    release.set()
+                rendered.append(i)
+                yield picture
+
+        expected = Output()
+        expected.probe = True
+        _write(expected, 1024, 1, samples)
+        actual = Output()
+        _write(actual, 1024, 1, replay())
+        self.assertEqual(rendered, list(range(len(samples))))
+        self.assertEqual(actual.getvalue(), expected.getvalue())
+
+        class Broken(Output):
+            def write(self, data):
+                if data is samples[0][0]:
+                    raise BrokenPipeError()
+                return super().write(data)
+
+        rendered.clear()
+        with self.assertRaises(BrokenPipeError):
+            _write(Broken(), 0, 1, replay())
+        self.assertLessEqual(len(rendered), 4)
 
     def test_probe_excludes_the_driver_start_and_final_flush(self):
         clock = 0

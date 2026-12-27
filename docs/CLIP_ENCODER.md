@@ -75,7 +75,10 @@ The upstream inputs are unmodified.
 The game streams timed BGR pictures and signed 16-bit stereo PCM mixes
 in a private Matroska pipe. Each pose has a timestamp and a duration on
 the 60 Hz game clock. A nominal 12 Hz rate lets system encoders initialise
-even with a single picture. The helper uses nearest-neighbour scaling and
+even with a single picture. One writer sends up to four pictures in order
+while the next frames are drawn. Audio is mixed in short windows. Neither
+buffer grows with the length of a recording.
+The helper uses nearest-neighbour scaling and
 tags the same BT.709 matrix it uses for the colour conversion. It writes
 the selected main track first and marks it as the default. Each audio stream
 has both a handler name and a QuickTime title, which mpv uses in its menu.
