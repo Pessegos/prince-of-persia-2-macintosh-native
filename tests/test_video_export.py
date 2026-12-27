@@ -14,7 +14,7 @@ import wave
 import numpy as np
 from PIL import Image
 
-from pop2.clip_audio import SAMPLES, RATE
+from pop2.clip_audio import SAMPLES
 from pop2.clip_mix import Mix
 from pop2.clip_mp4 import command
 from pop2.clip_profiles import candidates, video_options

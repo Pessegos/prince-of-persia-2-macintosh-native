@@ -1,0 +1,195 @@
+"""A session's video exports. Only immutable replay bytes go to the renderer."""
+
+from dataclasses import asdict, dataclass
+import json
+import os
+from pathlib import Path
+from queue import Empty, Queue
+import subprocess
+from threading import Thread
+
+from pop2.child_process import SINGLE_THREAD_BLAS, worker_command, worker_environment
+from pop2.ghost_files import encode
+from pop2.paths import CODE_DIR
+
+
+KEY = bytes(32)
+DONE = ('saved', 'partial', 'cancelled', 'failed', 'conflict')
+
+
+def identity(path):
+    """Do not overwrite a video that changed while this request was waiting."""
+    try:
+        info = path.stat()
+    except FileNotFoundError:
+        return None
+    return [info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns]
+
+
+@dataclass
+class Job:
+    number: int
+    path: Path
+    total: int
+    scale: int
+    status: str = 'waiting'
+    percent: int = 0
+    encoder: str = ''
+    remaining: int | None = None
+    paused: bool = False
+    cancelling: bool = False
+
+    @property
+    def finished(self):
+        return self.status in DONE
+
+    @property
+    def saved(self):
+        return self.status in ('saved', 'partial')
+
+    @property
+    def label(self):
+        if self.cancelling and not self.finished:
+            return 'Cancelling...'
+        if self.paused and not self.finished:
+            return 'Paused'
+        return {'waiting': 'Queued', 'working': 'Exporting', 'saved': 'Saved',
+                'partial': 'Some sounds missing', 'cancelled': 'Cancelled',
+                'conflict': 'Destination changed', 'failed': 'Export failed'}[self.status]
+
+
+class _Channel:
+    """The game thread never waits for a renderer to drain a pipe."""
+
+    def __init__(self):
+        env = worker_environment()
+        env.update(SINGLE_THREAD_BLAS, PYGAME_HIDE_SUPPORT_PROMPT='1')
+        flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0) | getattr(subprocess, 'BELOW_NORMAL_PRIORITY_CLASS', 0)
+        self.process = subprocess.Popen(worker_command('pop2.clip_worker'), cwd=CODE_DIR, env=env,
+                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                        creationflags=flags, start_new_session=os.name != 'nt')
+        self.incoming, self.outgoing = Queue(), Queue()
+        self.writer = Thread(target=self._send, daemon=True, name='Send video requests')
+        self.writer.start()
+        self.reader = Thread(target=self._receive, daemon=True, name='Receive video progress')
+        self.reader.start()
+
+    def post(self, op, **args):
+        data = args.pop('data', b'')
+        line = json.dumps(dict(op=op, size=len(data), **args)).encode('ascii') + b'\n'
+        self.outgoing.put((line, data))
+
+    def _send(self):
+        try:
+            with self.process.stdin as pipe:
+                while item := self.outgoing.get():
+                    line, data = item
+                    pipe.write(line)
+                    if data:
+                        pipe.write(data)
+                    pipe.flush()
+                    del item, data
+        except OSError:
+            pass  # The reader reports a closed worker to the game.
+
+    def _receive(self):
+        try:
+            with self.process.stdout as pipe:
+                for line in pipe:
+                    if line.startswith(b'video '):
+                        self.incoming.put(json.loads(line[6:]))
+        except (OSError, ValueError):
+            pass
+        finally:
+            self.incoming.put(None)
+            self.outgoing.put(None)
+            self.process.wait()
+
+    def close(self, keep):
+        self.post('finish', keep=keep)
+        self.outgoing.put(None)
+
+
+class Exports:
+    """One encoder at a time, independent of Hall pages and live game state."""
+
+    def __init__(self):
+        self.jobs = []
+        self.channel = None
+        self.playing = False
+        self.serial = 0
+
+    @property
+    def pending(self):
+        return [job for job in self.jobs if not job.finished]
+
+    def submit(self, clip, path):
+        path = Path(path).absolute()
+        if path.suffix.lower() not in ('.mp4', '.avi') or (clip.full and path.suffix.lower() != '.mp4'):
+            raise ValueError('Choose a video destination')
+        if not path.parent.is_dir() or path.is_dir():
+            raise OSError('Choose a file in a writable folder')
+        if any(job.path.resolve() == path.resolve() for job in self.pending):
+            raise FileExistsError('Another export uses this destination')
+        # The paused campaign may resume or retry as soon as the menu closes.
+        # The same bounded format used for local replays freezes this view.
+        stamp = identity(path)
+        snapshot = encode(clip.track, KEY, clip.resources)
+        if self.channel is None:
+            self.channel = _Channel()
+            self.channel.post('playing', value=self.playing)
+        self.serial += 1
+        job = Job(self.serial, path, clip.stop - clip.start, 1 if path.suffix.lower() == '.avi' else clip.settings.scale)
+        self.channel.post('export', number=job.number, destination=str(path), identity=stamp, data=snapshot,
+                          start=clip.start, stop=clip.stop, ambience=clip.ambience, full=clip.full,
+                          settings=asdict(clip.settings))
+        self.jobs.insert(0, job)
+        return job
+
+    def pause(self, job):
+        if self.channel and not (job.finished or job.cancelling):
+            job.paused = not job.paused
+            self.channel.post('pause', number=job.number, value=job.paused)
+
+    def cancel(self, job):
+        if self.channel and not (job.finished or job.cancelling):
+            job.cancelling = True
+            self.channel.post('cancel', number=job.number)
+
+    def poll(self, *, playing=False):
+        if not self.channel:
+            return []
+        if playing != self.playing:
+            self.playing = playing
+            self.channel.post('playing', value=playing)
+        completed = []
+        while True:
+            try:
+                update = self.channel.incoming.get_nowait()
+            except Empty:
+                break
+            if update is None:
+                for job in self.pending:
+                    job.status = 'failed'
+                    completed.append(job)
+                self.channel = None
+                break
+            job = next((j for j in self.jobs if j.number == update['number']), None)
+            if job is not None and not job.finished:
+                job.status = update['status']
+                job.percent = update.get('percent', job.percent)
+                job.encoder = update.get('encoder', job.encoder)
+                job.remaining = update.get('remaining')
+                if job.finished:
+                    completed.append(job)
+        if self.channel and not self.pending:
+            self.channel.close(False)
+            self.channel = None
+        return completed
+
+    def close(self, keep=False):
+        if self.channel:
+            self.channel.close(keep)
+            # Deliver the final choice before the application releases stdio.
+            self.channel.writer.join(timeout=5)
+            self.channel = None

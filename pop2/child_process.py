@@ -14,6 +14,7 @@ def runtime_command(*arguments):
 
 
 WORKER_MODES = {'tools.extract_assets': '--import-assets', 'pop2.development_map': '--warm-map-cache',
+                'pop2.clip_worker': '--export-video',
                 'tools.extract_dos_audio': '--prepare-dos-music'}
 
 
@@ -21,7 +22,7 @@ def worker_command(module, *arguments):
     if BUNDLED or getattr(sys, 'frozen', False):
         if sys.platform != 'win32' and getattr(sys, 'frozen', False):
             # Linux/macOS builds have no separate signed interpreter: the
-            # game executable runs the import or cache itself (packaged_app).
+            # game executable runs the worker itself (packaged_app).
             return [sys.executable, WORKER_MODES[module], *map(str, arguments)]
         return runtime_command(WORKER_MODES[module], *arguments)
     unbuffered = ['-u'] if module == 'tools.extract_assets' else []

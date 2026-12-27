@@ -268,7 +268,7 @@ def main(argv=None):
         sys.stdout.reconfigure(encoding='utf-8', line_buffering=True)
 
     if argv[:1] in (['--import-assets'], ['--warm-map-cache'], ['--prepare-dos-music'], ['--smoke-pool'],
-                    ['--smoke-native']):
+                    ['--smoke-native'], ['--export-video']):
         if getattr(sys, 'frozen', False) and sys.platform == 'win32':
             import subprocess
             from pop2.child_process import runtime_command, worker_environment

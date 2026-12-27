@@ -1,4 +1,4 @@
-"""Headless import/cache dispatch for the signed bundled Python interpreter."""
+"""Headless asset, cache and export tasks for the signed bundled interpreter."""
 
 import json
 import sys
@@ -6,7 +6,11 @@ import sys
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
-    if argv[:1] == ['--import-assets']:
+    if argv == ['--export-video']:
+        from pop2.clip_worker import main as export
+
+        export()
+    elif argv[:1] == ['--import-assets']:
         from tools.extract_assets import main as extract
 
         sys.argv = [sys.argv[0], *argv[1:]]
