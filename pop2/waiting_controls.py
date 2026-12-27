@@ -78,7 +78,10 @@ class WaitingControls:
         state = self.sequence_state
         motion = getattr(self, 'terrain_motion', None)
         return (getattr(self, 'directional_input', None) is not None
-                and self.waiting_sequence(state.sequence_id)
+                # SEQS 38 links to 211 after pose 121. The same step still
+                # owns the pending directions until it finishes at pose 132.
+                and (self.waiting_sequence(state.sequence_id)
+                     or state.sequence_id == 211 and state.source_sequence_id == 38)
                 and not self.sword_drawn
                 and (not self.sword_sheathing or state.sequence_id in SHEATHE_SEQUENCES + (IDLE_SEQUENCE,))
                 and not self.ledge_hanging and not self.native_ledge

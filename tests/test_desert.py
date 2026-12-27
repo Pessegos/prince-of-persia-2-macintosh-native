@@ -1143,6 +1143,33 @@ class OriginalDesertTests(unittest.TestCase):
 
 @unittest.skipUnless((ASSET_DIR / 'Desert.rsrc').is_file(), 'Imported desert resources required')
 class DesertDoorJumpTests(unittest.TestCase):
+    def test_opening_door_step_keeps_a_queued_jump_or_turn_through_the_sequence_link(self):
+        from tools.audit_temple_routes import Harness, press
+
+        harness = Harness(2)
+        self.addCleanup(harness.close)
+        scene = harness.scene
+        scene.audio = None
+        for key, first_pose in (('up', 67), ('R', 45)):
+            with self.subTest(key=key):
+                scene.jump_to_room(0, row=1, x=120, facing=0, redraw=False)
+                desert = scene.game.desert
+                desert.gate, desert.gate_active = 1, True
+                press(harness, 'shift', True)
+                press(harness, 'L', True)
+                harness.tick(2)
+                press(harness, 'L', False)
+                press(harness, 'shift', False)
+                state = scene.sequence_state
+                self.assertEqual((state.source_sequence_id, state.sequence_id), (38, 211))
+                press(harness, key, True)
+                harness.tick(3)
+                press(harness, key, False)
+                harness.tick(5)
+                self.assertEqual(scene.action, 132)
+                harness.tick()
+                self.assertEqual(scene.action, first_pose)
+
     def test_closed_door_keeps_the_boot_on_sand_even_after_repeated_steps(self):
         from pop2.environments import environment_for
         from tools.audit_temple_routes import Harness, press
