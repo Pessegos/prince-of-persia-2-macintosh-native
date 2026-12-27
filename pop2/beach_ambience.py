@@ -155,12 +155,11 @@ DEEP_GLINT = ((1, 125, 140), (79, 192, 199), (124, 208, 191))
 DEEP_GREEN = 120           # water at most this green is the deep sea
 
 # -- gulls far off over the sea -------------------------------------------------------------
-# The first come 2-6 s after the Prince comes to the beach, then a flight every 15-35 s
+# The first are already over the beach when he wakes, then a flight every 15-35 s
 # while none is over the room he is in: one, two or three crossing the sky, or one or two
 # wheeling over the shore a while first. They fly on over the rooms next door and go
 # GULL_OFF pixels past either end of the beach.
-FIRST_GULLS = (24, 72)
-GULL_OFF = 12
+GULL_ENTRY, GULL_OFF = 8, 12
 TICKS_BETWEEN_GULLS = (180, 420)
 GULLS_A_FLIGHT = ((1, 0.5), (2, 0.35), (3, 0.15))
 WHEELING = 0.35            # share of the flights that wheel first
@@ -1416,6 +1415,7 @@ class Gull:
     bob: float
     bob_ticks: int
     phase: float
+    approach: int = 0           # ticks to reach the top or bottom of the wheel
     wheel_until: int = 0        # tick it stops wheeling, or 0
     centre: float = 0.0
     width: float = 0.0
@@ -1426,7 +1426,10 @@ class Gull:
 
     def advance(self, tick, rng):
         self.age += 1
-        if self.wheel_until and tick < self.wheel_until:
+        if self.approach:
+            self.x += (self.centre - self.x) / self.approach
+            self.approach -= 1
+        elif self.wheel_until and tick < self.wheel_until:
             self.phase += self.turn
             self.centre += WHEEL_DRIFT * self.way
             self.x = self.centre + self.width * math.cos(self.phase)
@@ -1449,7 +1452,10 @@ class Gull:
 
     def height(self):
         if self.wheel_until:
-            return self.y + self.depth * math.sin(self.phase)
+            height = self.y + self.depth * math.sin(self.phase)
+            if self.approach:
+                height += self.bob * math.sin(2 * math.pi * self.approach / self.bob_ticks)
+            return height
         return self.y + self.bob * math.sin(2 * math.pi * self.age / self.bob_ticks)
 
     def pose(self):
@@ -1468,40 +1474,61 @@ class Gull:
         return drawn
 
 
+def wheel_over_shore(gulls, tick, rng, origin, pace):
+    """One or two gulls share an oval, a pair on opposite sides of it."""
+    first = gulls[0]
+    centre = origin + rng.uniform(0.25, 0.75) * WIDTH
+    width, depth = rng.uniform(*WHEEL_WIDTH), rng.uniform(*WHEEL_DEPTH)
+    turn = rng.uniform(*WHEEL_TURN) * first.way
+    phase, approach = first.phase, 0
+    if tick:
+        # Fly in along the tangent. A pair comes from opposite edges, reaching
+        # the top and bottom together after an average half-screen crossing.
+        phase = -math.pi / 2
+        distance = abs(centre - first.x)
+        if len(gulls) == 2:
+            gulls[1].x = origin + (WIDTH + GULL_ENTRY if first.way > 0 else -GULL_ENTRY)
+            distance = WIDTH / 2 + GULL_ENTRY
+        approach = round(distance / pace)
+    until = tick + approach + rng.randint(*WHEEL_TICKS)
+    for index, gull in enumerate(gulls):
+        gull.centre, gull.width, gull.depth, gull.turn = centre, width, depth, turn
+        gull.phase, gull.y = phase + index * math.pi, first.y
+        gull.approach = approach
+        gull.wheel_until = until + (rng.randint(10, 40) if index else 0)
+        if not approach:
+            gull.x = centre + width * math.cos(gull.phase)
+            gull.beats = -rng.randint(*GULL_GLIDE)
+
+
 def gull_flight(band, tick, rng, origin=0):
-    """A flight of gulls coming in at a side of the room that starts at origin, flying
-    across, or wheeling over it first."""
+    """The opening flight is already over the shore. Later ones fly in from the sides."""
     count = rng.choices([n for n, _w in GULLS_A_FLIGHT], [w for _n, w in GULLS_A_FLIGHT])[0]
     sprite, share, speed, _weight = rng.choices(GULL_KINDS, [kind[3] for kind in GULL_KINDS])[0]
     top, bottom = band
     way = rng.choice((-1, 1))
+    if tick == 0:
+        # Leave room to turn in the open sky above the dunes and grass.
+        top, bottom = top + GULL_MARGIN[0], top + (bottom - top) * 0.6
     y = top + (bottom - top) * rng.uniform(*share)
     wheeling = rng.random() < WHEELING
     count = min(count, 2) if wheeling else count
     pace = rng.uniform(*speed)
     gulls = []
     for index in range(count):
-        behind = rng.uniform(*GULL_BEHIND) * index
-        gull = Gull(sprite, origin + ((-8 - behind) if way > 0 else (WIDTH + 8 + behind)),
+        if tick == 0:
+            x = (gulls[-1].x - way * rng.uniform(*GULL_BEHIND) if index
+                 else origin + rng.uniform(0.3, 0.7) * WIDTH)
+        else:
+            outside = GULL_ENTRY + rng.uniform(*GULL_BEHIND) * index
+            x = origin + (-outside if way > 0 else WIDTH + outside)
+        gull = Gull(sprite, x,
                     max(top, min(bottom, y + (rng.uniform(*GULL_ABOVE) if index else 0))),
                     way, pace * rng.uniform(0.92, 1.08), rng.uniform(*GULL_BOB), rng.randint(*GULL_BOB_TICKS),
                     rng.uniform(0, 2 * math.pi), beats=len(WINGBEAT) * rng.randint(*GULL_BEATS))
-        if wheeling:
-            # Round over the shore somewhere in the middle of the room, a pair together
-            # on the one round, across it from each other; the second leaves a little later.
-            first = gulls[0] if index else None
-            gull.wheel_until = (first.wheel_until + rng.randint(10, 40) if first
-                                else tick + rng.randint(*WHEEL_TICKS))
-            if first:
-                gull.width, gull.depth, gull.centre, gull.turn = first.width, first.depth, first.centre, first.turn
-                gull.phase, gull.y = first.phase + math.pi, first.y
-            else:
-                gull.width, gull.depth = rng.uniform(*WHEEL_WIDTH), rng.uniform(*WHEEL_DEPTH)
-                gull.centre = origin + rng.uniform(0.25, 0.75) * WIDTH
-                gull.turn = rng.uniform(*WHEEL_TURN) * way
-            gull.x = gull.centre + gull.width * math.cos(gull.phase)
-            gull.beats = -rng.randint(*GULL_GLIDE)
         gulls.append(gull)
+    if wheeling:
+        wheel_over_shore(gulls, tick, rng, origin, pace)
     return gulls
 
 
@@ -1515,8 +1542,10 @@ class Gulls:
     gulls: list = field(default_factory=list)
     wait: int = 0
 
-    def __post_init__(self):
-        self.wait = self.rng.randint(*FIRST_GULLS)
+    def new_flight(self, tick, air, origin):
+        if air.gull_band is not None:
+            self.gulls.extend(gull_flight(air.gull_band, tick, self.rng, origin))
+            self.wait = self.rng.randint(*TICKS_BETWEEN_GULLS)
 
     def advance(self, tick, air, origin=0):
         """One tick: the gulls fly on until they are past an end of the beach, and a flight
@@ -1531,8 +1560,7 @@ class Gulls:
             return
         self.wait -= 1
         if self.wait <= 0:
-            self.wait = self.rng.randint(*TICKS_BETWEEN_GULLS)
-            self.gulls.extend(gull_flight(air.gull_band, tick, self.rng, origin))
+            self.new_flight(tick, air, origin)
 
     def pixels(self, air, origin=0):
         """What shows of them on the sky of the room (air) that starts at origin."""
@@ -3036,6 +3064,8 @@ class BeachWorld:
 
     def join(self, ambience):
         origin = self.origin(ambience.room)
+        if not self.rooms:
+            self.gulls.new_flight(self.tick, ambience.air, origin)
         self.rooms[ambience.room] = ambience
         self.perched.perches.extend((origin + x, feet, base) for x, feet, base in ambience.air.perches)
         self.breeze.join(ambience.air.plants, origin)

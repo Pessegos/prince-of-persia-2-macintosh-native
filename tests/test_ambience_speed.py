@@ -590,6 +590,19 @@ class BeachSeamTests(unittest.TestCase):
     setUp = NextDoorEntryTests.setUp
     frame_ms = NextDoorEntryTests.frame_ms
 
+    def opening_gulls(self):
+        scene = self.scene
+        world = scene.level_renderer.beach_world
+        self.assertIsNotNone(world)
+        self.assertEqual(world.tick, 0)
+        here = world.rooms[scene.room_id]
+        pixels = world.gulls.pixels(here.air, here.origin)
+        self.assertTrue(pixels)
+        xs, ys, colours = pixels[0]
+        frame = numpy.asarray(scene.screenshot_viewport.convert('RGB'))[:, 1:]
+        numpy.testing.assert_array_equal(frame[ys, xs], colours)
+        return tuple(zip(xs, ys))
+
     def drawn(self):
         """Whether the ambience changes the frame drawn for the room he is in now."""
         scene, renderer = self.scene, self.scene.level_renderer
@@ -603,6 +616,7 @@ class BeachSeamTests(unittest.TestCase):
         scene = self.scene
         scene.cave_ambience_enabled = True
         scene.load_level(2)
+        opening = self.opening_gulls()
         self.frame_ms()
         renderer = scene.level_renderer
         first = renderer.beach_world
@@ -615,6 +629,7 @@ class BeachSeamTests(unittest.TestCase):
         scene.restart_level()
         # The frame the restart draws already shows the room he wakes in.
         self.assertTrue(scene.game.entry_active)
+        self.assertEqual(self.opening_gulls(), opening)
         self.assertTrue(self.drawn())
         world = renderer.beach_world
         self.assertIsNot(world, first)
@@ -700,7 +715,8 @@ class BeachSeamTests(unittest.TestCase):
         scene.next_level = prepared
         scene.load_level(2)
         self.assertIs(scene.level_renderer, renderer)
-        # Its very first frame has the waves.
+        # Its very first frame has the waves and the distant gulls.
+        self.opening_gulls()
         self.assertTrue(self.drawn())
 
 
