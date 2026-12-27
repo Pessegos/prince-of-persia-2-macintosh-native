@@ -665,9 +665,12 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual(GameMenu(page='options').discord_presence, scene.discord_presence)
         scene.presence = presence.Presence(scene)
         self.addCleanup(scene.presence.stop)
+        scene.exit_game = Mock()
         get_id.assert_not_called()
         scene.root.after.assert_not_called()
         WindowControls.run(scene)
+        scene.root.protocol.assert_called_once_with('WM_DELETE_WINDOW', scene.exit_game)
+        scene.exit_game.assert_not_called()
         scene.root.mainloop.assert_called_once_with()
         driver.return_value.start.assert_called_once()
         card = driver.return_value.start.call_args.args[0]
