@@ -29,7 +29,7 @@ LAUNCHER_MUSIC = ('pop2/launcher/music/Harbour.flac', 'pop2/launcher/music/Dayli
                   'pop2/launcher/music/CREDITS.txt')
 DEPENDENCIES = ('Pillow', 'pygame', 'mido', 'numpy', 'unicorn', 'moderngl', 'glcontext')
 FORBIDDEN_SUFFIXES = {'.rsrc', '.hfs', '.hfv', '.dsk', '.img', '.rom', '.pop2save', '.p2r', '.practice',
-                      '.sqlite3', '.sqlite3-journal', '.sqlite3-wal', '.sqlite3-shm'}
+                      '.sqlite3', '.sqlite3-journal', '.sqlite3-wal', '.sqlite3-shm', '.slang', '.slangp'}
 
 
 def validate_version(value):
@@ -44,6 +44,7 @@ def validate_bundle(directory):
             continue
         relative = path.relative_to(directory)
         if (path.suffix.lower() in FORBIDDEN_SUFFIXES
+                or path.name.lower() == 'librashader.dll' or relative.parts[0].lower() == 'shaders'
                 or any(part.lower() in ('assets', 'rendered', '.venv', 'saves', 'portable') for part in relative.parts)):
             raise ValueError(f'Private/imported data must not be distributed: {relative}')
     for name in ('PoP2Mac.exe', 'PoP2 Launcher.exe', '_internal/pop2/launcher/harbour.npz',

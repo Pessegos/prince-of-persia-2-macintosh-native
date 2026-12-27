@@ -241,6 +241,7 @@ class WindowsDistributionTests(unittest.TestCase):
                 path.write_bytes(b'notice')
             validate_bundle(bundle)
             for name in ('Prince.rsrc', 'disk.HFS', 'test.pop2save', '_internal/assets/data.json',
+                         '_internal/Librashader.DLL', 'shaders/texture.png', 'crt.slangp', 'passes/example.SLANG',
                          'career.sqlite3', '_internal/career.sqlite3-journal', 'practice.sqlite3',
                          'replays/own.p2r', 'replays/own.p2r.practice', 'slot.P2R.PRACTICE',
                          'rendered/prefs.json', '_internal/saves/state.json', 'portable/preferences.json'):
