@@ -509,6 +509,7 @@ class WindowControls(InputRouting):
         self._bind_game("<Destroy>", self.cancel_focus_pause)
         self._bind_game("<Destroy>", self.stop_route_viewer, add="+")
         self._bind_game("<Destroy>", self.cancel_audio_notice, add="+")
+        self._bind_game("<Destroy>", self.cancel_toast, add="+")
         self._bind_game("<Destroy>", self.cancel_ghost_poll, add="+")
         self._bind_game("<Destroy>", self.destroy_screenshot_gallery, add="+")
         if hasattr(self, 'destroy_cutscene_viewer'):
@@ -1172,14 +1173,21 @@ class WindowControls(InputRouting):
         # Screenshots page shows it, with spaces ("PoP2 2026-11-17 18.15.37.png").
         self.show_toast(filename if error else f"Saved screenshot as {filename.replace('_', ' ')}")
 
-    def show_toast(self, message):
-        self.screenshot_toast = message
+    def cancel_toast(self, event=None):
+        if event is not None and event.widget is not self.root:
+            return
         after_id = getattr(self, "screenshot_toast_after_id", None)
         if after_id is not None:
             try:
                 self.root.after_cancel(after_id)
             except tk.TclError:
                 pass
+        self.screenshot_toast_after_id = None
+        self.screenshot_toast = None
+
+    def show_toast(self, message):
+        self.cancel_toast()
+        self.screenshot_toast = message
         self.screenshot_toast_after_id = self.root.after(4000, self.clear_screenshot_toast)
         self.render()
 

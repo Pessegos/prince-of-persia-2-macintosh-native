@@ -333,6 +333,17 @@ class ClipWindowTests(HallWindow, unittest.TestCase):
             self.click('folder')
             folder.assert_called_once_with(path.parent)
 
+    def test_return_to_launcher_releases_the_video_saved_notice(self):
+        scene = self.scene
+        scene.show_toast('Video saved')
+        timer = scene.screenshot_toast_after_id
+        self.assertIn(timer, scene._pending_timers())
+        with patch.object(scene, 'run', side_effect=scene.exit_game):
+            scene.run_from_launcher()
+        self.assertTrue(scene.root.winfo_exists())
+        self.assertIsNone(scene.screenshot_toast_after_id)
+        self.assertNotIn(timer, scene._pending_timers())
+
     def test_exit_prompt_can_return_to_the_game_then_finish_a_paused_job(self):
         scene = self.scene
         self.open()
