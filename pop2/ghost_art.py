@@ -119,6 +119,8 @@ class GhostArt:
         if self.kind in (1, 2, 3, 4) and not pose.flags & (SWORD | SHADOW):
             point = left + sprite.width * facing
             x += object_drawing_x(point) - point
+            if self.kind == 1 and not facing and terrain is not None:
+                x = terrain.desert_door_draw_x(pose.room, pose.row, pose.action, x)
         layer = Image.new('RGBA', (ROOM_WIDTH, ROOM_HEIGHT))
         layer.paste(sprite, (x, y))
         attachment = self.weapon(pose, style)

@@ -32,6 +32,10 @@ RUN_STOP_GATE_REAR_REACH = 15
 RUN_GATE_REAR_REACH = {7: 23, 8: 23, 9: 23, 10: 19, 11: 24, 12: 27, 13: 24, 14: 19}
 # First vertical jump pose (67), before the arms swing back: width 20 - anchor 4.
 VERTICAL_JUMP_GATE_REAR_REACH = 16
+# Leftmost sprite X with no opaque pixels on the closed CUST 4000 door.
+# These four left-facing poses reach past the planted foot during a turn
+# or step. The door slides three pixels left per opening phase.
+DESERT_DOOR_POSE_LEFT = {47: 84, 48: 86, 49: 80, 124: 86}
 
 
 def floor_y(row):
@@ -252,6 +256,14 @@ class LevelMap:
             if edge > 72:
                 return edge
         return None
+
+    def desert_door_draw_x(self, room, row, action, x):
+        """Keep the reaching boot clear without moving the supporting foot."""
+        if self.desert is not None and room == 0 and row == 1 and self.desert.gate < 19:
+            limit = DESERT_DOOR_POSE_LEFT.get(action)
+            if limit is not None:
+                return max(x, limit - 3 * self.desert.gate)
+        return x
 
     def supports(self, room, column, row):
         tile = self.tile(room, column, row)

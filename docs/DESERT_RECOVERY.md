@@ -133,6 +133,12 @@ the recoil clears the rock. These inputs match the Windows v0.7 pose
 timing relative to the stop. The test compares the resting sprite
 with the door's opaque pixels.
 
+On the approach (pose 124) and the turn back toward the door (poses
+47..49), the boot or upper body extends beyond the planted foot.
+The port moves only the painted sprite just clear of the door in
+those poses. The collision bounds, foot contact and recorded positions
+stay unchanged. The live ghost uses the same adjustment.
+
 While the gate opens, a step can select SEQS:38. After pose 121 the
 sequence links to SEQS:211 for poses 122..132. The port keeps the
 pending directions across this link so a tapped Up or Right still

@@ -1170,8 +1170,56 @@ class DesertDoorJumpTests(unittest.TestCase):
                 harness.tick()
                 self.assertEqual(scene.action, first_pose)
 
-    def test_closed_door_keeps_the_boot_on_sand_even_after_repeated_steps(self):
+    def assert_clear_of_door(self, scene):
         from pop2.environments import environment_for
+
+        self.assertFalse(scene.sequence_state.facing)
+        art = scene.level_renderer.desert_rooms[0]
+        index, bottom, left = art.records[2][:3]
+        left -= 3 * scene.game.desert.gate
+        door = art.shapes[art.first_shape + index].getchannel('A')
+        sprite = scene.player_sprite()
+        bounds, x = scene.player_draw_bounds(environment_for(scene), scene.sequence_state,
+                                             scene.frames[scene.action], sprite, None)
+        dx, dy = x - left, bounds[1] - (bottom - door.height)
+        rock = door.crop((dx, dy, dx + sprite.width, dy + sprite.height))
+        self.assertIsNone(ImageChops.multiply(sprite.getchannel('A'), rock).getbbox(), scene.action)
+
+    def test_step_and_turn_back_clear_the_moving_door_without_shifting_the_stop(self):
+        from tools.audit_temple_routes import Harness, press
+
+        harness = Harness(2, draw=True)
+        self.addCleanup(harness.close)
+        scene = harness.scene
+        scene.audio = None
+        for phase, stop in ((0, 92), (2, 86), (4, 80), (6, 80), (18, 80)):
+            with self.subTest(phase=phase):
+                scene.jump_to_room(0, row=1, x=stop + 15, facing=0)
+                scene.game.desert.gate = phase
+                press(harness, 'L', True)
+                harness.tick(2)
+                press(harness, 'L', False)
+                harness.tick()
+                self.assertEqual(scene.action, 124)
+                self.assert_clear_of_door(scene)
+                harness.tick(9)
+                self.assertEqual((scene.player_x, scene.action), (stop, 15))
+                press(harness, 'R', True)
+                harness.tick()
+                press(harness, 'R', False)
+                harness.tick(10)
+                self.assertEqual((scene.player_x, scene.action), (stop + 9, 15))
+                press(harness, 'L', True)
+                harness.tick()
+                press(harness, 'L', False)
+                for pose in (47, 48, 49):
+                    harness.tick()
+                    self.assertEqual(scene.action, pose)
+                    self.assert_clear_of_door(scene)
+                harness.tick(8)
+                self.assertEqual((scene.player_x, scene.action), (stop, 15))
+
+    def test_closed_door_keeps_the_boot_on_sand_even_after_repeated_steps(self):
         from tools.audit_temple_routes import Harness, press
 
         harness = Harness(2, draw=True)
@@ -1179,9 +1227,6 @@ class DesertDoorJumpTests(unittest.TestCase):
             scene = harness.scene
             scene.audio = None
             scene.jump_to_room(0, row=1, x=119, facing=0)
-            art = scene.level_renderer.desert_rooms[0]
-            index, bottom, left = art.records[2][:3]
-            door = art.shapes[art.first_shape + index].getchannel('A')
             # A fresh Left at the stop takes the normal step into the
             # wall and recoils. The next press walks back up to it.
             for attempt, stop in enumerate((107, 92, 104, 92, 104)):
@@ -1196,12 +1241,7 @@ class DesertDoorJumpTests(unittest.TestCase):
                 press(harness, 'L', False)
                 harness.tick(12)
                 self.assertEqual((scene.action, scene.player_x), (15, stop))
-                sprite = scene.player_sprite()
-                bounds, x = scene.player_draw_bounds(environment_for(scene), scene.sequence_state,
-                                                     scene.frames[scene.action], sprite, None)
-                dx, dy = x - left, bounds[1] - (bottom - door.height)
-                rock = door.crop((dx, dy, dx + sprite.width, dy + sprite.height))
-                self.assertIsNone(ImageChops.multiply(sprite.getchannel('A'), rock).getbbox())
+                self.assert_clear_of_door(scene)
         finally:
             harness.close()
 

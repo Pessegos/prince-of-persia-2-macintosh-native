@@ -2627,6 +2627,9 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
             # AddCharObj uses ConvertX for painting; ClipChar keeps the unshifted bounds.
             point = left + sprite.width if state.facing else left
             body_x += object_drawing_x(point) - point
+            if state.level_kind == 1 and not state.facing and self.terrain_motion is not None:
+                body_x = self.level_map.desert_door_draw_x(
+                    self.room_id, self.terrain_motion.row, state.action, body_x)
         return (left, top, left + sprite.width - 1, bottom), body_x
 
     def kid_bounds(self, state, floor):
