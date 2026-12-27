@@ -6,9 +6,10 @@ import os
 from pathlib import Path
 import struct
 import tempfile
+import threading
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, call, patch
+from unittest.mock import MagicMock, Mock, call, patch
 import wave
 import weakref
 
@@ -724,6 +725,109 @@ class EngineTests(unittest.TestCase):
             self.assertIs(channel.get_sound(), playing)
             audio.play_intro(25010, 0)
             self.assertEqual(reads(), ['cue-7.wav', 'song-10246.wav', 'nis-25010.wav', 'scene-0-25010.wav'])
+
+    def test_idle_ambient_reads_leave_selection_decoding_and_replacements_to_the_player(self):
+        from pop2.audio import _read_wave_ahead
+
+        audio = self.mixer_engine()
+        audio.manifest['ambient'] = [{'starts': [], 'counts': []}, {'starts': [40], 'counts': [1]}]
+        audio.level_music = {'bank': 0}
+        audio.set_music_source(DOS_SB_MUSIC)
+        sounds = audio.playback.sounds
+        sounds[41] = sounds.data[40]  # Aliases share the same first read.
+        original = sounds.data[40]
+        state = audio.rng.getstate()
+        path = Path(self.directory.name) / DOS_SB_MUSIC / 'song-10246.wav'
+        with patch('pop2.audio._read_wave_ahead', wraps=_read_wave_ahead) as read:
+            audio.read_music_ahead()
+            audio.pause(True)
+            audio.read_music_ahead(1)
+            audio.pause(False)
+            audio.set_music_enabled(False)
+            audio.read_music_ahead(1)
+            audio.set_music_enabled(True)
+            audio.set_sound_enabled(False)
+            audio.read_music_ahead(1)
+            audio.set_sound_enabled(True)
+            self.assertIsNone(sounds.reader)
+            audio.read_music_ahead(1)
+            sounds.reading.result(timeout=5)
+            audio.level_music = {'bank': 1}
+            audio.read_music_ahead()
+            sounds.reading.result(timeout=5)
+            read.assert_called_once_with(path)
+        self.assertIs(sounds.data[40], original)
+        self.assertIsNone(original.sound)
+        self.assertIsNone(audio.current_music)
+        self.assertIsNone(audio.pending_song)
+        self.assertEqual(state, audio.rng.getstate())
+        # A file changed between the background read and the actual request.
+        path.write_bytes(Sample(b'\x80' * 8000, 8000).wav())
+        audio.add_song(40, ambient=True)
+        audio.flush()
+        self.assertAlmostEqual(audio.playback.channels['music'].get_sound().get_length(), 1.0)
+
+    def test_slow_ambient_read_has_no_backlog_and_cannot_repopulate_a_switched_bank(self):
+        audio = self.mixer_engine()
+        audio.manifest['ambient'] = [{'starts': [40], 'counts': [1]}]
+        audio.level_music = {'bank': 0}
+        sounds = audio.playback.sounds
+        sounds[41] = sounds.data['scene-0-25010']
+        entered, release = threading.Event(), threading.Event()
+        seen = []
+
+        def delayed(path):
+            seen.append((path.name, threading.get_ident()))
+            entered.set()
+            if not release.wait(5):
+                raise TimeoutError('The main thread waited for disk I/O')
+
+        with patch('pop2.audio._read_wave_ahead', delayed):
+            try:
+                audio.read_music_ahead()
+                first = sounds.reading
+                self.assertTrue(entered.wait(5))
+                for _ in range(10):
+                    audio.read_music_ahead()
+                audio.set_music_source(DOS_SB_MUSIC)
+                audio.read_music_ahead()
+                self.assertIs(sounds.reading, first)
+                self.assertEqual(seen[0][0], 'cue-40.wav')
+                self.assertNotEqual(seen[0][1], threading.get_ident())
+            finally:
+                release.set()
+            first.result(timeout=5)
+            audio.read_music_ahead()
+            sounds.reading.result(timeout=5)
+            self.assertEqual([name for name, _ in seen], ['cue-40.wav', 'song-10246.wav'])
+
+    def test_missing_ambient_file_or_unavailable_thread_does_not_break_playback(self):
+        audio = self.mixer_engine()
+        audio.manifest['ambient'] = [{'starts': [40], 'counts': [0]}]
+        audio.level_music = {'bank': 0}
+        audio.set_music_source(DOS_SB_MUSIC)
+        (Path(self.directory.name) / DOS_SB_MUSIC / 'song-10246.wav').unlink()
+        audio.read_music_ahead()
+        audio.playback.sounds.reading.result(timeout=5)
+        audio.set_music_source('mac')
+        with patch.object(audio.playback.sounds.reader, 'submit', side_effect=RuntimeError) as attempt:
+            audio.read_music_ahead()
+            audio.read_music_ahead()
+        attempt.assert_called_once()
+        audio.add_song(40, ambient=True)
+        audio.flush()
+        self.assertAlmostEqual(audio.playback.channels['music'].get_sound().get_length(), 2.0)
+
+    def test_prefetch_bounds_large_replacements_and_closes_the_file(self):
+        from pop2.audio import _read_wave_ahead
+
+        path = MagicMock()
+        stream = path.open.return_value
+        source = stream.__enter__.return_value
+        source.readinto.side_effect = [256 * 1024] * 33 + [0]
+        _read_wave_ahead(path)
+        self.assertEqual(sum(len(args[0]) for args, _ in source.readinto.call_args_list), 8 * 1024**2)
+        stream.__exit__.assert_called_once()
 
     def test_a_song_requested_as_the_dos_folder_is_replaced(self):
         audio = self.mixer_engine()

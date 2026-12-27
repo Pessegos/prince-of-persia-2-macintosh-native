@@ -1,6 +1,7 @@
 """SDL effect mixing with coalesced stone-mechanism voices."""
 
 from collections import UserDict
+from concurrent.futures import ThreadPoolExecutor
 import io
 import json
 import logging
@@ -232,6 +233,21 @@ def trim_song(samples, db):
         block[:] = scaled
 
 
+def _read_wave_ahead(path):
+    """Warm the system file cache only. Never call SDL or retain samples here."""
+    try:
+        block = bytearray(256 * 1024)
+        with path.open('rb', buffering=0) as source:
+            # At most 8 MiB, even for an unexpectedly long local replacement.
+            for _ in range(32):
+                if not source.readinto(block):
+                    break
+    except (OSError, ValueError):
+        # A soundtrack update may be replacing the folder. The normal
+        # first-use load still decides which file to use and handles errors.
+        pass
+
+
 class _SoundFile:
     """Cues sharing a WAV in one soundtrack can share its first read too."""
 
@@ -249,6 +265,8 @@ class _Sounds(UserDict):
         super().__init__()
         self.mixer = mixer
         self.mac_songs, self.mac_effects, self.silent = {}, {}, {}
+        self.reader = self.reading = None
+        self.discard_read_queue()
         for cue, item in cues.items():
             if not item.get('file'):
                 continue
@@ -259,6 +277,32 @@ class _Sounds(UserDict):
                     self.data[cue] = _SoundFile(path)
             elif cue not in unread:
                 self.data[cue] = self._prepare(cue, mixer.Sound(str(path)))
+
+    def discard_read_queue(self):
+        self.read_bank = None
+        self.read_queue = iter(())
+
+    def read_ahead(self, bank):
+        """One ambient file per idle turn at most, with no backlog on a slow drive."""
+        if self.reading is not None and not self.reading.done():
+            return
+        if bank is not self.read_bank:
+            self.read_bank = bank
+            cues = (cue for first, count in zip(bank['starts'], bank['counts'])
+                    for cue in range(first, first + count + 1))
+            files = (self.data.get(cue) for cue in cues)
+            self.read_queue = iter(dict.fromkeys(item for item in files if isinstance(item, _SoundFile)))
+        for item in self.read_queue:
+            if item.sound is not None:
+                continue
+            try:
+                if self.reader is None:
+                    self.reader = ThreadPoolExecutor(max_workers=1, thread_name_prefix='Ambient WAV')
+                self.reading = self.reader.submit(_read_wave_ahead, item.path)
+            except (OSError, RuntimeError):
+                # Thread creation is optional. Leave this bank to normal playback.
+                self.read_queue = iter(())
+            break
 
     def _prepare(self, cue, sound, music_db=0):
         if cue == scene_sound_key(25006, 0):
@@ -440,6 +484,7 @@ class MixerPlayback:
         """Replace cues without reading a whole soundtrack on the keypress.
         A song already playing stays on its channel. The game's own effects
         come back as they were made."""
+        self.sounds.discard_read_queue()
         files = {}
         for cue, item in cues.items():
             self.victory_ends.pop(cue, None)
@@ -1061,6 +1106,8 @@ class MixerPlayback:
 
     def close(self):
         self.stop_ui()
+        if self.sounds.reader is not None:
+            self.sounds.reader.shutdown(wait=False, cancel_futures=True)
         self.replay_effects = None
         if self.victory_clock is not None:
             self.victory_clock.cancel(self.victory_clock.channel)
@@ -1461,6 +1508,21 @@ class AudioEngine:
     def configure_level(self, level):
         self.level_music = {'bank': struct.unpack_from('>h', level, 0x2186)[0],
                             'groups': struct.unpack_from('>960h', level, 0x424a)}
+
+    def read_music_ahead(self, following=None):
+        """Give a cold disk a head start without selecting or decoding a song."""
+        if self.paused or not self.music_enabled or not self.sound_enabled:
+            return
+        sounds = getattr(self.playback, 'sounds', None)
+        if not self.level_music or not isinstance(sounds, _Sounds):
+            return
+        banks = self.manifest['ambient']
+        bank = banks[self.level_music['bank']]
+        # The beach has no ambient pool. Its spare time can cover the first
+        # cave song too, once the next level's renderer is prepared.
+        if not bank['starts'] and following is not None and 0 <= following < len(banks):
+            bank = banks[following]
+        sounds.read_ahead(bank)
 
     def available(self, cue):
         return cue in self.cues and bool(self.cues[cue].get("file"))

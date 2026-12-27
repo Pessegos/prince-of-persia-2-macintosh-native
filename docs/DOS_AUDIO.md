@@ -349,6 +349,17 @@ If the game asks for a file just as an update replaces the DOS folder,
 it uses the Macintosh version for that play and tries DOS again next time.
 Silent speaker cues stay silent.
 
+Between game updates, a background reader gives the operating system a
+chance to cache the current level's ambient WAV files. The beach has no
+ambient song pool, so it can start on the first cavern's files once its
+renderer is ready. Only one file is read at a time, up to 8 MiB per file.
+Pausing, muting sound or ambient music, and preparing a DOS soundtrack
+suspend new reads. Changing the soundtrack discards the old queue.
+
+The reader never picks a song, decodes samples or calls the mixer. A
+request always goes through the normal playback path, even if the file
+was replaced or the background read has yet to finish.
+
 ## How the songs are made
 
 The songs are rendered once, at import, so playing one costs nothing more

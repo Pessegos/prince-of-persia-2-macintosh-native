@@ -4201,6 +4201,10 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
         if (game is None or getattr(self, 'intro', None) is not None
                 or self.next_animation_at - time.perf_counter() < SPARE_TIME_S):
             return
+        read_music = getattr(getattr(self, 'audio', None), 'read_music_ahead', None)
+        if read_music and getattr(self, 'dos_preparation', None) is None:
+            ahead = getattr(getattr(self, 'next_level', None), 'renderer', None)
+            read_music(ahead.level.kind if ahead is not None else None)
         caverns, terrain = game.caverns, getattr(self, 'level_map', None)
         ambience = getattr(self, 'cave_ambience_enabled', False)
         if (ambience and caverns is not None and terrain is not None

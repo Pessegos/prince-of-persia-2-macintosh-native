@@ -317,6 +317,23 @@ class NextDoorEntryTests(unittest.TestCase):
                 with patch.object(LevelRenderer, 'built_room', side_effect=AssertionError('Drawn on entry')):
                     scene.jump_to_room(near[0], 1, 200, 1)
 
+    def test_only_spare_time_offers_the_next_music_bank_and_skips_a_soundtrack_update(self):
+        scene = self.scene
+        scene.load_level(2)
+        read = Mock()
+        next_renderer = SimpleNamespace(level=SimpleNamespace(kind=3))
+        with patch.object(scene, 'audio', SimpleNamespace(read_music_ahead=read)), \
+                patch.object(scene, 'next_level', SimpleNamespace(renderer=next_renderer), create=True), \
+                patch.object(scene.level_renderer, 'read_beach_ahead', return_value=True):
+            scene.next_animation_at = time.perf_counter()
+            scene.use_spare_time()
+            scene.next_animation_at = time.perf_counter() + 1
+            with patch.object(scene, 'dos_preparation', object()):
+                scene.use_spare_time()
+            read.assert_not_called()
+            scene.use_spare_time()
+            read.assert_called_once_with(3)
+
     def test_no_reading_without_spare_time(self):
         scene = self.scene
         scene.cave_ambience_enabled = True
