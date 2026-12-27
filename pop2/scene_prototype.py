@@ -442,6 +442,8 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
         # Native LoadSwordSet caches the loaded art separately from the
         # logical sword word. The throne vision changes only that word.
         self.loaded_sword_type = game.sword_type
+        if game.level.number != 14:
+            self.__dict__.pop('reading_spell', None)
         if game.level.number == 9:
             # Decode NIS 2 while loading the level, before the running leap (unless the
             # level before has read it already: STORY_SCENES_AHEAD).
@@ -3661,13 +3663,44 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
     def prepare_story_scene(self, program_name):
         from pop2.intro import IntroAssets
         from pop2.paths import ASSET_DIR
+        from pop2.stepwise import completed
 
         if not (ASSET_DIR / program_name).is_file():
             return None
         cache = self.__dict__.setdefault('story_scene_assets', {})
         if program_name not in cache:
-            cache[program_name] = IntroAssets(program_name=program_name)
+            # A warp or fast arrival can beat the idle reader. Finish the
+            # remaining steps once, at exactly the usual trigger.
+            reading = self.__dict__.pop('reading_spell', None) if program_name == 'final_spell.json' else None
+            cache[program_name] = completed(reading) if reading else IntroAssets(program_name=program_name)
         return cache[program_name]
+
+    def ready_final_spell(self):
+        """Read room two's scene one step at a time in level fourteen's spare time."""
+        from pop2.paths import ASSET_DIR
+        from pop2.stepwise import take_step
+
+        name = 'final_spell.json'
+        if name in self.__dict__.get('story_scene_assets', {}):
+            return
+        if 'reading_spell' not in self.__dict__:
+            if not (ASSET_DIR / name).is_file():
+                self.reading_spell = None
+                return
+            from pop2.intro import reading_intro_assets
+
+            # Leave the first resource read for the next idle slot. Importing
+            # the story player itself can consume this one on a direct warp.
+            self.reading_spell = reading_intro_assets(name)
+        elif self.reading_spell is not None:
+            # A failed generator is exhausted. Never treat its next StopIteration
+            # as a successful read or cache None in place of the real scene.
+            reading, self.reading_spell = self.reading_spell, None
+            done, assets = take_step(reading)
+            if done:
+                self.__dict__.setdefault('story_scene_assets', {})[name] = assets
+            else:
+                self.reading_spell = reading
 
     def start_story_scene(self, program_name, finish, status, part_index=None, *, horse_meteor=False):
         from pop2.intro import IntroPlayer
@@ -4185,6 +4218,9 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
     def ready_next_level(self):
         from pop2.level_preparation import NextLevel
 
+        if self.game.level.number == 14:
+            self.ready_final_spell()
+            return
         number = self.game.level.number + 1
         if number > 14:
             return

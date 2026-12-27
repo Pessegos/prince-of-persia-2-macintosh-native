@@ -1,6 +1,8 @@
 """The recovered room-2 Jaffar spell in a hidden level-14 scene."""
 
+import time
 import unittest
+from unittest.mock import patch
 
 from pop2.paths import ASSET_DIR
 
@@ -22,6 +24,47 @@ class FinalSpellFlowTests(unittest.TestCase):
 
     def tearDown(self):
         self.scene.root.destroy()
+
+    def test_idle_time_reads_the_spell_without_starting_or_advancing_it(self):
+        from pop2.intro import IntroAssets
+
+        scene = self.scene
+        initial = scene.room_id, scene.player_x, scene.combat.world_frame
+        scene.next_animation_at = time.perf_counter()
+        scene.use_spare_time()
+        self.assertNotIn('reading_spell', vars(scene))
+        name = 'final_spell.json'
+        for _ in range(120):
+            scene.next_animation_at = time.perf_counter() + 1
+            scene.use_spare_time()
+            if name in getattr(scene, 'story_scene_assets', {}):
+                break
+        self.assertIsNone(scene.intro)
+        self.assertEqual((scene.room_id, scene.player_x, scene.combat.world_frame), initial)
+        ready = scene.story_scene_assets[name]
+        original = IntroAssets(program_name=name)
+        self.assertEqual(ready.program, original.program)
+        self.assertEqual(ready.palettes, original.palettes)
+        self.assertEqual(ready.shapes.keys(), original.shapes.keys())
+        for key in original.shapes:
+            self.assertTrue(ready.shapes[key].tobytes() == original.shapes[key].tobytes(), key)
+        with patch('pop2.intro.IntroAssets', side_effect=AssertionError('read twice')):
+            self.assertIs(scene.prepare_story_scene(name), ready)
+
+    def test_fast_arrival_finishes_the_pending_read_once(self):
+        from pop2.intro import reading_intro_assets
+
+        scene = self.scene
+        with patch('pop2.intro.reading_intro_assets', wraps=reading_intro_assets) as reader:
+            scene.ready_next_level()
+            scene.ready_next_level()
+            self.assertIsNotNone(scene.reading_spell)
+            with patch('pop2.intro.IntroAssets', side_effect=AssertionError('restarted the read')):
+                loaded = scene.prepare_story_scene('final_spell.json')
+                self.assertEqual(loaded.program['kind'], 'final_spell')
+                self.assertIs(scene.prepare_story_scene('final_spell.json'), loaded)
+            scene.ready_next_level()
+            reader.assert_called_once_with('final_spell.json')
 
     def test_room_two_spell_enters_room_four_with_native_sequence_and_existing_life(self):
         from pop2.environments import Final, environment_for
