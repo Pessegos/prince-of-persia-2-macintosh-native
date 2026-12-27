@@ -89,6 +89,16 @@ class VideoJobs(unittest.TestCase):
         self.pipe.close.assert_called_once_with(True)
         self.pipe.writer.join.assert_called_once()
 
+    def test_a_missing_renderer_dependency_must_not_stall_the_next_job(self):
+        worker = Renderer()
+        for i in (1, 2):
+            worker.receive(dict(op='export', number=i), b'next')
+        worker.finish(True)
+        with patch.object(worker, 'export', side_effect=[ImportError('no renderer'), False]), \
+                patch.object(worker, 'send') as send:
+            worker.run()
+        self.assertEqual([call.args for call in send.call_args_list], [(1, 'failed'), (2, 'saved')])
+
     def test_leaving_paused_resumes_if_kept_and_discards_if_cancelled(self):
         for keep in (True, False):
             worker = Renderer()

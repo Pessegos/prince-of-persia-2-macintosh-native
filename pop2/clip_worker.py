@@ -4,7 +4,6 @@ from collections import deque
 import json
 import os
 from pathlib import Path
-import subprocess
 import sys
 from threading import Condition, Thread
 import time
@@ -12,8 +11,7 @@ import time
 from pop2.clip_settings import Settings
 from pop2.clip_video import Cancelled, Clip
 from pop2.game_session import GameResources
-from pop2.ghost_files import decode, FILE_ERRORS, FILE_LIMIT
-from pop2.ghost_pictures import VIEW_ERRORS
+from pop2.ghost_files import decode, FILE_LIMIT
 from pop2.video_jobs import KEY, identity
 
 
@@ -131,7 +129,9 @@ class Renderer:
                 self.send(self.current, 'conflict')
             except Cancelled:
                 self.send(self.current, 'cancelled')
-            except VIEW_ERRORS + FILE_ERRORS + (MemoryError, subprocess.SubprocessError):
+            except Exception:
+                # This is the boundary of an isolated job. Any error here
+                # (including a missing system library) must unblock the queue.
                 self.send(self.current, 'failed')
             else:
                 self.send(self.current, 'partial' if missing else 'saved', percent=100)

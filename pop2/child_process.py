@@ -20,9 +20,9 @@ WORKER_MODES = {'tools.extract_assets': '--import-assets', 'pop2.development_map
 
 def worker_command(module, *arguments):
     if BUNDLED or getattr(sys, 'frozen', False):
-        if sys.platform != 'win32' and getattr(sys, 'frozen', False):
-            # Linux/macOS builds have no separate signed interpreter: the
-            # game executable runs the worker itself (packaged_app).
+        if getattr(sys, 'frozen', False) and (sys.platform != 'win32' or module == 'pop2.clip_worker'):
+            # The replay painter needs the game libraries, including Tk imports
+            # absent from Windows' signed import runtime. It opens no window.
             return [sys.executable, WORKER_MODES[module], *map(str, arguments)]
         return runtime_command(WORKER_MODES[module], *arguments)
     unbuffered = ['-u'] if module == 'tools.extract_assets' else []

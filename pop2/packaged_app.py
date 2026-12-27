@@ -251,6 +251,14 @@ def smoke_import(image):
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv == ['--export-video']:
+        from pop2.clip_worker import main as export
+
+        # A windowed executable normally writes diagnostics to game.log.
+        # The renderer uses only the explicit pipes provided by its parent.
+        if sys.stdin is not None and sys.stdout is not None:
+            export()
+        return
     from pop2.paths import OUTPUT_DIR
 
     if getattr(sys, 'frozen', False) and sys.platform == 'darwin':
@@ -268,7 +276,7 @@ def main(argv=None):
         sys.stdout.reconfigure(encoding='utf-8', line_buffering=True)
 
     if argv[:1] in (['--import-assets'], ['--warm-map-cache'], ['--prepare-dos-music'], ['--smoke-pool'],
-                    ['--smoke-native'], ['--export-video']):
+                    ['--smoke-native']):
         if getattr(sys, 'frozen', False) and sys.platform == 'win32':
             import subprocess
             from pop2.child_process import runtime_command, worker_environment

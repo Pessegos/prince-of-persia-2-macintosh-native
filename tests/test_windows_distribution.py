@@ -149,6 +149,8 @@ class WindowsDistributionTests(unittest.TestCase):
                              [*helper, '--import-assets', 'disk.hfs'])
             self.assertEqual(worker_command('pop2.development_map', '--warm'),
                              [*helper, '--warm-map-cache', '--warm'])
+            with patch.object(sys, 'executable', executable):
+                self.assertEqual(worker_command('pop2.clip_worker'), [executable, '--export-video'])
             with self.assertRaises(KeyError):
                 worker_command('an.unapproved.module')
 
