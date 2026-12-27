@@ -88,7 +88,10 @@ export cannot overwrite an existing clip.
 **Auto** measures throughput after the first 32 pictures of a short
 synthetic sequence, with the selected resolution and quality. This avoids
 choosing a slower integrated GPU just because its driver starts sooner.
-The local result is cached for up to a week per encoder binary and preset.
+If the best GPU handles fewer than 200 pictures per second, Auto also
+tries the primary CPU encoder for up to three seconds. It favours the CPU
+only when its throughput is over 25% higher. Otherwise the game can keep
+more CPU time. The result is cached for up to a week per binary and preset.
 If an encoder becomes unavailable the job can restart with another device
 or the CPU. **CPU** skips hardware probes. **GPU** still tries hardware
 if an earlier automatic check found none. The export worker runs below

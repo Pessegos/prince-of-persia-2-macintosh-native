@@ -74,6 +74,27 @@ class VideoTests(unittest.TestCase):
             self.assertEqual(candidates(__file__, Settings(scale=6), lambda *_: None), ('software',))
             self.assertEqual(len(trials), 3)
 
+    def test_auto_compares_a_slow_gpu_once_and_preserves_a_manual_gpu_choice(self):
+        trials = []
+
+        def speed(key, settings):
+            trials.append(key)
+            return .5 if key == 'amf' else (.3 if settings.scale == 6 else .45)
+
+        with patch('pop2.clip_profiles.hardware', return_value=('amf',)), \
+                patch('pop2.clip_profiles.cpu_profiles', return_value=('mediafoundation', 'vp9')), \
+                patch('pop2.hall_of_fame.HALL_PATH', self.root / 'classic'):
+            gpu = Settings(scale=6, encoder='GPU')
+            self.assertEqual(candidates(__file__, gpu, speed)[0], 'amf')
+            self.assertEqual(trials, ['amf'])
+            for _ in range(2):
+                self.assertEqual(candidates(__file__, Settings(scale=6), speed),
+                                 ('mediafoundation', 'amf', 'vp9'))
+                self.assertEqual(candidates(__file__, gpu, speed)[0], 'amf')
+            self.assertEqual(trials, ['amf', 'mediafoundation'])
+            self.assertEqual(candidates(__file__, Settings(scale=4), speed)[0], 'amf')
+            self.assertEqual(trials, ['amf', 'mediafoundation'] * 2)
+
     def test_estimates_include_each_track_and_grow_with_detail(self):
         options = Settings()
         all_audio = replace(options, tracks=tuple(LABELS))

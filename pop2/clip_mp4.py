@@ -11,7 +11,7 @@ import time
 
 from pop2.clip_audio import RATE, SAMPLES
 from pop2.clip_mix import Mix
-from pop2.clip_profiles import NAMES, audio_options, candidates, video_options
+from pop2.clip_profiles import GPU, NAMES, TRIAL_PICTURES, audio_options, candidates, video_options
 from pop2.clip_settings import LABELS
 from pop2.clip_stream import header, name_tracks, packet
 from pop2.ghost_pictures import ReplayPictures
@@ -63,11 +63,11 @@ def _write(pipe, prime, count, pictures):
 class EncoderInput:
     """Detect a stalled driver without timing out a user-paused export."""
 
-    def __init__(self, process, probe):
+    def __init__(self, process, probe, timeout):
         self.process = process
         self.probe = probe
         self.done = Event()
-        self.deadline = time.monotonic() + 12 if probe else None
+        self.deadline = time.monotonic() + timeout if probe else None
         self.watchdog = Thread(target=self.watch, name='Video encoder timeout', daemon=True)
         self.watchdog.start()
 
@@ -102,7 +102,7 @@ def encode(binary, path, settings, profile, totals, pictures, *, probe=False):
     flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0) | getattr(subprocess, 'BELOW_NORMAL_PRIORITY_CLASS', 0)
     with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                           creationflags=flags, env=encoder_environment()) as process:
-        pipe = EncoderInput(process, probe)
+        pipe = EncoderInput(process, probe, 12 if profile in GPU else 3)
         try:
             _write(pipe, prime, len(settings.tracks), pictures)
             pipe.close()
@@ -122,7 +122,8 @@ def encode(binary, path, settings, profile, totals, pictures, *, probe=False):
 
 def check_device(binary, path, settings, profile):
     """Use real MP4 settings and synthetic, asset-free moving pictures."""
-    frames, warmup = 80, 32
+    warmup = 32
+    frames = warmup + TRIAL_PICTURES
     sound = bytes(5 * SAMPLES * 4)
     line = b'\x40\x20\x10' * 480 + b'\x70\xc0\xff' * 32
     times = []

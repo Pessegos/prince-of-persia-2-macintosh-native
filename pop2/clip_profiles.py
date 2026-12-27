@@ -13,6 +13,7 @@ from pop2.paths import BUNDLED
 
 
 GPU = ('nvenc', 'qsv', 'amf', 'videotoolbox')
+TRIAL_PICTURES = 48
 NAMES = {'nvenc': 'NVIDIA', 'qsv': 'Intel', 'amf': 'AMD', 'videotoolbox': 'Apple',
          'x264': 'CPU', 'mediafoundation': 'CPU', 'vp9': 'CPU', 'apple_cpu': 'CPU'}
 
@@ -83,7 +84,7 @@ def audio_options(profile, samples):
 
 def _cache_key(binary, settings):
     info = Path(binary).stat()
-    return f'2-{sys.platform}-{info.st_size}-{info.st_mtime_ns}-{settings.scale}-{settings.quality}'
+    return f'3-{sys.platform}-{info.st_size}-{info.st_mtime_ns}-{settings.scale}-{settings.quality}'
 
 
 def _cache():
@@ -108,28 +109,41 @@ def candidates(binary, settings, test):
     key = _cache_key(binary, settings)
     choices = hardware()
     entry = table.get(key)
-    if (isinstance(entry, dict) and isinstance(entry.get('at'), (float, int))
-            and 0 <= time.time() - entry['at'] < 7 * 86400
-            and entry.get('best') in (*choices, None)):
-        best = entry.get('best')
-    else:
-        times = {}
-        for profile in choices:
-            try:
-                duration = test(profile, settings)
-            except (subprocess.TimeoutExpired, BrokenPipeError):
-                continue
-            if duration is not None:
-                times[profile] = duration
+
+    def trial(profile):
+        try:
+            return test(profile, settings)
+        except (subprocess.TimeoutExpired, BrokenPipeError):
+            return None
+
+    fresh = (isinstance(entry, dict) and isinstance(entry.get('at'), (float, int))
+             and 0 <= time.time() - entry['at'] < 7 * 86400
+             and entry.get('best') in (*choices, None)
+             and isinstance(entry.get('seconds'), (float, int)))
+    if not fresh:
+        times = {p: d for p in choices if (d := trial(p)) is not None}
         best = min(times, key=times.get) if times else None
-        table[key] = {'at': time.time(), 'best': best}
+        entry = dict(at=time.time(), best=best, seconds=times.get(best, 0))
+    best = entry['best']
+    auto = settings.encoder == 'Auto'
+    # A slow integrated device can hold up the painter. Compare against
+    # software once in that case, keeping hardware for close results so
+    # the game gets the CPU. Skip the extra test at 200+ pictures/sec.
+    if auto and best and 'prefer_cpu' not in entry and entry['seconds'] > TRIAL_PICTURES / 200:
+        duration = trial(cpu[0])
+        entry['prefer_cpu'] = duration is not None and duration * 1.25 < entry['seconds']
+        fresh = False
+    if not fresh:
+        table[key] = entry
         try:
             write_bytes(path, json.dumps(dict(list(table.items())[-12:])).encode('ascii'))
         except OSError:
             pass
     # Prefer the tested device, keeping the others available if it was
     # removed since the probe. Never send a cached name to the command line.
-    if best is None and settings.encoder == 'Auto':
+    if best is None and auto:
         return cpu
     order = sorted(choices, key=lambda p: p != best)
+    if auto and entry.get('prefer_cpu') is True:
+        return (cpu[0], *order, *cpu[1:])
     return (*order, *cpu)

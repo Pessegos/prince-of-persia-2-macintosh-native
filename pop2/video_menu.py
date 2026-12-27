@@ -264,7 +264,7 @@ class VideoMenu(ToolPage):
                 'range': 'Full run uses the entire open replay.',
                 'scale': 'Larger pictures take more space.',
                 'quality': 'Maximum keeps more detail in larger files.',
-                'encoder': {'Auto': 'Tests available graphics cards. CPU fallback.',
+                'encoder': {'Auto': 'Checks local speed and picks an encoder.',
                             'GPU': 'Uses a graphics card if available.',
                             'CPU': 'Encode without graphics acceleration.'}[settings.encoder],
                 'audio': 'Main track    ' + primary,
