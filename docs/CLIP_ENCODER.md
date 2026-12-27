@@ -1,4 +1,4 @@
-# MP4 clips in the desktop downloads
+# MP4 video in the desktop downloads
 
 Open a [replay](HALL_OF_FAME.md#export-clip) and press **E** to trim a clip.
 The Windows, Linux and macOS packages include a small, separate FFmpeg
@@ -7,14 +7,14 @@ never searches the current directory or a replay for executables.
 In a source checkout only, the previous system FFmpeg option remains
 available through absolute directories on `PATH`.
 
-| Download | First choice for MP4 | If the system encoder is unavailable |
+| Download | Hardware candidates | Software alternatives |
 | --- | --- | --- |
-| Windows x64 | Media Foundation H.264 and AAC | VP9 and Opus |
-| macOS Intel and Apple silicon | VideoToolbox H.264 and AudioToolbox AAC | VP9 and Opus |
-| Linux x86_64 and Steam Deck | VP9 and Opus | Built into the helper |
+| Windows x64 | NVENC, Quick Sync or AMF H.264 with AAC | Media Foundation H.264/AAC, then VP9/Opus |
+| macOS Intel and Apple silicon | VideoToolbox H.264 and AudioToolbox AAC | Software VideoToolbox, then VP9/Opus |
+| Linux x86_64 and Steam Deck | NVENC or AMF H.264 with Opus | VP9 and Opus |
 
-Both combinations use the same picture size, frame timing and sound
-effects. Some players accept only certain codecs inside an MP4 file.
+Availability depends on the local operating system, device, driver and
+resolution. Some players accept only certain codecs inside an MP4 file.
 [VP9 in MP4](https://www.webmproject.org/vp9/mp4/) requires a player that
 supports it. AVI export uses the game's own writer on all platforms.
 
@@ -41,7 +41,7 @@ supports it. AVI export uses the game's own writer on all platforms.
 ## Rebuilding and verifying
 
 The [packager](../tools/build_ffmpeg.py) checks SHA-256 before building
-and caches the three original archives under `rendered/ffmpeg/`. It verifies
+and caches all the original archives under `rendered/ffmpeg/`. It verifies
 the cache again before reuse. The source ZIP contains those same archives,
 an internal checksum list, [instructions](../distribution/FFmpeg.txt) and
 the actual [build script](../tools/build_ffmpeg.sh). To reproduce the
@@ -68,11 +68,16 @@ The upstream inputs are unmodified.
   [6df3ec34 upstream](https://chromium.googlesource.com/webm/libvpx/+/6df3ec34557879fff673706f4a1d9fbd0f3a6f0e).
 - [Opus 1.6.1](https://opus-codec.org/downloads/) from Xiph's release mirrors.
 
-The helper accepts raw RGB and signed 16-bit stereo PCM, scales with nearest
+- [NV Codec headers n12.1.14.1](https://github.com/FFmpeg/nv-codec-headers/tree/n12.1.14.1).
+- [AMF headers 1.5.3](https://packages.msys2.org/package/mingw-w64-x86_64-amf-headers) from MSYS2. Only source headers and the license are extracted.
+- [Intel VPL v2.15.0](https://github.com/intel/libvpl/tree/v2.15.0). The Windows build uses its dispatcher.
+
+The game streams timed BGR pictures and signed 16-bit stereo PCM mixes
+in a private Matroska pipe. The helper scales with nearest
 neighbour sampling and writes MP4. Only file and pipe protocols are enabled.
 No player, probe, network protocols, screen recording or game assets are
-included in the helper. The game feeds it only rendered pictures and a
-local effects mix. It writes into a temporary directory, so an unsuccessful
+included in the helper. Only selected, locally imported audio is mixed.
+It writes into a temporary directory, so an unsuccessful
 export cannot overwrite an existing clip.
 
 The package build checks the executable's reported license, version, protocols

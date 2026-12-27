@@ -22,6 +22,8 @@ INSTRUCTIONS = ROOT / 'distribution/FFmpeg.txt'
 FFMPEG = 'ffmpeg-9.1'
 VPX = 'libvpx-1.17.0'
 OPUS = 'opus-1.6.1'
+NV = 'nv-codec-headers-n12.1.14.1'
+VPL = 'libvpl-2.15.0'
 # Original release archives. See docs/CLIP_ENCODER.md for provenance.
 SOURCES = {
     f'{FFMPEG}.tar.xz': (
@@ -34,10 +36,21 @@ SOURCES = {
         '6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1',
         'https://ftp.osuosl.org/pub/xiph/releases/opus/opus-1.6.1.tar.gz',
         'https://downloads.xiph.org/releases/opus/opus-1.6.1.tar.gz'),
+    'nv-codec-headers-12.1.14.1.tar.gz': (
+        'f40c8a27417eb2688412da32985e382e811196311c4d103d1fcaafad2876cfc1',
+        'https://codeload.github.com/FFmpeg/nv-codec-headers/tar.gz/refs/tags/n12.1.14.1'),
+    # This package contains just the public headers and license. No drivers,
+    # samples or binary SDKs from the full AMF distribution.
+    'mingw-w64-x86_64-amf-headers-1.5.3-1-any.pkg.tar.zst': (
+        '700a92396daeb47f7998382f27d08d099f3c1a3ffa06f52970a5f605be3daa7c',
+        'https://repo.msys2.org/mingw/mingw64/mingw-w64-x86_64-amf-headers-1.5.3-1-any.pkg.tar.zst'),
+    f'{VPL}.tar.gz': (
+        '7218c3b8206b123204c3827ce0cf7c008d5c693c1f58ab461958d05fe6f847b3',
+        'https://codeload.github.com/intel/libvpl/tar.gz/refs/tags/v2.15.0'),
 }
 NOTICES = ('COPYING.LGPLv2.1', 'LICENSE.md', 'CREDITS', 'additional-notices.txt',
            'libvpx/LICENSE', 'libvpx/PATENTS', 'libvpx/nalloc-LICENSE', 'opus/COPYING',
-           'build_ffmpeg.sh', 'FFmpeg.txt', 'SOURCE.txt')
+           'build_ffmpeg.sh', 'FFmpeg.txt', 'SOURCE.txt', 'gpu-headers.txt')
 PROGRAM = 'ffmpeg.exe' if sys.platform == 'win32' else 'ffmpeg'
 
 
@@ -113,8 +126,10 @@ def inspect_encoder(binary):
         raise ValueError(f'Unexpected FFmpeg protocols: {protocols}')
     encoders = set(re.findall(r'^ [VAS]\S{5}\s+([\w-]+)', output('-encoders'), re.MULTILINE))
     required = {'libvpx-vp9', 'libopus'}
+    if sys.platform in ('win32', 'linux'):
+        required.update(('h264_nvenc', 'h264_amf'))
     if sys.platform == 'win32':
-        required.update(('h264_mf', 'aac_mf'))
+        required.update(('h264_mf', 'aac_mf', 'h264_qsv'))
     if sys.platform == 'darwin':
         required.update(('h264_videotoolbox', 'aac_at'))
     if encoders != required:
@@ -150,7 +165,7 @@ def windows_environment(notices, env):
     env.update(MSYSTEM=flavor.upper(), CHERE_INVOKING='1',
                PATH=os.pathsep.join(map(str, (root / flavor / 'bin', root / 'usr/bin'))))
     licenses = root / flavor / 'share/licenses'
-    for name in ('crt', 'libgcc', 'libwinpthread'):
+    for name in ('crt', 'libgcc', 'libstdc++', 'libwinpthread'):
         shutil.copytree(licenses / name, notices / 'mingw-w64' / name)
     return [str(shell), '--noprofile', '--norc']
 
@@ -178,6 +193,15 @@ def build(work, notices, archives):
     shutil.copyfile(work / VPX / 'third_party/nalloc/LICENSE', notices / 'libvpx/nalloc-LICENSE')
     (notices / 'opus').mkdir()
     shutil.copyfile(work / OPUS / 'COPYING', notices / 'opus/COPYING')
+    licenses = []
+    if sys.platform in ('win32', 'linux'):
+        for header in sorted((work / NV / 'include/ffnvcodec').glob('*.h')):
+            licenses.extend((header.name, header.read_text('utf-8').split('*/', 1)[0] + '*/'))
+        licenses.append((work / 'mingw64/share/licenses/amf-headers/LICENSE').read_text('utf-8'))
+    if sys.platform == 'win32':
+        licenses.append((work / VPL / 'LICENSE').read_text('utf-8'))
+    (notices / 'gpu-headers.txt').write_text(
+        '\n'.join(licenses) if licenses else 'VideoToolbox is provided by macOS.\n', encoding='utf-8')
     return binary
 
 

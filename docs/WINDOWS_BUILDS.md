@@ -18,7 +18,7 @@ For the [replay encoder](CLIP_ENCODER.md), install MSYS2 on the build PC.
 In its UCRT64 shell run
 
 ```sh
-pacman -S --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-pkgconf diffutils make perl tar gzip xz
+pacman -S --needed mingw-w64-ucrt-x86_64-{gcc,pkgconf,nasm,cmake,ninja} diffutils make perl tar gzip xz zstd
 ```
 
 An existing MINGW64 environment with the equivalent packages also works.

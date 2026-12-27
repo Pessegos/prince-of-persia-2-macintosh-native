@@ -1,7 +1,7 @@
-FFmpeg for replay clips
+FFmpeg for replay video
 =======================
 
-This game runs FFmpeg 9.1 as a separate program when saving MP4 clips.
+This game runs FFmpeg 9.1 as a separate program when saving MP4 videos.
 FFmpeg is copyright (c) 2000-2026 the FFmpeg developers, distributed
 under the GNU Lesser General Public License, version 2.1 or later.
 FFmpeg is a trademark of Fabrice Bellard. See https://ffmpeg.org/.
@@ -12,6 +12,10 @@ BSD licenses. The Windows and macOS builds can ask the operating system
 to encode H.264 and AAC. No x264 or external AAC library is included.
 The game does not link to FFmpeg. Its own MIT license does not apply to
 FFmpeg, its dependencies or any original game content.
+
+The Windows and Linux builds use the public NV Codec and AMD AMF headers.
+Windows also links the Intel VPL dispatcher statically. Their MIT notices
+are included in gpu-headers.txt. No proprietary GPU driver is distributed.
 
 The license texts, additional notices, credits, libvpx patent grant and
 build script are in licenses/FFmpeg in the game download. FFmpeg comes
@@ -39,8 +43,9 @@ Extract the source ZIP into a new writable directory without spaces.
 Use a POSIX shell, a C and C++ compiler, GNU make, pkg-config, Perl, tar
 with xz and gzip, and the usual shell tools. On Windows use the UCRT64
 or MINGW64 shell from MSYS2 with GCC and pkgconf for that environment,
-plus diffutils, make, perl, tar, gzip and xz. On macOS use Apple's command
-line tools and pkg-config. On Linux use GCC or Clang.
+plus NASM, CMake, Ninja, diffutils, make, perl, tar, gzip, xz and zstd.
+On macOS use Apple's command line tools and pkg-config. On Linux use GCC
+or Clang, NASM and zstd.
 
 In the extracted FFmpeg-source directory check SHA256SUMS, then run
 
@@ -50,8 +55,8 @@ The script builds the static libraries in a private prefix, then builds
 ffmpeg-9.1/ffmpeg (ffmpeg.exe on Windows). No installation, original game
 files, network connection or administrator permissions are needed for
 this build once the tools are installed. To change the sources, extract
-the three archives first, make your edits and omit the three extraction
-commands in the script.
+the desired archive first, make your edits and omit the corresponding
+extraction command in the script.
 
 To replace the helper use _internal/vendor/ffmpeg in the extracted game,
 or Contents/Frameworks/vendor/ffmpeg inside PoP2Mac.app. A modified macOS

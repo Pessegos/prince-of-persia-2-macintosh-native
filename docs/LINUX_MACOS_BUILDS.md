@@ -35,7 +35,7 @@ already behind `sys.platform` checks and falls back to the portable Tk path.
 
 The package builder also compiles a small [FFmpeg helper](CLIP_ENCODER.md).
 In addition to the renderer toolchain it needs pkg-config, Perl, tar, xz and
-gzip. On macOS, install pkg-config if missing. The first build fetches
+gzip. Linux x64 also needs NASM and zstd. On macOS, install pkg-config if missing. The first build fetches
 verified upstream sources. Players do not need any of these tools.
 
 ```sh

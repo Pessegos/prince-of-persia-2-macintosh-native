@@ -44,7 +44,8 @@ jobs:
           msystem: UCRT64
           install: >-
             mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-pkgconf
-            diffutils make perl tar gzip xz
+            mingw-w64-ucrt-x86_64-nasm mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja
+            diffutils make perl tar gzip xz zstd
       - name: Package portable ZIP
         env:
           POP2_MSYS2: ${{ steps.msys.outputs.msys2-location }}

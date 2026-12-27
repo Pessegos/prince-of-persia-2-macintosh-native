@@ -68,7 +68,7 @@ jobs:
       - name: Virtual display for the Tk checks
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb
+          sudo apt-get install -y xvfb nasm zstd
           Xvfb :99 -screen 0 1600x1000x24 &
           echo "DISPLAY=:99" >> "$GITHUB_ENV"
       - name: Packaging contracts without original game files

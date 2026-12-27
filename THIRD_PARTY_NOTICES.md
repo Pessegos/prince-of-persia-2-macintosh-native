@@ -76,11 +76,16 @@ FFmpeg is a trademark of Fabrice Bellard. This build includes
 [Opus](https://opus-codec.org/license/) 1.6.1 under three-clause BSD licenses.
 The port uses standard command-line inputs and does not link to these
 libraries. Windows and macOS can supply their own H.264 and AAC encoders.
+The Windows and Linux helpers use [NV Codec headers](https://github.com/FFmpeg/nv-codec-headers)
+and [AMD AMF headers](https://github.com/GPUOpen-LibrariesAndSDKs/AMF).
+The Windows helper includes the [Intel VPL dispatcher](https://github.com/intel/libvpl).
+See the MIT notices in `licenses/FFmpeg/gpu-headers.txt`. GPU drivers stay
+on the user's system.
 
 See `licenses/FFmpeg/` in each distribution for the notices and the
 corresponding-source download. Keep the matching source ZIP and build
 instructions available [with the binaries](docs/CLIP_ENCODER.md#release-checklist).
-The project's automatic GitHub source snapshots do not contain the three
+The project's automatic GitHub source snapshots do not contain the
 upstream archives.
 
 ## Bundled Import Tool

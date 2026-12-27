@@ -70,14 +70,15 @@ class EncoderBuildTests(unittest.TestCase):
             '-version': 'ffmpeg version 9.1 Copyright\nconfiguration: --disable-network',
             '-L': 'GNU Lesser General Public License',
             '-protocols': 'Input:\n  file\n  pipe\nOutput:\n  file\n  pipe',
-            '-encoders': ' V..... = Video\n V....D libvpx-vp9\n A....D libopus\n',
+            '-encoders': (' V..... = Video\n V....D libvpx-vp9\n A....D libopus\n'
+                          ' V....D h264_nvenc\n V....D h264_amf\n'),
         }
 
         def probe(command, **kwargs):
             return reports[command[-1]]
 
         with patch.object(ff.sys, 'platform', 'linux'), patch.object(ff.subprocess, 'check_output', probe):
-            self.assertEqual(ff.inspect_encoder('ffmpeg'), ['libopus', 'libvpx-vp9'])
+            self.assertEqual(ff.inspect_encoder('ffmpeg'), ['h264_amf', 'h264_nvenc', 'libopus', 'libvpx-vp9'])
             for option, value in (('-version', reports['-version'] + ' --enable-gpl'),
                                   ('-version', reports['-version'] + ' --enable-nonfree'),
                                   ('-L', 'GNU General Public License'),
