@@ -88,18 +88,26 @@ def grille_radius(image):
     return 0
 
 
-def fit_capture(image, bounds):
+def clean_enlargement(image):
+    """Only clean F8 shots consist entirely of repeated native pixels."""
+    factor = image.height // VISIBLE_SIZE[1]
+    if not (1 < factor <= 4 and image.size == tuple(v * factor for v in VISIBLE_SIZE)):
+        return False
+    # One row usually rules out an effect. Only the full comparison can
+    # accept the picture, even when the middle happens to be empty.
+    y = (VISIBLE_SIZE[1] // 2) * factor
+    for sample in (image.crop((0, y, image.width, y + factor)), image):
+        native = sample.resize((VISIBLE_SIZE[0], sample.height // factor), Image.Resampling.NEAREST)
+        if ImageChops.difference(sample, native.resize(sample.size, Image.Resampling.NEAREST)).getbbox():
+            return False
+    return True
+
+
+def fit_capture(image, bounds, *, clean=None):
     """Fit the photo independently of the filter now used by the gallery."""
     scale = min(bounds[0] / image.width, bounds[1] / image.height)
-    if scale.is_integer():
+    if scale.is_integer() or (clean if clean is not None else clean_enlargement(image)):
         return ImageOps.contain(image, bounds, Image.Resampling.NEAREST)
-    # Keep clean F8 pixel art crisp at every window size. A larger clean
-    # capture is exactly a nearest-neighbour enlargement of its native raster.
-    factor = image.height // VISIBLE_SIZE[1]
-    if 1 < factor <= 4 and image.width == VISIBLE_SIZE[0] * factor and image.height == VISIBLE_SIZE[1] * factor:
-        native = image.resize(VISIBLE_SIZE, Image.Resampling.NEAREST)
-        if not ImageChops.difference(image, native.resize(image.size, Image.Resampling.NEAREST)).getbbox():
-            return ImageOps.contain(image, bounds, Image.Resampling.NEAREST)
     # Near 1:1 even a high quality resize can beat against a stationary
     # grille. Suppress that carrier only on a fractional, visibly striped
     # copy. Keep the decoded original available for an exact 1:1 view.
@@ -124,7 +132,8 @@ def read_preview(entry, bounds):
     sizes = {ScreenshotGallery.NATIVE_PREVIEW}
     if bounds is not None and bounds[0] <= 2040 and bounds[1] <= 1536:
         sizes.add(bounds)
-    return GalleryPicture(image, dimensions, {size: fit_capture(image, size) for size in sizes})
+    clean = clean_enlargement(image)
+    return GalleryPicture(image, dimensions, {size: fit_capture(image, size, clean=clean) for size in sizes})
 
 
 def scan_folders(folder):

@@ -574,6 +574,16 @@ class ScreenshotGalleryTests(unittest.TestCase):
                     self.assertLessEqual(high, 107)
         self.assertEqual(screenshot_gallery.fit_capture(big, big.size).tobytes(), original.tobytes())
         self.assertEqual(path.read_bytes(), before)
+        # A two-column mask (and a different scale) needs a different
+        # averaging kernel. The fractional result is neutral as well.
+        pair = bytes((210, 0, 210, 0, 210, 0)) * 510
+        image = Image.frombytes('RGB', (1020, 768), pair * 768)
+        for bounds in ((810, 558), (1087, 802)):
+            fitted = screenshot_gallery.fit_capture(image, bounds)
+            middle = fitted.crop((8, 8, fitted.width - 8, fitted.height - 8))
+            for low, high in middle.getextrema():
+                self.assertGreaterEqual(low, 103)
+                self.assertLessEqual(high, 107)
 
     def test_clean_native_enlargements_stay_pixel_sharp_at_fractional_sizes(self):
         frame = Image.frombytes('RGB', (510, 384), random.Random(72).randbytes(510 * 384 * 3))
@@ -583,6 +593,10 @@ class ScreenshotGalleryTests(unittest.TestCase):
                 expected = ImageOps.contain(large, bounds, Image.Resampling.NEAREST)
                 fitted = screenshot_gallery.fit_capture(large, bounds)
                 self.assertEqual(fitted.tobytes(), expected.tobytes(), (k, bounds))
+            if k > 1:
+                self.assertTrue(screenshot_gallery.clean_enlargement(large))
+                large.putpixel((0, 0), (1, 2, 3))
+                self.assertFalse(screenshot_gallery.clean_enlargement(large))
 
     def test_preview_reader_prepares_the_native_and_visible_sizes_even_when_native_draws_first(self):
         self.png(size=(1530, 1152))
