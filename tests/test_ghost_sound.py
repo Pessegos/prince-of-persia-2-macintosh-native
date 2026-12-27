@@ -223,14 +223,14 @@ class SoundtrackTests(unittest.TestCase):
         second.feed.assert_called_once_with(9 / 60)
         self.mixer.play_effect.assert_called_once_with(SURF_CUE)
 
-    def test_scrubbing_and_stepping_are_silent_then_seek_resumes_at_music_offset(self):
+    def test_clicking_and_stepping_are_silent_then_seek_resumes_at_music_offset(self):
         view = self.viewer
         view.advance(10)
         self.mixer.reset_mock()
         view.activate('seek', x=130)
         view.advance(11)
         self.assertFalse(self.mixer.mock_calls)
-        view.dragging = False
+        view.end_seek()
         view.step(1)
         view.seek(14)
         view.advance(12)

@@ -50,6 +50,7 @@ class RouteViewer(ReplayPictures):
         self.rate = 1
         self.playing = True
         self.dragging = False
+        self.seek_start = None
         self.pending = None  # Cancel the scheduled picture without owning a window.
         self.last = None
         self.error = False
@@ -314,6 +315,8 @@ class RouteViewer(ReplayPictures):
         self.reposition(tick)
 
     def reposition(self, tick):
+        self.dragging = False
+        self.seek_start = None
         self.swap_back = None
         self.selected = None
         self.notice = ''
@@ -322,6 +325,31 @@ class RouteViewer(ReplayPictures):
         if self.position == self.total:
             self.playing = False
         self.last = None
+
+    def drag_to(self, root, x):
+        """Only motion on the main bar auditions sound, never hover or a trim handle."""
+        if not self.dragging or self.panel is not None or self.seek_start is None:
+            return
+        target = self.seek_tick(x)
+        if target == self.position:
+            return
+        previous, self.position = self.position, target
+        if self.sound is not None and not self.error:
+            started, _playing = self.seek_start
+            self.sound.drag(root, self, previous, started)
+
+    def end_seek(self, x=None, *, pause=False):
+        self.dragging = False
+        start, self.seek_start = self.seek_start, None
+        if self.panel is not None or start is None:
+            return
+        if x is not None:
+            self.position = self.seek_tick(x)
+        self.sync_sound(stop=True)
+        # A press on the very last pixel pauses playback. Dragging back
+        # from it still honours the state from before the gesture.
+        _started, playing = start
+        self.playing = playing and not pause and self.position < self.total and not self.error
 
     def jump(self, direction, *, levels=False):
         if self.reel and not levels:
@@ -379,7 +407,8 @@ class RouteViewer(ReplayPictures):
 
     def activate(self, key, *, x=None, step=1):
         self.preview.hide()
-        self.dragging = key == 'seek' and x is not None
+        if self.dragging:
+            self.end_seek()
         if key == 'play':
             if self.selected:
                 self.position = self.elapsed
@@ -402,14 +431,19 @@ class RouteViewer(ReplayPictures):
             self.reel = None
             self.align(self.comparison.cycle(step))
         elif key == 'seek' and x is not None:
+            playing = self.playing
             self.seek(self.seek_tick(x))
+            self.dragging = True
+            self.seek_start = time.perf_counter(), playing
         elif key in ('previous', 'next', 'seek'):
             self.jump(-1 if key == 'previous' else 1)
         if key in ('play', 'rate'):
             self.sync_sound()
 
     def advance(self, now):
-        if self.playing and not self.dragging and self.last is not None:
+        if self.dragging:
+            return
+        if self.playing and self.last is not None:
             previous = self.position
             self.position += max(0, now - self.last) * self.rate * TICKS_PER_SECOND
             if self.reel:

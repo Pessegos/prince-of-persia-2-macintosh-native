@@ -80,6 +80,7 @@ class Soundtrack:
         self.paused = False
         self.rate = 1
         self.stream = None
+        self.scrub = None
         self.select(track, scenes=scenes)
 
     def select(self, track, *, scenes=()):
@@ -87,6 +88,7 @@ class Soundtrack:
         from pop2.audio import SURF_CUE
 
         self.stop()
+        self.scrub_blocks = None
         self.starts = []
         self.ticks = []
         self.events = []
@@ -123,6 +125,7 @@ class Soundtrack:
         return (source.music_source, source.music_enabled, source.sound_enabled, tuple(source.volume_levels.items()))
 
     def stop(self):
+        self.stop_scrub()
         self.stream = None
         if self.last is not None:
             self.engine.reset()
@@ -132,6 +135,7 @@ class Soundtrack:
             self.paused = False
 
     def close(self):
+        self.stop_scrub()
         self.stream = None
         self.engine.close()
 
@@ -142,12 +146,48 @@ class Soundtrack:
             if at >= start and kind in (MUSIC, AMBIENT, START):
                 self.play(kind, cue, arg, at, tick)
 
-    def follow(self, viewer):
+    def sync_settings(self):
         if self.source is not None and (settings := self.preferences()) != self.settings:
             if settings[:2] != self.settings[:2]:
                 self.stop()
+                self.scrub_blocks = None
             self.engine.copy_settings(self.source)
             self.settings = settings
+
+    def drag(self, root, viewer, previous, started):
+        """The press already stopped normal playback. Audition just the new location."""
+        if not self.ticks:
+            return
+        from pop2.ghost_scrub import RouteSound
+        from pop2.seek_audio import ScrubPlayer
+
+        try:
+            now = time.perf_counter()
+            self.sync_settings()
+            playback = self.engine.playback
+            if (not getattr(playback, 'mixer', None) or not playback.mixer.get_init()
+                    or not any(self.engine.bus_volume(bus) for bus in ('music', 'effect'))):
+                self.stop_scrub()
+                return
+            if self.scrub is None:
+                if self.scrub_blocks is None:
+                    self.scrub_blocks = RouteSound(self, viewer.total)
+                self.scrub = ScrubPlayer(root, playback, self.scrub_blocks,
+                                         previous / TICKS_PER_SECOND, started)
+            self.scrub_blocks.ambience = viewer.ambience
+            self.scrub.move(viewer.position / TICKS_PER_SECOND, now)
+        except (OSError, RuntimeError, LookupError, TypeError, ValueError, MemoryError) as error:
+            LOG.warning('Route sound preview unavailable: %s', error)
+            self.stop_scrub()
+
+    def stop_scrub(self):
+        if self.scrub is not None:
+            self.scrub.stop()
+            self.scrub = None
+
+    def follow(self, viewer):
+        self.stop_scrub()
+        self.sync_settings()
         if viewer.dragging or viewer.position == viewer.total or viewer.error:
             self.stop()
             return
