@@ -130,6 +130,14 @@ class GameMenu:
     filter_unavailable: bool = False
     preview_filter: str = ""
     preview_integer: bool = False
+    # Only the Windows playtest opts in. Names are session keys, never
+    # additions to the four built-in preference values.
+    shader_enabled: bool = False
+    shader_picker: bool = False
+    shader_names: dict = field(default_factory=dict)
+    shader_loading: str = ""
+    shader_error: tuple = ()
+    shader_selected: str = ""
     timer_ghost: bool = False
     timer_ghost_status: str = "Off"
     # Saves and settings are in the `portable` folder beside the game (pop2.paths).
@@ -156,6 +164,8 @@ class GameMenu:
     FILTER_SPACE = 40
     DISPLAY_PANEL = centered_panel(384, 36 + HEADING_HEIGHT + 4 * ROW_HEIGHT
                                    + FILTER_SPACE + HELP_HEIGHT + BACK_GAP + 18)
+    SHADER_PANEL = centered_panel(384, 36 + HEADING_HEIGHT + 5 * ROW_HEIGHT
+                                  + FILTER_SPACE + HELP_HEIGHT + BACK_GAP + 18)
     FILTER_HELP = {
         "original": ("Shows the original pixel edges", "without smoothing or glow."),
         "sharp": ("Softens uneven pixel edges", "while keeping fine details sharp."),
@@ -241,11 +251,24 @@ class GameMenu:
         )
 
     @property
+    def display_choices(self):
+        return DISPLAY_FILTERS | self.shader_names if self.shader_names else DISPLAY_FILTERS
+
+    @property
     def display_items(self):
+        if self.shader_picker:
+            return (
+                MenuItem("shader_aperture", "CRT Aperture", "Single pass"),
+                MenuItem("shader_royale", "CRT Royale", "Progressive"),
+                MenuItem("shader_file", "Choose file...", ".slangp"),
+                MenuItem("shader_back", "Cancel" if self.shader_loading else "Back", ""),
+            )
+        extra = (MenuItem("shader_page", "External shader", "Experimental"),) if self.shader_enabled else ()
         return (
-            MenuItem("display_filter", "Filter", DISPLAY_FILTERS[self.display_filter]),
+            MenuItem("display_filter", "Filter", self.display_choices[self.display_filter]),
             MenuItem("integer_scaling", "Integer scaling", self.display_size, checked=self.integer_scaling),
             MenuItem("display_preview", "Preview", ""),
+            *extra,
             MenuItem("display_back", "Back", ""),
         )
 
@@ -271,8 +294,24 @@ class GameMenu:
 
     def display_help(self):
         action = self.display_items[self.focus].action
+        if self.shader_loading:
+            return ("Loading " + self.shader_loading + "...", "Press Esc to cancel.")
+        if self.shader_error and not self.dropdown:
+            return self.shader_error
+        if action == "shader_page":
+            return ("Preview a local Slang preset.", "Only use files you trust.")
+        if action == "shader_aperture":
+            return ("A fine mask and clear outlines.", "Uses your local CRT Aperture.")
+        if action == "shader_royale":
+            return ("A brighter glow in twelve passes.", "Interlacing is off for this game.")
+        if action == "shader_file":
+            return ("Choose a trusted .slangp file.", "Some presets are unsupported.")
+        if action == "shader_back":
+            return ("Return to Display settings.",)
         if action == "display_filter":
-            profile = tuple(DISPLAY_FILTERS)[self.option_index] if self.dropdown else self.display_filter
+            profile = tuple(self.display_choices)[self.option_index] if self.dropdown else self.display_filter
+            if profile in self.shader_names:
+                return ("External shader active.", "Choose a built-in filter to stop it.")
             if self.filter_unavailable and profile != "original":
                 return ("This filter needs OpenGL 3.3.", "Using Original for now.")
             if profile == "sharp" and self.display_scale and self.display_scale.is_integer():
@@ -315,7 +354,7 @@ class GameMenu:
     def headings(self):
         """The list page's group headings, by the row each opens."""
         return {"options": self.OPTION_HEADINGS, "sound": self.SOUND_HEADINGS,
-                "display": {0: "Picture"}}.get(self.page, {})
+                "display": {0: "Local presets" if self.shader_picker else "Picture"}}.get(self.page, {})
 
     def stop_route_viewer(self):
         speed = getattr(self.hall_page, 'speed', None)
@@ -331,6 +370,9 @@ class GameMenu:
             self.stop_route_viewer()
             self.hall_page = None
         self.preview_filter = ""
+        self.shader_picker = False
+        self.shader_loading = ""
+        self.shader_error = ()
         self.return_to_menu = self.page == "menu"
         self.page = page
         self.focus = 0
@@ -345,6 +387,13 @@ class GameMenu:
         self.effect_preview_key = None
         if self.preview_filter:
             self.preview_filter = ""
+            return "shader_cancel" if self.shader_picker else "changed"
+        if self.shader_picker:
+            if self.shader_loading:
+                return "shader_cancel"
+            self.shader_picker = False
+            self.shader_error = ()
+            self.focus = 3
             return "changed"
         if self.page in ("sound", "display"):
             # To the options, as they were opened (their return_to_menu kept), on the row that led here.
@@ -361,6 +410,13 @@ class GameMenu:
         return "changed"
 
     def activate(self):
+        if self.preview_filter:
+            self.display_filter, self.integer_scaling = self.preview_filter, self.preview_integer
+            self.preview_filter = ""
+            if self.shader_picker:
+                self.shader_picker = False
+                self.focus = 3
+            return "display_apply"
         if self.page == 'hall' and self.hall_page is not None:
             return self.hall_page.activate()
         if self.page == 'controls' and self.controls_page is not None:
@@ -382,13 +438,15 @@ class GameMenu:
         if self.page == "about":
             return self.back()
         item = self.items[self.focus]
-        if item.action in ("options_back", "sound_back", "display_back"):
+        if item.action in ("options_back", "sound_back", "display_back", "shader_back"):
             return self.back()
+        if item.action == "shader_page":
+            self.shader_picker = True
+            self.focus = next((i for i, row in enumerate(self.display_items)
+                               if row.action == self.shader_selected), 0)
+            self.shader_error = ()
+            return "changed"
         if item.action == "display_preview":
-            if self.preview_filter:
-                self.display_filter, self.integer_scaling = self.preview_filter, self.preview_integer
-                self.preview_filter = ""
-                return "display_apply"
             self.preview_filter, self.preview_integer = self.display_filter, self.integer_scaling
             return "changed"
         if item.action in ("sound_page", "display_page"):
@@ -403,7 +461,7 @@ class GameMenu:
                 return self.choose_option()
             self.dos_request = ''
             self.dropdown = True
-            choices = tuple(self.CHOICES[item.action])
+            choices = tuple(self.dropdown_choices)
             value = getattr(self, item.action)
             self.option_index = choices.index(value) if value in choices else 0
             return "changed"
@@ -472,7 +530,8 @@ class GameMenu:
     def dropdown_choices(self):
         if self.dos_request:
             return self.DOS_CHOICES
-        return self.CHOICES[self.items[self.focus].action]
+        action = self.items[self.focus].action
+        return self.display_choices if action == 'display_filter' else self.CHOICES[action]
 
     def choose_option(self):
         if self.dos_request:
@@ -485,7 +544,7 @@ class GameMenu:
         if action == 'music_source':
             return self.choose_music_source()
         self.dropdown = False
-        value = tuple(self.CHOICES[action])[self.option_index]
+        value = tuple(self.dropdown_choices)[self.option_index]
         if value == getattr(self, action):
             return 'changed'
         setattr(self, action, value)
@@ -550,13 +609,17 @@ class GameMenu:
         return self.set_volume(self.volume_drag, self.volume_level_at(x, anywhere=True))
 
     def key(self, key, backwards=False, char='', control=False):
+        if self.shader_loading:
+            return self.back() if key == "Escape" else "changed"
+        if self.shader_error:
+            self.shader_error = ()
         if self.preview_filter:
             if key in ("Return", "KP_Enter", "space"):
                 return self.activate()
             if key == "Escape":
                 return self.back()
             if key in ("Left", "Right"):
-                choices = tuple(DISPLAY_FILTERS)
+                choices = tuple(self.display_choices)
                 step = -1 if key == "Left" else 1
                 self.preview_filter = choices[(choices.index(self.preview_filter) + step) % len(choices)]
             if key in ("Up", "Down"):
@@ -637,7 +700,8 @@ class GameMenu:
 
     def row_rect(self, index):
         if self.page in self.SETTING_PAGES:
-            top = ({"options": self.OPTIONS_TOP, "sound": self.SOUND_TOP, "display": self.DISPLAY_TOP}[self.page]
+            display_top = self.SHADER_PANEL[1] + 36 if self.shader_enabled and not self.shader_picker else self.DISPLAY_TOP
+            top = ({"options": self.OPTIONS_TOP, "sound": self.SOUND_TOP, "display": display_top}[self.page]
                    + index * self.ROW_HEIGHT
                    + self.HEADING_HEIGHT * sum(1 for first in self.headings if first <= index))
             if index == len(self.items) - 1:
@@ -670,6 +734,9 @@ class GameMenu:
         return True
 
     def hit(self, x, y):
+        if self.shader_loading:
+            cancel = len(self.display_items) - 1
+            return cancel if DevelopmentMenu.contains(self.row_rect(cancel), x, y) else None
         if self.preview_filter:
             if y < 364:
                 return None
@@ -700,7 +767,7 @@ class GameMenu:
                      if DevelopmentMenu.contains(rect, x, y)), None)
 
     def hover(self, x, y):
-        if self.preview_filter:
+        if self.preview_filter or self.shader_loading:
             return False
         if self.page == 'hall' and self.hall_page is not None:
             return self.hall_page.hover(self.hit(x, y), x=x, y=y)
@@ -716,10 +783,14 @@ class GameMenu:
         field = "option_index" if self.dropdown and self.page in ("screenshots", *self.SETTING_PAGES) else "focus"
         if index is None or index == getattr(self, field):
             return False
+        self.shader_error = ()
         setattr(self, field, index)
         return True
 
     def click(self, x, y, *, font=None, double=False):
+        if self.shader_loading:
+            return self.back() if self.hit(x, y) is not None else "changed"
+        self.shader_error = ()
         if self.preview_filter:
             return self.key(self.hit(x, y))
         if self.page == 'hall' and self.hall_page is not None:
@@ -785,6 +856,8 @@ class GameMenu:
         panel = {"screenshots": self.SCREENSHOT_PANEL, "menu": self.PANEL, "options": self.OPTIONS_PANEL,
                  "display": self.DISPLAY_PANEL, "sound": self.SOUND_PANEL, "about": self.ABOUT_DIALOG,
                  "hall": self.HALL_PANEL}.get(self.page, self.DIALOG)
+        if self.page == "display" and self.shader_enabled and not self.shader_picker:
+            panel = self.SHADER_PANEL
         # All command lists share the same side margins inside the frame.
         image = viewport.copy() if self.preview_filter else menu_theme.ground(
             viewport, panel, clear_sides=self.page in self.LIST_PAGES)
@@ -830,8 +903,8 @@ class GameMenu:
                 draw.line((x, 366, x, 381), fill=c("#626262"))
             arrow(10, 368, -1, gold)
             arrow(166, 368, 1, gold)
-            name = DISPLAY_FILTERS[self.preview_filter]
-            if self.filter_unavailable and self.preview_filter != "original":
+            name = self.display_choices[self.preview_filter]
+            if self.filter_unavailable and self.preview_filter not in self.shader_names and self.preview_filter != "original":
                 name = "OpenGL unavailable"
             text(name, 88, 374, gold, "center", 138, center_y=True)
             draw.polygon(((185, 373), (189, 368), (193, 373)), fill=gold)
@@ -870,10 +943,10 @@ class GameMenu:
 
         def row(index, item):
             rect = self.row_rect(index)
-            selected = index == self.focus and not self.dropdown
+            selected = index == self.focus and not self.dropdown and not self.shader_loading
             draw.rectangle(rect, fill=c("#303030") if selected else c("#222222"),
                            outline=gold if selected else c("#404040"))
-            color = white if item.enabled else muted
+            color = white if item.enabled and not self.shader_loading else muted
             x, y = rect[0] + 10, rect[1] + 5
             right = rect[2] - 10
             if item.checked is not None:
@@ -904,6 +977,14 @@ class GameMenu:
                 return
             if item.action in ("sound_page", "display_page", "display_preview"):
                 arrow(right, y, 1, gold if selected else white)
+                return
+            if item.action == "shader_page":
+                if not self.dropdown:
+                    text(item.shortcut, right - 16, y, gold if selected else muted, "right")
+                    arrow(right, y, 1, gold if selected else white)
+                return
+            if self.shader_picker:
+                text(item.shortcut, right, y, gold if selected else muted, "right")
                 return
             if item.action == "integer_scaling" and self.dropdown:
                 return  # The open filter list would cut the scale in half.
@@ -962,7 +1043,7 @@ class GameMenu:
             # The peach takes the credit's old right edge; the name moves left of it.
             text("by Pessegos", 395, panel_top + 159, muted, "right")
         elif self.page in self.SETTING_PAGES:
-            text(self.page.title(), 256, panel_top + 14, gold, "center")
+            text("External shader" if self.shader_picker else self.page.title(), 256, panel_top + 14, gold, "center")
             items = self.items
             selected = items[self.focus]
             for i, item in enumerate(items[:-1]):
@@ -972,7 +1053,9 @@ class GameMenu:
                 # The extra room goes above the heading; its gap to its own rows stays.
                 heading_y = self.row_rect(i)[1] - 18
                 text(heading, 82, heading_y, gold)
-                if self.page == "display" and self.filter_unavailable:
+                if self.shader_picker:
+                    text("Experimental", self.VALUE_RIGHT, heading_y, muted, "right")
+                elif self.page == "display" and self.filter_unavailable:
                     text("OpenGL unavailable", self.VALUE_RIGHT, heading_y, c("#ff9b9b"), "right")
                 if i == 0 and selected.volume:
                     hint = "Left/Right 5%   Shift 1%" if self.sound else "Muted   Alt-T for sound"
@@ -1005,11 +1088,12 @@ class GameMenu:
                 center = back_rect[1] - (self.HELP_HEIGHT + self.BACK_GAP) // 2
                 if not self.dropdown:
                     center -= self.FILTER_SPACE // 2
-                hint_color = mix(muted, white, 0.3)
+                hint_color = (c("#ff9b9b") if self.shader_error else gold if self.shader_loading
+                              else mix(muted, white, 0.3))
                 for line, value in enumerate(lines):
                     y = center + 18 * line - 9 * (len(lines) - 1)
                     text(value, 256, y, hint_color, "center", center_y=True)
-            button(back_rect, items[-1].label, self.focus == len(items) - 1)
+            button(back_rect, items[-1].label, self.focus == len(items) - 1 or bool(self.shader_loading))
         else:
             text("Game Menu", 256, panel_top + 14, gold, "center")
             for i in self.visible_indices():
