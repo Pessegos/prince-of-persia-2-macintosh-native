@@ -1038,6 +1038,15 @@ class FootprintTests(unittest.TestCase):
             prints.advance(action, Footing(foot, foot, 226, down, False, action=action))
         self.assertEqual([mark.x for mark in prints.prints], [170, 210])
 
+    def test_running_jump_keeps_one_print_per_planted_boot(self):
+        # Level 2, running right from x=45. The toe stays at x=117 on 34-36,
+        # then near x=171 on 37-39, even as the support coordinate moves on.
+        prints = Footprints(self.air, random.Random(1))
+        for action, foot in enumerate((115, 116, 131, 171, 169, 190, 234, 264, 299, 329, 334), 34):
+            prints.advance(action, Footing(foot, foot, 226, action < 39 or action == 44, False,
+                                           action=action, sequence=4, grounded=not 40 <= action <= 43))
+        self.assertEqual([(mark.born, mark.x) for mark in prints.prints], [(34, 115), (37, 171), (44, 334)])
+
     def test_a_print_where_his_foot_comes_down_on_the_sand(self):
         prints = Footprints(self.air, random.Random(1))
         prints.advance(1, feet(100))

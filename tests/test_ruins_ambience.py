@@ -616,6 +616,14 @@ class PrinceOnTheSandTests(unittest.TestCase):
                 self.assertEqual([mark.x for mark in wind.prints], [138, foot])
                 self.assertTrue(wind.kicked)
 
+    def test_running_jump_left_does_not_stamp_the_next_foot_early(self):
+        wind = self.quiet()
+        for action, foot in enumerate((395, 394, 379, 339, 341, 320), 34):
+            wind.prince(Footing(foot, foot, FEET, action < 39, False, action=action, sequence=4))
+        wind.prince(Footing(181, 181, FEET, False, False, action=43, sequence=4, grounded=False))
+        wind.prince(Footing(176, 176, FEET, True, False, action=44, sequence=4))
+        self.assertEqual([mark.x for mark in wind.prints], [395, 339, 176])
+
     def test_his_feet_leave_prints_that_fill_in_from_their_ends(self):
         wind = self.quiet()
         wind.prince(STEP_FROM)

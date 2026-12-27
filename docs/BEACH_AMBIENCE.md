@@ -260,9 +260,14 @@ With no wind on the beach a print stays 4 to 7.5 seconds whole (the user found t
 the hollow is shallower and shorter (its far wall
 the floor's shade, its floor paler, no lip; then a faint pale smudge), and then it is
 gone. The newest forty stay. A new print needs a planted foot at least six pixels
-from the last. Both the beach and the level 9 desert use the same foot contact as
-the dust (`foot_down`). As he jumps from a stand, the supporting foot moves through
-the air before the game raises his body above the floor. Those frames leave no prints.
+from the last. Both the beach and the level 9 desert use `footprint_contact`.
+It checks the floor and the foot flag with the same corrections as the dust.
+As he jumps from a stand, the supporting foot moves through the air before the
+game raises his body above the floor. Those frames leave no prints. A running
+jump has one further exception. On pose 36 the support coordinate has moved
+ahead of the planted boot from poses 34 and 35. The next print waits for the
+other boot on 37. The same boot stays down through 39, and he lands on 44.
+
 He walks well up the sand from the waves in
 all three rooms, so the foam never reaches his prints and nothing washes them.
 

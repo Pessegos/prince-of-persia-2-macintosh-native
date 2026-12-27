@@ -56,7 +56,7 @@ from PIL import Image
 
 from pop2 import beach_gull
 from pop2.beach_gull import PERCH_GULLS, PERCH_SIZES
-from pop2.cavern_ambience import foot_down
+from pop2.cavern_ambience import footprint_contact
 from pop2.stepwise import completed
 
 BEACH_LEVELS = frozenset({2})
@@ -2533,8 +2533,7 @@ class Footprints:
     def advance(self, tick, footing):
         if footing is None:
             self.last = None
-        # A jump lifts his foot before his height above the floor changes.
-        elif footing.on_floor and foot_down(footing):
+        elif footprint_contact(footing):
             foot, floor = int(footing.foot), footing.floor
             if ((self.last is None or abs(foot - self.last) >= PRINT_APART)
                     and self.air.shade(foot, floor, 'mid') is not None and self.air.off_quicksand(foot, floor)):

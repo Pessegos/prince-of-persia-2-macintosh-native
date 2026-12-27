@@ -970,6 +970,13 @@ def foot_down(footing):
     return footing.action != FOOT_NOT_DOWN_YET and (footing.down or footing.action == FOOT_DOWN_UNMARKED)
 
 
+def footprint_contact(footing):
+    """Whether the supporting foot can leave a new print in sand."""
+    # Running jump 34-36 shows one planted boot. On 36 the support coordinate
+    # moves past its toe, a frame before the other boot comes down on 37.
+    return footing.on_floor and foot_down(footing) and footing.action != 36
+
+
 def footfalls(last, footing):
     """[Thud] of the dust his feet raise this tick: a landing, a skid or a step."""
     if not footing.on_floor:
