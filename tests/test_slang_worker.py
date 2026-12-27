@@ -58,6 +58,20 @@ def read_bitmap(result):
 
 
 class RuntimeTests(unittest.TestCase):
+    def test_shader_context_uses_newer_glsl_or_falls_back_to_the_game_minimum(self):
+        from pop2.slang.renderer import standalone_context
+
+        with patch('pop2.slang.renderer.gl.create_standalone_context') as create:
+            context = object()
+            create.side_effect = [OSError('unsupported')] * 3 + [context]
+            self.assertIs(standalone_context(), context)
+            self.assertEqual([attempt.kwargs['require'] for attempt in create.call_args_list],
+                             [460, 420, 400, 330])
+            create.reset_mock()
+            create.side_effect = [context]
+            self.assertIs(standalone_context(), context)
+            create.assert_called_once_with(require=460)
+
     def test_explicit_pinned_runtime_outside_the_collection(self):
         with TemporaryDirectory() as temp, patch('pop2.slang.abi.C.CDLL') as load:
             root = Path(temp)
@@ -126,6 +140,16 @@ class WorkerTests(unittest.TestCase):
         self.assertFalse(Path(worker.staging).exists())
         with self.assertRaises(ShaderError):
             worker.ready()
+
+    def test_unsupported_feedback_and_history_stop_at_the_staging_boundary(self):
+        for extra, source in [('feedback_pass = 0', SHADER), ('', SHADER + '// OriginalHistory1')]:
+            self.preset.write_text(PASS + extra)
+            self.shader.write_text(source)
+            # Even a missing library must not be reached in these cases.
+            with (self.subTest(extra=extra), closing(Presenter(
+                    self.root.parent / 'missing.dll', *self.args[1:])) as worker,
+                  self.assertRaisesRegex(ShaderError, 'temporal')):
+                ready(worker)
 
     def test_automatic_reload_checks_the_sources_before_compiling(self):
         with closing(Presenter(*self.args)) as worker:

@@ -1,6 +1,7 @@
 """An isolated GL context, with explicit frame numbers and synchronous readback."""
 
 import ctypes as C
+import logging
 from threading import get_ident
 
 import moderngl as gl
@@ -8,6 +9,8 @@ import moderngl as gl
 from pop2.display_gl import VERTEX
 
 from .abi import API, Frame, Handle, Loader, Options, ShaderError, Texture
+
+LOG = logging.getLogger(__name__)
 
 # Preserve the preset's fragment coordinates. Flip only after it has finished.
 DIB = """
@@ -22,6 +25,20 @@ void main() {
 """
 
 
+def standalone_context():
+    """Prefer current desktop GLSL for third-party passes, retaining the 3.3 floor.
+
+    WGL may supply exactly the requested version. A 3.3 context hides newer
+    operations such as textureGather and packHalf2x16 even on a recent card.
+    """
+    for version in (460, 420, 400):
+        try:
+            return gl.create_standalone_context(require=version)
+        except Exception:  # glcontext raises provider-specific creation errors
+            LOG.debug('OpenGL %s unavailable in shader worker', version, exc_info=True)
+    return gl.create_standalone_context(require=330)
+
+
 class Chain:
     def __init__(self, runtime, preset, *, progressive=False):
         self.owner = get_ident()
@@ -29,7 +46,7 @@ class Chain:
         self.handle = Handle()
         self.source = self.target = self.output = self.bitmap = None
         self.snapshot = preset
-        self.ctx = gl.create_standalone_context(require=330)
+        self.ctx = standalone_context()
         try:
             with self.ctx:
                 self._load(preset.preset)
@@ -59,7 +76,8 @@ class Chain:
         api = self.api
         loader = self.ctx.mglo._context.load_opengl_function
         callback = Loader(lambda name: loader(name.decode('ascii')) or None)
-        opts = Options(API, 330, False, False, True)
+        # Zero asks librashader to select the GLSL version of this context.
+        opts = Options(API, 0, False, False, True)
         try:
             api.check(api.preset(str(path).encode('utf-8'), None, None, preset))
             api.check(api.create(preset, callback, opts, self.handle))

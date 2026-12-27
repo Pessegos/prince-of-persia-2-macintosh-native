@@ -18,7 +18,7 @@ from PIL import Image
 from pop2.bitmap_presenter import DibFrame
 
 from .abi import Runtime, ShaderError
-from .preset import MAX_PIXELS, dimensions, snapshot
+from .preset import MAX_PIXELS, TemporalPreset, dimensions, snapshot
 
 SOURCE = (510, 384)
 OFFSET = SOURCE[0] * SOURCE[1] * 4
@@ -33,7 +33,8 @@ def _serve(connection, name, staging, library, root, preset, progressive, expect
             reason = 'preset'
             with snapshot(root, preset, parent=staging) as spec:
                 if spec.temporal:
-                    raise ShaderError('Temporal presets are excluded')
+                    raise TemporalPreset('Temporal presets are excluded')
+                reason = 'size'
                 spec.check_size(SOURCE, size)
                 if expected and spec.fingerprint != expected:
                     reason = 'changed'
@@ -62,6 +63,8 @@ def _serve(connection, name, staging, library, root, preset, progressive, expect
         except Exception as exc:  # noqa: BLE001 - report the failed stage across the process boundary
             if isinstance(exc, FileNotFoundError) and reason == 'preset':
                 reason = 'missing'
+            elif isinstance(exc, TemporalPreset):
+                reason = 'temporal'
             connection.send_bytes(reason.encode('ascii'))
 
 

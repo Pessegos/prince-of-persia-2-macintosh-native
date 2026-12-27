@@ -81,13 +81,32 @@ class PresetTests(unittest.TestCase):
                     prepared.check_size((510, 384), size)
 
     def test_reject_ambiguous_or_unbounded_settings(self):
+        Image.new('RGB', (1, 1)).save(self.folder / 'mask.png')
         for more in ('scale0 = nan', 'scale0 = 2\nscale_x0 = 3', 'shaders = 2',
                      'scale_type0 = absolute\nscale0 = 99999', 'textures = Missing',
                      'alias0 = abc/xyz', 'feedback_pass = 0', 'mipmap_input0 = true',
-                     'shader1 = example.slang', 'filter_linear0 = wrong'):
+                     'shader1 = example.slang', 'filter_linear0 = wrong', 'float_framebuffer0 = yes',
+                     'scale_type0 = absolute\nscale0 = 12.5', 'float_framebuffer0 = ""',
+                     'parameters = "Gain;scale0"', 'parameters = "Gain;shaders"',
+                     'parameters = "Gain;Mask"\ntextures = Mask\nMask = mask.png',
+                     'parameters = "Brightness;../malformed"'):
             self.preset.write_text(self.base + more)
             with self.subTest(extra=more), self.assertRaises(ValueError), snapshot(self.root, self.preset):
                 self.fail()
+
+    def test_explicit_parameters_empty_alias_and_float_buffers_survive_staging(self):
+        preset = (self.base.replace('= 1', '= 2') + 'shader1 = example.slang\n'
+                  'parameters = "Gain;MaskType"\nGain = 1.25\nMaskType = 3\n'
+                  'alias0 = ""\nfloat_framebuffer0 = true\n'
+                  'scale_type0 = absolute\nscale0 = 1024.0\n'
+                  'scale_type1 = original\nscale1 = 5\n')
+        self.preset.write_text(preset)
+        with snapshot(self.root, self.preset) as prepared:
+            prepared.check_size((510, 384), (2868, 2160))
+            text = prepared.preset.read_text()
+            for setting in ('parameters = "Gain;MaskType"', 'alias0 = ""', 'float_framebuffer0 = "true"',
+                            'scale0 = "1024.0"', 'scale_type1 = "original"'):
+                self.assertIn(setting, text)
 
     def test_repeated_small_includes_cannot_bypass_the_expansion_limit(self):
         for i in range(18):

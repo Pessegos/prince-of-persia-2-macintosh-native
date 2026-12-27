@@ -18,12 +18,16 @@ from tempfile import TemporaryDirectory
 from PIL import Image
 
 IDENT = r'[A-Za-z_][A-Za-z_0-9]*'
-KEY = re.compile(rf'({IDENT})\s*=\s*(?:"([^"]+)"|([^"#]+?))\s*(?:#.*)?')
+KEY = re.compile(rf'({IDENT})\s*=\s*(?:"([^"]*)"|([^"#]+?))\s*(?:#.*)?')
 REFERENCE = re.compile(r'#reference\s+"([^"]+)"\s*(?:(?:#|//).*)?')
 INCLUDE = re.compile(r'\s*#\s*include\s+"([^"]+)"\s*(?://.*)?')
 NUMBER = re.compile(r'[-+]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[Ee][-+]?[0-9]+)?')
 LIMIT = 4096
 MAX_PIXELS = 4096 * 2304
+
+
+class TemporalPreset(ValueError):
+    """This backend cannot reliably clear frame history on a scene change."""
 
 
 def dimensions(size):
@@ -54,7 +58,8 @@ class Snapshot:
         for axes in self.scales:
             size = []
             for axis, (kind, factor) in enumerate(axes):
-                basis = {'absolute': 1, 'source': previous[axis], 'viewport': viewport[axis]}[kind]
+                basis = {'absolute': 1, 'source': previous[axis], 'viewport': viewport[axis],
+                         'original': source[axis]}[kind]
                 size.append(max(1, math.ceil(basis * factor)))
             dimensions(size)
             pixels += math.prod(size)
@@ -118,7 +123,10 @@ class _Builder:
                 match = KEY.fullmatch(line)
                 if not match or match[1] in values:
                     raise ValueError(f'Invalid or repeated assignment: {line[:64]}')
-                values[match[1]] = (match[2] or match[3], path.parent)
+                value = match[2] if match[2] is not None else match[3]
+                if not value and not re.fullmatch(r'alias[0-9]+', match[1]):
+                    raise ValueError(f'Empty value for {match[1]}')
+                values[match[1]] = (value, path.parent)
         return inherited | values
 
     def shader(self, path, stack=()):
@@ -167,6 +175,8 @@ class _Builder:
     def build(self, preset):
         values = self.read_preset(preset)
         settings = {k: v for k, (v, _) in values.items()}
+        if 'feedback_pass' in settings:
+            raise TemporalPreset('Feedback is not supported')
         count = int(settings.get('shaders', 0))
         if not 1 <= count <= 16 or str(count) != settings.get('shaders'):
             raise ValueError('Expected 1 to 16 shader passes')
@@ -175,7 +185,7 @@ class _Builder:
             raise ValueError('Invalid texture list')
         bool_keys = set()
         wrap_keys = set()
-        handled = {'shaders', 'textures'}
+        handled = {'shaders', 'textures', 'parameters'}
         scales = []
 
         def resource(key):
@@ -188,11 +198,12 @@ class _Builder:
         for i in range(count):
             key = f'shader{i}'
             settings[key], _ = self.shader(resource(key))
-            bool_keys.update(f'{k}{i}' for k in ('filter_linear', 'mipmap_input', 'srgb_framebuffer'))
+            bool_keys.update(f'{k}{i}' for k in ('filter_linear', 'mipmap_input', 'srgb_framebuffer',
+                                                 'float_framebuffer'))
             wrap_keys.add(f'wrap_mode{i}')
             alias = f'alias{i}'
             if alias in settings:
-                if not re.fullmatch(IDENT, settings[alias]):
+                if settings[alias] and not re.fullmatch(IDENT, settings[alias]):
                     raise ValueError(f'Invalid {alias}')
                 handled.add(alias)
             axes = []
@@ -205,12 +216,12 @@ class _Builder:
                     pair.append(settings.get(general, settings.get(specific, default)))
                     handled.update((general, specific))
                 kind, text = pair
-                if kind not in ('absolute', 'viewport', 'source') or not NUMBER.fullmatch(text):
+                if kind not in ('absolute', 'viewport', 'source', 'original') or not NUMBER.fullmatch(text):
                     raise ValueError(f'Unsupported scale on pass {i}')
                 factor = float(text)
                 if not .001 <= factor <= (LIMIT if kind == 'absolute' else 8):
                     raise ValueError(f'Invalid scale on pass {i}')
-                if kind == 'absolute' and not text.isdecimal():
+                if kind == 'absolute' and not re.fullmatch(r'[0-9]+(?:\.0+)?', text):
                     raise ValueError('Expected integer dimensions')
                 axes.append((kind, factor))
             scales.append(tuple(axes))
@@ -222,6 +233,13 @@ class _Builder:
             settings[name] = self.texture(resource(name), i)
             bool_keys.update((name + '_linear', name + '_mipmap'))
             wrap_keys.add(name + '_wrap_mode')
+        # librashader resolves declared parameters before most pass settings.
+        # A declaration must never turn a scale or texture into a parameter.
+        if 'parameters' in settings:
+            declared = [v.strip() for v in settings['parameters'].split(';')]
+            if (len(declared) > 1024 or any(not re.fullmatch(IDENT, v) for v in declared)
+                    or not set(declared).isdisjoint(handled | bool_keys | wrap_keys)):
+                raise ValueError('Invalid parameter declaration')
         for key in settings.keys() - handled:
             value = settings[key]
             if key in bool_keys:
