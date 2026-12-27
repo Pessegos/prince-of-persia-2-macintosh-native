@@ -35,6 +35,23 @@ ERRORS = {
 }
 
 
+def prepare_display(scene):
+    """Prepare only the game's own GL programs before the first animation deadline."""
+    if sys.platform != 'win32' or BUNDLED or getattr(scene, 'display_renderer', None) is not None:
+        return
+    import numpy as np
+    from PIL import Image
+
+    from pop2.display_filters import DisplayRenderer
+
+    scene.display_renderer = DisplayRenderer()
+    try:
+        gpu = scene.display_renderer.page_context()
+        gpu.interface(Image.new('RGBA', (2, 1)), False, (0, 0), 1, pattern=np.ones((1, 2, 3), np.float32))
+    except Exception:
+        LOG.warning('Could not prepare the optional screen pattern at startup', exc_info=True)
+
+
 def enable(scene, saved):
     """Source-only trial. A preset or preferences file cannot supply the DLL."""
     if sys.platform == 'win32' and not BUNDLED:

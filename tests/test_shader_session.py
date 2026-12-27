@@ -296,6 +296,10 @@ class SessionTests(unittest.TestCase):
         s = self.scene
         self.select('aperture')
         kept = s.shaders.active
+        # The preview strip has already used the game's trusted UI renderer.
+        renderer = s.display_renderer
+        gpu = renderer.gpu
+        self.assertIsNotNone(gpu)
         menu = self.start(2)
         self.assertFalse(menu.shader_loading or menu.shader_error)
         self.start(1)
@@ -313,7 +317,9 @@ class SessionTests(unittest.TestCase):
         self.press('F1')
         self.assertIsNone(pending.worker.process)
         self.assertIs(s.shaders.active, kept)
-        self.assertIsNone(getattr(s, 'display_renderer', None))
+        self.assertIs(s.display_renderer, renderer)
+        self.assertIs(s.display_renderer.gpu, gpu)
+        self.assertFalse(renderer.unavailable)
         s.close_game_menu()
         self.assertEqual(window_controls.game_display(s)[0], kept.key)
 
@@ -462,6 +468,11 @@ class SessionTests(unittest.TestCase):
             self.press('p', state=0x20000)
             self.assertFalse(s.paused)
             self.assertIsNone(s.shaders.active)
+            # A mapped trial uses the same fast live path even while
+            # restoring a preset or comparing against an installed filter.
+            self.assertIsNotNone(s.bitmap_presenter)
+            self.assertIsNone(s.image_ref)
+            self.press('F1')
             self.assertIsNone(s.bitmap_presenter)
             self.assertIsNotNone(s.image_ref)
 
