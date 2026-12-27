@@ -1,0 +1,100 @@
+"""Send timed pictures and up to five PCM mixes over one private FFmpeg pipe.
+
+A minimal, non-seekable Matroska stream keeps the game clock, including partial
+poses at the two trim points. No intermediate video or hour-long WAVs. Only
+our own fixed formats and numeric timestamps enter this stream.
+"""
+
+from struct import pack, unpack
+
+from pop2.clip_audio import RATE
+from pop2.render_opening import VIEWPORT_HEIGHT, VIEWPORT_WIDTH
+
+
+def _integer(value):
+    return value.to_bytes(max(1, (value.bit_length() + 7) // 8), 'big')
+
+
+def _element(tag, value):
+    data = _integer(value) if isinstance(value, int) else value
+    return _integer(tag) + pack('>I', 0x10000000 | len(data)) + data
+
+
+def _track(number, kind, codec, extra):
+    return _element(0xae, _element(0xd7, number) + _element(0x73c5, number) +
+                    _element(0x83, kind) + _element(0x86, codec) + extra)
+
+
+def header(mixes):
+    ebml = _element(0x1a45dfa3, _element(0x4282, b'matroska') + _element(0x4287, 4) + _element(0x4285, 2))
+    segment = bytes.fromhex('18538067 01ffffffffffffff')  # unknown length
+    info = _element(0x1549a966, _element(0x2ad7b1, 1000) + _element(0x4d80, b'PoP2') + _element(0x5741, b'PoP2'))
+    w, h = VIEWPORT_WIDTH, VIEWPORT_HEIGHT
+    # Negative DIB height selects top-down BGR, matching Pillow's raw output.
+    bitmap = pack('<IiiHHIIIIII', 40, w, -h, 1, 24, 0, w * h * 3, 0, 0, 0, 0)
+    video = _track(1, 1, b'V_MS/VFW/FOURCC', _element(0x63a2, bitmap) +
+                   _element(0xe0, _element(0xb0, w) + _element(0xba, h)))
+    fmt = _element(0xe1, _element(0xb5, pack('>d', RATE)) + _element(0x9f, 2) + _element(0x6264, 16))
+    audio = b''.join(_track(i + 2, 2, b'A_PCM/INT/LIT', fmt) for i in range(mixes))
+    return ebml + segment + info + _element(0x1654ae6b, video + audio)
+
+
+def packet(stream, number, start, end, data):
+    """One block per cluster. Absolute microseconds never accumulate rounding."""
+    stamp = _element(0xe7, start)
+    duration = _element(0x9b, end - start)
+    # Write the small headers separately to avoid copying the entire picture.
+    block = pack('>BII', 0xa1, 0x10000000 | (len(data) + 4), (0x80 + number) << 24)
+    group = pack('>BI', 0xa0, 0x10000000 | (len(duration) + len(block) + len(data)))
+    cluster = pack('>II', 0x1f43b675, 0x10000000 | (len(stamp) + len(group) + len(duration) + len(block) + len(data)))
+    stream.write(cluster + stamp + group + duration + block)
+    stream.write(data)
+
+
+def _boxes(file, start, end):
+    """Walk only FFmpeg's own finished, non-fragmented output. Skip mdat."""
+    while start + 8 <= end:
+        file.seek(start)
+        size, tag = unpack('>I4s', file.read(8))
+        if size == 1:  # large mdat in a long run
+            size = unpack('>Q', file.read(8))[0]
+        if size < 8 or start + size > end:
+            raise ValueError('Incomplete MP4')
+        yield tag, file.tell(), start + size
+        start += size
+
+
+def name_tracks(path, titles):
+    """Keep handler_name and give mpv a real per-track title too.
+
+    FFmpeg writes -metadata:s:a title as a raw 'name' atom. Many players
+    including mpv look for the QuickTime title instead. Reserve four bytes
+    in the value so the length and language can be written without moving
+    any samples or changing any offsets, even for +faststart and co64.
+    """
+    with path.open('r+b') as file:
+        boxes = list(_boxes(file, 0, path.stat().st_size))
+        if not any(tag == b'mdat' for tag, _, _ in boxes):
+            raise ValueError('Missing movie data')
+        index = 0
+        for tag, pos, end in boxes:
+            if tag != b'moov':
+                continue
+            for tag, start, stop in _boxes(file, pos, end):
+                if tag != b'trak':
+                    continue
+                for tag, a, b in _boxes(file, start, stop):
+                    if tag != b'udta':
+                        continue
+                    for tag, left, right in _boxes(file, a, b):
+                        if tag != b'name' or index >= len(titles):
+                            continue
+                        label = titles[index].encode('utf-8')
+                        file.seek(left)
+                        if right - left != len(label) + 4 or file.read(right - left) != b'PoP2' + label:
+                            raise ValueError('Unexpected MP4 track title')
+                        file.seek(left - 4)
+                        file.write(b'\xa9nam' + pack('>HH', len(label), 0x55c4))  # und
+                        index += 1
+        if index != len(titles):
+            raise ValueError('Missing MP4 track title')

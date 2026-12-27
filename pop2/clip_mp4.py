@@ -1,0 +1,156 @@
+"""Cancellable, one-pass MP4 export. Each recorded image crosses the pipe once."""
+
+from concurrent.futures import ThreadPoolExecutor
+import os
+from pathlib import Path
+import subprocess
+import time
+
+from pop2.clip_audio import RATE, SAMPLES
+from pop2.clip_mix import Mix
+from pop2.clip_profiles import NAMES, audio_options, candidates, video_options
+from pop2.clip_settings import LABELS
+from pop2.clip_stream import header, name_tracks, packet
+from pop2.ghost_pictures import ReplayPictures
+
+
+def command(binary, path, settings, profile, ticks, count, last):
+    audio, prime = audio_options(profile, ticks * SAMPLES)
+    labels = []
+    for i, key in enumerate(settings.tracks):
+        name = LABELS[key]
+        labels.extend([f'-metadata:s:a:{i}', 'handler_name=' + name,
+                       f'-metadata:s:a:{i}', 'title=PoP2' + name,
+                       f'-metadata:s:a:{i}', 'language=und', f'-disposition:a:{i}', 'default' if not i else '0'])
+    scale = settings.scale
+    threads = min(4, max(1, (os.cpu_count() or 2) // 3))
+    # Windows may substitute one tick for the final duration, which has
+    # no following timestamp. Force just that last packet to its exact end.
+    final = f"setts=duration='if(eq(N,{count - 1}),{last},DURATION)'"
+    args = [str(binary), '-nostdin', '-loglevel', 'error', '-y', '-f', 'matroska', '-i', 'pipe:0',
+            '-map', '0:v:0', '-map', '0:a', '-map_metadata', '-1', '-filter_threads', str(min(2, threads)),
+            '-vf', f'scale=iw*{scale}:ih*{scale}:flags=neighbor', *video_options(profile, settings),
+            '-threads', str(threads), '-enc_time_base:v', '1:60', '-fps_mode:v', 'passthrough',
+            '-video_track_timescale', '60000', '-bsf:v', final, *audio, '-b:a', '160k',
+            *labels, '-movflags', '+faststart', str(path)]
+    return args, prime
+
+
+def _write(pipe, prime, count, pictures):
+    pipe.write(header(count))
+    padding = round(prime * 1_000_000 / RATE)
+    if prime:
+        for i in range(count):
+            packet(pipe, i + 2, 0, padding, bytes(prime * 4))
+    tick = 0
+    for data, duration, audio in pictures:
+        start = round(tick * 1_000_000 / 60)
+        tick += duration
+        end = round(tick * 1_000_000 / 60)
+        packet(pipe, 1, start, end, data)
+        for i, pcm in enumerate(audio):
+            packet(pipe, i + 2, padding + start, padding + end, pcm)
+
+
+def encode(binary, path, settings, profile, totals, pictures, *, probe=False):
+    from pop2.clip_video import encoder_environment
+
+    args, prime = command(binary, path, settings, profile, *totals)
+    flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0) | getattr(subprocess, 'BELOW_NORMAL_PRIORITY_CLASS', 0)
+    with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                          creationflags=flags, env=encoder_environment()) as process:
+        try:
+            if probe:
+                from io import BytesIO
+
+                data = BytesIO()
+                _write(data, prime, len(settings.tracks), pictures)
+                process.communicate(data.getvalue(), timeout=12)
+            else:
+                try:
+                    _write(process.stdin, prime, len(settings.tracks), pictures)
+                    process.stdin.close()
+                except BrokenPipeError:
+                    return False
+                process.wait(timeout=120)
+            if process.returncode or not path.is_file() or not path.stat().st_size:
+                return False
+        finally:
+            if process.poll() is None:
+                process.kill()
+    name_tracks(path, [LABELS[t] for t in settings.tracks])
+    return True
+
+
+def check_device(binary, path, settings, profile):
+    """Use real MP4 settings and synthetic, asset-free moving pictures."""
+    frames = 16
+    sound = bytes(5 * SAMPLES * 4)
+    line = b'\x40\x20\x10' * 480 + b'\x70\xc0\xff' * 32
+    samples = (((line[3*i:] + line[:3*i]) * 384, 5, (sound,) * len(settings.tracks)) for i in range(frames))
+    start = time.perf_counter()
+    if encode(binary, path, settings, profile, (frames * 5, frames, 5), samples, probe=True):
+        return time.perf_counter() - start
+    return None
+
+
+def _windows(intervals):
+    # Bound buffered PCM even for a run with five stereo arrangements.
+    first = 0
+    for i, (at, length) in enumerate(intervals):
+        if at - intervals[first][0] >= 240:
+            yield intervals[first:i]
+            first = i
+    yield intervals[first:]
+
+
+def _pictures(clip, intervals, mixer, progress):
+    from pop2.clip_video import clean_frame
+
+    reader = ReplayPictures(clip.track, clip.resources, ambience=clip.ambience)
+    windows = iter(_windows(intervals))
+
+    def window(frames):
+        return mixer.window(frames[0][0], sum(frames[-1]))
+
+    # One audio task may run ahead of picture generation. Keep the visual
+    # reader sequential for rooms that retain part of the preceding image.
+    with ThreadPoolExecutor(max_workers=1, thread_name_prefix='Replay audio') as pool:
+        block = next(windows)
+        future = pool.submit(window, block)
+        while block:
+            data = future.result()
+            following = next(windows, None)
+            if following:
+                future = pool.submit(window, following)
+            for tick, duration in block:
+                if progress:
+                    progress((tick - clip.start) / (clip.stop - clip.start))
+                left = (tick - block[0][0]) * SAMPLES * 4
+                end = left + duration * SAMPLES * 4
+                image = clean_frame(reader, tick)
+                yield image.tobytes('raw', 'BGR'), duration, [pcm[left:end] for pcm in data]
+            block = following
+
+
+def export_mp4(clip, binary, path, intervals, settings, progress, report):
+    def probe(profile, options):
+        if progress:
+            progress(0)
+        if report:
+            report('Testing ' + NAMES[profile])
+        return check_device(binary, Path(path).with_name('probe.mp4'), options, profile)
+
+    profiles = candidates(binary, settings, probe)
+    totals = (clip.stop - clip.start, len(intervals), intervals[-1][1])
+    for profile in profiles:
+        if report:
+            report(NAMES[profile])
+        mixer = Mix(clip.track, settings.tracks, clip.ambience)
+        pictures = _pictures(clip, intervals, mixer, progress)
+        try:
+            if encode(binary, path, settings, profile, totals, pictures):
+                return mixer.missing
+        finally:
+            pictures.close()
+    raise OSError('MP4 encoder failed')

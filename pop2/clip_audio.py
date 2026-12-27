@@ -113,7 +113,7 @@ class Effects:
         return self.samples[cue]
 
 
-def mix_effects(track, start, stop, directory=ASSET_DIR / 'audio', *, ambience=None):
+def mix_effects(track, start, stop, directory=ASSET_DIR / 'audio', *, ambience=None, bank=None):
     """Return stereo s16le and whether any requested samples were unavailable.
 
     Walk from each attempt's start to carry sustained voices and the tail of
@@ -123,7 +123,8 @@ def mix_effects(track, start, stop, directory=ASSET_DIR / 'audio', *, ambience=N
 
     if not 0 <= start < stop <= track.ticks or stop - start > MAX_TICKS:
         raise ValueError('Invalid clip interval')
-    bank = Effects(directory)
+    if bank is None:
+        bank = Effects(directory)
     total = (stop - start) * SAMPLES
     audio = np.zeros((total, 2), dtype='f')
     voices = {}

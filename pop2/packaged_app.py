@@ -7,29 +7,32 @@ import sys
 
 def smoke_clip(directory):
     """Encode two synthetic frames and a click using only the packaged helper."""
-    from PIL import Image
-    from pop2.clip_audio import RATE
-    from pop2.clip_video import _encode, encoder, mp4_profiles
+    from pop2.clip_audio import SAMPLES
+    from pop2.clip_mp4 import encode
+    from pop2.clip_profiles import cpu_profiles
+    from pop2.clip_settings import Settings
+    from pop2.clip_video import encoder
     from pop2.paths import CODE_DIR
-    from pop2.render_opening import VIEWPORT_HEIGHT, VIEWPORT_WIDTH
 
     binary = encoder()
     if not binary or Path(binary).parent != CODE_DIR / 'vendor/ffmpeg':
         raise RuntimeError('The packaged clip encoder is unavailable')
-    pcm = b'\x00\x40' * 16 + bytes(4 * RATE // 5 - 32)
-    frames = [(Image.new('RGB', (VIEWPORT_WIDTH, VIEWPORT_HEIGHT), colour), 1)
-              for colour in ('navy', 'gold')]
+    sound = b'\x00\x40' * 16 + bytes(6 * SAMPLES * 4 - 32)
+    frames = [(bytes(colour) * 512 * 384, 6, (sound, sound)) for colour in ((120, 0, 0), (0, 215, 255))]
+    settings = Settings(scale=2, tracks=('effects', 'mac'))
     report = {}
-    for profile in mp4_profiles():
+    profiles = ('videotoolbox', 'vp9') if sys.platform == 'darwin' else cpu_profiles()
+    for profile in profiles:
         path = Path(directory) / f'{profile}.mp4'
-        if not _encode(binary, path, frames, 10, pcm, profile):
+        if not encode(binary, path, settings, profile, (12, 2, 6), frames):
             if profile == 'vp9':
                 raise RuntimeError('Portable MP4 encoding failed')
             report[profile] = 'unavailable'
             continue
         data = path.read_bytes()
         codecs = (b'vp09', b'Opus') if profile == 'vp9' else (b'avc1', b'mp4a')
-        if data[4:8] != b'ftyp' or not all(tag in data for tag in (b'moov', b'mdat', *codecs)):
+        if (data[4:8] != b'ftyp' or data.count(b'\xa9nam') < 2
+                or not all(tag in data for tag in (b'moov', b'mdat', *codecs))):
             raise RuntimeError(f'Incomplete {profile} MP4')
         report[profile] = len(data)
     return report

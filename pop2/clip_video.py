@@ -1,4 +1,4 @@
-"""Render a bounded excerpt from a private, windowless replay reader."""
+"""Render a clip or complete recording from a private, windowless replay reader."""
 
 from bisect import bisect_right
 from dataclasses import dataclass
@@ -15,7 +15,8 @@ from PIL import Image
 
 from pop2.campaign_timer import TICKS_PER_SECOND
 from pop2.child_process import worker_environment
-from pop2.clip_audio import MAX_TICKS, RATE, mix_effects
+from pop2.clip_audio import MAX_TICKS, mix_effects
+from pop2.clip_settings import Settings
 from pop2.clip_avi import write_avi
 from pop2.ghost_pictures import ReplayPictures, VIEW_ERRORS
 from pop2.ghost_stage import valid_meters
@@ -49,8 +50,8 @@ def encoder_environment():
     return env
 
 
-def spans(track, start, stop):
-    if not 0 <= start < stop <= track.ticks or stop - start > MAX_TICKS:
+def spans(track, start, stop, *, full=False):
+    if not 0 <= start < stop <= track.ticks or (not full and stop - start > MAX_TICKS):
         raise ValueError('Invalid clip interval')
     tick = start
     while tick < stop:
@@ -74,79 +75,6 @@ def clean_frame(reader, tick):
     return image
 
 
-def mp4_profiles():
-    if not BUNDLED:
-        return ('x264',)
-    if sys.platform == 'win32':
-        return ('mediafoundation', 'vp9')
-    if sys.platform == 'darwin':
-        return ('videotoolbox', 'vp9')
-    return ('vp9',)
-
-
-def encoding_options(profile, pcm):
-    if profile == 'mediafoundation':
-        # Media Foundation can discard the very first transient. Prime with
-        # one silent AAC packet, skip it in the MP4 edit list and trim the
-        # final packet to the exact game tick instead of rounding up.
-        end = 1024 + len(pcm) // 4
-        return (['-c:v', 'h264_mf', '-rate_control', 'quality', '-quality', '100', '-g', '120',
-                 '-pix_fmt', 'nv12', '-c:a', 'aac_mf', '-movie_timescale', str(RATE),
-                 '-bsf:a', f"setts=ts=TS-1024:duration='min(1024,{end}-PTS)'"], bytes(4096) + pcm)
-    if profile == 'videotoolbox':
-        return (['-c:v', 'h264_videotoolbox', '-allow_sw', '1', '-b:v', '8M', '-pix_fmt', 'nv12',
-                 '-c:a', 'aac_at', '-movie_timescale', str(RATE)], pcm)
-    if profile == 'vp9':
-        return (['-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '6', '-crf', '13',
-                 '-b:v', '0', '-row-mt', '1', '-tile-columns', '1', '-g', '120', '-pix_fmt', 'yuv420p',
-                 '-c:a', 'libopus', '-ar', '48000', '-movie_timescale', '48000'], pcm)
-    if profile == 'x264':
-        return (['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '15', '-pix_fmt', 'yuv420p',
-                 '-c:a', 'aac'], pcm)
-    raise ValueError('Unknown MP4 encoder')
-
-
-def _encode(binary, path, frames, fps, pcm, profile):
-    # Feed only our own RGB pictures and the already mixed PCM. The encoder
-    # sees no player names, source media, game data or user-supplied arguments.
-    options, pcm = encoding_options(profile, pcm)
-    audio = path.with_suffix('.pcm')
-    audio.write_bytes(pcm)
-    command = [binary, '-nostdin', '-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24',
-               '-s', f'{VIEWPORT_WIDTH}x{VIEWPORT_HEIGHT}', '-framerate', str(fps), '-i', 'pipe:0',
-               '-f', 's16le', '-ar', str(RATE), '-ac', '2', '-i', str(audio),
-               '-filter_threads', '1', '-vf', 'scale=iw*2:ih*2:flags=neighbor', *options,
-               '-threads', '2', '-b:a', '160k', '-movflags', '+faststart', str(path)]
-    with subprocess.Popen(command, env=encoder_environment(), stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
-                          stderr=subprocess.DEVNULL, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0)) as process:
-        try:
-            for image, copies in frames:
-                data = image.tobytes()
-                for _ in range(copies):
-                    try:
-                        process.stdin.write(data)
-                    except BrokenPipeError:
-                        return False
-            try:
-                process.stdin.close()
-            except BrokenPipeError:
-                return False
-            return process.wait(timeout=30) == 0 and path.is_file() and bool(path.stat().st_size)
-        finally:
-            if process.poll() is None:
-                process.kill()
-
-
-def _mp4(binary, path, frames, fps, pcm):
-    # Windows N without the media pack and Macs without an available system
-    # encoder can still save an MP4. Only retry an encoder failure, never a
-    # cancelled render, a missing frame or an unwritable destination.
-    for profile in mp4_profiles():
-        if _encode(binary, path, frames(), fps, pcm, profile):
-            return profile
-    raise OSError('MP4 encoder failed')
-
-
 class Cancelled(Exception):
     pass
 
@@ -158,8 +86,12 @@ class Clip:
     start: int
     stop: int
     ambience: bool | None = None
+    settings: Settings = Settings(scale=2, encoder='CPU')
+    full: bool = False
 
-    def export(self, destination, *, progress=None):
+    def export(self, destination, *, progress=None, report=None, before_replace=None):
+        from pop2.clip_mp4 import export_mp4
+
         path = Path(destination).absolute()
         extension = path.suffix.lower()
         if extension not in ('.mp4', '.avi'):
@@ -167,7 +99,25 @@ class Clip:
         binary = encoder() if extension == '.mp4' else None
         if not binary and extension == '.mp4':
             raise OSError('FFmpeg unavailable')
-        intervals = list(spans(self.track, self.start, self.stop))
+        if self.full and (not binary or self.start or self.stop != self.track.ticks):
+            raise ValueError('A full run needs an MP4 and the whole recording')
+        intervals = list(spans(self.track, self.start, self.stop, full=self.full))
+        with TemporaryDirectory(prefix='.pop2-clip-', dir=path.parent) as temp:
+            encoded = Path(temp) / ('clip' + extension)
+            if binary:
+                missing = export_mp4(self, binary, encoded, intervals, self.settings, progress, report)
+            else:
+                missing = self._avi(encoded, intervals, progress)
+            if not encoded.stat().st_size:
+                raise OSError('Empty clip')
+            if progress:
+                progress(1)
+            if before_replace:
+                before_replace()
+            encoded.replace(path)
+        return missing
+
+    def _avi(self, encoded, intervals, progress):
         # Typical clips need 12 or 10 frames/sec. At a rate change, retain
         # exact tick lengths instead of rounding a 6-tick fight to 5 ticks.
         step = gcd(TICKS_PER_SECOND, *(duration for _, duration in intervals))
@@ -181,17 +131,7 @@ class Clip:
                     progress((at - self.start) / (self.stop - self.start))
                 yield clean_frame(reader, at), duration // step
 
-        with TemporaryDirectory(prefix='.pop2-clip-', dir=path.parent) as temp:
-            encoded = Path(temp) / ('clip' + extension)
-            if binary:
-                _mp4(binary, encoded, frames, fps, pcm)
-            else:
-                write_avi(encoded, frames(), fps, pcm)
-            if not encoded.stat().st_size:
-                raise OSError('Empty clip')
-            if progress:
-                progress(1)
-            encoded.replace(path)
+        write_avi(encoded, frames(), fps, pcm)
         return missing
 
 

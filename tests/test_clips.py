@@ -63,40 +63,48 @@ class ClipTests(unittest.TestCase):
                 self.assertEqual(Path(encoder()), other)
 
     def test_bundled_profiles_and_short_media_foundation_audio(self):
-        from pop2.clip_video import encoding_options, mp4_profiles
+        from pop2.clip_profiles import audio_options, cpu_profiles, hardware
 
-        with patch('pop2.clip_video.BUNDLED', True):
+        with patch('pop2.clip_profiles.BUNDLED', True):
             for system, expected in (('win32', ('mediafoundation', 'vp9')),
-                                     ('darwin', ('videotoolbox', 'vp9')), ('linux', ('vp9',))):
+                                     ('darwin', ('apple_cpu', 'vp9')), ('linux', ('vp9',))):
                 with patch('sys.platform', system):
-                    self.assertEqual(mp4_profiles(), expected)
-        pcm = b'\x01\x10' * 2 * SAMPLES
-        options, padded = encoding_options('mediafoundation', pcm)
-        self.assertEqual(padded, bytes(4 * 1024) + pcm)
+                    self.assertEqual(cpu_profiles(), expected)
+                    self.assertTrue(hardware())
+        options, prime = audio_options('mediafoundation', SAMPLES)
+        self.assertEqual(prime, 1024)
         self.assertIn(f"setts=ts=TS-1024:duration='min(1024,{1024 + SAMPLES}-PTS)'", options)
         for profile in ('videotoolbox', 'vp9', 'x264'):
-            self.assertIs(encoding_options(profile, pcm)[1], pcm)
+            self.assertEqual(audio_options(profile, SAMPLES)[1], 0)
 
     def test_unavailable_native_encoder_restarts_frames_once_but_never_retries_cancellation(self):
-        from pop2.clip_video import _mp4
+        from pop2.clip_mp4 import export_mp4
 
         attempts = []
 
-        def encode(binary, path, frames, fps, pcm, profile):
+        def encode(binary, path, settings, profile, totals, frames):
             attempts.append((profile, next(frames)))
             return profile == 'vp9'
 
+        clip = Clip(self.track, TestResources(), 0, 120)
         path = self.directory / 'clip.mp4'
-        with patch('pop2.clip_video.mp4_profiles', return_value=('mediafoundation', 'vp9')), \
-                patch('pop2.clip_video._encode', side_effect=encode) as attempt:
-            result = _mp4('helper', path, lambda: iter((1, 2)), 10, b'audio')
-            self.assertEqual(result, 'vp9')
+
+        def run():
+            return export_mp4(clip, 'helper', path, [(0, 5)], clip.settings, None, None)
+
+        def pictures(*args):
+            yield from (1, 2)
+
+        with patch('pop2.clip_mp4.candidates', return_value=('mediafoundation', 'vp9')), \
+                patch('pop2.clip_mp4._pictures', side_effect=pictures), \
+                patch('pop2.clip_mp4.encode', side_effect=encode) as attempt:
+            self.assertFalse(run())
             self.assertEqual(attempts, [('mediafoundation', 1), ('vp9', 1)])
             for error in (Cancelled, OSError):
                 attempt.reset_mock()
                 attempt.side_effect = error()
                 with self.assertRaises(error):
-                    _mp4('helper', path, lambda: iter((1, 2)), 10, b'audio')
+                    run()
                 attempt.assert_called_once()
 
     def test_exact_timing_even_when_cut_in_a_frame_or_across_levels(self):

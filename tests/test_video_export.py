@@ -1,0 +1,176 @@
+"""Short local fixtures for full run timing, soundtrack choices and device fallback."""
+
+from dataclasses import replace
+import json
+from pathlib import Path
+import shutil
+import struct
+import subprocess
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+import wave
+
+import numpy as np
+from PIL import Image
+
+from pop2.clip_audio import SAMPLES, RATE
+from pop2.clip_mix import Mix
+from pop2.clip_mp4 import command
+from pop2.clip_profiles import candidates, video_options
+from pop2.clip_settings import LABELS, Settings
+from pop2.clip_stream import name_tracks
+from pop2.clip_video import Clip, encoder, spans
+from pop2.ghost_sound import MUSIC, SILENCE
+from pop2.ghost_track import Track
+from tests.test_ghost_track import TestResources, pose, segment
+
+
+def box(tag, data):
+    return struct.pack('>I', len(data) + 8) + tag + data
+
+
+class VideoTests(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.track = Track()
+        self.part = segment(self.track, 4, [pose(2)] * 12 + [pose(3, duration=6)] * 10)
+
+    def test_selected_primary_and_preferences_do_not_change_the_recording(self):
+        path = self.root / 'classic'
+        settings = Settings().include('mac').include('dos-sb', primary=True)
+        self.assertEqual(settings.tracks, ('dos-sb', 'effects', 'mac'))
+        settings.save(path)
+        self.assertEqual(Settings.read(path), settings)
+        self.assertEqual(settings.available(['mac']).tracks, ('effects', 'mac'))
+        self.assertEqual(settings.include('dos-sb').include('mac').include('effects'), Settings())
+        self.assertFalse(path.exists())
+        for data in ({'scale': 8}, {'encoder': '-y'}, {'tracks': ['mac'] * 2}, {'tracks': ['../user']}):
+            with self.assertRaises((ValueError, TypeError)):
+                Settings.parse({'tracks': ['effects'], **data})
+        (self.root / 'video-settings.json').write_text('{"tracks":null}')
+        self.assertEqual(Settings.read(path), Settings())
+
+    def test_auto_probes_once_per_setting_and_keeps_cpu_available(self):
+        path = self.root / 'devices.json'
+        trials = []
+
+        def trial(key, settings):
+            trials.append(key)
+            return {'nvenc': .2, 'amf': .5}.get(key)
+
+        with patch('pop2.clip_profiles.hardware', return_value=('amf', 'nvenc', 'qsv')), \
+                patch('pop2.clip_profiles.cpu_profiles', return_value=('software',)), \
+                patch('pop2.hall_of_fame.HALL_PATH', path):
+            for _ in range(2):
+                result = candidates(__file__, Settings(), trial)
+                self.assertEqual(result[0], 'nvenc')
+                self.assertEqual(result[-1], 'software')
+            self.assertEqual(trials, ['amf', 'nvenc', 'qsv'])
+            self.assertEqual(candidates(__file__, Settings(encoder='CPU'), trial), ('software',))
+            self.assertEqual(candidates(__file__, Settings(scale=6), lambda *_: None), ('software',))
+            self.assertEqual(len(trials), 3)
+
+    def test_presets_scale_the_image_and_name_tracks_in_player_order(self):
+        options = Settings(6, 'High', 'GPU', ('dos-mt32', 'effects'))
+        args, _ = command('helper', self.root / 'movie.mp4', options, 'nvenc', 73, 15, 3)
+        self.assertIn('scale=iw*6:ih*6:flags=neighbor', args)
+        self.assertIn('p3', args)
+        self.assertIn('handler_name=DOS - Roland MT-32', args)
+        self.assertIn('title=PoP2Effects only', args)
+        self.assertEqual(args[args.index('-disposition:a:0') + 1], 'default')
+        self.assertEqual(args[args.index('-disposition:a:1') + 1], '0')
+        for profile in ('nvenc', 'amf', 'qsv', 'x264', 'mediafoundation', 'videotoolbox', 'vp9'):
+            self.assertEqual(len({tuple(video_options(profile, replace(options, quality=quality)))
+                                  for quality in ('Compact', 'High', 'Maximum')}), 3)
+
+    def test_mpv_titles_keep_offsets_and_ignore_lookalikes_in_video_payload(self):
+        path = self.root / 'movie.mp4'
+        labels = list(LABELS.values())
+        tracks = b''.join(box(b'trak', box(b'udta', box(b'name', b'PoP2' + s.encode()))) for s in labels)
+        payload = box(b'mdat', box(b'name', b'PoP2Macintosh'))
+        raw = box(b'moov', box(b'trak', b'') + tracks) + payload
+        path.write_bytes(raw)
+        name_tracks(path, labels)
+        result = path.read_bytes()
+        self.assertEqual(len(raw), len(result))
+        self.assertTrue(result.endswith(payload))
+        for label in labels:
+            self.assertIn(b'\xa9nam' + struct.pack('>HH', len(label), 0x55c4) + label.encode(), result)
+        for partial in (raw[:-3], raw[1:], payload):
+            path.write_bytes(partial)
+            with self.assertRaises(ValueError):
+                name_tracks(path, labels)
+
+    def bank(self, source, value):
+        folder = self.root / source
+        folder.mkdir(exist_ok=True)
+        name = 'test.wav'
+        with wave.open(str(folder / name), 'wb') as sound:
+            sound.setparams((1, 2, 48000, 0, 'NONE', ''))
+            sound.writeframes(np.full(2 * 48000, value, dtype='<i2').tobytes())
+        entry = dict(file=name, duration=2, kind='midi')
+        (folder / 'manifest.json').write_text(json.dumps({'schema': 1, 'cues': {'24': entry}}))
+
+    def test_music_offset_silence_and_separate_effects_across_windows(self):
+        self.bank('', 3000)
+        self.bank('dos-sb', 5000)
+        self.part.stage.sounds = [(0, [(MUSIC, 24, 70)]), (12, [(SILENCE, 0, 0)])]
+        mixer = Mix(self.track, ('mac', 'dos-sb', 'effects'), directory=self.root)
+        whole = mixer.window(0, 120)
+        left, right = mixer.window(0, 19), mixer.window(19, 120)
+        for i, value in enumerate((2100, 3500, 0)):
+            self.assertEqual(whole[i], bytes(left[i]) + bytes(right[i]))
+            samples = np.frombuffer(whole[i], '<i2').reshape(-1, 2)
+            self.assertTrue((samples[:50 * SAMPLES] == value).all())
+            self.assertFalse(samples[50 * SAMPLES:].any())
+        self.assertFalse(mixer.missing)
+        self.part.stage.sounds = [(0, [(MUSIC, 24, -2)]), (3, [(SILENCE, 0, 0)])]
+        sound = Mix(self.track, ('mac',), directory=self.root).window(0, 25)[0]
+        self.assertFalse(any(sound[:2 * SAMPLES * 4]))
+        self.assertTrue(any(sound[2 * SAMPLES * 4:15 * SAMPLES * 4]))
+        self.assertFalse(any(sound[15 * SAMPLES * 4:]))
+
+    def test_only_explicit_full_mp4_can_exceed_the_trim_limit(self):
+        segment(self.track, 5, [pose(3)] * 470)
+        full = Clip(self.track, TestResources(), 0, self.track.ticks, full=True)
+        with self.assertRaises(ValueError):
+            full.export(self.root / 'run.avi')
+        with self.assertRaises(ValueError):
+            list(spans(self.track, 0, self.track.ticks))
+        self.assertEqual(sum(d for t, d in spans(self.track, 0, self.track.ticks, full=True)), self.track.ticks)
+        dest = self.root / 'run.mp4'
+        dest.write_bytes(b'old')
+        with patch('pop2.clip_video.encoder', return_value='helper'), \
+                patch('pop2.clip_mp4.encode', return_value=False):
+            with self.assertRaises(OSError):
+                full.export(dest)
+        self.assertEqual(dest.read_bytes(), b'old')
+        self.assertEqual(list(self.root.iterdir()), [dest])
+
+    @unittest.skipUnless(encoder() and shutil.which('ffprobe'), 'MP4 encoder and probe required')
+    def test_vfr_and_five_stereo_tracks_including_a_cut_frame_and_last_fight(self):
+        path = self.root / 'verified.mp4'
+        options = Settings(scale=2, encoder='CPU', tracks=tuple(LABELS))
+        sample = Clip(self.track, TestResources(), 48, 120, settings=options)
+        image = Image.new('RGB', (512, 384), '#d34424')
+        image.paste('#4068a2', (0, 192, 512, 384))
+        with patch('pop2.clip_video.clean_frame', return_value=image) as render:
+            self.assertFalse(sample.export(path))
+        observed = json.loads(subprocess.check_output(
+            ['ffprobe', '-v', 'error', '-show_streams', '-show_packets', '-of', 'json', str(path)], timeout=25))
+        video, *sound = observed['streams']
+        self.assertEqual((video['width'], video['height']), (1024, 768))
+        self.assertEqual([s['tags']['handler_name'] for s in sound], list(LABELS.values()))
+        self.assertEqual([s['disposition']['default'] for s in sound], [1, 0, 0, 0, 0])
+        for stream in observed['streams']:
+            self.assertAlmostEqual(float(stream['duration']), 1.2, delta=.002)
+        frames = [p for p in observed['packets'] if p['stream_index'] == 0]
+        self.assertEqual(len(frames), render.call_count)
+        self.assertEqual([p['pts'] for p in frames], [(t - 48) * 1000 for t, _ in spans(self.track, 48, 120)])
+        pixels = subprocess.check_output([encoder(), '-v', 'error', '-i', str(path), '-frames:v', '1',
+                                          '-vf', 'scale=1:2', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], timeout=20)
+        self.assertGreater(pixels[0], pixels[2])
+        self.assertLess(pixels[3], pixels[5])
