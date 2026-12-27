@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
 import subprocess
+from threading import Event, Thread
 import time
 
 from pop2.clip_audio import RATE, SAMPLES
@@ -52,6 +53,41 @@ def _write(pipe, prime, count, pictures):
             packet(pipe, i + 2, padding + start, padding + end, pcm)
 
 
+class EncoderInput:
+    """Detect a stalled driver without timing out a user-paused export."""
+
+    def __init__(self, process, probe):
+        self.process = process
+        self.probe = probe
+        self.done = Event()
+        self.deadline = time.monotonic() + 12 if probe else None
+        self.watchdog = Thread(target=self.watch, name='Video encoder timeout', daemon=True)
+        self.watchdog.start()
+
+    def watch(self):
+        while not self.done.wait(1):
+            deadline = self.deadline
+            if deadline is not None and time.monotonic() > deadline:
+                self.process.kill()
+                return
+
+    def write(self, data):
+        # A pause can last indefinitely between packets. A single pipe
+        # write cannot legitimately block for minutes, even on a slow CPU.
+        if not self.probe:
+            self.deadline = time.monotonic() + 120
+        try:
+            self.process.stdin.write(data)
+        finally:
+            if not self.probe:
+                self.deadline = None
+
+    def close(self):
+        if not self.probe:
+            self.deadline = time.monotonic() + 120
+        self.process.stdin.close()
+
+
 def encode(binary, path, settings, profile, totals, pictures, *, probe=False):
     from pop2.clip_video import encoder_environment
 
@@ -59,38 +95,42 @@ def encode(binary, path, settings, profile, totals, pictures, *, probe=False):
     flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0) | getattr(subprocess, 'BELOW_NORMAL_PRIORITY_CLASS', 0)
     with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                           creationflags=flags, env=encoder_environment()) as process:
+        pipe = EncoderInput(process, probe)
         try:
-            if probe:
-                from io import BytesIO
-
-                data = BytesIO()
-                _write(data, prime, len(settings.tracks), pictures)
-                process.communicate(data.getvalue(), timeout=12)
-            else:
-                try:
-                    _write(process.stdin, prime, len(settings.tracks), pictures)
-                    process.stdin.close()
-                except BrokenPipeError:
-                    return False
-                process.wait(timeout=120)
+            _write(pipe, prime, len(settings.tracks), pictures)
+            pipe.close()
+            process.wait(timeout=120)
             if process.returncode or not path.is_file() or not path.stat().st_size:
                 return False
+        except (BrokenPipeError, subprocess.TimeoutExpired):
+            return False
         finally:
+            pipe.done.set()
             if process.poll() is None:
                 process.kill()
+            pipe.watchdog.join()
     name_tracks(path, [LABELS[t] for t in settings.tracks])
     return True
 
 
 def check_device(binary, path, settings, profile):
     """Use real MP4 settings and synthetic, asset-free moving pictures."""
-    frames = 16
+    frames, warmup = 80, 32
     sound = bytes(5 * SAMPLES * 4)
     line = b'\x40\x20\x10' * 480 + b'\x70\xc0\xff' * 32
-    samples = (((line[3*i:] + line[:3*i]) * 384, 5, (sound,) * len(settings.tracks)) for i in range(frames))
-    start = time.perf_counter()
-    if encode(binary, path, settings, profile, (frames * 5, frames, 5), samples, probe=True):
-        return time.perf_counter() - start
+    times = []
+
+    def samples():
+        # The device that opens first can be much slower once running.
+        # Exclude driver startup, format detection and the final MP4 flush.
+        for i in range(frames):
+            if i == warmup:
+                times.append(time.perf_counter())
+            yield (line[3*i:] + line[:3*i]) * 384, 5, (sound,) * len(settings.tracks)
+        times.append(time.perf_counter())
+
+    if encode(binary, path, settings, profile, (frames * 5, frames, 5), samples(), probe=True):
+        return times[1] - times[0]
     return None
 
 

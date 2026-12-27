@@ -83,7 +83,7 @@ def audio_options(profile, samples):
 
 def _cache_key(binary, settings):
     info = Path(binary).stat()
-    return f'1-{sys.platform}-{info.st_size}-{info.st_mtime_ns}-{settings.scale}-{settings.quality}'
+    return f'2-{sys.platform}-{info.st_size}-{info.st_mtime_ns}-{settings.scale}-{settings.quality}'
 
 
 def _cache():

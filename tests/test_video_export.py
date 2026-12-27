@@ -16,7 +16,7 @@ from PIL import Image
 
 from pop2.clip_audio import SAMPLES
 from pop2.clip_mix import Mix
-from pop2.clip_mp4 import command
+from pop2.clip_mp4 import check_device, command
 from pop2.clip_profiles import candidates, video_options
 from pop2.clip_settings import LABELS, Settings, installed_sources
 from pop2.clip_stream import name_tracks
@@ -85,6 +85,27 @@ class VideoTests(unittest.TestCase):
         for profile in ('nvenc', 'amf', 'qsv', 'x264', 'mediafoundation', 'videotoolbox', 'vp9'):
             self.assertEqual(len({tuple(video_options(profile, replace(options, quality=quality)))
                                   for quality in ('Compact', 'High', 'Maximum')}), 3)
+
+    def test_probe_excludes_the_driver_start_and_final_flush(self):
+        clock = 0
+
+        def encode(binary, path, options, profile, totals, pictures, *, probe):
+            nonlocal clock
+            self.assertTrue(probe)
+            for i, _ in enumerate(pictures):
+                if i == 0 and profile == 'nvenc':
+                    clock += 1000  # slow driver start
+                clock += 1 if profile == 'nvenc' else 2
+            if profile == 'nvenc':
+                clock += 1000  # slow final flush
+            return True
+
+        with patch('pop2.clip_mp4.encode', side_effect=encode), \
+                patch('pop2.clip_mp4.time.perf_counter', side_effect=lambda: clock):
+            discrete = check_device('helper', self.root, Settings(), 'nvenc')
+            integrated = check_device('helper', self.root, Settings(), 'amf')
+        self.assertGreater(discrete, 0)
+        self.assertEqual(integrated, discrete * 2)
 
     def test_mpv_titles_keep_offsets_and_ignore_lookalikes_in_video_payload(self):
         path = self.root / 'movie.mp4'
@@ -166,6 +187,9 @@ class VideoTests(unittest.TestCase):
         video, *sound = observed['streams']
         self.assertEqual((video['width'], video['height']), (1024, 768))
         self.assertEqual([s['tags']['handler_name'] for s in sound], list(LABELS.values()))
+        data = path.read_bytes()
+        for label in LABELS.values():
+            self.assertIn(b'\xa9nam' + struct.pack('>HH', len(label), 0x55c4) + label.encode(), data)
         self.assertEqual([s['disposition']['default'] for s in sound], [1, 0, 0, 0, 0])
         for stream in observed['streams']:
             self.assertAlmostEqual(float(stream['duration']), 1.2, delta=.002)
