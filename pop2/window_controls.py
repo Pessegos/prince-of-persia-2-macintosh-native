@@ -129,10 +129,13 @@ def display_page(scene, image, origin=(0, 0), height=None):
 
 def display_tools(scene, overlay, background, profile):
     """F3 uses the native raster, with its own scale over the paused game."""
-    size = background.size
-    layer = display_frame(scene, overlay, size, profile)
+    layer = display_frame(scene, overlay, background.size, profile)
+    return composite_tools(overlay, layer, background, profile)
+
+
+def composite_tools(overlay, layer, background, profile):
     if profile != 'original':
-        layer.putalpha(overlay.getchannel('A').resize(size, Image.Resampling.NEAREST))
+        layer.putalpha(overlay.getchannel('A').resize(background.size, Image.Resampling.NEAREST))
     return Image.alpha_composite(background, layer)
 
 
@@ -4393,10 +4396,8 @@ class WindowControls(InputRouting):
             menu = getattr(self, 'dev_menu', None)
             source = viewport_source(self.native_viewport, visible, animated=shader_menu_frame(self, profile))
             filtered = None
-            if background is not None and profile != 'original':
-                filtered = display_tools(self, source, background, profile)
-            elif profile != 'original' and not (menu is not None and menu.preview_enabled
-                                                 and screen_filter(profile)):
+            if profile != 'original' and not (menu is not None and menu.preview_enabled
+                                              and screen_filter(profile)):
                 filtered = display_frame(self, source, size, profile)
                 if (not profile.startswith('slang:') and self.display_renderer.unavailable
                         and getattr(game_menu, 'page', None) == 'display'):
@@ -4419,8 +4420,8 @@ class WindowControls(InputRouting):
                     return
                 native_menu = source   # remembered below, with the photo made from it
             frame = filtered if filtered is not None else source.resize(size, Image.Resampling.NEAREST)
-            if background is not None and filtered is None:
-                frame = Image.alpha_composite(background, frame)
+            if background is not None:
+                frame = composite_tools(source, frame, background, profile)
         menu = getattr(self, 'dev_menu', None)
         if menu is not None and menu.preview_enabled:
             frame = menu.present_map(frame, self.ui_font)
@@ -4687,13 +4688,25 @@ class WindowControls(InputRouting):
                 left, top, right, bottom = nearest_box(columns, rows, left, top, right, bottom)
                 if left >= right or top >= bottom:
                     continue
-                if filtered is not None:
-                    put_patch(self.image_ref, filtered.crop((left, top, right, bottom)), left, top)
-                    continue
-                patch = nearest_patch(pixels, columns, rows, left, top, right, bottom)
+                box = left, top, right, bottom
+                if filtered is None:
+                    patch = nearest_patch(pixels, columns, rows, *box)
+                else:
+                    patch = filtered.crop(box)
                 if background is not None:
-                    base = background.crop((left, top, right, bottom))
-                    patch = Image.alpha_composite(base, Image.fromarray(patch))
+                    # The game's picture didn't change. Composite just the
+                    # affected parts of F3, using the same nearest alpha as
+                    # the full page and captures, even at fractional zoom.
+                    region = (columns[left], rows[top], columns[right - 1] + 1, rows[bottom - 1] + 1)
+                    if source.crop(region).getchannel('A').getextrema()[0] == 255:
+                        put_patch(self.image_ref, patch, left, top)
+                        continue
+                    if filtered is not None:
+                        alpha = nearest_patch(pixels, columns, rows, *box)[:, :, 3]
+                        patch.putalpha(Image.fromarray(alpha))
+                    else:
+                        patch = Image.fromarray(patch)
+                    patch = Image.alpha_composite(background.crop(box), patch)
                 put_patch(self.image_ref, patch, left, top)
         if preview is not None and preview is not previous.preview:
             put_patch(self.image_ref, *preview)

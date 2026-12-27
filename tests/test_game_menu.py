@@ -2437,7 +2437,9 @@ class GameMenuSceneTests(unittest.TestCase):
                 layer.putalpha(overlay.getchannel('A').resize(base.size, Image.Resampling.NEAREST))
                 return Image.alpha_composite(base, layer).convert('RGB').tobytes()
 
-            with patch.object(scene, 'menu_backdrop', side_effect=AssertionError('recomputed')):
+            with patch.object(scene, 'menu_backdrop', side_effect=AssertionError('recomputed')), \
+                    patch('pop2.window_controls.composite_tools',
+                          side_effect=AssertionError('composited the entire paused game for a button')):
                 for focus in (1, 4):
                     menu.focus = focus
                     scene.redraw_dev_menu()
