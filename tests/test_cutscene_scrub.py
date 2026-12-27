@@ -6,9 +6,10 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 
-from pop2.cutscene_scrub import ChapterScrub, DragMotion, ScrubSound, samples_at
+from pop2.cutscene_scrub import ChapterScrub, ScrubSound, samples_at
 from pop2.cutscene_timeline import ChapterTimeline
 from pop2.intro import IntroPlayer
+from pop2.seek_audio import DragMotion
 
 
 RATE = 48000
@@ -140,7 +141,7 @@ class SoundTests(unittest.TestCase):
         root = Mock()
         scrub = ChapterScrub(root, audio, SimpleNamespace(cues={0: [(1, 0, 2)], 1: []}), 0.5, 0)
         root.after.assert_not_called()
-        with patch('pop2.cutscene_scrub.time.perf_counter', return_value=0.1):
+        with patch('pop2.seek_audio.time.perf_counter', return_value=0.1):
             scrub.move(0.6, 0.1)
         music = audio.channels['music']
         self.assertEqual(music.play.call_count, 1)
@@ -156,14 +157,14 @@ class SoundTests(unittest.TestCase):
         music.get_queue.return_value = None
         self.assertTrue(scrub.feed(scrub.motion.until + 0.003))
         self.assertGreater(scrub.sound.next_position, 1.4)
-        with patch('pop2.cutscene_scrub.time.perf_counter', return_value=0.38):
+        with patch('pop2.seek_audio.time.perf_counter', return_value=0.38):
             scrub.pump()
         self.assertIsNone(scrub.pending)
         self.assertEqual(music.queue.call_count, 3)
         fade = music.queue.call_args.args[0]
         self.assertEqual(fade[0, 0], 4096)
         self.assertEqual(fade[-1, 0], 0)
-        with patch('pop2.cutscene_scrub.time.perf_counter', return_value=0.4):
+        with patch('pop2.seek_audio.time.perf_counter', return_value=0.4):
             music.get_busy.return_value = False
             music.get_queue.return_value = object()  # stale even though SDL has drained
             scrub.move(0.95, 0.4)
