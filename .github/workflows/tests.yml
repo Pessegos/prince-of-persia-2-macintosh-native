@@ -122,4 +122,4 @@ jobs:
       - name: Developer preview models and cache without original game files
         run: python -m unittest -q tests.test_preview_cache tests.test_development_map.DevelopmentMapModelTests tests.test_development_cheats
       - name: Cutscene collection, gallery and monitor pacing without original game files
-        run: python -m unittest -q tests.test_cutscene_viewer.CollectionTests tests.test_cutscene_viewer.GalleryTests tests.test_cutscene_viewer.ReplayAudioTests tests.test_cutscene_timeline.TimelineTests tests.test_cutscene_covers.CoverCompositionTests tests.test_display_refresh tests.test_menu_animation
+        run: python -m unittest -q tests.test_cutscene_viewer.CollectionTests tests.test_cutscene_viewer.GalleryTests tests.test_cutscene_viewer.ReplayAudioTests tests.test_cutscene_timeline.TimelineTests tests.test_cutscene_scrub tests.test_cutscene_covers.CoverCompositionTests tests.test_display_refresh tests.test_menu_animation

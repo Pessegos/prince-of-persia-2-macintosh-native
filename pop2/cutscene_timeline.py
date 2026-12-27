@@ -38,6 +38,7 @@ class ChapterTimeline:
         self.times = []
         self.checkpoints = []
         self.waits = {}
+        self.cues = {0: [], 1: []}
         reader = silent_copy(player)
         while not reader.done:
             elapsed = reader.time - self.start
@@ -45,7 +46,19 @@ class ChapterTimeline:
                     or elapsed - self.times[-1] >= 12):
                 self.times.append(elapsed)
                 self.checkpoints.append(silent_copy(reader))
-            self.waits[reader.position] = elapsed, reader.wait_until - self.start
+            until = reader.wait_until - self.start
+            self.waits[reader.position] = elapsed, until
+            # Only keep the part of a cue that actually plays. A later stop
+            # or replacement can cut it short. A carried song starts before 0.
+            for kind, (cue, began, duration) in reader.playing.items():
+                start = began - self.start
+                end = min(until, start + duration)
+                if end > elapsed:
+                    track = self.cues[kind]
+                    if track and track[-1][:2] == (cue, start):
+                        track[-1] = cue, start, end
+                    else:
+                        track.append((cue, start, end))
             reader.advance(reader.wait_until - reader.time)
         self.duration = reader.time - self.start
         if self.duration <= 0:
