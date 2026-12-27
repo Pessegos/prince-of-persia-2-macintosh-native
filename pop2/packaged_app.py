@@ -7,6 +7,9 @@ import sys
 
 def smoke_clip(directory):
     """Encode two synthetic frames and a click using only the packaged helper."""
+    import subprocess
+
+    from pop2.child_process import SINGLE_THREAD_BLAS, worker_command, worker_environment
     from pop2.clip_audio import SAMPLES
     from pop2.clip_mp4 import encode
     from pop2.clip_profiles import cpu_profiles
@@ -17,6 +20,13 @@ def smoke_clip(directory):
     binary = encoder()
     if not binary or Path(binary).parent != CODE_DIR / 'vendor/ffmpeg':
         raise RuntimeError('The packaged clip encoder is unavailable')
+    child = subprocess.run(worker_command('pop2.clip_worker'), cwd=CODE_DIR, timeout=30, check=True,
+                           input=b'{"op":"check"}\n', capture_output=True,
+                           creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
+                           env={**worker_environment(), **SINGLE_THREAD_BLAS, 'PYGAME_HIDE_SUPPORT_PROMPT': '1'})
+    if not any(json.loads(line[6:]).get('painter') == 'Projection'
+               for line in child.stdout.splitlines() if line.startswith(b'video ')):
+        raise RuntimeError('The video worker cannot load the game painter or communicate with the game')
     sound = b'\x00\x40' * 16 + bytes(6 * SAMPLES * 4 - 32)
     frames = [(bytes(colour) * 512 * 384, 6, (sound, sound)) for colour in ((120, 0, 0), (0, 215, 255))]
     settings = Settings(scale=2, tracks=('effects', 'mac'))

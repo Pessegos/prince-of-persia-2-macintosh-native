@@ -161,6 +161,13 @@ def main():
             if message['op'] == 'finish':
                 keep = bool(message['keep'])
                 break
+            if message['op'] == 'check':
+                # The build test has no imported levels. It can still check
+                # that the actual subprocess can load the playfield painter.
+                from pop2.ghost_projection import Projection
+
+                worker.send(0, 'ready', painter=Projection.__name__)
+                continue
             size = message['size']
             if not 0 <= size <= FILE_LIMIT:
                 break
