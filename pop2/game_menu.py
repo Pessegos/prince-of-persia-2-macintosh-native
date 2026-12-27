@@ -138,6 +138,7 @@ class GameMenu:
     shader_loading: str = ""
     shader_error: tuple = ()
     shader_selected: str = ""
+    shader_filename: str = ""
     timer_ghost: bool = False
     timer_ghost_status: str = "Off"
     # Saves and settings are in the `portable` folder beside the game (pop2.paths).
@@ -312,7 +313,7 @@ class GameMenu:
         if action == "display_filter":
             profile = tuple(self.display_choices)[self.option_index] if self.dropdown else self.display_filter
             if profile in self.shader_names:
-                return ("External shader active.", "Choose a built-in filter to stop it.")
+                return (self.shader_filename or "External shader active.", "Choose a built-in filter to stop it.")
             if self.filter_unavailable and profile != "original":
                 return ("This filter needs OpenGL 3.3.", "Using Original for now.")
             if profile == "sharp" and self.display_scale and self.display_scale.is_integer():

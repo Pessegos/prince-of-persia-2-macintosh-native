@@ -18,11 +18,14 @@ from .worker import Presenter
 LOG = logging.getLogger(__name__)
 PRESETS = {'shader_aperture': ('crt-aperture.slangp', 'CRT Aperture'),
            'shader_royale': ('crt-royale.slangp', 'CRT Royale')}
+RESERVED = {*DISPLAY_FILTERS.values(), *(label for _, label in PRESETS.values())}
 ERRORS = {
     'runtime': ('Shader runtime unavailable.', 'Check the test installation.'),
     'missing': ('Preset or resource missing.', 'Check the selected folder.'),
     'changed': ('The preset files have changed.', 'Preview again before applying.'),
     'preset': ('Unsupported shader preset.', 'Check its files and settings.'),
+    'temporal': ('This preset uses past frames.', 'Frame history is unsupported.'),
+    'size': ('The shader image is too large.', 'Try a smaller window.'),
     'compile': ('Could not compile this shader.', 'Try another preset.'),
     'draw': ('Could not draw this shader.', 'Try a smaller window.'),
     'timeout': ('Shader stopped responding.', 'Try another preset.'),
@@ -43,21 +46,35 @@ def local_path(path):
             and '\0' not in str(path) and '..' not in path.parts)
 
 
-def menu_name(path, font, taken=()):
-    """Bound the name to the original selector and its Macintosh glyph set."""
-    name = path.stem.replace('_', ' ').replace('+', '-').strip() or 'Preset'
-    chars = name.encode('mac_roman', errors='replace')
-    text = bytes(c if c in font.glyphs else 63 for c in chars).decode('mac_roman')
-    def shorten(suffix):
-        if font.text(text + suffix).width <= 125:
-            return text + suffix
-        prefix = text
-        while prefix and font.text(prefix + '...' + suffix).width > 125:
-            prefix = prefix[:-1]
-        return prefix + '...' + suffix
+def menu_label(name, font, width, suffix=''):
+    """Keep both ends of a long file name, e.g. the distinguishing -fast."""
+    fallback = ord('?') if ord('?') in font.glyphs else ord('-')
+    chars = bytes(c if c in font.glyphs else fallback for c in name.encode('mac_roman', errors='replace'))
+    advances = [font.glyphs[c][2] for c in chars]
+    width -= font.text(suffix).width if suffix else 0
+    if sum(advances) <= width:
+        return chars.decode('mac_roman') + suffix
+    width -= font.text('...').width
+    head = used = 0
+    while used + advances[head] <= width * .55:
+        used += advances[head]
+        head += 1
+    tail = len(chars)
+    while used + advances[tail - 1] <= width:
+        tail -= 1
+        used += advances[tail]
+    return (chars[:head] + b'...' + chars[tail:]).decode('mac_roman') + suffix
 
-    label = shorten('')
-    return shorten(' (2)') if label in taken else label
+
+def menu_name(path, font, taken=()):
+    stem = path.stem.replace('_', ' ').replace('+', '-').strip() or 'Preset'
+    occupied = {v.casefold() for v in (*RESERVED, *taken)}
+    label = menu_label(stem, font, 125)
+    number = 1
+    while label.casefold() in occupied:
+        number += 1
+        label = menu_label(stem, font, 125, f' ({number})')
+    return label
 
 
 @dataclass
@@ -123,6 +140,8 @@ class ShaderSession:
         menu.shader_enabled = True
         menu.shader_names = {s.key: s.name for s in (self.active, self.candidate) if s}
         menu.shader_selected = self.active.action if self.active else ''
+        menu.shader_filename = (menu_label(self.active.path.name, self.scene.ui_font, 322)
+                                if menu.shader_selected == 'shader_file' else '')
         menu.shader_loading = self.loading.name if self.loading else ''
         if self.active:
             menu.display_filter = self.active.key
@@ -186,8 +205,7 @@ class ShaderSession:
             root = self.root if self.root and path.is_relative_to(self.root) else next(
                 (p for p in path.parents if p.name.lower() == 'shaders_slang'), path.parent)
             scene = self.scene
-            name = (PRESETS[action][1] if action in PRESETS else
-                    menu_name(path, scene.ui_font, (*DISPLAY_FILTERS.values(), *(label for _, label in PRESETS.values()))))
+            name = PRESETS[action][1] if action in PRESETS else menu_name(path, scene.ui_font)
             w, h = scene.canvas.winfo_width(), scene.canvas.winfo_height()
             size = fit_viewport(w, h, integer=scene.integer_scaling)[0] if min(w, h) > 1 else VISIBLE_SIZE
             source = scene.screenshot_viewport.crop(VISIBLE_VIEWPORT)

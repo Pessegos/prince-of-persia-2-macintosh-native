@@ -15,7 +15,7 @@ from pop2.bitmap_presenter import CanvasBitmap
 from pop2.game_ui import VISIBLE_VIEWPORT, fit_viewport
 from pop2.preferences import DISPLAY_FILTERS, load_preferences
 from pop2.screenshots import ScreenshotSettings
-from pop2.slang.session import ERRORS, ShaderSession, enable
+from pop2.slang.session import ERRORS, ShaderSession, enable, menu_label, menu_name
 from tests import test_cutscene_viewer, test_game_menu
 from tests.test_slang_worker import DLL, PASS, ROOT, SHADER
 
@@ -169,6 +169,8 @@ class SessionTests(unittest.TestCase):
         saved = load_preferences().external_shader
         self.assertEqual(Path(saved['path']), preset)
         self.assertFalse(saved['progressive'])
+        menu.focus = 0
+        self.assertIn(preset.name, menu.display_help())
 
         def restart():
             s.shaders.close()
@@ -186,6 +188,19 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(menu.shader_error, ERRORS['changed'])
         self.assertFalse(load_preferences().external_shader)
         self.assertEqual(menu.display_choices, DISPLAY_FILTERS)
+
+    def test_long_file_names_keep_distinguishing_suffixes_and_fit_the_native_font(self):
+        font = self.scene.ui_font
+        names = [menu_name(Path('crt-simulated-very-long-display-' + ending + '.slangp'), font)
+                 for ending in ('fast', 'slow')]
+        self.assertNotEqual(*names)
+        for name in names:
+            self.assertLessEqual(font.text(name).width, 125)
+        reserved = menu_name(Path('ORIGINAL.slangp'), font)
+        self.assertNotEqual(reserved.lower(), 'original')
+        self.assertNotEqual(menu_name(Path('ORIGINAL.slangp'), font, (reserved,)), reserved)
+        filename = '液晶_' + 'W' * 200 + '.slangp'
+        self.assertLessEqual(font.text(menu_label(filename, font, 322)).width, 322)
 
     def test_cancel_restoring_shader_is_not_overridden_later(self):
         s = self.scene
