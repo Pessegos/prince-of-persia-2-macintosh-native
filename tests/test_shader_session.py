@@ -5,6 +5,7 @@ import time
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
@@ -128,6 +129,48 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(menu.display_filter, 'original')
         self.assertIsNone(s.shaders.active)
         self.assertEqual(menu.display_choices, DISPLAY_FILTERS)
+
+    def test_pointer_targets_follow_the_preview_and_the_clean_control_strip(self):
+        s = self.scene
+        s.open_game_menu('display')
+        menu = s.game_menu
+
+        def click(x, y):
+            size, origin = fit_viewport(1400, 800, integer=window_controls.game_display(s)[1])
+            s.dev_click(SimpleNamespace(num=1, x=round(origin[0] + (x - 1) * size[0] / 510),
+                                        y=round(origin[1] + y * size[1] / 384)))
+
+        def row(index):
+            x, y, *_ = menu.row_rect(index)
+            click(x + 10, y + 9)
+
+        row(3)
+        row(1)
+        pending = s.shaders.loading
+        row(3)
+        self.assertIsNone(pending.worker.process)
+        row(0)
+        self.wait()
+        candidate = s.shaders.candidate
+        self.assertEqual(menu.preview_filter, candidate.key)
+        click(166, 374)
+        self.assertEqual(menu.preview_filter, 'original')
+        click(10, 374)
+        self.assertEqual(menu.preview_filter, candidate.key)
+        for integer in (False, True):
+            if integer:
+                click(200, 374)
+            self.assertEqual(menu.preview_integer, integer)
+            screen = ImageTk.getimage(s.image_ref).convert('RGB')
+            self.assertEqual(screen.size, fit_viewport(1400, 800, integer=integer)[0])
+            top = round(364 * screen.height / 384)
+            bar = screen.crop((0, top, screen.width, screen.height))
+            raw = s.native_viewport.crop((1, 364, 511, 384)).convert('RGB')
+            self.assertTrue(bar.tobytes() == raw.resize(bar.size, Image.Resampling.NEAREST).tobytes())
+        click(345, 374)
+        self.assertIs(s.shaders.active, candidate)
+        self.assertTrue(s.integer_scaling)
+        self.assertFalse(menu.preview_filter or menu.shader_picker)
 
     def test_cancel_file_load_shortcut_and_failed_file_leave_last_working_mode(self):
         s = self.scene
@@ -271,6 +314,34 @@ class SessionTests(unittest.TestCase):
             self.press('F1')
             self.assertIsNone(s.bitmap_presenter)
             self.assertEqual(s.shaders.number, number)
+
+    def test_only_live_mapped_windows_take_the_external_bitmap_path(self):
+        s = self.scene
+        self.select('royale')
+        self.assertFalse(s.fullscreen or s.canvas.winfo_ismapped())
+        self.assertIsNone(s.bitmap_presenter)
+        with patch.object(s.canvas, 'winfo_ismapped', return_value=True), patch.object(CanvasBitmap, 'paint'):
+            for canvas in [(1920, 1080), (1195, 900), (1020, 768)]:
+                s.present_viewport(canvas)
+                self.assertIsNone(s.image_ref)
+                bitmap = s.bitmap_presenter
+                size = fit_viewport(*canvas)[0]
+                self.assertEqual(bitmap.bitmap.size, size)
+                s.expose_viewport()
+                self.assertIsNotNone(bitmap.after_id)
+            self.press('p', state=0x20000)
+            self.assertIsNone(bitmap.after_id)
+            self.assertIsNone(s.bitmap_presenter)
+            self.assertIsNotNone(s.image_ref)
+            s.open_game_menu('display')
+            self.press('Return')
+            self.press('Down')
+            self.press('Return')
+            self.press('p', state=0x20000)
+            self.assertFalse(s.paused)
+            self.assertIsNone(s.shaders.active)
+            self.assertIsNone(s.bitmap_presenter)
+            self.assertIsNotNone(s.image_ref)
 
     def test_missing_runtime_preserves_the_four_installed_choices(self):
         s = self.scene

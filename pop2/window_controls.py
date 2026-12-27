@@ -4074,11 +4074,15 @@ class WindowControls(InputRouting):
         saves = getattr(self, 'save_menu_frame', None)
         if native_menu is None and saves is not None and saves[2] is getattr(self, 'image_ref', None):
             self.leaving_menu_frame = SavePageShown(saves[2], saves[0], saves[5], saves[1], saves[3], saves[4])
-        if (sys.platform == "win32" and getattr(self, "fullscreen", False)
-                and not getattr(self, "paused", False)
+        # The external worker already supplies padded bitmap rows. In a live
+        # window the extra Tk photo conversion and upload can cost more than
+        # the entire chain. Keep Tk for the initial unmapped frame and menus.
+        if (sys.platform == "win32" and not getattr(self, "paused", False)
                 and getattr(self, "game_menu", None) is None
                 and getattr(self, "dev_menu", None) is None
-                and getattr(self, "copy_challenge", None) is None):
+                and getattr(self, "copy_challenge", None) is None
+                and (getattr(self, "fullscreen", False)
+                     or profile.startswith('slang:') and self.canvas.winfo_ismapped())):
             from pop2.bitmap_presenter import CanvasBitmap
 
             if getattr(self, "bitmap_presenter", None) is None:
