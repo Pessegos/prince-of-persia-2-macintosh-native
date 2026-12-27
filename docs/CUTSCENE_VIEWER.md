@@ -260,9 +260,10 @@ operation boundary. Imported operations and natural campaign playback are unchan
 ## Seeking within a chapter
 
 Open a chapter from the gallery (including Dev Tools) and move the mouse
-to show the gold bar. It shows elapsed time on the left and the chapter's
-duration on the right. The bar and pointer hide after two idle seconds of
-playback. Pausing keeps the bar visible.
+to reveal the gold bar. Elapsed time appears on the left and the chapter's
+duration on the right. The translucent strip fades in over 160 ms. Its
+280 ms fade-out ends after two idle seconds of playback, when the pointer
+also disappears. Pausing or dragging keeps the bar fully visible.
 
 | Action | Control |
 | --- | --- |
@@ -273,9 +274,16 @@ playback. Pausing keeps the bar visible.
 | Return to the covers | Press Space, Backspace or F1. |
 
 The preview sits above the dialogue in chapters with captions at the bottom.
+It fades in over 100 ms on entering the track and out over 140 ms on leaving.
+Moving along the track updates the picture without restarting the fade.
+The preview follows the bar as it disappears. Moving again during a fade
+reverses it from the current opacity. A paused film redraws the preview
+only while it changes, leaving the picture and both audio channels paused.
 F8 captures the clean picture. Shift+F8 includes the controls when visible
-and fits the original preview picture to the PNG size. The campaign and
-films embedded in a Hall of Fame recording keep their existing controls.
+and blends the original preview picture over the film at the PNG size.
+The window uses the same approach at its own scale, even at fractional
+zoom or with a CRT filter. The campaign and films embedded in a Hall of
+Fame recording keep their existing controls.
 
 The three parts of the opening have independent zero points. The private
 interpreter makes a silent pass over one chapter using the selected
@@ -335,7 +343,8 @@ Watching a victory leaves the collection and its reveal state unchanged.
 chapter boundaries and the pictures and cues reached in reverse order
 against forward playback of all twelve chapters. `tests.test_cutscene_bar`
 uses a hidden window to check dragging, focus loss, input, captions,
-capture sizes and the samples on both private channels after seeking.
+partial fades in the window and captures, and the samples on both private
+channels after seeking.
 
 `tests.test_cutscene_viewer` exercises persistence, legacy-save admission,
 locked-card spoilers, horizontal navigation, private audio channels, actual SDL

@@ -692,6 +692,13 @@ class ViewerSceneTests(unittest.TestCase):
         self.scene.apply_game_action('cutscenes')
         return self.scene.game_menu.cutscene_viewer
 
+    def fire_replay_tick(self):
+        # A manual tick consumes the pending callback, as Tk would. Keep it
+        # out of the next window's event loop when checking fade timers.
+        self.assertIsNotNone(self.scene.cutscene_after_id)
+        self.scene.cancel_cutscene_tick()
+        self.scene.advance_cutscene_replay()
+
     def displayed_gallery(self):
         """Read the retained Tk photos and item coordinates, not the gallery model."""
         from PIL import ImageTk
@@ -999,7 +1006,7 @@ class ViewerSceneTests(unittest.TestCase):
         self.assertIsNotNone(scene.cutscene_replay)
         self.assertEqual(scene.cutscene_replay.chapter.key, 'happy')
         scene.cutscene_replay.player.advance(1200)
-        scene.advance_cutscene_replay()
+        self.fire_replay_tick()
         self.assertIsNone(scene.cutscene_replay)
         self.assertEqual(collection.seen, seen)
         self.assertTrue(scene.cutscene_campaign_active)
@@ -1589,7 +1596,7 @@ class ViewerSceneTests(unittest.TestCase):
                 player = scene.cutscene_replay.player
                 player.advance(1200)
                 self.assertTrue(player.done)
-                scene.advance_cutscene_replay()
+                self.fire_replay_tick()
                 self.assertIsNone(scene.cutscene_replay)
                 self.assertEqual(scene.game_menu.page, 'cutscenes')
                 self.assertTrue(scene.paused)
@@ -1741,7 +1748,7 @@ class ViewerSceneTests(unittest.TestCase):
         scene.start_cutscene_replay()
         with patch.object(scene.cutscene_replay.player, 'advance', side_effect=ValueError('Broken scene')), \
                 self.assertLogs('pop2.cutscene_viewer', level='ERROR'):
-            scene.advance_cutscene_replay()
+            self.fire_replay_tick()
         self.assertIsNone(scene.cutscene_replay)
         self.assertIsNone(scene.cutscene_after_id)
         self.assertTrue(scene.game_menu.cutscene_viewer.error)
@@ -1764,7 +1771,7 @@ class ViewerSceneTests(unittest.TestCase):
         scene.start_cutscene_replay()
         self.assertEqual(scene.cutscene_replay.chapter.key, 'tree1')
         scene.cutscene_replay.player.advance(60)
-        scene.advance_cutscene_replay()
+        self.fire_replay_tick()
         self.assertIsNone(scene.cutscene_replay)
         self.assertFalse(scene.game.story.clock_started)
         self.assertEqual(scene.cutscene_collection.seen, OPENING_KEYS)
@@ -1788,7 +1795,7 @@ class ViewerSceneTests(unittest.TestCase):
         self.assertIsNot(player, original)
         self.assertEqual(player.operations, original.operations)
         player.advance(60)
-        scene.advance_cutscene_replay()
+        self.fire_replay_tick()
         self.assertIsNone(scene.cutscene_replay)
         self.assertIs(scene.intro, original)
         self.assertEqual(original.time, 1)

@@ -106,7 +106,17 @@ def nearest_box(columns, rows, left, top, right, bottom):
     return left, top, right, bottom
 
 
-def replay_patch(scene, source, size, previous=None, *, second=False):
+def viewport_source(viewport, visible):
+    source = viewport.crop(visible)
+    fade = source.info.get('replay_preview_fade')
+    if fade is not None:
+        # Scale the film under the inset once with the rest of the picture.
+        # The full-resolution preview will blend over it at display size.
+        source.paste(fade[1], source.info['replay_preview'][0])
+    return source
+
+
+def replay_patch(scene, source, size, previous=None, *, second=False, frame=None):
     """Fit the recorded room directly inside the scaled border. Keep only the
     displayed patch at window resolution while the replay plays underneath."""
     key = 'replay_preview_end' if second else 'replay_preview'
@@ -114,11 +124,15 @@ def replay_patch(scene, source, size, previous=None, *, second=False):
     if detail is None:
         return None
     old = previous.source.info.get(key) if previous is not None else None
+    fade = source.info.get(key + '_fade')
+    if fade or (old and key + '_fade' in previous.source.info):
+        old = None  # The same thumbnail can now cover a different film frame.
     cached = (previous.end_preview if second else previous.preview) if old else None
     if detail == old:
         return cached
     box, picture = detail
-    x, y, right, bottom = nearest_box(*nearest_axes(source.size, size), *box)
+    columns, rows = nearest_axes(source.size, size)
+    x, y, right, bottom = nearest_box(columns, rows, *box)
     if right <= x or bottom <= y:
         return None
     target = right - x, bottom - y
@@ -127,12 +141,22 @@ def replay_patch(scene, source, size, previous=None, *, second=False):
     if (old and old[1] is picture and cached is not None
             and previous.profile not in TUBES and cached[0].size == target):
         return cached[0], x, y
-    patch = picture.fit(target)
-    return display_page(scene, patch, (x, y), size[1]), x, y
+    patch = display_page(scene, picture.fit(target), (x, y), size[1])
+    if fade:
+        opacity, under = fade
+        if frame is None:
+            # Original with partial photo updates has no full-sized frame.
+            # Match the whole window's nearest neighbours at fractional zoom.
+            base = numpy.asarray(under).take(rows[y:bottom] - box[1], 0).take(columns[x:right] - box[0], 1)
+            background = Image.fromarray(base)
+        else:
+            background = frame.crop((x, y, right, bottom))
+        patch = Image.blend(background.convert('RGB'), patch.convert('RGB'), opacity)
+    return patch, x, y
 
 
 def paste_replay_previews(scene, source, frame):
-    preview = replay_patch(scene, source, frame.size)
+    preview = replay_patch(scene, source, frame.size, frame=frame)
     end = replay_patch(scene, source, frame.size, second=True)
     for patch in (preview, end):
         if patch is not None:
@@ -1138,7 +1162,7 @@ class WindowControls(InputRouting):
                 # F8 keeps the clean pixels. Shift+F8 samples the effect at the
                 # requested PNG resolution, independent of the window and bars.
                 size = tuple(v * self.screenshot_settings.scale for v in VISIBLE_SIZE)
-                source = viewport.crop(VISIBLE_VIEWPORT)
+                source = viewport_source(viewport, VISIBLE_VIEWPORT)
                 viewport = display_frame(self, source, size, profile)
                 paste_replay_previews(self, source, viewport)
                 framed_ui = True
@@ -4207,7 +4231,7 @@ class WindowControls(InputRouting):
             if game_menu is None:
                 self.save_menu_source = self.save_grounds = None   # kept while the menu is open
             menu = getattr(self, 'dev_menu', None)
-            source = self.native_viewport.crop(visible)
+            source = viewport_source(self.native_viewport, visible)
             filtered = None
             if background is not None and profile != 'original':
                 filtered = display_tools(self, source, background, profile)
@@ -4474,7 +4498,7 @@ class WindowControls(InputRouting):
         # Even identical small pixels can hide different full-size detail.
         restore = old[0] if old and (not current or old[0] != current[0]) else None
         bands = changed_boxes(before, pixels, restore=restore)
-        preview = replay_patch(self, source, size, previous)
+        preview = replay_patch(self, source, size, previous, frame=filtered)
         old_end = previous.source.info.get('replay_preview_end')
         current_end = source.info.get('replay_preview_end')
         end_preview = replay_patch(self, source, size, previous, second=True)
