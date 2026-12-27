@@ -4287,7 +4287,8 @@ class WindowControls(InputRouting):
             redrawn = gallery.redrawn
             frame = self.draw_screenshot_notice(page, visible=True, uniform=bool(spread), inset=shift)
             previous = getattr(self, 'screenshot_gallery_frame', None)
-            state = self.menu_picture_key(), id(self.ui_font), gallery.surface_state, gallery.overlay_active
+            page_state, selection = gallery.surface_state
+            state = self.menu_picture_key(), id(self.ui_font), gallery.overlay_active, page_state, selection
             lava = self.screenshot_lava_region(gallery, size)
             refresh_lava = True
             if previous is not None and previous[0] is gallery and previous[1].size == size and previous[2] is self.image_ref:
@@ -4300,11 +4301,12 @@ class WindowControls(InputRouting):
                     # lists, compared with the pixels they had, and only where they differ.
                     damages = (page_damage(redrawn, frame) if redrawn is not None and previous[3] == state
                                else [(0, 0, *frame.size)])
-                elif previous[3] == state and dialog is None:
-                    # Only the thumbnail strip, the animated delete button, its hover label, the
-                    # controls lit by the focus and a held or burning picture (where it was and
-                    # where it is) can change.
-                    damages = []
+                elif dialog is None and (previous[3] == state or
+                                         not gallery.overlay_active and previous[3][:-1] == state[:-1]):
+                    # Send the selected picture with its caption separately.
+                    # A bounding box spanning the old and new list cells
+                    # and the preview would include most of a wide page.
+                    damages = [] if previous[3] == state else [gallery.preview_region(size)]
                     regions = [(*region[:2], region[2] + 1, region[3] + 1)
                                for region in (gallery.pixel_rect(rect, size) for rect in
                                               (gallery.LIST, gallery.DELETE, gallery.hint_rect, *gallery.lit_rects))]
@@ -4318,7 +4320,7 @@ class WindowControls(InputRouting):
                             continue   # drawn from the same thumbnails, scroll and selection
                         cells = gallery.list_changes(previous[6]) if index == 0 and not gallery.scrolling else None
                         if cells is not None:
-                            # Only the focus moved in the list: compare the cells it left and reached.
+                            # Compare just the cells that changed focus or selection.
                             for cell in cells:
                                 cell = gallery.pixel_rect(cell, size)
                                 cell = (max(region[0], cell[0]), max(region[1], cell[1]),

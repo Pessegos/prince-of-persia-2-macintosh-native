@@ -601,6 +601,17 @@ class SessionTests(unittest.TestCase):
                 for area in (gallery.LIST, gallery.PREVIEW):
                     x, y, right, bottom = gallery.pixel_rect(area, self.displayed_screenshots().size)
                     self.assertGreater(np.all(shown[y:bottom, x:right] == colour, axis=2).sum(), 1000)
+                self.press('Right')
+                self.settle_screenshot_gallery()
+                with patch.object(window_controls.ImageChops, 'difference',
+                                  wraps=window_controls.ImageChops.difference) as difference:
+                    self.press('Left')
+                    self.settle_screenshot_gallery()
+                    self.assertFalse(any(call.args[0].size == page.size for call in difference.call_args_list))
+                self.assertEqual(gallery.selected, 0)
+                page = s.screenshot_gallery_frame[1]
+                np.testing.assert_array_equal(np.asarray(self.displayed_screenshots()),
+                                              np.asarray(window_controls.display_page(s, page).convert('RGB')))
                 for menus, effect, key in [(False, False, False), (False, True, False),
                                            (True, True, False), (False, False, True),
                                            (True, False, False), (True, True, True)]:

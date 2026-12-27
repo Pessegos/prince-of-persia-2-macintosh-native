@@ -590,10 +590,18 @@ class ScreenshotGallery:
     def surface_state(self):
         main_image = self.reads.cache.get(self.image_key(self.entry)) if self.entry else None
         # Not the focus: a frame drawn over the surface lights its controls itself (see lit_button).
-        return (self.folder, id(self.entries), self.selected, self.scale, self.include_ui, self.include_filter,
-                self.error, self.status, -1 if self.choosing or self.deleting else 0,
-                id(main_image), not self.entries and self.applied_scan == self.scan_key, self.choosing, self.deleting,
+        page = (self.folder, id(self.entries), self.scale, self.include_ui, self.include_filter, self.error, self.status,
+                not self.entries and self.applied_scan == self.scan_key, self.choosing, self.deleting,
                 self.focus == 13 and self.keyboard_navigation, id(self.reads.cache.get(self.lava_key)))
+        # A new selection (or its completed read) affects only the cells
+        # and the preview with its caption. The rest of the page can stay.
+        return page, (self.selected, id(main_image))
+
+    def preview_region(self, size):
+        x, y, right, bottom = self.PREVIEW
+        # Allow for the picture's border and the name and details below it.
+        left, top, r, b = self.pixel_rect((x - 2, y - 2, right + 2, bottom + 30), size)
+        return max(0, left), max(0, top), min(size[0], r), min(size[1], b)
 
     def list_state(self, viewport, visible, font):
         """All that the thumbnail list's pixels depend on, or None while a thumbnail in
@@ -623,19 +631,21 @@ class ScreenshotGallery:
 
     def list_changes(self, before):
         """Where the list last drawn for the window (list_drawn) can differ from one drawn
-        for the list_state ``before``: when only the focus moved, the cells it left and
+        for the list_state ``before``: when only focus or selection moved, the cells they left and
         reached (page units); None for anywhere in the list."""
         moved = self.focus_moves(before, self.list_drawn)
         return None if moved is None else [self.cell_rect(index) for index in moved]
 
     @staticmethod
     def focus_moves(before, after):
-        """The pictures (by index) whose outline differs between lists drawn for the
-        list_states ``before`` and ``after`` when only the focus moved; None when more did."""
+        """Which pictures changed outline or date colour, or None for a new list."""
         if (not isinstance(before, tuple) or not isinstance(after, tuple) or len(before) != len(after)
-                or before[:9] != after[:9] or before[10:] != after[10:]):
+                or before[:8] != after[:8] or before[10:] != after[10:]):
             return None
-        return [focus - 100 for focus in {before[9], after[9]} if isinstance(focus, int) and focus >= 100]
+        changed = {focus - 100 for focus in (before[9], after[9]) if isinstance(focus, int) and focus >= 100}
+        if before[8] != after[8]:
+            changed.update((before[8], after[8]))
+        return sorted(changed)
 
     def cell_rect(self, index):
         """A picture's cell in the list, its date included, cut to the list (page units):
