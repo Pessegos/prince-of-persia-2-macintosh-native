@@ -489,10 +489,16 @@ updates the music immediately and applies to effects as they start.
 In **Watch both**, you hear the run you are following. **Swap** switches
 its picture and sound together. Highlights use the same controls.
 
-Pause also pauses the sound. Dragging and stepping are silent.
-When sound returns, the music resumes where you landed
-without playing the skipped effects. Racing a ghost in a live game
-adds no sound.
+Drag the seek bar to hear the music and effects under the pointer,
+even while paused. The sound follows a forward drag from **1× to 4×**
+without changing pitch. Move faster and the picture still follows the
+pointer while the audio skips ahead. Drag backwards to hear short
+excerpts played forwards from successively earlier positions.
+
+Hold the pointer still to let the sound fade. Release to stay paused
+or resume at your chosen replay speed, without a burst of skipped
+effects. Hovering, clicking without dragging and stepping one frame at
+a time add no preview sound. Racing a ghost in a live game adds no sound.
 
 The bottom strip keeps the controls between the two health meters.
 The red bottles show the Prince's life and empty slots. The blue ones

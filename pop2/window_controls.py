@@ -661,6 +661,7 @@ class WindowControls(InputRouting):
                 menu.cutscene_viewer.drag = None
                 menu.cutscene_viewer.dragged = False
                 menu.cutscene_viewer.last_clicked = None
+            self.release_replay_seek(pause=True)
             if getattr(self, 'cutscene_replay', None) is not None:
                 self.pause_cutscene_replay(True)
             if getattr(self, "game_menu", None) is not None:
@@ -3338,7 +3339,7 @@ class WindowControls(InputRouting):
             if film.dragging and getattr(event, 'num', 1) == 1:
                 self.release_cutscene_seek(self.cutscene_pointer(event))
             return 'break'
-        if getattr(event, 'num', 1) == 1 and self.release_replay_seek():
+        if getattr(event, 'num', 1) == 1 and self.release_replay_seek(event):
             return 'break'
         page = self.controls_page()
         if page is not None and page.scroll_grab is not None and getattr(event, 'num', 1) == 1:
@@ -3406,11 +3407,19 @@ class WindowControls(InputRouting):
             self.render()
         return "break"
 
-    def release_replay_seek(self):
+    def release_replay_seek(self, event=None, *, pause=False):
         hall = getattr(getattr(self, 'game_menu', None), 'hall_page', None)
         if hall and hall.speed.view == 'watch' and hall.speed.ghost.viewer.dragging:
             viewer = hall.speed.ghost.viewer
-            viewer.dragging = False
+            if pause and viewer.panel is not None:
+                return False
+            point = None
+            if viewer.panel is None and hasattr(event, 'x') and hasattr(event, 'y'):
+                point = self.dev_pointer(event)
+            before = viewer.position, viewer.playing
+            viewer.end_seek(point[0] if point else None, pause=pause)
+            if before != (viewer.position, viewer.playing):
+                self.redraw_menu()
             self.schedule_route_viewer(viewer)
             return True
         return False
@@ -3480,7 +3489,7 @@ class WindowControls(InputRouting):
                         # before the mouse button comes up.
                         self.schedule_route_viewer(viewer)
                     else:
-                        viewer.activate('seek', x=point[0])
+                        viewer.drag_to(self.root, point[0])
                     self.redraw_menu()
             return 'break'
         if getattr(menu, 'volume_drag', None) is not None and not getattr(event, 'state', 0x100) & 0x100:

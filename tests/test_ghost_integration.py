@@ -952,6 +952,64 @@ class GhostWindowTests(HallWindow, unittest.TestCase):
         self.click('markers')
         self.assertEqual((v.markers, load_preferences().replay_markers), ('auto', 'auto'))
 
+    @unittest.skipUnless((ASSET_DIR / 'audio/manifest.json').is_file(), 'Imported game sounds required')
+    def test_drag_auditions_both_private_channels_and_releases_without_unpausing(self):
+        from contextlib import closing
+        from unittest.mock import Mock
+
+        from pop2.audio import AudioEngine, SURF_CUE
+        from pop2.ghost_sound import MIXED, MUSIC, START
+        from tests.mix_clock import MixClock
+
+        scene = self.scene
+        page = self.run_and_win()
+        self.key('Return')
+        self.key('Return')
+        self.click('replay')
+        self.key('space')
+        viewer = page.speed.ghost.viewer
+        self.assertFalse(viewer.playing)
+        with patch.dict('os.environ', SDL_AUDIODRIVER='dummy'):
+            engine = AudioEngine()
+        self.addCleanup(engine.close)
+        self.addCleanup(viewer.close)
+        count = engine.playback.mixer.get_num_channels()
+        viewer.track.levels[1].stage.sounds = [(0, ((MUSIC, 40, 0), (START, SURF_CUE, MIXED)))]
+        viewer.listen(engine)
+        bank = viewer.sound.engine.playback
+        channels = {bus: Mock(wraps=bank.channels[bus]) for bus in ('music', 'effect')}
+
+        def mouse(callback, x):
+            with patch.object(scene, 'dev_pointer', return_value=(x, 361)):
+                callback(SimpleNamespace(num=1, x=x, y=361, state=0x100))
+
+        with patch.object(bank, 'channels', {**bank.channels, **channels}), closing(MixClock(keep_blocks=True)) as tap:
+            mouse(scene.dev_click, 2)
+            self.assertTrue(viewer.dragging)
+            self.assertIsNone(viewer.sound.scrub)
+            mouse(scene.dev_hover, 15)
+            job = viewer.sound.scrub.pending
+            self.assertIsNotNone(job)
+            for channel in channels.values():
+                channel.play.assert_called_once()
+                self.assertTrue(any(channel.play.call_args.args[0].get_raw()))
+            tap.wait(.03)
+            self.assertTrue(any(block.any() for block in tap.blocks))
+            mouse(scene.dev_release, 17)
+            self.assertIsNone(viewer.sound.scrub)
+            self.assertNotIn(job, scene.root.tk.call('after', 'info'))
+            self.assertFalse(any(channel.get_busy() for channel in channels.values()))
+            self.assertEqual((viewer.dragging, viewer.playing, viewer.position), (False, False, viewer.seek_tick(17)))
+        self.key('space')
+        mouse(scene.dev_click, 10)
+        mouse(scene.dev_hover, 24)
+        with patch.object(scene.root, 'focus_get', return_value=None), \
+                patch('pop2.window_controls.window_is_foreground', return_value=False):
+            scene.pause_if_unfocused()
+        self.assertFalse(viewer.dragging or viewer.playing or viewer.sound.scrub)
+        self.key('Escape')
+        self.assertEqual(engine.playback.mixer.get_num_channels(), count)
+
     def test_paused_hover_updates_inside_the_bar_and_clears_on_leave_click_and_exit(self):
         scene = self.scene
         page = self.run_and_win()
