@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 
 
-def smoke_clip(directory):
+def smoke_clip(directory, *, imported):
     """Encode two synthetic frames and a click using only the packaged helper."""
     import subprocess
 
@@ -20,13 +20,16 @@ def smoke_clip(directory):
     binary = encoder()
     if not binary or Path(binary).parent != CODE_DIR / 'vendor/ffmpeg':
         raise RuntimeError('The packaged clip encoder is unavailable')
-    child = subprocess.run(worker_command('pop2.clip_worker'), cwd=CODE_DIR, timeout=30, check=True,
-                           input=b'{"op":"check"}\n', capture_output=True,
+    request = json.dumps(dict(op='check', imported=imported)) + '\n'
+    child = subprocess.run(worker_command('pop2.clip_worker'), cwd=CODE_DIR, timeout=30,
+                           input=request.encode('ascii'), capture_output=True,
                            creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
                            env={**worker_environment(), **SINGLE_THREAD_BLAS, 'PYGAME_HIDE_SUPPORT_PROMPT': '1'})
-    if not any(json.loads(line[6:]).get('painter') == 'Projection'
-               for line in child.stdout.splitlines() if line.startswith(b'video ')):
-        raise RuntimeError('The video worker cannot load the game painter or communicate with the game')
+    expected = 'Projection' if imported else 'ReplayPictures'
+    reports = [json.loads(line[6:]) for line in child.stdout.splitlines() if line.startswith(b'video ')]
+    if child.returncode or not any(r.get('painter') == expected and r.get('tk') for r in reports):
+        error = child.stderr.decode('utf-8', 'replace')[-2000:]
+        raise RuntimeError(f'The video worker cannot load {expected} or communicate with the game. {error}')
     sound = b'\x00\x40' * 16 + bytes(6 * SAMPLES * 4 - 32)
     frames = [(bytes(colour) * 512 * 384, 6, (sound, sound)) for colour in ((120, 0, 0), (0, 215, 255))]
     settings = Settings(scale=2, tracks=('effects', 'mac'))
@@ -61,8 +64,9 @@ def smoke_test():
     errors = run_game.dependency_errors()
     if errors:
         raise RuntimeError('\n'.join(errors))
+    missing = run_game.missing_assets()
     with TemporaryDirectory() as folder:
-        clip = smoke_clip(folder)
+        clip = smoke_clip(folder, imported=not missing)
         batch = Batch()
         batch.add('campaign', 1, 'ticks', 5)
         if not write_batch(Path(folder) / 'career.sqlite3', batch):
@@ -80,7 +84,6 @@ def smoke_test():
     levels = []
     audio = None
     try:
-        missing = run_game.missing_assets()
         if sys.platform == 'win32':
             from pop2.launcher.app import Launcher
 
@@ -262,12 +265,20 @@ def smoke_import(image):
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv == ['--export-video']:
-        from pop2.clip_worker import main as export
+        if sys.stdin is None or sys.stdout is None:
+            return
+        try:
+            from pop2.clip_worker import main as export
 
-        # A windowed executable normally writes diagnostics to game.log.
-        # The renderer uses only the explicit pipes provided by its parent.
-        if sys.stdin is not None and sys.stdout is not None:
             export()
+        except Exception:
+            # A PyInstaller error dialog can leave the queue waiting forever.
+            # The game detects a closed pipe and the package test reads stderr.
+            if sys.stderr is not None:
+                import traceback
+
+                traceback.print_exc()
+            raise SystemExit(1) from None
         return
     from pop2.paths import OUTPUT_DIR
 

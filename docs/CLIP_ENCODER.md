@@ -95,8 +95,9 @@ if an earlier automatic check found none. The export worker runs below
 normal priority and yields extra time while the game is active.
 
 The package build checks the executable's reported license, version, protocols
-and encoders. The extracted game's `--smoke-test` checks the background renderer can load
-the playfield painter and communicate over the pipes. It writes temporary clips
+and encoders. In a fresh package, `--smoke-test` checks the background renderer's
+Tk libraries, replay reader and communication with the game. With imported
+assets it also loads the playfield painter and its combat data. It writes temporary clips
 from generated frames and a click. Its report lists the available system
 encoder and verifies the portable VP9/Opus path. The Windows test removes
 external tools from `PATH`. No original game data is needed.

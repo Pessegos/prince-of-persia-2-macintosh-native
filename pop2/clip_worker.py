@@ -166,11 +166,18 @@ def main():
                 keep = bool(message['keep'])
                 break
             if message['op'] == 'check':
-                # The build test has no imported levels. It can still check
-                # that the actual subprocess can load the playfield painter.
-                from pop2.ghost_projection import Projection
+                # The signed import interpreter lacks Tk. Check the game
+                # interpreter and reader even before the first import.
+                import tkinter
+                from pop2.ghost_pictures import ReplayPictures
 
-                worker.send(0, 'ready', painter=Projection.__name__)
+                painter = ReplayPictures
+                if message.get('imported'):
+                    # Projection loads the imported combat tables at import time.
+                    from pop2.ghost_projection import Projection
+
+                    painter = Projection
+                worker.send(0, 'ready', painter=painter.__name__, tk=tkinter.TkVersion)
                 continue
             size = message['size']
             if not 0 <= size <= FILE_LIMIT:

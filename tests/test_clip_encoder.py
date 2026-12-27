@@ -2,7 +2,10 @@
 
 import hashlib
 from io import BytesIO
+import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -12,6 +15,28 @@ from tools import build_ffmpeg as ff
 
 
 class EncoderBuildTests(unittest.TestCase):
+    def test_worker_starts_in_a_clean_install_before_enemy_data_has_been_imported(self):
+        # A development checkout normally has game files. Isolate the
+        # import in a new interpreter so cached combat tables cannot help.
+        check = """\
+import os
+from pathlib import Path
+import sys
+os.environ['POP2_USER_DATA'] = sys.argv[1]
+from pop2 import paths
+paths.ASSET_DIR = Path(sys.argv[1]) / 'assets'
+from pop2.packaged_app import main
+main(['--export-video'])
+"""
+        child = subprocess.run([sys.executable, '-B', '-c', check, str(self.root)],
+                               input=b'{"op":"check","imported":false}\n',
+                               capture_output=True, timeout=30)
+        self.assertEqual(child.returncode, 0, child.stderr)
+        reports = [json.loads(line[6:]) for line in child.stdout.splitlines() if line.startswith(b'video ')]
+        self.assertEqual([r['painter'] for r in reports], ['ReplayPictures'])
+        self.assertTrue(reports[0]['tk'])
+        self.assertFalse((self.root / 'assets').exists())
+
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
