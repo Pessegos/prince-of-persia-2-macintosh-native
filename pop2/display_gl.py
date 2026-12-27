@@ -68,6 +68,22 @@ void main() {
 """
 
 
+MEASURED_SCREEN = COMMON + """
+uniform sampler2D pattern;
+uniform ivec2 origin;
+void main() {
+    ivec2 pixel = ivec2(gl_FragCoord.xy);
+    vec4 src = texelFetch(picture, pixel, 0);
+    ivec2 extent = textureSize(pattern, 0);
+    ivec2 at = pixel + origin;
+    at.x = (at.x % extent.x + extent.x) % extent.x;
+    at.y = clamp(at.y, 0, extent.y - 1);
+    vec3 gain = texelFetch(pattern, at, 0).rgb;
+    color = vec4(src.rgb * mix(vec3(1), gain, src.a), 1);
+}
+"""
+
+
 class FilterContext:
     def __init__(self, size):
         self.ctx = gl.create_standalone_context(require=330)
@@ -81,6 +97,7 @@ class FilterContext:
                 self.horizontal = self._pass(COMMON + display_crt.HORIZONTAL)
                 self.vertical = self._pass(COMMON + display_crt.VERTICAL)
                 self.page = self._pass(COMMON + display_crt.INTERFACE)
+                self.measured = None
                 self.buffers = [self.ctx.framebuffer(self.ctx.texture(size, 4, dtype='f2'))
                                 for _ in range(3)]
         except Exception:
@@ -146,18 +163,28 @@ class FilterContext:
             rgba = self.output.read(components=4, alignment=4)
             return Image.frombuffer('RGBA', size, rgba, 'raw', 'RGBA', 0, 1)
 
-    def interface(self, image, arcade, origin, height):
+    def interface(self, image, arcade, origin, height, *, pattern=None):
         # A patch can be any size. Leave the game's source, scatter buffers
         # and output intact for the next game frame.
         with self.ctx:
             data = image.tobytes() if image.mode == 'RGBA' else image.convert('RGBA').tobytes()
             source = self.ctx.texture(image.size, 4, data)
             target = self.ctx.framebuffer(self.ctx.texture(image.size, 4))
+            gains = None
             try:
-                self._draw(self.page, source, target, origin=origin, step_size=384 / height, arcade=arcade)
+                if pattern is None:
+                    self._draw(self.page, source, target, origin=origin, step_size=384 / height, arcade=arcade)
+                else:
+                    if self.measured is None:
+                        self.measured = self._pass(MEASURED_SCREEN)
+                    gains = self.ctx.texture((pattern.shape[1], height), 3, pattern, dtype='f4')
+                    gains.use(1)
+                    self._draw(self.measured, source, target, origin=origin, pattern=1)
                 rgba = target.read(components=4, alignment=4)
                 return Image.frombuffer('RGBA', image.size, rgba, 'raw', 'RGBA', 0, 1)
             finally:
+                if gains is not None:
+                    gains.release()
                 target.color_attachments[0].release()
                 target.release()
                 source.release()

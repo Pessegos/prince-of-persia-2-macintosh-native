@@ -120,7 +120,7 @@ class SessionTests(unittest.TestCase):
         self.assertTrue(load_preferences().integer_scaling)
         self.assertTrue(load_preferences().external_shader['progressive'])
         self.assertIsNone(kept.worker.process)
-        self.assertEqual(window_controls.game_display(s)[0], 'original')
+        self.assertEqual(window_controls.game_display(s), (s.shaders.active.key, True))
         menu.focus = 0
         self.press('Return')
         self.press('Down')
@@ -330,18 +330,30 @@ class SessionTests(unittest.TestCase):
                 s.expose_viewport()
                 self.assertIsNotNone(bitmap.after_id)
             self.press('p', state=0x20000)
-            self.assertIsNone(bitmap.after_id)
-            self.assertIsNone(s.bitmap_presenter)
-            self.assertIsNotNone(s.image_ref)
+            self.assertIs(s.bitmap_presenter, bitmap)
+            self.assertIsNone(s.image_ref)
+            self.check_bitmap_menu()
             s.open_game_menu('display')
+            self.check_bitmap_menu()
             self.press('Return')
             self.press('Down')
             self.press('Return')
+            self.assertIsNone(bitmap.after_id)
             self.press('p', state=0x20000)
             self.assertFalse(s.paused)
             self.assertIsNone(s.shaders.active)
             self.assertIsNone(s.bitmap_presenter)
             self.assertIsNotNone(s.image_ref)
+
+    def check_bitmap_menu(self):
+        s = self.scene
+        bitmap = s.bitmap_presenter.bitmap
+        size = fit_viewport(s.canvas.winfo_width(), s.canvas.winfo_height(), integer=s.integer_scaling)[0]
+        self.assertEqual(bitmap.size, size)
+        stride = (size[0] * 3 + 3) & ~3
+        actual = Image.frombytes('RGB', size, bitmap.tobytes(), 'raw', 'BGR', stride, -1)
+        source = window_controls.viewport_source(s.native_viewport, VISIBLE_VIEWPORT, animated=s.menu_frame)
+        self.assertTrue(actual.tobytes() == self.filtered(source, size).convert('RGB').tobytes())
 
     def test_missing_runtime_preserves_the_four_installed_choices(self):
         s = self.scene
@@ -376,6 +388,12 @@ class SessionTests(unittest.TestCase):
                 filtered = self.filtered(raw, clean.size).convert('RGB')
                 self.assertNotEqual(clean.tobytes(), filtered.tobytes())
                 shown = np.asarray(self.displayed_screenshots())
+                page = s.screenshot_gallery_frame[1]
+                self.assertTrue(page.info.get('filter_coverage'))
+                plain = np.asarray(page.convert('RGB'))
+                self.assertGreater((shown[45:120] != plain[45:120]).sum(), 1000)
+                np.testing.assert_array_equal(np.all(shown == colour, axis=2), np.all(plain == colour, axis=2))
+                np.testing.assert_array_equal(shown, np.asarray(window_controls.display_page(s, page).convert('RGB')))
                 for area in (gallery.LIST, gallery.PREVIEW):
                     x, y, right, bottom = gallery.pixel_rect(area, self.displayed_screenshots().size)
                     self.assertGreater(np.all(shown[y:bottom, x:right] == colour, axis=2).sum(), 1000)
@@ -390,6 +408,8 @@ class SessionTests(unittest.TestCase):
                     if menus:
                         source = s.capture_menu_background(2, s.shaders.active.key if effect else 'original')
                         page = s.draw_screenshot_notice(gallery.draw(source, s.ui_font))
+                        if effect:
+                            page = window_controls.display_page(s, page, (-2, 0))
                         expected = page.crop((2, 0, 1022, 768)).convert('RGB')
                     if key:
                         self.press('F8', state=int(menus))
@@ -441,8 +461,15 @@ class SessionTests(unittest.TestCase):
                     self.assertTrue(png.convert('RGB').tobytes() == self.filtered(source, png.size).convert('RGB').tobytes())
                 self.assertEqual(s.shaders.number, number)
                 s.apply_game_action('options')
-                self.assertEqual(window_controls.game_display(s)[0], 'original')
-                self.assertIsNone(view.repaint)
+                self.assertEqual(window_controls.game_display(s)[0], s.shaders.active.key)
+                # The wider options frame has no animated parts in some themes.
+                frame = s.menu_frame
+                motion = menu_theme.frame_motion(*frame[:2]) if frame else None
+                self.assertEqual(view.repaint, s.present_viewport if motion else None)
+                self.assertFalse(view.items)
+                source = window_controls.viewport_source(s.native_viewport, VISIBLE_VIEWPORT, animated=frame)
+                expected = self.filtered(source, fit_viewport(1400, 800)[0]).convert('RGB')
+                self.assertTrue(test_game_menu.window_photo(s) == expected.tobytes())
                 s.close_game_menu()
                 self.assertIsNone(view.after_id)
 
@@ -469,15 +496,85 @@ class SessionTests(unittest.TestCase):
                 s.close_game_menu()
                 s.open_dev_mode()
                 panel = s.native_viewport.crop(VISIBLE_VIEWPORT)
-                base = s.dev_menu_source[2]
-                expected = Image.alpha_composite(base, panel.resize(base.size, Image.Resampling.NEAREST))
+                self.assertFalse(s.dev_layered)
+                expected = self.filtered(panel, fit_viewport(1400, 800)[0])
                 self.assertTrue(test_game_menu.window_photo(s) == expected.convert('RGB').tobytes())
                 s.dev_menu.open_map()
                 s.redraw_dev_menu()
                 for focus in (0, 5):
                     s.dev_menu.focus = focus
                     s.redraw_dev_menu()
-                    expected = s.dev_map_frame[1].convert('RGB')
+                    raw = s.dev_map_frame[1]
+                    expected = window_controls.display_page(s, raw).convert('RGB')
+                    self.assertTrue(expected.tobytes() != raw.convert('RGB').tobytes())
                     self.assertTrue(ImageTk.getimage(s.image_ref).convert('RGB').tobytes() == expected.tobytes())
                 s.close_dev_mode()
                 self.assertFalse(s.shaders.error)
+
+    def test_external_pattern_respects_coverage_origins_and_frozen_frame(self):
+        s = self.scene
+        image = Image.new('RGBA', (295, 148), (112, 137, 165, 255))
+        image.paste((50, 93, 177, 0), (12, 8, 177, 112))
+        for name, period in (('aperture', 2), ('royale', 3)):
+            self.select(name)
+            s.open_save_browser(load=True)
+            active = s.shaders.active
+            number = s.shaders.number
+            self.assertTrue(s.save_menu_source[2].info.get('filter_coverage'))
+            with patch.object(active.worker, 'render', wraps=active.worker.render) as render:
+                whole = window_controls.display_page(s, image, (-3, 5), 901)
+                pattern = s.shaders.pattern(active.key, 901)
+                self.assertEqual(pattern.shape, (901, period, 3))
+                self.assertEqual(whole.crop((12, 8, 177, 112)).convert('RGB').getcolors(), [(165 * 104, (50, 93, 177))])
+                self.assertGreater(len(whole.crop((0, 0, 295, 8)).getcolors(3000)), 1)
+                for box in ((0, 0, 22, 111), (1, 21, 240, 136), (41, 5, 245, 141)):
+                    patch_image = window_controls.display_page(s, image.crop(box), (box[0] - 3, 5 + box[1]), 901)
+                    self.assertTrue(patch_image.tobytes() == whole.crop(box).tobytes())
+                self.assertEqual(render.call_count, 1)
+                self.assertEqual(number, s.shaders.number)
+                self.assertFalse(s.shaders.screen_failed)
+                # A pass with no screen pattern still shows dragged pictures.
+                active.screens[901] = None
+                clean = window_controls.display_page(s, image, (-3, 5), 901)
+                self.assertEqual(clean.mode, 'RGB')
+                self.assertTrue(clean.tobytes() == image.convert('RGB').tobytes())
+            s.close_game_menu()
+
+    def test_external_gallery_drag_clipped_thumbnails_and_dialog(self):
+        s = self.scene
+        self.select('royale')
+        colour = (51, 153, 217)
+        with TemporaryDirectory() as directory:
+            folder = Path(directory)
+            s.screenshot_settings = ScreenshotSettings(folder, 2)
+            for i in range(18):
+                Image.new('RGB', (110 + i, 121), colour).save(folder / f'{i}.png')
+            self.press('F2')
+            gallery = self.settle_screenshot_gallery()
+            gallery.scroll = gallery.scroll_target = 21.5
+            s.redraw_screenshot_gallery()
+            s.schedule_screenshot_gallery()
+            self.settle_screenshot_gallery()
+            page = s.screenshot_gallery_frame[1]
+            mask = np.all(np.asarray(page.convert('RGB')) == colour, axis=2)
+            np.testing.assert_array_equal(np.all(np.asarray(self.displayed_screenshots()) == colour, axis=2), mask)
+            with patch.object(s, 'dev_pointer', side_effect=lambda event: (event.x, event.y)):
+                s.dev_click(SimpleNamespace(x=70, y=100, num=1))
+                for x in (290, 291, 332):
+                    s.dev_hover(SimpleNamespace(x=x, y=180))
+                    self.assertTrue(gallery.dragging)
+                    item = s.screenshot_held
+                    self.assertIsNotNone(item)
+                    drag = np.asarray(ImageTk.getimage(item[1]).convert('RGB'))
+                    self.assertGreater(np.all(drag == colour, axis=2).sum(), 1000)
+                self.press('Escape')
+                self.assertFalse(gallery.dragging)
+            gallery.deleting = True
+            s.redraw_screenshot_gallery()
+            page = s.screenshot_gallery_frame[1]
+            panel = page.getchannel('A')
+            l, t, r, b = gallery.pixel_rect(gallery.dialog_rect, page.size)
+            self.assertEqual(panel.getpixel(((l + r) // 2, (t + b) // 2)), 255)
+            self.assertGreater(np.sum((np.asarray(panel) == 0) & mask), 1000)
+            self.assertEqual(len(list(folder.glob('*.png'))), 18)
+            s.close_game_menu()

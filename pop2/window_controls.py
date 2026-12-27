@@ -17,7 +17,7 @@ from pop2 import menu_theme
 from pop2.audio import (DOS_MUSIC_SOURCES, DOS_MT32_MUSIC, DOS_SPEAKER_MUSIC, MUSIC_SOURCES,
                         VOLUME_KINDS, VOLUME_LEVELS)
 from pop2.app_window import create_root
-from pop2.display_filters import DisplayRenderer, TUBES
+from pop2.display_filters import DisplayRenderer, TUBES, screen_filter
 from pop2.frame_motion_view import FrameMotionView, native_axes, scaled_axes
 from pop2.game_menu import GameMenu
 from pop2.input_routing import InputRouting, physical_keysym
@@ -54,9 +54,7 @@ def game_display(scene, *, background=False):
         integer = getattr(scene, 'integer_scaling', False)
         active = getattr(getattr(scene, 'shaders', None), 'active', None)
         if active:
-            # Keep the route back to a built-in filter readable even if a
-            # third-party shader draws a black or heavily distorted picture.
-            profile = 'original' if getattr(menu, 'page', None) in ('options', 'display') else active.key
+            profile = active.key
     if not profile.startswith('slang:') and getattr(getattr(scene, 'display_renderer', None), 'unavailable', False):
         profile = 'original'
     if not background and (getattr(scene, 'dev_menu', None) is not None
@@ -94,21 +92,25 @@ def display_frame(scene, source, size, profile, *, dib=False):
     return scene.display_renderer.render(source, size, profile, dib=dib)
 
 
+def page_renderer(scene, profile):
+    if profile.startswith('slang:'):
+        return scene.shaders
+    if getattr(scene, 'display_renderer', None) is None:
+        scene.display_renderer = DisplayRenderer()
+    return scene.display_renderer
+
+
 def display_page(scene, image, origin=(0, 0), height=None):
     """Apply the screen pattern once, after drawing a full-resolution UI."""
     profile, _ = game_display(scene, background=True)
-    if profile not in TUBES and not image.info.get('filter_coverage'):
+    if not screen_filter(profile) and not image.info.get('filter_coverage'):
         return image
-    if getattr(scene, 'display_renderer', None) is None:
-        scene.display_renderer = DisplayRenderer()
-    return scene.display_renderer.interface(image, profile, origin, height or image.height)
+    return page_renderer(scene, profile).interface(image, profile, origin, height or image.height)
 
 
 def display_tools(scene, overlay, background, profile):
     """F3 uses the native raster, with its own scale over the paused game."""
     size = background.size
-    if profile.startswith('slang:'):
-        profile = 'original'
     layer = display_frame(scene, overlay, size, profile)
     if profile != 'original':
         layer.putalpha(overlay.getchannel('A').resize(size, Image.Resampling.NEAREST))
@@ -136,7 +138,8 @@ def nearest_box(columns, rows, left, top, right, bottom):
 
 def shader_menu_frame(scene, profile):
     """Keep glints and moving faces attached to a curved native menu."""
-    if profile.startswith('slang:') and getattr(scene, 'game_menu', None) is not None:
+    if profile.startswith('slang:') and (getattr(scene, 'game_menu', None) is not None
+            or getattr(scene, 'dev_menu', None) is not None and not scene.dev_menu.map_enabled):
         return getattr(scene, 'menu_frame', None)
 
 
@@ -189,7 +192,7 @@ def replay_patch(scene, source, size, previous=None, *, second=False, frame=None
     # A slow read can leave the same picture following the pointer for several
     # frames. Only a CRT pattern depends on its position within the window.
     if (old and old[1] is picture and cached is not None
-            and previous.profile not in TUBES and cached[0].size == target):
+            and not screen_filter(previous.profile) and cached[0].size == target):
         return cached[0], x, y
     patch = display_page(scene, picture.fit(target), (x, y), size[1])
     if fade:
@@ -3642,14 +3645,14 @@ class WindowControls(InputRouting):
         """Show the picture being dragged in a canvas item of its own over the page,
         or take it away when nothing is dragged."""
         profile = game_display(self)[0]
-        held = gallery.held_overlay(size, coverage=profile in TUBES) if gallery is not None else None
+        held = gallery.held_overlay(size, coverage=screen_filter(profile)) if gallery is not None else None
         if held is None:
             self.hide_screenshot_held()
             return
         picture, (x, y) = held
         place = float(position[0] + x), float(position[1] + y)
         shown = getattr(self, 'screenshot_held', None)
-        phase = (profile, x, y, size[1]) if profile in TUBES else None
+        phase = (profile, x, y, size[1]) if screen_filter(profile) else None
         if shown is None or shown[2] is not picture:
             photo = ImageTk.PhotoImage(display_page(self, picture, (x, y), size[1]), master=self.canvas)
             if shown is None:
@@ -3743,8 +3746,11 @@ class WindowControls(InputRouting):
     def draw_dev_page(self, viewport):
         # The map fills its page. Only the tools panel lets the game show
         # through, including the translucent veil and edges of its frame.
+        profile, integer = game_display(self, background=True)
+        # A preset may warp both layers. At the same scale the opaque
+        # composite can go through the chain once, just like F1.
         self.dev_layered = (not self.dev_menu.map_enabled
-                            and game_display(self, background=True) != ('original', False))
+                            and (integer or profile != 'original' and not profile.startswith('slang:')))
         if self.dev_layered:
             viewport = Image.new('RGBA', viewport.size)
         return self.dev_menu.draw(viewport, self.ui_font)
@@ -4055,9 +4061,9 @@ class WindowControls(InputRouting):
             # The parts are already in the image sent to the shader.
             view.show(motion, axes, repaint=self.present_viewport)
             return
-        if profile in TUBES:
+        if screen_filter(profile):
             height = size[1] if place[0] == 'native' else page_size[1]
-            display = self.display_renderer, profile, position, height
+            display = page_renderer(self, profile), profile, position, height
         view.show(motion, axes, display)
 
     def resize_viewport(self, _event):
@@ -4102,17 +4108,26 @@ class WindowControls(InputRouting):
         saves = getattr(self, 'save_menu_frame', None)
         if native_menu is None and saves is not None and saves[2] is getattr(self, 'image_ref', None):
             self.leaving_menu_frame = SavePageShown(saves[2], saves[0], saves[5], saves[1], saves[3], saves[4])
-        # The external worker already supplies padded bitmap rows. In a live
-        # window the extra Tk photo conversion and upload can cost more than
-        # the entire chain. Keep Tk for the initial unmapped frame and menus.
-        if (sys.platform == "win32" and not getattr(self, "paused", False)
-                and getattr(self, "game_menu", None) is None
-                and getattr(self, "dev_menu", None) is None
-                and getattr(self, "copy_challenge", None) is None
-                and (getattr(self, "fullscreen", False)
-                     or profile.startswith('slang:') and self.canvas.winfo_ismapped())):
+        # External chains have no bounded damage radius. A whole native page
+        # can use the worker's padded bitmap rows, including its animation.
+        # Keep Tk for the independent, full-resolution overlays and patches.
+        game_menu = getattr(self, 'game_menu', None)
+        running = (not getattr(self, 'paused', False) and game_menu is None and dev is None
+                   and getattr(self, 'copy_challenge', None) is None)
+        direct = (profile.startswith('slang:') and self.canvas.winfo_ismapped()
+                  and not getattr(game_menu, 'preview_filter', '')
+                  and getattr(game_menu, 'page', None) not in ('screenshots', 'saves', 'cutscenes')
+                  and not (dev and (dev.map_enabled or background is not None))
+                  and 'replay_preview' not in self.native_viewport.info
+                  and 'replay_preview_end' not in self.native_viewport.info)
+        if sys.platform == "win32" and (direct or running and getattr(self, "fullscreen", False)):
             from pop2.bitmap_presenter import CanvasBitmap
 
+            if not running:
+                self.frame_place = 'native', size, position, visible
+                if getattr(self, '_cutscene_gallery_frame', None) is not None:
+                    self.park_cutscene_gallery()
+                self.save_menu_frame = None
             if getattr(self, "bitmap_presenter", None) is None:
                 self.bitmap_presenter = CanvasBitmap(self.canvas)
                 # The game's own picture needs no photo. The one shown last, of the game's size
@@ -4128,7 +4143,8 @@ class WindowControls(InputRouting):
                 for item in self.canvas.find_all():
                     self.canvas.itemconfigure(item, image="")
                 self.image_ref = None
-            source = self.native_viewport.crop(VISIBLE_VIEWPORT)
+            source = (self.native_viewport.crop(VISIBLE_VIEWPORT) if running else
+                      viewport_source(self.native_viewport, visible, animated=shader_menu_frame(self, profile)))
             if profile == 'original':
                 source = source.convert("RGB")
             frame = display_frame(self, source, size, profile, dib=True)
@@ -4140,7 +4156,6 @@ class WindowControls(InputRouting):
         if (hasattr(self, 'present_cutscene_gallery')
                 and self.present_cutscene_gallery(*fit_menu_viewport(width, height))):
             return
-        game_menu = getattr(self, 'game_menu', None)
         gallery = getattr(game_menu, 'screenshot_gallery', None) if getattr(game_menu, 'page', None) == 'screenshots' else None
         if gallery is not None:
             size, position = self.screenshot_gallery_placement(gallery, width, height)
@@ -4317,7 +4332,7 @@ class WindowControls(InputRouting):
             if background is not None and profile != 'original':
                 filtered = display_tools(self, source, background, profile)
             elif profile != 'original' and not (menu is not None and menu.preview_enabled
-                                                 and (profile in TUBES or profile.startswith('slang:'))):
+                                                 and screen_filter(profile)):
                 filtered = display_frame(self, source, size, profile)
                 if (not profile.startswith('slang:') and self.display_renderer.unavailable
                         and getattr(game_menu, 'page', None) == 'display'):
@@ -4666,7 +4681,7 @@ class WindowControls(InputRouting):
         if size != fitted:
             background = Image.new('RGBA', size, '#080808')
             background.paste(picture, offset)
-        if profile in TUBES and not self.display_renderer.unavailable:
+        if profile.startswith('slang:') or profile in TUBES and not self.display_renderer.unavailable:
             background.info['filter_coverage'] = True
         return background
 

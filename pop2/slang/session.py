@@ -5,7 +5,7 @@ import os
 import re
 import sys
 import tkinter as tk
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from pop2.game_ui import VISIBLE_SIZE, VISIBLE_VIEWPORT, fit_viewport
@@ -84,6 +84,7 @@ class Selection:
     action: str
     path: Path
     worker: Presenter
+    screens: dict = field(default_factory=dict)
 
     def saved(self):
         return {'path': stored(self.path), 'progressive': self.action == 'shader_royale',
@@ -109,6 +110,7 @@ class ShaderSession:
         self.number = self.serial = 0
         self.error = ()
         self.choosing = False
+        self.screen_failed = False
 
     def restore(self, saved):
         """Only reopen previously applied, byte-identical local resources."""
@@ -319,6 +321,42 @@ class ShaderSession:
             if scene.game_menu:
                 scene.game_menu.preview_filter = ''
             return None
+
+    def pattern(self, profile, height):
+        choice = self.active
+        if self.screen_failed or not choice or choice.key != profile:
+            return None
+        if height not in choice.screens:
+            from .screen import screen_pattern
+            try:
+                pattern = screen_pattern(choice.worker, height, self.number)
+            except (OSError, ValueError, RuntimeError):
+                # A very large page need not disable a smaller game viewport.
+                LOG.warning('Could not measure the shader screen pattern', exc_info=True)
+                pattern = None
+            if len(choice.screens) >= 3:
+                del choice.screens[next(iter(choice.screens))]
+            choice.screens[height] = pattern
+        return choice.screens[height]
+
+    def interface(self, image, profile, origin, height):
+        pattern = self.pattern(profile, height)
+        if pattern is not None:
+            from pop2.display_filters import DisplayRenderer
+
+            if getattr(self.scene, 'display_renderer', None) is None:
+                self.scene.display_renderer = DisplayRenderer()
+            renderer = self.scene.display_renderer
+            if not renderer.unavailable:
+                try:
+                    return renderer.page_context().interface(image, False, origin, height, pattern=pattern)
+                except Exception:
+                    # The optional pattern must never disable the built-in CRTs.
+                    self.screen_failed = True
+                    LOG.warning('Could not draw the shader screen pattern', exc_info=True)
+        # All RGBA page pixels use alpha for effect coverage. A dragged
+        # thumbnail has zero coverage too, even without the page metadata.
+        return image.convert('RGB') if image.mode == 'RGBA' else image
 
     def cancel(self):
         if self.timer is not None:

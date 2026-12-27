@@ -16,7 +16,7 @@ from pop2.cutscene_covers import chapter_player, cover_provider, resume_chapter_
 from pop2.cutscene_scrub import ChapterScrub
 from pop2.cutscene_timeline import ChapterTimeline
 from pop2.cutscenes import CHAPTER_BY_KEY, CHAPTERS, CutsceneCollection, chapter_available, chapter_range
-from pop2.display_filters import TUBES
+from pop2.display_filters import screen_filter
 from pop2.scene_music import crossfade_music
 
 
@@ -361,7 +361,7 @@ class CutsceneControls:
         from PIL import ImageTk
         from pop2.window_controls import game_display, photo_holder
 
-        if game_display(self, background=True)[0] in TUBES:
+        if screen_filter(game_display(self, background=True)[0]):
             return  # the tube's grille stays fixed while the shelf moves
 
         shelf = getattr(self, 'cutscene_viewer_shelf', None)
@@ -472,7 +472,7 @@ class CutsceneControls:
     def present_cutscene_gallery(self, size, position):
         from PIL import ImageTk
         from pop2.cutscene_strip import CrtShelf, CutsceneStrip
-        from pop2.window_controls import display_page, game_display, put_patch
+        from pop2.window_controls import display_page, game_display, page_renderer, put_patch
 
         gallery = self.active_cutscene_gallery()
         if gallery is None:
@@ -522,7 +522,7 @@ class CutsceneControls:
         if strip is None:
             strip = self._cutscene_gallery_strip = CutsceneStrip(self)
         profile = game_display(self)[0]
-        crt = profile in TUBES
+        crt = screen_filter(profile)
         offset = moving[0] + round(gallery.GRID_PADDING * sx)
         box = (round((gallery.STRIP[0] - 1) * sx), round(gallery.STRIP[1] * sy),
                round((gallery.STRIP[2] - 1) * sx), round(gallery.STRIP[3] * sy))
@@ -533,7 +533,7 @@ class CutsceneControls:
                 self.drop_cutscene_shelf_holder()
                 self._cutscene_gallery_grid_photo = None
                 strip.clear_overlays()
-                strip.crt = CrtShelf(strip.canvas, self.display_renderer, profile, gallery.grid_cache[1],
+                strip.crt = CrtShelf(strip.canvas, page_renderer(self, profile), profile, gallery.grid_cache[1],
                                      box[1], size[1])
             photo = strip.crt.photo(strip, box, offset, patches, gallery.hover_border(sx))
         elif grid_photo is None or grid_photo[0] is not gallery.grid_cache[1]:

@@ -21,7 +21,11 @@ class CrtShelf:
         self.pending = None
         self.hover = None
         self.step = max(1, 400_000 // grid.height)  # bound work per Tk callback
-        self.period = interface_period(profile)
+        if profile.startswith('slang:'):
+            pattern = renderer.pattern(profile, height)
+            self.period = 1 if pattern is None else pattern.shape[1]
+        else:
+            self.period = interface_period(profile)
         self.missing = {(p, x) for p in range(self.period) for x in range(0, grid.width, self.step)}
         self.changes = [set() for _ in range(self.period)]
 

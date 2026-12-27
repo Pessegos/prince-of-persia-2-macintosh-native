@@ -19,6 +19,11 @@ TUBES = {
 }
 
 
+def screen_filter(profile):
+    """Pages at output resolution have a stationary screen pattern."""
+    return profile in TUBES or profile.startswith('slang:')
+
+
 def interface_period(profile):
     """Horizontal repeat of the screen pattern on 1:1 pages."""
     return 2 if profile == 'crt_mac' else 3
@@ -52,13 +57,16 @@ class DisplayRenderer:
         At 1:1 Sharp has no fractional source edges to resample."""
         if not self.unavailable and profile in TUBES:
             try:
-                if self.gpu is None:
-                    from pop2.display_gl import FilterContext
-                    self.gpu = FilterContext((510, 384))
-                return self.gpu.interface(image, profile == 'crt_arcade', origin, height)
+                return self.page_context().interface(image, profile == 'crt_arcade', origin, height)
             except Exception:
                 self._failed()
         return image.convert('RGB') if image.info.get('filter_coverage') else image
+
+    def page_context(self):
+        if self.gpu is None:
+            from pop2.display_gl import FilterContext
+            self.gpu = FilterContext((510, 384))
+        return self.gpu
 
     def _failed(self):
         LOG.warning("Display filter unavailable, using Original", exc_info=True)
