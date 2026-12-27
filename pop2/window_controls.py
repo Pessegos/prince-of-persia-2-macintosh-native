@@ -24,7 +24,7 @@ from pop2.input_routing import InputRouting, physical_keysym
 from pop2.game_ui import (DevelopmentMenu, VISIBLE_SIZE, VISIBLE_VIEWPORT, fit_viewport,
                           viewport_point, fit_menu_viewport, menu_viewport_point)
 from pop2.preferences import DEFAULT_DISCORD_PRESENCE, load_preferences, remember
-from pop2.screenshots import ScreenshotSettings, save_screenshot
+from pop2.screenshots import PendingPNG, ScreenshotSettings, save_screenshot
 from pop2.tk_photo import put_pixels
 from pop2.tk_pointer import refresh_pointer
 
@@ -537,6 +537,8 @@ class WindowControls(InputRouting):
     """Window callbacks shared by the rooftop scene and animation preview."""
 
     career = None
+    pending_png = None
+    png_after_id = None
 
     def create_window(self, title, scale=2, root=None):
         from pop2.video_jobs import Exports
@@ -1113,6 +1115,7 @@ class WindowControls(InputRouting):
 
     def destroy_screenshot_gallery(self, event):
         if event.widget is self.root:
+            self.finish_pending_png(closing=True)
             self.dispose_screenshot_gallery()
 
     def schedule_screenshot_gallery(self):
@@ -1205,7 +1208,7 @@ class WindowControls(InputRouting):
         return self.menu_backdrop(self.screenshot_viewport, size, (510 * scale, 384 * scale),
                                   (scale, 0), profile)
 
-    def capture_screenshot(self, *, include_ui=False, from_gallery=False):
+    def capture_screenshot(self, *, include_ui=False, from_gallery=False, defer=False):
         menu = self.game_menu if self.game_menu is not None and self.game_menu.page == "screenshots" else None
         # F8 and Shift+F8 are fixed presets, even with F2 open. Only the
         # gallery's Capture PNG button uses the two independent checkboxes.
@@ -1261,9 +1264,55 @@ class WindowControls(InputRouting):
                 viewport = display_frame(self, source, size, profile)
                 paste_replay_previews(self, source, viewport)
                 framed_ui = True
+            # Keep at most one frame outstanding, even if F8 immediately
+            # follows Shift+F8. Same-second names stay in capture order.
+            if self.pending_png is not None:
+                self.finish_pending_png()
+            if defer and framed_ui:
+                self.pending_png = PendingPNG(viewport, self.screenshot_settings)
+                self.png_after_id = self.root.after(16, self.poll_pending_png)
+                return None
             path = (save_screenshot(viewport, self.screenshot_settings, framed_ui=True) if framed_ui
                     else save_screenshot(viewport, self.screenshot_settings))
         except (OSError, ValueError) as exc:
+            self.screenshot_result(menu, error=exc)
+            return None
+        self.screenshot_result(menu, path=path)
+        return path
+
+    def poll_pending_png(self):
+        self.png_after_id = None
+        if self.pending_png.ready():
+            self.finish_pending_png()
+        else:
+            self.png_after_id = self.root.after(16, self.poll_pending_png)
+
+    def finish_pending_png(self, *, closing=False):
+        pending = self.pending_png
+        if pending is None:
+            return
+        if self.png_after_id is not None:
+            self.root.after_cancel(self.png_after_id)
+            self.png_after_id = None
+        self.pending_png = None
+        menu = self.game_menu
+        gallery = getattr(menu, 'screenshot_gallery', None)
+        if (gallery is None or menu.page != 'screenshots' or gallery.folder != pending.folder
+                or gallery.choosing or gallery.deleting or gallery.drag_target is not None):
+            menu = None
+        try:
+            path = pending.save()
+        except (OSError, ValueError) as exc:
+            if closing:
+                print(f'Could not finish saving PNG: {exc}', file=sys.stderr)
+            else:
+                self.screenshot_result(menu, error=exc)
+        else:
+            if not closing:
+                self.screenshot_result(menu, path=path)
+
+    def screenshot_result(self, menu, *, path=None, error=None):
+        if error is not None:
             message = "Could not save PNG. Check the screenshot folder."
             if menu is not None:
                 if menu.screenshot_gallery is not None:
@@ -1272,9 +1321,9 @@ class WindowControls(InputRouting):
                     menu.error = message
                 self.render()
             else:
-                self.status.set(str(exc))
+                self.status.set(str(error))
                 self.show_screenshot_toast(message, error=True)
-            return None
+            return
         self.status.set(f"Screenshot saved: {path}")
         if menu is not None:
             menu.error = ""
@@ -1285,7 +1334,6 @@ class WindowControls(InputRouting):
                 menu.screenshot_gallery.refresh(path)
                 self.schedule_screenshot_gallery()
         self.show_screenshot_toast(path.name)
-        return path
 
     def show_screenshot_toast(self, filename, *, error=False):
         # The interface font has no underscore: the file's name is shown as the
@@ -3006,7 +3054,11 @@ class WindowControls(InputRouting):
             return 'break'
         if event.keysym == "F8":
             if not repeated and not alt and not event.state & (0x4 | 0x40):
-                if event.state & 0x1:
+                if (event.state & 0x1 and getattr(self, 'shaders', None) is not None
+                        and not self.paused and self.game_menu is None and self.dev_menu is None
+                        and game_display(self)[0] != 'original'):
+                    self.capture_screenshot(include_ui=True, defer=True)
+                elif event.state & 0x1:
                     self.capture_screenshot(include_ui=True)
                 else:
                     self.capture_screenshot()

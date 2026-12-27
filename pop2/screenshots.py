@@ -1,7 +1,9 @@
 """Clean viewport PNGs and local capture preferences."""
 
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime
+from io import BytesIO
 import json
 from pathlib import Path
 
@@ -52,7 +54,7 @@ class ScreenshotSettings:
         temporary.replace(path)
 
 
-def save_screenshot(viewport, settings, *, framed_ui=False):
+def _capture_pixels(viewport, settings, framed_ui):
     if type(settings.scale) is not int or not 1 <= settings.scale <= 4:
         raise ValueError("Screenshot scale must be between 1 and 4")
     if framed_ui:
@@ -67,9 +69,13 @@ def save_screenshot(viewport, settings, *, framed_ui=False):
         if settings.scale != source_scale:
             image = image.resize(tuple(value * settings.scale for value in VISIBLE_SIZE),
                                  Image.Resampling.NEAREST)
-    folder = Path(settings.folder).expanduser().resolve()
+    return image
+
+
+def _write_png(folder, when, write):
+    folder = Path(folder).expanduser().resolve()
     folder.mkdir(parents=True, exist_ok=True)
-    stem = "PoP2_" + datetime.now().strftime("%Y-%m-%d_%H.%M.%S")
+    stem = "PoP2_" + when.strftime("%Y-%m-%d_%H.%M.%S")
     for index in range(1000):
         path = folder / (stem + (f"_{index}" if index else "") + ".png")
         try:
@@ -78,9 +84,41 @@ def save_screenshot(viewport, settings, *, framed_ui=False):
             continue
         try:
             with stream:
-                image.save(stream, format="PNG")
+                write(stream)
         except Exception:
             path.unlink(missing_ok=True)
             raise
         return path
     raise OSError("Could not create a unique screenshot filename")
+
+
+def save_screenshot(viewport, settings, *, framed_ui=False):
+    image = _capture_pixels(viewport, settings, framed_ui)
+    return _write_png(settings.folder, datetime.now(), lambda stream: image.save(stream, format="PNG"))
+
+
+def _encode_png(image):
+    with BytesIO() as data:
+        image.save(data, format="PNG")
+        return data.getvalue()
+
+
+class PendingPNG:
+    """Encode a private, already filtered snapshot. Only the UI publishes the file."""
+
+    def __init__(self, viewport, settings):
+        self.folder, self.when = settings.folder, datetime.now()
+        # convert('RGB') copies even an RGB frame. A renderer may reuse its storage.
+        image = _capture_pixels(viewport, settings, framed_ui=True)
+        executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='PNG')
+        try:
+            self.encoded = executor.submit(_encode_png, image)
+        finally:
+            executor.shutdown(wait=False)
+
+    def ready(self):
+        return self.encoded.done()
+
+    def save(self):
+        data = self.encoded.result()
+        return _write_png(self.folder, self.when, lambda stream: stream.write(data))

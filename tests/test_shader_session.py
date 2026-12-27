@@ -86,6 +86,35 @@ class SessionTests(unittest.TestCase):
         shaders = self.scene.shaders
         return shaders.active.worker.render(raw, size, shaders.number)
 
+    def test_shift_f8_on_royale_can_open_f2_before_the_file_is_ready(self):
+        s = self.scene
+        self.select('royale')
+        s.paused = False
+        s.render()
+        with TemporaryDirectory() as d:
+            s.screenshot_settings = ScreenshotSettings(Path(d), 2)
+            raw = s.native_viewport.crop(VISIBLE_VIEWPORT)
+            expected = self.filtered(raw, (1020, 768)).convert('RGB')
+            self.press('F8', state=1)
+            self.assertIsNotNone(s.pending_png)
+            self.assertFalse(s.paused)
+            self.assertEqual(list(Path(d).iterdir()), [])
+            s.show_screenshot_toast.assert_not_called()
+            self.press('F2')
+            deadline = time.monotonic() + 5
+            while s.pending_png is not None and time.monotonic() < deadline:
+                s.root.update()
+                time.sleep(.002)
+            self.assertIsNone(s.pending_png)
+            gallery = self.settle_screenshot_gallery()
+            self.assertEqual(len(gallery.entries), 1)
+            path = gallery.entry.path
+            s.show_screenshot_toast.assert_called_once_with(path.name)
+            with Image.open(path) as png:
+                self.assertEqual(png.size, expected.size)
+                self.assertTrue(png.convert('RGB').tobytes() == expected.tobytes())
+            s.close_game_menu()
+
     def test_compare_without_advancing_or_changing_saved_mode_until_applied(self):
         s = self.scene
         self.select('aperture')

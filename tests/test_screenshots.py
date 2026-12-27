@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Event
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
@@ -9,11 +10,40 @@ from PIL import Image
 
 from pop2.game_ui import VISIBLE_VIEWPORT
 from pop2.game_menu import GameMenu
-from pop2.screenshots import ScreenshotSettings, save_screenshot
+from pop2.screenshots import PendingPNG, ScreenshotSettings, _encode_png, save_screenshot
 from pop2.window_controls import WindowControls
 
 
 class ScreenshotTests(unittest.TestCase):
+    def test_pending_png_freezes_pixels_folder_and_time_before_encoding(self):
+        started, release = Event(), Event()
+
+        def encode(image):
+            started.set()
+            self.assertTrue(release.wait(5))
+            return _encode_png(image)
+
+        with TemporaryDirectory() as directory, patch('pop2.screenshots.datetime') as clock:
+            frame = Image.new('RGB', (510, 384), 'red')
+            settings = ScreenshotSettings(Path(directory), 1)
+            clock.now.return_value.strftime.return_value = 'taken'
+            try:
+                with patch('pop2.screenshots._encode_png', encode):
+                    pending = PendingPNG(frame, settings)
+                    self.assertTrue(started.wait(5))
+                    self.assertFalse(pending.ready())
+                    self.assertEqual(list(settings.folder.iterdir()), [])
+                    frame.paste('blue', (0, 0, *frame.size))
+                    settings.folder, settings.scale = settings.folder / 'other', 3
+                    clock.now.return_value = Mock()
+            finally:
+                release.set()
+            saved = pending.save()
+            self.assertEqual(saved, Path(directory).resolve() / 'PoP2_taken.png')
+            with Image.open(saved) as png:
+                self.assertEqual(png.size, frame.size)
+                self.assertEqual(png.getpixel((0, 0)), (255, 0, 0))
+
     def test_native_crop_integer_scaling_and_source_pixels_are_preserved(self):
         viewport = Image.new("RGBA", (512, 384), "magenta")
         viewport.paste("blue", VISIBLE_VIEWPORT)
@@ -153,6 +183,57 @@ class WindowScreenshotTests(unittest.TestCase):
         self.host.game_menu = GameMenu(page="screenshots")
         self.host.screenshot_settings = ScreenshotSettings()
         self.host.screenshot_viewport = Image.new("RGBA", (512, 384), "blue")
+
+    def queue_filtered_capture(self, directory):
+        host = self.host
+        host.shaders = SimpleNamespace(active=None)
+        host.display_filter = 'crt_mac'
+        host.native_viewport = host.screenshot_viewport
+        host.screenshot_settings = ScreenshotSettings(Path(directory), 1)
+        host.game_menu, host.paused = None, False
+        event = SimpleNamespace(keysym='F8', state=1)
+        with patch('pop2.window_controls.display_frame', return_value=Image.new('RGB', (510, 384), 'red')):
+            self.assertEqual(host.dev_key_press(event), 'break')
+            host.dev_key_release(event)
+        self.assertIsNotNone(host.pending_png)
+        host.render.assert_not_called()
+
+    def test_shift_f8_then_clean_f8_order_files_with_same_timestamp(self):
+        with TemporaryDirectory() as directory, patch('pop2.screenshots.datetime') as clock:
+            clock.now.return_value.strftime.return_value = 'same'
+            self.queue_filtered_capture(directory)
+            second = self.host.capture_screenshot()
+            self.assertIsNone(self.host.pending_png)
+            self.assertIsNone(self.host.png_after_id)
+            self.assertEqual(second.name, 'PoP2_same_1.png')
+            with Image.open(second.with_name('PoP2_same.png')) as first, Image.open(second) as clean:
+                self.assertEqual(first.getpixel((0, 0)), (255, 0, 0))
+                self.assertEqual(clean.getpixel((0, 0)), (0, 0, 255))
+
+    def test_pending_capture_is_flushed_once_when_the_window_detaches_without_a_redraw(self):
+        host = self.host
+        with TemporaryDirectory() as directory, patch.object(host, 'dispose_screenshot_gallery'):
+            self.queue_filtered_capture(directory)
+            host.destroy_screenshot_gallery(SimpleNamespace(widget=object()))
+            self.assertIsNotNone(host.pending_png)
+            for _ in range(2):
+                host.destroy_screenshot_gallery(SimpleNamespace(widget=host.root))
+            self.assertEqual(len(list(Path(directory).glob('*.png'))), 1)
+            self.assertIsNone(host.pending_png)
+            host.root.after_cancel.assert_called_once()
+            host.render.assert_not_called()
+
+    def test_failed_background_compression_does_not_publish_a_file_or_confirm_success(self):
+        host = self.host
+        with TemporaryDirectory() as directory, patch('pop2.screenshots._encode_png', side_effect=OSError('bad PNG')), \
+                patch.object(host, 'show_screenshot_toast') as notice:
+            self.queue_filtered_capture(directory)
+            host.finish_pending_png()
+            self.assertIsNone(host.pending_png)
+            self.assertEqual(list(Path(directory).iterdir()), [])
+            host.status.set.assert_called_once_with('bad PNG')
+            notice.assert_called_once()
+            self.assertTrue(notice.call_args.kwargs['error'])
 
     def test_gallery_remembers_each_checkbox_immediately_and_keeps_both_when_resizing(self):
         host = self.host
