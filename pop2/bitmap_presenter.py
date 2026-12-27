@@ -8,7 +8,7 @@ from PIL import ImageWin
 class DibFrame(NamedTuple):
     """Bottom-up BGR bytes with each scanline padded to a multiple of four."""
     size: tuple[int, int]
-    pixels: bytes
+    pixels: bytes | memoryview
 
 
 class CanvasBitmap:
