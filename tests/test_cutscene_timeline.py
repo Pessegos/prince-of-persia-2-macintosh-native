@@ -6,7 +6,7 @@ from unittest.mock import Mock
 
 from PIL import Image
 
-from pop2.cutscene_bar import ChapterBar, LEFT, RIGHT, clock
+from pop2.cutscene_bar import ChapterBar, Fade, LEFT, RIGHT, clock
 from pop2.cutscene_covers import chapter_player, resume_chapter_audio
 from pop2.cutscene_timeline import ChapterTimeline
 from pop2.cutscenes import CHAPTERS
@@ -15,6 +15,40 @@ from pop2.paths import ASSET_DIR
 
 
 class TimelineTests(unittest.TestCase):
+    def test_motion_extends_the_hold_and_reverses_either_fade_without_a_jump(self):
+        fade = Fade(0.16, 0.28)
+        self.assertEqual(fade.opacity(0), 0)
+        fade.show(10, 2)
+        self.assertEqual(fade.opacity(10), 0)
+        fade.show(10.04, 2)
+        self.assertAlmostEqual(fade.opacity(10.08), 0.5)
+        self.assertEqual(fade.opacity(10.2), 1)
+        self.assertFalse(fade.changing(11))
+        self.assertAlmostEqual(fade.opacity(11.9), 0.5)
+        fade.show(11.9, 2)
+        self.assertAlmostEqual(fade.opacity(11.9), 0.5)
+        self.assertGreater(fade.opacity(11.94), 0.5)
+        self.assertEqual(fade.opacity(12), 1)
+        self.assertEqual(fade.opacity(13.9), 0)
+        self.assertFalse(fade.changing(13.9))
+        fade.show(30)
+        fade.hide(30.08)
+        self.assertAlmostEqual(fade.opacity(30.08), 0.5)
+        self.assertLess(fade.opacity(30.15), 0.5)
+        self.assertEqual(fade.opacity(31), 0)
+
+    def test_leaving_a_dimming_track_brings_back_only_the_strip(self):
+        player = IntroPlayer(SimpleNamespace(program={'audio': {}, 'operations': [
+            {'op': 'wait', 'args': [600]}]}))
+        bar = ChapterBar(player)
+        bar.move((120, 374), 10)
+        self.assertAlmostEqual(bar.strip.opacity(11.93), 0.15625)
+        bar.move((100, 100), 11.93)
+        self.assertAlmostEqual(bar.card.opacity(11.93), bar.strip.opacity(11.93))
+        self.assertLess(bar.card.opacity(11.95), bar.card.opacity(11.93))
+        self.assertGreater(bar.strip.opacity(11.95), bar.strip.opacity(11.93))
+        self.assertEqual(bar.card.opacity(12), 0)
+
     def test_time_labels_keep_whole_seconds_after_a_fractional_pointer_round_trip(self):
         self.assertEqual(clock(4.999999999999998), '0:05')
         self.assertEqual(clock(59.99999999999999), '1:00')
@@ -83,7 +117,7 @@ class TimelineTests(unittest.TestCase):
             self.assertEqual(bar.target(), elapsed)
             bar.preview()
             image = Image.new('RGBA', (512, 384), 'black')
-            bar.draw(image, CaptionFont(), player)
+            bar.draw(image, CaptionFont(), player, 10.5, False)
             (left, top, right, bottom), picture = image.info['replay_preview']
             self.assertTrue(0 < left < right < 510 and 0 < top < bottom < 365)
             self.assertEqual(picture.small.size, (right - left, bottom - top))

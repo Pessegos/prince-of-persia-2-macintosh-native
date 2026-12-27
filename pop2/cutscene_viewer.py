@@ -11,7 +11,7 @@ from tkinter import TclError
 from PIL import Image
 
 from pop2.audio import DOS_SPEAKER_MUSIC, scene_sound_key
-from pop2.cutscene_bar import ChapterBar, HIDE_DELAY
+from pop2.cutscene_bar import ChapterBar
 from pop2.cutscene_covers import chapter_player, cover_provider, resume_chapter_audio
 from pop2.cutscene_timeline import ChapterTimeline
 from pop2.cutscenes import CHAPTER_BY_KEY, CHAPTERS, CutsceneCollection, chapter_available, chapter_range
@@ -654,8 +654,8 @@ class CutsceneControls:
         if replay is None or replay.paused or replay.dragging or self.cutscene_after_id is not None:
             return
         delay = min(0.05, replay.player.next_update_delay())
-        if replay.bar and replay.bar.pointer is not None:
-            # A thumbnail read is already part of this frame's time budget.
+        if replay.bar and replay.bar.animating(replay.last_at):
+            # Fades and previews share the film's clock, even on a held picture.
             delay = min(delay, 1 / 60) - (time.perf_counter() - replay.last_at)
         delay = max(1, math.ceil(delay * 1000))
         self.cutscene_after_id = self.root.after(delay, self.advance_cutscene_replay)
@@ -703,7 +703,7 @@ class CutsceneControls:
             replay.audio.pause(True)
         else:
             if replay.bar:
-                replay.bar.until = time.perf_counter() + HIDE_DELAY
+                replay.bar.hold(time.perf_counter())
             self.resume_cutscene_clock()
         if self.cutscene_replay is not None:
             self.render()
@@ -727,7 +727,7 @@ class CutsceneControls:
             return
         if bar.dragging and point is None:
             return
-        changed = bar.move(point, time.perf_counter())
+        changed = bar.move(point, time.perf_counter(), paused=replay.paused)
         # Live playback will paint the latest request on the next film tick.
         # Coalesce motion events while paused or dragging, too.
         if changed and (replay.paused or bar.dragging) and self.cutscene_after_id is None:
@@ -761,6 +761,7 @@ class CutsceneControls:
             bar.move(point, now)
         seconds = bar.target()
         bar.dragging = False
+        bar.hold(now)
         bar.move(point, now)
         self.seek_cutscene(seconds)
 
@@ -825,7 +826,7 @@ class CutsceneControls:
                 self.toggle_fullscreen()
             elif (replay.bar and not replay.dragging and event.keysym in ('Left', 'Right')
                   and not alt and not event.state & (0x4 | 0x40)):
-                replay.bar.move(None, time.perf_counter())
+                replay.bar.move(None, time.perf_counter(), paused=replay.paused)
                 elapsed = replay.timeline().elapsed(replay.player)
                 self.seek_cutscene(elapsed + (5 if event.keysym == 'Right' else -5))
             elif (event.keysym.lower() == 'c' and self.cutscene_replay.route
@@ -853,7 +854,8 @@ class CutsceneControls:
         if replay.paused and not replay.dragging:
             viewport = self.draw_cutscene_pause(viewport)
         bar = replay.bar
-        if bar and bar.visible(time.perf_counter(), replay.paused):
+        now = time.perf_counter()
+        if bar and bar.visible(now, replay.paused):
             self.set_window_cursor('hand2' if bar.pointer is not None else '')
             replay.timeline()
             if bar.pointer is not None and not bar.dragging and bar.picture is None:
@@ -862,15 +864,21 @@ class CutsceneControls:
                 except FILM_ERRORS + (MemoryError,):
                     # A failed thumbnail must not interrupt the film.
                     LOG.exception('Could not preview cutscene %s', replay.chapter.key)
-                    bar.pointer = None
-            bar.draw(viewport, self.ui_font, replay.player)
+                    bar.clear_preview()
+            bar.draw(viewport, self.ui_font, replay.player, now, replay.paused)
             viewport.info['screenshot_notice_y'] = 26 if getattr(self, 'cutscene_notice', None) is not None else 4
             self.draw_cutscene_notice(viewport, top=0)
         else:
             if bar:
-                bar.pointer = bar.picture = None
+                bar.clear_preview()
                 self.set_window_cursor('none')
             self.draw_cutscene_notice(viewport)
         self.native_viewport = self.draw_screenshot_notice(viewport)
         self.present_viewport()
+        if (bar and replay.paused and bar.picture is not None and bar.card.changing(now)
+                and self.cutscene_after_id is None):
+            # Only the inset moves during pause. Stop requesting frames as
+            # soon as it settles, without ever advancing the film or sound.
+            delay = 1 / 60 - (time.perf_counter() - now)
+            self.cutscene_after_id = self.root.after(max(1, math.ceil(delay * 1000)), self.refresh_cutscene_bar)
         return True

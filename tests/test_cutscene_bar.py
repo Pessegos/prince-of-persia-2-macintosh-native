@@ -31,6 +31,11 @@ class ChapterBarTests(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
 
+    def tearDown(self):
+        toast = getattr(self.scene, 'screenshot_toast_after_id', None)
+        if toast is not None:
+            self.scene.root.after_cancel(toast)
+
     def play(self, key='opening_story'):
         self.scene.play_chapter(CHAPTER_BY_KEY[key])
         replay = self.scene.cutscene_replay
@@ -48,7 +53,7 @@ class ChapterBarTests(unittest.TestCase):
         self.scene.dev_key_release(event)
 
     def paint_pointer(self):
-        # Service just the viewer's pending idle request, without flushing
+        # Service just the viewer's pending paint request, without flushing
         # callbacks from other hidden test windows on the same thread.
         self.assertIsNotNone(self.scene.cutscene_after_id)
         self.scene.cancel_cutscene_tick()
@@ -64,8 +69,22 @@ class ChapterBarTests(unittest.TestCase):
         with patch('pop2.cutscene_viewer.time.perf_counter', return_value=10) as now:
             scene.dev_hover(self.event(240, 240))
             scene.render()
-            self.assertNotEqual(scene.native_viewport.getpixel((340, 374)),
-                                scene.screenshot_viewport.getpixel((340, 374)))
+            self.assertTrue(scene.native_viewport.tobytes() == clean)
+            now.return_value = 10.08
+            scene.render()
+            half = scene.native_viewport.copy()
+            now.return_value = 10.2
+            scene.render()
+            full = scene.native_viewport
+            self.assertEqual(full.getpixel((340, 374))[:3], (98, 98, 98))
+            expected = Image.blend(scene.screenshot_viewport, full, 0.5)
+            self.assertTrue(half.tobytes() == expected.tobytes())
+            # The film's red frame remains visible through the strip.
+            red = scene.screenshot_viewport.getpixel((340, 367))[0]
+            self.assertTrue(red / 2 < full.getpixel((340, 367))[0] < red)
+            now.return_value = 11.86
+            scene.render()
+            self.assertTrue(scene.native_viewport.tobytes() == half.tobytes())
             now.return_value = 11.99
             scene.render()
             self.assertTrue(scene.native_viewport.tobytes() != clean)
@@ -95,12 +114,17 @@ class ChapterBarTests(unittest.TestCase):
         at = player.time
         before = scene.native_viewport.copy()
         clean = scene.screenshot_viewport.crop(VISIBLE_VIEWPORT).convert('RGB')
-        with patch.object(replay.audio, 'play_intro') as sound, patch.object(replay.bar, 'preview',
-                                                                          wraps=replay.bar.preview) as preview:
+        with patch.object(replay.audio, 'play_intro') as sound, \
+                patch.object(replay.bar, 'preview', wraps=replay.bar.preview) as preview, \
+                patch('pop2.cutscene_viewer.time.perf_counter', return_value=10) as now:
             for x in (LEFT, RIGHT, 128, 232):
                 scene.dev_hover(self.event(x))
             self.paint_pointer()
-            scene.render()
+            self.assertIn('replay_preview_fade', scene.native_viewport.info)
+            now.return_value += 0.15
+            self.paint_pointer()
+            self.assertIsNone(scene.cutscene_after_id)
+            self.assertNotIn('replay_preview_fade', scene.native_viewport.info)
             preview.assert_called_once()
             sound.assert_not_called()
         self.assertIs(player, replay.player)
@@ -122,8 +146,13 @@ class ChapterBarTests(unittest.TestCase):
             with Image.open(scene.capture_screenshot()) as capture:
                 self.assertTrue(capture.convert('RGB').tobytes() ==
                                 clean.resize(capture.size, Image.Resampling.NEAREST).tobytes())
-        scene.dev_pointer_leave(None)
-        self.paint_pointer()
+        with patch('pop2.cutscene_viewer.time.perf_counter', return_value=12) as now:
+            scene.dev_pointer_leave(None)
+            now.return_value += 0.07
+            self.paint_pointer()
+            self.assertAlmostEqual(scene.native_viewport.info['replay_preview_fade'][0], 0.5)
+            now.return_value += 0.08
+            self.paint_pointer()
         self.assertNotIn('replay_preview', scene.native_viewport.info)
         self.assertIsNone(scene.cutscene_after_id)
 
@@ -151,13 +180,85 @@ class ChapterBarTests(unittest.TestCase):
             sound.reset_mock()
             scene.dev_click(self.event(100))
             scene.dev_hover(self.event(420, held=True))
-            scene.dev_release(self.event(LEFT))
+            with patch('pop2.cutscene_viewer.time.perf_counter', return_value=20) as now:
+                scene.dev_release(self.event(LEFT))
+                now.return_value += 0.15
+                self.paint_pointer()
             self.assertTrue(replay.paused)
             self.assertAlmostEqual(replay.timeline().elapsed(replay.player), 0)
             self.assertIsNone(scene.cutscene_after_id)
             sound.assert_not_called()
             self.key('Escape')
             sound.assert_called_once_with(25012, 0, offset=0)
+
+    def test_partial_preview_blends_on_the_same_pixels_as_the_film_at_fractional_zoom(self):
+        from pop2.screenshots import ScreenshotSettings
+        from pop2.window_controls import nearest_axes, nearest_box
+
+        scene = self.scene
+        replay = self.play()
+        replay.player.advance(8)
+        scene.pause_cutscene_replay(True)
+        self.size = 1920, 1080
+        scene.integer_scaling = False
+        with patch.object(scene.canvas, 'winfo_width', return_value=1920), \
+                patch.object(scene.canvas, 'winfo_height', return_value=1080), \
+                patch('pop2.cutscene_viewer.time.perf_counter', return_value=30) as now:
+            scene.render()
+            clean = ImageTk.getimage(scene.image_ref).convert('RGB')
+            native = scene.native_viewport.crop(VISIBLE_VIEWPORT).convert('RGB')
+            scene.dev_hover(self.event(214))
+            self.paint_pointer()
+            self.assertTrue(ImageTk.getimage(scene.image_ref).convert('RGB').tobytes() == clean.tobytes())
+            box, picture = scene.native_viewport.info['replay_preview']
+            window_box = nearest_box(*nearest_axes(native.size, clean.size), *box)
+            now.return_value = 30.05
+            self.paint_pointer()
+            shown = ImageTk.getimage(scene.image_ref).convert('RGB').crop(window_box)
+            expected = Image.blend(clean.crop(window_box), picture.fit(shown.size), 0.5)
+            self.assertTrue(shown.tobytes() == expected.tobytes())
+            with TemporaryDirectory() as directory:
+                scene.screenshot_settings = ScreenshotSettings(Path(directory), 3)
+                with Image.open(scene.capture_screenshot(include_ui=True)) as capture:
+                    area = tuple(edge * 3 for edge in box)
+                    shown = capture.convert('RGB').crop(area)
+                    base = native.resize(capture.size, Image.Resampling.NEAREST).crop(area)
+                    self.assertTrue(shown.tobytes() == Image.blend(base, picture.fit(shown.size), 0.5).tobytes())
+            now.return_value = 30.12
+            self.paint_pointer()
+            shown = ImageTk.getimage(scene.image_ref).convert('RGB').crop(window_box)
+            self.assertTrue(shown.tobytes() == picture.fit(shown.size).tobytes())
+            self.assertIsNone(scene.cutscene_after_id)
+
+    def test_pointer_can_reverse_the_paused_preview_fade_without_restarting_the_film(self):
+        scene = self.scene
+        replay = self.play()
+        scene.pause_cutscene_replay(True)
+        original_time = replay.player.time
+        with patch('pop2.cutscene_viewer.time.perf_counter', return_value=10) as now, \
+                patch.object(replay.audio, 'play_intro') as play:
+            scene.dev_hover(self.event(120))
+            now.return_value = 10.2
+            self.paint_pointer()
+            self.assertIsNone(scene.cutscene_after_id)
+            scene.dev_hover(self.event(240, 100))
+            now.return_value = 10.27
+            self.paint_pointer()
+            halfway = scene.native_viewport.tobytes()
+            scene.dev_hover(self.event(120))
+            self.paint_pointer()
+            self.assertTrue(scene.native_viewport.tobytes() == halfway)
+            now.return_value += 0.02
+            scene.dev_hover(self.event(350))
+            self.paint_pointer()
+            self.assertGreater(scene.native_viewport.info['replay_preview_fade'][0], 0.5)
+            self.assertEqual(replay.player.time, original_time)
+            play.assert_not_called()
+            pending = scene.cutscene_after_id
+            self.assertIsNotNone(pending)
+            self.key('space')
+            self.assertNotIn(pending, scene.root.tk.call('after', 'info'))
+            self.assertIsNone(scene.cutscene_after_id)
 
     def test_arrow_keys_and_pad_seek_in_chapter_seconds_without_touching_the_campaign(self):
         from pop2.save_game import capture_snapshot
