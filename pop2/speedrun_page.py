@@ -278,7 +278,7 @@ class SpeedrunPage:
         if self.view == 'ghost':
             choices = GHOST_CYCLES
         elif self.view == 'watch' and not self.ghost.viewer.dragging:
-            choices = ('rate', 'sync', 'markers', 'cutscenes')
+            choices = getattr(self.ghost.viewer.panel, 'cycles', ('rate', 'sync', 'markers', 'cutscenes'))
         else:
             return False
         return target in choices and target in self.controls

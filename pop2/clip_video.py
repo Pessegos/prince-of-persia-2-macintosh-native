@@ -6,10 +6,8 @@ from math import gcd
 import os
 from pathlib import Path
 import shutil
-import subprocess
 import sys
 from tempfile import TemporaryDirectory
-from threading import Event, Thread
 
 from PIL import Image
 
@@ -18,7 +16,7 @@ from pop2.child_process import worker_environment
 from pop2.clip_audio import MAX_TICKS, mix_effects
 from pop2.clip_settings import Settings
 from pop2.clip_avi import write_avi
-from pop2.ghost_pictures import ReplayPictures, VIEW_ERRORS
+from pop2.ghost_pictures import ReplayPictures
 from pop2.ghost_stage import valid_meters
 from pop2.paths import BUNDLED, BUNDLED_WORKER, CODE_DIR
 from pop2.render_opening import ROOM_ORIGIN_X, VIEWPORT_HEIGHT, VIEWPORT_WIDTH
@@ -133,32 +131,3 @@ class Clip:
 
         write_avi(encoded, frames(), fps, pcm)
         return missing
-
-
-class Export:
-    """A cancellable job with no window, Tk callbacks or live audio state."""
-
-    def __init__(self, clip, path):
-        self.path = path
-        self.progress = 0
-        self.cancelled = Event()
-        self.status = ''
-        self.worker = Thread(target=self._write, args=(clip,), name='Clip export', daemon=True)
-        self.worker.start()
-
-    def update(self, fraction):
-        if self.cancelled.is_set():
-            raise Cancelled
-        self.progress = round(fraction * 100)
-
-    def _write(self, clip):
-        try:
-            missing = clip.export(self.path, progress=self.update)
-            self.status = 'Saved. Some effects were missing.' if missing else 'Clip saved.'
-        except Cancelled:
-            self.status = 'Export cancelled.'
-        except VIEW_ERRORS + (OSError, ValueError, MemoryError, subprocess.SubprocessError):
-            if self.path.suffix.lower() == '.mp4':
-                self.status = 'Export failed. Try AVI or another folder.'
-            else:
-                self.status = 'Could not save this clip.'

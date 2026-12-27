@@ -7,6 +7,7 @@ from pop2.current_run import CurrentRun
 from pop2.hall_history import MAX_ENTRIES, Finish, recent
 from pop2.replay_notes import Note, change_note, read_notes
 from pop2.speedrun import COMMUNITY
+from pop2.video_history import VideoHistory
 
 
 @dataclass(frozen=True)
@@ -27,6 +28,7 @@ class ReplayLibrary:
     notes_error: bool = False
     notice: str = ''
     failed: bool = False
+    videos: VideoHistory = field(default_factory=VideoHistory)
 
     TABS = ('mine', 'imported', 'unfinished', 'favorites')
 
@@ -93,6 +95,8 @@ class ReplayLibrary:
         return self.message()
 
     def turn_page(self, hall, step):
+        if self.view == 'exports':
+            return self.videos.step(hall, -step)
         if self.view != 'list' or not self.rows or not 0 <= self.page + step < self.pages:
             return False
         self.page += step
@@ -106,6 +110,8 @@ class ReplayLibrary:
         return self.message()
 
     def controls(self, hall):
+        if self.view == 'exports':
+            return list(self.videos.controls)
         if self.view == 'current':
             items = ['watch_current']
             if self.current.completed:
@@ -131,6 +137,7 @@ class ReplayLibrary:
                 items.append('remove')
             return [*items, 'back']
         items = ['current'] if self.current else []
+        items.append('exports')
         items.extend(range(len(self.visible)))
         if self.page:
             items.append('prev')
@@ -174,8 +181,10 @@ class ReplayLibrary:
     def back(self, hall):
         if self.view == 'rename':
             return self.finish_name(hall, save=False)
-        if self.view == 'current':
-            self.view, hall.focus = 'list', 'current'
+        if self.view == 'exports' and self.videos.back(hall):
+            return 'changed'
+        if self.view in ('current', 'exports'):
+            self.view, hall.focus = 'list', self.view
         elif self.view in ('remove', 'levels'):
             hall.focus = 'remove' if self.view == 'remove' else 'levels'
             self.view = 'detail'
@@ -280,6 +289,9 @@ class ReplayLibrary:
             return self.back(hall)
         if key in ('Return', 'KP_Enter', 'space'):
             return self.activate(hall)
+        if self.view == 'exports' and key in ('Prior', 'Next'):
+            self.videos.step(hall, 1 if key == 'Prior' else -1)
+            return 'changed'
         if self.view == 'list':
             if key.lower() == 'c' and self.current:
                 hall.focus = 'current'
@@ -310,6 +322,8 @@ class ReplayLibrary:
         self.message()
         if key in ('back', 'cancel'):
             return self.back(hall)
+        if self.view == 'exports':
+            return self.videos.activate(hall)
         if self.view == 'current':
             return self.current_action(hall, key)
         if self.view == 'list':
@@ -317,6 +331,9 @@ class ReplayLibrary:
                 return self.show(hall, key)
             if key == 'current' and self.current:
                 self.view, hall.focus = 'current', 'watch_current'
+            elif key == 'exports':
+                self.view = 'exports'
+                self.videos.open(hall)
             elif key in ('prev', 'next'):
                 self.turn_page(hall, 1 if key == 'next' else -1)
             elif key == 'import':

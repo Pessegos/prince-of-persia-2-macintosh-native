@@ -3,7 +3,7 @@
 from pathlib import Path
 import shutil
 import subprocess
-from threading import Event
+import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -17,6 +17,19 @@ from tests.test_hall_integration import HallWindow
 
 
 class ClipWindowTests(HallWindow, unittest.TestCase):
+    def wait_for_exports(self):
+        scene = self.scene
+        deadline = time.monotonic() + 25
+        channel = scene.video_exports.channel
+        while scene.video_exports.pending and time.monotonic() < deadline:
+            time.sleep(.025)
+            if scene.video_timer:
+                scene.root.after_cancel(scene.video_timer)
+            scene.poll_video_exports()
+        self.assertFalse(scene.video_exports.pending)
+        if channel:
+            self.assertEqual(channel.process.wait(timeout=10), 0)
+
     def open(self):
         from tests.test_terrain import RooftopSceneTests
 
@@ -78,9 +91,13 @@ class ClipWindowTests(HallWindow, unittest.TestCase):
         self.assertIsNone(panel.play)
         self.click('reset_trim')
         self.assertEqual((panel.start, panel.stop), (0, viewer.total))
+        self.click('save_clip')
+        self.assertIn('Export video', self.labels())
         with patch('tkinter.filedialog.asksaveasfilename', return_value=''):
-            self.click('save_clip')
-        self.assertIsNone(panel.job)
+            self.click('save_video')
+        self.assertFalse(self.scene.video_exports.jobs)
+        self.key('Escape')
+        self.assertIs(viewer.panel, panel)
         self.key('Escape')
         self.assertIsNone(viewer.panel)
         self.assertFalse(viewer.playing)
@@ -149,16 +166,16 @@ class ClipWindowTests(HallWindow, unittest.TestCase):
         self.pad('dpdown', 'dpdown', 'dpdown')
         self.assertEqual(page.focus, 'save_clip')
         path = self.path.with_name('clip.avi')
-        with patch('pop2.clip_video.encoder', return_value=None), \
+        with patch('pop2.video_menu.encoder', return_value=None), \
                 patch('tkinter.filedialog.asksaveasfilename', return_value=str(path)) as choose:
-            self.pad('a')
+            self.pad('a', 'a')
         self.assertEqual(choose.call_args.kwargs['defaultextension'], '.avi')
-        panel.job.worker.join(15)
-        self.assertTrue(panel.poll(page))
-        self.assertEqual(panel.message, 'Clip saved.')
+        self.wait_for_exports()
+        self.assertIn('Play video', self.labels())
+        self.assertEqual(self.scene.screenshot_toast, 'Video saved')
         with path.open('rb') as stream:
             self.assertEqual(stream.read(4), b'RIFF')
-        self.pad('b', 'b', 'b')
+        self.pad('b', 'b', 'b', 'b', 'b')
         self.assertIsNone(viewer.panel)
         self.assertTrue(viewer.playing)
         self.assertEqual(viewer.position, 23)
@@ -166,29 +183,139 @@ class ClipWindowTests(HallWindow, unittest.TestCase):
     def test_cancel_during_export_and_reject_nonvideo_destination(self):
         page, viewer = self.open()
         self.key('e')
+        with patch('pop2.video_menu.encoder', return_value=None):
+            self.click('save_clip')
         panel = viewer.panel
         path = self.path.with_suffix('.sav')
         with patch('tkinter.filedialog.asksaveasfilename', return_value=str(path)):
-            self.click('save_clip')
+            self.click('save_video')
         self.assertFalse(path.exists())
-        self.assertIsNone(panel.job)
-        gate, entered = Event(), Event()
-
-        def wait(clip, path, *, progress):
-            entered.set()
-            gate.wait(5)
-            progress(.5)
-
-        with patch('tkinter.filedialog.asksaveasfilename', return_value=str(path.with_suffix('.avi'))), \
-                patch.object(Clip, 'export', wait):
-            self.click('save_clip')
-            self.assertTrue(entered.wait(5))
-            self.key('Escape')
-            gate.set()
-            panel.job.worker.join(5)
-        self.assertTrue(panel.poll(page))
-        self.assertIn('cancelled', panel.message)
+        self.assertFalse(self.scene.video_exports.jobs)
+        path = path.with_suffix('.avi')
+        path.write_bytes(b'earlier export')
+        with patch('tkinter.filedialog.asksaveasfilename', return_value=str(path)):
+            self.click('save_video')
+        self.click('pause_video')
+        self.assertIn('Resume', self.labels())
+        self.click('cancel_video')
+        self.assertEqual(page.focus, 'keep')
+        self.key('Escape')
+        self.assertTrue(panel.videos.job.paused)
+        self.click('cancel_video')
+        self.click('discard')
+        self.wait_for_exports()
+        self.assertEqual(panel.videos.job.label, 'Cancelled')
+        self.assertEqual(path.read_bytes(), b'earlier export')
         self.assertIs(viewer.panel, panel)
+
+    def test_options_keep_primary_choose_full_and_restore_the_exact_trim(self):
+        from pop2.clip_settings import LABELS, Settings
+
+        page, viewer = self.open()
+        self.key('e')
+        trim = viewer.panel
+        trim.set_edge('start', 10)
+        trim.set_edge('stop', viewer.total - 5)
+        with patch('pop2.video_menu.encoder', return_value='ffmpeg'), \
+                patch('pop2.video_menu.installed_sources', return_value=tuple(LABELS)):
+            self.click('save_clip')
+        panel = viewer.panel
+        self.assertEqual((panel.start, panel.stop), (10, viewer.total - 5))
+        self.click('range')
+        self.assertEqual((panel.start, panel.stop), (0, viewer.total))
+        self.assertNotIn('format', panel.controls)
+        self.click('scale')
+        self.assertEqual(panel.settings.scale, 6)
+        self.key('Return', flags=1)
+        self.assertEqual(panel.settings.scale, 4)
+        self.click('quality')
+        self.key('Left')
+        self.click('encoder')
+        self.click('audio')
+        self.click('all_tracks')
+        self.click('main_dos-mt32')
+        self.assertEqual(panel.settings.tracks[0], 'dos-mt32')
+        self.click('solo')
+        self.click('dos-mt32')
+        self.assertEqual(panel.settings.tracks, ('dos-mt32',))
+        self.click('main_mac')
+        self.key('Escape')
+        self.assertEqual(panel.settings, Settings(4, 'High', 'CPU', ('mac', 'dos-mt32')))
+        self.assertEqual(page.focus, 'audio')
+        self.click('range')
+        self.click('format')
+        self.assertNotIn('audio', panel.controls)
+        self.assertTrue({'AVI', '512 x 384'} <= self.labels())
+        self.key('Escape')
+        self.assertIs(viewer.panel, trim)
+        self.assertEqual((trim.start, trim.stop), (10, viewer.total - 5))
+        self.assertEqual(Settings.read(self.path), Settings())  # no export yet
+        with patch('pop2.video_menu.installed_sources', return_value=tuple(LABELS)):
+            self.click('save_clip')
+            self.assertEqual(viewer.panel.settings, panel.settings)
+
+    def test_leave_replay_reopen_in_library_and_resume_while_playing(self):
+        scene = self.scene
+        page, viewer = self.open()
+        self.key('e')
+        with patch('pop2.video_menu.encoder', return_value=None):
+            self.click('save_clip')
+        path = self.path.with_name('clipe de teste.avi')
+        with patch('tkinter.filedialog.asksaveasfilename', return_value=str(path)):
+            self.click('save_video')
+        self.click('pause_video')
+        job = viewer.panel.videos.job
+        for _ in range(4):
+            self.key('Escape')
+        self.assertTrue(scene.death.prompt_visible)
+        self.assertIsNone(scene.game_menu)
+        self.assertTrue(job.paused)
+        scene.open_hall_of_fame()
+        self.click('replays')
+        self.click('exports')
+        self.assertIs(scene.game_menu.hall_page.library.videos.job, job)
+        self.assertIn('Resume', self.labels())
+        self.click('pause_video')
+        for _ in range(3):
+            self.key('Escape')
+        self.assertIsNone(scene.game_menu)
+        self.key('space')
+        self.wait_for_exports()
+        self.assertTrue(job.saved)
+        self.assertTrue(path.is_file())
+        self.assertEqual(scene.screenshot_toast, 'Video saved')
+        scene.open_hall_of_fame()
+        self.click('replays')
+        self.click('exports')
+        with patch('pop2.video_history.open_video') as play:
+            self.click('play_video')
+            play.assert_called_once_with(path)
+        with patch('pop2.screenshot_gallery.open_capture_folder') as folder:
+            self.click('folder')
+            folder.assert_called_once_with(path.parent)
+
+    def test_exit_prompt_can_return_to_the_game_then_finish_a_paused_job(self):
+        scene = self.scene
+        self.open()
+        self.key('e')
+        with patch('pop2.video_menu.encoder', return_value=None):
+            self.click('save_clip')
+        path = self.path.with_suffix('.avi')
+        with patch('tkinter.filedialog.asksaveasfilename', return_value=str(path)):
+            self.click('save_video')
+        self.click('pause_video')
+        queue = scene.video_exports
+        channel = queue.channel
+        with patch('tkinter.messagebox.askyesnocancel', side_effect=[None, True]), \
+                patch.object(scene.root, 'destroy') as leave:
+            scene.exit_game()
+            leave.assert_not_called()
+            self.assertTrue(queue.pending[0].paused)
+            scene.exit_game()
+            leave.assert_called_once_with()
+        self.assertIsNone(queue.channel)
+        self.assertEqual(channel.process.wait(timeout=20), 0)
+        self.assertTrue(path.is_file())
 
     def test_uncovered_picture_and_real_health_strip(self):
         page, viewer = self.open()

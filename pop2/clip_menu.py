@@ -1,14 +1,13 @@
 """Trim a short local video without seeking or resuming the original viewer."""
 
 from bisect import bisect_left, bisect_right
-from pathlib import Path
 from types import SimpleNamespace
 import time
 
 from pop2 import menu_theme
 from pop2.campaign_timer import TICKS_PER_SECOND, format_time
 from pop2.clip_audio import MAX_SECONDS, MAX_TICKS, preview_sound
-from pop2.clip_video import Clip, Export, clean_frame
+from pop2.clip_video import clean_frame
 from pop2.ghost_highlights import clip_for
 from pop2.ghost_pictures import ReplayPictures, VIEW_ERRORS
 from pop2.ghost_preview import SeekPreview
@@ -55,13 +54,13 @@ class ClipMenu(ToolPage):
     def __init__(self, page, *, mark=None):
         self.viewer = page.ghost.viewer
         self.track = self.viewer.track
-        self.job = self.play = None
+        self.play = None
+        self.video_settings = None
         self.message = ''
         self.previews = {edge: SeekPreview(self.track, self.viewer.resources) for edge in ('start', 'stop')}
         self.original = suggestion(self.viewer, mark)
         self.start, self.stop = self.original
         self.edge = 'start'
-        self.percent = 0
         super().__init__(page)
         self.window()
         page.focus = 'preview_clip'
@@ -83,8 +82,6 @@ class ClipMenu(ToolPage):
 
     @property
     def controls(self):
-        if self.job:
-            return {'back': CLOSE}
         if self.play:
             return {'back': (171, 365, 341, 383)}
         # Include the outside half of both handles. Menu bounds exclude
@@ -93,17 +90,9 @@ class ClipMenu(ToolPage):
 
     @property
     def waiting(self):
-        return bool(self.job or self.play or any(p.waiting or p.dirty for p in self.previews.values()))
+        return bool(self.play or any(p.waiting or p.dirty for p in self.previews.values()))
 
     def poll(self, page):
-        if self.job:
-            if not self.job.worker.is_alive():
-                self.message = self.job.status or 'Could not save this clip.'
-                self.job = None
-                page.focus = 'save_clip'
-                return True
-            previous, self.percent = self.percent, self.job.progress
-            return previous != self.percent
         if self.play:
             if self.play.started is None:
                 return True
@@ -137,29 +126,13 @@ class ClipMenu(ToolPage):
         self.play = None
         page.focus = 'preview_clip'
 
-    def export(self, page, destination):
-        self.viewer.dragging = False
-        clip = Clip(self.track, self.viewer.resources, self.start, self.stop, self.viewer.ambience)
-        try:
-            self.job = Export(clip, Path(destination))
-        except (RuntimeError, OSError):
-            self.message = 'Could not start the export.'
-            return
-        self.percent = 0
-        page.focus = 'back'
-
     def dispose(self):
         self.viewer.dragging = False
         self.stop_sound()
-        if self.job:
-            self.job.cancelled.set()
         for preview in self.previews.values():
             preview.close()
 
     def close(self, page):
-        if self.job:
-            self.job.cancelled.set()
-            return 'changed'
         if self.play:
             self.stop_preview(page)
             return 'changed'
@@ -201,13 +174,13 @@ class ClipMenu(ToolPage):
         self.set_edge(self.edge, tick)
 
     def turn(self, page, delta):
-        if self.job or self.play:
+        if self.play:
             return False
         self.set_edge(self.edge, getattr(self, self.edge) + delta * TICKS_PER_SECOND)
         return True
 
     def key(self, page, key, backwards):
-        if self.job or self.play:
+        if self.play:
             if key in ('Return', 'KP_Enter', 'space'):
                 return self.close(page)
             return 'changed'
@@ -244,7 +217,7 @@ class ClipMenu(ToolPage):
         if key == 'back':
             return self.close(page)
         if key == 'save_clip':
-            return 'save_clip'
+            return 'video_settings'
         if key == 'preview_clip':
             self.start_preview(page)
         elif key == 'trim' and x is not None:
@@ -283,8 +256,7 @@ class ClipMenu(ToolPage):
         view.page = page
         view.title('Export clip', radius=95)
         view.text(format_time(self.stop - self.start), 98, 46, view.gold, width=100)
-        if not self.job:
-            view.button('reset_trim', 'Reset')
+        view.button('reset_trim', 'Reset')
         focus = page.focus
         boxes = []
         for edge, label, x in (('start', 'Start', 64), ('stop', 'End', 278)):
@@ -302,37 +274,29 @@ class ClipMenu(ToolPage):
                 view.image.info[key] = rect, picture
             else:
                 view.text('...' if preview.waiting else 'No preview', x + 85, 130, view.muted)
-            if not self.job:
-                view.button(edge, '')
-                view.arrow_button(edge + '_less', -1)
-                view.arrow_button(edge + '_more', 1)
+            view.button(edge, '')
+            view.arrow_button(edge + '_less', -1)
+            view.arrow_button(edge + '_more', 1)
             view.text(label + '  ' + format_time(getattr(self, edge)), x + 85, 210,
                       view.gold if selected else view.white, width=130)
 
-        if self.job:
-            view.draw.rectangle((48, 239, 464, 247), fill=c('#303030'))
-            view.draw.rectangle((48, 239, 48 + round(416 * self.percent / 100), 247), fill=view.gold)
-            status = 'Cancelling...' if self.job.cancelled.is_set() else f'Exporting   {self.percent}%'
-            view.text(status, 256, 273, view.gold)
-            view.button('back', 'Cancel')
-        else:
-            def at(tick):
-                return BAR[0] + round((tick - self.left) / (self.right - self.left) * (BAR[2] - BAR[0]))
+        def at(tick):
+            return BAR[0] + round((tick - self.left) / (self.right - self.left) * (BAR[2] - BAR[0]))
 
-            left, right = at(self.start), at(self.stop)
-            view.draw.rectangle((48, 240, 464, 245), fill=c('#626262'))
-            view.draw.rectangle((left, 240, right, 245), fill=view.gold)
-            for x, edge in ((left, 'start'), (right, 'stop')):
-                ink = view.white if self.edge == edge else view.gold
-                view.draw.rectangle((x - 2, 235, x + 2, 250), fill=ink)
-            hint = ('Preview with game effects. No music.' if focus == 'preview_clip' else
-                    'Save the game, life and sound effects.' if focus == 'save_clip' else
-                    'Return without moving the replay.' if focus == 'back' else
-                    'Restore the suggested clip.' if focus == 'reset_trim' else
-                    f'Drag or use arrows. Up to {MAX_SECONDS} seconds.')
-            view.text(self.message or self.viewer.notice or hint, 256, 273, view.muted, width=412)
-            view.button('preview_clip', 'Preview')
-            view.button('save_clip', 'Export')
-            view.button('back', 'Back')
+        left, right = at(self.start), at(self.stop)
+        view.draw.rectangle((48, 240, 464, 245), fill=c('#626262'))
+        view.draw.rectangle((left, 240, right, 245), fill=view.gold)
+        for x, edge in ((left, 'start'), (right, 'stop')):
+            ink = view.white if self.edge == edge else view.gold
+            view.draw.rectangle((x - 2, 235, x + 2, 250), fill=ink)
+        hint = ('Preview with game effects. No music.' if focus == 'preview_clip' else
+                'Choose clip or full run, quality and audio.' if focus == 'save_clip' else
+                'Return without moving the replay.' if focus == 'back' else
+                'Restore the suggested clip.' if focus == 'reset_trim' else
+                f'Drag or use arrows. Up to {MAX_SECONDS} seconds.')
+        view.text(self.message or self.viewer.notice or hint, 256, 273, view.muted, width=412)
+        view.button('preview_clip', 'Preview')
+        view.button('save_clip', 'Export')
+        view.button('back', 'Back')
         menu_theme.watermark(view.image, PANEL, avoid=tuple(boxes))
         return view.image

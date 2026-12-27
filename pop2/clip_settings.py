@@ -4,9 +4,9 @@ from dataclasses import asdict, dataclass, replace
 import json
 from pathlib import Path
 
-from pop2.audio import MAC_MUSIC, DOS_SB_MUSIC, DOS_MT32_MUSIC, DOS_SPEAKER_MUSIC
+from pop2.audio import MAC_MUSIC, DOS_SB_MUSIC, DOS_MT32_MUSIC, DOS_SPEAKER_MUSIC, DOS_MUSIC_SOURCES, dos_music
 from pop2.ghost_files import write_bytes
-from pop2.hall_of_fame import HALL_PATH
+from pop2.paths import ASSET_DIR
 
 
 EFFECTS = 'effects'
@@ -20,6 +20,14 @@ LABELS = {
 SCALES = (2, 4, 6)
 QUALITIES = ('Compact', 'High', 'Maximum')
 ENCODERS = ('Auto', 'CPU', 'GPU')
+
+
+def installed_sources(directory=ASSET_DIR / 'audio'):
+    """Offline mixing also works when the computer has no audio device."""
+    if not (directory / 'manifest.json').is_file():
+        return (EFFECTS,)
+    dos = [s for s in DOS_MUSIC_SOURCES if dos_music(directory, s)]
+    return (MAC_MUSIC, *dos, EFFECTS)
 
 
 @dataclass(frozen=True)
@@ -58,6 +66,8 @@ class Settings:
 
     @classmethod
     def read(cls, path=None):
+        from pop2.hall_of_fame import HALL_PATH
+
         try:
             target = Path(path or HALL_PATH).with_name('video-settings.json')
             return cls.parse(json.loads(target.read_text(encoding='utf-8')))
@@ -65,6 +75,8 @@ class Settings:
             return cls()
 
     def save(self, path=None):
+        from pop2.hall_of_fame import HALL_PATH
+
         try:
             target = Path(path or HALL_PATH).with_name('video-settings.json')
             write_bytes(target, json.dumps(asdict(self)).encode('utf-8'))

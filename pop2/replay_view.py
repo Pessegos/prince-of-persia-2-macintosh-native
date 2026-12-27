@@ -19,6 +19,9 @@ def current_box(index):
 
 def library_controls(hall):
     library = hall.library
+    if library.view == 'exports':
+        yield from library.videos.controls.items()
+        return
     if library.view == 'remove':
         yield 'cancel', (81, 255, 243, 286)
         yield 'confirm', (269, 255, 431, 286)
@@ -30,6 +33,7 @@ def library_controls(hall):
     elif library.view == 'list':
         if library.current:
             yield 'current', (48, 33, 181, 59)
+        yield 'exports', (331, 33, 464, 59)
         for key, x, right in zip(library.TABS, (48, 137, 240, 360), (133, 236, 356, 464)):
             yield key, (x, 66, right, 94)
         for i in range(len(library.visible)):
@@ -93,9 +97,10 @@ def listing(view):
     favorites = library.tab == 'favorites'
     if library.current:
         view.button('current', 'Current run')
-        view.title('Replays', center=327, radius=137)
+        view.title('Replays', radius=68)
     else:
-        view.title('Replays')
+        view.title('Replays', center=187, radius=131)
+    view.button('exports', library.videos.title)
     view.tabs(library.TABS, ('Mine', 'Imported', 'Unfinished', 'Favorites'), library.tab)
     time_label = 'Duration' if favorites or library.tab == 'unfinished' else 'Play time'
     for label, x, align in [('Name', 81, 'left'), ('Source' if favorites else 'Date', 253, 'left'),
@@ -151,6 +156,8 @@ def listing(view):
             hint = 'Open a replay to watch, rename or share it.'
     elif hall.focus == 'current':
         hint = 'Watch or save your run so far.'
+    elif hall.focus == 'exports':
+        hint = 'Check progress or open a saved video.'
     elif hall.focus == 'import':
         hint = 'Imported runs stay out of your scores.'
     else:
@@ -256,7 +263,9 @@ def detail(view):
 
 def draw_library(view):
     library = view.page.library
-    if library.view == 'current':
+    if library.view == 'exports':
+        library.videos.draw(view)
+    elif library.view == 'current':
         current_run(view)
     elif library.view == 'list':
         listing(view)

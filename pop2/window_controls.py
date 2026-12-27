@@ -431,6 +431,10 @@ class WindowControls(InputRouting):
     career = None
 
     def create_window(self, title, scale=2, root=None):
+        from pop2.video_jobs import Exports
+
+        self.video_exports = Exports()
+        self.video_timer = None
         self.screenshot_settings = ScreenshotSettings.load()
         self.screenshot_viewport = None
         self.screenshot_toast = None
@@ -511,6 +515,7 @@ class WindowControls(InputRouting):
             self._bind_game("<Destroy>", self.destroy_cutscene_viewer, add="+")
         self._bind_game("<Destroy>", self.close_bitmap_presenter, add="+")
         self._bind_game("<Destroy>", self.cancel_dos_preparation, add="+")
+        self._bind_game("<Destroy>", self.stop_video_exports, add="+")
         self._bind_game("<KeyPress-Escape>", lambda event: self.run_key_binding("Escape", True, event))
         self._bind_game("<KeyRelease-Escape>", lambda event: self.run_key_binding("Escape", False, event))
         self._bind_game("<Alt-Return>", self.toggle_fullscreen)
@@ -529,6 +534,24 @@ class WindowControls(InputRouting):
         return set(self.root.tk.splitlist(self.root.tk.call('after', 'info')))
 
     def exit_game(self):
+        queue = getattr(self, 'video_exports', None)
+        if queue and queue.pending:
+            from tkinter import messagebox
+
+            if getattr(self, 'replay_dialog_active', False):
+                return
+            self.replay_dialog_active = True
+            try:
+                keep = messagebox.askyesnocancel(
+                    'Video export', 'Finish your video exports after leaving the game?',
+                    detail='Yes resumes and completes all exports. No cancels them. Cancel returns to the game.',
+                    parent=self.root)
+            finally:
+                self.replay_dialog_active = False
+                self.pause_resume_keys.update(self.window_keys_down)
+            if keep is None:
+                return
+            queue.close(keep=keep)
         if getattr(self, 'return_to_launcher', False):
             self.root.quit()
         else:
@@ -1147,7 +1170,10 @@ class WindowControls(InputRouting):
     def show_screenshot_toast(self, filename, *, error=False):
         # The interface font has no underscore: the file's name is shown as the
         # Screenshots page shows it, with spaces ("PoP2 2026-11-17 18.15.37.png").
-        self.screenshot_toast = filename if error else f"Saved screenshot as {filename.replace('_', ' ')}"
+        self.show_toast(filename if error else f"Saved screenshot as {filename.replace('_', ' ')}")
+
+    def show_toast(self, message):
+        self.screenshot_toast = message
         after_id = getattr(self, "screenshot_toast_after_id", None)
         if after_id is not None:
             try:
@@ -1619,6 +1645,7 @@ class WindowControls(InputRouting):
         clip = death_clip(self.recording, self.recording.dying)
         self.open_game_menu('hall', render=False)
         page = self.game_menu.hall_page = HallOfFamePage(direct_replay=True)
+        page.library.videos.queue = self.video_exports
         page.speed.ghost.resources = self.resources
         self.apply_game_action(page.speed.ghost.watch(page.speed, clip, ending='death', direct=True))
 
@@ -2030,7 +2057,13 @@ class WindowControls(InputRouting):
         elif action == 'read_ultimate':
             panel = menu.hall_page.speed.ultimate
             self.root.after(16, self.poll_ultimate, panel, panel.pending)
-        elif action == 'save_clip':
+        elif action == 'video_settings':
+            from pop2.video_menu import VideoMenu
+
+            viewer = menu.hall_page.speed.ghost.viewer
+            viewer.panel = VideoMenu(menu.hall_page)
+            self.redraw_menu()
+        elif action == 'save_video':
             self.export_replay_clip(menu.hall_page.speed)
         elif action in ('replay_import', 'replay_export'):
             self.share_hall_replay(menu.hall_page, exporting=action == 'replay_export')
@@ -2093,31 +2126,29 @@ class WindowControls(InputRouting):
 
     def export_replay_clip(self, page):
         from tkinter import filedialog
-        from pop2.clip_video import encoder
 
         viewer = page.ghost.viewer
         panel = viewer.panel
-        if getattr(self, 'replay_dialog_active', False) or panel.job:
+        if getattr(self, 'replay_dialog_active', False):
             return
         self.replay_dialog_active = True
         try:
-            types = [('AVI video', '*.avi')]
-            if encoder():
-                types.insert(0, ('MP4 video', '*.mp4'))
-            extension = types[0][1][1:]
+            extension = '.mp4' if panel.mp4 else '.avi'
+            types = [('MP4 video', '*.mp4')] if panel.mp4 else [('AVI video', '*.avi')]
             directory = getattr(self, 'clip_folder', Path.home() / 'Videos')
             level = viewer.track.section_at(panel.start).number
-            name = f'PoP2 - Level {level} - {panel.start // 60}s'
+            name = 'PoP2 - Full run' if panel.full else f'PoP2 - Level {level} - {panel.start // 60}s'
             chosen = filedialog.asksaveasfilename(
-                title='Export clip', parent=self.root, initialfile=name, defaultextension=extension,
+                title='Export video', parent=self.root, initialfile=name, defaultextension=extension,
                 initialdir=str(directory if directory.is_dir() else Path.home()), filetypes=types)
             if chosen and viewer.panel is panel:
                 path = Path(chosen)
-                if path.suffix.lower() not in {pattern[1:] for _, pattern in types}:
-                    panel.message = 'Choose a video format from the list.'
-                else:
+                if path.suffix.lower() != extension:
+                    panel.message = f'Choose a file ending in {extension}'
+                elif panel.export(page, path):
                     self.clip_folder = path.parent
-                    panel.export(page, path)
+                    if self.video_timer is None:
+                        self.video_timer = self.root.after(200, self.poll_video_exports)
         except (OSError, tk.TclError):
             panel.message = 'Cannot open the file picker.'
         finally:
@@ -2126,6 +2157,42 @@ class WindowControls(InputRouting):
         if viewer.panel is panel:
             self.redraw_menu()
             self.schedule_route_viewer(viewer)
+
+    def stop_video_exports(self, event):
+        if event.widget is self.root:
+            if self.video_timer is not None:
+                self.root.after_cancel(self.video_timer)
+                self.video_timer = None
+            self.video_exports.close()
+
+    def poll_video_exports(self):
+        self.video_timer = None
+        queue = self.video_exports
+        menu = self.game_menu
+        playing = menu is None and self.dev_menu is None and not self.paused
+        completed = queue.poll(playing=playing)
+        if queue.pending:
+            self.video_timer = self.root.after(250, self.poll_video_exports)
+        hall = menu.hall_page if menu is not None and menu.page == 'hall' else None
+        visible = False
+        if hall:
+            speed = hall.speed
+            panel = speed.ghost.viewer.panel if speed.view == 'watch' else None
+            if getattr(panel, 'section', None) in ('exports', 'options'):
+                if panel.section == 'exports':
+                    hall.library.videos.refresh(speed)
+                visible = True
+            elif not speed.view and hall.library.view in ('list', 'exports'):
+                if hall.library.view == 'exports':
+                    hall.library.videos.refresh(hall)
+                visible = True
+        if completed:
+            notices = {'saved': 'Video saved', 'partial': 'Video saved with incomplete audio',
+                       'failed': 'Video export failed', 'conflict': 'Video destination changed',
+                       'cancelled': 'Video export cancelled'}
+            self.show_toast(notices[completed[-1].status])
+        elif visible:
+            self.redraw_menu()
 
     def share_hall_replay(self, hall, *, exporting):
         """Use a native picker. Focus transfer must not pause the game on return."""
@@ -2241,6 +2308,7 @@ class WindowControls(InputRouting):
                     and menu.hall_page.editing and not menu.hall_page.draft):
                 menu.hall_page.open_keyboard()
         menu.hall_page.details_key = self.hall_details_key()
+        menu.hall_page.library.videos.queue = self.video_exports
         if self.career is not None:
             menu.hall_page.career_store = self.career.store
         speed = menu.hall_page.speed
@@ -4503,6 +4571,8 @@ class WindowControls(InputRouting):
         from pop2.career import Career
 
         self.presence.configure()
+        if not getattr(self, 'return_to_launcher', False):
+            self.root.protocol('WM_DELETE_WINDOW', self.exit_game)
         self.career = Career() if getattr(self, 'terrain_enabled', False) else None
         try:
             self.root.mainloop()

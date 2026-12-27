@@ -18,7 +18,7 @@ from pop2.clip_audio import SAMPLES
 from pop2.clip_mix import Mix
 from pop2.clip_mp4 import command
 from pop2.clip_profiles import candidates, video_options
-from pop2.clip_settings import LABELS, Settings
+from pop2.clip_settings import LABELS, Settings, installed_sources
 from pop2.clip_stream import name_tracks
 from pop2.clip_video import Clip, encoder, spans
 from pop2.ghost_sound import MUSIC, SILENCE
@@ -115,8 +115,10 @@ class VideoTests(unittest.TestCase):
         (folder / 'manifest.json').write_text(json.dumps({'schema': 1, 'cues': {'24': entry}}))
 
     def test_music_offset_silence_and_separate_effects_across_windows(self):
+        self.assertEqual(installed_sources(self.root), ('effects',))
         self.bank('', 3000)
         self.bank('dos-sb', 5000)
+        self.assertEqual(installed_sources(self.root), ('mac', 'dos-sb', 'effects'))
         self.part.stage.sounds = [(0, [(MUSIC, 24, 70)]), (12, [(SILENCE, 0, 0)])]
         mixer = Mix(self.track, ('mac', 'dos-sb', 'effects'), directory=self.root)
         whole = mixer.window(0, 120)
