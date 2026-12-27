@@ -3,6 +3,7 @@
 import hashlib
 from io import BytesIO
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -41,6 +42,29 @@ main(['--export-video'])
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
+
+    def test_windows_assembler_can_be_local_to_the_build_environment(self):
+        root = self.root / 'msys'
+        tools = root / 'mingw64/bin'
+        scripts = self.root / 'venv/Scripts'
+        for folder in (tools, scripts, root / 'usr/bin'):
+            folder.mkdir(parents=True)
+        (tools / 'gcc.exe').touch()
+        (root / 'usr/bin/bash.exe').touch()
+        for name in ('crt', 'libgcc', 'libstdc++', 'libwinpthread'):
+            (root / 'mingw64/share/licenses' / name).mkdir(parents=True)
+        with patch.object(ff, 'msys_root', return_value=root), \
+                patch.object(sys, 'executable', str(scripts / 'python.exe')), \
+                patch.object(sys, 'prefix', str(scripts.parent)):
+            with self.assertRaisesRegex(RuntimeError, 'NASM'):
+                ff.windows_environment(self.root / 'missing', {})
+            (scripts / 'nasm.exe').touch()
+            env = {'PATH': 'other programs'}
+            ff.windows_environment(self.root / 'local', env)
+            self.assertEqual(env['PATH'].split(os.pathsep), list(map(str, (tools, root / 'usr/bin', scripts))))
+            (tools / 'nasm.exe').touch()
+            ff.windows_environment(self.root / 'system', env)
+            self.assertEqual(env['PATH'].split(os.pathsep), list(map(str, (tools, root / 'usr/bin'))))
 
     def test_bad_download_or_cached_source_cannot_reach_the_build(self):
         expected = hashlib.sha256(b'known').hexdigest()

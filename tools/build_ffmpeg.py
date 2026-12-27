@@ -162,8 +162,16 @@ def windows_environment(notices, env):
     flavor = next((name for name in ('ucrt64', 'mingw64') if (root / name / 'bin/gcc.exe').is_file()), None)
     if not shell.is_file() or not flavor:
         raise RuntimeError('Building FFmpeg needs MSYS2 with GCC. See docs/WINDOWS_BUILDS.md')
+    tools = [root / flavor / 'bin', root / 'usr/bin']
+    if not any((folder / 'nasm.exe').is_file() for folder in tools):
+        # A local build environment can supply the assembler without
+        # modifying the machine's MSYS2 install or inheriting all of PATH.
+        scripts = Path(sys.executable).parent
+        if sys.prefix == sys.base_prefix or not (scripts / 'nasm.exe').is_file():
+            raise RuntimeError('Building FFmpeg needs NASM. See docs/WINDOWS_BUILDS.md')
+        tools.append(scripts)
     env.update(MSYSTEM=flavor.upper(), CHERE_INVOKING='1',
-               PATH=os.pathsep.join(map(str, (root / flavor / 'bin', root / 'usr/bin'))))
+               PATH=os.pathsep.join(map(str, tools)))
     licenses = root / flavor / 'share/licenses'
     for name in ('crt', 'libgcc', 'libstdc++', 'libwinpthread'):
         shutil.copytree(licenses / name, notices / 'mingw-w64' / name)

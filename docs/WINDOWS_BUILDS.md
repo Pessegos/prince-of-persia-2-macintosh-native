@@ -23,6 +23,9 @@ pacman -S --needed mingw-w64-ucrt-x86_64-{gcc,pkgconf,nasm,cmake,ninja} diffutil
 
 An existing MINGW64 environment with the equivalent packages also works.
 Set `POP2_MSYS2` to the MSYS2 root when it is outside `C:\msys64`.
+If NASM is missing in an existing MSYS2 install, the build also accepts
+`nasm.exe` beside Python in the build virtual environment's `Scripts`
+directory. This tool is only used to assemble the x64 encoder.
 Players need neither MSYS2 nor a separate FFmpeg installation.
 
 ```powershell
