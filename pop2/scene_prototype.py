@@ -1424,7 +1424,7 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
         if getattr(self, "level_map", None) is None:
             return False
         state = self.sequence_state
-        boundary = self.level_map.step_boundary(
+        boundary = self.level_map.player_step_boundary(
             self.room_id, self.terrain_motion.row, state,
             self.frames[state.action], self.player_bounds())
         # GenCtrl 6:11a0-11d6: fresh forward near a solid barrier
@@ -1462,9 +1462,11 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
             if getattr(self, "level_map", None) is not None:
                 if getattr(self, "step_warning_direction", 0) == direction:
                     return False
-                boundary = self.level_map.step_boundary(
+                boundary = self.level_map.player_step_boundary(
                     self.room_id, self.terrain_motion.row, self.sequence_state,
                     self.frames[self.sequence_state.action], self.player_bounds(), cautious=True)
+                if boundary is None:
+                    return False
                 step, self.step_cautious = plan_cautious_step(
                     boundary, getattr(self, "step_cautious", True))
                 if step.sequence_id == 44 and direction in self.held_directions:

@@ -109,12 +109,37 @@ addition to the marked column 4. The quick route now registers 5 and 2
 on level updates 113 and 131, reaches gate phase 20 on 189 and enters
 level 3. The unchanged tape still reaches phase 20 on 244.
 
+### Keeping the Prince's feet on the sand
+
+The Windows port allows for the wide base of the stone door in native
+room 1. Its closed right edge at boot height is X85 (CUST 4000, record 2).
+The original type-1 barrier ends at X72. For contact from the shore,
+the Prince's last step and the start of a vertical jump, the port uses
+X85 minus three pixels per opening phase until X72 takes over at phase 5.
+The [native distance query](research/gate-barrier-distances.md) and
+the phase-19 passage check are unchanged.
+
+On the run, the port checks the base with the six-pixel reach of the
+braking foot while the upper body still meets the original barrier.
+Otherwise the outstretched arm would replace pose 7 at X91 with a bump
+and delay the last stone by three updates on the quick route above.
+
+From X119 facing left, two short Left presses now stop at X93 with
+the toe at X90. Repeated presses and Shift steps keep the four pixels
+of clearance instead of triggering a full SEQS:42 step into the rock.
+The test compares the resting sprite with the door's opaque pixels.
+The port limits the SEQS:47 retreat from this rock to X116. Without
+that limit, a forward jump against the door from X119 ends at X122.
+Turning around there puts the Prince in quicksand if the first stone
+has sunk. X116 is the last safe start for a turn. At X117 the turning
+foot reaches X125 on pose 48, in the first stone's column.
+
 ### Turning and jumping beside the closed door
 
-The playtest recording crosses behind the closed door while facing away
-from it. A hidden replay supplies X119 facing left on native room 1's
-middle row. Two short Left inputs settle at X80. Right turns the Prince
-to X89, and Up selects SEQS:28. On pose 72 his collision edges are
+The original playtest recording crossed behind the closed door while
+facing away from it. From X119 facing left on native room 1's middle
+row, two short Left inputs used to settle at X80. Right turned the Prince
+to X89, and Up selected SEQS:28. On pose 72 his collision edges are
 60..95. Pose 73 widens them to 58..96. The port's overlap recovery treated
 the right edge's growth as a fresh approach to the gate's left face at
 X62, pushing the Prince to X38 with the first bump pose.
@@ -130,8 +155,9 @@ and passes at phase 19.
 
 The port uses its existing edge-crossing admission for the desert gate
 during the Prince's SEQS:14/28. The replay completes the jump on the
-shore at closed phases 0 and 18. A separate gate control checks the
-front-side correction and phase-19 opening threshold.
+shore from the new X93 stop (turn to X102) at phase 0 and the X80 stop
+at phase 18. It also checks the old X80 start at phase 0. Holding Left
+through the opening starts the run on phase 19 and reaches level 3.
 
 ## Manual Challenge
 

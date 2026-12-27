@@ -241,6 +241,16 @@ class LevelMap:
             return tile.foreground & 0x1f < 19
         return stone_gate_blocks(tile.foreground, bounds, state)
 
+    def desert_door_lip(self, room, row):
+        """Outer rock at boot height while it projects past the gate's X72 face."""
+        if self.desert is not None and room == 0 and row == 1:
+            # CUST 4000, record 2 ends at X85 on the sand. DrawDsrtExit
+            # slides the door three pixels left per opening phase.
+            edge = 85 - 3 * self.desert.gate
+            if edge > 72:
+                return edge
+        return None
+
     def supports(self, room, column, row):
         tile = self.tile(room, column, row)
         return tile.room is not None and tile.kind not in EMPTY_TILES
@@ -280,6 +290,21 @@ class LevelMap:
                 return None
             adjustment = -13
         return (13 + adjustment) * direction
+
+    def player_step_boundary(self, room, row, state, record, bounds, *, cautious=False):
+        """Allow room for the foot of the beach door when moving towards it."""
+        if self.desert is not None and not state.facing:
+            # The rock projects into the next cell. Even a step from the
+            # first stone can reach it before the usual two-cell scan sees it.
+            lip = self.desert_door_lip(room, row)
+            if lip is not None and bounds[0] - lip < 42:
+                clearance = max(0, bounds[0] - lip)
+                if cautious and clearance <= 4:
+                    # Already at the stop. DoStepFwd's full SEQS 42 fallback
+                    # would bump him back on every other press.
+                    return None
+                return StepBoundary(clearance, 1, 4)
+        return self.step_boundary(room, row, state, record, bounds, cautious=cautious)
 
     def step_boundary(self, room, row, state, record, bounds, *, cautious=False, column=None):
         # GetBarrDistances (4:5eae): inspect the supporting foot's tile and
@@ -702,7 +727,7 @@ class LevelMap:
         # DoJumpUp's ordinary fallback (6:1774-187c) tests the supporting
         # foot eight pixels forward before choosing low SEQS:14 / high 28.
         direction = 1 if state.facing else -1
-        boundary = self.step_boundary(room, row, state, record, bounds)
+        boundary = self.player_step_boundary(room, row, state, record, bounds)
         offset = ((boundary.clearance - 10) * direction
                   if boundary.clearance < 6 and boundary.barrier_type == 1 else 0)
         contact = floor_contact_x(state.target_x + offset + 8 * direction, state.facing, record)
@@ -1104,6 +1129,15 @@ class LevelMap:
                 left_offset, right_offset = BARRIER_OFFSETS[barrier]
                 wall_left = col * TILE_WIDTH + 22 + left_offset
                 wall_right = col * TILE_WIDTH + 72 - right_offset
+                if desert_exit and col == 0:
+                    lip = self.desert_door_lip(room, row)
+                    if lip is not None:
+                        if state is not None and state.source_sequence_id in (1, 200, 201, 202):
+                            # The running arm can pass above the base. Only
+                            # reserve the six pixels the braking toe reaches
+                            # in pose 53, so pose 7 can plant on the shore.
+                            lip -= max(0, new_x - 6 - left)
+                        wall_right = max(wall_right, lip)
                 # CheckBarr 4:4f8a-4fb4 only raises a gate side collision
                 # when that edge's mask changes. Already underneath it,
                 # leave crouching/crushing to CheckGateForKid instead.
@@ -1883,6 +1917,12 @@ class RooftopPhysics:
                         state.target_x -= 5 * direction
                         state.current_x = state.target_x
                     self.select(runtime, sequence)
+                    if (sequence == 47 and state.level_kind == 1 and not state.facing
+                            and collision_bounds[0] == self.map.desert_door_lip(motion.room, motion.row)):
+                        # The wider door plus SEQS 47's 16-pixel retreat can
+                        # leave no room to turn. A turn from X117 puts the
+                        # foot at X125, on the first (possibly sunken) stone.
+                        state.current_x = state.target_x = min(state.target_x, 116)
                     # Collide 4:5a3c-5a54 requests metal contact only for SEQS:64.
                     if sequence == 64:
                         state.sound_events.append(10)
