@@ -335,6 +335,10 @@ class ClipWindowTests(HallWindow, unittest.TestCase):
 
     def test_return_to_launcher_releases_the_video_saved_notice(self):
         scene = self.scene
+        scene.show_toast('Video export cancelled')
+        first = scene.screenshot_toast_after_id
+        scene.clear_screenshot_toast()
+        self.assertNotIn(first, scene._pending_timers())
         scene.show_toast('Video saved')
         timer = scene.screenshot_toast_after_id
         self.assertIn(timer, scene._pending_timers())

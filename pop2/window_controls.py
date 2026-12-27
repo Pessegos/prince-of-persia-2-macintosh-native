@@ -1216,8 +1216,7 @@ class WindowControls(InputRouting):
         self.render()
 
     def clear_screenshot_toast(self):
-        self.screenshot_toast = None
-        self.screenshot_toast_after_id = None
+        self.cancel_toast()
         self.render()
 
     def show_audio_notice(self, action, enabled):
