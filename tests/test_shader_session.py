@@ -16,7 +16,7 @@ from pop2.bitmap_presenter import CanvasBitmap
 from pop2.game_ui import VISIBLE_VIEWPORT, fit_viewport
 from pop2.preferences import DISPLAY_FILTERS, load_preferences
 from pop2.screenshots import ScreenshotSettings
-from pop2.slang.session import ERRORS, ShaderSession, enable, menu_label, menu_name
+from pop2.slang.session import ERRORS, ShaderSession, enable, menu_label, menu_name, prepare_display
 from tests import test_cutscene_viewer, test_game_menu
 from tests.test_slang_worker import DLL, PASS, ROOT, SHADER
 
@@ -284,22 +284,66 @@ class SessionTests(unittest.TestCase):
             bar = screen.crop((0, top, screen.width, screen.height))
             raw = s.native_viewport.crop((1, 364, 511, 384)).convert('RGB')
             clean = raw.resize(bar.size, Image.Resampling.NEAREST)
-            patterned = s.shaders.interface(clean, candidate.key, (0, top), screen.height)
-            self.assertTrue(bar.tobytes() == patterned.convert('RGB').tobytes())
-            self.assertTrue(bar.tobytes() != clean.tobytes())
+            self.assertEqual(bar.tobytes(), clean.tobytes())
         click(345, 374)
         self.assertIs(s.shaders.active, candidate)
         self.assertTrue(s.integer_scaling)
         self.assertFalse(menu.preview_filter or menu.shader_picker)
 
-    def test_cancel_file_load_shortcut_and_failed_file_leave_last_working_mode(self):
+    def test_preview_keeps_one_baseline_and_clean_controls_above_all_six_bitmap_filters(self):
         s = self.scene
         self.select('aperture')
-        kept = s.shaders.active
-        # The preview strip has already used the game's trusted UI renderer.
+        menu = self.start(1)
+        self.wait()
+        self.assertEqual(len(menu.display_choices), 6)
+        base = s.kept_menu_underlay().crop(VISIBLE_VIEWPORT)
+        prefixes = {}
+        with patch.object(s.canvas, 'winfo_ismapped', return_value=True), patch.object(CanvasBitmap, 'redraw'):
+            for integer in (False, True):
+                menu.preview_integer = integer
+                size = fit_viewport(1400, 800, integer=integer)[0]
+                top = round(menu.PREVIEW_TOP * size[1] / 384)
+                stride = (size[0] * 3 + 3) & ~3
+                controls = None
+                for key, name in menu.display_choices.items():
+                    menu.preview_filter = key
+                    s.redraw_menu()
+                    self.assertIsNone(s.image_ref)
+                    bitmap = s.bitmap_presenter.bitmap
+                    self.assertEqual(bitmap.size, size)
+                    actual = Image.frombytes('RGB', size, bitmap.tobytes(), 'raw', 'BGR', stride, -1)
+                    raw = s.native_viewport.crop(VISIBLE_VIEWPORT)
+                    strip = raw.crop((0, menu.PREVIEW_TOP, 510, 384)).convert('RGB')
+                    if name.startswith('CRT '):
+                        x = 87 - s.ui_font.text(name).width // 2
+                        prefixes[name] = strip.crop((x, 0, x + s.ui_font.text('CRT').width, 20)).tobytes()
+                    bar = strip.resize((size[0], size[1] - top), Image.Resampling.NEAREST)
+                    rest = strip.crop((175, 0, 510, 20)).tobytes()
+                    if controls is not None:
+                        self.assertEqual(rest, controls)
+                    controls = rest
+                    self.assertTrue(actual.crop((0, top, *size)).tobytes() == bar.tobytes(), name)
+                    # The whole game, including the last twenty native rows,
+                    # goes through the effect before the common bar is pasted.
+                    game = window_controls.render_filter(s, base, size, key).convert('RGB')
+                    self.assertTrue(actual.crop((0, 0, size[0], top)).tobytes()
+                                    == game.crop((0, 0, size[0], top)).tobytes(), name)
+                    photo = window_controls.display_frame(s, raw, size, key).convert('RGB')
+                    self.assertTrue(photo.tobytes() == actual.tobytes(), name)
+        self.assertEqual(len(prefixes), 4)
+        self.assertEqual(len(set(prefixes.values())), 1)
+
+    def test_cancel_file_load_shortcut_and_failed_file_leave_last_working_mode(self):
+        s = self.scene
+        # Match the trial launcher. A clean preview bar no longer starts
+        # the game's trusted UI renderer as a side effect of drawing it.
+        prepare_display(s)
         renderer = s.display_renderer
         gpu = renderer.gpu
         self.assertIsNotNone(gpu)
+        self.select('aperture')
+        kept = s.shaders.active
+        self.assertIs(s.display_renderer.gpu, gpu)
         menu = self.start(2)
         self.assertFalse(menu.shader_loading or menu.shader_error)
         self.start(1)

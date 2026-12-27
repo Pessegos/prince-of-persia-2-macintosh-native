@@ -34,12 +34,17 @@ class PickerTests(unittest.TestCase):
 
     def test_picker_navigation_cancel_during_load_and_return(self):
         menu = self.menu
+        self.assertEqual(menu.display_items[3].shortcut, '')
+        menu.focus = 3
+        self.assertIn('trust', ' '.join(menu.display_help()))
         self.click(3)
         self.assertTrue(menu.shader_picker)
         self.assertEqual(menu.key('Return'), 'shader_aperture')
         menu.key('Down')
         self.assertEqual(menu.key('Return'), 'shader_royale')
         self.assertEqual(self.click(2), 'shader_file')
+        self.assertIn('trusted .slangp', ' '.join(menu.display_help()))
+        self.assertIn('unsupported', ' '.join(menu.display_help()))
         menu.shader_loading = 'example'
         self.assertEqual(self.click(1), 'changed')
         self.assertFalse(menu.hover(100, menu.row_rect(0)[1] + 8))

@@ -65,27 +65,44 @@ def game_display(scene, *, background=False):
 
 
 def display_frame(scene, source, size, profile, *, dib=False):
+    preview = getattr(getattr(scene, 'game_menu', None), 'preview_filter', '')
+    if preview and source.size == VISIBLE_SIZE and getattr(scene, 'shaders', None) is not None:
+        # Compare the same complete game raster, including the pixels behind
+        # the controls. A different beam or curvature must not move or tint
+        # the controls, or spread their light into the picture above.
+        underlay = scene.kept_menu_underlay()
+        if underlay is None:
+            underlay = scene.screenshot_viewport
+        frame = render_filter(scene, underlay.crop(VISIBLE_VIEWPORT), size, profile, dib=dib)
+        top = round(GameMenu.PREVIEW_TOP * size[1] / VISIBLE_SIZE[1])
+        if top >= size[1]:
+            return frame
+        bar = source.crop((0, GameMenu.PREVIEW_TOP, *VISIBLE_SIZE))
+        bar = bar.resize((size[0], size[1] - top), Image.Resampling.NEAREST)
+        if dib:
+            from pop2.bitmap_presenter import DibFrame
+            if isinstance(frame, DibFrame):
+                # Bottom-up rows, including padding. Never overwrite bytes
+                # borrowed from the worker or depend on a second draw.
+                stride = (size[0] * 3 + 3) & ~3
+                rows = bar.convert('RGB').tobytes('raw', 'BGR', stride, -1)
+                return DibFrame(size, rows + memoryview(frame.pixels)[len(rows):])
+        frame.paste(bar, (0, top))
+        return frame
+    return render_filter(scene, source, size, profile, dib=dib)
+
+
+def render_filter(scene, source, size, profile, *, dib=False):
     if profile.startswith('slang:'):
         # A preset operates on the composed native raster. It cannot safely
         # process a wide map, a replay inset or an independently scaled mask.
         if source.size != VISIBLE_SIZE:
             return source.resize(size, Image.Resampling.NEAREST)
-        preview = getattr(scene.game_menu, 'preview_filter', '') == profile
-        base = scene.kept_menu_underlay() if preview else None
-        frame = scene.shaders.render(base.crop(VISIBLE_VIEWPORT) if base is not None else source,
-                                     size, profile, dib=dib)
+        frame = scene.shaders.render(source, size, profile, dib=dib)
         if frame is None:
             active = scene.shaders.active
             fallback = active.key if active else scene.display_filter
-            return display_frame(scene, source, size, fallback, dib=dib)
-        if preview and not dib:
-            # Keep controls independent of shader curvature and bloom. As on
-            # other 1:1 UI, only the stationary mask can affect the lettering.
-            top = round(364 * size[1] / VISIBLE_SIZE[1])
-            if top < size[1]:
-                bar = source.crop((0, 364, *VISIBLE_SIZE))
-                bar = bar.resize((size[0], size[1] - top), Image.Resampling.NEAREST)
-                frame.paste(scene.shaders.interface(bar, profile, (0, top), size[1]), (0, top))
+            return render_filter(scene, source, size, fallback, dib=dib)
         return frame
     if profile == 'original':
         return source.resize(size, Image.Resampling.NEAREST)
@@ -4161,8 +4178,7 @@ class WindowControls(InputRouting):
         running = (not getattr(self, 'paused', False) and game_menu is None and dev is None
                    and getattr(self, 'copy_challenge', None) is None)
         live_trial = getattr(self, 'shaders', None) is not None and self.canvas.winfo_ismapped()
-        direct = (profile.startswith('slang:')
-                  and not getattr(game_menu, 'preview_filter', '')
+        direct = ((profile.startswith('slang:') or getattr(game_menu, 'preview_filter', ''))
                   and getattr(game_menu, 'page', None) not in ('screenshots', 'saves', 'cutscenes')
                   and not (dev and (dev.map_enabled or background is not None))
                   and 'replay_preview' not in self.native_viewport.info

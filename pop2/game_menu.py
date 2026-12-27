@@ -173,6 +173,7 @@ class GameMenu:
         "crt_mac": ("Fine scanlines and a subtle glow", "around bright details."),
         "crt_arcade": ("Bolder scanlines, richer colors", "and a stronger glow."),
     }
+    PREVIEW_TOP = 364
     PREVIEW_CONTROLS = ((88, "Left"), (176, "Right"), (282, "Up"), (408, "Return"), (511, "Escape"))
     SOUND_PANEL = centered_panel(384, 36 + 2 * HEADING_HEIGHT + 8 * ROW_HEIGHT + BACK_GAP + 14)
     MUSIC_SOURCE_LABELS = {'mac': 'Macintosh', 'dos-sb': 'Sound Blaster', 'dos-mt32': 'Roland MT-32',
@@ -260,12 +261,12 @@ class GameMenu:
     def display_items(self):
         if self.shader_picker:
             return (
-                MenuItem("shader_aperture", "CRT Aperture", "Single pass"),
-                MenuItem("shader_royale", "CRT Royale", "Progressive"),
+                MenuItem("shader_aperture", "CRT Aperture", "Fine mask"),
+                MenuItem("shader_royale", "CRT Royale", "Soft glow"),
                 MenuItem("shader_file", "Choose file...", ".slangp"),
                 MenuItem("shader_back", "Cancel" if self.shader_loading else "Back", ""),
             )
-        extra = (MenuItem("shader_page", "External shader", "Experimental"),) if self.shader_enabled else ()
+        extra = (MenuItem("shader_page", "External shader", ""),) if self.shader_enabled else ()
         return (
             MenuItem("display_filter", "Filter", self.display_choices[self.display_filter]),
             MenuItem("integer_scaling", "Integer scaling", self.display_size, checked=self.integer_scaling),
@@ -304,9 +305,9 @@ class GameMenu:
         if action == "shader_page":
             return ("Preview a local Slang preset.", "Only use files you trust.")
         if action == "shader_aperture":
-            return ("A fine mask and clear outlines.", "Uses your local CRT Aperture.")
+            return ("Clear outlines in a single pass.", "Uses your local CRT Aperture.")
         if action == "shader_royale":
-            return ("A brighter glow in twelve passes.", "Interlacing is off for this game.")
+            return ("A detailed RGB grille and bloom.", "Interlacing is off for this game.")
         if action == "shader_file":
             return ("Choose a trusted .slangp file.", "Some presets are unsupported.")
         if action == "shader_back":
@@ -745,7 +746,7 @@ class GameMenu:
             cancel = len(self.display_items) - 1
             return cancel if DevelopmentMenu.contains(self.row_rect(cancel), x, y) else None
         if self.preview_filter:
-            if y < 364:
+            if y < self.PREVIEW_TOP:
                 return None
             return next((key for edge, key in self.PREVIEW_CONTROLS if x < edge), None)
         if self.page == 'hall' and self.hall_page is not None:
@@ -905,7 +906,7 @@ class GameMenu:
                          fill=mix(color, white, 0.45))
 
         if self.preview_filter:
-            draw.rectangle((1, 364, 510, 383), fill=c("#181818"))
+            draw.rectangle((1, self.PREVIEW_TOP, 510, 383), fill=c("#181818"))
             for x, _ in self.PREVIEW_CONTROLS[1:-1]:
                 draw.line((x, 366, x, 381), fill=c("#626262"))
             arrow(10, 368, -1, gold)
@@ -913,12 +914,14 @@ class GameMenu:
             name = self.display_choices[self.preview_filter]
             if self.filter_unavailable and self.preview_filter not in self.shader_names and self.preview_filter != "original":
                 name = "OpenGL unavailable"
-            text(name, 88, 374, gold, "center", 138, center_y=True)
+            # Use one capital line for the strip. A descender in "Royale"
+            # or "Sharp" must not move the label as the selection changes.
+            text(name, 88, 368, gold, "center", 138)
             draw.polygon(((185, 373), (189, 368), (193, 373)), fill=gold)
             draw.polygon(((185, 375), (189, 380), (193, 375)), fill=gold)
-            text("Integer" if self.preview_integer else "Fit", 235, 374, gold, "center", center_y=True)
-            text("Enter  Apply", 345, 374, white, "center", 112, center_y=True)
-            text("Esc  Back", 459, 374, white, "center", 89, center_y=True)
+            text("Integer" if self.preview_integer else "Fit", 235, 368, gold, "center")
+            text("Enter  Apply", 345, 368, white, "center", 112)
+            text("Esc  Back", 459, 368, white, "center", 89)
             return image
 
         def groove(index, reach, inlay):
@@ -987,7 +990,6 @@ class GameMenu:
                 return
             if item.action == "shader_page":
                 if not self.dropdown:
-                    text(item.shortcut, right - 16, y, gold if selected else muted, "right")
                     arrow(right, y, 1, gold if selected else white)
                 return
             if self.shader_picker:
@@ -1060,11 +1062,9 @@ class GameMenu:
                 # The extra room goes above the heading; its gap to its own rows stays.
                 heading_y = self.row_rect(i)[1] - 18
                 text(heading, 82, heading_y, gold)
-                if self.shader_picker:
-                    text("Experimental", self.VALUE_RIGHT, heading_y, muted, "right")
-                elif self.page == "display" and self.filter_unavailable:
+                if self.page == "display" and self.filter_unavailable:
                     text("OpenGL unavailable", self.VALUE_RIGHT, heading_y, c("#ff9b9b"), "right")
-                elif self.page == "display" and self.shader_enabled and not self.dropdown:
+                elif self.page == "display" and self.shader_enabled and not self.dropdown and not self.shader_picker:
                     text(self.FILTER_HINT, self.VALUE_RIGHT, heading_y, muted, "right")
                 if i == 0 and selected.volume:
                     hint = "Left/Right 5%   Shift 1%" if self.sound else "Muted   Alt-T for sound"
