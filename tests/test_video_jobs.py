@@ -92,7 +92,7 @@ class VideoJobs(unittest.TestCase):
     def test_a_missing_renderer_dependency_must_not_stall_the_next_job(self):
         worker = Renderer()
         for i in (1, 2):
-            worker.receive(dict(op='export', number=i), b'next')
+            worker.receive(dict(op='export', number=i, destination=str(self.root / f'video{i}.mp4')), b'next')
         worker.finish(True)
         with patch.object(worker, 'export', side_effect=[ImportError('no renderer'), False]), \
                 patch.object(worker, 'send') as send:

@@ -31,6 +31,14 @@ def eta(seconds):
     return f'About {minutes} min left'
 
 
+def size_label(count):
+    if count >= 1_000_000_000:
+        return f'{count / 1_000_000_000:.2f} GB'
+    if count >= 1_000_000:
+        return f'{count / 1_000_000:.1f} MB'
+    return f'{max(1, round(count / 1000))} KB'
+
+
 @dataclass
 class VideoHistory:
     queue: Exports = field(default_factory=Exports)
@@ -148,6 +156,8 @@ class VideoHistory:
         hint = 'Back to continue playing.'
         if job.saved:
             status = 'Video ready' if job.status == 'saved' else 'Saved with incomplete audio.'
+            if job.byte_count and job.status == 'saved':
+                status += '    ' + size_label(job.byte_count)
             view.button('play_video', 'Play video')
             view.button('folder', 'Open folder')
             hint = 'Saved in ' + (job.path.parent.name or str(job.path.parent))

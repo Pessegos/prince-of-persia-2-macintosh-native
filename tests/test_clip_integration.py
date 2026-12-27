@@ -283,6 +283,7 @@ class ClipWindowTests(HallWindow, unittest.TestCase):
         self.wait_for_exports()
         self.assertTrue(job.saved)
         self.assertTrue(path.is_file())
+        self.assertEqual(job.byte_count, path.stat().st_size)
         self.assertEqual(scene.screenshot_toast, 'Video saved')
         scene.open_hall_of_fame()
         self.click('replays')

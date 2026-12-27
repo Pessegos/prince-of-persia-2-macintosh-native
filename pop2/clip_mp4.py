@@ -28,12 +28,17 @@ def command(binary, path, settings, profile, ticks, count, last):
     # Windows may substitute one tick for the final duration, which has
     # no following timestamp. Force just that last packet to its exact end.
     final = f"setts=duration='if(eq(N,{count - 1}),{last},DURATION)'"
+    # Leaving the matrix unspecified makes the scaler use SD coefficients
+    # while players infer HD from the dimensions. Signal the conversion in
+    # the MP4 as well, even when a system H.264 encoder omits its own tags.
+    resize = f'scale=iw*{scale}:ih*{scale}:flags=neighbor:out_color_matrix=bt709:out_range=tv'
     args = [str(binary), '-nostdin', '-loglevel', 'error', '-y', '-f', 'matroska', '-i', 'pipe:0',
             '-map', '0:v:0', '-map', '0:a', '-map_metadata', '-1', '-filter_threads', str(min(2, threads)),
-            '-vf', f'scale=iw*{scale}:ih*{scale}:flags=neighbor', *video_options(profile, settings),
+            '-vf', resize, *video_options(profile, settings), '-color_range', 'tv',
+            '-colorspace', 'bt709', '-color_trc', 'bt709', '-color_primaries', 'bt709',
             '-threads', str(threads), '-enc_time_base:v', '1:60', '-fps_mode:v', 'passthrough',
             '-video_track_timescale', '60000', '-bsf:v', final, *audio, '-b:a', '160k',
-            *labels, '-movflags', '+faststart', str(path)]
+            *labels, '-movflags', '+faststart+write_colr', str(path)]
     return args, prime
 
 

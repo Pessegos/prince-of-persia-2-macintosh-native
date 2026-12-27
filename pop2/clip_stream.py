@@ -32,7 +32,11 @@ def header(mixes):
     w, h = VIEWPORT_WIDTH, VIEWPORT_HEIGHT
     # Negative DIB height selects top-down BGR, matching Pillow's raw output.
     bitmap = pack('<IiiHHIIIIII', 40, w, -h, 1, 24, 0, w * h * 3, 0, 0, 0, 0)
-    video = _track(1, 1, b'V_MS/VFW/FOURCC', _element(0x63a2, bitmap) +
+    # A one- or two-picture clip has too few timestamps to infer a frame
+    # rate. Give system encoders a nominal 12 Hz instead of a 1 MHz clock.
+    # Each block still carries its exact duration, including partial poses.
+    nominal = _element(0x23e383, round(1_000_000_000 / 12))
+    video = _track(1, 1, b'V_MS/VFW/FOURCC', nominal + _element(0x63a2, bitmap) +
                    _element(0xe0, _element(0xb0, w) + _element(0xba, h)))
     fmt = _element(0xe1, _element(0xb5, pack('>d', RATE)) + _element(0x9f, 2) + _element(0x6264, 16))
     audio = b''.join(_track(i + 2, 2, b'A_PCM/INT/LIT', fmt) for i in range(mixes))

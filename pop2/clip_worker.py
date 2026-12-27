@@ -134,7 +134,11 @@ class Renderer:
                 # (including a missing system library) must unblock the queue.
                 self.send(self.current, 'failed')
             else:
-                self.send(self.current, 'partial' if missing else 'saved', percent=100)
+                try:
+                    size = Path(message['destination']).stat().st_size
+                except OSError:
+                    size = None  # The player may already have moved the file.
+                self.send(self.current, 'partial' if missing else 'saved', percent=100, byte_count=size)
             finally:
                 del data
                 with self.lock:

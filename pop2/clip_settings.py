@@ -85,6 +85,9 @@ class Settings:
 
     def size(self, seconds):
         """Approximate MB, not a byte limit. Variable quality depends on motion."""
-        video = {2: .85, 4: 2.2, 6: 5.7}[self.scale]
-        factor = {'Compact': .65, 'High': 1, 'Maximum': 1.65}[self.quality]
-        return seconds * (video * factor + .16 * len(self.tracks)) / 8
+        # A long run contains still rooms and quiet passages. Short action
+        # clips start with a keyframe and tend to need more bits per second.
+        video = {2: .55, 4: 1.3, 6: 3.8}[self.scale]
+        factor = {'Compact': .65, 'High': 1, 'Maximum': 1.45}[self.quality]
+        picture_bits = video * factor * (seconds + .5 * min(seconds, 30))
+        return (picture_bits + seconds * .16 * len(self.tracks)) / 8

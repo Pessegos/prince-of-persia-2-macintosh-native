@@ -19,7 +19,7 @@ from pop2.clip_mix import Mix
 from pop2.clip_mp4 import check_device, command
 from pop2.clip_profiles import candidates, video_options
 from pop2.clip_settings import LABELS, Settings, installed_sources
-from pop2.clip_stream import name_tracks
+from pop2.clip_stream import header, name_tracks
 from pop2.clip_video import Clip, encoder, spans
 from pop2.ghost_sound import MUSIC, SILENCE
 from pop2.ghost_track import Track
@@ -73,10 +73,21 @@ class VideoTests(unittest.TestCase):
             self.assertEqual(candidates(__file__, Settings(scale=6), lambda *_: None), ('software',))
             self.assertEqual(len(trials), 3)
 
+    def test_estimates_include_each_track_and_grow_with_detail(self):
+        options = Settings()
+        all_audio = replace(options, tracks=tuple(LABELS))
+        self.assertLess(options.size(30), options.size(31))
+        self.assertAlmostEqual(all_audio.size(3600) - options.size(3600), 288)
+        self.assertLess(replace(options, quality='Compact').size(3600), options.size(3600))
+        self.assertLess(options.size(3600), replace(options, quality='Maximum').size(3600))
+        self.assertLess(replace(options, scale=2).size(3600), options.size(3600))
+        self.assertLess(options.size(3600), replace(options, scale=6).size(3600))
+
     def test_presets_scale_the_image_and_name_tracks_in_player_order(self):
         options = Settings(6, 'High', 'GPU', ('dos-mt32', 'effects'))
         args, _ = command('helper', self.root / 'movie.mp4', options, 'nvenc', 73, 15, 3)
-        self.assertIn('scale=iw*6:ih*6:flags=neighbor', args)
+        self.assertEqual(args[args.index('-vf') + 1],
+                         'scale=iw*6:ih*6:flags=neighbor:out_color_matrix=bt709:out_range=tv')
         self.assertIn('p3', args)
         self.assertIn('handler_name=DOS - Roland MT-32', args)
         self.assertIn('title=PoP2Effects only', args)
@@ -124,6 +135,23 @@ class VideoTests(unittest.TestCase):
             path.write_bytes(partial)
             with self.assertRaises(ValueError):
                 name_tracks(path, labels)
+
+    def test_single_picture_supplies_a_rate_even_when_there_are_no_two_timestamps(self):
+        # Windows Media Foundation refuses the Matroska time base as a
+        # nominal rate. DefaultDuration is in nanoseconds per picture.
+        self.assertIn(b'\x23\xe3\x83\x10\x00\x00\x04' + struct.pack('>I', round(1e9 / 12)), header(1))
+
+    @unittest.skipUnless(encoder() and shutil.which('ffprobe'), 'MP4 encoder and probe required')
+    def test_shortest_cut_is_one_tick_in_both_streams(self):
+        sample = Clip(self.track, TestResources(), 2, 3)
+        dest = self.root / 'one tick.mp4'
+        with patch('pop2.clip_video.clean_frame', return_value=Image.new('RGB', (512, 384))):
+            sample.export(dest)
+        streams = json.loads(subprocess.check_output(
+            ['ffprobe', '-v', 'error', '-show_streams', '-of', 'json', str(dest)], timeout=25))['streams']
+        self.assertEqual(len(streams), 2)
+        for stream in streams:
+            self.assertAlmostEqual(float(stream['duration']), 1 / 60, delta=.002)
 
     def bank(self, source, value):
         folder = self.root / source
@@ -186,6 +214,8 @@ class VideoTests(unittest.TestCase):
             ['ffprobe', '-v', 'error', '-show_streams', '-show_packets', '-of', 'json', str(path)], timeout=25))
         video, *sound = observed['streams']
         self.assertEqual((video['width'], video['height']), (1024, 768))
+        self.assertEqual(video['color_space'], 'bt709')
+        self.assertEqual(video['color_range'], 'tv')
         self.assertEqual([s['tags']['handler_name'] for s in sound], list(LABELS.values()))
         data = path.read_bytes()
         for label in LABELS.values():
@@ -200,3 +230,7 @@ class VideoTests(unittest.TestCase):
                                           '-vf', 'scale=1:2', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], timeout=20)
         self.assertGreater(pixels[0], pixels[2])
         self.assertLess(pixels[3], pixels[5])
+        first = subprocess.check_output([encoder(), '-v', 'error', '-i', str(path), '-frames:v', '1',
+                                         '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-'], timeout=20)
+        sample = np.frombuffer(first, 'u1').reshape(768, 1024, 3)
+        np.testing.assert_allclose(sample[[192, 576], 512], [[211, 68, 36], [64, 104, 162]], atol=6)

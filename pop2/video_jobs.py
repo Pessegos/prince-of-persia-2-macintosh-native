@@ -38,6 +38,7 @@ class Job:
     remaining: int | None = None
     paused: bool = False
     cancelling: bool = False
+    byte_count: int | None = None
 
     @property
     def finished(self):
@@ -180,6 +181,7 @@ class Exports:
                 job.percent = update.get('percent', job.percent)
                 job.encoder = update.get('encoder', job.encoder)
                 job.remaining = update.get('remaining')
+                job.byte_count = update.get('byte_count')
                 if job.finished:
                     completed.append(job)
         if self.channel and not self.pending:
