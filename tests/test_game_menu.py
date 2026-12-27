@@ -14,7 +14,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageTk
 
 from pop2.game_menu import GameMenu
 from pop2.game_ui import PLAYFIELD_VIEWPORT, VISIBLE_VIEWPORT, fit_menu_viewport, fit_viewport, viewport_point
-from pop2.preferences import load_preferences
+from pop2.preferences import load_preferences, remember
 from pop2.screenshots import ScreenshotSettings
 from pop2.window_controls import put_patch
 
@@ -832,6 +832,28 @@ class GameMenuSceneTests(unittest.TestCase):
             self.assertEqual(scene.screenshot_toast, f"Saved screenshot as {path.name.replace('_', ' ')}")
             self.assertNotIn('_', scene.screenshot_toast)
             scene.clear_screenshot_toast()
+
+    def test_filtered_shift_f8_defers_compression_without_a_shader_installation(self):
+        scene = self.scene
+        self.addCleanup(scene.root.update_idletasks)
+        scene.paused = False
+        scene.display_filter = 'crt_arcade'
+        scene.render()
+        with TemporaryDirectory() as directory:
+            scene.screenshot_settings = ScreenshotSettings(Path(directory), 2)
+            self.press('F8', state=1)
+            self.assertIsNotNone(scene.pending_png)
+            self.assertEqual(list(Path(directory).iterdir()), [])
+            self.press('F8')
+            self.assertIsNone(scene.pending_png)
+            captures = sorted(Path(directory).glob('*.png'))
+            self.assertEqual(len(captures), 2)
+            raw = scene.screenshot_viewport.crop(VISIBLE_VIEWPORT)
+            with Image.open(captures[0]) as filtered, Image.open(captures[1]) as clean:
+                self.assertEqual(clean.size, (1020, 768))
+                self.assertEqual(clean.convert('RGB'), raw.resize(clean.size, Image.Resampling.NEAREST).convert('RGB'))
+                self.assertEqual(filtered.convert('RGB'),
+                                 scene.display_renderer.render(raw, clean.size, 'crt_arcade').convert('RGB'))
 
     def test_shift_f8_preserves_visible_pause_menus_and_cutscene_overlay(self):
         scene = self.scene
@@ -2498,6 +2520,48 @@ class GameMenuSceneTests(unittest.TestCase):
             used = sum(font.text(s).width for s in (label, menu.scale_label, menu.display_size))
             # Checkbox, margins, gap and dot take another 66 pixels.
             self.assertLessEqual(used + 66, 352)
+
+    def test_filter_shortcut_and_clean_comparison_bar_work_without_external_shaders(self):
+        self.keep_preferences_here()
+        scene = self.scene
+        self.addCleanup(scene.root.update_idletasks)
+        self.assertIsNone(getattr(scene, 'shaders', None))
+        scene.open_game_menu('display')
+        menu = scene.game_menu
+        with patch.object(scene.canvas, 'winfo_width', return_value=1400), \
+                patch.object(scene.canvas, 'winfo_height', return_value=800):
+            for name in ('sharp', 'crt_mac', 'crt_arcade', 'original'):
+                self.press('F', 0x20001)
+                self.assertEqual((menu.display_filter, load_preferences().display_filter), (name, name))
+                self.assertTrue(scene.paused)
+            menu.focus = 2
+            self.press('Return')
+            self.press('F', 0x20005)
+            self.assertEqual(menu.preview_filter, 'crt_arcade')
+            size = scene.image_ref_size
+            top = round(menu.PREVIEW_TOP * size[1] / 384)
+            raw = scene.native_viewport.crop(VISIBLE_VIEWPORT)
+            bar = raw.crop((0, menu.PREVIEW_TOP, 510, 384)).convert('RGB')
+            self.assertEqual(ImageTk.getimage(scene.image_ref).crop((0, top, *size)).convert('RGB'),
+                             bar.resize((size[0], size[1] - top), Image.Resampling.NEAREST))
+            self.press('Escape')
+            self.assertEqual(load_preferences().display_filter, 'original')
+
+    def test_missing_runtime_only_forgets_the_saved_shader_on_an_explicit_filter_choice(self):
+        self.keep_preferences_here()
+        self.addCleanup(self.scene.root.update_idletasks)
+        saved = {'path': 'previous.slangp', 'fingerprint': 'f' * 64, 'progressive': False}
+        remember(external_shader=saved)
+        scene = self.scene
+        scene.open_game_menu('display')
+        scene.game_menu.focus = 1
+        self.press('Return')
+        self.assertEqual(load_preferences().external_shader, saved)
+        self.press('Up')
+        self.press('Return')
+        self.press('Return')
+        self.assertEqual(load_preferences().external_shader, {})
+        self.assertTrue(load_preferences().integer_scaling)
 
     def test_display_preview_scales_the_real_picture_and_only_saves_on_apply(self):
         self.keep_preferences_here()

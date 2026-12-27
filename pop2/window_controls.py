@@ -22,7 +22,7 @@ from pop2.game_menu import GameMenu
 from pop2.input_routing import InputRouting, physical_keysym
 from pop2.game_ui import (DevelopmentMenu, VISIBLE_SIZE, VISIBLE_VIEWPORT, fit_viewport,
                           viewport_point, fit_menu_viewport, menu_viewport_point)
-from pop2.preferences import DEFAULT_DISCORD_PRESENCE, load_preferences, remember
+from pop2.preferences import DEFAULT_DISCORD_PRESENCE, DISPLAY_FILTERS, load_preferences, remember
 from pop2.screenshots import PendingPNG, ScreenshotSettings, save_screenshot
 from pop2.slang import installation as shader_installation
 from pop2.tk_photo import put_pixels
@@ -66,7 +66,7 @@ def game_display(scene, *, background=False):
 
 def display_frame(scene, source, size, profile, *, dib=False):
     preview = getattr(getattr(scene, 'game_menu', None), 'preview_filter', '')
-    if preview and source.size == VISIBLE_SIZE and getattr(scene, 'shaders', None) is not None:
+    if preview and source.size == VISIBLE_SIZE:
         # Compare the same complete game raster, including the pixels behind
         # the controls. A different beam or curvature must not move or tint
         # the controls, or spread their light into the picture above.
@@ -1456,6 +1456,38 @@ class WindowControls(InputRouting):
         if audio is not None and not self.change_music_source(step=step):
             self.show_soundtrack(getattr(audio, 'music_source', None))
 
+    def next_display_filter(self, step=1):
+        """Cycle the available filters without opening or compiling a preset."""
+        menu, shaders = self.game_menu, getattr(self, 'shaders', None)
+        if shaders and (shaders.choosing or shaders.loading):
+            return
+        if menu and menu.preview_filter:
+            self.apply_game_action(menu.key('Left' if step < 0 else 'Right'))
+            return
+        if menu and menu.dropdown:
+            return
+        unavailable = getattr(getattr(self, 'display_renderer', None), 'unavailable', False)
+        modes = ['original'] if unavailable else list(DISPLAY_FILTERS)
+        if shaders:
+            modes.extend(item.key for item in shaders.prepared)
+        if len(modes) == 1:
+            return
+        current, _ = game_display(self)
+        key = modes[(modes.index(current) + step) % len(modes)]
+        if shaders:
+            label = shaders.select_ready(key)
+            if not label:
+                return
+        else:
+            self.display_filter = key
+            remember(display_filter=key, external_shader={})
+            label = DISPLAY_FILTERS[key]
+        if menu and menu.page in ('display', 'screenshots'):
+            menu.shader_error = ()
+            self.redraw_menu()
+        else:
+            self.show_toast(f'Filter: {label}', milliseconds=1500)
+
     def dos_music_options(self):
         """(the MT-32 music can be made from the kept DOS files, the versions a
         chosen DOS game would give), worked out once."""
@@ -2207,7 +2239,10 @@ class WindowControls(InputRouting):
             else:
                 self.integer_scaling = integer
                 self.display_filter = menu.display_filter
-                remember(display_filter=self.display_filter, integer_scaling=self.integer_scaling)
+                if action == 'integer_scaling':
+                    remember(integer_scaling=integer)
+                else:
+                    remember(display_filter=self.display_filter, integer_scaling=integer, external_shader={})
             self.redraw_menu()
         elif action == "potion_colors":
             self.potion_colors = menu.potion_colors
@@ -3064,8 +3099,7 @@ class WindowControls(InputRouting):
             return 'break'
         if event.keysym == "F8":
             if not repeated and not alt and not event.state & (0x4 | 0x40):
-                if (event.state & 0x1 and getattr(self, 'shaders', None) is not None
-                        and not self.paused and self.game_menu is None and self.dev_menu is None
+                if (event.state & 0x1 and not self.paused and self.game_menu is None and self.dev_menu is None
                         and game_display(self)[0] != 'original'):
                     self.capture_screenshot(include_ui=True, defer=True)
                 elif event.state & 0x1:
@@ -3075,7 +3109,7 @@ class WindowControls(InputRouting):
             return "break"
         cycle_key = alt and event.state & 0x1 and not event.state & 0x40
         soundtrack_key = cycle_key and event.keysym.lower() == 'm'
-        filter_key = cycle_key and event.keysym.lower() == 'f' and getattr(self, 'shaders', None) is not None
+        filter_key = cycle_key and event.keysym.lower() == 'f'
         if (getattr(self, 'cutscene_replay', None) is not None and not (soundtrack_key or filter_key)
                 and self.cutscene_replay_key(event, repeated, alt)):
             return 'break'
@@ -3202,7 +3236,7 @@ class WindowControls(InputRouting):
             return 'break'
         if filter_key:
             if not repeated:
-                self.shaders.cycle(-1 if event.state & 0x4 else 1)
+                self.next_display_filter(-1 if event.state & 0x4 else 1)
             return 'break'
         if soundtrack_key:
             if not repeated:

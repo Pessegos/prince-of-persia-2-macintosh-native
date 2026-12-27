@@ -555,9 +555,9 @@ class GameMenu:
         self.dropdown = False
         value = tuple(self.dropdown_choices)[self.option_index]
         if value == getattr(self, action):
-            # Confirming a built-in also releases any chains parked by the
-            # cycle shortcut, even if it is already the visible filter.
-            if self.shader_enabled and action == 'display_filter' and value in DISPLAY_FILTERS:
+            # Confirming a built-in also clears a saved external choice,
+            # even if its runtime is missing and we already show this fallback.
+            if action == 'display_filter' and value in DISPLAY_FILTERS:
                 return action
             return 'changed'
         setattr(self, action, value)
@@ -1069,7 +1069,7 @@ class GameMenu:
                 text(heading, 82, heading_y, gold)
                 if self.page == "display" and self.filter_unavailable:
                     text("OpenGL unavailable", self.VALUE_RIGHT, heading_y, c("#ff9b9b"), "right")
-                elif self.page == "display" and self.shader_enabled and not self.dropdown and not self.shader_picker:
+                elif self.page == "display" and not self.dropdown and not self.shader_picker:
                     text(self.FILTER_HINT, self.VALUE_RIGHT, heading_y, muted, "right")
                 if i == 0 and selected.volume:
                     hint = "Left/Right 5%   Shift 1%" if self.sound else "Muted   Alt-T for sound"

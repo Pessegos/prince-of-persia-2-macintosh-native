@@ -332,24 +332,11 @@ class ShaderSession:
         remember(display_filter=self.scene.display_filter, integer_scaling=self.scene.integer_scaling,
                  external_shader=self.active.saved() if self.active else {})
 
-    def cycle(self, step):
-        """Select a ready mode without reading files or compiling a preset."""
-        scene, menu = self.scene, self.scene.game_menu
-        if self.choosing or self.loading:
-            return
-        if menu and menu.preview_filter:
-            scene.apply_game_action(menu.key('Left' if step < 0 else 'Right'))
-            return
-        if menu and menu.dropdown:
-            return
-        unavailable = getattr(getattr(scene, 'display_renderer', None), 'unavailable', False)
-        modes = ['original'] if unavailable else list(DISPLAY_FILTERS)
-        modes.extend(item.key for item in self.prepared)
-        current = self.active.key if self.active else 'original' if unavailable else scene.display_filter
-        key = modes[(modes.index(current) + step) % len(modes)]
+    def select_ready(self, key):
+        """Switch immediately and keep both accepted presets ready for the shortcut."""
         if key in DISPLAY_FILTERS:
             self.active = None
-            scene.display_filter = key
+            self.scene.display_filter = key
             label = DISPLAY_FILTERS[key]
         else:
             choice = next(item for item in self.prepared if item.key == key)
@@ -363,11 +350,7 @@ class ShaderSession:
             self.active = choice
             label = choice.name
         self._save()
-        if menu and menu.page in ('display', 'screenshots'):
-            menu.shader_error = ()
-            scene.redraw_menu()
-        else:
-            scene.show_toast(f'Filter: {label}', milliseconds=1500)
+        return label
 
     def apply(self, profile, integer, *, scale_only=False):
         """Keep the saved built-in choice as the external shader's fallback."""
