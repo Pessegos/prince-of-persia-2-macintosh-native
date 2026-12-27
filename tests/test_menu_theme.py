@@ -672,6 +672,16 @@ class MenuThemeTest(unittest.TestCase):
             for y in range(depth + 1, height - 1 - depth):
                 self.assertEqual(picture[depth, y], row[y % 51])
                 self.assertEqual(picture[width - 1 - depth, y], row[y % 51])
+        # A narrow frame can end on one woven row or column. Its two
+        # diagonals still belong to the horizontal stones.
+        for width, height in ((17, 9), (9, 17), (21, 21), (23, 27)):
+            picture = menu_theme._frame_picture('palace', (width, height)).load()
+            for y in range(height):
+                for x in range(width):
+                    vertical, horizontal = min(y, height - 1 - y), min(x, width - 1 - x)
+                    band = PALACE.bands[min(vertical, horizontal)]
+                    colour = band[(x if vertical <= horizontal else y) % len(band)]
+                    self.assertEqual(picture[x, y], menu_theme._rgb(colour) + (255,))
 
     def test_spider_coat_stands_out_of_the_band_and_never_into_the_panel(self):
         size = (200, 150)

@@ -634,23 +634,37 @@ def _rgb(colour):
 def _band_frame(theme, size, fill):
     """A straight moulding: the same rows on every side, mitred at the corners."""
     width, height = size
-    picture = Image.new('RGBA', size, fill + (255,))
-    pixels = picture.load()
-    rng = random.Random(0xC0)
-    bands = [[_rgb(colour) + (255,) for colour in band] for band in theme.bands]
-    woven = [isinstance(band, _Weave) for band in theme.bands]
-    for y in range(height):
-        for x in _edge_columns(width, height, y, len(bands)):
-            vertical, horizontal = min(y, height - 1 - y), min(x, width - 1 - x)
-            depth = min(vertical, horizontal)
-            if depth < len(bands):
-                band = bands[depth]
-                if woven[depth]:
-                    # Along the top and the foot from the left, down the sides from the top.
-                    pixels[x, y] = band[(x if vertical <= horizontal else y) % len(band)]
-                else:
-                    pixels[x, y] = band[0] if len(band) == 1 else rng.choice(band)
-    return picture
+    pixels = numpy.empty((height, width, 4), dtype=numpy.uint8)
+    pixels[:] = fill + (255,)
+    speckled = {}
+    for depth, band in enumerate(theme.bands):
+        right, bottom = width - depth, height - depth
+        if depth >= right or depth >= bottom:
+            break
+        colours = [_rgb(colour) + (255,) for colour in band]
+        if len(colours) == 1:
+            row = column = colours[0]
+        elif isinstance(band, _Weave):
+            # Keep the weave anchored at x=0 or y=0. Top and bottom own
+            # the diagonal pixels where two strips meet.
+            strip = numpy.asarray(colours, dtype=numpy.uint8)[numpy.arange(max(size)) % len(colours)]
+            row = strip[depth:right]
+            column = strip[depth + 1:bottom - 1]
+        else:
+            speckled[depth] = colours
+            continue
+        pixels[depth, depth:right] = pixels[bottom - 1, depth:right] = row
+        pixels[depth + 1:bottom - 1, depth] = pixels[depth + 1:bottom - 1, right - 1] = column
+
+    # Only scattered colours need the original row-major draw order.
+    if speckled:
+        rng = random.Random(0xC0)
+        for y in range(height):
+            for x in _edge_columns(width, height, y, max(speckled) + 1):
+                band = speckled.get(min(x, width - x - 1, y, height - y - 1))
+                if band:
+                    pixels[y, x] = rng.choice(band)
+    return Image.fromarray(pixels)
 
 
 # --- A strip of rough stone with a worn edge and no outline.
