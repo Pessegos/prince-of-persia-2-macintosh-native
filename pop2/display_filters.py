@@ -12,11 +12,16 @@ from PIL import Image
 
 LOG = logging.getLogger(__name__)
 
-# Gaussian spot (x, y), scan modulation, RGB grille, light scatter, saturation.
+# Near and wide light scatter on the native raster.
 TUBES = {
-    'crt_mac': (.326, .309, .199, .063, .021, 1.015),
-    'crt_arcade': (.423, .290, .338, .118, .074, 1.085),
+    'crt_mac': (.0138, .0024),
+    'crt_arcade': (.042, .0062),
 }
+
+
+def interface_period(profile):
+    """Horizontal repeat of the screen pattern on 1:1 pages."""
+    return 2 if profile == 'crt_mac' else 3
 
 
 class DisplayRenderer:
@@ -50,7 +55,7 @@ class DisplayRenderer:
                 if self.gpu is None:
                     from pop2.display_gl import FilterContext
                     self.gpu = FilterContext((510, 384))
-                return self.gpu.interface(image, TUBES[profile], profile == 'crt_arcade', origin, height)
+                return self.gpu.interface(image, profile == 'crt_arcade', origin, height)
             except Exception:
                 self._failed()
         return image.convert('RGB') if image.info.get('filter_coverage') else image

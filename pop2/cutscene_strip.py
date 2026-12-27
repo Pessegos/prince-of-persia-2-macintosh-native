@@ -5,11 +5,12 @@ from types import SimpleNamespace
 
 from PIL import ImageDraw, ImageTk
 
+from pop2.display_filters import interface_period
 from pop2.menu_theme import c
 
 
 class CrtShelf:
-    """The grille repeats every three columns. Cache those three alignments
+    """Cache the distinct horizontal alignments of the grille across the width
     of the shelf, so a scroll moves a Tk image even at 4K. Prepare offscreen
     columns in small steps and refresh changed cards only as needed."""
 
@@ -20,8 +21,9 @@ class CrtShelf:
         self.pending = None
         self.hover = None
         self.step = max(1, 400_000 // grid.height)  # bound work per Tk callback
-        self.missing = {(p, x) for p in range(3) for x in range(0, grid.width, self.step)}
-        self.changes = [set() for _ in range(3)]
+        self.period = interface_period(profile)
+        self.missing = {(p, x) for p in range(self.period) for x in range(0, grid.width, self.step)}
+        self.changes = [set() for _ in range(self.period)]
 
     def close(self):
         if self.pending is not None:
@@ -59,7 +61,7 @@ class CrtShelf:
     def photo(self, strip, box, offset, patches, border):
         from pop2.window_controls import put_patch
 
-        phase = (box[0] - offset) % 3
+        phase = (box[0] - offset) % self.period
         # Cover the visible area first, then prepare the rest between events.
         end = min(self.grid.width, offset + box[2] - box[0])
         for x in range(max(0, offset // self.step * self.step), end, self.step):

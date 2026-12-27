@@ -7,6 +7,8 @@ The source-sized passes keep scatter independent of the window resolution.
 import moderngl as gl
 from PIL import Image
 
+from pop2 import display_crt
+
 
 VERTEX = """
 #version 330
@@ -44,80 +46,17 @@ void main() {
 }
 """
 
-LIGHT = COMMON + """
-uniform sampler2D local_glow, broad_glow;
-uniform float scatter;
-void main() {
-    ivec2 p = ivec2(gl_FragCoord.xy);
-    vec3 c = pow(read_at(p), vec3(1.85));
-    vec3 glow = mix(texelFetch(local_glow,p,0).rgb, texelFetch(broad_glow,p,0).rgb, 0.31);
-    color = vec4(c + scatter * glow * (1.0-c), 1.0);
-}
-"""
-
-PHOSPHORS = """
-uniform float lines, mask, saturation;
-uniform bool arcade;
-vec3 phosphors(vec3 c, vec2 screen, float step_y) {
-    float luma = dot(c, vec3(0.23,0.69,0.08));
-    float intensity = luma*luma;
-    float pitch = 3.14159265 * step_y;
-    float phase = -lines * sin(pitch)/pitch * cos(screen.y * 2.0*pitch);
-    c = mix(vec3(luma),c,saturation) * (1.0 + phase*(1.0-0.66*intensity));
-    ivec2 pos = ivec2(screen);
-    if (arcade) {
-        pos.x += (pos.y/3)%2;
-        c *= (pos.y%3 == 2) ? 0.963 : 1.0185;
-    }
-    vec3 grille = vec3(-0.5);
-    grille[pos.x%3] = 1.0;
-    return c * (1.0 + grille*mask*(1.0-0.56*intensity));
-}
-"""
-
-# Text, cards and map details are already drawn at output resolution. Keep
-# their pixel centres and apply the tube's screen pattern in page coordinates
-# so a patch has exactly the same pixels as part of a complete redraw.
-INTERFACE = COMMON + PHOSPHORS + """
-uniform vec2 origin;
-uniform float step_y;
-void main() {
-    vec4 c = texelFetch(picture, ivec2(gl_FragCoord.xy), 0);
-    vec2 screen = gl_FragCoord.xy + origin;
-    // Padded PNG pages and dragged thumbnails can start left of the page.
-    screen.x = mod(screen.x, 3.0);
-    vec3 lit = phosphors(c.rgb, screen, step_y);
-    color = vec4(mix(c.rgb, lit, c.a), 1.0);
-}
-"""
-
-OUTPUT = COMMON + PHOSPHORS + """
-uniform vec2 pixel, sigma;
-uniform bool sharp;
+SHARP = COMMON + """
+uniform vec2 pixel;
 uniform int dib_height;
-
-vec4 weights(float pos, float radius, float step_size) {
-    vec4 delta = vec4(-1,0,1,2) - pos;
-    vec4 g = exp(-0.5 * delta * delta / (radius*radius + step_size*step_size/12.0));
-    return g / dot(g,vec4(1));
-}
 
 vec3 sample_picture(vec2 screen) {
     vec2 z = screen * pixel - 0.5;
     ivec2 p = ivec2(floor(z));
-    if (sharp) {
-        vec2 t = clamp(0.5 + (fract(z)-0.5)/pixel, 0.0, 1.0);
-        vec3 a = mix(read_at(p), read_at(p+ivec2(1,0)), t.x);
-        vec3 b = mix(read_at(p+ivec2(0,1)), read_at(p+ivec2(1,1)), t.x);
-        return mix(a,b,t.y);
-    }
-    vec4 wx = weights(fract(z.x),sigma.x,pixel.x);
-    vec4 wy = weights(fract(z.y),sigma.y,pixel.y);
-    vec3 c = vec3(0);
-    for (int y=0; y<4; ++y)
-        for (int x=0; x<4; ++x)
-            c += wx[x]*wy[y]*read_at(p + ivec2(x-1,y-1));
-    return phosphors(pow(c, vec3(1.0/1.85)), screen, pixel.y);
+    vec2 t = clamp(0.5 + (fract(z)-0.5)/pixel, 0.0, 1.0);
+    vec3 a = mix(read_at(p), read_at(p+ivec2(1,0)), t.x);
+    vec3 b = mix(read_at(p+ivec2(0,1)), read_at(p+ivec2(1,1)), t.x);
+    return mix(a,b,t.y);
 }
 
 void main() {
@@ -135,17 +74,31 @@ class FilterContext:
         try:
             with self.ctx:
                 self.source = self.ctx.texture(size, 4)
-                self.output = None
-                self.passes = []
-                for fragment in (SCATTER, LIGHT, OUTPUT, INTERFACE):
-                    program = self.ctx.program(vertex_shader=VERTEX, fragment_shader=fragment)
-                    program['picture'] = 0
-                    self.passes.append(self.ctx.vertex_array(program, []))
+                self.output = self.rows = None
+                self.sharp = self._pass(SHARP)
+                self.blur = self._pass(SCATTER)
+                self.light = self._pass(COMMON + display_crt.LIGHT)
+                self.horizontal = self._pass(COMMON + display_crt.HORIZONTAL)
+                self.vertical = self._pass(COMMON + display_crt.VERTICAL)
+                self.page = self._pass(COMMON + display_crt.INTERFACE)
                 self.buffers = [self.ctx.framebuffer(self.ctx.texture(size, 4, dtype='f2'))
                                 for _ in range(3)]
         except Exception:
             self.close()
             raise
+
+    def _pass(self, fragment):
+        program = self.ctx.program(vertex_shader=VERTEX, fragment_shader=fragment)
+        program['picture'] = 0
+        return self.ctx.vertex_array(program, [])
+
+    def _target(self, target, size, dtype):
+        if target is not None:
+            if target.size == size:
+                return target
+            target.color_attachments[0].release()
+            target.release()
+        return self.ctx.framebuffer(self.ctx.texture(size, 4, dtype=dtype))
 
     @staticmethod
     def _draw(vao, source, target, **settings):
@@ -155,29 +108,36 @@ class FilterContext:
         target.use()
         vao.render(vertices=3)
 
-    def render(self, source, size, tube, arcade, *, dib=False):
+    def _crt(self, size, scatter, arcade, dib_height):
+        width, height = self.source.size
+        self.rows = self._target(self.rows, (size[0], height), 'f2')
+        scratch, near, far = self.buffers
+        picture = self.source
+        for i, (stride, buffer) in enumerate(((1, scratch), (1, near), (2, scratch), (4, far))):
+            self._draw(self.blur, picture, buffer, first=i == 0, stride=stride)
+            picture = buffer.color_attachments[0]
+        near.color_attachments[0].use(1)
+        far.color_attachments[0].use(2)
+        self._draw(self.light, self.source, scratch, near_light=1, far_light=2,
+                   scatter=scatter, arcade=arcade)
+        self._draw(self.horizontal, scratch.color_attachments[0], self.rows,
+                   step_size=width / size[0], arcade=arcade)
+        # Fade in the output grille between 1.3x and 2.9x magnification.
+        u = min(1.0, max(0.0, (size[0] / width - 1.3) / (2.9 - 1.3)))
+        self._draw(self.vertical, self.rows.color_attachments[0], self.output,
+                   step_size=height / size[1], arcade=arcade, resolution=u*u*(3.0 - 2.0*u),
+                   dib_height=dib_height)
+
+    def render(self, source, size, scatter, arcade, *, dib=False):
         with self.ctx:
-            if self.output is None or self.output.size != size:
-                if self.output is not None:
-                    self.output.color_attachments[0].release()
-                    self.output.release()
-                self.output = self.ctx.framebuffer(self.ctx.texture(size, 4))
+            self.output = self._target(self.output, size, 'f1')
             self.source.write(source.tobytes() if source.mode == 'RGBA' else source.convert('RGBA').tobytes())
-            picture = self.source
-            blur, light, output, _ = self.passes
-            sx, sy, lines, mask, scatter, saturation = tube or (0, 0, 0, 0, 0, 1)
-            if tube:
-                scratch, near, far = self.buffers
-                for i, (stride, buffer) in enumerate(((1, scratch), (1, near), (2, scratch), (4, far))):
-                    self._draw(blur, picture, buffer, first=i == 0, stride=stride)
-                    picture = buffer.color_attachments[0]
-                near.color_attachments[0].use(1)
-                far.color_attachments[0].use(2)
-                self._draw(light, self.source, scratch, local_glow=1, broad_glow=2, scatter=scatter)
-                picture = scratch.color_attachments[0]
-            self._draw(output, picture, self.output, pixel=(source.width/size[0], source.height/size[1]),
-                       sigma=(sx, sy), lines=lines, mask=mask, saturation=saturation,
-                       arcade=arcade, sharp=tube is None, dib_height=size[1] if dib else 0)
+            dib_height = size[1] if dib else 0
+            if scatter is None:
+                self._draw(self.sharp, self.source, self.output,
+                           pixel=(source.width/size[0], source.height/size[1]), dib_height=dib_height)
+            else:
+                self._crt(size, scatter, arcade, dib_height)
             if dib:
                 # Read straight into the format of ImageWin.Dib("RGB"), avoiding
                 # two full-screen conversions and a second copy on the CPU.
@@ -186,7 +146,7 @@ class FilterContext:
             rgba = self.output.read(components=4, alignment=4)
             return Image.frombuffer('RGBA', size, rgba, 'raw', 'RGBA', 0, 1)
 
-    def interface(self, image, tube, arcade, origin, height):
+    def interface(self, image, arcade, origin, height):
         # A patch can be any size. Leave the game's source, scatter buffers
         # and output intact for the next game frame.
         with self.ctx:
@@ -194,9 +154,7 @@ class FilterContext:
             source = self.ctx.texture(image.size, 4, data)
             target = self.ctx.framebuffer(self.ctx.texture(image.size, 4))
             try:
-                _, _, lines, mask, _, saturation = tube
-                self._draw(self.passes[3], source, target, origin=origin, step_y=384 / height,
-                           lines=lines, mask=mask, saturation=saturation, arcade=arcade)
+                self._draw(self.page, source, target, origin=origin, step_size=384 / height, arcade=arcade)
                 rgba = target.read(components=4, alignment=4)
                 return Image.frombuffer('RGBA', image.size, rgba, 'raw', 'RGBA', 0, 1)
             finally:
