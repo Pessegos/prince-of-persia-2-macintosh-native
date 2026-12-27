@@ -372,8 +372,11 @@ class ShaderSession:
             scene.display_filter = profile
         self._save()
 
+    def _visible(self, profile):
+        return next((s for s in (self.candidate, self.active) if s and s.key == profile), None)
+
     def render(self, source, size, profile, *, dib):
-        choice = next((s for s in (self.candidate, self.active) if s and s.key == profile), None)
+        choice = self._visible(profile)
         if not choice:
             return None
         # A capture, pause, resize or repeated presentation of the same native
@@ -394,8 +397,8 @@ class ShaderSession:
             return None
 
     def pattern(self, profile, height):
-        choice = self.active
-        if self.screen_failed or not choice or choice.key != profile:
+        choice = self._visible(profile)
+        if self.screen_failed or not choice:
             return None
         if height not in choice.screens:
             from .screen import screen_pattern

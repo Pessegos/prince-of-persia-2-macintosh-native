@@ -247,7 +247,7 @@ class SessionTests(unittest.TestCase):
         self.assertIsNone(second.worker.process)
         self.assertFalse(load_preferences().external_shader)
 
-    def test_pointer_targets_follow_the_preview_and_the_clean_control_strip(self):
+    def test_pointer_targets_follow_the_preview_and_its_unwarped_control_strip(self):
         s = self.scene
         s.open_game_menu('display')
         menu = s.game_menu
@@ -283,7 +283,10 @@ class SessionTests(unittest.TestCase):
             top = round(364 * screen.height / 384)
             bar = screen.crop((0, top, screen.width, screen.height))
             raw = s.native_viewport.crop((1, 364, 511, 384)).convert('RGB')
-            self.assertTrue(bar.tobytes() == raw.resize(bar.size, Image.Resampling.NEAREST).tobytes())
+            clean = raw.resize(bar.size, Image.Resampling.NEAREST)
+            patterned = s.shaders.interface(clean, candidate.key, (0, top), screen.height)
+            self.assertTrue(bar.tobytes() == patterned.convert('RGB').tobytes())
+            self.assertTrue(bar.tobytes() != clean.tobytes())
         click(345, 374)
         self.assertIs(s.shaders.active, candidate)
         self.assertTrue(s.integer_scaling)

@@ -79,11 +79,13 @@ def display_frame(scene, source, size, profile, *, dib=False):
             fallback = active.key if active else scene.display_filter
             return display_frame(scene, source, size, fallback, dib=dib)
         if preview and not dib:
-            # Leave the controls independent of shader curvature and bloom.
+            # Keep controls independent of shader curvature and bloom. As on
+            # other 1:1 UI, only the stationary mask can affect the lettering.
             top = round(364 * size[1] / VISIBLE_SIZE[1])
             if top < size[1]:
                 bar = source.crop((0, 364, *VISIBLE_SIZE))
-                frame.paste(bar.resize((size[0], size[1] - top), Image.Resampling.NEAREST), (0, top))
+                bar = bar.resize((size[0], size[1] - top), Image.Resampling.NEAREST)
+                frame.paste(scene.shaders.interface(bar, profile, (0, top), size[1]), (0, top))
         return frame
     if profile == 'original':
         return source.resize(size, Image.Resampling.NEAREST)

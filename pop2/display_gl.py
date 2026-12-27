@@ -76,7 +76,7 @@ void main() {
     vec4 src = texelFetch(picture, pixel, 0);
     ivec2 extent = textureSize(pattern, 0);
     ivec2 at = pixel + origin;
-    at.x = (at.x % extent.x + extent.x) % extent.x;
+    at.x = at.x % extent.x;
     at.y = clamp(at.y, 0, extent.y - 1);
     vec3 gain = texelFetch(pattern, at, 0).rgb;
     color = vec4(src.rgb * mix(vec3(1), gain, src.a), 1);
@@ -177,6 +177,9 @@ class FilterContext:
                 else:
                     if self.measured is None:
                         self.measured = self._pass(MEASURED_SCREEN)
+                    # The left padding of a UI PNG has a negative origin.
+                    # GLSL does not define integer remainder for that case.
+                    origin = origin[0] % pattern.shape[1], origin[1]
                     gains = self.ctx.texture((pattern.shape[1], height), 3, pattern, dtype='f4')
                     gains.use(1)
                     self._draw(self.measured, source, target, origin=origin, pattern=1)
