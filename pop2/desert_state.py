@@ -3,6 +3,7 @@
 from dataclasses import dataclass, field
 import random
 
+from pop2.control_mapping import RUN_STOP_SEQUENCE
 from pop2.opponent_generation import character_column
 from pop2.terrain import floor_contact_x
 
@@ -51,6 +52,16 @@ class DesertState:
     palette_phase: int = 0
     palette_tick: int = 0
 
+    # Transient between standing input and level_events, never part of a save.
+    _ready_column = None
+
+    def remember_footing(self, state, record):
+        # A queued move can replace idle before the stones see it, or
+        # leave the brake directly from its standing controls (50-52).
+        braking = state.sequence_id == RUN_STOP_SEQUENCE and 50 <= state.action <= 52
+        if self.room == 0 and (state.action == 15 or braking):
+            self._ready_column = character_column(floor_contact_x(state.target_x, state.facing, record))
+
     def advance_palette(self, room):
         # DesertFunc 18:0180–01d8 reads the world clock even in the
         # chamber. Only a shore update rotates the three CLUT ranges.
@@ -61,6 +72,7 @@ class DesertState:
     def enter_room(self, room):
         # SetupDesert (18:043c) resets contact/failure on each room load.
         self.room = room
+        self._ready_column = None
         self.last_column = -1
         self.failed = False
         if room == 0:
@@ -103,15 +115,22 @@ class DesertState:
 
     def advance(self, room, state, record, alive=True, audio=None):
         sounds = []
+        column, self._ready_column = self._ready_column, None
         if room != self.room:
             # The original room load follows AnimTrobs for the cut frame.
             self.enter_room(room)
             return sounds
+        sequence = getattr(state, 'source_sequence_id', getattr(state, 'sequence_id', None))
         # DesertFunc checks standing contact and the puzzle solution.
         if room == 0 and alive:
-            column = character_column(floor_contact_x(state.target_x, state.facing, record))
-            if state.action in STANDING_POSES:
-                if column != self.last_column and 2 <= self.last_column <= 7:
+            # The first braking foot can be on a stone between the last
+            # running contact and the stop. Never fill gaps across jumps.
+            foot = character_column(floor_contact_x(state.target_x, state.facing, record))
+            braking = sequence == RUN_STOP_SEQUENCE and state.action == 53 and 2 <= foot <= 7
+            if state.action in STANDING_POSES or braking:
+                column = foot
+            if column is not None and column != self.last_column:
+                if 2 <= self.last_column <= 7:
                     triggered = self.sink_stone(self.last_column - 2, sounds)
                     if triggered and self.last_column == self.marked_stone + 2:
                         sounds.append(49)
@@ -135,7 +154,6 @@ class DesertState:
                     self.counter += 1
             else:
                 self.counter = 0
-        sequence = getattr(state, 'source_sequence_id', getattr(state, 'sequence_id', None))
         delay_enabled = alive and sequence != 27
         finished_rise = False
         for stone in self.stones:

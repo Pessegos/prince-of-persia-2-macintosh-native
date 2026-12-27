@@ -53,6 +53,42 @@ class StoneTests(unittest.TestCase):
         self.assertIn(49, desert.advance(0, self.state(5), self.record))
         self.assertNotIn(49, desert.advance(0, self.state(5), self.record))
 
+    def test_only_a_braking_foot_on_a_stone_adds_a_contact(self):
+        desert = DesertState(room=0, last_column=9, marked_stone=4,
+                             stones=[Stone(13, 0, 0) for _ in range(6)])
+        brake = self.state(8, 53)
+        brake.sequence_id = 13
+        desert.advance(0, brake, self.record)
+        self.assertEqual(desert.last_column, 9)
+        desert.advance(0, self.state(7), self.record)
+        drift = self.state(6, 53)
+        drift.sequence_id = 6
+        desert.advance(0, drift, self.record)
+        self.assertEqual(desert.last_column, 7)
+        brake.target_x = drift.target_x
+        self.assertEqual(desert.advance(0, brake, self.record), [53])
+        self.assertTrue(desert.failed)
+        self.assertEqual(desert.advance(0, self.state(5), self.record), [53, 49])
+
+    def test_buffered_standing_contact_is_consumed_once_and_cleared_on_room_entry(self):
+        desert = DesertState(room=0, last_column=6, marked_stone=2,
+                             stones=[Stone(13, 0, 0) for _ in range(6)])
+        ready = self.state(5, 50)
+        ready.sequence_id = 13
+        desert.remember_footing(ready, self.record)
+        self.assertEqual(desert.advance(0, self.state(5, 16), self.record), [53])
+        self.assertEqual(desert.advance(0, self.state(4, 24), self.record), [])
+        self.assertEqual(desert.last_column, 5)
+        self.assertFalse(desert.failed)
+        self.assertEqual(desert.advance(0, self.state(3, 26), self.record), [53])
+        self.assertEqual(desert.advance(0, self.state(3, 27), self.record), [])
+        self.assertEqual(desert.last_column, 3)
+        desert.remember_footing(ready, self.record)
+        desert.enter_room(1)
+        desert.enter_room(0)
+        desert.advance(0, self.state(8, 8), self.record)
+        self.assertEqual(desert.last_column, -1)
+
     def test_sand_fall_sinks_the_previous_and_current_stones(self):
         desert = DesertState(room=0, last_column=4,
                              stones=[Stone(13, 0, 0) for _ in range(6)])
@@ -700,6 +736,70 @@ class OriginalDesertTests(unittest.TestCase):
         self.assertTrue(desert.exit_open)
         self.assertEqual([stone.phase for stone in desert.stones], [0] * 6)
         self.assertFalse(scene.terrain_motion.dead)
+
+    def test_jump_during_braking_and_step_during_landing_keep_both_stones(self):
+        from tests.test_terrain import RooftopSceneTests
+
+        scene = self.scene
+        scene.jump_to_room(0, x=432, facing=0)
+        desert = scene.game.desert
+        desert.marked_stone = 2
+        RooftopSceneTests.tick(self, 45)
+        scene.horizontal_key(None, -1, True)
+        RooftopSceneTests.tick(self, 7)
+        scene.horizontal_key(None, -1, False)
+        RooftopSceneTests.tick(self, 5)
+        scene.up_key(None)
+        scene.horizontal_key(None, -1, True)
+        scene.set_key_state('up', False)
+        scene.horizontal_key(None, -1, False)
+        RooftopSceneTests.tick(self, 17)
+        scene.set_key_state('shift', True)
+        scene.horizontal_key(None, -1, True)
+        scene.horizontal_key(None, -1, False)
+        RooftopSceneTests.tick(self, 6)
+        self.assertEqual((scene.action, scene.player_x), (121, 136))
+        self.assertFalse(desert.failed)
+        self.assertEqual(desert.last_column, 2)
+        self.assertEqual([stone.phase for stone in desert.stones], [13, 11, 13, 3, 0, 0])
+        RooftopSceneTests.tick(self, 70)
+        self.assertFalse(scene.terrain_motion.dead)
+        self.assertTrue(desert.exit_open)
+        self.assertEqual([stone.phase for stone in desert.stones], [0] * 6)
+
+    def test_queued_careful_steps_sink_the_last_two_stones(self):
+        from tests.test_terrain import RooftopSceneTests
+
+        scene = self.scene
+        scene.jump_to_room(0, x=175, facing=0)
+        desert = scene.game.desert
+        desert.marked_stone = 2
+        desert.stones = [Stone(13, 0, 0) for _ in range(6)]
+        RooftopSceneTests.tick(self)
+        scene.set_key_state('shift', True)
+        for _ in range(3):
+            scene.horizontal_key(None, -1, True)
+            scene.horizontal_key(None, -1, False)
+            RooftopSceneTests.tick(self, 8)
+        RooftopSceneTests.tick(self, 30)
+        self.assertEqual(desert.last_column, 1)
+        self.assertEqual([stone.phase for stone in desert.stones], [0, 0, 13, 13, 13, 13])
+
+    def test_braking_across_the_marked_stone_counts_as_stepping_on_it(self):
+        from tests.test_terrain import RooftopSceneTests
+
+        scene = self.scene
+        scene.jump_to_room(0, x=452, facing=0)
+        desert = scene.game.desert
+        desert.marked_stone = 4
+        RooftopSceneTests.tick(self, 45)
+        scene.horizontal_key(None, -1, True)
+        RooftopSceneTests.tick(self, 7)
+        scene.horizontal_key(None, -1, False)
+        RooftopSceneTests.tick(self, 40)
+        self.assertEqual(desert.last_column, 5)
+        self.assertTrue(desert.failed)
+        self.assertEqual([stone.phase for stone in desert.stones], [13, 13, 13, 13, 0, 0])
 
     def test_supplied_manual_matches_every_original_answer(self):
         challenge = CopyProtection(self.scene.resources.prince)

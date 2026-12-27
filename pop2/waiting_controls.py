@@ -191,6 +191,10 @@ class WaitingControls:
             # GenCtrl 6:11b8-11da keeps Forward consumed at the wall.
             # DoStepFwd is reserved for a fresh forward press.
             return False
+        if state.level_kind == 1 and self.game.desert is not None:
+            # A queued step can shift X and replace the standing pose in
+            # this same update, before the stone controller sees either.
+            self.game.desert.remember_footing(state, self.frames[state.action])
         if self.sword_sheathing:
             # GenCtrl leaves the sheathe at this gate; the sword is away.
             self.sword_sheathing = self.sword_drawn = False

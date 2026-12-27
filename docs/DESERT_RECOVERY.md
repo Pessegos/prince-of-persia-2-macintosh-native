@@ -17,7 +17,8 @@ The 21-31 frames start on entering the stone room, not on arriving at the beach.
 Once triggered, stone animations continue offscreen; delayed rises wait while
 the Prince is dead or uses sequence 27 (18:0a82-0a9e).
 
-Stones have the original 0-13 phases and standing-pose contact checks.
+Stones have the original 0-13 phases. The port supplements the original
+standing-pose checks for [quick moves](#quick-moves-across-the-stones).
 SinkDsrtStone (18:0cce) advances a departing stone immediately, before the normal
 AnimTrobs frame. Stepping on the marked stone fails the puzzle; jumping over it
 does not. SetupDesert (18:043c-0448) clears contact and failure on room entry.
@@ -83,6 +84,30 @@ dummy room links. Space retry resets the stones and gate and keeps the selected
 symbol and marked stone. File load resets the selection and chooses again on
 chamber entry. F3 placement resets the puzzle. The manual option applies after
 the puzzle exit.
+
+### Quick moves across the stones
+
+DesertFunc calls the contact check at CODE 18:01e6 before checking the
+solution at 01ea. In native room 1, 18:0290-02f2 compares the supporting
+column with the previous one. Only the poses accepted by 18:03b2-0422
+can sink the previous stone and replace that column.
+
+The Windows controls can take a jump from the brake (SEQS 13, poses
+50-52) or replace pose 15 after landing or stepping. The port keeps the
+supporting column before the next command adjusts X. The usual stone
+update consumes it once if the new pose supplies no contact. The port
+also counts the first foot of the brake (pose 53) on a stone. From X452
+facing left, the last running contact, braking foot and stop are in
+columns 7, 6 and 5. Skipping 6 used to leave its stone up. These are
+port choices. The controller never fills in columns crossed in the air.
+
+In the Windows campaign replay with desert seed 20, shorten the two
+neutral waits after the eight Left samples and the jump in
+[`level2-windows.rle`](research/early-campaign-tapes/level2-windows.rle)
+from 40 to 5 and 35 to 16. The old port left columns 5 and 2 up in
+addition to the marked column 4. The quick route now registers 5 and 2
+on level updates 113 and 131, reaches gate phase 20 on 189 and enters
+level 3. The unchanged tape still reaches phase 20 on 244.
 
 ### Turning and jumping beside the closed door
 
