@@ -105,6 +105,7 @@ class ShaderSession:
         self.library = Path(library)
         self.root = Path(root) if root else None
         self.active = self.candidate = self.loading = None
+        self.prepared = []
         self.owner = self.timer = self.notice = None
         self.last_path = self.previous_frame = None
         self.number = self.serial = 0
@@ -238,7 +239,8 @@ class ShaderSession:
             return
         if menu is None:
             page = scene.game_menu
-            self.active, self.loading = self.loading, None
+            self._accept(self.loading)
+            self.loading = None
             if page:
                 scene.redraw_menu()
             else:
@@ -277,7 +279,71 @@ class ShaderSession:
         elif self.scene.game_menu is None:
             self.scene.show_toast(self.error[0])
 
-    def apply(self, profile, integer):
+    def _accept(self, selection):
+        """Keep two explicitly accepted chains in stable shortcut order."""
+        for item in self.prepared:
+            if item.path == selection.path and item.action == selection.action:
+                self._drop(item)
+                break
+        if len(self.prepared) == 2:
+            self._drop(next(item for item in self.prepared if item is not self.active))
+        self.prepared.append(selection)
+        self.active = selection
+
+    def _drop(self, selection):
+        self.prepared.remove(selection)
+        if self.active is selection:
+            self.active = None
+        selection.close()
+
+    def _clear(self):
+        for selection in self.prepared:
+            selection.close()
+        self.prepared.clear()
+        self.active = None
+
+    def _save(self):
+        remember(display_filter=self.scene.display_filter, integer_scaling=self.scene.integer_scaling,
+                 external_shader=self.active.saved() if self.active else {})
+
+    def cycle(self, step):
+        """Select a ready mode without reading files or compiling a preset."""
+        scene, menu = self.scene, self.scene.game_menu
+        if self.choosing or self.loading:
+            return
+        if menu and menu.preview_filter:
+            scene.apply_game_action(menu.key('Left' if step < 0 else 'Right'))
+            return
+        if menu and menu.dropdown:
+            return
+        unavailable = getattr(getattr(scene, 'display_renderer', None), 'unavailable', False)
+        modes = ['original'] if unavailable else list(DISPLAY_FILTERS)
+        modes.extend(item.key for item in self.prepared)
+        current = self.active.key if self.active else 'original' if unavailable else scene.display_filter
+        key = modes[(modes.index(current) + step) % len(modes)]
+        if key in DISPLAY_FILTERS:
+            self.active = None
+            scene.display_filter = key
+            label = DISPLAY_FILTERS[key]
+        else:
+            choice = next(item for item in self.prepared if item.key == key)
+            try:
+                if not choice.worker.ready():
+                    raise ShaderError('lost')
+            except (OSError, ValueError, RuntimeError) as exc:
+                self._drop(choice)
+                self._failed(exc)
+                return
+            self.active = choice
+            label = choice.name
+        self._save()
+        if menu and menu.page in ('display', 'screenshots'):
+            menu.shader_error = ()
+            scene.redraw_menu()
+        else:
+            scene.show_toast(f'Filter: {label}', milliseconds=1500)
+
+    def apply(self, profile, integer, *, scale_only=False):
         """Keep the saved built-in choice as the external shader's fallback."""
         scene = self.scene
         if self.candidate and profile == self.candidate.key:
@@ -287,18 +353,14 @@ class ShaderSession:
             except (OSError, ValueError, RuntimeError) as exc:
                 self._failed(exc)
                 return
-            if self.active:
-                self.active.close()
-            self.active, self.candidate = self.candidate, None
+            self._accept(self.candidate)
+            self.candidate = None
         self.cancel()
         scene.integer_scaling = integer
-        if profile in DISPLAY_FILTERS:
-            if self.active:
-                self.active.close()
-                self.active = None
+        if profile in DISPLAY_FILTERS and not scale_only:
+            self._clear()
             scene.display_filter = profile
-        remember(display_filter=scene.display_filter, integer_scaling=scene.integer_scaling,
-                 external_shader=self.active.saved() if self.active else {})
+        self._save()
 
     def render(self, source, size, profile, *, dib):
         choice = next((s for s in (self.candidate, self.active) if s and s.key == profile), None)
@@ -315,8 +377,7 @@ class ShaderSession:
         except (OSError, ValueError, RuntimeError) as exc:
             active_lost = choice is self.active
             if active_lost:
-                self.active.close()
-                self.active = None
+                self._drop(choice)
             self._failed(exc, restoring=active_lost)
             if scene.game_menu:
                 scene.game_menu.preview_filter = ''
@@ -376,7 +437,5 @@ class ShaderSession:
         if self.notice is not None:
             self.scene.root.after_cancel(self.notice)
             self.notice = None
-        if self.active:
-            self.active.close()
-            self.active = None
+        self._clear()
         self.previous_frame = None

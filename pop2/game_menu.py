@@ -189,6 +189,7 @@ class GameMenu:
     # Beside Playback while the Soundtrack row is chosen, as the Volume heading names
     # its keys ('-' for '+', which the game's font draws as a trademark sign).
     SOUNDTRACK_HINT = "Alt-Shift-M to cycle"
+    FILTER_HINT = "Alt-Shift-F to cycle"
     # Slider and soundtrack values stand in one column, 15 pixels after
     # the longest label ("Game sounds" ends at x 201) and up to the rows' right
     # margin: each volume's slider, then its percentage ("100%" is 42 wide),
@@ -548,6 +549,10 @@ class GameMenu:
         self.dropdown = False
         value = tuple(self.dropdown_choices)[self.option_index]
         if value == getattr(self, action):
+            # Confirming a built-in also releases any chains parked by the
+            # cycle shortcut, even if it is already the visible filter.
+            if self.shader_enabled and action == 'display_filter' and value in DISPLAY_FILTERS:
+                return action
             return 'changed'
         setattr(self, action, value)
         return action
@@ -1059,6 +1064,8 @@ class GameMenu:
                     text("Experimental", self.VALUE_RIGHT, heading_y, muted, "right")
                 elif self.page == "display" and self.filter_unavailable:
                     text("OpenGL unavailable", self.VALUE_RIGHT, heading_y, c("#ff9b9b"), "right")
+                elif self.page == "display" and self.shader_enabled and not self.dropdown:
+                    text(self.FILTER_HINT, self.VALUE_RIGHT, heading_y, muted, "right")
                 if i == 0 and selected.volume:
                     hint = "Left/Right 5%   Shift 1%" if self.sound else "Muted   Alt-T for sound"
                     text(hint, self.VALUE_RIGHT, heading_y, muted, "right")

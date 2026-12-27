@@ -119,7 +119,7 @@ class SessionTests(unittest.TestCase):
         self.press('Return')
         self.assertTrue(load_preferences().integer_scaling)
         self.assertTrue(load_preferences().external_shader['progressive'])
-        self.assertIsNone(kept.worker.process)
+        self.assertTrue(kept.worker.ready())  # the previous accepted preset stays available to the shortcut
         self.assertEqual(window_controls.game_display(s), (s.shaders.active.key, True))
         menu.focus = 0
         self.press('Return')
@@ -128,7 +128,124 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(load_preferences().external_shader, {})
         self.assertEqual(menu.display_filter, 'original')
         self.assertIsNone(s.shaders.active)
+        self.assertIsNone(kept.worker.process)
+        self.assertFalse(s.shaders.prepared)
         self.assertEqual(menu.display_choices, DISPLAY_FILTERS)
+
+    def test_hotkey_cycles_only_ready_modes_both_ways_without_reloading_or_resuming(self):
+        s = self.scene
+        self.select('aperture')
+        aperture = s.shaders.active
+        self.select('royale')
+        royale = s.shaders.active
+        s.open_game_menu('display')
+        s.integer_scaling = True
+        number = s.shaders.number
+        choices = [*DISPLAY_FILTERS, aperture.key, royale.key]
+        with patch('pop2.slang.session.Presenter', side_effect=AssertionError('unexpected compilation')):
+            for modifier, sequence in ((0x20001, choices), (0x20005, [*choices[-2::-1], royale.key])):
+                for key in sequence:
+                    self.assertEqual(self.press('F', state=modifier), 'break')
+                    self.assertTrue(s.paused)
+                    self.assertEqual(window_controls.game_display(s), (key, True))
+                    self.assertEqual(s.game_menu.display_filter, key)
+                    self.assertEqual(load_preferences().external_shader,
+                                     s.shaders.active.saved() if s.shaders.active else {})
+                    if key in DISPLAY_FILTERS:
+                        self.assertEqual(load_preferences().display_filter, key)
+        self.assertEqual(number, s.shaders.number)
+        self.assertTrue(aperture.worker.ready() and royale.worker.ready())
+        self.assertEqual(len(s.shaders.prepared), 2)
+        s.close_game_menu()
+        held = self.event('f', 0x20001)
+        s.dev_key_press(held)
+        s.dev_key_press(held)
+        s.dev_key_release(held)
+        self.assertEqual(window_controls.game_display(s), ('original', True))
+        self.assertEqual(s.screenshot_toast, 'Filter: Original')
+        for state in (0x20000, 1, 0x20041):
+            self.press('F', state=state)
+            self.assertEqual(window_controls.game_display(s), ('original', True))
+        self.press('F', state=0x20005)
+        self.assertIs(s.shaders.active, royale)
+        self.assertEqual(s.screenshot_toast, 'Filter: CRT Royale')
+        s.shaders.close()
+        self.assertIsNone(royale.worker.process)
+        self.assertIsNone(aperture.worker.process)
+
+    def test_hotkey_during_preview_keeps_the_accepted_chain_and_escape_restores_it(self):
+        s = self.scene
+        self.select('aperture')
+        before, kept = load_preferences(), s.shaders.active
+        menu = self.start(1)
+        self.press('F', 0x20001)
+        self.assertIs(s.shaders.active, kept)
+        self.wait()
+        preview = s.shaders.candidate
+        self.press('F', 0x20005)
+        self.assertEqual(menu.preview_filter, kept.key)
+        self.press('F', 0x20001)
+        self.assertEqual(menu.preview_filter, preview.key)
+        self.press('Escape')
+        self.assertEqual(load_preferences(), before)
+        self.assertIsNone(preview.worker.process)
+        self.assertIs(s.shaders.active, kept)
+        self.assertEqual(s.shaders.prepared, [kept])
+
+    def test_lost_inactive_worker_does_not_replace_the_working_filter(self):
+        s = self.scene
+        self.select('aperture')
+        old = s.shaders.active
+        self.select('royale')
+        before, active = load_preferences(), s.shaders.active
+        old.worker.process.terminate()
+        old.worker.process.join(5)
+        self.press('F', 0x20005)
+        self.assertEqual(s.shaders.error, ERRORS['lost'])
+        self.assertEqual(load_preferences(), before)
+        self.assertEqual(s.shaders.prepared, [active])
+        self.assertIs(s.shaders.active, active)
+        self.assertIsNone(old.worker.process)
+        self.press('F', 0x20005)
+        self.assertEqual(window_controls.game_display(s)[0], 'crt_arcade')
+
+    def test_file_can_join_the_cycle_after_apply_and_filter_row_releases_parked_workers(self):
+        s = self.scene
+        self.select('aperture')
+        first = s.shaders.active
+        self.select('royale')
+        second = s.shaders.active
+        folder = Path(self.directory.name)
+        preset = folder / 'Custom.slangp'
+        preset.write_text(PASS)
+        (folder / 'pass.slang').write_text(SHADER)
+        menu = self.start(2, preset)
+        self.wait()
+        self.assertEqual(s.shaders.prepared, [first, second])
+        self.press('Return')
+        last = s.shaders.active
+        self.assertEqual(last.name, 'Custom')
+        self.assertIsNone(first.worker.process)
+        self.assertEqual(s.shaders.prepared, [second, last])
+        self.press('F', 0x20001)
+        self.assertEqual(menu.display_filter, 'original')
+        menu.focus = 1
+        self.press('Return')
+        self.assertTrue(s.integer_scaling)
+        self.assertEqual(s.shaders.prepared, [second, last])
+        self.press('F', 0x20005)
+        self.assertIs(s.shaders.active, last)
+        self.press('F', 0x20001)
+        menu.focus = 0
+        self.press('Return')
+        self.assertTrue(menu.dropdown)
+        self.press('F', 0x20005)
+        self.assertEqual(menu.display_filter, 'original')
+        self.press('Return')
+        self.assertFalse(s.shaders.prepared)
+        self.assertIsNone(last.worker.process)
+        self.assertIsNone(second.worker.process)
+        self.assertFalse(load_preferences().external_shader)
 
     def test_pointer_targets_follow_the_preview_and_the_clean_control_strip(self):
         s = self.scene

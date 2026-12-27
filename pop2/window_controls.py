@@ -1267,10 +1267,10 @@ class WindowControls(InputRouting):
         self.screenshot_toast_after_id = None
         self.screenshot_toast = None
 
-    def show_toast(self, message):
+    def show_toast(self, message, *, milliseconds=4000):
         self.cancel_toast()
         self.screenshot_toast = message
-        self.screenshot_toast_after_id = self.root.after(4000, self.clear_screenshot_toast)
+        self.screenshot_toast_after_id = self.root.after(milliseconds, self.clear_screenshot_toast)
         self.render()
 
     def clear_screenshot_toast(self):
@@ -2108,7 +2108,7 @@ class WindowControls(InputRouting):
         elif action in ("display_filter", "integer_scaling", "display_apply"):
             integer = not menu.integer_scaling if action == "integer_scaling" else menu.integer_scaling
             if getattr(self, 'shaders', None):
-                self.shaders.apply(menu.display_filter, integer)
+                self.shaders.apply(menu.display_filter, integer, scale_only=action == 'integer_scaling')
             else:
                 self.integer_scaling = integer
                 self.display_filter = menu.display_filter
@@ -2974,8 +2974,10 @@ class WindowControls(InputRouting):
                 else:
                     self.capture_screenshot()
             return "break"
-        soundtrack_key = event.keysym.lower() == 'm' and alt and event.state & 0x1 and not event.state & 0x40
-        if (getattr(self, 'cutscene_replay', None) is not None and not soundtrack_key
+        cycle_key = alt and event.state & 0x1 and not event.state & 0x40
+        soundtrack_key = cycle_key and event.keysym.lower() == 'm'
+        filter_key = cycle_key and event.keysym.lower() == 'f' and getattr(self, 'shaders', None) is not None
+        if (getattr(self, 'cutscene_replay', None) is not None and not (soundtrack_key or filter_key)
                 and self.cutscene_replay_key(event, repeated, alt)):
             return 'break'
         gallery = getattr(getattr(self, 'game_menu', None), 'screenshot_gallery', None)
@@ -3098,6 +3100,10 @@ class WindowControls(InputRouting):
                     and self.game_menu is None and self.dev_menu is None
                     and self.gameplay_controls_available()):
                 self.god_mode_add_health()
+            return 'break'
+        if filter_key:
+            if not repeated:
+                self.shaders.cycle(-1 if event.state & 0x4 else 1)
             return 'break'
         if soundtrack_key:
             if not repeated:
