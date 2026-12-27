@@ -104,7 +104,7 @@ from pop2.opponent_generation import EMPTY_TILES as OPEN_TILES, WALL_TILES
 from pop2.cavern_ambience import (
     CLOUD_CRUMBLE, CLOUD_PALER, CLOUD_STEPS, EMPTY_TILES, FLOOR_STRIP, GATE, LANDING_DEPTH, MOST_CLOUDS, SHUT_PUFF,
     LANDING_PUFF, SKID_PUFF, SLAM_PUFF, STEP_PUFF, TILE_HEIGHT, TILE_PUFF, TILE_WIDTH, TIP_LUMINANCE, Cloud, Fleck,
-    Thud, colours_of, floor_y, footfalls, landing, open_air,
+    Thud, colours_of, floor_y, foot_down, footfalls, landing, open_air,
 )
 from pop2.ruins_impact_dust import mechanism_dust, opening_joint
 
@@ -3892,7 +3892,8 @@ class DesertWind:
                 self.kick(Thud(footing.foot, footing.foot, footing.floor, footing.floor, SKID_PUFF, only=ahead),
                           footing.floor, SLIDE_KICK)
         if footing.on_floor:
-            self.stamp(footing)
+            if foot_down(footing):
+                self.stamp(footing)
             self.shed_sand(footing)
         return True
 

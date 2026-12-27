@@ -604,6 +604,18 @@ class PrinceOnTheSandTests(unittest.TestCase):
         wind.prince(Footing(104, 104, FEET, True, False, action=44))
         self.assertTrue(low <= len(wind.kicked) <= high)
 
+    def test_jumps_only_stamp_the_sand_with_a_planted_foot(self):
+        # Level 9, room 13. Both jumps move the foot before the body gains height.
+        for sequence, lift, raised, landing, foot in ((3, 20, 153, 30, 304), (28, 74, 144, 81, 149)):
+            with self.subTest(sequence=sequence):
+                wind = self.quiet()
+                wind.prince(Footing(140, 138, FEET, True, False, action=15))
+                wind.prince(Footing(140, raised, FEET, False, False, action=lift, sequence=sequence))
+                wind.prince(Footing(150, 160, FEET, False, False, grounded=False, height=7))
+                wind.prince(Footing(foot, foot, FEET, True, False, action=landing))
+                self.assertEqual([mark.x for mark in wind.prints], [138, foot])
+                self.assertTrue(wind.kicked)
+
     def test_his_feet_leave_prints_that_fill_in_from_their_ends(self):
         wind = self.quiet()
         wind.prince(STEP_FROM)

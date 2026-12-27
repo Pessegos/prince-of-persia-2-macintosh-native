@@ -257,8 +257,11 @@ With no wind on the beach a print stays 4 to 7.5 seconds whole (the user found t
 8 to 15 of round 2 too long), then the loose sand slides back in: every sixteen ticks
 the hollow is shallower and shorter (its far wall
 the floor's shade, its floor paler, no lip; then a faint pale smudge), and then it is
-gone. The newest forty stay. A new print only where his foot has moved on six pixels
-from the last, so standing still leaves one. He walks well up the sand from the waves in
+gone. The newest forty stay. A new print needs a planted foot at least six pixels
+from the last. Both the beach and the level 9 desert use the same foot contact as
+the dust (`foot_down`). As he jumps from a stand, the supporting foot moves through
+the air before the game raises his body above the floor. Those frames leave no prints.
+He walks well up the sand from the waves in
 all three rooms, so the foam never reaches his prints and nothing washes them.
 
 None is made on the quicksand by the cave (the user: never there), nor within eight

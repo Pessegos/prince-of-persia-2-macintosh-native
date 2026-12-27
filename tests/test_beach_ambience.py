@@ -978,7 +978,7 @@ class LizardTests(unittest.TestCase):
 
 
 def feet(foot, floor=226, on_floor=True):
-    return SimpleNamespace(x=foot, foot=foot, floor=floor, on_floor=on_floor)
+    return Footing(foot, foot, floor, True, False, grounded=on_floor)
 
 
 # The painter's shades of the sand on the beach: the dunes' shadows and the lit sand.
@@ -998,6 +998,22 @@ def ramped_air():
 class FootprintTests(unittest.TestCase):
     def setUp(self):
         self.air = ramped_air()
+
+    def test_a_standing_jump_leaves_no_steps_between_takeoff_and_landing(self):
+        # Level 2, starting at x=140. His height is still zero on frames 20-23.
+        prints = Footprints(self.air, random.Random(1))
+        prints.advance(1, feet(138))
+        for action, foot in enumerate((153, 151, 148, 177), 20):
+            prints.advance(action, Footing(foot, foot, 226, False, False, action=action, sequence=3))
+        prints.advance(24, feet(223, on_floor=False))
+        prints.advance(30, feet(304))
+        self.assertEqual([mark.x for mark in prints.prints], [138, 304])
+
+    def test_running_prints_follow_the_same_sole_as_the_dust(self):
+        prints = Footprints(self.air, random.Random(1))
+        for action, foot, down in ((8, 152, True), (9, 170, True), (12, 210, False)):
+            prints.advance(action, Footing(foot, foot, 226, down, False, action=action))
+        self.assertEqual([mark.x for mark in prints.prints], [170, 210])
 
     def test_a_print_where_his_foot_comes_down_on_the_sand(self):
         prints = Footprints(self.air, random.Random(1))
