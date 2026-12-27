@@ -24,6 +24,16 @@ Use **Preview** to try combinations on the paused picture. Left and Right
 cycle through the filters. Up or Down switches between fitting the window
 and integer scaling. **Enter** applies both choices and **Esc** discards the
 preview. The controls along the bottom also respond to clicks.
+The comparison bar stays sharp and in the same position for every filter.
+
+Press **Alt+Shift+F** to cycle filters while playing. Add **Ctrl** to go
+backwards. In a preview the shortcut changes only the preview until you
+press **Enter**.
+
+On Windows x64 you can also [install external Slang shaders](SLANG.md).
+The optional **External shader** page offers **CRT Aperture**, **CRT Royale**
+and a file chooser. The shortcut includes up to two presets you have
+already applied in this session. It never opens a new file.
 
 ## Image size
 
@@ -64,7 +74,9 @@ PNG size and folder.
 The keyboard shortcuts always work the same way, even with F2 open.
 **F8** saves the clean game picture. **Shift+F8** includes the interface
 and the selected filter. Pictures shown inside the gallery never receive
-the filter a second time.
+the filter a second time. When shrinking a CRT image, F2 blends neighbouring
+colours to reduce stripes in the thumbnail and preview. Opening the gallery
+leaves the stored PNGs untouched.
 
 The PNG size comes from **Size** in F2. Integer scaling and the black
 margins on your monitor have no effect on the file. A larger PNG shows

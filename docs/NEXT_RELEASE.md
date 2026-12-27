@@ -16,6 +16,14 @@ packaging it.
       the same picture size. Include a bright beach and a dark room to show
       the differences in the phosphor patterns, shadows and fine detail.
 
+## Display settings
+
+- **Alt+Shift+F** cycles the four built-in filters and up to two applied
+  external presets. Add **Ctrl** to step backwards.
+- Windows x64 players can [install their own Slang runtime and presets](SLANG.md).
+  Check a clean Windows build with and without the optional folder. Keep the
+  runtime and shader collection out of release archives.
+
 ## Replay videos in v0.9
 
 ### Before publishing

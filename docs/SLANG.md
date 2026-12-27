@@ -1,41 +1,50 @@
-# Local Slang trial for Display settings
+# External shaders on Windows x64
 
-This branch enables external presets in a Windows x64 source session. A normal
-launch keeps the four modes in [Display settings](DISPLAY.md) and starts with
-Original on a new profile. No runtime, shader or original game resource ships
-in this branch. Leave the feature out of packaged builds pending playtesting
-and a review of third-party distribution terms.
+The game comes with four [built-in filters](DISPLAY.md). You can also use
+local Slang presets with a compatible OpenGL driver. This is optional.
+The game ships without the external runtime or third-party presets and
+does not download them.
 
-## Reproduce with a private player profile
+## Set up the menu
 
-Use an asset-ready worktree with its own virtual environment. Supply a trusted
-local collection and the optimized Windows x64 `librashader.dll` from
-[0.12.0](https://github.com/SnowflakePowered/librashader/releases/tag/librashader-v0.12.0).
-The two preset shortcuts expect `crt/crt-aperture.slangp` and
-`crt/crt-royale.slangp` inside that collection. Place the library outside the
-collection. The worker checks its size, SHA-256, ABI 2 and API 5 and restricts
-implicit DLL lookup to System32. The tested build also needs D3DX9_43.
+1. Close the game. Create a folder named `shaders` beside `PoP2Mac.exe`
+   in a Windows build with this feature, or beside `run_game.py` in a
+   source checkout.
+2. Get `librashader-x86_64-windows-v0.12.0-optimized.zip` from the
+   [librashader 0.12.0 release](https://github.com/SnowflakePowered/librashader/releases/tag/librashader-v0.12.0).
+   Copy just `librashader.dll` into `shaders`.
+3. For the two CRT shortcuts, put a complete local
+   [Slang collection](https://github.com/libretro/slang-shaders) in
+   `shaders/shaders_slang`. Rename the extracted folder if necessary.
+   Keep the shared files, textures and subfolders together. The two
+   `.slangp` files alone are insufficient.
 
-In a temporary PowerShell session, with `TEST_SLANG_RUNTIME` and
-`TEST_SLANG_ROOT` set to the absolute DLL and collection paths respectively,
-the following launches a fresh campaign. Use a separate profile on each
-worktree. The example disables Discord presence for the new profile.
-
-```powershell
-$p = '.venv/Scripts/python.exe'
-$env:POP2_USER_DATA = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
-$env:POP2_SLANG_RUNTIME = $env:TEST_SLANG_RUNTIME
-$env:POP2_SLANG_ROOT = $env:TEST_SLANG_ROOT
-& $p -c "from pop2.preferences import remember; remember(discord_presence='off')"
-& $p run_game.py
+```text
+shaders/
+  librashader.dll
+  shaders_slang/
+    crt/
+      crt-aperture.slangp
+      crt-royale.slangp
+      ...
+    ...
 ```
 
-Open **Alt+P → Display settings → External shader**. Use **Choose file...**
-for a trusted local `.slangp`. The two shortcuts are conveniences. Only the
-Royale shortcut sets `interlace_detect_toggle` to zero, in memory. Loading
-that file manually retains its own parameters. **Fine mask** and **Soft
-glow** describe the look of Aperture and Royale. The menu keeps the trusted
-file reminder in context. This remains a local trial.
+Open **Alt+P → Display settings → External shader**. With the DLL alone,
+**Choose file...** still lets you browse for a trusted local `.slangp`.
+The two shortcuts say **Missing** until the corresponding files are
+present at startup. **CRT Aperture** gives a fine mask. **CRT Royale**
+adds a soft glow. Its shortcut disables interlace detection in memory for
+this game's progressive picture. Choosing that file manually keeps the
+preset's own settings. The game leaves the original files unchanged.
+
+To reuse an existing installation, set `POP2_SLANG_ROOT` to the absolute
+path of the folder containing `crt`. You can also set `POP2_SLANG_RUNTIME`
+to the absolute path of the DLL. These overrides are independent. Keep the
+library outside the preset collection. The game uses its own folder by
+default, even if a shortcut starts it from elsewhere.
+
+## Try, apply and switch filters
 
 - **Left/Right** cycle through the four built-ins, the current external
   selection if any, and the candidate. **Up/Down** change the scale.
@@ -59,7 +68,27 @@ file reminder in context. This remains a local trial.
   loading indication in Display cancels automatic restoration and clears the
   saved external selection.
 
-## Rendering and failure boundaries
+## Troubleshooting
+
+- If **External shader** is absent, check that the game is running on
+  64-bit x86 Windows and that the DLL is in the location above. Restart
+  after adding the files. Removing the DLL and restarting leaves the
+  built-ins available.
+- If the runtime fails to load, check the exact archive above. The worker
+  accepts only the 15,157,760-byte DLL with SHA-256
+  `1890f647c7fbe52d4cc591526db24367caca284996855c4565c6003c7e46f8cc`
+  and ABI 2 / API 5. The DLL imports D3DX9_43 and the x64 Visual C++
+  runtime. Microsoft provides the [DirectX End-User Runtime](https://www.microsoft.com/en-us/download/details.aspx?id=35)
+  and [Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).
+- If one preset fails, check its shared files and try another. A failed
+  preview leaves the previous choice in place. If a previously saved
+  preset has changed, preview and confirm it again. The built-in filters
+  stay available if a preset is unsupported.
+- Use only files you trust. A separate process protects the game from
+  many shader failures. It still runs under your account and uses your
+  graphics driver.
+
+## Rendering and supported presets
 
 The menu only holds text and ephemeral selection keys. Each external chain
 has a disposable child process, an OpenGL context on its owning thread,
@@ -75,8 +104,9 @@ availability state.
 
 The worker tries desktop OpenGL 4.6, 4.2, 4.0 and 3.3, using the GLSL version
 of the context it actually acquired. The game supplies its unfiltered 510 ×
-384 raster once. The opt-in trial prepares the game's own GL programs before
-the animation clock starts. Once mapped, Windows gameplay uses a bitmap even
+384 raster once. With a local runtime installed, the game prepares its
+own GL programs before the animation clock starts. Once mapped, Windows
+gameplay uses a bitmap even
 during restoration. For external modes the worker fills padded BGR rows and
 the presenter copies them into its bitmap before reusing the buffer. This
 also covers native menus that need no independent overlay. Tk retains the
@@ -112,30 +142,21 @@ and visible previews. Changing a selection updates the picture, its caption
 and the affected list cells. These operations never rewrite stored PNGs.
 
 **F8** saves the clean game. **Shift+F8** includes the interface and effect.
-During filtered play in the trial, Shift+F8 freezes a private RGB frame and
+During filtered play, Shift+F8 freezes a private RGB frame and
 starts PNG compression on a worker. Tk writes the completed data and only
 then confirms success. A second capture, window close or launcher handoff
 finishes the pending file first. The two F2 switches apply independently
 to **Capture PNG**. Direct capture calls and menu captures remain synchronous.
 
-Moving between the map toolbar and footer updates separate rectangles.
-Changes over the map still use its HD layer and damage information. A
-separate level 14 stall traced to loading the spell even in Original.
-The existing spare-time reader now prepares its images while playing the
-level. An early arrival finishes the read at the original trigger.
-
 The loader accepts a subset of Slang presets with a single quoted parent,
 relative includes, PNG textures, bounded scales and up to 16 passes. It uses
 a private snapshot and checks the saved digest before loading native code on
 restore. Inputs must stay within the collection, the nearest `shaders_slang`
-ancestor or the selected file's directory. The trial excludes feedback and
+ancestor or the selected file's directory. The loader excludes feedback and
 history-dependent passes (including feedback through aliases), optional
 includes, source mipmaps and HDR.
-Process isolation limits the impact of an abort. Shader code still runs
-under the player's account and reaches the graphics driver. Use only trusted
-files.
 
-## Checks and outstanding work
+## Developer checks
 
 From a fresh shell with the two `TEST_SLANG_*` paths set, use the following
 checks. Omitting these paths skips tests that need real local presets or a
@@ -148,17 +169,7 @@ $env:SDL_AUDIODRIVER = 'dummy'
 .venv/Scripts/python.exe -m unittest -q tests.test_game_menu tests.test_menu_theme tests.test_screenshot_gallery tests.test_screenshots tests.test_window_controls
 ```
 
-The trial checked the two shortcuts against 280 earlier renders over four
-resolutions and 35 frames, including a duel. The four built-ins matched the
-approved output in 40 scenes in both RGB and Windows bitmap form. In a
-separate local exercise, 75 CRT presets and four others opened and produced
-28 distinct duel frames each. This is coverage of one collection and driver.
-Presets using the frame counter can change appearance on alternating frames.
-
-Separate checks exercised application, cancellation, reloading, failed
-replacements, worker loss, both capture shortcuts, gallery controls, F3 and
-room changes. The two shortcuts passed the frame-cost guard with samples
-from levels 1–14 at 1080p. Checks used hidden Tk windows and a private GDI
-memory target. Still check a visible game session, focus during the native
-file chooser, monitor changes, other drivers and clean installations before
-considering publication.
+Check both shortcut presets, a missing collection and a changed file.
+Test **F8** and **Shift+F8**, the F2 photographs, the F3 map and the
+file chooser in a visible build. Driver compatibility, monitor changes
+and the native file chooser also need testing on the target machine.
