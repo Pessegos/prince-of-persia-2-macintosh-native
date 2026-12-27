@@ -282,6 +282,27 @@ class SpeedrunPageTests(unittest.TestCase):
         self.click('back')
         self.assertEqual((self.hall.tab, self.hall.page), ('history', 1))
 
+    def test_practice_defaults_to_all_previous_mega_potions_and_keeps_manual_changes(self):
+        self.click('speedrun')
+        self.click('practice')
+        for level, life in enumerate((3, 3, 3, 5, 6, 8, 9, 11, 12, 12, 12, 12, 12, 12), 1):
+            with self.subTest(level=level):
+                self.click(level)
+                self.assertEqual(self.speed.options.life, life)
+        self.click('more')
+        self.assertEqual(self.speed.options.life, 1)
+        self.click(7)
+        self.click('less')
+        self.click('less')
+        self.click('entry')
+        self.click('skip')
+        self.click(7)
+        self.assertEqual(self.speed.options.life, 7)
+        self.click(6)
+        self.click('paired')
+        self.assertEqual(self.speed.options.life, 8)
+        self.assertFalse(self.speed.options.skip)
+
     def test_show_only_matching_practice_times_before_starting(self):
         self.click('speedrun')
         self.click('timer')

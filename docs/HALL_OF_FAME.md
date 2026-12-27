@@ -336,8 +336,11 @@ warps and assists are unavailable. The trial has its own actors, timers,
 checkpoints and audio channels. It cannot change Hall scores or unlock
 scenes. End practice before quitting the game to save the campaign.
 
-- **Life** sets 1–12 starting health. The defaults are 3 in levels 1–9
-  and 12 in levels 10–14. The last level starts with the sacred flame.
+- **Life** sets 1–12 starting health. Selecting a new level assumes you
+  collected every mega potion in earlier levels. Levels 1–3 start with
+  3 life, levels 4–8 with 5, 6, 8, 9 and 11 respectively, and levels 9–14
+  with 12. You can still collect the selected level's potions. Retrying
+  keeps your chosen setup. The last level starts with the sacred flame.
 - **Skip scenes** starts on for practice. It uses the normal scene skip
   during the trial. Campaign scenes and the story clock keep their rules.
 - In **level 6**, choose whether to finish at its exit or play through 7.

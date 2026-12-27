@@ -128,6 +128,24 @@ class PracticeWindowTests(HallWindow, unittest.TestCase):
         self.assertIs(scene.intro, intro)
         self.assertEqual(before, (self.history.read_bytes(), self.path.read_bytes()))
 
+    def test_starting_life_counts_only_upgrades_in_earlier_macintosh_levels(self):
+        from pop2.campaign_timer import CAMPAIGN_LEVELS
+        from pop2.potions import potion_kind
+
+        page = self.setup_page()
+        life = 3
+        for level in CAMPAIGN_LEVELS:
+            self.click(level)
+            game = self.scene.prepare_practice(page.options).game
+            with self.subTest(level=level):
+                self.assertEqual(game.level.number, level)
+                self.assertEqual(page.options.life, life)
+                player = game.combat.player
+                self.assertEqual((player.life, player.max_life), (life, life))
+            if game.caverns:
+                upgrades = sum(potion_kind(fg) == 2 for fg in game.caverns.potions.phases.values())
+                life = min(12, life + upgrades)
+
     def test_space_keeps_the_attempt_and_restart_repeats_the_original_setup(self):
         scene = self.scene
         self.setup_page()
@@ -136,7 +154,7 @@ class PracticeWindowTests(HallWindow, unittest.TestCase):
         self.click('more')
         self.click('start')
         game = scene.game
-        self.assertEqual((game.level.number, scene.room_id + 1, scene.combat.player.life), (7, 4, 4))
+        self.assertEqual((game.level.number, scene.room_id + 1, scene.combat.player.life), (7, 4, 10))
         scene.advance_animation()
         elapsed = game.campaign.total.ticks
         self.assertGreater(elapsed, 0)
@@ -145,11 +163,12 @@ class PracticeWindowTests(HallWindow, unittest.TestCase):
         scene.combat.player.life = 0
         self.key('space')
         self.assertTrue(scene.combat.player.alive)
+        self.assertEqual((scene.combat.player.life, scene.combat.player.max_life), (10, 10))
         self.assertIs(scene.game, game)
         self.assertEqual((game.campaign.total.deaths, game.campaign.total.ticks), (1, elapsed))
         self.key('r', 0x20000)
         self.assertIsNot(scene.game, game)
-        self.assertEqual((scene.practice.number, scene.room_id + 1, scene.combat.player.life), (2, 4, 4))
+        self.assertEqual((scene.practice.number, scene.room_id + 1, scene.combat.player.life), (2, 4, 10))
         self.assertEqual(scene.game.campaign.total.ticks, 0)
         self.assertEqual(scene.game.campaign.total.deaths, 0)
         self.key('n', 0x20000)

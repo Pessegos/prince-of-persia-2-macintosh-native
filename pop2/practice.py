@@ -10,6 +10,11 @@ from pop2.practice_points import LIMIT as POINT_LIMIT, Point
 from pop2.speedrun import Target
 
 
+# Macintosh levels with mega potions up to the 12-life cap. Keeping the
+# counts here lets the setup page work without loading earlier levels.
+_MEGA_POTIONS = {3: 2, 4: 1, 5: 2, 6: 1, 7: 2, 8: 1}
+
+
 @dataclass(frozen=True)
 class PracticeOptions:
     level: int = 1
@@ -20,8 +25,8 @@ class PracticeOptions:
 
     @classmethod
     def at_level(cls, number, *, skip=True):
-        # A late-game start misses the health upgrades along the way.
-        return cls(number, life=12 if number >= 10 else 3, skip=skip)
+        upgrades = sum(count for level, count in _MEGA_POTIONS.items() if level < number)
+        return cls(number, life=3 + upgrades, skip=skip)
 
     @property
     def last(self):
