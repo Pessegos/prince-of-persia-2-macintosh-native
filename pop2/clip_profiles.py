@@ -42,15 +42,30 @@ def video_options(profile, options):
     if profile == 'nvenc':
         # P3 keeps the game renderer busy on Blackwell. P6 spends more
         # encoder time to compress the highest-fidelity setting.
+        if tier == 0 and options.scale == 4:
+            quant = '20'  # Less noise at the edges of repeated 4x4 pixel blocks.
         args = ['h264_nvenc', '-preset', ('p2', 'p3', 'p6')[tier], '-tune', 'hq',
                 '-rc', 'vbr', '-cq', quant, '-b:v', '0']
     elif profile == 'amf':
-        args = ['h264_amf', '-quality', ('speed', 'balanced', 'quality')[tier],
-                '-rc', 'cqp', '-qp_i', quant, '-qp_p', quant]
+        if tier == 0:
+            # Raising QP can *increase* the cost of sharp static rooms on
+            # AMF. Give action a peak allowance without dropping pictures.
+            rate = {2: 580, 4: 1000, 6: 2400}[options.scale]
+            args = ['h264_amf', '-quality', 'balanced', '-rc', 'vbr_peak', '-frame_skipping', '0',
+                    '-b:v', f'{rate}k', '-maxrate:v', f'{rate * 3}k', '-bufsize:v', f'{rate * 3}k']
+        else:
+            args = ['h264_amf', '-quality', 'balanced' if tier == 1 else 'quality',
+                    '-rc', 'cqp', '-qp_i', quant, '-qp_p', quant]
     elif profile == 'qsv':
         args = ['h264_qsv', '-preset', ('fast', 'medium', 'slow')[tier], '-global_quality', quant]
     elif profile == 'mediafoundation':
-        args = ['h264_mf', '-rate_control', 'quality', '-quality', ('65', '98', '100')[tier]]
+        if tier == 0 and options.scale <= 4:
+            # Extra compression work preserves flat colours better than
+            # lowering quality alone. Keep 6x practical for older CPUs.
+            q = '84' if options.scale == 2 else '94'
+            args = ['h264_mf', '-rate_control', 'quality', '-quality', q, '-compression_level:v', '100']
+        else:
+            args = ['h264_mf', '-rate_control', 'quality', '-quality', ('65', '98', '100')[tier]]
     elif profile in ('videotoolbox', 'apple_cpu'):
         choose = '-require_sw' if profile == 'apple_cpu' else '-allow_sw'
         rate = (1, 2, 4)[tier] * options.scale

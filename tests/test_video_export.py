@@ -121,6 +121,22 @@ class VideoTests(unittest.TestCase):
             self.assertEqual(len({tuple(video_options(profile, replace(options, quality=quality)))
                                   for quality in ('Compact', 'High', 'Maximum')}), 3)
 
+    def test_compact_presets_keep_frame_timing_and_handle_pixel_art_at_each_scale(self):
+        rates = []
+        for scale in (2, 4, 6):
+            settings = Settings(scale=scale, quality='Compact')
+            amf = video_options('amf', settings)
+            self.assertIn('vbr_peak', amf)
+            self.assertEqual(amf[amf.index('-frame_skipping') + 1], '0')
+            rates.append(int(amf[amf.index('-b:v') + 1].removesuffix('k')))
+            cpu = video_options('mediafoundation', settings)
+            self.assertEqual('-compression_level:v' in cpu, scale < 6)
+            if scale == 4:
+                nv = video_options('nvenc', settings)
+                self.assertEqual(nv[nv.index('-cq') + 1], '20')
+        self.assertLess(rates[0], rates[1])
+        self.assertLess(rates[1], rates[2])
+
     def test_pipe_runs_ahead_by_at_most_four_and_preserves_every_byte(self):
         rendered, writing, release = [], Event(), Event()
         samples = [(bytes([i]) * 100, d, (bytes([i]) * d,)) for i, d in enumerate([5, 6, 6, 5, 2])]

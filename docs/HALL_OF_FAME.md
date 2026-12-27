@@ -913,7 +913,7 @@ lack enemy health or sound cues. Preview plays just the effects.
 | Option | What to choose |
 | --- | --- |
 | Resolution | 2× (1024 × 768), 4× (2048 × 1536, default) or 6× (3072 × 2304). All preserve the pixel grid. |
-| Quality | Compact for smaller files, High for everyday use or Maximum for extra detail. Size is an estimate. |
+| Quality | Compact aims for smaller files and can take longer on the CPU. High balances speed and detail. Maximum favours detail. Size is an estimate. |
 | Encoder | Auto tests local speed and can choose the CPU over a slow GPU. CPU skips graphics acceleration. GPU requests hardware, with a CPU fallback. Speed, size and image quality depend on the encoder. |
 | Audio | Effects only by default. Choose any available combination of Macintosh, DOS Sound Blaster, DOS Roland MT-32, DOS PC Speaker and Effects only. Every track includes game effects. |
 
