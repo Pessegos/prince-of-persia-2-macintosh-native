@@ -37,6 +37,28 @@ def noise(size, seed, clear=0.0):
 
 
 class FrameMotionTests(unittest.TestCase):
+    def test_composed_page_repaints_on_change_and_can_stop_during_the_tick(self):
+        root, canvas = mock.Mock(), mock.Mock()
+        view = FrameMotionView(root, canvas)
+        motion = mock.Mock()
+        motion.step.side_effect = [False, True, True]
+        repaint = mock.Mock()
+        axes = ((0, numpy.arange(5)), (0, numpy.arange(4)))
+        view.show(motion, axes, repaint=repaint)
+        view.tick()
+        repaint.assert_not_called()
+        view.tick()
+        repaint.assert_called_once_with()
+        self.assertFalse(view.items)
+        self.assertIsNotNone(view.after_id)
+        repaint.side_effect = view.hide
+        view.tick()
+        self.assertIsNone(view.after_id)
+        self.assertIsNone(view.repaint)
+        motion.parts.assert_not_called()
+        self.assertEqual(root.after.call_count, 3)  # Initial tick and two reschedules.
+        canvas.create_image.assert_not_called()
+
     def test_a_part_shows_each_frame_for_its_ticks_then_waits(self):
         small, large = Image.new('RGBA', (3, 3)), Image.new('RGBA', (5, 5))
         motion = menu_theme.FrameMotion([menu_theme._Cycle(10, 20, [(0, 0, small, 1), (-1, -1, large, 2)], 2,
@@ -188,26 +210,6 @@ class FrameMotionViewTests(unittest.TestCase):
     def tick(self, view):
         self.root.after_cancel(view.after_id)
         view.tick()
-
-    def test_composed_page_repaints_on_change_and_can_stop_during_the_tick(self):
-        self.addCleanup(self.root.update_idletasks)
-        view = FrameMotionView(self.root, self.canvas)
-        motion = mock.Mock()
-        motion.step.side_effect = [False, True, True]
-        repaint = mock.Mock()
-        axes = ((0, numpy.arange(5)), (0, numpy.arange(4)))
-        view.show(motion, axes, repaint=repaint)
-        self.tick(view)
-        repaint.assert_not_called()
-        self.tick(view)
-        repaint.assert_called_once_with()
-        self.assertFalse(view.items)
-        self.assertIsNotNone(view.after_id)
-        repaint.side_effect = view.hide
-        self.tick(view)
-        self.assertIsNone(view.after_id)
-        self.assertIsNone(view.repaint)
-        motion.parts.assert_not_called()
 
     def test_parts_go_in_items_of_their_own_just_over_the_page(self):
         glint = noise((7, 9), 5, clear=0.3)
