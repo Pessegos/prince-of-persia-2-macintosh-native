@@ -919,7 +919,7 @@ class OriginalDesertTests(unittest.TestCase):
         # A new approach from the front during SEQS 28 still meets the door
         # until phase 19 (native CheckCollide1 at pose 68).
         jump = SimpleNamespace(actor_type=0, source_sequence_id=28)
-        for phase, expected in ((0, 90), (5, 77), (18, 77), (19, 75)):
+        for phase, expected in ((0, 89), (3, 80), (4, 77), (5, 77), (18, 77), (19, 75)):
             with self.subTest(jump_phase=phase):
                 self.scene.game.desert.gate = phase
                 self.assertEqual(terrain.wall_correction(
@@ -1182,24 +1182,71 @@ class DesertDoorJumpTests(unittest.TestCase):
             art = scene.level_renderer.desert_rooms[0]
             index, bottom, left = art.records[2][:3]
             door = art.shapes[art.first_shape + index].getchannel('A')
-            for attempt in range(4):
+            # A fresh Left at the stop takes the normal step into the
+            # wall and recoils. The next press walks back up to it.
+            for attempt, stop in enumerate((107, 92, 104, 92, 104)):
                 if attempt == 3:
                     press(harness, 'shift', True)
                 press(harness, 'L', True)
+                if attempt in (2, 4):
+                    self.assertEqual((scene.sequence_state.source_sequence_id, scene.action), (42, 121))
                 harness.tick(2)
+                if attempt in (2, 4):
+                    self.assertEqual((scene.sequence_state.source_sequence_id, scene.action), (47, 50))
                 press(harness, 'L', False)
                 harness.tick(12)
-                self.assertEqual(scene.action, 15)
+                self.assertEqual((scene.action, scene.player_x), (15, stop))
                 sprite = scene.player_sprite()
                 bounds, x = scene.player_draw_bounds(environment_for(scene), scene.sequence_state,
                                                      scene.frames[scene.action], sprite, None)
                 dx, dy = x - left, bounds[1] - (bottom - door.height)
                 rock = door.crop((dx, dy, dx + sprite.width, dy + sprite.height))
                 self.assertIsNone(ImageChops.multiply(sprite.getchannel('A'), rock).getbbox())
-                if attempt:
-                    self.assertEqual(scene.player_x, 93)
         finally:
             harness.close()
+
+    def test_step_from_the_last_pixel_of_sand_does_not_use_the_sunken_stone(self):
+        from tools.audit_temple_routes import Harness, press
+
+        harness = Harness(2)
+        self.addCleanup(harness.close)
+        scene = harness.scene
+        scene.audio = None
+        for phase, stop in ((0, 92), (1, 89), (2, 86), (3, 83), (4, 80)):
+            with self.subTest(phase=phase):
+                scene.jump_to_room(0, row=1, x=122, facing=0, redraw=False)
+                desert = scene.game.desert
+                desert.gate = phase
+                desert.stones[0] = Stone(direction=0)
+                press(harness, 'shift', True)
+                press(harness, 'L', True)
+                harness.tick(2)
+                press(harness, 'L', False)
+                press(harness, 'shift', False)
+                harness.tick(14)
+                self.assertEqual((scene.action, scene.player_x, desert.last_column), (15, stop, 1))
+                self.assertFalse(scene.terrain_motion.sinking or scene.terrain_motion.dead)
+
+    def test_up_queued_during_the_wall_step_clears_the_door_on_the_rebound(self):
+        from tools.audit_temple_routes import Harness, press
+
+        harness = Harness(2)
+        self.addCleanup(harness.close)
+        scene = harness.scene
+        scene.audio = None
+        scene.jump_to_room(0, row=1, x=92, facing=0, redraw=False)
+        press(harness, 'L', True)
+        harness.tick(2)
+        self.assertEqual(scene.sequence_state.source_sequence_id, 47)
+        press(harness, 'L', False)
+        press(harness, 'up', True)
+        harness.tick(3)
+        press(harness, 'up', False)
+        self.assertEqual(scene.sequence_state.source_sequence_id, 28)
+        for _ in range(25):
+            harness.tick()
+            self.assertNotEqual(scene.sequence_state.source_sequence_id, 47)
+        self.assertEqual((scene.action, scene.player_x), (15, 91))
 
     def test_running_arm_clears_the_door_base_until_the_foot_reaches_the_shore(self):
         from tools.audit_temple_routes import Harness, press
@@ -1232,7 +1279,7 @@ class DesertDoorJumpTests(unittest.TestCase):
         scene.audio = None
         # Up from the new stop keeps the eight rising poses seen at the old
         # stop. Both impacts must leave room for a turn on the sand.
-        for start, keys, bump_after in ((93, ('up',), 8), (119, ('up', 'L'), 6)):
+        for start, keys, bump_after in ((92, ('up',), 8), (119, ('up', 'L'), 6)):
             with self.subTest(keys=keys):
                 scene.jump_to_room(0, row=1, x=start, facing=0, redraw=False)
                 scene.game.desert.stones[0] = Stone(direction=0)
@@ -1262,10 +1309,15 @@ class DesertDoorJumpTests(unittest.TestCase):
         self.addCleanup(harness.close)
         scene = harness.scene
         scene.audio = None
-        scene.jump_to_room(0, row=1, x=93, facing=0, redraw=False)
+        scene.jump_to_room(0, row=1, x=92, facing=0, redraw=False)
         press(harness, 'L', True)
-        harness.tick(4)
-        self.assertEqual((scene.action, scene.player_x), (15, 93))
+        # A hold makes one attempt, returns to the stop and waits there.
+        poses = []
+        for _ in range(16):
+            poses.append(scene.action)
+            harness.tick()
+        self.assertEqual(poses, [121, 122, 50, 51, 52, 121, 122, 123, 130, 132] + [15] * 6)
+        self.assertEqual(scene.player_x, 92)
         desert = scene.game.desert
         desert.gate_active = True
         harness.tick(18)
@@ -1291,7 +1343,7 @@ class DesertDoorJumpTests(unittest.TestCase):
         try:
             # Also exercise the old X80 start at phase zero. Turning from
             # that position must still allow the jump away from the gate.
-            for phase, start, stop in ((0, 119, 93), (0, 80, 80), (18, 119, 80)):
+            for phase, start, stop in ((0, 119, 92), (0, 80, 80), (18, 119, 80)):
                 with self.subTest(phase=phase, start=start):
                     scene.jump_to_room(0, row=1, x=start, facing=0, redraw=False)
                     scene.game.desert.gate = phase

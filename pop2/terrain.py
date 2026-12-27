@@ -8,7 +8,7 @@ from pop2.bridge import BRIDGE_LEVEL, BRIDGE_ROOM, bridge_tension
 from pop2.coordinates import NATIVE_X_ORIGIN, character_column_parts, native_x, scene_x
 from pop2.crevices import CREVICE_TILE
 from pop2.opponent_generation import character_column, EMPTY_TILES, WALL_TILES
-from pop2.mac_input import StepBoundary
+from pop2.mac_input import StepBoundary, StepPlan, plan_cautious_step
 from pop2.harbor import SHIP_CLIMB_SEQUENCE, SHIP_ROOM, WATER_ROOMS
 
 
@@ -241,12 +241,14 @@ class LevelMap:
             return tile.foreground & 0x1f < 19
         return stone_gate_blocks(tile.foreground, bounds, state)
 
-    def desert_door_lip(self, room, row):
+    def desert_door_lip(self, room, row, *, standing=False):
         """Outer rock at boot height while it projects past the gate's X72 face."""
         if self.desert is not None and room == 0 and row == 1:
             # CUST 4000, record 2 ends at X85 on the sand. DrawDsrtExit
-            # slides the door three pixels left per opening phase.
-            edge = 85 - 3 * self.desert.gate
+            # slides the door three pixels left per opening phase. Steps
+            # and vertical jumps can come a pixel closer than the braking
+            # foot. Use the same face when planning and checking each pose.
+            edge = (84 if standing else 85) - 3 * self.desert.gate
             if edge > 72:
                 return edge
         return None
@@ -293,18 +295,25 @@ class LevelMap:
 
     def player_step_boundary(self, room, row, state, record, bounds, *, cautious=False):
         """Allow room for the foot of the beach door when moving towards it."""
+        boundary = self.step_boundary(room, row, state, record, bounds, cautious=cautious)
         if self.desert is not None and not state.facing:
             # The rock projects into the next cell. Even a step from the
             # first stone can reach it before the usual two-cell scan sees it.
-            lip = self.desert_door_lip(room, row)
-            if lip is not None and bounds[0] - lip < 42:
-                clearance = max(0, bounds[0] - lip)
-                if cautious and clearance <= 4:
-                    # Already at the stop. DoStepFwd's full SEQS 42 fallback
-                    # would bump him back on every other press.
-                    return None
-                return StepBoundary(clearance, 1, 4)
-        return self.step_boundary(room, row, state, record, bounds, cautious=cautious)
+            lip = self.desert_door_lip(room, row, standing=True)
+            if lip is not None and bounds[0] - lip < boundary.clearance:
+                return StepBoundary(max(0, bounds[0] - lip), 1, 4)
+        return boundary
+
+    def plan_player_step(self, room, row, state, record, bounds, cautious):
+        boundary = self.player_step_boundary(room, row, state, record, bounds, cautious=True)
+        step, cautious = plan_cautious_step(boundary, cautious)
+        if (self.desert is not None and room == 0 and row == 1 and not state.facing
+                and state.target_x == 122 and not step.pre_offset and step.sequence_id in range(30, 43)):
+            # At the last safe X, pose 121 shifts support from X124 to X125
+            # on the first stone. Take three pixels up front and shorten
+            # the step by the same amount so the foot stays on the shore.
+            step = StepPlan(step.sequence_id - 1, 3)
+        return step, cautious
 
     def step_boundary(self, room, row, state, record, bounds, *, cautious=False, column=None):
         # GetBarrDistances (4:5eae): inspect the supporting foot's tile and
@@ -1130,7 +1139,9 @@ class LevelMap:
                 wall_left = col * TILE_WIDTH + 22 + left_offset
                 wall_right = col * TILE_WIDTH + 72 - right_offset
                 if desert_exit and col == 0:
-                    lip = self.desert_door_lip(room, row)
+                    standing = state is not None and (state.source_sequence_id in (14, 28)
+                                                      or 29 <= state.source_sequence_id <= 42)
+                    lip = self.desert_door_lip(room, row, standing=standing)
                     if lip is not None:
                         if state is not None and state.source_sequence_id in (1, 200, 201, 202):
                             # The running arm can pass above the base. Only
@@ -1918,7 +1929,8 @@ class RooftopPhysics:
                         state.current_x = state.target_x
                     self.select(runtime, sequence)
                     if (sequence == 47 and state.level_kind == 1 and not state.facing
-                            and collision_bounds[0] == self.map.desert_door_lip(motion.room, motion.row)):
+                            and collision_bounds[0] == self.map.desert_door_lip(
+                                motion.room, motion.row, standing=vertical_jump_response)):
                         # The wider door plus SEQS 47's 16-pixel retreat can
                         # leave no room to turn. A turn from X117 puts the
                         # foot at X125, on the first (possibly sunken) stone.

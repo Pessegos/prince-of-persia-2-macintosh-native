@@ -113,9 +113,10 @@ level 3. The unchanged tape still reaches phase 20 on 244.
 
 The Windows port allows for the wide base of the stone door in native
 room 1. Its closed right edge at boot height is X85 (CUST 4000, record 2).
-The original type-1 barrier ends at X72. For contact from the shore,
-the Prince's last step and the start of a vertical jump, the port uses
-X85 minus three pixels per opening phase until X72 takes over at phase 5.
+The original type-1 barrier ends at X72. The port uses X85 for running
+and forward jumps. Steps and vertical jumps use X84 so the Prince can
+stand one pixel closer. Each face moves left three pixels per opening
+phase until it reaches X72 (phase 4 for steps, phase 5 for running).
 The [native distance query](research/gate-barrier-distances.md) and
 the phase-19 passage check are unchanged.
 
@@ -124,10 +125,24 @@ braking foot while the upper body still meets the original barrier.
 Otherwise the outstretched arm would replace pose 7 at X91 with a bump
 and delay the last stone by three updates on the quick route above.
 
-From X119 facing left, two short Left presses now stop at X93 with
-the toe at X90. Repeated presses and Shift steps keep the four pixels
-of clearance instead of triggering a full SEQS:42 step into the rock.
-The test compares the resting sprite with the door's opaque pixels.
+From X119 facing left, two short Left presses stop at X92 with the toe
+at X89. A fresh Left or Shift+Left uses the usual SEQS:42 wall step
+and SEQS:47 recoil to X104. Holding Left through the recoil returns
+the Prince to X92 and waits for the door to open. Up queued during
+the recoil clears the rock. These inputs match the Windows v0.7 pose
+timing relative to the stop. The test compares the resting sprite
+with the door's opaque pixels.
+
+While the gate opens, a step can select SEQS:38. After pose 121 the
+sequence links to SEQS:211 for poses 122..132. The port keeps the
+pending directions across this link so a tapped Up or Right still
+starts a jump or turn when the step ends.
+
+At X122, the last safe start for a step toward the door, pose 121
+would shift the supporting foot from X124 to X125 on the first stone.
+If the step would start without an offset, it takes three pixels up
+front and uses the next shorter sequence to reach the same spot.
+
 The port limits the SEQS:47 retreat from this rock to X116. Without
 that limit, a forward jump against the door from X119 ends at X122.
 Turning around there puts the Prince in quicksand if the first stone
@@ -155,7 +170,7 @@ and passes at phase 19.
 
 The port uses its existing edge-crossing admission for the desert gate
 during the Prince's SEQS:14/28. The replay completes the jump on the
-shore from the new X93 stop (turn to X102) at phase 0 and the X80 stop
+shore from the new X92 stop (turn to X101) at phase 0 and the X80 stop
 at phase 18. It also checks the old X80 start at phase 0. Holding Left
 through the opening starts the run on phase 19 and reaches level 3.
 

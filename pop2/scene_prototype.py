@@ -64,7 +64,7 @@ from pop2.control_mapping import (
     jump_sequence_for_input,
 )
 from pop2 import menu_theme
-from pop2.mac_input import DirectionalInput, plan_cautious_step, plan_step, read_keyboard, sample_modifier
+from pop2.mac_input import DirectionalInput, plan_step, read_keyboard, sample_modifier
 from pop2.opening_animation import GLASS_POSITIONS
 from pop2.harbor import SHIP_CLIMB_SEQUENCE
 from pop2.input_bindings import Bindings
@@ -1462,13 +1462,10 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
             if getattr(self, "level_map", None) is not None:
                 if getattr(self, "step_warning_direction", 0) == direction:
                     return False
-                boundary = self.level_map.player_step_boundary(
+                step, self.step_cautious = self.level_map.plan_player_step(
                     self.room_id, self.terrain_motion.row, self.sequence_state,
-                    self.frames[self.sequence_state.action], self.player_bounds(), cautious=True)
-                if boundary is None:
-                    return False
-                step, self.step_cautious = plan_cautious_step(
-                    boundary, getattr(self, "step_cautious", True))
+                    self.frames[self.sequence_state.action], self.player_bounds(),
+                    getattr(self, "step_cautious", True))
                 if step.sequence_id == 44 and direction in self.held_directions:
                     self.step_warning_direction = direction
             else:
