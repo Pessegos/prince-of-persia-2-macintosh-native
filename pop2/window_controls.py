@@ -225,6 +225,15 @@ def packed_pixels(image):
     return numpy.asarray(image).view(numpy.uint32)[..., 0]
 
 
+def nearest_patch(pixels, columns, rows, left, top, right, bottom):
+    """Gather just this output rectangle with the whole frame's nearest neighbours."""
+    # Columns first, so that the second take copies whole rows.
+    xs, ys = columns[left:right], rows[top:bottom]
+    part = pixels[ys[0]:ys[-1] + 1, xs[0]:xs[-1] + 1]
+    part = part.take(xs - xs[0], 1).take(ys - ys[0], 0)
+    return part.view(numpy.uint8).reshape(*part.shape, 4)
+
+
 def changed_bands(before, after, gap=8):
     """The boxes (left, top, right, bottom) around what changed between two pictures of
     the same size (arrays, packed or by channel), one for each band of rows that changed,
@@ -4014,15 +4023,15 @@ class WindowControls(InputRouting):
         highlights. Anything unknown compares the whole frame.
         """
         whole = [(0, 0, *size)]
-        if len(previous) < 5 or previous[3].size != native.size or not menu.map_enabled:
+        if len(previous) < 5 or previous[3].shape != native.shape or not menu.map_enabled:
             return whole
         layer = DevelopmentMenu.map_layer_damage(previous[4], entry)
         if layer is None:
             return whole
-        rects = []
-        changed = ImageChops.difference(previous[3], native).getbbox()
-        if changed is not None:
-            rects.append(menu.projected_rect(changed, size))
+        # A move from the level selector to the bottom buttons leaves the
+        # map between them untouched. Keep their damage separate before the
+        # output-sized comparisons, screen pattern and Tk uploads.
+        rects = [menu.projected_rect(box, size) for box in changed_boxes(previous[3], native)]
         if layer:
             left, top, _right, _bottom = menu.projected_rect(menu.control_rect(4), size)
             rects += [(x1 + left, y1 + top, x2 + left, y2 + top) for x1, y1, x2, y2 in layer]
@@ -4030,6 +4039,29 @@ class WindowControls(InputRouting):
         rects = [(max(0, x1 - pad), max(0, y1 - pad), min(size[0], x2 + pad), min(size[1], y2 + pad))
                  for x1, y1, x2, y2 in rects]
         return [rect for rect in rects if rect[0] < rect[2] and rect[1] < rect[3]]
+
+    def patch_map_controls(self, menu, source, size, position, profile, native):
+        """Skip both scaling the page and pasting the HD map for button changes."""
+        previous = getattr(self, 'dev_map_frame', None)
+        if (previous is None or previous[0] is not menu or previous[1].size != size
+                or previous[2] is not self.image_ref or previous[4] is None or previous[5] != profile):
+            return False
+        x1, y1, x2, y2 = menu.projected_rect(menu.control_rect(4), size)
+        if menu.map_layer(self.ui_font, (x2 - x1, y2 - y1)) is not previous[4][2]:
+            return False
+        boxes = self.dev_map_damage(menu, previous, native, previous[4], size)
+        if any(l < x2 and t < y2 and r > x1 and b > y1 for l, t, r, b in boxes):
+            return False  # a tooltip, popup or other change over the map
+        columns, rows = nearest_axes(source.size, size)
+        shown = previous[1]
+        for box in boxes:
+            pixels = nearest_patch(native[:, 1:-1], columns, rows, *box)
+            part = Image.fromarray(pixels).convert('RGB')
+            shown.paste(part, box[:2])
+            put_patch(self.image_ref, display_page(self, part, box[:2], size[1]), *box[:2])
+        self.dev_map_frame = menu, shown, self.image_ref, native, previous[4], profile
+        self.keep_photo_at(position)
+        return True
 
     def present_viewport(self, canvas_size=None):
         """Show the picture in the window. ``canvas_size``: drawn for a canvas of that
@@ -4354,6 +4386,10 @@ class WindowControls(InputRouting):
                     self.redraw_menu()
                     return
             if menu is not None and menu.preview_enabled:
+                # Compare the native controls as one packed value per pixel.
+                native = packed_pixels(self.native_viewport)
+                if filtered is None and self.patch_map_controls(menu, source, size, position, profile, native):
+                    return
                 source = source.convert('RGB')  # cheaper here than on the enlarged frame
             elif (game_menu is not None or menu is not None or getattr(self, 'copy_challenge', None) is not None
                   or getattr(self, 'paused', False)):
@@ -4368,8 +4404,6 @@ class WindowControls(InputRouting):
                 frame = Image.alpha_composite(background, frame)
         menu = getattr(self, 'dev_menu', None)
         if menu is not None and menu.preview_enabled:
-            # RGB: an RGBA difference's bounding box would only see alpha.
-            native = self.native_viewport.convert('RGB')
             frame = menu.present_map(frame, self.ui_font)
             if frame.mode != 'RGB':
                 frame = frame.convert('RGB')
@@ -4637,12 +4671,7 @@ class WindowControls(InputRouting):
                 if filtered is not None:
                     put_patch(self.image_ref, filtered.crop((left, top, right, bottom)), left, top)
                     continue
-                # Gathered from the changed pixels alone, columns first: the rows are then
-                # whole copies (a third of the time of gathering the rows of the page's width).
-                shown_columns, shown_rows = columns[left:right], rows[top:bottom]
-                part = pixels[shown_rows[0]:shown_rows[-1] + 1, shown_columns[0]:shown_columns[-1] + 1]
-                part = part.take(shown_columns - shown_columns[0], 1).take(shown_rows - shown_rows[0], 0)
-                patch = part.view(numpy.uint8).reshape(*part.shape, 4)
+                patch = nearest_patch(pixels, columns, rows, left, top, right, bottom)
                 if background is not None:
                     base = background.crop((left, top, right, bottom))
                     patch = Image.alpha_composite(base, Image.fromarray(patch))

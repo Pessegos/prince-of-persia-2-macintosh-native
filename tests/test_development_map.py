@@ -889,6 +889,18 @@ class ImportedDevelopmentMapTests(unittest.TestCase):
                         low = native.crop((1, 0, 1 + menu.map_width, 384)).resize(actual.size, Image.Resampling.NEAREST)
                         expected = menu.present_map(low, s.ui_font).convert('RGB')
                         self.assertEqual(actual.tobytes(), expected.tobytes())
+                # The toolbar and footer are far apart. Moving between them
+                # must not redraw or re-upload the untouched map in between.
+                menu.focus = 0
+                s.redraw_dev_menu()
+                with patch.object(menu, 'present_map', side_effect=AssertionError('Recomposed the map')):
+                    menu.focus = 3
+                    s.redraw_dev_menu()
+                self.assertIs(s.image_ref, photo)
+                actual = ImageTk.getimage(photo).convert('RGB')
+                native = menu.draw(s.screenshot_viewport, s.ui_font)
+                low = native.crop((1, 0, 1 + menu.map_width, 384)).resize(actual.size, Image.Resampling.NEAREST)
+                self.assertTrue(actual.tobytes() == menu.present_map(low, s.ui_font).convert('RGB').tobytes())
         self.assertEqual(before, (s.game, s.room_id, s.player_x, s.combat.world_frame,
                                   s.screenshot_viewport.tobytes(), random.getstate()))
         menu.focus = 0
