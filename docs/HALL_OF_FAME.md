@@ -520,6 +520,12 @@ The choice follows **Swap**, previews and highlights until you close
 the viewer. Each new replay starts in **As recorded**. Your gameplay
 preference stays the same.
 
+For new recordings, **As recorded** also follows the original motion
+of the birds, torchlight, drips, wind and sand. Pausing holds the
+picture. Seeking or playing at 4× still accounts for the intervening
+effects. **On** can only approximate an interval played with effects
+disabled or recorded before the game kept the visual seeds.
+
 An older recording can still be watched or raced. Its solo view
 approximates the motion of the ship, waves, lava and torches but has
 no recorded enemies or sound. Loading an older slot with a matching
@@ -572,15 +578,42 @@ it. The Hall results and progress saves remain independent of it.
 
 Seeking restores the room directly. Where the original room cut left
 holes in both layers, the viewer looks back through up to eight cuts
-for the exposed scenery. Optional atmosphere uses recorded foot and
-impact events with private particle systems. The thumbnail and the
-viewer start the ruins wind, desert sand and bats from the same recorded
-layout. These effects can still differ from the original play session.
+for the exposed scenery. **Watch last death** can consult the earlier
+part of the same level for this scenery and its effects. The local
+export worker gets a separate validated copy when needed. The extra
+pictures, time and sounds stay outside the clip.
+
+The player's physical row can extend below the camera during a
+fatal fall. The pose and the scene packet both allow the same range
+as a saved player, from −2 to 8. This also lets the reader reopen
+earlier rooftop recordings with offscreen poses. Any scene packets
+omitted by the earlier recorder are still missing.
+
+The [ambient recorder](../pop2/ghost_air.py) keeps a visual seed and
+the number of times the effects actually advanced. A retry starts a new
+sequence. A held picture, pause or redraw consumes no extra steps. The
+roof and beach also keep their persistent seeds, the order in which
+rooms joined the simulation and the forced movement before timing
+starts. The replay uses the original contacts, poses of bats crossing
+rooms, torch phases and the small grains released by a ledge impact.
+These observations account for work whose order can depend on the
+time available to prepare the next room during play.
+
+Each [reader](../pop2/ghost_projection.py) has independent effects.
+On a seek it can resume at a room entry, advance just the wind across
+previous visits or restore a recent [checkpoint](../pop2/ghost_air_cache.py).
+The desert keeps its continuous strip of sand. Only the reader creates
+the checkpoints, in memory. The file contains bounded numeric observations.
+The game's movement, random decisions, sound events and scoring clocks
+are independent of this reconstruction.
+
 When the recording has scene data but effects were off, **On** can
 reconstruct footsteps from the displayed pose and terrain. Missing
 impact and shake events can change the dust and spray. **Off** also
 silences recorded bat calls. Music and other game sounds keep their
-own settings. Older sections without scene data keep their simple view.
+own settings. Older recordings without the new observations retain
+their approximate effects. Sections without scene data keep their
+simple view.
 
 The [bar preview](../pop2/ghost_preview.py) has its own silent
 [picture reader](../pop2/ghost_pictures.py). It uses the same time as
@@ -645,6 +678,9 @@ way to reconstruct earlier poses from an old score. A track stops at
 of scenery. Version 4 adds up to 32 MiB of
 [indexed display data](../pop2/ghost_stage.py) before compression,
 with at most 8 KiB per picture and 262,144 sound events per recording.
+The optional ambient groups use the same budgets. Builds predating
+these tags cannot read a recording that contains them. This reader
+accepts recordings made before the groups were added.
 If that extra space fills, recording the race continues. A missing
 display snapshot falls back to the solo view. Session bests share the
 120,000-sample, 32 MiB display and 48 MiB practice budgets. Older pictures can expire
@@ -1589,6 +1625,30 @@ A real-time level 1 run separately exercised SDL
 with a dummy output device. Both the live game and the replay produced
 PCM and closing the viewer restored the paused game's mixer channels.
 The recordings keep cue decisions, so the two waveforms need not match.
+
+### Recorded Ambient Effects checks
+
+Two local scripted playthroughs of levels 1–9 used different visual
+seeds, room preparation between updates and imported artwork. Each
+saved the live playfield and life bar checksums at 14,505 samples.
+After a file round trip the unfiltered video frames matched both
+checksums throughout each run. A further 1,125 seeks in the first
+run matched, as did a separate 390-frame desert crossing and its
+62 out-of-order lookups. At four points per level, switching to the
+other run and back restored each primary picture. The asynchronous
+preview matched the corresponding composited picture.
+
+The [ambient tests](../tests/test_ghost_air.py) cover the opening
+before the timed poses, a held image, changes to the effects setting,
+room changes, a retry, independent readers and a seek from a checkpoint.
+With QuickDraw seed 5 on level 1, the first guard pushes the idle
+Prince off the roof. The test watches his entire fall through physical
+row 6, checks the practice target, retries and reopens the recording.
+The [death tests](../tests/test_practice_points.py) compare the
+level-four fall with the live playfield through the untimed impact
+animation, including the private worker handoff. These comparisons
+use the port's own artwork before scaling, CRT filters and lossy video
+encoding. They make no claim about other runs or older recordings.
 
 ### Phase 5 checks
 

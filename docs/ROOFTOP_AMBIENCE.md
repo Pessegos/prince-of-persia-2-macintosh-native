@@ -540,17 +540,24 @@ at impact appear in front of the actors.
 
 ## Hall of Fame playback
 
-`Projection.rooftop_air` reads saved poses and ground contacts. It uses
-the length of the scripted opening to advance the flock before the first
-timed sample. Each dock stop identifies its guard by position and depth.
-The viewer has a private renderer. Seeking resets its effects without
-counting a new attempt. A recording carries the level layout and the
-effects switch. Random decoration is regenerated and can differ from
-the original run. Existing recordings without contact data still show
-the actors and scenery.
+The [recorder](../pop2/ghost_air.py) saves the roof seed, attempt and
+dove take, the order in which rooms joined the world, the window
+sequence and the guard contacts observed by the live renderer.
+Each step uses a local guard number. A linked run can use a different
+sequence for contact than for the displayed pose. The player reads the
+contact mask from its own artwork. The forced window escape supplies
+the first steps even when playback starts at the first timed pose.
+
+The viewer, thumbnail and movie worker each have a private rooftop
+world. Seeking never counts a new attempt. `Projection.rooftop_air`
+uses the saved poses and dock stops to approximate earlier recordings
+without these observations. It also continues the scenery during the
+extra ship departure frames in **Full + story**.
 
 ## Tests
 
+`tests/test_ghost_air.py` compares the live escape with the story
+opening and seeks across the start of the timed run.
 `tests/test_ghost_integration.py` checks the flock, dock gestures and a
 seek back to the start. `tests/test_harbor_wildlife.py` covers the gull
 and fish. `tests/test_harbor_rigging.py` covers the tied sail and ropes.
