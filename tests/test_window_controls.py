@@ -88,6 +88,7 @@ class PresentationTests(unittest.TestCase):
         host.canvas.winfo_height.return_value = 1440
         host.native_viewport = Image.new("RGBA", (512, 384), "red")
         host.intro, host.fullscreen, host.paused = object(), True, True
+        host.integer_scaling = True
         host.game_menu = object()
         presenter = Mock()
         host.bitmap_presenter = presenter
@@ -96,7 +97,7 @@ class PresentationTests(unittest.TestCase):
                 patch("pop2.window_controls.photo_holder") as holder, \
                 patch("pop2.window_controls.ImageTk.PhotoImage", side_effect=lambda frame: frame):
             host.present_viewport()
-            presenter.close.assert_called_once_with()
+            presenter.close.assert_called_once_with(next_viewport=fit_viewport(3440, 1440, integer=True))
             self.assertIsNone(host.bitmap_presenter)
             self.assertIsNotNone(host.image_ref)
             self.assertEqual(host.canvas.itemconfigure.call_args.kwargs["image"], host.image_ref)

@@ -6,14 +6,80 @@ import textwrap
 import unittest
 from unittest.mock import Mock, patch
 
-from PIL import Image
+from PIL import Image, ImageChops
 
 from pop2.bitmap_presenter import CanvasBitmap, DibFrame
+from pop2.game_ui import fit_viewport
 
 from tests.desktop import exclusive_desktop
 
 
+class MemoryDib:
+    """Draw to an RGB image so the test can see the margins as well as the frame."""
+
+    def __init__(self, screen, mode, size=None):
+        self.image = Mock()
+        self.image.getdc.return_value = screen
+        self.pixels = Image.new(mode, size) if size else mode
+        self.size = self.pixels.size
+
+    def paste(self, frame):
+        self.pixels.paste(frame)
+
+    def draw(self, dc, box):
+        dc.paste(self.pixels if self.size != (1, 1) else self.pixels.getpixel((0, 0)), box)
+
+
 class CanvasBitmapTests(unittest.TestCase):
+    def test_integer_scaling_clears_only_the_uncovered_margins_of_the_last_paint(self):
+        screen = Image.new("RGB", (3440, 1440))
+        screen.putpixel((0, 0), (255, 255, 255))  # outside both viewports
+        expected = screen.copy()
+        presenter = CanvasBitmap(Mock())
+        with patch("pop2.bitmap_presenter.ImageWin.Dib", lambda *args: MemoryDib(screen, *args)):
+            size, position = fit_viewport(*screen.size)
+            presenter.present(Image.new("RGB", size, "red"), position)
+            presenter.paint()
+            # A second resize before idle replaces the pending frame, not the one on screen.
+            presenter.present(Image.new("RGB", (510, 384), "green"), (1465, 528))
+            size, position = fit_viewport(*screen.size, integer=True)
+            frame = Image.new("RGB", size, "blue")
+            presenter.present(frame, position)
+            expected.paste(frame, position)
+            presenter.paint()
+            self.assertIsNone(ImageChops.difference(screen, expected).getbbox())
+            with patch.object(screen, "paste", wraps=screen.paste) as paste:
+                presenter.redraw()
+                presenter.paint()
+                paste.assert_called_once()
+
+    def test_moving_the_picture_and_handing_off_to_a_smaller_tk_photo(self):
+        screen = Image.new("RGB", (31, 23))
+        canvas = Mock()
+        presenter = CanvasBitmap(canvas)
+        with patch("pop2.bitmap_presenter.ImageWin.Dib", lambda *args: MemoryDib(screen, *args)):
+            frame = Image.new("RGB", (12, 9), "red")
+            for position in ((0, 0), (3, 5), (18, 12)):
+                presenter.present(frame, position)
+                presenter.paint()
+                expected = Image.new("RGB", screen.size)
+                expected.paste(frame, position)
+                self.assertEqual(screen.tobytes(), expected.tobytes())
+            presenter.present(Image.new("RGB", (4, 3), "blue"), (0, 0))
+            presenter.close(next_viewport=((8, 6), (19, 13)))
+            canvas.after_cancel.assert_called_once_with(canvas.after_idle.return_value)
+            self.assertEqual(screen.getbbox(), (19, 13, 27, 19))
+
+    def test_destroy_after_a_paint_does_not_access_the_window_again(self):
+        canvas = Mock()
+        presenter = CanvasBitmap(canvas)
+        with patch("pop2.bitmap_presenter.ImageWin.Dib") as dib:
+            dib.return_value.size = (8, 6)
+            presenter.present(Image.new("RGB", (8, 6)), (2, 1))
+            presenter.paint()
+            presenter.close()
+            canvas.winfo_id.assert_called_once_with()
+
     def test_filtered_frame_writes_the_padded_windows_pixels_directly(self):
         canvas = Mock()
         with patch("pop2.bitmap_presenter.ImageWin.Dib") as dib:

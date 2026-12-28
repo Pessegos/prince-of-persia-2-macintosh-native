@@ -4362,7 +4362,7 @@ class WindowControls(InputRouting):
             self.bitmap_presenter.present(frame, position)
             return
         if getattr(self, "bitmap_presenter", None) is not None:
-            self.bitmap_presenter.close()
+            self.bitmap_presenter.close(next_viewport=(size, position))
             self.bitmap_presenter = None
         if (hasattr(self, 'present_cutscene_gallery')
                 and self.present_cutscene_gallery(*fit_menu_viewport(width, height))):
