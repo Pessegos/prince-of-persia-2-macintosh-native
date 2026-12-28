@@ -11,6 +11,7 @@ from PIL import Image
 from pop2.clip_planes import VideoPlanes, byte_count
 from pop2.display_filters import TUBES
 from pop2.game_ui import VISIBLE_SIZE
+from pop2.slang import SHIPPED
 
 
 SIZE = (1020, 768)
@@ -52,14 +53,35 @@ class VideoPlaneTests(unittest.TestCase):
             self.assertLess(float(np.max(abs(ref - plane))), .51)
         self.assertFalse(data.size)
 
-    def test_both_crts_keep_luma_colour_order_and_black_margins(self):
-        from pop2.display_gl import FilterContext, gl
+    def context(self):
+        from pop2.display_gl import gl
 
         try:
-            context = gl.create_standalone_context(require=330)
+            return gl.create_standalone_context(require=330)
         except Exception as exc:
             self.skipTest(f'No OpenGL 3.3 context: {exc}')
-        context.release()
+
+    def test_420_preserves_brightness_without_false_colour_on_two_and_three_column_masks(self):
+        ctx = self.context()
+        self.addCleanup(ctx.release)
+        video = VideoPlanes('I420')
+        # A triad of RGB phosphors averages to neutral grey. Merely
+        # averaging pairs would leave a repeating red/green/blue fringe.
+        with ctx:
+            for mask in (((255, 0, 0), (0, 255, 255)), ((255, 0, 0), (0, 255, 0), (0, 0, 255))):
+                row = np.tile(np.array(mask, dtype='u1'), (SIZE[0] // len(mask), 1))
+                texture = ctx.texture(SIZE, 3, row.tobytes() * SIZE[1])
+                raw = video.read(ctx, texture)
+                texture.release()
+                y = np.frombuffer(raw, 'u1', 1024 * 768).reshape(768, 1024)
+                uv = np.frombuffer(raw, 'u1', offset=y.size).reshape(2, 384, 512)
+                self.assertEqual(len(np.unique(y[:, 2:-2])), len(mask))
+                self.assertTrue(np.all(uv[:, :, 2:-2] == 128))
+
+    def test_both_crts_keep_luma_colour_order_and_black_margins(self):
+        from pop2.display_gl import FilterContext
+
+        self.context().release()
         with closing(FilterContext(VISIBLE_SIZE)) as renderer:
             for name, scatter in TUBES.items():
                 args = self.source, SIZE, scatter, name == 'crt_arcade'
@@ -81,7 +103,8 @@ class VideoPlaneTests(unittest.TestCase):
                 ready(display)
                 ref = display.render(self.source, SIZE, 17)
             for packing in ('I420', 'I444'):
-                with closing(Presenter(*args, progressive=name == 'royale', packing=packing)) as video:
+                with closing(Presenter(*args, progressive=name == 'royale', packing=packing,
+                                       expected=SHIPPED['shader_' + name])) as video:
                     ready(video)
                     raw = video.render(self.source, SIZE, 17)
                     video.render(Image.new('RGB', VISIBLE_SIZE), SIZE, 18)

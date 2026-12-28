@@ -151,6 +151,19 @@ class VideoTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             video_options('amf', opts, full_colour=True)
 
+    def test_maximum_preserves_dense_masks_and_repeated_original_pixels(self):
+        opts = Settings(quality='Maximum')
+        crt = replace(opts, filter='shader_royale')
+        nv = video_options('nvenc', crt, full_colour=True)
+        self.assertIn('constqp', nv)
+        self.assertEqual(nv[nv.index('-qp') + 1], '8')
+        self.assertNotIn('-cq', nv)
+        flat = video_options('vp9', opts, full_colour=True)
+        self.assertEqual(flat[flat.index('-lossless') + 1], '1')
+        self.assertEqual(flat[flat.index('-tune-content') + 1], 'screen')
+        self.assertNotIn('-lossless', video_options('vp9', crt, full_colour=True))
+        self.assertNotIn('-lossless', video_options('vp9', opts))
+
     def test_full_colour_fallback_reports_what_was_saved(self):
         opts = Settings(quality='Maximum')
         sample = Clip(self.track, TestResources(), 0, self.track.ticks, settings=opts)

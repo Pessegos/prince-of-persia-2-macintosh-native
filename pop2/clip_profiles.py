@@ -43,10 +43,15 @@ def video_options(profile, options, *, full_colour=False):
     if profile == 'nvenc':
         # P3 keeps the game renderer busy on Blackwell. P6 spends more
         # encoder time to compress the highest-fidelity setting.
-        if tier == 0 and options.scale == 4:
-            quant = '20'  # Less noise at the edges of repeated 4x4 pixel blocks.
-        args = ['h264_nvenc', '-preset', ('p2', 'p3', 'p6')[tier], '-tune', 'hq',
-                '-rc', 'vbr', '-cq', quant, '-b:v', '0']
+        args = ['h264_nvenc', '-preset', ('p2', 'p3', 'p6')[tier], '-tune', 'hq']
+        if full_colour:
+            # Variable rate control can starve the colour channels in
+            # dense masks, even at very low CQ settings on Blackwell.
+            args += ['-rc', 'constqp', '-qp', '8']
+        else:
+            if tier == 0 and options.scale == 4:
+                quant = '20'  # Less noise at the edges of repeated 4x4 pixel blocks.
+            args += ['-rc', 'vbr', '-cq', quant, '-b:v', '0']
     elif profile == 'amf':
         if tier == 0:
             # Raising QP can *increase* the cost of sharp static rooms on
@@ -74,8 +79,13 @@ def video_options(profile, options, *, full_colour=False):
     elif profile == 'x264':
         args = ['libx264', '-preset', 'veryfast', '-crf', quant]
     elif profile == 'vp9':
-        args = ['libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '6', '-crf', ('28', '13', '7')[tier],
+        flat = full_colour and options.filter == 'original'
+        args = ['libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '6', '-crf', '0' if flat else ('28', '13', '7')[tier],
                 '-b:v', '0', '-row-mt', '1', '-tile-columns', '1', '-lag-in-frames', '0']
+        if flat:
+            # Repeated, perfectly flat pixel blocks compress better and
+            # faster without quantisation. CRT masks do not have this property.
+            args += ['-lossless', '1', '-tune-content', 'screen']
     else:
         raise ValueError('Unknown MP4 encoder')
     pixel = 'yuv420p' if profile in ('x264', 'vp9') else 'nv12'
