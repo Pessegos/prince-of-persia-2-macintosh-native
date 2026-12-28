@@ -86,6 +86,7 @@ class Clip:
     ambience: bool | None = None
     settings: Settings = Settings(scale=2, encoder='CPU')
     full: bool = False
+    shader_path: str = ''  # Private accepted selection, never supplied by a recording.
 
     def export(self, destination, *, progress=None, report=None, before_replace=None):
         from pop2.clip_mp4 import export_mp4

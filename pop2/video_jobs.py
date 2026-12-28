@@ -14,7 +14,8 @@ from pop2.paths import CODE_DIR
 
 
 KEY = bytes(32)
-DONE = ('saved', 'partial', 'cancelled', 'failed', 'conflict', 'space')
+DONE = ('saved', 'partial', 'cancelled', 'failed', 'conflict', 'space',
+        'shader_changed', 'filter_size', 'filter_failed')
 
 
 def identity(path):
@@ -39,6 +40,7 @@ class Job:
     paused: bool = False
     cancelling: bool = False
     byte_count: int | None = None
+    filter_name: str = ''
 
     @property
     def finished(self):
@@ -57,6 +59,8 @@ class Job:
         return {'waiting': 'Queued', 'working': 'Exporting', 'saved': 'Saved',
                 'partial': 'Some sounds missing', 'cancelled': 'Cancelled',
                 'conflict': 'Destination changed', 'space': 'Not enough space',
+                'shader_changed': 'Shader changed or missing', 'filter_size': 'Filter too large',
+                'filter_failed': 'Filter unavailable',
                 'failed': 'Export failed'}[self.status]
 
 
@@ -144,7 +148,7 @@ class Exports:
         job = Job(self.serial, path, clip.stop - clip.start, 1 if path.suffix.lower() == '.avi' else clip.settings.scale)
         self.channel.post('export', number=job.number, destination=str(path), identity=stamp, data=snapshot,
                           start=clip.start, stop=clip.stop, ambience=clip.ambience, full=clip.full,
-                          settings=asdict(clip.settings))
+                          settings=asdict(clip.settings), shader_path=clip.shader_path)
         self.jobs.insert(0, job)
         return job
 

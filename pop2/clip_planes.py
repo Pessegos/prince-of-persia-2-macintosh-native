@@ -90,7 +90,7 @@ class VideoPlanes:
         if self.target is None:
             from pop2.display_gl import VERTEX
 
-            width, height = video_size(source.size)
+            width, _ = video_size(source.size)
             size = width // 4, byte_count(source.size, self.packing) // width
             program = ctx.program(vertex_shader=VERTEX, fragment_shader=PACK)
             program['picture'] = 0

@@ -2,6 +2,8 @@
 
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing, nullcontext
+from dataclasses import replace
 import errno
 import os
 from pathlib import Path
@@ -36,6 +38,10 @@ def command(binary, path, settings, profile, ticks, count, last, *, full_colour=
     # while players infer HD from the dimensions. Signal the conversion in
     # the MP4 as well, even when a system H.264 encoder omits its own tags.
     resize = f'scale=iw*{scale}:ih*{scale}:flags=neighbor:out_color_matrix=bt709:out_range=tv'
+    if settings.filter != 'original':
+        # Already filtered and packed on the GPU. Only the encoder's
+        # required planar-to-interleaved layout conversion may remain.
+        resize = 'scale=iw:ih:flags=neighbor:in_color_matrix=bt709:out_color_matrix=bt709:in_range=tv:out_range=tv'
     args = [str(binary), '-nostdin', '-loglevel', 'error', '-y', '-f', 'matroska', '-i', 'pipe:0',
             '-map', '0:v:0', '-map', '0:a', '-map_metadata', '-1', '-filter_threads', str(min(2, threads)),
             '-vf', resize, *video_options(profile, settings, full_colour=full_colour), '-color_range', 'tv',
@@ -46,8 +52,8 @@ def command(binary, path, settings, profile, ticks, count, last, *, full_colour=
     return args, prime
 
 
-def _write(pipe, prime, count, pictures):
-    pipe.write(header(count))
+def _write(pipe, prime, count, pictures, *, scale=1, packing=None):
+    pipe.write(header(count, scale=scale, packing=packing))
     padding = round(prime * 1_000_000 / RATE)
     if prime:
         for i in range(count):
@@ -70,7 +76,7 @@ def _write(pipe, prime, count, pictures):
                 send(start, end, data, audio)
             else:
                 pending.append(writer.submit(send, start, end, data, audio))
-                if len(pending) >= 4:
+                if len(pending) >= (2 if packing else 4):
                     pending.popleft().result()
         for future in pending:
             future.result()
@@ -111,6 +117,11 @@ class EncoderInput:
         self.process.stdin.close()
 
 
+def _packing(settings, full_colour):
+    if settings.filter != 'original':
+        return 'I444' if full_colour else 'I420'
+
+
 def encode(binary, path, settings, profile, totals, pictures, *, probe=False, full_colour=False):
     from pop2.clip_video import encoder_environment
 
@@ -120,7 +131,8 @@ def encode(binary, path, settings, profile, totals, pictures, *, probe=False, fu
                           creationflags=flags, env=encoder_environment()) as process:
         pipe = EncoderInput(process, probe, 12 if profile in GPU else 3)
         try:
-            _write(pipe, prime, len(settings.tracks), pictures)
+            _write(pipe, prime, len(settings.tracks), pictures, scale=settings.scale,
+                   packing=_packing(settings, full_colour))
             pipe.close()
             process.wait(timeout=120)
             if process.returncode or not path.is_file() or not path.stat().st_size:
@@ -138,6 +150,9 @@ def encode(binary, path, settings, profile, totals, pictures, *, probe=False, fu
 
 def check_device(binary, path, settings, profile):
     """Use real MP4 settings and synthetic, asset-free moving pictures."""
+    # This measures encoding at the selected resolution without running
+    # any user shader. The result is shared by all filters at that size.
+    settings = replace(settings, filter='original')
     warmup = 32
     frames = warmup + TRIAL_PICTURES
     sound = bytes(5 * SAMPLES * 4)
@@ -168,7 +183,8 @@ def _windows(intervals):
     yield intervals[first:]
 
 
-def _pictures(clip, intervals, mixer, progress):
+def _pictures(clip, intervals, mixer, progress, packing=None):
+    from pop2.clip_filters import VideoFilter
     from pop2.clip_video import clean_frame
 
     reader = ReplayPictures(clip.track, clip.resources, ambience=clip.ambience)
@@ -179,7 +195,8 @@ def _pictures(clip, intervals, mixer, progress):
 
     # One audio task may run ahead of picture generation. Keep the visual
     # reader sequential for rooms that retain part of the preceding image.
-    with ThreadPoolExecutor(max_workers=1, thread_name_prefix='Replay audio') as pool:
+    effect = closing(VideoFilter(clip, packing, progress)) if packing else nullcontext()
+    with effect as video, ThreadPoolExecutor(max_workers=1, thread_name_prefix='Replay audio') as pool:
         block = next(windows)
         future = pool.submit(window, block)
         while block:
@@ -193,7 +210,8 @@ def _pictures(clip, intervals, mixer, progress):
                 left = (tick - block[0][0]) * SAMPLES * 4
                 end = left + duration * SAMPLES * 4
                 image = clean_frame(reader, tick)
-                yield image.tobytes('raw', 'BGR'), duration, [pcm[left:end] for pcm in data]
+                frame = video.render(image) if video else image.tobytes('raw', 'BGR')
+                yield frame, duration, [pcm[left:end] for pcm in data]
             block = following
 
 
@@ -216,7 +234,7 @@ def export_mp4(clip, binary, path, intervals, settings, progress, report):
         if report:
             report(NAMES[profile] + ('  4:4:4' if full_colour else '  4:2:0'))
         mixer = Mix(clip.track, settings.tracks, clip.ambience)
-        pictures = _pictures(clip, intervals, mixer, progress)
+        pictures = _pictures(clip, intervals, mixer, progress, _packing(settings, full_colour))
         try:
             if encode(binary, path, settings, profile, totals, pictures, full_colour=full_colour):
                 return mixer.missing

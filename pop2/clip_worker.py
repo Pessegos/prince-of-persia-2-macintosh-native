@@ -9,6 +9,7 @@ import sys
 from threading import Condition, Thread
 import time
 
+from pop2.clip_filters import FilterError
 from pop2.clip_settings import Settings
 from pop2.clip_video import Cancelled, Clip
 from pop2.game_session import GameResources
@@ -111,7 +112,7 @@ class Renderer:
             self.resources = GameResources.load()
         track = decode(raw, KEY, self.resources, cooperate=self.control)
         clip = Clip(track, self.resources, message['start'], message['stop'], message['ambience'],
-                    Settings.parse(message['settings']), message['full'])
+                    Settings.parse(message['settings']), message['full'], message.get('shader_path', ''))
         if path.suffix.lower() == '.avi':
             self.report('AVI')
         return clip.export(path, progress=self.progress, report=self.report, before_replace=unchanged)
@@ -130,6 +131,10 @@ class Renderer:
                 self.send(self.current, 'conflict')
             except Cancelled:
                 self.send(self.current, 'cancelled')
+            except FilterError as error:
+                status = {'changed': 'shader_changed', 'missing': 'shader_changed',
+                          'size': 'filter_size'}.get(str(error), 'filter_failed')
+                self.send(self.current, status)
             except OSError as error:
                 self.send(self.current, 'space' if error.errno == errno.ENOSPC else 'failed')
             except Exception:
@@ -150,6 +155,20 @@ class Renderer:
 
 
 def main():
+    stream = sys.stdin.buffer
+    if sys.platform == 'win32':
+        # This process owns the control channel. A Windows spawn can
+        # otherwise try to initialise stdin from the same pipe while
+        # readline below is waiting for the next game command. This hangs
+        # the Slang child before it can even compile the first shader.
+        # Clear only the Win32 default for children, leaving our Python
+        # stream open. FFmpeg always has its own explicit stdin pipe.
+        import ctypes
+
+        kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+        kernel.SetStdHandle.argtypes = [ctypes.c_ulong, ctypes.c_void_p]
+        if not kernel.SetStdHandle(-10, None):  # STD_INPUT_HANDLE
+            raise ctypes.WinError(ctypes.get_last_error())
     if hasattr(os, 'nice'):
         try:
             os.nice(7)
@@ -162,7 +181,6 @@ def main():
     try:
         # Only the parent sends commands. Never unpickle objects, import
         # replay code or accept FFmpeg arguments from a recording.
-        stream = sys.stdin.buffer
         while line := stream.readline(131072):
             message = json.loads(line)
             if message['op'] == 'finish':

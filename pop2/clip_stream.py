@@ -25,13 +25,19 @@ def _track(number, kind, codec, extra):
                     _element(0x83, kind) + _element(0x86, codec) + extra)
 
 
-def header(mixes):
+def header(mixes, *, scale=1, packing=None):
     ebml = _element(0x1a45dfa3, _element(0x4282, b'matroska') + _element(0x4287, 4) + _element(0x4285, 2))
     segment = bytes.fromhex('18538067 01ffffffffffffff')  # unknown length
     info = _element(0x1549a966, _element(0x2ad7b1, 1000) + _element(0x4d80, b'PoP2') + _element(0x5741, b'PoP2'))
-    w, h = VIEWPORT_WIDTH, VIEWPORT_HEIGHT
-    # Negative DIB height selects top-down BGR, matching Pillow's raw output.
-    bitmap = pack('<IiiHHIIIIII', 40, w, -h, 1, 24, 0, w * h * 3, 0, 0, 0, 0)
+    if packing is None:
+        # Original travels at native size. Negative DIB height selects top-down BGR.
+        w, h = VIEWPORT_WIDTH, VIEWPORT_HEIGHT
+        bitmap = pack('<IiiHHIIIIII', 40, w, -h, 1, 24, 0, w * h * 3, 0, 0, 0, 0)
+    else:
+        # The filter has already drawn the final picture. FourCC YUV is top-down.
+        bits = {'I420': 12, 'I444': 24}[packing]
+        w, h = VIEWPORT_WIDTH * scale, VIEWPORT_HEIGHT * scale
+        bitmap = pack('<IiiHH4sIIIII', 40, w, h, 1, bits, packing.encode('ascii'), w*h*bits//8, 0, 0, 0, 0)
     # A one- or two-picture clip has too few timestamps to infer a frame
     # rate. Give system encoders a nominal 12 Hz instead of a 1 MHz clock.
     # Each block still carries its exact duration, including partial poses.
