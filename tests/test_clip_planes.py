@@ -95,24 +95,26 @@ class VideoPlaneTests(unittest.TestCase):
         from pop2.display_gl import FilterContext
 
         self.context().release()
-        with closing(FilterContext(VISIBLE_SIZE)) as renderer:
+        # Compare matching draws in two independent contexts. On Apple GL
+        # the first CRT draw can differ by one code from later draws of the
+        # same image. Never use a different frame as the conversion oracle.
+        following = self.source.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+        with closing(FilterContext(VISIBLE_SIZE)) as display, closing(FilterContext(VISIBLE_SIZE)) as renderer:
             for name, scatter in TUBES.items():
-                args = self.source, SIZE, scatter, name == 'crt_arcade'
-                ref = renderer.render(*args)
+                args = SIZE, scatter, name == 'crt_arcade'
                 for packing in ('I420', 'I444'):
-                    video = VideoPlanes(packing)
-                    raw = renderer.render(*args, video=video)
-                    # Check the very texture the packer sampled, then check
-                    # the display separately for state carried across draws.
+                    ref = display.render(self.source, *args)
+                    raw = renderer.render(self.source, *args, video=VideoPlanes(packing))
                     with renderer.ctx:
                         rgba = renderer.output.read(components=4, alignment=4)
                     actual = Image.frombytes('RGBA', SIZE, rgba)
                     with self.subTest(crt=name, source='video'):
                         self.check_bytes(actual, raw, packing)
-                    with self.subTest(crt=name, packing=packing, source='before'):
+                    with self.subTest(crt=name, packing=packing, source='display'):
                         np.testing.assert_array_equal(np.asarray(actual), np.asarray(ref))
                     with self.subTest(crt=name, packing=packing, source='after'):
-                        np.testing.assert_array_equal(np.asarray(renderer.render(*args)), np.asarray(ref))
+                        np.testing.assert_array_equal(np.asarray(renderer.render(following, *args)),
+                                                      np.asarray(display.render(following, *args)))
 
     def test_video_conversion_from_known_texture_without_display_passes(self):
         ctx = self.context()
