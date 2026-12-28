@@ -14,6 +14,7 @@ def runtime_command(*arguments):
 
 
 WORKER_MODES = {'tools.extract_assets': '--import-assets', 'pop2.development_map': '--warm-map-cache',
+                'pop2.asset_import': '--check-assets',
                 'pop2.clip_worker': '--export-video',
                 'tools.extract_dos_audio': '--prepare-dos-music'}
 

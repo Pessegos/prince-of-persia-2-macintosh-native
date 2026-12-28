@@ -1,5 +1,6 @@
 """Playback of the original harbour artwork. All clocks are in seconds."""
 
+from io import BytesIO
 from math import tau
 from pathlib import Path
 import random
@@ -177,12 +178,15 @@ class Paper:
         # At twilight the stroke edges lead the face by a few ticks. Only
         # then do the four output pixels of a logical pixel differ.
         pixels = np.asarray(Image.fromarray(self.drawing).resize(self.mask.size, NEAREST))
-        text = self.types[pixels]
+        text = Image.fromarray(self.types[self.drawing]).resize(self.mask.size, NEAREST)
+        text = np.asarray(text)
         shadow = np.roll(text, (1, 1), (0, 1))
         highlight = np.roll(text, (-1, -1), (0, 1))
         inks = pixels.astype(np.intp)
-        inks[highlight] += 512
-        inks[shadow] = pixels[shadow].astype(np.intp) + 256
+        # Add in place. Where both outlines meet the shadow replaces the
+        # highlight, so its value is based on the original drawing.
+        np.add(inks, 512, out=inks, where=highlight)
+        np.add(pixels, 256, out=inks, where=shadow, dtype=np.intp)
         return inks
 
     def draw(self, image, palette, switch):
@@ -210,13 +214,16 @@ class Harbour:
     """
 
     def __init__(self):
-        data = self.data = np.load(
-            Path(__file__).with_name("harbour.npz"), allow_pickle=False
-        )
+        # A file-backed NPZ seeks on every sky pose. Keep the 3.5 MiB
+        # compressed atlas in memory while the importer is busy on disk.
+        atlas = Path(__file__).with_name("harbour.npz").read_bytes()
+        data = self.data = np.load(BytesIO(atlas), allow_pickle=False)
         rgb = data["palette"]
         self.palette = packed(rgb)
         self.first = data["harbour"].reshape(600, 960)
-        self.ids = self.first.copy()
+        # Index the changing palette without converting all 960x600 indices
+        # again for each new colour of the sunset.
+        self.ids = self.first.astype(np.intp)
         self.frame = 0
         self._level = None
         self.offsets = data["offsets"]

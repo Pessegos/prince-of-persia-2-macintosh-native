@@ -68,9 +68,17 @@ class ImportFailed(ValueError):
         self.kind, self.log = kind, log
 
 
+def report_missing(project):
+    """Read-only check for the launcher, run by a separate interpreter."""
+    from run_game import missing_assets
+
+    print(json.dumps(missing_assets(Path(project))), flush=True)
+
+
 class AssetImport:
-    def __init__(self, project):
+    def __init__(self, project, *, background_checks=False):
         self.project = Path(project)
+        self.background_checks = background_checks
         self.cancelled = Event()
         self.process = None
 
@@ -89,6 +97,39 @@ class AssetImport:
         if self.cancelled.is_set():
             raise ImportCancelled()
 
+    def missing(self, project, options):
+        # Both checks decode the complete scenery and film programs. Even on
+        # the import thread that holds Python's lock across several animation
+        # frames. Keep the installation lock and all file moves in this process.
+        if self.background_checks:
+            self.check_cancelled()
+            command = worker_command('pop2.asset_import', project.resolve())
+            with subprocess.Popen(command, cwd=PROJECT_DIR, stdin=subprocess.DEVNULL,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                  env={**worker_environment(), **SINGLE_THREAD_BLAS,
+                                       'PYGAME_HIDE_SUPPORT_PROMPT': '1'}, **options) as process:
+                self.process = process
+                try:
+                    if self.cancelled.is_set():
+                        self.cancel()
+                    result, error = process.communicate()
+                finally:
+                    self.process = None
+            self.check_cancelled()
+            if not process.returncode:
+                try:
+                    missing = json.loads(result)
+                    if isinstance(missing, list) and all(isinstance(item, str) for item in missing):
+                        return missing
+                except ValueError:
+                    pass
+            # A failed helper or malformed response never certifies the import.
+            with (self.project / 'rendered/setup.log').open('a', encoding='utf-8') as output:
+                print('Checking files locally:', error[-2000:].decode('utf-8', 'replace'), file=output)
+        from run_game import missing_assets
+
+        return missing_assets(project)
+
     def run(self, image_path, progress=lambda _text: None, steps=lambda _stage, _done, _total: None):
         """Import `image_path`. `progress(text)` receives the recovery's
         messages and `steps(stage, done, total)` its stages (see
@@ -101,7 +142,12 @@ class AssetImport:
             command = worker_command('tools.extract_assets', Path(image_path).resolve(),
                                      '--output', staging.resolve(), '--progress-json',
                                      '--reuse-from', self.project.resolve())
-            options = {'creationflags': subprocess.CREATE_NO_WINDOW} if sys.platform == 'win32' else {}
+            options = {}
+            if sys.platform == 'win32':
+                # Let the launcher respond to input while the CD's audio and
+                # scenery pools compete for every core. Child processes inherit
+                # below-normal priority, including during interpreter startup.
+                options['creationflags'] = subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS
             with log.open('w', encoding='utf-8') as output:
                 output.write(f'Python: {sys.version}\n')
                 output.flush()
@@ -153,10 +199,9 @@ class AssetImport:
             self.check_cancelled()
             progress('Installing prepared game files...')
             self.check_cancelled()
-            from run_game import missing_assets
 
             def validate(project):
-                missing = missing_assets(project)
+                missing = self.missing(project, options)
                 if missing:
                     detail = 'Incomplete import: ' + ', '.join(missing)
                     with log.open('a', encoding='utf-8') as output:
@@ -181,3 +226,7 @@ class AssetImport:
                 (work / RECEIPT).replace(log.parent / RECEIPT)
             except OSError:
                 pass
+
+
+if __name__ == '__main__':
+    report_missing(sys.argv[1])

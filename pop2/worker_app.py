@@ -11,6 +11,10 @@ def main(argv=None):
 
         sys.argv = [sys.argv[0], *argv[1:]]
         extract()
+    elif len(argv) == 2 and argv[0] == '--check-assets':
+        from pop2.asset_import import report_missing
+
+        report_missing(argv[1])
     elif argv[:1] == ['--prepare-dos-music']:   # the Sound page's MT-32 music
         from tools.extract_dos_audio import main as prepare
 

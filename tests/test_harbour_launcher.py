@@ -24,6 +24,31 @@ import run_game
 
 
 class HarbourTests(unittest.TestCase):
+    def test_sky_animation_releases_the_atlas_file_before_import(self):
+        # The next sky pose must not seek back to disk while the importer
+        # is writing audio and scenery. Windows locks an open ZIP file.
+        from pop2.launcher import harbour
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "harbour.npz"
+            path.write_bytes(Path(harbour.__file__).with_name(path.name).read_bytes())
+            with patch.object(harbour, "__file__", str(path.with_suffix(".py"))):
+                art = Harbour()
+            self.addCleanup(art.close)
+            path.write_bytes(b"")
+            self.assertEqual(art.render(0.5, 25).size, (960, 600))
+
+    def test_twilight_keeps_the_overlapping_stroke_colours(self):
+        drawing = np.zeros((300, 480), dtype=np.uint8)
+        drawing[0:3, 0:3] = 241
+        drawing[-1, -1] = 242
+        paper = Paper(drawing, np.arange(256) >= 241)
+        pixels = drawing.repeat(2, axis=0).repeat(2, axis=1).astype(np.intp)
+        text = pixels >= 241
+        expected = pixels + np.where(np.roll(text, (1, 1), (0, 1)), 256,
+                                     np.where(np.roll(text, (-1, -1), (0, 1)), 512, 0))
+        np.testing.assert_array_equal(paper._twilight_inks(), expected)
+
     def test_deadlines_stay_on_the_animation_clock_after_a_late_callback(self):
         desk = Desktop(False, "Preview")
         self.addCleanup(desk.close)
@@ -1328,6 +1353,24 @@ class HiddenLauncherTests(unittest.TestCase):
         self.window.repaint()
         self.assertEqual(self.desk.default, "choose")
         self.assertNotIn("use", self.desk.hits)
+
+    def test_busy_theme_switches_save_once_on_completion_or_cancellation(self):
+        w = self.window
+        for outcome in ("cancelled", "complete"):
+            image = self.project / "game.hfs"
+            with patch.object(app, "Thread"), patch.object(app, "remember", wraps=app.remember) as save:
+                w.start(image)
+                self.assertTrue(w.task.background_checks)
+                for _ in range(3):
+                    self.desk.orbit.started -= 4
+                    w.switch()
+                save.assert_not_called()
+                w.messages.put((outcome, ""))
+                w.poll()
+                save.assert_called_once()
+                choices = preferences.load_preferences()
+                self.assertEqual(choices.launcher_theme, "day" if outcome == "cancelled" else "night")
+                self.assertEqual(choices.game_image, "" if outcome == "cancelled" else str(image.resolve()))
 
     def test_active_import_can_be_cancelled_without_forgetting_settings(self):
         with (

@@ -126,6 +126,7 @@ class Launcher:
         self.page = "home" if self.installed else "setup"
         self.history = []
         self.task = None
+        self.import_choices = {}
         self.closing = False
         self.completed = False
         self.play = False
@@ -243,7 +244,12 @@ class Launcher:
             return
         if orbit.switch(self.now()):
             target = "night" if orbit.night else "day"
-            remember(launcher_theme=target)
+            if self.task:
+                # Don't wait on the disk for each click during an import.
+                # Save the last accepted theme even when the import stops.
+                self.import_choices["launcher_theme"] = target
+            else:
+                remember(launcher_theme=target)
             self.sound.play(target)
 
     def show(self, page, *, back=False):
@@ -299,7 +305,7 @@ class Launcher:
         self.started = self.now()
         self.status = ""
         self.messages = Queue()
-        self.task = AssetImport(self.project)
+        self.task = AssetImport(self.project, background_checks=True)
         # Do not let the worker hold Tk images or the root.
         Thread(
             target=check_and_import,
@@ -350,13 +356,16 @@ class Launcher:
                     self.update = False
                     self.stage, self.percent = transfer.DONE, 100
                     self.last_used = self.offered = self.image.resolve()
-                    remember(game_image=str(self.offered))
+                    self.import_choices["game_image"] = str(self.offered)
                     for key in self.sound.MUSIC:
                         self.sound.clips.pop(key, None)
                     self.sound.play("ready")
                     self.ready_at = self.now() + 1.3
                     self.desk.reset()
                     self.drag = self.press = None
+                if self.import_choices:
+                    remember(**self.import_choices)
+                    self.import_choices.clear()
                 self.stopping = False
                 if self.closing:
                     self.quit()
