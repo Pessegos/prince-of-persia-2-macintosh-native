@@ -738,6 +738,32 @@ class GameMenuSceneTests(unittest.TestCase):
             self.assertIsNone(scene.save_menu_source)
             self.assertIsNone(scene.save_grounds)
 
+    def test_f1_reads_saves_once_off_tk_and_a_click_rechecks_the_folder(self):
+        from threading import get_ident
+
+        scene, ui = self.scene, get_ident()
+        self.addCleanup(scene.close_game_menu)
+        reads = []
+
+        def listing(_directory):
+            reads.append(get_ident())
+            return ()
+
+        with (patch('pop2.save_slots.list_slots', side_effect=listing),
+              patch.object(scene.canvas, 'winfo_width', return_value=1400),
+              patch.object(scene.canvas, 'winfo_height', return_value=800)):
+            self.press('F1')
+            deadline = time.monotonic() + 20
+            while scene.menu_warmup_after_id is not None and time.monotonic() < deadline:
+                scene.root.update()
+                time.sleep(.002)
+            self.assertIsNone(scene.menu_warmup_after_id)
+            self.assertEqual(len(reads), 1)
+            self.assertNotEqual(reads[0], ui)
+            scene.apply_game_action('save')
+            self.assertEqual(reads[1:], [ui])
+            self.assertEqual(scene.game_menu.page, 'saves')
+
     def test_partial_save_upload_is_never_reused_as_a_complete_page(self):
         from pop2.menu_warmup import cancel_menu_warmup
         from pop2.window_controls import display_page

@@ -603,6 +603,33 @@ class SaveBrowserTests(unittest.TestCase):
         self.assertEqual(unmarked.tobytes(), full.tobytes())
         self.assertNotEqual(marked.tobytes(), unmarked.tobytes())
 
+    def test_late_preload_cannot_replace_the_save_already_read_by_a_click(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Event
+
+        path = self.folder / 'concurrent.pop2save'
+        path.write_text('old')
+        started, release = Event(), Event()
+
+        def delayed(file, _name):
+            slot = SaveSlot(file, file.read_text(), exists=True)
+            if slot.name == 'old':
+                started.set()
+                self.assertTrue(release.wait(5))
+            return slot
+
+        with patch('pop2.save_slots.read_slot', side_effect=delayed), ThreadPoolExecutor(1) as pool:
+            loading = pool.submit(list_slots, self.folder)
+            try:
+                self.assertTrue(started.wait(5))
+                path.write_text('changed')
+                clicked, = list_slots(self.folder)
+                self.assertEqual(clicked.name, 'changed')
+            finally:
+                release.set()
+            self.assertEqual(loading.result()[0].name, 'old')
+            self.assertIs(list_slots(self.folder)[0], clicked)
+
     def test_listing_again_reads_only_saves_that_changed(self):
         # Opening the saves page used to parse every save and decode its preview each time.
         def write(path, name):

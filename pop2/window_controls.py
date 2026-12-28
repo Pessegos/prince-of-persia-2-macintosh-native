@@ -2898,14 +2898,15 @@ class WindowControls(InputRouting):
         # From F1 the game is not drawn again under the page (as a page reached from F1).
         self.redraw_menu()
 
-    def new_save_browser(self, load):
+    def new_save_browser(self, load, *, slots=None):
         """The saves page's browser as it opens now, saving or loading (``load``)."""
         from pop2.save_slots import SAVE_DIRECTORY, SaveBrowser, SaveSlot, list_slots
 
-        try:
-            slots = list_slots(SAVE_DIRECTORY)
-        except OSError:
-            slots = tuple()
+        if slots is None:
+            try:
+                slots = list_slots(SAVE_DIRECTORY)
+            except OSError:
+                slots = ()
         if load:
             selected = max((i for i, slot in enumerate(slots) if slot.exists and not slot.error),
                            key=lambda i: slots[i].modified, default=0)
@@ -4738,14 +4739,14 @@ class WindowControls(InputRouting):
         listing = browser.focus, browser.scroll, browser.focus == 25, browser.hovered == 25
         return size, position, source, page, frame, state, listing
 
-    def prepare_save_page(self, width, height):
+    def prepare_save_page(self, width, height, *, slots=None):
         """The saves page that F1's Save game opens now (Load game, when the game cannot be
         saved), drawn in place over this pause's picture, with what present_viewport
         remembers of it: a SavePageShown without its photo, for prepare_page_photo. None
         while a capture's toast is shown over the pages."""
         if self.game_menu is None or getattr(self, 'screenshot_toast', None) is not None:
             return None
-        browser = self.new_save_browser(not self.can_save_game())
+        browser = self.new_save_browser(not self.can_save_game(), slots=slots)
         _, _, _, page, frame, state, listing = self.save_page_frame(browser, width, height)
         return SavePageShown(None, self.game_menu, browser, frame, state, listing) if frame is page else None
 

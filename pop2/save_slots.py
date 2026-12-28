@@ -9,6 +9,7 @@ import os
 import stat
 import tempfile
 from pathlib import Path
+from threading import Lock
 
 from PIL import Image, ImageDraw
 
@@ -76,6 +77,7 @@ def read_slot(path, name):
 # Saves already read, by path: kept while the file's time and size stay the same,
 # so that opening the page does not decode every save's preview again.
 _READ_SLOTS = {}
+_SLOT_LOCK = Lock()
 
 
 def list_slots(directory=SAVE_DIRECTORY):
@@ -89,13 +91,18 @@ def list_slots(directory=SAVE_DIRECTORY):
         if not stat.S_ISREG(status.st_mode):
             continue
         version = status.st_mtime_ns, status.st_size
-        cached = _READ_SLOTS.get(path)
+        with _SLOT_LOCK:
+            cached = _READ_SLOTS.get(path)
         if cached is not None and cached[0] == version:
             entries.append(cached[1])
             continue
+        # A click can overtake F1's speculative read. Never hold the cache
+        # lock for disk access, or let a late read evict the click's result.
         slot = read_slot(path, path.stem)
-        _READ_SLOTS.pop(path, None)
-        remember(_READ_SLOTS, path, (version, slot), 128)
+        with _SLOT_LOCK:
+            if _READ_SLOTS.get(path) is cached:
+                _READ_SLOTS.pop(path, None)
+                remember(_READ_SLOTS, path, (version, slot), 128)
         entries.append(slot)
     # The order the player gave by dragging (read_order); saves it does not name yet, the
     # ones made since, come first, the newest at the top, as with no order at all.

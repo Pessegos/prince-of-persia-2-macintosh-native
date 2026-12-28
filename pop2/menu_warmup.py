@@ -38,11 +38,33 @@ def page_size(width, height, wide):
     return fit_menu_viewport(width, height)[0] if wide else fit_viewport(width, height)[0]
 
 
+def read_page_files():
+    """Load the two pages' modules, icon and saved previews without touching Tk."""
+    from pop2.save_slots import SAVE_DIRECTORY, SaveBrowser, list_slots, rename_quill
+    from pop2.screenshot_gallery import ScreenshotGallery
+
+    try:
+        rename_quill()
+    except (OSError, ValueError):
+        pass
+    try:
+        slots = list_slots(SAVE_DIRECTORY)
+    except OSError:
+        slots = ()
+    return ScreenshotGallery, SaveBrowser, slots
+
+
 def warm_steps(scene):
     """The warm-up as a generator: each ``next`` does one small piece of work."""
     from pop2 import menu_theme
-    from pop2.save_slots import SAVE_DIRECTORY, SaveBrowser, list_slots
-    from pop2.screenshot_gallery import ScreenshotGallery
+
+    pending = PREVIEWS.submit(read_page_files)
+    try:
+        while not pending.done():
+            yield 12
+        ScreenshotGallery, SaveBrowser, slots = pending.result()
+    finally:
+        pending.cancel()
 
     width, height = scene.canvas.winfo_width(), scene.canvas.winfo_height()
     if width <= 1 or height <= 1:
@@ -84,12 +106,8 @@ def warm_steps(scene):
     finally:
         gallery.close()
 
-    # Saves: every save read once, and the page's frames.
-    try:
-        list_slots(SAVE_DIRECTORY)
-    except OSError:
-        pass
-    yield
+    # Prepare the saved page with this listing. Opening it still checks for
+    # changed files before taking the page (open_save_browser).
     wide = SaveBrowser.wide_layout(width, height)[0]
     size = page_size(width, height, wide)
     if ('saves', theme.name, size) not in done:
@@ -106,7 +124,7 @@ def warm_steps(scene):
         SaveBrowser((), ground_cache=scene.save_page_grounds()).draw(
             source, font, visible=True, background_key=scene.menu_picture_key())
         yield
-    saves = scene.prepare_save_page(width, height) if hasattr(scene, 'prepare_save_page') else None
+    saves = scene.prepare_save_page(width, height, slots=slots) if hasattr(scene, 'prepare_save_page') else None
     yield
 
     size = fit_menu_viewport(width, height)[0]
