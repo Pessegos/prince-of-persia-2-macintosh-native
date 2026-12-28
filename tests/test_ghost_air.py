@@ -82,6 +82,50 @@ class RecordedAir(HallWindow, unittest.TestCase):
             self.compare(ReplayPictures(track, scene.resources), expected[opening:],
                          [len(part.ends) - 1, 0, 5, 1, 8, 0, 9])
 
+    def test_a_guard_can_push_the_prince_below_the_rooftops_without_losing_the_replay(self):
+        from pop2.enemy_profiles import QuickDrawRandom
+        from tests.test_terrain import RooftopSceneTests
+        from pop2.ghost_pose import DIED, RETRY
+
+        # Wait after escaping the window. This first guard backs the Prince
+        # off the roof. The last five timed poses are below the camera.
+        scene = self.scene
+        self.begin(1)
+        scene.combat.rng = QuickDrawRandom(5)
+        timed, tail = [], []
+        record = Track.record
+
+        def watch(track, game, duration, *, continuation=False):
+            if game is scene:
+                (tail if continuation else timed).append(self.frame())
+            return record(track, game, duration, continuation=continuation)
+
+        with patch.object(Track, 'record', watch):
+            for _ in range(150):
+                RooftopSceneTests.tick(self)
+                if scene.death.prompt_visible:
+                    break
+            self.assertTrue(scene.death.prompt_visible)
+            before = scene.recording.ticks
+            self.assertTrue(tail)
+            self.key('r')
+            viewer = scene.game_menu.hall_page.speed.ghost.viewer
+            self.compare(viewer, timed + tail, range(len(timed) + len(tail)))
+            viewer.seek(before - 1)
+            self.assertTrue(viewer.practice_target().before_fall)
+            self.assertFalse(viewer.practice_target().level_start)
+            self.key('Escape')
+            self.key('space')
+            if scene.intro:
+                scene.finish_intro()
+            RooftopSceneTests.tick(self, 30)
+        track = self.reopen()
+        part = track.levels[1]
+        self.assertEqual(part.pose_at(before - 1).row, 6)
+        self.assertEqual(part.pose_at(before).flags & (DIED | RETRY), DIED | RETRY)
+        self.assertEqual(len(part.stage.samples), len(timed))
+        self.compare(ReplayPictures(track, scene.resources), timed, range(len(timed)))
+
     def test_held_picture_torch_history_toggle_and_rewind_do_not_touch_live_particles(self):
         from random import Random
         from pop2.environments import environment_for

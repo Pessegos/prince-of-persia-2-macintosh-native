@@ -9,6 +9,7 @@ from array import array
 from bisect import bisect_left, bisect_right
 from struct import Struct
 
+from pop2.ghost_pose import valid_player_row
 from pop2.ghost_sound import MAX_CUES, valid_event
 
 
@@ -120,7 +121,7 @@ def check_rows(name, rows):
             if (not -1536 <= row[2] <= 2048 or not -1536 <= row[3] <= 2048
                     or row[4] > 1 or not 0 <= row[6] < 32):
                 raise ValueError('Invalid replay actor')
-        if name == 'player' and (not 0 <= rows[0][11] < 32 or not -1 <= rows[0][12] <= 3):
+        if name == 'player' and (not 0 <= rows[0][11] < 32 or not valid_player_row(rows[0][12])):
             raise ValueError('Invalid replay position')
     elif name == 'rock':
         # A strip is repeated from X up to the unsigned wall anchor.

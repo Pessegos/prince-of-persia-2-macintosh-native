@@ -13,7 +13,7 @@ import time
 import zlib
 
 from pop2.campaign_timer import CAMPAIGN_LEVELS
-from pop2.ghost_pose import Entrance, LOADED, Pose
+from pop2.ghost_pose import Entrance, LOADED, Pose, valid_player_row
 from pop2.ghost_scenery import MAX_MARKS, MAX_SCENERY
 from pop2.ghost_sound import MAX_CUES
 from pop2.ghost_stage import MAX_STAGE, LENGTH
@@ -121,7 +121,7 @@ def decode(raw, key, resources, *, cooperate=None):
             raise ValueError('Incompatible replay level')
         for values in FRAME.iter_unpack(memoryview(data)[offset:end]):
             pose = Pose(*values)
-            if (pose.duration not in (5, 6) or pose.room >= 32 or not -1 <= pose.row <= 3
+            if (pose.duration not in (5, 6) or pose.room >= 32 or not valid_player_row(pose.row)
                     or pose.action >= len(resources.frames) or pose.inputs >= 64 or pose.flags >= 512
                     or not -1024 <= pose.x <= 1536 or not -1024 <= pose.bottom <= 1536
                     or not -1024 <= pose.target_x <= 1536 or not -1024 <= pose.current_y <= 1536):

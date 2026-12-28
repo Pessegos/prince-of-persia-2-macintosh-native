@@ -16,6 +16,15 @@ BRANCH = RETRY | LOADED
 DIED = 256
 
 
+def valid_player_row(row):
+    """Keep the saved player's physical range, including offscreen falls.
+
+    On the rooftops the camera can stay put while a fatal fall reaches
+    floor row 6. The displayed pose and its scene packet use this same row.
+    """
+    return -2 <= row <= 8
+
+
 class Entrance(NamedTuple):
     seed: int = 0
     steps: int = 0

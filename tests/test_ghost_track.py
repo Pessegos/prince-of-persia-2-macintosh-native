@@ -144,6 +144,25 @@ class StageTests(unittest.TestCase):
             self.assertEqual([v.updates for v in stage.wind.visits], [2, 1, 1, 1])
         self.assertEqual(restored.ticks, part.ticks)
 
+    def test_physical_rows_extend_below_the_camera_and_stay_bounded_in_both_streams(self):
+        for row in (-3, -2, 4, 5, 6, 8, 9):
+            with self.subTest(row=row):
+                track = Track()
+                part = segment(track, 1, [pose(3, row=row)])
+                player = (*self.player[:12], row, *self.player[13:])
+                if row in (-3, 9):
+                    with self.assertRaisesRegex(ValueError, 'Invalid replay position'):
+                        part.stage.append(0, {'player': [player]}, MAX_STAGE)
+                    raw = files.encode(track, self.key, self.resources)
+                    with self.assertRaisesRegex(ValueError, 'Invalid replay pose'):
+                        files.decode(raw, self.key, self.resources)
+                    continue
+                part.stage.append(0, {'player': [player]}, MAX_STAGE)
+                raw = files.encode(track, self.key, self.resources)
+                restored = files.decode(raw, self.key, self.resources).levels[1]
+                self.assertEqual(restored.pose_at(0).row, row)
+                self.assertEqual(restored.stage.at(0)['player'], [player])
+
     def test_invalid_visual_inputs_are_rejected_on_write_and_on_import(self):
         from pop2.ghost_stage import TABLE, pack
 
