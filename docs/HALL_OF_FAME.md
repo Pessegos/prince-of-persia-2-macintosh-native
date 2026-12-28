@@ -940,9 +940,10 @@ in that session appear in Export. The recording contains no shader or
 local path. If a preset changes or disappears before encoding, the job
 stops and leaves your previous video intact.
 
-For general playback and uploads, start with **High**. For a local copy
-of a CRT picture, try **Maximum** and check **Exports** for the actual
-colour format. Maximum prioritises 4:4:4 even if it takes a slower CPU
+For general playback and uploads, start with **High**. The four CRT
+filters suggest **Maximum** to preserve their fine pattern of colours.
+Choosing a filter leaves **Quality** unchanged. Check **Exports** for the
+actual colour format. Maximum prioritises 4:4:4 even if it takes a slower CPU
 encoder. It may use VP9, which needs a compatible player. If no encoder
 can write 4:4:4, it tries 4:2:0 at the highest quality setting. Size is
 an estimate. Busy scenes, custom shaders and different encoders can

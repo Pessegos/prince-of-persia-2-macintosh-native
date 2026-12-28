@@ -285,6 +285,40 @@ class ClipWindowTests(HallWindow, unittest.TestCase):
             self.assertEqual(self.scene.display_filter, 'crt_arcade')
         self.assertEqual(Settings.read(self.path), Settings())
 
+    def test_video_hints_explain_crt_colour_without_changing_the_preset(self):
+        from pop2.clip_settings import Settings
+
+        page, viewer = self.open()
+        self.key('e')
+        with patch('pop2.video_menu.encoder', return_value='ffmpeg'):
+            self.click('save_clip')
+        panel = viewer.panel
+        panel.filters.update(shader_aperture=('CRT Aperture', ''), shader_royale=('CRT Royale', ''))
+        panel.filters['slang:' + 'a' * 64] = ('Custom', '')
+        for key in ('crt_mac', 'crt_arcade', 'shader_aperture', 'shader_royale'):
+            with self.subTest(key=key):
+                self.click('filter')
+                self.assertEqual((panel.settings.filter, panel.settings.quality), (key, 'High'))
+                self.assertTrue(any('Maximum' in s and 'CRT colours' in s for s in self.labels()))
+        self.key('Right')
+        self.assertIn('Your shader from Display settings.', self.labels())
+        self.key('Right')
+        self.assertIn('Clean pixels. Sharp looks the same here.', self.labels())
+        self.key('Right')
+        self.click('quality')
+        self.assertTrue(any('4:4:4' in s and 'VP9' in s for s in self.labels()))
+        self.click('filter')
+        self.assertTrue(any('4:4:4' in s for s in self.labels()))
+        self.assertFalse(any('Try Maximum' in s for s in self.labels()))
+        self.click('quality')
+        self.assertTrue(any('4:2:0' in s and 'smaller' in s for s in self.labels()))
+        self.click('filter')
+        self.assertTrue(any('Try Maximum' in s for s in self.labels()))
+        self.assertEqual(panel.settings.quality, 'Compact')
+        self.click('quality')
+        self.assertTrue(any('4:2:0' in s and 'sharing' in s for s in self.labels()))
+        self.assertEqual(Settings.read(self.path), Settings())
+
     @unittest.skipUnless(os.getenv('TEST_SLANG_RUNTIME') and os.getenv('TEST_SLANG_ROOT') and encoder()
                          and shutil.which('ffprobe'), 'Supply the local Slang runtime, presets and FFmpeg')
     def test_royale_444_job_keeps_filter_after_leaving_and_resuming_the_game(self):

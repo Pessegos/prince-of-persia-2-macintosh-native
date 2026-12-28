@@ -38,6 +38,18 @@ def estimate(megabytes):
     return f'About {round(megabytes)} MB'
 
 
+def filter_hint(settings):
+    if settings.filter == 'original':
+        return 'Clean pixels. Sharp looks the same here.'
+    effect = {'crt_mac': 'Fine lines.', 'crt_arcade': 'Bold scanlines.',
+              'shader_aperture': 'Fine mask.', 'shader_royale': 'Soft glow.'}.get(settings.filter)
+    if not effect:
+        return 'Your shader from Display settings.'
+    if settings.quality == 'Maximum':
+        return f'{effect} 4:4:4 when available.'
+    return f'{effect} Try Maximum for CRT colours.'
+
+
 class VideoMenu(ToolPage):
     def __init__(self, hall, shaders=None):
         page = hall.speed
@@ -277,13 +289,8 @@ class VideoMenu(ToolPage):
                 'format': 'AVI saves a short clip with effects only.',
                 'range': 'Full run uses the entire open replay.',
                 'scale': 'Larger pictures take more space.',
-                'filter': {'original': 'Clean pixels. Sharp looks the same here.',
-                           'crt_mac': 'Fine lines and crisp edges.',
-                           'crt_arcade': 'Stronger scanlines and a wider glow.',
-                           'shader_aperture': 'Fine phosphor mask. Video only.',
-                           'shader_royale': 'Soft glow. Progressive scan.'}.get(
-                               settings.filter, 'Your shader from Display settings.'),
-                'quality': {'Compact': 'Smaller files can take longer to encode.',
+                'filter': filter_hint(settings),
+                'quality': {'Compact': '4:2:0 for smaller files. May take longer.',
                             'High': '4:2:0 for sharing and YouTube.',
                             'Maximum': 'Tries 4:4:4. May need a VP9 player.'}[settings.quality],
                 'encoder': {'Auto': ('Tries 4:4:4 first, even on the CPU.' if settings.quality == 'Maximum'
