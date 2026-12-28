@@ -12,6 +12,7 @@ from pop2.ghost_page import cycle
 from pop2.ghost_tools import ToolPage
 from pop2.hall_view import CLOSE, DETAILS, FILTER, PANEL, HallView
 from pop2.menu_theme import c
+from pop2.speedrun_hud import timer_text
 
 
 ROWS = ('range', 'scale', 'filter', 'quality', 'encoder', 'audio')
@@ -38,6 +39,12 @@ def estimate(megabytes):
     return f'About {round(megabytes)} MB'
 
 
+# Approximate seconds for the size estimate only. Loading the selected
+# score and interpreting its actual waits belongs to the export worker.
+STORY_SECONDS = {'voyage': 54, 'discovery': 78, 'tree1': 20, 'carpet': 43, 'vision': 74,
+                 'horse': 34, 'tower': 22, 'spell': 11, 'happy': 65}
+
+
 def filter_hint(settings):
     if settings.filter == 'original':
         return 'Clean pixels. Sharp looks the same here.'
@@ -59,7 +66,9 @@ class VideoMenu(ToolPage):
         trim = page.ghost.viewer.panel
         self.settings = (trim.video_settings or Settings.read(self.path)).available(self.sources)
         self.mp4 = self.available = bool(encoder())
-        self.full = False
+        self.chapters = tuple(chapter for _, chapter in page.ghost.viewer.stories.get(trim.track, ()))
+        self.ranges = ('Clip', 'Full run', 'Full + story') if self.chapters else ('Clip', 'Full run')
+        self.range = 'Clip'
         self.section = 'options'
         self.message = ''
         self.filters = available_filters(shaders)
@@ -72,6 +81,16 @@ class VideoMenu(ToolPage):
 
     def dispose(self):
         self.parent.dispose()
+
+    @property
+    def full(self):
+        return self.range != 'Clip'
+
+    @property
+    def story(self):
+        if self.range == 'Full + story':
+            return 'victory' if any(c.key == 'happy' for c in self.chapters) else 'run'
+        return ''
 
     @property
     def start(self):
@@ -130,7 +149,7 @@ class VideoMenu(ToolPage):
         viewer = page.ghost.viewer
         name, path = self.filters[self.settings.filter] if self.mp4 else ('', '')
         clip = Clip(self.parent.track, viewer.resources, self.start, self.stop,
-                    viewer.ambience, self.settings, self.full, path)
+                    viewer.ambience, self.settings, self.full, path, self.story)
         try:
             job = self.videos.queue.submit(clip, destination)
         except FileExistsError:
@@ -173,7 +192,7 @@ class VideoMenu(ToolPage):
         elif key == 'format':
             self.mp4 = not self.mp4
         elif key == 'range':
-            self.full = not self.full
+            self.range = cycle(self.ranges, self.range, step)
         elif key in CYCLES or key == 'filter':
             choices = self.filters if key == 'filter' else CYCLES[key]
             value = cycle(choices, getattr(self.settings, key), step)
@@ -275,7 +294,18 @@ class VideoMenu(ToolPage):
         if self.mp4:
             labels = ('Range', 'Resolution', 'Filter', 'Quality', 'Encoder', 'Audio')
             primary = LABELS[tracks[0]]
-            values = (('Full run' if self.full else 'Clip') + '    ' + format_time(length),
+            seconds = length / TICKS_PER_SECOND
+            detail, range_hint = format_time(length), 'Full run uses the entire open replay.'
+            if self.story:
+                count = len(self.chapters)
+                detail = '1 scene' if count == 1 else f'{count} scenes'
+                seconds += sum(STORY_SECONDS.get(c.key, 10) for c in self.chapters)
+                range_hint = ('Includes cutscenes and the ending.' if self.story == 'victory'
+                              else 'Includes the scenes reached so far.')
+            elif self.chapters:
+                range_hint = ('Gameplay only. Next adds cutscenes.' if self.full
+                              else 'Your trim. Cycle for the full replay.')
+            values = (self.range + '    ' + detail,
                       f'{scale}x    {512*scale} x {384*scale}', self.filters[settings.filter][0],
                       settings.quality, settings.encoder,
                       f'{len(tracks)} tracks' if len(tracks) > 1 else primary)
@@ -283,11 +313,16 @@ class VideoMenu(ToolPage):
                 view.button(key, '')
                 y = option_row(i)[1] + 13
                 view.text(label, 62, y, view.gold if focus == key else view.white, 'left', 127)
-                view.text(value, 450, y, view.gold, 'right', 251)
-            size = estimate(settings.size(length / TICKS_PER_SECOND))
+                if key == 'range' and self.story:
+                    # The game's '+' glyph is a trademark. Reuse the split timer's sign.
+                    line = timer_text(view.font, value, view.gold)
+                    view.image.alpha_composite(line, (450 - line.width, y - 6))
+                else:
+                    view.text(value, 450, y, view.gold, 'right', 251)
+            size = estimate(settings.size(seconds))
             hint = {
                 'format': 'AVI saves a short clip with effects only.',
-                'range': 'Full run uses the entire open replay.',
+                'range': range_hint,
                 'scale': 'Larger pictures take more space.',
                 'filter': filter_hint(settings),
                 'quality': {'Compact': '4:2:0 for smaller files. May take longer.',

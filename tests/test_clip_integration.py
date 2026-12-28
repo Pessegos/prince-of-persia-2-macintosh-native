@@ -256,6 +256,54 @@ class ClipWindowTests(HallWindow, unittest.TestCase):
             self.click('save_clip')
             self.assertEqual(viewer.panel.settings, panel.settings)
 
+    def test_story_range_follows_the_open_perspective_not_the_cutscene_switch(self):
+        from pop2.cutscenes import CHAPTER_BY_KEY
+        from pop2.speedrun_hud import timer_text
+
+        page, viewer = self.open()
+        viewer.cutscenes = False
+        self.key('e')
+        trim = viewer.panel
+        trim.set_edge('start', 10)
+        trim.set_edge('stop', viewer.total - 5)
+        for ending in (False, True):
+            cues = [(5, CHAPTER_BY_KEY['tower'])]
+            if ending:
+                cues.append((viewer.total, CHAPTER_BY_KEY['happy']))
+            viewer.stories[viewer.track] = cues
+            with patch('pop2.video_menu.encoder', return_value='ffmpeg'):
+                self.click('save_clip')
+            panel = viewer.panel
+            self.click('range')
+            self.assertTrue(panel.full)
+            self.assertFalse(panel.story)
+            self.click('range')
+            self.assertNotIn('format', panel.controls)
+            self.assertEqual((panel.start, panel.stop), (0, viewer.total))
+            with patch('pop2.video_menu.timer_text', wraps=timer_text) as text:
+                labels = self.labels()
+            label = '2 scenes' if ending else '1 scene'
+            self.assertEqual(text.call_args.args[1], 'Full + story    ' + label)
+            self.assertIn('Includes cutscenes and the ending.' if ending else 'Includes the scenes reached so far.',
+                          labels)
+            self.click('range')
+            self.assertEqual((panel.start, panel.stop), (10, viewer.total - 5))
+            self.key('Return', flags=1)
+            with patch.object(panel.videos.queue, 'submit') as submit, patch.object(panel, 'show_exports'):
+                self.assertTrue(panel.export(page, self.path.with_name('story.mp4')))
+            clip = submit.call_args.args[0]
+            self.assertEqual(clip.story, 'victory' if ending else 'run')
+            self.assertFalse(viewer.cutscenes)
+            self.key('Escape')
+            self.assertIs(viewer.panel, trim)
+        viewer.stories.clear()
+        with patch('pop2.video_menu.encoder', return_value='ffmpeg'):
+            self.click('save_clip')
+        self.click('range')
+        self.click('range')
+        self.assertFalse(viewer.panel.full)
+        self.assertIn('format', viewer.panel.controls)
+
     def test_video_filter_cycles_independently_of_display_and_avi(self):
         from pop2.clip_settings import Settings
 

@@ -1,7 +1,8 @@
 # MP4 video in the desktop downloads
 
-Open a [replay](HALL_OF_FAME.md#export-clip) and press **E** to trim a clip
-or choose **Export → Full run** to save the complete recording.
+Open a [replay](HALL_OF_FAME.md#export-clip) and press **E** to trim a clip.
+For a complete recording, choose **Export → Range → Full run** for gameplay
+or **Full + story** to include the replay's cutscenes and a victory's ending.
 The Windows, Linux and macOS packages include a small, separate FFmpeg
 executable. No setup or network access is required for export. The game
 never searches the current directory or a replay for executables.
@@ -18,6 +19,22 @@ Availability depends on the local operating system, device, driver and
 resolution. Some players accept only certain codecs inside an MP4 file.
 [VP9 in MP4](https://www.webmproject.org/vp9/mp4/) requires a player that
 supports it. AVI export uses the game's own writer on all platforms.
+
+## Story timing
+
+The worker finds [story breaks](../pop2/ghost_story.py) in its private
+copy of the run. It [times each chapter](../pop2/clip_story.py) using the
+local interpreter, the leading track's markers and the recorded entrance
+state. The game clock stops for these pictures. The MP4 clock advances
+at 60 ticks per second with 735 stereo samples per tick on each input
+track. The final packet and audio priming use the combined duration.
+The same filter processes both gameplay and scenes.
+
+Only the chapter timings, sound cues and frame intervals need to survive
+the first pass. The worker draws each chapter on demand, mixing short
+[audio windows](../pop2/clip_scene_audio.py) from the installed WAVs.
+If the chapter itself is unavailable, the job reports **Cutscene unavailable**
+and leaves the destination alone. **Full run** still works without the films.
 
 ## Choosing a picture
 

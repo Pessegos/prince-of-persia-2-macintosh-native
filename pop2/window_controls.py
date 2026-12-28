@@ -2457,6 +2457,7 @@ class WindowControls(InputRouting):
             notices = {'saved': 'Video saved', 'partial': 'Video saved with incomplete audio',
                        'shader_changed': 'Video shader changed or missing',
                        'filter_size': 'Video filter too large', 'filter_failed': 'Video filter unavailable',
+                       'story_failed': 'Video cutscene unavailable',
                        'space': 'Not enough space for video',
                        'failed': 'Video export failed', 'conflict': 'Video destination changed',
                        'cancelled': 'Video export cancelled'}

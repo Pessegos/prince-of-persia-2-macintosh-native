@@ -149,7 +149,7 @@ class VideoHistory:
         view.text(job.path.name, 256, 130 if job.filter_name else 120, view.gold if not job.filter_name else view.white,
                   width=402, shorten=True)
         y = 153 if job.filter_name else 146
-        view.text(format_time(job.total), 48, y, view.white, 'left', 125)
+        view.text(format_time(job.total) if job.total else 'With story', 48, y, view.white, 'left', 125)
         view.text(f'{512 * job.scale} x {384 * job.scale}', 256, y, view.white)
         view.text(job.encoder, 464, y, view.white, 'right', 135)
         view.text(job.label, 48, 183, view.gold, 'left', 285)
@@ -170,6 +170,7 @@ class VideoHistory:
                       'shader_changed': 'Check the shader in Display settings.',
                       'filter_size': 'Try a lower resolution.',
                       'filter_failed': 'Try Original or another filter.',
+                      'story_failed': 'Check game files or try Full run.',
                       'space': 'Free up space or choose another drive.',
                       'conflict': 'The file changed while exporting.'}[job.status]
             hint = 'Choose a new file name.' if job.status == 'conflict' else hint

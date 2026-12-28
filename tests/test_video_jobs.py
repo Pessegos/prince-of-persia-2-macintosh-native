@@ -68,6 +68,35 @@ class VideoJobs(unittest.TestCase):
         self.assertFalse(self.queue.poll())
         self.assertIsNone(self.queue.channel)
 
+    def test_story_request_reports_movie_time_without_changing_the_recording(self):
+        worker = Renderer()
+        worker.resources = self.clip.resources
+        path = self.root / 'movie.mp4'
+        with self.assertRaises(ValueError):
+            self.queue.submit(replace(self.clip, story='run'), path)
+        job = self.queue.submit(replace(self.clip, full=True, story='run'), path)
+        worker.current = job.number
+        self.assertFalse(job.total)
+        message = self.pipe.post.call_args.kwargs.copy()
+        raw = message.pop('data')
+
+        def render(clip, destination, *, on_duration, **callbacks):
+            self.assertEqual((clip.full, clip.story, clip.track.ticks), (True, 'run', 10))
+            on_duration(1234)
+
+        def send(number, status, **info):
+            self.pipe.incoming.put(dict(number=number, status=status, **info))
+
+        with patch.object(Clip, 'export', render), patch.object(worker, 'send', side_effect=send):
+            worker.export(json.loads(json.dumps(message)), raw)
+        self.assertFalse(self.queue.poll())
+        self.assertEqual(job.total, 1234)
+        self.assertEqual(self.clip.track.ticks, 10)
+        self.pipe.incoming.put(dict(number=job.number, status='story_failed'))
+        self.assertEqual(self.queue.poll(), [job])
+        self.assertEqual(job.label, 'Cutscene unavailable')
+        self.assertFalse(job.saved)
+
     def test_worker_rechecks_the_destination_before_committing(self):
         worker = Renderer()
         worker.resources = self.clip.resources

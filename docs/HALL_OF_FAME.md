@@ -905,15 +905,34 @@ and use **Left/Right** for a frame, or **Page Up/Down** for a second.
 **Reset** or **R** restores the suggestion. **Preview** or **Space**
 plays the selection. **Back** returns to the original replay position.
 
-Choose **Export** to set up a video. **Clip** saves the selected interval
-(up to 30 seconds). **Full run** saves the whole recording open in the
-player, including an unfinished run. If you opened **Watch last death**
-or **Watch last level**, the player only has that excerpt. Open **Watch
-current run** for everything recorded so far.
+Choose **Export** and cycle **Range** to choose what goes into the video.
+
+| Range | What gets saved |
+| --- | --- |
+| **Clip** | Your selection of up to 30 seconds of gameplay. |
+| **Full run** | The entire recording open in the player, with gameplay only. |
+| **Full + story** | The same recording with its story scenes, including the epilogue for a victory. Available when the replay has a story break. |
+
+**Watch last death** and **Watch last level** open just that excerpt.
+Open **Watch current run** for everything recorded so far. Switching
+back to **Clip** restores your trim. Each export starts on **Clip**.
+
+**Full + story** follows the solid Prince's route, even with **Cutscenes**
+off in the player. It includes scenes reached during the run, starting
+after the first level. The opening sequence and credits are separate.
+The menu shows the scene count and an approximate file size. **Exports**
+shows the movie duration once the worker has timed the scenes. The Hall
+clock, splits and playback preferences stay unchanged.
+
+The main audio track sets the timing of the scenes. **Effects only**
+uses Macintosh timing and keeps voices and effects. All tracks follow
+the same pictures. A shorter arrangement can end before the next cue,
+and a longer one can be cut at the next scene change. Switching tracks
+in a video player leaves the picture and duration unchanged.
 
 The [video](../pop2/clip_video.py) uses the active perspective, normal
-speed, life meters and recorded sound effects. It leaves out cutscenes,
-the second ghost, replay controls and desktop sound. Older replays may
+speed, life meters and recorded sound effects. It leaves out the second
+ghost, replay controls and desktop sound. Older replays may
 lack enemy health or sound cues. Preview plays just the effects.
 
 | Option | What to choose |
@@ -1358,7 +1377,9 @@ compare the preview with the isolated effects mix and check the AVI index.
 [Window tests](../tests/test_clip_integration.py) exercise both handles,
 controller navigation, background export, closing with work pending and
 an MP4 impact when FFmpeg and ffprobe are available. The [video tests](../tests/test_video_export.py)
-cover soundtrack selection, timing and player metadata. The [filter tests](../tests/test_clip_filters.py)
+cover soundtrack selection, timing and player metadata. The [story tests](../tests/test_clip_story.py)
+check chapter timing, carried audio, narration, the last frame and encoder retries.
+The [filter tests](../tests/test_clip_filters.py)
 check selection and failure paths. The [pixel tests](../tests/test_clip_planes.py)
 compare the encoder input to the offscreen display, including both mask
 periods, black borders and both colour formats. See the [Slang checks](SLANG.md#developer-checks)

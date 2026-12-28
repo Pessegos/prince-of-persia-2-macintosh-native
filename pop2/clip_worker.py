@@ -11,7 +11,7 @@ import time
 
 from pop2.clip_filters import FilterError
 from pop2.clip_settings import Settings
-from pop2.clip_video import Cancelled, Clip
+from pop2.clip_video import Cancelled, Clip, StoryError
 from pop2.game_session import GameResources
 from pop2.ghost_files import decode, FILE_LIMIT
 from pop2.video_jobs import KEY, identity
@@ -112,10 +112,12 @@ class Renderer:
             self.resources = GameResources.load()
         track = decode(raw, KEY, self.resources, cooperate=self.control)
         clip = Clip(track, self.resources, message['start'], message['stop'], message['ambience'],
-                    Settings.parse(message['settings']), message['full'], message.get('shader_path', ''))
+                    Settings.parse(message['settings']), message['full'], message.get('shader_path', ''),
+                    message.get('story', ''))
         if path.suffix.lower() == '.avi':
             self.report('AVI')
-        return clip.export(path, progress=self.progress, report=self.report, before_replace=unchanged)
+        return clip.export(path, progress=self.progress, report=self.report, before_replace=unchanged,
+                           on_duration=lambda total: self.send(self.current, 'working', total=total))
 
     def run(self):
         while True:
@@ -131,6 +133,8 @@ class Renderer:
                 self.send(self.current, 'conflict')
             except Cancelled:
                 self.send(self.current, 'cancelled')
+            except StoryError:
+                self.send(self.current, 'story_failed')
             except FilterError as error:
                 status = {'changed': 'shader_changed', 'missing': 'shader_changed',
                           'size': 'filter_size'}.get(str(error), 'filter_failed')

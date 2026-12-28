@@ -14,7 +14,7 @@ from pop2.paths import CODE_DIR
 
 
 KEY = bytes(32)
-DONE = ('saved', 'partial', 'cancelled', 'failed', 'conflict', 'space',
+DONE = ('saved', 'partial', 'cancelled', 'failed', 'conflict', 'space', 'story_failed',
         'shader_changed', 'filter_size', 'filter_failed')
 
 
@@ -61,6 +61,7 @@ class Job:
                 'conflict': 'Destination changed', 'space': 'Not enough space',
                 'shader_changed': 'Shader changed or missing', 'filter_size': 'Filter too large',
                 'filter_failed': 'Filter unavailable',
+                'story_failed': 'Cutscene unavailable',
                 'failed': 'Export failed'}[self.status]
 
 
@@ -131,7 +132,8 @@ class Exports:
 
     def submit(self, clip, path):
         path = Path(path).absolute()
-        if path.suffix.lower() not in ('.mp4', '.avi') or (clip.full and path.suffix.lower() != '.mp4'):
+        if (path.suffix.lower() not in ('.mp4', '.avi') or (clip.full and path.suffix.lower() != '.mp4')
+                or (clip.story and (not clip.full or clip.story not in ('run', 'victory')))):
             raise ValueError('Choose a video destination')
         if not path.parent.is_dir() or path.is_dir():
             raise OSError('Choose a file in a writable folder')
@@ -145,10 +147,11 @@ class Exports:
             self.channel = _Channel()
             self.channel.post('playing', value=self.playing)
         self.serial += 1
-        job = Job(self.serial, path, clip.stop - clip.start, 1 if path.suffix.lower() == '.avi' else clip.settings.scale)
+        total = 0 if clip.story else clip.stop - clip.start
+        job = Job(self.serial, path, total, 1 if path.suffix.lower() == '.avi' else clip.settings.scale)
         self.channel.post('export', number=job.number, destination=str(path), identity=stamp, data=snapshot,
                           start=clip.start, stop=clip.stop, ambience=clip.ambience, full=clip.full,
-                          settings=asdict(clip.settings), shader_path=clip.shader_path)
+                          settings=asdict(clip.settings), shader_path=clip.shader_path, story=clip.story)
         self.jobs.insert(0, job)
         return job
 
@@ -183,6 +186,7 @@ class Exports:
             job = next((j for j in self.jobs if j.number == update['number']), None)
             if job is not None and not job.finished:
                 job.status = update['status']
+                job.total = update.get('total', job.total)
                 job.percent = update.get('percent', job.percent)
                 job.encoder = update.get('encoder', job.encoder)
                 job.remaining = update.get('remaining')
