@@ -120,8 +120,11 @@ reducing the chroma resolution. Brightness stays at full resolution.
 In I444 the pass retains every colour sample. A trimmed clip starts
 at the same shader frame number as the corresponding pose in Full run.
 
-The helper tags the same BT.709 matrix it uses for conversion. It writes
-the selected main track first and marks it as the default. Each audio stream
+The Matroska pipe labels Original as full-range RGB and the filtered
+pictures as limited-range BT.709 YUV. This keeps the MP4 colour tags
+correct even when FFmpeg passes the prepared frames through without
+scaling them. The helper writes the selected main track first and marks
+it as the default. Each audio stream
 has both a handler name and a QuickTime title, which mpv uses in its menu.
 Only file and pipe protocols are enabled.
 No player, probe, network protocols, screen recording or game assets are

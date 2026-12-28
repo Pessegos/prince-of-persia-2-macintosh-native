@@ -42,8 +42,15 @@ def header(mixes, *, scale=1, packing=None):
     # rate. Give system encoders a nominal 12 Hz instead of a 1 MHz clock.
     # Each block still carries its exact duration, including partial poses.
     nominal = _element(0x23e383, round(1_000_000_000 / 12))
-    video = _track(1, 1, b'V_MS/VFW/FOURCC', nominal + _element(0x63a2, bitmap) +
-                   _element(0xe0, _element(0xb0, w) + _element(0xba, h)))
+    # FFmpeg 7 can pass an already-sized picture straight through scale
+    # and keep the input colour tags even with explicit output options.
+    # Matroska Colour identifies full-range RGB or limited-range BT.709
+    # YUV, both with BT.709 transfer characteristics and primaries.
+    matrix, levels = (0, 2) if packing is None else (1, 1)
+    colour = _element(0x55b0, _element(0x55b1, matrix) + _element(0x55b9, levels) +
+                      _element(0x55ba, 1) + _element(0x55bb, 1))
+    picture = _element(0xe0, _element(0xb0, w) + _element(0xba, h) + colour)
+    video = _track(1, 1, b'V_MS/VFW/FOURCC', nominal + _element(0x63a2, bitmap) + picture)
     fmt = _element(0xe1, _element(0xb5, pack('>d', RATE)) + _element(0x9f, 2) + _element(0x6264, 16))
     audio = b''.join(_track(i + 2, 2, b'A_PCM/INT/LIT', fmt) for i in range(mixes))
     return ebml + segment + info + _element(0x1654ae6b, video + audio)

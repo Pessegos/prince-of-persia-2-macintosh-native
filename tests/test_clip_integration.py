@@ -327,6 +327,8 @@ class ClipWindowTests(HallWindow, unittest.TestCase):
             stream = json.loads(subprocess.check_output(
                 ['ffprobe', '-v', 'error', '-show_streams', '-of', 'json', str(path)], timeout=25))['streams'][0]
             self.assertEqual((stream['width'], stream['height'], stream['pix_fmt']), (1024, 768, 'yuv444p'))
+            self.assertEqual(stream['color_space'], 'bt709')
+            self.assertEqual(stream['color_range'], 'tv')
             scene.open_hall_of_fame()
             self.click('replays')
             self.click('exports')

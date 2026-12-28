@@ -444,6 +444,33 @@ class VideoTests(unittest.TestCase):
         self.assertEqual(list(self.root.iterdir()), [dest])
 
     @unittest.skipUnless(encoder() and shutil.which('ffprobe'), 'MP4 encoder and probe required')
+    def test_prepacked_video_keeps_bt709_when_the_scaler_passes_frames_through(self):
+        # A saturated green distinguishes the two matrices. Reading the
+        # same YUV values as BT.601 adds red and brightens the picture.
+        size = 1024 * 768
+
+        def green(video, image):
+            samples = size if video.packing == 'I444' else size // 4
+            return bytes([147]) * size + bytes([56]) * samples + bytes([43]) * samples
+
+        for quality in ('High', 'Maximum'):
+            with self.subTest(quality=quality):
+                settings = Settings(scale=2, quality=quality, encoder='CPU', filter='crt_mac')
+                clip = Clip(self.track, TestResources(), 0, 15, settings=settings)
+                path = self.root / (quality + '.mp4')
+                with patch('pop2.clip_video.clean_frame', return_value=None), \
+                        patch('pop2.clip_filters.VideoFilter.render', green):
+                    clip.export(path)
+                video = json.loads(subprocess.check_output(
+                    ['ffprobe', '-v', 'error', '-show_streams', '-of', 'json', str(path)], timeout=25))['streams'][0]
+                self.assertEqual(video.get('color_space'), 'bt709')
+                self.assertEqual(video.get('color_range'), 'tv')
+                first = subprocess.check_output(
+                    [encoder(), '-v', 'error', '-i', str(path), '-frames:v', '1',
+                     '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-'], timeout=20)
+                np.testing.assert_allclose(list(first[:3]), [0, 214, 0], atol=5)
+
+    @unittest.skipUnless(encoder() and shutil.which('ffprobe'), 'MP4 encoder and probe required')
     def test_vfr_and_five_stereo_tracks_including_a_cut_frame_and_last_fight(self):
         path = self.root / 'verified.mp4'
         options = Settings(scale=2, encoder='CPU', tracks=tuple(LABELS))
@@ -458,6 +485,8 @@ class VideoTests(unittest.TestCase):
         self.assertEqual((video['width'], video['height']), (1024, 768))
         self.assertEqual(video['color_space'], 'bt709')
         self.assertEqual(video['color_range'], 'tv')
+        self.assertEqual(video['color_primaries'], 'bt709')
+        self.assertEqual(video['color_transfer'], 'bt709')
         self.assertEqual([s['tags']['handler_name'] for s in sound], list(LABELS.values()))
         data = path.read_bytes()
         for label in LABELS.values():
