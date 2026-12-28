@@ -306,11 +306,18 @@ class WindowsDistributionTests(unittest.TestCase):
             (cache / 'private.png').touch()
             bundle = root / 'package'
             hashes = {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
+            fingerprints = {}
+            for key, (file, _) in shaders.slang.PRESETS.items():
+                with shaders.snapshot(cache, cache / 'crt' / file) as spec:
+                    fingerprints[key] = spec.fingerprint
             with patch.object(shaders, 'ROOT', root), patch.object(shaders, 'FILES', hashes), \
                     patch.object(shaders, 'urlopen', side_effect=AssertionError):
                 shaders.install(bundle)
                 self.assertFalse((bundle / shaders.PREFIX / 'private.png').exists())
-                shaders.validate(bundle)
+                with self.assertRaisesRegex(ValueError, 'Video export'):
+                    shaders.validate(bundle)
+                with patch.dict(shaders.slang.SHIPPED, fingerprints):
+                    shaders.validate(bundle)
                 for name in (shaders.DLL, shaders.PREFIX + 'crt/pass.slang',
                              shaders.PREFIX + shaders.CREDITS[0], shaders.NOTICES + '/Sources-and-notices.zip',
                              shaders.NOTICES + '/README.md', shaders.NOTICES + '/slang-files.json'):

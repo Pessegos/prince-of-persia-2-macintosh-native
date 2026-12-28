@@ -12,13 +12,11 @@ from pop2.game_ui import VISIBLE_SIZE, VISIBLE_VIEWPORT, fit_viewport
 from pop2.paths import restored, stored
 from pop2.preferences import DISPLAY_FILTERS, remember
 
-from . import installation, local_path, present
+from . import PRESETS, installation, local_path, present, preset_root
 from .abi import ShaderError
 from .worker import Presenter
 
 LOG = logging.getLogger(__name__)
-PRESETS = {'shader_aperture': ('crt-aperture.slangp', 'CRT Aperture'),
-           'shader_royale': ('crt-royale.slangp', 'CRT Royale')}
 RESERVED = {*DISPLAY_FILTERS.values(), *(label for _, label in PRESETS.values())}
 ERRORS = {
     'runtime': ('Shader runtime unavailable.', 'Check librashader.dll (0.12.0).'),
@@ -224,8 +222,7 @@ class ShaderSession:
             self.last_path = path
             # A collection may legitimately reference shared folders above crt/.
             # Otherwise a manually chosen preset gets just its containing directory.
-            root = self.root if self.root and path.is_relative_to(self.root) else next(
-                (p for p in path.parents if p.name.lower() == 'shaders_slang'), path.parent)
+            root = preset_root(self.root, path)
             scene = self.scene
             name = PRESETS[action][1] if action in PRESETS else menu_name(path, scene.ui_font)
             w, h = scene.canvas.winfo_width(), scene.canvas.winfo_height()

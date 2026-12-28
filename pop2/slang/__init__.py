@@ -8,6 +8,23 @@ from sysconfig import get_platform
 from pop2.paths import BUNDLED_WORKER, PROJECT_DIR
 
 
+PRESETS = {'shader_aperture': ('crt-aperture.slangp', 'CRT Aperture'),
+           'shader_royale': ('crt-royale.slangp', 'CRT Royale')}
+# Complete graphs validated again when building the distribution. Only
+# these exact versions may be exported without a prior Display preview.
+SHIPPED = {
+    'shader_aperture': '9fd95fb5b057b87806c9499fb97b72e08bc2470c7b2cdb66a38537196f8fb240',
+    'shader_royale': 'a95e1611f5d7d69a102ea070af7644349b180968c3f6d014cebccb2d0e26ed74',
+}
+
+
+def preset_root(root, path):
+    """Same collection boundary in Display and in a detached video worker."""
+    if root and path.is_relative_to(root):
+        return root
+    return next((p for p in path.parents if p.name.lower() == 'shaders_slang'), path.parent)
+
+
 def local_path(path):
     return (path.is_absolute() and not path.drive.startswith('\\\\')
             and '\0' not in str(path) and '..' not in path.parts)

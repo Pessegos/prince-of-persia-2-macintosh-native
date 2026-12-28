@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from urllib.request import urlopen
 
+from pop2 import slang
 from pop2.slang.abi import OPENGL_SHA256
 from pop2.slang.preset import snapshot
 
@@ -86,8 +87,11 @@ def validate(bundle):
     # A preset change must neither break the graph nor silently ship unused content.
     root = bundle / PREFIX
     used = set(CREDITS)
+    approved = {'crt/' + file: slang.SHIPPED[key] for key, (file, _) in slang.PRESETS.items()}
     for preset in PRESETS:
         with snapshot(root, root / preset) as spec:
+            if approved.get(preset) != spec.fingerprint:
+                raise ValueError(f'Video export cannot verify the shipped shader: {preset}')
             used.update(spec.files)
     if used != set(FILES):
         raise ValueError('Slang manifest differs from the two preset dependency graphs')
