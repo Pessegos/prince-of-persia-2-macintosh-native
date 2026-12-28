@@ -116,9 +116,9 @@ def warm_steps(scene):
     if hasattr(scene, 'prepare_page_photo'):
         yield
         if saves is not None and saves.frame.size == size:
-            scene.prepare_page_photo(saves.frame, saves)
+            yield from scene.prepare_page_photo(saves.frame, saves)
         else:
-            scene.prepare_page_photo(page if page is not None else Image.new('RGB', size, (8, 8, 8)))
+            yield from scene.prepare_page_photo(page if page is not None else Image.new('RGB', size, (8, 8, 8)))
 
 
 def cutscene_viewer(scene, developer=False):

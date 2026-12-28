@@ -4754,15 +4754,28 @@ class WindowControls(InputRouting):
         if not self.canvas.find_all() or spare is not None and (
                 shown is None or spare[2] is not None and not isinstance(spare[2], SavePageShown)):
             return
-        if spare is None and shown is None:
-            self.keep_photo(ImageTk.PhotoImage(picture), picture.size)
-            return
         if spare is None:
             # Blank, shown to Tk by its holder first: Tk prepares its pixels once, as they are written.
             self.keep_photo(ImageTk.PhotoImage('RGB', picture.size), picture.size)
             spare = spares[picture.size]
-        put_patch(spare[0], display_page(self, picture), 0, 0)
-        spares[picture.size] = spare[0], spare[1], shown._replace(photo=spare[0])
+        elif spare[2] is not None:
+            spare = spares[picture.size] = spare[0], spare[1], None
+
+        # A single 3440x1440 upload could block input for 80 ms. A partial
+        # photo has no saved page identity, so opening early overwrites it.
+        key = self.menu_picture_key()
+        rows = max(1, 512 * 1024 // picture.width)
+        for top in range(0, picture.height, rows):
+            if top:
+                yield
+                if spares.get(picture.size) is not spare or key != self.menu_picture_key():
+                    return
+            strip = picture.crop((0, top, picture.width, min(picture.height, top + rows)))
+            if shown is not None:
+                strip = display_page(self, strip, (0, top), picture.height)
+            put_patch(spare[0], strip, 0, top)
+        if shown is not None:
+            spares[picture.size] = spare[0], spare[1], shown._replace(photo=spare[0])
 
     def patch_native_menu(self, previous, source, size, position, profile, filtered, background):
         """Show again a menu drawn at the game's resolution (the game menu, its options

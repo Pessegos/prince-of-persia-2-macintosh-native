@@ -721,6 +721,36 @@ class GameMenuSceneTests(unittest.TestCase):
             self.assertIsNone(scene.save_menu_source)
             self.assertIsNone(scene.save_grounds)
 
+    def test_partial_save_upload_is_never_reused_as_a_complete_page(self):
+        from pop2.menu_warmup import cancel_menu_warmup
+        from pop2.window_controls import display_page
+
+        scene = self.scene
+        self.addCleanup(scene.root.update_idletasks)
+        self.addCleanup(scene.close_game_menu)
+        scene.display_filter = 'crt_mac'
+        with (patch('pop2.save_slots.list_slots', return_value=()),
+              patch.object(scene.canvas, 'winfo_width', return_value=1400),
+              patch.object(scene.canvas, 'winfo_height', return_value=800)):
+            self.press('F1')
+            cancel_menu_warmup(scene)
+            saved = scene.prepare_save_page(1400, 800)
+            size = saved.frame.size
+            list(scene.prepare_page_photo(saved.frame, saved))
+            photo, _, shown = scene.spare_photos()[size]
+            self.assertIs(shown.photo, photo)
+            expected = display_page(scene, saved.frame).convert('RGB')
+            self.assertEqual(ImageTk.getimage(photo).convert('RGB').tobytes(), expected.tobytes())
+
+            upload = scene.prepare_page_photo(Image.new('RGBA', size, 'red'), saved)
+            next(upload)
+            self.assertIsNone(scene.spare_photos()[size][2])
+            scene.apply_game_action('save')
+            self.assertIs(scene.image_ref, photo)
+            self.assertEqual(window_photo(scene), expected.tobytes())
+            self.assertEqual(list(upload), [])
+            self.assertEqual(window_photo(scene), expected.tobytes())
+
     def test_save_game_from_f1_opens_on_the_page_its_warm_up_wrote(self):
         # F1's warm-up draws the page that Save game opens and writes it into the photo it
         # makes; a saves page left for F1 stays in its photo. Writing all of it again took
