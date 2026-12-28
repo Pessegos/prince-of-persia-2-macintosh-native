@@ -16,10 +16,10 @@ from pop2.clip_scene_audio import READ_ERRORS
 from pop2.clip_settings import EFFECTS
 from pop2.environments import Caverns, Rooftops, Ruins, Temple
 from pop2.final_magic import BURN_SEQUENCE
-from pop2.ghost_capture import state_words
+from pop2.ghost_capture import state_words, words
 from pop2.ghost_pose import BRANCH, DIED, MIRROR
 from pop2.ghost_sound import AMBIENT, MIXED, MUSIC, SILENCE, START
-from pop2.ghost_stage import AMBIENCE, DOS_INK, NO_NECK, NO_PIECE
+from pop2.ghost_stage import AMBIENCE, DOS_INK, NO_NECK, NO_PIECE, tiles, words as read_words
 from pop2.ghost_track import FRAME, Pose, Section, Track
 from pop2.harbor import Harbor, SHIP_CLIMB_SEQUENCE, SHIP_ROOM
 
@@ -41,20 +41,26 @@ def entrance(resources, part):
     Prince until the first timed pose. The first guard follows the same
     fixed clock and starting seed as the game.
     """
-    from pop2.enemy_profiles import QuickDrawRandom
-    from pop2.game_session import GameSession
-
+    if not part.opening or part.number not in (1, 2):
+        return []
     first = part.pose_at(0)
-    if not part.opening or part.number not in (1, 2) or first.flags & BRANCH:
+    if first.flags & BRANCH:
         return []
     original = part.stage.at(0)
     if not original:
         return []
+
+    # Loading a live controller needs imported game files. Ordinary
+    # recorded poses and sections without an opening need none of them.
+    from pop2.game_session import GameSession
+
     game = GameSession.load(resources, part.number)
     if first.room != game.room_id:
         return []
     combat, kid = game.combat, game.runtime.state
     if game.opening:
+        from pop2.enemy_profiles import QuickDrawRandom
+
         # The file stores an unsigned word wider than QuickDraw's range.
         # Use a repeatable default for unknown or out-of-range seeds.
         seed = part.entrance.seed
@@ -148,8 +154,6 @@ def _stairwell(resources, part, groups, scenery):
 
     from pop2.cavern_state import CavernState
     from pop2.caverns import cavern_flask_instances, cavern_pressure_signature
-    from pop2.ghost_capture import words
-    from pop2.ghost_projection import tiles, words as read_words
     from pop2.ghost_scenery import pack_room, unpack_room
     from pop2.ghost_sound import HOLD
     from pop2.level_rendering import LevelRenderer
@@ -246,8 +250,6 @@ def _finish(part, last, groups, victory):
                 cast = list(groups['guard'])
                 cast[index] = (BURN_SEQUENCE, 185, *guard[2:7], 12, *guard[8:])
                 if 'potion' in groups:
-                    from pop2.ghost_capture import words
-                    from pop2.ghost_projection import tiles, words as read_words
                     from pop2.potions import Potions
 
                     flasks = Potions(phases=read_words(groups, 'potion'), tiles=tiles(groups, 'item'))

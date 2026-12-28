@@ -20,7 +20,7 @@ from pop2.final_scenery import CRYSTAL_ROOM
 from pop2.ghost_pose import BRANCH, SECOND_SWORD, UPSIDE_DOWN
 from pop2.ghost_scenery import unpack_room
 from pop2.ghost_stage import (AMBIENCE, ARMED, DOS_INK, FALLING, HEADS, NO_NECK, NO_PIECE,
-                              ON_LEDGE, SERPENT, WALL_SLIP, puffs)
+                              ON_LEDGE, SERPENT, WALL_SLIP, puffs, tiles, words)
 from pop2.harbor import DOCK_GUARD_POSITIONS, SHIP_ROOM, Harbor, WaterEntry
 from pop2.level_rendering import LevelRenderer
 from pop2.loose_floors import FallingFloor
@@ -116,14 +116,6 @@ class RecordedRooms(LevelRenderer):
         room_id = key[0]
         self.cavern_keys[room_id] = key
         self.rooms[room_id] = self.cached_room(key)
-
-
-def words(groups, name):
-    return {(r, c): value for r, c, value in groups.get(name, ())}
-
-
-def tiles(groups, name):
-    return {(r, c): (kind, value) for r, c, kind, value in groups.get(name, ())}
 
 
 def magic(state, room, kind, groups):

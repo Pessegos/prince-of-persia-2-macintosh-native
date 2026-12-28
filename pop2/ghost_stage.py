@@ -80,6 +80,14 @@ NO_NECK = -32768
 NO_PIECE = -32768
 
 
+def words(groups, name):
+    return {(r, c): value for r, c, value in groups.get(name, ())}
+
+
+def tiles(groups, name):
+    return {(r, c): (kind, value) for r, c, kind, value in groups.get(name, ())}
+
+
 def puffs():
     from pop2.cavern_ambience import SHUT_PUFF, SLAM_PUFF, TILE_PUFF
 
