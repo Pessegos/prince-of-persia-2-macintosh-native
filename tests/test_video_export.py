@@ -19,7 +19,7 @@ from PIL import Image
 
 from pop2.clip_audio import SAMPLES
 from pop2.clip_mix import Mix
-from pop2.clip_mp4 import _write, check_device, command
+from pop2.clip_mp4 import _write, check_device, command, encode
 from pop2.clip_profiles import candidates, full_colour_profiles, video_options
 from pop2.clip_settings import LABELS, Settings, installed_sources
 from pop2.clip_stream import header, name_tracks
@@ -211,6 +211,37 @@ class VideoTests(unittest.TestCase):
             sample.export(path, report=reports.append)
         self.assertEqual(reports, ['NVIDIA  4:4:4', 'CPU  4:4:4', 'CPU  4:2:0'])
         self.assertEqual(path.read_bytes(), b'compatible')
+
+    def test_closing_a_stopped_encoder_preserves_the_original_filter_error_or_cancellation(self):
+        from pop2.clip_filters import FilterError
+        from pop2.clip_video import Cancelled
+
+        class BufferedInput(BytesIO):
+            def close(self):
+                if not self.closed:
+                    super().close()
+                    raise BrokenPipeError('Buffered header flushed after encoder stopped')
+
+        def pictures(error):
+            raise error
+            yield
+
+        for error in (FilterError('changed'), Cancelled(), BrokenPipeError()):
+            with self.subTest(error=type(error)), patch('pop2.clip_mp4.subprocess.Popen') as popen:
+                context = popen.return_value
+                process = context.__enter__.return_value
+                process.poll.return_value = None
+                process.stdin = BufferedInput()
+                context.__exit__.side_effect = lambda *args: process.stdin.close()
+                args = 'helper', self.root/'movie.mp4', Settings(filter='shader_royale'), 'vp9', (6, 1, 6)
+                if isinstance(error, BrokenPipeError):
+                    self.assertFalse(encode(*args, pictures(error)))
+                else:
+                    with self.assertRaises(type(error)) as raised:
+                        encode(*args, pictures(error))
+                    self.assertIs(raised.exception, error)
+                process.kill.assert_called_once()
+                self.assertTrue(process.stdin.closed)
 
     def test_pipe_runs_ahead_by_at_most_four_and_preserves_every_byte(self):
         rendered, writing, release = [], Event(), Event()

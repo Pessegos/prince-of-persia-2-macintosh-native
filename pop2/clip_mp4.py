@@ -2,7 +2,7 @@
 
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing, nullcontext
+from contextlib import closing, nullcontext, suppress
 from dataclasses import replace
 import errno
 import os
@@ -144,6 +144,11 @@ def encode(binary, path, settings, profile, totals, pictures, *, probe=False, fu
             if process.poll() is None:
                 process.kill()
             pipe.watchdog.join()
+            # The Matroska header can still be buffered when a shader
+            # fails or the player cancels before the first picture.
+            # Flush here so Popen.__exit__ cannot replace the cause.
+            with suppress(BrokenPipeError):
+                process.stdin.close()
     name_tracks(path, [LABELS[t] for t in settings.tracks])
     return True
 
