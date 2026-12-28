@@ -1,6 +1,7 @@
 """Exercise the clip panel with actual local pictures and synthetic input."""
 
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -254,6 +255,124 @@ class ClipWindowTests(HallWindow, unittest.TestCase):
         with patch('pop2.video_menu.installed_sources', return_value=tuple(LABELS)):
             self.click('save_clip')
             self.assertEqual(viewer.panel.settings, panel.settings)
+
+    def test_video_filter_cycles_independently_of_display_and_avi(self):
+        from pop2.clip_settings import Settings
+
+        page, viewer = self.open()
+        self.key('e')
+        with patch.object(self.scene, 'display_filter', 'crt_arcade'), \
+                patch('pop2.video_menu.encoder', return_value='ffmpeg'):
+            self.click('save_clip')
+            panel = viewer.panel
+            self.assertEqual(panel.settings.filter, 'original')
+            self.assertTrue({'Filter', 'Original'} <= self.labels())
+            self.click('filter')
+            self.assertIn('CRT Macintosh', self.labels())
+            self.key('Return', flags=1)
+            self.assertEqual(panel.settings.filter, 'original')
+            self.pad('dpright', 'dpright')
+            self.assertEqual(panel.settings.filter, 'crt_arcade')
+            self.key('Left')
+            self.assertEqual(panel.settings.filter, 'crt_mac')
+            self.click('format')
+            self.assertNotIn('filter', panel.controls)
+            self.click('format')
+            self.assertEqual(panel.settings.filter, 'crt_mac')
+            self.key('Escape')
+            self.click('save_clip')
+            self.assertEqual(viewer.panel.settings.filter, 'crt_mac')
+            self.assertEqual(self.scene.display_filter, 'crt_arcade')
+        self.assertEqual(Settings.read(self.path), Settings())
+
+    @unittest.skipUnless(os.getenv('TEST_SLANG_RUNTIME') and os.getenv('TEST_SLANG_ROOT') and encoder()
+                         and shutil.which('ffprobe'), 'Supply the local Slang runtime, presets and FFmpeg')
+    def test_royale_444_job_keeps_filter_after_leaving_and_resuming_the_game(self):
+        from pop2.clip_settings import Settings
+        from pop2.slang.session import enable
+
+        scene = self.scene
+        with patch.dict(os.environ, POP2_SLANG_RUNTIME=os.environ['TEST_SLANG_RUNTIME'],
+                        POP2_SLANG_ROOT=os.environ['TEST_SLANG_ROOT']):
+            enable(scene, {})
+            self.addCleanup(scene.shaders.close)
+            page, viewer = self.open()
+            self.key('e')
+            self.click('save_clip')
+            self.click('filter')
+            self.key('Left')
+            self.key('Left')
+            self.assertIn('CRT Royale', self.labels())
+            self.click('quality')
+            self.click('scale')
+            self.key('Right')
+            self.click('encoder')
+            path = self.path.with_name('royale.mp4')
+            with patch('tkinter.filedialog.asksaveasfilename', return_value=str(path)):
+                self.click('save_video')
+            saved = Settings.read(self.path)
+            self.assertEqual(saved, Settings(2, 'Maximum', 'CPU', filter='shader_royale'))
+            job = viewer.panel.videos.job
+            self.assertEqual(job.filter_name, 'CRT Royale')
+            self.click('pause_video')
+            for _ in range(4):
+                self.key('Escape')
+            self.assertTrue(scene.death.prompt_visible)
+            self.assertIsNone(scene.shaders.active)
+            scene.video_exports.pause(job)
+            self.key('space')
+            self.wait_for_exports()
+            self.assertTrue(job.saved, job.label)
+            self.assertIn('4:4:4', job.encoder)
+            stream = json.loads(subprocess.check_output(
+                ['ffprobe', '-v', 'error', '-show_streams', '-of', 'json', str(path)], timeout=25))['streams'][0]
+            self.assertEqual((stream['width'], stream['height'], stream['pix_fmt']), (1024, 768, 'yuv444p'))
+            scene.open_hall_of_fame()
+            self.click('replays')
+            self.click('exports')
+            self.assertTrue({'CRT Royale', job.encoder} <= self.labels())
+
+    @unittest.skipUnless(os.getenv('TEST_SLANG_RUNTIME') and encoder(), 'Supply a local Slang runtime and FFmpeg')
+    def test_custom_filter_rechecks_dependencies_before_encoding_and_keeps_the_queue_alive(self):
+        from pop2.clip_settings import Settings
+        from pop2.slang.preset import snapshot
+        from tests.test_slang_worker import PASS, SHADER
+
+        _, viewer = self.open()
+        folder = self.path.parent / 'Custom CRT'
+        folder.mkdir()
+        preset = folder / 'Custom.slangp'
+        preset.write_text(PASS, encoding='utf-8')
+        shader = folder / 'pass.slang'
+        shader.write_text(SHADER, encoding='utf-8')
+        with snapshot(folder, preset) as spec:
+            accepted = spec.fingerprint
+        options = Settings(2, 'High', 'CPU', filter='slang:' + accepted)
+        clip = Clip(viewer.track, viewer.resources, 0, 20, settings=options, shader_path=str(preset))
+        queue = self.scene.video_exports
+        target = folder / 'old.mp4'
+        target.write_bytes(b'keep this video')
+        with patch.dict(os.environ, POP2_SLANG_RUNTIME=os.environ['TEST_SLANG_RUNTIME']):
+            shader.write_text(SHADER + '\n// changed\n', encoding='utf-8')
+            changed = queue.submit(clip, target)
+            # A second, still matching preset can use the same local approval.
+            copy = folder / 'second'
+            copy.mkdir()
+            shutil.copyfile(preset, copy / preset.name)
+            (copy / shader.name).write_text(SHADER, encoding='utf-8')
+            valid = Clip(viewer.track, viewer.resources, 0, 20, settings=options, shader_path=str(copy / preset.name))
+            ok = queue.submit(valid, folder / 'new.mp4')
+            self.wait_for_exports()
+            self.assertEqual(changed.status, 'shader_changed')
+            self.assertEqual(target.read_bytes(), b'keep this video')
+            self.assertTrue(ok.saved, ok.label)
+            self.assertIn('4:2:0', ok.encoder)
+            shader.unlink()
+            missing = queue.submit(clip, target)
+            self.wait_for_exports()
+            self.assertEqual(missing.status, 'shader_changed')
+            self.assertEqual(target.read_bytes(), b'keep this video')
+            self.assertFalse(list(folder.glob('.pop2-clip-*')))
 
     @unittest.skipUnless((ASSET_DIR / 'audio/manifest.json').is_file(), 'Imported game audio required')
     @unittest.skipUnless(encoder() and shutil.which('ffprobe'), 'MP4 encoder and probe required')

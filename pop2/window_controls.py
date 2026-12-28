@@ -2328,7 +2328,7 @@ class WindowControls(InputRouting):
             from pop2.video_menu import VideoMenu
 
             viewer = menu.hall_page.speed.ghost.viewer
-            viewer.panel = VideoMenu(menu.hall_page)
+            viewer.panel = VideoMenu(menu.hall_page, getattr(self, 'shaders', None))
             self.redraw_menu()
         elif action == 'save_video':
             self.export_replay_clip(menu.hall_page.speed)
@@ -2455,6 +2455,8 @@ class WindowControls(InputRouting):
                 visible = True
         if completed:
             notices = {'saved': 'Video saved', 'partial': 'Video saved with incomplete audio',
+                       'shader_changed': 'Video shader changed or missing',
+                       'filter_size': 'Video filter too large', 'filter_failed': 'Video filter unavailable',
                        'space': 'Not enough space for video',
                        'failed': 'Video export failed', 'conflict': 'Video destination changed',
                        'cancelled': 'Video export cancelled'}

@@ -144,10 +144,14 @@ class VideoHistory:
         view.diamond(256, 83, view.gold, 3)
         count = len(self.queue.pending)
         view.text(f'{count} pending' if count else 'This session', 272, 83, view.white, 'left', 143)
-        view.text(job.path.name, 256, 120, view.gold, width=402, shorten=True)
-        view.text(format_time(job.total), 48, 146, view.white, 'left', 125)
-        view.text(f'{512 * job.scale} x {384 * job.scale}', 256, 146, view.white)
-        view.text(job.encoder, 464, 146, view.white, 'right', 135)
+        if job.filter_name:
+            view.text(job.filter_name, 256, 108, view.gold, width=402)
+        view.text(job.path.name, 256, 130 if job.filter_name else 120, view.gold if not job.filter_name else view.white,
+                  width=402, shorten=True)
+        y = 153 if job.filter_name else 146
+        view.text(format_time(job.total), 48, y, view.white, 'left', 125)
+        view.text(f'{512 * job.scale} x {384 * job.scale}', 256, y, view.white)
+        view.text(job.encoder, 464, y, view.white, 'right', 135)
         view.text(job.label, 48, 183, view.gold, 'left', 285)
         view.text(f'{job.percent}%', 464, 183, view.gold, 'right')
         view.draw.rectangle((48, 198, 464, 208), fill=c('#222222'), outline=c('#626262'))
@@ -163,6 +167,9 @@ class VideoHistory:
             hint = 'Saved in ' + (job.path.parent.name or str(job.path.parent))
         elif job.finished:
             status = {'cancelled': 'Your files were left untouched.', 'failed': 'Check free space or try CPU.',
+                      'shader_changed': 'Check the shader in Display settings.',
+                      'filter_size': 'Try a lower resolution.',
+                      'filter_failed': 'Try Original or another filter.',
                       'space': 'Free up space or choose another drive.',
                       'conflict': 'The file changed while exporting.'}[job.status]
             hint = 'Choose a new file name.' if job.status == 'conflict' else hint

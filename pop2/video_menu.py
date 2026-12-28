@@ -4,6 +4,7 @@ from dataclasses import replace
 
 from pop2 import menu_theme
 from pop2.campaign_timer import format_time, TICKS_PER_SECOND
+from pop2.clip_filters import available_filters
 from pop2.clip_settings import ENCODERS, LABELS, QUALITIES, SCALES, Settings, installed_sources
 from pop2.clip_video import Clip, encoder
 from pop2.ghost_files import FILE_ERRORS
@@ -13,7 +14,7 @@ from pop2.hall_view import CLOSE, DETAILS, FILTER, PANEL, HallView
 from pop2.menu_theme import c
 
 
-ROWS = ('range', 'scale', 'quality', 'encoder', 'audio')
+ROWS = ('range', 'scale', 'filter', 'quality', 'encoder', 'audio')
 CYCLES = {'scale': SCALES, 'quality': QUALITIES, 'encoder': ENCODERS}
 FORMAT = (48, 33, 155, 59)
 EXPORTS = (331, 33, 464, 59)
@@ -22,6 +23,11 @@ EXPORTS = (331, 33, 464, 59)
 def row(i):
     y = 69 + 36 * i
     return 48, y, 464, y + 29
+
+
+def option_row(i):
+    y = 67 + 31 * i
+    return 48, y, 464, y + 26
 
 
 def estimate(megabytes):
@@ -33,7 +39,7 @@ def estimate(megabytes):
 
 
 class VideoMenu(ToolPage):
-    def __init__(self, hall):
+    def __init__(self, hall, shaders=None):
         page = hall.speed
         self.videos = hall.library.videos
         self.path = hall.path
@@ -44,6 +50,10 @@ class VideoMenu(ToolPage):
         self.full = False
         self.section = 'options'
         self.message = ''
+        self.filters = available_filters(shaders)
+        if self.settings.filter not in self.filters:
+            self.settings = replace(self.settings, filter='original')
+            self.message = 'Previous filter missing. Using Original.'
         self.return_focus = 'exports'
         super().__init__(page)
         page.focus = 'save_video'
@@ -63,7 +73,7 @@ class VideoMenu(ToolPage):
     def cycles(self):
         if self.section != 'options':
             return ()
-        return (*CYCLES, 'range', 'format')
+        return (*CYCLES, 'filter', 'range', 'format')
 
     @property
     def controls(self):
@@ -81,7 +91,7 @@ class VideoMenu(ToolPage):
             return {**items, 'back': CLOSE}
         items = {}
         if self.mp4:
-            items.update({key: row(i) for i, key in enumerate(ROWS)})
+            items.update({key: option_row(i) for i, key in enumerate(ROWS)})
         items.update(save_video=DETAILS, back=CLOSE)
         if self.available and not self.full:
             items['format'] = FORMAT
@@ -106,8 +116,9 @@ class VideoMenu(ToolPage):
 
     def export(self, page, destination):
         viewer = page.ghost.viewer
+        name, path = self.filters[self.settings.filter] if self.mp4 else ('', '')
         clip = Clip(self.parent.track, viewer.resources, self.start, self.stop,
-                    viewer.ambience, self.settings, self.full)
+                    viewer.ambience, self.settings, self.full, path)
         try:
             job = self.videos.queue.submit(clip, destination)
         except FileExistsError:
@@ -117,6 +128,7 @@ class VideoMenu(ToolPage):
         else:
             if self.mp4:
                 self.settings.save(self.path)
+                job.filter_name = name
             self.show_exports(page, job)
             return True
         return False
@@ -150,8 +162,9 @@ class VideoMenu(ToolPage):
             self.mp4 = not self.mp4
         elif key == 'range':
             self.full = not self.full
-        elif key in CYCLES:
-            value = cycle(CYCLES[key], getattr(self.settings, key), step)
+        elif key in CYCLES or key == 'filter':
+            choices = self.filters if key == 'filter' else CYCLES[key]
+            value = cycle(choices, getattr(self.settings, key), step)
             self.settings = replace(self.settings, **{key: value})
         elif key == 'audio':
             self.section, page.focus = 'tracks', self.settings.tracks[0]
@@ -248,14 +261,15 @@ class VideoMenu(ToolPage):
         settings = self.settings
         scale, tracks = settings.scale, settings.tracks
         if self.mp4:
-            labels = ('Range', 'Resolution', 'Quality', 'Encoder', 'Audio')
+            labels = ('Range', 'Resolution', 'Filter', 'Quality', 'Encoder', 'Audio')
             primary = LABELS[tracks[0]]
             values = (('Full run' if self.full else 'Clip') + '    ' + format_time(length),
-                      f'{scale}x    {512*scale} x {384*scale}', settings.quality, settings.encoder,
+                      f'{scale}x    {512*scale} x {384*scale}', self.filters[settings.filter][0],
+                      settings.quality, settings.encoder,
                       f'{len(tracks)} tracks' if len(tracks) > 1 else primary)
             for i, (key, label, value) in enumerate(zip(ROWS, labels, values)):
                 view.button(key, '')
-                y = row(i)[1] + 14
+                y = option_row(i)[1] + 13
                 view.text(label, 62, y, view.gold if focus == key else view.white, 'left', 127)
                 view.text(value, 450, y, view.gold, 'right', 251)
             size = estimate(settings.size(length / TICKS_PER_SECOND))
@@ -263,12 +277,20 @@ class VideoMenu(ToolPage):
                 'format': 'AVI saves a short clip with effects only.',
                 'range': 'Full run uses the entire open replay.',
                 'scale': 'Larger pictures take more space.',
+                'filter': {'original': 'Clean pixels. Sharp looks the same here.',
+                           'crt_mac': 'Fine lines and crisp edges.',
+                           'crt_arcade': 'Stronger scanlines and a wider glow.',
+                           'shader_aperture': 'Fine phosphor mask. Video only.',
+                           'shader_royale': 'Soft glow. Progressive scan.'}.get(
+                               settings.filter, 'Your shader from Display settings.'),
                 'quality': {'Compact': 'Smaller files can take longer to encode.',
-                            'High': 'Balances picture detail and speed.',
-                            'Maximum': 'Finer detail can take longer to encode.'}[settings.quality],
-                'encoder': {'Auto': 'Checks local speed and picks an encoder.',
-                            'GPU': 'Uses a graphics card if available.',
-                            'CPU': 'Encode without graphics acceleration.'}[settings.encoder],
+                            'High': '4:2:0 for sharing and YouTube.',
+                            'Maximum': 'Tries 4:4:4. May need a VP9 player.'}[settings.quality],
+                'encoder': {'Auto': ('Tries 4:4:4 first, even on the CPU.' if settings.quality == 'Maximum'
+                                     else 'Checks local speed and picks an encoder.'),
+                            'GPU': 'Uses the CPU if the card cannot encode.',
+                            'CPU': ('CPU encoding. Filters still use the GPU.' if settings.filter != 'original'
+                                    else 'Encodes on the CPU. Can take longer.')}[settings.encoder],
                 'audio': 'Main track    ' + primary,
                 'back': 'Return to the trim without losing your cut.',
                 'exports': 'Pause, cancel or open your videos.',
