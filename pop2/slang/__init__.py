@@ -5,8 +5,6 @@ import sys
 from pathlib import Path
 from sysconfig import get_platform
 
-from pop2.paths import BUNDLED_WORKER, PROJECT_DIR
-
 
 PRESETS = {'shader_aperture': ('crt-aperture.slangp', 'CRT Aperture'),
            'shader_royale': ('crt-royale.slangp', 'CRT Royale')}
@@ -40,6 +38,10 @@ def present(path):
 
 def installation():
     """Look beside the game or at explicit absolute paths, never in the working directory."""
+    # Root unittest discovery imports this package before tests can set
+    # POP2_USER_DATA. Resolve project and profile paths only when needed.
+    from pop2.paths import BUNDLED_WORKER, PROJECT_DIR
+
     if sys.platform != 'win32' or BUNDLED_WORKER or get_platform() != 'win-amd64':
         return None
     folder = PROJECT_DIR / 'shaders'

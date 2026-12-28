@@ -60,6 +60,29 @@ class PortableFolderTests(unittest.TestCase):
         # Resolved like the executable's folder (an 8.3 TEMP alias becomes the long name).
         self.root = Path(directory.name).resolve()
 
+    def test_root_discovery_isolates_the_game_before_loading_paths(self):
+        # Discovery imports package directories even when the file pattern
+        # matches nothing. Simulate a clean home and never open a game window.
+        env = dict(os.environ, HOME=str(self.root), USERPROFILE=str(self.root))
+        env.pop('POP2_USER_DATA', None)
+        code = """
+import os, sys, unittest
+from pathlib import Path
+if sys.argv[1] == 'early':
+    import pop2.paths
+loader = unittest.TestLoader()
+loader.discover('.', pattern='test_no_such_file.py')
+from pop2 import paths, preferences
+profile = Path(os.environ['POP2_USER_DATA'])
+print(paths.USER_DATA_DIR == profile, preferences.PREFERENCES_PATH == profile / 'preferences.json',
+      any('before test isolation' in error for error in loader.errors))
+"""
+        for mode, expected in (('normal', 'True True False'), ('early', 'False False True')):
+            with self.subTest(mode=mode):
+                result = subprocess.run([sys.executable, '-B', '-c', code, mode], cwd=PROJECT_DIR, env=env,
+                                        text=True, capture_output=True, check=True, timeout=30)
+                self.assertEqual(result.stdout.strip(), expected)
+
     def game(self, name, portable=True):
         folder = self.root / name
         folder.mkdir(parents=True)

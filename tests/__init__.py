@@ -8,6 +8,7 @@ See tests/desktop.py for the shared-desktop mode.
 
 import atexit
 import os
+from pathlib import Path
 import shutil
 import tempfile
 
@@ -21,3 +22,15 @@ if not os.environ.get("POP2_USER_DATA"):
     _user_data = tempfile.mkdtemp(prefix="pop2-test-user-data-")
     os.environ["POP2_USER_DATA"] = _user_data
     atexit.register(shutil.rmtree, _user_data, ignore_errors=True)
+
+
+def load_tests(loader, suite, pattern):
+    """Check the cached profile before discovery opens a single game fixture."""
+    from pop2.paths import USER_DATA_DIR
+
+    if USER_DATA_DIR != Path(os.environ["POP2_USER_DATA"]):
+        raise RuntimeError("Game paths loaded before test isolation. Set POP2_USER_DATA to a fresh "
+                           "temporary directory before starting discovery.")
+    folder = Path(__file__).resolve().parent
+    suite.addTests(loader.discover(str(folder), pattern=pattern or "test*.py", top_level_dir=str(folder.parent)))
+    return suite

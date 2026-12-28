@@ -22,7 +22,7 @@ class InstallationTests(unittest.TestCase):
         self.root = self.library.parent / 'shaders_slang'
         (self.root / 'crt').mkdir(parents=True)
         for context in (patch.dict(os.environ, POP2_SLANG_ROOT='', POP2_SLANG_RUNTIME=''),
-                        patch.object(slang, 'PROJECT_DIR', self.project),
+                        patch('pop2.paths.PROJECT_DIR', self.project),
                         patch.object(slang.sys, 'platform', 'win32'),
                         patch.object(slang, 'get_platform', return_value='win-amd64')):
             context.start()
@@ -51,7 +51,7 @@ class InstallationTests(unittest.TestCase):
             self.assertIsNone(slang.installation())
         with patch.object(slang, 'get_platform', return_value='win-arm64'):
             self.assertIsNone(slang.installation())
-        with patch.object(slang, 'BUNDLED_WORKER', True):
+        with patch('pop2.paths.BUNDLED_WORKER', True):
             self.assertIsNone(slang.installation())
         with patch.object(slang.sys, 'frozen', True, create=True):
             self.assertEqual(slang.installation(), (self.library, self.root))
