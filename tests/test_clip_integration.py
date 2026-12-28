@@ -587,6 +587,38 @@ class ClipWindowTests(HallWindow, unittest.TestCase):
         self.assertIsNotNone(frame.crop((0, 365, 65, 384)).getbbox())
         self.assertIsNone(frame.crop((65, 365, 447, 384)).getbbox())
 
+    def test_full_story_keeps_both_live_meters_after_the_recording_round_trip(self):
+        from pop2 import ghost_files
+        from pop2.clip_passages import expand
+        from pop2.ghost_track import Track
+
+        scene = self.scene
+        scene.load_level(1)
+        scene.jump_to_room(9, row=1, x=286, facing=0)
+        scene.recording = track = Track()
+        scene.combat.player.max_life = 12
+        scene.combat.player.life = 1
+        boxes = ((0, 365, 151, 384), (361, 365, 512, 384))
+        expected = {}
+        for i, opponent in enumerate((scene.combat.health_opponent(),
+                                      SimpleNamespace(state=SimpleNamespace(actor_type=7), life=5),
+                                      SimpleNamespace(state=SimpleNamespace(actor_type=2), life=12), None)):
+            scene.combat.world_frame = i
+            with patch.object(scene.combat, 'health_opponent', return_value=opponent):
+                scene.render()
+            image = scene.screenshot_viewport.convert('RGB')
+            self.assertEqual(bool(image.crop(boxes[1]).getbbox()), i != 3)
+            expected[track.ticks] = [image.crop(box).tobytes() for box in boxes]
+            track.record(scene, 5)
+        raw = ghost_files.encode(track, bytes(32), scene.resources)
+        recorded = ghost_files.decode(raw, bytes(32), scene.resources)
+        clip = Clip(recorded, scene.resources, 0, recorded.ticks, full=True, story='run')
+        movie = expand(clip, None, None)
+        reader = ReplayPictures(movie.track, movie.resources)
+        for tick in (15, 5, 10, 0):
+            image = clean_frame(reader, tick)
+            self.assertEqual([image.crop(box).tobytes() for box in boxes], expected[tick])
+
     @unittest.skipUnless((ASSET_DIR / 'audio/manifest.json').is_file(), 'Imported game audio required')
     def test_clip_bank_covers_the_playable_digitised_effects_and_omits_songs(self):
         from pop2.audio import AudioEngine

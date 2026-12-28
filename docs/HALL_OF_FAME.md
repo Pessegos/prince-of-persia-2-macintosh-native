@@ -506,7 +506,9 @@ show the opponent's remaining life, including half bottles. Above five
 bottles that side switches to a single bottle and a count. The buttons
 stay in place through damage, healing and changes of opponent.
 In **Watch both**, the meters follow the solid Prince's camera.
-Older recordings show the Prince's life only.
+Older recordings with no opponent meter show the Prince's life only.
+This also applies to exported video. A visible guard alone cannot tell
+us which opponent was selected or how much life it had left.
 
 The level is abbreviated to **L1**, **L2** and so on. The elapsed time
 keeps its hundredths. For runs of ten minutes or more the total shows
