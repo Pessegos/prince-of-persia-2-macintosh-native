@@ -928,11 +928,19 @@ when included. It also shows an approximate file size. **Exports**
 shows the movie duration once the worker has timed the scenes. The Hall
 clock, splits and playback preferences stay unchanged.
 
-The main audio track sets the timing of the scenes. **Effects only**
+When the recording has the necessary poses, **Full + story** also shows
+the escape through the window, the ship sailing away, the Prince getting
+up on the beach and the waits at the stairs. These moments are rebuilt
+from the game and the recording. Random scenery can differ. Time spent
+in menus, waiting for input or loading a level is outside the recording.
+
+The main audio track sets the timing of scenes and exit music. **Effects only**
 uses Macintosh timing and keeps voices and effects. All tracks follow
 the same pictures. A shorter arrangement can end before the next cue,
 and a longer one can be cut at the next scene change. Switching tracks
-in a video player leaves the picture and duration unchanged.
+in a video player leaves the picture and duration unchanged. New MP4s
+label the tracks by arrangement and mark the shared voice language as
+English.
 
 The [video](../pop2/clip_video.py) uses the active perspective, normal
 speed, life meters and recorded sound effects. It leaves out the second

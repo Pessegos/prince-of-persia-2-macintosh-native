@@ -10,7 +10,7 @@ import wave
 
 import numpy as np
 
-from pop2.audio import MAC_MUSIC, DOS_MUSIC_SOURCES, dos_music, dos_music_entry
+from pop2.audio import MAC_MUSIC, DOS_MUSIC_SOURCES, dos_music, dos_music_entry, scene_sound_key
 from pop2.clip_audio import Effects, RATE, SAMPLES, mix_effects
 from pop2.clip_settings import EFFECTS
 from pop2.ghost_pose import BRANCH
@@ -18,7 +18,7 @@ from pop2.ghost_sound import AMBIENT, MUSIC, SILENCE
 from pop2.paths import ASSET_DIR
 
 
-def _events(track, cuts=()):
+def _events(track, cuts=(), carries=()):
     # A branch or a new level stops a song even if the replay has no
     # explicit stop cue. New cues at that same tick take precedence.
     events = dict.fromkeys(cuts)
@@ -31,9 +31,16 @@ def _events(track, cuts=()):
             at = part.start + (part.ends[index - 1] if index else 0)
             for kind, cue, offset in played:
                 if kind in (MUSIC, AMBIENT):
-                    events[at] = cue, offset
+                    events[at] = cue, offset * SAMPLES
                 elif kind == SILENCE:
                     events[at] = None
+    # A film-managed song is normally absent from the gameplay log (or
+    # stored as silence). For the carpet the log carries a rounded offset.
+    # Keep the film's exact next sample unless a new song has taken over.
+    for at, cue, offset in carries:
+        event = events.get(at)
+        if event is None or (event[0] == cue and event[1] > 0):
+            events[at] = cue, offset
     return sorted(events.items())
 
 
@@ -57,14 +64,15 @@ def _read(path, offset, count):
 
 
 class Mix:
-    def __init__(self, track, tracks, ambience=None, directory=ASSET_DIR / 'audio', *, cuts=()):
+    def __init__(self, track, tracks, ambience=None, directory=ASSET_DIR / 'audio', *, cuts=(), carries=()):
         self.track = track
         self.tracks = tracks
         self.ambience = ambience
         self.directory = Path(directory)
         self.bank = Effects(directory)
         self.cuts = cuts
-        self.events = _events(track, cuts) if tracks != (EFFECTS,) else []
+        self.events = _events(track, cuts, carries) if tracks != (EFFECTS,) else []
+        self.rides = {}
         self.arrangements = {s: dos_music(directory, s) for s in tracks if s in DOS_MUSIC_SOURCES}
         self.missing = False
 
@@ -80,8 +88,28 @@ class Mix:
             entry = dos_music_entry(self.directory, dos, cue, entry, source) or entry
         return entry
 
-    def _song(self, cue, source, offset, count):
-        return self.samples(self.song_entry(cue, source), source, offset, count)
+    def song(self, cue, source, offset, count):
+        entry = self.song_entry(cue, source)
+        if cue != scene_sound_key(25006, 0):
+            return self.samples(entry, source, offset, count)
+        # The horse's theme has a shorter, softened ending in the port.
+        # Apply the same envelope once, even across a window or level cut.
+        if source not in self.rides:
+            from pop2.audio import trim_song
+            from pop2.music_transition import HORSE_END_SECONDS, horse_music_ending
+
+            pcm = self.samples(dict(entry, music_db=0), source, 0, round(HORSE_END_SECONDS * RATE))
+            if pcm is None:
+                return None
+            channels = pcm.shape[1]
+            raw = np.clip(pcm, -32768, 32767).astype('<i2').tobytes()
+            faded = horse_music_ending(raw, RATE, channels)
+            samples = np.frombuffer(faded, '<i2')
+            if entry.get('music_db'):
+                samples = samples.copy()
+                trim_song(samples, entry['music_db'])
+            self.rides[source] = samples.reshape(-1, channels)
+        return self.rides[source][offset:offset + count]
 
     def samples(self, entry, source, offset, count):
         if entry.get('silent'):
@@ -110,18 +138,19 @@ class Mix:
             if event is None:
                 continue
             cue, offset = event
-            origin = at - offset
-            begin = max(start, at, origin)
+            origin = at * SAMPLES - offset
+            begin = max(start * SAMPLES, at * SAMPLES, origin)
             end = min(stop, self.events[i + 1][0]) if i + 1 < len(self.events) else stop
+            end *= SAMPLES
             if begin >= end:
                 continue
             try:
-                source_pcm = self._song(cue, source, (begin - origin) * SAMPLES, (end - begin) * SAMPLES)
+                source_pcm = self.song(cue, source, begin - origin, end - begin)
             except (OSError, EOFError, ValueError, TypeError, KeyError, wave.Error):
                 self.missing = True
                 continue
             if source_pcm is not None:
-                left = (begin - start) * SAMPLES
+                left = begin - start * SAMPLES
                 audio[left:left + len(source_pcm)] += source_pcm * .7
         return np.clip(audio, -32768, 32767).astype('<i2').tobytes()
 

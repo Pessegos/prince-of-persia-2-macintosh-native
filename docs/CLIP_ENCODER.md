@@ -23,13 +23,31 @@ supports it. AVI export uses the game's own writer on all platforms.
 
 ## Story timing
 
-The worker finds [story breaks](../pop2/ghost_story.py) in its private
-copy of the run. It [times each chapter](../pop2/clip_story.py) using the
+For **Full + story**, the worker first restores the
+[untimed level transitions](../pop2/clip_passages.py) in a private copy
+of the run. It finds [story breaks](../pop2/ghost_story.py) on that clock
+and [times each chapter](../pop2/clip_story.py) using the
 local interpreter, the leading track's markers and the recorded entrance
 state. The game clock stops for these pictures. The MP4 clock advances
 at 60 ticks per second with 735 stereo samples per tick on each input
 track. The final packet and audio priming use the combined duration.
 The same filter processes both gameplay and scenes.
+
+The window escape and beach arrival use the recorded opening lengths
+and the local animation controllers. The ship and stairs wait for the
+main track's exit song, counting the part already played during the climb.
+As in the game, the next scene can start on the first ordinary update
+after the song ends. Guards finish their approach to the dock, waves
+move, flasks and torches animate, and gates can finish closing. The horse
+leap cuts directly to the ride. The carpet and the final burn include
+the completion frame.
+
+The carpet, vision, horse and tower can leave a song playing. The mixer
+continues at the next PCM sample across the film boundary, including the
+port's short fade at the end of the horse ride. All tracks use the same
+picture clock, with Macintosh timing when **Effects only** is first.
+Each audio stream carries its own title and the `eng` language tag for
+the shared English speech.
 
 The introduction plays from the beginning of the original program,
 including the title and the wait that joins it to the palace story.
@@ -38,9 +56,9 @@ and fade timers. Its four pages follow the epilogue at the same replay
 tick. The export fades the credits music with the final picture and
 ends on black. Neither sequence changes replay playback or Hall times.
 
-Only the chapter timings, sound cues and frame intervals need to survive
-the first pass. The worker draws each chapter on demand, mixing short
-[audio windows](../pop2/clip_scene_audio.py) from the installed WAVs.
+The worker retains transition poses, timings and sound cues. It draws
+each chapter on demand and mixes short [audio windows](../pop2/clip_scene_audio.py)
+from the installed WAVs.
 If the chapter itself is unavailable, the job reports **Cutscene unavailable**
 and leaves the destination alone. **Full run** still works without the films.
 

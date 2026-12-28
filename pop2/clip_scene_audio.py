@@ -5,11 +5,13 @@ import wave
 import numpy as np
 
 from pop2.audio import MAC_MUSIC, scene_sound_key
+from pop2.campaign_timer import TICKS_PER_SECOND
 from pop2.clip_audio import RATE, SAMPLES
 from pop2.clip_settings import EFFECTS
 
 
 READ_ERRORS = (OSError, EOFError, ValueError, TypeError, KeyError, wave.Error)
+CONTINUES = {'carpet': 115, 'vision': 182, 'horse': 25006, 'tower': 25009}
 
 
 class SceneAudio:
@@ -46,6 +48,20 @@ class SceneAudio:
                     result[key] = {**sound, **meta}
         return result
 
+    def handoff(self, chapter, timeline, ticks):
+        """Only these four scenes leave a song running in the live game."""
+        songs = timeline.cues[0]
+        if not songs or chapter.key not in CONTINUES:
+            return None
+        cue, began, ended = songs[-1]
+        if cue != CONTINUES[chapter.key] or ended < timeline.duration - 1e-8:
+            return None
+        # Chapter waits are fractional seconds. Cover the rest of the last
+        # video tick, then continue at the next sample without a silent gap.
+        songs[-1] = cue, began, ticks / TICKS_PER_SECOND
+        key = scene_sound_key(cue, 0)
+        return (key if key in self.mixer.bank.scene_cues else cue), ticks * SAMPLES - round(began * RATE)
+
     def _add(self, audio, cues, start, stop, source):
         bank = self.mixer.bank
         effects = source == EFFECTS
@@ -61,9 +77,10 @@ class SceneAudio:
                     entry = bank.scene_cues.get(key) or bank.cues[str(cue)]
                     if entry.get('kind') != 'pcm':
                         raise ValueError('Invalid chapter effect')
+                    sample = self.mixer.samples(entry, MAC_MUSIC, a - origin, b - a)
                 else:
-                    entry = self.mixer.song_entry(key if key in bank.scene_cues else cue, source)
-                sample = self.mixer.samples(entry, MAC_MUSIC if effects else source, a - origin, b - a)
+                    song = key if key in bank.scene_cues else cue
+                    sample = self.mixer.song(song, source, a - origin, b - a)
             except READ_ERRORS:
                 self.mixer.missing = True
                 continue

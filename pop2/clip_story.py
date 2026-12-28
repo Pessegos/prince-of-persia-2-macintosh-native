@@ -78,6 +78,7 @@ class Scene:
     spans: tuple
     cues: dict
     fade_out: float = 0
+    handoff: tuple | None = None
 
     @property
     def ticks(self):
@@ -99,7 +100,8 @@ class Scene:
                            program['fade_ticks'] / MAC_TICKS_PER_SECOND)
             timeline = ChapterTimeline(player)
             spans = tuple(_spans(player, timeline.duration))
-            return cls(reader.position, chapter, options, spans, timeline.cues)
+            handoff = audio.handoff(chapter, timeline, sum(spans[-1]))
+            return cls(reader.position, chapter, options, spans, timeline.cues, handoff=handoff)
         except FILM_ERRORS as error:
             raise StoryError(chapter.key) from error
 

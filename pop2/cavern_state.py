@@ -88,14 +88,14 @@ class CavernState:
                     last = record.get('frame_count', 9) - 1
                     self.torches[key] = (record['foreground'] & 0xfff0) | rng.randint(0, last)
 
-    def advance_torches(self, records):
+    def advance_torches(self, records, *, rng=random):
         for key, record in {(r['room'], r['cell']): r for r in records}.items():
             # Older temple checkpoints predate live candles. Their restored
             # phase bank is empty; initialize a visible candle on first use.
             value = self.torches.get(key, record.get('foreground', 0))
             previous = value & 15
             count = record.get('frame_count', 9)
-            phase = random.randint(0, count - 1)
+            phase = rng.randint(0, count - 1)
             # CaveGetTorchFrame 8:3b4e / TempGetTorchFrame 10:12b6:
             # adjacent phase if Rnd repeats, wrapping at nine / six.
             if phase == previous:

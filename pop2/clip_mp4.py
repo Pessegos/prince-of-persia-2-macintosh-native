@@ -271,21 +271,27 @@ def export_mp4(clip, binary, path, intervals, settings, progress, report, *, on_
     totals = (clip.stop - clip.start, len(intervals), intervals[-1][1])
     scenes = ()
     if clip.story:
+        from pop2.clip_passages import expand
         from pop2.clip_story import prepare
+        from pop2.clip_video import spans
 
         if report:
             report('Cutscenes')
-        scenes = prepare(clip, intervals, Mix(clip.track, settings.tracks, clip.ambience), progress)
-        last = scenes[-1].spans[-1][1] if scenes[-1].at == clip.stop else totals[2]
-        totals = (totals[0] + sum(scene.ticks for scene in scenes),
-                  totals[1] + sum(len(scene.spans) for scene in scenes), last)
+        timing = Mix(clip.track, settings.tracks, clip.ambience)
+        clip = expand(clip, timing, progress)
+        intervals = list(spans(clip.track, 0, clip.stop, full=True))
+        scenes = prepare(clip, intervals, timing, progress)
+        last = scenes[-1].spans[-1][1] if scenes[-1].at == clip.stop else intervals[-1][1]
+        totals = (clip.stop + sum(scene.ticks for scene in scenes),
+                  len(intervals) + sum(len(scene.spans) for scene in scenes), last)
         if on_duration:
             on_duration(totals[0])
     cuts = tuple(scene.at for scene in scenes)
+    carries = tuple((scene.at, *scene.handoff) for scene in scenes if scene.handoff)
     for profile, full_colour in attempts():
         if report:
             report(NAMES[profile] + ('  4:4:4' if full_colour else '  4:2:0'))
-        mixer = Mix(clip.track, settings.tracks, clip.ambience, cuts=cuts)
+        mixer = Mix(clip.track, settings.tracks, clip.ambience, cuts=cuts, carries=carries)
         pictures = _pictures(clip, intervals, mixer, progress, _packing(settings, full_colour), scenes)
         try:
             if encode(binary, path, settings, profile, totals, pictures, full_colour=full_colour):
