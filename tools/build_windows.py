@@ -13,7 +13,7 @@ import subprocess
 import sys
 import tempfile
 from zipfile import ZipFile, ZIP_DEFLATED
-from tools import build_ffmpeg
+from tools import build_ffmpeg, build_slang
 from tools.prepare_windows_bootloader import cfg_enabled
 from tools.prepare_windows_runtime import validate_runtime, signatures, trim_runtime
 
@@ -43,6 +43,8 @@ def validate_bundle(directory):
         if not path.is_file():
             continue
         relative = path.relative_to(directory)
+        if build_slang.allowed(relative.as_posix()):
+            continue  # Checked by path and digest below.
         if (path.suffix.lower() in FORBIDDEN_SUFFIXES
                 or path.name.lower() == 'librashader.dll' or relative.parts[0].lower() == 'shaders'
                 or any(part.lower() in ('assets', 'rendered', '.venv', 'saves', 'portable') for part in relative.parts)):
@@ -58,6 +60,7 @@ def validate_bundle(directory):
         if (directory / name).exists():
             raise ValueError(f'Obsolete custom import executable: {name}')
     build_ffmpeg.validate(directory / '_internal/vendor/ffmpeg/ffmpeg.exe', directory)
+    build_slang.validate(directory)
 
 
 def git(*args):
@@ -155,6 +158,9 @@ def build(version, output):
     runtime_info = trim_runtime(packaged_runtime)
     signatures(packaged_runtime)
     info = build_info(version)
+    effects = work / 'effects'
+    info['slang'] = build_slang.install(effects)
+    build_slang.validate(effects)
     encoder = build_ffmpeg.prepare(work, output, version)
     info['ffmpeg'] = encoder.info
     info['import_runtime'] = {key: value for key, value in runtime_info.items() if key != 'files'}
@@ -189,6 +195,8 @@ COLLECT(gui, a.binaries, a.datas, upx=False, name='PoP2Mac')
     shutil.copy2(ROOT / 'distribution/recomplauncher.json', bundle / 'recomplauncher.json')
     shutil.copy2(info_file, bundle / 'BUILD-INFO.json')
     copy_notices(bundle)
+    shutil.copytree(effects / 'shaders', bundle / 'shaders')
+    shutil.copytree(effects / build_slang.NOTICES, bundle / build_slang.NOTICES)
     encoder.install_notices(bundle)
     helper = bundle / '_internal/vendor/ffmpeg'
     helper.mkdir(parents=True)

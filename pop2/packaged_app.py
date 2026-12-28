@@ -316,6 +316,10 @@ def main(argv=None):
         code = prepare(argv[1:])
         if code:
             raise SystemExit(code)
+    elif sys.platform == 'win32' and argv == ['--smoke-shaders']:
+        from pop2.slang.smoke import smoke_shaders
+
+        print(json.dumps(smoke_shaders()), flush=True)
     elif argv == ['--smoke-test']:
         smoke_test()
     elif len(argv) == 2 and argv[0] == '--smoke-import':

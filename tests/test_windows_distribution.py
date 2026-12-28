@@ -239,7 +239,11 @@ class WindowsDistributionTests(unittest.TestCase):
                 path = bundle / 'licenses/FFmpeg' / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(b'notice')
-            validate_bundle(bundle)
+            with self.assertRaisesRegex(ValueError, 'Missing Slang file'):
+                validate_bundle(bundle)
+            with patch('tools.build_slang.validate') as check_shaders:
+                validate_bundle(bundle)
+                check_shaders.assert_called_once_with(bundle)
             for name in ('Prince.rsrc', 'disk.HFS', 'test.pop2save', '_internal/assets/data.json',
                          '_internal/Librashader.DLL', 'shaders/texture.png', 'crt.slangp', 'passes/example.SLANG',
                          'career.sqlite3', '_internal/career.sqlite3-journal', 'practice.sqlite3',
@@ -255,6 +259,70 @@ class WindowsDistributionTests(unittest.TestCase):
             (bundle / 'PoP2Mac-tools.exe').touch()
             with self.assertRaisesRegex(ValueError, 'Obsolete custom'):
                 validate_bundle(bundle)
+
+    def test_only_the_reviewed_opengl_runtime_and_shader_sources_can_ship(self):
+        from zipfile import ZipFile
+        from tools import build_slang as shaders
+        from pop2.slang.abi import OPENGL_SHA256, OPENGL_SIZE
+
+        library = shaders.VENDOR / 'librashader.dll'
+        self.assertEqual(library.stat().st_size, OPENGL_SIZE)
+        self.assertEqual(hashlib.sha256(library.read_bytes()).hexdigest(), OPENGL_SHA256)
+        if sys.platform == 'win32':
+            from pop2.slang.abi import Runtime
+
+            runtime = Runtime(library.resolve())
+            self.assertEqual((runtime.abi, runtime.api), (2, 5))
+        notices = shaders.VENDOR / 'Sources-and-notices.zip'
+        self.assertEqual(hashlib.sha256(notices.read_bytes()).hexdigest(), shaders.NOTICES_SHA256)
+        with ZipFile(notices) as archive:
+            self.assertIsNone(archive.testzip())
+            self.assertEqual(len(archive.read('crates/INDEX.txt').splitlines()), 131)
+            for name in ('librashader-0.12.0/LICENSE.md', 'librashader-0.12.0/Cargo.lock',
+                         'librashader-0.12.0/librashader-capi/src/lib.rs',
+                         'persy-1.7.1.crate', 'smartstring-1.0.1.crate'):
+                self.assertTrue(archive.read('source/' + name))
+        self.assertEqual(len(shaders.FILES), 42)
+        self.assertEqual(sum(name.endswith('.png') for name in shaders.FILES), 6)
+        for name in (*shaders.PRESETS, *shaders.CREDITS):
+            self.assertTrue(shaders.allowed(shaders.PREFIX + name))
+        for name in ('extra.slangp', '../crt/crt-royale.slangp', 'own.png', 'crt/crt-aperture.slang.bak'):
+            self.assertFalse(shaders.allowed(shaders.PREFIX + name))
+
+    def test_staged_shader_graph_and_notices_must_match_even_with_a_warm_cache(self):
+        from tools import build_slang as shaders
+
+        # No network or player collection. Use real staging on two small, local graphs.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            cache = root / 'rendered/slang' / shaders.REVISION
+            files = {name: b'notice' for name in shaders.CREDITS}
+            files.update({name: b'shaders = 1\nshader0 = pass.slang\n' for name in shaders.PRESETS})
+            files['crt/pass.slang'] = b'#version 450\n'
+            for name, data in files.items():
+                target = cache / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(data)
+            (cache / 'private.png').touch()
+            bundle = root / 'package'
+            hashes = {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
+            with patch.object(shaders, 'ROOT', root), patch.object(shaders, 'FILES', hashes), \
+                    patch.object(shaders, 'urlopen', side_effect=AssertionError):
+                shaders.install(bundle)
+                self.assertFalse((bundle / shaders.PREFIX / 'private.png').exists())
+                shaders.validate(bundle)
+                for name in (shaders.DLL, shaders.PREFIX + 'crt/pass.slang',
+                             shaders.PREFIX + shaders.CREDITS[0], shaders.NOTICES + '/Sources-and-notices.zip',
+                             shaders.NOTICES + '/README.md', shaders.NOTICES + '/slang-files.json'):
+                    path = bundle / name
+                    data = path.read_bytes()
+                    path.write_bytes(b'changed')
+                    with self.subTest(name=name), self.assertRaisesRegex(ValueError, 'Slang'):
+                        shaders.validate(bundle)
+                    path.write_bytes(data)
+                (cache / 'crt/pass.slang').write_bytes(b'changed')
+                with self.assertRaisesRegex(ValueError, 'Unexpected Slang'):
+                    shaders.install(root / 'other')
 
     def test_signed_worker_paths_point_to_the_portable_root(self):
         import shutil

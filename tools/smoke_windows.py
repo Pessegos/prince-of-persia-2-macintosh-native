@@ -14,7 +14,7 @@ from tools.build_windows import validate_bundle
 from tools.prepare_windows_runtime import validate_runtime, signatures
 
 
-def smoke(archive, image=None, defender=False, reference=None):
+def smoke(archive, image=None, defender=False, reference=None, require_shaders=False):
     started = monotonic()
     checks = []
     with tempfile.TemporaryDirectory(prefix='pop2 portable smoke ') as directory:
@@ -34,7 +34,7 @@ def smoke(archive, image=None, defender=False, reference=None):
 
             protection['before'] = check(bundle)
         env = os.environ.copy()
-        for name in ('PYTHONHOME', 'PYTHONPATH'):
+        for name in ('PYTHONHOME', 'PYTHONPATH', 'POP2_SLANG_ROOT', 'POP2_SLANG_RUNTIME'):
             env.pop(name, None)
         windows = Path(env.get('SystemRoot', 'C:/Windows'))
         env.update(PATH=os.pathsep.join(map(str, (windows / 'System32', windows))),
@@ -65,6 +65,9 @@ def smoke(archive, image=None, defender=False, reference=None):
             raise RuntimeError('Signed worker uses another installation')
         run('worker', '--smoke-pool')
         run('worker', '--smoke-native')
+        shaders = json.loads(run('PoP2Mac.exe', '--smoke-shaders').strip().splitlines()[-1])
+        if shaders.get('abi') != [2, 5] or (require_shaders and not shaders.get('rendered')):
+            raise RuntimeError(f'Portable shader check failed: {shaders}')
         fresh = json.loads(run('PoP2Mac.exe', '--smoke-test').strip().splitlines()[-1])
         if Path(fresh['project']) != bundle or fresh['levels']:
             raise RuntimeError('Fresh ZIP unexpectedly uses another installation')
@@ -110,7 +113,7 @@ def smoke(archive, image=None, defender=False, reference=None):
             protection['after'] = check(bundle, scan=True)
         info = json.loads((bundle / 'BUILD-INFO.json').read_text())
     return dict(archive=Path(archive).name, sha256=hashlib.sha256(Path(archive).read_bytes()).hexdigest(),
-                build=info, checks=checks, mp4=fresh['mp4'], fresh_import=bool(image),
+                build=info, checks=checks, shaders=shaders, mp4=fresh['mp4'], fresh_import=bool(image),
                 defender=protection, matching_exports=matching_exports,
                 elapsed_seconds=round(monotonic() - started, 2))
 
@@ -120,10 +123,11 @@ def main():
     parser.add_argument('archive', type=Path)
     parser.add_argument('--image', type=Path)
     parser.add_argument('--report', type=Path)
+    parser.add_argument('--require-shaders', action='store_true', help='Require a working desktop OpenGL driver')
     parser.add_argument('--defender', action='store_true', help='Require active protection, check exclusions and scan')
     parser.add_argument('--reference-assets', type=Path, help='Local original-image comparison only; never uploaded')
     args = parser.parse_args()
-    report = smoke(args.archive, args.image, args.defender, args.reference_assets)
+    report = smoke(args.archive, args.image, args.defender, args.reference_assets, args.require_shaders)
     text = json.dumps(report, indent=2) + '\n'
     if args.report:
         args.report.parent.mkdir(parents=True, exist_ok=True)
