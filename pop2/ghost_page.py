@@ -234,10 +234,10 @@ class GhostPage:
             page.view, page.focus = self.origin, 'ghost'
         return 'changed'
 
-    def tool(self, page, key):
+    def tool(self, page, key, *, exact=False):
         from pop2.ghost_tools import open_tool
 
-        return open_tool(page, key)
+        return open_tool(page, key, exact=exact)
 
     def open_highlights(self, page):
         from pop2.ghost_highlight_menu import HighlightMenu

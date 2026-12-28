@@ -102,6 +102,8 @@ def _extra(death):
 
 def death_clip(track, death):
     """Stop at the impact. Never show a previous attempt or the following retry."""
+    from pop2.practice_points import earlier_approach
+
     part = track.levels[death.number]
     attempt = 0
     for visit in reversed(part.visits):
@@ -117,6 +119,7 @@ def death_clip(track, death):
     if not first:
         section.opening, section.entrance = part.opening, part.entrance
     _append(clip, part, first, death.stop, _carry(part, attempt, first))
+    section.approach = earlier_approach(track, part, first, attempt)
     if extra := _extra(death):
         section.impact = len(section.ends)
         _append(clip, extra)

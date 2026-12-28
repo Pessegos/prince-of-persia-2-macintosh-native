@@ -15,6 +15,7 @@ from pop2.ghost_preview import SeekPreview
 from pop2.ghost_stage import valid_meters
 from pop2.ghost_story import crossed, scene_options, story_cues
 from pop2.menu_theme import c
+from pop2.practice_points import PracticeTarget
 from pop2.render_opening import ROOM_ORIGIN_X, VIEWPORT_HEIGHT, VIEWPORT_WIDTH
 from pop2.speedrun import signed_time
 from pop2.speedrun_hud import timer_text
@@ -253,13 +254,18 @@ class RouteViewer(ReplayPictures):
                                   if room in part.by_room)
         self.projection = projection
 
-    def practice_tick(self, moment=None):
-        """Only the impact of a last-death clip has a special retry target."""
+    def practice_target(self, moment=None, *, exact=False):
+        """A deliberate Shift-P bypasses the last-death rewind."""
         position = moment.tick if moment else self.position
         if self.death_targets is None:
-            return int(position)
+            return PracticeTarget(int(position))
         part, = self.track.levels.values()
-        return self.death_targets.get(bisect_right(part.ends, position))
+        index = bisect_right(part.ends, position)
+        if exact:
+            if position >= self.total or part.impact is not None and index >= part.impact:
+                return None
+            return PracticeTarget(int(position))
+        return self.death_targets.get(index)
 
     @property
     def practice_box(self):
@@ -271,7 +277,7 @@ class RouteViewer(ReplayPictures):
         if self.panel:
             return self.panel.controls
         items = DUAL_CONTROLS if self.comparison else CONTROLS
-        if self.death_targets is not None and self.practice_tick() is not None:
+        if self.death_targets is not None and self.practice_target() is not None:
             items = {**items, 'practice_here': self.practice_box}
         if self.reel:
             y = 24 if self.comparison else 1
@@ -566,11 +572,16 @@ class RouteViewer(ReplayPictures):
     def draw_death_shortcuts(self, draw, text, focus, gold, white):
         left, top, right, bottom = self.practice_box
         y = (top + bottom) // 2
-        if self.practice_tick() is not None:
+        if target := self.practice_target():
             selected = focus == 'practice_here'
             draw.rectangle(self.practice_box, fill=c('#303030' if selected else '#1c1c1c'),
                            outline=gold if selected else c('#626262'))
-            text('P to practice', (left + right) // 2, y, white if selected else gold, right - left - 10)
+            label = ('P for level' if target.level_start else
+                     'P before fall' if target.before_fall else 'P to practice')
+            text(label, (left + right) // 2, y, white if selected else gold, right - left - 10)
+            if selected and target.before_fall and self.practice_target(exact=True):
+                draw.rectangle((left, bottom + 1, right, bottom + 21), fill=c('#1c1c1c'))
+                text('Shift-P exact', (left + right) // 2, bottom + 11, gold, right - left - 10)
         if self.position == self.total and not self.playing:
             draw.rectangle((7, top, 161, bottom), fill=c('#1c1c1c'))
             text('Space to replay', 84, y, white, 146)

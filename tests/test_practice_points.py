@@ -83,11 +83,43 @@ class PointFilesTests(unittest.TestCase):
         part.points.blocks[0] = b'broken'
         targets = practice_points.death_targets(clip)
         self.assertNotIn(31, targets)
-        self.assertEqual(targets[32], 160)
-        self.assertEqual(targets[69], 345)
-        self.assertIn(targets[70], range(160, 345))
+        self.assertEqual(targets[32].tick, 160)
+        self.assertEqual(targets[69].tick, 345)
+        self.assertIn(targets[70].tick, range(160, 345))
         part.points = practice_points.Points()
         self.assertEqual(practice_points.death_targets(clip), {})
+
+    def test_only_the_last_fall_rewinds_and_a_short_clip_can_reach_earlier_in_the_same_attempt(self):
+        from pop2.current_run import death_clip
+        from pop2.ghost_pose import RETRY
+        from pop2.ghost_stage import FALLING, ON_LEDGE, MAX_STAGE
+        from pop2.ghost_track import Death
+
+        def watch(flags, restart=-1):
+            track = Track()
+            part = segment(track, 4, [pose(2, current_y=0, flags=RETRY if i == restart else 0)
+                                      for i in range(len(flags))])
+            for i, bits in enumerate(flags):
+                part.stage.append(i, {'player': [(0,) * 15 + (bits,)]}, MAX_STAGE)
+                part.points.append(i, str(i).encode())
+            clip = death_clip(track, Death(4, track.ticks))
+            return clip, practice_points.death_targets(clip)
+
+        # A catch, climb and second jump separate the first drop from the fatal one.
+        clip, targets = watch([0] * 4 + [FALLING] * 5 + [ON_LEDGE] * 3 + [0] * 18 + [FALLING] * 8)
+        self.assertEqual(targets[7].tick, 35)
+        self.assertEqual(targets[10].tick, 50)
+        self.assertEqual(targets[29].tick, 145)
+        self.assertEqual(targets[30].tick, 85)
+        self.assertEqual(targets[37], targets[clip.count])
+        flags = [0] * 20 + [FALLING] * 100
+        clip, targets = watch(flags)
+        self.assertEqual(clip.ticks, 480)
+        self.assertEqual(targets[0].point(clip).raw, b'7')
+        self.assertEqual(targets[clip.count], targets[0])
+        clip, targets = watch(flags, restart=20)
+        self.assertTrue(targets[0].level_start)
+        self.assertIsNone(targets[0].point(clip))
 
     def test_an_expansion_limit_and_invalid_compressed_data_are_local_failures(self):
         import zlib
@@ -217,21 +249,28 @@ class PracticePointWindowTests(HallWindow, unittest.TestCase):
         self.assertGreater(part.point_offset, 0)
         self.assertEqual([v.room + 1 for v in part.visits], [1, 2, 4, 6, 10, 23, 22])
         self.assertIn('practice_here', viewer.controls)
-        # The click and the shortcut must refer to the displayed frame,
-        # even mid-fall. Returning must not commit a campaign retry.
+        # Shift-P remains exact. The click and ordinary P now rewind even
+        # while the last fall is still traversing rooms.
         exact = part.visits[-2].tick
         viewer.seek(exact)
         scene.redraw_menu()
-        self.click('practice_here')
+        self.assertLess(viewer.practice_target().tick, part.visits[1].tick)
+        self.key('P', 1)
         self.assertTrue(scene.paused and scene.terrain_motion.falling)
         self.assertEqual((scene.practice.point.tick, scene.room_id + 1), (exact, 23))
         self.key('n', 0x20000)
 
+        viewer = self.viewer(exact)
+        self.click('practice_here')
+        self.assertTrue(scene.paused and not scene.terrain_motion.falling)
+        retry = scene.practice.point.tick
+        self.key('n', 0x20000)
         viewer = self.viewer(part.ends[part.impact - 1])
-        target = viewer.practice_tick()
+        self.assertEqual(viewer.practice_target().tick, retry)
+        target = viewer.practice_target().tick
         self.assertLess(target, part.visits[1].tick)
         self.key('End')
-        self.assertEqual(viewer.practice_tick(), target)
+        self.assertEqual(viewer.practice_target().tick, target)
         self.key('space')
         self.assertEqual(viewer.position, 0)
         self.assertTrue(viewer.playing)
@@ -254,14 +293,45 @@ class PracticePointWindowTests(HallWindow, unittest.TestCase):
         self.assertEqual(game.campaign.to_record(), before)
         self.assertTrue(scene.retry_replay_visible)
 
+    def test_a_second_death_when_even_the_first_frame_was_in_the_air_offers_level_setup(self):
+        scene = self.fall()
+        campaign = scene.game
+        self.viewer(50)
+        self.key('P', 1)
+        self.assertTrue(scene.terrain_motion.falling)
+        self.key('space')
+        self.tick(38)
+        self.assertTrue(scene.death.prompt_visible)
+        training = scene.game
+        viewer = self.viewer(5)
+        self.assertTrue(viewer.practice_target().level_start)
+        self.key('p')
+        page = scene.game_menu.hall_page.speed
+        self.assertEqual((page.view, page.options.level), ('practice', 4))
+        self.assertIs(scene.game, training)
+        self.click('back')
+        self.assertEqual(page.view, 'watch')
+        self.assertIs(page.ghost.viewer, viewer)
+        self.assertEqual(viewer.position, 5)
+        self.assertFalse(viewer.playing)
+        self.click('practice_here')
+        self.click('start')
+        self.assertIsNone(scene.game_menu)
+        self.assertIsNone(scene.practice.point)
+        self.assertEqual(scene.game.level.number, 4)
+        self.assertIsNot(scene.game, training)
+        self.key('n', 0x20000)
+        self.assertTrue(scene.death.prompt_visible)
+        self.assertIs(scene.game, campaign)
+
     def test_last_death_tools_and_shortcut_agree_and_an_old_clip_offers_no_button(self):
         scene = self.fall()
         viewer = self.viewer(scene.recording.ticks)
-        tick = viewer.practice_tick()
+        tick = viewer.practice_target().tick
         self.key('h')
         self.click('tools')
         self.assertEqual(viewer.panel.point.tick, tick)
-        self.assertIn('Before the impact', self.labels())
+        self.assertIn('Before the fall', self.labels())
         self.click('practice_here')
         self.assertEqual(scene.practice.point.tick, tick)
         self.key('n', 0x20000)
@@ -290,16 +360,40 @@ class PracticePointWindowTests(HallWindow, unittest.TestCase):
         start = prompts()
         self.assertIn('P to practice', start)
         self.assertNotIn('Space to replay', start)
+        viewer.seek(50)
+        left, top, right, bottom = viewer.controls['practice_here']
+        with patch.object(scene, 'dev_pointer', return_value=((left + right) // 2, (top + bottom) // 2)):
+            scene.dev_hover(None)
+        self.assertTrue({'P before fall', 'Shift-P exact'} <= prompts())
         self.key('End')
-        self.assertTrue({'P to practice', 'Space to replay'} <= prompts())
+        self.assertTrue({'P before fall', 'Space to replay'} <= prompts())
+        self.assertNotIn('Shift-P exact', prompts())
         with patch('pop2.speedrun_hud.timer_text', wraps=timer_text) as text:
             self.click('practice_here')
         self.assertIn('Space to play   /   Alt-N to return', [call.args[1] for call in text.call_args_list])
-        self.assertEqual(scene.practice.point.tick, viewer.practice_tick())
+        self.assertEqual(scene.practice.point.tick, viewer.practice_target().tick)
         for capacity, halves in ((3, 0), (12, 0), (3, 23), (12, 24)):
             label, x = practice_prompt(512, scene.ui_font, 'Space', scene.hud_text_color, (1, capacity, halves))
             self.assertGreaterEqual(x, 8 + 12 * capacity)
             self.assertLessEqual(x + label.width, 504 - 12 * ((halves + 1) // 2))
+        self.key('n', 0x20000)
+
+    def test_p_rewinds_in_the_middle_of_the_fall_but_tools_can_still_start_the_exact_picture(self):
+        scene = self.fall()
+        viewer = self.viewer(50)
+        self.key('p')
+        self.assertTrue(scene.paused)
+        self.assertEqual(scene.practice.point.tick, 0)
+        self.assertFalse(scene.terrain_motion.falling)
+        self.key('n', 0x20000)
+        viewer = self.viewer(50)
+        self.key('h')
+        self.click('tools')
+        self.assertEqual(viewer.panel.point.tick, 0)
+        self.assertTrue(any('Shift-P exact' in label for label in self.labels()))
+        self.key('P', 1)
+        self.assertTrue(scene.paused and scene.terrain_motion.falling)
+        self.assertEqual(scene.practice.point.tick, 50)
         self.key('n', 0x20000)
 
     def test_death_reuses_cave_art_but_owns_its_drawings_and_ambience(self):
@@ -337,7 +431,7 @@ class PracticePointWindowTests(HallWindow, unittest.TestCase):
     def test_watch_last_death_from_current_run_cannot_start_the_following_attempt(self):
         scene = self.missed_jump()
         death = CurrentRun.paused(scene.recording, scene.game.campaign, 3).last_death()
-        target = practice_points.death_targets(death)[death.count]
+        target = practice_points.death_targets(death)[death.count].tick
         expected = select(death, target)
         self.key('space')
         scene.finish_intro()
@@ -392,11 +486,11 @@ class PracticePointWindowTests(HallWindow, unittest.TestCase):
         self.assertGreater(mixer.get_num_channels(), base)
         with patch.object(engine, 'practice_audio', wraps=engine.practice_audio,
                           side_effect=[RuntimeError('Unavailable'), DEFAULT]):
-            self.key('p')
+            self.key('P', 1)
         self.assertIsNone(scene.practice)
         self.assertIsNotNone(viewer.sound)
         self.assertIn('unavailable', viewer.notice)
-        self.key('p')
+        self.key('P', 1)
         self.assertIsNone(viewer.sound)
         self.assertTrue(scene.paused)
         self.assertEqual(scene.audio.playback.channel_base, base)
@@ -440,7 +534,7 @@ class PracticePointWindowTests(HallWindow, unittest.TestCase):
         before = game.campaign.to_record()
         viewer = self.viewer(50)
         image = viewer.result[0]
-        self.key('p')
+        self.key('P', 1)
         self.assertIsNone(scene.game_menu)
         self.assertTrue(scene.paused)
         self.assertEqual(scene.practice.point.tick, 50)

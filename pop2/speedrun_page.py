@@ -46,6 +46,7 @@ class SpeedrunPage:
     ghost: GhostPage = field(default_factory=GhostPage)
     ultimate: UltimatePage | None = None
     practice_origin: str = 'home'
+    replay_focus: str | int = 'play'
     livesplit: LiveSplit = field(default_factory=LiveSplit)
 
     def open(self, history, *, selected=None):
@@ -267,7 +268,12 @@ class SpeedrunPage:
             return 'hall_close'
         if self.view == 'practice':
             self.view = self.practice_origin
-            self.focus = {'result': 'levels', 'home': 'practice', 'ghost': 'train', '': 'timer'}[self.view]
+            if self.view == 'watch':
+                self.focus = self.replay_focus
+                viewer = self.ghost.viewer
+                viewer.listen(viewer.audio_source)
+            else:
+                self.focus = {'result': 'levels', 'home': 'practice', 'ghost': 'train', '': 'timer'}[self.view]
             self.error = ''
             return 'changed'
         self.focus = {'targets': 'target', 'splits': 'splits', 'bests': 'bests'}.get(self.view, 'timer')
@@ -311,7 +317,7 @@ class SpeedrunPage:
             if self.ghost.viewer.panel:
                 return self.ghost.viewer.panel.key(self, key, backwards)
             if key.lower() in ('p', 'e'):
-                return self.ghost.tool(self, key.lower())
+                return self.ghost.tool(self, key.lower(), exact=backwards)
             self.ghost.viewer.preview.hide()
             if self.ghost.watch_key(self, key):
                 if self.focus == 'full' and not self.ghost.viewer.reel:
@@ -400,6 +406,19 @@ class SpeedrunPage:
             self.options = replace(self.options, entry=3 - self.options.entry)
         elif key in ('skip', 'paired'):
             self.options = replace(self.options, **{key: not getattr(self.options, key)})
+
+    def show_practice_from_replay(self):
+        """A whole attempt in free fall has no safe point. Let Start confirm the level."""
+        viewer = self.ghost.viewer
+        part = viewer.track.section_at(viewer.tick)
+        self.replay_focus = self.focus
+        viewer.playing = viewer.dragging = False
+        viewer.last = None
+        viewer.preview.hide()
+        viewer.close_sound()
+        self.show_practice(level=part.number)
+        if part.number == 7:
+            self.options = replace(self.options, entry=part.entry)
 
     def show_practice(self, *, level=None):
         self.practice_origin = self.view

@@ -117,7 +117,7 @@ class HighlightMenu:
 
     def key(self, page, key, backwards):
         if key.lower() in ('p', 'e'):
-            return page.ghost.tool(page, key.lower())
+            return page.ghost.tool(page, key.lower(), exact=backwards)
         if key.lower() == 'h':
             return self.close(page)
         if key.lower() == 'b':

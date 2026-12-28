@@ -56,6 +56,7 @@ class Section:
         self.stage = Stage()
         self.points = Points()
         self.point_offset = 0
+        self.approach = None  # Local-only point just outside a short death clip.
         self.impact = None
 
     @property

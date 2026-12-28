@@ -1901,6 +1901,9 @@ class WindowControls(InputRouting):
         page = self.game_menu.hall_page = HallOfFamePage(direct_replay=True)
         page.library.videos.queue = self.video_exports
         page.speed.ghost.resources = self.resources
+        page.speed.ghost.settings = self.ghost
+        page.speed.clock = self.speedrun
+        page.speed.log = self.practice_log
         self.apply_game_action(page.speed.ghost.watch(page.speed, clip, ending='death', direct=True))
 
     def development_available(self):

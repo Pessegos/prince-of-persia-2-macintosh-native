@@ -40,14 +40,19 @@ def playable_picture(viewer, tick):
     return point
 
 
-def open_tool(page, key):
+def open_tool(page, key, *, exact=False):
     viewer = page.ghost.viewer
     # A numbered row in the star menu previews a different picture without
     # seeking the player. Its shortcuts act on the highlighted moment.
     mark = viewer.panel.visible[page.focus] if viewer.panel and isinstance(page.focus, int) else None
     if key == 'p':
-        tick = viewer.practice_tick(mark)
-        viewer.practice_point = playable_picture(viewer, tick) if tick is not None else None
+        target = viewer.practice_target(mark, exact=exact)
+        if target and target.level_start:
+            page.show_practice_from_replay()
+            return 'changed'
+        viewer.practice_point = None
+        if target:
+            viewer.practice_point = target.earlier or playable_picture(viewer, target.tick)
         if viewer.practice_point:
             return 'practice_here'
         viewer.notice = 'No practice data at this point.'
@@ -120,14 +125,15 @@ class ToolsMenu(ToolPage):
     def __init__(self, page):
         super().__init__(page)
         viewer = page.ghost.viewer
-        tick = viewer.practice_tick()
-        self.point = practice_points.select(viewer.track, tick) if tick is not None else None
-        page.focus = 'practice_here' if self.point else 'export_clip'
+        self.target = viewer.practice_target()
+        self.point = self.target.point(viewer.track) if self.target else None
+        self.setup = self.target and self.target.level_start
+        page.focus = 'practice_here' if self.point or self.setup else 'export_clip'
 
     @property
     def controls(self):
         items = {}
-        if self.point:
+        if self.point or self.setup:
             items['practice_here'] = (48, 225, 264, 257)
         items['export_clip'] = (274, 225, 464, 257)
         items['back'] = CLOSE
@@ -135,7 +141,7 @@ class ToolsMenu(ToolPage):
 
     def key(self, page, key, backwards):
         if key.lower() in ('p', 'e'):
-            return open_tool(page, key.lower())
+            return open_tool(page, key.lower(), exact=backwards)
         return super().key(page, key, backwards)
 
     def activate(self, page, *, step=1, x=None):
@@ -159,20 +165,26 @@ class ToolsMenu(ToolPage):
         view.text(f'Level {level}', 362, 93, view.white)
         view.text(format_time(viewer.tick), 362, 126, view.gold, width=184, scale=2)
         view.diamond(362, 154, view.gold, 3)
-        if self.point:
-            view.button('practice_here', 'Practice from here')
-            note = ('Ready to practise' if viewer.tick - self.point.tick < 6 else
+        if self.point or self.setup:
+            view.button('practice_here', 'Practice level' if self.setup else 'Practice from here')
+            note = ('Level setup' if self.setup else 'Before the fall' if self.target.before_fall else
+                    'Ready to practise' if viewer.tick - self.point.tick < 6 else
                     'Before the impact' if viewer.death_targets is not None else 'Last playable frame')
             view.text(note, 362, 181, view.muted, width=197)
         else:
             view.text('No practice data', 362, 181, view.muted, width=197)
             view.text('Practice from here', 156, 241, view.muted)
         view.button('export_clip', 'Export clip')
-        hint = {'practice_here': 'Start paused. Your game stays safe.',
+        hint = {'practice_here': 'Choose a starting level.' if self.setup else 'Start paused. Your game stays safe.',
                 'export_clip': 'Trim the video with game sounds.',
                 'back': 'Return to highlights.'}[page.focus]
         view.text(viewer.notice or hint, 256, 275, view.muted, width=410)
-        view.text('P   Practice      E   Export', 51, 309, view.gold, 'left', 278)
+        if self.target and self.target.before_fall and viewer.practice_target(exact=True):
+            hint = 'P  Level' if self.setup else 'P  Before fall'
+            shortcuts = f'{hint}    Shift-P exact   E  Export'
+        else:
+            shortcuts = 'P   Practice      E   Export'
+        view.text(shortcuts, 51, 309, view.gold, 'left', 278)
         view.button('back', 'Back')
         menu_theme.watermark(view.image, PANEL, avoid=(rect,))
         return view.image

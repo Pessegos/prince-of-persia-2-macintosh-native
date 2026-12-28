@@ -116,29 +116,77 @@ def _grounded(part, index, tick):
     return 'footing' not in groups or bool(groups['footing'][0][7])
 
 
-def death_targets(clip):
-    """Map pictures of a single Watch last death clip to local practice ticks.
+def _falling(part, index):
+    groups = part.stage.at(index) or {}
+    if 'player' not in groups:
+        return False
+    flags = groups['player'][0][-1]
+    return bool(flags & FALLING and not flags & ON_LEDGE)
 
-    Exact selections win up to the impact. At and after it, give the player
-    a second to react before the last grounded picture of the same attempt.
-    """
+
+def _approach(ground):
+    lead = ground[-1] - TICKS_PER_SECOND
+    return min(ground, key=lambda tick: abs(tick - lead))
+
+
+def earlier_approach(track, part, first, attempt):
+    """Keep one private state if the fall began before the eight-second cut."""
+    if not first or first >= len(part.ends) or not _falling(part, first):
+        return None
+    index = first - 1
+    while index >= 0 and part.ends[index] > attempt and _falling(part, index):
+        index -= 1
+    if index < 0 or part.ends[index] <= attempt:
+        return None
+    # Allow for the jump or a stumble between the last foothold and the fall.
+    start = bisect_right(part.ends, max(attempt, part.ends[index] - 4 * TICKS_PER_SECOND))
+    ground = []
+    for i in part.points.available(start, index + 1):
+        tick = part.ends[i - 1] if i else 0
+        if _grounded(part, i, tick):
+            ground.append(tick)
+    if ground:
+        return select(track, part.start + _approach(ground))
+
+
+@dataclass(frozen=True)
+class PracticeTarget:
+    """A frame in this clip, an earlier private state, or level setup."""
+
+    tick: int | None
+    before_fall: bool = False
+    earlier: 'Point | None' = None
+
+    @property
+    def level_start(self):
+        return self.tick is None and self.earlier is None
+
+    def point(self, track):
+        return select(track, self.tick) if self.tick is not None else self.earlier
+
+
+def death_targets(clip):
+    """Only rewind an uninterrupted fall into the final impact, across cuts."""
     part, = clip.levels.values()
     stop = len(part.ends) if part.impact is None else part.impact
     first = part.point_offset
     targets = {}
     for index in part.points.available(first, first + stop):
         local = index - first
-        targets[local] = part.ends[local - 1] if local else 0
-    if targets:
-        ground = [tick for index, tick in targets.items() if _grounded(part, index, tick)]
-        if ground:
-            lead = ground[-1] - TICKS_PER_SECOND
-            start = min(ground, key=lambda tick: abs(tick - lead))
+        targets[local] = PracticeTarget(part.ends[local - 1] if local else 0)
+    if targets or part.approach:
+        fall = stop
+        while fall and _falling(part, fall - 1):
+            fall -= 1
+        ground = [t.tick for i, t in targets.items() if i < fall and _grounded(part, i, t.tick)]
+        if fall < stop:
+            target = PracticeTarget(_approach(ground) if ground else None, True,
+                                    part.approach if not fall else None)
         else:
-            # A very short retry can begin in mid-air.
-            start = next(iter(targets.values()))
+            target = PracticeTarget(_approach(ground)) if ground else next(iter(targets.values()), None)
         # Include the stop cursor even if there is no death animation.
-        targets.update(dict.fromkeys(range(stop, len(part.ends) + 1), start))
+        if target:
+            targets.update(dict.fromkeys(range(fall, len(part.ends) + 1), target))
     return targets
 
 
