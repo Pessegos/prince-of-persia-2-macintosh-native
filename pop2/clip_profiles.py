@@ -44,10 +44,11 @@ def video_options(profile, options, *, full_colour=False):
         # P3 keeps the game renderer busy on Blackwell. P6 spends more
         # encoder time to compress the highest-fidelity setting.
         args = ['h264_nvenc', '-preset', ('p2', 'p3', 'p6')[tier], '-tune', 'hq']
-        if full_colour:
+        if full_colour or options.filter != 'original':
             # Variable rate control can starve the colour channels in
             # dense masks, even at very low CQ settings on Blackwell.
-            args += ['-rc', 'constqp', '-qp', '8']
+            # Use a fixed quantiser on the finished phosphor pattern.
+            args += ['-rc', 'constqp', '-qp', ('20', '12', '8')[tier]]
         else:
             if tier == 0 and options.scale == 4:
                 quant = '20'  # Less noise at the edges of repeated 4x4 pixel blocks.
@@ -57,6 +58,8 @@ def video_options(profile, options, *, full_colour=False):
             # Raising QP can *increase* the cost of sharp static rooms on
             # AMF. Give action a peak allowance without dropping pictures.
             rate = {2: 580, 4: 1000, 6: 2400}[options.scale]
+            if options.filter != 'original':
+                rate = max(rate, round(1250 * options.video_rate()))
             args = ['h264_amf', '-quality', 'balanced', '-rc', 'vbr_peak', '-frame_skipping', '0',
                     '-b:v', f'{rate}k', '-maxrate:v', f'{rate * 3}k', '-bufsize:v', f'{rate * 3}k']
         else:
@@ -75,6 +78,8 @@ def video_options(profile, options, *, full_colour=False):
     elif profile in ('videotoolbox', 'apple_cpu'):
         choose = '-require_sw' if profile == 'apple_cpu' else '-allow_sw'
         rate = (1, 2, 4)[tier] * options.scale
+        if options.filter != 'original':
+            rate = max(rate, round(1.25 * options.video_rate()))
         args = ['h264_videotoolbox', choose, '1' if profile == 'apple_cpu' else '0', '-b:v', f'{rate}M']
     elif profile == 'x264':
         args = ['libx264', '-preset', 'veryfast', '-crf', quant]

@@ -24,6 +24,17 @@ QUALITIES = ('Compact', 'High', 'Maximum')
 ENCODERS = ('Auto', 'CPU', 'GPU')
 FILTERS = ('original', 'crt_mac', 'crt_arcade', *PRESETS)
 
+# Approximate video megabits/sec at 2x, 4x and 6x. A mask varies at
+# output resolution even inside a single flat pixel of the game.
+# The two columns are High (4:2:0) and Maximum (normally 4:4:4).
+VIDEO_RATES = {
+    'original':        ((.8, 1.3, 3.8), (1.3, 1.6, 4.4)),
+    'crt_mac':         ((1.1, 2.4, 5.4), (1.8, 5.2, 12.0)),
+    'crt_arcade':      ((1.3, 3.5, 8.0), (2.1, 7.3, 16.0)),
+    'shader_aperture': ((1.4, 3.2, 6.7), (2.7, 7.8, 16.0)),
+    'shader_royale':   ((1.6, 4.4, 11.0), (3.2, 12.0, 27.0)),
+}
+
 
 def installed_sources(directory=ASSET_DIR / 'audio'):
     """Offline mixing also works when the computer has no audio device."""
@@ -90,11 +101,24 @@ class Settings:
         except OSError:
             pass  # A read-only profile must still allow export to another drive.
 
+    def video_rate(self):
+        # A custom preset can do anything. Budget for a dense CRT mask.
+        high, maximum = VIDEO_RATES.get(self.filter, VIDEO_RATES['shader_royale'])
+        index = SCALES.index(self.scale)
+        if self.quality == 'Maximum':
+            return maximum[index]
+        if self.quality == 'Compact':
+            return high[index] * (.65 if self.filter == 'original' else .55)
+        return high[index]
+
     def size(self, seconds):
         """Approximate MB, not a byte limit. Variable quality depends on motion."""
-        # A long run contains still rooms and quiet passages. Short action
-        # clips start with a keyframe and tend to need more bits per second.
-        video = {2: .55, 4: 1.3, 6: 3.8}[self.scale]
-        factor = {'Compact': .65, 'High': 1, 'Maximum': 1.45}[self.quality]
-        picture_bits = video * factor * (seconds + .5 * min(seconds, 30))
+        # The first full picture of a filtered clip can cost several
+        # seconds of ordinary frames, even for a cut lasting just one tick.
+        if not seconds:
+            return 0
+        overhead = 1.3 if self.filter == 'original' else 3.8
+        if self.filter != 'original' and self.scale == 2 and self.quality != 'Maximum':
+            overhead = 1.5
+        picture_bits = self.video_rate() * (seconds + overhead)
         return (picture_bits + seconds * .16 * len(self.tracks)) / 8

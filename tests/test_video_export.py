@@ -107,6 +107,36 @@ class VideoTests(unittest.TestCase):
         self.assertLess(replace(options, scale=2).size(3600), options.size(3600))
         self.assertLess(options.size(3600), replace(options, scale=6).size(3600))
 
+    def test_mask_estimates_allow_for_a_large_keyframe_and_the_chosen_chroma(self):
+        for key in ('crt_mac', 'crt_arcade', 'shader_aperture', 'shader_royale', 'slang:' + 'f'*64):
+            high = Settings(filter=key)
+            compact = replace(high, quality='Compact')
+            full = replace(high, quality='Maximum')
+            self.assertLess(compact.size(60), high.size(60))
+            self.assertLess(high.size(60), full.size(60))
+            self.assertLess(Settings().size(60), high.size(60))
+            self.assertLess(replace(full, scale=2).size(60), full.size(60))
+            self.assertLess(full.size(60), replace(full, scale=6).size(60))
+            self.assertGreater(high.size(1), high.size(60) / 60)
+            self.assertEqual(full.size(0), 0)
+        royale = Settings(6, 'Maximum', filter='shader_royale')
+        self.assertGreater(royale.size(1/60), 8)
+        self.assertLess(royale.size(2), 30)
+
+    def test_filtered_quality_presets_leave_room_for_the_mask_at_six_times_size(self):
+        compact = Settings(6, 'Compact', filter='shader_royale')
+        for profile in ('amf', 'videotoolbox', 'apple_cpu'):
+            def rate(options):
+                args = video_options(profile, options)
+                return int(args[args.index('-b:v') + 1][:-1])
+            self.assertGreater(rate(compact), rate(replace(compact, filter='original')))
+        for quality, qp in (('Compact', '20'), ('High', '12')):
+            opts = replace(compact, quality=quality)
+            args = video_options('nvenc', opts)
+            self.assertEqual(args[args.index('-qp') + 1], qp)
+            self.assertIn('nv12', args)
+            self.assertNotIn('-qp', video_options('nvenc', replace(opts, filter='original')))
+
     def test_presets_scale_the_image_and_name_tracks_in_player_order(self):
         options = Settings(6, 'High', 'GPU', ('dos-mt32', 'effects'))
         args, _ = command('helper', self.root / 'movie.mp4', options, 'nvenc', 73, 15, 3)
