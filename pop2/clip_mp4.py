@@ -17,7 +17,7 @@ from pop2.clip_mix import Mix
 from pop2.clip_profiles import (GPU, NAMES, TRIAL_PICTURES, audio_options, candidates,
                                 full_colour_profiles, video_options)
 from pop2.clip_settings import LABELS
-from pop2.clip_stream import header, name_tracks, packet
+from pop2.clip_stream import has_full_colour, header, name_tracks, packet
 from pop2.ghost_pictures import ReplayPictures
 
 
@@ -42,6 +42,10 @@ def command(binary, path, settings, profile, ticks, count, last, *, full_colour=
         # Already filtered and packed on the GPU. Only the encoder's
         # required planar-to-interleaved layout conversion may remain.
         resize = 'scale=iw:ih:flags=neighbor:in_color_matrix=bt709:out_color_matrix=bt709:in_range=tv:out_range=tv'
+    if full_colour:
+        # Pin the *filter output* as well as the encoder input. A scale
+        # filter can otherwise negotiate 4:2:0 even with +yuv444p.
+        resize += ',format=yuv444p'
     args = [str(binary), '-nostdin', '-loglevel', 'error', '-y', '-f', 'matroska', '-i', 'pipe:0',
             '-map', '0:v:0', '-map', '0:a', '-map_metadata', '-1', '-filter_threads', str(min(2, threads)),
             '-vf', resize, *video_options(profile, settings, full_colour=full_colour), '-color_range', 'tv',
@@ -100,21 +104,31 @@ class EncoderInput:
                 self.process.kill()
                 return
 
-    def write(self, data):
+    def _send(self, data=None):
         # A pause can last indefinitely between packets. A single pipe
         # write cannot legitimately block for minutes, even on a slow CPU.
         if not self.probe:
             self.deadline = time.monotonic() + 120
         try:
-            self.process.stdin.write(data)
+            if data is None:
+                self.process.stdin.close()
+            else:
+                self.process.stdin.write(data)
+        except OSError as exc:
+            # Like Popen.communicate, recognise Windows EINVAL on a pipe
+            # closed by the child. Keep unrelated file and renderer errors.
+            if exc.errno == errno.EINVAL:
+                raise BrokenPipeError('Encoder closed its input') from exc
+            raise
         finally:
-            if not self.probe:
+            if not self.probe and data is not None:
                 self.deadline = None
 
+    def write(self, data):
+        self._send(data)
+
     def close(self):
-        if not self.probe:
-            self.deadline = time.monotonic() + 120
-        self.process.stdin.close()
+        self._send()
 
 
 def _packing(settings, full_colour):
@@ -147,8 +161,12 @@ def encode(binary, path, settings, profile, totals, pictures, *, probe=False, fu
             # The Matroska header can still be buffered when a shader
             # fails or the player cancels before the first picture.
             # Flush here so Popen.__exit__ cannot replace the cause.
-            with suppress(BrokenPipeError):
+            # Windows can also return EINVAL for this last write to a
+            # dead child. The normal close above still checks for errors.
+            with suppress(OSError):
                 process.stdin.close()
+    if full_colour and not has_full_colour(path):
+        return False
     name_tracks(path, [LABELS[t] for t in settings.tracks])
     return True
 

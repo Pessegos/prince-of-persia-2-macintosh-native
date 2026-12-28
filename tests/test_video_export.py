@@ -22,7 +22,7 @@ from pop2.clip_mix import Mix
 from pop2.clip_mp4 import _write, check_device, command, encode
 from pop2.clip_profiles import candidates, full_colour_profiles, video_options
 from pop2.clip_settings import LABELS, Settings, installed_sources
-from pop2.clip_stream import header, name_tracks
+from pop2.clip_stream import has_full_colour, header, name_tracks
 from pop2.clip_video import Clip, encoder, spans
 from pop2.ghost_sound import MUSIC, SILENCE
 from pop2.ghost_track import Track
@@ -178,6 +178,7 @@ class VideoTests(unittest.TestCase):
         for profile in ('nvenc', 'x264', 'vp9'):
             args, _ = command('helper', 'movie.mp4', opts, profile, 73, 15, 3, full_colour=True)
             self.assertEqual(args[args.index('-pix_fmt') + 1], '+yuv444p')
+            self.assertTrue(args[args.index('-vf') + 1].endswith(',format=yuv444p'))
         with self.assertRaises(ValueError):
             video_options('amf', opts, full_colour=True)
 
@@ -212,6 +213,27 @@ class VideoTests(unittest.TestCase):
         self.assertEqual(reports, ['NVIDIA  4:4:4', 'CPU  4:4:4', 'CPU  4:2:0'])
         self.assertEqual(path.read_bytes(), b'compatible')
 
+    def test_only_the_first_video_sample_description_can_confirm_full_colour(self):
+        avc = bytes.fromhex('01f4001fffe1000567f4001f9101000268effff8f800')
+        vp9 = bytes.fromhex('01000000011f860202010000')
+        decoy = box(b'mdat', box(b'avcC', avc) + box(b'vpcC', vp9))
+        path = self.root / 'clip.mp4'
+
+        def track(codec, tag, body):
+            entry = box(codec, bytes(78) + box(tag, body))
+            samples = box(b'stsd', struct.pack('>II', 0, 1) + entry)
+            return box(b'trak', box(b'mdia', box(b'minf', box(b'stbl', samples))))
+
+        for codec, tag, valid, invalid in (
+                (b'avc1', b'avcC', avc, avc[:-4] + b'\xfd\xf8\xf8\x00'),
+                (b'vp09', b'vpcC', vp9, bytes.fromhex('01000000001f800202010000'))):
+            good = track(codec, tag, valid)
+            path.write_bytes(decoy + box(b'moov', good))
+            self.assertTrue(has_full_colour(path))
+            for bad in (invalid, valid[:6], b''):
+                path.write_bytes(decoy + box(b'moov', track(codec, tag, bad) + good))
+                self.assertFalse(has_full_colour(path))
+
     def test_closing_a_stopped_encoder_preserves_the_original_filter_error_or_cancellation(self):
         from pop2.clip_filters import FilterError
         from pop2.clip_video import Cancelled
@@ -220,7 +242,7 @@ class VideoTests(unittest.TestCase):
             def close(self):
                 if not self.closed:
                     super().close()
-                    raise BrokenPipeError('Buffered header flushed after encoder stopped')
+                    raise self.error
 
         def pictures(error):
             raise error
@@ -232,6 +254,8 @@ class VideoTests(unittest.TestCase):
                 process = context.__enter__.return_value
                 process.poll.return_value = None
                 process.stdin = BufferedInput()
+                process.stdin.error = (OSError(errno.EINVAL, 'Stopped Windows pipe') if isinstance(error, BrokenPipeError)
+                                       else BrokenPipeError('Buffered header flushed after encoder stopped'))
                 context.__exit__.side_effect = lambda *args: process.stdin.close()
                 args = 'helper', self.root/'movie.mp4', Settings(filter='shader_royale'), 'vp9', (6, 1, 6)
                 if isinstance(error, BrokenPipeError):
@@ -242,6 +266,20 @@ class VideoTests(unittest.TestCase):
                     self.assertIs(raised.exception, error)
                 process.kill.assert_called_once()
                 self.assertTrue(process.stdin.closed)
+
+    def test_closed_encoder_stdin_can_report_einval_on_write_or_final_flush(self):
+        args = 'helper', self.root / 'movie.mp4', Settings(), 'vp9', (5, 1, 5)
+        for operation in ('write', 'close'):
+            with self.subTest(operation=operation), patch('pop2.clip_mp4.subprocess.Popen') as popen:
+                process = popen.return_value.__enter__.return_value
+                getattr(process.stdin, operation).side_effect = OSError(errno.EINVAL, 'Driver stopped')
+                self.assertFalse(encode(*args, [(b'picture', 5, (b'audio',))], probe=True))
+        with patch('pop2.clip_mp4.subprocess.Popen') as popen:
+            process = popen.return_value.__enter__.return_value
+            process.stdin.write.side_effect = OSError(errno.ENOSPC, 'Disk full')
+            with self.assertRaises(OSError) as raised:
+                encode(*args, (), probe=True)
+            self.assertEqual(raised.exception.errno, errno.ENOSPC)
 
     def test_pipe_runs_ahead_by_at_most_four_and_preserves_every_byte(self):
         rendered, writing, release = [], Event(), Event()

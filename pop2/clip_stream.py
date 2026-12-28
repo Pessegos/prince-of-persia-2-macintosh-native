@@ -74,6 +74,39 @@ def _boxes(file, start, end):
         start += size
 
 
+def has_full_colour(path):
+    """Verify FFmpeg's own 8-bit 4:4:4 output before announcing it as saved."""
+    with path.open('rb') as file:
+        start, end = 0, path.stat().st_size
+        # We map video first. Walk only its sample description. The movie
+        # payload can span gigabytes and contain arbitrary lookalike bytes.
+        for expected in (b'moov', b'trak', b'mdia', b'minf', b'stbl', b'stsd'):
+            for tag, left, right in _boxes(file, start, end):
+                if tag == expected:
+                    start, end = left, right
+                    break
+            else:
+                return False
+        # Skip the full-box flags and entry count, then the fixed fields
+        # of the visual sample entry. No probe executable is required.
+        for codec, pos, stop in _boxes(file, start + 8, end):
+            if codec not in (b'avc1', b'vp09'):
+                continue
+            for tag, left, right in _boxes(file, pos + 78, stop):
+                file.seek(left)
+                if codec == b'avc1' and tag == b'avcC' and right - left >= 11:
+                    # High 4:4:4 Predictive. FFmpeg writes chroma_format_idc,
+                    # both bit depths and zero SPS extensions after the PPS.
+                    profile = file.read(2)
+                    file.seek(right - 4)
+                    return profile == b'\x01\xf4' and file.read(4) == b'\xff\xf8\xf8\x00'
+                if codec == b'vp09' and tag == b'vpcC' and right - left >= 12:
+                    # Version 1, profile 1, depth 8, chromaSubsampling 3.
+                    config = file.read(7)
+                    return config[0] == 1 and config[4] == 1 and config[6] >> 1 == 0x43
+    return False
+
+
 def name_tracks(path, titles):
     """Keep handler_name and give mpv a real per-track title too.
 

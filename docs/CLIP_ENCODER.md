@@ -32,7 +32,9 @@ that scales the image can soften the mask. Compare at the saved size.
 Maximum tries NVIDIA H.264 in 4:4:4 where available, then a software
 4:4:4 encoder. Source installs can use libx264. All packages include
 VP9 profile 1 for software 4:4:4. Choosing **CPU** skips NVIDIA.
-FFmpeg must accept the requested pixel format without substitution.
+The filter and encoder both request 4:4:4. Before reporting success the
+game reads the video sample description in the completed MP4 and checks
+the H.264 or VP9 colour format.
 If these attempts fail, the normal 4:2:0 choices remain available at
 the highest quality setting. Maximum can take longer and needs a
 compatible player. Full colour refers to chroma sampling. The BT.709
