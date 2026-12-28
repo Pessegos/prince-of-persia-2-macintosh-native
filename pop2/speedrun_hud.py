@@ -57,6 +57,19 @@ def timer_text(font, label, color):
     return line
 
 
+def practice_prompt(width, font, play, color, meters):
+    """Keep both actions legible between the actual bottle strips."""
+    label = timer_text(font, f'{play} to play   /   Alt-N to return', color)
+    _, capacity, halves = meters
+    left = 8 + 12 * capacity
+    right = width - 8 - 12 * ((halves + 1) // 2)
+    if right <= left:
+        return label, (width - label.width) // 2
+    if label.width > right - left:
+        label = label.resize((right - left, label.height), Image.Resampling.NEAREST)
+    return label, max(left, min((width - label.width) // 2, right - label.width))
+
+
 def draw_timer(viewport, font, top, reading, color):
     """Only paint in the empty centre of the black bar between the two meters."""
     label, delta = reading

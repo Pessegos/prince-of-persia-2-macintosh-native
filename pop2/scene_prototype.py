@@ -23,7 +23,7 @@ from pop2.practice import PracticeLog
 from pop2.livesplit import LiveSplit
 from pop2.practice_controls import PracticeControls
 from pop2.speedrun import Speedrun
-from pop2.speedrun_hud import draw_retry, draw_timer
+from pop2.speedrun_hud import draw_retry, draw_timer, practice_prompt
 from pop2.combat import (
     PLAYER_COMBAT_TURN_SEQUENCE, contact_allowed, strike_pose,
 )
@@ -4987,9 +4987,10 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
                     self.pause_text if self.paused else
                     self.restart_text if self.death.prompt_visible else
                     self.ui_font.text(message, self.hud_text_color) if message else None)
+        hud_x = None
         if self.paused and not notice and getattr(self.practice, 'point', None):
             play = self.pad_label('a') if getattr(self, 'last_input_device', None) == 'pad' else 'Space'
-            hud_text = self.ui_font.text(f'{play} to play   /   Alt+N to exit', self.hud_text_color)
+            hud_text, hud_x = practice_prompt(VIEWPORT_WIDTH, self.ui_font, play, self.hud_text_color, meters)
         replay_bounds = None
         if flash is not None and notice is None and not self.paused and hud_text is not None:
             hud_text = flash_viewport(hud_text, flash)
@@ -5016,8 +5017,9 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
                 and self.dev_menu is None and self.game_menu is None):
             ink = (self.pause_text if notice is not None else hud_text).getbbox()
             pause_y = ROOM_HEIGHT + (VIEWPORT_HEIGHT - ROOM_HEIGHT - (ink[3] - ink[1])) // 2 - ink[1]
-            viewport.paste(hud_text, ((VIEWPORT_WIDTH - hud_text.width) // 2,
-                                      pause_y), hud_text)
+            if hud_x is None:
+                hud_x = (VIEWPORT_WIDTH - hud_text.width) // 2
+            viewport.paste(hud_text, (hud_x, pause_y), hud_text)
         elif ((ghost_gap or show_timer)
               and self.dev_menu is None and self.game_menu is None and self.demo is None
               and not self.paused and self.combat is not None

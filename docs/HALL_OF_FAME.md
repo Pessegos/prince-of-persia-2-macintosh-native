@@ -844,8 +844,9 @@ a small red and gold diamond. Point at the text to highlight it, then
 click to watch the same clip as **Watch last death**. You can also press
 **R** or the button shown for your controller (**LB** on Xbox, **L1** on
 PlayStation or **L** on Nintendo). The clip skips films and stops on
-the final picture. **Space** in the player pauses, resumes or plays
-again. **Back**, **Esc** or the right face button returns to the
+the final picture. **Space** in the player pauses or resumes playback.
+At the end, **Space to replay** starts the clip again. **Back**, **Esc**
+or the right face button returns to the
 same prompt. Press **Space** there to retry. Watching a death again
 leaves the attempt count and the game clock alone.
 
@@ -877,16 +878,23 @@ comparisons and ghost targets, including Ultimate.
 ### Practice from here
 
 In the replay player, seek to a picture and press **P** or choose
-**★ → Tools → Practice from here**. Try **R** after a death, rewind to
-the approach to the jump, then press **P**. The practice starts paused.
-**Space** starts play. After dying, **Space** retries that point.
-**Alt+N** or **F1 → End practice** returns to the suspended game. A trial
+**★ → Tools → Practice from here**. In **Watch last death**, you can
+also click **P to practice** in the upper right when a playable point
+is available. A picture chosen before impact starts at that exact point,
+even in midair. At impact or at the end of the clip, practice goes back
+to roughly a second before the last grounded picture of that attempt.
+If the whole clip was airborne it uses the earliest available point.
+
+Practice starts paused. **Space** starts play. After dying, **Space**
+retries that point. **Alt+N** (shown as **Alt-N to return**) or
+**F1 → End practice** returns to the suspended game, including the
+original retry prompt if you came from there. A trial
 from a replay cannot replace a full-level record or unlock a scene.
 Its activity belongs to Practice in Statistics.
 
 In **Watch both**, switch to the Prince you want to control first.
-The untimed death animation uses the last available playable picture
-before impact. An earlier picture usually gives you more time to react.
+In full recordings the untimed death animation uses the last playable
+picture before impact. Seek earlier for more time to react.
 Held keys from the replay are released. You decide the next inputs.
 
 [Playable points](../pop2/practice_points.py) use a private, compressed

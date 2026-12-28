@@ -46,7 +46,8 @@ def open_tool(page, key):
     # seeking the player. Its shortcuts act on the highlighted moment.
     mark = viewer.panel.visible[page.focus] if viewer.panel and isinstance(page.focus, int) else None
     if key == 'p':
-        viewer.practice_point = playable_picture(viewer, mark.tick if mark else viewer.tick)
+        tick = viewer.practice_tick(mark)
+        viewer.practice_point = playable_picture(viewer, tick) if tick is not None else None
         if viewer.practice_point:
             return 'practice_here'
         viewer.notice = 'No practice data at this point.'
@@ -119,7 +120,8 @@ class ToolsMenu(ToolPage):
     def __init__(self, page):
         super().__init__(page)
         viewer = page.ghost.viewer
-        self.point = practice_points.select(viewer.track, viewer.tick)
+        tick = viewer.practice_tick()
+        self.point = practice_points.select(viewer.track, tick) if tick is not None else None
         page.focus = 'practice_here' if self.point else 'export_clip'
 
     @property
@@ -159,7 +161,8 @@ class ToolsMenu(ToolPage):
         view.diamond(362, 154, view.gold, 3)
         if self.point:
             view.button('practice_here', 'Practice from here')
-            note = ('Last playable frame' if viewer.tick - self.point.tick >= 6 else 'Ready to practise')
+            note = ('Ready to practise' if viewer.tick - self.point.tick < 6 else
+                    'Before the impact' if viewer.death_targets is not None else 'Last playable frame')
             view.text(note, 362, 181, view.muted, width=197)
         else:
             view.text('No practice data', 362, 181, view.muted, width=197)

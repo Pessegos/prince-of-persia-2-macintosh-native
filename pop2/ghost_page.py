@@ -101,6 +101,10 @@ class GhostPage:
         story = finish is not None or ending in ('recording', 'end', 'impact')
         self.viewer = RouteViewer(track, self.resources, comparison=comparison, timelines=timelines,
                                   story=story, victory=finish is not None)
+        if ending == 'death' and len(track.levels) == 1:
+            from pop2.practice_points import death_targets
+
+            self.viewer.death_targets = death_targets(track)
         preferences = load_preferences()
         self.viewer.markers = preferences.replay_markers
         self.viewer.cutscenes = story and preferences.replay_cutscenes
@@ -172,6 +176,8 @@ class GhostPage:
                 return self.viewer.panel.activate(page, step=step, x=x)
             if key == 'highlights':
                 self.open_highlights(page)
+            elif key == 'practice_here':
+                return self.tool(page, 'p')
             elif key == 'marker':
                 pin = self.viewer.pin_at(x)
                 if pin and pin.count > 1:
@@ -247,7 +253,7 @@ class GhostPage:
         changed = view.hover(x if target in ('seek', 'marker') else None, marker=target == 'marker', near=near)
         if target == 'marker':
             target = 'seek'
-        if target is None and page.focus == 'highlights':
+        if target is None and page.focus in ('highlights', 'practice_here'):
             target = 'play'
         if target is not None and target != page.focus:
             page.focus = target

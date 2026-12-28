@@ -68,6 +68,7 @@ class RouteViewer(ReplayPictures):
         self.selected = None
         self.panel = None
         self.practice_point = None
+        self.death_targets = None
         self.markers = 'auto'
         self.near_bar = False
         self.notice = ''
@@ -225,11 +226,26 @@ class RouteViewer(ReplayPictures):
         self.levels = [s.start for s in self.track.levels.values()]
         self.visits = [s.start + v.tick for s in self.track.levels.values() for v in s.visits]
 
+    def practice_tick(self, moment=None):
+        """Only the impact of a last-death clip has a special retry target."""
+        position = moment.tick if moment else self.position
+        if self.death_targets is None:
+            return int(position)
+        part, = self.track.levels.values()
+        return self.death_targets.get(bisect_right(part.ends, position))
+
+    @property
+    def practice_box(self):
+        y = 28 if self.reel else 5
+        return 367, y, 505, y + 22
+
     @property
     def controls(self):
         if self.panel:
             return self.panel.controls
         items = DUAL_CONTROLS if self.comparison else CONTROLS
+        if self.death_targets is not None and self.practice_tick() is not None:
+            items = {**items, 'practice_here': self.practice_box}
         if self.reel:
             y = 24 if self.comparison else 1
             return {**items, 'full': (393, y, 509, y + 20)}
@@ -520,6 +536,18 @@ class RouteViewer(ReplayPictures):
             draw.rectangle((91, y - 11, 421, y + 11), fill=c('#1c1c1c'), outline=gold)
             text(message, 256, y, white, 318)
 
+    def draw_death_shortcuts(self, draw, text, focus, gold, white):
+        left, top, right, bottom = self.practice_box
+        y = (top + bottom) // 2
+        if self.practice_tick() is not None:
+            selected = focus == 'practice_here'
+            draw.rectangle(self.practice_box, fill=c('#303030' if selected else '#1c1c1c'),
+                           outline=gold if selected else c('#626262'))
+            text('P to practice', (left + right) // 2, y, white if selected else gold, right - left - 10)
+        if self.position == self.total and not self.playing:
+            draw.rectangle((7, top, 161, bottom), fill=c('#1c1c1c'))
+            text('Space to replay', 84, y, white, 146)
+
     def draw_meters(self, image, font, white):
         if self.meters is None:
             return
@@ -571,6 +599,8 @@ class RouteViewer(ReplayPictures):
             self.draw_comparison(image, draw, text, focus, gold, white)
         draw.rectangle((max(1, x - 1), 359, min(510, x + 1), 365), fill=white)
         self.draw_highlights(image, draw, text, focus, gold, white)
+        if self.death_targets is not None:
+            self.draw_death_shortcuts(draw, text, focus, gold, white)
         self.preview.draw(image, draw, text, gold, white)
         labels = {'back': 'Back', 'rate': f'{self.rate:g}x'}
         for key in ('back', 'previous', 'play', 'next', 'rate', 'highlights'):

@@ -63,6 +63,32 @@ class PointFilesTests(unittest.TestCase):
             self.assertEqual(loaded.ticks, self.track.ticks)
             self.assertIsNone(select(loaded, 0))
 
+    def test_an_impact_never_uses_the_next_attempts_private_state(self):
+        from pop2.current_run import death_clip
+        from pop2.ghost_track import Death
+
+        extra = Track()
+        segment(extra, 4, [pose(4, life=0)] * 4)
+        clip = death_clip(self.track, Death(4, 140, extra))
+        # Frames 28..31 in the shared point store belong to the retry.
+        self.assertEqual(select(clip, 140).raw, b'27')
+        self.assertEqual(select(clip, clip.ticks).raw, b'27')
+
+    def test_death_targets_only_use_available_frames_of_this_clip(self):
+        from pop2.current_run import death_clip
+        from pop2.ghost_track import Death
+
+        clip = death_clip(self.track, Death(4, 350))
+        part = clip.levels[4]
+        part.points.blocks[0] = b'broken'
+        targets = practice_points.death_targets(clip)
+        self.assertNotIn(31, targets)
+        self.assertEqual(targets[32], 160)
+        self.assertEqual(targets[69], 345)
+        self.assertIn(targets[70], range(160, 345))
+        part.points = practice_points.Points()
+        self.assertEqual(practice_points.death_targets(clip), {})
+
     def test_an_expansion_limit_and_invalid_compressed_data_are_local_failures(self):
         import zlib
 
@@ -157,6 +183,124 @@ class PracticePointWindowTests(HallWindow, unittest.TestCase):
         viewer.seek(tick)
         scene.redraw_menu()
         return viewer
+
+    def missed_jump(self):
+        # The opening run of level four. Release Shift too early to catch
+        # the ledge. Wait at the start so the clip also crosses a block
+        # boundary and has a nonzero offset in the campaign's point store.
+        scene = self.scene
+        scene.advance_animation_now = lambda: None
+        scene.load_level(4)
+        self.tick(65)
+        scene.horizontal_key(None, 1, True)
+        self.tick(3)
+        scene.horizontal_key(None, 1, False)
+        self.tick(13)
+        scene.horizontal_key(None, 1, True)
+        self.tick(21)
+        scene.set_key_state('shift', True)
+        scene.set_key_state('up', True)
+        self.tick(2)
+        scene.set_key_state('shift', False)
+        scene.set_key_state('up', False)
+        scene.horizontal_key(None, 1, False)
+        self.tick(60)
+        self.assertTrue(scene.death.prompt_visible)
+        return scene
+
+    def test_watch_last_death_keeps_the_selected_room_but_lets_you_redo_the_missed_jump_at_the_end(self):
+        scene = self.missed_jump()
+        game, recording = scene.game, scene.recording
+        before = game.campaign.to_record()
+        viewer = self.viewer(0)
+        part = viewer.track.levels[4]
+        self.assertGreater(part.point_offset, 0)
+        self.assertEqual([v.room + 1 for v in part.visits], [1, 2, 4, 6, 10, 23, 22])
+        self.assertIn('practice_here', viewer.controls)
+        # The click and the shortcut must refer to the displayed frame,
+        # even mid-fall. Returning must not commit a campaign retry.
+        exact = part.visits[-2].tick
+        viewer.seek(exact)
+        scene.redraw_menu()
+        self.click('practice_here')
+        self.assertTrue(scene.paused and scene.terrain_motion.falling)
+        self.assertEqual((scene.practice.point.tick, scene.room_id + 1), (exact, 23))
+        self.key('n', 0x20000)
+
+        viewer = self.viewer(part.ends[part.impact - 1])
+        target = viewer.practice_tick()
+        self.assertLess(target, part.visits[1].tick)
+        self.key('End')
+        self.assertEqual(viewer.practice_tick(), target)
+        self.key('space')
+        self.assertEqual(viewer.position, 0)
+        self.assertTrue(viewer.playing)
+        self.key('End')
+        self.key('p')
+        self.assertEqual(scene.practice.point.tick, target)
+        self.assertTrue(scene.paused and not scene.terrain_motion.falling)
+        self.key('space')
+        scene.horizontal_key(None, 1, True)
+        self.tick(12)
+        scene.set_key_state('shift', True)
+        scene.set_key_state('up', True)
+        self.tick(3)
+        scene.set_key_state('up', False)
+        self.tick(16)
+        self.assertTrue(scene.ledge_hanging and scene.combat.player.alive)
+        self.key('n', 0x20000)
+        self.assertIs(scene.game, game)
+        self.assertIs(scene.recording, recording)
+        self.assertEqual(game.campaign.to_record(), before)
+        self.assertTrue(scene.retry_replay_visible)
+
+    def test_last_death_tools_and_shortcut_agree_and_an_old_clip_offers_no_button(self):
+        scene = self.fall()
+        viewer = self.viewer(scene.recording.ticks)
+        tick = viewer.practice_tick()
+        self.key('h')
+        self.click('tools')
+        self.assertEqual(viewer.panel.point.tick, tick)
+        self.assertIn('Before the impact', self.labels())
+        self.click('practice_here')
+        self.assertEqual(scene.practice.point.tick, tick)
+        self.key('n', 0x20000)
+        scene.recording.levels[4].points = practice_points.Points()
+        viewer = self.viewer(0)
+        self.assertNotIn('practice_here', viewer.controls)
+        self.key('End')
+        self.assertNotIn('practice_here', viewer.controls)
+        self.key('p')
+        self.assertIsNone(scene.practice)
+        self.assertIn('No practice data', viewer.notice)
+        self.key('Escape')
+        self.assertTrue(scene.retry_replay_visible)
+
+    def test_death_prompts_follow_playback_and_leave_room_for_both_meters(self):
+        from pop2.speedrun_hud import practice_prompt, timer_text
+
+        scene = self.fall()
+        viewer = self.viewer(0)
+
+        def prompts():
+            with patch('pop2.ghost_viewer.timer_text', wraps=timer_text) as text:
+                scene.redraw_menu()
+            return {call.args[1] for call in text.call_args_list}
+
+        start = prompts()
+        self.assertIn('P to practice', start)
+        self.assertNotIn('Space to replay', start)
+        self.key('End')
+        self.assertTrue({'P to practice', 'Space to replay'} <= prompts())
+        with patch('pop2.speedrun_hud.timer_text', wraps=timer_text) as text:
+            self.click('practice_here')
+        self.assertIn('Space to play   /   Alt-N to return', [call.args[1] for call in text.call_args_list])
+        self.assertEqual(scene.practice.point.tick, viewer.practice_tick())
+        for capacity, halves in ((3, 0), (12, 0), (3, 23), (12, 24)):
+            label, x = practice_prompt(512, scene.ui_font, 'Space', scene.hud_text_color, (1, capacity, halves))
+            self.assertGreaterEqual(x, 8 + 12 * capacity)
+            self.assertLessEqual(x + label.width, 504 - 12 * ((halves + 1) // 2))
+        self.key('n', 0x20000)
 
     @unittest.skipUnless((ASSET_DIR / 'audio/manifest.json').is_file(), 'Imported game sounds required')
     def test_practice_replaces_the_replay_mixer_before_falling_onto_the_level_four_plate(self):

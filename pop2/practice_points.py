@@ -10,6 +10,10 @@ import hashlib
 from struct import Struct, error as StructError
 import zlib
 
+from pop2.campaign_timer import TICKS_PER_SECOND
+from pop2.ghost_pose import HIDDEN
+from pop2.ghost_stage import FALLING, ON_LEDGE
+
 
 MAGIC = b'POP2PTS\x01'
 HEADER = Struct('<8s32s')
@@ -71,17 +75,71 @@ class Points:
             diff += self.seal()
         return diff
 
+    def _block(self, start):
+        if self.tail and self.start == start:
+            return self.tail
+        if start in self.blocks:
+            return _lines(self.blocks[start])
+        return ()
+
     def at(self, index):
         start = index // FRAMES * FRAMES
-        if self.tail and self.start == start:
-            frames = self.tail
-        elif start in self.blocks:
-            frames = _lines(self.blocks[start])
-        else:
-            return None
+        frames = self._block(start)
         offset = index - start
         if offset < len(frames) and 0 < len(frames[offset]) <= FRAME_LIMIT:
             return frames[offset]
+
+    def available(self, first, stop):
+        """Check each compressed block of the short death clip just once."""
+        for start in range(first // FRAMES * FRAMES, stop, FRAMES):
+            try:
+                frames = self._block(start)
+            except _ERRORS:
+                continue
+            for index in range(max(first, start), min(stop, start + len(frames))):
+                if 0 < len(frames[index - start]) <= FRAME_LIMIT:
+                    yield index
+
+
+def _grounded(part, index, tick):
+    """Prefer a live stance or run over a jump, fall, ledge or hit reaction."""
+    from pop2.control_mapping import JUMP_FORWARD_SEQUENCE, JUMP_VERTICAL_SEQUENCE, RUN_JUMP_SEQUENCE
+
+    pose = part.pose_at(tick)
+    if (pose.life <= 0 or pose.flags & HIDDEN or pose.current_y or pose.animation_state not in (0, 1, 7, 8)
+            or pose.sequence in (JUMP_FORWARD_SEQUENCE, JUMP_VERTICAL_SEQUENCE, RUN_JUMP_SEQUENCE)):
+        return False
+    groups = part.stage.at(index) or {}
+    if 'player' in groups and groups['player'][0][-1] & (FALLING | ON_LEDGE):
+        return False
+    # Foot contacts were recorded only with ambience on.
+    return 'footing' not in groups or bool(groups['footing'][0][7])
+
+
+def death_targets(clip):
+    """Map pictures of a single Watch last death clip to local practice ticks.
+
+    Exact selections win up to the impact. At and after it, give the player
+    a second to react before the last grounded picture of the same attempt.
+    """
+    part, = clip.levels.values()
+    stop = len(part.ends) if part.impact is None else part.impact
+    first = part.point_offset
+    targets = {}
+    for index in part.points.available(first, first + stop):
+        local = index - first
+        targets[local] = part.ends[local - 1] if local else 0
+    if targets:
+        ground = [tick for index, tick in targets.items() if _grounded(part, index, tick)]
+        if ground:
+            lead = ground[-1] - TICKS_PER_SECOND
+            start = min(ground, key=lambda tick: abs(tick - lead))
+        else:
+            # A very short retry can begin in mid-air.
+            start = next(iter(targets.values()))
+        # Include the stop cursor even if there is no death animation.
+        targets.update(dict.fromkeys(range(stop, len(part.ends) + 1), start))
+    return targets
 
 
 @dataclass(frozen=True)
@@ -107,11 +165,11 @@ def select(track, tick):
     index = bisect_right(part.ends, tick - part.start)
     try:
         # Only back up through the untimed death animation. Never cross a retry.
-        raw = part.points.at(index + part.point_offset)
-        if not raw and part.impact is not None and index >= part.impact:
+        if part.impact is not None and index >= part.impact:
             index = part.impact - 1
-            if index >= 0:
-                raw = part.points.at(index + part.point_offset)
+            if index < 0:
+                return None
+        raw = part.points.at(index + part.point_offset)
         if raw:
             local = part.ends[index - 1] if index else 0
             pose = part.pose_at(local)

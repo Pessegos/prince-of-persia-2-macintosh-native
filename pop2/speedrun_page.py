@@ -337,6 +337,9 @@ class SpeedrunPage:
         elif key in ('Tab', 'Up', 'Down', 'Left', 'Right'):
             step = -1 if key in ('Up', 'Left') or key == 'Tab' and backwards else 1
             items = self.controls
+            # The replay can play past a gap in its local practice history.
+            if self.view == 'watch' and self.focus == 'practice_here' and self.focus not in items:
+                self.focus = 'play'
             self.focus = items[(items.index(self.focus) + step) % len(items)]
         return 'changed'
 
