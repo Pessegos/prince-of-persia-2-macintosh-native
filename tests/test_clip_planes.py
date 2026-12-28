@@ -95,23 +95,29 @@ class VideoPlaneTests(unittest.TestCase):
         from pop2.display_gl import FilterContext
 
         self.context().release()
-        # Compare matching draws in two independent contexts. On Apple GL
-        # the first CRT draw can differ by one code from later draws of the
-        # same image. Never use a different frame as the conversion oracle.
+        class Capture(VideoPlanes):
+            def read(self, ctx, source):
+                self.before = source.read()
+                return super().read(ctx, source)
+
+        # On Apple GL even two contexts' first CRT draws can differ by
+        # one code. Check every conversion against its own input, including
+        # the very first one. Use the independent display for the next draw.
         following = self.source.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
         with closing(FilterContext(VISIBLE_SIZE)) as display, closing(FilterContext(VISIBLE_SIZE)) as renderer:
             for name, scatter in TUBES.items():
                 args = SIZE, scatter, name == 'crt_arcade'
                 for packing in ('I420', 'I444'):
-                    ref = display.render(self.source, *args)
-                    raw = renderer.render(self.source, *args, video=VideoPlanes(packing))
+                    display.render(self.source, *args)
+                    video = Capture(packing)
+                    raw = renderer.render(self.source, *args, video=video)
+                    ref = Image.frombytes('RGBA', SIZE, video.before)
                     with renderer.ctx:
                         rgba = renderer.output.read(components=4, alignment=4)
-                    actual = Image.frombytes('RGBA', SIZE, rgba)
                     with self.subTest(crt=name, source='video'):
-                        self.check_bytes(actual, raw, packing)
-                    with self.subTest(crt=name, packing=packing, source='display'):
-                        np.testing.assert_array_equal(np.asarray(actual), np.asarray(ref))
+                        self.check_bytes(ref, raw, packing)
+                    with self.subTest(crt=name, packing=packing, source='unchanged'):
+                        np.testing.assert_array_equal(np.frombuffer(rgba, 'u1'), np.frombuffer(video.before, 'u1'))
                     with self.subTest(crt=name, packing=packing, source='after'):
                         np.testing.assert_array_equal(np.asarray(renderer.render(following, *args)),
                                                       np.asarray(display.render(following, *args)))
