@@ -396,6 +396,52 @@ class PracticePointWindowTests(HallWindow, unittest.TestCase):
         self.assertEqual(scene.practice.point.tick, 50)
         self.key('n', 0x20000)
 
+    def test_death_excerpt_and_its_private_export_match_every_playfield_including_impact(self):
+        from zlib import crc32
+
+        from pop2.clip_video import Clip
+        from pop2.ghost_pictures import ReplayPictures
+        from pop2.render_opening import ROOM_HEIGHT, ROOM_ORIGIN_X, ROOM_WIDTH
+        from pop2.video_jobs import freeze, thaw
+
+        scene = self.scene
+        scene.cave_ambience_enabled = True
+        timed, impact = [], []
+        record = Track.record
+
+        def watch(track, game, duration, *, continuation=False):
+            if game is scene and game.game.level.number == 4:
+                # The displayed picture belongs to the previous completed
+                # update. Compare before the HUD, menus or controller hints.
+                field = game.screenshot_viewport.crop((ROOM_ORIGIN_X, 0, ROOM_ORIGIN_X + ROOM_WIDTH, ROOM_HEIGHT))
+                (impact if continuation else timed).append(crc32(field.tobytes()))
+            record(track, game, duration, continuation=continuation)
+
+        with patch.object(Track, 'record', watch):
+            self.missed_jump()
+        viewer = self.viewer(0)
+        part = viewer.track.levels[4]
+        self.assertGreater(part.point_offset, 0)
+        self.assertTrue(impact)
+        wanted = timed[part.point_offset:] + impact
+        self.assertEqual(len(wanted), len(part.ends))
+        raw, history = freeze(Clip(viewer.track, scene.resources, 0, part.ticks))
+        self.assertTrue(history)
+        with self.assertRaisesRegex(ValueError, 'Invalid replay history'):
+            thaw(raw, (len(raw), *history[1:]), scene.resources, None)
+        frozen = thaw(raw, history, scene.resources, None)
+        # A forced-off video can still show the underlay of a room cut.
+        quiet, lead = freeze(Clip(viewer.track, scene.resources, 0, part.ticks, ambience=False))
+        self.assertEqual((quiet, lead), (raw, history))
+        self.assertEqual(frozen.ticks, viewer.track.ticks)
+        self.assertEqual(frozen.levels[4].stage.sounds, part.stage.sounds)
+        for reader in (viewer, ReplayPictures(frozen, scene.resources)):
+            for i, end in enumerate(part.ends):
+                reader.position = end - 1
+                self.assertEqual(crc32(reader.picture()[0].tobytes()), wanted[i], i)
+        self.key('Escape')
+        self.assertTrue(scene.retry_replay_visible)
+
     def test_death_reuses_cave_art_but_owns_its_drawings_and_ambience(self):
         from pop2.ghost_pictures import ReplayPictures
         from pop2.ghost_scenery import unpack_room

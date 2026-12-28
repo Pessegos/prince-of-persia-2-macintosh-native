@@ -118,6 +118,10 @@ def death_clip(track, death):
     section.point_offset = first
     if not first:
         section.opening, section.entrance = part.opening, part.entrance
+    elif part.stage.air_starts:
+        # A clipped timeline has its own sound, controls and practice range.
+        # Only the particle renderer may look back into the original pictures.
+        section.air_lead = part, first
     _append(clip, part, first, death.stop, _carry(part, attempt, first))
     section.approach = earlier_approach(track, part, first, attempt)
     if extra := _extra(death):

@@ -13,8 +13,8 @@ from pop2.clip_filters import FilterError
 from pop2.clip_settings import Settings
 from pop2.clip_video import Cancelled, Clip, StoryError
 from pop2.game_session import GameResources
-from pop2.ghost_files import decode, FILE_LIMIT
-from pop2.video_jobs import KEY, identity
+from pop2.ghost_files import FILE_LIMIT
+from pop2.video_jobs import identity, thaw
 
 
 class Changed(Exception):
@@ -110,7 +110,7 @@ class Renderer:
         unchanged()
         if self.resources is None:
             self.resources = GameResources.load()
-        track = decode(raw, KEY, self.resources, cooperate=self.control)
+        track = thaw(raw, message.get('history'), self.resources, self.control)
         clip = Clip(track, self.resources, message['start'], message['stop'], message['ambience'],
                     Settings.parse(message['settings']), message['full'], message.get('shader_path', ''),
                     message.get('story', ''))
@@ -205,7 +205,7 @@ def main():
                 worker.send(0, 'ready', painter=painter.__name__, tk=tkinter.TkVersion)
                 continue
             size = message['size']
-            if not 0 <= size <= FILE_LIMIT:
+            if not 0 <= size <= (2 if message.get('history') else 1) * FILE_LIMIT:
                 break
             data = stream.read(size)
             if len(data) != size:

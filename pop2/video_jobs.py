@@ -9,13 +9,52 @@ import subprocess
 from threading import Thread
 
 from pop2.child_process import SINGLE_THREAD_BLAS, worker_command, worker_environment
-from pop2.ghost_files import encode
+from pop2.ghost_files import decode, encode
 from pop2.paths import CODE_DIR
 
 
 KEY = bytes(32)
 DONE = ('saved', 'partial', 'cancelled', 'failed', 'conflict', 'space', 'story_failed',
         'shader_changed', 'filter_size', 'filter_failed')
+
+
+def freeze(clip):
+    """Only a death excerpt can refer to an earlier part of the paused level."""
+    snapshot = encode(clip.track, KEY, clip.resources)
+    if len(clip.track.levels) == 1:
+        part, = clip.track.levels.values()
+        if part.air_lead:
+            from pop2.ghost_track import Track
+
+            source, first = part.air_lead
+            history = Track()
+            history.levels[source.number] = source
+            history.count = len(source.ends)
+            # Retained scenery under the first cut needs the lead even
+            # with effects off. Keep the separately validated level out of
+            # the exported clock, soundtrack and any shared recording.
+            lead = encode(history, KEY, clip.resources)
+            return snapshot + lead, (len(snapshot), first, part.impact)
+    return snapshot, None
+
+
+def thaw(raw, history, resources, cooperate):
+    if not history:
+        return decode(raw, KEY, resources, cooperate=cooperate)
+    offset, first, impact = history
+    if not 0 < offset < len(raw):
+        raise ValueError('Invalid replay history')
+    track = decode(raw[:offset], KEY, resources, cooperate=cooperate)
+    earlier = decode(raw[offset:], KEY, resources, cooperate=cooperate)
+    part, = track.levels.values()
+    source, = earlier.levels.values()
+    if (source.number != part.number or source.entry != part.entry or source.layout != part.layout
+            or not 0 < first < len(source.ends)
+            or impact is not None and not 0 < impact <= len(part.ends)):
+        raise ValueError('Invalid replay history')
+    part.air_lead = source, first
+    part.impact = impact
+    return track
 
 
 def identity(path):
@@ -142,14 +181,14 @@ class Exports:
         # The paused campaign may resume or retry as soon as the menu closes.
         # The same bounded format used for local replays freezes this view.
         stamp = identity(path)
-        snapshot = encode(clip.track, KEY, clip.resources)
+        snapshot, history = freeze(clip)
         if self.channel is None:
             self.channel = _Channel()
             self.channel.post('playing', value=self.playing)
         self.serial += 1
         total = 0 if clip.story else clip.stop - clip.start
         job = Job(self.serial, path, total, 1 if path.suffix.lower() == '.avi' else clip.settings.scale)
-        self.channel.post('export', number=job.number, destination=str(path), identity=stamp, data=snapshot,
+        self.channel.post('export', number=job.number, destination=str(path), identity=stamp, data=snapshot, history=history,
                           start=clip.start, stop=clip.stop, ambience=clip.ambience, full=clip.full,
                           settings=asdict(clip.settings), shader_path=clip.shader_path, story=clip.story)
         self.jobs.insert(0, job)
