@@ -2548,6 +2548,7 @@ class RuinsAmbience:
     footing: object = None
     # [y, x] of the Prince as last drawn, and the frame just before the actors.
     prince_mask: numpy.ndarray | None = None
+    grain_hits: list = field(default_factory=list)
     before_actors: Image.Image | None = None
     # The puffs of dust from the floor.
     clouds: list = field(default_factory=list)
@@ -2612,6 +2613,7 @@ class RuinsAmbience:
         """One game tick. shakes: (room, 'bump' or 'stamp', row) of the Prince's own
         blows on the ceiling and the floor this tick."""
         self.tick += 1
+        self.grain_hits.clear()
         self.ledge_grit.advance()
         self.twinkle()
         self.advance_shooter()
@@ -3060,6 +3062,7 @@ class RuinsAmbience:
             return None
         for y in range(max(0, int(was) + 1), min(HEIGHT, int(now) + 1)):
             if mask[y, x]:
+                self.grain_hits.append((x, y))
                 return y
         return None
 

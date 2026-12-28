@@ -227,6 +227,11 @@ class LevelRenderer:
             if self.beach_seed is None:
                 self.beach_seed = random.Random().random()
             self.beach_world = BeachWorld(strip, random.Random(self.beach_seed))
+        self.effect_joins.setdefault(room_id, self.beach_world.tick)
+        if room_id not in self.beach_world.rooms and air.plants:
+            # The pixels are static. Bend, direction and flutter deadlines
+            # belong to this particular breeze, not to the cached reading.
+            air = replace(air, plants=tuple(replace(plant) for plant in air.plants))
         return self.beach_world.enter(room_id, air)
 
     def rooftop_room(self, room_id, air):
@@ -241,6 +246,7 @@ class LevelRenderer:
             self.rooftop_world = RooftopWorld(self.rooftop_layout(), random.Random(self.rooftop_seed),
                                                attempt=self.rooftop_attempt, dove_take=self.dove_take)
             self.rooftop_attempt += 1
+        self.effect_joins.setdefault(room_id, self.rooftop_world.tick)
         return self.rooftop_world.enter(room_id, air)
 
     def rooftop_layout(self):
@@ -252,6 +258,14 @@ class LevelRenderer:
 
     def restart_ambience(self):
         """Reset the room and level effects while keeping the cached room readings."""
+        # A visual clock independent of combat, the campaign and wall time.
+        # The roof and beach have their own seeds that survive a retry.
+        self.effect_seed = random.Random().getrandbits(64)
+        self.effect_tick = 0
+        self.effect_events = None
+        self.effect_keys = {}
+        self.effect_joins = {}
+        self.effect_opening = []
         self.ambience = None
         self.ambience_input = None
         # Only an attempt that reached the window counts towards the
@@ -285,6 +299,17 @@ class LevelRenderer:
         # Already-consumed, immutable drawing inputs. A replay must never
         # drain the game's loose-floor or door events a second time.
         thuds, shakes = tuple(thuds), tuple(shakes)
+        self.effect_tick += 1
+        self.effect_events = events
+        if events is not None:
+            # The live window tracks a guard by its motion object. Only
+            # relative identities may leave the renderer in a recording.
+            self.effect_keys = {step.key: self.effect_keys.get(step.key, self.effect_tick * 32 + slot)
+                                for slot, step in enumerate(events.steps)}
+        if self.level.number in (1, 2) and self.effect_tick <= 24:
+            # The window escape (20 ticks) and beach get-up (8) begin
+            # before the first timed pose. Keep their drawing inputs only.
+            self.effect_opening.append((footing, events, self.effect_keys))
         self.ambience_input = room_id, footing, thuds, shakes
         room_air, ambience = kind
         if self.level.number == 9 and room_id in DESERT_ROOMS and self.desert_wind is None:
@@ -304,7 +329,7 @@ class LevelRenderer:
                     art = self.rooms[room_id] if room_id in self.rooms else self.room(room_id)
                     self.ambience_air[room_id] = room_air(self.level.number, room_id, art, terrain,
                                                           lambda: self.room_with_gates_up(room_id))
-            self.ambience = ambience(room_id, self.ambience_air[room_id])
+            self.ambience = self.make_ambience(ambience, room_id)
             if isinstance(self.ambience, RuinsAmbience):
                 self.ambience.join(self.level_bats(terrain))
                 self.ambience.join_sky(self.level_sky(terrain))
@@ -368,8 +393,22 @@ class LevelRenderer:
         return ahead[1] if ahead is not None else None
 
     def effect_rng(self, effect):
-        """Live effects start with independent random streams."""
-        return random.Random()
+        """A separate visual stream per effect, reproducible from this attempt."""
+        return random.Random(f'{self.effect_seed}:{effect}')
+
+    def make_ambience(self, make, room):
+        from pop2.cavern_ambience import CavernAmbience
+        from pop2.ruins_ambience import RuinsAmbience
+
+        air = self.ambience_air[room]
+        if make is CavernAmbience or make is RuinsAmbience:
+            # A second visit should not start with the very same drops.
+            tag = f'{room}:{self.effect_tick}'
+            rng = self.effect_rng(f'room:{tag}')
+            if make is RuinsAmbience:
+                return make(room, air, rng=rng, bat_rng=self.effect_rng(f'roost:{tag}'))
+            return make(room, air, rng=rng)
+        return make(room, air)
 
     def attach_ruins_wind(self):
         from pop2.ruins_ambience import RuinsWind
@@ -544,16 +583,15 @@ class LevelRenderer:
             self.supported = tuple(self.supported_rooms())
         return self.supported
 
-    def ambient_layer(self, frame, room_id):
-        """Drawn after remember_scenery: a room cut keeps the scenery of the
-        previous room in places, and must not keep a mote or a drop with it."""
+    def prepare_ambient_layer(self, room_id):
+        """Room entry and gate visibility also matter between two displayed frames."""
         from pop2.ruins_ambience import OPENING_CLIFF, RuinsAmbience, ruins_air
 
         if (self.level.number, room_id) == OPENING_CLIFF and self.ambience is None:
             # The first playable frame follows the carpet's painted cliff directly.
             if room_id not in self.ambience_air:
                 self.ambience_air[room_id] = ruins_air(self.level.number, room_id, self.rooms[room_id])
-            self.ambience = RuinsAmbience(room_id, self.ambience_air[room_id])
+            self.ambience = self.make_ambience(RuinsAmbience, room_id)
             self.attach_ruins_wind()
         if self.ambience is None and room_id in self.beach_strip():
             # A direct start has no room reading prepared by level one.
@@ -579,10 +617,16 @@ class LevelRenderer:
             ambience.see_gates(self.rooms[room_id])
             if self.rooftop_world is not None:
                 ambience.ship_frame = self.ship_frame
-            frame = ambience.draw(frame)
             self.drawn_ambience = ambience
+
+    def ambient_layer(self, frame, room_id):
+        """Drawn after remember_scenery: a room cut keeps the scenery of the
+        previous room in places, and must not keep a mote or a drop with it."""
+        self.prepare_ambient_layer(room_id)
+        if self.drawn_ambience is not None:
+            frame = self.draw_ambience(frame)
         if self.level.number == 9:
-            from pop2.ruins_ambience import DESERT_ROOMS, WIDTH
+            from pop2.ruins_ambience import DESERT_ROOMS, WIDTH, ruins_air
 
             if room_id in DESERT_ROOMS:
                 if self.desert_wind is None:
@@ -590,6 +634,9 @@ class LevelRenderer:
                 origin = DESERT_ROOMS.index(room_id) * WIDTH
                 self.desert_wind.put_sand(frame.load(), self.ambience_air[room_id], origin)
         return frame
+
+    def draw_ambience(self, frame):
+        return self.drawn_ambience.draw(frame)
 
     def beach_over_actors(self, frame, room_id, player_bounds=None):
         """What the beach's ambience drew this frame that is nearer than the Prince, drawn

@@ -1133,6 +1133,7 @@ class Flicker:
     burn: float = 1.0
     tick: int = -1
     shade: numpy.ndarray | None = None
+    frame: int = 0
 
     def follow(self, outline, burn):
         self.quick = self.quick + (outline - self.quick) * QUICK_FOLLOW
@@ -1711,8 +1712,17 @@ class CavernAmbience:
         if drawn.sum() < TORCH_SEEN * (torch.frames[0, ..., 3] > 0).sum():
             return
         # A frame can be rendered twice: the light moves once per tick.
+        self.advance_light(torch, flicker, game_frame)
+        wall = drawn & ~torch.flame[game_frame]
+        shown[wall] = torch.wall[wall]
+        frame.paste(Image.fromarray(shown), torch.box[:2])
+        self.shed_light(frame, torch.light, flicker.steps)
+
+    def advance_light(self, torch, flicker, game_frame):
+        """Keep the brightness history even across skipped replay pictures."""
         if flicker.tick != self.tick:
             flicker.tick = self.tick
+            flicker.frame = game_frame
             flicker.follow(torch.firelight.outlines[game_frame], float(torch.firelight.burn[game_frame]))
             light = torch.firelight.at(flicker.reach, flicker.burn)
             if flicker.shade is not None:
@@ -1721,10 +1731,6 @@ class CavernAmbience:
             # A gate coming down leaves no light behind on its pixels.
             moved = (numpy.abs(wanted - 0.5 - flicker.steps) > 0.5 + LIGHT_HOLD) | (light == 0)
             flicker.steps = numpy.where(moved, light_steps(light, torch.light.dither, 1.0), flicker.steps)
-        wall = drawn & ~torch.flame[game_frame]
-        shown[wall] = torch.wall[wall]
-        frame.paste(Image.fromarray(shown), torch.box[:2])
-        self.shed_light(frame, torch.light, flicker.steps)
 
     def shimmer(self, frame, haze):
         """Bend what is seen through hot air, for this tick."""
