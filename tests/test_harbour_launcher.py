@@ -1354,6 +1354,36 @@ class HiddenLauncherTests(unittest.TestCase):
         self.assertEqual(self.desk.default, "choose")
         self.assertNotIn("use", self.desk.hits)
 
+    def test_theme_sound_waits_for_the_first_verified_installation(self):
+        w = self.window
+        w.installed = False
+        with patch.object(app, "Thread"):
+            w.start(self.project / "game.hfs")
+        for stage in (0, app.transfer.DONE - 1):
+            w.stage = stage
+            self.desk.orbit.started -= 4
+            w.switch()
+        w.sound.play.assert_not_called()
+        w.messages.put(("complete", ""))
+        w.poll()
+        w.sound.play.assert_called_once_with("ready")
+        self.desk.orbit.started -= 4
+        w.switch()
+        w.sound.play.assert_called_with("day")
+
+    def test_reimport_keeps_installed_theme_sounds_and_uses_only_cached_clips_during_replacement(self):
+        w = self.window
+        with patch.object(app, "Thread"):
+            w.start(self.project / "game.hfs")
+        w.switch()
+        w.sound.play.assert_called_once_with("day")
+        w.stage = app.transfer.DONE - 1
+        w.sound.clips["day"] = object()
+        for _ in range(2):
+            self.desk.orbit.started -= 4
+            w.switch()
+        self.assertEqual([call.args for call in w.sound.play.call_args_list], [("day",), ("day",)])
+
     def test_busy_theme_switches_save_once_on_completion_or_cancellation(self):
         w = self.window
         for outcome in ("cancelled", "complete"):

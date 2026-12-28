@@ -250,7 +250,12 @@ class Launcher:
                 self.import_choices["launcher_theme"] = target
             else:
                 remember(launcher_theme=target)
-            self.sound.play(target)
+            # The theme accent comes from the imported files. Don't try to
+            # open it on every click during a first import, or read a file
+            # midway through replacement. Already loaded clips remain safe.
+            if (not self.task or target in self.sound.clips
+                    or (self.installed and self.stage < transfer.DONE - 1)):
+                self.sound.play(target)
 
     def show(self, page, *, back=False):
         if back:
