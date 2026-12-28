@@ -79,8 +79,14 @@ class RecordedAir(HallWindow, unittest.TestCase):
             movie = expand(clip, None, None).track
             self.assertEqual(len(movie.levels[number].stage.before), opening)
             self.compare(ReplayPictures(movie, scene.resources), expected, [*range(40), 1, 0, 7, 23, 39])
-            self.compare(ReplayPictures(track, scene.resources), expected[opening:],
-                         [len(part.ends) - 1, 0, 5, 1, 8, 0, 9])
+            # Use two short intervals to exercise repeated restoration
+            # before the Prince needs to fend off the first guard.
+            viewer = ReplayPictures(track, scene.resources)
+            with patch('pop2.ghost_air_cache.OUTDOOR_INTERVAL', 8):
+                self.compare(viewer, expected[opening:],
+                             [len(part.ends) - 1, 0, 5, 1, 8, 0, 9, 17, 0, 18, 12, 17])
+            self.assertIn(8, viewer.projection.air_cache.points)
+            self.assertIn(16, viewer.projection.air_cache.points)
 
     def test_a_guard_can_push_the_prince_below_the_rooftops_without_losing_the_replay(self):
         from pop2.enemy_profiles import QuickDrawRandom
