@@ -76,6 +76,9 @@ class PracticeControls:
 
     def start_practice(self, options=None, *, point=None, retry=False):
         """Enter from a paused Hall, the result, or Restart during practice."""
+        page = getattr(self.game_menu, 'hall_page', None)
+        viewer = page.speed.ghost.viewer if page is not None and page.speed.view == 'watch' else None
+        reopen_sound = False
         try:
             if point:
                 game, motion = restore_point(point, self.resources)
@@ -83,15 +86,21 @@ class PracticeControls:
                 prepared = self.prepare_world(game, initialize=False, underlay=point.underlay)
             else:
                 prepared = self.prepare_practice(options)
+            # Private mixer banks are a stack. Closing the replay after
+            # allocating practice would also discard the new channels.
+            if viewer is not None and viewer.sound is not None:
+                viewer.close_sound()
+                reopen_sound = True
             if self.practice is None:
                 audio = self.audio.practice_audio() if hasattr(self.audio, 'practice_audio') else None
                 self.suspended_campaign = PausedCampaign.hold(self)
                 self.audio = audio
         except ERRORS + (OSError, RuntimeError) as error:
             self.status.set(f'Practice unavailable: {error}')
-            page = getattr(self.game_menu, 'hall_page', None)
-            if page is not None and page.speed.view == 'watch':
-                viewer = page.speed.ghost.viewer
+            if viewer is not None:
+                if reopen_sound:
+                    viewer.listen(self.audio)
+                    viewer.last = None
                 viewer.notice = 'This practice point is unavailable.'
                 viewer.notice_until = time.monotonic() + 3
                 self.redraw_menu()

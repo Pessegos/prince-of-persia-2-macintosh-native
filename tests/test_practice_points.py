@@ -4,7 +4,7 @@ from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import DEFAULT, patch
 
 from PIL import ImageChops
 
@@ -157,6 +157,59 @@ class PracticePointWindowTests(HallWindow, unittest.TestCase):
         viewer.seek(tick)
         scene.redraw_menu()
         return viewer
+
+    @unittest.skipUnless((ASSET_DIR / 'audio/manifest.json').is_file(), 'Imported game sounds required')
+    def test_practice_replaces_the_replay_mixer_before_falling_onto_the_level_four_plate(self):
+        from pop2.audio import AudioEngine
+        from tests.test_audio import TimedPlayback
+        from tests.test_rebirth import RebirthSceneTests
+
+        scene = self.scene
+        scene.advance_animation_now = lambda: None
+        scene.audio = AudioEngine(playback=object())
+        scene.audio.playback = TimedPlayback(scene.audio.cues)
+        scene.load_level(4)
+        scene.jump_to_room(1, row=2, x=279, facing=0)
+        RebirthSceneTests.tick(self)
+        scene.horizontal_key(None, -1, True)
+        for _ in range(260):
+            RebirthSceneTests.tick(self)
+            if scene.death.prompt_visible:
+                break
+        self.assertTrue(scene.death.prompt_visible)
+        part = scene.recording.levels[4]
+        self.assertEqual([v.room + 1 for v in part.visits], [2, 4, 6, 10, 23, 22])
+        # Use the actual mixer for the hand-off. A fake device cannot
+        # detect channels that vanished when the replay closed.
+        with patch.dict('os.environ', SDL_AUDIODRIVER='dummy'):
+            engine = scene.audio = AudioEngine()
+        self.addCleanup(engine.close)
+        mixer = engine.playback.mixer
+        base = mixer.get_num_channels()
+        viewer = self.viewer(part.visits[-1].tick)
+        self.addCleanup(viewer.close)
+        self.addCleanup(lambda: scene.leave_practice() if scene.practice else None)
+        self.assertIsNotNone(viewer.sound)
+        self.assertGreater(mixer.get_num_channels(), base)
+        with patch.object(engine, 'practice_audio', wraps=engine.practice_audio,
+                          side_effect=[RuntimeError('Unavailable'), DEFAULT]):
+            self.key('p')
+        self.assertIsNone(scene.practice)
+        self.assertIsNotNone(viewer.sound)
+        self.assertIn('unavailable', viewer.notice)
+        self.key('p')
+        self.assertIsNone(viewer.sound)
+        self.assertTrue(scene.paused)
+        self.assertEqual(scene.audio.playback.channel_base, base)
+        self.assertGreater(mixer.get_num_channels(), scene.audio.playback.effect_channel)
+        self.key('space')
+        self.tick(8)
+        self.assertEqual(scene.room_id, 21)
+        self.assertFalse(scene.paused or scene.combat.player.alive)
+        self.key('n', 0x20000)
+        self.assertIs(scene.audio, engine)
+        self.assertEqual(mixer.get_num_channels(), base)
+        self.assertTrue(scene.retry_replay_visible)
 
     def test_star_shortcuts_follow_the_highlighted_thumbnail_and_restore_focus(self):
         scene = self.fall(120)
