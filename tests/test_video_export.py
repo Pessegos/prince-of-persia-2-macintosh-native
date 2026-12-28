@@ -20,7 +20,7 @@ from PIL import Image
 from pop2.clip_audio import SAMPLES
 from pop2.clip_mix import Mix
 from pop2.clip_mp4 import _write, check_device, command
-from pop2.clip_profiles import candidates, video_options
+from pop2.clip_profiles import candidates, full_colour_profiles, video_options
 from pop2.clip_settings import LABELS, Settings, installed_sources
 from pop2.clip_stream import header, name_tracks
 from pop2.clip_video import Clip, encoder, spans
@@ -136,6 +136,38 @@ class VideoTests(unittest.TestCase):
                 self.assertEqual(nv[nv.index('-cq') + 1], '20')
         self.assertLess(rates[0], rates[1])
         self.assertLess(rates[1], rates[2])
+
+    def test_maximum_only_requests_strict_444_on_capable_profiles(self):
+        opts = Settings(quality='Maximum')
+        with patch('pop2.clip_profiles.hardware', return_value=('nvenc', 'qsv', 'amf')), \
+                patch('pop2.clip_profiles.cpu_profiles', return_value=('mediafoundation', 'vp9')):
+            self.assertEqual(list(full_colour_profiles(opts)), ['nvenc', 'vp9'])
+            self.assertEqual(list(full_colour_profiles(replace(opts, encoder='CPU'))), ['vp9'])
+            for quality in ('Compact', 'High'):
+                self.assertEqual(list(full_colour_profiles(replace(opts, quality=quality))), [])
+        for profile in ('nvenc', 'x264', 'vp9'):
+            args, _ = command('helper', 'movie.mp4', opts, profile, 73, 15, 3, full_colour=True)
+            self.assertEqual(args[args.index('-pix_fmt') + 1], '+yuv444p')
+        with self.assertRaises(ValueError):
+            video_options('amf', opts, full_colour=True)
+
+    def test_full_colour_fallback_reports_what_was_saved(self):
+        opts = Settings(quality='Maximum')
+        sample = Clip(self.track, TestResources(), 0, self.track.ticks, settings=opts)
+        path = self.root / 'archive.mp4'
+        reports = []
+
+        def encode(binary, dest, settings, profile, totals, pictures, *, full_colour):
+            dest.write_bytes(b'failed' if full_colour else b'compatible')
+            return not full_colour
+
+        with patch('pop2.clip_video.encoder', return_value='helper'), \
+                patch('pop2.clip_mp4.full_colour_profiles', return_value=('nvenc', 'vp9')), \
+                patch('pop2.clip_mp4.candidates', return_value=('mediafoundation',)), \
+                patch('pop2.clip_mp4.encode', side_effect=encode):
+            sample.export(path, report=reports.append)
+        self.assertEqual(reports, ['NVIDIA  4:4:4', 'CPU  4:4:4', 'CPU  4:2:0'])
+        self.assertEqual(path.read_bytes(), b'compatible')
 
     def test_pipe_runs_ahead_by_at_most_four_and_preserves_every_byte(self):
         rendered, writing, release = [], Event(), Event()

@@ -13,6 +13,7 @@ from pop2.paths import BUNDLED
 
 
 GPU = ('nvenc', 'qsv', 'amf', 'videotoolbox')
+FULL_COLOUR = ('nvenc', 'x264', 'vp9')
 TRIAL_PICTURES = 48
 NAMES = {'nvenc': 'NVIDIA', 'qsv': 'Intel', 'amf': 'AMD', 'videotoolbox': 'Apple',
          'x264': 'CPU', 'mediafoundation': 'CPU', 'vp9': 'CPU', 'apple_cpu': 'CPU'}
@@ -36,7 +37,7 @@ def hardware():
     return ('nvenc', 'qsv', 'amf')
 
 
-def video_options(profile, options):
+def video_options(profile, options, *, full_colour=False):
     tier = QUALITIES.index(options.quality)
     quant = str((23, 15, 10)[tier])
     if profile == 'nvenc':
@@ -78,6 +79,11 @@ def video_options(profile, options):
     else:
         raise ValueError('Unknown MP4 encoder')
     pixel = 'yuv420p' if profile in ('x264', 'vp9') else 'nv12'
+    if full_colour:
+        if profile not in FULL_COLOUR:
+            raise ValueError('This encoder cannot preserve full colour')
+        # Without the + FFmpeg can silently substitute a supported format.
+        pixel = '+yuv444p'
     return ['-c:v', *args, '-g', '120', '-bf', '0', '-pix_fmt', pixel]
 
 
@@ -162,3 +168,14 @@ def candidates(binary, settings, test):
     if auto and entry.get('prefer_cpu') is True:
         return (cpu[0], *order, *cpu[1:])
     return (*order, *cpu)
+
+
+def full_colour_profiles(settings):
+    """Prefer real full-chroma encodes for Maximum. Keep normal fallbacks lazy."""
+    if settings.quality == 'Maximum':
+        # Some cards expose an H.264 encoder but lack its 4:4:4 profile.
+        # Use the actual encode to decide. A cached 4:2:0 speed test cannot.
+        devices = () if settings.encoder == 'CPU' else hardware()
+        for profile in (*devices, *cpu_profiles()):
+            if profile in FULL_COLOUR:
+                yield profile

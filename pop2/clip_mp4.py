@@ -12,13 +12,14 @@ import time
 
 from pop2.clip_audio import RATE, SAMPLES
 from pop2.clip_mix import Mix
-from pop2.clip_profiles import GPU, NAMES, TRIAL_PICTURES, audio_options, candidates, video_options
+from pop2.clip_profiles import (GPU, NAMES, TRIAL_PICTURES, audio_options, candidates,
+                                full_colour_profiles, video_options)
 from pop2.clip_settings import LABELS
 from pop2.clip_stream import header, name_tracks, packet
 from pop2.ghost_pictures import ReplayPictures
 
 
-def command(binary, path, settings, profile, ticks, count, last):
+def command(binary, path, settings, profile, ticks, count, last, *, full_colour=False):
     audio, prime = audio_options(profile, ticks * SAMPLES)
     labels = []
     for i, key in enumerate(settings.tracks):
@@ -37,7 +38,7 @@ def command(binary, path, settings, profile, ticks, count, last):
     resize = f'scale=iw*{scale}:ih*{scale}:flags=neighbor:out_color_matrix=bt709:out_range=tv'
     args = [str(binary), '-nostdin', '-loglevel', 'error', '-y', '-f', 'matroska', '-i', 'pipe:0',
             '-map', '0:v:0', '-map', '0:a', '-map_metadata', '-1', '-filter_threads', str(min(2, threads)),
-            '-vf', resize, *video_options(profile, settings), '-color_range', 'tv',
+            '-vf', resize, *video_options(profile, settings, full_colour=full_colour), '-color_range', 'tv',
             '-colorspace', 'bt709', '-color_trc', 'bt709', '-color_primaries', 'bt709',
             '-threads', str(threads), '-enc_time_base:v', '1:60', '-fps_mode:v', 'passthrough',
             '-video_track_timescale', '60000', '-bsf:v', final, *audio, '-b:a', '160k',
@@ -110,10 +111,10 @@ class EncoderInput:
         self.process.stdin.close()
 
 
-def encode(binary, path, settings, profile, totals, pictures, *, probe=False):
+def encode(binary, path, settings, profile, totals, pictures, *, probe=False, full_colour=False):
     from pop2.clip_video import encoder_environment
 
-    args, prime = command(binary, path, settings, profile, *totals)
+    args, prime = command(binary, path, settings, profile, *totals, full_colour=full_colour)
     flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0) | getattr(subprocess, 'BELOW_NORMAL_PRIORITY_CLASS', 0)
     with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                           creationflags=flags, env=encoder_environment()) as process:
@@ -204,15 +205,20 @@ def export_mp4(clip, binary, path, intervals, settings, progress, report):
             report('Testing ' + NAMES[profile])
         return check_device(binary, Path(path).with_name('probe.mp4'), options, profile)
 
-    profiles = candidates(binary, settings, probe)
+    def attempts():
+        for profile in full_colour_profiles(settings):
+            yield profile, True
+        for profile in candidates(binary, settings, probe):
+            yield profile, False
+
     totals = (clip.stop - clip.start, len(intervals), intervals[-1][1])
-    for profile in profiles:
+    for profile, full_colour in attempts():
         if report:
-            report(NAMES[profile])
+            report(NAMES[profile] + ('  4:4:4' if full_colour else '  4:2:0'))
         mixer = Mix(clip.track, settings.tracks, clip.ambience)
         pictures = _pictures(clip, intervals, mixer, progress)
         try:
-            if encode(binary, path, settings, profile, totals, pictures):
+            if encode(binary, path, settings, profile, totals, pictures, full_colour=full_colour):
                 return mixer.missing
         finally:
             pictures.close()

@@ -82,7 +82,8 @@ class ClipTests(unittest.TestCase):
 
         attempts = []
 
-        def encode(binary, path, settings, profile, totals, frames):
+        def encode(binary, path, settings, profile, totals, frames, *, full_colour):
+            self.assertFalse(full_colour)
             attempts.append((profile, next(frames)))
             return profile == 'vp9'
 
