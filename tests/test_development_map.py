@@ -30,6 +30,50 @@ def room_point(menu, label):
 
 
 class DevelopmentMapModelTests(unittest.TestCase):
+    def test_map_preparation_never_rebuilds_an_absent_or_stale_map(self):
+        from pop2.development_map import read_map_details
+
+        with (TemporaryDirectory() as folder, patch('pop2.paths.ASSET_DIR', Path(folder)),
+              patch('pop2.development_map.build_development_map', side_effect=AssertionError('built'))):
+            self.assertEqual(read_map_details(3, ((510, 384),), 'test'), ('test', None))
+            self.assertEqual(list(Path(folder).iterdir()), [])
+
+    def test_map_read_ahead_never_waits_on_the_ui_or_replaces_a_clicked_map(self):
+        from concurrent.futures import Future
+        from pop2.window_controls import WindowControls
+        from pop2.development_map import read_map_details
+
+        scene = WindowControls()
+        scene.canvas, scene.root = Mock(), Mock()
+        scene.canvas.winfo_width.return_value = 1440
+        scene.canvas.winfo_height.return_value = 900
+        scene.dev_map_placement = Mock(return_value=(510, (1195, 900), (122, 0)))
+        menu = scene.dev_menu = Mock(level_index=0, level_options=((1,), (2,), (3,)))
+        menu.map_area.return_value = 10, 20, 310, 220
+        menu.projected_rect.return_value = 30, 40, 730, 540
+        first, second, third = Future(), Future(), Future()
+        with patch('pop2.menu_warmup.PREVIEWS.submit', side_effect=(first, second, third)) as load:
+            scene.warm_dev_maps((0, 1, -1))
+            step = scene.root.after.call_args.args[1]
+            step()
+            load.assert_called_once_with(read_map_details, 1, ((300, 200), (700, 500)), None)
+            self.assertFalse(hasattr(scene, 'development_maps'))
+            menu.map_provider.assert_not_called()
+            atlas = preview()
+            first.set_result(('test', atlas))
+            step()
+            self.assertIs(scene.development_maps[1], atlas)
+            step()
+            self.assertEqual(load.call_args.args[-1], 'test')
+            clicked = scene.development_maps[2] = preview()
+            second.set_result(('test', preview()))
+            step()
+            self.assertIs(scene.development_maps[2], clicked)
+            step()
+            scene.warm_dev_maps(())
+            self.assertTrue(third.cancelled())
+            self.assertIsNone(scene.dev_maps_warm_id)
+
     def test_map_warmup_is_a_quiet_low_priority_process(self):
         import subprocess
         import sys

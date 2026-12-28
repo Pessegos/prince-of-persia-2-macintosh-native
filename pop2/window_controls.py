@@ -1051,9 +1051,12 @@ class WindowControls(InputRouting):
     def warm_dev_maps(self, offsets):
         """Load the maps the ◀ ▶ buttons lead to while the player looks at this one.
 
-        One level per idle moment: reading a map and scaling it to the window
-        takes 50-100 ms, which is felt when it happens on the click instead.
+        Read and scale one cached map at a time off Tk. Generating missing
+        maps belongs to the launch helper, or the click that needs the map.
         """
+        from pop2.development_map import read_map_details
+        from pop2.menu_warmup import PREVIEWS
+
         pending = getattr(self, 'dev_maps_warm_id', None)
         if pending is not None:
             try:
@@ -1061,6 +1064,10 @@ class WindowControls(InputRouting):
             except tk.TclError:
                 pass
         self.dev_maps_warm_id = None
+        loading = getattr(self, 'dev_map_loading', None)
+        if loading is not None:
+            loading.cancel()
+            self.dev_map_loading = None
         menu = self.dev_menu
         if menu is None or not offsets or menu.map_provider is None or not menu.level_options:
             self.dev_maps_warmed = None
@@ -1075,15 +1082,31 @@ class WindowControls(InputRouting):
             if self.dev_menu is not menu or not numbers:
                 return
             try:
-                atlas = menu.map_provider(numbers.pop(0))
-                width, height = self.canvas.winfo_width(), self.canvas.winfo_height()
-                if width <= 1 or height <= 1:
-                    width, height = VISIBLE_SIZE[0] * 2, VISIBLE_SIZE[1] * 2
-                units, frame, _position = self.dev_map_placement(width, height)
-                rect = menu.map_area(units)
-                left, top, right, bottom = menu.projected_rect(rect, frame, units)
-                for size in ((rect[2] - rect[0], rect[3] - rect[1]), (right - left, bottom - top)):
-                    atlas.detail(size)
+                number = numbers[0]
+                cache = getattr(self, 'development_maps', {})
+                pending = getattr(self, 'dev_map_loading', None)
+                if pending is None and number not in cache:
+                    width, height = self.canvas.winfo_width(), self.canvas.winfo_height()
+                    if width <= 1 or height <= 1:
+                        width, height = VISIBLE_SIZE[0] * 2, VISIBLE_SIZE[1] * 2
+                    units, frame, _position = self.dev_map_placement(width, height)
+                    rect = menu.map_area(units)
+                    left, top, right, bottom = menu.projected_rect(rect, frame, units)
+                    sizes = (rect[2] - rect[0], rect[3] - rect[1]), (right - left, bottom - top)
+                    pending = self.dev_map_loading = PREVIEWS.submit(
+                        read_map_details, number, sizes, getattr(self, 'development_preview_fingerprint', None))
+                if pending is not None:
+                    if not pending.done():
+                        self.dev_maps_warm_id = self.root.after(12, step)
+                        return
+                    self.dev_map_loading = None
+                    fingerprint, atlas = pending.result()
+                    if getattr(self, 'development_preview_fingerprint', fingerprint) == fingerprint:
+                        self.development_preview_fingerprint = fingerprint
+                        if atlas is not None:
+                            cache.setdefault(number, atlas)  # a click may have loaded it first
+                            self.development_maps = cache
+                numbers.pop(0)
             except Exception:  # noqa: BLE001 - best effort; the click loads it as before
                 return
             if numbers:
@@ -3911,6 +3934,7 @@ class WindowControls(InputRouting):
 
     def redraw_dev_menu(self):
         # F3 pauses the world; pointer changes only need the frozen picture under the menu.
+        self.menu_redrawn_at = time.perf_counter()
         underlay = self.kept_menu_underlay()
         menu_theme.forget_drawn_frame()
         self.native_viewport = self.draw_screenshot_notice(
@@ -3933,6 +3957,7 @@ class WindowControls(InputRouting):
         """Show again a menu of which only the focus or the page changed (the pointer or the
         keys moved over it, a page led to another): over the game's picture kept under it.
         Drawing the game again took 2-4 ms of each step, whatever the window's size."""
+        self.menu_redrawn_at = time.perf_counter()
         page = self.controls_page()
         if page is not None and page.scrolling:
             self.schedule_key_scroll(page)

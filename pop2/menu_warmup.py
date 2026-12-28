@@ -3,9 +3,9 @@
 The first opening of the screenshots, saves and Cutscene Viewer pages used to
 paint the theme's frame, read the newest screenshots, decode the saves'
 previews and fit the chapters' covers. While the F1 menu is open the game is
-paused, so this work is done then instead, one small step at a time between
-Tk's events: a key pressed meanwhile waits at most one step. It stops as soon
-as F1 gives way to another page or the menu closes. It fills the caches those
+paused. Wait for a break in navigation, read cached artwork off Tk and
+prepare the pages in steps between events. Leaving F1 stops the steps.
+An outstanding cover read can serve the next opening. This fills the caches those
 pages already keep (the theme's frames, SHARED_READS, LAST_SCANS, the saves
 read by list_slots and the viewer's covers). It draws the saves pages' ground
 over the paused game, which they take up (save_page_grounds), the saves page
@@ -18,6 +18,7 @@ shown, prepare their own Cutscene Viewer's covers and cards the same way
 (schedule_dev_warmup).
 """
 
+from concurrent.futures import ThreadPoolExecutor
 import logging
 import time
 
@@ -26,7 +27,8 @@ from PIL import Image
 from pop2.game_ui import fit_menu_viewport, fit_viewport
 
 LOG = logging.getLogger(__name__)
-FIRST_DELAY_MS = 40   # after F1 has been shown
+PREVIEWS = ThreadPoolExecutor(max_workers=1, thread_name_prefix='Menu previews')
+FIRST_DELAY_MS = 150   # let the first menu input through before speculative work
 STEP_DELAY_MS = 1
 READ_PATIENCE = 3.0   # seconds to wait for the screenshot reads before giving up
 
@@ -133,11 +135,42 @@ def cutscene_viewer(scene, developer=False):
     return viewer
 
 
+def cover_steps(scene):
+    """Read the cache key and covers off Tk. Only Tk adopts the completed result."""
+    from pop2.cutscene_covers import read_cached_covers
+
+    if getattr(scene, '_cutscene_previews', None) is not None:
+        scene.cover_read = None
+        return True
+    pending = getattr(scene, 'cover_read', None)
+    if pending is None:
+        pending = scene.cover_read = PREVIEWS.submit(
+            read_cached_covers, getattr(scene, 'development_preview_fingerprint', None))
+    while not pending.done():
+        yield 12
+    scene.cover_read = None
+    provider, complete = pending.result()
+    if getattr(scene, '_cutscene_previews', None) is not None:
+        return True  # the viewer was opened while the read was in flight
+    if getattr(scene, 'development_preview_fingerprint', provider.fingerprint) != provider.fingerprint:
+        return False
+    if not complete and getattr(scene, 'warming_previews', False):
+        # A fresh installation can still be building the cache in the launch
+        # process. Don't replay films on the UI thread just to warm a menu.
+        return False
+    scene.development_preview_fingerprint = provider.fingerprint
+    provider.resources = scene.resources
+    scene._cutscene_previews = provider
+    return True
+
+
 def card_steps(scene, viewer, size, font):
     """The chapters' covers (read from the disk cache, or drawn), then each of the viewer's
     cards at this size with its cover fitted: one per step."""
     from pop2.cutscenes import CHAPTERS, chapter_available
 
+    if not (yield from cover_steps(scene)):
+        return False
     for index, chapter in enumerate(CHAPTERS):
         if chapter_available(chapter):
             try:
@@ -150,6 +183,7 @@ def card_steps(scene, viewer, size, font):
     for index in range(len(viewer.chapters)):
         viewer.card_image(index, font, scale, scale)
         yield
+    return True
 
 
 def cutscene_steps(scene, size, font, theme, done):
@@ -158,7 +192,8 @@ def cutscene_steps(scene, size, font, theme, done):
     up. Gives back the page drawn."""
     viewer = cutscene_viewer(scene)
     if ('cutscenes', theme.name, size) not in done:
-        yield from card_steps(scene, viewer, size, font)
+        if not (yield from card_steps(scene, viewer, size, font)):
+            return
     scene.take_cutscene_shelf(viewer)
     page = viewer.draw(scene.cutscene_gallery_source(size), font, visible=True,
                        background_key=scene.menu_picture_key())
@@ -168,6 +203,16 @@ def cutscene_steps(scene, size, font, theme, done):
     yield
     scene.prepare_cutscene_shelf_photo()
     return page
+
+
+def next_step(scene, steps):
+    """Wait for a pause in navigation before taking another speculative step."""
+    last = getattr(scene, 'menu_redrawn_at', None)
+    if last is not None:
+        remaining = FIRST_DELAY_MS - (time.perf_counter() - last) * 1000
+        if remaining > 0:
+            return max(1, round(remaining))
+    return next(steps) or STEP_DELAY_MS
 
 
 def schedule_menu_warmup(scene):
@@ -182,14 +227,14 @@ def schedule_menu_warmup(scene):
             steps.close()
             return
         try:
-            next(steps)
+            delay = next_step(scene, steps)
         except StopIteration:
             return
         except Exception:   # a cache that could not be filled is filled on opening instead
             LOG.debug('Menu warm-up stopped', exc_info=True)
             steps.close()
             return
-        scene.menu_warmup_after_id = scene.root.after(STEP_DELAY_MS, step)
+        scene.menu_warmup_after_id = scene.root.after(delay, step)
 
     scene.menu_warmup_steps = steps
     scene.menu_warmup_after_id = scene.root.after(FIRST_DELAY_MS, step)
@@ -215,14 +260,14 @@ def schedule_dev_warmup(scene):
             steps.close()
             return
         try:
-            next(steps)
+            delay = next_step(scene, steps)
         except StopIteration:
             return
         except Exception:   # the viewer draws what is missing on opening
             LOG.debug('Dev tools warm-up stopped', exc_info=True)
             steps.close()
             return
-        scene.dev_warmup_after_id = scene.root.after(STEP_DELAY_MS, step)
+        scene.dev_warmup_after_id = scene.root.after(delay, step)
 
     scene.dev_warmup_steps = steps
     scene.dev_warmup_after_id = scene.root.after(FIRST_DELAY_MS, step)

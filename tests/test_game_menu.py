@@ -413,6 +413,23 @@ class GameMenuSceneTests(unittest.TestCase):
         self.scene.dev_key_release(self.event(key, state))
         return result
 
+    def test_menu_preparation_yields_while_navigating_both_menus(self):
+        from pop2 import menu_warmup
+
+        scene = self.scene
+        self.addCleanup(scene.close_game_menu)
+        self.addCleanup(scene.close_dev_mode)
+        for show, draw, close in ((scene.open_game_menu, scene.redraw_menu, scene.close_game_menu),
+                                  (scene.open_dev_mode, scene.redraw_dev_menu, scene.close_dev_mode)):
+            show()
+            draw()
+            steps = iter((17,))
+            with patch.object(menu_warmup.time, 'perf_counter', return_value=scene.menu_redrawn_at):
+                self.assertEqual(menu_warmup.next_step(scene, steps), menu_warmup.FIRST_DELAY_MS)
+            with patch.object(menu_warmup.time, 'perf_counter', return_value=scene.menu_redrawn_at + 1):
+                self.assertEqual(menu_warmup.next_step(scene, steps), 17)
+            close()
+
     def test_f1_prepares_the_pages_it_leads_to_and_stops_when_left(self):
         # The first opening of screenshots, saves and the viewer used to do all its reading then.
         from pop2 import screenshot_gallery
