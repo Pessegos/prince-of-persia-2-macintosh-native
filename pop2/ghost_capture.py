@@ -3,6 +3,7 @@
 from pop2.combat_art import slab_crush_draw_state
 from pop2.environments import environment_for
 from pop2.final_scenery import CRYSTAL_ROOM
+from pop2.ghost_air import feet_row, observe
 from pop2.ghost_stage import (AMBIENCE, ARMED, DOS_INK, FALLING, HEADS, NO_NECK, NO_PIECE,
                               ON_LEDGE, SERPENT, WALL_SLIP, puffs)
 from pop2.opponent_selection import nearest_opponent
@@ -127,12 +128,14 @@ def cave(groups, scene, state):
 def capture(scene, displayed=None):
     groups = cast(scene, displayed)
     if scene.cave_ambience_enabled:
-        step = getattr(scene.level_renderer, 'ambience_input', None)
+        renderer = scene.level_renderer
+        if scene.game.level.number <= 9 and hasattr(renderer, 'effect_seed'):
+            observe(groups, renderer)
+        step = getattr(renderer, 'ambience_input', None)
         if step and scene.room_id == step[0]:
             _, feet, thuds, shakes = step
             if feet:
-                groups['footing'] = [(feet.x, feet.foot, feet.floor, feet.down, feet.falling,
-                                      feet.speed, feet.action, feet.grounded, feet.sequence, feet.height)]
+                groups['footing'] = [feet_row(feet)]
             groups['thud'] = [(t.left, t.right, t.left_floor, t.right_floor, puffs().index(t.kind),
                                t.slab, t.only, t.forward) for t in thuds]
             groups['shake'] = [(room, kind == 'stamp', row) for room, kind, row in shakes]

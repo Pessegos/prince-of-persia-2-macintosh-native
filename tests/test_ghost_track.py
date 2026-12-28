@@ -122,6 +122,43 @@ class StageTests(unittest.TestCase):
         self.assertNotIn('C toggles', hint(view)[1])
         self.assertIn('Space pauses', hint(view)[1])
 
+    def test_visual_reset_and_repeat_are_indexed_from_the_actual_packets(self):
+        track = Track()
+        part = segment(track, 7, [pose(3)] * 8)
+        # A jump in a file's clock can never request billions of updates.
+        for i, (seed, tick, room) in enumerate(((101, 0, 3), (101, 1, 3), (101, 1, 3),
+                                                (101, 0xffffffff, 3), (101, 2, 4), (202, 0, None),
+                                                (202, 1, 4), (202, 2, 3))):
+            groups = dict(player=[self.player], air=[(seed, tick)])
+            if room is not None:
+                groups['ruins_air'] = [(room, 2, False)]
+            part.stage.append(i, groups, MAX_STAGE)
+        encoded = files.encode(track, self.key, self.resources)
+        restored = files.decode(encoded, self.key, self.resources).levels[7]
+        for stage in (part.stage, restored.stage):
+            self.assertEqual(list(stage.air_starts), [0, 5])
+            self.assertEqual(stage.air_start(4), 0)
+            self.assertEqual(stage.air_start(5), 5)
+            self.assertEqual(stage.wind.entry(0, 4), 4)
+            self.assertEqual(stage.wind.entry(5, 6), 6)
+            self.assertEqual([v.updates for v in stage.wind.visits], [2, 1, 1, 1])
+        self.assertEqual(restored.ticks, part.ticks)
+
+    def test_invalid_visual_inputs_are_rejected_on_write_and_on_import(self):
+        from pop2.ghost_stage import TABLE, pack
+
+        for name, row in (('outdoors', (float('nan'), 0, 0)), ('outdoors', (float('inf'), 0, 0)),
+                          ('flock', (0, 255, 0, 0, 0, False)), ('ruins_air', (35, 1, False)),
+                          ('ruins_air', (3, 5, True)), ('chips', (1, 2, 1, 4, 1, float('nan'), 0, 8))):
+            with self.subTest(name=name, row=row):
+                with self.assertRaises(ValueError):
+                    pack({'player': [self.player], name: [row]})
+                tag = TAGS[name]
+                packet = pack({'player': [self.player]}) + GROUP.pack(tag, 1) + TABLE[tag][1].pack(*row)
+                data = PACKET.pack(0, len(packet)) + packet
+                with self.assertRaises(ValueError):
+                    Stage().read(LENGTH.pack(len(data)) + data, 0, 1, MAX_STAGE)
+
     def test_solo_ship_uses_the_room_entrance_even_after_a_seek(self):
         from pop2.ghost_viewer import RouteViewer
         from pop2.harbor import SHIP_ROOM

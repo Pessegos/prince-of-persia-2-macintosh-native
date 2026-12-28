@@ -57,6 +57,7 @@ class Section:
         self.points = Points()
         self.point_offset = 0
         self.approach = None  # Local-only point just outside a short death clip.
+        self.air_lead = None  # Local drawing history outside the visible eight seconds.
         self.impact = None
 
     @property
@@ -285,6 +286,10 @@ class Track:
             shown, self.displayed = self.displayed, None
             key = id(scene.game), pose.world_frame, pose.room
             groups = shown[1] if shown and shown[0] == key else capture(scene)
+            if not continuation and 'air' in groups and part.stage.air_seed != groups['air'][0][0]:
+                from pop2.ghost_air import opening
+
+                opening(groups, scene.level_renderer)
             # The pose already supplies the common case of the Prince alone.
             if groups.get('meters') == [(pose.life, pose.capacity, 0)]:
                 del groups['meters']

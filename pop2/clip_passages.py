@@ -79,6 +79,11 @@ def entrance(resources, part):
                               animation_state=kid.animation_state, world_frame=index, flags=MIRROR if kid.facing else 0)
         groups = {'player': [(*state_words(kid), kid.action, kid.target_x, game.room_id,
                               game.motion.row, 0, -1, flags)]}
+        if 'air' in original and 'outdoors' in original:
+            from pop2.ghost_air import before
+
+            end = original['air'][0][1]
+            groups.update(before(original, max(0, end - len(part.opening) + index)))
         if 'meters' in original:
             groups['meters'] = original['meters']
         frames.append((pose, groups))
@@ -294,6 +299,17 @@ def departure(resources, part, mixer, scenery, *, victory=False):
     base['player'] = [tuple(player)]
     animation = _harbor(resources, groups) if ship else _stairwell(resources, part, groups, scenery)
     result = [(pose, {**base, **next(animation)}) for _ in range(steps)]
+    if 'air' in groups:
+        from pop2.ghost_air import WINDOW
+
+        seed, tick = groups['air'][0]
+        for step, (_, frame) in enumerate(result, 1):
+            # The actors have left the recording. Keep the same world moving
+            # under the exit music without repeating the final contacts.
+            frame['air'] = [(seed, tick + step)]
+            for name in (*WINDOW, 'joined', 'get_up', 'footing', 'grains', 'chips', 'cave_entry', 'firelight',
+                         'ruins_air', 'wings'):
+                frame.pop(name, None)
     if stairs or any(row[1] in (193, 197) for row in groups.get('guard', ())):
         result[0][1].setdefault('sound', []).extend(_last_step(part))
     return result
@@ -304,6 +320,8 @@ class MovieStage:
 
     def __init__(self, part, before, after):
         self.original = part.stage
+        self.first_cave = part.stage.first_cave
+        self.wind = part.stage.wind
         self.before = before
         self.after = after
         self.count = len(part.ends)
@@ -332,6 +350,12 @@ class MovieStage:
             return self.original.at(index)
         return self.after[index - self.count][1]
 
+    def air_start(self, index):
+        if index < len(self.before):
+            return 0
+        start = self.original.air_start(min(index - len(self.before), self.count - 1))
+        return start + len(self.before) if start else 0
+
 
 def expand(clip, mixer, progress):
     """Prepare the private picture clock before locating any story breaks."""
@@ -344,6 +368,7 @@ def expand(clip, mixer, progress):
             progress(0)
         section = Section(part.number, part.entry, part.layout, movie.ticks)
         section.entrance = part.entrance
+        section.air_lead = part.air_lead
         try:
             before = entrance(clip.resources, part)
             section.scenery.ticks.extend(t + len(before) * STEP for t in part.scenery.ticks)

@@ -207,13 +207,19 @@ class WatchRoomTests(HallWindow, unittest.TestCase):
         self.assertEqual(before, (random.getstate(), scene.room_id, scene.combat.world_frame, self.frame()))
 
     def test_preview_and_seek_prime_matching_ruins_wind_and_desert_sand(self):
+        from pop2.environments import environment_for
+
         scene = self.scene
         scene.cave_ambience_enabled = True
         scene.load_level(9)
         scene.recording = Track()
+        expected = {}
         for room in (7, 14):
             scene.jump_to_room(room, row=2, x=211, facing=0)
+            # A redraw alone no longer fabricates the first ambient tick.
+            environment_for(scene).advance_ambience()
             scene.render()
+            expected[room] = self.frame()
             scene.recording.record(scene, 5)
         viewer = self.reopen()
         self.addCleanup(viewer.close)
@@ -226,6 +232,7 @@ class WatchRoomTests(HallWindow, unittest.TestCase):
             viewer.seek(viewer.seek_tick(x))
             frame = viewer.picture()[0]
             self.assertEqual(frame.tobytes(), picture.frame.tobytes())
+            self.assertEqual(frame.tobytes(), expected[viewer.projection.room_id])
             for effect, stream in ((wind, 'rng'), ('ambience', 'bat_rng'), ('sky_bats', 'rng')):
                 shown = getattr(getattr(viewer.projection.level_renderer, effect), stream)
                 small = getattr(getattr(preview.reader.projection.level_renderer, effect), stream)
