@@ -13,35 +13,61 @@ from pop2.clip_scene_audio import SceneAudio
 from pop2.clip_video import StoryError
 from pop2.cutscene_covers import chapter_player
 from pop2.cutscene_timeline import ChapterTimeline
+from pop2.cutscenes import CutsceneChapter
 from pop2.ghost_sound import Soundtrack
 from pop2.ghost_story import scene_options, story_cues
-from pop2.intro import IntroAssets
+from pop2.intro import IntroAssets, IntroPlayer, MAC_TICKS_PER_SECOND
+from pop2.paths import ASSET_DIR
 from pop2.render_opening import ROOM_ORIGIN_X, ROOM_WIDTH, VIEWPORT_HEIGHT, VIEWPORT_WIDTH
 
 
 FILM_ERRORS = (OSError, ValueError, LookupError, RuntimeError, TypeError, StopIteration,
                ArithmeticError, StructError, AttributeError)
+INTRO = CutsceneChapter('intro', 'Introduction', 'intro.json')
+CREDITS = CutsceneChapter('credits', 'Credits', 'attract.json')
+
+
+def movie_cues(breaks):
+    """Keep the replay's cuts intact. Only a victory ends with the original credits."""
+    if not breaks:
+        return []
+    result = [(0, INTRO), *breaks]
+    at, last = breaks[-1]
+    if last.key == 'happy':
+        result.append((at, CREDITS))
+    return result
 
 
 def _player(chapter, options, audio):
+    if chapter == CREDITS:
+        from pop2.attract import CreditsAssets, CreditsPlayer, read_attract
+
+        return CreditsPlayer(CreditsAssets(read_attract(ASSET_DIR / chapter.program)))
     assets = IntroAssets(program_name=chapter.program)
+    if chapter == INTRO:
+        # The gallery splits this into three clips and skips the wait after
+        # the title. Play the continuous opening with its original sound clock.
+        return IntroPlayer(assets, timing_audio=audio)
     return chapter_player(chapter, assets, timing_audio=audio, **options)
 
 
-def _spans(player, seconds):
+def _spans(player, seconds=None):
     """Keep palette fades and moving overlays. A held picture costs at most
     one packet per second, even while the narrator is speaking.
     """
     base = player.time
-    stop = ceil(seconds * TICKS_PER_SECOND - 1e-8)
-    first = 0
+    # Credits have their own clock. Include the first fully black picture
+    # when their final fade ends instead of cutting a tick short.
+    stop = None if seconds is None else ceil(seconds * TICKS_PER_SECOND - 1e-8)
+    first, tick = 0, 1
     revision = player.revision
-    for tick in range(1, stop):
+    while (not player.done if stop is None else tick < stop):
         player.advance(max(0, base + tick / TICKS_PER_SECOND - player.time))
         if player.revision != revision or tick - first >= TICKS_PER_SECOND:
             yield first, tick - first
             first, revision = tick, player.revision
-    yield first, stop - first
+        tick += 1
+    yield first, tick - first
 
 
 @dataclass(frozen=True)
@@ -51,6 +77,7 @@ class Scene:
     options: dict
     spans: tuple
     cues: dict
+    fade_out: float = 0
 
     @property
     def ticks(self):
@@ -62,8 +89,14 @@ class Scene:
         # loading the next. The encoder needs the count and final duration
         # in advance, including when a device retry replays the whole job.
         try:
-            options = scene_options(reader, chapter)
+            options = {} if chapter in (INTRO, CREDITS) else scene_options(reader, chapter)
             player = _player(chapter, options, audio)
+            if chapter == CREDITS:
+                spans = tuple(_spans(player))
+                program = player.assets.program
+                cues = {0: [(program['song'], 0, player.time)], 1: []}
+                return cls(reader.position, chapter, options, spans, cues,
+                           program['fade_ticks'] / MAC_TICKS_PER_SECOND)
             timeline = ChapterTimeline(player)
             spans = tuple(_spans(player, timeline.duration))
             return cls(reader.position, chapter, options, spans, timeline.cues)
@@ -78,7 +111,7 @@ class Scene:
             for tick, duration in self.spans:
                 if tick + duration > end:
                     start, end = tick, min(tick + 4 * TICKS_PER_SECOND, self.ticks)
-                    sound = audio.window(self.cues, start, end)
+                    sound = audio.window(self.cues, start, end, fade_out=self.fade_out)
                 a, b = (tick - start) * SAMPLES * 4, (tick + duration - start) * SAMPLES * 4
                 player.advance(max(0, base + tick / TICKS_PER_SECOND - player.time))
                 # The viewer centres the 510 painted columns of the 512-wide
@@ -101,7 +134,7 @@ def prepare(clip, intervals, mixer, progress):
     sound = Soundtrack(clip.track, None, scenes=cues)
     audio = SceneAudio(mixer)
     result = []
-    for at, chapter in cues:
+    for at, chapter in movie_cues(cues):
         if progress:
             progress(0)
         reader = SimpleNamespace(track=clip.track, position=at, sound=sound, ambience=clip.ambience)

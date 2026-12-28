@@ -2,7 +2,8 @@
 
 Open a [replay](HALL_OF_FAME.md#export-clip) and press **E** to trim a clip.
 For a complete recording, choose **Export → Range → Full run** for gameplay
-or **Full + story** to include the replay's cutscenes and a victory's ending.
+or **Full + story** for the opening, the replay's cutscenes and, on
+victory, the epilogue and credits.
 The Windows, Linux and macOS packages include a small, separate FFmpeg
 executable. No setup or network access is required for export. The game
 never searches the current directory or a replay for executables.
@@ -29,6 +30,13 @@ state. The game clock stops for these pictures. The MP4 clock advances
 at 60 ticks per second with 735 stereo samples per tick on each input
 track. The final packet and audio priming use the combined duration.
 The same filter processes both gameplay and scenes.
+
+The introduction plays from the beginning of the original program,
+including the title and the wait that joins it to the palace story.
+The [credit player](../pop2/attract.py) follows its own page, dissolve
+and fade timers. Its four pages follow the epilogue at the same replay
+tick. The export fades the credits music with the final picture and
+ends on black. Neither sequence changes replay playback or Hall times.
 
 Only the chapter timings, sound cues and frame intervals need to survive
 the first pass. The worker draws each chapter on demand, mixing short

@@ -70,10 +70,18 @@ class SceneAudio:
             if sample is not None:
                 audio[a - start:a - start + len(sample)] += sample
 
-    def window(self, cues, start, stop):
+    def window(self, cues, start, stop, *, fade_out=0):
         start, stop = start * SAMPLES, stop * SAMPLES
         effects = np.zeros((stop - start, 2), dtype='f')
         self._add(effects, cues[1], start, stop, EFFECTS)
+        # The credits song outlasts the four pages. Follow their last
+        # fade to silence, even if it straddles two PCM windows.
+        gain = None
+        if fade_out:
+            end = round(cues[0][-1][2] * RATE)
+            length = round(fade_out * RATE)
+            if stop > end - length:
+                gain = np.clip((end - 1 - np.arange(start, stop)) / length, 0, 1)
         result = []
         for source in self.mixer.tracks:
             if source == EFFECTS:
@@ -82,5 +90,7 @@ class SceneAudio:
                 audio = effects.copy()
                 self._add(audio, cues[0], start, stop, source)
                 audio *= .7
+                if gain is not None:
+                    audio *= gain[:, None]
             result.append(memoryview(np.clip(audio, -32768, 32767).astype('<i2').tobytes()))
         return result

@@ -911,16 +911,20 @@ Choose **Export** and cycle **Range** to choose what goes into the video.
 | --- | --- |
 | **Clip** | Your selection of up to 30 seconds of gameplay. |
 | **Full run** | The entire recording open in the player, with gameplay only. |
-| **Full + story** | The same recording with its story scenes, including the epilogue for a victory. Available when the replay has a story break. |
+| **Full + story** | The complete introduction, the recording and its story scenes. Victories also include the epilogue and closing credits. Available when the replay has a story break. |
 
 **Watch last death** and **Watch last level** open just that excerpt.
 Open **Watch current run** for everything recorded so far. Switching
 back to **Clip** restores your trim. Each export starts on **Clip**.
 
 **Full + story** follows the solid Prince's route, even with **Cutscenes**
-off in the player. It includes scenes reached during the run, starting
-after the first level. The opening sequence and credits are separate.
-The menu shows the scene count and an approximate file size. **Exports**
+off in the player. The movie starts with **The Young Lovers**, the title
+screen and **The Palace Escape** as one uninterrupted sequence. After
+the epilogue, a victory ends with all four credit pages. Unfinished runs
+stop at the end of the recording. The demo never plays.
+
+The menu counts the opening as one scene and the credits as one more
+when included. It also shows an approximate file size. **Exports**
 shows the movie duration once the worker has timed the scenes. The Hall
 clock, splits and playback preferences stay unchanged.
 

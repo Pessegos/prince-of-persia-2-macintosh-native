@@ -282,10 +282,13 @@ class ClipWindowTests(HallWindow, unittest.TestCase):
             self.assertEqual((panel.start, panel.stop), (0, viewer.total))
             with patch('pop2.video_menu.timer_text', wraps=timer_text) as text:
                 labels = self.labels()
-            label = '2 scenes' if ending else '1 scene'
+            label = '4 scenes' if ending else '2 scenes'
             self.assertEqual(text.call_args.args[1], 'Full + story    ' + label)
-            self.assertIn('Includes cutscenes and the ending.' if ending else 'Includes the scenes reached so far.',
+            self.assertIn('Intro, story, ending and credits.' if ending else 'Intro and scenes reached so far.',
                           labels)
+            self.assertEqual([chapter.key for chapter in panel.chapters],
+                             ['intro', 'tower', 'happy', 'credits'] if ending else ['intro', 'tower'])
+            self.assertEqual(viewer.stories[viewer.track], cues)
             self.click('range')
             self.assertEqual((panel.start, panel.stop), (10, viewer.total - 5))
             self.key('Return', flags=1)

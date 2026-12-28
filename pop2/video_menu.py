@@ -6,6 +6,7 @@ from pop2 import menu_theme
 from pop2.campaign_timer import format_time, TICKS_PER_SECOND
 from pop2.clip_filters import available_filters
 from pop2.clip_settings import ENCODERS, LABELS, QUALITIES, SCALES, Settings, installed_sources
+from pop2.clip_story import movie_cues
 from pop2.clip_video import Clip, encoder
 from pop2.ghost_files import FILE_ERRORS
 from pop2.ghost_page import cycle
@@ -41,8 +42,8 @@ def estimate(megabytes):
 
 # Approximate seconds for the size estimate only. Loading the selected
 # score and interpreting its actual waits belongs to the export worker.
-STORY_SECONDS = {'voyage': 54, 'discovery': 78, 'tree1': 20, 'carpet': 43, 'vision': 74,
-                 'horse': 34, 'tower': 22, 'spell': 11, 'happy': 65}
+STORY_SECONDS = {'intro': 196, 'voyage': 54, 'discovery': 78, 'tree1': 20, 'carpet': 43, 'vision': 74,
+                 'horse': 34, 'tower': 22, 'spell': 11, 'happy': 65, 'credits': 36}
 
 
 def filter_hint(settings):
@@ -66,7 +67,8 @@ class VideoMenu(ToolPage):
         trim = page.ghost.viewer.panel
         self.settings = (trim.video_settings or Settings.read(self.path)).available(self.sources)
         self.mp4 = self.available = bool(encoder())
-        self.chapters = tuple(chapter for _, chapter in page.ghost.viewer.stories.get(trim.track, ()))
+        breaks = page.ghost.viewer.stories.get(trim.track, ())
+        self.chapters = tuple(chapter for _, chapter in movie_cues(breaks))
         self.ranges = ('Clip', 'Full run', 'Full + story') if self.chapters else ('Clip', 'Full run')
         self.range = 'Clip'
         self.section = 'options'
@@ -300,8 +302,8 @@ class VideoMenu(ToolPage):
                 count = len(self.chapters)
                 detail = '1 scene' if count == 1 else f'{count} scenes'
                 seconds += sum(STORY_SECONDS.get(c.key, 10) for c in self.chapters)
-                range_hint = ('Includes cutscenes and the ending.' if self.story == 'victory'
-                              else 'Includes the scenes reached so far.')
+                range_hint = ('Intro, story, ending and credits.' if self.story == 'victory'
+                              else 'Intro and scenes reached so far.')
             elif self.chapters:
                 range_hint = ('Gameplay only. Next adds cutscenes.' if self.full
                               else 'Your trim. Cycle for the full replay.')
