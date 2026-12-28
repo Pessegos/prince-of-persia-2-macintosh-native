@@ -21,6 +21,13 @@ Starting the game
   If you start a game from the launcher, quitting returns you to it.
   Both programs use the same installation.
 
+Display filters
+  Press Alt+P and open External shader to try CRT Aperture or CRT Royale.
+  Both are included. Keep the shaders folder beside PoP2Mac.exe.
+  These effects need a compatible OpenGL driver. Original is the default.
+  Alt+Shift+F cycles the four built-in filters and up to two applied presets.
+  Add Ctrl to cycle backwards. See licenses/Slang for credits and source.
+
 Soundtracks
   Open F1 > Options > Sound settings > Soundtrack. Macintosh is the default.
   The CD Collection automatically adds Sound Blaster and PC Speaker.

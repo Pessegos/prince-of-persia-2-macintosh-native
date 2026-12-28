@@ -30,9 +30,8 @@ Press **Alt+Shift+F** to cycle filters while playing. Add **Ctrl** to go
 backwards. In a preview the shortcut changes only the preview until you
 press **Enter**.
 
-On Windows x64 you can also [install external Slang shaders](SLANG.md).
-The optional **External shader** page offers **CRT Aperture**, **CRT Royale**
-and a file chooser. The shortcut includes up to two presets you have
+The Windows x64 ZIP includes [CRT Aperture and CRT Royale](SLANG.md).
+Find them and the file chooser under **External shader**. The shortcut includes up to two presets you have
 already applied in this session. It never opens a new file.
 
 ## Image size

@@ -66,6 +66,22 @@ of this project's MIT license:
 Distributions that bundle dependencies must retain their applicable license
 texts and notices, including those supplied with binary packages.
 
+## Windows display filters
+
+The [OpenGL runtime and its sources](vendor/librashader/README.md) include
+librashader 0.12.0 (Ronny Chan and contributors), Persy and SmartString
+under the Mozilla Public License 2.0. The archive beside the DLL in this
+repository contains the corresponding sources, dependency index and
+notices, including the native C++ libraries and runtime exceptions.
+
+The Windows build fetches only the [listed source files](distribution/slang-files.json)
+from [libretro/slang-shaders](https://github.com/libretro/slang-shaders/tree/16d0b66f03744185bdeb674e068f7702047942e6).
+CRT Aperture by EasyMode declares GPL without a version. CRT Royale by
+TroggleMonkey uses GPL 2 or later with MIT-licensed helpers. The ZIP retains
+the original notices, GPL text and editable sources under `shaders/shaders_slang`.
+See `licenses/Slang` in the Windows ZIP for attribution, corresponding library
+sources and build instructions. No separate source download is required.
+
 ## Replay clip export
 
 Desktop downloads run a standalone [FFmpeg](https://ffmpeg.org/) 9.1

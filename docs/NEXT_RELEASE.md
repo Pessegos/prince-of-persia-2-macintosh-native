@@ -20,9 +20,13 @@ packaging it.
 
 - **Alt+Shift+F** cycles the four built-in filters and up to two applied
   external presets. Add **Ctrl** to step backwards.
-- Windows x64 players can [install their own Slang runtime and presets](SLANG.md).
-  Check a clean Windows build with and without the optional folder. Keep the
-  runtime and shader collection out of release archives.
+- The Windows x64 ZIP includes [CRT Aperture and CRT Royale](SLANG.md).
+  Both work offline from **Display settings → External shader** with a
+  compatible OpenGL driver. Original stays the default.
+- [ ] Run the [Windows ZIP check](WINDOWS_BUILDS.md#verify-the-zip) with
+      `--require-shaders` on a GPU-equipped PC. Confirm both previews and
+      switching back to Original. Keep `shaders/` and `licenses/Slang/`
+      together in the ZIP. The library source is included there.
 
 ## Replay videos in v0.9
 

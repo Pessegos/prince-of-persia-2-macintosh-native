@@ -58,6 +58,16 @@ interpreter. The prepared runtime cache is unchanged. The distributed manifest
 records the trimming policy/count and hashes of every retained file; both
 signature checks and the full packaged import must still pass.
 
+The Windows packager copies the reviewed [OpenGL-only DLL](../vendor/librashader/README.md).
+It fetches a [fixed list of files](../distribution/slang-files.json) from a
+pinned libretro revision into `rendered/slang`. All cache hits and staged
+files must match their SHA-256 digests. Both dependency graphs are resolved
+before packaging and after extraction. Local shader settings and personal
+collections are ignored. The editable presets and original notices are in
+`shaders/shaders_slang`. Library sources and dependency notices travel
+inside the game ZIP in `licenses/Slang/`. No Rust toolchain is needed to
+package or play.
+
 The package contains `PoP2Mac.exe`, `PoP2 Launcher.exe`, `_internal`, instructions
 and license notices. Both executables share the same installation. After
 importing the game, use `PoP2Mac.exe` to play directly or `PoP2 Launcher.exe`
@@ -116,7 +126,13 @@ dependency directories from PATH and checks the launcher, signed runtime, native
 hidden Tk startup, bundled support art, multiprocessing and a native M68k
 callback/stop. It also writes temporary MP4 clips and reports which encoders
 worked. No imported game data is needed for those checks.
-It does not prove compatibility with every Windows machine; test the release
+The shader probe ignores local shader overrides, loads the DLL and checks
+its ABI. Where OpenGL is available it renders both effects through the
+frozen worker and checks distinct output. Hosted runners without desktop
+OpenGL report the unavailable context. Add `--require-shaders` for the
+release check on a graphics-equipped Windows PC to require both renders.
+
+This does not prove compatibility with every Windows machine; test the release
 on another PC or clean Windows VM as well.
 
 For a local original-image integration check, add `--image PATH_TO_IMAGE.hfs`.

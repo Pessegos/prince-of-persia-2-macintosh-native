@@ -1,23 +1,32 @@
-# External shaders on Windows x64
+# CRT Aperture, CRT Royale and custom shaders on Windows x64
 
-The game comes with four [built-in filters](DISPLAY.md). You can also use
-local Slang presets with a compatible OpenGL driver. This is optional.
-The game ships without the external runtime or third-party presets and
-does not download them.
+The Windows ZIP includes **CRT Aperture** and **CRT Royale** alongside
+the four [built-in filters](DISPLAY.md). Extract the entire ZIP and open
+**Alt+P → Display settings → External shader**. Select a filter, preview it
+and press **Enter** to apply. Original remains the default. You need a
+compatible OpenGL driver. The game works offline without RetroArch, a
+separate shader download or a legacy DirectX installer.
 
-## Set up the menu
+Aperture gives a fine mask. Royale adds a soft glow. Its shortcut disables
+interlace detection in memory for this game's progressive picture. Choosing
+that file manually keeps the preset's own settings. The game leaves the
+original files unchanged. Use **Choose file...** to try another trusted
+local `.slangp`. The two included presets do not supply a general collection
+of shared files for other shaders.
 
-1. Close the game. Create a folder named `shaders` beside `PoP2Mac.exe`
-   in a Windows build with this feature, or beside `run_game.py` in a
-   source checkout.
-2. Get `librashader-x86_64-windows-v0.12.0-optimized.zip` from the
-   [librashader 0.12.0 release](https://github.com/SnowflakePowered/librashader/releases/tag/librashader-v0.12.0).
-   Copy just `librashader.dll` into `shaders`.
-3. For the two CRT shortcuts, put a complete local
-   [Slang collection](https://github.com/libretro/slang-shaders) in
-   `shaders/shaders_slang`. Rename the extracted folder if necessary.
-   Keep the shared files, textures and subfolders together. The two
-   `.slangp` files alone are insufficient.
+## File locations and source checkouts
+
+Keep the supplied `shaders` folder next to `PoP2Mac.exe`. The Windows
+[build](WINDOWS_BUILDS.md) supplies the exact dependencies of both
+shortcuts, including their shared headers and mask textures. The preset
+sources, credits, library sources and supporting notices are described in
+[the license guide](../vendor/librashader/README.md).
+
+For source play, copy the packaged `shaders` folder beside `run_game.py`,
+or point the environment variables below at an existing installation.
+The repository includes the OpenGL DLL in `vendor/librashader`. The two
+presets are fetched and verified at Windows packaging time only. The game
+never downloads files. The expected layout is
 
 ```text
 shaders/
@@ -30,13 +39,8 @@ shaders/
     ...
 ```
 
-Open **Alt+P → Display settings → External shader**. With the DLL alone,
-**Choose file...** still lets you browse for a trusted local `.slangp`.
-The two shortcuts say **Missing** until the corresponding files are
-present at startup. **CRT Aperture** gives a fine mask. **CRT Royale**
-adds a soft glow. Its shortcut disables interlace detection in memory for
-this game's progressive picture. Choosing that file manually keeps the
-preset's own settings. The game leaves the original files unchanged.
+Without the collection, the DLL still enables the file chooser. A shortcut
+shows **Missing** if its preset is absent at startup.
 
 To reuse an existing installation, set `POP2_SLANG_ROOT` to the absolute
 path of the folder containing `crt`. You can also set `POP2_SLANG_RUNTIME`
@@ -74,12 +78,12 @@ default, even if a shortcut starts it from elsewhere.
   64-bit x86 Windows and that the DLL is in the location above. Restart
   after adding the files. Removing the DLL and restarting leaves the
   built-ins available.
-- If the runtime fails to load, check the exact archive above. The worker
-  accepts only the 15,157,760-byte DLL with SHA-256
-  `1890f647c7fbe52d4cc591526db24367caca284996855c4565c6003c7e46f8cc`
-  and ABI 2 / API 5. The DLL imports D3DX9_43 and the x64 Visual C++
-  runtime. Microsoft provides the [DirectX End-User Runtime](https://www.microsoft.com/en-us/download/details.aspx?id=35)
-  and [Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).
+- If the runtime fails to load, extract a fresh copy of the complete ZIP.
+  The worker checks size, SHA-256 and ABI 2 / API 5 before use. The
+  [two supported binaries](../pop2/slang/abi.py) are the supplied OpenGL
+  build and the original [0.12.0 optimized Windows x64 DLL](https://github.com/SnowflakePowered/librashader/releases/tag/librashader-v0.12.0)
+  for existing manual setups. Only the latter needs D3DX9_43 and the
+  Visual C++ runtime.
 - If one preset fails, check its shared files and try another. A failed
   preview leaves the previous choice in place. If a previously saved
   preset has changed, preview and confirm it again. The built-in filters
