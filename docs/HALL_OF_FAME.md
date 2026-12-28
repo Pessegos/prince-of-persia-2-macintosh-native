@@ -918,9 +918,10 @@ lack enemy health or sound cues. Preview plays just the effects.
 
 | Option | What to choose |
 | --- | --- |
-| Resolution | 2× (1024 × 768), 4× (2048 × 1536, default) or 6× (3072 × 2304). All preserve the pixel grid. |
-| Quality | Compact aims for smaller files and can take longer on the CPU. High balances speed and detail. Maximum favours detail. Size is an estimate. |
-| Encoder | Auto tests local speed and can choose the CPU over a slow GPU. CPU skips graphics acceleration. GPU requests hardware, with a CPU fallback. Speed, size and image quality depend on the encoder. |
+| Resolution | 2× (1024 × 768), 4× (2048 × 1536, default) or 6× (3072 × 2304). The filter renders at the chosen size. |
+| Filter | **Original** by default. Choose CRT Macintosh or CRT Arcade for the built-in tubes. On Windows x64, the [Slang installation](SLANG.md) adds CRT Aperture, CRT Royale and custom presets you have applied in Display settings. |
+| Quality | Compact favours smaller files. High is the default for sharing. Both use 4:2:0. Maximum tries 4:4:4 to preserve fine coloured details, especially on CRT masks. |
+| Encoder | Auto can choose the CPU over a slow GPU. GPU requests hardware with CPU fallback. CPU skips hardware encoding. Filters still need a working OpenGL driver. |
 | Audio | Effects only by default. Choose any available combination of Macintosh, DOS Sound Blaster, DOS Roland MT-32, DOS PC Speaker and Effects only. Every track includes game effects. |
 
 Left-click or press **Enter** to cycle a setting. Right-click or
@@ -932,9 +933,24 @@ export. It uses only audio installed locally. To add DOS arrangements,
 see the Sound menu. A player such as mpv can switch between named
 tracks. A service that processes your upload may keep only the first one.
 
+The video filter is independent of the screen filter. **Sharp** looks
+like **Original** at these integer scales. For a custom shader, preview
+and apply it in Display settings first. Only the presets still available
+in that session appear in Export. The recording contains no shader or
+local path. If a preset changes or disappears before encoding, the job
+stops and leaves your previous video intact.
+
+For general playback and uploads, start with **High**. For a local copy
+of a CRT picture, try **Maximum** and check **Exports** for the actual
+colour format. Maximum prioritises 4:4:4 even if it takes a slower CPU
+encoder. It may use VP9, which needs a compatible player. If no encoder
+can write 4:4:4, it tries 4:2:0 at the highest quality setting. Size is
+an estimate. Busy scenes, custom shaders and different encoders can
+change it considerably.
+
 The default **MP4** uses the small [FFmpeg](CLIP_ENCODER.md) included in
 desktop downloads. Choose **AVI** at the top of a clip for 512 × 384
-Motion JPEG with stereo PCM effects. AVI also works without FFmpeg.
+unfiltered Motion JPEG with stereo PCM effects. AVI also works without FFmpeg.
 In a source checkout, MP4 uses an installed FFmpeg on the system path.
 Neither format needs an internet connection. Only a shared victory
 recording can be imported as a rival.
@@ -945,8 +961,9 @@ Choose **Export** again and pick a destination. A separate process
 renders one video at a time. Leave the menu to keep playing, change
 levels or watch another replay. Revisiting or trimming a replay does
 not change a queued video. Open **Hall → Replays → Exports** or
-**Exports** in the video settings to see progress, the actual encoder
-and an estimate of the time left. Use the arrows or **Page Up/Down**
+**Exports** in the video settings to see progress, the selected filter,
+the encoder and colour format, and an estimate of the time left.
+Use the arrows or **Page Up/Down**
 for other jobs. **Pause** holds that job until you resume. **Cancel**
 asks before discarding it. A brief notice appears when a job finishes.
 
@@ -1308,7 +1325,7 @@ $env:POP2_SHARED_DESKTOP = '1'
 .venv\Scripts\python.exe -m unittest -q tests.test_ultimate tests.test_ultimate_page tests.test_ultimate_integration
 .venv\Scripts\python.exe -m unittest -q tests.test_speedrun tests.test_practice tests.test_audio.PolyphonicCueTests
 .venv\Scripts\python.exe -m unittest -q tests.test_practice_points tests.test_practice_records tests.test_livesplit
-.venv\Scripts\python.exe -m unittest -q tests.test_clips tests.test_clip_integration tests.test_video_export tests.test_video_jobs
+.venv\Scripts\python.exe -m unittest -q tests.test_clips tests.test_clip_integration tests.test_video_export tests.test_video_jobs tests.test_clip_filters tests.test_clip_planes
 .venv\Scripts\python.exe -m unittest -q tests.test_ghost_track tests.test_ghost_race tests.test_ghost_sound tests.test_ghost_tempo tests.test_ghost_comparison tests.test_ghost_highlights tests.test_ghost_story tests.test_ghost_integration
 .venv\Scripts\python.exe -m unittest -q tests.test_preferences tests.test_game_menu tests.test_menu_theme tests.test_cutscene_viewer
 .venv\Scripts\python.exe -m tools.check_ghost_inputs
@@ -1340,7 +1357,11 @@ compare the preview with the isolated effects mix and check the AVI index.
 [Window tests](../tests/test_clip_integration.py) exercise both handles,
 controller navigation, background export, closing with work pending and
 an MP4 impact when FFmpeg and ffprobe are available. The [video tests](../tests/test_video_export.py)
-cover soundtrack selection, timing and player metadata. The [queue tests](../tests/test_video_jobs.py)
+cover soundtrack selection, timing and player metadata. The [filter tests](../tests/test_clip_filters.py)
+check selection and failure paths. The [pixel tests](../tests/test_clip_planes.py)
+compare the encoder input to the offscreen display, including both mask
+periods, black borders and both colour formats. See the [Slang checks](SLANG.md#developer-checks)
+to include the two Windows presets. The [queue tests](../tests/test_video_jobs.py)
 check cancellation, failed workers and changed destinations. The [LiveSplit tests](../tests/test_livesplit.py)
 use a loopback server and a hidden game. Most level exits are supplied.
 Level 9 uses movement and the horse leap, which enters its scene without

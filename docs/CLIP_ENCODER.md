@@ -19,6 +19,35 @@ resolution. Some players accept only certain codecs inside an MP4 file.
 [VP9 in MP4](https://www.webmproject.org/vp9/mp4/) requires a player that
 supports it. AVI export uses the game's own writer on all platforms.
 
+## Choosing a picture
+
+The default MP4 uses **Original**, **4×**, **High** and **Auto**.
+Choose **Compact** or **High** for a 4:2:0 movie. Each 2 × 2 square
+shares colour samples and retains individual brightness samples.
+Choose **Maximum** for the fine colour pattern of a CRT. It asks for
+4:4:4, with a colour sample at every pixel. **Exports**
+shows the actual device and colour format for the saved file. A player
+that scales the image can soften the mask. Compare at the saved size.
+
+Maximum tries NVIDIA H.264 in 4:4:4 where available, then a software
+4:4:4 encoder. Source installs can use libx264. All packages include
+VP9 profile 1 for software 4:4:4. Choosing **CPU** skips NVIDIA.
+FFmpeg must accept the requested pixel format without substitution.
+If these attempts fail, the normal 4:2:0 choices remain available at
+the highest quality setting. Maximum can take longer and needs a
+compatible player. Full colour refers to chroma sampling. The BT.709
+conversion and video compression can still change individual pixels.
+
+**Filter** affects only the exported video. **Original** has no OpenGL
+dependency. CRT Macintosh and CRT Arcade use the same offscreen renderer
+as the game. [Slang](SLANG.md) presets on Windows x64 run in a separate
+process. The shipped shortcuts must match the verified build manifest.
+A custom selection includes a private path in the job and a fingerprint
+of the approved dependency tree. No path is saved in video preferences,
+the video or a replay. The worker checks the tree before loading it. If
+the filter cannot render the selected size, the job reports a failure
+and keeps any previous file.
+
 ## Release checklist
 
 1. Build the [Windows](WINDOWS_BUILDS.md) and [Linux and macOS](LINUX_MACOS_BUILDS.md)
@@ -72,14 +101,24 @@ The upstream inputs are unmodified.
 - [AMF headers 1.5.3](https://packages.msys2.org/package/mingw-w64-x86_64-amf-headers) from MSYS2. Only source headers and the license are extracted.
 - [Intel VPL v2.15.0](https://github.com/intel/libvpl/tree/v2.15.0). The Windows build uses its dispatcher.
 
-The game streams timed BGR pictures and signed 16-bit stereo PCM mixes
+The game streams timed pictures and signed 16-bit stereo PCM mixes
 in a private Matroska pipe. Each pose has a timestamp and a duration on
 the 60 Hz game clock. A nominal 12 Hz rate lets system encoders initialise
-even with a single picture. One writer sends up to four pictures in order
-while the next frames are drawn. Audio is mixed in short windows. Neither
-buffer grows with the length of a recording.
-The helper uses nearest-neighbour scaling and
-tags the same BT.709 matrix it uses for the colour conversion. It writes
+even with a single picture. One writer sends up to four native pictures
+or two filtered pictures in order while the next frames are drawn. Audio
+is mixed in short windows. Neither buffer grows with the duration.
+
+Original sends native BGR for nearest-neighbour scaling in FFmpeg.
+Filters render the visible 510 × 384 raster at the requested multiple.
+The [GPU pass](../pop2/clip_planes.py) adds the black margins afterwards
+to reach a multiple of 512 × 384. It packs limited-range BT.709 directly
+as I420 or I444. In I420, paired rows and horizontal weights of 1, 2, 2, 1
+divided by six suppress two- and three-column mask patterns before
+reducing the chroma resolution. Brightness stays at full resolution.
+In I444 the pass retains every colour sample. A trimmed clip starts
+at the same shader frame number as the corresponding pose in Full run.
+
+The helper tags the same BT.709 matrix it uses for conversion. It writes
 the selected main track first and marks it as the default. Each audio stream
 has both a handler name and a QuickTime title, which mpv uses in its menu.
 Only file and pipe protocols are enabled.
@@ -88,8 +127,9 @@ included in the helper. Only selected, locally imported audio is mixed.
 It writes into a temporary directory, so an unsuccessful
 export cannot overwrite an existing clip.
 
-**Auto** measures throughput after the first 32 pictures of a short
-synthetic sequence, with the selected resolution and quality. This avoids
+For 4:2:0, **Auto** measures throughput after the first 32 pictures of a
+short synthetic sequence at the selected resolution and quality. This
+probe runs independently of the filter and never loads a custom shader. It avoids
 choosing a slower integrated GPU just because its driver starts sooner.
 If the best GPU handles fewer than 200 pictures per second, Auto also
 tries the primary CPU encoder for up to three seconds. It favours the CPU
@@ -105,7 +145,8 @@ and encoders. In a fresh package, `--smoke-test` checks the background renderer'
 Tk libraries, replay reader and communication with the game. With imported
 assets it also loads the playfield painter and its combat data. It writes temporary clips
 from generated frames and a click. Its report lists the available system
-encoder and verifies the portable VP9/Opus path. The Windows test removes
+encoder and verifies the portable VP9/Opus path with native frames and
+both final-size pixel layouts. The Windows test removes
 external tools from `PATH`. No original game data is needed.
 
 ## Redistribution scope

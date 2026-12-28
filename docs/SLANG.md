@@ -14,6 +14,15 @@ original files unchanged. Use **Choose file...** to try another trusted
 local `.slangp`. The two included presets do not supply a general collection
 of shared files for other shaders.
 
+In a replay, press **E** and choose **Export → Filter**. Both shipped
+shortcuts work without first changing your screen. The video renderer
+also offers custom presets still prepared after you applied them in
+Display settings. It checks the entire preset tree again in its own
+worker. The shortcut keeps Royale in progressive mode. A manually
+chosen file retains its own settings. For a close look at the mask,
+choose **Maximum** and look for **4:4:4** in **Exports**. See the
+[video controls](HALL_OF_FAME.md#export-clip) for player compatibility.
+
 ## File locations and source checkouts
 
 Keep the supplied `shaders` folder next to `PoP2Mac.exe`. The Windows
@@ -171,6 +180,7 @@ $env:POP2_SHARED_DESKTOP = '1'
 $env:SDL_AUDIODRIVER = 'dummy'
 .venv/Scripts/python.exe -m unittest -q tests.test_shader_menu tests.test_shader_session tests.test_slang_preset tests.test_slang_worker tests.test_display_filters tests.test_display_refresh tests.test_preferences tests.test_bitmap_presenter tests.test_frame_motion
 .venv/Scripts/python.exe -m unittest -q tests.test_game_menu tests.test_menu_theme tests.test_screenshot_gallery tests.test_screenshots tests.test_window_controls
+.venv/Scripts/python.exe -m unittest -q tests.test_clip_filters tests.test_clip_planes tests.test_clip_integration
 ```
 
 Check both shortcut presets, a missing collection and a changed file.
