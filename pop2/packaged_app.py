@@ -7,6 +7,7 @@ import sys
 
 def smoke_clip(directory, *, imported):
     """Encode two synthetic frames and a click using only the packaged helper."""
+    from dataclasses import replace
     import subprocess
 
     from pop2.child_process import SINGLE_THREAD_BLAS, worker_command, worker_environment
@@ -48,6 +49,18 @@ def smoke_clip(directory, *, imported):
                 or not all(tag in data for tag in (b'moov', b'mdat', *codecs))):
             raise RuntimeError(f'Incomplete {profile} MP4')
         report[profile] = len(data)
+    # Check the final-size filter pipe even on builders without OpenGL.
+    # The bundled VP9 encoder must accept strict 4:4:4 as well as 4:2:0.
+    pixels = 1024 * 768
+    for packing, quality in (('I420', 'High'), ('I444', 'Maximum')):
+        options = replace(settings, filter='crt_mac', quality=quality)
+        path = Path(directory) / f'{packing}.mp4'
+        chroma = pixels if packing == 'I444' else pixels // 4
+        planes = [(bytes([y]) * pixels + bytes([u]) * chroma + bytes([v]) * chroma, 6, (sound, sound))
+                  for y, u, v in ((40, 100, 140), (150, 128, 112))]
+        if not encode(binary, path, options, 'vp9', (12, 2, 6), planes, full_colour=packing == 'I444'):
+            raise RuntimeError(f'Portable MP4 encoding failed for {packing}')
+        report[packing] = path.stat().st_size
     return report
 
 
