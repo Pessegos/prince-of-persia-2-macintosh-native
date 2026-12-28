@@ -17,7 +17,7 @@ class PlaybackPreviews:
         self.assets, self.frames = {}, {}
         self.namespace = namespace
 
-    def group(self, indices):
+    def group(self, indices, *, cached_only=False):
         indices = tuple(indices)
         if indices in self.frames:
             return self.frames[indices]
@@ -29,6 +29,8 @@ class PlaybackPreviews:
             if all(frame.size in self.frame_sizes for frame in frames.values()):
                 self.frames[indices] = frames
                 return frames
+        if cached_only:
+            return None  # Reading ahead must never run a player or touch the game's RNG.
         seed = random.getstate()
         try:
             random.seed(17)

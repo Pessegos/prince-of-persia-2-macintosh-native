@@ -30,6 +30,50 @@ def room_point(menu, label):
 
 
 class DevelopmentMapModelTests(unittest.TestCase):
+    def test_map_preparation_never_rebuilds_an_absent_or_stale_map(self):
+        from pop2.development_map import read_map_details
+
+        with (TemporaryDirectory() as folder, patch('pop2.paths.ASSET_DIR', Path(folder)),
+              patch('pop2.development_map.build_development_map', side_effect=AssertionError('built'))):
+            self.assertEqual(read_map_details(3, ((510, 384),), 'test'), ('test', None))
+            self.assertEqual(list(Path(folder).iterdir()), [])
+
+    def test_map_read_ahead_never_waits_on_the_ui_or_replaces_a_clicked_map(self):
+        from concurrent.futures import Future
+        from pop2.window_controls import WindowControls
+        from pop2.development_map import read_map_details
+
+        scene = WindowControls()
+        scene.canvas, scene.root = Mock(), Mock()
+        scene.canvas.winfo_width.return_value = 1440
+        scene.canvas.winfo_height.return_value = 900
+        scene.dev_map_placement = Mock(return_value=(510, (1195, 900), (122, 0)))
+        menu = scene.dev_menu = Mock(level_index=0, level_options=((1,), (2,), (3,)))
+        menu.map_area.return_value = 10, 20, 310, 220
+        menu.projected_rect.return_value = 30, 40, 730, 540
+        first, second, third = Future(), Future(), Future()
+        with patch('pop2.menu_warmup.PREVIEWS.submit', side_effect=(first, second, third)) as load:
+            scene.warm_dev_maps((0, 1, -1))
+            step = scene.root.after.call_args.args[1]
+            step()
+            load.assert_called_once_with(read_map_details, 1, ((300, 200), (700, 500)), None)
+            self.assertFalse(hasattr(scene, 'development_maps'))
+            menu.map_provider.assert_not_called()
+            atlas = preview()
+            first.set_result(('test', atlas))
+            step()
+            self.assertIs(scene.development_maps[1], atlas)
+            step()
+            self.assertEqual(load.call_args.args[-1], 'test')
+            clicked = scene.development_maps[2] = preview()
+            second.set_result(('test', preview()))
+            step()
+            self.assertIs(scene.development_maps[2], clicked)
+            step()
+            scene.warm_dev_maps(())
+            self.assertTrue(third.cancelled())
+            self.assertIsNone(scene.dev_maps_warm_id)
+
     def test_map_warmup_is_a_quiet_low_priority_process(self):
         import subprocess
         import sys
@@ -1219,30 +1263,57 @@ class ImportedDevelopmentMapTests(unittest.TestCase):
                 self.assertFalse(menu.dropdown)
 
     def test_neighbouring_maps_are_loaded_and_scaled_while_idle(self):
+        from threading import get_ident
+
+        from pop2.development_map import cached_development_map, read_map_details
         from tests.test_terrain import RooftopSceneTests
 
         RooftopSceneTests.setUp(self)
         s = self.scene
         s.load_level(3)
-        scheduled = []
-        with patch.object(s.root, 'after', side_effect=lambda _ms, step: scheduled.append(step) or 'id'),                 patch.object(s.root, 'after_cancel'),                 patch.object(s, 'development_map', wraps=s.development_map) as load,                 patch.object(s.canvas, 'winfo_width', return_value=2560),                 patch.object(s.canvas, 'winfo_height', return_value=1440):
+        scheduled, reads = [], []
+        ui_thread = get_ident()
+
+        def read(number, sizes, fingerprint):
+            reads.append((number, get_ident()))
+            return read_map_details(number, sizes, fingerprint)
+
+        with (TemporaryDirectory() as folder,
+              patch.object(s.root, 'after', side_effect=lambda _ms, step: scheduled.append(step) or 'id'),
+              patch.object(s.root, 'after_cancel'),
+              patch('pop2.menu_warmup.schedule_dev_warmup'),  # unrelated film covers
+              patch('pop2.development_map.read_map_details', side_effect=read),
+              patch.object(s, 'development_map', wraps=s.development_map) as load,
+              patch.object(s.canvas, 'winfo_width', return_value=2560),
+              patch.object(s.canvas, 'winfo_height', return_value=1440)):
             s.open_dev_mode()
             menu = s.dev_menu
             menu.map_provider = s.development_map
             numbers = [option[0] for option in menu.level_options]
             here = numbers.index(3)
-            self.assertEqual(load.call_count, 0)  # nothing is read on the F3 key itself
-            while scheduled:
-                scheduled.pop(0)()
+            self.assertEqual(reads, [])  # nothing is read on the F3 key itself
             expected = [3, numbers[(here + 1) % len(numbers)], numbers[here - 1]]
-            self.assertEqual([call.args[0] for call in load.call_args_list], expected)
+            # Prepare the real files as the launch helper does, independent of
+            # which maps this installation has already opened.
+            for number in expected:
+                cached_development_map(s.resources.level(number), s.preview_fingerprint(),
+                                       Path(folder) / '.developer-cache')
+            with patch('pop2.paths.ASSET_DIR', Path(folder)):
+                while scheduled:
+                    scheduled.pop(0)()
+                    if s.dev_map_loading is not None:
+                        s.dev_map_loading.result(timeout=10)  # let the worker finish before the next Tk poll
+            load.assert_not_called()  # the synchronous provider is only for clicks
+            self.assertEqual([number for number, _ in reads], expected)
+            self.assertTrue(all(thread != ui_thread for _, thread in reads))
             # A 16:9 window's map page is as wide as the window (s.dev_map_placement).
             units, size, _ = s.dev_map_placement(2560, 1440)
             self.assertEqual((units, size[1]), (682, 1440))
             self.assertLessEqual(2560 - size[0], 3)
             left, top, right, bottom = menu.projected_rect(menu.map_area(units), size, units)
             for number in expected:
-                self.assertIn((right - left, bottom - top), s.development_map(number).scaled_images)
+                self.assertIn((right - left, bottom - top), s.development_maps[number].scaled_images)
+                self.assertIs(s.development_map(number), s.development_maps[number])
             s.apply_dev_action(menu.activate())  # open the map
             self.assertEqual(scheduled, [])  # the same level: its neighbours are warm already
             menu.focus = 6
@@ -1252,6 +1323,7 @@ class ImportedDevelopmentMapTests(unittest.TestCase):
             load.reset_mock()
             scheduled.pop()()  # a step left over after closing does nothing
             load.assert_not_called()
+            self.assertEqual([number for number, _ in reads], expected)
 
     def test_wide_window_map_fills_the_width_and_pointer_finds_its_rooms(self):
         from PIL import ImageTk

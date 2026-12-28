@@ -383,11 +383,10 @@ def map_and_labels(level, include_enemies=True):
     return preview, {room: labels[room] for room in positions}
 
 
-def cached_development_map(level, fingerprint, directory=None):
-    from pop2.paths import ASSET_DIR
-    from pop2.preview_cache import read_preview, write_preview
+def read_map(path, fingerprint):
+    """Read a validated atlas without loading a level or drawing a missing map."""
+    from pop2.preview_cache import read_preview
 
-    path = (directory or ASSET_DIR / '.developer-cache') / f'level-{level.number}.zip'
     cached = read_preview(path, fingerprint)
     if cached is not None:
         try:
@@ -411,6 +410,31 @@ def cached_development_map(level, fingerprint, directory=None):
                                   starts=starts)
         except (ValueError, KeyError, TypeError, IndexError, AttributeError):
             pass
+    return None
+
+
+def read_map_details(number, sizes, fingerprint=None):
+    """Fit a private copy of a cached F3 map without touching the live scene."""
+    from pop2.paths import ASSET_DIR
+    from pop2.preview_cache import preview_fingerprint
+
+    if fingerprint is None:
+        fingerprint = preview_fingerprint()
+    atlas = read_map(ASSET_DIR / '.developer-cache' / f'level-{number}.zip', fingerprint)
+    if atlas is not None:
+        for size in sizes:
+            atlas.detail(size)
+    return fingerprint, atlas
+
+
+def cached_development_map(level, fingerprint, directory=None):
+    from pop2.paths import ASSET_DIR
+    from pop2.preview_cache import write_preview
+
+    path = (directory or ASSET_DIR / '.developer-cache') / f'level-{level.number}.zip'
+    cached = read_map(path, fingerprint)
+    if cached is not None:
+        return cached
     result = build_development_map(level)
     write_preview(path, fingerprint,
                   dict(rooms=result.rooms, positions=result.positions, enemies=sorted(result.enemy_rooms),

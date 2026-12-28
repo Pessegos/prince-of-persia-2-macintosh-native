@@ -26,6 +26,18 @@ class CoverWarmupTests(unittest.TestCase):
     """After an update or an import, the viewer's first opening drew every cover (about
     2.5 s at 3440x1440): the process the game launches beside itself draws them first."""
 
+    def test_a_cache_miss_during_menu_read_ahead_never_runs_a_film(self):
+        from pop2.cutscene_covers import read_cached_covers
+
+        with TemporaryDirectory() as directory:
+            directory = Path(directory)
+            (directory / CHAPTERS[0].program).write_text('{}')
+            with patch.object(ChapterPreviews, 'snapshot', side_effect=AssertionError('replayed a film')):
+                provider, complete = read_cached_covers('launch', directory)
+            self.assertFalse(complete)
+            self.assertEqual(provider.frames, {})
+            self.assertFalse((directory / '.developer-cache').exists())
+
     def test_the_launch_process_draws_the_covers_the_viewer_then_reads(self):
         from pop2.cutscene_covers import cover_provider, warm_cutscene_covers
 
@@ -46,6 +58,55 @@ class CoverWarmupTests(unittest.TestCase):
                     self.assertEqual(viewer.group((index,))[index].getpixel((0, 0)), (index, 40, 80))
             self.assertFalse((directory / '.developer-cache' / f'cutscene-covers-v1-{len(CHAPTERS) - 1}.zip')
                              .exists())
+
+    def test_f1_never_waits_for_a_slow_read_or_restarts_it_when_f3_opens(self):
+        from threading import Event, get_ident
+        from types import SimpleNamespace
+        from pop2.cutscene_covers import cover_provider
+        from pop2.menu_warmup import cover_steps
+
+        scene = SimpleNamespace(warming_previews=True, resources=object())
+        ready = Event()
+        main = get_ident()
+        provider = cover_provider('test')
+
+        def read(_fingerprint):
+            self.assertNotEqual(get_ident(), main)
+            self.assertTrue(ready.wait(5))
+            return provider, True
+
+        with patch('pop2.cutscene_covers.read_cached_covers', side_effect=read) as loading:
+            first = cover_steps(scene)
+            try:
+                self.assertGreater(next(first), 0)
+                first.close()
+                second = cover_steps(scene)
+                self.assertGreater(next(second), 0)
+                self.assertFalse(hasattr(scene, '_cutscene_previews'))
+            finally:
+                ready.set()
+            scene.cover_read.result(timeout=5)
+            with self.assertRaises(StopIteration) as done:
+                next(second)
+            self.assertTrue(done.exception.value)
+            loading.assert_called_once()
+            self.assertIs(scene._cutscene_previews, provider)
+            self.assertIs(provider.resources, scene.resources)
+            self.assertEqual(scene.development_preview_fingerprint, 'test')
+
+    def test_the_launch_process_keeps_ownership_of_missing_covers(self):
+        from concurrent.futures import Future
+        from types import SimpleNamespace
+        from pop2.cutscene_covers import cover_provider
+        from pop2.menu_warmup import card_steps
+
+        scene = SimpleNamespace(warming_previews=True, cover_read=Future())
+        scene.cover_read.set_result((cover_provider('stale'), False))
+        viewer = Mock()
+        self.assertEqual(list(card_steps(scene, viewer, (1000, 750), None)), [])
+        self.assertIsNone(scene.cover_read)
+        self.assertFalse(hasattr(scene, '_cutscene_previews'))
+        viewer.card_image.assert_not_called()
 
     def test_the_covers_come_before_the_maps_and_do_not_stop_them(self):
         from pop2.preview_cache import warm_preview_caches

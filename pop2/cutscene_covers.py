@@ -128,6 +128,20 @@ def cover_provider(fingerprint, resources=None, directory=ASSET_DIR):
     return ChapterPreviews(resources, parts, None, fingerprint, directory, namespace=COVER_NAMESPACE)
 
 
+def read_cached_covers(fingerprint=None, directory=ASSET_DIR):
+    """Read ahead on a worker with its own provider and no player or UI state."""
+    from pop2.preview_cache import preview_fingerprint
+
+    if fingerprint is None:
+        fingerprint = preview_fingerprint(directory)
+    provider = cover_provider(fingerprint, directory=directory)
+    complete = True
+    for index, chapter in enumerate(CHAPTERS):
+        if chapter_available(chapter, directory) and provider.group((index,), cached_only=True) is None:
+            complete = False
+    return provider, complete
+
+
 def warm_cutscene_covers(directory=ASSET_DIR, fingerprint=None):
     """Draw the covers of the imported chapters whose cached ones are stale or missing:
     after an update or an import, all of them took about two and a half seconds on the

@@ -530,18 +530,13 @@ def panel_scaled(image, rect, point, limit=None):
     left, top = point(whole[0], whole[1])
     right, bottom = point(whole[2] + 1, whole[3] + 1)
     scaled = max(1, right - left), max(1, bottom - top)
-    key = theme.name, size, scaled
-    if key not in _frames:
-        if len(_frames) > 24:
-            _frames.clear()
-        _frames[key] = _scaled_parts(_frame_picture(theme.name, size), scaled)
     box = (0, 0, *scaled)
     if shown != whole:
         cut_left, cut_top = point(shown[0], shown[1])
         cut_right, cut_bottom = point(shown[2] + 1, shown[3] + 1)
         box = (cut_left - left, cut_top - top, cut_right - left, cut_bottom - top)
         left, top = cut_left, cut_top
-    for x, y, part, clear in _frames[key]:
+    for x, y, part, clear in _frame_parts(theme.name, size, scaled):
         inside = (max(box[0], x), max(box[1], y), min(box[2], x + part.width), min(box[3], y + part.height))
         if inside[0] >= inside[2] or inside[1] >= inside[3]:
             continue
@@ -552,6 +547,23 @@ def panel_scaled(image, rect, point, limit=None):
 
 
 _frames = {}
+
+
+def _frame_parts(name, size, scaled):
+    key = name, size, scaled
+    if key not in _frames:
+        if len(_frames) > 24:
+            _frames.clear()
+        _frames[key] = _scaled_parts(_frame_picture(name, size), scaled)
+    return _frames[key]
+
+
+def prepare_panel(rect, point, limit=None):
+    """Prime the frame cache without composing a window-sized page."""
+    frame = scaled_frame(rect, point, limit)
+    if frame is not None:
+        name, size, _position, scaled, _cover = frame
+        _frame_parts(name, size, scaled)
 
 
 def scaled_frame(rect, point, limit=None):

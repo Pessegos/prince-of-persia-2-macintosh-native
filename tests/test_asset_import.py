@@ -41,6 +41,11 @@ class AssetImportProcessTests(unittest.TestCase):
         with patch('pop2.asset_import.subprocess.Popen', side_effect=self.start) as launch:
             self.task.run('game.hfs', progress)
         self.assertEqual(launch.call_args.kwargs['cwd'], PROJECT_DIR)
+        if sys.platform == 'win32':
+            self.assertEqual(launch.call_args.kwargs['creationflags'],
+                             subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS)
+        else:
+            self.assertNotIn('creationflags', launch.call_args.kwargs)
         self.assertIn('--progress-json', launch.call_args.args[0])
         self.assertIn('Cavern scenery: room 1/32', [call.args[0] for call in progress.call_args_list])
         self.assertEqual((self.project / 'assets/Prince.rsrc').read_bytes(), b'prepared resource')
@@ -180,6 +185,54 @@ class AssetImportProcessTests(unittest.TestCase):
                   self.assertRaisesRegex(ImportFailed, 'Incomplete import')):
                 AssetImport(self.project).run('game.hfs')
             self.assertEqual(self.snapshot(), before)
+
+    def test_launcher_checks_staging_and_the_installed_copy_before_commit(self):
+        self.installed()
+        before = self.snapshot()
+        task = AssetImport(self.project, background_checks=True)
+        helper = Mock(returncode=0)
+        helper.__enter__ = Mock(return_value=helper)
+        helper.__exit__ = Mock(return_value=False)
+        helper.communicate.side_effect = [(b'[]', b''), (b'["Kid.rsrc"]', b'')]
+        checked = []
+
+        def launch(command, **options):
+            if '--output' in command:
+                return self.start(command, **options)
+            self.assertEqual(command[1:3], ['-m', 'pop2.asset_import'])
+            checked.append(Path(command[-1]))
+            return helper
+
+        with (patch('pop2.asset_import.subprocess.Popen', side_effect=launch),
+              self.assertRaisesRegex(ImportFailed, 'Kid.rsrc')):
+            task.run('game.hfs')
+        self.assertEqual(len(checked), 2)
+        self.assertEqual(checked[0].parent, self.project.resolve() / 'assets')
+        self.assertEqual(checked[1], self.project.resolve())
+        self.validate.assert_not_called()
+        self.assertIsNone(task.process)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_failed_or_malformed_check_is_repeated_locally(self):
+        task = AssetImport(self.project, background_checks=True)
+        (self.project / 'rendered').mkdir()
+        self.validate.return_value = ['Kid.rsrc']
+        with patch('pop2.asset_import.subprocess.Popen') as launch:
+            helper = launch.return_value.__enter__.return_value
+            for status, output in [(1, b'[]'), (0, b'not JSON'), (0, b'{}'), (0, b'[1]')]:
+                helper.returncode = status
+                helper.communicate.return_value = output, b'failure'
+                self.assertEqual(task.missing(self.project, {}), ['Kid.rsrc'])
+        self.assertEqual(self.validate.call_count, 4)
+
+    def test_bundled_helper_checks_the_requested_tree(self):
+        from pop2.worker_app import main
+
+        self.validate.return_value = ['missing.rsrc']
+        with patch('builtins.print') as report:
+            main(['--check-assets', str(self.project)])
+        self.validate.assert_called_once_with(self.project)
+        self.assertEqual(json.loads(report.call_args.args[0]), ['missing.rsrc'])
 
     def test_receipt_is_published_only_after_the_files_and_final_validation(self):
         self.installed()

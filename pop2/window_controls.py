@@ -165,6 +165,21 @@ def shader_menu_frame(scene, profile):
         return getattr(scene, 'menu_frame', None)
 
 
+def bitmap_filter_menu(scene, profile, size):
+    """Can a built-in filter present this menu just like a game frame?"""
+    menu = getattr(scene, 'game_menu', None)
+    if menu is None or getattr(menu, 'preview_filter', ''):
+        return False
+    # Original and whole-pixel Sharp can patch just the changed buttons.
+    if profile not in TUBES and profile != 'sharp':
+        return False
+    if profile == 'sharp' and size[0] % VISIBLE_SIZE[0] == size[1] % VISIBLE_SIZE[1] == 0:
+        return False
+    # Animated frames use separate Tk items over the page with these filters.
+    drawn = getattr(scene, 'menu_frame', None)
+    return drawn is None or menu_theme.frame_motion(*drawn[:2]) is None
+
+
 def viewport_source(viewport, visible, *, animated=None):
     source = viewport.crop(visible)
     fade = source.info.get('replay_preview_fade')
@@ -1036,9 +1051,12 @@ class WindowControls(InputRouting):
     def warm_dev_maps(self, offsets):
         """Load the maps the ◀ ▶ buttons lead to while the player looks at this one.
 
-        One level per idle moment: reading a map and scaling it to the window
-        takes 50-100 ms, which is felt when it happens on the click instead.
+        Read and scale one cached map at a time off Tk. Generating missing
+        maps belongs to the launch helper, or the click that needs the map.
         """
+        from pop2.development_map import read_map_details
+        from pop2.menu_warmup import PREVIEWS
+
         pending = getattr(self, 'dev_maps_warm_id', None)
         if pending is not None:
             try:
@@ -1046,6 +1064,10 @@ class WindowControls(InputRouting):
             except tk.TclError:
                 pass
         self.dev_maps_warm_id = None
+        loading = getattr(self, 'dev_map_loading', None)
+        if loading is not None:
+            loading.cancel()
+            self.dev_map_loading = None
         menu = self.dev_menu
         if menu is None or not offsets or menu.map_provider is None or not menu.level_options:
             self.dev_maps_warmed = None
@@ -1060,15 +1082,31 @@ class WindowControls(InputRouting):
             if self.dev_menu is not menu or not numbers:
                 return
             try:
-                atlas = menu.map_provider(numbers.pop(0))
-                width, height = self.canvas.winfo_width(), self.canvas.winfo_height()
-                if width <= 1 or height <= 1:
-                    width, height = VISIBLE_SIZE[0] * 2, VISIBLE_SIZE[1] * 2
-                units, frame, _position = self.dev_map_placement(width, height)
-                rect = menu.map_area(units)
-                left, top, right, bottom = menu.projected_rect(rect, frame, units)
-                for size in ((rect[2] - rect[0], rect[3] - rect[1]), (right - left, bottom - top)):
-                    atlas.detail(size)
+                number = numbers[0]
+                cache = getattr(self, 'development_maps', {})
+                pending = getattr(self, 'dev_map_loading', None)
+                if pending is None and number not in cache:
+                    width, height = self.canvas.winfo_width(), self.canvas.winfo_height()
+                    if width <= 1 or height <= 1:
+                        width, height = VISIBLE_SIZE[0] * 2, VISIBLE_SIZE[1] * 2
+                    units, frame, _position = self.dev_map_placement(width, height)
+                    rect = menu.map_area(units)
+                    left, top, right, bottom = menu.projected_rect(rect, frame, units)
+                    sizes = (rect[2] - rect[0], rect[3] - rect[1]), (right - left, bottom - top)
+                    pending = self.dev_map_loading = PREVIEWS.submit(
+                        read_map_details, number, sizes, getattr(self, 'development_preview_fingerprint', None))
+                if pending is not None:
+                    if not pending.done():
+                        self.dev_maps_warm_id = self.root.after(12, step)
+                        return
+                    self.dev_map_loading = None
+                    fingerprint, atlas = pending.result()
+                    if getattr(self, 'development_preview_fingerprint', fingerprint) == fingerprint:
+                        self.development_preview_fingerprint = fingerprint
+                        if atlas is not None:
+                            cache.setdefault(number, atlas)  # a click may have loaded it first
+                            self.development_maps = cache
+                numbers.pop(0)
             except Exception:  # noqa: BLE001 - best effort; the click loads it as before
                 return
             if numbers:
@@ -2860,14 +2898,15 @@ class WindowControls(InputRouting):
         # From F1 the game is not drawn again under the page (as a page reached from F1).
         self.redraw_menu()
 
-    def new_save_browser(self, load):
+    def new_save_browser(self, load, *, slots=None):
         """The saves page's browser as it opens now, saving or loading (``load``)."""
         from pop2.save_slots import SAVE_DIRECTORY, SaveBrowser, SaveSlot, list_slots
 
-        try:
-            slots = list_slots(SAVE_DIRECTORY)
-        except OSError:
-            slots = tuple()
+        if slots is None:
+            try:
+                slots = list_slots(SAVE_DIRECTORY)
+            except OSError:
+                slots = ()
         if load:
             selected = max((i for i, slot in enumerate(slots) if slot.exists and not slot.error),
                            key=lambda i: slots[i].modified, default=0)
@@ -3896,6 +3935,7 @@ class WindowControls(InputRouting):
 
     def redraw_dev_menu(self):
         # F3 pauses the world; pointer changes only need the frozen picture under the menu.
+        self.menu_redrawn_at = time.perf_counter()
         underlay = self.kept_menu_underlay()
         menu_theme.forget_drawn_frame()
         self.native_viewport = self.draw_screenshot_notice(
@@ -3918,6 +3958,7 @@ class WindowControls(InputRouting):
         """Show again a menu of which only the focus or the page changed (the pointer or the
         keys moved over it, a page led to another): over the game's picture kept under it.
         Drawing the game again took 2-4 ms of each step, whatever the window's size."""
+        self.menu_redrawn_at = time.perf_counter()
         page = self.controls_page()
         if page is not None and page.scrolling:
             self.schedule_key_scroll(page)
@@ -4276,14 +4317,18 @@ class WindowControls(InputRouting):
         game_menu = getattr(self, 'game_menu', None)
         running = (not getattr(self, 'paused', False) and game_menu is None and dev is None
                    and getattr(self, 'copy_challenge', None) is None)
-        live_shaders = getattr(self, 'shaders', None) is not None and self.canvas.winfo_ismapped()
-        direct = ((profile.startswith('slang:') or getattr(game_menu, 'preview_filter', ''))
+        # A filtered native menu already renders every output pixel. The same
+        # bitmap path as gameplay avoids a second full-size upload to Tk.
+        builtin = sys.platform == 'win32' and bitmap_filter_menu(self, profile, size)
+        live_shaders = getattr(self, 'shaders', None) is not None
+        direct = ((builtin or profile.startswith('slang:') or getattr(game_menu, 'preview_filter', ''))
                   and getattr(game_menu, 'page', None) not in ('screenshots', 'saves', 'cutscenes')
                   and not (dev and (dev.map_enabled or background is not None))
                   and 'replay_preview' not in self.native_viewport.info
                   and 'replay_preview_end' not in self.native_viewport.info)
         if sys.platform == "win32" and (running and getattr(self, "fullscreen", False)
-                                        or live_shaders and (running or direct)):
+                                        or (builtin or live_shaders) and (running or direct)
+                                        and self.canvas.winfo_ismapped()):
             from pop2.bitmap_presenter import CanvasBitmap
 
             if not running:
@@ -4311,6 +4356,9 @@ class WindowControls(InputRouting):
             if profile == 'original':
                 source = source.convert("RGB")
             frame = display_frame(self, source, size, profile, dib=True)
+            if builtin and self.display_renderer.unavailable and game_menu.page == 'display':
+                self.redraw_menu()  # show the driver warning on this first failed draw
+                return
             self.bitmap_presenter.present(frame, position)
             return
         if getattr(self, "bitmap_presenter", None) is not None:
@@ -4691,14 +4739,14 @@ class WindowControls(InputRouting):
         listing = browser.focus, browser.scroll, browser.focus == 25, browser.hovered == 25
         return size, position, source, page, frame, state, listing
 
-    def prepare_save_page(self, width, height):
+    def prepare_save_page(self, width, height, *, slots=None):
         """The saves page that F1's Save game opens now (Load game, when the game cannot be
         saved), drawn in place over this pause's picture, with what present_viewport
         remembers of it: a SavePageShown without its photo, for prepare_page_photo. None
         while a capture's toast is shown over the pages."""
         if self.game_menu is None or getattr(self, 'screenshot_toast', None) is not None:
             return None
-        browser = self.new_save_browser(not self.can_save_game())
+        browser = self.new_save_browser(not self.can_save_game(), slots=slots)
         _, _, _, page, frame, state, listing = self.save_page_frame(browser, width, height)
         return SavePageShown(None, self.game_menu, browser, frame, state, listing) if frame is page else None
 
@@ -4732,15 +4780,28 @@ class WindowControls(InputRouting):
         if not self.canvas.find_all() or spare is not None and (
                 shown is None or spare[2] is not None and not isinstance(spare[2], SavePageShown)):
             return
-        if spare is None and shown is None:
-            self.keep_photo(ImageTk.PhotoImage(picture), picture.size)
-            return
         if spare is None:
             # Blank, shown to Tk by its holder first: Tk prepares its pixels once, as they are written.
             self.keep_photo(ImageTk.PhotoImage('RGB', picture.size), picture.size)
             spare = spares[picture.size]
-        put_patch(spare[0], display_page(self, picture), 0, 0)
-        spares[picture.size] = spare[0], spare[1], shown._replace(photo=spare[0])
+        elif spare[2] is not None:
+            spare = spares[picture.size] = spare[0], spare[1], None
+
+        # A single 3440x1440 upload could block input for 80 ms. A partial
+        # photo has no saved page identity, so opening early overwrites it.
+        key = self.menu_picture_key()
+        rows = max(1, 512 * 1024 // picture.width)
+        for top in range(0, picture.height, rows):
+            if top:
+                yield
+                if spares.get(picture.size) is not spare or key != self.menu_picture_key():
+                    return
+            strip = picture.crop((0, top, picture.width, min(picture.height, top + rows)))
+            if shown is not None:
+                strip = display_page(self, strip, (0, top), picture.height)
+            put_patch(spare[0], strip, 0, top)
+        if shown is not None:
+            spares[picture.size] = spare[0], spare[1], shown._replace(photo=spare[0])
 
     def patch_native_menu(self, previous, source, size, position, profile, filtered, background):
         """Show again a menu drawn at the game's resolution (the game menu, its options

@@ -413,6 +413,23 @@ class GameMenuSceneTests(unittest.TestCase):
         self.scene.dev_key_release(self.event(key, state))
         return result
 
+    def test_menu_preparation_yields_while_navigating_both_menus(self):
+        from pop2 import menu_warmup
+
+        scene = self.scene
+        self.addCleanup(scene.close_game_menu)
+        self.addCleanup(scene.close_dev_mode)
+        for show, draw, close in ((scene.open_game_menu, scene.redraw_menu, scene.close_game_menu),
+                                  (scene.open_dev_mode, scene.redraw_dev_menu, scene.close_dev_mode)):
+            show()
+            draw()
+            steps = iter((17,))
+            with patch.object(menu_warmup.time, 'perf_counter', return_value=scene.menu_redrawn_at):
+                self.assertEqual(menu_warmup.next_step(scene, steps), menu_warmup.FIRST_DELAY_MS)
+            with patch.object(menu_warmup.time, 'perf_counter', return_value=scene.menu_redrawn_at + 1):
+                self.assertEqual(menu_warmup.next_step(scene, steps), 17)
+            close()
+
     def test_f1_prepares_the_pages_it_leads_to_and_stops_when_left(self):
         # The first opening of screenshots, saves and the viewer used to do all its reading then.
         from pop2 import screenshot_gallery
@@ -423,24 +440,31 @@ class GameMenuSceneTests(unittest.TestCase):
             self.addCleanup(cache.clear)
         with TemporaryDirectory() as directory:
             folder = Path(directory)
-            for name in ('one.png', 'two.png'):
+            # More than the background queue can hold at once on a wide page.
+            names = {f'{i:02}.png' for i in range(14)}
+            for name in names:
                 Image.new('RGB', (510, 384), '#ab3456').save(folder / name)
             scene.screenshot_settings = ScreenshotSettings(folder, 1)
-            with patch.object(scene.canvas, 'winfo_width', return_value=1920),                     patch.object(scene.canvas, 'winfo_height', return_value=1080):
+            with (patch.object(scene.canvas, 'winfo_width', return_value=1920),
+                  patch.object(scene.canvas, 'winfo_height', return_value=1080)):
                 self.press('F1')
                 deadline = time.monotonic() + 20
-                while scene.menu_warmup_after_id is not None and time.monotonic() < deadline:
-                    scene.root.update()
-                    time.sleep(0.002)
+                draw = screenshot_gallery.ScreenshotGallery.draw
+                with patch.object(screenshot_gallery.ScreenshotGallery, 'draw', autospec=True,
+                                  side_effect=draw) as painted:
+                    while scene.menu_warmup_after_id is not None and time.monotonic() < deadline:
+                        scene.root.update()
+                        time.sleep(0.002)
+                    self.assertFalse(any(call.kwargs.get('visible') for call in painted.call_args_list))
                 self.assertIsNone(scene.menu_warmup_after_id)
                 thumbs = {key[1].name for key in screenshot_gallery.SHARED_READS if key[0] == 'thumb'}
-                self.assertEqual(thumbs, {'one.png', 'two.png'})
-                self.assertEqual(len(screenshot_gallery.LAST_SCANS[folder]), 2)
+                self.assertEqual(thumbs, names)
+                self.assertEqual(len(screenshot_gallery.LAST_SCANS[folder]), len(names))
                 self.assertEqual({key[0] for key in scene.menu_warm_keys}, {'screenshots', 'saves', 'cutscenes'})
                 with patch('pop2.screenshot_gallery.read_capture', side_effect=AssertionError('read on opening')):
                     self.press('F2')
                     gallery = scene.game_menu.screenshot_gallery
-                    self.assertEqual(len(gallery.entries), 2)
+                    self.assertEqual(len(gallery.entries), len(names))
                     self.assertTrue(all(key in gallery.reads.cache for key in gallery.reads.wanted))
                 scene.close_game_menu()
                 # Leaving F1 at once stops it before it has done anything.
@@ -713,6 +737,62 @@ class GameMenuSceneTests(unittest.TestCase):
             scene.close_game_menu()
             self.assertIsNone(scene.save_menu_source)
             self.assertIsNone(scene.save_grounds)
+
+    def test_f1_reads_saves_once_off_tk_and_a_click_rechecks_the_folder(self):
+        from threading import get_ident
+
+        scene, ui = self.scene, get_ident()
+        self.addCleanup(scene.close_game_menu)
+        reads = []
+
+        def listing(_directory):
+            reads.append(get_ident())
+            return ()
+
+        with (patch('pop2.save_slots.list_slots', side_effect=listing),
+              patch.object(scene.canvas, 'winfo_width', return_value=1400),
+              patch.object(scene.canvas, 'winfo_height', return_value=800)):
+            self.press('F1')
+            deadline = time.monotonic() + 20
+            while scene.menu_warmup_after_id is not None and time.monotonic() < deadline:
+                scene.root.update()
+                time.sleep(.002)
+            self.assertIsNone(scene.menu_warmup_after_id)
+            self.assertEqual(len(reads), 1)
+            self.assertNotEqual(reads[0], ui)
+            scene.apply_game_action('save')
+            self.assertEqual(reads[1:], [ui])
+            self.assertEqual(scene.game_menu.page, 'saves')
+
+    def test_partial_save_upload_is_never_reused_as_a_complete_page(self):
+        from pop2.menu_warmup import cancel_menu_warmup
+        from pop2.window_controls import display_page
+
+        scene = self.scene
+        self.addCleanup(scene.root.update_idletasks)
+        self.addCleanup(scene.close_game_menu)
+        scene.display_filter = 'crt_mac'
+        with (patch('pop2.save_slots.list_slots', return_value=()),
+              patch.object(scene.canvas, 'winfo_width', return_value=1400),
+              patch.object(scene.canvas, 'winfo_height', return_value=800)):
+            self.press('F1')
+            cancel_menu_warmup(scene)
+            saved = scene.prepare_save_page(1400, 800)
+            size = saved.frame.size
+            list(scene.prepare_page_photo(saved.frame, saved))
+            photo, _, shown = scene.spare_photos()[size]
+            self.assertIs(shown.photo, photo)
+            expected = display_page(scene, saved.frame).convert('RGB')
+            self.assertEqual(ImageTk.getimage(photo).convert('RGB').tobytes(), expected.tobytes())
+
+            upload = scene.prepare_page_photo(Image.new('RGBA', size, 'red'), saved)
+            next(upload)
+            self.assertIsNone(scene.spare_photos()[size][2])
+            scene.apply_game_action('save')
+            self.assertIs(scene.image_ref, photo)
+            self.assertEqual(window_photo(scene), expected.tobytes())
+            self.assertEqual(list(upload), [])
+            self.assertEqual(window_photo(scene), expected.tobytes())
 
     def test_save_game_from_f1_opens_on_the_page_its_warm_up_wrote(self):
         # F1's warm-up draws the page that Save game opens and writes it into the photo it
@@ -1898,6 +1978,45 @@ class GameMenuSceneTests(unittest.TestCase):
                     self.assertTrue(sent, page)
                     self.assertTrue(all(w * h * 8 < size[0] * size[1] for w, h in sent), (page, sent))
 
+    @unittest.skipUnless(sys.platform == 'win32', 'Windows bitmap presentation')
+    def test_mapped_native_filtered_menus_reuse_the_game_bitmap_and_match_the_photo(self):
+        from pop2.bitmap_presenter import CanvasBitmap
+
+        scene = self.scene
+        self.addCleanup(scene.root.update_idletasks)
+        self.addCleanup(scene.close_game_menu)
+        scene.display_filter, scene.integer_scaling = 'crt_mac', False
+        with (patch.object(scene.canvas, 'winfo_width', return_value=1440),
+              patch.object(scene.canvas, 'winfo_height', return_value=901),
+              patch.object(scene.canvas, 'winfo_ismapped', return_value=True),
+              patch.object(scene, 'fullscreen', True), patch.object(CanvasBitmap, 'redraw')):
+            scene.render()
+            bitmap = scene.bitmap_presenter
+            size, position = fit_viewport(1440, 901)
+            stride = (size[0] * 3 + 3) & ~3
+            for page, profile in [('menu', 'crt_mac'), ('options', 'crt_arcade'),
+                                  ('display', 'sharp'), ('sound', 'crt_mac')]:
+                scene.display_filter = profile
+                scene.open_game_menu(page)
+                for focus in (0, 1):
+                    scene.game_menu.focus = focus
+                    scene.redraw_menu()
+                    self.assertIs(scene.bitmap_presenter, bitmap)
+                    self.assertIsNone(scene.image_ref)
+                    self.assertEqual(bitmap.position, position)
+                    actual = Image.frombytes('RGB', size, bitmap.bitmap.tobytes(), 'raw', 'BGR', stride, -1)
+                    expected = scene.display_renderer.render(scene.native_viewport.crop(VISIBLE_VIEWPORT),
+                                                             size, profile)
+                    self.assertEqual(actual.tobytes(), expected.convert('RGB').tobytes())
+            scene.display_filter = 'original'
+            scene.redraw_menu()
+            self.assertIsNone(scene.bitmap_presenter)
+            self.assertIsNotNone(scene.image_ref)
+            scene.display_filter = 'crt_mac'
+            scene.open_game_menu('screenshots')
+            self.assertIsNone(scene.bitmap_presenter)
+            self.assertIsNotNone(scene.image_ref)
+
     def test_filtered_menu_patches_match_fresh_frames_across_profile_changes(self):
         scene = self.scene
         self.addCleanup(scene.root.update_idletasks)
@@ -2605,6 +2724,20 @@ class GameMenuSceneTests(unittest.TestCase):
             expected = scene.native_viewport.crop(VISIBLE_VIEWPORT).convert('RGB').resize(
                 (1020, 768), Image.Resampling.NEAREST)
             self.assertEqual(window_photo(scene), expected.tobytes())
+
+    @unittest.skipUnless(sys.platform == 'win32', 'Windows bitmap presentation')
+    def test_first_bitmap_filter_error_returns_to_the_menu_with_a_warning(self):
+        scene = self.scene
+        self.addCleanup(scene.close_game_menu)
+        scene.display_filter = 'crt_mac'
+        with (patch.object(scene.canvas, 'winfo_ismapped', return_value=True),
+              patch('pop2.display_gl.FilterContext', side_effect=RuntimeError('driver')) as create,
+              self.assertLogs('pop2.display_filters', level='WARNING')):
+            scene.open_game_menu('display')
+            self.assertTrue(scene.game_menu.filter_unavailable)
+            self.assertIsNone(scene.bitmap_presenter)
+            self.assertIsNotNone(scene.image_ref)
+            create.assert_called_once()
 
     def test_display_dropdown_applies_immediately_and_warns_on_first_driver_failure(self):
         self.keep_preferences_here()

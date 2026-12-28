@@ -603,16 +603,21 @@ class ScreenshotGalleryTests(unittest.TestCase):
         gallery = self.gallery()
         gallery.prepare_preview_size((3440, 1440))
         target = gallery.preview_bounds
+        thumb_target = gallery.thumb_bounds
         native = Image.new('RGBA', (512, 384))
         font = self.font()
         gallery.draw(native, font)
         self.drain(gallery)
         saved = gallery.reads.cache[gallery.image_key(gallery.entry)].value
         self.assertEqual(set(saved.fitted), {gallery.NATIVE_PREVIEW, target})
+        small = gallery.reads.cache[gallery.image_key(gallery.entry, True)].value
+        self.assertEqual(set(small.fitted), {gallery.NATIVE_THUMB, thumb_target})
+        for size, picture in small.fitted.items():
+            self.assertEqual(picture.tobytes(), screenshot_gallery.fit_capture(small.image, size).tobytes())
         with patch.object(screenshot_gallery, 'fit_capture', wraps=screenshot_gallery.fit_capture) as fitted:
             gallery.draw(native, font)
             gallery.draw(Image.new('RGBA', (3440, 1440)), font, visible=True)
-        self.assertTrue(all(call.args[0].width <= 510 for call in fitted.call_args_list))
+        fitted.assert_not_called()
 
     def test_image_cache_budgets_and_obsolete_jobs(self):
         reads = GalleryReads()

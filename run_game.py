@@ -227,12 +227,13 @@ def launch_game(peaceful, root=None, *, return_to_launcher=False):
 
     # The Cutscene Viewer's covers and the F3 maps are cached on disk; refresh stale
     # ones beside the game.
-    start_map_warmup()
+    warming_previews = start_map_warmup() is not None
     from pop2.preferences import load_preferences
 
     audio = AudioEngine(music_source=load_preferences().music_source)
     try:
         scene = ScenePrototype(peaceful=peaceful, audio=audio, with_intro=True, root=root)
+        scene.warming_previews = warming_previews
         # DOS music an older version prepared is prepared again beside the game.
         scene.update_dos_music()
         if return_to_launcher:
