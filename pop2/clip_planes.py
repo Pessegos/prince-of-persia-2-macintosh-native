@@ -1,0 +1,107 @@
+"""Convert the finished, top-down CRT texture straight to limited-range BT.709.
+
+The shader sees the same 510 x 384 game picture at the same scale as F2.
+Add the two black columns of the 512 x 384 video *after* filtering. Read
+four adjacent bytes per RGBA texel, already laid out for the encoder pipe.
+"""
+
+from pop2.game_ui import VISIBLE_SIZE
+from pop2.render_opening import VIEWPORT_HEIGHT, VIEWPORT_WIDTH
+
+
+def video_size(visible):
+    scale = visible[1] // VIEWPORT_HEIGHT
+    if scale not in (2, 4, 6) or visible != tuple(v * scale for v in VISIBLE_SIZE):
+        raise ValueError('Expected integer video scale')
+    return VIEWPORT_WIDTH * scale, VIEWPORT_HEIGHT * scale
+
+
+def byte_count(size, packing):
+    width, height = video_size(size)
+    if packing not in ('I420', 'I444'):
+        raise ValueError('Unknown video planes')
+    return 3 * width * height // (2 if packing == 'I420' else 1)
+
+
+PACK = """
+#version 330
+uniform sampler2D picture;
+uniform bool full_colour;
+uniform int border;
+out vec4 bytes;
+const vec3 Y  = vec3(.2126, .7152, .0722);
+const vec3 Cb = (vec3(0,0,1)-Y)/(2.*(1.-.0722));
+const vec3 Cr = (vec3(1,0,0)-Y)/(2.*(1.-.2126));
+
+vec3 pair(int x, int y) {
+    return texelFetch(picture,ivec2(x,y),0).rgb + texelFetch(picture,ivec2(x,y+1),0).rgb;
+}
+
+vec3 sample_rgb(ivec2 p, bool half_size, int width) {
+    if (p.x < 0 || p.x >= width) return vec3(0);
+    if (!half_size) return texelFetch(picture,p,0).rgb;
+    // Chroma only. A 2-column box cancels alternating phosphors but
+    // aliases RGB triads into a colour cast. Convolving boxes of widths
+    // 2 and 3 removes both periods, centred over each 2x2 video sample.
+    vec3 central = pair(p.x,p.y) + pair(p.x+1,p.y);
+    vec3 outer = pair(max(0,p.x-1),p.y) + pair(min(width-1,p.x+2),p.y);
+    return (central*2. + outer)/12.;
+}
+
+void main() {
+    ivec2 size = textureSize(picture,0);
+    int width = size.x + 2*border;
+    ivec2 at = ivec2(gl_FragCoord.xy);
+    int x = 4*at.x, y = at.y;
+    bool chroma = y >= size.y;
+    bool half_size = chroma && !full_colour;
+    vec3 channel = Y;
+    if (chroma) {
+        y -= size.y;
+        if (half_size) {
+            // Two half-width chroma rows fit in one output row.
+            y = y*2 + x/(width/2);
+            x %= width/2;
+        }
+        int height = half_size ? size.y/2 : size.y;
+        channel = y >= height ? Cr : Cb;
+        y %= height;
+    }
+    float base = chroma ? 128. : 16.;
+    float gain = chroma ? 224. : 219.;
+    for (int i=0; i<4; i++) {
+        ivec2 p = ivec2(x+i,y) * (half_size ? 2 : 1) - ivec2(border,0);
+        // Round before writing so framebuffer dithering cannot move a
+        // constant colour to the next YUV code on alternate pixels.
+        bytes[i] = floor(base + gain*dot(channel,sample_rgb(p,half_size,size.x)) + .5)/255.;
+    }
+}
+"""
+
+
+class VideoPlanes:
+    """One encoder, one size and one GL context for the life of a clip."""
+
+    def __init__(self, packing):
+        self.packing = packing
+        self.target = None
+
+    def read(self, ctx, source, destination=None):
+        if self.target is None:
+            from pop2.display_gl import VERTEX
+
+            width, height = video_size(source.size)
+            size = width // 4, byte_count(source.size, self.packing) // width
+            program = ctx.program(vertex_shader=VERTEX, fragment_shader=PACK)
+            program['picture'] = 0
+            program['border'] = (width - source.width) // 2
+            program['full_colour'] = self.packing == 'I444'
+            self.pass_ = ctx.vertex_array(program, [])
+            self.target = ctx.framebuffer(ctx.texture(size, 4))
+        ctx.clear_samplers(0, 1)
+        source.use(0)
+        self.target.use()
+        self.pass_.render(vertices=3)
+        if destination is None:
+            return self.target.read(components=4, alignment=4)
+        self.target.read_into(destination, components=4, alignment=4)

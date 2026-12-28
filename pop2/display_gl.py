@@ -145,7 +145,7 @@ class FilterContext:
                    step_size=height / size[1], arcade=arcade, resolution=u*u*(3.0 - 2.0*u),
                    dib_height=dib_height)
 
-    def render(self, source, size, scatter, arcade, *, dib=False):
+    def render(self, source, size, scatter, arcade, *, dib=False, video=None):
         with self.ctx:
             self.output = self._target(self.output, size, 'f1')
             self.source.write(source.tobytes() if source.mode == 'RGBA' else source.convert('RGBA').tobytes())
@@ -155,6 +155,8 @@ class FilterContext:
                            pixel=(source.width/size[0], source.height/size[1]), dib_height=dib_height)
             else:
                 self._crt(size, scatter, arcade, dib_height)
+            if video is not None:
+                return video.read(self.ctx, self.output.color_attachments[0])
             if dib:
                 # Read straight into the format of ImageWin.Dib("RGB"), avoiding
                 # two full-screen conversions and a second copy on the CPU.

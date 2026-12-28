@@ -118,7 +118,7 @@ class Chain:
             self.target.build_mipmaps(0, 0)
             self.output = self.ctx.framebuffer(self.target)
 
-    def render(self, rgba, size, number, destination, *, dib):
+    def render(self, rgba, size, number, destination, *, dib, video=None):
         self._check_thread()
         if not self.handle:
             raise ShaderError('Chain closed')
@@ -134,7 +134,9 @@ class Chain:
             self.api.check(self.api.frame(self.handle, number, Texture.from_gl(self.source),
                                           Texture.from_gl(self.target), None, None, self.options))
             self._check_gl()
-            if dib:
+            if video is not None:
+                video.read(self.ctx, self.target, destination)
+            elif dib:
                 if self.bitmap is None:
                     self.bitmap = self.ctx.framebuffer(self.ctx.texture(size, 4))
                 self.ctx.clear_samplers(0, 1)

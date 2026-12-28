@@ -27,7 +27,7 @@ CAPACITY = OFFSET + 4 * MAX_PIXELS
 REQUEST = Struct('<HHI?')
 
 
-def _serve(connection, name, staging, library, root, preset, progressive, expected, size):
+def _serve(connection, name, staging, library, root, preset, progressive, expected, size, packing):
     with connection, closing(SharedMemory(name)) as shared, ExitStack() as lifetime:
         try:
             reason = 'preset'
@@ -49,14 +49,18 @@ def _serve(connection, name, staging, library, root, preset, progressive, expect
             reason = 'draw'
             rgba = lifetime.enter_context(shared.buf[:OFFSET])
             target = lifetime.enter_context(shared.buf[OFFSET:])
-            chain.render(rgba, size, 0, target, dib=False)
+            video = None
+            if packing:
+                from pop2.clip_planes import VideoPlanes
+                video = VideoPlanes(packing)
+            chain.render(rgba, size, 0, target, dib=False, video=video)
             connection.send_bytes(b'ready ' + spec.fingerprint.encode('ascii'))
             while True:
                 command = connection.recv_bytes(REQUEST.size)
                 if not command:
                     return
                 w, h, number, dib = REQUEST.unpack(command)
-                chain.render(rgba, (w, h), number, target, dib=dib)
+                chain.render(rgba, (w, h), number, target, dib=dib, video=video)
                 connection.send_bytes(b'ok')
         except (BrokenPipeError, EOFError):
             return
@@ -71,8 +75,13 @@ def _serve(connection, name, staging, library, root, preset, progressive, expect
 class Presenter:
     """Start asynchronously. Poll ready() while the last good mode is visible."""
 
-    def __init__(self, library, root, preset, source, size, *, progressive=False, expected=''):
+    def __init__(self, library, root, preset, source, size, *, progressive=False, expected='', packing=None):
         dimensions(size)
+        self.video_size = None
+        if packing:
+            from pop2.clip_planes import byte_count
+            self.video_size = size
+            self.video_bytes = byte_count(size, packing)
         library, root, preset = Path(library), Path(root), Path(preset)
         if not library.is_absolute() or library.resolve().is_relative_to(root.resolve()):
             raise ShaderError('runtime')
@@ -93,7 +102,7 @@ class Presenter:
             resources.enter_context(self.pipe)
             with child:
                 args = (child, self.mapping.name, self.staging, library, root, preset,
-                        progressive, expected, size)
+                        progressive, expected, size, packing)
                 self.process = context.Process(target=_serve, daemon=True, args=args)
                 self.process.start()
             self.resources = resources.pop_all()
@@ -138,12 +147,14 @@ class Presenter:
             self.borrowed = None
 
     def render(self, source, size, number, *, dib=False, timeout=1):
-        """Return owned RGBA or BGR rows borrowed until the next render/close.
+        """Return owned video planes, RGBA or BGR rows borrowed until the next render/close.
 
         CanvasBitmap.present copies borrowed DIB rows immediately on the same thread.
         """
         self._thread()
         dimensions(size)
+        if self.video_size and (self.video_size != size or dib):
+            raise ValueError('Cannot change a video stream mid-clip')
         if not self.ready():
             raise ShaderError('busy')
         self._release_rows()
@@ -159,6 +170,10 @@ class Presenter:
             # A late reply must never be treated as the next completed frame.
             self.close()
             raise
+        if self.video_size:
+            # The pipe can still be writing this picture when the next one arrives.
+            with self.mapping.buf[OFFSET:OFFSET + self.video_bytes] as data:
+                return data.tobytes()
         if dib:
             count = ((w * 3 + 3) & ~3) * h
             self.borrowed = self.mapping.buf[OFFSET:OFFSET + count].toreadonly()
