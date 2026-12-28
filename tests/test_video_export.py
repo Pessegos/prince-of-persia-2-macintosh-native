@@ -356,7 +356,7 @@ class VideoTests(unittest.TestCase):
         self.assertEqual(len(raw), len(result))
         self.assertTrue(result.endswith(payload))
         for label in labels:
-            self.assertIn(b'\xa9nam' + struct.pack('>HH', len(label), 0x55c4) + label.encode(), result)
+            self.assertIn(b'\xa9nam' + struct.pack('>HH', len(label), 0x15c7) + label.encode(), result)
         for partial in (raw[:-3], raw[1:], payload):
             path.write_bytes(partial)
             with self.assertRaises(ValueError):
@@ -488,9 +488,10 @@ class VideoTests(unittest.TestCase):
         self.assertEqual(video['color_primaries'], 'bt709')
         self.assertEqual(video['color_transfer'], 'bt709')
         self.assertEqual([s['tags']['handler_name'] for s in sound], list(LABELS.values()))
+        self.assertEqual([s['tags']['language'] for s in sound], ['eng'] * len(LABELS))
         data = path.read_bytes()
         for label in LABELS.values():
-            self.assertIn(b'\xa9nam' + struct.pack('>HH', len(label), 0x55c4) + label.encode(), data)
+            self.assertIn(b'\xa9nam' + struct.pack('>HH', len(label), 0x15c7) + label.encode(), data)
         self.assertEqual([s['disposition']['default'] for s in sound], [1, 0, 0, 0, 0])
         for stream in observed['streams']:
             self.assertAlmostEqual(float(stream['duration']), 1.2, delta=.002)

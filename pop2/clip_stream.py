@@ -144,7 +144,7 @@ def name_tracks(path, titles):
                         if right - left != len(label) + 4 or file.read(right - left) != b'PoP2' + label:
                             raise ValueError('Unexpected MP4 track title')
                         file.seek(left - 4)
-                        file.write(b'\xa9nam' + pack('>HH', len(label), 0x55c4))  # und
+                        file.write(b'\xa9nam' + pack('>HH', len(label), 0x15c7))  # eng
                         index += 1
         if index != len(titles):
             raise ValueError('Missing MP4 track title')

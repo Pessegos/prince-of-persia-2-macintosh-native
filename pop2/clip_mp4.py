@@ -26,9 +26,10 @@ def command(binary, path, settings, profile, ticks, count, last, *, full_colour=
     labels = []
     for i, key in enumerate(settings.tracks):
         name = LABELS[key]
+        # All mixes use the same English voice bank, including Effects only.
         labels.extend([f'-metadata:s:a:{i}', 'handler_name=' + name,
                        f'-metadata:s:a:{i}', 'title=PoP2' + name,
-                       f'-metadata:s:a:{i}', 'language=und', f'-disposition:a:{i}', 'default' if not i else '0'])
+                       f'-metadata:s:a:{i}', 'language=eng', f'-disposition:a:{i}', 'default' if not i else '0'])
     scale = settings.scale
     threads = min(4, max(1, (os.cpu_count() or 2) // 3))
     # Windows may substitute one tick for the final duration, which has
