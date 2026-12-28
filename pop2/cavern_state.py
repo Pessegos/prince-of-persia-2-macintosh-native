@@ -88,7 +88,8 @@ class CavernState:
                     last = record.get('frame_count', 9) - 1
                     self.torches[key] = (record['foreground'] & 0xfff0) | rng.randint(0, last)
 
-    def advance_torches(self, records, *, rng=random):
+    def advance_torches(self, records, *, rng=None):
+        rng = rng or random
         for key, record in {(r['room'], r['cell']): r for r in records}.items():
             # Older temple checkpoints predate live candles. Their restored
             # phase bank is empty; initialize a visible candle on first use.

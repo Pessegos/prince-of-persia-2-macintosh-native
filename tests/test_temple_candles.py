@@ -14,6 +14,19 @@ from pop2.paths import ASSET_DIR
 
 
 class CandleFrameTests(unittest.TestCase):
+    def test_artwork_and_movie_torch_clocks_are_independent(self):
+        record = {'room': 0, 'cell': 20, 'frame_count': 6}
+        state = CavernState()
+        # The artwork renderer supplies its own module-level stream.
+        with patch('pop2.cavern_state.random') as artwork:
+            artwork.randint.return_value = 3
+            state.advance_torches([record], rng=SimpleNamespace(randint=lambda a, b: 2))
+            self.assertEqual(state.torches[0, 20], 2)
+            artwork.randint.assert_not_called()
+            state.advance_torches([record])
+            artwork.randint.assert_called_once_with(0, 5)
+            self.assertEqual(state.torches[0, 20], 3)
+
     def test_six_frames_initialize_once_per_candle_and_preserve_flags(self):
         record = {'room': 0, 'cell': 20, 'foreground': 0x1200, 'frame_count': 6}
         state = CavernState()
