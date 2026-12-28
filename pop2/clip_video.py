@@ -77,6 +77,10 @@ class Cancelled(Exception):
     pass
 
 
+class StoryError(Exception):
+    """The selected story could not be reconstructed from the local import."""
+
+
 @dataclass(frozen=True)
 class Clip:
     track: object
@@ -87,8 +91,9 @@ class Clip:
     settings: Settings = Settings(scale=2, encoder='CPU')
     full: bool = False
     shader_path: str = ''  # Private accepted selection, never supplied by a recording.
+    story: str = ''  # 'run' or 'victory'. Only a Hall result can request the epilogue.
 
-    def export(self, destination, *, progress=None, report=None, before_replace=None):
+    def export(self, destination, *, progress=None, report=None, before_replace=None, on_duration=None):
         from pop2.clip_mp4 import export_mp4
 
         path = Path(destination).absolute()
@@ -100,11 +105,14 @@ class Clip:
             raise OSError('FFmpeg unavailable')
         if self.full and (not binary or self.start or self.stop != self.track.ticks):
             raise ValueError('A full run needs an MP4 and the whole recording')
+        if self.story and (not self.full or self.story not in ('run', 'victory')):
+            raise ValueError('Story scenes need a complete replay export')
         intervals = list(spans(self.track, self.start, self.stop, full=self.full))
         with TemporaryDirectory(prefix='.pop2-clip-', dir=path.parent) as temp:
             encoded = Path(temp) / ('clip' + extension)
             if binary:
-                missing = export_mp4(self, binary, encoded, intervals, self.settings, progress, report)
+                missing = export_mp4(self, binary, encoded, intervals, self.settings, progress, report,
+                                     on_duration=on_duration)
             else:
                 missing = self._avi(encoded, intervals, progress)
             if not encoded.stat().st_size:

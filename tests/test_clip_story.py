@@ -1,0 +1,192 @@
+"""Untimed Hall chapters in MP4s, using synthetic frames and local PCM fixtures."""
+
+from dataclasses import replace
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import Mock, patch
+import wave
+
+import numpy as np
+from PIL import Image
+
+from pop2.clip_audio import RATE, SAMPLES
+from pop2.clip_mix import Mix
+from pop2.clip_mp4 import export_mp4
+from pop2.clip_scene_audio import SceneAudio
+from pop2.clip_settings import Settings
+from pop2.clip_story import _spans, prepare
+from pop2.clip_video import Cancelled, Clip, StoryError, spans
+from pop2.ghost_sound import MUSIC, START
+from pop2.ghost_track import Track
+from tests.test_ghost_track import TestResources, pose, segment
+
+
+class Player:
+    """A two-picture fade with a non-zero chapter origin."""
+
+    time = 7
+    revision = 0
+
+    def advance(self, seconds):
+        self.time += seconds
+        self.revision = int(self.time >= 7 + 2 / 60 - 1e-9)
+
+    def frame(self):
+        image = Image.new('RGBA', (512, 384), (0, 20 + self.revision, 0, 255))
+        image.putpixel((510, 0), (255, 0, 0, 255))
+        return image
+
+
+class StoryExport(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.path = self.root / 'story.mp4'
+        self.track = Track()
+        segment(self.track, 13, [pose(2)])
+        segment(self.track, 14, [pose(3, 6)])
+        self.clip = Clip(self.track, TestResources(), 0, 11, full=True, story='victory')
+        self.frames = list(spans(self.track, 0, 11, full=True))
+        self.mix = Mix(self.track, ('effects',), directory=self.root)
+
+    def test_partial_level_14_has_no_ending_and_clip_cannot_request_a_scene(self):
+        with patch('pop2.clip_story.Scene.prepare', side_effect=lambda r, c, _: (r.position, c.key)):
+            partial = replace(self.clip, story='run')
+            self.assertEqual(prepare(partial, self.frames, self.mix, None), [(5, 'tower')])
+            self.assertEqual(prepare(self.clip, self.frames, self.mix, None), [(5, 'tower'), (11, 'happy')])
+            with self.assertRaises(StoryError):
+                prepare(partial, [(0, 11)], self.mix, None)
+        with patch('pop2.clip_video.encoder', return_value='helper'):
+            for clip in (replace(self.clip, full=False), replace(self.clip, stop=10),
+                         replace(self.clip, story='other.json')):
+                with self.assertRaises(ValueError):
+                    clip.export(self.path)
+            with self.assertRaises(ValueError):
+                self.clip.export(self.path.with_suffix('.avi'))
+
+    def test_held_picture_has_bounded_packets_and_covers_the_final_fraction(self):
+        self.assertEqual(list(_spans(Player(), 2.101)), [(0, 2), (2, 60), (62, 60), (122, 5)])
+
+    def test_fallback_restarts_both_clocks_and_keeps_cuts_and_final_packet(self):
+        attempts, totals, progress = [], [], []
+
+        def encode(binary, path, settings, profile, sizes, pictures, **kwargs):
+            self.assertEqual(sizes, (25, 6, 5))
+            seen = []
+            for frame, duration, audio in pictures:
+                self.assertEqual(len(audio), 1)
+                self.assertEqual(len(audio[0]), duration * SAMPLES * 4)
+                self.assertEqual(frame[510 * 3 + 1], frame[4])
+                self.assertEqual(frame[511 * 3:512 * 3], bytes(3))
+                seen.append((frame[4], duration))
+            attempts.append(seen)
+            return len(attempts) == 2
+
+        def game(reader, tick):
+            image = Image.new('RGB', (512, 384))
+            image.paste((0, tick + 10, 0), (1, 0, 511, 384))
+            return image
+
+        with patch('pop2.clip_story._player', side_effect=lambda *args: Player()), \
+                patch('pop2.clip_story.ChapterTimeline') as timeline, \
+                patch('pop2.clip_video.clean_frame', side_effect=game), \
+                patch('pop2.clip_mp4.candidates', return_value=('x264', 'vp9')), \
+                patch('pop2.clip_mp4.encode', side_effect=encode):
+            timeline.return_value.duration = 7 / 60
+            timeline.return_value.cues = {0: [], 1: []}
+            self.assertFalse(export_mp4(self.clip, 'helper', self.path, self.frames, self.clip.settings,
+                                        progress.append, None, on_duration=totals.append))
+        self.assertEqual(totals, [25])
+        self.assertEqual(attempts, [[(10, 5), (20, 2), (21, 5), (15, 6), (20, 2), (21, 5)]] * 2)
+        self.assertEqual(progress[-6:], [0, .2, .28, .48, .72, .8])
+        self.assertEqual(self.track.ticks, 11)
+
+    def test_bad_import_and_cancel_during_story_scan_keep_the_old_video(self):
+        self.path.write_bytes(b'old')
+        with patch('pop2.clip_video.encoder', return_value='helper'), \
+                patch('pop2.clip_story.IntroAssets', side_effect=FileNotFoundError), \
+                patch('pop2.clip_mp4.encode') as encoder:
+            with self.assertRaises(StoryError):
+                self.clip.export(self.path)
+            with self.assertRaises(Cancelled):
+                self.clip.export(self.path, progress=Mock(side_effect=Cancelled))
+        encoder.assert_not_called()
+        self.assertEqual(list(self.root.iterdir()), [self.path])
+        self.assertEqual(self.path.read_bytes(), b'old')
+
+    def test_real_muxer_times_include_film_without_moving_a_gameplay_tick(self):
+        # The pixel and PCM tests also run on hosts without FFmpeg.
+        import shutil
+        import subprocess
+        from pop2.clip_video import encoder
+
+        if not (encoder() and shutil.which('ffprobe')):
+            self.skipTest('MP4 encoder and probe required')
+        with patch('pop2.clip_story._player', side_effect=lambda *args: Player()), \
+                patch('pop2.clip_story.ChapterTimeline') as timeline, \
+                patch('pop2.clip_video.clean_frame', return_value=Image.new('RGB', (512, 384))):
+            timeline.return_value.duration = 7 / 60
+            timeline.return_value.cues = {0: [], 1: []}
+            opts = Settings(scale=2, encoder='CPU', tracks=('mac', 'effects'))
+            self.assertFalse(replace(self.clip, settings=opts).export(self.path))
+        data = json.loads(subprocess.check_output(
+            ['ffprobe', '-v', 'error', '-show_entries', 'stream=duration:packet=pts,duration,stream_index',
+             '-of', 'json', str(self.path)], timeout=25))
+        self.assertEqual(len(data['streams']), 3)
+        for stream in data['streams']:
+            self.assertAlmostEqual(float(stream['duration']), 25 / 60, delta=.002)
+        self.assertEqual([(p['pts'], p['duration']) for p in data['packets'] if not p['stream_index']],
+                         [(0, 5000), (5000, 2000), (7000, 5000), (12000, 6000), (18000, 2000), (20000, 5000)])
+
+    def sample(self, name, value):
+        path = self.root / name
+        path.parent.mkdir(exist_ok=True)
+        with wave.open(str(path), 'wb') as sound:
+            sound.setparams((1, 2, RATE, 0, 'NONE', ''))
+            sound.writeframes(np.full(RATE, value, dtype='<i2').tobytes())
+
+    def test_voice_and_music_with_same_number_use_separate_banks_and_an_inherited_offset(self):
+        self.sample('voice.wav', 1000)
+        self.sample('music.wav', 2000)
+        self.sample('dos-sb/music.wav', 3000)
+        song = dict(kind='midi', file='music.wav', source_archive='NISMIDI.dat', resource_id=9)
+        effect = dict(kind='pcm', file='voice.wav')
+        (self.root / 'manifest.json').write_text(json.dumps(
+            dict(cues={}, scene_cues={'scene-0-9': song, 'scene-1-9': effect})))
+        alt = dict(file='music.wav', duration=1, markers={'a': .25})
+        (self.root / 'dos-sb/manifest.json').write_text(json.dumps(dict(schema=1, cues={}, nis={'9': alt})))
+        mix = Mix(self.track, ('dos-sb', 'mac', 'effects'), directory=self.root)
+        audio = SceneAudio(mix)
+        meta = audio.scene_metadata({'scene-0-9': dict(kind=0, duration=2, markers={})})
+        self.assertEqual(meta['scene-0-9'], dict(kind=0, duration=1, markers={'a': .25}))
+        cues = {0: [(9, -.75, .5)], 1: [(9, .125, .375)]}
+        whole = audio.window(cues, 0, 30)
+        for i, levels in enumerate(((2100, 2800, 700, 0), (1400, 2100, 700, 0), (0, 1000, 1000, 0))):
+            self.assertEqual(whole[i], bytes(audio.window(cues, 0, 11)[i]) + bytes(audio.window(cues, 11, 30)[i]))
+            samples = np.frombuffer(whole[i], '<i2').reshape(-1, 2)
+            # At 44.1 kHz the two voice boundaries fall halfway between samples.
+            for region, expected in zip(np.split(samples, [5512, 11025, 16538]), levels):
+                self.assertTrue((region == expected).all())
+        self.assertFalse(mix.missing)
+        mix.bank.scene_cues['scene-1-9'] = song
+        self.assertFalse(any(audio.window(cues, 0, 30)[-1]))
+        self.assertTrue(mix.missing)
+
+    def test_cut_retires_old_music_and_effects_but_keeps_new_events_at_that_tick(self):
+        self.sample('song.wav', 2000)
+        self.sample('effect.wav', 1000)
+        cues = {'11': dict(file='song.wav', kind='midi'), '12': dict(file='effect.wav', kind='pcm')}
+        (self.root / 'manifest.json').write_text(json.dumps(dict(cues=cues)))
+        track = Track()
+        part = segment(track, 8, [pose(2)] * 4)
+        part.stage.sounds = [(0, [(MUSIC, 11, 0), (START, 12, 0)]), (3, [(MUSIC, 11, 0)])]
+        mix = Mix(track, ('mac', 'effects'), directory=self.root, cuts=(5, 15))
+        music, sound = mix.window(0, 20)
+        self.assertTrue(any(sound[:5 * SAMPLES * 4]))
+        self.assertFalse(any(sound[5 * SAMPLES * 4:]))
+        self.assertFalse(any(music[5 * SAMPLES * 4:15 * SAMPLES * 4]))
+        self.assertTrue(any(music[15 * SAMPLES * 4:]))
+        self.assertEqual(mix.window(8, 20)[0], music[8 * SAMPLES * 4:])

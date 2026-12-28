@@ -1,6 +1,7 @@
 """Mix recorded gameplay effects offline. Never open a song or a mixer device."""
 
 from dataclasses import dataclass
+from heapq import merge
 from io import BytesIO
 import json
 import math
@@ -91,9 +92,12 @@ class Effects:
         self.samples = {}
         self.missing = False
         try:
-            self.cues = json.loads((self.directory / 'manifest.json').read_bytes())['cues']
+            manifest = json.loads((self.directory / 'manifest.json').read_bytes())
+            self.cues = manifest['cues']
+            self.scene_cues = manifest.get('scene_cues', {})
         except (OSError, ValueError, KeyError, TypeError):
             self.cues = {}
+            self.scene_cues = {}
 
     def get(self, cue):
         if cue not in self.samples:
@@ -113,7 +117,7 @@ class Effects:
         return self.samples[cue]
 
 
-def mix_effects(track, start, stop, directory=ASSET_DIR / 'audio', *, ambience=None, bank=None):
+def mix_effects(track, start, stop, directory=ASSET_DIR / 'audio', *, ambience=None, bank=None, cuts=()):
     """Return stereo s16le and whether any requested samples were unavailable.
 
     Walk from each attempt's start to carry sustained voices and the tail of
@@ -169,6 +173,8 @@ def mix_effects(track, start, stop, directory=ASSET_DIR / 'audio', *, ambience=N
             continue
         reset(part.start)
         branches = iter(v.tick for v in part.visits if v.tick and part.pose_at(v.tick).flags & BRANCH)
+        if cuts:
+            branches = merge(branches, (at - part.start for at in cuts if part.start < at < part.start + part.ticks))
         branch = next(branches, None)
         for index, events in part.stage.sounds:
             local = part.ends[index - 1] if index else 0

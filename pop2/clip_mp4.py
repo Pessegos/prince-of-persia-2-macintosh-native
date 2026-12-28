@@ -206,8 +206,7 @@ def _windows(intervals):
     yield intervals[first:]
 
 
-def _pictures(clip, intervals, mixer, progress, packing=None):
-    from pop2.clip_filters import VideoFilter
+def _game(clip, intervals, mixer):
     from pop2.clip_video import clean_frame
 
     reader = ReplayPictures(clip.track, clip.resources, ambience=clip.ambience)
@@ -218,8 +217,7 @@ def _pictures(clip, intervals, mixer, progress, packing=None):
 
     # One audio task may run ahead of picture generation. Keep the visual
     # reader sequential for rooms that retain part of the preceding image.
-    effect = closing(VideoFilter(clip, packing, progress)) if packing else nullcontext()
-    with effect as video, ThreadPoolExecutor(max_workers=1, thread_name_prefix='Replay audio') as pool:
+    with ThreadPoolExecutor(max_workers=1, thread_name_prefix='Replay audio') as pool:
         block = next(windows)
         future = pool.submit(window, block)
         while block:
@@ -228,17 +226,34 @@ def _pictures(clip, intervals, mixer, progress, packing=None):
             if following:
                 future = pool.submit(window, following)
             for tick, duration in block:
-                if progress:
-                    progress((tick - clip.start) / (clip.stop - clip.start))
                 left = (tick - block[0][0]) * SAMPLES * 4
                 end = left + duration * SAMPLES * 4
-                image = clean_frame(reader, tick)
-                frame = video.render(image) if video else image.tobytes('raw', 'BGR')
-                yield frame, duration, [pcm[left:end] for pcm in data]
+                yield tick, clean_frame(reader, tick), duration, [pcm[left:end] for pcm in data]
             block = following
 
 
-def export_mp4(clip, binary, path, intervals, settings, progress, report):
+def _pictures(clip, intervals, mixer, progress, packing=None, scenes=()):
+    from pop2.clip_filters import VideoFilter
+
+    total = clip.stop - clip.start + sum(scene.ticks for scene in scenes)
+    effect = closing(VideoFilter(clip, packing, progress)) if packing else nullcontext()
+    with effect as video, closing(_game(clip, intervals, mixer)) as game:
+        if scenes:
+            from pop2.clip_story import interleave
+
+            stream = interleave(game, scenes, mixer)
+        else:
+            stream = ((image, duration, sound) for _, image, duration, sound in game)
+        elapsed = 0
+        for image, duration, sound in stream:
+            if progress:
+                progress(elapsed / total)
+            frame = video.render(image) if video else image.tobytes('raw', 'BGR')
+            yield frame, duration, sound
+            elapsed += duration
+
+
+def export_mp4(clip, binary, path, intervals, settings, progress, report, *, on_duration=None):
     def probe(profile, options):
         if progress:
             progress(0)
@@ -253,11 +268,24 @@ def export_mp4(clip, binary, path, intervals, settings, progress, report):
             yield profile, False
 
     totals = (clip.stop - clip.start, len(intervals), intervals[-1][1])
+    scenes = ()
+    if clip.story:
+        from pop2.clip_story import prepare
+
+        if report:
+            report('Cutscenes')
+        scenes = prepare(clip, intervals, Mix(clip.track, settings.tracks, clip.ambience), progress)
+        last = scenes[-1].spans[-1][1] if scenes[-1].at == clip.stop else totals[2]
+        totals = (totals[0] + sum(scene.ticks for scene in scenes),
+                  totals[1] + sum(len(scene.spans) for scene in scenes), last)
+        if on_duration:
+            on_duration(totals[0])
+    cuts = tuple(scene.at for scene in scenes)
     for profile, full_colour in attempts():
         if report:
             report(NAMES[profile] + ('  4:4:4' if full_colour else '  4:2:0'))
-        mixer = Mix(clip.track, settings.tracks, clip.ambience)
-        pictures = _pictures(clip, intervals, mixer, progress, _packing(settings, full_colour))
+        mixer = Mix(clip.track, settings.tracks, clip.ambience, cuts=cuts)
+        pictures = _pictures(clip, intervals, mixer, progress, _packing(settings, full_colour), scenes)
         try:
             if encode(binary, path, settings, profile, totals, pictures, full_colour=full_colour):
                 return mixer.missing

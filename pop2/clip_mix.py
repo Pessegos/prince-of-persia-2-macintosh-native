@@ -18,10 +18,10 @@ from pop2.ghost_sound import AMBIENT, MUSIC, SILENCE
 from pop2.paths import ASSET_DIR
 
 
-def _events(track):
+def _events(track, cuts=()):
     # A branch or a new level stops a song even if the replay has no
     # explicit stop cue. New cues at that same tick take precedence.
-    events = {}
+    events = dict.fromkeys(cuts)
     for part in track.levels.values():
         events[part.start] = None
         for visit in part.visits:
@@ -57,18 +57,19 @@ def _read(path, offset, count):
 
 
 class Mix:
-    def __init__(self, track, tracks, ambience=None, directory=ASSET_DIR / 'audio'):
+    def __init__(self, track, tracks, ambience=None, directory=ASSET_DIR / 'audio', *, cuts=()):
         self.track = track
         self.tracks = tracks
         self.ambience = ambience
         self.directory = Path(directory)
         self.bank = Effects(directory)
-        self.events = _events(track) if tracks != (EFFECTS,) else []
+        self.cuts = cuts
+        self.events = _events(track, cuts) if tracks != (EFFECTS,) else []
         self.arrangements = {s: dos_music(directory, s) for s in tracks if s in DOS_MUSIC_SOURCES}
         self.missing = False
 
-    def _song(self, cue, source, offset, count):
-        entry = self.bank.cues.get(str(cue))
+    def song_entry(self, cue, source):
+        entry = self.bank.scene_cues.get(cue) or self.bank.cues.get(str(cue))
         if not entry or entry.get('kind') != 'midi':
             raise ValueError('Unknown local song')
         if source != MAC_MUSIC:
@@ -77,6 +78,12 @@ class Mix:
                 raise ValueError('Missing soundtrack')
             # Match the game's Macintosh fallback for unmapped cues.
             entry = dos_music_entry(self.directory, dos, cue, entry, source) or entry
+        return entry
+
+    def _song(self, cue, source, offset, count):
+        return self.samples(self.song_entry(cue, source), source, offset, count)
+
+    def samples(self, entry, source, offset, count):
         if entry.get('silent'):
             return None
         folder = self.directory / entry.get('music_source', '')
@@ -119,6 +126,6 @@ class Mix:
         return np.clip(audio, -32768, 32767).astype('<i2').tobytes()
 
     def window(self, start, stop):
-        sound, missing = mix_effects(self.track, start, stop, ambience=self.ambience, bank=self.bank)
+        sound, missing = mix_effects(self.track, start, stop, ambience=self.ambience, bank=self.bank, cuts=self.cuts)
         self.missing |= missing
         return [memoryview(self._mix(sound, start, stop, key)) for key in self.tracks]

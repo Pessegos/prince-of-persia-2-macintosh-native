@@ -80,7 +80,7 @@ jobs:
           python -m unittest -q tests.test_hall_history tests.test_hall_page tests.test_speedrun
           tests.test_practice_records tests.test_practice_points.PointFilesTests
           tests.test_livesplit.LiveSplitTests tests.test_clips tests.test_video_export tests.test_video_jobs
-          tests.test_clip_filters tests.test_clip_planes
+          tests.test_clip_filters tests.test_clip_planes tests.test_clip_story
           tests.test_career tests.test_career_store tests.test_career_summary
           tests.test_death_report tests.test_death_page
           tests.test_statistics_page tests.test_progress_page
