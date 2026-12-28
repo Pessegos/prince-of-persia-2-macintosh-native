@@ -55,7 +55,15 @@ class VideoPlaneTests(unittest.TestCase):
                 border = 1
             ref = np.pad(v, ((0, 0), (border, border)), constant_values=128 if i else 16)
             plane, data = data[:ref.size].reshape(ref.shape), data[ref.size:]
-            self.assertLess(float(np.max(abs(ref - plane))), .51)
+            with self.subTest(packing=packing, plane=('Y', 'Cb', 'Cr')[i]):
+                error = abs(ref - plane)
+                row, col = np.unravel_index(error.argmax(), error.shape)
+                step = 2 // border
+                x, y0 = (col - border) * step, row * step
+                samples = np.asarray(pixels)[y0:y0 + step, max(0, x-1):x + step + 1, :3]
+                self.assertLess(float(error[row, col]), .51,
+                                f'{np.count_nonzero(error >= .51)} samples, max at ({col}, {row}): '
+                                f'code {plane[row, col]}, expected {ref[row, col]}, RGB {samples.tolist()}')
         self.assertFalse(data.size)
 
     def context(self):
@@ -93,8 +101,27 @@ class VideoPlaneTests(unittest.TestCase):
                 ref = renderer.render(*args)
                 for packing in ('I420', 'I444'):
                     video = VideoPlanes(packing)
-                    self.check_bytes(ref, renderer.render(*args, video=video), packing)
-                    self.assertEqual(renderer.render(*args).tobytes(), ref.tobytes())
+                    raw = renderer.render(*args, video=video)
+                    # Check the very texture the packer sampled, then check
+                    # the display separately for state carried across draws.
+                    with renderer.ctx:
+                        rgba = renderer.output.read(components=4, alignment=4)
+                    actual = Image.frombytes('RGBA', SIZE, rgba)
+                    with self.subTest(crt=name, source='video'):
+                        self.check_bytes(actual, raw, packing)
+                    with self.subTest(crt=name, packing=packing, source='before'):
+                        np.testing.assert_array_equal(np.asarray(actual), np.asarray(ref))
+                    with self.subTest(crt=name, packing=packing, source='after'):
+                        np.testing.assert_array_equal(np.asarray(renderer.render(*args)), np.asarray(ref))
+
+    def test_video_conversion_from_known_texture_without_display_passes(self):
+        ctx = self.context()
+        self.addCleanup(ctx.release)
+        rgba = np.random.default_rng(42).integers(0, 256, SIZE[::-1] + (4,), dtype='u1')
+        with ctx:
+            texture = ctx.texture(SIZE, 4, rgba.tobytes())
+            for mode in ('I420', 'I444'):
+                self.check_bytes(rgba, VideoPlanes(mode).read(ctx, texture), mode)
 
     def test_rounding_at_half_codes_and_saturated_colours(self):
         # In exact BT.709 the first three swatches contain Y=161.49999294,
