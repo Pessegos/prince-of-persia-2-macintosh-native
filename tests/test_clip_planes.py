@@ -96,6 +96,34 @@ class VideoPlaneTests(unittest.TestCase):
                     self.check_bytes(ref, renderer.render(*args, video=video), packing)
                     self.assertEqual(renderer.render(*args).tobytes(), ref.tobytes())
 
+    def test_rounding_at_half_codes_and_saturated_colours(self):
+        # In exact BT.709 the first three swatches contain Y=161.49999294,
+        # Cb=136.49999281 and Cr=124.49999651 respectively. Drivers rounding
+        # those to a half before the final conversion move them up one code.
+        swatches = [
+            ((1, 217, 194), (161, 140, 34)),
+            ((0, 67, 71), (62, 136, 98)),
+            ((0, 1, 77), (21, 161, 124)),
+            ((0, 0, 255), (32, 240, 118)),
+            ((255, 255, 0), (219, 16, 138)),
+            ((255, 0, 0), (63, 102, 240)),
+            ((0, 255, 255), (188, 154, 16)),
+            ((255, 255, 255), (235, 128, 128)),
+        ]
+        ctx = self.context()
+        self.addCleanup(ctx.release)
+        rows = np.repeat(np.array([rgb for rgb, _ in swatches], dtype='u1'), SIZE[1] // len(swatches), axis=0)
+        with ctx:
+            texture = ctx.texture(SIZE, 3, np.repeat(rows, SIZE[0], axis=0).tobytes())
+            for mode in ('I444', 'I420'):
+                data = np.frombuffer(VideoPlanes(mode).read(ctx, texture), 'u1')
+                for i in range(3):
+                    div = 2 if i and mode == 'I420' else 1
+                    w, h = 1024 // div, 768 // div
+                    plane, data = data[:w*h].reshape(h, w), data[w*h:]
+                    expected = np.repeat([yuv[i] for _, yuv in swatches], h // len(swatches))
+                    np.testing.assert_array_equal(plane[:, w//2], expected)
+
     @unittest.skipUnless(DLL and ROOT, 'Set TEST_SLANG_RUNTIME and TEST_SLANG_ROOT for real shader checks')
     def test_bundled_presets_keep_the_same_frame_and_own_their_video_bytes(self):
         from pop2.slang.worker import Presenter

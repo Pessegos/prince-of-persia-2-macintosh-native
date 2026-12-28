@@ -37,23 +37,40 @@ uniform sampler2D picture;
 uniform bool full_colour;
 uniform int border;
 out vec4 bytes;
-const vec3 Y  = vec3(.2126, .7152, .0722);
-const vec3 Cb = (vec3(0,0,1)-Y)/(2.*(1.-.0722));
-const vec3 Cr = (vec3(1,0,0)-Y)/(2.*(1.-.2126));
 
-vec3 pair(int x, int y) {
-    return texelFetch(picture,ivec2(x,y),0).rgb + texelFetch(picture,ivec2(x,y+1),0).rgb;
+ivec3 rgb(ivec2 p) {
+    // Recover the exact display bytes before averaging. A normalised
+    // texture sample may have less precision than a shader float.
+    return ivec3(round(255. * texelFetch(picture,p,0).rgb));
 }
 
-vec3 sample_rgb(ivec2 p, bool half_size, int width) {
-    if (p.x < 0 || p.x >= width) return vec3(0);
-    if (!half_size) return texelFetch(picture,p,0).rgb;
+ivec3 pair(int x, int y) {
+    return rgb(ivec2(x,y)) + rgb(ivec2(x,y+1));
+}
+
+ivec3 sample_rgb(ivec2 p, bool half_size, int width) {
+    if (p.x < 0 || p.x >= width) return ivec3(0);
+    if (!half_size) return rgb(p);
     // Chroma only. A 2-column box cancels alternating phosphors but
     // aliases RGB triads into a colour cast. Convolving boxes of widths
     // 2 and 3 removes both periods, centred over each 2x2 video sample.
-    vec3 central = pair(p.x,p.y) + pair(p.x+1,p.y);
-    vec3 outer = pair(max(0,p.x-1),p.y) + pair(min(width-1,p.x+2),p.y);
-    return (central*2. + outer)/12.;
+    ivec3 central = pair(p.x,p.y) + pair(p.x+1,p.y);
+    ivec3 outer = pair(max(0,p.x-1),p.y) + pair(min(width-1,p.x+2),p.y);
+    return central*2 + outer;
+}
+
+int encode(ivec3 c, bool chroma, bool red, bool half_size) {
+    // Exact BT.709 coefficients in ten-thousandths. Round once, after
+    // combining the samples. All divisions have positive numerators.
+    int y = 2126*c.r + 7152*c.g + 722*c.b;
+    if (!chroma) return 16 + (219*y + 1275000)/2550000;
+    int difference = (red ? c.r : c.b)*10000 - y;
+    int divisor = 2*(10000 - (red ? 2126 : 722))*255;
+    // I420 has total weight 12. Reduce the common factor 16 from
+    // numerator and denominator before multiplying to stay within int32.
+    if (half_size) divisor = (divisor*12)/16;
+    int delta = difference * (half_size ? 14 : 224);
+    return (128*divisor + delta + divisor/2)/divisor;
 }
 
 void main() {
@@ -64,24 +81,20 @@ void main() {
     int plane = width*size.y;
     bool chroma = offset >= plane;
     bool half_size = chroma && !full_colour;
-    vec3 channel = Y;
+    bool red = false;
     if (chroma) {
         offset -= plane;
         if (half_size) {
             width /= 2;
             plane /= 4;
         }
-        channel = offset >= plane ? Cr : Cb;
-        if (offset >= plane) offset -= plane;
+        red = offset >= plane;
+        if (red) offset -= plane;
     }
     int x = offset % width, y = offset / width;
-    float base = chroma ? 128. : 16.;
-    float gain = chroma ? 224. : 219.;
     for (int i=0; i<4; i++) {
         ivec2 p = ivec2(x+i,y) * (half_size ? 2 : 1) - ivec2(border,0);
-        // Round before writing so framebuffer dithering cannot move a
-        // constant colour to the next YUV code on alternate pixels.
-        bytes[i] = floor(base + gain*dot(channel,sample_rgb(p,half_size,size.x)) + .5)/255.;
+        bytes[i] = float(encode(sample_rgb(p,half_size,size.x),chroma,red,half_size))/255.;
     }
 }
 """
