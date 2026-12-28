@@ -125,12 +125,13 @@ class GalleryPicture(NamedTuple):
     fitted: dict
 
 
-def read_preview(entry, bounds):
+def read_preview(entry, bounds, *, thumb=False):
     # The native page requests the PNG first. Fit both it and the visible
     # window on the worker, leaving the original available for future resizes.
-    image, dimensions = read_capture(entry)
-    sizes = {ScreenshotGallery.NATIVE_PREVIEW}
-    if bounds is not None and bounds[0] <= 2040 and bounds[1] <= 1536:
+    limit = VISIBLE_SIZE if thumb else (2040, 1536)
+    image, dimensions = read_capture(entry, limit)
+    sizes = {ScreenshotGallery.NATIVE_THUMB if thumb else ScreenshotGallery.NATIVE_PREVIEW}
+    if bounds is not None and bounds[0] <= limit[0] and bounds[1] <= limit[1]:
         sizes.add(bounds)
     clean = clean_enlargement(image)
     return GalleryPicture(image, dimensions, {size: fit_capture(image, size, clean=clean) for size in sizes})
@@ -406,6 +407,7 @@ class ScreenshotGallery:
     LIST = (36, 84, 188, 296)
     PREVIEW = (202, 84, 474, 272)
     NATIVE_PREVIEW = PREVIEW[2] - PREVIEW[0] - 2, PREVIEW[3] - PREVIEW[1] - 2
+    NATIVE_THUMB = 68, 48  # the 70x50 picture in each list cell, inside its border
     SCALES = tuple((70 + i * 33, 48, 101 + i * 33, 70) for i in range(4))
     INCLUDE_UI = (278, 48, 376, 70)
     INCLUDE_FILTER = (382, 48, 474, 70)
@@ -479,6 +481,28 @@ class ScreenshotGallery:
         x, y, r, b = self.PREVIEW
         x, y, r, b = self.pixel_rect((x + 1, y + 1, r - 1, b - 1), size)
         self.preview_bounds = max(1, r - x), max(1, b - y)
+        # Rounding at fractional zoom can differ by one pixel in other
+        # columns. The drawing code always checks the exact fit before use.
+        left, top, right, _ = self.row_rect(0)
+        x, y, r, b = self.pixel_rect((left + 1, top + 1, right - 1, top + 49), size)
+        self.thumb_bounds = max(1, r - x), max(1, b - y)
+
+    def request_picture(self, entry, thumb=False):
+        key = self.image_key(entry, thumb)
+        bounds = self.thumb_bounds if thumb else self.preview_bounds
+        return self.reads.request(key, lambda: read_preview(entry, bounds, thumb=thumb), 0 if thumb else -5)
+
+    def request_lava(self):
+        theme = menu_theme.current().name
+        return self.reads.request(self.lava_key, lambda: lava_delete_frames(theme), -5)
+
+    def request_opening_pictures(self):
+        """Queue the same reads as the first visible page, without painting it."""
+        self.request_lava()
+        if self.entry:
+            self.request_picture(self.entry)
+        for index in self.visible_indices:
+            self.request_picture(self.entries[index], thumb=True)
 
     def framed(self, size):
         """The framed panel on top, as draw lays it on a visible picture of this size (a
@@ -506,7 +530,7 @@ class ScreenshotGallery:
 
     def __init__(self, folder, scale=3, include_ui=False, include_filter=False):
         self.lay_out()
-        self.preview_bounds = None
+        self.preview_bounds = self.thumb_bounds = None
         self.folder, self.scale, self.include_ui = Path(folder), scale, include_ui
         self.include_filter = include_filter
         self.entries, self.selected, self.focus = (), 0, 12
@@ -802,8 +826,7 @@ class ScreenshotGallery:
                 key = self.image_key(following)
                 if self.reads.wanted is not None:
                     self.reads.wanted = self.reads.wanted | {key}
-                bounds = self.preview_bounds
-                self.reads.request(key, lambda: read_preview(following, bounds), -5)
+                self.request_picture(following)
 
     def begin_drag(self, x, y):
         self.cancel_drag()
@@ -1167,7 +1190,7 @@ class ScreenshotGallery:
     def held_sprite(self, sx, sy, point):
         """The picture being dragged, fitted to its box, and its top left corner in pixels."""
         entry = self.drag_target
-        result = self.reads.request(self.image_key(entry, True), lambda: read_capture(entry, (510, 384)))
+        result = self.request_picture(entry, thumb=True)
         raw = result.value[0] if result is not None and not result.error else None
         x, y = self.drag_point
         x, y = max(30, min(self.PANEL[2] - 12, x)), max(24, min(358, y - 12))
@@ -1362,11 +1385,7 @@ class ScreenshotGallery:
             left, top = point(rect[0] + 1, rect[1] + 1)
             right, bottom = point(rect[2] - 1, rect[3] - 1)
             size = max(1, right - left), max(1, bottom - top)
-            if thumb:
-                result = self.reads.request(key, lambda: read_capture(entry, VISIBLE_SIZE))
-            else:
-                bounds = self.preview_bounds
-                result = self.reads.request(key, lambda: read_preview(entry, bounds), -5)
+            result = self.request_picture(entry, thumb)
             if result is None:
                 keep_clear(*point(*rect[:2]), *point(*rect[2:]))   # a slot still waiting for its picture
                 box(rect, c('#222222'), outline)
@@ -1379,7 +1398,7 @@ class ScreenshotGallery:
             fit_key = key, size, coverage
             if fit_key not in self.image_cache:
                 saved = result.value
-                photo = None if thumb else saved.fitted.get(size)
+                photo = saved.fitted.get(size)
                 if photo is None:
                     photo = fit_capture(saved[0], size)
                 fitted = photo.convert('RGBA')
@@ -1445,7 +1464,7 @@ class ScreenshotGallery:
             if clear:
                 box(self.DELETE, delete_ground(), None)
             theme = menu_theme.current().name
-            icon = self.reads.request(self.lava_key, lambda: lava_delete_frames(theme), -5)
+            icon = self.request_lava()
             if icon is not None and not icon.error:
                 icon_key = sx, sy, theme
                 if icon_key not in self.icon_cache:

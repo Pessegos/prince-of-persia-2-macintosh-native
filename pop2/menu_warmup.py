@@ -56,21 +56,28 @@ def warm_steps(scene):
     gallery = ScreenshotGallery.from_settings(scene.screenshot_settings)
     try:
         wide = ScreenshotGallery.wide_layout(width, height)[0]
-        source = Image.new('RGBA', page_size(width, height, wide), (0, 0, 0, 255))
+        size = page_size(width, height, wide)
+        gallery.prepare_preview_size(size)
         yield
         deadline = time.perf_counter() + READ_PATIENCE
         while gallery.applied_scan != gallery.scan_key and time.perf_counter() < deadline:
             gallery.poll()
             yield
-        gallery.draw(source, font, visible=True)     # asks for what the page shows first
+        gallery.request_opening_pictures()
         yield
+        key = 'screenshots', theme.name, size
+        if key not in done:
+            menu_theme.prepare_panel(*gallery.framed(size))
+            yield
         while gallery.reads.pending and time.perf_counter() < deadline:
-            gallery.poll()
+            if gallery.poll():
+                # The wide layout can show more thumbnails than the read queue holds.
+                gallery.request_opening_pictures()
             yield
         gallery.poll()
-        if ('screenshots', theme.name, source.size) not in done:
+        if key not in done:
             gallery.draw(native, font)                # the page's frame at the game's resolution
-            done.add(('screenshots', theme.name, source.size))
+            done.add(key)
             yield
     finally:
         gallery.close()

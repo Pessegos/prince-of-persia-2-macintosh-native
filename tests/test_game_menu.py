@@ -423,24 +423,31 @@ class GameMenuSceneTests(unittest.TestCase):
             self.addCleanup(cache.clear)
         with TemporaryDirectory() as directory:
             folder = Path(directory)
-            for name in ('one.png', 'two.png'):
+            # More than the background queue can hold at once on a wide page.
+            names = {f'{i:02}.png' for i in range(14)}
+            for name in names:
                 Image.new('RGB', (510, 384), '#ab3456').save(folder / name)
             scene.screenshot_settings = ScreenshotSettings(folder, 1)
-            with patch.object(scene.canvas, 'winfo_width', return_value=1920),                     patch.object(scene.canvas, 'winfo_height', return_value=1080):
+            with (patch.object(scene.canvas, 'winfo_width', return_value=1920),
+                  patch.object(scene.canvas, 'winfo_height', return_value=1080)):
                 self.press('F1')
                 deadline = time.monotonic() + 20
-                while scene.menu_warmup_after_id is not None and time.monotonic() < deadline:
-                    scene.root.update()
-                    time.sleep(0.002)
+                draw = screenshot_gallery.ScreenshotGallery.draw
+                with patch.object(screenshot_gallery.ScreenshotGallery, 'draw', autospec=True,
+                                  side_effect=draw) as painted:
+                    while scene.menu_warmup_after_id is not None and time.monotonic() < deadline:
+                        scene.root.update()
+                        time.sleep(0.002)
+                    self.assertFalse(any(call.kwargs.get('visible') for call in painted.call_args_list))
                 self.assertIsNone(scene.menu_warmup_after_id)
                 thumbs = {key[1].name for key in screenshot_gallery.SHARED_READS if key[0] == 'thumb'}
-                self.assertEqual(thumbs, {'one.png', 'two.png'})
-                self.assertEqual(len(screenshot_gallery.LAST_SCANS[folder]), 2)
+                self.assertEqual(thumbs, names)
+                self.assertEqual(len(screenshot_gallery.LAST_SCANS[folder]), len(names))
                 self.assertEqual({key[0] for key in scene.menu_warm_keys}, {'screenshots', 'saves', 'cutscenes'})
                 with patch('pop2.screenshot_gallery.read_capture', side_effect=AssertionError('read on opening')):
                     self.press('F2')
                     gallery = scene.game_menu.screenshot_gallery
-                    self.assertEqual(len(gallery.entries), 2)
+                    self.assertEqual(len(gallery.entries), len(names))
                     self.assertTrue(all(key in gallery.reads.cache for key in gallery.reads.wanted))
                 scene.close_game_menu()
                 # Leaving F1 at once stops it before it has done anything.
