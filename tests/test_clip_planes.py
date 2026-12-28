@@ -8,7 +8,7 @@ import unittest
 import numpy as np
 from PIL import Image
 
-from pop2.clip_planes import VideoPlanes, byte_count
+from pop2.clip_planes import VideoPlanes, byte_count, packed_size
 from pop2.display_filters import TUBES
 from pop2.game_ui import VISIBLE_SIZE
 from pop2.slang import SHIPPED
@@ -29,6 +29,11 @@ class VideoPlaneTests(unittest.TestCase):
             size = 510 * scale, 384 * scale
             self.assertEqual(byte_count(size, 'I444'), 512 * 384 * scale**2 * 3)
             self.assertEqual(byte_count(size, 'I420'), 512 * 384 * scale**2 * 3 // 2)
+            for mode in ('I420', 'I444'):
+                w, h = packed_size(size, mode)
+                self.assertEqual(w * h * 4, byte_count(size, mode))
+                self.assertLessEqual(w, 512 * scale)
+                self.assertLessEqual(h, 384 * scale)
         for size in ((512, 384), (1024, 768), (4080, 3072)):
             with self.assertRaises(ValueError):
                 byte_count(size, 'I444')

@@ -23,6 +23,14 @@ def byte_count(size, packing):
     return 3 * width * height // (2 if packing == 'I420' else 1)
 
 
+def packed_size(size, packing):
+    # Keep the readback within the video dimensions, even with a 4096
+    # texture limit. Stacking the planes vertically would need 6912 rows
+    # at 6x. A row of RGBA texels holds four rows of full-width samples.
+    width, _ = video_size(size)
+    return width, byte_count(size, packing) // (4 * width)
+
+
 PACK = """
 #version 330
 uniform sampler2D picture;
@@ -52,21 +60,21 @@ void main() {
     ivec2 size = textureSize(picture,0);
     int width = size.x + 2*border;
     ivec2 at = ivec2(gl_FragCoord.xy);
-    int x = 4*at.x, y = at.y;
-    bool chroma = y >= size.y;
+    int offset = 4*(at.y*width + at.x);
+    int plane = width*size.y;
+    bool chroma = offset >= plane;
     bool half_size = chroma && !full_colour;
     vec3 channel = Y;
     if (chroma) {
-        y -= size.y;
+        offset -= plane;
         if (half_size) {
-            // Two half-width chroma rows fit in one output row.
-            y = y*2 + x/(width/2);
-            x %= width/2;
+            width /= 2;
+            plane /= 4;
         }
-        int height = half_size ? size.y/2 : size.y;
-        channel = y >= height ? Cr : Cb;
-        y %= height;
+        channel = offset >= plane ? Cr : Cb;
+        if (offset >= plane) offset -= plane;
     }
+    int x = offset % width, y = offset / width;
     float base = chroma ? 128. : 16.;
     float gain = chroma ? 224. : 219.;
     for (int i=0; i<4; i++) {
@@ -90,11 +98,10 @@ class VideoPlanes:
         if self.target is None:
             from pop2.display_gl import VERTEX
 
-            width, _ = video_size(source.size)
-            size = width // 4, byte_count(source.size, self.packing) // width
+            size = packed_size(source.size, self.packing)
             program = ctx.program(vertex_shader=VERTEX, fragment_shader=PACK)
             program['picture'] = 0
-            program['border'] = (width - source.width) // 2
+            program['border'] = (size[0] - source.width) // 2
             program['full_colour'] = self.packing == 'I444'
             self.pass_ = ctx.vertex_array(program, [])
             self.target = ctx.framebuffer(ctx.texture(size, 4))
