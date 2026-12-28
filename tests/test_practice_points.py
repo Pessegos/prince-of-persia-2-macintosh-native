@@ -302,6 +302,61 @@ class PracticePointWindowTests(HallWindow, unittest.TestCase):
             self.assertLessEqual(x + label.width, 504 - 12 * ((halves + 1) // 2))
         self.key('n', 0x20000)
 
+    def test_death_reuses_cave_art_but_owns_its_drawings_and_ambience(self):
+        from pop2.ghost_pictures import ReplayPictures
+        from pop2.ghost_scenery import unpack_room
+
+        self.scene.cave_ambience_enabled = True
+        scene = self.missed_jump()
+        live = scene.level_renderer
+        frames, air = dict(live.cavern_frames), dict(live.ambience_air)
+        viewer = self.viewer(0)
+        part = viewer.track.levels[4]
+        replay = viewer.projection.level_renderer
+        self.assertIsNot(replay, live)
+        self.assertIsNot(replay.ambience, live.ambience)
+        cold = ReplayPictures(viewer.track, scene.resources)
+        self.assertIn(unpack_room(part.scenery.at(0)), frames)
+        for visit in part.visits:
+            key = unpack_room(part.scenery.at(visit.tick))
+            # Stepping on a plate evicts the original backdrop. Rebuild
+            # that version instead of borrowing the room's final state.
+            if key in frames:
+                self.assertTrue(replay.cavern_frames.get(key) is frames[key], visit)
+            self.assertTrue(replay.ambience_air.get(visit.room) is air[visit.room], visit)
+            viewer.seek(visit.tick)
+            cold.position = visit.tick
+            self.assertTrue(viewer.picture()[0].tobytes() == cold.picture()[0].tobytes(), visit)
+        replay.cavern_frames.clear()
+        replay.ambience_air.clear()
+        self.key('Escape')
+        self.assertEqual(live.cavern_frames, frames)
+        self.assertEqual(live.ambience_air, air)
+        self.assertTrue(scene.retry_replay_visible)
+
+    def test_watch_last_death_from_current_run_cannot_start_the_following_attempt(self):
+        scene = self.missed_jump()
+        death = CurrentRun.paused(scene.recording, scene.game.campaign, 3).last_death()
+        target = practice_points.death_targets(death)[death.count]
+        expected = select(death, target)
+        self.key('space')
+        scene.finish_intro()
+        self.tick(30)
+        campaign = scene.game
+        before = campaign.campaign.to_record()
+        self.key('h', 0x20000)
+        self.key('r')
+        self.key('c')
+        self.click('last_death')
+        self.key('End')
+        self.click('practice_here')
+        self.assertTrue(scene.paused)
+        self.assertEqual(scene.practice.point, expected)
+        self.key('n', 0x20000)
+        self.assertIs(scene.game, campaign)
+        self.assertEqual(campaign.campaign.to_record(), before)
+        self.assertFalse(scene.death.prompt_visible)
+
     @unittest.skipUnless((ASSET_DIR / 'audio/manifest.json').is_file(), 'Imported game sounds required')
     def test_practice_replaces_the_replay_mixer_before_falling_onto_the_level_four_plate(self):
         from pop2.audio import AudioEngine

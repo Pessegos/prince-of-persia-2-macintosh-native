@@ -226,6 +226,33 @@ class RouteViewer(ReplayPictures):
         self.levels = [s.start for s in self.track.levels.values()]
         self.visits = [s.start + v.tick for s in self.track.levels.values() for v in s.visits]
 
+    def prepare_death(self, renderer):
+        """Avoid rebuilding cave light and backdrops during a fast fall."""
+        if self.death_targets is None or renderer is None:
+            return
+        from zlib import crc32
+
+        from pop2.cavern_ambience import AMBIENCE_LEVELS
+        from pop2.ghost_projection import Projection
+
+        level = renderer.level
+        part = self.track.levels.get(level.number)
+        if (level.number not in AMBIENCE_LEVELS or not renderer.retouch_caverns
+                or not part or part.layout != crc32(level.data)):
+            return
+        try:
+            projection = Projection(self.resources, part)
+        except VIEW_ERRORS:
+            return  # The usual picture reader can still try its fallback.
+        # Only the read-only cave art and light maps. Each reader needs its
+        # own cache eviction, scenery buffers, particles and random stream.
+        rooms = projection.level_renderer
+        rooms.cavern_frames.update((key, art) for key, art in renderer.cavern_frames.items()
+                                   if key[0] in part.by_room)
+        rooms.ambience_air.update((room, air) for room, air in renderer.ambience_air.items()
+                                  if room in part.by_room)
+        self.projection = projection
+
     def practice_tick(self, moment=None):
         """Only the impact of a last-death clip has a special retry target."""
         position = moment.tick if moment else self.position

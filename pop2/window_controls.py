@@ -2353,6 +2353,7 @@ class WindowControls(InputRouting):
                                          and menu.hall_page and menu.hall_page.speed.view == 'watch'):
             viewer = menu.hall_page.speed.ghost.viewer
             if action == 'watch_route':
+                viewer.prepare_death(getattr(self, 'level_renderer', None))
                 viewer.listen(getattr(self, 'audio', None))
             self.redraw_menu()
             self.schedule_route_viewer(viewer)
