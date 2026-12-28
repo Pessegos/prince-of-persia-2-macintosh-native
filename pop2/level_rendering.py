@@ -483,7 +483,9 @@ class LevelRenderer:
                 if air is not None:
                     self.ambience_air[near] = air
                 return True
-            if self.beach_world is None or near not in self.beach_world.rooms:
+            # The first room to join gets the opening flight. Read ahead
+            # freely, but let the Prince's own room start the beach.
+            if self.beach_world is not None and near not in self.beach_world.rooms:
                 self.beach_room(near, self.ambience_air[near])
                 return True
         return False

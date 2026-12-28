@@ -112,9 +112,10 @@ pass through the palms.
 ## Gulls
 
 One to three distant gulls are already flying above the dunes on the first frame
-of the beach. Once the sky over his room is clear, another flight comes in from
-the side after 15 to 35 seconds. The gulls fly on over the next room until they
-pass an end of the beach.
+of the beach. The Prince's room gets the opening flight even if the neighbouring
+rooms were read first. Once the sky over his room is clear, another flight
+comes in from the side after 15 to 35 seconds. The gulls fly on over the next
+room until they pass an end of the beach.
 
 About a third of the flights wheel over the shore for 15 to 30 seconds before
 flying on. Later flights approach the turn from outside the picture. A pair

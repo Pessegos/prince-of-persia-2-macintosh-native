@@ -687,6 +687,24 @@ class BeachSeamTests(unittest.TestCase):
         self.assertEqual(shown[364], 1.0)
         self.assertLess(shown[200], 0.9)
 
+    def test_reading_neighbours_first_keeps_the_opening_gulls_over_the_prince(self):
+        scene = self.scene
+        scene.cave_ambience_enabled = True
+        scene.load_level(2)
+        opening = self.opening_gulls()
+        renderer = scene.level_renderer
+        renderer.restart_ambience()
+        while renderer.read_beach_ahead(scene.room_id):
+            pass
+        self.assertEqual(set(renderer.ambience_air), {0, 1, 2})
+        scene.render()
+        self.assertEqual(self.opening_gulls(), opening)
+        # Once the world exists, the prepared rooms join the same flight.
+        while renderer.read_beach_ahead(scene.room_id):
+            pass
+        self.assertEqual(set(renderer.beach_world.rooms), {0, 1, 2})
+        self.assertEqual(self.opening_gulls(), opening)
+
     def test_its_other_rooms_are_ready_before_he_walks_in(self):
         from pop2.scene_prototype import ANIMATION_INTERVAL_MS
 
