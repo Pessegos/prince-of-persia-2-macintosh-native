@@ -261,6 +261,19 @@ class WindowFrameMotionTests(unittest.TestCase):
         self.scene.dev_key_press(event)
         self.scene.dev_key_release(event)
 
+    def test_an_animated_native_crt_menu_keeps_its_tk_layers(self):
+        scene = self.scene
+        self.addCleanup(scene.close_game_menu)
+        scene.display_filter = 'crt_mac'
+        with (mock.patch.object(scene.canvas, 'winfo_width', return_value=1366),
+              mock.patch.object(scene.canvas, 'winfo_height', return_value=768),
+              mock.patch.object(scene.canvas, 'winfo_ismapped', return_value=True)):
+            self.press('F1')
+            self.assertIsNone(scene.bitmap_presenter)
+            self.assertIsNotNone(scene.image_ref)
+            self.assertIsNotNone(scene.frame_motion_view.motion)
+            self.assertIsNone(scene.frame_motion_view.repaint)
+
     def test_the_game_menu_over_the_maze_moves_the_gargoyle_s_mouth(self):
         scene = self.scene
         with mock.patch.object(scene.canvas, 'winfo_width', return_value=1366), \

@@ -165,6 +165,21 @@ def shader_menu_frame(scene, profile):
         return getattr(scene, 'menu_frame', None)
 
 
+def bitmap_filter_menu(scene, profile, size):
+    """Can a built-in filter present this menu just like a game frame?"""
+    menu = getattr(scene, 'game_menu', None)
+    if menu is None or getattr(menu, 'preview_filter', ''):
+        return False
+    # Original and whole-pixel Sharp can patch just the changed buttons.
+    if profile not in TUBES and profile != 'sharp':
+        return False
+    if profile == 'sharp' and size[0] % VISIBLE_SIZE[0] == size[1] % VISIBLE_SIZE[1] == 0:
+        return False
+    # Animated frames use separate Tk items over the page with these filters.
+    drawn = getattr(scene, 'menu_frame', None)
+    return drawn is None or menu_theme.frame_motion(*drawn[:2]) is None
+
+
 def viewport_source(viewport, visible, *, animated=None):
     source = viewport.crop(visible)
     fade = source.info.get('replay_preview_fade')
@@ -4276,14 +4291,18 @@ class WindowControls(InputRouting):
         game_menu = getattr(self, 'game_menu', None)
         running = (not getattr(self, 'paused', False) and game_menu is None and dev is None
                    and getattr(self, 'copy_challenge', None) is None)
-        live_shaders = getattr(self, 'shaders', None) is not None and self.canvas.winfo_ismapped()
-        direct = ((profile.startswith('slang:') or getattr(game_menu, 'preview_filter', ''))
+        # A filtered native menu already renders every output pixel. The same
+        # bitmap path as gameplay avoids a second full-size upload to Tk.
+        builtin = sys.platform == 'win32' and bitmap_filter_menu(self, profile, size)
+        live_shaders = getattr(self, 'shaders', None) is not None
+        direct = ((builtin or profile.startswith('slang:') or getattr(game_menu, 'preview_filter', ''))
                   and getattr(game_menu, 'page', None) not in ('screenshots', 'saves', 'cutscenes')
                   and not (dev and (dev.map_enabled or background is not None))
                   and 'replay_preview' not in self.native_viewport.info
                   and 'replay_preview_end' not in self.native_viewport.info)
         if sys.platform == "win32" and (running and getattr(self, "fullscreen", False)
-                                        or live_shaders and (running or direct)):
+                                        or (builtin or live_shaders) and (running or direct)
+                                        and self.canvas.winfo_ismapped()):
             from pop2.bitmap_presenter import CanvasBitmap
 
             if not running:
@@ -4311,6 +4330,9 @@ class WindowControls(InputRouting):
             if profile == 'original':
                 source = source.convert("RGB")
             frame = display_frame(self, source, size, profile, dib=True)
+            if builtin and self.display_renderer.unavailable and game_menu.page == 'display':
+                self.redraw_menu()  # show the driver warning on this first failed draw
+                return
             self.bitmap_presenter.present(frame, position)
             return
         if getattr(self, "bitmap_presenter", None) is not None:

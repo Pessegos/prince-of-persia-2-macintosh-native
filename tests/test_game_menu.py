@@ -1905,6 +1905,45 @@ class GameMenuSceneTests(unittest.TestCase):
                     self.assertTrue(sent, page)
                     self.assertTrue(all(w * h * 8 < size[0] * size[1] for w, h in sent), (page, sent))
 
+    @unittest.skipUnless(sys.platform == 'win32', 'Windows bitmap presentation')
+    def test_mapped_native_filtered_menus_reuse_the_game_bitmap_and_match_the_photo(self):
+        from pop2.bitmap_presenter import CanvasBitmap
+
+        scene = self.scene
+        self.addCleanup(scene.root.update_idletasks)
+        self.addCleanup(scene.close_game_menu)
+        scene.display_filter, scene.integer_scaling = 'crt_mac', False
+        with (patch.object(scene.canvas, 'winfo_width', return_value=1440),
+              patch.object(scene.canvas, 'winfo_height', return_value=901),
+              patch.object(scene.canvas, 'winfo_ismapped', return_value=True),
+              patch.object(scene, 'fullscreen', True), patch.object(CanvasBitmap, 'redraw')):
+            scene.render()
+            bitmap = scene.bitmap_presenter
+            size, position = fit_viewport(1440, 901)
+            stride = (size[0] * 3 + 3) & ~3
+            for page, profile in [('menu', 'crt_mac'), ('options', 'crt_arcade'),
+                                  ('display', 'sharp'), ('sound', 'crt_mac')]:
+                scene.display_filter = profile
+                scene.open_game_menu(page)
+                for focus in (0, 1):
+                    scene.game_menu.focus = focus
+                    scene.redraw_menu()
+                    self.assertIs(scene.bitmap_presenter, bitmap)
+                    self.assertIsNone(scene.image_ref)
+                    self.assertEqual(bitmap.position, position)
+                    actual = Image.frombytes('RGB', size, bitmap.bitmap.tobytes(), 'raw', 'BGR', stride, -1)
+                    expected = scene.display_renderer.render(scene.native_viewport.crop(VISIBLE_VIEWPORT),
+                                                             size, profile)
+                    self.assertEqual(actual.tobytes(), expected.convert('RGB').tobytes())
+            scene.display_filter = 'original'
+            scene.redraw_menu()
+            self.assertIsNone(scene.bitmap_presenter)
+            self.assertIsNotNone(scene.image_ref)
+            scene.display_filter = 'crt_mac'
+            scene.open_game_menu('screenshots')
+            self.assertIsNone(scene.bitmap_presenter)
+            self.assertIsNotNone(scene.image_ref)
+
     def test_filtered_menu_patches_match_fresh_frames_across_profile_changes(self):
         scene = self.scene
         self.addCleanup(scene.root.update_idletasks)
@@ -2612,6 +2651,20 @@ class GameMenuSceneTests(unittest.TestCase):
             expected = scene.native_viewport.crop(VISIBLE_VIEWPORT).convert('RGB').resize(
                 (1020, 768), Image.Resampling.NEAREST)
             self.assertEqual(window_photo(scene), expected.tobytes())
+
+    @unittest.skipUnless(sys.platform == 'win32', 'Windows bitmap presentation')
+    def test_first_bitmap_filter_error_returns_to_the_menu_with_a_warning(self):
+        scene = self.scene
+        self.addCleanup(scene.close_game_menu)
+        scene.display_filter = 'crt_mac'
+        with (patch.object(scene.canvas, 'winfo_ismapped', return_value=True),
+              patch('pop2.display_gl.FilterContext', side_effect=RuntimeError('driver')) as create,
+              self.assertLogs('pop2.display_filters', level='WARNING')):
+            scene.open_game_menu('display')
+            self.assertTrue(scene.game_menu.filter_unavailable)
+            self.assertIsNone(scene.bitmap_presenter)
+            self.assertIsNotNone(scene.image_ref)
+            create.assert_called_once()
 
     def test_display_dropdown_applies_immediately_and_warns_on_first_driver_failure(self):
         self.keep_preferences_here()
