@@ -5,7 +5,12 @@ import hashlib
 import sys
 from pathlib import Path
 
-DLL_SHA256 = '1890f647c7fbe52d4cc591526db24367caca284996855c4565c6003c7e46f8cc'
+# Release builds ship the OpenGL-only DLL. Existing source installations
+# may keep using the upstream optimized Windows archive.
+OPENGL_SIZE = 11656704
+OPENGL_SHA256 = 'fb313f54e824c76803426269937cc88aa2c67ce9ca7cc9bb3a9db5d42e227673'
+UPSTREAM_SHA256 = '1890f647c7fbe52d4cc591526db24367caca284996855c4565c6003c7e46f8cc'
+RUNTIMES = {OPENGL_SIZE: OPENGL_SHA256, 15157760: UPSTREAM_SHA256}
 API = 5
 GL_RGBA8 = 0x8058
 Handle = C.c_void_p
@@ -47,9 +52,10 @@ class Runtime:
         if not path.is_absolute():
             raise ShaderError('Provide an absolute path to the runtime')
         self.path = path.resolve(strict=True)
-        if self.path.name.lower() != 'librashader.dll' or self.path.stat().st_size != 15157760:
-            raise ShaderError('Expected the x64 Windows DLL from the 0.12.0 optimized archive')
-        if hashlib.sha256(self.path.read_bytes()).hexdigest() != DLL_SHA256:
+        expected = RUNTIMES.get(self.path.stat().st_size)
+        if self.path.name.lower() != 'librashader.dll' or not expected:
+            raise ShaderError('Expected a supported librashader 0.12.0 Windows x64 DLL')
+        if hashlib.sha256(self.path.read_bytes()).hexdigest() != expected:
             raise ShaderError('Unexpected librashader binary')
         # LOAD_LIBRARY_SEARCH_SYSTEM32 only. Never search PATH, CWD or the preset tree.
         lib = self.library = C.CDLL(str(self.path), winmode=0x800)
