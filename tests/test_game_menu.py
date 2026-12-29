@@ -2726,8 +2726,16 @@ class GameMenuSceneTests(unittest.TestCase):
                 (1020, 768), Image.Resampling.NEAREST)
             self.assertEqual(window_photo(scene), expected.tobytes())
 
+    def close_prepared_display(self):
+        # With Slang installed, Windows can warm up the built-in GL context
+        # before these tests simulate failure on first creation.
+        renderer = getattr(self.scene, 'display_renderer', None)
+        if renderer is not None:
+            renderer.close()
+
     @unittest.skipUnless(sys.platform == 'win32', 'Windows bitmap presentation')
     def test_first_bitmap_filter_error_returns_to_the_menu_with_a_warning(self):
+        self.close_prepared_display()
         scene = self.scene
         self.addCleanup(scene.close_game_menu)
         scene.display_filter = 'crt_mac'
@@ -2741,6 +2749,7 @@ class GameMenuSceneTests(unittest.TestCase):
             create.assert_called_once()
 
     def test_display_dropdown_applies_immediately_and_warns_on_first_driver_failure(self):
+        self.close_prepared_display()
         self.keep_preferences_here()
         scene = self.scene
         scene.open_game_menu('display')
