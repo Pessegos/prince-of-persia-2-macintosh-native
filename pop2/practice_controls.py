@@ -198,10 +198,16 @@ class PracticeControls:
         renderer.cavern_scenery = underlay
         if (artwork is not None and artwork.level.number == game.level.number
                 and artwork.level.data == game.level.data and artwork.retouch_caverns == renderer.retouch_caverns):
+            from pop2.cavern_ambience import AMBIENCE_LEVELS
+
             # Share only immutable room art. bind_level still chooses the
             # exact floor and mechanism state using the restored game's key.
             renderer.cavern_frames.update((key, art) for key, art in artwork.cavern_frames.items()
                                           if key[0] == game.room_id)
+            # As in prepare_death, the cave's static light map can cross
+            # the cut. Tracing every torch on the first tick causes a hitch.
+            if game.level.number in AMBIENCE_LEVELS and game.room_id in artwork.ambience_air:
+                renderer.ambience_air[game.room_id] = artwork.ambience_air[game.room_id]
         prepared.bind_level(game, renderer, initialize_world=initialize)
         return prepared
 

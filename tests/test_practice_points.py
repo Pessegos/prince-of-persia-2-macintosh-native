@@ -512,6 +512,11 @@ class PracticePointWindowTests(HallWindow, unittest.TestCase):
         practice = scene.level_renderer
         self.assertIs(practice.rooms[scene.room_id], art)
         self.assertIsNot(practice.cavern_frames, replay.cavern_frames)
+        self.assertIsNot(practice.ambience_air, replay.ambience_air)
+        light = replay.ambience_air[scene.room_id]
+        self.assertIs(practice.ambience_air[scene.room_id], light)
+        self.tick()
+        self.assertIs(practice.ambience.air, light)
         self.assertIsNot(practice.ambience, replay.ambience)
         self.assertIsNot(practice.ambience, live.ambience)
         replay.cavern_frames.clear()
