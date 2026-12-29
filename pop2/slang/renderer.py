@@ -32,6 +32,13 @@ def standalone_context():
     WGL may supply exactly the requested version. A 3.3 context hides newer
     operations such as textureGather and packHalf2x16 even on a recent card.
     """
+    if sys.platform == 'linux':
+        # A frozen worker can pair Ubuntu 22.04's libX11 with a much newer
+        # host Mesa. Initialise Xlib threading before GLX opens the display.
+        try:
+            C.CDLL('libX11.so.6').XInitThreads()
+        except OSError:
+            LOG.debug('Xlib unavailable', exc_info=True)
     for version in ((410,) if sys.platform == 'darwin' else (460, 420, 400)):
         try:
             return gl.create_standalone_context(require=version)

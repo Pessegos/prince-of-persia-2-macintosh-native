@@ -42,7 +42,7 @@ The package builder also compiles a small [FFmpeg helper](CLIP_ENCODER.md).
 In addition to the renderer toolchain it needs pkg-config, Perl, tar, xz and
 gzip. Linux x64 also needs NASM and zstd. On macOS, install pkg-config if missing. The first build fetches
 verified upstream sources. The Slang build uses Rust 1.101.0 via rustup,
-Cargo, a C++ compiler and CMake. Players do not need any of these tools.
+Cargo and a C++ compiler. Players do not need any of these tools.
 
 ```sh
 python3.12 -m venv rendered/build-venv
