@@ -1,5 +1,6 @@
 """Opt-in hidden-window checks at the real Display, Tk and screenshot boundaries."""
 
+import gc
 import os
 import sys
 import time
@@ -38,6 +39,9 @@ class SessionTests(unittest.TestCase):
     displayed_gallery = test_cutscene_viewer.ViewerSceneTests.displayed_gallery
 
     def setUp(self):
+        # Reclaim any previous hidden Tk roots on their owner thread. A
+        # collection in a screenshot worker can otherwise block that worker.
+        gc.collect()
         test_cutscene_viewer.ViewerSceneTests.setUp(self)
         scene = self.scene
         with patch.dict(os.environ, {'POP2_SLANG_RUNTIME': DLL, 'POP2_SLANG_ROOT': ROOT}):

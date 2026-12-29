@@ -2,6 +2,7 @@ from datetime import datetime
 from types import SimpleNamespace
 from pathlib import Path
 from tempfile import TemporaryDirectory
+import gc
 import math
 import subprocess
 import sys
@@ -399,6 +400,9 @@ class GameMenuModelTests(unittest.TestCase):
 class GameMenuSceneTests(unittest.TestCase):
     def setUp(self):
         from tests.test_terrain import RooftopSceneTests
+        # Release previous Tk fixtures before a menu worker can run the
+        # cyclic collector and try to destroy an interpreter off-thread.
+        gc.collect()
         RooftopSceneTests.setUp(self)
 
     def tick(self, count=1):
