@@ -554,6 +554,7 @@ class WindowControls(InputRouting):
     career = None
     pending_png = None
     png_after_id = None
+    video_toast_job = None
 
     def create_window(self, title, scale=2, root=None):
         from pop2.video_jobs import Exports
@@ -1397,10 +1398,12 @@ class WindowControls(InputRouting):
                 pass
         self.screenshot_toast_after_id = None
         self.screenshot_toast = None
+        self.video_toast_job = None
 
-    def show_toast(self, message, *, milliseconds=4000, redraw=True):
+    def show_toast(self, message, *, milliseconds=4000, redraw=True, video_job=None):
         self.cancel_toast()
         self.screenshot_toast = message
+        self.video_toast_job = video_job
         self.screenshot_toast_after_id = self.root.after(milliseconds, self.clear_screenshot_toast)
         if redraw:
             self.render()
@@ -1921,6 +1924,10 @@ class WindowControls(InputRouting):
 
     def refresh_game_menu(self):
         if self.game_menu is not None:
+            if self.video_toast_job is not None:
+                _, history = self.video_export_controls()
+                if history and history.job is self.video_toast_job:
+                    self.cancel_toast()
             self.game_menu.practicing = getattr(self, 'practice', None) is not None
             if self.game_menu.page == 'options' and hasattr(self, 'speedrun'):
                 menu = self.game_menu
@@ -2437,27 +2444,30 @@ class WindowControls(InputRouting):
                 self.video_timer = None
             self.video_exports.close()
 
-    def poll_video_exports(self):
-        self.video_timer = None
-        queue = self.video_exports
+    def video_export_controls(self):
+        """Return the page showing export progress and its open result panel, if any."""
         menu = self.game_menu
-        playing = menu is None and self.dev_menu is None and not self.paused
-        completed = queue.poll(playing=playing)
-        if queue.pending:
-            self.video_timer = self.root.after(250, self.poll_video_exports)
         hall = menu.hall_page if menu is not None and menu.page == 'hall' else None
-        visible = False
-        if hall:
+        if hall and not hall.stats:
             speed = hall.speed
             panel = speed.ghost.viewer.panel if speed.view == 'watch' else None
             if getattr(panel, 'section', None) in ('exports', 'options'):
-                if panel.section == 'exports':
-                    hall.library.videos.refresh(speed)
-                visible = True
-            elif not speed.view and hall.library.view in ('list', 'exports'):
-                if hall.library.view == 'exports':
-                    hall.library.videos.refresh(hall)
-                visible = True
+                return speed, panel.videos if panel.section == 'exports' else None
+            if not speed.view and hall.library.view in ('list', 'exports'):
+                return hall, hall.library.videos if hall.library.view == 'exports' else None
+        return None, None
+
+    def poll_video_exports(self):
+        self.video_timer = None
+        queue = self.video_exports
+        playing = self.game_menu is None and self.dev_menu is None and not self.paused
+        completed = queue.poll(playing=playing)
+        if queue.pending:
+            self.video_timer = self.root.after(250, self.poll_video_exports)
+        page, history = self.video_export_controls()
+        if history:
+            history.refresh(page)
+            completed = [job for job in completed if job is not history.job]
         if completed:
             notices = {'saved': 'Video saved', 'partial': 'Video saved with incomplete audio',
                        'shader_changed': 'Video shader changed or missing',
@@ -2466,8 +2476,8 @@ class WindowControls(InputRouting):
                        'space': 'Not enough space for video',
                        'failed': 'Video export failed', 'conflict': 'Video destination changed',
                        'cancelled': 'Video export cancelled'}
-            self.show_toast(notices[completed[-1].status])
-        elif visible:
+            self.show_toast(notices[completed[-1].status], video_job=completed[-1])
+        elif page is not None:
             self.redraw_menu()
 
     def share_hall_replay(self, hall, *, exporting):

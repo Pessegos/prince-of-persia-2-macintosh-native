@@ -174,7 +174,9 @@ class ClipWindowTests(HallWindow, unittest.TestCase):
         self.assertEqual(choose.call_args.kwargs['defaultextension'], '.avi')
         self.wait_for_exports()
         self.assertIn('Play video', self.labels())
-        self.assertEqual(self.scene.screenshot_toast, 'Video saved')
+        self.assertIn('Saved', self.labels())
+        self.assertIsNone(self.scene.screenshot_toast)
+        self.assertIsNone(self.scene.screenshot_toast_after_id)
         with path.open('rb') as stream:
             self.assertEqual(stream.read(4), b'RIFF')
         self.pad('b', 'b', 'b', 'b', 'b')
@@ -207,6 +209,7 @@ class ClipWindowTests(HallWindow, unittest.TestCase):
         self.click('discard')
         self.wait_for_exports()
         self.assertEqual(panel.videos.job.label, 'Cancelled')
+        self.assertIsNone(self.scene.screenshot_toast)
         self.assertEqual(path.read_bytes(), b'earlier export')
         self.assertIs(viewer.panel, panel)
 
@@ -529,15 +532,48 @@ class ClipWindowTests(HallWindow, unittest.TestCase):
         self.assertTrue(path.is_file())
         self.assertEqual(job.byte_count, path.stat().st_size)
         self.assertEqual(scene.screenshot_toast, 'Video saved')
+        timer = scene.screenshot_toast_after_id
         scene.open_hall_of_fame()
         self.click('replays')
+        self.assertEqual(scene.screenshot_toast, 'Video saved')
         self.click('exports')
+        self.assertIsNone(scene.screenshot_toast)
+        self.assertNotIn(timer, scene._pending_timers())
         with patch('pop2.video_history.open_video') as play:
             self.click('play_video')
             play.assert_called_once_with(path)
         with patch('pop2.screenshot_gallery.open_capture_folder') as folder:
             self.click('folder')
             folder.assert_called_once_with(path.parent)
+        self.key('Escape')
+        self.assertIsNone(scene.screenshot_toast)
+
+    def test_exports_dismisses_only_the_result_on_screen(self):
+        from pop2.video_jobs import Job
+
+        scene = self.scene
+        self.open()
+        self.key('e')
+        self.click('save_clip')
+        queue = scene.video_exports
+        # A destination can be reused. Even in the same poll these are separate results.
+        path = self.path.with_suffix('.mp4')
+        older = Job(1, path, 60, 4, 'failed')
+        newer = Job(2, path, 60, 4, 'saved', 100)
+        queue.jobs[:] = [newer, older]
+        self.click('exports')
+        with patch.object(queue, 'poll', return_value=[older, newer]):
+            scene.poll_video_exports()
+        self.assertIn('Saved', self.labels())
+        self.assertEqual(scene.screenshot_toast, 'Video export failed')
+        self.click('older')
+        self.assertIn('Export failed', self.labels())
+        self.assertIsNone(scene.screenshot_toast)
+        self.click('newer')
+        self.assertIsNone(scene.screenshot_toast)
+        scene.show_screenshot_toast('test.png')
+        self.click('older')
+        self.assertEqual(scene.screenshot_toast, 'Saved screenshot as test.png')
 
     def test_return_to_launcher_releases_the_video_saved_notice(self):
         scene = self.scene
