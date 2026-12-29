@@ -61,6 +61,12 @@ package and verifies every output pixel. It then renders a synthetic
 picture through each bundled preset. Look for `shaders.custom` and two
 distinct hashes under `shaders.rendered` in the smoke report.
 
+The hosted Mac runners use Apple's software renderer. Compiling Royale
+on the CPU can take many minutes. Only the offline package check allows
+this extra time. It exercises both presets at native size, resizes and
+checks the picture again at 511 × 385. Run the 4K stress test on a Mac
+with GPU acceleration when checking hardware performance.
+
 The `Linux and macOS builds` workflow does the same for Linux x86_64 (built on
 Ubuntu 22.04, renderer built in the manylinux_2_28 image, so glibc 2.35 or
 newer is needed), macOS arm64 and macOS Intel, then tests each archive outside

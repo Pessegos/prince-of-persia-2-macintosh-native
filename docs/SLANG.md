@@ -95,6 +95,9 @@ for sources, credits and notices.
   preview leaves the previous choice in place. If a previously saved
   preset has changed, preview and confirm it again. The built-in filters
   stay available if a preset is unsupported.
+- Use hardware acceleration for play. A Mac virtual machine with only
+  the Apple Software Renderer can take minutes to compile Royale. The
+  game times out and keeps the previous filter in that case.
 - Use only files you trust. A separate process protects the game from
   many shader failures. It still runs under your account and uses your
   graphics driver.

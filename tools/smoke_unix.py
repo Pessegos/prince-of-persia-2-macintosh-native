@@ -90,8 +90,9 @@ def prepare_without_image(executable):
 def run(executable, *arguments):
     environment = {name: value for name, value in os.environ.items()
                    if not name.startswith(('PYTHON', 'VIRTUAL_ENV', 'POP2_SLANG_ROOT', 'POP2_SLANG_RUNTIME'))}
+    deadline = 2400 if sys.platform == 'darwin' and arguments == ('--smoke-shaders',) else 300
     result = subprocess.run([str(executable), *arguments], env=environment, capture_output=True,
-                            text=True, timeout=300, cwd=Path(executable).parent)
+                            text=True, timeout=deadline, cwd=Path(executable).parent)
     if result.returncode:
         raise RuntimeError(f'{arguments} failed ({result.returncode}):\n{result.stdout}\n{result.stderr}')
     return json.loads(result.stdout.strip().splitlines()[-1])

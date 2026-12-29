@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import sleep
 
-from PIL import Image
+from PIL import Image, ImageChops, ImageStat
 
 from . import SHIPPED, default_paths, installation, preset_root
 from .abi import Runtime
@@ -60,16 +60,30 @@ def smoke_shaders():
     picture = Image.new('RGBA', SOURCE, (110, 55, 17, 255))
     picture.paste((20, 160, 50, 255), (255, 95, 384, 215))
     report['custom'] = _external_file(library, root, picture)
-    size = 1195, 900
+    # Hosted Macs have no GPU. Apple's CPU GL compiler took over eight
+    # minutes on the first Royale draw. Only this offline probe may wait
+    # that long. The game retains its normal startup and frame deadlines.
+    software = report['renderer'] == 'Apple Software Renderer'
+    size = (511, 385) if software else (1195, 900)
+    report['size'] = size
     for name in ('aperture', 'royale'):
         preset = root / 'crt' / f'crt-{name}.slangp'
         with closing(Presenter(library, root, preset, picture, size, progressive=name == 'royale',
                                expected=SHIPPED['shader_' + name])) as worker:
-            while not worker.ready():
-                sleep(.005)
-            frame = worker.render(picture, size, 1, timeout=10).convert('RGB')
+            while not worker.ready(timeout=1800 if software else 30):
+                sleep(.1 if software else .005)
+            frame = worker.render(picture, size, 1, timeout=120 if software else 10).convert('RGB')
             if not any(low != high for low, high in frame.getextrema()):
                 raise RuntimeError(f'Empty output from {name}')
+            if software:
+                # Exercise resize and return to an odd viewport in the same
+                # process. CPU GL interpolates ties differently on redraw.
+                other = worker.render(picture, SOURCE, 1, timeout=120)
+                again = worker.render(picture, size, 1, timeout=120).convert('RGB')
+                error = ImageStat.Stat(ImageChops.difference(frame, again))
+                if (other.size != SOURCE or not any(a != b for a, b in other.getextrema())
+                        or max(error.mean) > 1):
+                    raise RuntimeError(f'Unexpected resized output from {name}')
             report['rendered'][name] = sha256(frame.tobytes()).hexdigest()
     if len(set(report['rendered'].values())) != 2:
         raise RuntimeError('Expected distinct output from the two CRT shaders')

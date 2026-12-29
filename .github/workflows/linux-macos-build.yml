@@ -111,7 +111,8 @@ jobs:
           - runner: macos-15-intel
             arch: x86_64
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 50
+    # Includes the actual 12-pass preset on Apple's software GL renderer.
+    timeout-minutes: 80
     env:
       # The renderer's std::format needs macOS 13.3's floating-point to_chars.
       MACOSX_DEPLOYMENT_TARGET: '13.3'

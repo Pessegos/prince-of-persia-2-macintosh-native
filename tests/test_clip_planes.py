@@ -3,6 +3,7 @@
 from contextlib import closing
 import os
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 
 import numpy as np
@@ -158,6 +159,26 @@ class VideoPlaneTests(unittest.TestCase):
                     plane, data = data[:w*h].reshape(h, w), data[w*h:]
                     expected = np.repeat([yuv[i] for _, yuv in swatches], h // len(swatches))
                     np.testing.assert_array_equal(plane[:, w//2], expected)
+
+    @unittest.skipUnless(DLL, 'Set TEST_SLANG_RUNTIME for a standalone preset')
+    def test_external_file_reaches_both_video_formats(self):
+        from pop2.slang.preset import snapshot
+        from pop2.slang.worker import Presenter
+        from tests.test_slang_worker import PASS, SHADER, ready
+
+        with TemporaryDirectory(prefix='Video preset ') as directory:
+            root = Path(directory)
+            path = root / 'Custom.slangp'
+            path.write_text(PASS, encoding='ascii')
+            (root / 'pass.slang').write_text(SHADER, encoding='ascii')
+            with snapshot(root, path) as preset:
+                digest = preset.fingerprint
+            ref = self.source.resize(SIZE, Image.Resampling.NEAREST)
+            for packing in ('I420', 'I444'):
+                with closing(Presenter(DLL, root, path, self.source, SIZE, packing=packing, expected=digest)) as video:
+                    ready(video)
+                    result = video.render(self.source, SIZE, 1, timeout=5)
+                self.check_bytes(ref, result, packing)
 
     @unittest.skipUnless(DLL and ROOT, 'Set TEST_SLANG_RUNTIME and TEST_SLANG_ROOT for real shader checks')
     def test_bundled_presets_keep_the_same_frame_and_own_their_video_bytes(self):

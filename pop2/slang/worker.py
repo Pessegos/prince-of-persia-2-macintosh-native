@@ -129,13 +129,13 @@ class Presenter:
         except (EOFError, OSError) as exc:
             raise ShaderError('lost') from exc
 
-    def ready(self):
+    def ready(self, *, timeout=30):
         self._thread()
         if self.process is None:
             raise ShaderError('lost')
         if not self.fingerprint:
             if not self.pipe.poll():
-                if monotonic() - self.started > 30:
+                if monotonic() - self.started > timeout:
                     raise ShaderError('timeout')
                 return False
             reply = self._reply()
