@@ -19,7 +19,7 @@ from .worker import Presenter
 LOG = logging.getLogger(__name__)
 RESERVED = {*DISPLAY_FILTERS.values(), *(label for _, label in PRESETS.values())}
 ERRORS = {
-    'runtime': ('Shader runtime unavailable.', 'Check librashader.dll (0.12.0).'),
+    'runtime': ('Shader runtime unavailable.', 'Check librashader (0.12.0).'),
     'missing': ('Preset or resource missing.', 'Check the selected folder.'),
     'changed': ('The preset files have changed.', 'Preview again before applying.'),
     'preset': ('Unsupported shader preset.', 'Check its files and settings.'),
@@ -51,7 +51,7 @@ def prepare_display(scene):
 
 
 def enable(scene, saved):
-    """A preset or preferences file cannot supply the DLL."""
+    """A preset or preferences file cannot supply the runtime."""
     paths = getattr(scene, 'shader_installation', None) or installation()
     if paths:
         scene.shaders = ShaderSession(scene, *paths)

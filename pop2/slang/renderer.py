@@ -2,6 +2,7 @@
 
 import ctypes as C
 import logging
+import sys
 from threading import get_ident
 
 import moderngl as gl
@@ -31,12 +32,39 @@ def standalone_context():
     WGL may supply exactly the requested version. A 3.3 context hides newer
     operations such as textureGather and packHalf2x16 even on a recent card.
     """
-    for version in (460, 420, 400):
+    for version in ((410,) if sys.platform == 'darwin' else (460, 420, 400)):
         try:
             return gl.create_standalone_context(require=version)
         except Exception:  # glcontext raises provider-specific creation errors
             LOG.debug('OpenGL %s unavailable in shader worker', version, exc_info=True)
     return gl.create_standalone_context(require=330)
+
+
+def _texture_storage(loader):
+    """Allocate the levels needed by librashader's GL3 FBOs and lookup tables.
+
+    Apple exposes core GL 4.1. glTexStorage2D only became core in 4.2.
+    These textures are allocated once, with no pixel unpack buffer bound.
+    The level cap keeps a one-level texture complete with a mipmap sampler.
+    """
+    integer = C.c_int32
+    image = C.CFUNCTYPE(None, *([integer] * 8), C.c_void_p)(loader('glTexImage2D'))
+    parameter = C.CFUNCTYPE(None, integer, integer, integer)(loader('glTexParameteri'))
+    integer_formats = {
+        0x8231, 0x8232, 0x8233, 0x8234, 0x8235, 0x8236,  # R
+        0x8237, 0x8238, 0x8239, 0x823A, 0x823B, 0x823C,  # RG
+        0x8D70, 0x8D76, 0x8D7C, 0x8D82, 0x8D88, 0x8D8E, 0x906F,  # RGBA
+    }
+
+    @C.CFUNCTYPE(None, integer, integer, integer, integer, integer)
+    def allocate(target, levels, fmt, width, height):
+        layout = 0x8D99 if fmt in integer_formats else 0x1908  # RGBA_INTEGER or RGBA
+        for level in range(levels):
+            image(target, level, fmt, width, height, 0, layout, 0x1401, None)
+            width, height = max(1, width // 2), max(1, height // 2)
+        parameter(target, 0x813D, levels - 1)  # GL_TEXTURE_MAX_LEVEL
+
+    return allocate
 
 
 class Chain:
@@ -75,7 +103,19 @@ class Chain:
         preset = Handle()
         api = self.api
         loader = self.ctx.mglo._context.load_opengl_function
-        callback = Loader(lambda name: loader(name.decode('ascii')) or None)
+        # Some GL loaders return a non-null stub even for unsupported calls.
+        # The driver stores the callback address for later resizes as well.
+        storage = None
+        if self.ctx.version_code < 420 and 'GL_ARB_texture_storage' not in self.ctx.extensions:
+            self._allocate = _texture_storage(loader)
+            storage = C.cast(self._allocate, Handle).value
+
+        def resolve(name):
+            if storage and name == b'glTexStorage2D':
+                return storage
+            return loader(name.decode('ascii')) or None
+
+        callback = Loader(resolve)
         # Zero asks librashader to select the GLSL version of this context.
         opts = Options(API, 0, False, False, True)
         try:

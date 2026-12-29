@@ -6,16 +6,14 @@ from time import sleep
 
 from PIL import Image
 
-from pop2.paths import PROJECT_DIR
-from . import installation
+from . import default_paths, installation
 from .abi import Runtime
 from .renderer import standalone_context
 from .worker import Presenter, SOURCE
 
 
 def smoke_shaders():
-    folder = PROJECT_DIR / 'shaders'
-    library, root = folder / 'librashader.dll', folder / 'shaders_slang'
+    library, root = default_paths()
     if installation() != (library, root):
         raise RuntimeError('Expected the bundled Slang installation')
     runtime = Runtime(library)

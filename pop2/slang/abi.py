@@ -1,9 +1,11 @@
-"""Private bindings to librashader 0.12.0, ABI 2 / API 5, Windows x64 only."""
+"""Private bindings to the verified librashader 0.12.0, ABI 2 / API 5."""
 
 import ctypes as C
 import hashlib
 import sys
 from pathlib import Path
+
+from . import default_paths
 
 # Release builds ship the OpenGL-only DLL. Existing source installations
 # may keep using the upstream optimized Windows archive.
@@ -44,21 +46,35 @@ class ShaderError(RuntimeError):
     pass
 
 
+def _unix_digest(library):
+    # Never read the pin from a shader, preferences or an override location.
+    # Packaged builds freeze the digest into the executable's Python archive.
+    if getattr(sys, 'frozen', False):
+        from pop2_slang_build import RUNTIME_SHA256
+        return RUNTIME_SHA256
+    return library.with_suffix(library.suffix + '.sha256').read_text('ascii').strip()
+
+
 class Runtime:
     def __init__(self, path):
-        if sys.platform != 'win32' or C.sizeof(Handle) != 8:
-            raise ShaderError('Expected Windows x64')
+        defaults = default_paths()
+        if not defaults or C.sizeof(Handle) != 8:
+            raise ShaderError('Expected a supported 64-bit platform')
         path = Path(path)
         if not path.is_absolute():
             raise ShaderError('Provide an absolute path to the runtime')
         self.path = path.resolve(strict=True)
-        expected = RUNTIMES.get(self.path.stat().st_size)
-        if self.path.name.lower() != 'librashader.dll' or not expected:
-            raise ShaderError('Expected a supported librashader 0.12.0 Windows x64 DLL')
+        windows = sys.platform == 'win32'
+        if self.path.name.lower() != defaults[0].name:
+            raise ShaderError('Unexpected librashader filename')
+        expected = RUNTIMES.get(self.path.stat().st_size) if windows else _unix_digest(defaults[0])
+        if not expected or self.path.stat().st_size > 64 * 1024**2:
+            raise ShaderError('Expected a supported librashader 0.12.0 library')
         if hashlib.sha256(self.path.read_bytes()).hexdigest() != expected:
             raise ShaderError('Unexpected librashader binary')
-        # LOAD_LIBRARY_SEARCH_SYSTEM32 only. Never search PATH, CWD or the preset tree.
-        lib = self.library = C.CDLL(str(self.path), winmode=0x800)
+        # LOAD_LIBRARY_SEARCH_SYSTEM32 on Windows. Local symbols on Unix.
+        lib = self.library = (C.CDLL(str(self.path), winmode=0x800) if windows
+                              else C.CDLL(str(self.path), mode=C.RTLD_LOCAL))
 
         def bind(name, result, *args):
             routine = getattr(lib, 'libra_' + name)

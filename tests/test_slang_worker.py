@@ -1,6 +1,7 @@
 """Offscreen tests for an explicitly supplied local Slang runtime and collection."""
 
 import os
+import sys
 import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -51,9 +52,11 @@ def ready(worker):
 
 
 def read_bitmap(result):
+    stride = (result.size[0] * 3 + 3) & ~3
+    if sys.platform != 'win32':
+        return Image.frombytes('RGB', result.size, bytes(result.pixels), 'raw', 'BGR', stride, -1)
     bitmap = ImageWin.Dib('RGB', result.size)
     bitmap.frombytes(result.pixels)
-    stride = (result.size[0] * 3 + 3) & ~3
     return Image.frombytes('RGB', result.size, bitmap.tobytes(), 'raw', 'BGR', stride, -1)
 
 
@@ -61,7 +64,8 @@ class RuntimeTests(unittest.TestCase):
     def test_shader_context_uses_newer_glsl_or_falls_back_to_the_game_minimum(self):
         from pop2.slang.renderer import standalone_context
 
-        with patch('pop2.slang.renderer.gl.create_standalone_context') as create:
+        with patch('pop2.slang.renderer.sys.platform', 'linux'), \
+                patch('pop2.slang.renderer.gl.create_standalone_context') as create:
             context = object()
             create.side_effect = [OSError('unsupported')] * 3 + [context]
             self.assertIs(standalone_context(), context)
@@ -71,6 +75,10 @@ class RuntimeTests(unittest.TestCase):
             create.side_effect = [context]
             self.assertIs(standalone_context(), context)
             create.assert_called_once_with(require=460)
+        with patch('pop2.slang.renderer.sys.platform', 'darwin'), \
+                patch('pop2.slang.renderer.gl.create_standalone_context') as create:
+            standalone_context()
+            create.assert_called_once_with(require=410)
 
     def test_explicit_pinned_runtime_outside_the_collection(self):
         with TemporaryDirectory() as temp, patch('pop2.slang.abi.C.CDLL') as load:
@@ -85,7 +93,7 @@ class RuntimeTests(unittest.TestCase):
             load.assert_not_called()
 
 
-@unittest.skipUnless(DLL, 'set TEST_SLANG_RUNTIME to the verified Windows DLL')
+@unittest.skipUnless(DLL, 'set TEST_SLANG_RUNTIME to the verified native library')
 class WorkerTests(unittest.TestCase):
     def setUp(self):
         temp = TemporaryDirectory()

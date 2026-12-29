@@ -1,4 +1,4 @@
-"""Opt-in local Slang presets. Native libraries run only in the Windows worker."""
+"""Opt-in local Slang presets. Only the isolated renderer loads the runtime."""
 
 import os
 import sys
@@ -36,17 +36,36 @@ def present(path):
         return False
 
 
-def installation():
-    """Look beside the game or at explicit absolute paths, never in the working directory."""
+def default_paths():
+    """Keep installed code and presets independent of the player's writable data."""
     # Root unittest discovery imports this package before tests can set
     # POP2_USER_DATA. Resolve project and profile paths only when needed.
-    from pop2.paths import BUNDLED_WORKER, PROJECT_DIR
+    from pop2.paths import BUNDLED, BUNDLED_WORKER, CODE_DIR, PROJECT_DIR
 
-    if sys.platform != 'win32' or BUNDLED_WORKER or get_platform() != 'win-amd64':
+    if BUNDLED_WORKER or sys.maxsize <= 2**32:
         return None
-    folder = PROJECT_DIR / 'shaders'
-    library = Path(os.getenv('POP2_SLANG_RUNTIME') or folder / 'librashader.dll')
-    root = Path(os.getenv('POP2_SLANG_ROOT') or folder / 'shaders_slang')
+    code, data = CODE_DIR, PROJECT_DIR
+    if sys.platform == 'win32' and get_platform() == 'win-amd64':
+        library = data / 'shaders/librashader.dll'
+    elif sys.platform in ('linux', 'darwin'):
+        mac = sys.platform == 'darwin'
+        if mac and BUNDLED:
+            # The entire .app may move. Neither location is Application Support.
+            contents = Path(sys.executable).resolve().parent.parent
+            code, data = contents / 'Frameworks', contents / 'Resources'
+        library = code / 'vendor/librashader' / ('librashader.dylib' if mac else 'librashader.so')
+    else:
+        return None
+    return library, data / 'shaders/shaders_slang'
+
+
+def installation():
+    """Use only the packaged paths or explicit absolute overrides."""
+    defaults = default_paths()
+    if not defaults:
+        return None
+    library = Path(os.getenv('POP2_SLANG_RUNTIME') or defaults[0])
+    root = Path(os.getenv('POP2_SLANG_ROOT') or defaults[1])
     # Presence unlocks the picker. Only the worker verifies and loads the binary.
     if not present(library):
         return None

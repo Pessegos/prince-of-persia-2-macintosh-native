@@ -1,4 +1,4 @@
-"""Disposable OpenGL worker for a single local Slang preset on Windows.
+"""Disposable OpenGL worker for a single local Slang preset.
 
 The first complete frame is part of startup. Only the child loads native code.
 Control messages use a bounded byte protocol, never unpickled responses.
@@ -69,6 +69,11 @@ def _serve(connection, name, staging, library, root, preset, progressive, expect
                 reason = 'missing'
             elif isinstance(exc, TemporalPreset):
                 reason = 'temporal'
+            # Keep diagnostics in the probe, not the worker protocol or normal play.
+            import os
+            if os.environ.get('POP2_SLANG_DEBUG') == '1':
+                import logging
+                logging.getLogger(__name__).warning('Slang worker failed during %s: %s', reason, exc)
             connection.send_bytes(reason.encode('ascii'))
 
 

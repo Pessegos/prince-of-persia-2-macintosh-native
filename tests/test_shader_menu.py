@@ -23,6 +23,7 @@ class InstallationTests(unittest.TestCase):
         (self.root / 'crt').mkdir(parents=True)
         for context in (patch.dict(os.environ, POP2_SLANG_ROOT='', POP2_SLANG_RUNTIME=''),
                         patch('pop2.paths.PROJECT_DIR', self.project),
+                        patch('pop2.paths.CODE_DIR', self.project),
                         patch.object(slang.sys, 'platform', 'win32'),
                         patch.object(slang, 'get_platform', return_value='win-amd64')):
             context.start()
@@ -45,7 +46,7 @@ class InstallationTests(unittest.TestCase):
         with patch.object(Path, 'is_file', side_effect=PermissionError):
             self.assertIsNone(slang.installation())
 
-    def test_only_the_windows_x64_game_can_opt_in(self):
+    def test_windows_dll_cannot_enable_other_platforms_or_the_import_worker(self):
         self.library.touch()
         with patch.object(slang.sys, 'platform', 'linux'):
             self.assertIsNone(slang.installation())
@@ -55,6 +56,28 @@ class InstallationTests(unittest.TestCase):
             self.assertIsNone(slang.installation())
         with patch.object(slang.sys, 'frozen', True, create=True):
             self.assertEqual(slang.installation(), (self.library, self.root))
+
+    def test_unix_native_libraries_do_not_come_from_the_preset_collection(self):
+        vendor = self.project / 'vendor/librashader'
+        vendor.mkdir(parents=True)
+        for system, ext in (('linux', 'so'), ('darwin', 'dylib')):
+            with self.subTest(system=system), patch.object(slang.sys, 'platform', system):
+                library = vendor / f'librashader.{ext}'
+                (self.root / library.name).touch()
+                self.assertIsNone(slang.installation())
+                library.touch()
+                self.assertEqual(slang.installation(), (library, self.root))
+
+    def test_frozen_mac_uses_the_moved_app_not_its_writable_save_directory(self):
+        contents = self.project / 'Moved game.app/Contents'
+        library = contents / 'Frameworks/vendor/librashader/librashader.dylib'
+        root = contents / 'Resources/shaders/shaders_slang'
+        library.parent.mkdir(parents=True)
+        library.touch()
+        root.mkdir(parents=True)
+        with patch.object(slang.sys, 'platform', 'darwin'), patch('pop2.paths.BUNDLED', True), \
+                patch.object(slang.sys, 'executable', str(contents / 'MacOS/PoP2Mac')):
+            self.assertEqual(slang.installation(), (library, root))
 
     def test_only_installed_shortcuts_are_active_and_browsing_always_works(self):
         self.library.touch()
