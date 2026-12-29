@@ -6,7 +6,7 @@ import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
-from functools import lru_cache
+from functools import lru_cache, partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -230,8 +230,10 @@ class WorkerTests(unittest.TestCase):
                 worker.render(self.image, self.image.size, 1)
         with closing(Presenter(*self.args)) as worker:
             ready(worker)
-            with patch.object(worker.pipe, 'poll', return_value=False), self.assertRaisesRegex(ShaderError, 'timeout'):
+            with (patch.object(worker.pipe, 'poll', return_value=False) as poll,
+                  self.assertRaisesRegex(ShaderError, 'timeout')):
                 worker.render(self.image, self.image.size, 1)
+            poll.assert_called_once_with(1)
             self.assertIsNone(worker.process)
         with closing(Presenter(*self.args)) as restarted:
             ready(restarted)
@@ -246,11 +248,16 @@ class WorkerTests(unittest.TestCase):
             with self.subTest(name=name), closing(Presenter(
                     DLL, ROOT, preset, self.image, (1195, 900), progressive=name == 'royale')) as worker:
                 ready(worker)
-                first = worker.render(self.image, (1195, 900), 0).convert('RGB').tobytes()
+                # Forced llvmpipe can take over a second to draw Royale at
+                # 2160p. This checks pixels after resizing, including padding.
+                render = worker.render
+                if sys.platform == 'linux' and os.getenv('LIBGL_ALWAYS_SOFTWARE') == '1':
+                    render = partial(render, timeout=10)
+                first = render(self.image, (1195, 900), 0).convert('RGB').tobytes()
                 for n, size in enumerate(((1195, 900), (2868, 2160), (1021, 769), (1434, 1080))):
-                    before = worker.render(self.image, size, n)
-                    dib = worker.render(self.image, size, n + 1, dib=True)
+                    before = render(self.image, size, n)
+                    dib = render(self.image, size, n + 1, dib=True)
                     self.assertTrue(before.convert('RGB').tobytes() == read_bitmap(dib).tobytes())
-                    worker.render(Image.new('RGB', self.image.size), size, n + 1)
-                    again = worker.render(self.image, (1195, 900), n + 1).convert('RGB')
+                    render(Image.new('RGB', self.image.size), size, n + 1)
+                    again = render(self.image, (1195, 900), n + 1).convert('RGB')
                     self.assertTrue(first == again.tobytes())
