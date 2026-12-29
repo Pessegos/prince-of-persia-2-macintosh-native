@@ -4550,8 +4550,12 @@ class WindowControls(InputRouting):
             menu = getattr(self, 'dev_menu', None)
             source = viewport_source(self.native_viewport, visible, animated=shader_menu_frame(self, profile))
             filtered = None
-            if profile != 'original' and not (menu is not None and menu.preview_enabled
-                                              and screen_filter(profile)):
+            # The preview strip has its own rounding at fractional scales.
+            # Keep its controls fixed when cycling through Original on Tk too.
+            if profile == 'original' and getattr(game_menu, 'preview_filter', ''):
+                filtered = display_frame(self, source, size, profile)
+            elif profile != 'original' and not (menu is not None and menu.preview_enabled
+                                                and screen_filter(profile)):
                 filtered = display_frame(self, source, size, profile)
                 if (not profile.startswith('slang:') and self.display_renderer.unavailable
                         and getattr(game_menu, 'page', None) == 'display'):

@@ -1,6 +1,7 @@
 """Opt-in hidden-window checks at the real Display, Tk and screenshot boundaries."""
 
 import os
+import sys
 import time
 import unittest
 from pathlib import Path
@@ -92,6 +93,24 @@ class SessionTests(unittest.TestCase):
     def filtered(self, raw, size):
         shaders = self.scene.shaders
         return shaders.active.worker.render(raw, size, shaders.number)
+
+    def presented(self, size, position=None):
+        """Read the actual surface used for a mapped, filtered viewport."""
+        s = self.scene
+        if sys.platform == 'win32':
+            self.assertIsNone(s.image_ref)
+            bitmap = s.bitmap_presenter.bitmap
+            self.assertEqual(bitmap.size, size)
+            if position is not None:
+                self.assertEqual(s.bitmap_presenter.position, position)
+            stride = (size[0] * 3 + 3) & ~3
+            return Image.frombytes('RGB', size, bitmap.tobytes(), 'raw', 'BGR', stride, -1)
+        self.assertIsNone(s.bitmap_presenter)
+        photo = ImageTk.getimage(s.image_ref).convert('RGB')
+        self.assertEqual(photo.size, size)
+        if position is not None:
+            self.assertEqual(tuple(s.canvas.coords(s.canvas.find_all()[0])), tuple(position))
+        return photo
 
     def test_shift_f8_on_royale_can_open_f2_before_the_file_is_ready(self):
         s = self.scene
@@ -326,7 +345,7 @@ class SessionTests(unittest.TestCase):
         self.assertTrue(s.integer_scaling)
         self.assertFalse(menu.preview_filter or menu.shader_picker)
 
-    def test_preview_keeps_one_baseline_and_clean_controls_above_all_six_bitmap_filters(self):
+    def test_preview_keeps_one_baseline_and_clean_controls_above_all_six_filters(self):
         s = self.scene
         self.select('aperture')
         menu = self.start(1)
@@ -339,15 +358,11 @@ class SessionTests(unittest.TestCase):
                 menu.preview_integer = integer
                 size = fit_viewport(1400, 800, integer=integer)[0]
                 top = round(menu.PREVIEW_TOP * size[1] / 384)
-                stride = (size[0] * 3 + 3) & ~3
                 controls = None
                 for key, name in menu.display_choices.items():
                     menu.preview_filter = key
                     s.redraw_menu()
-                    self.assertIsNone(s.image_ref)
-                    bitmap = s.bitmap_presenter.bitmap
-                    self.assertEqual(bitmap.size, size)
-                    actual = Image.frombytes('RGB', size, bitmap.tobytes(), 'raw', 'BGR', stride, -1)
+                    actual = self.presented(size)
                     raw = s.native_viewport.crop(VISIBLE_VIEWPORT)
                     strip = raw.crop((0, menu.PREVIEW_TOP, 510, 384)).convert('RGB')
                     if name.startswith('CRT '):
@@ -374,6 +389,10 @@ class SessionTests(unittest.TestCase):
         # Match the trial launcher. A clean preview bar no longer starts
         # the game's trusted UI renderer as a side effect of drawing it.
         prepare_display(s)
+        if sys.platform != 'win32':
+            # On Unix the first built-in CRT selection creates this context.
+            raw = s.native_viewport.crop(VISIBLE_VIEWPORT)
+            window_controls.render_filter(s, raw, (1020, 768), 'crt_mac')
         renderer = s.display_renderer
         gpu = renderer.gpu
         self.assertIsNotNone(gpu)
@@ -499,21 +518,17 @@ class SessionTests(unittest.TestCase):
         self.assertFalse(s.display_renderer.unavailable)
         self.assertFalse(load_preferences().external_shader)
 
-    def test_running_bitmap_resize_and_paused_return_use_the_same_source(self):
+    def test_running_resize_and_paused_return_use_the_same_source(self):
         s = self.scene
         self.select('aperture')
-        # Exercise the actual Windows DIB copy without changing desktop geometry
-        # or issuing a paint to a physical window.
+        # Exercise DIB presentation or the Tk photo without painting a physical window.
         with patch.object(s, 'fullscreen', True), patch.object(CanvasBitmap, 'redraw'):
             number = s.shaders.number
             for canvas, integer in [((1280, 900), False), ((1920, 1080), True), ((1400, 800), False)]:
                 s.integer_scaling = integer
                 s.present_viewport(canvas)
                 size, position = fit_viewport(*canvas, integer=integer)
-                bitmap = s.bitmap_presenter.bitmap
-                self.assertEqual((bitmap.size, s.bitmap_presenter.position), (size, position))
-                stride = (size[0] * 3 + 3) & ~3
-                actual = Image.frombytes('RGB', size, bitmap.tobytes(), 'raw', 'BGR', stride, -1)
+                actual = self.presented(size, position)
                 raw = s.native_viewport.crop(VISIBLE_VIEWPORT)
                 self.assertTrue(actual.tobytes() == self.filtered(raw, size).convert('RGB').tobytes())
                 self.assertEqual(s.shaders.number, number)
@@ -521,7 +536,7 @@ class SessionTests(unittest.TestCase):
             self.assertIsNone(s.bitmap_presenter)
             self.assertEqual(s.shaders.number, number)
 
-    def test_only_live_mapped_windows_take_the_external_bitmap_path(self):
+    def test_mapped_and_paused_windows_use_the_platform_presenter(self):
         s = self.scene
         self.select('royale')
         self.assertFalse(s.fullscreen or s.canvas.winfo_ismapped())
@@ -529,40 +544,38 @@ class SessionTests(unittest.TestCase):
         with patch.object(s.canvas, 'winfo_ismapped', return_value=True), patch.object(CanvasBitmap, 'paint'):
             for canvas in [(1920, 1080), (1195, 900), (1020, 768)]:
                 s.present_viewport(canvas)
-                self.assertIsNone(s.image_ref)
                 bitmap = s.bitmap_presenter
-                size = fit_viewport(*canvas)[0]
-                self.assertEqual(bitmap.bitmap.size, size)
+                size, position = fit_viewport(*canvas)
+                frame = self.presented(size, position)
+                raw = s.native_viewport.crop(VISIBLE_VIEWPORT)
+                self.assertTrue(frame.tobytes() == self.filtered(raw, size).convert('RGB').tobytes())
                 s.expose_viewport()
-                self.assertIsNotNone(bitmap.after_id)
+                if sys.platform == 'win32':
+                    self.assertIsNotNone(bitmap.after_id)
             self.press('p', state=0x20000)
             self.assertIs(s.bitmap_presenter, bitmap)
-            self.assertIsNone(s.image_ref)
-            self.check_bitmap_menu()
+            self.check_presented_menu()
             s.open_game_menu('display')
-            self.check_bitmap_menu()
+            self.check_presented_menu()
             self.press('Return')
             self.press('Down')
             self.press('Return')
-            self.assertIsNone(bitmap.after_id)
+            if sys.platform == 'win32':
+                self.assertIsNone(bitmap.after_id)
             self.press('p', state=0x20000)
             self.assertFalse(s.paused)
             self.assertIsNone(s.shaders.active)
             # A mapped trial uses the same fast live path even while
             # restoring a preset or comparing against an installed filter.
-            self.assertIsNotNone(s.bitmap_presenter)
-            self.assertIsNone(s.image_ref)
+            self.presented(*fit_viewport(1400, 800, integer=s.integer_scaling))
             self.press('F1')
             self.assertIsNone(s.bitmap_presenter)
             self.assertIsNotNone(s.image_ref)
 
-    def check_bitmap_menu(self):
+    def check_presented_menu(self):
         s = self.scene
-        bitmap = s.bitmap_presenter.bitmap
         size = fit_viewport(s.canvas.winfo_width(), s.canvas.winfo_height(), integer=s.integer_scaling)[0]
-        self.assertEqual(bitmap.size, size)
-        stride = (size[0] * 3 + 3) & ~3
-        actual = Image.frombytes('RGB', size, bitmap.tobytes(), 'raw', 'BGR', stride, -1)
+        actual = self.presented(size)
         source = window_controls.viewport_source(s.native_viewport, VISIBLE_VIEWPORT, animated=s.menu_frame)
         self.assertTrue(actual.tobytes() == self.filtered(source, size).convert('RGB').tobytes())
 
