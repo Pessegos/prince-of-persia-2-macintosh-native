@@ -90,7 +90,9 @@ def prepare_without_image(executable):
 def run(executable, *arguments):
     environment = {name: value for name, value in os.environ.items()
                    if not name.startswith(('PYTHON', 'VIRTUAL_ENV', 'POP2_SLANG_ROOT', 'POP2_SLANG_RUNTIME'))}
-    deadline = 2400 if sys.platform == 'darwin' and arguments == ('--smoke-shaders',) else 300
+    # Leave room for an Intel Mac's software-only Royale compilation and
+    # the subsequent full-frame checks. All other probes keep five minutes.
+    deadline = 105 * 60 if sys.platform == 'darwin' and arguments == ('--smoke-shaders',) else 300
     result = subprocess.run([str(executable), *arguments], env=environment, capture_output=True,
                             text=True, timeout=deadline, cwd=Path(executable).parent)
     if result.returncode:
