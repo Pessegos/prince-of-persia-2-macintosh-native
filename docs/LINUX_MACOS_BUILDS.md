@@ -56,9 +56,10 @@ rendered/build-venv/bin/python -m tools.smoke_unix rendered/linux/PoP2Mac-dev-li
 
 (`rendered/macos/PoP2Mac-dev-macos-<arch>.zip` on macOS. On Linux the smoke
 test needs a display with OpenGL. Use `xvfb-run -a` with Mesa on a headless
-machine.) The shader check loads the packaged library and renders a
-synthetic picture through each preset. Look for two distinct hashes under
-`shaders.rendered` in the smoke report.
+machine.) The shader check first loads a standalone `.slangp` outside the
+package and verifies every output pixel. It then renders a synthetic
+picture through each bundled preset. Look for `shaders.custom` and two
+distinct hashes under `shaders.rendered` in the smoke report.
 
 The `Linux and macOS builds` workflow does the same for Linux x86_64 (built on
 Ubuntu 22.04, renderer built in the manylinux_2_28 image, so glibc 2.35 or

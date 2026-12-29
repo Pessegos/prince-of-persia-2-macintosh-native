@@ -112,7 +112,7 @@ def smoke(archive):
                                     'prepare_without_image': prepare_without_image(executable)}
         report['smoke_test'] = run(executable, '--smoke-test')
         report['shaders'] = run(executable, '--smoke-shaders')
-        if (report['shaders'].get('abi') != [2, 5]
+        if (report['shaders'].get('abi') != [2, 5] or not report['shaders'].get('custom')
                 or set(report['shaders'].get('rendered', {})) != {'aperture', 'royale'}):
             raise RuntimeError(f"Bundled Slang check failed: {report['shaders']}")
         report['worker_pool'] = run(executable, '--smoke-pool')
