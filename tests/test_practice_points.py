@@ -4,7 +4,7 @@ from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import DEFAULT, patch
+from unittest.mock import patch
 
 from PIL import ImageChops
 
@@ -547,7 +547,7 @@ class PracticePointWindowTests(HallWindow, unittest.TestCase):
         self.assertFalse(scene.death.prompt_visible)
 
     @unittest.skipUnless((ASSET_DIR / 'audio/manifest.json').is_file(), 'Imported game sounds required')
-    def test_practice_replaces_the_replay_mixer_before_falling_onto_the_level_four_plate(self):
+    def test_practice_keeps_the_private_replay_mixer_through_the_level_four_plate_fall(self):
         from pop2.audio import AudioEngine
         from tests.test_audio import TimedPlayback
         from tests.test_rebirth import RebirthSceneTests
@@ -579,14 +579,16 @@ class PracticePointWindowTests(HallWindow, unittest.TestCase):
         self.addCleanup(lambda: scene.leave_practice() if scene.practice else None)
         self.assertIsNotNone(viewer.sound)
         self.assertGreater(mixer.get_num_channels(), base)
-        with patch.object(engine, 'practice_audio', wraps=engine.practice_audio,
-                          side_effect=[RuntimeError('Unavailable'), DEFAULT]):
+        with patch.object(viewer.sound, 'stop', side_effect=RuntimeError('Unavailable')):
             self.key('P', 1)
         self.assertIsNone(scene.practice)
         self.assertIsNotNone(viewer.sound)
         self.assertIn('unavailable', viewer.notice)
-        self.key('P', 1)
+        bank = viewer.sound.engine
+        with patch.object(engine, 'practice_audio', side_effect=AssertionError('Rebuilt replay mixer')):
+            self.key('P', 1)
         self.assertIsNone(viewer.sound)
+        self.assertIs(scene.audio, bank)
         self.assertTrue(scene.paused)
         self.assertEqual(scene.audio.playback.channel_base, base)
         self.assertGreater(mixer.get_num_channels(), scene.audio.playback.effect_channel)
@@ -594,6 +596,21 @@ class PracticePointWindowTests(HallWindow, unittest.TestCase):
         self.tick(8)
         self.assertEqual(scene.room_id, 21)
         self.assertFalse(scene.paused or scene.combat.player.alive)
+        self.key('n', 0x20000)
+        self.assertIs(scene.audio, engine)
+        self.assertEqual(mixer.get_num_channels(), base)
+
+        viewer = self.viewer(0)
+        self.addCleanup(viewer.close)
+        if viewer.playing:
+            self.key('space')
+        bank = viewer.sound.engine
+        self.assertTrue(bank.paused)
+        self.key('p')
+        self.assertIs(scene.audio, bank)
+        self.assertFalse(scene.paused or bank.paused)
+        self.assertIsNone(viewer.sound)
+        self.tick(2)
         self.key('n', 0x20000)
         self.assertIs(scene.audio, engine)
         self.assertEqual(mixer.get_num_channels(), base)

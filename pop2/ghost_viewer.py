@@ -349,6 +349,15 @@ class RouteViewer(ReplayPictures):
         self.close_sound()
         self.audio_source = None
 
+    def take_practice_audio(self):
+        """Stop the replay and pass its private mixer to the new attempt."""
+        sound = self.sound
+        sound.stop()
+        sound.sync_settings()
+        # Closing the viewer must no longer close these channels.
+        self.sound = None
+        return sound.engine
+
     def close_sound(self):
         if self.sound is not None:
             sound, self.sound = self.sound, None

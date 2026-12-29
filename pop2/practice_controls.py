@@ -88,19 +88,26 @@ class PracticeControls:
                                               artwork=projection.level_renderer if projection else None)
             else:
                 prepared = self.prepare_practice(options)
-            # Private mixer banks are a stack. Closing the replay after
-            # allocating practice would also discard the new channels.
-            if viewer is not None and viewer.sound is not None:
-                viewer.close_sound()
-                reopen_sound = True
             if self.practice is None:
-                audio = self.audio.practice_audio() if hasattr(self.audio, 'practice_audio') else None
-                self.suspended_campaign = PausedCampaign.hold(self)
+                suspended = PausedCampaign.hold(self)
+                if viewer is not None and viewer.sound is not None:
+                    # The viewer already owns a private bank above the game.
+                    # Keep its decoded samples, without keeping replay timing.
+                    reopen_sound = True
+                    audio = viewer.take_practice_audio()
+                else:
+                    audio = self.audio.practice_audio() if hasattr(self.audio, 'practice_audio') else None
+                self.suspended_campaign = suspended
                 self.audio = audio
+            elif viewer is not None:
+                # Watching a death inside practice adds a bank above the
+                # existing practice mixer. Retire only that top bank.
+                viewer.close_sound()
         except ERRORS + (OSError, RuntimeError) as error:
             self.status.set(f'Practice unavailable: {error}')
             if viewer is not None:
                 if reopen_sound:
+                    viewer.close_sound()
                     viewer.listen(self.audio)
                     viewer.last = None
                 viewer.notice = 'This practice point is unavailable.'
