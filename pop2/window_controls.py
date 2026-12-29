@@ -827,7 +827,7 @@ class WindowControls(InputRouting):
             if key in keys:
                 self.record_paused_key(SimpleNamespace(keysym=key), True)
 
-    def set_paused(self, paused, render=True):
+    def set_paused(self, paused, render=True, *, resume_controls=True):
         if self.paused == paused:
             return
         now = time.perf_counter()
@@ -864,7 +864,7 @@ class WindowControls(InputRouting):
                 self.combat.last_guard_at += elapsed
             self.pause_started_at = None
             self.next_animation_at = now
-            if self.gameplay_controls_available():
+            if resume_controls and self.gameplay_controls_available():
                 self.resume_pause_controls()
                 self.pause_resume_keys.difference_update(PAUSE_GAMEPLAY_KEYS)
                 # Keep the normal Up+direction chord window before the next tick.
@@ -2173,8 +2173,9 @@ class WindowControls(InputRouting):
                 self.set_paused(True, render=False)
                 self.start_practice(trial.options, point=getattr(trial, 'point', None))
                 return
-        if action == 'practice_here':
-            self.start_practice(point=menu.hall_page.speed.ghost.viewer.practice_point)
+        if action in ('practice_here', 'practice_exact'):
+            self.start_practice(point=menu.hall_page.speed.ghost.viewer.practice_point,
+                                play_now=action == 'practice_here')
             return
         if action == 'start_practice':
             speed = menu.hall_page.speed

@@ -3203,7 +3203,7 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
         if getattr(self.practice, 'point', None):
             if self.career is not None:
                 self.career.restart(self, died=self.death.counter >= 0)
-            self.start_practice(point=self.practice.point, retry=True)
+            self.start_practice(point=self.practice.point, play_now=True)
             return
         level = self.game.level.number
         if self.career is not None:

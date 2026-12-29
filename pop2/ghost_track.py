@@ -92,6 +92,18 @@ class Section:
             return self.visits[bisect_right(self.starts, tick) - 1]
         return None
 
+    def scenery_before(self, visit):
+        """Section and local tick under a room cut, never across a retry."""
+        part = self
+        if not visit.tick and part.air_lead:
+            # The first room in a death clip may retain scenery from a
+            # room the player left before those eight seconds began.
+            part, first = part.air_lead
+            visit = part.visit_at(part.ends[first] - 1)
+        if not visit.tick or part.pose_at(visit.tick).flags & BRANCH:
+            return None
+        return part, visit.tick - 1
+
     def time_for(self, visit):
         times = self.by_room.get(visit.room, ())
         return times[visit.number - 1] if visit.number <= len(times) else None

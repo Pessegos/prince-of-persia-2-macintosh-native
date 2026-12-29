@@ -26,9 +26,13 @@ def playable_picture(viewer, tick):
     try:
         reader = viewer
         if viewer.sample != (part, index):
+            # Rewinding to the first room of an attempt needs no backdrop.
+            if part.scenery_before(part.visit_at(point.tick - part.start)) is None:
+                return point
             # A focused highlight or the last playable pose before impact
-            # may differ from the current picture. Leave playback untouched.
-            reader = ReplayPictures(viewer.track, viewer.resources)
+            # may differ from the current picture. Only the scenery matters
+            # here, so skip warming a second copy of the replay's particles.
+            reader = ReplayPictures(viewer.track, viewer.resources, ambience=False)
             reader.position = point.tick
             reader.picture()
         if reader.projection is not None:
@@ -54,7 +58,7 @@ def open_tool(page, key, *, exact=False):
         if target:
             viewer.practice_point = target.earlier or playable_picture(viewer, target.tick)
         if viewer.practice_point:
-            return 'practice_here'
+            return 'practice_exact' if exact else 'practice_here'
         viewer.notice = 'No practice data at this point.'
         viewer.notice_until = time.monotonic() + 3
     elif key == 'e':
@@ -175,7 +179,7 @@ class ToolsMenu(ToolPage):
             view.text('No practice data', 362, 181, view.muted, width=197)
             view.text('Practice from here', 156, 241, view.muted)
         view.button('export_clip', 'Export clip')
-        hint = {'practice_here': 'Choose a starting level.' if self.setup else 'Start paused. Your game stays safe.',
+        hint = {'practice_here': 'Choose a starting level.' if self.setup else 'Play now. Alt-N to return.',
                 'export_clip': 'Trim the video with game sounds.',
                 'back': 'Return to highlights.'}[page.focus]
         view.text(viewer.notice or hint, 256, 275, view.muted, width=410)

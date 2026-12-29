@@ -269,14 +269,12 @@ class Projection(ScenePrototype):
         mask = renderer.cached_room(unpack_room(drawing)).retained_mask
         needed = []
         for _ in range(8):
-            if not visit.tick and part.air_lead:
-                # The first visible room in an eight-second excerpt can
-                # retain artwork from a cut just before the excerpt.
-                part, first = part.air_lead
-                visit = part.visit_at(part.ends[first] - 1)
-            if mask is None or not mask.getbbox() or not visit.tick or part.pose_at(visit.tick).flags & BRANCH:
+            if mask is None or not mask.getbbox():
                 break
-            tick = visit.tick - 1
+            previous = part.scenery_before(visit)
+            if previous is None:
+                break
+            part, tick = previous
             pose = part.pose_at(tick)
             groups = part.stage.at(bisect_right(part.ends, tick))
             drawing = part.scenery.at(tick)

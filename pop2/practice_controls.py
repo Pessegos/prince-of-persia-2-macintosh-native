@@ -74,7 +74,7 @@ class PausedCampaign:
 class PracticeControls:
     practice = None
 
-    def start_practice(self, options=None, *, point=None, retry=False):
+    def start_practice(self, options=None, *, point=None, play_now=False):
         """Enter from a paused Hall, the result, or Restart during practice."""
         page = getattr(self.game_menu, 'hall_page', None)
         viewer = page.speed.ghost.viewer if page is not None and page.speed.view == 'watch' else None
@@ -83,7 +83,9 @@ class PracticeControls:
             if point:
                 game, motion = restore_point(point, self.resources)
                 options = PracticeOptions(point.number, entry=game.ruins_entry, life=game.combat.player.max_life)
-                prepared = self.prepare_world(game, initialize=False, underlay=point.underlay)
+                projection = viewer.projection if viewer is not None else None
+                prepared = self.prepare_world(game, initialize=False, underlay=point.underlay,
+                                              artwork=projection.level_renderer if projection else None)
             else:
                 prepared = self.prepare_practice(options)
             # Private mixer banks are a stack. Closing the replay after
@@ -154,8 +156,10 @@ class PracticeControls:
             if self.run_active:
                 self.run_stop_requested = True
             self.pause_resume_keys.update(self.window_keys_down)
-            if retry:
-                self.set_paused(False, render=False)
+            if play_now:
+                # Take over on the next normal tick. Unlike a pause or a
+                # retry, the replay has no held gameplay inputs to resume.
+                self.set_paused(False, render=False, resume_controls=viewer is None)
             self.render()
             return
         if self.game_menu is not None:
@@ -177,12 +181,20 @@ class PracticeControls:
             game.runtime.state.sequence_mode = 13
         return self.prepare_world(game, initialize=True)
 
-    def prepare_world(self, game, *, initialize, underlay=None):
+    def prepare_world(self, game, *, initialize, underlay=None, artwork=None):
         prepared = copy(self)
         prepared.audio = None
         prepared.career = None
-        renderer = LevelRenderer(game.level)
+        # bind_level loads the actual room. A replay may start far from
+        # the level entrance, with different scenery even in the same room.
+        renderer = LevelRenderer(game.level, preload_room=initialize)
         renderer.cavern_scenery = underlay
+        if (artwork is not None and artwork.level.number == game.level.number
+                and artwork.level.data == game.level.data and artwork.retouch_caverns == renderer.retouch_caverns):
+            # Share only immutable room art. bind_level still chooses the
+            # exact floor and mechanism state using the restored game's key.
+            renderer.cavern_frames.update((key, art) for key, art in artwork.cavern_frames.items()
+                                          if key[0] == game.room_id)
         prepared.bind_level(game, renderer, initialize_world=initialize)
         return prepared
 

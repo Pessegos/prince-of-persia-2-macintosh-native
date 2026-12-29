@@ -262,7 +262,7 @@ class PracticePointWindowTests(HallWindow, unittest.TestCase):
 
         viewer = self.viewer(exact)
         self.click('practice_here')
-        self.assertTrue(scene.paused and not scene.terrain_motion.falling)
+        self.assertFalse(scene.paused or scene.terrain_motion.falling)
         retry = scene.practice.point.tick
         self.key('n', 0x20000)
         viewer = self.viewer(part.ends[part.impact - 1])
@@ -277,10 +277,11 @@ class PracticePointWindowTests(HallWindow, unittest.TestCase):
         self.key('End')
         self.key('p')
         self.assertEqual(scene.practice.point.tick, target)
-        self.assertTrue(scene.paused and not scene.terrain_motion.falling)
-        self.key('space')
+        self.assertFalse(scene.paused or scene.terrain_motion.falling)
+        # Allow half a second to react before taking over the run.
+        self.tick(6)
         scene.horizontal_key(None, 1, True)
-        self.tick(12)
+        self.tick(6)
         scene.set_key_state('shift', True)
         scene.set_key_state('up', True)
         self.tick(3)
@@ -292,6 +293,35 @@ class PracticePointWindowTests(HallWindow, unittest.TestCase):
         self.assertIs(scene.recording, recording)
         self.assertEqual(game.campaign.to_record(), before)
         self.assertTrue(scene.retry_replay_visible)
+
+    def test_takeover_advances_after_one_normal_interval_without_replaying_held_keys(self):
+        scene = self.fall(wait=70)  # Keep the five-second seek before the fatal fall.
+        viewer = self.viewer(0)
+        scene.deliver_key('Right', True)
+        if not viewer.playing:
+            self.key('space')
+        self.assertTrue(viewer.playing)
+        selected = viewer.tick
+        # Exercise the real deadline calculation without running Tk's event loop.
+        schedule = type(scene).schedule_next_animation.__get__(scene)
+        with patch.object(scene, 'schedule_next_animation', schedule), \
+                patch('pop2.scene_prototype.time.perf_counter', return_value=self.now):
+            self.key('p')
+        self.assertIsNone(scene.game_menu)
+        self.assertFalse(scene.paused)
+        self.assertEqual(scene.practice.point.tick, selected)
+        self.assertEqual(scene.game.campaign.total.ticks, 0)
+        self.assertAlmostEqual(scene.next_animation_at - self.now, scene.current_animation_interval_ms() / 1000)
+        scene.root.after_cancel(scene.animation_after_id)
+        scene.animation_after_id = None
+        scene.deliver_key('Right', True)  # auto-repeat from seeking
+        self.assertFalse(scene.held_directions)
+        self.tick()
+        self.assertGreater(scene.game.campaign.total.ticks, 0)
+        scene.deliver_key('Right', False)
+        scene.deliver_key('Right', True)
+        self.assertTrue(scene.held_directions)
+        scene.deliver_key('Right', False)
 
     def test_a_second_death_when_even_the_first_frame_was_in_the_air_offers_level_setup(self):
         scene = self.fall()
@@ -370,7 +400,12 @@ class PracticePointWindowTests(HallWindow, unittest.TestCase):
         self.assertNotIn('Shift-P exact', prompts())
         with patch('pop2.speedrun_hud.timer_text', wraps=timer_text) as text:
             self.click('practice_here')
-        self.assertIn('Space to play   /   Alt-N to return', [call.args[1] for call in text.call_args_list])
+        prompt = 'Space to play   /   Alt-N to return'
+        self.assertFalse(scene.paused)
+        self.assertNotIn(prompt, [call.args[1] for call in text.call_args_list])
+        with patch('pop2.speedrun_hud.timer_text', wraps=timer_text) as text:
+            scene.set_paused(True)
+        self.assertIn(prompt, [call.args[1] for call in text.call_args_list])
         self.assertEqual(scene.practice.point.tick, viewer.practice_target().tick)
         for capacity, halves in ((3, 0), (12, 0), (3, 23), (12, 24)):
             label, x = practice_prompt(512, scene.ui_font, 'Space', scene.hud_text_color, (1, capacity, halves))
@@ -382,7 +417,7 @@ class PracticePointWindowTests(HallWindow, unittest.TestCase):
         scene = self.fall()
         viewer = self.viewer(50)
         self.key('p')
-        self.assertTrue(scene.paused)
+        self.assertFalse(scene.paused)
         self.assertEqual(scene.practice.point.tick, 0)
         self.assertFalse(scene.terrain_motion.falling)
         self.key('n', 0x20000)
@@ -467,9 +502,23 @@ class PracticePointWindowTests(HallWindow, unittest.TestCase):
             viewer.seek(visit.tick)
             cold.position = visit.tick
             self.assertTrue(viewer.picture()[0].tobytes() == cold.picture()[0].tobytes(), visit)
+        # The approach is in the first room of the attempt. Its art is
+        # already decoded and it cannot have a preceding room underneath.
+        scene.redraw_menu()
+        key = unpack_room(part.scenery.at(viewer.practice_target().tick))
+        art = replay.cavern_frames[key]
+        with patch('pop2.ghost_tools.ReplayPictures', side_effect=AssertionError('Unnecessary seek')):
+            self.key('p')
+        practice = scene.level_renderer
+        self.assertIs(practice.rooms[scene.room_id], art)
+        self.assertIsNot(practice.cavern_frames, replay.cavern_frames)
+        self.assertIsNot(practice.ambience, replay.ambience)
+        self.assertIsNot(practice.ambience, live.ambience)
         replay.cavern_frames.clear()
         replay.ambience_air.clear()
-        self.key('Escape')
+        self.assertIs(practice.cavern_frames[key], art)
+        self.key('n', 0x20000)
+        self.assertIs(scene.level_renderer, live)
         self.assertEqual(live.cavern_frames, frames)
         self.assertEqual(live.ambience_air, air)
         self.assertTrue(scene.retry_replay_visible)
@@ -490,7 +539,7 @@ class PracticePointWindowTests(HallWindow, unittest.TestCase):
         self.click('last_death')
         self.key('End')
         self.click('practice_here')
-        self.assertTrue(scene.paused)
+        self.assertFalse(scene.paused)
         self.assertEqual(scene.practice.point, expected)
         self.key('n', 0x20000)
         self.assertIs(scene.game, campaign)
@@ -569,8 +618,9 @@ class PracticePointWindowTests(HallWindow, unittest.TestCase):
         self.assertIs(viewer.panel, stars)
         self.assertEqual((page.focus, viewer.tick, viewer.preview.target.tick), (index, 380, 55))
         self.key('p')
-        self.assertTrue(scene.paused)
+        self.assertFalse(scene.paused)
         self.assertEqual(scene.practice.point.tick, 55)
+        scene.set_paused(True)
         self.pad('a')
         self.assertFalse(scene.paused)
 
@@ -618,13 +668,14 @@ class PracticePointWindowTests(HallWindow, unittest.TestCase):
         self.key('h')
         self.click('tools')
         self.assertIn('Practice from here', self.labels())
+        self.assertIn('Play now. Alt-N to return.', self.labels())
         self.pad('b')
         self.assertEqual(scene.game_menu.hall_page.speed.focus, 'tools')
         self.click('tools')
         self.pad('a')
-        self.assertTrue(scene.paused)
-        self.key('space')
+        self.assertFalse(scene.paused)
         self.tick(2)
+        self.assertGreater(scene.game.campaign.total.ticks, 0)
         scene.level_complete = True
         scene.game.exit = LevelExit(None, 0)
         scene.advance_animation()

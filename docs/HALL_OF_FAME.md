@@ -915,13 +915,15 @@ comparisons and ghost targets, including Ultimate.
 
 In the replay player, seek to a picture and press **P** or choose
 **★ → Tools → Practice from here**. In **Watch last death**, you can
-also click **P to practice** in the upper right. A jump or a fall that
-ends in a ledge catch or a landing keeps the chosen picture.
+also click **P to practice** in the upper right. You take control
+immediately, even from a paused replay. A jump or a fall that ends in a
+ledge catch or a landing keeps the chosen picture.
 
 During the uninterrupted fall into a fatal impact, **P before fall**
 rewinds to roughly a second before the last grounded picture. This also
-works across room changes and at the end of the clip. **Shift+P** keeps
-the exact playable picture, even in midair. The untimed impact itself
+works across room changes and at the end of the clip. **Shift+P** starts
+paused on the exact playable picture, even in midair. Press **Space**
+when ready to play. The untimed impact itself
 has no playable state. Other deaths keep the usual rewind at impact.
 
 When all eight seconds were spent falling, the viewer can still use an
@@ -929,8 +931,7 @@ earlier foothold from that attempt. If the attempt itself started in
 midair, **P for level** opens level practice. Choose **Start** to confirm
 or **Back** to return to the same paused replay.
 
-Practice starts paused. **Space** starts play. After dying, **Space**
-retries that point. **Alt+N** (shown as **Alt-N to return**) or
+After dying, **Space** retries that point. **Alt+N** or
 **F1 → End practice** returns to the suspended game, including the
 original retry prompt if you came from there. A trial
 from a replay cannot replace a full-level record or unlock a scene.
