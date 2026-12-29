@@ -1,8 +1,9 @@
-# Windows x64 CRT filters
+# External CRT filters
 
-The Windows ZIP includes two independent, editable Slang presets under
-`shaders/shaders_slang/`. No RetroArch executable or game data is included.
-The game starts with its own Original filter. It can run without this folder.
+The Windows, Linux and macOS packages include two independent Slang
+presets under `shaders/shaders_slang/`. On macOS this folder is inside
+`PoP2Mac.app/Contents/Resources/`. Copy the collection elsewhere before
+editing it. The game starts with its own Original filter.
 
 ## CRT Aperture and CRT Royale
 
@@ -30,7 +31,7 @@ the port's MIT license.
 
 ## OpenGL runtime and corresponding source
 
-`shaders/librashader.dll` is the OpenGL-only C API of
+The native library is the OpenGL-only C API of
 [librashader 0.12.0](https://github.com/SnowflakePowered/librashader/tree/87e8a97b50516d997defeaa168173dcd185d4022)
 by Ronny Chan and contributors. We use its Mozilla Public License 2.0 option.
 The upstream source is unchanged. The game loads this library dynamically
@@ -54,7 +55,26 @@ Open **Sources-and-notices.zip** beside this file. It contains
   winpthreads notices, the GCC GPL text and GCC Runtime Library Exception 3.1.
   The C++ runtime is linked statically under that exception.
 
-## Rebuilding the DLL
+## Linux and macOS
+
+The Linux package loads `_internal/vendor/librashader/librashader.so`.
+On macOS the library is in
+`PoP2Mac.app/Contents/Frameworks/vendor/librashader/librashader.dylib`.
+Both builds also use the Rust [libc crate, version 0.2.186](https://crates.io/crates/libc/0.2.186).
+Its MIT license accompanies this file as `libc-LICENSE-MIT.txt` in the
+Linux and macOS packages.
+
+In the port's source checkout, use Rust 1.101.0 and run
+`python -m tools.build_slang_unix`. The build verifies the source archive,
+then builds the C API with the included Cargo.lock and only the
+`runtime-opengl` feature enabled. It checks dependency coverage against
+the notice index. Each package records its library digest in
+`BUILD-INFO.json` and embeds it in the executable. On macOS the build
+signs the library before calculating its digest.
+
+## Rebuilding the Windows DLL
+
+The Windows ZIP loads `shaders/librashader.dll`.
 
 Use a Windows x64 shell with Rust 1.101.0 for x86_64-pc-windows-gnu and
 [WinLibs GCC 16.2.0, POSIX SEH, MSVCRT, release 3](https://github.com/brechtsanders/winlibs_mingw/releases/tag/16.2.0posix-23.1.3-14.0.0-msvcrt-r3)

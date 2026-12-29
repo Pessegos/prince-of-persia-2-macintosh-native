@@ -13,6 +13,11 @@ already behind `sys.platform` checks and falls back to the portable Tk path.
   `smssynth` on `PATH` are also accepted. The renderer is only used to import
   the game files. Rendered songs match the Windows renders sample for sample,
   apart from a rare ±1 rounding step in 16-bit PCM.
+- **External shaders.** Each download includes a native OpenGL build of
+  librashader and the same [two CRT presets](SLANG.md) as Windows. The
+  Linux executable reads the presets from `shaders/` beside it. Both Mac
+  builds keep them inside the signed app. For source play, see the
+  [optional setup](SLANG.md#file-locations-and-source-checkouts).
 - **Controllers.** pygame's Linux wheel renames its SDL2 copy, so
   `pop2.gamepad` finds the library pygame already loaded (`/proc/self/maps`)
   instead of a second system SDL.
@@ -36,18 +41,24 @@ already behind `sys.platform` checks and falls back to the portable Tk path.
 The package builder also compiles a small [FFmpeg helper](CLIP_ENCODER.md).
 In addition to the renderer toolchain it needs pkg-config, Perl, tar, xz and
 gzip. Linux x64 also needs NASM and zstd. On macOS, install pkg-config if missing. The first build fetches
-verified upstream sources. Players do not need any of these tools.
+verified upstream sources. The Slang build uses Rust 1.101.0 via rustup,
+Cargo, a C++ compiler and CMake. Players do not need any of these tools.
 
 ```sh
 python3.12 -m venv rendered/build-venv
 rendered/build-venv/bin/python -m pip install -r requirements-build.txt
 sh tools/build_smssynth.sh
+rustup toolchain install 1.101.0 --profile minimal
+RUSTUP_TOOLCHAIN=1.101.0 rendered/build-venv/bin/python -m tools.build_slang_unix
 rendered/build-venv/bin/python -m tools.build_unix --version dev
 rendered/build-venv/bin/python -m tools.smoke_unix rendered/linux/PoP2Mac-dev-linux-x86_64.tar.gz
 ```
 
 (`rendered/macos/PoP2Mac-dev-macos-<arch>.zip` on macOS. On Linux the smoke
-test needs a display; use `xvfb-run -a` on a headless machine.)
+test needs a display with OpenGL. Use `xvfb-run -a` with Mesa on a headless
+machine.) The shader check loads the packaged library and renders a
+synthetic picture through each preset. Look for two distinct hashes under
+`shaders.rendered` in the smoke report.
 
 The `Linux and macOS builds` workflow does the same for Linux x86_64 (built on
 Ubuntu 22.04, renderer built in the manylinux_2_28 image, so glibc 2.35 or

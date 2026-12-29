@@ -20,13 +20,18 @@ packaging it.
 
 - **Alt+Shift+F** cycles the four built-in filters and up to two applied
   external presets. Add **Ctrl** to step backwards.
-- The Windows x64 ZIP includes [CRT Aperture and CRT Royale](SLANG.md).
-  Both work offline from **Display settings → External shader** with a
-  compatible OpenGL driver. Original stays the default.
+- Windows, Linux and macOS include [CRT Aperture and CRT Royale](SLANG.md)
+  under **Display settings → External shader**. Both work offline with a
+  compatible OpenGL driver. You can also load your own `.slangp` presets.
+  Original stays the default.
 - [ ] Run the [Windows ZIP check](WINDOWS_BUILDS.md#verify-the-zip) with
       `--require-shaders` on a GPU-equipped PC. Confirm both previews and
       switching back to Original. Keep `shaders/` and `licenses/Slang/`
       together in the ZIP. The library source is included there.
+- [ ] Check the `shaders` results in all three Linux and macOS
+      [package reports](LINUX_MACOS_BUILDS.md#building-locally). Confirm
+      both presets render after extraction. Try a custom preset on each
+      target and check that cancelling a preview keeps the current filter.
 
 ## Replay videos in v0.9
 

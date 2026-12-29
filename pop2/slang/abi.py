@@ -7,7 +7,7 @@ from pathlib import Path
 
 from . import default_paths
 
-# Release builds ship the OpenGL-only DLL. Existing source installations
+# Windows builds ship the OpenGL-only DLL. Existing source installations
 # may keep using the upstream optimized Windows archive.
 OPENGL_SIZE = 11656704
 OPENGL_SHA256 = 'fb313f54e824c76803426269937cc88aa2c67ce9ca7cc9bb3a9db5d42e227673'

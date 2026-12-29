@@ -109,7 +109,7 @@ def validate(directory, notices, digest, *, mac):
     shaders.validate_file(code / RELATIVE, digest)
     shaders.validate_presets(data)
     shaders.validate_notices(notices)
-    if (notices / shaders.NOTICES / LIBC).read_bytes() != (shaders.VENDOR / LIBC).read_bytes():
+    if (notices / shaders.NOTICES / LIBC).read_text('utf-8') != (shaders.VENDOR / LIBC).read_text('utf-8'):
         raise ValueError('Missing or changed Slang libc notice')
     if mac:
         subprocess.run(['codesign', '--verify', '--deep', '--strict', str(directory)], check=True)

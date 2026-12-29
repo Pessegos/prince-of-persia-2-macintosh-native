@@ -85,7 +85,7 @@ conversion and video compression can still change individual pixels.
 
 **Filter** affects only the exported video. **Original** has no OpenGL
 dependency. CRT Macintosh and CRT Arcade use the same offscreen renderer
-as the game. [Slang](SLANG.md) presets on Windows x64 run in a separate
+as the game. [Slang](SLANG.md) presets run in a separate
 process. The shipped shortcuts must match the verified build manifest.
 A custom selection includes a private path in the job and a fingerprint
 of the approved dependency tree. No path is saved in video preferences,

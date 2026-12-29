@@ -1,11 +1,10 @@
-# CRT Aperture, CRT Royale and custom shaders on Windows x64
+# CRT Aperture, CRT Royale and custom shaders
 
-The Windows ZIP includes **CRT Aperture** and **CRT Royale** alongside
-the four [built-in filters](DISPLAY.md). Extract the entire ZIP and open
-**Alt+P → Display settings → External shader**. Select a filter, preview it
-and press **Enter** to apply. Original remains the default. You need a
-compatible OpenGL driver. The game works offline without RetroArch, a
-separate shader download or a legacy DirectX installer.
+The Windows, Linux and macOS downloads include **CRT Aperture** and
+**CRT Royale** alongside the four [built-in filters](DISPLAY.md). Open
+**Alt+P → Display settings → External shader**, preview a preset and press
+**Enter** to apply it. **Original** remains the default. Both presets work
+offline with a compatible OpenGL driver. You don't need RetroArch.
 
 Aperture gives a fine mask. Royale adds a soft glow. Its shortcut disables
 interlace detection in memory for this game's progressive picture. Choosing
@@ -25,37 +24,36 @@ choose **Maximum** and look for **4:4:4** in **Exports**. See the
 
 ## File locations and source checkouts
 
-Keep the supplied `shaders` folder next to `PoP2Mac.exe`. The Windows
-[build](WINDOWS_BUILDS.md) supplies the exact dependencies of both
-shortcuts, including their shared headers and mask textures. The preset
-sources, credits, library sources and supporting notices are described in
-[the license guide](../vendor/librashader/README.md).
+Extract the full download. Keep your own presets and their dependencies
+together in a separate folder. On macOS, editing files inside the app
+can break its signature.
 
-For source play, copy the packaged `shaders` folder beside `run_game.py`,
-or point the environment variables below at an existing installation.
-The repository includes the OpenGL DLL in `vendor/librashader`. The two
-presets are fetched and verified at Windows packaging time only. The game
-never downloads files. The expected layout is
+| Download | Library | Preset collection |
+|---|---|---|
+| [Windows x64](WINDOWS_BUILDS.md) | `shaders/librashader.dll` | `shaders/shaders_slang` beside the executable |
+| [Linux x86_64](LINUX_MACOS_BUILDS.md) | `_internal/vendor/librashader/librashader.so` | `shaders/shaders_slang` beside the executable |
+| [macOS, Apple silicon and Intel](LINUX_MACOS_BUILDS.md) | `Contents/Frameworks/vendor/librashader/librashader.dylib` | `Contents/Resources/shaders/shaders_slang` inside `PoP2Mac.app` |
 
-```text
-shaders/
-  librashader.dll
-  shaders_slang/
-    crt/
-      crt-aperture.slangp
-      crt-royale.slangp
-      ...
-    ...
+For **source play on Windows**, copy the packaged `shaders` folder beside
+`run_game.py`. For **source play on Linux or macOS**, follow the
+[build prerequisites](LINUX_MACOS_BUILDS.md#building-locally) and run
+this once in your Python environment from the repository root.
+
+```sh
+RUSTUP_TOOLCHAIN=1.101.0 python -m tools.build_slang_unix --with-presets
 ```
 
-Without the collection, the DLL still enables the file chooser. A shortcut
-shows **Missing** if its preset is absent at startup.
+The helper builds the native library in `vendor/librashader`, records its
+SHA-256 and installs both presets in `shaders/shaders_slang`. It checks an
+existing collection without overwriting it. Omit `--with-presets` to build
+only the runtime. **Choose file...** still works when either shortcut
+shows **Missing**. The game itself never downloads files.
 
-To reuse an existing installation, set `POP2_SLANG_ROOT` to the absolute
-path of the folder containing `crt`. You can also set `POP2_SLANG_RUNTIME`
-to the absolute path of the DLL. These overrides are independent. Keep the
-library outside the preset collection. The game uses its own folder by
-default, even if a shortcut starts it from elsewhere.
+To reuse a collection, set `POP2_SLANG_ROOT` to the absolute path of the
+folder containing `crt`. An independent `POP2_SLANG_RUNTIME` override can
+point to an absolute library path outside the collection. It must match
+the build's expected digest. See the [license guide](../vendor/librashader/README.md)
+for sources, credits and notices.
 
 ## Try, apply and switch filters
 
@@ -73,8 +71,9 @@ default, even if a shortcut starts it from elsewhere.
   external choice can rejoin the four built-ins. If an effect makes a menu
   unreadable, step forward to Original (at most two taps from an external
   preset). Close any dropdown or preview with **Esc** first.
-- Applying an external preset stores its path, progressive flag and a digest
-  of the complete set of staged input files. The saved built-in choice stays
+- Applying an external preset saves its progressive flag and a digest of
+  all its input files. The two verified shortcuts follow the game if you
+  move it. Custom and edited presets keep their file paths. The built-in choice stays
   available for recovery. Confirming a built-in in **Filter** releases both
   external workers. A changed or missing file requires a new preview.
 - The startup restore cannot replace a choice being edited. **Esc** on the
@@ -83,13 +82,12 @@ default, even if a shortcut starts it from elsewhere.
 
 ## Troubleshooting
 
-- If **External shader** is absent, check that the game is running on
-  64-bit x86 Windows and that the DLL is in the location above. Restart
-  after adding the files. Removing the DLL and restarting leaves the
-  built-ins available.
-- If the runtime fails to load, extract a fresh copy of the complete ZIP.
-  The worker checks size, SHA-256 and ABI 2 / API 5 before use. The
-  [two supported binaries](../pop2/slang/abi.py) are the supplied OpenGL
+- If **External shader** is absent, check the library location above and
+  restart the game. The built-in filters work without the library.
+- If the runtime fails to load, extract a fresh copy of the full download.
+  The worker checks size, SHA-256 and ABI 2 / API 5 before use. Each Linux
+  and macOS package contains the digest of its own native library. On
+  Windows, the [two supported binaries](../pop2/slang/abi.py) are the supplied OpenGL
   build and the original [0.12.0 optimized Windows x64 DLL](https://github.com/SnowflakePowered/librashader/releases/tag/librashader-v0.12.0)
   for existing manual setups. Only the latter needs D3DX9_43 and the
   Visual C++ runtime.
@@ -115,12 +113,13 @@ Exit waits for cleanup. A lost active worker returns the picture to the
 built-in filter. The built-in renderer retains its own GL context and
 availability state.
 
-The worker tries desktop OpenGL 4.6, 4.2, 4.0 and 3.3, using the GLSL version
-of the context it actually acquired. The game supplies its unfiltered 510 ×
-384 raster once. With a local runtime installed, the game prepares its
-own GL programs before the animation clock starts. Once mapped, Windows
-gameplay uses a bitmap even
-during restoration. For external modes the worker fills padded BGR rows and
+On Windows and Linux the worker tries desktop OpenGL 4.6, 4.2, 4.0 and 3.3.
+On macOS it requests 4.1 then 3.3. Presets that need newer GLSL features
+can fail to compile on older contexts. Each chain receives the unfiltered
+510 × 384 game picture. Linux and macOS present the result as a Tk image.
+Windows prepares its own GL programs before the animation clock starts
+and uses a bitmap during gameplay, including while restoring a preset.
+For external modes the worker fills padded BGR rows and
 the presenter copies them into its bitmap before reusing the buffer. This
 also covers native menus that need no independent overlay. Tk retains the
 initial unmapped picture and full-resolution pages. Pausing, capturing and
@@ -171,11 +170,26 @@ includes, source mipmaps and HDR.
 
 ## Developer checks
 
+On Linux and macOS, `sh tools/check_slang_unix.sh` builds the library and
+exercises both shortcuts and a standalone preset without game files. On
+Linux this requires a display with OpenGL, such as Xvfb with Mesa. For
+the hidden-window checks after import, set the paths in the same shell.
+
+```sh
+export TEST_SLANG_RUNTIME="$(python -c 'from tools.build_slang_unix import LIBRARY; print(LIBRARY)')"
+export TEST_SLANG_ROOT="$PWD/shaders/shaders_slang"
+POP2_SHARED_DESKTOP=1 SDL_AUDIODRIVER=dummy python -m unittest -q tests.test_shader_session tests.test_clip_planes
+```
+
+### Windows
+
 From a fresh shell with the two `TEST_SLANG_*` paths set, use the following
 checks. Omitting these paths skips tests that need real local presets or a
 runtime. The session tests use imported assets and hidden Tk windows.
 
 ```powershell
+$env:TEST_SLANG_RUNTIME = (Resolve-Path 'shaders/librashader.dll').Path
+$env:TEST_SLANG_ROOT = (Resolve-Path 'shaders/shaders_slang').Path
 $env:POP2_SHARED_DESKTOP = '1'
 $env:SDL_AUDIODRIVER = 'dummy'
 .venv/Scripts/python.exe -m unittest -q tests.test_shader_menu tests.test_shader_session tests.test_slang_preset tests.test_slang_worker tests.test_display_filters tests.test_display_refresh tests.test_preferences tests.test_bitmap_presenter tests.test_frame_motion

@@ -30,9 +30,10 @@ Press **Alt+Shift+F** to cycle filters while playing. Add **Ctrl** to go
 backwards. In a preview the shortcut changes only the preview until you
 press **Enter**.
 
-The Windows x64 ZIP includes [CRT Aperture and CRT Royale](SLANG.md).
-Find them and the file chooser under **External shader**. The shortcut includes up to two presets you have
-already applied in this session. It never opens a new file.
+On Windows, Linux and macOS, **External shader** lets you try the included
+[CRT Aperture and CRT Royale](SLANG.md) or choose a compatible `.slangp`
+file. **Alt+Shift+F** also cycles through up to two presets you've applied
+in this session. It never opens a new file.
 
 ## Image size
 
@@ -84,7 +85,11 @@ the same as Original.
 
 ## Graphics support
 
-The CRT filters and fractional Sharp scaling use OpenGL 3.3. If the
+The built-in CRT filters and fractional Sharp scaling use OpenGL 3.3. If the
 graphics context is unavailable, the Display page shows a warning and
 the game uses Original for the rest of the session. Integer scaling still
 works. Restart the game to retry the graphics driver.
+
+An external preset can require a newer version of OpenGL. If it fails
+to load, the preview keeps your previous filter. See
+[shader compatibility and troubleshooting](SLANG.md#troubleshooting).

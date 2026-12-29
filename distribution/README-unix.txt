@@ -31,6 +31,15 @@ First launch
   You can safely cancel the import. If it gets interrupted, reopen the
   game so it can restore your previous files.
 
+Display filters
+  In Display settings > External shader, try CRT Aperture or CRT Royale.
+  Choose file... opens a compatible local .slangp preset. Keep its related
+  files together. Press Enter to apply the preview or Esc to cancel.
+  Both included presets work offline with a compatible OpenGL driver.
+
+  On Linux, keep the shaders folder beside PoP2Mac. On macOS, both
+  presets are inside PoP2Mac.app. Keep your own files outside the app.
+
 Soundtracks
   Open F1 > Options > Sound settings > Soundtrack. Macintosh is the default.
   The CD Collection automatically adds Sound Blaster and PC Speaker.

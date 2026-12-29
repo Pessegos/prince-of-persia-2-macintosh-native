@@ -1005,7 +1005,7 @@ lack enemy health or sound cues. Preview plays just the effects.
 | Option | What to choose |
 | --- | --- |
 | Resolution | 2× (1024 × 768), 4× (2048 × 1536, default) or 6× (3072 × 2304). The filter renders at the chosen size. |
-| Filter | **Original** by default. Choose CRT Macintosh or CRT Arcade for the built-in tubes. On Windows x64, the [Slang installation](SLANG.md) adds CRT Aperture, CRT Royale and custom presets you have applied in Display settings. |
+| Filter | **Original** by default. Choose CRT Macintosh, CRT Arcade, [CRT Aperture, CRT Royale](SLANG.md) or a custom preset you've applied in Display settings. |
 | Quality | Compact favours smaller files. High is the default for sharing. Both use 4:2:0. Maximum tries 4:4:4 to preserve fine coloured details, especially on CRT masks. |
 | Encoder | Auto can choose the CPU over a slow GPU. GPU requests hardware with CPU fallback. CPU skips hardware encoding. Filters still need a working OpenGL driver. |
 | Audio | Effects only by default. Choose any available combination of Macintosh, DOS Sound Blaster, DOS Roland MT-32, DOS PC Speaker and Effects only. Every track includes game effects. |
