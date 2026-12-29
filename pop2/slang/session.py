@@ -12,7 +12,7 @@ from pop2.game_ui import VISIBLE_SIZE, VISIBLE_VIEWPORT, fit_viewport
 from pop2.paths import restored, stored
 from pop2.preferences import DISPLAY_FILTERS, remember
 
-from . import PRESETS, installation, local_path, present, preset_root
+from . import PRESETS, SHIPPED, installation, local_path, present, preset_root
 from .abi import ShaderError
 from .worker import Presenter
 
@@ -99,8 +99,12 @@ class Selection:
     screens: dict = field(default_factory=dict)
 
     def saved(self):
-        return {'path': stored(self.path), 'progressive': self.action == 'shader_royale',
-                'fingerprint': self.worker.fingerprint}
+        # macOS can launch the same app at a different path each time.
+        # Only the verified shortcuts can follow a moved installation.
+        digest = self.worker.fingerprint
+        location = ({'shortcut': self.action} if SHIPPED.get(self.action) == digest
+                    else {'path': stored(self.path)})
+        return {**location, 'progressive': self.action == 'shader_royale', 'fingerprint': digest}
 
 
 def _finish(cleanup):
@@ -134,9 +138,18 @@ class ShaderSession:
         if not isinstance(saved, dict):
             return
         path, digest = saved.get('path'), saved.get('fingerprint')
-        if not isinstance(path, str) or not path or not isinstance(digest, str):
+        if not isinstance(digest, str):
             return
         if not re.fullmatch('[0-9a-f]{64}', digest) or type(saved.get('progressive')) is not bool:
+            return
+        if 'shortcut' in saved:
+            action = saved['shortcut']
+            if (self.root is not None and isinstance(action, str) and SHIPPED.get(action) == digest
+                    and saved['progressive'] == (action == 'shader_royale')):
+                self._start(action, self.root / 'crt' / PRESETS[action][0], digest)
+            return
+        # Custom and edited presets, plus selections saved by earlier builds.
+        if not isinstance(path, str) or not path:
             return
         path = restored(path)
         if not local_path(path) or path.suffix.lower() != '.slangp':

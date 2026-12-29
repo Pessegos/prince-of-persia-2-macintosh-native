@@ -10,7 +10,7 @@ from unittest.mock import patch
 from pop2 import slang
 from pop2.game_menu import GameMenu
 from pop2.preferences import DISPLAY_FILTERS
-from pop2.slang.session import enable
+from pop2.slang.session import Selection, ShaderSession, enable
 
 
 class InstallationTests(unittest.TestCase):
@@ -78,6 +78,35 @@ class InstallationTests(unittest.TestCase):
         with patch.object(slang.sys, 'platform', 'darwin'), patch('pop2.paths.BUNDLED', True), \
                 patch.object(slang.sys, 'executable', str(contents / 'MacOS/PoP2Mac')):
             self.assertEqual(slang.installation(), (library, root))
+
+    def test_only_unmodified_shortcuts_follow_a_moved_app(self):
+        session = ShaderSession(None, self.library, self.root)
+        for action, digest in slang.SHIPPED.items():
+            name, label = slang.PRESETS[action]
+            old = self.project / 'old.app/Contents/Resources/shaders/shaders_slang/crt' / name
+            selected = Selection('slang:1', label, action, old, SimpleNamespace(fingerprint=digest))
+            saved = selected.saved()
+            self.assertNotIn('path', saved)
+            with self.subTest(preset=name), patch.object(session, '_start') as start:
+                session.restore(saved)
+                start.assert_called_once_with(action, self.root / 'crt' / name, digest)
+                start.reset_mock()
+                for bad in (dict(shortcut=[]), dict(shortcut='shader_file'), dict(fingerprint='b'*64),
+                            dict(progressive=not saved['progressive'])):
+                    session.restore({**saved, **bad})
+                start.assert_not_called()
+                # Choosing the file directly must never force Royale's shortcut settings.
+                selected.action = 'shader_file'
+                session.restore(selected.saved())
+                start.assert_called_once_with('shader_file', old, digest)
+                selected.action = action
+                selected.worker.fingerprint = 'c' * 64
+                self.assertEqual(selected.saved()['path'], str(old))
+                self.assertNotIn('shortcut', selected.saved())
+                start.reset_mock()
+                session.restore(dict(path=str(self.root / 'crt' / name), fingerprint=digest,
+                                     progressive=action == 'shader_royale'))
+                start.assert_called_once_with(action, self.root / 'crt' / name, digest)
 
     def test_only_installed_shortcuts_are_active_and_browsing_always_works(self):
         self.library.touch()
