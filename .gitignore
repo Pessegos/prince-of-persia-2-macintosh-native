@@ -13,6 +13,8 @@ rendered/
 /portable/
 # Optional local Slang runtime and preset collection
 /shaders/
+/vendor/librashader/librashader.so*
+/vendor/librashader/librashader.dylib*
 .ruff_cache/
 /notas.txt
 *.pop2save

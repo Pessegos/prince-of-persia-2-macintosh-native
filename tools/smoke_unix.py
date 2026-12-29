@@ -89,7 +89,7 @@ def prepare_without_image(executable):
 
 def run(executable, *arguments):
     environment = {name: value for name, value in os.environ.items()
-                   if not name.startswith(('PYTHON', 'VIRTUAL_ENV'))}
+                   if not name.startswith(('PYTHON', 'VIRTUAL_ENV', 'POP2_SLANG_ROOT', 'POP2_SLANG_RUNTIME'))}
     result = subprocess.run([str(executable), *arguments], env=environment, capture_output=True,
                             text=True, timeout=300, cwd=Path(executable).parent)
     if result.returncode:
@@ -106,6 +106,10 @@ def smoke(archive):
         report['recomplauncher'] = {'program': launcher_program(root, executable),
                                     'prepare_without_image': prepare_without_image(executable)}
         report['smoke_test'] = run(executable, '--smoke-test')
+        report['shaders'] = run(executable, '--smoke-shaders')
+        if (report['shaders'].get('abi') != [2, 5]
+                or set(report['shaders'].get('rendered', {})) != {'aperture', 'royale'}):
+            raise RuntimeError(f"Bundled Slang check failed: {report['shaders']}")
         report['worker_pool'] = run(executable, '--smoke-pool')
         report['native'] = run(executable, '--smoke-native')
         song = Path(name) / 'song'

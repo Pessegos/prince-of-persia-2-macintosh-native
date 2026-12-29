@@ -1,4 +1,4 @@
-"""Stage only the audited OpenGL runtime and two source-form CRT presets on Windows."""
+"""Stage the two source-form CRT presets, their notices and the Windows runtime."""
 
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
@@ -53,37 +53,55 @@ def fetch(cache, name):
     return data
 
 
-def install(bundle):
+def install_presets(bundle):
     cache = ROOT / 'rendered/slang' / REVISION
     with ThreadPoolExecutor(max_workers=4) as pool:
         for name, data in zip(FILES, pool.map(lambda key: fetch(cache, key), FILES)):
             target = bundle / PREFIX / name
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
-    (bundle / DLL).write_bytes(checked((VENDOR / 'librashader.dll').read_bytes(), OPENGL_SHA256, DLL))
+
+
+def install_notices(bundle):
     notices = bundle / NOTICES
     notices.mkdir(parents=True)
     (notices / 'README.md').write_bytes((VENDOR / 'README.md').read_bytes())
     (notices / MANIFEST.name).write_bytes(MANIFEST.read_bytes())
     archive = 'Sources-and-notices.zip'
     (notices / archive).write_bytes(checked((VENDOR / archive).read_bytes(), NOTICES_SHA256, archive))
+
+
+def install(bundle):
+    install_presets(bundle)
+    (bundle / DLL).write_bytes(checked((VENDOR / 'librashader.dll').read_bytes(), OPENGL_SHA256, DLL))
+    install_notices(bundle)
     return dict(runtime='librashader 0.12.0', backend='OpenGL', dll_sha256=OPENGL_SHA256,
                 sources_sha256=NOTICES_SHA256, presets=list(PRESETS), revision=REVISION)
 
 
+def validate_file(path, expected):
+    if path.is_symlink() or not path.is_file():
+        raise ValueError(f'Missing Slang file: {path.name}')
+    checked(path.read_bytes(), expected, path.name)
+
+
 def validate(bundle):
-    expected = {PREFIX + name: checksum for name, checksum in FILES.items()}
-    expected[DLL] = OPENGL_SHA256
-    expected[f'{NOTICES}/Sources-and-notices.zip'] = NOTICES_SHA256
-    for name in expected:
-        path = bundle / name
-        if not path.is_file():
-            raise ValueError(f'Missing Slang file: {name}')
-        checked(path.read_bytes(), expected[name], name)
+    validate_file(bundle / DLL, OPENGL_SHA256)
+    validate_notices(bundle)
+    validate_presets(bundle)
+
+
+def validate_notices(bundle):
+    validate_file(bundle / NOTICES / 'Sources-and-notices.zip', NOTICES_SHA256)
     for source in (VENDOR / 'README.md', MANIFEST):
         path = bundle / NOTICES / source.name
         if not path.is_file() or path.read_text('utf-8') != source.read_text('utf-8'):
             raise ValueError(f'Missing or changed Slang notice: {source.name}')
+
+
+def validate_presets(bundle):
+    for name, checksum in FILES.items():
+        validate_file(bundle / PREFIX / name, checksum)
     # A preset change must neither break the graph nor silently ship unused content.
     root = bundle / PREFIX
     used = set(CREDITS)

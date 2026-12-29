@@ -14,6 +14,11 @@ on:
   pull_request:
     paths:
       - 'tools/build_unix.py'
+      - 'tools/build_slang*.py'
+      - 'vendor/librashader/**'
+      - 'pop2/slang/**'
+      - 'tests/test_slang*.py'
+      - 'tests/test_shader*.py'
       - 'tools/build_ffmpeg.py'
       - 'tools/build_ffmpeg.sh'
       - 'pop2/clip_*.py'
@@ -48,7 +53,7 @@ jobs:
     # Ubuntu 22.04's glibc 2.35: the oldest base still offered, so the build
     # runs on more distributions (SteamOS included) than one made on 24.04+.
     runs-on: ubuntu-22.04
-    timeout-minutes: 40
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v7
       - name: Build the MIDI renderer (glibc 2.28, static C++ runtime)
@@ -70,9 +75,13 @@ jobs:
       - name: Virtual display for the Tk checks
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb nasm zstd
+          sudo apt-get install -y xvfb nasm zstd libgl1-mesa-dri
           Xvfb :99 -screen 0 1600x1000x24 &
           echo "DISPLAY=:99" >> "$GITHUB_ENV"
+      - name: Build and test Slang on Mesa
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: sh tools/check_slang_unix.sh
       - name: Packaging contracts without original game files
         run: python -m unittest -q tests.test_windows_distribution tests.test_clip_encoder tests.test_project_layout tests.test_native_renderer
       - name: Package Linux tar.gz
@@ -99,7 +108,7 @@ jobs:
           - runner: macos-15-intel
             arch: x86_64
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 40
+    timeout-minutes: 50
     env:
       # The renderer's std::format needs macOS 13.3's floating-point to_chars.
       MACOSX_DEPLOYMENT_TARGET: '13.3'
@@ -112,9 +121,11 @@ jobs:
           cache-dependency-path: |
             requirements.txt
             requirements-build.txt
+      - run: python -m pip install -r requirements-build.txt
+      - name: Build and test Slang on macOS
+        run: sh tools/check_slang_unix.sh
       - name: Build the MIDI renderer from upstream source
         run: sh tools/build_smssynth.sh
-      - run: python -m pip install -r requirements-build.txt
       - name: Packaging contracts without original game files
         run: python -m unittest -q tests.test_windows_distribution tests.test_clip_encoder tests.test_project_layout tests.test_native_renderer
       - name: Package macOS app ZIP (ad-hoc signed, not notarized)

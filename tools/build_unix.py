@@ -2,7 +2,7 @@
 
     python -m tools.build_unix --version dev
 
-Needs the MIDI renderer built first (sh tools/build_smssynth.sh). Unlike the
+Build the MIDI renderer and native Slang library first (see docs/LINUX_MACOS_BUILDS.md). Unlike the
 Windows ZIP there is no separate signed import interpreter: the one PyInstaller
 executable also runs the import and cache workers (pop2.child_process).
 The macOS app is ad-hoc signed only, not notarized.
@@ -19,7 +19,7 @@ import sys
 import tarfile
 import tempfile
 
-from tools import build_ffmpeg
+from tools import build_ffmpeg, build_slang, build_slang_unix
 from tools.build_windows import (DEPENDENCIES, FORBIDDEN_SUFFIXES, ROOT, SUPPORT_FILES, build_info,
                                  copy_notices, validate_version)
 
@@ -34,7 +34,7 @@ HIDDEN_IMPORTS = ['pygame.mixer', 'mido', 'numpy', 'unicorn', 'tkinter', 'PIL.Im
                   'pop2.worker_app', 'pop2.preview_cache', 'pop2.development_map',
                   'tools.extract_assets', 'tools.workers',
                   # Unicorn loads this by name only when a DOS sound driver starts.
-                  'unicorn.unicorn_py3.arch.intel', 'moderngl', 'glcontext']
+                  'unicorn.unicorn_py3.arch.intel', 'moderngl', 'glcontext', 'pop2_slang_build']
 
 
 def target_name(version):
@@ -45,7 +45,14 @@ def target_name(version):
 
 
 def validate_bundle(directory, executable, extras=None):
+    mac = extras is not None
+    code, data = build_slang_unix.locations(directory, mac)
+    allowed = {data / build_slang.PREFIX / name for name in build_slang.FILES}
     for path in directory.rglob('*'):
+        if path.is_relative_to(data / 'shaders'):
+            if path.is_symlink() or (not path.is_dir() and path not in allowed):
+                raise ValueError(f'Unexpected bundled shader: {path.name}')
+            continue
         if not path.is_file() or path.is_symlink():
             continue
         relative = path.relative_to(directory)
@@ -65,8 +72,9 @@ def validate_bundle(directory, executable, extras=None):
     for path in (executable, *renderers):
         if not (path.is_file() and path.stat().st_mode & 0o111):
             raise ValueError(f'Missing or non-executable program: {path.relative_to(directory)}')
-    code = directory / ('Contents/Frameworks' if extras else '_internal')
     build_ffmpeg.validate(code / 'vendor/ffmpeg/ffmpeg', extras or directory)
+    info = json.loads(((extras or directory) / 'BUILD-INFO.json').read_text('utf-8'))
+    build_slang_unix.validate(directory, extras or directory, info['slang']['library_sha256'], mac=mac)
 
 
 def build(version, output):
@@ -83,6 +91,7 @@ def build(version, output):
     output.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix='build-', dir=output))
     info = build_info(version)
+    info['slang'] = build_slang_unix.prepare(work)
     encoder = build_ffmpeg.prepare(work, output, version)
     info['ffmpeg'] = encoder.info
     info['renderer_sha256'] = hashlib.sha256(RENDERER.read_bytes()).hexdigest()
@@ -101,7 +110,7 @@ for name in {DEPENDENCIES!r}:
     data += copy_metadata(name, recursive=True)
 binaries = collect_dynamic_libs('unicorn', search_patterns=['*.so', '*.so.*', '*.dylib']) + [({str(RENDERER)!r}, 'vendor/smssynth'), ({str(OPL_LIBRARY)!r}, 'vendor/nuked-opl3'), ({str(MT32_LIBRARY)!r}, 'vendor/munt')]
 binaries.append(({str(encoder.binary)!r}, 'vendor/ffmpeg'))
-a = Analysis([{str(ROOT / 'distribution/desktop_entry.py')!r}], pathex=[{str(ROOT)!r}],
+a = Analysis([{str(ROOT / 'distribution/desktop_entry.py')!r}], pathex=[{str(ROOT)!r}, {str(work)!r}],
              datas=data, binaries=binaries, hiddenimports={HIDDEN_IMPORTS!r},
              excludes=['pytest', 'IPython'])
 pyz = PYZ(a.pure)
@@ -143,8 +152,9 @@ if {mac!r}:
     for name in MT32_NOTICES:
         shutil.copy2(ROOT / 'vendor/munt' / name, mt32_notices / name)
     name = target_name(version)
+    app = work / 'dist/PoP2Mac.app' if mac else folder
+    build_slang_unix.install(app, extras, mac=mac)
     if mac:
-        app = work / 'dist/PoP2Mac.app'
         validate_bundle(app, app / 'Contents/MacOS/PoP2Mac', extras)
         staging = work / 'zip/PoP2Mac'
         staging.mkdir(parents=True)
