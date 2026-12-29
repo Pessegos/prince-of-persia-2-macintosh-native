@@ -1,7 +1,9 @@
 import json
+from pathlib import Path
 import struct
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 import textwrap
 from types import SimpleNamespace
 import unittest
@@ -9,6 +11,7 @@ from unittest.mock import Mock, patch
 
 from PIL import Image
 
+from pop2 import build_info
 from pop2.app_window import ICON_DIR, create_root
 from tools.build_app_icon import build_icon
 
@@ -53,6 +56,63 @@ def native_icon_image(icon):
         gdi.DeleteDC(dc)
         gdi.DeleteObject(info.color)
         gdi.DeleteObject(info.mask)
+
+
+class BuildIdentityTests(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.project = Path(folder.name)
+        code = self.project / "_internal"
+        code.mkdir()
+        self.embedded = code / "build-info.json"
+        self.external = self.project / "BUILD-INFO.json"
+        paths = patch.multiple(build_info, CODE_DIR=code, PROJECT_DIR=self.project)
+        paths.start()
+        self.addCleanup(paths.stop)
+        self.addCleanup(build_info.build_tag.cache_clear)
+
+    def test_release_uses_embedded_version_for_game_and_launcher(self):
+        from pop2.launcher.app import build_label
+
+        self.embedded.write_text('{"version":"v0.9"}', encoding="utf-8")
+        self.external.write_text('{"version":"v0.8"}', encoding="utf-8")
+        self.assertEqual(build_info.about_label(), "Version 0.9")
+        self.assertEqual(build_label(self.project), "Version 0.9")
+        title = "Prince of Persia 2 Macintosh Native"
+        self.assertEqual(build_info.game_title(with_guard=True), title)
+        self.assertEqual(build_info.game_title(with_guard=False), title + " - Animation Preview")
+
+    def test_external_version_and_prerelease_suffix(self):
+        for tag, label in (("1.0", "Version 1.0"), ("v0.1.0-alpha.1", "Version 0.1.0-alpha.1")):
+            with self.subTest(tag=tag):
+                self.external.write_text(json.dumps({"version": tag}), encoding="utf-8")
+                build_info.build_tag.cache_clear()
+                self.assertEqual(build_info.about_label(), label)
+                self.assertNotIn("(WIP)", build_info.game_title(with_guard=True))
+
+    def test_missing_invalid_and_development_metadata_keep_wip(self):
+        from pop2.launcher.app import build_label
+
+        self.assertEqual(build_info.about_label(), "Development build")
+        self.assertTrue(build_info.game_title(with_guard=True).endswith(" (WIP)"))
+        self.external.write_text('{"version":"v0.8"}', encoding="utf-8")
+        for data in ("{", "{}", '{"version":9}', '{"version":"dev"}', '{"version":"pr"}',
+                     '{"version":"v0.9-dev"}'):
+            with self.subTest(data=data):
+                self.embedded.write_text(data, encoding="utf-8")
+                build_info.build_tag.cache_clear()
+                self.assertEqual(build_info.about_label(), "Development build")
+                self.assertTrue(build_info.game_title(with_guard=True).endswith(" (WIP)"))
+                self.assertTrue(build_info.game_title(with_guard=False).endswith(" Preview (WIP)"))
+                self.assertEqual(build_label(self.project), "Development build")
+
+    def test_launcher_preview_keeps_its_own_label(self):
+        from pop2.launcher.app import build_label
+
+        self.embedded.write_text('{"version":"launcher-preview"}', encoding="utf-8")
+        self.assertEqual(build_label(self.project), "Launcher preview")
+        self.assertEqual(build_info.about_label(), "Development build")
 
 
 class ApplicationIconTests(unittest.TestCase):

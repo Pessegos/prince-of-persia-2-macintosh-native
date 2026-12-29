@@ -1,7 +1,6 @@
 """Native launcher controller. Only the Tk thread owns windows and images."""
 
 import gc
-import json
 from math import ceil
 from pathlib import Path
 from queue import Empty, Queue
@@ -14,7 +13,7 @@ import webbrowser
 
 from PIL import ImageTk
 
-from pop2 import tk_pointer
+from pop2 import build_info, tk_pointer
 from pop2.app_window import create_root
 from pop2.asset_import import AssetImport, overall
 from pop2.import_advice import REPOSITORY_URL, preflight, problem
@@ -61,13 +60,9 @@ def system_theme():
 
 
 def build_label(project):
-    try:
-        version = json.loads((project / "BUILD-INFO.json").read_text(encoding="utf-8"))[
-            "version"
-        ]
-    except (OSError, ValueError, TypeError, KeyError):
-        return "Development build"
-    return "Launcher preview" if version == "launcher-preview" else f"Version {version}"
+    if build_info.build_tag(project) == "launcher-preview":
+        return "Launcher preview"
+    return build_info.about_label(project)
 
 
 def check_and_import(image, project, task, messages):

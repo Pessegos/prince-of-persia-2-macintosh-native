@@ -3198,6 +3198,17 @@ class GameMenuSceneTests(unittest.TestCase):
         self.assertIn("Alt-T", labels)
         self.assertFalse(any("+" in label for label in labels))
 
+    def test_about_shows_the_running_build(self):
+        font = self.scene.ui_font
+        menu = GameMenu(page="about")
+        for tag, label in (("v0.9", "Version 0.9"), ("dev", "Development build")):
+            with self.subTest(tag=tag), patch("pop2.build_info.build_tag", return_value=tag), \
+                    patch.object(font, "text", wraps=font.text) as text:
+                menu.draw(self.scene.native_viewport, font)
+                labels = [call.args[0] for call in text.call_args_list]
+                self.assertIn(label, labels)
+                self.assertNotIn("Work in progress", labels)
+
     def test_about_credit_fits_below_the_button_inside_the_dialog(self):
         font = self.scene.ui_font
         menu = GameMenu(page="about")

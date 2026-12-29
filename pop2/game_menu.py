@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from PIL import Image, ImageColor, ImageDraw
 
 from pop2.game_ui import DevelopmentMenu, PLAYFIELD_VIEWPORT, VISIBLE_SIZE, centered_panel
-from pop2 import hall_view, menu_theme
+from pop2 import build_info, hall_view, menu_theme
 from pop2.dropdown import Dropdown, selector_arrow
 from pop2.menu_theme import c
 from pop2.paths import PORTABLE
@@ -1051,7 +1051,7 @@ class GameMenu:
         elif self.page == "about":
             text("Prince of Persia 2", 256, panel_top + 20, gold, "center", 312)
             text("Macintosh Native", 256, panel_top + 46, align="center")
-            text("Work in progress", 256, panel_top + 78, muted, "center")
+            text(build_info.about_label(), 256, panel_top + 78, muted, "center", 312)
             button(self.ABOUT_BUTTON, "Back" if self.return_to_menu else "Close", True)
             # Clear of the frame's inner edge (the frame stands a few units inside the panel).
             # The peach takes the credit's old right edge; the name moves left of it.

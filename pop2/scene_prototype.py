@@ -63,7 +63,7 @@ from pop2.control_mapping import (
     facing_for_direction,
     jump_sequence_for_input,
 )
-from pop2 import menu_theme
+from pop2 import build_info, menu_theme
 from pop2.mac_input import DirectionalInput, plan_step, read_keyboard, sample_modifier
 from pop2.opening_animation import GLASS_POSITIONS
 from pop2.harbor import SHIP_CLIMB_SEQUENCE
@@ -366,9 +366,7 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
 
         # Prepare menu metadata before the animation clock starts, not on F3.
         self.development_levels()
-        self.create_window("Prince of Persia 2 Macintosh Native (WIP)" if with_guard
-                           else "Prince of Persia 2 Macintosh Native - Animation Preview (WIP)",
-                           scale=SCALE, root=root)
+        self.create_window(build_info.game_title(with_guard=with_guard), scale=SCALE, root=root)
         self._bind_game('<Destroy>', self.destroy_practice, add='+')
         self._bind_game('<Destroy>', self.close_livesplit, add='+')
         self.follow_pending_ghost()
