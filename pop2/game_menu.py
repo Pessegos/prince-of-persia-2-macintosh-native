@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 
 from PIL import Image, ImageColor, ImageDraw
 
-from pop2.game_ui import DevelopmentMenu, VISIBLE_SIZE, centered_panel
+from pop2.game_ui import DevelopmentMenu, PLAYFIELD_VIEWPORT, VISIBLE_SIZE, centered_panel
 from pop2 import hall_view, menu_theme
 from pop2.dropdown import Dropdown, selector_arrow
 from pop2.menu_theme import c
@@ -1119,9 +1119,16 @@ class GameMenu:
                 bottom = self.ROW_TOP + (self.VISIBLE_ROWS - 1) * self.ROW_HEIGHT
                 draw.polygon(((437, bottom + 6), (443, bottom + 6),
                               (440, bottom + 10)), fill=gold)
-            if not self.items[self.focus].enabled:
-                text("Save unavailable right now" if self.items[self.focus].action == 'save'
-                     else "Not implemented yet", 256, panel[3] + 5, muted, "center")
+            selected = self.items[self.focus]
+            if not selected.enabled:
+                hint = "Save unavailable right now" if selected.action == "save" else "Unavailable right now"
+                if self.practicing:
+                    hint = {"save": "Saving is disabled during practice",
+                            "open": "Loading is disabled during practice"}.get(selected.action, hint)
+                # The frame extends past the panel by a different amount in each theme.
+                frame = menu_theme.frame_rect(panel, clear_sides=True)
+                center = (frame[3] + PLAYFIELD_VIEWPORT[3]) // 2
+                text(hint, 256, center, muted, "center", center_y=True)
         menu_theme.watermark(image, panel)
         if self.dropdown and self.page in ("screenshots", *self.SETTING_PAGES):
             self.draw_dropdown(image, draw, text)

@@ -324,7 +324,8 @@ class GameMenuModelTests(unittest.TestCase):
         self.assertEqual(menu.key("Return"), "new_game")
 
     def test_disabled_items_are_visible_but_never_activate(self):
-        menu = GameMenu()
+        menu = GameMenu(practicing=True, save_available=False)
+        self.assertEqual([item.action for item in menu.items if not item.enabled], ['save', 'open'])
         for index, item in enumerate(menu.items):
             if not item.enabled:
                 menu.focus = index
@@ -3038,6 +3039,36 @@ class GameMenuSceneTests(unittest.TestCase):
                          if page in menu.LIST_PAGES else menu.BUTTONS):
                 self.assertTrue(0 <= rect[0] < rect[2] <= 512)
                 self.assertTrue(0 <= rect[1] < rect[3] <= 384)
+
+    def test_save_and_load_hints_fit_between_each_themed_frame_and_the_health_strip(self):
+        from pop2 import menu_theme
+
+        self.addCleanup(menu_theme.use, menu_theme.current())
+        font = self.scene.ui_font
+        viewport = Image.new("RGBA", (512, 384), "black")
+        for theme in menu_theme.THEMES.values():
+            menu_theme.use(theme)
+            for practicing, action, message in (
+                    (True, 'save', 'Saving is disabled during practice'),
+                    (True, 'open', 'Loading is disabled during practice'),
+                    (False, 'save', 'Save unavailable right now')):
+                with self.subTest(theme=theme.name, message=message):
+                    menu = GameMenu(practicing=practicing, save_available=False)
+                    plain = menu.draw(viewport, font)
+                    menu.focus = next(i for i, item in enumerate(menu.items) if item.action == action)
+                    with patch.object(font, 'text', wraps=font.text) as labels:
+                        image = menu.draw(viewport, font)
+                    self.assertIn(message, [call.args[0] for call in labels.call_args_list])
+                    # Measure the actual ink, including ascenders and descenders.
+                    footer = (0, menu.PANEL[3], 512, viewport.height)
+                    diff = ImageChops.difference(image.crop(footer), plain.crop(footer)).convert('RGB')
+                    self.assertIsNotNone(diff.getbbox())
+                    _, top, _, bottom = diff.getbbox()
+                    frame = menu_theme.frame_rect(menu.PANEL, clear_sides=True)
+                    above = footer[1] + top - (frame[3] + 1)
+                    below = PLAYFIELD_VIEWPORT[3] - (footer[1] + bottom)
+                    self.assertGreaterEqual(min(above, below), 3)
+                    self.assertLessEqual(abs(above - below), 1)
 
     def test_centered_panels_and_controls_are_drawn_at_their_mouse_coordinates(self):
         from pop2.game_ui import DevelopmentMenu
