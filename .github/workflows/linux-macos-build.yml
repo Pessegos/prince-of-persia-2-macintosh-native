@@ -8,6 +8,11 @@ on:
         required: true
         default: dev
         type: string
+      platform:
+        description: Test packages to build
+        type: choice
+        default: all
+        options: [all, linux, macos]
   push:
     tags:
       - 'v*'
@@ -53,6 +58,7 @@ env:
 
 jobs:
   linux:
+    if: github.event_name != 'workflow_dispatch' || inputs.platform != 'macos'
     # Ubuntu 22.04's glibc 2.35: the oldest base still offered, so the build
     # runs on more distributions (SteamOS included) than one made on 24.04+.
     runs-on: ubuntu-22.04
@@ -102,6 +108,7 @@ jobs:
             rendered/linux/smoke-report.json
 
   macos:
+    if: github.event_name != 'workflow_dispatch' || inputs.platform != 'linux'
     strategy:
       fail-fast: false
       matrix:

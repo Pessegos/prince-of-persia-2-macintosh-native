@@ -70,8 +70,9 @@ with GPU acceleration when checking hardware performance.
 The `Linux and macOS builds` workflow does the same for Linux x86_64 (built on
 Ubuntu 22.04, renderer built in the manylinux_2_28 image, so glibc 2.35 or
 newer is needed), macOS arm64 and macOS Intel, then tests each archive outside
-the checkout. It runs on tags, manually, and on pull requests that touch the
-packaging. Each artifact includes the same corresponding-source ZIP under
+the checkout. Tags and pull requests that touch packaging run both platforms.
+Manual runs default to both and can target just Linux or macOS with the
+`platform` input. Each artifact includes the same corresponding-source ZIP under
 `source/`. [Publish one copy](CLIP_ENCODER.md#release-checklist) with the
 game downloads for that version.
 
