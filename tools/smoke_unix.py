@@ -98,10 +98,15 @@ def run(executable, *arguments):
 
 
 def smoke(archive):
+    from tools import build_slang_unix
     from tools.extract_audio import render_midi
 
     with tempfile.TemporaryDirectory() as name:
         root, executable, synth = extract(archive, name)
+        mac = executable.parent.name == 'MacOS'
+        info = json.loads((root / 'BUILD-INFO.json').read_text('utf-8'))
+        build_slang_unix.validate(executable.parents[2] if mac else root, root,
+                                  info['slang']['library_sha256'], mac=mac)
         report = {'archive': Path(archive).name}
         report['recomplauncher'] = {'program': launcher_program(root, executable),
                                     'prepare_without_image': prepare_without_image(executable)}

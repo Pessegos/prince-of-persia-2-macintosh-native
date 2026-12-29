@@ -1,5 +1,6 @@
 """Build the native OpenGL-only librashader for Linux or macOS from the pinned sources."""
 
+import argparse
 from hashlib import sha256
 from io import BytesIO
 import os
@@ -70,6 +71,20 @@ def prepare(work):
                 sources_sha256=shaders.NOTICES_SHA256, presets=list(shaders.PRESETS), revision=shaders.REVISION)
 
 
+def checkout_presets():
+    """Set up source play without writing into an existing shader collection."""
+    collection = shaders.ROOT / shaders.PREFIX
+    if collection.exists() or collection.is_symlink():
+        shaders.validate_presets(shaders.ROOT)
+        return
+    collection.parent.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=collection.parent) as tmp:
+        staging = Path(tmp)
+        shaders.install_presets(staging)
+        shaders.validate_presets(staging)
+        (staging / shaders.PREFIX).rename(collection)
+
+
 def locations(directory, mac):
     if mac:
         return directory / 'Contents/Frameworks', directory / 'Contents/Resources'
@@ -101,4 +116,10 @@ def validate(directory, notices, digest, *, mac):
 
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--with-presets', action='store_true',
+                        help='Also install the two verified presets for source play in a fresh checkout')
+    args = parser.parse_args()
     build()
+    if args.with_presets:
+        checkout_presets()

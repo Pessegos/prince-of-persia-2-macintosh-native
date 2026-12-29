@@ -57,7 +57,7 @@ jobs:
       - name: Portable Windows paths and worker routing
         run: python -m unittest -q tests.test_windows_distribution tests.test_clip_encoder
       - name: Display menu, optional Slang installation and preset validation
-        run: python -m unittest -q tests.test_shader_menu tests.test_slang_preset
+        run: python -m unittest -q tests.test_shader_menu tests.test_slang_preset tests.test_slang_unix
       - name: Source launcher and the real MIDI renderer on this system
         run: python -m unittest -q tests.test_bootstrap tests.test_native_renderer tests.test_sdl_library
       - name: Native input sampling, routing and consumption without original game files

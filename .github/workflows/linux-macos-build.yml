@@ -15,6 +15,7 @@ on:
     paths:
       - 'tools/build_unix.py'
       - 'tools/build_slang*.py'
+      - 'tools/check_slang_unix.sh'
       - 'vendor/librashader/**'
       - 'pop2/slang/**'
       - 'tests/test_slang*.py'
@@ -24,6 +25,8 @@ on:
       - 'pop2/clip_*.py'
       - 'pop2/video_*.py'
       - 'tests/test_clip_encoder.py'
+      - 'tests/test_clip_planes.py'
+      - 'tests/test_clip_filters.py'
       - 'tests/test_video_*.py'
       - 'tools/build_smssynth.sh'
       - 'tools/build_opl.py'
