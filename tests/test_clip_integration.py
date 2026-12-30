@@ -229,10 +229,14 @@ class ClipWindowTests(HallWindow, unittest.TestCase):
         self.click('range')
         self.assertEqual((panel.start, panel.stop), (0, viewer.total))
         self.assertNotIn('format', panel.controls)
-        self.click('scale')
-        self.assertEqual(panel.settings.scale, 6)
-        self.key('Return', flags=1)
-        self.assertEqual(panel.settings.scale, 4)
+        original_size = panel.estimated_size
+        with patch('pop2.video_menu.Footage.recording', side_effect=AssertionError('Rescanned the same range')):
+            self.click('scale')
+            self.assertEqual(panel.settings.scale, 6)
+            self.assertGreater(panel.estimated_size, original_size)
+            self.key('Return', flags=1)
+            self.assertEqual(panel.settings.scale, 4)
+            self.assertEqual(panel.estimated_size, original_size)
         self.click('quality')
         self.key('Left')
         self.click('encoder')
@@ -262,6 +266,7 @@ class ClipWindowTests(HallWindow, unittest.TestCase):
     def test_story_range_follows_the_open_perspective_not_the_cutscene_switch(self):
         from pop2.cutscenes import CHAPTER_BY_KEY
         from pop2.speedrun_hud import timer_text
+        from pop2.video_menu import estimate
 
         page, viewer = self.open()
         viewer.cutscenes = False
@@ -280,11 +285,16 @@ class ClipWindowTests(HallWindow, unittest.TestCase):
             self.click('range')
             self.assertTrue(panel.full)
             self.assertFalse(panel.story)
+            gameplay = panel.estimated_size
+            self.assertIn(estimate(gameplay), self.labels())
             self.click('range')
             self.assertNotIn('format', panel.controls)
             self.assertEqual((panel.start, panel.stop), (0, viewer.total))
             with patch('pop2.video_menu.timer_text', wraps=timer_text) as text:
                 labels = self.labels()
+            movie = panel.estimated_size
+            self.assertGreater(movie, gameplay)
+            self.assertIn(estimate(movie), labels)
             label = '4 scenes' if ending else '2 scenes'
             self.assertEqual(text.call_args.args[1], 'Full + story    ' + label)
             self.assertIn('Intro, story, ending and credits.' if ending else 'Intro and scenes reached so far.',
@@ -294,6 +304,7 @@ class ClipWindowTests(HallWindow, unittest.TestCase):
             self.assertEqual(viewer.stories[viewer.track], cues)
             self.click('range')
             self.assertEqual((panel.start, panel.stop), (10, viewer.total - 5))
+            self.assertNotIn(estimate(movie), self.labels())
             self.key('Return', flags=1)
             with patch.object(panel.videos.queue, 'submit') as submit, patch.object(panel, 'show_exports'):
                 self.assertTrue(panel.export(page, self.path.with_name('story.mp4')))

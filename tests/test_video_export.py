@@ -18,12 +18,14 @@ import numpy as np
 from PIL import Image
 
 from pop2.clip_audio import SAMPLES
+from pop2.clip_estimate import Footage
 from pop2.clip_mix import Mix
 from pop2.clip_mp4 import _write, check_device, command, encode
 from pop2.clip_profiles import candidates, full_colour_profiles, video_options
 from pop2.clip_settings import LABELS, Settings, installed_sources
 from pop2.clip_stream import has_full_colour, header, name_tracks
 from pop2.clip_video import Clip, encoder, spans
+from pop2.cutscenes import CHAPTER_BY_KEY
 from pop2.ghost_sound import MUSIC, SILENCE
 from pop2.ghost_track import Track
 from tests.test_ghost_track import TestResources, pose, segment
@@ -31,6 +33,102 @@ from tests.test_ghost_track import TestResources, pose, segment
 
 def box(tag, data):
     return struct.pack('>I', len(data) + 8) + tag + data
+
+
+class SizeTests(unittest.TestCase):
+    def test_partial_frames_visits_and_level_cuts_use_the_export_interval(self):
+        track = Track()
+        segment(track, 3, [pose(1), pose(1, duration=6), pose(2)])
+        segment(track, 4, [pose(2), pose(3, duration=6)])
+        for start in range(track.ticks):
+            for stop in range(start + 1, track.ticks + 1):
+                pictures = list(spans(track, start, stop))
+                rooms = set()
+                for tick, _ in pictures:
+                    part = track.section_at(tick)
+                    rooms.add((part.number, part.visit_at(tick - part.start)))
+                clip = Footage.recording(track, start, stop)
+                self.assertEqual((clip.seconds, clip.frames, clip.changes),
+                                 ((stop - start) / 60, len(pictures), len(rooms) - 1))
+
+    def test_equal_duration_can_include_more_motion_and_room_changes(self):
+        options = Settings(4, 'Maximum', filter='shader_royale')
+        fight = Footage(10, 100, 0)
+        run = Footage(10, 120, 0)
+        self.assertLess(fight.megabytes(options), run.megabytes(options))
+        self.assertLess(run.megabytes(options), replace(run, changes=3).megabytes(options))
+
+    def test_motion_sampling_is_bounded_and_stays_inside_the_trim(self):
+        track = Track()
+        part = segment(track, 6, [pose(1)] * 300 + [pose(1, x=i) for i in range(300)])
+        with patch.object(part, 'pose_at', wraps=part.pose_at) as read:
+            still = Footage.recording(track, 0, 1500)
+        self.assertLessEqual(read.call_count, 64)
+        moving = Footage.recording(track, 1500, 3000)
+        self.assertEqual(still.frames, moving.frames)
+        self.assertLess(still.megabytes(Settings()), moving.megabytes(Settings()))
+
+    def test_story_includes_only_recorded_openings_and_reached_exits(self):
+        from pop2.clip_story import INTRO
+
+        track = Track()
+        segment(track, 1, [pose(1)]).opening = bytes(20)
+        segment(track, 2, [pose(1)]).opening = bytes(8)
+        segment(track, 3, [pose(1)])
+        plain = Footage.recording(track, 0, track.ticks)
+        self.assertEqual((plain.opening, plain.exits, plain.chapters), (0, (), ()))
+        story = Footage.recording(track, 0, track.ticks, [INTRO, CHAPTER_BY_KEY['voyage']])
+        self.assertEqual(story, replace(plain, opening=28, exits=(1,), chapters=('intro', 'voyage')))
+        options = Settings(tracks=('mac', 'dos-speaker'))
+        self.assertLess(plain.megabytes(options), story.megabytes(options))
+        self.assertLess(story.megabytes(replace(options, tracks=('dos-speaker', 'mac'))),
+                        story.megabytes(options))
+        self.assertEqual(story.megabytes(replace(options, tracks=('effects', 'mac'))),
+                         story.megabytes(options))
+
+    @patch('pop2.clip_profiles.hardware', lambda: ('nvenc',))
+    def test_measured_windows_movies_with_five_tracks(self):
+        # v0.9 exports, decimal MB. The story clock adds 1,475 untimed
+        # gameplay updates plus 13 scenes to this 41:38 recording.
+        run = Footage(2498, 29134, 276)
+        story = replace(run, opening=28, exits=(1, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14),
+                        chapters=('intro', 'voyage', 'discovery', 'tree1', 'carpet', 'vision', 'tree2',
+                                  'horse', 'tree3', 'tower', 'spell', 'happy', 'credits'))
+        original = Settings(tracks=tuple(LABELS))
+        royale = replace(original, filter='shader_royale', quality='Maximum')
+        self.assertAlmostEqual(run.megabytes(original), 615, delta=45)
+        self.assertAlmostEqual(story.megabytes(royale), 6457, delta=320)
+
+    def test_software_maximum_can_compress_clean_blocks_better_than_high(self):
+        # Two packaged Windows exports of the same rooftop sequence.
+        footage = Footage(30, 338, 3)
+        high = Settings(4, 'High', 'CPU', tuple(LABELS))
+        maximum = replace(high, quality='Maximum')
+        with patch('pop2.clip_profiles.BUNDLED', True), patch('pop2.clip_profiles.sys.platform', 'win32'):
+            self.assertAlmostEqual(footage.megabytes(maximum), 5.25, delta=.55)
+            self.assertLess(footage.megabytes(maximum), footage.megabytes(high))
+            self.assertGreater(footage.megabytes(replace(maximum, filter='shader_royale')),
+                               footage.megabytes(maximum))
+
+    def test_auto_accounts_for_software_full_colour_without_probing(self):
+        film = Footage(30, 338, 3, chapters=('intro', 'voyage'))
+        auto = Settings(4, 'Maximum', 'Auto', tuple(LABELS))
+        with patch('pop2.clip_profiles.BUNDLED', True), \
+                patch('pop2.clip_profiles.hardware', return_value=('videotoolbox',)), \
+                patch('pop2.clip_profiles.cpu_profiles', return_value=('apple_cpu', 'vp9')), \
+                patch('pop2.clip_profiles._cache', side_effect=AssertionError('Read the device cache')), \
+                patch('subprocess.Popen', side_effect=AssertionError('Launched an encoder')):
+            software = film.megabytes(replace(auto, encoder='CPU'))
+            self.assertEqual(film.megabytes(auto), software)
+            with patch('pop2.clip_profiles.hardware', return_value=('nvenc',)):
+                self.assertGreater(film.megabytes(auto), software)
+
+    def test_menu_calibration_does_not_change_rate_targets(self):
+        for profile, settings, rate in (
+                ('amf', Settings(4, 'Compact', filter='shader_royale'), '3025k'),
+                ('videotoolbox', Settings(6, 'Maximum', filter='shader_royale'), '34M')):
+            args = video_options(profile, settings)
+            self.assertEqual(args[args.index('-b:v') + 1], rate)
 
 
 class VideoTests(unittest.TestCase):
@@ -97,6 +195,8 @@ class VideoTests(unittest.TestCase):
             self.assertEqual(candidates(__file__, Settings(scale=4), speed)[0], 'amf')
             self.assertEqual(trials, ['amf', 'mediafoundation'] * 2)
 
+    # This quality ordering holds for NVIDIA. Clean VP9 is covered separately.
+    @patch('pop2.clip_profiles.hardware', lambda: ('nvenc',))
     def test_estimates_include_each_track_and_grow_with_detail(self):
         options = Settings()
         all_audio = replace(options, tracks=tuple(LABELS))

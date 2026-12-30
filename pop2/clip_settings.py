@@ -24,8 +24,8 @@ QUALITIES = ('Compact', 'High', 'Maximum')
 ENCODERS = ('Auto', 'CPU', 'GPU')
 FILTERS = ('original', 'crt_mac', 'crt_arcade', *PRESETS)
 
-# Approximate video megabits/sec at 2x, 4x and 6x. A mask varies at
-# output resolution even inside a single flat pixel of the game.
+# Encoder budgets in megabits/sec at 2x, 4x and 6x. These control AMF
+# and VideoToolbox output. Keep menu calibration separate from them.
 # The two columns are High (4:2:0) and Maximum (normally 4:4:4).
 VIDEO_RATES = {
     'original':        ((.8, 1.3, 3.8), (1.3, 1.6, 4.4)),
@@ -112,13 +112,7 @@ class Settings:
         return high[index]
 
     def size(self, seconds):
-        """Approximate MB, not a byte limit. Variable quality depends on motion."""
-        # The first full picture of a filtered clip can cost several
-        # seconds of ordinary frames, even for a cut lasting just one tick.
-        if not seconds:
-            return 0
-        overhead = 1.3 if self.filter == 'original' else 3.8
-        if self.filter != 'original' and self.scale == 2 and self.quality != 'Maximum':
-            overhead = 1.5
-        picture_bits = self.video_rate() * (seconds + overhead)
-        return (picture_bits + seconds * .16 * len(self.tracks)) / 8
+        """Approximate MB for ordinary gameplay when only duration is known."""
+        from pop2.clip_estimate import Footage
+
+        return Footage.gameplay(seconds).megabytes(self)

@@ -93,6 +93,32 @@ the video or a replay. The worker checks the tree before loading it. If
 the filter cannot render the selected size, the job reports a failure
 and keeps any previous file.
 
+## Reading the size estimate
+
+The **About** line estimates the finished MP4 in decimal MB or GB.
+Leave some extra space. The exporter keeps an existing destination
+until the replacement video is ready. Short clips, custom shaders and
+a switch to a fallback encoder can give larger differences.
+
+The [estimate](../pop2/clip_estimate.py) counts the recorded pictures
+and room visits inside the selection. It samples up to 32 pairs of
+poses per level to distinguish action from long pauses. Changing video
+options reuses these counts without starting a renderer or testing a
+device. Each audio track contributes to the total.
+
+**Full + story** adds the recorded entrances, estimated exit waits and
+the chapters reached by this run. Picture and sound costs are separate.
+A fade can change every pixel in a short time. A long spoken passage
+can hold the same picture. The first soundtrack determines the waits.
+
+The picture costs come from video packet sizes across the campaign.
+To recalibrate after an encoder change, measure keyframes, ordinary
+pictures and room cuts separately across the three scales and qualities.
+Compare chapter totals with the same scenes at 4× Royale Maximum,
+then check complete exports on another recording. Use the actual file
+length in bytes divided by 1,000,000 for MB. The rate budgets used by
+AMF and VideoToolbox are independent of this estimate.
+
 ## Release checklist
 
 1. Build the [Windows](WINDOWS_BUILDS.md) and [Linux and macOS](LINUX_MACOS_BUILDS.md)

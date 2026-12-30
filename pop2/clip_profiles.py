@@ -15,6 +15,7 @@ from pop2.paths import BUNDLED
 GPU = ('nvenc', 'qsv', 'amf', 'videotoolbox')
 FULL_COLOUR = ('nvenc', 'x264', 'vp9')
 TRIAL_PICTURES = 48
+KEYFRAME_INTERVAL = 120
 NAMES = {'nvenc': 'NVIDIA', 'qsv': 'Intel', 'amf': 'AMD', 'videotoolbox': 'Apple',
          'x264': 'CPU', 'mediafoundation': 'CPU', 'vp9': 'CPU', 'apple_cpu': 'CPU'}
 
@@ -99,7 +100,7 @@ def video_options(profile, options, *, full_colour=False):
             raise ValueError('This encoder cannot preserve full colour')
         # Without the + FFmpeg can silently substitute a supported format.
         pixel = '+yuv444p'
-    return ['-c:v', *args, '-g', '120', '-bf', '0', '-pix_fmt', pixel]
+    return ['-c:v', *args, '-g', str(KEYFRAME_INTERVAL), '-bf', '0', '-pix_fmt', pixel]
 
 
 def audio_options(profile, samples):

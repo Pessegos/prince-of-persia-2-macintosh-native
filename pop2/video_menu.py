@@ -3,7 +3,8 @@
 from dataclasses import replace
 
 from pop2 import menu_theme
-from pop2.campaign_timer import format_time, TICKS_PER_SECOND
+from pop2.campaign_timer import format_time
+from pop2.clip_estimate import Footage
 from pop2.clip_filters import available_filters
 from pop2.clip_settings import ENCODERS, LABELS, QUALITIES, SCALES, Settings, installed_sources
 from pop2.clip_story import movie_cues
@@ -40,12 +41,6 @@ def estimate(megabytes):
     return f'About {round(megabytes)} MB'
 
 
-# Approximate seconds for the size estimate only. Loading the selected
-# score and interpreting its actual waits belongs to the export worker.
-STORY_SECONDS = {'intro': 196, 'voyage': 54, 'discovery': 78, 'tree1': 20, 'carpet': 43, 'vision': 74,
-                 'horse': 34, 'tower': 22, 'spell': 11, 'happy': 65, 'credits': 36}
-
-
 def filter_hint(settings):
     if settings.filter == 'original':
         return 'Clean pixels. Sharp looks the same here.'
@@ -69,6 +64,7 @@ class VideoMenu(ToolPage):
         self.mp4 = self.available = bool(encoder())
         breaks = page.ghost.viewer.stories.get(trim.track, ())
         self.chapters = tuple(chapter for _, chapter in movie_cues(breaks))
+        self._footage = {}
         self.ranges = ('Clip', 'Full run', 'Full + story') if self.chapters else ('Clip', 'Full run')
         self.range = 'Clip'
         self.section = 'options'
@@ -101,6 +97,15 @@ class VideoMenu(ToolPage):
     @property
     def stop(self):
         return self.parent.track.ticks if self.full else self.parent.stop
+
+    @property
+    def estimated_size(self):
+        # The trim and the recording stay fixed until we leave this page.
+        # Reuse the sampled poses when changing filters or audio tracks.
+        if self.range not in self._footage:
+            self._footage[self.range] = Footage.recording(
+                self.parent.track, self.start, self.stop, self.chapters if self.story else ())
+        return self._footage[self.range].megabytes(self.settings)
 
     @property
     def cycles(self):
@@ -296,12 +301,10 @@ class VideoMenu(ToolPage):
         if self.mp4:
             labels = ('Range', 'Resolution', 'Filter', 'Quality', 'Encoder', 'Audio')
             primary = LABELS[tracks[0]]
-            seconds = length / TICKS_PER_SECOND
             detail, range_hint = format_time(length), 'Full run uses the entire open replay.'
             if self.story:
                 count = len(self.chapters)
                 detail = '1 scene' if count == 1 else f'{count} scenes'
-                seconds += sum(STORY_SECONDS.get(c.key, 10) for c in self.chapters)
                 range_hint = ('Intro, story, ending and credits.' if self.story == 'victory'
                               else 'Intro and scenes reached so far.')
             elif self.chapters:
@@ -321,7 +324,6 @@ class VideoMenu(ToolPage):
                     view.image.alpha_composite(line, (450 - line.width, y - 6))
                 else:
                     view.text(value, 450, y, view.gold, 'right', 251)
-            size = estimate(settings.size(seconds))
             hint = {
                 'format': 'AVI saves a short clip with effects only.',
                 'range': range_hint,
@@ -339,7 +341,7 @@ class VideoMenu(ToolPage):
                 'back': 'Return to the trim without losing your cut.',
                 'exports': 'Pause, cancel or open your videos.',
             }.get(focus, 'Keep playing while it saves.')
-            view.text(size, 114, 309, view.gold, width=128)
+            view.text(estimate(self.estimated_size), 114, 309, view.gold, width=128)
         else:
             view.text('Clip    ' + format_time(length), 256, 101, view.gold, width=400)
             view.text('512 x 384', 256, 143, view.white)
