@@ -492,8 +492,10 @@ class ClipWindowTests(HallWindow, unittest.TestCase):
             self.click('save_clip')
         panel = viewer.panel
         panel.filters.update(shader_aperture=('CRT Aperture', ''), shader_royale=('CRT Royale', ''))
-        panel.filters['slang:' + 'a' * 64] = ('Custom', '')
-        for key in ('crt_mac', 'crt_arcade', 'shader_aperture', 'shader_royale'):
+        custom = 'slang:' + 'a' * 64
+        panel.filters[custom] = ('Custom', '')
+        crts = ('crt_mac', 'crt_arcade', 'shader_aperture', 'shader_royale')
+        for key in crts:
             with self.subTest(key=key):
                 self.click('filter')
                 self.assertEqual((panel.settings.filter, panel.settings.quality), (key, 'High'))
@@ -502,19 +504,32 @@ class ClipWindowTests(HallWindow, unittest.TestCase):
         self.assertIn('Your shader from Display settings.', self.labels())
         self.key('Right')
         self.assertIn('Clean pixels. Sharp looks the same here.', self.labels())
-        self.key('Right')
         self.click('quality')
-        self.assertTrue(any('4:4:4' in s and 'VP9' in s for s in self.labels()))
+        self.assertIn('Best fidelity. Subtle gains over High.', self.labels())
+        self.key('Down')
+        self.assertEqual(page.focus, 'encoder')
+        self.assertIn('Tries 4:4:4 first, even on the CPU.', self.labels())
+        for key in (*crts, custom):
+            with self.subTest(maximum=key):
+                self.click('filter')
+                if key in crts:
+                    self.assertTrue(any('4:4:4' in s for s in self.labels()))
+                    self.assertFalse(any('Try Maximum' in s for s in self.labels()))
+                self.key('Down')
+                self.key('Down')
+                self.assertEqual(page.focus, 'quality')
+                self.assertEqual((panel.settings.filter, panel.settings.quality), (key, 'Maximum'))
+                hint = ('Recommended for fine CRT colours.' if key in crts
+                        else 'Preserves fine colour detail.')
+                self.assertIn(hint, self.labels())
+        self.click('quality')
+        self.assertIn('Smaller files. May take longer.', self.labels())
         self.click('filter')
-        self.assertTrue(any('4:4:4' in s for s in self.labels()))
-        self.assertFalse(any('Try Maximum' in s for s in self.labels()))
-        self.click('quality')
-        self.assertTrue(any('4:2:0' in s and 'smaller' in s for s in self.labels()))
         self.click('filter')
         self.assertTrue(any('Try Maximum' in s for s in self.labels()))
         self.assertEqual(panel.settings.quality, 'Compact')
         self.click('quality')
-        self.assertTrue(any('4:2:0' in s and 'sharing' in s for s in self.labels()))
+        self.assertIn('Recommended for sharing and YouTube.', self.labels())
         self.assertEqual(Settings.read(self.path), Settings())
 
     @unittest.skipUnless(os.getenv('TEST_SLANG_RUNTIME') and os.getenv('TEST_SLANG_ROOT') and encoder()

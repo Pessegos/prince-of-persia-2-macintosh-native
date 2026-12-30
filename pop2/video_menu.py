@@ -19,6 +19,8 @@ from pop2.speedrun_hud import timer_text
 
 ROWS = ('range', 'scale', 'filter', 'ambience', 'quality', 'encoder', 'audio')
 CYCLES = {'scale': SCALES, 'quality': QUALITIES, 'encoder': ENCODERS}
+CRT_HINTS = {'crt_mac': 'Fine lines.', 'crt_arcade': 'Bold scanlines.',
+             'shader_aperture': 'Fine mask.', 'shader_royale': 'Soft glow.'}
 EXPORTS = (331, 33, 464, 59)
 
 
@@ -43,13 +45,24 @@ def estimate(megabytes):
 def filter_hint(settings):
     if settings.filter == 'original':
         return 'Clean pixels. Sharp looks the same here.'
-    effect = {'crt_mac': 'Fine lines.', 'crt_arcade': 'Bold scanlines.',
-              'shader_aperture': 'Fine mask.', 'shader_royale': 'Soft glow.'}.get(settings.filter)
+    effect = CRT_HINTS.get(settings.filter)
     if not effect:
         return 'Your shader from Display settings.'
     if settings.quality == 'Maximum':
         return f'{effect} 4:4:4 when available.'
     return f'{effect} Try Maximum for CRT colours.'
+
+
+def quality_hint(settings):
+    if settings.quality == 'Compact':
+        return 'Smaller files. May take longer.'
+    if settings.quality == 'High':
+        return 'Recommended for sharing and YouTube.'
+    if settings.filter == 'original':
+        return 'Best fidelity. Subtle gains over High.'
+    if settings.filter in CRT_HINTS:
+        return 'Recommended for fine CRT colours.'
+    return 'Preserves fine colour detail.'
 
 
 class VideoMenu(ToolPage):
@@ -331,9 +344,7 @@ class VideoMenu(ToolPage):
                 'range': range_hint,
                 'scale': 'Larger pictures take more space.',
                 'filter': filter_hint(settings),
-                'quality': {'Compact': '4:2:0 for smaller files. May take longer.',
-                            'High': '4:2:0 for sharing and YouTube.',
-                            'Maximum': 'Tries 4:4:4. May need a VP9 player.'}[settings.quality],
+                'quality': quality_hint(settings),
                 'encoder': {'Auto': ('Tries 4:4:4 first, even on the CPU.' if settings.quality == 'Maximum'
                                      else 'Checks local speed and picks an encoder.'),
                             'GPU': 'Uses the CPU if the card cannot encode.',
