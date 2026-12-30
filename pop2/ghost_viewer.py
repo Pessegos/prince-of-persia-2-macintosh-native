@@ -10,6 +10,7 @@ from pop2.campaign_timer import TICKS_PER_SECOND, format_time
 from pop2.ghost_comparison import Comparison
 from pop2.ghost_highlights import Clip, Highlights
 from pop2.ghost_markers import INK, draw_pins, symbol
+from pop2.ghost_page import AMBIENCE_MODES, cycle
 from pop2.ghost_pictures import VIEW_ERRORS, ReplayPictures
 from pop2.ghost_preview import SeekPreview
 from pop2.ghost_stage import valid_meters
@@ -108,8 +109,11 @@ class RouteViewer(ReplayPictures):
 
     def cycle_ambience(self):
         """Change only this viewing session. Keep the clock and mixer running."""
-        self.ambience, label = {None: (True, 'On'), True: (False, 'Off'),
-                                False: (None, 'As recorded')}[self.ambience]
+        # While trimming or choosing video settings, Alt+A belongs to the export.
+        if self.panel and hasattr(self.panel, 'cycle_ambience'):
+            self.panel.cycle_ambience()
+            return
+        self.ambience = cycle(AMBIENCE_MODES, self.ambience, 1)
         scene = self.projection
         if scene is not None:
             enabled = scene.recorded_ambience if self.ambience is None else self.ambience
@@ -127,10 +131,11 @@ class RouteViewer(ReplayPictures):
                     self.picture()
                 except VIEW_ERRORS:
                     pass
-            # The clip endpoints can be in different rooms with different
-            # ambient effects even if this particular pose is unchanged.
             self.panel.update_picture(self)
-        self.notice = 'Ambient Effects   ' + label
+        self.announce_ambience(self.ambience)
+
+    def announce_ambience(self, mode):
+        self.notice = 'Ambient Effects   ' + AMBIENCE_MODES[mode]
         self.notice_until = time.monotonic() + 2
 
     def watch_highlights(self):

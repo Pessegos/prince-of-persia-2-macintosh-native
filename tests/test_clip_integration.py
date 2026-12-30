@@ -274,7 +274,7 @@ class ClipWindowTests(HallWindow, unittest.TestCase):
         trim = viewer.panel
         trim.set_edge('start', 10)
         trim.set_edge('stop', viewer.total - 5)
-        for ending in (False, True):
+        for ending, ambience in ((False, True), (True, False)):
             cues = [(5, CHAPTER_BY_KEY['tower'])]
             if ending:
                 cues.append((viewer.total, CHAPTER_BY_KEY['happy']))
@@ -306,10 +306,13 @@ class ClipWindowTests(HallWindow, unittest.TestCase):
             self.assertEqual((panel.start, panel.stop), (10, viewer.total - 5))
             self.assertNotIn(estimate(movie), self.labels())
             self.key('Return', flags=1)
+            self.click('ambience')
             with patch.object(panel.videos.queue, 'submit') as submit, patch.object(panel, 'show_exports'):
                 self.assertTrue(panel.export(page, self.path.with_name('story.mp4')))
             clip = submit.call_args.args[0]
             self.assertEqual(clip.story, 'victory' if ending else 'run')
+            self.assertIs(clip.ambience, ambience)
+            self.assertIsNone(viewer.ambience)
             self.assertFalse(viewer.cutscenes)
             self.key('Escape')
             self.assertIs(viewer.panel, trim)
@@ -349,6 +352,96 @@ class ClipWindowTests(HallWindow, unittest.TestCase):
             self.assertEqual(viewer.panel.settings.filter, 'crt_mac')
             self.assertEqual(self.scene.display_filter, 'crt_arcade')
         self.assertEqual(Settings.read(self.path), Settings())
+
+    def test_video_ambience_is_local_to_the_trim_and_each_queued_video(self):
+        page, viewer = self.open()
+        active = self.scene.cave_ambience_enabled
+        self.key('a', 0x20000)
+        self.assertIs(viewer.ambience, True)
+        self.key('e')
+        trim = viewer.panel
+        with patch('pop2.video_menu.encoder', return_value='ffmpeg'):
+            self.click('save_clip')
+        panel = viewer.panel
+        self.assertTrue({'Ambient Effects', 'On'} <= self.labels())
+        boxes = panel.controls
+        self.assertLess(boxes['filter'][3], boxes['ambience'][1])
+        self.assertLess(boxes['ambience'][3], boxes['quality'][1])
+        self.assertLess(boxes['audio'][3], 256)
+        with patch.object(self.scene, 'dev_pointer', return_value=(240, boxes['ambience'][1] + 8)):
+            self.scene.dev_click(SimpleNamespace(num=3))
+        self.assertIn('As recorded', self.labels())
+        self.key('Return', flags=1)
+        self.assertIn('Off', self.labels())
+        self.assertIs(trim.ambience, False)
+        with patch.object(panel.videos.queue, 'submit') as submit, patch.object(panel, 'show_exports'):
+            self.click('range')
+            self.assertTrue(panel.export(page, self.path.with_name('run.mp4')))
+            self.click('range')
+            self.click('ambience')
+            self.assertIsNone(trim.ambience)
+            self.assertTrue(panel.export(page, self.path.with_name('cut.mp4')))
+            self.pad('dpright')
+            self.assertIs(trim.ambience, True)
+            self.click('format')
+            self.assertTrue({'AVI', 'Ambient Effects', 'On'} <= self.labels())
+            self.key('a', 0x20000)
+            self.assertIn('Off', self.labels())
+            self.assertTrue(panel.export(page, self.path.with_name('cut.avi')))
+        clips = [call.args[0] for call in submit.call_args_list]
+        self.assertEqual([(c.full, c.ambience) for c in clips], [(True, False), (False, None), (False, False)])
+        self.key('Escape')
+        self.assertIs(viewer.panel, trim)
+        self.assertIs(trim.ambience, False)
+        with patch('pop2.video_menu.encoder', return_value=None):
+            self.click('save_clip')
+        self.assertTrue({'AVI', 'Off'} <= self.labels())
+        self.key('Escape')
+        self.key('Escape')
+        self.assertIs(viewer.ambience, True)
+        self.assertIs(self.scene.cave_ambience_enabled, active)
+        self.key('e')
+        self.assertIs(viewer.panel.ambience, True)
+
+    def test_clip_ambience_invalidates_both_endpoints_and_restarts_the_same_preview_tick(self):
+        page, viewer = self.open()
+        self.key('e')
+        trim = viewer.panel
+        before = {key: preview.reader for key, preview in trim.previews.items()}
+        self.click('save_clip')
+        self.click('ambience')
+        self.key('Escape')
+        for preview in trim.previews.values():
+            # Finish any outstanding request from the previous mode, then the new one.
+            for _ in range(2):
+                if preview.job:
+                    preview.job.result(timeout=10)
+                trim.poll(page)
+        for key, tick in (('start', trim.start), ('stop', trim.stop - 1)):
+            preview = trim.previews[key]
+            self.assertIsNot(before[key], preview.reader)
+            self.assertIs(preview.reader.ambience, True)
+            self.assertEqual(preview.shown.tick, tick)
+            expected = ReplayPictures(trim.track, viewer.resources, ambience=True)
+            expected.position = tick
+            self.assertEqual(preview.cache[preview.shown.sample].frame.tobytes(), expected.picture()[0].tobytes())
+        with patch.object(viewer, 'sound'), patch('pop2.clip_menu.preview_sound') as mix:
+            self.click('preview_clip')
+            self.assertIs(mix.call_args.args[-1], True)
+            trim.play.reader.position = 15
+            self.key('a', 0x20000)
+            self.assertIs(trim.play.reader.ambience, False)
+            self.assertEqual(viewer.notice, 'Ambient Effects   Off')
+            self.assertEqual(trim.play.first, 15)
+            self.assertEqual(mix.call_args.args[1:3], (15, trim.stop))
+            self.assertIs(mix.call_args.args[-1], False)
+            mix.return_value.stop.assert_called_once()
+            self.key('Escape')
+        self.assertIs(viewer.panel, trim)
+        self.key('Escape')
+        self.assertIsNone(viewer.ambience)
+        self.assertFalse(viewer.notice)
+        self.assertEqual(viewer.position, 23)
 
     def test_video_hints_explain_crt_colour_without_changing_the_preset(self):
         from pop2.clip_settings import Settings
