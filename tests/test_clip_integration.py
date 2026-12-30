@@ -226,6 +226,10 @@ class ClipWindowTests(HallWindow, unittest.TestCase):
             self.click('save_clip')
         panel = viewer.panel
         self.assertEqual((panel.start, panel.stop), (10, viewer.total - 5))
+        self.assertTrue({'MP4', 'Macintosh'} <= self.labels())
+        self.assertEqual(panel.settings.tracks, ('mac',))
+        self.assertNotIn('format', panel.controls)
+        self.assertNotIn('format', panel.cycles)
         self.click('range')
         self.assertEqual((panel.start, panel.stop), (0, viewer.total))
         self.assertNotIn('format', panel.controls)
@@ -252,16 +256,46 @@ class ClipWindowTests(HallWindow, unittest.TestCase):
         self.assertEqual(panel.settings, Settings(4, 'High', 'CPU', ('mac', 'dos-mt32')))
         self.assertEqual(page.focus, 'audio')
         self.click('range')
-        self.click('format')
-        self.assertNotIn('audio', panel.controls)
-        self.assertTrue({'AVI', '512 x 384'} <= self.labels())
+        self.assertFalse(panel.full)
+        self.assertNotIn('format', panel.controls)
+        self.assertIn('audio', panel.controls)
         self.key('Escape')
         self.assertIs(viewer.panel, trim)
         self.assertEqual((trim.start, trim.stop), (10, viewer.total - 5))
         self.assertEqual(Settings.read(self.path), Settings())  # no export yet
-        with patch('pop2.video_menu.installed_sources', return_value=tuple(LABELS)):
+        with patch('pop2.video_menu.encoder', return_value='ffmpeg'), \
+                patch('pop2.video_menu.installed_sources', return_value=tuple(LABELS)):
             self.click('save_clip')
             self.assertEqual(viewer.panel.settings, panel.settings)
+
+    def test_export_format_follows_ffmpeg_and_only_accepts_its_own_extension(self):
+        from pop2.clip_settings import Settings
+
+        _, viewer = self.open()
+        self.key('e')
+        for binary, suffix, other in (('ffmpeg', '.mp4', '.avi'), (None, '.avi', '.mp4')):
+            with patch('pop2.video_menu.encoder', return_value=binary), \
+                    patch('pop2.video_menu.installed_sources', return_value=('effects',)):
+                self.click('save_clip')
+            panel = viewer.panel
+            self.assertNotIn('format', panel.controls)
+            self.assertNotIn('format', panel.cycles)
+            self.assertIn(suffix[1:].upper(), self.labels())
+            self.assertEqual(panel.settings.tracks, ('effects',))
+            if binary:
+                self.assertIn('Effects only', self.labels())
+            else:
+                self.assertIn('FFmpeg unavailable. Saving as AVI.', self.labels())
+                self.assertEqual(set(panel.controls), {'ambience', 'back', 'exports', 'save_video'})
+            wrong = self.path.with_suffix(other)
+            with patch('tkinter.filedialog.asksaveasfilename', return_value=str(wrong)) as choose:
+                self.click('save_video')
+            self.assertEqual(choose.call_args.kwargs['defaultextension'], suffix)
+            self.assertEqual([mask for _, mask in choose.call_args.kwargs['filetypes']], ['*' + suffix])
+            self.assertIn(f'Choose a file ending in {suffix}', self.labels())
+            self.assertFalse(self.scene.video_exports.jobs)
+            self.key('Escape')
+        self.assertEqual(Settings.read(self.path).tracks, ('mac',))
 
     def test_story_range_follows_the_open_perspective_not_the_cutscene_switch(self):
         from pop2.cutscenes import CHAPTER_BY_KEY
@@ -322,7 +356,7 @@ class ClipWindowTests(HallWindow, unittest.TestCase):
         self.click('range')
         self.click('range')
         self.assertFalse(viewer.panel.full)
-        self.assertIn('format', viewer.panel.controls)
+        self.assertNotIn('format', viewer.panel.controls)
 
     def test_video_filter_cycles_independently_of_display_and_avi(self):
         from pop2.clip_settings import Settings
@@ -343,12 +377,14 @@ class ClipWindowTests(HallWindow, unittest.TestCase):
             self.assertEqual(panel.settings.filter, 'crt_arcade')
             self.key('Left')
             self.assertEqual(panel.settings.filter, 'crt_mac')
-            self.click('format')
-            self.assertNotIn('filter', panel.controls)
-            self.click('format')
-            self.assertEqual(panel.settings.filter, 'crt_mac')
+            self.key('Escape')
+            with patch('pop2.video_menu.encoder', return_value=None):
+                self.click('save_clip')
+            self.assertNotIn('filter', viewer.panel.controls)
+            self.assertTrue({'AVI', '512 x 384'} <= self.labels())
             self.key('Escape')
             self.click('save_clip')
+            self.assertIn('MP4', self.labels())
             self.assertEqual(viewer.panel.settings.filter, 'crt_mac')
             self.assertEqual(self.scene.display_filter, 'crt_arcade')
         self.assertEqual(Settings.read(self.path), Settings())
@@ -383,11 +419,15 @@ class ClipWindowTests(HallWindow, unittest.TestCase):
             self.assertTrue(panel.export(page, self.path.with_name('cut.mp4')))
             self.pad('dpright')
             self.assertIs(trim.ambience, True)
-            self.click('format')
+            self.key('Escape')
+            with patch('pop2.video_menu.encoder', return_value=None):
+                self.click('save_clip')
+            panel = viewer.panel
             self.assertTrue({'AVI', 'Ambient Effects', 'On'} <= self.labels())
             self.key('a', 0x20000)
             self.assertIn('Off', self.labels())
-            self.assertTrue(panel.export(page, self.path.with_name('cut.avi')))
+            with patch.object(panel, 'show_exports'):
+                self.assertTrue(panel.export(page, self.path.with_name('cut.avi')))
         clips = [call.args[0] for call in submit.call_args_list]
         self.assertEqual([(c.full, c.ambience) for c in clips], [(True, False), (False, None), (False, False)])
         self.key('Escape')
@@ -584,7 +624,8 @@ class ClipWindowTests(HallWindow, unittest.TestCase):
         self.click('scale')
         self.click('encoder')
         self.click('audio')
-        self.click('main_mac')
+        self.assertEqual(page.focus, 'mac')
+        self.click('effects')
         self.click('back')
         path = self.path.with_name('uma corrida.mp4')
         with patch('tkinter.filedialog.asksaveasfilename', return_value=str(path)):

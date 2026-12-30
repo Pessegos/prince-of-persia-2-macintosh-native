@@ -50,7 +50,7 @@ class Settings:
     quality: str = 'High'
     encoder: str = 'Auto'
     # The first track plays by default, including in single-track players.
-    tracks: tuple = (EFFECTS,)
+    tracks: tuple = (MAC_MUSIC,)
     # A custom choice remembers its identity, never a path to load automatically.
     filter: str = 'original'
 

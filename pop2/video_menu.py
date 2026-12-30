@@ -6,7 +6,7 @@ from pop2 import menu_theme
 from pop2.campaign_timer import format_time
 from pop2.clip_estimate import Footage
 from pop2.clip_filters import available_filters
-from pop2.clip_settings import ENCODERS, LABELS, QUALITIES, SCALES, Settings, installed_sources
+from pop2.clip_settings import EFFECTS, ENCODERS, LABELS, QUALITIES, SCALES, Settings, installed_sources
 from pop2.clip_story import movie_cues
 from pop2.clip_video import Clip, encoder
 from pop2.ghost_files import FILE_ERRORS
@@ -19,7 +19,6 @@ from pop2.speedrun_hud import timer_text
 
 ROWS = ('range', 'scale', 'filter', 'ambience', 'quality', 'encoder', 'audio')
 CYCLES = {'scale': SCALES, 'quality': QUALITIES, 'encoder': ENCODERS}
-FORMAT = (48, 33, 155, 59)
 EXPORTS = (331, 33, 464, 59)
 
 
@@ -58,21 +57,30 @@ class VideoMenu(ToolPage):
         page = hall.speed
         self.videos = hall.library.videos
         self.path = hall.path
-        self.sources = installed_sources()
         trim = page.ghost.viewer.panel
-        self.settings = (trim.video_settings or Settings.read(self.path)).available(self.sources)
-        self.mp4 = self.available = bool(encoder())
-        breaks = page.ghost.viewer.stories.get(trim.track, ())
-        self.chapters = tuple(chapter for _, chapter in movie_cues(breaks))
+        self.mp4 = bool(encoder())
+        self.message = ''
+        if self.mp4:
+            self.sources = installed_sources()
+            self.settings = (trim.video_settings or Settings.read(self.path)).available(self.sources)
+            self.filters = available_filters(shaders)
+            if self.settings.filter not in self.filters:
+                self.settings = replace(self.settings, filter='original')
+                self.message = 'Previous filter missing. Using Original.'
+            breaks = page.ghost.viewer.stories.get(trim.track, ())
+            self.chapters = tuple(chapter for _, chapter in movie_cues(breaks))
+        else:
+            # The built-in AVI writer only exports the trim with game effects.
+            self.sources = (EFFECTS,)
+            self.settings = Settings(tracks=self.sources)
+            self.filters = {}
+            self.chapters = ()
         self._footage = {}
-        self.ranges = ('Clip', 'Full run', 'Full + story') if self.chapters else ('Clip', 'Full run')
+        self.ranges = ('Clip', 'Full run') if self.mp4 else ('Clip',)
+        if self.chapters:
+            self.ranges += ('Full + story',)
         self.range = 'Clip'
         self.section = 'options'
-        self.message = ''
-        self.filters = available_filters(shaders)
-        if self.settings.filter not in self.filters:
-            self.settings = replace(self.settings, filter='original')
-            self.message = 'Previous filter missing. Using Original.'
         self.return_focus = 'exports'
         super().__init__(page)
         page.focus = 'save_video'
@@ -111,7 +119,7 @@ class VideoMenu(ToolPage):
     def cycles(self):
         if self.section != 'options':
             return ()
-        return (*CYCLES, 'filter', 'range', 'format', 'ambience')
+        return (*CYCLES, 'filter', 'range', 'ambience') if self.mp4 else ('ambience',)
 
     def cycle_ambience(self, step=1):
         if self.section == 'options':
@@ -138,8 +146,6 @@ class VideoMenu(ToolPage):
         else:
             items['ambience'] = option_row(5)
         items.update(save_video=DETAILS, back=CLOSE)
-        if self.available and not self.full:
-            items['format'] = FORMAT
         items['exports'] = EXPORTS
         return items
 
@@ -150,7 +156,8 @@ class VideoMenu(ToolPage):
             if not self.videos.back(page):
                 self.section, page.focus = 'options', self.return_focus
         else:
-            self.parent.video_settings = self.settings
+            if self.mp4:
+                self.parent.video_settings = self.settings
             return super().close(page)
         self.message = ''
         return 'changed'
@@ -203,8 +210,6 @@ class VideoMenu(ToolPage):
             return 'changed'
         if self.section == 'tracks':
             self.track(key)
-        elif key == 'format':
-            self.mp4 = not self.mp4
         elif key == 'range':
             self.range = cycle(self.ranges, self.range, step)
         elif key == 'ambience':
@@ -299,10 +304,7 @@ class VideoMenu(ToolPage):
 
     def draw_options(self, view, focus):
         view.title('Export video', center=243, radius=80)
-        if 'format' in view.boxes:
-            view.button('format', 'MP4' if self.mp4 else 'AVI')
-        else:
-            view.text('MP4' if self.mp4 else 'AVI', 101, 46, view.white)
+        view.text('MP4' if self.mp4 else 'AVI', 101, 46, view.white)
         view.button('exports', self.videos.title)
         length = self.stop - self.start
         settings = self.settings
@@ -326,7 +328,6 @@ class VideoMenu(ToolPage):
                       f'{len(tracks)} tracks' if len(tracks) > 1 else primary)
             rows = zip(ROWS, labels, values, strict=True)
             hint = {
-                'format': 'AVI saves a short clip with effects only.',
                 'range': range_hint,
                 'scale': 'Larger pictures take more space.',
                 'filter': filter_hint(settings),
@@ -348,8 +349,7 @@ class VideoMenu(ToolPage):
             view.text('512 x 384', 256, 143, view.white)
             view.text('Motion JPEG    Effects only', 256, 174, view.white, width=404)
             rows = [('ambience', 'Ambient Effects', AMBIENCE_MODES[ambience])]
-            view.text('Switch to MP4 for more options.' if self.available else 'MP4 encoder unavailable.',
-                      256, 238, view.muted, width=408)
+            view.text('FFmpeg unavailable. Saving as AVI.', 256, 238, view.muted, width=408)
             hint = 'Keep playing while it saves.'
         for key, label, value in rows:
             view.button(key, '')

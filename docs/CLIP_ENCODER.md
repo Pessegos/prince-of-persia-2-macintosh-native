@@ -19,7 +19,8 @@ available through absolute directories on `PATH`.
 Availability depends on the local operating system, device, driver and
 resolution. Some players accept only certain codecs inside an MP4 file.
 [VP9 in MP4](https://www.webmproject.org/vp9/mp4/) requires a player that
-supports it. AVI export uses the game's own writer on all platforms.
+supports it. When FFmpeg is unavailable, the game automatically offers
+its built-in AVI writer for short clips with sound effects only.
 
 ## Story timing
 
@@ -65,6 +66,8 @@ and leaves the destination alone. **Full run** still works without the films.
 ## Choosing a picture
 
 The default MP4 uses **Original**, **4×**, **High** and **Auto**.
+Audio starts with **Macintosh** music and game effects when installed.
+Previous audio selections take precedence, including **Effects only**.
 Choose **Compact** or **High** for a 4:2:0 movie. Each 2 × 2 square
 shares colour samples and retains individual brightness samples.
 Choose **Maximum** for the fine colour pattern of a CRT. It asks for
