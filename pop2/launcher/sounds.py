@@ -8,6 +8,7 @@ from pop2.music_transition import fade_pcm
 
 
 RATE = 22050
+MUSIC_LIFT = 10 ** (5 / 20)
 # The filtered magic cue sits over the music in either direction.
 MAGIC_GAIN = 0.08 * 10 ** (4 / 20)  # +4 dB relative to the original mix
 
@@ -76,6 +77,7 @@ class Sounds:
         self.folder = project / "assets" / "audio"
         self.enabled = preferences.launcher_sounds
         self.volume = max(0, min(1, preferences.master_percent / 100))
+        self.music_level = 0.0
         self.mixer = None
         self.clips = {}
         self.voice = None
@@ -137,7 +139,9 @@ class Sounds:
                 for ch in range(2):
                     j = round((delay + 0.008 * ((i + ch) % 2)) * rate)
                     wet[j : j + len(signal), ch] += signal[:, ch] * weight
-            pcm = np.rint(wet * gain).clip(-32768, 32767).astype("<i2")
+            # Cache the full sweep before rounding. Choose its playback level
+            # on each switch, including switches after a mute or a slider move.
+            pcm = np.rint(wet * (gain * MUSIC_LIFT)).clip(-32768, 32767).astype("<i2")
             clip = self.mixer.Sound(buffer=pcm.tobytes())
             gain = 1.0
         clip.set_volume(gain * self.volume)
@@ -161,6 +165,10 @@ class Sounds:
                     if now - self.last_magic < 0.32:
                         return
                     self.last_magic = now
+                    # Preserve the old sweep when quiet. Once the score exceeds
+                    # its old maximum, keep their original full-volume balance.
+                    level = max(self.volume, self.music_level) / MUSIC_LIFT
+                    clip.set_volume(round(level * 128) / 128)
                 if self.voice and self.voice.get_busy():
                     if magic:
                         self.voice.fadeout(125)

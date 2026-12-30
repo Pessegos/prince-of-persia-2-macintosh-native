@@ -5,14 +5,31 @@ from math import exp, sqrt
 from pathlib import Path
 from time import perf_counter
 
+import numpy as np
+
 from .harbour import HALF_TURN
+from .sounds import MUSIC_LIFT
 
 
 MUSIC_DIR = Path(__file__).with_name("music")
 
 
 def _decode(mixer, night, day):
-    return mixer.Sound(str(night)), mixer.Sound(str(day))
+    pair = mixer.Sound(str(night)), mixer.Sound(str(day))
+    if night.parent != MUSIC_DIR:
+        return pair, 1.0  # Local WAV previews already have their own levels.
+
+    # Scale the bundled 16-bit masters once on the decoder thread. Keep
+    # the same gain across both mixes, even if a future master peaks higher.
+    tracks = [np.frombuffer(clip, dtype="<i2") for clip in pair]
+    peak = max(max(int(p.max(initial=0)), -int(p.min(initial=0))) for p in tracks)
+    gain = max(1.0, min(MUSIC_LIFT, 32767 / max(1, peak)))
+    if gain > 1:
+        for samples in tracks:
+            for start in range(0, len(samples), 65536):
+                block = samples[start : start + 65536]
+                block[:] = np.rint(block * gain)
+    return pair, gain
 
 
 class Bed:
@@ -29,6 +46,7 @@ class Bed:
         self.loading = None
         self.level = prefs.launcher_music_percent
         self.gain = sounds.volume * min(100, max(0, prefs.music_percent)) / 100
+        self.lift = 1.0
         self.clip = self.channel = None
         self.day_clip = self.day_channel = None
         self.balance = None
@@ -50,6 +68,7 @@ class Bed:
                     channel.fadeout(215)
 
     def stop(self):
+        self.sounds.music_level = 0.0
         if self.loading is not None:
             # A quick exit can reach mixer.quit() during FLAC decoding.
             wait((self.loading,))
@@ -72,7 +91,7 @@ class Bed:
         worker.shutdown(wait=False)
 
     def _open(self):
-        night, day = self.loading.result()
+        (night, day), self.lift = self.loading.result()
         self.loading = None
         if not night.get_length() or day.get_length() != night.get_length():
             raise ValueError("Both scores must have the same number of frames")
@@ -127,6 +146,8 @@ class Bed:
             self.shown = target + (self.shown - target) * exp(-dt / tau)
             if self.shown < 0.1 and not target:
                 self.shown = 0.0
+            # Includes Master. A mute takes effect for the next sweep immediately.
+            self.sounds.music_level = min(target, self.shown) * self.lift / 100
             v = round(self.shown)
             # Add a small lift at dusk, then split the total between
             # channels so the 1% setting never rounds down to silence.

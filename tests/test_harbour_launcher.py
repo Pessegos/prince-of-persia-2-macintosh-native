@@ -14,13 +14,20 @@ import weakref
 import numpy as np
 
 from pop2 import packaged_app, preferences
-from pop2.launcher import app, panels, transfer
+from pop2.launcher import app, bed as score, panels, transfer
 from pop2.launcher.desktop import Desktop, MUTE_STEP
 from pop2.launcher.display import WorkArea
 from pop2.launcher.harbour import Harbour, Orbit, Paper, HALF_TURN, TICK
 from pop2.import_advice import PROBLEMS
 from pop2.window_controls import WindowControls
 import run_game
+
+
+class StereoClip(bytearray):
+    """Writable stereo PCM, like a decoded pygame Sound."""
+
+    def get_length(self):
+        return len(self) / (48000 * 4)
 
 
 class HarbourTests(unittest.TestCase):
@@ -390,7 +397,7 @@ class HarbourTests(unittest.TestCase):
                 run_game.PROJECT, (), root=root, returning=True, preferred=(120, 45)
             )
 
-    def test_both_magic_cues_get_four_db_before_master_volume(self):
+    def test_both_magic_cues_preserve_the_four_db_mix_and_get_the_score_lift(self):
         sound = app.Sounds(Path("."), preferences.Preferences(master_percent=50))
         # Measure the actual PCM of the same sweep before and after the lift.
         samples = np.sin(np.arange(24000) * 0.19) * 18000
@@ -407,11 +414,53 @@ class HarbourTests(unittest.TestCase):
             return np.frombuffer(sound.mixer.Sound.call_args.kwargs["buffer"], "<i2")
 
         for key in ("night", "day"):
-            with patch.dict(sound.MUSIC, {key: (24, 0.08)}):
-                original = render(key)
-            boosted = render(key)
+            with patch("pop2.launcher.sounds.MUSIC_LIFT", 1.0):
+                with patch.dict(sound.MUSIC, {key: (24, 0.08)}):
+                    original = render(key)
+                boosted = render(key)
             np.testing.assert_allclose(boosted, original * 10 ** (4 / 20), atol=1.3, rtol=0)
             self.assertGreater(np.max(np.abs(boosted)), 1000)
+            np.testing.assert_allclose(render(key), boosted * 10 ** (5 / 20), atol=1.4, rtol=0)
+
+    def test_magic_follows_loud_score_and_keeps_quiet_or_muted_balance(self):
+        settings = preferences.Preferences(master_percent=50)
+        sound = app.Sounds(Path("."), settings)
+        sound.mixer = Mock()
+        bed = app.Bed(sound, settings, False)
+        bed.start -= 4
+        bed.clip = bed.channel = bed.day_channel = Mock()
+        bed.lift = 10 ** (5 / 20)
+        for key in ("night", "day"):
+            sound.clips[key] = clip = Mock()
+            for value, expected in ((100, 64), (75, 48), (50, 36), (0, 36), (100, 64)):
+                bed.level = value
+                bed.shown = value / 2
+                bed.paint(False)
+                sound.last_magic = float("-inf")
+                clip.reset_mock()
+                sound.play(key)
+                clip.set_volume.assert_called_once_with(expected / 128)
+                clip.play.assert_called_once_with()
+        bed.stop()
+        self.assertEqual(sound.music_level, 0)
+
+    def test_score_gets_five_db_once_with_shared_headroom_and_no_clipping(self):
+        mixer = Mock()
+        for peak, expected in ((9000, 10 ** (5 / 20)), (27000, 32767 / 27000), (32768, 1.0)):
+            with self.subTest(peak=peak):
+                originals = (
+                    np.array([-peak, peak - 1, 0, 1], "<i2"),
+                    np.arange(-500, 500, dtype="<i2"),
+                )
+                mixer.Sound.side_effect = [StereoClip(p.tobytes()) for p in originals]
+                pair, gain = score._decode(
+                    mixer, score.MUSIC_DIR / "Harbour.flac", score.MUSIC_DIR / "Daylight.flac"
+                )
+                self.assertAlmostEqual(gain, expected)
+                for clip, source in zip(pair, originals):
+                    np.testing.assert_allclose(
+                        np.frombuffer(clip, "<i2"), source * expected, atol=0.5, rtol=0
+                    )
 
     def test_launcher_uses_the_bundled_pair_even_with_one_stray_preview(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -456,6 +505,7 @@ class HarbourTests(unittest.TestCase):
                 self.assertEqual(bed.balance, balance)
             night.play.assert_called_once_with(bed.clip, -1)
             day.play.assert_called_once_with(bed.day_clip, -1)
+            self.assertEqual(bed.lift, 1.0)
             night.get_volume.return_value = 0
             day.get_volume.return_value = 100 / 128
             bed.fade()
@@ -466,7 +516,6 @@ class HarbourTests(unittest.TestCase):
         settings = preferences.Preferences()
         sound = app.Sounds(Path("."), settings)
         sound.mixer = Mock()
-        sound.mixer.Sound.return_value.get_length.return_value = 108.0
         bed = app.Bed(sound, settings, False)
         gate = Event()
         self.addCleanup(bed.stop)
@@ -475,7 +524,7 @@ class HarbourTests(unittest.TestCase):
         def delayed_sound(path):
             if not gate.wait(5):
                 raise TimeoutError("Music decode blocked the UI")
-            return sound.mixer.Sound.return_value
+            return StereoClip(192)
 
         sound.mixer.Sound.side_effect = delayed_sound
         bed.start -= 4
@@ -506,10 +555,7 @@ class HarbourTests(unittest.TestCase):
                 if error:
                     sound.mixer.Sound.side_effect = OSError("Decoder unavailable")
                 else:
-                    night, day = Mock(), Mock()
-                    night.get_length.return_value = 108
-                    day.get_length.return_value = 107
-                    sound.mixer.Sound.side_effect = [night, day]
+                    sound.mixer.Sound.side_effect = [StereoClip(432), StereoClip(428)]
                 bed = app.Bed(sound, settings, False)
                 bed.start -= 4
                 bed.paint(False)
