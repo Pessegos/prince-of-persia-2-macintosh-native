@@ -35,6 +35,9 @@ packaging it.
 
 ## Replay videos in v0.9
 
+Validate **Ambient Effects** with the effects included in v0.9.
+Temple Ambient Effects are planned for v1.0.
+
 ### Before publishing
 
 - [ ] Follow the [encoder checklist](CLIP_ENCODER.md#release-checklist) to
