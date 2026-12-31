@@ -8,6 +8,7 @@ from pop2.campaign_timer import CAMPAIGN_LEVELS
 from pop2.career_summary import Profile, read_profile, recorded_wins
 from pop2.ghost_page import cycle
 from pop2.hall_history import Finish
+from pop2.progress_page import ProgressPage
 
 
 @dataclass
@@ -22,6 +23,7 @@ class StatisticsPage:
     level: int | None = None
     wins: list[Finish] = field(default_factory=list)
     uninterrupted: bool = False
+    results: ProgressPage | None = None
     panel: object = None
     origins: bool = True
     from_career: bool = False
@@ -234,10 +236,11 @@ class StatisticsPage:
             self.show_tab('wins')
             self.from_career = True
         elif item == 'recorded':
-            from pop2.progress_page import ProgressPage
-
-            roster = recorded_wins(hall.history) if self.uninterrupted else self.wins
-            self.panel = ProgressPage(self.wins, roster=roster)
+            # Keep both filters until this visit to Statistics ends.
+            if self.results is None:
+                roster = recorded_wins(hall.history) if self.uninterrupted else self.wins
+                self.results = ProgressPage(self.wins, roster=roster)
+            self.panel = self.results
             self.detail, self.focus = 'recorded', 'back'
         elif item == 'activity':
             self.detail, self.focus = 'level_activity', 'opponents'

@@ -503,7 +503,7 @@ class HallView:
         title, message = best_message(finish, comparison, uninterrupted=page.filtered, first=first)
         y = 123 if recording else 144
         if comparison.rank:
-            place = f'Filtered rank {comparison.rank}' if page.filtered else f'Rank {comparison.rank}'
+            place = f'No-load rank {comparison.rank}' if page.filtered else f'Overall rank {comparison.rank}'
             self.text(place, 239, y, self.white, 'right', 182)
             self.diamond(256, y, self.gold, 3)
             self.text(category(finish), 273, y, self.white, 'left')

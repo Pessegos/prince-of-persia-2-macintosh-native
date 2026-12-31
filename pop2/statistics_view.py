@@ -435,13 +435,15 @@ class StatisticsView(HallView):
                 self.message('No ranked wins yet', 'Finish a full game without assists.')
         elif len(wins) == 1:
             win = wins[0]
-            self.text('First ranked win', 256, 91, self.gold)
+            title = '1 matching win' if self.page.uninterrupted else 'First ranked win'
+            self.text(title, 256, 91, self.gold)
             self.text(format_time(win.ticks), 256, 134, self.gold, scale=2, width=398)
             self.text(win.name, 256, 171, width=396)
             self.text(date_label(win), 256, 197, self.muted)
             self.text(plural(win.campaign.total.deaths, 'death') + '     ' + plural(win.campaign.loads, 'load'),
                       256, 231, self.white, width=398)
-            self.hint('Your next ranked win will show the change.')
+            self.hint('Two matching wins are needed to compare.' if self.page.uninterrupted else
+                      'Your next ranked win will show the change.')
         else:
             times = [win.ticks for win in wins]
             n = len(times)

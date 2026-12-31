@@ -154,8 +154,11 @@ def draw_progress(view, panel):
     view.text(f'{win.campaign.total.deaths:,}', 455, 97, view.gold if panel.deaths else view.white, 'right', 99)
     plot(view, panel)
     if run == 1:
-        view.text('Your first win sets the baseline.', 256, 253, view.white, width=408)
-        view.hint('Choose a later run to compare.' if n > 1 else 'Finish again to see your progress.')
+        baseline = 'First matching win' if view.page.uninterrupted else 'Your first win sets the baseline.'
+        view.text(baseline, 256, 253, view.white, width=408)
+        view.hint('Choose a later run to compare.' if n > 1 else
+                  'Finish again without loading a save.' if view.page.uninterrupted else
+                  'Finish again to see your progress.')
         return
     start = max(0, run - 5)
     recent = panel.values[start:run]

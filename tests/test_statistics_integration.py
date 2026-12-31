@@ -388,6 +388,6 @@ class StatisticsWindowTests(HallWindow, unittest.TestCase):
         self.click('no_loads')
         self.assertTrue({'1 completed run', 'Run 1'} <= self.labels())
         self.pad('b')
-        self.assertTrue({'First ranked win', '2:00.00', 'Kid'} <= self.labels())
+        self.assertTrue({'1 matching win', '2:00.00', 'Kid'} <= self.labels())
         self.assertFalse(profile_path().exists())
         self.assertEqual((self.history.read_bytes(), self.path.read_bytes(), load_preferences()), before)

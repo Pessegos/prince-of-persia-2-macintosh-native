@@ -1284,7 +1284,8 @@ lower left to see one player's results. The list shows how many runs
 match each name and ignores differences in capitalization. Select
 **All players** again to combine the results. **Recorded wins** and
 **Progress** share the player selection and the **No loads** checkbox.
-Changing either filter leaves Best times and Speedrun alone.
+Both filters stay set until you leave Statistics. Changing them leaves
+Best times and Speedrun alone.
 
 With one qualifying win you see its name, date, time, deaths and loads.
 With two or more, compare the latest time against the first and see
@@ -1376,8 +1377,9 @@ use the controller's lower face button to open the full result.
 If you have the recording, you can watch it here too. **Back** retraces
 these steps to the same point, graph window, metric and filter.
 Use the **Finish time** or **Deaths** button to change the metric.
-In the full result, rank still includes other players and the personal
-comparison uses the name on the run. Both respect **No loads**.
+In the full result, **Overall rank** counts all local players.
+**No-load rank** excludes resumed runs but still counts all players.
+The personal comparison uses the name on the run and respects **No loads**.
 Browsing leaves the Best times filter and your active race alone.
 
 ### Ultimate Ghost
