@@ -1585,6 +1585,10 @@ class RooftopPhysics:
                 return None
             # JumpSeq here does not run AnimChar until the next update.
             distance = self.map.step_boundary(motion.room, motion.row, state, record, bounds).clearance
+            # Interrupting a jump skips its remaining relative Y steps.
+            # SEQS 50 and the rise never lower the feet back to the floor.
+            if not motion.falling and state.sequence_id in (3, 4, 28) and state.current_y < 0:
+                state.current_y = 0
             state.select(50)
             if temple_climb:
                 # The crouch already owns the response. Retain the passage
