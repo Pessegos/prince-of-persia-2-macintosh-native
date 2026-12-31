@@ -62,7 +62,6 @@ The port doesn't include or automatically download the game files or Roland ROMs
   - [Port & Themes](#port--themes)
   - [Save & Load](#save--load)
   - [Controls](#controls)
-  - [Hall of Fame](#hall-of-fame)
   - [Cutscene Viewer](#cutscene-viewer)
   - [Screenshot Gallery (F2)](#screenshot-gallery-f2)
   - [Developer Tools (F3)](#developer-tools-f3)
@@ -157,65 +156,6 @@ The keyboard and controller drawings respond as you use them.
   <img src="docs/github readme/menus/controls-remap-keys.png" alt="Changing keyboard keys" width="350">
   <img src="docs/github readme/menus/controls-remap-buttons.png" alt="Changing controller buttons" width="350">
 </p>
-
-<br/>
-
-## Hall of Fame
-
-Pess and Mariana both finished with 40 minutes left on the clock. In the original Macintosh Hall of Fame, that would have been a tie. The new timer puts Pess **18.96 seconds** ahead.
-
-I kept the original rankings under **Classic** and added a timer that starts as soon as you take control of the Prince. Menus, pauses and cutscenes don't count. Press **Alt+H** to see your best times.
-
-<p>
-  <a href="docs/github%20readme/menus/hall-best.png?raw=true" title="Best times · 2040 × 1536"><img src="docs/github readme/menus/hall-best.png" alt="Pess leads with 41:40.60, followed by Mariana with 41:59.56. Both finished with 40 minutes left." width="415"></a>
-  <a href="docs/github%20readme/menus/hall-progress.png?raw=true" title="Progress · 2040 × 1536"><img src="docs/github readme/menus/hall-progress.png" alt="Progress filtered to Pess, whose time improved from 56:47.66 to 41:40.60 over nine completed runs. Gold diamonds mark personal bests." width="415"></a>
-</p>
-
-If you share a computer, pick a name in **Statistics → Wins → Ranked wins** to see just that player's results. The graph above shows how Pess went from 56:47.66 to 41:40.60 over nine runs.
-
-The death map shows where you keep dying. Click a spot for a closer look. You can even trace a fall back through several rooms to the ledge where you lost your footing.
-
-<p>
-  <a href="docs/github%20readme/menus/hall-map.png?raw=true" title="Death map · 2040 × 1536"><img src="docs/github readme/menus/hall-map.png" alt="Death map of the caverns with a spot selected in the lower left" width="415"></a>
-  <a href="docs/github%20readme/menus/hall-spot.png?raw=true" title="Death details · 2040 × 1536"><img src="docs/github readme/menus/hall-spot.png" alt="A closer look at the same spot, where the Prince fell into the lava twice" width="415"></a>
-</p>
-
-### Speedrunning and ghosts
-
-In **Speedrun**, you can race your own best time or a friend's ghost. To swap `.p2r` files, use **Export** and **Import** in **Replays**.
-
-**Ultimate** builds a single ghost from the fastest recorded sections of different runs. Pick a name under **Local** to race one player's best segments. **Community** combines all local players with imported replays.
-
-<p>
-  <a href="docs/github%20readme/menus/hall-players.png?raw=true" title="Filter by player · 2040 × 1536"><img src="docs/github readme/menus/hall-players.png" alt="Mariana selected in a Hall with five players and 20 completed runs." width="415"></a>
-  <a href="docs/github%20readme/menus/hall-personal.png?raw=true" title="Local Ultimate · 2040 × 1536"><img src="docs/github readme/menus/hall-personal.png" alt="Mariana's Ultimate Ghost, with the fastest available replay and best time for each section." width="415"></a>
-</p>
-
-Choose **Level times → Compare** to see where you gained or lost the most time. **Watch both** plays the runs together and lets you switch which Prince the camera follows.
-
-<img src="docs/github readme/menus/hall-watch-both.gif" alt="Two recordings of the palace escape play together, with the second Prince shown as a ghost" width="700">
-
-**Alt+G** shows or hides the timer and ghost together. The game also supports automatic splits with [LiveSplit](docs/HALL_OF_FAME.md#livesplit).
-
-### Replays and practice
-
-Click **▶** beside a name to watch the replay or choose **Watch highlights** for a shorter version. You can even watch or save an unfinished game under **Replays → Current run**.
-
-Here I let go of Shift too early. I press **R** at the retry prompt to replay the fall, then **P** to take control just before the jump.
-
-<img src="docs/github readme/menus/hall-practice.gif" alt="Replaying a missed jump in the caverns and taking control in practice to catch the ledge and climb up" width="700">
-
-You can also practice a whole level and race your best attempt. **Alt+N** takes you back to your game, right where you left it.
-
-### Video export
-
-Press **E** during a replay to trim a clip of up to 30 seconds. Choose **Full + story** to export an entire playthrough as an MP4, from the opening cutscene to the closing credits.
-
-<img src="docs/github readme/menus/hall-video.gif" alt="Trimming a rooftop jump to 3.25 seconds, previewing the jump and opening the video export settings" width="700">
-
-[Watch this jump with the CRT Macintosh filter (MP4, 1.4 MB)](docs/github%20readme/menus/hall-rooftops.mp4?raw=true)
-
-You can keep playing while the video exports. If you include both the Macintosh and DOS soundtracks, you can switch between them in your video player.
 
 <br/>
 
@@ -563,9 +503,6 @@ To build the packages yourself, see the [Linux and macOS build instructions](doc
 | Space                  | Y                 | Show the time left / skip supported cutscenes    |
 | Esc                    | View              | Pause the game                                   |
 | F1                     | Menu              | Game Menu                                        |
-| Alt + N                |                   | New game or end practice                         |
-| Alt + H                |                   | Hall of Fame                                     |
-| Alt + G                |                   | Toggle the timer and ghost                       |
 | Alt + P                |                   | Options                                          |
 | Alt + K                |                   | Controls                                         |
 | Alt + C                |                   | Cutscene Viewer                                  |
@@ -583,27 +520,6 @@ To build the packages yourself, see the [Linux and macOS build instructions](doc
 These are the defaults. Keys and controller buttons can be changed in F1 > Controls. PlayStation and Nintendo controllers use the same positions (for example, A is Cross on PlayStation).
 
 The F1 menu also includes the rest of the shortcuts for starting or restarting a game, saving and loading, the Hall of Fame and version info. Audio, fullscreen and the other settings are in F1 > Options.
-
-### Replay shortcuts
-
-| Key | Action |
-| --- | --- |
-| Space | Pause or resume the replay, or skip a cutscene |
-| Esc | Leave the replay, or pause and resume a cutscene |
-| Left / Right | Jump back or forward five seconds |
-| Home / End | Jump to the start or end of the replay |
-| Mouse wheel | Change rooms or move between highlights |
-| Comma / Period | Step back or forward one frame |
-| Page Up / Page Down | Change levels, or rooms in a single-level replay |
-| C | Show or skip cutscenes |
-| Alt + A | Cycle Ambient Effects between As recorded, On and Off |
-| H | Open highlights |
-| B | Add or remove a bookmark |
-| P | Take over your own replay, rewinding before a fatal fall |
-| Shift + P | Start practice paused on the exact frame, when available |
-| E | Choose a clip or the full replay to export as a video |
-| X | Swap perspectives in **Watch both** |
-| S | Change how the two runs line up in **Watch both** |
 
 <br/>
 
