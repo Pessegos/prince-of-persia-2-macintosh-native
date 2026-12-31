@@ -130,6 +130,7 @@ class Ghost:
             if background and finish and self.source == finish.key:
                 return  # A second press can reuse the same read.
             if (background and isinstance(self.loading, UltimateRead) and clock.ultimate is None
+                    and self.loading.player == clock.ultimate_player
                     and self.loading.source == clock.choice and self.loading.uninterrupted == clock.uninterrupted):
                 return
             self.loading.cancel()
@@ -140,7 +141,8 @@ class Ghost:
                 self.use_ultimate(clock.ultimate)
             elif inspecting or clock.enabled or self.mode != 'off' or self.practice == 'run':
                 try:
-                    self.loading = UltimateRead(clock.choice, clock.uninterrupted, resources, path)
+                    self.loading = UltimateRead(clock.choice, clock.uninterrupted, resources, path,
+                                                player=clock.ultimate_player)
                 except (OSError, RuntimeError, MemoryError):
                     pass  # The elapsed clock still works.
         elif not finish or self.mode == 'off' and self.practice != 'run':
@@ -169,7 +171,7 @@ class Ghost:
         if isinstance(read, UltimateRead):
             plan = read.result()
             if (clock and plan and clock.choice == plan.source and clock.uninterrupted == plan.uninterrupted
-                    and clock.ultimate is None):
+                    and clock.ultimate_player == plan.player and clock.ultimate is None):
                 clock.use_ultimate(plan)
                 self.use_ultimate(plan)
         else:

@@ -1385,11 +1385,17 @@ Browsing leaves the Best times filter and your active race alone.
 ### Ultimate Ghost
 
 Open **Speedrun → Ultimate** or press **U** on the Speedrun screen.
-**Personal** uses your own ranked wins. **Community** adds compatible
-recordings already imported through Replays. A diamond marks an
-imported segment. Both choices work offline and follow Speedrun's
-**No loads** filter. They leave the Hall rankings, individual records
-and **Sum of best** unchanged.
+**Personal** starts with all ranked wins in your local Hall. If more
+than one name appears, choose **All players** in the lower left to
+build a ghost from one player's runs. Both **Replay** and **Best**
+then use only that player's results. Choose **All players** again to
+combine local runs.
+
+**Community** includes all local players and compatible imported
+recordings. A diamond marks an imported segment. Returning to
+**Personal** restores your selection. Both tabs work offline and
+follow Speedrun's **No loads** filter. They leave the Hall rankings,
+individual records and **Sum of best** unchanged.
 
 | Column | Meaning |
 | --- | --- |
@@ -1416,8 +1422,10 @@ a picture. When there are no eligible results, you can still use the
 regular timer. Browsing, watching and switching sources leave your
 current target in place until you choose Race or Use clock.
 
-The game remembers your choice of source. It checks files again in the
-background after launch, a new finish or a Speedrun filter change.
+The game remembers the source and player you chose for the race.
+If no runs match, the timer continues without a rival. The game checks
+files again in the background after launch, a new finish or a Speedrun
+filter change.
 Until the target is ready the timer shows elapsed time. The
 [opponent](../pop2/ultimate.py) has its own level start times and uses
 the recorded poses and room visits. It cannot be saved as a victory or

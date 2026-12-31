@@ -10,8 +10,8 @@ import time
 from pop2 import ghost_files
 from pop2.campaign_timer import CAMPAIGN_LEVELS
 from pop2.ghost_track import Section
-from pop2.hall_history import Finish, read_history
-from pop2.speedrun import COMMUNITY, PERSONAL, ULTIMATES, Records, Target
+from pop2.hall_history import Finish, player_key, read_history
+from pop2.speedrun import COMMUNITY, PERSONAL, ULTIMATES, Records, Target, ultimate_name
 
 
 SEGMENTS = tuple(n for n in CAMPAIGN_LEVELS if n != 7)
@@ -49,13 +49,14 @@ class Ultimate:
     levels: dict[int, Section]
     theoretical: Target | None
     target: Target | None
+    player: str = ''
 
     @property
     def name(self):
-        return ULTIMATES[self.source] + ' Ultimate'
+        return ultimate_name(self.source, self.player)
 
 
-def assemble(records, resources, path=None, source=PERSONAL, *, cooperate=None, checked=None, personal=None):
+def assemble(records, resources, path=None, source=PERSONAL, *, player='', cooperate=None, checked=None, personal=None):
     """Select the fastest *compatible* recording for each common checkpoint.
 
     Old local times are valid even without images. A guest has no independent
@@ -66,11 +67,19 @@ def assemble(records, resources, path=None, source=PERSONAL, *, cooperate=None, 
     if source not in ULTIMATES:
         raise ValueError('Unknown Ultimate source')
     local = records.runs
+    if player:
+        if source != PERSONAL:
+            raise ValueError('Only Personal Ultimate can select a local player')
+        # Scope both replay candidates and the fallback pace before picking
+        # a single segment. A missing player must never race someone else.
+        key = player_key(player)
+        local = [win for win in local if win.player == key]
     picks, parts = {}, {}
     if personal is not None:
         # A player inspecting both tabs in one visit already paid for the
         # local decode. Rebase private copies, never the first tab's clock.
-        if source != COMMUNITY or personal.source != PERSONAL or personal.uninterrupted != records.uninterrupted:
+        if (source != COMMUNITY or personal.source != PERSONAL or personal.player
+                or personal.uninterrupted != records.uninterrupted):
             raise ValueError('Mismatched Ultimate preview')
         picks = {n: row.recording for n, row in personal.segments.items() if row.recording}
         parts = {n: part.for_race() for n, part in personal.levels.items()}
@@ -127,7 +136,7 @@ def assemble(records, resources, path=None, source=PERSONAL, *, cooperate=None, 
     # relative to its own level and remain in the source recording's clock.
     for number, part in parts.items():
         part.start = target.elapsed[number - 2] if number > 1 else 0
-    return Ultimate(source, records.uninterrupted, segments, parts, theoretical, target)
+    return Ultimate(source, records.uninterrupted, segments, parts, theoretical, target, player)
 
 
 # Share one bounded decoder across menu previews and restoration on launch.
@@ -136,8 +145,9 @@ _DECODER = ThreadPoolExecutor(max_workers=1, thread_name_prefix='Ultimate')
 
 
 class UltimateRead:
-    def __init__(self, source, uninterrupted, resources, path=None, *, records=None, personal=None):
+    def __init__(self, source, uninterrupted, resources, path=None, *, records=None, personal=None, player=''):
         self.source, self.uninterrupted = source, uninterrupted
+        self.player = player
         self.cancelled = Event()
         self.checked = 0
         self.future = _DECODER.submit(self._load, records, resources, path, personal)
@@ -160,7 +170,7 @@ class UltimateRead:
                 records = Records(history, uninterrupted=self.uninterrupted, imports=guests)
             self._yield()
             return assemble(records, resources, path, self.source, cooperate=self._yield, checked=self._checked,
-                            personal=personal)
+                            personal=personal, player=self.player)
         except (OSError, ValueError, MemoryError):
             return None
 

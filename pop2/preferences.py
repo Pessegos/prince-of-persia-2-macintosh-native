@@ -53,6 +53,7 @@ class Preferences:
     discord_presence: str = DEFAULT_DISCORD_PRESENCE
     speedrun_timer: bool = False
     speedrun_target: str = 'best'
+    speedrun_ultimate_player: str = ''
     speedrun_no_loads: bool = False
     display_filter: str = 'original'
     # Optional local preview. The standard filter remains the saved fallback.

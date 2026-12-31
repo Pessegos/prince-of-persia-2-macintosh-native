@@ -3,9 +3,11 @@
 from dataclasses import dataclass, field, replace
 
 from pop2.campaign_timer import CAMPAIGN_LEVELS, CampaignTimer
+from pop2.career_summary import recorded_wins
 from pop2.ghost_comparison import Analysis, Comparison
 from pop2.ghost_page import GhostPage
 from pop2.hall_history import MAX_ENTRIES, Finish
+from pop2.hall_players import PlayerPicker
 from pop2.livesplit import LiveSplit
 from pop2.practice import PracticeLog, PracticeOptions, PracticeResult
 from pop2.speedrun import PERSONAL, Records, Speedrun, Target, splits
@@ -435,7 +437,7 @@ class SpeedrunPage:
         self.error = ''
 
     def open_ultimate(self):
-        self.ultimate = UltimatePage()
+        self.ultimate = UltimatePage(PlayerPicker(recorded_wins(self.history), self.clock.ultimate_player))
         return self.ultimate.choose(self, self.clock.choice if self.clock.composite else PERSONAL)
 
     def activate(self, *, x=None):

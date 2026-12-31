@@ -99,8 +99,9 @@ Back returns to the same graph selection.
 ## 7.2 — Ultimate Ghost
 
 **Speedrun → Ultimate** turns the idea behind [Sum of best](HALL_OF_FAME.md#speedrun)
-into an opponent. **Personal** uses eligible local replays. **Community**
-adds compatible imported recordings. Both respect **No loads**. The
+into an opponent. **Personal** can use one player's ranked wins or all
+local players. **Community** combines all local players with compatible
+imported recordings. Both respect **No loads**. The
 menu shows source, fastest replay and best possible time for each
 segment. **Watch from here** opens the original replay. **Race** selects
 the displayed opponent. Neither composite earns a Hall place, changes a

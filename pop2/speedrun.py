@@ -9,7 +9,7 @@ from itertools import accumulate
 from typing import TYPE_CHECKING
 
 from pop2.campaign_timer import CAMPAIGN_LEVELS, TICKS_PER_SECOND, format_time
-from pop2.hall_history import Finish, ranking
+from pop2.hall_history import Finish, clean_name, ranking
 
 if TYPE_CHECKING:
     from pop2.ultimate import Ultimate
@@ -18,6 +18,10 @@ if TYPE_CHECKING:
 PERSONAL = 'ultimate-personal'
 COMMUNITY = 'ultimate-community'
 ULTIMATES = {PERSONAL: 'Personal', COMMUNITY: 'Community'}
+
+
+def ultimate_name(source, player):
+    return 'Ultimate - ' + player if player else ULTIMATES[source] + ' Ultimate'
 
 
 def signed_time(ticks):
@@ -130,6 +134,7 @@ class Speedrun:
     target: Target | None = None
     practice_timer: bool = True
     ultimate: 'Ultimate | None' = field(default=None, repr=False, compare=False)
+    ultimate_player: str = ''
 
     @property
     def composite(self):
@@ -139,12 +144,15 @@ class Speedrun:
     def from_preferences(cls, preferences):
         clock = cls(preferences.speedrun_timer, preferences.speedrun_target, preferences.speedrun_no_loads,
                     practice_timer=preferences.practice_timer)
+        if clock.choice == PERSONAL:
+            clock.ultimate_player = clean_name(preferences.speedrun_ultimate_player).strip()
         if clock.enabled or preferences.ghost_mode != 'off' or preferences.ghost_practice == 'run':
             clock.ensure_target()
         return clock
 
     def choices(self):
         return dict(speedrun_timer=self.enabled, speedrun_target=self.choice,
+                    speedrun_ultimate_player=self.ultimate_player,
                     speedrun_no_loads=self.uninterrupted, practice_timer=self.practice_timer)
 
     def ensure_target(self):
@@ -172,11 +180,13 @@ class Speedrun:
 
     def select(self, records, choice):
         self.ultimate = None
+        self.ultimate_player = ''
         self.choice = choice
         self.target = records.target(choice)
 
     def use_ultimate(self, plan):
         self.choice, self.ultimate, self.target = plan.source, plan, plan.target
+        self.ultimate_player = plan.player
 
     def hud(self, run, level, complete=False):
         """Return a short label and signed difference for the lower status bar."""

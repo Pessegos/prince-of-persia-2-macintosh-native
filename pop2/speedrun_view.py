@@ -8,7 +8,7 @@ from pop2.hall_history import MAX_ENTRIES
 from pop2.hall_view import (CLOSE, FILTER, NEXT, PANEL, PREV, HallView, category, date_label,
                             row_rect, tab_rect)
 from pop2.menu_theme import c
-from pop2.speedrun import ULTIMATES, signed_time
+from pop2.speedrun import signed_time, ultimate_name
 from pop2.speedrun_hud import timer_text
 
 
@@ -27,6 +27,7 @@ def speed_controls(page):
         from pop2.ultimate_view import ultimate_controls
 
         yield from ultimate_controls(page.ultimate)
+        return
     elif page.view == 'practice':
         for i in range(14):
             row, col = divmod(i, 7)
@@ -128,7 +129,7 @@ class SpeedrunView(HallView):
         if self.clock.choice == 'clock':
             return 'Clock only'
         if self.clock.composite:
-            return ULTIMATES[self.clock.choice] + ' Ultimate'
+            return ultimate_name(self.clock.choice, self.clock.ultimate_player)
         if self.clock.target is None:
             if self.clock.choice not in ('best', 'sum') and not self.hall.history_error:
                 return 'Target unavailable'

@@ -100,7 +100,7 @@ def draw_ghost(view):
         view.text(f'{result.options.label}    Attempt {result.attempt}', 62, 81, view.white, 'left', 246)
         view.text(format_time(result.stats.ticks), 450, 81, view.gold, 'right', 133)
     elif panel.ultimate:
-        view.text(panel.ultimate.name, 62, 81, view.white, 'left', 184)
+        view.text(panel.ultimate.name, 62, 81, view.white, 'left', 184, shorten=bool(panel.ultimate.player))
         view.text(format_time(panel.ultimate.target.ticks), 352, 81, view.gold, 'right', 101)
     elif panel.selected:
         view.text(view.hall.library.name(panel.selected), 62, 81, view.white, 'left', 164, shorten=True)

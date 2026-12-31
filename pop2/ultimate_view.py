@@ -1,26 +1,40 @@
 """Source and timing details for an Ultimate race, in the native Hall panel."""
 
 from pop2.campaign_timer import format_time
-from pop2.hall_view import DETAILS, NEXT, PREV, category, date_label
+from pop2.hall_player_view import draw_players, player_button, player_controls
+from pop2.hall_view import CLOSE, DETAILS, NEXT, PREV, category, date_label
 from pop2.menu_theme import c
 from pop2.speedrun import COMMUNITY, PERSONAL, ULTIMATES
 from pop2.ultimate_page import PAGES
 
 
 def ultimate_controls(panel):
-    for key in panel.controls:
+    if panel.picker.choosing:
+        yield from player_controls(panel.picker)
+        yield 'back', CLOSE
+        return
+    keys = panel.controls
+    compact = 'player' in keys
+    for key in keys:
         if key == PERSONAL:
             yield key, (48, 33, 166, 59)
         elif key == COMMUNITY:
             yield key, (346, 33, 464, 59)
+        elif key == 'player':
+            yield key, (48, 294, 165, 325)
+        elif key == 'back':
+            yield key, (379, 294, 464, 325) if compact else CLOSE
         elif key in ('prev', 'next'):
             if panel.detail:
                 x = 48 if key == 'prev' else 433
                 yield key, (x, 33, x + 31, 59)
+            elif compact:
+                x = 173 if key == 'prev' else 226
+                yield key, (x, 294, x + 31, 325)
             else:
                 yield key, PREV if key == 'prev' else NEXT
         elif key in ('race', 'retry'):
-            yield key, DETAILS
+            yield key, (265, 294, 371, 325) if compact else DETAILS
         elif key == 'watch':
             yield key, (48, 294, 335, 325)
         elif isinstance(key, int):
@@ -34,7 +48,7 @@ def source(view, finish, y):
         return
     view.text(view.hall.library.name(finish), 59, y, view.white, 'left', 252, shorten=True)
     view.text(date_label(finish), 453, y, view.muted, 'right', 127)
-    label = ('Imported' if finish.shared else 'Mine') + '    /    ' + category(finish)
+    label = ('Imported' if finish.shared else 'Local') + '    /    ' + category(finish)
     view.text(label, 59, y + 23, view.muted, 'left', 240)
     view.text('Run   ' + format_time(finish.ticks), 453, y + 23, view.muted, 'right', 142)
 
@@ -123,12 +137,14 @@ def rows(view, panel):
         elif focus == 6:
             hint = 'One route for both levels. Select to watch.'
         else:
-            origin = 'Imported' if row.recording.shared else 'Mine'
+            origin = 'Imported' if row.recording.shared else 'Local'
             hint = origin + '    ' + date_label(row.recording) + '    Select for details'
     elif focus == COMMUNITY and panel.source == PERSONAL:
         hint = 'Include compatible imported replays.'
+    elif focus == 'player':
+        hint = 'Choose whose runs make up the ghost.'
     elif focus == PERSONAL:
-        hint = 'Only your own ranked wins.'
+        hint = 'Ranked wins from this Hall.'
     elif not plan.levels:
         hint = 'No compatible replays. Times only.'
     elif focus == 'race':
@@ -138,15 +154,19 @@ def rows(view, panel):
     elif plan.source == COMMUNITY:
         hint = 'Diamonds mark imported replays.'
     else:
-        hint = 'Only your own ranked wins.'
+        hint = 'Ranked wins from this Hall.'
     view.text(hint, 256, 276, view.muted, width=412)
     view.arrow_button('prev' if panel.sheet else 'next', -1 if panel.sheet else 1)
-    view.text(f'{panel.sheet + 1}/2', 113, 309, width=60)
+    center = (231 if panel.sheet else 199) if 'player' in view.boxes else 113
+    view.text(f'{panel.sheet + 1}/2', center, 309, width=46)
     view.button('race', 'Race' if plan.levels else 'Use clock')
 
 
 def draw_ultimate(view):
     panel = view.page.ultimate
+    if panel.picker.choosing:
+        draw_players(view, panel.picker, view.page.records.uninterrupted)
+        return
     if panel.detail:
         detail(view, panel)
         return
@@ -156,6 +176,8 @@ def draw_ultimate(view):
         if key == panel.source:
             left, _, right, y = view.boxes[key]
             view.draw.rectangle((left, y - 1, right, y), fill=view.gold)
+    if 'player' in view.boxes:
+        player_button(view, panel.picker)
     if panel.plan and panel.plan.target:
         rows(view, panel)
         return
@@ -167,6 +189,8 @@ def draw_ultimate(view):
         view.button('retry', 'Check again')
     elif view.hall.history_error and panel.source == PERSONAL:
         title, hint = 'History unavailable', 'Your file has been left untouched.'
+    elif panel.player:
+        title, hint = 'No wins without loads', 'Change player or clear No loads in Speedrun.'
     elif view.page.hidden_by_no_loads(imports=panel.source == COMMUNITY):
         title, hint = 'No matching times', 'Clear No loads in Speedrun.'
     elif panel.source == PERSONAL:
@@ -179,5 +203,5 @@ def draw_ultimate(view):
         if view.page.focus == COMMUNITY or view.page.focus == 'back' and panel.source == COMMUNITY:
             hint = 'Add shared runs in Replays with Import.'
         else:
-            hint = 'Personal uses only your wins.'
+            hint = 'Personal uses local ranked wins.'
         view.text(hint, 256, 269, view.muted, width=408)

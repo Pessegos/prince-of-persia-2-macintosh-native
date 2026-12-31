@@ -61,6 +61,28 @@ class Library:
 
 
 class UltimateTests(Library, unittest.TestCase):
+    def test_selected_player_scopes_both_columns_including_the_paired_ruins(self):
+        slow = self.result('PESS', {1: 5, 6: 4, 7: 3})
+        fast = self.result('Pess', {1: 2, 6: 2, 7: 4}, entry=2)
+        clock_only = self.result('pess', {1: 1}, save=False)
+        other = self.result('Mariana', {2: 1, 6: 1, 7: 1})
+        self.result('Pess', {3: 1}, share=True)
+        records = self.records()
+        with patch.object(ghost_files, 'read_finish', wraps=ghost_files.read_finish) as read:
+            plan = assemble(records, self.resources, self.path, player='Pess')
+        self.assertTrue(all(call.args[0] in (slow, fast) for call in read.call_args_list))
+        self.assertEqual(plan.segments[1].fastest, clock_only)
+        self.assertEqual(plan.segments[1].recording, fast)
+        self.assertEqual(plan.segments[6].recording, fast)
+        self.assertEqual((plan.levels[6].ticks, plan.levels[7].ticks, plan.levels[7].entry), (10, 20, 2))
+        self.assertTrue(all(row.fastest.player == 'pess' and row.recording.player == 'pess'
+                            for row in plan.segments.values()))
+        self.assertEqual(plan.theoretical, Records([slow, fast, clock_only]).theoretical)
+        self.assertEqual(plan.target, Records([slow, fast]).theoretical)
+        self.assertIn(other, records.runs)
+        with self.assertRaises(ValueError):
+            assemble(records, self.resources, self.path, COMMUNITY, personal=plan)
+
     def test_pair_is_a_single_route_and_sections_change_only_at_level_boundaries(self):
         a = self.result('Left', {1: 2, 6: 5, 7: 2}, x=115)
         b = self.result('Right', {2: 3, 6: 1, 7: 5}, x=231, entry=2)
@@ -211,6 +233,26 @@ class ActiveUltimateTests(Library, unittest.TestCase):
         self.assertTrue(self.ghost.poll(self.clock))
         self.assertIsNone(self.ghost.loading)
 
+    def test_restore_name_matches_equivalent_spelling_and_never_borrows_a_faster_run(self):
+        win = self.result('Joa\u0303o', loads=1)
+        self.result('Mariana', {1: 2})
+        self.restore(speedrun_ultimate_player='JOÃO')
+        self.assertEqual(self.clock.target.ticks, win.ticks)
+        self.assertEqual(self.clock.ultimate.segments[1].recording, win)
+        self.assertEqual(self.clock.choices()['speedrun_ultimate_player'], 'JOÃO')
+        self.clock.uninterrupted = True
+        self.clock.refresh(self.history)
+        self.ghost.bind(self.clock, self.resources, self.path)
+        self.ready()
+        self.assertIsNone(self.clock.target)
+        self.assertIsNone(self.ghost.reference)
+        self.assertEqual(self.clock.ultimate.player, 'JOÃO')
+        self.restore(speedrun_ultimate_player='Missing')
+        self.assertIsNone(self.clock.target)
+        self.assertIsNone(self.ghost.reference)
+        self.clock.select(self.records(), 'best')
+        self.assertEqual(self.clock.choices()['speedrun_ultimate_player'], '')
+
     def test_restore_filters_and_alt_g_only_save_the_source_and_preferences(self):
         local = self.result('Own')
         self.result('Loaded', {3: 1}, loads=1)
@@ -224,6 +266,7 @@ class ActiveUltimateTests(Library, unittest.TestCase):
         self.assertIs(clock.ultimate, ghost.reference)
         self.assertIs(clock.target, ghost.reference.target)
         self.assertEqual(clock.choices(), dict(speedrun_timer=True, speedrun_target=COMMUNITY,
+                                                speedrun_ultimate_player='',
                                                 speedrun_no_loads=True, practice_timer=True))
         old = clock.target
         self.assertFalse(ghost.toggle(clock, practicing=False))
@@ -233,6 +276,30 @@ class ActiveUltimateTests(Library, unittest.TestCase):
         self.assertIs(clock.target, old)
         self.assertEqual((ghost.mode, ghost.style, ghost.opacity), ('level', 'gold', 75))
         self.assertEqual(self.files(), before)
+
+    def test_pending_personal_read_is_reused_only_for_the_same_player(self):
+        self.result('Pess', {1: 1})
+        mariana = self.result('Mariana', {2: 1})
+        self.restore(speedrun_timer=False, ghost_mode='off', speedrun_ultimate_player='Pess')
+        clock, ghost = self.clock, self.ghost
+        ghost.toggle(clock, practicing=False)
+        ghost.bind(clock, self.resources, self.path, background=True)
+        first = ghost.loading
+        ghost.bind(clock, self.resources, self.path, background=True)
+        self.assertIs(ghost.loading, first)
+        clock.ultimate_player = 'Mariana'
+        ghost.bind(clock, self.resources, self.path, background=True)
+        self.assertTrue(first.cancelled.is_set())
+        self.ready()
+        self.assertEqual(clock.ultimate.player, 'Mariana')
+        self.assertEqual(ghost.reference.segments[1].recording, mariana)
+        # A completed read can also be superseded before its main-thread poll.
+        clock.refresh(self.history)
+        ghost.bind(clock, self.resources, self.path, background=True)
+        clock.ultimate_player = 'Pess'
+        self.ready()
+        self.assertIsNone(clock.ultimate)
+        self.assertIsNone(ghost.reference)
 
     def test_hidden_source_is_idle_and_new_target_wins_a_race_with_pending_read(self):
         a = self.result('A')
