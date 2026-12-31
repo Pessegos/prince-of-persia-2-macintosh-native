@@ -40,6 +40,38 @@ a crouch to the open-gate movement. Fourteen retained a crouch with the
 upper body or foot still in the band, and the other 46 were unchanged.
 This comparison ends at the first forced crouch or fall (up to 23 updates).
 
+## Jump interrupted by an opening gate
+
+On level 3, stand at X45 facing left on the plate in room 14's middle row.
+After 27 updates, jump left from rest. Room 10's gate reaches phase 140
+as pose 24 raises the feet from Y226 to Y219. Contact selects crouch
+SEQS 50. That cancels the rest of the jump, including the relative steps
+that would bring the feet down. The old port kept Y219 through the room
+change, the rise and the next run to the potion. Waiting one more update
+instead gives phase 144 at contact and the full jump clears the gate.
+
+The port deliberately restores floor height when the gate forces a crouch
+during a forward, running or high vertical jump (SEQS 3, 4, 28). It measures
+clearance before the correction. The crouch still starts on the next
+update. Falls and climbs keep their own height. See the two room 14 tests
+in `tests/test_stone_gates.py` and both facings in `tests/test_gate_clearance.py`.
+
+Compared with build `2026aa3d`, starts at X44, 45, 46 and 49 with waits
+of 25–29 updates covered a tap, a held jump and Left queued during the rise.
+Over 42 updates per attempt, only the 12 cases with a wait of 27 changed.
+Their Y offset went from −7 to 0. Room, row, X, facing, pose, animation
+sequence and cursor, vertical velocity, falling state, life and gate word
+matched in all 60 attempts.
+
+A bounded Macintosh check used the same level, actor and services as the
+vertical jump probe below, with the original SEQS 3 selected by JumpSeq
+(6:0006) and supplied opening phases from 108 or 112 in steps of four.
+At pose 24 both masks were ff. CheckGateForKid (4:60e4, called at 2:639e)
+kept Y219 and selected 50 at phase 140 or retained 3 at 144. Running only
+animation and movement with a supplied rise selection (49) after pose 109
+also kept Y219 through pose 15. This excludes the native room cut, floor
+and input controllers and does not establish a full Macintosh playthrough.
+
 ## Vertical jumps beside a gate
 
 On level 3, stand on the depressed plate in room 14 facing right, turn

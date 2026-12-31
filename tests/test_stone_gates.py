@@ -392,6 +392,48 @@ class ImportedStoneGateTests(unittest.TestCase):
                 foot = floor_contact_x(0, 0, record)
                 self.assertEqual(RUN_GATE_REAR_REACH[pose], max(back, foot))
 
+    def jump_left_from_room_14_plate(self, wait):
+        from tests.test_terrain import RooftopSceneTests
+
+        RooftopSceneTests.setUp(self)
+        scene = self.scene
+        scene.load_level(3)
+        scene.jump_to_room(13, row=1, x=45, facing=0)
+        scene.in_animation_tick = True
+        self.tick(wait)
+        scene.press_direction_chord('pad:jump', 'JumpLeft')
+        self.tick(2)
+        scene.release_pad_source('pad:jump')
+        self.tick(6)
+        self.assertEqual(scene.action, 24)
+        return scene
+
+    def test_room_14_opening_gate_interrupts_jump_without_lifting_the_next_stride(self):
+        scene = self.jump_left_from_room_14_plate(27)
+        state = scene.sequence_state
+        self.assertEqual(scene.game.caverns.plates.foreground[9, 19] & 255, 140)
+        self.assertEqual(state.source_sequence_id, 50)
+        self.tick()
+        self.assertEqual((scene.room_id, scene.action, state.current_y), (9, 107, 0))
+        self.tick(13)
+        self.assertEqual((scene.player_x, scene.action, state.current_y), (462, 15, 0))
+        scene.horizontal_key(None, -1, True)
+        self.tick(4)
+        scene.horizontal_key(None, -1, False)
+        self.tick(16)
+        self.assertEqual((scene.player_x, scene.action, scene.player_collision_bounds()[3]),
+                         (382, 15, 226))
+
+    def test_room_14_one_tick_later_the_jump_clears_the_opening_gate(self):
+        scene = self.jump_left_from_room_14_plate(28)
+        state = scene.sequence_state
+        self.assertEqual(scene.game.caverns.plates.foreground[9, 19] & 255, 144)
+        self.assertEqual((scene.room_id, state.source_sequence_id, state.current_y), (9, 3, -7))
+        self.tick()
+        self.assertEqual((scene.action, state.current_y), (25, -13))
+        self.tick(13)
+        self.assertEqual((scene.player_x, scene.action, state.current_y), (390, 15, 0))
+
     def test_room_14_plate_closes_behind_the_running_prince_without_forcing_a_crouch(self):
         scene = self.scene_at_gate()
         scene.jump_to_room(9, row=1, x=420, facing=1)

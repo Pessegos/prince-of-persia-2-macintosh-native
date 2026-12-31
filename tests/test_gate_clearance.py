@@ -58,6 +58,23 @@ class GateClearanceTests(unittest.TestCase):
                                         self.record, True, sword)
         return event, state
 
+    def test_forced_crouch_clears_the_interrupted_jump_height_only_on_contact(self):
+        for facing in (0, 1):
+            for sequence, action, y in ((3, 24, -7), (4, 42, -28), (28, 79, -11)):
+                with self.subTest(facing=facing, sequence=sequence):
+                    options = dict(sequence=sequence, action=action, y=y)
+                    event, state = self.contact(facing, 12, phase=255, **options)
+                    self.assertIsNone(event)
+                    self.assertEqual((state.source_sequence_id, state.current_y), (sequence, y))
+                    event, state = self.contact(facing, 12, phase=104, **options)
+                    self.assertEqual((event.kind, state.source_sequence_id, state.current_y),
+                                     ('gate', 50, 0))
+
+    def test_gate_does_not_snap_a_fall_or_climb_to_the_floor(self):
+        for sequence, action, falling in ((7, 102, True), (10, 141, False)):
+            event, state = self.contact(0, 12, sequence=sequence, action=action, y=-33, falling=falling)
+            self.assertEqual((event.kind, state.source_sequence_id, state.current_y), ('gate', 50, -33))
+
     def test_vertical_jump_arm_swing_requires_clear_takeoff_in_both_directions(self):
         for facing in (0, 1):
             for sequence in (14, 28):
