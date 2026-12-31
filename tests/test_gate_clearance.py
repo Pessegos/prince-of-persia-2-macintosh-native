@@ -42,6 +42,7 @@ class GateClearanceTests(unittest.TestCase):
         left, right = 295, 327
         width, offset, reach = {
             7: (42, 8, 23), 11: (41, 7, 24), 14: (33, 7, 19),
+            37: (60, 0, 47), 38: (31, -3, 28), 39: (50, -1, 38),
             53: (50, 6, 15), 54: (34, 5, 15), 55: (61, 8, 15), 56: (49, 6, 15),
             71: (30, 6, 16), 72: (36, 7, 16), 73: (39, 8, 16), 74: (37, 10, 16),
         }[action]
@@ -74,6 +75,35 @@ class GateClearanceTests(unittest.TestCase):
         for sequence, action, falling in ((7, 102, True), (10, 141, False)):
             event, state = self.contact(0, 12, sequence=sequence, action=action, y=-33, falling=falling)
             self.assertEqual((event.kind, state.source_sequence_id, state.current_y), ('gate', 50, -33))
+
+    def test_rejected_takeoff_only_undoes_a_retreat_across_the_rear_gate_edge(self):
+        struct.pack_into('>H', self.level, 0x780 + 15 * 4, 0x300 | 44)
+        for facing, edge, direction in ((1, 327, 1), (0, 295, -1)):
+            for before, aligned, expected in ((16, -2, 16), (-1, -2, -2), (16, 4, 4)):
+                with self.subTest(facing=facing, before=before, aligned=aligned):
+                    x = edge + aligned * direction
+                    body = (x - 52, 156, x - 1, 226) if facing else (x, 156, x + 51, 226)
+                    state = SequenceState(4, action=34, target_x=x, facing=facing,
+                                          level_kind=3, actor_type=0)
+                    event = self.physics.check_gate(
+                        TerrainMotion(0, 1), SequenceRuntime({}, state), body, body,
+                        self.record, True, False, old_x=edge + before * direction)
+                    self.assertEqual((event.kind, state.source_sequence_id), ('gate', 50))
+                    self.assertEqual(state.target_x, edge + expected * direction)
+
+    def test_running_jump_boot_needs_a_clear_upper_body_in_both_directions(self):
+        for facing in (0, 1):
+            for action in (37, 38, 39):
+                for phase in (0, 44, 124):
+                    with self.subTest(facing=facing, action=action, phase=phase):
+                        args = dict(sequence=4, action=action, phase=phase)
+                        self.assertIsNone(self.pose_contact(facing, 0, **args)[0])
+                        event, state = self.pose_contact(facing, -1, **args)
+                        self.assertEqual((event.kind, state.source_sequence_id), ('gate', 50))
+            self.assertIsNotNone(self.contact(facing, 1, sequence=4, action=38, front=True)[0])
+            for options in ({'falling': True}, {'y': -1}, {'sword': True}, {'sequence': 1}, {'sequence': 3}):
+                args = dict(sequence=4, action=38, phase=124) | options
+                self.assertIsNotNone(self.pose_contact(facing, 0, **args)[0])
 
     def test_vertical_jump_arm_swing_requires_clear_takeoff_in_both_directions(self):
         for facing in (0, 1):

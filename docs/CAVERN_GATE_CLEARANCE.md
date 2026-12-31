@@ -36,9 +36,7 @@ crouch 50 here. The run now continues to X57 and X67 at phases 44 and 0.
 With Right held or released after 12–17 updates, the movement matches
 Windows v0.7 (`38752c46`) with a permanently open gate for 32 updates. Release
 on the room cut (update 14) to stop at X46 with four lives. Releasing one
-update later or holding Right carries the Prince onto the spikes. Queuing
-Up after update 16 or 17 still starts a jump whose first pose overlaps the
-gate. The running exception ends before that contact.
+update later or holding Right carries the Prince onto the spikes.
 
 Starting at every X from 380 to 465 facing left and right, hold Right.
 All 172 runs matched the open gate through the first fall (limit 26 updates).
@@ -46,6 +44,47 @@ At `2026aa3d`, the gate forced a crouch on 14 straight runs and 52 runs
 after a turn. The other 106 runs and all open controls were unchanged.
 These checks supply the starting pose and gate state. The room cut, plate,
 gate controller and movement run normally.
+
+### Running jump back from the potion
+
+With the same start, count updates from pressing Right. The timing of Up
+determines which part of SEQS 4 meets the gate.
+
+* After update 12, pose 38 at X50 meets phase 124. After update 14 or 15,
+  pose 37 at X76 meets the same phase. In both cases the boot reaches X16.
+  The upper half and supporting foot clear X21. The jump now continues to
+  pose 44 at X213 or X250 respectively. The last three grounded poses
+  (37–39) require the whole upper half and the supporting foot to clear,
+  even at a high gate. Airborne poses get no extra clearance.
+* After update 16 or 17, the gate catches the first pose (34) at phase 124
+  or 44. Takeoff alignment moves X31 or X37 to X25. The plate leaves four
+  pixels of step clearance. The old crouch response then backed up another
+  21 pixels to X4. On pose 109 the closed gate ejected the Prince to X−15,
+  out of view, and the camera eventually returned to room 10. Windows
+  v0.7 also did this after update 16. Its earlier forced crouch on pose 14
+  prevented the update 17 attempt.
+
+The port keeps the forced crouch on genuine contact. During grounded
+takeoff (34–39), if the alignment and crouch response together would move
+the anchor back under a gate it had cleared, the Prince crouches at the
+previous X. This uses the position sampled before controls on the same
+update. It changes neither jump range nor the choice of room. Releasing
+Right leaves the Prince standing on the plate in room 14 with four lives.
+
+The two potion regressions in `tests/test_stone_gates.py` cover both
+outcomes. With Right held or released on the jump request or one update
+later, all eight newly admitted jumps match the open-gate movement in
+Windows v0.7 through 38 updates. For the two late attempts and two clean
+landings, an offscreen comparison of the playfield with and without the
+Prince found visible pixels in all 76 samples (updates 13–31). At
+`dd40bce5` the late attempts had three and four entirely hidden frames.
+
+For each of the 172 starts above, reset the level and request a jump
+from three updates before the ordinary room cut to five after it. Release
+Up and Right one update later and follow the run through 18 updates past
+the ordinary cut. Of 1,548 attempts, 145 returned to room 10 at
+`dd40bce5` and none did after the change. All 616 jumps that previously
+crouched on a trailing boot reached landing pose 44.
 
 ### Straight run from room 10
 

@@ -34,6 +34,9 @@ RUN_GATE_REAR_REACH = {
     7: (23, 23), 8: (9, 23), 9: (10, 23), 10: (10, 19),
     11: (24, 24), 12: (15, 27), 13: (11, 24), 14: (9, 19),
 }
+# Last grounded running-jump strides. Require the upper half and support
+# foot to be past the stone even when the gate is still high.
+RUN_JUMP_GATE_REAR_REACH = {37: 47, 38: 28, 39: 38}
 # First vertical jump pose (67), before the arms swing back: width 20 - anchor 4.
 VERTICAL_JUMP_GATE_REAR_REACH = 16
 # Leftmost sprite X with no opaque pixels on the closed CUST 4000 door.
@@ -1505,7 +1508,7 @@ class RooftopPhysics:
         return False
 
     def check_gate(self, motion, runtime, bounds, old_bounds, record, alive, sword_drawn,
-                   contact_bounds=None, invulnerable=False):
+                   contact_bounds=None, invulnerable=False, *, old_x=None):
         state = runtime.state
         # A Temple Prince still underneath a closing gate as he rises
         # from a landing receives the separate CheckGateForKid response.
@@ -1564,27 +1567,38 @@ class RooftopPhysics:
                     for body in contact_bounds)
                 or not stone_gate_blocks(tile.foreground, bounds, state)):
             return None
-        # A vertical jump's arm swing can touch a gate behind the Prince
-        # for several poses. Require the entire takeoff pose to clear it.
-        if (state.level_kind == 3 and not sword_drawn and not motion.falling and state.current_y == 0
-                and state.source_sequence_id in (14, 28) and 71 <= state.action <= 74):
+        grounded_cavern = (state.level_kind == 3 and not sword_drawn
+                           and not motion.falling and state.current_y == 0)
+        if grounded_cavern:
             clearance = state.target_x - right if state.facing else left - state.target_x
-            if clearance >= VERTICAL_JUMP_GATE_REAR_REACH:
-                return None
-        # A trailing heel alone must not interrupt a cleared stride. Running
-        # out of a standing turn keeps 43 selected as it links into 1.
-        if (state.level_kind == 3 and not sword_drawn and not motion.falling and state.current_y == 0
-                and state.source_sequence_id in (1, 13, 43, 200, 201, 202)):
-            rear_overlap = right - bounds[0] if state.facing else bounds[2] + 1 - left
-            reach = run_gate_rear_reach(state, tile.foreground, bounds)
-            clearance = state.target_x - right if state.facing else left - state.target_x
-            if 0 < rear_overlap <= 4 or (reach is not None and clearance >= reach):
+            reach = None
+            if state.source_sequence_id == 4:
+                reach = RUN_JUMP_GATE_REAR_REACH.get(state.action)
+            elif state.source_sequence_id in (14, 28) and 71 <= state.action <= 74:
+                # The arm swing may overlap if the entire takeoff pose fits.
+                reach = VERTICAL_JUMP_GATE_REAR_REACH
+            elif state.source_sequence_id in (1, 13, 43, 200, 201, 202):
+                # A run out of a standing turn keeps 43 selected as it links into 1.
+                rear_overlap = right - bounds[0] if state.facing else bounds[2] + 1 - left
+                if 0 < rear_overlap <= 4:
+                    return None
+                reach = run_gate_rear_reach(state, tile.foreground, bounds)
+            if reach is not None and clearance >= reach:
                 return None
         if state.action != 109 and tile.foreground and not sword_drawn:
             if state.source_sequence_id == 50:
                 return None
             # JumpSeq here does not run AnimChar until the next update.
             distance = self.map.step_boundary(motion.room, motion.row, state, record, bounds).clearance
+            if distance < 25:
+                state.target_x += (distance - 25) * (1 if state.facing else -1)
+            # Takeoff alignment and crouch backoff can compound. If they
+            # would pull the runner back under a gate already behind him,
+            # keep the crouch on the last grounded position.
+            if (grounded_cavern and state.source_sequence_id == 4 and 34 <= state.action <= 39
+                    and old_x is not None
+                    and (state.target_x < right <= old_x if state.facing else old_x <= left < state.target_x)):
+                state.target_x = old_x
             # Interrupting a jump skips its remaining relative Y steps.
             # SEQS 50 and the rise never lower the feet back to the floor.
             if not motion.falling and state.sequence_id in (3, 4, 28) and state.current_y < 0:
@@ -1594,8 +1608,6 @@ class RooftopPhysics:
                 # The crouch already owns the response. Retain the passage
                 # through its first poses so the wall sweep cannot bump him again.
                 motion.gate_passages = tuple(sorted({*motion.gate_passages, key}))
-            if distance < 25:
-                state.target_x += (distance - 25) * (1 if state.facing else -1)
             state.current_x = state.target_x
             motion.falling = False
             return TerrainEvent("gate")
@@ -2036,7 +2048,7 @@ class RooftopPhysics:
         record = self.frames[state.action] if self.frames is not None else frame_record
         gate = (None if motion.void_fall else self.check_gate(
             motion, runtime, collision_bounds, old_bounds, record, alive,
-            sword_drawn, contact_bounds=gate_contact, invulnerable=invulnerable))
+            sword_drawn, contact_bounds=gate_contact, invulnerable=invulnerable, old_x=old_x))
         if gate is not None:
             events.append(gate)
             return tuple(events)

@@ -394,6 +394,19 @@ class ImportedStoneGateTests(unittest.TestCase):
                                  (max(head.getbbox()[2] - record.offset_x, foot),
                                   max(upper.getbbox()[2] - record.offset_x, foot)))
 
+    def test_running_jump_clearance_matches_the_grounded_takeoff_sprites(self):
+        from pop2.terrain import RUN_JUMP_GATE_REAR_REACH, floor_contact_x
+
+        scene = self.scene_at_gate()
+        for pose in (37, 38, 39):
+            with self.subTest(pose=pose):
+                sprite = scene.player_sprite(pose)
+                record = scene.frames[pose]
+                upper = sprite.crop((0, 0, sprite.width, (sprite.height + 1) // 2))
+                self.assertEqual(RUN_JUMP_GATE_REAR_REACH[pose],
+                                 max(upper.getbbox()[2] - record.offset_x,
+                                     floor_contact_x(0, 0, record)))
+
     def jump_left_from_room_14_plate(self, wait):
         from tests.test_terrain import RooftopSceneTests
 
@@ -456,8 +469,9 @@ class ImportedStoneGateTests(unittest.TestCase):
         self.tick(5)
         self.assertEqual((scene.sequence_state.source_sequence_id, scene.combat.player.life), (54, 0))
 
-    def run_from_room_10_potion(self):
-        scene = self.scene_at_gate()
+    def begin_run_from_room_10_potion(self, scene):
+        scene.clear_keys(None)
+        scene.load_level(3)
         scene.jump_to_room(9, row=1, x=430, facing=0)
         plates = scene.game.caverns.plates
         plates.foreground[9, 19] = 0x300 | 237
@@ -468,9 +482,57 @@ class ImportedStoneGateTests(unittest.TestCase):
         self.assertEqual((scene.player_x, scene.action, scene.combat.player.life), (417, 15, 4))
 
         scene.horizontal_key(None, 1, True)
+
+    def run_from_room_10_potion(self):
+        scene = self.scene_at_gate()
+        self.begin_run_from_room_10_potion(scene)
         self.tick(14)
         self.assertEqual((scene.room_id, scene.player_x, scene.action), (13, 13, 11))
         return scene
+
+    def test_running_jump_clears_room_10_gate_with_only_the_trailing_boot_under_it(self):
+        scene = self.scene_at_gate()
+        for delay, pose, x, landing in ((12, 38, 50, 213), (14, 37, 76, 250)):
+            with self.subTest(delay=delay):
+                self.begin_run_from_room_10_potion(scene)
+                self.tick(delay)
+                scene.up_key(None)
+                self.tick()
+                scene.set_key_state('up', False)
+                self.tick(pose - 34)
+                state = scene.sequence_state
+                self.assertEqual((scene.room_id, scene.action, scene.player_x), (13, pose, x))
+                self.assertEqual(scene.game.caverns.plates.foreground[9, 19] & 255, 124)
+                self.assertEqual(state.source_sequence_id, 4)
+                for action in range(pose + 1, 45):
+                    self.tick()
+                    self.assertEqual((scene.room_id, scene.action, state.source_sequence_id),
+                                     (13, action, 4))
+                self.assertEqual((scene.player_x, state.current_y, scene.combat.player.life),
+                                 (landing, 0, 4))
+                self.assertEqual(scene.game.caverns.plates.foreground[9, 19] & 255, 0)
+
+    def test_late_running_jump_crouches_without_disappearing_back_into_room_10(self):
+        scene = self.scene_at_gate()
+        for delay, x, phase in ((16, 31, 124), (17, 37, 44)):
+            with self.subTest(delay=delay):
+                self.begin_run_from_room_10_potion(scene)
+                self.tick(delay)
+                self.assertEqual((scene.room_id, scene.player_x), (13, x))
+                scene.up_key(None)
+                self.tick()
+                scene.set_key_state('up', False)
+                scene.horizontal_key(None, 1, False)
+                state = scene.sequence_state
+                self.assertEqual((scene.action, state.source_sequence_id), (34, 50))
+                self.assertEqual(scene.game.caverns.plates.foreground[9, 19] & 255, phase)
+                self.assertEqual(scene.player_x, x)
+                for _ in range(16):
+                    self.tick()
+                    self.assertEqual(scene.room_id, 13)
+                    self.assertGreater(scene.player_collision_bounds()[2], 21)
+                self.assertEqual((scene.action, state.current_y, scene.combat.player.life), (15, 0, 4))
+                self.assertEqual(scene.game.caverns.plates.foreground[9, 19] & 255, 0)
 
     def test_turn_and_run_after_room_10_potion_clears_the_closing_gate(self):
         scene = self.run_from_room_10_potion()
