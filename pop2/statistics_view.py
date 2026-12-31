@@ -4,6 +4,7 @@ from datetime import datetime
 
 from pop2 import menu_theme
 from pop2.campaign_timer import TICKS_PER_SECOND, format_time
+from pop2.hall_player_view import draw_players, player_button
 from pop2.hall_view import HallView, PANEL, MONTHS, date_label
 from pop2.menu_theme import c
 from pop2.terrain import ROOM_WIDTH
@@ -115,10 +116,11 @@ class StatisticsView(HallView):
 
             draw_deaths(self, page.panel)
         elif page.detail in ('recorded', 'progress'):
-            from pop2.progress_view import draw_players, draw_progress
+            from pop2.progress_view import draw_progress
 
             if page.panel.choosing:
-                draw_players(self, page.panel)
+                draw_players(self, page.panel.picker, page.uninterrupted)
+                self.button('back', 'Back')
             elif page.detail == 'recorded':
                 self.recorded()
             else:
@@ -193,12 +195,7 @@ class StatisticsView(HallView):
     def footer(self):
         page = self.page
         if 'player' in self.boxes:
-            player = page.panel.selected_player
-            left, _, right, _ = self.boxes['player']
-            self.button('player', '')
-            ink = self.gold if page.focus == 'player' or player else self.white
-            self.text(player.name if player else 'All players', (left + right) // 2, 309, ink,
-                      width=right - left - 12, shorten=True)
+            player_button(self, page.panel.picker)
         if 'mode' in self.boxes:
             self.cycle_button('mode', MODES[page.mode])
         elif 'no_loads' in self.boxes:

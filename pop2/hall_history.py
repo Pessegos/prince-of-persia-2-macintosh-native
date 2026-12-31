@@ -26,6 +26,10 @@ def clean_name(name):
     return ''.join(islice(printable, NAME_LIMIT))
 
 
+def player_key(name):
+    return unicodedata.normalize('NFC', name).casefold()
+
+
 @dataclass(frozen=True)
 class Finish:
     name: str
@@ -39,7 +43,7 @@ class Finish:
 
     @property
     def player(self):
-        return unicodedata.normalize('NFC', self.name).casefold()
+        return player_key(self.name)
 
     @property
     def campaign(self):
