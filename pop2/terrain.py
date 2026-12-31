@@ -27,9 +27,13 @@ KID_STRIKE_POSES = frozenset((153, 154, 244, 245))
 DOWN_CUT_Y = 440
 # Idle width18 - anchor4, plus SEQS:13's final one-pixel backward step.
 RUN_STOP_GATE_REAR_REACH = 15
-# Rear reach of the upper half of each running sprite and its supporting
-# foot, whichever extends farther. The swinging heel can trail both.
-RUN_GATE_REAR_REACH = {7: 23, 8: 23, 9: 23, 10: 19, 11: 24, 12: 27, 13: 24, 14: 19}
+# Rear reach of each stride (head, upper half), both including the
+# supporting foot. The shoulders start below the first 16 sprite rows.
+RUN_GATE_HEAD_HEIGHT = 16
+RUN_GATE_REAR_REACH = {
+    7: (23, 23), 8: (9, 23), 9: (10, 23), 10: (10, 19),
+    11: (24, 24), 12: (15, 27), 13: (11, 24), 14: (9, 19),
+}
 # First vertical jump pose (67), before the arms swing back: width 20 - anchor 4.
 VERTICAL_JUMP_GATE_REAR_REACH = 16
 # Leftmost sprite X with no opaque pixels on the closed CUST 4000 door.
@@ -80,6 +84,18 @@ def stone_gate_blocks(foreground, bounds, state=None):
     height = max(0, min(365, bounds[3] + 1) - max(0, bounds[1]))
     height += {7: 46, 8: 33}.get(actor, 0)
     return ((foreground & 255) >> 2) * 2 + 11 < height + 13
+
+
+def run_gate_rear_reach(state, foreground, bounds):
+    if state.source_sequence_id == 13:
+        return RUN_STOP_GATE_REAR_REACH
+    if state.action not in RUN_GATE_REAR_REACH:
+        return None
+    # A high gate can catch the head while the wider back still fits below.
+    head, body = RUN_GATE_REAR_REACH[state.action]
+    left, top, right, bottom = bounds
+    below_head = (left, top + RUN_GATE_HEAD_HEIGHT, right, bottom)
+    return body if stone_gate_blocks(foreground, below_head) else head
 
 
 @dataclass(frozen=True)
@@ -1555,13 +1571,12 @@ class RooftopPhysics:
             clearance = state.target_x - right if state.facing else left - state.target_x
             if clearance >= VERTICAL_JUMP_GATE_REAR_REACH:
                 return None
-        # Port improvement: a trailing heel alone must not interrupt a
-        # cleared stride. Braking still uses the settled idle footprint.
+        # A trailing heel alone must not interrupt a cleared stride. Running
+        # out of a standing turn keeps 43 selected as it links into 1.
         if (state.level_kind == 3 and not sword_drawn and not motion.falling and state.current_y == 0
-                and state.source_sequence_id in (1, 13, 200, 201, 202)):
+                and state.source_sequence_id in (1, 13, 43, 200, 201, 202)):
             rear_overlap = right - bounds[0] if state.facing else bounds[2] + 1 - left
-            reach = (RUN_STOP_GATE_REAR_REACH if state.source_sequence_id == 13
-                     else RUN_GATE_REAR_REACH.get(state.action))
+            reach = run_gate_rear_reach(state, tile.foreground, bounds)
             clearance = state.target_x - right if state.facing else left - state.target_x
             if 0 < rear_overlap <= 4 or (reach is not None and clearance >= reach):
                 return None

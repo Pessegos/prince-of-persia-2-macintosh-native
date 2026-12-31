@@ -96,11 +96,25 @@ class GateClearanceTests(unittest.TestCase):
     def test_stride_requires_both_upper_body_and_supporting_foot_to_clear(self):
         for facing in (0, 1):
             for action in (7, 11, 14):
-                for sequence in (1, 200, 201, 202):
+                for sequence in (1, 43, 200, 201, 202):
                     with self.subTest(facing=facing, action=action, sequence=sequence):
                         event, _ = self.pose_contact(facing, 0, action=action, sequence=sequence)
                         self.assertIsNone(event)
                         event, state = self.pose_contact(facing, -1, action=action, sequence=sequence)
+                        self.assertEqual((event.kind, state.source_sequence_id), ('gate', 50))
+
+    def test_high_gate_checks_the_head_and_supporting_foot_in_both_directions(self):
+        for facing in (0, 1):
+            for sequence in (1, 43):
+                with self.subTest(facing=facing, sequence=sequence):
+                    # Pose 14 extends 19 px at the back, 9 at the head.
+                    # Phase 116 leaves exactly the lower 56 of 72 px clear.
+                    args = dict(sequence=sequence, action=14, phase=116)
+                    self.assertIsNone(self.pose_contact(facing, -10, **args)[0])
+                    for options in ({'clearance': -11}, {'clearance': -10, 'phase': 115},
+                                    {'clearance': -10, 'front': True},
+                                    {'clearance': -1, 'action': 7}):
+                        event, state = self.pose_contact(facing, **(args | options))
                         self.assertEqual((event.kind, state.source_sequence_id), ('gate', 50))
 
     def test_stride_clearance_is_limited_to_grounded_unarmed_running(self):

@@ -6,18 +6,48 @@ trailing edge of a running pose still touches a stone gate's collision band.
 The user requested that a nearly completed passage finish naturally instead.
 
 The port ignores four native pixels of rear contact for an unarmed, grounded
-Prince in run start/cycle/stop sequences 1, 200-202 or 13. Two more checks
-cover the wider poses.
+Prince in run sequences 1, 43 and 200–202 or stop sequence 13. Wider poses
+use the checks below.
 
 ## Running through the gate
 
-For running poses 7–14, the swinging leg may trail behind once the upper
-body and supporting foot have both cleared the exit side. For each pose
-`RUN_GATE_REAR_REACH` measures the greater of the rear extent of the upper
-half of the sprite (round height up) and the supporting foot's distance
-behind the anchor. The imported sprite faces left. Mirroring the reach
-handles a rightward run. A test derives all eight values from the local
-sprites and frame records. No sprite inspection runs during gameplay.
+For poses 7–14, the gate can miss the head while the wider back and swinging
+leg pass beneath it. If the opening admits everything below the first 16
+sprite rows, use the rear extent of the head. Once the gate reaches the
+shoulders, use the upper half of the sprite (round height up). Both checks
+include the supporting foot. The same quantized height test applies to the
+whole pose and to the part below the head. A test derives both reaches for
+each pose from the imported sprites and frame records. Gameplay uses the
+table `RUN_GATE_REAR_REACH` in both directions.
+
+### Turning after the level 3 potion
+
+Start facing left at X430 on room 10's middle row with cell 19 waiting at
+237. Drink the potion, release Shift at idle X417 and hold Right. The turn
+selects SEQS 43, which links into 1. The selected ID stays 43 even on the
+running poses in 201 and 202. The earlier running check missed that route.
+
+On update 17, pose 14 at X37 in room 14 meets phase 124. The opening admits
+60 of the 72 rows. The gate ends at X21, the head starts at X28 and the
+supporting foot is at X31. The back reaches X18 and the trailing boot X11,
+both below the stone. Even adding 43 to the old check would have selected
+crouch 50 here. The run now continues to X57 and X67 at phases 44 and 0.
+
+With Right held or released after 12–17 updates, the movement matches
+Windows v0.7 (`38752c46`) with a permanently open gate for 32 updates. Release
+on the room cut (update 14) to stop at X46 with four lives. Releasing one
+update later or holding Right carries the Prince onto the spikes. Queuing
+Up after update 16 or 17 still starts a jump whose first pose overlaps the
+gate. The running exception ends before that contact.
+
+Starting at every X from 380 to 465 facing left and right, hold Right.
+All 172 runs matched the open gate through the first fall (limit 26 updates).
+At `2026aa3d`, the gate forced a crouch on 14 straight runs and 52 runs
+after a turn. The other 106 runs and all open controls were unchanged.
+These checks supply the starting pose and gate state. The room cut, plate,
+gate controller and movement run normally.
+
+### Straight run from room 10
 
 In the level 3 room 10 → 14 reproduction, start at X420 on the middle row,
 hold right and let the room 14 plate close the waiting gate. In room 14
@@ -34,11 +64,6 @@ right, release after 11 or 15 updates, or queue Up after 15 updates.
 Over 32 updates, room, X, pose, selected sequence, row and life match the
 open control for all four inputs. Compared with the waiting gate in v0.7,
 only the X420 cases still running on update 15 diverge, at the forced crouch.
-
-With right held from X380 through X465, 26 of the 86 starts changed from
-a crouch to the open-gate movement. Fourteen retained a crouch with the
-upper body or foot still in the band, and the other 46 were unchanged.
-This comparison ends at the first forced crouch or fall (up to 23 updates).
 
 ## Vertical jumps beside a gate
 

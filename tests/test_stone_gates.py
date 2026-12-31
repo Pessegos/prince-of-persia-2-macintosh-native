@@ -380,17 +380,19 @@ class ImportedStoneGateTests(unittest.TestCase):
         RooftopSceneTests.tick(self, count)
 
     def test_stride_reach_covers_the_imported_upper_body_and_supporting_foot(self):
-        from pop2.terrain import RUN_GATE_REAR_REACH, floor_contact_x
+        from pop2.terrain import RUN_GATE_HEAD_HEIGHT, RUN_GATE_REAR_REACH, floor_contact_x
 
         scene = self.scene_at_gate()
         for pose in range(7, 15):
             with self.subTest(pose=pose):
                 sprite = scene.player_sprite(pose)
                 record = scene.frames[pose]
-                upper = sprite.crop((0, 0, sprite.width, (sprite.height + 1) // 2))
-                back = upper.getbbox()[2] - record.offset_x
                 foot = floor_contact_x(0, 0, record)
-                self.assertEqual(RUN_GATE_REAR_REACH[pose], max(back, foot))
+                head = sprite.crop((0, 0, sprite.width, RUN_GATE_HEAD_HEIGHT))
+                upper = sprite.crop((0, 0, sprite.width, (sprite.height + 1) // 2))
+                self.assertEqual(RUN_GATE_REAR_REACH[pose],
+                                 (max(head.getbbox()[2] - record.offset_x, foot),
+                                  max(upper.getbbox()[2] - record.offset_x, foot)))
 
     def test_room_14_plate_closes_behind_the_running_prince_without_forcing_a_crouch(self):
         scene = self.scene_at_gate()
@@ -411,6 +413,45 @@ class ImportedStoneGateTests(unittest.TestCase):
         # Holding right carries him over the edge into the live spikes.
         self.tick(5)
         self.assertEqual((scene.sequence_state.source_sequence_id, scene.combat.player.life), (54, 0))
+
+    def run_from_room_10_potion(self):
+        scene = self.scene_at_gate()
+        scene.jump_to_room(9, row=1, x=430, facing=0)
+        plates = scene.game.caverns.plates
+        plates.foreground[9, 19] = 0x300 | 237
+        plates.active[9, 19] = 0
+        scene.shift_held = True
+        self.tick(25)
+        scene.shift_held = False
+        self.assertEqual((scene.player_x, scene.action, scene.combat.player.life), (417, 15, 4))
+
+        scene.horizontal_key(None, 1, True)
+        self.tick(14)
+        self.assertEqual((scene.room_id, scene.player_x, scene.action), (13, 13, 11))
+        return scene
+
+    def test_turn_and_run_after_room_10_potion_clears_the_closing_gate(self):
+        scene = self.run_from_room_10_potion()
+        self.tick()
+        # Turning from the flask keeps SEQS 43 selected through the run.
+        # At X37 only the top 12 pixels are level with the gate.
+        for x, pose, phase in ((31, 13, 184), (37, 14, 124), (57, 7, 44), (67, 8, 0)):
+            self.tick()
+            self.assertEqual((scene.room_id, scene.player_x, scene.action), (13, x, pose))
+            self.assertEqual(scene.game.caverns.plates.foreground[9, 19] & 255, phase)
+            self.assertEqual(scene.sequence_state.source_sequence_id, 43)
+        self.tick(5)
+        self.assertEqual((scene.sequence_state.source_sequence_id, scene.combat.player.life), (54, 0))
+
+    def test_releasing_at_room_change_after_potion_still_brakes_on_the_plate(self):
+        scene = self.run_from_room_10_potion()
+        scene.horizontal_key(None, 1, False)
+        for _ in range(10):
+            self.tick()
+            self.assertEqual(scene.sequence_state.source_sequence_id, 13)
+        self.assertEqual((scene.room_id, scene.player_x, scene.action), (13, 46, 15))
+        self.assertEqual(scene.game.caverns.plates.foreground[9, 19] & 255, 0)
+        self.assertEqual(scene.combat.player.life, 4)
 
     def test_releasing_run_through_room_10_gate_does_not_pull_prince_back_from_room_14(self):
         scene = self.scene_at_gate()
