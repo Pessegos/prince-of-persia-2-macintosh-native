@@ -141,12 +141,17 @@ class VideoTests(unittest.TestCase):
 
     def test_selected_primary_and_preferences_do_not_change_the_recording(self):
         path = self.root / 'classic'
-        settings = Settings().include('mac').include('dos-sb', primary=True)
+        self.assertEqual(Settings.read(path).tracks, ('mac',))
+        self.assertEqual(Settings().available(['effects']).tracks, ('effects',))
+        effects = Settings(tracks=('effects',))
+        effects.save(path)
+        self.assertEqual(Settings.read(path).available(['mac', 'effects']), effects)
+        settings = effects.include('mac').include('dos-sb', primary=True)
         self.assertEqual(settings.tracks, ('dos-sb', 'effects', 'mac'))
         settings.save(path)
         self.assertEqual(Settings.read(path), settings)
         self.assertEqual(settings.available(['mac']).tracks, ('effects', 'mac'))
-        self.assertEqual(settings.include('dos-sb').include('mac').include('effects'), Settings())
+        self.assertEqual(settings.include('dos-sb').include('mac').include('effects'), effects)
         self.assertFalse(path.exists())
         for data in ({'scale': 8}, {'encoder': '-y'}, {'tracks': ['mac'] * 2}, {'tracks': ['../user']}):
             with self.assertRaises((ValueError, TypeError)):

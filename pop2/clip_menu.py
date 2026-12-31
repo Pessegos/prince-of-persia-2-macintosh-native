@@ -4,11 +4,14 @@ from bisect import bisect_left, bisect_right
 from types import SimpleNamespace
 import time
 
+from PIL import ImageDraw
+
 from pop2 import menu_theme
 from pop2.campaign_timer import TICKS_PER_SECOND, format_time
 from pop2.clip_audio import MAX_SECONDS, MAX_TICKS, preview_sound
 from pop2.clip_video import clean_frame
 from pop2.ghost_highlights import clip_for
+from pop2.ghost_page import AMBIENCE_MODES, cycle
 from pop2.ghost_pictures import ReplayPictures, VIEW_ERRORS
 from pop2.ghost_preview import SeekPreview
 from pop2.ghost_tools import ToolPage
@@ -56,6 +59,8 @@ class ClipMenu(ToolPage):
         self.track = self.viewer.track
         self.play = None
         self.video_settings = None
+        # Start with the replay's choice. Keep changes local to this trim.
+        self.ambience = self.viewer.ambience
         self.message = ''
         self.previews = {edge: SeekPreview(self.track, self.viewer.resources) for edge in ('start', 'stop')}
         self.original = suggestion(self.viewer, mark)
@@ -63,6 +68,7 @@ class ClipMenu(ToolPage):
         self.edge = 'start'
         super().__init__(page)
         self.window()
+        self.reset_previews()
         page.focus = 'preview_clip'
 
     def window(self):
@@ -70,10 +76,17 @@ class ClipMenu(ToolPage):
         self.left = max(0, min(self.track.ticks - MAX_TICKS, middle - MAX_TICKS // 2))
         self.right = min(self.track.ticks, self.left + MAX_TICKS)
 
-    def update_picture(self, viewer):
-        super().update_picture(viewer)
+    def cycle_ambience(self, step=1):
+        self.ambience = cycle(AMBIENCE_MODES, self.ambience, step)
+        self.reset_previews()
+        self.message = ''
+        self.viewer.announce_ambience(self.ambience)
+
+    def reset_previews(self):
+        # The endpoints may be in different rooms. Drop both old pictures,
+        # including a thumbnail still being rendered in the background.
         for preview in self.previews.values():
-            preview.reset(self.track, viewer.resources, None, ambience=viewer.ambience)
+            preview.reset(self.track, self.viewer.resources, None, ambience=self.ambience)
         self.update_previews()
 
     def update_previews(self):
@@ -111,7 +124,7 @@ class ClipMenu(ToolPage):
         self.viewer.sync_sound(stop=True)
         first = self.play.reader.tick if self.play else self.start
         self.stop_sound()
-        reader = ReplayPictures(self.track, self.viewer.resources, ambience=self.viewer.ambience)
+        reader = ReplayPictures(self.track, self.viewer.resources, ambience=self.ambience)
         reader.position = first
         self.play = SimpleNamespace(reader=reader, first=first, started=None, channel=None)
         page.focus = 'back'
@@ -232,7 +245,7 @@ class ClipMenu(ToolPage):
         page = menu.hall_page.speed
         if self.play:
             try:
-                if self.play.reader.ambience != self.viewer.ambience:
+                if self.play.reader.ambience != self.ambience:
                     self.start_preview(page)
                 reader = self.play.reader
                 frame = clean_frame(reader, reader.tick).convert('RGBA')
@@ -242,10 +255,14 @@ class ClipMenu(ToolPage):
                     if self.viewer.sound:
                         try:
                             self.play.channel = preview_sound(self.track, self.play.first, self.stop,
-                                                              self.viewer.sound, self.viewer.ambience)
+                                                              self.viewer.sound, self.ambience)
                         except VIEW_ERRORS + (OSError, MemoryError):
                             self.message = 'Sound preview unavailable.'
                     self.play.started = time.perf_counter()
+                if self.viewer.notice:
+                    notice = font.text(self.viewer.notice, c('#eeeeee'))
+                    ImageDraw.Draw(frame).rectangle((91, 4, 421, 26), fill=c('#1c1c1c'), outline=c('#f4d873'))
+                    frame.alpha_composite(notice, (256 - notice.width // 2, 9))
                 label = font.text('Stop preview', c('#f4d873'))
                 frame.alpha_composite(label, (256 - label.width // 2, 368))
                 return frame

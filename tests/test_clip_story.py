@@ -1,6 +1,7 @@
 """Untimed Hall chapters in MP4s, using synthetic frames and local PCM fixtures."""
 
 from dataclasses import replace
+from functools import partial
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -126,17 +127,22 @@ class StoryExport(unittest.TestCase):
 
     def test_fallback_restarts_both_clocks_and_keeps_cuts_and_final_packet(self):
         attempts, totals, progress = [], [], []
+        self.credits_song()
+        soundtracks = []
 
         def encode(binary, path, settings, profile, sizes, pictures, **kwargs):
             self.assertEqual(sizes, (35, 10, 1))
             seen = []
+            sound = bytearray()
             for frame, duration, audio in pictures:
                 self.assertEqual(len(audio), 1)
                 self.assertEqual(len(audio[0]), duration * SAMPLES * 4)
+                sound.extend(audio[0])
                 self.assertEqual(frame[510 * 3 + 1], frame[4])
                 self.assertEqual(frame[511 * 3:512 * 3], bytes(3))
                 seen.append((frame[4], duration))
             attempts.append(seen)
+            soundtracks.append(sound)
             return len(attempts) == 2
 
         def game(reader, tick):
@@ -145,6 +151,7 @@ class StoryExport(unittest.TestCase):
             return image
 
         with patch('pop2.clip_story._player', side_effect=player_for), \
+                patch('pop2.clip_mp4.Mix', partial(Mix, directory=self.root)), \
                 patch('pop2.clip_story.ChapterTimeline') as timeline, \
                 patch('pop2.clip_video.clean_frame', side_effect=game), \
                 patch('pop2.clip_mp4.candidates', return_value=('x264', 'vp9')), \
@@ -156,6 +163,10 @@ class StoryExport(unittest.TestCase):
         self.assertEqual(totals, [35])
         self.assertEqual(attempts, [[(20, 2), (21, 5), (10, 5), (20, 2), (21, 5), (15, 6),
                                      (20, 2), (21, 5), (20, 2), (21, 1)]] * 2)
+        # ClosingPages plays two ticks of music. The final black frame is silent.
+        pcm = np.frombuffer(soundtracks[0], '<i2').reshape(35, SAMPLES * 2)
+        self.assertEqual(np.flatnonzero(pcm.any(axis=1)).tolist(), [32, 33])
+        self.assertEqual(soundtracks[0], soundtracks[1])
         self.assertEqual(progress[-10:], [t / 35 for t in (0, 2, 7, 12, 14, 19, 25, 27, 32, 34)])
         self.assertEqual(self.track.ticks, 11)
 
@@ -180,11 +191,9 @@ class StoryExport(unittest.TestCase):
 
         if not (encoder() and shutil.which('ffprobe')):
             self.skipTest('MP4 encoder and probe required')
-        self.sample('song.wav', 1000)
-        song = dict(file='song.wav', kind='midi')
-        (self.root / 'manifest.json').write_text(json.dumps(dict(cues={'10019': song})))
+        self.credits_song()
         with patch('pop2.clip_story._player', side_effect=player_for), \
-                patch('pop2.clip_mp4.Mix', side_effect=lambda *a, **kw: Mix(*a, **kw, directory=self.root)), \
+                patch('pop2.clip_mp4.Mix', partial(Mix, directory=self.root)), \
                 patch('pop2.clip_story.ChapterTimeline') as timeline, \
                 patch('pop2.clip_video.clean_frame', return_value=Image.new('RGB', (512, 384))):
             timeline.return_value.duration = 7 / 60
@@ -208,10 +217,14 @@ class StoryExport(unittest.TestCase):
             sound.setparams((1, 2, RATE, 0, 'NONE', ''))
             sound.writeframes(np.full(RATE, value, dtype='<i2').tobytes())
 
-    def test_end_music_fades_across_windows_and_stays_out_of_effects(self):
-        self.sample('song.wav', 10000)
+    def credits_song(self, value=1000):
+        self.sample('song.wav', value)
         song = dict(file='song.wav', kind='midi')
-        (self.root / 'manifest.json').write_text(json.dumps(dict(cues={'10019': song})))
+        cue = str(ClosingPages.assets.program['song'])
+        (self.root / 'manifest.json').write_text(json.dumps(dict(cues={cue: song})))
+
+    def test_end_music_fades_across_windows_and_stays_out_of_effects(self):
+        self.credits_song(10000)
         audio = SceneAudio(Mix(self.track, ('mac', 'effects'), directory=self.root))
         cues = {0: [(10019, 0, .75)], 1: []}
         music, silent = audio.window(cues, 0, 60, fade_out=.5)

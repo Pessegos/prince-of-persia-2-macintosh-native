@@ -960,7 +960,8 @@ and use **Left/Right** for a frame, or **Page Up/Down** for a second.
 **Reset** or **R** restores the suggestion. **Preview** or **Space**
 plays the selection. **Back** returns to the original replay position.
 
-Choose **Export** and cycle **Range** to choose what goes into the video.
+Choose **Export** to open the MP4 settings. Cycle **Range** to choose
+what goes into the video.
 
 | Range | What gets saved |
 | --- | --- |
@@ -1006,18 +1007,27 @@ lack enemy health or sound cues. Preview plays just the effects.
 | --- | --- |
 | Resolution | 2× (1024 × 768), 4× (2048 × 1536, default) or 6× (3072 × 2304). The filter renders at the chosen size. |
 | Filter | **Original** by default. Choose CRT Macintosh, CRT Arcade, [CRT Aperture, CRT Royale](SLANG.md) or a custom preset you've applied in Display settings. |
+| Ambient Effects | **As recorded** follows changes during the run. **On** adds available effects throughout gameplay. **Off** disables optional ambience. Also available in AVI. |
 | Quality | Compact favours smaller files. High is the default for sharing. Both use 4:2:0. Maximum tries 4:4:4 to preserve fine coloured details, especially on CRT masks. |
 | Encoder | Auto can choose the CPU over a slow GPU. GPU requests hardware with CPU fallback. CPU skips hardware encoding. Filters still need a working OpenGL driver. |
-| Audio | Effects only by default. Choose any available combination of Macintosh, DOS Sound Blaster, DOS Roland MT-32, DOS PC Speaker and Effects only. Every track includes game effects. |
+| Audio | **Macintosh** by default, or **Effects only** if the music is unavailable. Choose any available combination of Macintosh, DOS Sound Blaster, DOS Roland MT-32, DOS PC Speaker and Effects only. Every track includes game effects. |
 
 Left-click or press **Enter** to cycle a setting. Right-click or
 **Shift+Enter** goes back one choice. In **Audio**, select individual
 tracks or **Select all**, then **Set main** beside the track that should
 play first. **Only main** keeps just that track. **Done** returns to the
-video settings. The game remembers MP4 preferences when you start an
-export. It uses only audio installed locally. To add DOS arrangements,
+video settings. The game remembers the other MP4 preferences when you start
+an export. It uses only audio installed locally. To add DOS arrangements,
 see the Sound menu. A player such as mpv can switch between named
 tracks. A service that processes your upload may keep only the first one.
+
+**Ambient Effects** starts with the replay's current choice. Use **Alt+A**
+while trimming, previewing or choosing export options to cycle it for this
+video. **Back** from Export returns to the trim with both thumbnails and
+**Preview** using that choice. Each queued video keeps its own setting.
+Returning to the replay leaves its effects and the game's options unchanged.
+**On** can only approximate effects missing from an older recording or a
+stretch played with ambience disabled.
 
 The video filter is independent of the screen filter. **Sharp** looks
 like **Original** at these integer scales. For a custom shader, preview
@@ -1035,10 +1045,12 @@ can write 4:4:4, it tries 4:2:0 at the highest quality setting. Size is
 an estimate. Busy scenes, custom shaders and different encoders can
 change it considerably.
 
-The default **MP4** uses the small [FFmpeg](CLIP_ENCODER.md) included in
-desktop downloads. Choose **AVI** at the top of a clip for 512 × 384
-unfiltered Motion JPEG with stereo PCM effects. AVI also works without FFmpeg.
-In a source checkout, MP4 uses an installed FFmpeg on the system path.
+The format at the top is automatic. **MP4** uses the small
+[FFmpeg](CLIP_ENCODER.md) included in desktop downloads. In a source
+checkout, MP4 uses an installed FFmpeg on the system path. If the game
+cannot find FFmpeg, **Export** offers only the selected clip as **AVI**
+with unfiltered 512 × 384 Motion JPEG and stereo PCM effects. This leaves
+your MP4 preferences unchanged.
 Neither format needs an internet connection. Only a shared victory
 recording can be imported as a rival.
 

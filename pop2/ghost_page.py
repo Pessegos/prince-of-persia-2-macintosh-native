@@ -10,6 +10,9 @@ from pop2.hall_history import Finish
 from pop2.ultimate import Ultimate
 
 
+AMBIENCE_MODES = {None: 'As recorded', True: 'On', False: 'Off'}
+
+
 def cycle(values, value, step):
     choices = tuple(values)
     return choices[(choices.index(value) + step) % len(choices)]
