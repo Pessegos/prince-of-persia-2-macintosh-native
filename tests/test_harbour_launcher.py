@@ -429,12 +429,12 @@ class HarbourTests(unittest.TestCase):
         bed = app.Bed(sound, settings, False)
         bed.start -= 4
         bed.clip = bed.channel = bed.day_channel = Mock()
-        bed.lift = 10 ** (5 / 20)
+        bed.lift = score.SCORE_GAIN
         for key in ("night", "day"):
             sound.clips[key] = clip = Mock()
-            for value, expected in ((100, 64), (75, 48), (50, 36), (0, 36), (100, 64)):
+            for value, expected in ((100, 64), (75, 50), (50, 36), (0, 36), (100, 64)):
                 bed.level = value
-                bed.shown = value / 2
+                bed.shown = bed._target(False)
                 bed.paint(False)
                 sound.last_magic = float("-inf")
                 clip.reset_mock()
@@ -444,9 +444,9 @@ class HarbourTests(unittest.TestCase):
         bed.stop()
         self.assertEqual(sound.music_level, 0)
 
-    def test_score_gets_five_db_once_with_shared_headroom_and_no_clipping(self):
+    def test_score_gets_one_shared_gain_with_headroom_and_no_clipping(self):
         mixer = Mock()
-        for peak, expected in ((9000, 10 ** (5 / 20)), (27000, 32767 / 27000), (32768, 1.0)):
+        for peak, expected in ((9000, 100 / 72), (27000, 32767 / 27000), (32768, 1.0)):
             with self.subTest(peak=peak):
                 originals = (
                     np.array([-peak, peak - 1, 0, 1], "<i2"),
@@ -461,6 +461,37 @@ class HarbourTests(unittest.TestCase):
                     np.testing.assert_allclose(
                         np.frombuffer(clip, "<i2"), source * expected, atol=0.5, rtol=0
                     )
+
+    def test_slider_reaches_previous_full_level_at_midpoint_and_five_db_at_max(self):
+        prefs = preferences.Preferences()
+        sound = app.Sounds(Path("."), prefs)
+        sound.mixer = Mock()
+        bed = app.Bed(sound, prefs, False)
+        bed.start -= 4
+        bed.clip, bed.channel, bed.day_channel = Mock(), Mock(), Mock()
+        bed.lift = score.SCORE_GAIN
+        self.assertEqual(bed.level, 50)
+        bed.shown = bed._target(False)
+        for daylight in (0, 1):
+            bed.daylight = daylight
+            channel = bed.day_channel if daylight else bed.channel
+            levels = []
+            for value in range(101):
+                bed.level = value
+                for _ in range(4):
+                    bed.last -= 0.15
+                    bed.paint(False)
+                self.assertFalse(bed.fading(False))
+                levels.append(channel.set_volume.call_args.args[0] * bed.lift)
+            self.assertEqual(levels[0], 0)
+            self.assertTrue(np.all(np.diff(levels) > 0))
+            self.assertAlmostEqual(levels[50], 100 / 128)
+            self.assertAlmostEqual(20 * np.log10(levels[100] / levels[50]), 5, places=2)
+        for _ in range(8):
+            bed.last -= 0.15
+            bed.paint(True)
+        self.assertEqual(bed.balance, (0, 0))
+        self.assertTrue(bed.fading(False))
 
     def test_launcher_uses_the_bundled_pair_even_with_one_stray_preview(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -748,7 +779,7 @@ class HiddenLauncherTests(unittest.TestCase):
         self.enable_music_controls()
         self.window.repaint()
         box = self.desk.hits["volume"]
-        self.assertEqual(self.window.bed.level, 100)
+        self.assertEqual(self.window.bed.level, 50)
         self.click(panels.music_x(box, 23), (box[1] + box[3]) // 2)
         self.assertEqual(preferences.load_preferences().launcher_music_percent, 23)
         self.key("Right", 1)
@@ -782,7 +813,7 @@ class HiddenLauncherTests(unittest.TestCase):
 
         with patch.object(self.window, "now", return_value=1):
             self.click(439, 9)
-        self.assertEqual(self.window.bed.level, 100)
+        self.assertEqual(self.window.bed.level, 50)
         self.assertEqual(mark(1 + MUTE_STEP), frames[-2])
         reverse_at = 1 + 2 * MUTE_STEP
         self.assertEqual(mark(reverse_at), frames[-3])
@@ -845,7 +876,7 @@ class HiddenLauncherTests(unittest.TestCase):
         self.click(439, 9)
         self.assertIsNone(self.desk.menu)
         self.assertTrue(self.desk.minimized)
-        self.assertEqual(self.window.bed.level, 100)
+        self.assertEqual(self.window.bed.level, 50)
 
     def test_keyboard_toggle_keeps_selection_and_held_enter_only_acts_once(self):
         self.window.action("settings")

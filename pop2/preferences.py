@@ -34,8 +34,8 @@ class Preferences:
     game_image: str = ''
     launcher_theme: str = ''
     launcher_sounds: bool = True
-    launcher_music_percent: int = 100
-    launcher_music_resume_percent: int = 100
+    launcher_music_percent: int = 50
+    launcher_music_resume_percent: int = 50
     launcher_icon_positions: dict = field(default_factory=dict)
     # The F3 map's room numbers (its toolbar's # button).
     map_room_numbers: bool = False
@@ -126,6 +126,12 @@ def load_preferences():
         preset = data.get('launcher_music')
         if level == -1 and type(preset) is int and 0 <= preset <= 3:
             kept['launcher_music_percent'] = (0, 36, 60, 100)[preset]
+    # The original slider ended at today's midpoint. Convert only saved
+    # levels, including the one to restore after mute. Keep 1% audible.
+    if 'launcher_music_scale' not in data:
+        for name in ('launcher_music_percent', 'launcher_music_resume_percent'):
+            if name in kept:
+                kept[name] = (kept[name] + 1) // 2
     return Preferences(**kept)
 
 
@@ -133,7 +139,7 @@ def remember(**choices):
     """Keep a change. The game carries on if the disk will not take it. Choices
     this version does not know (a later version's) stay in the file."""
     preferences = replace(load_preferences(), **choices)
-    content = {**(_saved() or {}), **asdict(preferences)}
+    content = {'launcher_music_scale': 2, **(_saved() or {}), **asdict(preferences)}
     for name in PATHS:
         if content[name]:
             content[name] = stored(content[name])

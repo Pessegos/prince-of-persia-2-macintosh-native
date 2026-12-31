@@ -69,24 +69,40 @@ class PreferencesTests(unittest.TestCase):
         remember(replay_markers='always')
         self.assertEqual(load_preferences(), Preferences(replay_cutscenes=False, replay_markers='always'))
 
-    def test_launcher_music_starts_at_full_volume_and_respects_the_slider(self):
-        self.assertEqual(load_preferences().launcher_music_percent, 100)
-        self.assertEqual(load_preferences().launcher_music_resume_percent, 100)
+    def test_launcher_music_starts_at_midpoint_and_respects_the_slider(self):
+        self.assertEqual(load_preferences().launcher_music_percent, 50)
+        self.assertEqual(load_preferences().launcher_music_resume_percent, 50)
         for text in ('{"launcher_theme":"day"}', '{"launcher_music_percent":true}',
                      '{"launcher_music_percent":101}', '{"launcher_music_percent":-1}'):
             self.write(text)
-            self.assertEqual(load_preferences().launcher_music_percent, 100, text)
+            self.assertEqual(load_preferences().launcher_music_percent, 50, text)
         for volume in (0, 15, 50, 100):
             remember(launcher_music_percent=volume)
             remember(launcher_theme='night')
             self.assertEqual(load_preferences().launcher_music_percent, volume)
 
+    def test_old_launcher_volume_and_resume_migrate_only_once(self):
+        for old, new in ((0, 0), (1, 1), (36, 18), (75, 38), (100, 50)):
+            self.write('{"launcher_music_percent":%d,"launcher_music_resume_percent":100}' % old)
+            for _ in range(2):
+                settings = load_preferences()
+                self.assertEqual(settings.launcher_music_percent, new)
+                self.assertEqual(settings.launcher_music_resume_percent, 50)
+                remember(launcher_theme='night')
+        self.write('{"launcher_music_percent":0,"launcher_music_resume_percent":60}')
+        remember(launcher_theme='day')
+        self.assertEqual(load_preferences().launcher_music_percent, 0)
+        self.assertEqual(load_preferences().launcher_music_resume_percent, 30)
+        remember(launcher_music_percent=100, launcher_music_resume_percent=100)
+        self.assertEqual(load_preferences().launcher_music_percent, 100)
+        self.assertEqual(load_preferences().launcher_music_resume_percent, 100)
+
     def test_legacy_launcher_preset_only_applies_before_a_slider_choice(self):
-        for preset, level in enumerate((0, 36, 60, 100)):
+        for preset, level in enumerate((0, 18, 30, 50)):
             self.write('{"launcher_music":%d}' % preset)
             self.assertEqual(load_preferences().launcher_music_percent, level)
         self.write('{"launcher_music":1, "launcher_music_percent":-1}')
-        self.assertEqual(load_preferences().launcher_music_percent, 36)
+        self.assertEqual(load_preferences().launcher_music_percent, 18)
         remember(launcher_music_percent=0)
         self.assertEqual(load_preferences().launcher_music_percent, 0)
 
@@ -95,7 +111,7 @@ class PreferencesTests(unittest.TestCase):
             self.write('{"launcher_music_percent":0, "launcher_music_resume_percent":%s}' % value)
             settings = load_preferences()
             self.assertEqual(settings.launcher_music_percent, 0)
-            self.assertEqual(settings.launcher_music_resume_percent, 100)
+            self.assertEqual(settings.launcher_music_resume_percent, 50)
 
     def test_bad_launcher_icon_position_leaves_other_icon_intact(self):
         for value in ('true', '[]', '{}', '[1]', '[false,2]', '["3",4]', '[1,2,3]'):

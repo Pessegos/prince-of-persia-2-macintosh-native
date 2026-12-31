@@ -12,6 +12,12 @@ from .sounds import MUSIC_LIFT
 
 
 MUSIC_DIR = Path(__file__).with_name("music")
+# SDL has 128 volume steps. Put the previous maximum (100 steps) at 72
+# and make up the difference in the decoded PCM. 128 / 72 is +5.00 dB.
+MIX_MAX = 128
+OLD_MAX = 100
+MIDPOINT = round(MIX_MAX / MUSIC_LIFT)
+SCORE_GAIN = OLD_MAX / MIDPOINT
 
 
 def _decode(mixer, night, day):
@@ -23,7 +29,7 @@ def _decode(mixer, night, day):
     # the same gain across both mixes, even if a future master peaks higher.
     tracks = [np.frombuffer(clip, dtype="<i2") for clip in pair]
     peak = max(max(int(p.max(initial=0)), -int(p.min(initial=0))) for p in tracks)
-    gain = max(1.0, min(MUSIC_LIFT, 32767 / max(1, peak)))
+    gain = max(1.0, min(SCORE_GAIN, 32767 / max(1, peak)))
     if gain > 1:
         for samples in tracks:
             for start in range(0, len(samples), 65536):
@@ -110,12 +116,23 @@ class Bed:
         t = abs(orbit.position(now) / HALF_TURN - 1.0)
         self.daylight = t * t * (3.0 - 2.0 * t)
 
+    def _target(self, minimized):
+        if minimized:
+            return 0.0
+        # Map the slider before applying Master and Music. The first half
+        # spans the original range. Only the upper half adds gain.
+        middle = OLD_MAX / self.lift
+        if self.level <= 50:
+            ticks = middle * self.level / 50
+        else:
+            ticks = middle + (MIX_MAX - middle) * (self.level - 50) / 50
+        return ticks * self.gain
+
     def fading(self, minimized):
-        target = 0 if minimized else self.level * self.gain
         return (
             self.channel is not None
             and not self.done
-            and abs(self.shown - target) > 0.1
+            and abs(self.shown - self._target(minimized)) > 0.1
         )
 
     def paint(self, minimized):
@@ -124,8 +141,7 @@ class Bed:
         now = perf_counter()
         dt = max(0.0, min(0.15, now - self.last))
         self.last = now
-        target = 0 if minimized else self.level
-        if not (target or self.shown):
+        if not self.shown and (minimized or not self.level):
             return
         import pygame
 
@@ -139,7 +155,7 @@ class Bed:
                 if not self.loading.done():
                     return
                 self._open()
-            target *= self.gain
+            target = self._target(minimized)
             # A mute click should respond even during the opening fade.
             opening = target and now < self.start + 1.6
             tau = 0.105 if minimized else (0.53 if opening else 0.046)
@@ -147,7 +163,7 @@ class Bed:
             if self.shown < 0.1 and not target:
                 self.shown = 0.0
             # Includes Master. A mute takes effect for the next sweep immediately.
-            self.sounds.music_level = min(target, self.shown) * self.lift / 100
+            self.sounds.music_level = min(target, self.shown) * self.lift / OLD_MAX
             v = round(self.shown)
             # Add a small lift at dusk, then split the total between
             # channels so the 1% setting never rounds down to silence.
@@ -156,8 +172,8 @@ class Bed:
             day = round(total * d)
             balance = (total - day, day)
             if balance != self.balance:
-                self.channel.set_volume(balance[0] / 128.0)
-                self.day_channel.set_volume(balance[1] / 128.0)
+                self.channel.set_volume(balance[0] / MIX_MAX)
+                self.day_channel.set_volume(balance[1] / MIX_MAX)
                 self.balance = balance
             self.sent = v
         except (pygame.error, OSError, ValueError):
