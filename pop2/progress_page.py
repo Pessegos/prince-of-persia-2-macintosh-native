@@ -1,4 +1,4 @@
-"""Chronological progress across the same local results as Recorded wins."""
+"""Shared history, player selection and chart for Recorded wins and Progress."""
 
 from collections import Counter
 from dataclasses import InitVar, dataclass, field
@@ -59,6 +59,15 @@ class ProgressPage:
         return range(self.player_offset + 1, last + 1)
 
     @property
+    def filter_controls(self):
+        return ['player', 'no_loads'] if len(self.players) > 1 else ['no_loads']
+
+    @property
+    def summary_controls(self):
+        actions = ['progress', 'back'] if self.wins else ['back']
+        return [*self.filter_controls, *actions]
+
+    @property
     def controls(self):
         if self.choosing:
             items = [0, *self.player_rows]  # All players stays on every page.
@@ -70,12 +79,10 @@ class ProgressPage:
         items = ['chart'] if self.wins else []
         if len(self.wins) > 1:
             items.extend(('previous', 'next'))
-        if len(self.players) > 1:
-            items.append('player')
-        return [*items, 'no_loads', 'metric', 'back']
+        return [*items, *self.filter_controls, 'metric', 'back']
 
     def apply_filters(self, wins):
-        # Statistics owns the No loads filter. The name only scopes this graph.
+        # Keep the all-player results available for the counts in the picker.
         if self.selected_player:
             player = self.selected_player.player
             wins = [win for win in wins if win.player == player]
@@ -166,7 +173,10 @@ class ProgressPage:
 
     def activate(self, page, hall, x=None, y=None):
         key = page.focus
-        if key in ('previous', 'next'):
+        if key == 'progress':
+            self.select(len(self.wins) - 1)
+            page.detail, page.focus = 'progress', 'chart'
+        elif key in ('previous', 'next'):
             self.turn(page, -1 if key == 'previous' else 1)
         elif key == 'player':
             self.counts = Counter(win.player for win in page.wins)
@@ -176,7 +186,7 @@ class ProgressPage:
             self.player_index = key
             self.apply_filters(page.wins)
             self.back(page)
-            if self.wins:
+            if page.detail == 'progress' and self.wins:
                 page.focus = 'chart'
         elif key == 'no_loads':
             page.filter_wins(hall)
@@ -192,5 +202,9 @@ class ProgressPage:
         if self.choosing:
             self.player_offset = None
             page.focus = 'player'
+            return True
+        if page.detail == 'progress':
+            page.detail = 'recorded'
+            page.focus = 'progress' if self.wins else 'no_loads'
             return True
         return False

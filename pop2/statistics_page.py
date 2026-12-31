@@ -88,9 +88,15 @@ class StatisticsPage:
         return sorted(CAMPAIGN_LEVELS, key=rank)
 
     @property
+    def recorded_summary(self):
+        return self.detail == 'recorded' and not self.panel.choosing
+
+    @property
     def controls(self):
         if self.pending is not None:
             return ['back']
+        if self.recorded_summary:
+            return self.panel.summary_controls
         if self.panel:
             return self.panel.controls
         if self.detail:
@@ -98,8 +104,6 @@ class StatisticsPage:
                 return ['previous', 'next', 'deaths', 'activity', 'back']
             if self.detail == 'level_activity':
                 return [*self.ACTIVITY, 'back']
-            if self.detail == 'recorded':
-                return ['no_loads', 'progress', 'back'] if self.wins else ['no_loads', 'back']
             return ['back']
         items = []
         if self.profile.modes:
@@ -145,12 +149,7 @@ class StatisticsPage:
             if not self.panel.back(self):
                 self.panel = None
                 self.focus = self.detail
-                if self.detail == 'progress':
-                    self.detail = 'recorded'
-                    if not self.wins:
-                        self.focus = 'no_loads'
-                else:
-                    self.detail = 'level' if self.level else ''
+                self.detail = 'level' if self.level else ''
         elif self.detail in self.ACTIVITY:
             self.focus = self.detail
             self.detail = 'level_activity' if self.level else ''
@@ -168,7 +167,7 @@ class StatisticsPage:
         return 'changed'
 
     def turn_page(self, step):
-        if self.pending is not None:
+        if self.pending is not None or self.recorded_summary:
             return False
         if self.panel:
             return self.panel.turn(self, step)
@@ -231,17 +230,15 @@ class StatisticsPage:
             return self.open(hall)
         elif item in ('previous', 'next'):
             self.turn_page(-1 if item == 'previous' else 1)
-        elif item == 'no_loads':
-            self.filter_wins(hall)
         elif item == 'career_wins':
             self.show_tab('wins')
             self.from_career = True
-        elif item == 'progress':
+        elif item == 'recorded':
             from pop2.progress_page import ProgressPage
 
             roster = recorded_wins(hall.history) if self.uninterrupted else self.wins
             self.panel = ProgressPage(self.wins, roster=roster)
-            self.detail, self.focus = 'progress', 'chart'
+            self.detail, self.focus = 'recorded', 'back'
         elif item == 'activity':
             self.detail, self.focus = 'level_activity', 'opponents'
         elif item == 'deaths':
@@ -262,9 +259,11 @@ class StatisticsPage:
             if backwards and self.is_cycle(self.focus):
                 return self.change(-1)
             return self.activate(hall)
-        if self.panel and self.pending is None and key in ('Home', 'End'):
+        # On the summary, Left and Right move between buttons as usual.
+        navigating = self.panel and not self.recorded_summary
+        if navigating and self.pending is None and key in ('Home', 'End'):
             self.panel.end(self, key == 'End')
-        elif self.panel and key in ('Left', 'Right'):
+        elif navigating and key in ('Left', 'Right'):
             self.turn_page(-1 if key == 'Left' else 1)
         elif key in ('Left', 'Right') and not self.detail:
             self.show_tab(cycle(self.TABS, self.tab, -1 if key == 'Left' else 1))

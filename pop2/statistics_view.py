@@ -37,7 +37,7 @@ def statistics_controls(page):
 
         yield from death_controls(page)
         return
-    if page.detail == 'progress':
+    if page.detail in ('recorded', 'progress'):
         from pop2.progress_view import progress_controls
 
         yield from progress_controls(page)
@@ -61,7 +61,7 @@ def statistics_controls(page):
             yield key, (327, 67, 464, 113) if page.level else (187, 104, 325, 150)
         elif key == 'career_wins':
             yield key, (327, 104, 464, 150)
-        elif key in ('mode', 'no_loads'):
+        elif key == 'mode':
             yield key, MODE
         else:
             yield key, BACK if key == 'back' else MIDDLE
@@ -114,16 +114,19 @@ class StatisticsView(HallView):
             from pop2.death_view import draw_deaths
 
             draw_deaths(self, page.panel)
-        elif page.detail == 'progress':
-            from pop2.progress_view import draw_progress
+        elif page.detail in ('recorded', 'progress'):
+            from pop2.progress_view import draw_players, draw_progress
 
-            draw_progress(self, page.panel)
+            if page.panel.choosing:
+                draw_players(self, page.panel)
+            elif page.detail == 'recorded':
+                self.recorded()
+            else:
+                draw_progress(self, page.panel)
         elif page.pending is not None:
             self.message('Reading statistics...')
         elif page.detail == 'guide':
             self.guide()
-        elif page.detail == 'recorded':
-            self.recorded()
         elif not page.profile.modes:
             if page.profile.error:
                 self.message(page.profile.error, 'Your file has been left untouched.')
@@ -151,7 +154,7 @@ class StatisticsView(HallView):
             self.wins()
         if page.detail == 'deaths':
             self.button('back', 'Back')
-        elif page.detail != 'progress' or not page.panel.choosing:
+        elif page.detail not in ('recorded', 'progress') or not page.panel.choosing:
             self.footer()
         menu_theme.watermark(self.image, PANEL)
         return self.image
@@ -214,8 +217,10 @@ class StatisticsView(HallView):
             self.cycle_button('sort', SORTS[page.order])
         elif 'metric' in self.boxes:
             self.cycle_button('metric', 'Deaths' if page.panel.deaths else 'Finish time')
+        elif 'progress' in self.boxes:
+            self.button('progress', 'Progress')
         for key, label in (('guide', 'What counts'), ('retry', 'Try again'), ('attempts', 'Attempts'),
-                           ('recorded', 'Recorded wins'), ('activity', 'Activity'), ('progress', 'Progress')):
+                           ('recorded', 'Recorded wins'), ('activity', 'Activity')):
             # Activity is also a tab. Only draw its level shortcut here.
             if self.boxes.get(key) == MIDDLE:
                 self.button(key, label)
@@ -417,11 +422,14 @@ class StatisticsView(HallView):
 
     def recorded(self):
         self.title('Recorded wins')
-        wins = self.page.wins
+        wins = self.page.panel.wins
+        player = self.page.panel.selected_player
         if self.hall.history_error:
             self.message('History unavailable', 'Your file has been left untouched.')
         elif not wins:
-            if self.page.uninterrupted and self.hall.best:
+            if player:
+                self.message('No wins without loads', 'Clear No loads or choose another player.')
+            elif self.page.uninterrupted and self.hall.best:
                 self.message('No matching times', 'Clear No loads to see resumed runs.')
             else:
                 self.message('No ranked wins yet', 'Finish a full game without assists.')
@@ -450,4 +458,4 @@ class StatisticsView(HallView):
             note = 'Same time as the first win' if not delta else (
                 format_time(abs(delta)) + (' faster' if delta < 0 else ' slower') + ' than the first win')
             self.text(note, 256, 251, self.gold, width=412)
-            self.hint('Full games without assists, all names.')
+            self.hint('Full games without assists.' if player else 'Full games without assists, all names.')

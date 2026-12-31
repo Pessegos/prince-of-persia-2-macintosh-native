@@ -11,14 +11,14 @@ CHART = (48, 62, 464, BOTTOM + 12)
 COMPACT_FOOTER = {
     'player': (48, 294, 162, 325),
     'no_loads': (168, 294, 271, 325),
-    'metric': (277, 294, 402, 325),
+    'middle': (277, 294, 402, 325),
     'back': (408, 294, 464, 325),
 }
 
 
 def progress_controls(page):
     keys = page.controls
-    footer = COMPACT_FOOTER if 'player' in keys else {'no_loads': MODE, 'metric': MIDDLE, 'back': BACK}
+    footer = COMPACT_FOOTER if 'player' in keys else {'no_loads': MODE, 'middle': MIDDLE, 'back': BACK}
     for i, key in enumerate(keys):
         if isinstance(key, int):
             y = 93 + 26 * i
@@ -29,7 +29,7 @@ def progress_controls(page):
         elif key == 'chart':
             yield key, CHART
         else:
-            yield key, footer[key]
+            yield key, footer['middle' if key in ('metric', 'progress') else key]
 
 
 def draw_players(view, panel):
@@ -129,9 +129,6 @@ def plot(view, panel):
 
 
 def draw_progress(view, panel):
-    if panel.choosing:
-        draw_players(view, panel)
-        return
     n = len(panel.wins)
     view.title(plural(n, 'completed run') if n else 'Completed runs', radius=154)
     if not panel.wins:

@@ -1274,11 +1274,17 @@ times use minutes, seconds and hundredths. A level time includes retries
 and any opening restored from a save. Career time counts each stretch
 of actual play once. A dash means there is no measurement yet.
 
-**Recorded wins** uses the full local [History](#reading-the-hall)
-across all names, including results from before career tracking began.
+**Recorded wins** uses the local [History](#reading-the-hall),
+including results from before career tracking began.
 It accepts complete, unassisted runs with a time on every level, with
 or without a replay. Imported replays and Classic minutes do not qualify.
-Its **No loads** checkbox is independent of Best times and Speedrun.
+
+If the Hall has more than one name, select **All players** in the
+lower left to see one player's results. The list shows how many runs
+match each name and ignores differences in capitalization. Select
+**All players** again to combine the results. **Recorded wins** and
+**Progress** share the player selection and the **No loads** checkbox.
+Changing either filter leaves Best times and Speedrun alone.
 
 With one qualifying win you see its name, date, time, deaths and loads.
 With two or more, compare the latest time against the first and see
@@ -1353,12 +1359,6 @@ among the runs on the graph.
 A tie keeps the earlier record. Deaths here come from the run clock,
 which counts a death when you retry.
 
-If several people play on the same computer, choose **All players**
-in the lower left and pick a name to see just that player's runs.
-The list shows how many runs match each name. Capitalization makes
-no difference. With only one name, the graph skips this button.
-Choose **All players** again to combine the results.
-
 Move the pointer across the line or use Left/Right to read a win's
 name, date, exact time and deaths. The wheel, shoulder buttons and
 Page Up/Down also work. Home and End go to the first and last win.
@@ -1367,9 +1367,8 @@ scale. The graph opens on your latest run. Select an earlier one to
 compare it with your first win and see your average at that point.
 For example, **Run 6 vs run 1** shows the change since your first win
 and **Average of runs 2-6** covers the five wins ending with run 6.
-The player filter applies only to this graph. **No loads** is shared
-with Recorded wins. Changing either filter renumbers the runs and
-recalculates records, averages and comparisons for the new selection.
+Changing the player or toggling **No loads** renumbers the runs and
+recalculates records, averages and comparisons in both views.
 
 Click a point or the selected result above the graph, press Enter or
 use the controller's lower face button to open the full result.
