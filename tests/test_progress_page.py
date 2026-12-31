@@ -57,8 +57,8 @@ class ProgressTests(unittest.TestCase):
         self.assertEqual(chart.wins, [first, second, later, latest])
         self.assertEqual((chart.index, chart.records), (3, {0, 1}))
         self.assertEqual(chart.values, [7200, 6000, 6000, 6300])
-        self.assertTrue({'Win 4 of 4', 'Win 3', '1:45.00', '8', 'Last 4 average', '1:46.25', '0:15.00 faster'}
-                        <= self.labels())
+        self.assertTrue({'4 completed runs', 'Run 4', 'Win 3', '1:45.00', '8', 'Average of runs 1-4',
+                         '1:46.25', 'Run 4 vs run 1', '0:15.00 faster'} <= self.labels())
         self.click('metric')
         self.assertEqual((chart.index, chart.records), (3, {0, 1, 2}))
         self.assertEqual(chart.values, [6, 4, 3, 8])
@@ -81,6 +81,30 @@ class ProgressTests(unittest.TestCase):
         self.hall.key('Escape')
         self.assertEqual((self.stats.detail, self.stats.focus), ('recorded', 'progress'))
 
+    def test_summary_ends_at_the_selected_run_and_uses_the_filtered_first_finish(self):
+        self.open([win(i, 7200 - i * 60, 14 - i, loads=int(i % 3 == 0)) for i in range(14)])
+        self.click('progress')
+        self.assertTrue({'14 completed runs', 'Run 14', 'First run', 'Latest run', 'Record',
+                         'Average of runs 10-14', '1:49.00', 'Run 14 vs run 1', '0:13.00 faster'}
+                        <= self.labels())
+        panel = self.stats.panel
+        self.assertTrue(self.menu.hover(panel.x(5), TOP))
+        self.assertTrue({'Run 6', '1:55.00', 'Average of runs 2-6', '1:57.00', 'Run 6 vs run 1',
+                         '0:05.00 faster'} <= self.labels())
+        self.assertNotIn('0:13.00 faster', self.labels())
+        # Moving over the time and death count must keep run 6 selected.
+        self.menu.hover(RIGHT, 97)
+        self.assertEqual(panel.index, 5)
+        self.click('metric')
+        self.assertTrue({'Run 6', '9', 'Average of runs 2-6', '11.0', '5 fewer'} <= self.labels())
+        self.click('no_loads')
+        self.assertTrue({'9 completed runs', 'Run 4', 'Win 5', 'Average of runs 1-4',
+                         '11.0', 'Run 4 vs run 1', '4 fewer'} <= self.labels())
+        self.hall.key('Home')
+        labels = self.labels()
+        self.assertTrue({'Run 1', 'Win 1', 'Choose a later run to compare.'} <= labels)
+        self.assertFalse(any(' vs ' in line or 'Average' in line for line in labels))
+
     def test_mouse_hit_and_keyboard_window_keep_global_scale_and_records(self):
         self.open([win(i, 6000 + i * 60, i % 4) for i in range(63)])
         self.click('progress')
@@ -90,7 +114,10 @@ class ProgressTests(unittest.TestCase):
         self.assertEqual(list(panel.points())[-1], (62, RIGHT, TOP))
         self.assertTrue(self.menu.hover(LEFT, BOTTOM))
         self.assertEqual(panel.index, 42)
-        self.assertTrue({'Win 43 of 63', 'Win 42', '2:22.00', '2:40.00', '1:02.00 slower'} <= self.labels())
+        labels = self.labels()
+        self.assertTrue({'63 completed runs', 'Run 43', 'Win 42', 'Latest run', '2:22.00',
+                         'Average of runs 39-43', '2:20.00', 'Run 43 vs run 1', '0:42.00 slower'} <= labels)
+        self.assertNotIn('First run', labels)
         self.assertFalse(self.menu.hover(LEFT + 1, TOP))
         self.assertIsNone(self.menu.hit(75, TOP))
         self.menu.click(RIGHT, TOP)
@@ -101,6 +128,8 @@ class ProgressTests(unittest.TestCase):
         self.assertIs(self.hall.stats.panel, panel)
         self.hall.key('Home')
         self.assertEqual(list(panel.points())[0], (0, LEFT, BOTTOM))
+        self.assertTrue({'First run', 'Run 21'} <= self.labels())
+        self.assertNotIn('Latest run', self.labels())
         self.click('next')
         self.assertEqual(panel.index, 1)
         self.hall.key('End')

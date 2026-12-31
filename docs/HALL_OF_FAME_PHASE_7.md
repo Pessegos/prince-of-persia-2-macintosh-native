@@ -88,9 +88,9 @@ without a usable position still belong in the level total.
 in chronological order. Each new record gets a gold diamond. The
 [chart](../pop2/progress_page.py) retains up to 21 points on screen
 and computes records over the entire filtered history. The cursor
-shows both exact values for a selected win. The average covers the last
-five eligible wins or all available if fewer, with a comparison between
-the latest and first results. One win sets the baseline. Open a point
+shows both exact values for a selected win. The graph opens on the latest
+win. Each selection after the first compares that run with the first
+and averages up to five eligible wins ending at the selection. Open a point
 to see that win's times, watch an available replay or compare runs.
 Back returns to the same graph selection.
 

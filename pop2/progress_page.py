@@ -7,8 +7,8 @@ from pop2.hall_history import Finish
 
 # Leave at least 15 pixels between points at the game's native resolution.
 LEFT, RIGHT = 144, 450
-TOP, BOTTOM = 103, 183
-PLOT_TOP = 89
+PLOT_TOP = 112
+TOP, BOTTOM = PLOT_TOP + 13, PLOT_TOP + 93
 WINDOW = 21
 
 
@@ -85,8 +85,8 @@ class ProgressPage:
         return y < PLOT_TOP or x >= LEFT - 11
 
     def hover(self, target, x, y):
-        # The result strip above the graph opens the current selection.
-        # Crossing it on the way to the name must not select another win.
+        # Both rows above the graph open the current result. Crossing
+        # them on the way to the name must not select another run.
         if target == 'chart' and self.wins and x is not None and y is not None and y >= PLOT_TOP:
             index = min(self.visible, key=lambda i: abs(self.x(i) - x))
             if index != self.index:

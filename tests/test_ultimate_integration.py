@@ -92,7 +92,7 @@ class UltimateWindowTests(HallWindow, unittest.TestCase):
         self.pad('b', 'b', 'b', 'b', 'b')
         self.assertTrue(hall.stats.panel.deaths and hall.stats.uninterrupted)
         self.assertEqual(hall.stats.panel.index, 0)
-        self.assertIn('Win 1 of 2', self.labels())
+        self.assertTrue({'2 completed runs', 'Run 1'} <= self.labels())
         self.assertIs(scene.ghost.reference, plan)
         self.assertFalse(scene.speedrun.uninterrupted)
         self.assertEqual(before, (self.history.read_bytes(), self.path.read_bytes(), load_preferences(),

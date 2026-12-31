@@ -1345,9 +1345,11 @@ at a retry prompt. Only your local profile supplies these locations.
 ### Progress graphs
 
 Open **Wins → Recorded wins → Progress** after your first ranked win.
-Switch between **Finish time** and **Deaths**. Each point represents a
-win, in order from earliest to latest. A gold diamond marks the first
-result or a new low among the eligible wins across all local names.
+Each point represents one completed game. The graph runs from your
+first win on the left to your latest on the right. Switch between
+**Finish time** and **Deaths**. Lower points mean faster finishes or
+fewer deaths. A gold diamond marks the first result or a new low
+among the eligible wins across all local names.
 A tie keeps the earlier record. Deaths here come from the run clock,
 which counts a death when you retry.
 
@@ -1355,9 +1357,12 @@ Move the pointer across the line or use Left/Right to read a win's
 name, date, exact time and deaths. The wheel, shoulder buttons and
 Page Up/Down also work. Home and End go to the first and last win.
 Long histories scroll in a window of 21 points with a fixed vertical
-scale. The average covers up to five recent wins. **Latest vs first**
-always compares the endpoints, even as you inspect a different win.
-The chart shares its **No loads** filter with Recorded wins.
+scale. The graph opens on your latest run. Select an earlier one to
+compare it with your first win and see your average at that point.
+For example, **Run 6 vs run 1** shows the change since your first win
+and **Average of runs 2-6** covers the five wins ending with run 6.
+The **No loads** filter is shared with Recorded wins. It renumbers
+the remaining runs and recalculates records and comparisons.
 
 Click a point or the selected result above the graph, press Enter or
 use the controller's lower face button to open the full result.

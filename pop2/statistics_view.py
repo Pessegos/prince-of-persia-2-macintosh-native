@@ -171,7 +171,7 @@ class StatisticsView(HallView):
         elif focus == 'sort':
             value = 'Sort by level, play time or deaths.'
         elif focus == 'progress':
-            value = 'View trends and open individual wins.'
+            value = 'Compare your completed runs over time.'
         elif focus == 'no_loads' and self.page.detail == 'recorded':
             value = ('Clear to include resumed runs.' if self.page.uninterrupted else
                      'Hide runs that loaded a save.')
